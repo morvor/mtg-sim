@@ -8,9 +8,9 @@
 
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{Characteristics, Zone};
-use mtg_engine::types;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types;
 use mtg_engine::*;
 
 fn assert_supported(names: &[&str]) {
@@ -44,7 +44,10 @@ fn sigarda_you_and_humans_you_control_have_hexproof() {
     t.settle();
     assert!(has(&t, human, KeywordKind::Hexproof));
     assert!(!has(&t, bears, KeywordKind::Hexproof));
-    assert!(!bolt_can_target(&mut t, P1, Entity::Player(P0)), "you have hexproof");
+    assert!(
+        !bolt_can_target(&mut t, P1, Entity::Player(P0)),
+        "you have hexproof"
+    );
     assert!(!bolt_can_target(&mut t, P1, Entity::Object(human)));
     assert!(bolt_can_target(&mut t, P1, Entity::Object(bears)));
     // You can still target yourself.
@@ -241,12 +244,11 @@ fn twice_x_tokens_and_life() {
     let s = t.hand(P0, "Pest Infestation");
     t.cast(P0, s).x(2).targets(&[]).go();
     t.resolve();
-    let pests = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|id| t.obj_now(**id).chars.has_subtype("Pest"))
-        .count();
+    let pests =
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.obj_now(**id).chars.has_subtype("Pest"))
+            .count();
     assert_eq!(pests, 4);
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 5);

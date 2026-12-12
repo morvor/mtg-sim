@@ -27,10 +27,16 @@ fn syndicate_infiltrator_loses_its_bonus_and_may_die() {
     let mut t = TestGame::new(2);
     let si = t.battlefield(P0, "Syndicate Infiltrator");
     // Mana values 0, 1, 2, 3 and 4.
-    let cards: Vec<ObjectId> = ["Ornithopter", "Llanowar Elves", "Grizzly Bears", "Divination", "Hill Giant"]
-        .iter()
-        .map(|n| t.graveyard(P0, n))
-        .collect();
+    let cards: Vec<ObjectId> = [
+        "Ornithopter",
+        "Llanowar Elves",
+        "Grizzly Bears",
+        "Divination",
+        "Hill Giant",
+    ]
+    .iter()
+    .map(|n| t.graveyard(P0, n))
+    .collect();
     t.g.recompute();
     assert_eq!(t.pt(si), (5, 5));
     t.g.objects[si.0 as usize].damage = 4;
@@ -336,7 +342,11 @@ fn intervening_if_graveyard_counts_are_checked_twice() {
             exile_now(&mut t, opts[0]);
         }
         t.resolve_all();
-        assert_eq!((t.obj_now(ch).face == FaceState::Back), done, "Homunculus {n} {remove}");
+        assert_eq!(
+            (t.obj_now(ch).face == FaceState::Back),
+            done,
+            "Homunculus {n} {remove}"
+        );
     }
     for (n, remove, triggers, done) in [
         (7, false, false, false),
@@ -353,7 +363,11 @@ fn intervening_if_graveyard_counts_are_checked_twice() {
             exile_now(&mut t, cards[0]);
         }
         t.resolve_all();
-        assert_eq!((t.obj_now(sq).face == FaceState::Back), done, "Sidequest {n} {remove}");
+        assert_eq!(
+            (t.obj_now(sq).face == FaceState::Back),
+            done,
+            "Sidequest {n} {remove}"
+        );
     }
     supported("Walltop Sentries");
     for (lesson, remove, triggers, life) in [

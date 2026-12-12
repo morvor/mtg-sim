@@ -44,7 +44,9 @@ fn remove_from_one_put_with_source(l: &str, b: &mut Builder) -> Option<Effect> {
         .split_once(" that a ")
         .or_else(|| l.split_once(" that an "))?;
     let (kind, rest) = tail.split_once(" counter was put onto with ~ but that ")?;
-    let rest = rest.strip_prefix("a ").or_else(|| rest.strip_prefix("an "))?;
+    let rest = rest
+        .strip_prefix("a ")
+        .or_else(|| rest.strip_prefix("an "))?;
     let k2 = rest.strip_suffix(" counter has not been removed from with ~")?;
     if k2 != kind || !head.starts_with("remove all ") {
         return None;

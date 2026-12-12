@@ -32,7 +32,9 @@ fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_t
         _ => (2, ManaType::G, 1),
     };
     t.g.players[p.idx()].mana_pool.add_type(ty, colored);
-    t.g.players[p.idx()].mana_pool.add_type(ManaType::C, generic);
+    t.g.players[p.idx()]
+        .mana_pool
+        .add_type(ManaType::C, generic);
     t.g.turn.priority = Some(p);
     t.cast(p, gem).method(MUTATE).target(target).go();
     t.answer(
@@ -83,7 +85,13 @@ fn mutate_merges_an_object_with_a_permanent() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     mutate_gemrazer(&mut t, P0, bears, false);
     // One permanent, represented by both cards.
-    assert_eq!(t.g.battlefield.iter().filter(|x| t.g.obj(**x).is_creature()).count(), 1);
+    assert_eq!(
+        t.g.battlefield
+            .iter()
+            .filter(|x| t.g.obj(**x).is_creature())
+            .count(),
+        1
+    );
     assert!(merge::is_merged(&t.g, bears));
     assert_eq!(merge::physical_components(&t.g, bears).len(), 2);
 }
@@ -179,7 +187,9 @@ fn a_face_down_merged_permanent_with_an_instant_card_cant_be_turned_face_up() {
     assert!(t.g.obj(bolt).face_down);
     assert_eq!(component_faces_down(&t, bolt), vec![true, false]);
     let after = &t.g.turn_events[events..];
-    assert!(!after.iter().any(|e| matches!(e, Event::TurnedFaceUp { .. })));
+    assert!(!after
+        .iter()
+        .any(|e| matches!(e, Event::TurnedFaceUp { .. })));
     assert!(after
         .iter()
         .any(|e| matches!(e, Event::Custom { name, .. } if name == facedown::REVEALED)));
@@ -198,15 +208,17 @@ fn transforming_a_merged_permanent_turns_its_double_faced_components() {
     // The merged permanent isn't a transformed or double-faced permanent, but its
     // Gargoyle component transforms.
     t.lands(P0, "Forest", 6);
-    let uid = t
-        .g
-        .obj(gargoyle)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)) && a.text.contains("Transform"))
-        .map(|a| a.uid)
-        .expect("the Gargoyle's transform ability");
+    let uid =
+        t.g.obj(gargoyle)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| {
+                matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_))
+                    && a.text.contains("Transform")
+            })
+            .map(|a| a.uid)
+            .expect("the Gargoyle's transform ability");
     t.g.turn.priority = Some(P0);
     t.g.activate_ability(P0, gargoyle, uid).expect("activate");
     t.resolve_all();
@@ -240,13 +252,12 @@ fn its_owner_arranges_the_cards_of_a_merged_permanent_put_into_a_graveyard_or_li
     // Gemrazer is on top; its owner puts the Bears into the graveyard first.
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     t.g.move_object(bears, Zone::Graveyard(P0), MoveCause::Destroy, None);
-    let yard: Vec<String> = t
-        .g
-        .player(P0)
-        .graveyard
-        .iter()
-        .map(|c| t.g.obj(*c).chars.name.to_string())
-        .collect();
+    let yard: Vec<String> =
+        t.g.player(P0)
+            .graveyard
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
     assert_eq!(yard, vec!["Grizzly Bears", "Gemrazer"]);
     // On top of the library: the owner arranges them there too.
     let giant = t.battlefield(P0, "Hill Giant");
@@ -333,7 +344,11 @@ fn a_replacement_effect_applied_to_a_merged_permanent_applies_to_all_its_compone
     t.settle();
     assert_eq!(t.graveyard_size(P0), 0);
     assert_eq!(t.library_size(P0), lib + 2);
-    assert!(t.g.battlefield.iter().all(|x| t.g.obj(*x).owner != P0 || !t.g.obj(*x).is_creature()));
+    assert!(t
+        .g
+        .battlefield
+        .iter()
+        .all(|x| t.g.obj(*x).owner != P0 || !t.g.obj(*x).is_creature()));
 }
 
 #[test]

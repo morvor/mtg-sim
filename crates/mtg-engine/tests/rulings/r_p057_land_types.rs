@@ -24,7 +24,11 @@ fn planar_nexus_completes_the_urza_lands() {
     supported("Urza's Tower");
     supported("Urza's Mine");
     supported("Urza's Power Plant");
-    for (name, n) in [("Urza's Tower", 3), ("Urza's Mine", 2), ("Urza's Power Plant", 2)] {
+    for (name, n) in [
+        ("Urza's Tower", 3),
+        ("Urza's Mine", 2),
+        ("Urza's Power Plant", 2),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Planar Nexus");
         let land = t.battlefield(P0, name);
@@ -50,8 +54,18 @@ fn planar_nexus_has_every_nonbasic_land_type_in_the_comprehensive_rules() {
     let nexus = t.battlefield(P0, "Planar Nexus");
     // Beyond the reminder text's list: Planet and Town are land types now too.
     for st in [
-        "Cave", "Desert", "Gate", "Lair", "Locus", "Mine", "Power-Plant", "Sphere", "Tower",
-        "Urza's", "Planet", "Town",
+        "Cave",
+        "Desert",
+        "Gate",
+        "Lair",
+        "Locus",
+        "Mine",
+        "Power-Plant",
+        "Sphere",
+        "Tower",
+        "Urza's",
+        "Planet",
+        "Town",
     ] {
         assert!(has_subtype(&mut t, nexus, st), "{st}");
     }

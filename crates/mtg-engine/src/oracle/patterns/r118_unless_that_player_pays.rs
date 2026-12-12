@@ -40,7 +40,11 @@ fn unless_that_player_pays(l: &str, b: &mut Builder) -> Option<Effect> {
         },
         None => parse_clause(eff, b)?,
     };
-    let named = if they { None } else { player_ref("that player", b) };
+    let named = if they {
+        None
+    } else {
+        player_ref("that player", b)
+    };
     let who = match named {
         Some((who, _)) => who,
         // No player named before: the controller of the target spell the effect names.
@@ -62,8 +66,7 @@ fn unless_that_player_pays(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         // "unless they pay X life" (Killing Wave): the X of the spell (CR 107.3a).
         None if cost_text == "x life"
-            && ((b.ctx.is_spell() && !b.in_trigger)
-                || super::value_grammar::x_defined()) =>
+            && ((b.ctx.is_spell() && !b.in_trigger) || super::value_grammar::x_defined()) =>
         {
             (Cost::free().with(CostPart::PayLife(Value::X)), None)
         }

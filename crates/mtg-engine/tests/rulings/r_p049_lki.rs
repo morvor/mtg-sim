@@ -284,7 +284,11 @@ fn a_new_lobelia_cant_play_cards_exiled_by_the_old_one() {
     // The original Lobelia lets P0 cast it (mode 1: play a card exiled with Lobelia
     // without paying its mana cost, until end of turn).
     t.g.objects[lobelia.0 as usize].summoning_sick = false;
-    t.answer(P0, DecisionKind::Modes, mtg_engine::decision::Answer::Indices(vec![0]));
+    t.answer(
+        P0,
+        DecisionKind::Modes,
+        mtg_engine::decision::Answer::Indices(vec![0]),
+    );
     activate_containing(&mut t, P0, lobelia, "Sacrifice an artifact").unwrap();
     t.resolve_all();
     assert!(can_cast_any(&mut t, P0, first));
@@ -298,7 +302,11 @@ fn a_new_lobelia_cant_play_cards_exiled_by_the_old_one() {
     t.resolve_all();
     assert_eq!(t.zone(second), mtg_engine::object::Zone::Exile);
     t.g.objects[lobelia2.0 as usize].summoning_sick = false;
-    t.answer(P0, DecisionKind::Modes, mtg_engine::decision::Answer::Indices(vec![0]));
+    t.answer(
+        P0,
+        DecisionKind::Modes,
+        mtg_engine::decision::Answer::Indices(vec![0]),
+    );
     activate_containing(&mut t, P0, lobelia2, "Sacrifice an artifact").unwrap();
     t.resolve_all();
     assert!(can_cast_any(&mut t, P0, second));

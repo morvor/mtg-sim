@@ -57,12 +57,10 @@ fn bladehold_war_whip_reduces_other_equipments_equip_costs() {
     let splitter = t.battlefield(P0, "Bonesplitter");
     let bears = t.battlefield(P0, "Grizzly Bears");
     // Bonesplitter's equip {1} costs {0}.
-    t.activate(P0, splitter, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, splitter, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve();
-    assert_eq!(
-        t.obj_now(splitter).attached_to,
-        Some(Entity::Object(bears))
-    );
+    assert_eq!(t.obj_now(splitter).attached_to, Some(Entity::Object(bears)));
     // The War-Whip's own equip {3}{R}{W}... isn't reduced: no mana, no equip.
     assert!(t.activate(P0, whip, 0, &[Entity::Object(bears)]).is_err());
 }
@@ -141,7 +139,8 @@ fn otawara_channel_costs_less_for_each_legendary_creature() {
     let islands = t.lands(P0, "Island", 2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     // {3}{U} less {2}: two Islands.
-    t.activate(P0, otawara, 1, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, otawara, 1, &[Entity::Object(bears)])
+        .unwrap();
     assert_eq!(untapped(&t, &islands), 0);
     assert!(t.in_graveyard(P0, "Otawara, Soaring City"));
     t.resolve();

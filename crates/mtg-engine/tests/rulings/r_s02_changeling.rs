@@ -30,7 +30,14 @@ fn a_changeling_card_is_a_mouse_frog_rabbit_lizard_and_brushwagg() {
     let in_hand = t.hand(P0, "Barkform Harvester");
     let harvester = t.battlefield(P0, "Barkform Harvester");
     for id in [in_hand, harvester] {
-        for ty in ["Shapeshifter", "Mouse", "Frog", "Rabbit", "Lizard", "Brushwagg"] {
+        for ty in [
+            "Shapeshifter",
+            "Mouse",
+            "Frog",
+            "Rabbit",
+            "Lizard",
+            "Brushwagg",
+        ] {
             assert!(is_a(&t, id, ty), "{ty}");
         }
     }
@@ -64,7 +71,8 @@ fn a_creature_that_lost_all_creature_types_has_the_types_it_gains_later() {
     assert!(!is_a(&t, wurm, "Wurm"));
     assert!(!is_a(&t, wurm, "Elf"));
     // Later, it gains all creature types: it has them.
-    t.activate(P0, amoeboid, 0, &[Entity::Object(wurm)]).unwrap();
+    t.activate(P0, amoeboid, 0, &[Entity::Object(wurm)])
+        .unwrap();
     t.resolve_all();
     assert!(is_a(&t, wurm, "Wurm"));
     assert!(is_a(&t, wurm, "Elf"));

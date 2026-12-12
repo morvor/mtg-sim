@@ -111,7 +111,10 @@ fn tunneling_checks_power_on_resolution_but_not_afterwards() {
         t.resolve_all();
         assert_eq!(t.pt(bears), (5, 5));
         crate::r_s01_common::attack_with(&mut t, &[(bears, Entity::Player(P1))]);
-        assert!(can_block(&mut t, giant, bears), "{name}: the ability did nothing");
+        assert!(
+            can_block(&mut t, giant, bears),
+            "{name}: the ability did nothing"
+        );
         if name == "Break Through the Line" {
             assert!(!t.obj_now(bears).has_keyword(KeywordKind::Haste), "{name}");
         }
@@ -123,7 +126,10 @@ fn tunneling_checks_power_on_resolution_but_not_afterwards() {
         t.resolve_all();
         assert_eq!(t.pt(bears), (5, 5));
         crate::r_s01_common::attack_with(&mut t, &[(bears, Entity::Player(P1))]);
-        assert!(!can_block(&mut t, giant, bears), "{name}: still can't be blocked");
+        assert!(
+            !can_block(&mut t, giant, bears),
+            "{name}: still can't be blocked"
+        );
         if name == "Break Through the Line" {
             assert!(t.obj_now(bears).has_keyword(KeywordKind::Haste), "{name}");
         }

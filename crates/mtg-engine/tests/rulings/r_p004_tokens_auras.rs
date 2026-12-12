@@ -56,7 +56,13 @@ fn an_exiled_token_ceases_to_exist_and_never_returns() {
         "If a token is exiled, it ceases to exist. It won't be returned to the battlefield."
     );
     // Banishers.
-    for name in ["Silkwrap", "Stasis Snare", "Banishing Light", "Borrowed Time", "Grasp of Fate"] {
+    for name in [
+        "Silkwrap",
+        "Stasis Snare",
+        "Banishing Light",
+        "Borrowed Time",
+        "Grasp of Fate",
+    ] {
         let mut t = TestGame::new(2);
         let wolf = wolf_token(&mut t, P1);
         let b = banish_trigger(&mut t, name, wolf);
@@ -78,7 +84,11 @@ fn an_exiled_token_ceases_to_exist_and_never_returns() {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         let wolf = wolf_token(&mut t, P0);
-        let targets: &[Entity] = if name == "Ghostway" { &[] } else { &[obj(wolf)] };
+        let targets: &[Entity] = if name == "Ghostway" {
+            &[]
+        } else {
+            &[obj(wolf)]
+        };
         cast_now(&mut t, P0, name, targets);
         t.resolve_all();
         no_wolf(&t, name);
@@ -157,7 +167,10 @@ fn an_exiled_aura_returns_attached_to_what_its_owner_chooses_without_targeting()
         destroy_and_flush(&mut t, b);
         t.settle();
         assert!(t.named_on_battlefield("Holy Strength").is_empty(), "{name}");
-        assert!(t.in_exile("Holy Strength"), "{name}: it should remain exiled");
+        assert!(
+            t.in_exile("Holy Strength"),
+            "{name}: it should remain exiled"
+        );
     }
 }
 
@@ -178,7 +191,11 @@ fn a_card_that_left_exile_doesnt_return_when_the_banisher_leaves() {
     t.answer_targets(P0, &[obj(bears)]);
     let f = t.enter(P0, "Bronzebeak Foragers");
     t.resolve_all();
-    let exiled = t.g.exile.iter().copied().find(|&id| t.g.obj(id).chars.name == "Grizzly Bears");
+    let exiled =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|&id| t.g.obj(id).chars.name == "Grizzly Bears");
     let exiled = exiled.expect("exiled");
     t.set_step(P0, Step::PrecombatMain);
     mana(&mut t, P0);
@@ -196,7 +213,11 @@ fn a_card_that_left_exile_doesnt_return_when_the_banisher_leaves() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let cube = banish_trigger(&mut t, "Gelatinous Cube", bears);
     t.resolve_all();
-    let exiled = t.g.exile.iter().copied().find(|&id| t.g.obj(id).chars.name == "Grizzly Bears");
+    let exiled =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|&id| t.g.obj(id).chars.name == "Grizzly Bears");
     let exiled = exiled.expect("exiled");
     t.set_step(P0, Step::PrecombatMain);
     mana(&mut t, P0);

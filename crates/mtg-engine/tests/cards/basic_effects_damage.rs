@@ -329,7 +329,11 @@ fn chocobo_kick_kicked_deals_twice_that_much() {
             t.battlefield(P0, "Plains");
         }
         let ck = t.hand(P0, "Chocobo Kick");
-        t.cast(P0, ck).kicked(kicked).target(mine).target(theirs).go();
+        t.cast(P0, ck)
+            .kicked(kicked)
+            .target(mine)
+            .target(theirs)
+            .go();
         t.resolve();
         // 2 damage, or 4 kicked (the Giant dies).
         assert_eq!(t.on_battlefield(theirs), !kicked, "{kicked}");
@@ -358,10 +362,7 @@ fn crackle_with_power_deals_five_times_x_to_each_of_up_to_x_targets() {
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.lands(P0, "Mountain", 5);
     let c = t.hand(P0, "Crackle with Power");
-    t.cast(P0, c)
-        .x(1)
-        .targets(&[Entity::Object(wurm)])
-        .go();
+    t.cast(P0, c).x(1).targets(&[Entity::Object(wurm)]).go();
     t.resolve();
     assert!(!t.on_battlefield(wurm));
     assert_eq!(t.life(P1), 20);
@@ -389,7 +390,11 @@ fn lava_storm_damages_attackers_or_blockers() {
     t.lands(P1, "Mountain", 5);
     let ls = t.hand(P1, "Lava Storm");
     // P1 chooses the attacking creatures.
-    t.answer(P1, DecisionKind::Option, mtg_engine::decision::Answer::Index(0));
+    t.answer(
+        P1,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(0),
+    );
     t.cast(P1, ls).go();
     t.resolve();
     assert!(!t.on_battlefield(attacker));
@@ -402,12 +407,22 @@ fn redcap_melee_sacrifices_a_land_for_a_nonred_permanent() {
     assert_supported("Redcap Melee");
     for red in [true, false] {
         let mut t = TestGame::new(2);
-        let target = t.battlefield(P1, if red { "Raging Goblin" } else { "Grizzly Bears" });
+        let target = t.battlefield(
+            P1,
+            if red {
+                "Raging Goblin"
+            } else {
+                "Grizzly Bears"
+            },
+        );
         t.lands(P0, "Mountain", 2);
         let rm = t.hand(P0, "Redcap Melee");
         t.cast(P0, rm).target(target).go();
         t.resolve();
         assert!(!t.on_battlefield(target));
-        assert_eq!(t.named_on_battlefield("Mountain").len(), if red { 2 } else { 1 });
+        assert_eq!(
+            t.named_on_battlefield("Mountain").len(),
+            if red { 2 } else { 1 }
+        );
     }
 }

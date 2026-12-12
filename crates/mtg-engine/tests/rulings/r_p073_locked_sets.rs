@@ -59,8 +59,14 @@ fn burst_of_speed_and_deafening_clarion_affect_only_creatures_controlled_on_reso
     assert!(!kw(&t, theirs, HASTE));
     assert!(!kw(&t, later, HASTE));
     crate::r_s09_common::to_combat(&mut t, P0);
-    assert!(crate::r_s09_common::legal_attack(&mut t, &[(bears, pl(P1))]));
-    assert!(!crate::r_s09_common::legal_attack(&mut t, &[(later, pl(P1))]));
+    assert!(crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(bears, pl(P1))]
+    ));
+    assert!(!crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(later, pl(P1))]
+    ));
 
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -151,7 +157,10 @@ fn victorys_herald_bonuses_last_for_the_turn() {
         .combat
         .as_ref()
         .is_none_or(|c| c.attackers.iter().all(|a| a.id != bears)));
-    assert!(kw(&t, bears, FLYING) && kw(&t, bears, LIFELINK), "after combat");
+    assert!(
+        kw(&t, bears, FLYING) && kw(&t, bears, LIFELINK),
+        "after combat"
+    );
     assert!(!kw(&t, home, FLYING) && !kw(&t, home, LIFELINK));
 }
 

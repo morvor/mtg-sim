@@ -63,7 +63,10 @@ fn partners_can_share_colors_and_draft_allows_two_of_the_same() {
     );
     supported("Rograkh, Son of Rohgahh");
     // Rograkh and Kediss, Emberclaw Familiar are both red.
-    assert!(can_pair("Rograkh, Son of Rohgahh", "Kediss, Emberclaw Familiar"));
+    assert!(can_pair(
+        "Rograkh, Son of Rohgahh",
+        "Kediss, Emberclaw Familiar"
+    ));
     let pair = cards(&["Rograkh, Son of Rohgahh", "Kediss, Emberclaw Familiar"]);
     let d = deck(
         &["Rograkh, Son of Rohgahh", "Kediss, Emberclaw Familiar"],
@@ -140,7 +143,10 @@ fn losing_partner_during_the_game_doesnt_end_being_a_commander() {
     );
     supported("Humility");
     // Without partner as the game begins, they can't both be commanders.
-    assert!(!can_pair("Rograkh, Son of Rohgahh", "Isamaru, Hound of Konda"));
+    assert!(!can_pair(
+        "Rograkh, Son of Rohgahh",
+        "Isamaru, Hound of Konda"
+    ));
     for (a, b) in [
         ("Rograkh, Son of Rohgahh", "Kraum, Ludevic's Opus"),
         ("Donatello, the Brains", "Splinter, the Mentor"),
@@ -208,13 +214,12 @@ fn both_commanders_start_in_the_command_zone_the_other_98_are_the_library() {
     // The other 98 cards: 91 in the library after drawing seven.
     assert_eq!(t.library_size(P0) + t.hand_size(P0), 98);
     assert_eq!(t.hand_size(P0), 7);
-    let all_forests = t
-        .g
-        .player(P0)
-        .library
-        .iter()
-        .chain(t.g.player(P0).hand.iter())
-        .all(|id| t.obj(*id).chars.name.as_str() == "Forest");
+    let all_forests =
+        t.g.player(P0)
+            .library
+            .iter()
+            .chain(t.g.player(P0).hand.iter())
+            .all(|id| t.obj(*id).chars.name.as_str() == "Forest");
     assert!(all_forests);
 }
 
@@ -228,7 +233,11 @@ fn two_commanders_combined_color_identity_leonardo_allows_every_color() {
     supported("Leonardo, the Balance");
     // Donatello (blue) and Splinter (black).
     let pair = cards(&["Donatello, the Brains", "Splinter, the Mentor"]);
-    let mut d = deck(&["Donatello, the Brains", "Splinter, the Mentor"], "Island", 96);
+    let mut d = deck(
+        &["Donatello, the Brains", "Splinter, the Mentor"],
+        "Island",
+        96,
+    );
     d.extend(cards(&["Swamp", "Dimir Signet"]));
     assert!(check_commander_deck(&d, &pair, &[], false).is_empty());
     for other in ["Lightning Bolt", "Giant Growth", "Swords to Plowshares"] {
@@ -243,8 +252,16 @@ fn two_commanders_combined_color_identity_leonardo_allows_every_color() {
     }
     // Leonardo, the Balance (color identity WUBRG) and Donatello: any colors.
     let pair = cards(&["Leonardo, the Balance", "Donatello, the Brains"]);
-    let mut d = deck(&["Leonardo, the Balance", "Donatello, the Brains"], "Island", 95);
-    d.extend(cards(&["Lightning Bolt", "Giant Growth", "Swords to Plowshares"]));
+    let mut d = deck(
+        &["Leonardo, the Balance", "Donatello, the Brains"],
+        "Island",
+        95,
+    );
+    d.extend(cards(&[
+        "Lightning Bolt",
+        "Giant Growth",
+        "Swords to Plowshares",
+    ]));
     assert!(check_commander_deck(&d, &pair, &[], false).is_empty());
 }
 
@@ -257,12 +274,21 @@ fn partner_character_select_pairs_only_with_partner_character_select() {
     );
     supported("April O'Neil, Live on the Scene");
     assert!(can_pair("Donatello, the Brains", "Splinter, the Mentor"));
-    assert!(can_pair("April O'Neil, Live on the Scene", "Michelangelo, the Heart"));
+    assert!(can_pair(
+        "April O'Neil, Live on the Scene",
+        "Michelangelo, the Heart"
+    ));
     // Not with plain partner, "partner with", or "Partner—Friends forever".
     assert!(!can_pair("Donatello, the Brains", "Kraum, Ludevic's Opus"));
     assert!(!can_pair("Kraum, Ludevic's Opus", "Donatello, the Brains"));
-    assert!(!can_pair("Splinter, the Mentor", "Pippin, Warden of Isengard"));
-    assert!(!can_pair("Splinter, the Mentor", "Wernog, Rider's Chaplain"));
+    assert!(!can_pair(
+        "Splinter, the Mentor",
+        "Pippin, Warden of Isengard"
+    ));
+    assert!(!can_pair(
+        "Splinter, the Mentor",
+        "Wernog, Rider's Chaplain"
+    ));
 }
 
 #[test]

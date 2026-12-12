@@ -15,7 +15,13 @@ use mtg_engine::*;
 
 /// Puts `name` in P1's hand and casts it during P1's main phase (P1 gets the mana it
 /// needs from `lands` of `land`); returns the spell.
-fn p1_casts(t: &mut TestGame, name: &str, land: &str, lands: usize, targets: &[Entity]) -> ObjectId {
+fn p1_casts(
+    t: &mut TestGame,
+    name: &str,
+    land: &str,
+    lands: usize,
+    targets: &[Entity],
+) -> ObjectId {
     t.lands(P1, land, lands);
     let c = t.hand(P1, name);
     t.cast(P1, c).targets(targets).go()
@@ -35,7 +41,10 @@ fn reprieve_returns_a_spell_to_its_owners_hand_and_draws() {
     t.cast(P0, r).target(bears).go();
     let c = target_choices(&t, P0).pop().unwrap();
     assert!(c.contains(&Entity::Object(bears)));
-    assert!(!c.contains(&Entity::Object(land)), "a permanent isn't a spell");
+    assert!(
+        !c.contains(&Entity::Object(land)),
+        "a permanent isn't a spell"
+    );
     t.resolve_all();
     assert!(t.in_hand(P1, "Grizzly Bears"));
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
@@ -158,7 +167,13 @@ fn turn_aside_counters_a_spell_that_targets_your_permanent() {
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Grizzly Bears");
     let theirs = t.battlefield(P1, "Grizzly Bears");
-    let growth = p1_casts(&mut t, "Giant Growth", "Forest", 1, &[Entity::Object(theirs)]);
+    let growth = p1_casts(
+        &mut t,
+        "Giant Growth",
+        "Forest",
+        1,
+        &[Entity::Object(theirs)],
+    );
     let shock = p1_casts(&mut t, "Shock", "Mountain", 1, &[Entity::Player(P0)]);
     t.lands(P0, "Island", 2);
     let ta = t.hand(P0, "Turn Aside");
@@ -167,7 +182,13 @@ fn turn_aside_counters_a_spell_that_targets_your_permanent() {
         "neither spell targets a permanent you control"
     );
     t.clear_answers();
-    let bolt = p1_casts(&mut t, "Lightning Bolt", "Mountain", 1, &[Entity::Object(mine)]);
+    let bolt = p1_casts(
+        &mut t,
+        "Lightning Bolt",
+        "Mountain",
+        1,
+        &[Entity::Object(mine)],
+    );
     t.cast(P0, ta).target(bolt).go();
     let c = target_choices(&t, P0).pop().unwrap();
     assert_eq!(c, vec![Entity::Object(bolt)]);
@@ -394,8 +415,16 @@ fn fend_off_prevents_combat_damage_dealt_by_a_creature() {
     t.advance_to(P1, Step::EndOfCombat);
     assert!(t.on_battlefield(bears), "the Giant's damage was prevented");
     assert_eq!(t.obj_now(bears).damage, 0);
-    assert_eq!(t.obj_now(giant).damage, 2, "damage dealt to it isn't prevented");
-    assert_eq!(t.life(P0), 18, "the other attacker's damage isn't prevented");
+    assert_eq!(
+        t.obj_now(giant).damage,
+        2,
+        "damage dealt to it isn't prevented"
+    );
+    assert_eq!(
+        t.life(P0),
+        18,
+        "the other attacker's damage isn't prevented"
+    );
 }
 
 #[test]
@@ -415,7 +444,11 @@ fn guardians_pledge_pumps_your_white_creatures() {
     assert_eq!(t.pt(bears), (2, 2), "not white");
     assert_eq!(t.pt(theirs), (2, 1), "not yours");
     let later = t.battlefield(P0, "Savannah Lions");
-    assert_eq!(t.pt(later), (2, 1), "the affected set is fixed on resolution");
+    assert_eq!(
+        t.pt(later),
+        (2, 1),
+        "the affected set is fixed on resolution"
+    );
     next_turn(&mut t);
     assert_eq!(t.pt(lions), (2, 1));
 }
@@ -484,7 +517,13 @@ fn bolt_bend_changes_the_target_of_a_spell() {
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Grizzly Bears");
     let theirs = t.battlefield(P1, "Grizzly Bears");
-    let bolt = p1_casts(&mut t, "Lightning Bolt", "Mountain", 1, &[Entity::Object(mine)]);
+    let bolt = p1_casts(
+        &mut t,
+        "Lightning Bolt",
+        "Mountain",
+        1,
+        &[Entity::Object(mine)],
+    );
     let div = p1_casts(&mut t, "Opt", "Island", 1, &[]);
     t.lands(P0, "Mountain", 4);
     let s = t.hand(P0, "Bolt Bend");

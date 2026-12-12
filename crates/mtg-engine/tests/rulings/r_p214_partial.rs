@@ -75,9 +75,8 @@ fn rohirrim_chargers_is_exerted_as_it_is_declared_as_an_attacker() {
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     let from = t.asked().len();
     let card = t.exile(P0, "Rohirrim Chargers");
-    let new = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let new =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,
@@ -145,7 +144,10 @@ fn the_tarrasque_must_fight_if_there_is_a_legal_target() {
         "The Tarrasque",
         "Fighting is not optional. If there is at least one legal target for The Tarrasque's last ability, it must fight."
     );
-    has_ability("The Tarrasque", "it fights target creature defending player controls");
+    has_ability(
+        "The Tarrasque",
+        "it fights target creature defending player controls",
+    );
     // (Its "has haste and ward {10} as long as it was cast" compiles too: see
     // `tests/cards/grant_conditions.rs`.)
     assert!(card("The Tarrasque").unsupported_text().is_empty());
@@ -239,4 +241,3 @@ fn strax_dies_before_glory_of_battle_can_save_it() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Strax, Sontaran Nurse"));
 }
-

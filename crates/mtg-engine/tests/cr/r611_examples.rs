@@ -1,8 +1,8 @@
 //! The worked examples of CR 611 (continuous effects), played out as tests. The CR 611.2b
 //! and 611.2c examples are cited by tests in `r609_611_continuous.rs`.
 
-use crate::r600_examples_common::*;
 use crate::r506_common::apply;
+use crate::r600_examples_common::*;
 use mtg_engine::ability::*;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;

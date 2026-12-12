@@ -25,7 +25,10 @@ use crate::types::Color;
 const QUALITIES: [(&str, &str); 4] = [
     ("the creature type of your choice", "the chosen type"),
     ("the color of your choice", "the chosen color"),
-    ("the basic land type of your choice", "the chosen basic land type"),
+    (
+        "the basic land type of your choice",
+        "the chosen basic land type",
+    ),
     ("the card type of your choice", "the chosen card type"),
 ];
 
@@ -69,7 +72,9 @@ fn protection_colorless_or_color(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let subj = body
         .strip_suffix(" gains protection from colorless or from the color of your choice")
-        .or_else(|| body.strip_suffix(" gain protection from colorless or from the color of your choice"))?;
+        .or_else(|| {
+            body.strip_suffix(" gain protection from colorless or from the color of your choice")
+        })?;
     let (what, rest) = object_ref(subj, b)?;
     if !end(&rest).is_empty() || matches!(what, Sel::None) {
         return None;
@@ -196,10 +201,7 @@ fn choose_kind(l: &str, _b: &mut Builder) -> Option<Effect> {
         let mut except = Vec::new();
         for w in t.split(" or ") {
             let w = w.trim();
-            let found = lists
-                .creature
-                .iter()
-                .find(|x| x.eq_ignore_ascii_case(w))?;
+            let found = lists.creature.iter().find(|x| x.eq_ignore_ascii_case(w))?;
             except.push(found.clone());
         }
         ChoiceKind::CreatureTypeOtherThan(except)
@@ -244,7 +246,11 @@ fn each_player_chooses_creature_type(l: &str, _b: &mut Builder) -> Option<Effect
     }
     let json = serde_json::to_string(&EACH_PLAYERS_TYPE).ok()?;
     Some(Effect::Custom(
-        format!("{}{json}", crate::kw::choice_grammar::EACH_CHOOSES_CREATURE_TYPE).into(),
+        format!(
+            "{}{json}",
+            crate::kw::choice_grammar::EACH_CHOOSES_CREATURE_TYPE
+        )
+        .into(),
     ))
 }
 

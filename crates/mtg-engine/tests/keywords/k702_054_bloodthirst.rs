@@ -114,7 +114,10 @@ fn bloodthirst_x_counts_all_damage_dealt_to_your_opponents_this_turn() {
 #[test]
 fn each_instance_of_bloodthirst_applies_separately() {
     cr!("702.54c");
-    ruling!("Bloodlord of Vaasgoth", "Multiple instances of bloodthirst are cumulative");
+    ruling!(
+        "Bloodlord of Vaasgoth",
+        "Multiple instances of bloodthirst are cumulative"
+    );
     assert_supported("Bloodlord of Vaasgoth");
     assert_supported("Vampire Outcasts");
     let mut t = TestGame::new(2);

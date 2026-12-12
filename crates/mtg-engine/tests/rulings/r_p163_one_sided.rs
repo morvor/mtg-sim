@@ -48,16 +48,29 @@ fn minus_n_sweepers_lock_in_the_affected_creatures() {
         "Make Obsolete",
         "The set of creatures affected by Make Obsolete is determined as the spell resolves. Creatures your opponents begin to control later in the turn and noncreature permanents that become creatures later in the turn won't get -1/-1."
     );
-    for name in ["Cower in Fear", "Suffocating Fumes", "Make Obsolete", "Massacre Wurm"] {
+    for name in [
+        "Cower in Fear",
+        "Suffocating Fumes",
+        "Make Obsolete",
+        "Massacre Wurm",
+    ] {
         supported(name);
     }
-    locked_in("Cower in Fear", |t| cast_resolve(t, P0, "Cower in Fear", &[]), 1);
+    locked_in(
+        "Cower in Fear",
+        |t| cast_resolve(t, P0, "Cower in Fear", &[]),
+        1,
+    );
     locked_in(
         "Suffocating Fumes",
         |t| cast_resolve(t, P0, "Suffocating Fumes", &[]),
         1,
     );
-    locked_in("Make Obsolete", |t| cast_resolve(t, P0, "Make Obsolete", &[]), 1);
+    locked_in(
+        "Make Obsolete",
+        |t| cast_resolve(t, P0, "Make Obsolete", &[]),
+        1,
+    );
     locked_in(
         "Massacre Wurm",
         |t| {
@@ -116,8 +129,18 @@ fn assert_creature_types_only(t: &TestGame, from: usize) {
     for ok in ["Fish", "Artificer", "Bear"] {
         assert!(opts[0].iter().any(|o| o == ok), "{ok}");
     }
-    for bad in ["Artifact", "Snow", "Legendary", "Creature", "Equipment", "Forest"] {
-        assert!(!opts[0].iter().any(|o| o.eq_ignore_ascii_case(bad)), "{bad}");
+    for bad in [
+        "Artifact",
+        "Snow",
+        "Legendary",
+        "Creature",
+        "Equipment",
+        "Forest",
+    ] {
+        assert!(
+            !opts[0].iter().any(|o| o.eq_ignore_ascii_case(bad)),
+            "{bad}"
+        );
     }
 }
 
@@ -240,9 +263,10 @@ fn celestial_judgment_chooses_on_resolution_any_creature_of_each_power() {
     prefer(&mut t, P0, &[thopter, g2]);
     let from = n_asked(&t);
     let spell = cast_new(&mut t, P0, "Celestial Judgment", &[]);
-    assert!(!t.asked()[from..]
-        .iter()
-        .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. } | Decision::ChooseTargets { .. })));
+    assert!(!t.asked()[from..].iter().any(|(_, d)| matches!(
+        d,
+        Decision::ChooseEntities { .. } | Decision::ChooseTargets { .. }
+    )));
     let from = n_asked(&t);
     t.resolve();
     assert!(resolved(&t, spell));
@@ -259,7 +283,10 @@ fn celestial_judgment_chooses_on_resolution_any_creature_of_each_power() {
 #[test]
 fn expel_the_interlopers_numbers_include_0_and_10() {
     cr!("608.2d");
-    ruling!("Expel the Interlopers", "The numbers you may choose include 0 and 10.");
+    ruling!(
+        "Expel the Interlopers",
+        "The numbers you may choose include 0 and 10."
+    );
     supported("Expel the Interlopers");
     for (n, thopter_dies, colossus_dies) in [(0, true, true), (10, false, true)] {
         let mut t = TestGame::new(2);
@@ -540,7 +567,10 @@ fn sagittars_volley_hits_every_opponents_flyers_and_needs_its_target() {
 #[test]
 fn fell_the_mighty_spares_the_target_and_needs_it() {
     cr!("608.2b", "608.2h");
-    ruling!("Fell the Mighty", "Fell the Mighty won't destroy the target creature.");
+    ruling!(
+        "Fell the Mighty",
+        "Fell the Mighty won't destroy the target creature."
+    );
     ruling!(
         "Fell the Mighty",
         "If the target creature is an illegal target when Fell the Mighty tries to resolve, Fell the Mighty won't resolve and none of its effects will happen. No creatures will be destroyed."
@@ -616,11 +646,10 @@ fn winds_of_abandon_counts_a_token_that_ceased_to_exist() {
     t.library_top(P1, "Forest");
     cast_resolve(&mut t, P0, "Winds of Abandon", &[obj(soldier)]);
     assert!(!t.g.is_live(soldier) || !t.on_battlefield(soldier));
-    let forests: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.chars.name == "Forest")
-        .collect();
+    let forests: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.chars.name == "Forest")
+            .collect();
     assert_eq!(forests.len(), 1);
     assert!(forests[0].tapped);
 }

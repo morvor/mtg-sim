@@ -281,8 +281,7 @@ fn plural_self(ctx: &CompileContext) -> bool {
     }
     let text = crate::oracle::raw_text();
     [
-        "become", "enter", "attack", "block", "deal", "leave", "die", "have", "are", "get",
-        "gain",
+        "become", "enter", "attack", "block", "deal", "leave", "die", "have", "are", "get", "gain",
     ]
     .iter()
     .any(|v| text.contains(&format!("{short} {v} ")))
@@ -307,7 +306,9 @@ pub fn plural_pronoun(s: &str) -> Option<&str> {
             }
         }
     }
-    let r = s.strip_prefix("each of those ").or_else(|| s.strip_prefix("those "))?;
+    let r = s
+        .strip_prefix("each of those ")
+        .or_else(|| s.strip_prefix("those "))?;
     NOUNS
         .iter()
         .find_map(|n| r.strip_prefix(n).filter(|r| word_end(r)))
@@ -404,7 +405,9 @@ pub fn them_player(s: &str, b: &Builder) -> Option<PlayerRef> {
     // deals 2 damage to them"), unless the spell's targets are a group "them" could mean.
     if matches!(b.it, Sel::TriggerSpell)
         && (!matches!(b.it_player, PlayerRef::TriggerPlayer)
-            || crate::oracle::raw_text().to_lowercase().contains("targets one or more"))
+            || crate::oracle::raw_text()
+                .to_lowercase()
+                .contains("targets one or more"))
     {
         return None;
     }

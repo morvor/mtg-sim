@@ -400,11 +400,11 @@ inventory::submit! { EffectPattern { name: "if [condition] and [object] isn't le
 /// them all.
 pub(crate) fn group_condition_run(effects: &mut Vec<Effect>) {
     let subject_of = |e: &Effect| match e {
-        Effect::If { cond, otherwise, .. } if matches!(**otherwise, Effect::Noop) => {
-            super::conditions_this_way::cond_subject(cond)
-                .map(|s| format!("{s:?}"))
-                .or_else(|| super::choice_grammar_per_player::choice_run_key(cond))
-        }
+        Effect::If {
+            cond, otherwise, ..
+        } if matches!(**otherwise, Effect::Noop) => super::conditions_this_way::cond_subject(cond)
+            .map(|s| format!("{s:?}"))
+            .or_else(|| super::choice_grammar_per_player::choice_run_key(cond)),
         _ => None,
     };
     let Some(subject) = effects.last().and_then(subject_of) else {
@@ -517,7 +517,8 @@ fn otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     // instruction that starts by putting the card the condition is about somewhere, joined
     // with more, is about that card; with no card (an empty library) none of it happens.
     if let (Some(sel @ Sel::Var(_)), Effect::Seq(v)) = (&subject, &e) {
-        if v.len() >= 2 && matches!(&v[0], Effect::Move { what, .. } if format!("{what:?}") == format!("{sel:?}"))
+        if v.len() >= 2
+            && matches!(&v[0], Effect::Move { what, .. } if format!("{what:?}") == format!("{sel:?}"))
         {
             e = Effect::If {
                 cond: Condition::SelMatches(sel.clone(), Filter::Any),

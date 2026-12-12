@@ -31,7 +31,10 @@ fn living_lore_has_the_exiled_cards_mana_value() {
 #[test]
 fn living_lore_with_nothing_to_exile_is_zero_zero() {
     cr!("614.12", "704.5f");
-    ruling!("Living Lore", "it will enter the battlefield as a 0/0 creature");
+    ruling!(
+        "Living Lore",
+        "it will enter the battlefield as a 0/0 creature"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 4);
     let ll = t.hand(P0, "Living Lore");
@@ -52,10 +55,9 @@ fn sutured_ghoul_adds_up_the_exiled_creature_cards() {
     let ghoul = t.graveyard(P0, "Sutured Ghoul");
     // It enters from the graveyard: it can't exile itself.
     t.answer_choose(P0, &[Entity::Object(giant), Entity::Object(bears)]);
-    let g = t
-        .g
-        .move_object(ghoul, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let g =
+        t.g.move_object(ghoul, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     assert!(t.on_battlefield(g));
     assert!(t.in_exile("Hill Giant") && t.in_exile("Grizzly Bears"));
     assert!(t.in_graveyard(P0, "Craw Wurm"));
@@ -114,7 +116,10 @@ fn mimeoplasm_enters_with_counters_for_each_card_exiled() {
 #[test]
 fn ulamogs_despoiler_processes_two_cards_for_counters() {
     cr!("614.12", "118.12");
-    ruling!("Ulamog's Despoiler", "you may choose cards owned by different opponents");
+    ruling!(
+        "Ulamog's Despoiler",
+        "you may choose cards owned by different opponents"
+    );
     assert_supported("Ulamog's Despoiler");
     let mut t = TestGame::new(3);
     t.exile(P1, "Grizzly Bears");

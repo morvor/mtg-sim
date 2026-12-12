@@ -12,7 +12,9 @@ use mtg_engine::*;
 /// Puts `n` Bobbleheads under `p`'s control besides `first` (Charisma Bobbleheads, whose
 /// own abilities don't matter here) and returns them.
 fn more_bobbleheads(t: &mut TestGame, p: PlayerId, n: usize) -> Vec<ObjectId> {
-    (0..n).map(|_| t.battlefield(p, "Charisma Bobblehead")).collect()
+    (0..n)
+        .map(|_| t.battlefield(p, "Charisma Bobblehead"))
+        .collect()
 }
 
 #[test]

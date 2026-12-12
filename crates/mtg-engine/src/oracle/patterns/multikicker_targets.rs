@@ -25,7 +25,8 @@ fn choose_targets_for_each_kick(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let (mut spec, tail) = parse_any_target(first)?;
-    if !end(tail).is_empty() || spec.fixed_min() != Some(1) || !matches!(spec.max, Value::Const(1)) {
+    if !end(tail).is_empty() || spec.fixed_min() != Some(1) || !matches!(spec.max, Value::Const(1))
+    {
         return None;
     }
     // Exactly one more than the number of times it was kicked (CR 601.2c).

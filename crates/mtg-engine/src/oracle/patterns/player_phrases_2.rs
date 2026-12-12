@@ -149,7 +149,10 @@ inventory::submit! { super::EffectPattern { name: "opponents [do something] (you
 fn damage_to_random_opponent(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     for (suffix, chooser) in [
-        (" to an opponent chosen at random", "choose an opponent at random"),
+        (
+            " to an opponent chosen at random",
+            "choose an opponent at random",
+        ),
         (" to a player chosen at random", "choose a player at random"),
     ] {
         let Some(head) = l.strip_suffix(suffix) else {
@@ -161,9 +164,9 @@ fn damage_to_random_opponent(l: &str, b: &mut Builder) -> Option<Effect> {
         let targets = b.targets.len();
         let saved = b.it_player.clone();
         let choose = crate::oracle::effects::parse_clause(chooser, b);
-        let deal = choose
-            .as_ref()
-            .and_then(|_| crate::oracle::effects::parse_clause(&format!("{head} to that player"), b));
+        let deal = choose.as_ref().and_then(|_| {
+            crate::oracle::effects::parse_clause(&format!("{head} to that player"), b)
+        });
         match (choose, deal) {
             (Some(c), Some(d)) if b.targets.len() == targets => {
                 return Some(Effect::seq(vec![c, d]))

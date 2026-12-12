@@ -43,7 +43,12 @@ fn coralhelm_guide_after_blocks() {
         "Coralhelm Guide",
         "Activating Coralhelm Guide's ability after a creature has become blocked won't cause that creature to become unblocked."
     );
-    activate_after_block("Coralhelm Guide", Some("Hill Giant"), 0, &[(ManaType::U, 5)]);
+    activate_after_block(
+        "Coralhelm Guide",
+        Some("Hill Giant"),
+        0,
+        &[(ManaType::U, 5)],
+    );
 }
 
 #[test]
@@ -83,7 +88,12 @@ fn suspicious_bookcase_after_blocks() {
         "Suspicious Bookcase",
         "Activating Suspicious Bookcase's ability after a creature has become blocked won't cause that creature to become unblocked."
     );
-    activate_after_block("Suspicious Bookcase", Some("Hill Giant"), 0, &[(ManaType::C, 3)]);
+    activate_after_block(
+        "Suspicious Bookcase",
+        Some("Hill Giant"),
+        0,
+        &[(ManaType::C, 3)],
+    );
 }
 
 #[test]
@@ -93,7 +103,12 @@ fn amphin_pathmage_after_blocks() {
         "Amphin Pathmage",
         "Activating the ability after blockers have been declared won’t have any effect. It won’t change or undo any blocks."
     );
-    activate_after_block("Amphin Pathmage", Some("Hill Giant"), 0, &[(ManaType::U, 3)]);
+    activate_after_block(
+        "Amphin Pathmage",
+        Some("Hill Giant"),
+        0,
+        &[(ManaType::U, 3)],
+    );
 }
 
 #[test]
@@ -118,7 +133,12 @@ fn rogues_passage_after_blocks() {
         "Rogue's Passage",
         "Activating the second ability of Rogue's Passage after a creature has become blocked won't cause that creature to become unblocked."
     );
-    activate_after_block("Rogue's Passage", Some("Hill Giant"), 1, &[(ManaType::C, 4)]);
+    activate_after_block(
+        "Rogue's Passage",
+        Some("Hill Giant"),
+        1,
+        &[(ManaType::C, 4)],
+    );
 }
 
 #[test]
@@ -128,7 +148,12 @@ fn elvenkings_harper_after_blocks() {
         "Elvenking's Harper",
         "Once a creature has been blocked, activating the ability of Elvenking's Harper won't cause that creature to become unblocked."
     );
-    activate_after_block("Elvenking's Harper", Some("Hill Giant"), 0, &[(ManaType::U, 5)]);
+    activate_after_block(
+        "Elvenking's Harper",
+        Some("Hill Giant"),
+        0,
+        &[(ManaType::U, 5)],
+    );
 }
 
 #[test]

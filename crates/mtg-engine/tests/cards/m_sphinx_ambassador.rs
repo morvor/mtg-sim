@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn takes_the_creature_if_the_name_is_wrong() {
     cr!("701.23a", "510.2");
-    ruling!("Sphinx Ambassador", "If it doesn’t, but it’s a creature card, you may put it onto the battlefield");
+    ruling!(
+        "Sphinx Ambassador",
+        "If it doesn’t, but it’s a creature card, you may put it onto the battlefield"
+    );
     let mut t = TestGame::new(2);
     let sphinx = t.battlefield(P0, "Sphinx Ambassador");
     let wurm = t.library_top(P1, "Craw Wurm");

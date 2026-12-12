@@ -20,7 +20,11 @@ fn assert_supported(names: &[&str]) {
 fn assert_compiles(cards: &[(&str, &str)]) {
     for (n, piece) in cards {
         let c = card(n);
-        let all: String = c.faces.iter().map(|f| f.chars.rules_text.to_string()).collect();
+        let all: String = c
+            .faces
+            .iter()
+            .map(|f| f.chars.rules_text.to_string())
+            .collect();
         assert!(
             all.to_lowercase().contains(&piece.to_lowercase()),
             "{n} has no text {piece:?}"
@@ -62,7 +66,11 @@ fn sorcery(name: &str, text: &str) -> mtg_engine::card::CardDef {
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: name.into(),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
@@ -84,9 +92,18 @@ fn objs(ids: &[ObjectId]) -> Vec<Entity> {
 #[test]
 fn exile_family_texts_compile() {
     assert_compiles(&[
-        ("Kaya, Orzhov Usurper", "Exile up to two target cards from a single graveyard"),
-        ("Ashiok, Nightmare Weaver", "Exile all cards from all opponents' hands and graveyards"),
-        ("Summon: Esper Valigarmanda", "Exile an instant or sorcery card from each graveyard"),
+        (
+            "Kaya, Orzhov Usurper",
+            "Exile up to two target cards from a single graveyard",
+        ),
+        (
+            "Ashiok, Nightmare Weaver",
+            "Exile all cards from all opponents' hands and graveyards",
+        ),
+        (
+            "Summon: Esper Valigarmanda",
+            "Exile an instant or sorcery card from each graveyard",
+        ),
     ]);
 }
 
@@ -205,7 +222,12 @@ fn titanias_command_life_for_each_card_exiled_this_way() {
     t.resolve();
     assert_eq!(t.graveyard_size(P1), 0);
     assert_eq!(t.life(P0), 23);
-    assert_eq!(t.named_on_battlefield("Bear Token").len(), 2, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Bear Token").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -257,9 +279,18 @@ fn discard_and_draw_family_compiles() {
         "Pitiless Carnage",
     ]);
     assert_compiles(&[
-        ("Path of the Pyromancer", "Discard all the cards in your hand"),
-        ("Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "You may discard up to two cards"),
-        ("Felothar the Steadfast", "then discard cards equal to its power"),
+        (
+            "Path of the Pyromancer",
+            "Discard all the cards in your hand",
+        ),
+        (
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+            "You may discard up to two cards",
+        ),
+        (
+            "Felothar the Steadfast",
+            "then discard cards equal to its power",
+        ),
     ]);
 }
 
@@ -896,11 +927,7 @@ fn suffer_the_past_targets_cards_in_the_target_players_graveyard() {
     let b = t.graveyard(P1, "Shock");
     let mine = t.graveyard(P0, "Forest");
     let s = t.hand(P0, "Suffer the Past");
-    t.cast(P0, s)
-        .x(2)
-        .target(P1)
-        .targets(&objs(&[a, b]))
-        .go();
+    t.cast(P0, s).x(2).target(P1).targets(&objs(&[a, b])).go();
     // Only cards in the chosen player's graveyard could be chosen.
     let asked = t.asked();
     let cands = asked
@@ -963,7 +990,9 @@ fn metalworker_adds_two_colorless_per_revealed_artifact() {
     t.activate(P0, m, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(
-        t.g.player(P0).mana_pool.count(mtg_engine::mana::ManaType::C),
+        t.g.player(P0)
+            .mana_pool
+            .count(mtg_engine::mana::ManaType::C),
         4
     );
 }
@@ -1060,7 +1089,9 @@ fn neheb_draws_and_adds_red_for_each_discarded_card() {
     assert_eq!(t.hand_size(P0), 3);
     assert!(t.in_graveyard(P0, "Shock"));
     assert_eq!(
-        t.g.player(P0).mana_pool.count(mtg_engine::mana::ManaType::R),
+        t.g.player(P0)
+            .mana_pool
+            .count(mtg_engine::mana::ManaType::R),
         2
     );
 }
@@ -1177,7 +1208,11 @@ fn grubs_command_returns_milled_goblins() {
     t.library_top(P1, "Goblin Bushwhacker");
     let creature = t.battlefield(P1, "Hill Giant");
     let gc = t.hand(P0, "Grub's Command");
-    t.cast(P0, gc).modes(&[2, 3]).target(creature).target(P1).go();
+    t.cast(P0, gc)
+        .modes(&[2, 3])
+        .target(creature)
+        .target(P1)
+        .go();
     t.resolve();
     assert!(t.in_hand(P1, "Goblin Guide"));
     assert!(t.in_hand(P1, "Goblin Bushwhacker"));
@@ -1540,7 +1575,11 @@ fn erebos_intervention_exiles_up_to_twice_x_cards() {
     t.lands(P0, "Swamp", 3);
     let cards: Vec<ObjectId> = (0..5).map(|_| t.graveyard(P1, "Shock")).collect();
     let d = t.hand(P0, "Erebos's Intervention");
-    t.cast(P0, d).x(2).modes(&[1]).targets(&objs(&cards[..4])).go();
+    t.cast(P0, d)
+        .x(2)
+        .modes(&[1])
+        .targets(&objs(&cards[..4]))
+        .go();
     // At most four could be chosen.
     let max = t
         .asked()
@@ -1601,7 +1640,9 @@ fn mana_seism_adds_colorless_per_land_sacrificed() {
     t.resolve();
     assert_eq!(t.graveyard_size(P0), 3);
     assert_eq!(
-        t.g.player(P0).mana_pool.count(mtg_engine::mana::ManaType::C),
+        t.g.player(P0)
+            .mana_pool
+            .count(mtg_engine::mana::ManaType::C),
         2
     );
 }
@@ -2023,7 +2064,9 @@ fn jace_perfected_mind_twenty_cards_in_a_graveyard() {
     cr!("701.17a");
     let mut t = TestGame::new(2);
     let j = t.battlefield(P0, "Jace, the Perfected Mind");
-    t.g.objects[j.0 as usize].counters.insert("loyalty".into(), 5);
+    t.g.objects[j.0 as usize]
+        .counters
+        .insert("loyalty".into(), 5);
     for _ in 0..17 {
         t.graveyard(P1, "Shock");
     }
@@ -2033,7 +2076,9 @@ fn jace_perfected_mind_twenty_cards_in_a_graveyard() {
     assert_eq!(t.hand_size(P0), 3);
     let mut t = TestGame::new(2);
     let j = t.battlefield(P0, "Jace, the Perfected Mind");
-    t.g.objects[j.0 as usize].counters.insert("loyalty".into(), 5);
+    t.g.objects[j.0 as usize]
+        .counters
+        .insert("loyalty".into(), 5);
     t.activate(P0, j, 1, &[Entity::Player(P1)]).unwrap();
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 1);
@@ -2059,7 +2104,10 @@ fn nicol_bolas_exiles_all_but_the_bottom_card() {
     let bottom = t.g.player(P1).library[0];
     let s = t.custom(
         P0,
-        sorcery("Bolas Probe", "Exile all but the bottom card of target player's library."),
+        sorcery(
+            "Bolas Probe",
+            "Exile all but the bottom card of target player's library.",
+        ),
         Zone::Hand(P0),
     );
     t.cast(P0, s).target(P1).go();
@@ -2305,9 +2353,19 @@ fn mangaras_blessing_gains_life_now_and_returns_at_end_step() {
         if leaves {
             // It leaves the graveyard and comes back: a new object, not returned.
             let now = t.g.current(mb);
-            t.g.move_object(now, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+            t.g.move_object(
+                now,
+                Zone::Exile,
+                mtg_engine::events::MoveCause::Effect,
+                None,
+            );
             let back = t.g.current(mb);
-            t.g.move_object(back, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+            t.g.move_object(
+                back,
+                Zone::Graveyard(P0),
+                mtg_engine::events::MoveCause::Effect,
+                None,
+            );
         }
         t.advance_to_step(mtg_engine::turn::Step::End);
         t.resolve_all();
@@ -2373,7 +2431,11 @@ fn reviewed_wordings_are_read_faithfully_or_not_at_all() {
     // The fateful hour sentence has more instructions than the text up to the comma:
     // read as all three of them, or not at all (see `courageous_resolve_fateful_hour`).
     let def = card("Courageous Resolve");
-    if def.unsupported_text().iter().all(|u| !u.contains("can't lose life")) {
+    if def
+        .unsupported_text()
+        .iter()
+        .all(|u| !u.contains("can't lose life"))
+    {
         let dbg = format!("{:?}", def.faces[0].chars.abilities);
         for r in ["CantLoseLife", "CantLoseGame", "CantWinGame"] {
             assert!(dbg.contains(r), "{r} missing: {dbg}");
@@ -2386,7 +2448,9 @@ fn jace_perfected_mind_mills_three_times_x() {
     cr!("701.17a", "107.3a");
     let mut t = TestGame::new(2);
     let j = t.battlefield(P0, "Jace, the Perfected Mind");
-    t.g.objects[j.0 as usize].counters.insert("loyalty".into(), 5);
+    t.g.objects[j.0 as usize]
+        .counters
+        .insert("loyalty".into(), 5);
     t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(2));
     t.activate(P0, j, 2, &[Entity::Player(P1)]).unwrap();
     t.resolve_all();

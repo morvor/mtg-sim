@@ -55,7 +55,13 @@ fn start_subgame(t: &mut TestGame) -> (TestGame, Vec<(ObjectId, ObjectId)>) {
 }
 
 fn end_subgame(t: &mut TestGame, s: TestGame, outside: Vec<(ObjectId, ObjectId)>) {
-    subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
+    subgame::finish(
+        &mut t.g,
+        Subgame {
+            game: s.g.clone(),
+            outside,
+        },
+    );
 }
 
 #[test]
@@ -533,7 +539,10 @@ fn cards_brought_in_from_the_main_game_trigger_main_game_abilities_later() {
     // The Bears left the main-game graveyard (into the library with the other cards);
     // the Tomb's ability waits to be put onto the stack until the main game continues.
     assert!(!t.in_graveyard(P0, "Grizzly Bears"));
-    assert!(!t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").is_empty());
+    assert!(!t
+        .g
+        .find_in_zone(Zone::Library(P0), "Grizzly Bears")
+        .is_empty());
     assert!(t.g.stack.is_empty());
     t.settle();
     assert_eq!(t.g.stack.len(), 1);
@@ -544,7 +553,10 @@ fn cards_brought_in_from_the_main_game_trigger_main_game_abilities_later() {
 #[test]
 fn every_traditional_card_in_the_subgame_goes_to_the_main_game_library() {
     cr!("729.5");
-    ruling!("Shahrazad", "This includes cards in the subgame’s Exile zone.");
+    ruling!(
+        "Shahrazad",
+        "This includes cards in the subgame’s Exile zone."
+    );
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -559,7 +571,12 @@ fn every_traditional_card_in_the_subgame_goes_to_the_main_game_library() {
     let exiled = s.g.player(P0).hand[0];
     s.g.exile_object(exiled, None);
     let phased = s.g.player(P0).hand[0];
-    s.g.move_object(phased, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    s.g.move_object(
+        phased,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     let now = s.g.current(phased);
     s.g.objects[now.0 as usize].phased_out = true;
     let before = t.g.objects.len();
@@ -574,7 +591,11 @@ fn every_traditional_card_in_the_subgame_goes_to_the_main_game_library() {
 fn supplementary_decks_move_into_the_subgame_and_back() {
     cr!("729.2a", "729.5a");
     let mut t = planechase_game(2, false);
-    add_planar_deck(&mut t, P0, &["Goldmeadow", "The Fourth Sphere", "Panopticon"]);
+    add_planar_deck(
+        &mut t,
+        P0,
+        &["Goldmeadow", "The Fourth Sphere", "Panopticon"],
+    );
     add_planar_deck(&mut t, P1, &["Tazeem", "Akoum"]);
     planechase::set_starting_plane(&mut t.g);
     let face_up: Vec<ObjectId> = planechase::face_up_planar_cards(&t.g);
@@ -591,7 +612,10 @@ fn supplementary_decks_move_into_the_subgame_and_back() {
     // and put back into its deck.
     assert_eq!(planechase::planar_deck(&t.g, P0).len(), 2);
     assert_eq!(planechase::planar_deck(&t.g, P1).len(), 2);
-    assert_eq!(names(&t.g, &planechase::face_up_planar_cards(&t.g)), vec!["Goldmeadow"]);
+    assert_eq!(
+        names(&t.g, &planechase::face_up_planar_cards(&t.g)),
+        vec!["Goldmeadow"]
+    );
 }
 
 #[test]
@@ -613,7 +637,9 @@ fn a_vanguard_moves_into_the_subgame_and_back() {
     assert_eq!(s.g.obj(v).zone, Zone::Command);
     assert_eq!(s.g.player(P0).life, 15);
     end_subgame(&mut t, s, outside);
-    let v = t.g.vanguard_of(P0).expect("P0's vanguard back in the main game");
+    let v =
+        t.g.vanguard_of(P0)
+            .expect("P0's vanguard back in the main game");
     assert_eq!(t.g.obj(v).zone, Zone::Command);
     assert!(!t.g.obj(v).face_down);
 }
@@ -702,7 +728,10 @@ fn a_subgame_within_a_subgame() {
     let (ss, outside2) = start_subgame(&mut s);
     assert_eq!(ss.g.subgames.depth, 2);
     assert!(s.g.player(P1).library.is_empty());
-    assert_eq!(ss.g.player(P1).library.len() + ss.g.player(P1).hand.len(), sub_lib);
+    assert_eq!(
+        ss.g.player(P1).library.len() + ss.g.player(P1).hand.len(),
+        sub_lib
+    );
     end_subgame(&mut s, ss, outside2);
     assert_eq!(s.library_size(P1), sub_lib);
     assert!(t.g.player(P1).library.is_empty());
@@ -724,7 +753,9 @@ fn restarting_a_subgame_doesnt_affect_the_main_game() {
     let (mut s, outside) = start_subgame(&mut t);
     s.set_step(P0, Step::PrecombatMain);
     let k = s.battlefield(P0, "Karn Liberated");
-    s.g.objects[k.0 as usize].counters.insert("loyalty".into(), 30);
+    s.g.objects[k.0 as usize]
+        .counters
+        .insert("loyalty".into(), 30);
     // "−14: Restart the game, ..."
     s.activate(P0, k, 2, &[]).unwrap();
     s.g.resolve_top();
@@ -736,7 +767,13 @@ fn restarting_a_subgame_doesnt_affect_the_main_game() {
     // The restarted subgame is the subgame: its winner is the subgame's winner.
     s.g.lose_game(P1);
     assert_eq!(s.g.result, Some(GameResult::Win(vec![P0])));
-    let result = subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
+    let result = subgame::finish(
+        &mut t.g,
+        Subgame {
+            game: s.g.clone(),
+            outside,
+        },
+    );
     assert_eq!(subgame::winners(&result), vec![P0]);
     assert_eq!(t.library_size(P0), 30 + 1);
 }
@@ -767,13 +804,18 @@ fn a_restarted_subgame_still_returns_the_right_cards_to_the_main_game() {
     assert!(s.in_hand(P0, "Hill Giant"));
     // The subgame restarts: the Giant is now a card of the restarted subgame.
     let k = s.battlefield(P0, "Karn Liberated");
-    s.g.objects[k.0 as usize].counters.insert("loyalty".into(), 30);
+    s.g.objects[k.0 as usize]
+        .counters
+        .insert("loyalty".into(), 30);
     s.activate(P0, k, 2, &[]).unwrap();
     s.g.resolve_top();
     assert_eq!(s.g.turn.number, 1);
     assert_eq!(s.g.subgames.depth, 1);
     let count = |t: &TestGame, zone: Zone, name: &str| t.g.find_in_zone(zone, name).len();
-    assert_eq!(count(&s, Zone::Library(P0), "Hill Giant") + count(&s, Zone::Hand(P0), "Hill Giant"), 1);
+    assert_eq!(
+        count(&s, Zone::Library(P0), "Hill Giant") + count(&s, Zone::Hand(P0), "Hill Giant"),
+        1
+    );
     end_subgame(&mut t, s, outside);
     // Main-game objects that weren't brought into the subgame stayed where they were.
     assert!(t.on_battlefield(bears));

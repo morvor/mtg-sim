@@ -109,7 +109,10 @@ fn two_ravenous_slimes_the_dying_creature_s_controller_picks_one() {
         assert_eq!(choices.len(), 1, "{choices:?}");
         assert_eq!(choices[0].0, P2, "the dying creature's controller chooses");
         assert_eq!(choices[0].1.len(), 2);
-        assert_ne!(choices[0].1[0], choices[0].1[1], "the options can be told apart");
+        assert_ne!(
+            choices[0].1[0], choices[0].1[1],
+            "the options can be told apart"
+        );
         assert_eq!(exiled(&t, "Hill Giant"), 1);
         let (got, other) = if chosen == P0 { (s0, s1) } else { (s1, s0) };
         assert_eq!(t.counters(got, counters::PLUS1), 3);
@@ -362,7 +365,9 @@ fn two_channel_harms_loop_until_a_player_declines() {
         let yes_no = |p: PlayerId| {
             t.asked()[from..]
                 .iter()
-                .filter(|(q, d)| *q == p && matches!(d, mtg_engine::decision::Decision::YesNo { .. }))
+                .filter(|(q, d)| {
+                    *q == p && matches!(d, mtg_engine::decision::Decision::YesNo { .. })
+                })
                 .count()
         };
         assert_eq!((yes_no(P0), yes_no(P1)), asked, "{p0_yes}/{p1_yes}");
@@ -490,7 +495,10 @@ fn a_next_time_prevention_is_used_up_by_a_batch_part_of_which_can_t_be_prevented
     activate_resolve(&mut t, P0, whip, "can't be prevented", "GG", &[obj(bears)]);
     cast_resolve(&mut t, P0, "Awe Strike", "W", &[obj(maw)]);
     t.attack(&[(maw, pl(P0))], &[(bears, maw)]);
-    assert!(!t.on_battlefield(bears), "the 2 to the Bears can't be prevented");
+    assert!(
+        !t.on_battlefield(bears),
+        "the 2 to the Bears can't be prevented"
+    );
     assert_eq!(t.life(P0), 24, "4 prevented, 4 gained");
     t.set_step(P1, Step::PostcombatMain);
     t.g.deal_damage(maw, pl(P0), 6, false);

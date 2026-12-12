@@ -64,7 +64,11 @@ fn lightning_mauler_partner_losing_haste_keeps_attacking() {
     assert!(has(&mut t, bears, mtg_engine::keywords::KeywordKind::Haste));
     crate::r_s01_common::attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     crate::r_s02_common::destroy(&mut t, m);
-    assert!(!has(&mut t, bears, mtg_engine::keywords::KeywordKind::Haste));
+    assert!(!has(
+        &mut t,
+        bears,
+        mtg_engine::keywords::KeywordKind::Haste
+    ));
     assert!(crate::r_s10_common::attacking(&t, bears));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 18);
@@ -87,7 +91,10 @@ fn alexios_can_attack_planeswalkers_its_owner_controls() {
     assert_eq!(t.obj_now(a).controller, P1);
     crate::r_s20_common::to_beginning_of_combat(&mut t, P1);
     assert!(legal_attack(&mut t, &[(a, obj(jace))]));
-    assert!(!legal_attack(&mut t, &[(a, Entity::Player(P0))]), "not its owner");
+    assert!(
+        !legal_attack(&mut t, &[(a, Entity::Player(P0))]),
+        "not its owner"
+    );
 }
 
 #[test]
@@ -108,7 +115,10 @@ fn alexios_cant_be_sacrificed() {
     let from = t.asked().len();
     crate::r_s06_common::activate_containing(&mut t, P0, f, "Sacrifice a creature").unwrap();
     for cands in crate::r_s03_common::choice_candidates(&t, from, "") {
-        assert!(!cands.contains(&obj(a)), "Alexios was offered as the sacrifice");
+        assert!(
+            !cands.contains(&obj(a)),
+            "Alexios was offered as the sacrifice"
+        );
     }
     assert!(t.on_battlefield(a));
 }
@@ -130,7 +140,11 @@ fn escaped_shapeshifter_looks_at_every_opponent() {
     assert!(!flies(&mut t, s));
     t.battlefield(P2, "Serra Angel");
     assert!(flies(&mut t, s));
-    assert!(!has(&mut t, s, mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(!has(
+        &mut t,
+        s,
+        mtg_engine::keywords::KeywordKind::FirstStrike
+    ));
 }
 
 #[test]
@@ -354,5 +368,8 @@ fn soulflayer_delve_exiles_at_most_its_generic_requirement() {
         })
         .collect();
     assert_eq!(maxes, vec![4], "at most four cards for its {{4}}");
-    assert!(t.graveyard_size(P0) >= 2, "two cards stayed in the graveyard");
+    assert!(
+        t.graveyard_size(P0) >= 2,
+        "two cards stayed in the graveyard"
+    );
 }

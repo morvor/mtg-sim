@@ -89,7 +89,10 @@ fn a_game_may_use_several_options_but_one_variant() {
     let mut t = TestGame::with_config(6, config);
     let a = bear(&mut t, P0);
     // Attack left: only P1 (and range 1 allows P1 and P5).
-    assert_eq!(targets_of(&attack_choices(&mut t, P0), a), vec![Entity::Player(P1)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P0), a),
+        vec![Entity::Player(P1)]
+    );
     t.set_step(P0, Step::PrecombatMain);
     t.g.combat = None;
     // Range 1 limits targets to P1 and P5.
@@ -204,8 +207,14 @@ fn a_leaving_players_objects_leave_and_what_they_control_is_exiled() {
     t.g.take_action(P1, Action::Concede);
     // This happened immediately, not as a state-based action.
     assert!(!t.g.is_live(t.g.current(theirs)) || t.zone(theirs) == Zone::Nowhere);
-    assert!(t.g.find_in_zone(Zone::Battlefield, "Prodigal Pyromancer").is_empty());
-    assert!(!t.in_exile("Prodigal Pyromancer"), "left the game, not exiled");
+    assert!(t
+        .g
+        .find_in_zone(Zone::Battlefield, "Prodigal Pyromancer")
+        .is_empty());
+    assert!(
+        !t.in_exile("Prodigal Pyromancer"),
+        "left the game, not exiled"
+    );
     assert_eq!(t.obj_now(mine).controller, P0);
     assert!(on_bf(&t, mine));
     assert_eq!(t.zone(reanimated), Zone::Exile);
@@ -374,7 +383,10 @@ fn combat_damage_isnt_assigned_to_a_player_who_left() {
     let hawk = t.battlefield(P0, "Vampire Nighthawk");
     let other = bear(&mut t, P0);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(hawk, Entity::Player(P1)), (other, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(hawk, Entity::Player(P1)), (other, Entity::Player(P2))],
+    );
     go_to(&mut t, Step::DeclareBlockers);
     concede(&mut t, P1);
     go_to(&mut t, Step::EndOfCombat);
@@ -409,7 +421,11 @@ fn a_player_who_left_doesnt_pay_costs() {
     );
     bf(&mut t, P0, study);
     t.set_step(P1, Step::PrecombatMain);
-    let spell = t.custom(P1, super::r114_common::free_sorcery("Nothing Much"), Zone::Hand(P1));
+    let spell = t.custom(
+        P1,
+        super::r114_common::free_sorcery("Nothing Much"),
+        Zone::Hand(P1),
+    );
     t.cast(P1, spell).go();
     t.settle();
     assert_eq!(t.stack_len(), 2);
@@ -425,7 +441,11 @@ fn a_player_who_left_doesnt_pay_costs() {
     t.script.lock().unwrap().asked.clear();
     let hand = t.hand_size(P0);
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand + 1, "the cost wasn't paid, so P0 draws");
+    assert_eq!(
+        t.hand_size(P0),
+        hand + 1,
+        "the cost wasn't paid, so P0 draws"
+    );
     // No one was asked whether to pay it in P1's place.
     assert!(
         !t.asked()
@@ -518,7 +538,11 @@ fn information_about_a_player_who_left_is_last_known() {
     // P1 cast a spell this turn, then left: that action can still be found. Grapeshot's
     // storm count includes P1's spell.
     let mut t = ffa(3);
-    let spell = t.custom(P1, super::r114_common::free_instant("Quick Thought"), Zone::Hand(P1));
+    let spell = t.custom(
+        P1,
+        super::r114_common::free_instant("Quick Thought"),
+        Zone::Hand(P1),
+    );
     t.cast(P1, spell).go();
     t.resolve();
     concede(&mut t, P1);

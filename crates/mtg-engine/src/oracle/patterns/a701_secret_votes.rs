@@ -39,14 +39,29 @@ fn secret_vote(l: &str, b: &mut Builder) -> Option<Effect> {
             } else {
                 PlayerRef::EachOtherPlayer
             };
-            Spec::new(KeywordAction::Vote, PlayerRef::You, Sel::Players(who), Value::c(1))
+            Spec::new(
+                KeywordAction::Vote,
+                PlayerRef::You,
+                Sel::Players(who),
+                Value::c(1),
+            )
         }
         _ => {
             if let Some(x) = what.strip_prefix("up to one ") {
                 let f = votable(&format!("a {x}"))?;
-                Spec::new(KeywordAction::Vote, PlayerRef::You, Sel::All(f), Value::c(0))
+                Spec::new(
+                    KeywordAction::Vote,
+                    PlayerRef::You,
+                    Sel::All(f),
+                    Value::c(0),
+                )
             } else if let Some(f) = votable(what) {
-                Spec::new(KeywordAction::Vote, PlayerRef::You, Sel::All(f), Value::c(1))
+                Spec::new(
+                    KeywordAction::Vote,
+                    PlayerRef::You,
+                    Sel::All(f),
+                    Value::c(1),
+                )
             } else {
                 let words = super::choice_grammar_per_player::word_list(what)?;
                 let mut spec =

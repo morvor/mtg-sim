@@ -9,7 +9,10 @@ use mtg_engine::*;
 /// to `to`.
 fn attach_new(t: &mut TestGame, p: PlayerId, name: &str, to: ObjectId) -> ObjectId {
     let id = t.battlefield(p, name);
-    assert!(t.g.attach(id, Entity::Object(to)), "{name} couldn't be attached");
+    assert!(
+        t.g.attach(id, Entity::Object(to)),
+        "{name} couldn't be attached"
+    );
     t.g.recompute();
     id
 }
@@ -156,15 +159,16 @@ fn kambal_copies_each_of_the_tokens_that_entered() {
     let alarm = t.hand(P1, "Raise the Alarm");
     t.cast(P1, alarm).go();
     t.resolve_all();
-    let copies: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| (o.chars.name.to_string(), o.tapped))
-        .collect();
+    let copies: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| (o.chars.name.to_string(), o.tapped))
+            .collect();
     assert_eq!(copies.len(), 2, "{copies:?}");
     assert!(
-        copies.iter().all(|(n, tapped)| n == "Soldier Token" && *tapped),
+        copies
+            .iter()
+            .all(|(n, tapped)| n == "Soldier Token" && *tapped),
         "{copies:?}"
     );
     // Its other ability: those tokens entered under P0's control, once.

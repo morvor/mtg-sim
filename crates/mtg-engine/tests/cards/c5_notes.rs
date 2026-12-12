@@ -2,11 +2,11 @@
 //! kept on that object (a new object has none, CR 400.7).
 
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::kw::noted_info;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
-use mtg_engine::kw::noted_info;
 use mtg_engine::*;
 
 fn supported(name: &str) {
@@ -24,9 +24,9 @@ fn note_options(t: &TestGame) -> Vec<String> {
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {
-            Decision::ChooseOption { prompt, options, .. } if prompt == "Note a creature type" => {
-                Some(options)
-            }
+            Decision::ChooseOption {
+                prompt, options, ..
+            } if prompt == "Note a creature type" => Some(options),
             _ => None,
         })
         .unwrap_or_default()
@@ -44,7 +44,11 @@ fn long_list_of_the_ents_notes_a_new_creature_type_each_chapter() {
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
     // Chapter I: Elf.
-    t.answer(P0, DecisionKind::Option, Answer::Index(index_of(&all, "Elf")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(index_of(&all, "Elf")),
+    );
     let saga = t.enter(P0, "Long List of the Ents");
     t.resolve_all();
     assert!(note_options(&t).contains(&"Elf".to_string()));
@@ -56,7 +60,11 @@ fn long_list_of_the_ents_notes_a_new_creature_type_each_chapter() {
     assert_eq!(t.counters(elves, "+1/+1"), 1);
     // Chapter II: Elf has been noted and isn't an option any more.
     let left: Vec<String> = all.iter().filter(|x| *x != "Elf").cloned().collect();
-    t.answer(P0, DecisionKind::Option, Answer::Index(index_of(&left, "Human")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(index_of(&left, "Human")),
+    );
     t.g.add_counters(Entity::Object(saga), "lore", 1, None);
     t.resolve_all();
     let options = note_options(&t);
@@ -148,11 +156,19 @@ fn long_list_of_the_ents_each_chapter_remembers_its_own_type() {
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
     // Chapter I notes Elf; chapter II, the same turn, notes Human.
-    t.answer(P0, DecisionKind::Option, Answer::Index(index_of(&all, "Elf")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(index_of(&all, "Elf")),
+    );
     let saga = t.enter(P0, "Long List of the Ents");
     t.resolve_all();
     let left: Vec<String> = all.iter().filter(|x| *x != "Elf").cloned().collect();
-    t.answer(P0, DecisionKind::Option, Answer::Index(index_of(&left, "Human")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(index_of(&left, "Human")),
+    );
     t.g.add_counters(Entity::Object(saga), "lore", 1, None);
     t.resolve_all();
     // The Elf trigger from chapter I still waits for an Elf spell.

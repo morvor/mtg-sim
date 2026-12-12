@@ -50,9 +50,7 @@ fn no_other_spells_or_nonmana_abilities_while_a_split_second_spell_is_on_the_sta
     assert!(!t.on_battlefield(anthem));
     // Once it has left the stack, players may again, before Shock resolves.
     assert_eq!(t.stack_len(), 1);
-    assert!(t
-        .activate(P1, pyromancer, 0, &[Entity::Player(P0)])
-        .is_ok());
+    assert!(t.activate(P1, pyromancer, 0, &[Entity::Player(P0)]).is_ok());
     t.resolve_all();
     assert_eq!(t.life(P0), 17);
 }
@@ -93,13 +91,12 @@ fn mana_abilities_and_special_actions_are_allowed() {
     assert!(actions.contains(&Action::Pass));
     assert!(actions.iter().all(|a| match a {
         Action::Pass | Action::Special(_) => true,
-        Action::Activate { source, ability } => t
-            .g
-            .obj(*source)
-            .chars
-            .abilities
-            .iter()
-            .any(|x| x.uid == *ability && x.is_mana_ability()),
+        Action::Activate { source, ability } =>
+            t.g.obj(*source)
+                .chars
+                .abilities
+                .iter()
+                .any(|x| x.uid == *ability && x.is_mana_ability()),
         _ => false,
     }));
     assert!(t.activate(P0, elves, 0, &[]).is_ok());
@@ -211,9 +208,7 @@ fn multiple_instances_of_split_second_are_redundant() {
         .is_err());
     t.resolve();
     // Once it leaves the stack, there's no lingering effect.
-    assert!(t
-        .activate(P1, pyromancer, 0, &[Entity::Player(P0)])
-        .is_ok());
+    assert!(t.activate(P1, pyromancer, 0, &[Entity::Player(P0)]).is_ok());
     t.resolve_all();
     assert_eq!(t.life(P0), 19);
     // A custom spell printed with two instances works like one with a single instance.

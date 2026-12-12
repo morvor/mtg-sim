@@ -71,9 +71,8 @@ fn shirei_that_left_and_returned_is_a_new_object() {
         Some(P0),
     );
     let exiled = t.g.current(shirei);
-    let back = t
-        .g
-        .move_object(
+    let back =
+        t.g.move_object(
             exiled,
             mtg_engine::object::Zone::Battlefield,
             events::MoveCause::Effect,

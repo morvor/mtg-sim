@@ -53,7 +53,11 @@ fn for_each_card_drawn_a_choice_is_offered_for_each() {
     t.answer_yes(P0, false);
     t.cast(P0, spell).x(2).go();
     t.resolve();
-    assert_eq!(t.hand_size(P0), 1, "one of the two cards drawn is discarded");
+    assert_eq!(
+        t.hand_size(P0),
+        1,
+        "one of the two cards drawn is discarded"
+    );
     // Three Islands and Memnite: one of them was sacrificed.
     let permanents = t.g.battlefield.len();
     assert_eq!(permanents, 3);

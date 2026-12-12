@@ -111,7 +111,10 @@ fn seize_the_secrets_costs_less_after_a_crime() {
     let mut t = TestGame::new(2);
     let seize = t.hand(P0, "Seize the Secrets");
     mana(&mut t, P0, ManaType::U, 2);
-    assert!(t.cast(P0, seize).try_go().is_err(), "{{2}}{{U}} with two mana");
+    assert!(
+        t.cast(P0, seize).try_go().is_err(),
+        "{{2}}{{U}} with two mana"
+    );
     t.clear_answers();
     commit_crime(&mut t);
     let left = t.g.player(P0).mana_pool.total() as u32;
@@ -267,7 +270,8 @@ fn potioners_trove_activates_only_after_an_instant() {
     let trove = t.battlefield(P0, "Potioner's Trove");
     assert!(t.activate(P0, trove, 1, &[]).is_err());
     cast_instant(&mut t);
-    t.activate(P0, trove, 1, &[]).expect("after an instant spell");
+    t.activate(P0, trove, 1, &[])
+        .expect("after an instant spell");
     t.resolve_all();
     assert_eq!(t.life(P0), 22);
 }

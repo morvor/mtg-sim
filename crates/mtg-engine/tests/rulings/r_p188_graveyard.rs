@@ -213,7 +213,11 @@ fn grafdiggers_cage_stops_creature_cards_from_graveyards_and_libraries() {
     t.battlefield(P0, "Future Sight");
     let bolt = t.library_top(P0, "Lightning Bolt");
     t.lands(P0, "Mountain", 1);
-    assert!(t.cast(P0, bolt).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
 }
 
 #[test]

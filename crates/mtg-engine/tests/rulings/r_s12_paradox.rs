@@ -152,7 +152,9 @@ fn spells_cast_from_graveyard_command_zone_or_outside_the_game_count() {
     let tt = t.graveyard(P0, "Think Twice");
     t.lands(P0, "Island", 3);
     t.cast(P0, tt)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .go();
     t.resolve_all();
     assert_eq!(aliens(&t, P0), 1);

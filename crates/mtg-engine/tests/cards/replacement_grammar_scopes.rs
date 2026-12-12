@@ -121,7 +121,13 @@ fn shield_p1(t: &mut TestGame) {
 #[test]
 fn urzas_rage_kicked_deals_ten_unpreventable_damage() {
     cr!("615.12", "608.2c");
-    compiles(&["Urza's Rage", "Lightning Surge", "Arrow Storm", "Demonfire", "Banefire"]);
+    compiles(&[
+        "Urza's Rage",
+        "Lightning Surge",
+        "Arrow Storm",
+        "Demonfire",
+        "Banefire",
+    ]);
     let mut t = TestGame::new(2);
     shield_p1(&mut t);
     t.lands(P0, "Mountain", 12);
@@ -159,10 +165,15 @@ fn woolly_razorback_prevents_its_combat_damage_while_it_has_an_ice_counter() {
     compiles(&["Woolly Razorback"]);
     let mut t = TestGame::new(2);
     let boar = t.battlefield(P0, "Woolly Razorback");
-    t.g.objects[boar.0 as usize].counters.insert("ice".into(), 1);
+    t.g.objects[boar.0 as usize]
+        .counters
+        .insert("ice".into(), 1);
     t.g.dirty = true;
     t.g.recompute();
-    assert!(t.g.obj(boar).has_keyword(mtg_engine::keywords::KeywordKind::Defender));
+    assert!(t
+        .g
+        .obj(boar)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Defender));
     t.g.deal_damage(boar, Entity::Player(P1), 7, true);
     t.settle();
     assert_eq!(t.life(P1), 20);
@@ -200,7 +211,11 @@ fn mariposa_military_base_may_enter_tapped_for_rad_counters() {
 #[test]
 fn reclaim_the_wastes_kicked_searches_for_two_lands() {
     cr!("608.2c", "702.33d");
-    compiles(&["Reclaim the Wastes", "Nissa's Pilgrimage", "Gather the Pack"]);
+    compiles(&[
+        "Reclaim the Wastes",
+        "Nissa's Pilgrimage",
+        "Gather the Pack",
+    ]);
     let mut t = TestGame::new(2);
     let a = t.library_top(P0, "Plains");
     let b = t.library_top(P0, "Island");
@@ -232,10 +247,7 @@ fn gather_the_pack_with_spell_mastery_takes_up_to_two_creatures() {
 #[test]
 fn two_elfhame_sanctuaries_skip_only_this_turns_draw_step() {
     cr!("614.10", "614.1b");
-    ruling!(
-        "Elfhame Sanctuary",
-        "you don’t skip multiple draw steps"
-    );
+    ruling!("Elfhame Sanctuary", "you don’t skip multiple draw steps");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Elfhame Sanctuary");
     t.battlefield(P0, "Elfhame Sanctuary");

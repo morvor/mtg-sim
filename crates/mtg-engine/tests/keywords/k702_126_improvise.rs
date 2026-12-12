@@ -99,7 +99,10 @@ fn improvise_applies_after_the_total_cost_is_determined() {
     t.answer(P0, DecisionKind::X, Answer::Number(3));
     t.answer_choose(
         P0,
-        &arts[..2].iter().map(|a| Entity::Object(*a)).collect::<Vec<_>>(),
+        &arts[..2]
+            .iter()
+            .map(|a| Entity::Object(*a))
+            .collect::<Vec<_>>(),
     );
     t.cast(P0, whir).go();
     assert_eq!(tapped(&t, &arts), 2);

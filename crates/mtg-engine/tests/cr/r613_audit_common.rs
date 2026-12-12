@@ -73,7 +73,12 @@ pub fn choose_color(t: &mut TestGame, p: PlayerId, c: Color) {
 
 /// Casts `card_name` from `p`'s hand with the given targets (lands are added for its
 /// cost) and resolves everything on the stack. Returns the permanent (or the card).
-pub fn cast_resolve(t: &mut TestGame, p: PlayerId, card_name: &str, targets: &[Entity]) -> ObjectId {
+pub fn cast_resolve(
+    t: &mut TestGame,
+    p: PlayerId,
+    card_name: &str,
+    targets: &[Entity],
+) -> ObjectId {
     let card = t.hand(p, card_name);
     add_mana_for(t, p, card);
     t.g.turn.priority = Some(p);
@@ -134,15 +139,14 @@ pub fn activate_containing(
 ) {
     t.g.recompute();
     let src = t.g.current(source);
-    let idx = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
-        .position(|a| a.text.contains(s))
-        .unwrap_or_else(|| panic!("no activated ability containing {s:?}"));
+    let idx =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
+            .position(|a| a.text.contains(s))
+            .unwrap_or_else(|| panic!("no activated ability containing {s:?}"));
     t.activate(p, src, idx, targets).expect("activation legal");
     t.resolve_all();
 }

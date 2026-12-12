@@ -52,7 +52,11 @@ fn the_wills_any_commander_lets_you_choose_both_modes() {
         // Without a commander, the answer naming both modes isn't valid: one mode only.
         let spell = t.cast(P0, will).modes(&[0, 1]).go();
         let modes = t.obj(spell).stack.as_ref().unwrap().chosen.len();
-        assert_eq!(modes, if commander { 2 } else { 1 }, "commander: {commander}");
+        assert_eq!(
+            modes,
+            if commander { 2 } else { 1 },
+            "commander: {commander}"
+        );
         t.resolve_all();
         let both = has_kw(&mut t, bears, KeywordKind::Flying)
             && has_kw(&mut t, bears, KeywordKind::Lifelink);
@@ -163,7 +167,11 @@ fn odric_and_bleeding_effect_grant_the_specific_variants() {
         t.advance_to(P0, Step::BeginningOfCombat);
         t.resolve_all();
         assert!(has_kw(&mut t, bears, KeywordKind::FirstStrike), "{card}");
-        assert_eq!(hexproofs(&mut t, bears), vec![true], "{card}: hexproof from black");
+        assert_eq!(
+            hexproofs(&mut t, bears),
+            vec![true],
+            "{card}: hexproof from black"
+        );
     }
 }
 
@@ -216,7 +224,10 @@ fn kathril_resolves_all_at_once() {
     t.resolve();
     let counters_now = (t.counters(kathril, PLUS1), t.stack_len());
     assert_eq!(counters_now, (2, 0));
-    assert_eq!((t.counters(bears, "flying"), t.counters(bears, "vigilance")), (1, 1));
+    assert_eq!(
+        (t.counters(bears, "flying"), t.counters(bears, "vigilance")),
+        (1, 1)
+    );
     assert!(has_kw(&mut t, bears, KeywordKind::Flying));
     assert!(has_kw(&mut t, bears, KeywordKind::Vigilance));
 }
@@ -376,4 +387,3 @@ fn onakke_oathkeeper_doesnt_tax_attacks_on_a_teammates_planeswalkers() {
     t.attack(&[(giant, obj(jace))], &[]);
     assert!(!t.on_battlefield(jace));
 }
-

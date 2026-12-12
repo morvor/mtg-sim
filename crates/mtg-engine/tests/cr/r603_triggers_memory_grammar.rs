@@ -281,8 +281,13 @@ fn simultaneously_sacrifice_a_creature_and_return_a_creature_card() {
     let swapper = t.custom(P0, def, Zone::Battlefield);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let giant = t.graveyard(P1, "Hill Giant");
-    t.activate(P0, swapper, 0, &[Entity::Object(bears), Entity::Object(giant)])
-        .unwrap();
+    t.activate(
+        P0,
+        swapper,
+        0,
+        &[Entity::Object(bears), Entity::Object(giant)],
+    )
+    .unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     let g = t.named_on_battlefield("Hill Giant");
@@ -351,7 +356,10 @@ fn if_it_doesnt_have_another_quoted_ability_it_gains_it() {
             .chars
             .abilities
             .iter()
-            .filter(|a| a.text.starts_with("At the beginning of your end step, you gain 1 life"))
+            .filter(|a| {
+                a.text
+                    .starts_with("At the beginning of your end step, you gain 1 life")
+            })
             .count()
     };
     for n in 1..=2 {
@@ -405,9 +413,8 @@ fn when_an_exiled_card_enters_under_your_control_this_way_on_another_card() {
         let bears = t.battlefield(owner, "Grizzly Bears");
         t.answer_targets(P0, &[Entity::Object(bears)]);
         let hoarder = t.custom(P0, def.clone(), Zone::Nowhere);
-        let hoarder = t
-            .g
-            .move_object(
+        let hoarder =
+            t.g.move_object(
                 hoarder,
                 Zone::Battlefield,
                 mtg_engine::events::MoveCause::Effect,

@@ -226,12 +226,11 @@ fn devour_food_sacrifices_foods() {
         },
         &[],
     );
-    let foods: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.has_subtype("Food"))
-        .map(|o| o.id)
-        .collect();
+    let foods: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Food"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(foods.len(), 2);
     // Devour Food 3: six +1/+1 counters.
     let h = cast_devouring(&mut t, P0, "Feasting Hobbit", &foods);
@@ -247,9 +246,7 @@ fn devour_x_squares_the_number_of_creatures_devoured() {
     );
     assert_supported("Thromok the Insatiable");
     let mut t = TestGame::new(2);
-    let v: Vec<ObjectId> = (0..3)
-        .map(|_| t.battlefield(P0, "Grizzly Bears"))
-        .collect();
+    let v: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
     let th = cast_devouring(&mut t, P0, "Thromok the Insatiable", &v);
     assert_eq!(t.counters(th, counters::PLUS1), 9);
 }

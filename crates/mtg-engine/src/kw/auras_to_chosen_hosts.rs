@@ -22,7 +22,8 @@ const HOST: Var = vars::USER + 52032;
 /// `Effect::Custom`: the cards in [`AURAS`] are put onto the battlefield at the same time,
 /// each attached to one of [`HOSTS`] it could enchant, chosen by the effect's controller;
 /// "it" is the Auras that entered.
-pub const PUT_AURAS_ONTO_CHOSEN_HOSTS: &str = "put the Aura cards onto the battlefield attached to chosen hosts";
+pub const PUT_AURAS_ONTO_CHOSEN_HOSTS: &str =
+    "put the Aura cards onto the battlefield attached to chosen hosts";
 
 pub struct AurasToChosenHosts;
 

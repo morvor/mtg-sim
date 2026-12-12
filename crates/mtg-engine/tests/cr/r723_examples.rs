@@ -138,9 +138,7 @@ fn the_controller_casts_the_players_spells_chooses_targets_and_resolution_choice
         Answer::Entities(vec![Entity::Object(hill), Entity::Object(vanguard)]),
     );
     t.resolve_all();
-    let discard = |d: &Decision| {
-        matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.to_lowercase().contains("discard"))
-    };
+    let discard = |d: &Decision| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.to_lowercase().contains("discard"));
     assert_eq!(agents_for(&log, P1, discard), vec![P0]);
     assert!(t.in_graveyard(P1, "Hill Giant"));
     assert!(t.in_graveyard(P1, "Elite Vanguard"));

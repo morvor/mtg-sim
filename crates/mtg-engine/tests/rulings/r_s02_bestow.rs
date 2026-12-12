@@ -188,8 +188,7 @@ fn you_control_a_bestow_aura_on_an_opponents_creature_and_the_creature_it_become
 }
 
 #[test]
-fn a_bestow_spell_targeting_an_opponents_creature_that_becomes_illegal_enters_under_your_control(
-) {
+fn a_bestow_spell_targeting_an_opponents_creature_that_becomes_illegal_enters_under_your_control() {
     cr!("702.103e", "608.3b");
     ruling!(
         "Gnarled Scarhide",

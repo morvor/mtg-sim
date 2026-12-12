@@ -136,7 +136,10 @@ fn a_daybound_card_returned_flipped_at_night_enters_transformed_and_flipped() {
     let o = t.obj_now(back);
     assert_eq!(o.face, FaceState::Back);
     assert_eq!(o.chars.name, "Tavern Smasher");
-    assert!(o.flipped, "entering transformed doesn't undo entering flipped");
+    assert!(
+        o.flipped,
+        "entering transformed doesn't undo entering flipped"
+    );
     assert_eq!(t.pt(bear), (2, 2));
     // The status, irrelevant to Tavern Smasher, becomes relevant as it becomes a copy of a
     // flip card: a copy of Homura that's flipped is Homura's Essence ("Creatures you control

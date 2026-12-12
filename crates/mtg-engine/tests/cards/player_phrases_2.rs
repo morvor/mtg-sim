@@ -89,13 +89,12 @@ fn cybernetica_datasmith_another_target_player_gets_the_robot() {
         .unwrap();
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
-    let robot: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| t.g.obj(*id).chars.has_subtype("Robot"))
-        .collect();
+    let robot: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| t.g.obj(*id).chars.has_subtype("Robot"))
+            .collect();
     assert_eq!(robot.len(), 1);
     assert_eq!(t.g.obj(robot[0]).controller, P1);
     // The second target can't be the first one.
@@ -103,7 +102,9 @@ fn cybernetica_datasmith_another_target_player_gets_the_robot() {
         Decision::ChooseTargets { candidates, .. } => Some(candidates),
         _ => None,
     });
-    assert!(second.last().is_some_and(|c| !c.contains(&Entity::Player(P0))));
+    assert!(second
+        .last()
+        .is_some_and(|c| !c.contains(&Entity::Player(P0))));
 }
 
 #[test]

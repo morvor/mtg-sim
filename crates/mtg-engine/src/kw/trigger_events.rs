@@ -46,7 +46,8 @@ pub const WAS_EXILED_WITH_SOURCE: &str = "linked:was a card exiled with ~";
 /// triggers" (Historian's Boon; CR 714.2e: the chapter ability with the greatest chapter
 /// number among the Saga's; CR 603.3b: it's seen as that ability is put on the stack, or
 /// removed from it for want of a legal target, 603.3d, and goes on the stack after it).
-pub const FINAL_CHAPTER_TRIGGERS: &str = "saga:final chapter ability of a saga you control triggers";
+pub const FINAL_CHAPTER_TRIGGERS: &str =
+    "saga:final chapter ability of a saga you control triggers";
 /// `TriggerCond::Custom`: "When ~ enters attached to a creature" (Infinite Reflection):
 /// the source enters the battlefield attached to a creature, the trigger's other object
 /// ("that creature", as it was attached then: Infinite Reflection's rulings).
@@ -69,9 +70,9 @@ impl KeywordRules for TriggerEvents {
         let ctl = |id: ObjectId| g.obj(id).controller;
         match name {
             CAUSED_BY_SPELL_OR_ABILITY => Some(cause.is_some()),
-            DURING_YOUR_UNTAP_STEP => Some(
-                g.turn.step == crate::turn::Step::Untap && g.turn.active == ctx.controller,
-            ),
+            DURING_YOUR_UNTAP_STEP => {
+                Some(g.turn.step == crate::turn::Step::Untap && g.turn.active == ctx.controller)
+            }
             EVENT_PLAYER_IS_CHOSEN => Some(
                 g.chosen_player_of_source(ctx).is_some()
                     && g.chosen_player_of_source(ctx) == ctx.event.as_ref().and_then(|e| e.player),
@@ -182,12 +183,12 @@ impl KeywordRules for TriggerEvents {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
         match name {
             THE_CAUSE => Some(g.resolving == Some(id)),
-            WAS_EXILED_WITH_SOURCE => Some(
-                _ctx.source.zip(g.obj(id).prev).is_some_and(|(s, p)| {
+            WAS_EXILED_WITH_SOURCE => {
+                Some(_ctx.source.zip(g.obj(id).prev).is_some_and(|(s, p)| {
                     g.obj(p).zone == crate::object::Zone::Exile
                         && g.obj(s).linked.values().any(|v| v.contains(&p))
-                }),
-            ),
+                }))
+            }
             NOTED_AS_IT_LAST_EXISTED => Some(
                 crate::linked_notes::noted(g, _ctx).contains(&crate::types::Entity::Object(id)),
             ),

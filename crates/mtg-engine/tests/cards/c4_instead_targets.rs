@@ -87,7 +87,12 @@ fn green_suns_twilight_puts_both_cards_onto_the_battlefield_with_x_5() {
     );
     supported("Green Sun's Twilight");
     let t = green_suns_twilight(5, true);
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.named_on_battlefield("Forest").len(), 7);
     let t = green_suns_twilight(5, false);
     assert!(t.in_hand(P0, "Grizzly Bears"));

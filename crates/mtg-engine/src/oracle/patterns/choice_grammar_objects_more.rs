@@ -54,9 +54,14 @@ fn not_chosen() -> Filter {
 fn have_it_deal_damage_to_another(l: &str, _b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     // "you may" is read around it: then the creature is chosen as it does it.
-    let r = ["you may have it deal ", "you may have ~ deal ", "have it deal ", "have ~ deal "]
-        .iter()
-        .find_map(|p| l.strip_prefix(p))?;
+    let r = [
+        "you may have it deal ",
+        "you may have ~ deal ",
+        "have it deal ",
+        "have ~ deal ",
+    ]
+    .iter()
+    .find_map(|p| l.strip_prefix(p))?;
     let (n, r) = parse_number(r)?;
     let r = r.trim_start().strip_prefix("damage to another ")?;
     let noun = r.strip_suffix(" you control")?;
@@ -127,7 +132,9 @@ fn opponent_chooses_and_exiles(l: &str, _b: &mut Builder) -> Option<Effect> {
     if verb != "exiles it" {
         return None;
     }
-    let x = what.strip_prefix("a ").or_else(|| what.strip_prefix("an "))?;
+    let x = what
+        .strip_prefix("a ")
+        .or_else(|| what.strip_prefix("an "))?;
     let (x, other) = match x.strip_suffix(" other than ~") {
         Some(x) => (x, true),
         None => (x, false),
@@ -168,7 +175,9 @@ inventory::submit! { EffectPattern { name: "an opponent chooses a permanent you 
 fn fortunate_few_choices(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("choose ")?;
     let (mine, theirs) = r.split_once(", then each other player chooses ")?;
-    let mine = mine.strip_prefix("a ").or_else(|| mine.strip_prefix("an "))?;
+    let mine = mine
+        .strip_prefix("a ")
+        .or_else(|| mine.strip_prefix("an "))?;
     let noun = mine.strip_suffix(" you don't control")?;
     let theirs = theirs
         .strip_prefix("a ")
@@ -183,7 +192,10 @@ fn fortunate_few_choices(l: &str, _b: &mut Builder) -> Option<Effect> {
     if !end(tail).is_empty() {
         return None;
     }
-    let mine = Filter::and(vec![f.clone(), Filter::not(Filter::ControlledBy(PlayerRel::You))]);
+    let mine = Filter::and(vec![
+        f.clone(),
+        Filter::not(Filter::ControlledBy(PlayerRel::You)),
+    ]);
     let theirs = Filter::and(vec![
         f,
         Filter::not(Filter::ControlledBy(PlayerRel::Iterated)),
@@ -224,7 +236,14 @@ fn the_others(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                 .or_else(|| r.strip_suffix(" not chosen by any player this way"))
         })
     {
-        (if l.starts_with("destroy") { "destroy" } else { "exile" }, n.to_string())
+        (
+            if l.starts_with("destroy") {
+                "destroy"
+            } else {
+                "exile"
+            },
+            n.to_string(),
+        )
     } else {
         return false;
     };
@@ -279,7 +298,9 @@ fn chose_objects(e: &Effect) -> bool {
 fn equal_or_lesser_power(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("choose ")?;
     let (mine, theirs) = r.split_once(", then each opponent chooses ")?;
-    let mine = mine.strip_prefix("a ").or_else(|| mine.strip_prefix("an "))?;
+    let mine = mine
+        .strip_prefix("a ")
+        .or_else(|| mine.strip_prefix("an "))?;
     let noun = mine.strip_suffix(" you control")?;
     let theirs = theirs
         .strip_prefix("a ")
@@ -298,10 +319,7 @@ fn equal_or_lesser_power(l: &str, _b: &mut Builder) -> Option<Effect> {
     let theirs = Filter::and(vec![
         f,
         Filter::ControlledBy(PlayerRel::Iterated),
-        Filter::Power(
-            Cmp::Le,
-            Box::new(Value::PowerOf(Box::new(Sel::Var(YOURS)))),
-        ),
+        Filter::Power(Cmp::Le, Box::new(Value::PowerOf(Box::new(Sel::Var(YOURS))))),
     ]);
     Some(Effect::seq(vec![
         Effect::Store {
@@ -360,10 +378,7 @@ inventory::submit! { EffectPattern { name: "choose an order for [card types]", p
 /// type."
 fn sacrifices_by_chosen_order(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("each player ")?;
-    let parts: Vec<&str> = r
-        .split(", then ")
-        .flat_map(|p| p.split(", "))
-        .collect();
+    let parts: Vec<&str> = r.split(", then ").flat_map(|p| p.split(", ")).collect();
     let mut v = Vec::new();
     for (i, p) in parts.iter().enumerate() {
         let r = p.strip_prefix("sacrifices ")?;

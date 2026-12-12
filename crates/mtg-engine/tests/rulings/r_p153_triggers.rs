@@ -122,7 +122,10 @@ fn havi_triggers_for_each_legendary_creature_dying_with_it() {
     t.resolve();
     assert_eq!(t.zone(havi), Zone::Graveyard(P0));
     assert_eq!(t.zone(bosh), Zone::Graveyard(P0));
-    assert_eq!(triggers_on_stack(&t, "return target legendary creature card"), 2);
+    assert_eq!(
+        triggers_on_stack(&t, "return target legendary creature card"),
+        2
+    );
 }
 
 #[test]
@@ -254,7 +257,9 @@ fn a_kicked_dralnus_pet_enters_with_flying() {
     t.answer_choose(P0, &[obj(giant)]);
     let pet = t.cast(P0, pet).kicked(true).go();
     t.resolve();
-    assert!(t.obj_now(pet).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(t
+        .obj_now(pet)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
     assert_eq!(t.counters(pet, "+1/+1"), 4);
     assert_eq!(triggers_on_stack(&t, "gain 1 life"), 1, "{}", t.dump_log());
     t.resolve_all();
@@ -274,6 +279,8 @@ fn a_kicked_dralnus_pet_enters_with_flying() {
     mana(&mut t, P0, C, 1);
     let pet = t.cast(P0, pet).kicked(false).go();
     t.resolve();
-    assert!(!t.obj_now(pet).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(!t
+        .obj_now(pet)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
     assert_eq!(triggers_on_stack(&t, "gain 1 life"), 0);
 }

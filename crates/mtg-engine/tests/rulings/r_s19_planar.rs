@@ -159,5 +159,8 @@ fn a_chaos_abilitys_bonus_applies_only_to_the_creatures_controlled_as_it_resolve
     give_control(&mut t, theirs, P0);
     assert_eq!(t.obj_now(theirs).controller, P0);
     assert_eq!(t.pt(theirs), (2, 2));
-    assert!(!t.obj_now(theirs).chars.has_keyword(KeywordKind::FirstStrike));
+    assert!(!t
+        .obj_now(theirs)
+        .chars
+        .has_keyword(KeywordKind::FirstStrike));
 }

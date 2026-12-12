@@ -366,7 +366,12 @@ fn swarm_shambler_triggers_once_for_a_spell_targeting_a_creature_twice() {
     t.enter(P0, "Swarm Shambler");
     let bears = t.battlefield(P0, "Grizzly Bears");
     give_plus1(&mut t, bears, 1);
-    cast_new(&mut t, P1, "Seeds of Strength", &[obj(bears), obj(bears), obj(bears)]);
+    cast_new(
+        &mut t,
+        P1,
+        "Seeds of Strength",
+        &[obj(bears), obj(bears), obj(bears)],
+    );
     t.settle();
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
@@ -465,7 +470,10 @@ fn moss_pit_skeleton_triggers_for_entering_with_counters_and_for_counters_put() 
             give_plus1(&mut t, bears, 1);
         }
         t.resolve_all();
-        assert!(!t.in_graveyard(P0, "Moss-Pit Skeleton"), "entering = {entering}");
+        assert!(
+            !t.in_graveyard(P0, "Moss-Pit Skeleton"),
+            "entering = {entering}"
+        );
         let top = *t.g.player(P0).library.last().unwrap();
         assert_eq!(t.g.obj(top).chars.name, "Moss-Pit Skeleton");
     }
@@ -488,4 +496,3 @@ fn moss_pit_skeleton_must_already_be_in_the_graveyard() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Moss-Pit Skeleton"));
 }
-

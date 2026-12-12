@@ -86,10 +86,15 @@ fn upkeep_payment_trigger(b: &Builder) -> bool {
     } else {
         raw.replace(&name, "~")
     };
-    let raw = raw.replace("this creature", "~").replace("this permanent", "~");
-    ["whenever ~'s cumulative upkeep is paid", "whenever you pay ~'s cumulative upkeep"]
-        .iter()
-        .any(|t| raw.contains(t))
+    let raw = raw
+        .replace("this creature", "~")
+        .replace("this permanent", "~");
+    [
+        "whenever ~'s cumulative upkeep is paid",
+        "whenever you pay ~'s cumulative upkeep",
+    ]
+    .iter()
+    .any(|t| raw.contains(t))
 }
 
 fn word_end(s: &str) -> bool {
@@ -119,7 +124,10 @@ pub(crate) fn count_phrase(r: &str, b: &mut Builder) -> Option<(Value, String)> 
             return None;
         }
         return Some((
-            super::history_conditions::spent_value(crate::kw::cast_history::THIS_WAY, &types_what(&types)),
+            super::history_conditions::spent_value(
+                crate::kw::cast_history::THIS_WAY,
+                &types_what(&types),
+            ),
             tail.to_string(),
         ));
     }
@@ -135,7 +143,14 @@ pub(crate) fn count_phrase(r: &str, b: &mut Builder) -> Option<(Value, String)> 
     }
     // "to cast ~" / "to cast it" / "to cast this spell".
     let x = rest.strip_prefix("to cast ")?;
-    for word in ["this spell", "this creature", "~", "it", "them", "that spell"] {
+    for word in [
+        "this spell",
+        "this creature",
+        "~",
+        "it",
+        "them",
+        "that spell",
+    ] {
         let Some(tail) = x.strip_prefix(word) else {
             continue;
         };
@@ -355,9 +370,9 @@ fn has_optional_reveal(e: &Effect) -> bool {
             j.contains("\"reveal\":true") || j.starts_with("{\"Reveal")
         }
         Effect::Seq(v) => v.iter().any(has_optional_reveal),
-        Effect::If { then, otherwise, .. } => {
-            has_optional_reveal(then) || has_optional_reveal(otherwise)
-        }
+        Effect::If {
+            then, otherwise, ..
+        } => has_optional_reveal(then) || has_optional_reveal(otherwise),
         _ => false,
     }
 }
@@ -368,10 +383,12 @@ fn has_optional_reveal(e: &Effect) -> bool {
 /// hold). The same as "If you don't, ...", with the instruction named.
 fn if_you_dont_reveal_it(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
-    let Some(body) = ["if you don't reveal it, ", "if you don't reveal that card, "]
-        .iter()
-        .find_map(|p| l.strip_prefix(p))
-    else {
+    let Some(body) = [
+        "if you don't reveal it, ",
+        "if you don't reveal that card, ",
+    ]
+    .iter()
+    .find_map(|p| l.strip_prefix(p)) else {
         return false;
     };
     if !has_optional_reveal(prev) {

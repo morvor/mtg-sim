@@ -38,7 +38,10 @@ fn serra_avenger_cant_be_cast_during_your_first_three_turns() {
 fn it_counts_the_turns_you_have_taken_not_the_games_turns() {
     cr!("601.3", "500.7");
     ruling!("Serra Avenger", "cares about how many turns you have taken");
-    ruling!("Jace Reawakened", "cares about how many turns you have taken");
+    ruling!(
+        "Jace Reawakened",
+        "cares about how many turns you have taken"
+    );
     let mut t = TestGame::new(2);
     // P1's third turn is the game's sixth turn: still too early for P1.
     next_main(&mut t, P1);
@@ -70,8 +73,14 @@ fn it_counts_the_turns_you_have_taken_not_the_games_turns() {
 #[test]
 fn it_can_be_cast_during_another_players_early_turn() {
     cr!("601.3");
-    ruling!("Serra Avenger", "during another player's first, second, or third turns of the game");
-    ruling!("Jace Reawakened", "during another player's first, second, or third turns of the game");
+    ruling!(
+        "Serra Avenger",
+        "during another player's first, second, or third turns of the game"
+    );
+    ruling!(
+        "Jace Reawakened",
+        "during another player's first, second, or third turns of the game"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Vedalken Orrery");
     t.advance_to(P1, Step::Upkeep);
@@ -84,8 +93,14 @@ fn it_can_be_cast_during_another_players_early_turn() {
 #[test]
 fn a_restarted_game_counts_turns_afresh() {
     cr!("727.1", "601.3");
-    ruling!("Serra Avenger", "If the game is restarted (by Karn Liberated)");
-    ruling!("Jace Reawakened", "If the game is restarted (by Karn Liberated)");
+    ruling!(
+        "Serra Avenger",
+        "If the game is restarted (by Karn Liberated)"
+    );
+    ruling!(
+        "Jace Reawakened",
+        "If the game is restarted (by Karn Liberated)"
+    );
     let mut t = TestGame::with_config(
         2,
         GameConfig {

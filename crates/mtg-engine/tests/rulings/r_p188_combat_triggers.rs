@@ -524,11 +524,10 @@ fn jeskai_infiltrator_manifested_cards_keep_their_owners() {
     t.attack(&[(inf, Entity::Player(P1))], &[]);
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
-    let fd: Vec<&mtg_engine::object::GameObject> = t
-        .g
-        .permanents()
-        .filter(|x| x.face_down && x.controller == P0)
-        .collect();
+    let fd: Vec<&mtg_engine::object::GameObject> =
+        t.g.permanents()
+            .filter(|x| x.face_down && x.controller == P0)
+            .collect();
     assert_eq!(fd.len(), 2);
     let mut owners: Vec<PlayerId> = fd.iter().map(|x| x.owner).collect();
     owners.sort();

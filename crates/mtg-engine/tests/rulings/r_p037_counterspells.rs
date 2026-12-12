@@ -228,7 +228,10 @@ fn izzet_charm_draws_two_then_discards_two_while_resolving() {
     t.resolve();
     let seen = seen.lock().unwrap().clone();
     assert!(!seen.is_empty(), "a discard choice was asked");
-    assert!(seen.iter().all(|&(stack, hand)| stack == 1 && hand == 2), "{seen:?}");
+    assert!(
+        seen.iter().all(|&(stack, hand)| stack == 1 && hand == 2),
+        "{seen:?}"
+    );
     assert_eq!(t.hand_size(P0), 0);
     assert_eq!(t.graveyard_size(P0), gy + 3);
 }
@@ -276,7 +279,10 @@ fn strict_proctor_s_trigger_goes_on_the_stack_after_the_trigger_it_counters() {
     let hand = t.hand_size(P1);
     t.answer_yes(P1, false);
     t.resolve();
-    assert!(!t.stack.contains(&bottom), "the Visionary's trigger was countered");
+    assert!(
+        !t.stack.contains(&bottom),
+        "the Visionary's trigger was countered"
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P1), hand);
 }

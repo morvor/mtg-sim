@@ -206,7 +206,11 @@ fn splinter_twin_token_copies_only_the_printed_creature_plus_haste() {
     assert_eq!(t.counters(tok, counters::PLUS1), 0);
     assert!(t.g.attachments_of(tok.into()).is_empty());
     assert!(has_kw(&t, tok, mtg_engine::keywords::KeywordKind::Haste));
-    assert!(!has_kw(&t, tok, mtg_engine::keywords::KeywordKind::Lifelink));
+    assert!(!has_kw(
+        &t,
+        tok,
+        mtg_engine::keywords::KeywordKind::Lifelink
+    ));
     assert!(!can_activate(&mut t, P0, tok));
 }
 

@@ -219,7 +219,10 @@ fn pucas_mischief_must_target_when_it_can_and_targets_nothing_otherwise() {
     next_upkeep(&mut t, P0);
     let cands = crate::r_s02_common::target_candidates(&t, P0, from);
     assert_eq!(cands.len(), 2, "{cands:?}");
-    assert!(cands[0].contains(&obj(bears)) && cands[0].contains(&obj(mischief)), "{cands:?}");
+    assert!(
+        cands[0].contains(&obj(bears)) && cands[0].contains(&obj(mischief)),
+        "{cands:?}"
+    );
     assert!(!cands[0].contains(&obj(memnite)), "{cands:?}");
     assert_eq!(cands[1], vec![obj(elves)]);
     t.answer_yes(P0, true);
@@ -298,7 +301,10 @@ fn imps_mischief_cant_target_a_spell_with_two_targets_even_if_one_is_illegal() {
     t.g.turn.priority = Some(P1);
     let bolt = t.cast(P1, bolt).target(Entity::Player(P0)).go();
     let cands = crate::r_s04_common::spell_targets(&mut t, P0, "Imp's Mischief");
-    assert!(cands.contains(&obj(bolt)) && !cands.contains(&obj(spell)), "{cands:?}");
+    assert!(
+        cands.contains(&obj(bolt)) && !cands.contains(&obj(spell)),
+        "{cands:?}"
+    );
 }
 
 #[test]
@@ -451,7 +457,11 @@ fn eriette_gains_no_control_if_the_aura_is_gone_as_the_trigger_resolves() {
         }
         t.resolve_all();
         let expected = if aura_leaves { P1 } else { P0 };
-        assert_eq!(t.obj_now(bears).controller, expected, "aura leaves: {aura_leaves}");
+        assert_eq!(
+            t.obj_now(bears).controller,
+            expected,
+            "aura leaves: {aura_leaves}"
+        );
     }
 }
 
@@ -545,8 +555,7 @@ fn riveteers_ascendancy_returns_a_creature_for_only_one_of_several_instances() {
         t.answer_choose(P0, &[obj(bear)]);
         t.answer_yes(P0, true);
         t.answer_targets(P0, &[obj(memnite)]);
-        crate::r_s06_common::activate_containing(&mut t, P0, seer, "Sacrifice a creature")
-            .unwrap();
+        crate::r_s06_common::activate_containing(&mut t, P0, seer, "Sacrifice a creature").unwrap();
         t.settle();
     }
     assert_eq!(triggers_on_stack(&t, "return target creature card"), 2);

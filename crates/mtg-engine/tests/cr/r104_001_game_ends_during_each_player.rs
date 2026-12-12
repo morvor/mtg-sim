@@ -33,7 +33,8 @@ fn a_win_while_each_player_draws_ends_the_game_before_anyone_chooses_a_discard()
     // player makes, planned for all of them together; once P0 has won nobody makes it.
     let broker = t.battlefield(P0, "Lore Broker");
     t.hand(P1, "Island");
-    t.activate(P0, broker, 0, &[]).expect("activate Lore Broker");
+    t.activate(P0, broker, 0, &[])
+        .expect("activate Lore Broker");
     t.resolve_all();
     assert_eq!(t.g.result, Some(GameResult::Win(vec![P0])));
     assert_eq!(t.graveyard_size(P1), 0);

@@ -55,7 +55,10 @@ impl KeywordRules for CastFromHandFree {
             cast_from_hand(g, ctx, max);
             return true;
         }
-        let Some(max) = name.strip_prefix(PREFIX).and_then(|n| n.parse::<u32>().ok()) else {
+        let Some(max) = name
+            .strip_prefix(PREFIX)
+            .and_then(|n| n.parse::<u32>().ok())
+        else {
             return false;
         };
         cast_from_hand(g, ctx, max);

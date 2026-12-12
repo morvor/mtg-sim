@@ -3,8 +3,8 @@
 //! as it is then — using last known information for objects that have left the
 //! battlefield (CR 111.3, 608.2h).
 
-use mtg_engine::types::counters;
 use mtg_engine::testing::*;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 fn supported(name: &str) {

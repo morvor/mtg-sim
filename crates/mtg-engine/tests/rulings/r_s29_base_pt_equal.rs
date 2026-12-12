@@ -122,7 +122,12 @@ fn it_overwrites_earlier_setting_effects_and_later_ones_overwrite_it() {
         let target = (attacker == "Galion, Elvenking's Butler").then_some(bears);
         attack(&mut t, a, target);
         assert_eq!(t.pt(bears), (7, 7), "{attacker}");
-        cast_new(&mut t, P0, "Startling Development", &[Entity::Object(bears)]);
+        cast_new(
+            &mut t,
+            P0,
+            "Startling Development",
+            &[Entity::Object(bears)],
+        );
         t.resolve_all();
         assert_eq!(t.pt(bears), (4, 4), "{attacker}");
     }

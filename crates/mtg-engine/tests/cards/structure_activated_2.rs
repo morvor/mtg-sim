@@ -139,7 +139,10 @@ fn blossom_dryad_untaps_target_land() {
     // Only lands can be targeted.
     let c = target_choices(&t, P0).pop().unwrap();
     assert!(c.contains(&Entity::Object(forest)) && c.contains(&Entity::Object(other)));
-    assert!(!c.contains(&Entity::Object(bears)), "a creature isn't a land");
+    assert!(
+        !c.contains(&Entity::Object(bears)),
+        "a creature isn't a land"
+    );
     t.resolve_all();
     assert!(!t.obj_now(forest).tapped);
     assert!(t.obj_now(other).tapped, "only the target");
@@ -565,7 +568,10 @@ fn metrognome_makes_a_gnome_artifact_creature() {
     let o = t.obj_now(g[0]);
     assert!(o.is_token() && o.is(CardType::Artifact) && o.is(CardType::Creature));
     assert!(o.chars.colors.is_colorless(), "colorless");
-    assert_eq!(o.chars.name, "Gnome Token", "named after its subtype (CR 111.4)");
+    assert_eq!(
+        o.chars.name, "Gnome Token",
+        "named after its subtype (CR 111.4)"
+    );
     assert_eq!(t.pt(g[0]), (1, 1));
 }
 

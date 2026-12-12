@@ -100,7 +100,10 @@ fn frog_on_a_vehicle(name: &str) {
     assert_eq!(t.pt(copter), (1, 1));
     assert!(t.obj_now(copter).chars.has_subtype("Frog"));
     assert!(!t.obj_now(copter).chars.has_subtype("Vehicle"));
-    assert_eq!(t.obj_now(copter).chars.colors, ColorSet::single(Color::Blue));
+    assert_eq!(
+        t.obj_now(copter).chars.colors,
+        ColorSet::single(Color::Blue)
+    );
 }
 
 #[test]
@@ -423,7 +426,9 @@ fn gauntlets_of_light_changes_only_combat_damage_assignment() {
     assert_eq!(t.pt(bears), (2, 4));
     let giant = t.battlefield(P1, "Hill Giant");
     let prey = in_hand_with_mana(&mut t, P0, "Prey Upon");
-    t.cast(P0, prey).targets(&[Entity::Object(bears), Entity::Object(giant)]).go();
+    t.cast(P0, prey)
+        .targets(&[Entity::Object(bears), Entity::Object(giant)])
+        .go();
     t.resolve_all();
     assert_eq!(damage_on(&t, giant), 2);
     assert!(t.on_battlefield(giant));

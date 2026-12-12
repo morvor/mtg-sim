@@ -336,13 +336,12 @@ fn a_token_copy_of_a_face_down_creature_is_a_face_up_2_2_with_no_abilities() {
     t.resolve_all();
     crate::r_s02_common::destroy(&mut t, bears);
     t.resolve_all();
-    let manifested: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.obj(*o).face_down)
-        .collect();
+    let manifested: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.obj(*o).face_down)
+            .collect();
     assert_eq!(manifested.len(), 1);
     let fd = manifested[0];
     // A token copy of it: a face-up colorless 2/2 with no name or abilities.

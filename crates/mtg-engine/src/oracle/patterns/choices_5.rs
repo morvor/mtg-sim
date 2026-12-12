@@ -39,7 +39,12 @@ fn you_and_that_opponent_choose_targets(l: &str, b: &mut Builder) -> Option<Effe
     let first_slot = b.add_target(s1, &t1);
     s2.chosen_by = Some(PlayerRef::ControllerOf(Box::new(Sel::Target(first_slot))));
     let second_slot = b.add_target(s2, &t2);
-    let noun = |t: &str| t.split_whitespace().nth(1).unwrap_or("permanent").to_string();
+    let noun = |t: &str| {
+        t.split_whitespace()
+            .nth(1)
+            .unwrap_or("permanent")
+            .to_string()
+    };
     let (n1, n2) = (noun(&t1), noun(&t2));
     b.named
         .push((format!("the {n1} you chose"), Sel::Target(first_slot)));
@@ -291,7 +296,10 @@ fn you_discarded_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
     if !yours || raw.contains(" discards ") {
         return None;
     }
-    let e = parse_sentence(&l.replace(" you discarded this way", " discarded this way"), b)?;
+    let e = parse_sentence(
+        &l.replace(" you discarded this way", " discarded this way"),
+        b,
+    )?;
     let mut j = serde_json::to_value(&e).ok()?;
     // "You may choose ..., then do the same for ...": each choice is optional on its own
     // (Queen Kayla bin-Kroog's ruling), within the "may" around them all.
@@ -313,7 +321,9 @@ fn optional_choices(v: &mut serde_json::Value, n: &mut usize) {
     match v {
         serde_json::Value::Object(m) => {
             if let Some(c) = m.get_mut("Choose") {
-                if c.get("chooser").is_some() && c.get("count") == Some(&serde_json::json!({"Const": 1})) {
+                if c.get("chooser").is_some()
+                    && c.get("count") == Some(&serde_json::json!({"Const": 1}))
+                {
                     c["up_to"] = serde_json::Value::Bool(true);
                     *n += 1;
                 }
@@ -361,7 +371,8 @@ fn choose_in_excess(l: &str, b: &mut Builder) -> Option<Effect> {
         None => (l, None),
     };
     let r = clause.strip_prefix("for each ")?;
-    let (noun, r) = r.split_once(" target player controls in excess of the number you control, choose a ")?;
+    let (noun, r) =
+        r.split_once(" target player controls in excess of the number you control, choose a ")?;
     let noun2 = r
         .strip_suffix(" that player controls")
         .or_else(|| r.strip_suffix(" they control"))?;
@@ -384,7 +395,11 @@ fn choose_in_excess(l: &str, b: &mut Builder) -> Option<Effect> {
         Filter::Permanent,
         Filter::ControlledByPlayer(Box::new(PlayerRef::Target(slot))),
     ]);
-    let yours = Filter::and(vec![f, Filter::Permanent, Filter::ControlledBy(PlayerRel::You)]);
+    let yours = Filter::and(vec![
+        f,
+        Filter::Permanent,
+        Filter::ControlledBy(PlayerRel::You),
+    ]);
     let excess = Value::Max(
         Box::new(Value::c(0)),
         Box::new(Value::Diff(
@@ -429,7 +444,8 @@ inventory::submit! { EffectPattern { name: "for each [permanent] target player c
 fn if_chosen_still_on_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let l = l.strip_prefix("then ").unwrap_or(l);
-    let rest = l.strip_prefix("if one or more of the chosen permanents are still on the battlefield, ")?;
+    let rest =
+        l.strip_prefix("if one or more of the chosen permanents are still on the battlefield, ")?;
     if !rest.contains("that many") {
         return None;
     }
@@ -495,10 +511,7 @@ fn for_each_defending_player_piles(l: &str, b: &mut Builder) -> Option<Effect> {
         })),
         Effect::Store {
             var: CHOSEN_PILES,
-            sel: Sel::Union(vec![
-                Sel::Var(CHOSEN_PILES),
-                Sel::Var(crate::piles::CHOSEN),
-            ]),
+            sel: Sel::Union(vec![Sel::Var(CHOSEN_PILES), Sel::Var(crate::piles::CHOSEN)]),
         },
     ]);
     b.named
@@ -555,9 +568,12 @@ inventory::submit! { EffectPattern { name: "only [objects] in the chosen piles c
 /// (not targeted); the source only while it's still on the battlefield (its ruling).
 fn distribute_among_it_and_others(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (head, tail) = [" among it and any number of ", " among ~ and any number of "]
-        .iter()
-        .find_map(|p| l.split_once(p))?;
+    let (head, tail) = [
+        " among it and any number of ",
+        " among ~ and any number of ",
+    ]
+    .iter()
+    .find_map(|p| l.split_once(p))?;
     if !head.starts_with("distribute ") {
         return None;
     }
@@ -596,7 +612,9 @@ fn that_permanent_or_card(l: &str, b: &mut Builder) -> Option<Effect> {
     let [t] = b.targets.as_slice() else {
         return None;
     };
-    if t.max.as_const() != Some(1) || !(t.text.contains("permanent") && t.text.contains(" or ") && t.text.contains("card")) {
+    if t.max.as_const() != Some(1)
+        || !(t.text.contains("permanent") && t.text.contains(" or ") && t.text.contains("card"))
+    {
         return None;
     }
     parse_sentence(&l.replace("that permanent or card", "it"), b)
@@ -714,9 +732,12 @@ fn choose_target_player_and_their_object(l: &str, b: &mut Builder) -> Option<Eff
     }
     let ptext = format!("target {player}");
     let p = b.add_target(TargetSpec::player(pf, &ptext), &ptext);
-    let otext = format!("{} target {noun} they control", if min == 0 { "up to one" } else { "" })
-        .trim()
-        .to_string();
+    let otext = format!(
+        "{} target {noun} they control",
+        if min == 0 { "up to one" } else { "" }
+    )
+    .trim()
+    .to_string();
     let mut spec = TargetSpec::object(
         Filter::and(vec![
             f,
@@ -732,8 +753,7 @@ fn choose_target_player_and_their_object(l: &str, b: &mut Builder) -> Option<Eff
         "the chosen player".into(),
         Sel::Players(PlayerRef::Target(p)),
     ));
-    b.named
-        .push((format!("the chosen {noun}"), Sel::Target(o)));
+    b.named.push((format!("the chosen {noun}"), Sel::Target(o)));
     Some(Effect::Noop)
 }
 
@@ -754,8 +774,7 @@ fn exile_this_or_the_chosen(l: &str, b: &mut Builder) -> Option<Effect> {
     if !until.starts_with("until ") {
         return None;
     }
-    let until = until
-        .replace("~ leave the battlefield", "~ leaves the battlefield");
+    let until = until.replace("~ leave the battlefield", "~ leaves the battlefield");
     let chosen = format!("the chosen {noun}");
     if !b.named.iter().any(|(n, _)| *n == chosen) {
         return None;
@@ -814,10 +833,8 @@ fn choose_could_target_and_pay(l: &str, b: &mut Builder) -> Option<Effect> {
         Filter::Other,
         Filter::Custom(crate::kw::choices_5_filters::THAT_SPELL_COULD_TARGET.into()),
     ]);
-    b.named.push((
-        format!("those {noun}"),
-        Sel::Var(COULD_TARGET_CHOSEN),
-    ));
+    b.named
+        .push((format!("those {noun}"), Sel::Var(COULD_TARGET_CHOSEN)));
     Some(Effect::seq(vec![
         Effect::Store {
             var: COULD_TARGET_CHOSEN,
@@ -862,7 +879,9 @@ fn could_target_payment(e: &mut Effect) -> Option<&mut Effect> {
 /// targeting that object (CR 707.10c).
 fn copy_for_each_of_those(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let l = end(l);
-    if l.strip_prefix("the copy targets that ").is_some_and(|n| !n.contains(' ')) {
+    if l.strip_prefix("the copy targets that ")
+        .is_some_and(|n| !n.contains(' '))
+    {
         // Each copy already targets its object.
         return serde_json::to_string(&*prev)
             .is_ok_and(|j| j.contains(&format!("\"target\":{{\"Var\":{COPY_FOR}}}")));
@@ -934,9 +953,7 @@ inventory::submit! { EffectPattern { name: "for each other opponent, choose that
 /// chosen this way, ...", Elrond of the White Council). Returns whether it did.
 fn accumulate_choices_over_loop(e: &mut Effect) -> bool {
     let chosen = super::choice_grammar_objects::CHOSEN;
-    let is_reset = |x: &Effect| {
-        matches!(x, Effect::Store { var, sel: Sel::Union(v) } if *var == chosen && v.is_empty())
-    };
+    let is_reset = |x: &Effect| matches!(x, Effect::Store { var, sel: Sel::Union(v) } if *var == chosen && v.is_empty());
     if matches!(e, Effect::ForEach { .. }) {
         let one = std::mem::take(e);
         *e = Effect::Seq(vec![one]);
@@ -972,7 +989,10 @@ fn each_chosen_over_loop(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !accumulate_choices_over_loop(&mut p2) {
         return false;
     }
-    let Some(e) = parse_sentence(&l.replacen(" each creature chosen this way", " the chosen creatures", 1), b) else {
+    let Some(e) = parse_sentence(
+        &l.replacen(" each creature chosen this way", " the chosen creatures", 1),
+        b,
+    ) else {
         return false;
     };
     *prev = Effect::seq(vec![p2, e]);

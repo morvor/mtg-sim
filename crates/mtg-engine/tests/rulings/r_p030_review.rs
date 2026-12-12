@@ -29,12 +29,11 @@ fn essence_of_the_wild_affects_tokens_but_not_other_players_creatures_or_noncrea
     // Creature tokens are creatures you control too.
     cast_new(&mut t, P0, "Raise the Alarm", &[]);
     t.resolve_all();
-    let toks: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.id)
-        .collect();
+    let toks: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.id)
+            .collect();
     assert_eq!(toks.len(), 2);
     for tok in toks {
         assert_eq!(t.obj_now(tok).chars.name, "Essence of the Wild");
@@ -58,12 +57,11 @@ fn creatures_your_opponents_control_enter_tapped_includes_tokens() {
     t.battlefield(P1, "Urabrask the Hidden");
     cast_new(&mut t, P0, "Raise the Alarm", &[]);
     t.resolve_all();
-    let toks: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.tapped)
-        .collect();
+    let toks: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.tapped)
+            .collect();
     assert_eq!(toks, vec![true, true]);
 }
 
@@ -78,12 +76,11 @@ fn mask(t: &mut TestGame, p: PlayerId) {
 }
 
 fn mask_tokens(t: &TestGame) -> Vec<PlayerId> {
-    let mut v: Vec<PlayerId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.name == "Imperial Mask")
-        .map(|o| o.controller)
-        .collect();
+    let mut v: Vec<PlayerId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.name == "Imperial Mask")
+            .map(|o| o.controller)
+            .collect();
     v.sort();
     v
 }

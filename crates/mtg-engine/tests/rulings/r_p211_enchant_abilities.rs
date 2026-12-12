@@ -407,7 +407,8 @@ fn predatory_urges_creature_can_fight_itself() {
     let mut t = TestGame::new(2);
     let turtle = t.battlefield(P0, "Horned Turtle");
     attach_new(&mut t, P0, "Predatory Urge", turtle);
-    t.activate(P0, turtle, 0, &[Entity::Object(turtle)]).unwrap();
+    t.activate(P0, turtle, 0, &[Entity::Object(turtle)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.obj_now(turtle).damage, 2);
     // Grizzly Bears (2/2) targeting itself dies (2 + 2 damage).
@@ -699,7 +700,10 @@ fn the_attacking_token_may_attack_a_different_player() {
     // game: the Bears attacks P1, the token attacks P2.
     for (name, sub) in [
         ("Invocation of Saint Traft", "Angel"),
-        ("Dorothea, Vengeful Victim // Dorothea's Retribution", "Spirit"),
+        (
+            "Dorothea, Vengeful Victim // Dorothea's Retribution",
+            "Spirit",
+        ),
     ] {
         let mut t = TestGame::new(3);
         let bears = t.battlefield(P0, "Grizzly Bears");
@@ -725,8 +729,16 @@ fn the_attacking_token_may_attack_a_different_player() {
         let tok = with_subtype(&t, P0, sub);
         assert_eq!(tok.len(), 1, "{name}");
         let combat = t.g.combat.as_ref().unwrap();
-        assert_eq!(combat.attack_target(tok[0]), Some(Entity::Player(P2)), "{name}");
-        assert_eq!(combat.attack_target(bears), Some(Entity::Player(P1)), "{name}");
+        assert_eq!(
+            combat.attack_target(tok[0]),
+            Some(Entity::Player(P2)),
+            "{name}"
+        );
+        assert_eq!(
+            combat.attack_target(bears),
+            Some(Entity::Player(P1)),
+            "{name}"
+        );
     }
 }
 

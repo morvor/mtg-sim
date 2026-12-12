@@ -146,13 +146,7 @@ fn after_choice(tail: &str) -> Option<bool> {
 }
 
 fn with_choice(prev: Effect, sel: Sel, exile: bool) -> Effect {
-    let mut v = vec![
-        prev,
-        Effect::Store {
-            var: CHOSEN,
-            sel,
-        },
-    ];
+    let mut v = vec![prev, Effect::Store { var: CHOSEN, sel }];
     if exile {
         v.push(Effect::Exile {
             what: Sel::Var(CHOSEN),
@@ -184,8 +178,7 @@ fn choose_from_hand(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let old = std::mem::take(prev);
     *prev = with_choice(old, sel, exile);
     b.it = Sel::Var(CHOSEN);
-    b.named
-        .push(("the chosen cards".into(), Sel::Var(CHOSEN)));
+    b.named.push(("the chosen cards".into(), Sel::Var(CHOSEN)));
     b.named.push(("those cards".into(), Sel::Var(CHOSEN)));
     b.it_player = owner;
     true

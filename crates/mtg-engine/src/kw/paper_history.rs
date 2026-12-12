@@ -30,7 +30,8 @@ pub const STARTED_TURN_UNTAPPED: &str = "paper history:~ started the turn untapp
 pub const REGENERATIONS_THIS_TURN: &str = "paper history:times ~ regenerated this turn";
 pub const DAMAGED_BY_SOURCE: &str = "paper history:~ has dealt damage to it this game";
 pub const NOT_SACRIFICED: &str = "paper history:it wasn't sacrificed";
-pub const NOT_FIRST_LAND_PLAYED: &str = "paper history:it wasn't the first land you played this turn";
+pub const NOT_FIRST_LAND_PLAYED: &str =
+    "paper history:it wasn't the first land you played this turn";
 
 /// Whether the land `id` was played this turn after another land `p` played this turn.
 fn not_first_land(g: &Game, id: ObjectId, p: PlayerId) -> bool {

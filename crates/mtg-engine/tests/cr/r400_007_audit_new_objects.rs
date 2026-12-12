@@ -71,7 +71,11 @@ fn a_spell_shuffling_itself_with_a_granted_flashback_is_exiled_instead() {
         .go();
     t.resolve_all();
     assert!(t.in_exile("Serene Remembrance"));
-    assert_eq!(t.library_size(P0), lib0, "it isn't shuffled into P0's library");
+    assert_eq!(
+        t.library_size(P0),
+        lib0,
+        "it isn't shuffled into P0's library"
+    );
     assert_eq!(t.library_size(P1), lib1 + 2, "the targets still are");
     assert_eq!(t.graveyard_size(P1), 0);
     assert!(shuffled(&t, P1));
@@ -241,7 +245,12 @@ fn counters_that_remain_on_a_moving_object_dont_bring_effects_along() {
     let card = t.g.current(skullbriar);
     assert!(matches!(t.zone(card), Zone::Graveyard(_)));
     assert_eq!(t.g.obj(card).counter("feather"), 1);
-    t.g.move_object(card, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    t.g.move_object(
+        card,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     t.settle();
     let back = t.g.current(skullbriar);
     assert!(t.on_battlefield(back));

@@ -33,10 +33,9 @@ fn cast_reaper_king(pool: &[(ManaType, u32)]) -> (TestGame, Result<ObjectId, Str
     }
     let rk = t.hand(P0, "Reaper King");
     t.g.turn.priority = Some(P0);
-    let r = t
-        .g
-        .cast_spell(P0, rk, mtg_engine::object::CastMethod::Normal)
-        .map_err(|e| format!("{e:?}"));
+    let r =
+        t.g.cast_spell(P0, rk, mtg_engine::object::CastMethod::Normal)
+            .map_err(|e| format!("{e:?}"));
     t.g.flush_events();
     (t, r)
 }
@@ -158,7 +157,10 @@ fn bane_of_bala_ged_exiles_before_blocks_and_keeps_attacking() {
         "Bane of Bala Ged",
         "If Bane of Bala Ged attacks a planeswalker, the defending player may exile that planeswalker. Bane of Bala Ged will still be attacking and may be blocked as normal. If it’s not blocked, it won’t deal combat damage."
     );
-    ruling!("Bane of Bala Ged", "The permanents are exiled before blockers are chosen.");
+    ruling!(
+        "Bane of Bala Ged",
+        "The permanents are exiled before blockers are chosen."
+    );
     supported("Bane of Bala Ged");
     let mut t = TestGame::new(2);
     let bane = t.battlefield(P0, "Bane of Bala Ged");
@@ -317,15 +319,14 @@ fn worldfire_in_order_life_loss_and_triggers_after() {
     let wf = cast(&mut t, P0, "Worldfire", &[]);
     t.g.resolve_top();
     t.g.flush_events();
-    let lost: Vec<(PlayerId, u32)> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            Event::LifeLost { player, amount } => Some((*player, *amount)),
-            _ => None,
-        })
-        .collect();
+    let lost: Vec<(PlayerId, u32)> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::LifeLost { player, amount } => Some((*player, *amount)),
+                _ => None,
+            })
+            .collect();
     assert!(lost.contains(&(P1, 19)) && lost.contains(&(P0, 19)));
     assert_eq!((t.life(P0), t.life(P1)), (1, 1));
     assert!(t.g.permanents().next().is_none());

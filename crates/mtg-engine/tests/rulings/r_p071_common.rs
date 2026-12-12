@@ -49,7 +49,11 @@ pub fn sorcery_timing_this_turn(
     t.set_step(p, Step::DeclareAttackers);
     assert!(!castable(t, p, card), "combat: {}", t.dump_log());
     t.set_step(p, Step::PostcombatMain);
-    assert!(castable(t, p, card), "main phase, empty stack: {}", t.dump_log());
+    assert!(
+        castable(t, p, card),
+        "main phase, empty stack: {}",
+        t.dump_log()
+    );
     let bolt = p1_bolt_on_stack(t);
     assert!(!castable(t, p, card), "stack not empty");
     t.resolve_all();

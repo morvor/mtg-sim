@@ -39,7 +39,13 @@ fn a_commander_another_player_controls_still_sets_x() {
     // onto the battlefield; none are chosen).
     let mut t = TestGame::new(2);
     stolen_commander(&mut t, "Craw Wurm");
-    stack_library(&mut t, P0, &["Forest", "Island", "Swamp", "Mountain", "Plains", "Forest", "Island"]);
+    stack_library(
+        &mut t,
+        P0,
+        &[
+            "Forest", "Island", "Swamp", "Mountain", "Plains", "Forest", "Island",
+        ],
+    );
     let from = t.asked().len();
     cast_resolve(&mut t, P0, "Majestic Genesis", "6GG", &[]);
     let offered = entity_candidates(&t, P0, from);

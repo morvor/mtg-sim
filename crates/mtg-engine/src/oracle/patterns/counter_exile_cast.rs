@@ -32,9 +32,7 @@ fn counters_into_exile(e: &Effect) -> bool {
 fn may_cast_countered_card(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let lands = match end(l) {
         "you may cast that card without paying its mana cost for as long as it remains exiled"
-        | "you may cast it without paying its mana cost for as long as it remains exiled" => {
-            false
-        }
+        | "you may cast it without paying its mana cost for as long as it remains exiled" => false,
         "you may play it without paying its mana cost for as long as it remains exiled"
         | "you may play that card without paying its mana cost for as long as it remains exiled" => {
             true

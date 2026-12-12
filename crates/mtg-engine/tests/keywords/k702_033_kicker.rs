@@ -99,11 +99,7 @@ fn multikicker_may_be_paid_any_number_of_times() {
         let mut t = TestGame::new(2);
         t.lands(P0, "Forest", 8);
         let pack = t.hand(P0, "Gnarlid Pack");
-        t.answer(
-            P0,
-            DecisionKind::OptionalCost,
-            Answer::Number(times as i64),
-        );
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(times as i64));
         t.cast(P0, pack).go();
         // {1}{G} plus {1}{G} for each time.
         assert_eq!(untapped_lands(&t, P0), 8 - 2 - 2 * times);
@@ -411,7 +407,11 @@ fn a_sticker_kicked_spell_is_kicked_for_other_objects_abilities() {
         t.settle();
         t.resolve_all();
         assert!(t.on_battlefield(bears));
-        assert_eq!(t.life(P0), if pay { 22 } else { 20 }, "sticker kicked: {pay}");
+        assert_eq!(
+            t.life(P0),
+            if pay { 22 } else { 20 },
+            "sticker kicked: {pay}"
+        );
     }
     // Bog Badger kicked only with sticker kicker: kicked for Lullmage's Familiar, though
     // not for its own linked ability.

@@ -69,9 +69,7 @@ fn with_this_ability(text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     };
     // The triggering object is a permanent that entered (what "put onto the battlefield"
     // can be about).
-    if t.intervening_if.is_some()
-        || !matches!(&t.trigger, TriggerCond::EntersBattlefield(_))
-    {
+    if t.intervening_if.is_some() || !matches!(&t.trigger, TriggerCond::EntersBattlefield(_)) {
         return None;
     }
     let mut t = t.clone();

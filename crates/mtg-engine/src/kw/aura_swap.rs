@@ -75,7 +75,12 @@ fn exchange(g: &mut Game, ctx: &mut Ctx) {
     if candidates.is_empty() {
         return;
     }
-    if !g.ask_yes_no(p, Some(src), "Exchange this Aura with an Aura card in your hand?", true) {
+    if !g.ask_yes_no(
+        p,
+        Some(src),
+        "Exchange this Aura with an Aura card in your hand?",
+        true,
+    ) {
         return;
     }
     let chosen = g.ask_objects(

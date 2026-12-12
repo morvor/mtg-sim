@@ -183,11 +183,7 @@ fn if_it_was_after_a_bounce_is_judged_by_last_known_information() {
         t.cast(P0, s).target(bears).go();
         t.resolve_all();
         assert!(t.in_hand(P1, "Grizzly Bears"));
-        assert_eq!(
-            tokens(&t, P0),
-            usize::from(tapped),
-            "tapped {tapped}"
-        );
+        assert_eq!(tokens(&t, P0), usize::from(tapped), "tapped {tapped}");
     }
     let mut t = TestGame::new(2);
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);

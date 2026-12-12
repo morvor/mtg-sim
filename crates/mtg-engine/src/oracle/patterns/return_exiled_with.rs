@@ -12,9 +12,7 @@ use crate::types::CardType;
 fn return_exiled_with(l: &str, _b: &mut Builder) -> Option<Effect> {
     const V: Var = vars::USER + 81;
     let r = end(l.trim()).strip_prefix("return ")?;
-    let r = r
-        .strip_prefix("all ")
-        .or_else(|| r.strip_prefix("each "))?;
+    let r = r.strip_prefix("all ").or_else(|| r.strip_prefix("each "))?;
     let (creature, r) = match r.strip_prefix("creature ") {
         Some(r) => (true, r),
         None => (false, r),

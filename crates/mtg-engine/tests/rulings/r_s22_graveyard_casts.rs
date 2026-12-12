@@ -196,12 +196,19 @@ fn sword_of_once_and_future_can_cast_a_card_just_surveilled_into_the_graveyard()
     crate::r_s06_common::attach_new(&mut t, P0, "Sword of Once and Future", bears);
     let lib = stack_library(&mut t, P0, &["Lava Spike", "Forest"]);
     // Surveil: both cards go to the graveyard.
-    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![], lib.clone()));
+    t.answer(
+        P0,
+        DecisionKind::Surveil,
+        Answer::Split(vec![], lib.clone()),
+    );
     choose_named_when_offered(&mut t, P0, "Lava Spike");
     t.answer_targets(P0, &[Entity::Player(P1)]);
     // Grizzly Bears (4/4 equipped) deals 4; Lava Spike deals 3.
     attack_p1_unblocked(&mut t, bears);
     assert!(t.in_graveyard(P0, "Forest"));
-    assert!(t.in_exile("Lava Spike"), "the surveilled card was cast and exiled");
+    assert!(
+        t.in_exile("Lava Spike"),
+        "the surveilled card was cast and exiled"
+    );
     assert_eq!(t.life(P1), 20 - 4 - 3);
 }

@@ -200,7 +200,11 @@ fn blood_aspirant_trigger_before_the_ability() {
     assert!(items[1].contains("Whenever you sacrifice"), "{items:?}");
     t.resolve();
     assert_eq!(t.counters(aspirant, "+1/+1"), 1);
-    assert_eq!(t.obj_now(giant).damage, 0, "the ability hasn't resolved yet");
+    assert_eq!(
+        t.obj_now(giant).damage,
+        0,
+        "the ability hasn't resolved yet"
+    );
     t.resolve_all();
     assert_eq!(t.obj_now(giant).damage, 1);
 }
@@ -369,7 +373,12 @@ fn grotag_thrasher_can_target_itself() {
 /// `attacker_name` attacks; both of its abilities (`must` = "blocks this creature if
 /// able", `cant` = "can't block this creature") target P1's `blocker_name`: it can't
 /// block, and not blocking is legal.
-fn cant_beats_must(attacker_name: &str, blocker_name: &str, must: (usize, ManaType), cant: (usize, ManaType)) {
+fn cant_beats_must(
+    attacker_name: &str,
+    blocker_name: &str,
+    must: (usize, ManaType),
+    cant: (usize, ManaType),
+) {
     supported(attacker_name);
     let mut t = TestGame::new(2);
     let attacker = t.battlefield(P0, attacker_name);
@@ -384,7 +393,10 @@ fn cant_beats_must(attacker_name: &str, blocker_name: &str, must: (usize, ManaTy
     mana(&mut t, P0, cant.1, 3);
     t.activate(P0, attacker, cant.0, &[obj(blocker)]).unwrap();
     t.resolve_all();
-    assert!(!legal_blocks(&mut t, P1, &[(blocker, attacker)]), "{attacker_name}");
+    assert!(
+        !legal_blocks(&mut t, P1, &[(blocker, attacker)]),
+        "{attacker_name}"
+    );
     assert!(legal_blocks(&mut t, P1, &[]), "{attacker_name}");
 }
 

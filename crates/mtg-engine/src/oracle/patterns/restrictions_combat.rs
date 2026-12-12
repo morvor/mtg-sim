@@ -29,7 +29,8 @@ fn names_source_faithfully(subject: &str, what: &Sel) -> bool {
 }
 
 fn subject_filter(what: &Sel) -> Option<Filter> {
-    let target_players_class = |f: &Filter| match f {
+    let target_players_class = |f: &Filter| {
+        match f {
         Filter::And(v) => v.iter().all(|x| {
             is_class_filter(x)
                 || matches!(x, Filter::ControlledBy(PlayerRel::Target(_)))
@@ -40,6 +41,7 @@ fn subject_filter(what: &Sel) -> Option<Filter> {
                 || matches!(x, Filter::ChosenType)
         }),
         _ => false,
+    }
     };
     // "all creatures with magnet counters on them block that creature this turn if able"
     // (Magnetic Web): a requirement modifies the rules, so it applies to whatever has the
@@ -249,7 +251,10 @@ fn blocks_target(rest: &str, f: &Filter, b: &mut Builder) -> Option<Effect> {
     let (r, dur) = if let Some(x) = r.strip_suffix(" this turn if able") {
         (x, Duration::EndOfTurn)
     } else {
-        (r.strip_suffix(" this combat if able")?, Duration::EndOfCombat)
+        (
+            r.strip_suffix(" this combat if able")?,
+            Duration::EndOfCombat,
+        )
     };
     if r != "target creature" {
         return None;

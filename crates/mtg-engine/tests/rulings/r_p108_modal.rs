@@ -218,7 +218,11 @@ fn flash_thompson_taps_then_untaps_the_same_target() {
     supported("Flash Thompson, Spider-Fan");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
-    t.answer(P0, DecisionKind::Modes, mtg_engine::decision::Answer::Indices(vec![0, 1]));
+    t.answer(
+        P0,
+        DecisionKind::Modes,
+        mtg_engine::decision::Answer::Indices(vec![0, 1]),
+    );
     t.answer_targets(P0, &[obj(giant)]);
     t.answer_targets(P0, &[obj(giant)]);
     t.enter(P0, "Flash Thompson, Spider-Fan");
@@ -236,7 +240,11 @@ fn pollenbright_druid_may_target_itself() {
     supported("Pollenbright Druid");
     let mut t = TestGame::new(2);
     let d = t.enter(P0, "Pollenbright Druid");
-    t.answer(P0, DecisionKind::Modes, mtg_engine::decision::Answer::Indices(vec![0]));
+    t.answer(
+        P0,
+        DecisionKind::Modes,
+        mtg_engine::decision::Answer::Indices(vec![0]),
+    );
     t.answer_targets(P0, &[obj(d)]);
     t.resolve_all();
     assert_eq!(t.counters(d, "+1/+1"), 1);
@@ -293,7 +301,10 @@ fn moment_of_reckoning_with_every_target_illegal_doesnt_resolve() {
     t.resolve_all();
     assert!(resolved(&t, spell));
     assert!(!t.on_battlefield(b));
-    assert_eq!(t.g.obj(giant_card).zone, mtg_engine::object::Zone::Graveyard(P1));
+    assert_eq!(
+        t.g.obj(giant_card).zone,
+        mtg_engine::object::Zone::Graveyard(P1)
+    );
     // All targets illegal: it doesn't resolve.
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Hill Giant");
@@ -352,7 +363,11 @@ fn moment_of_reckoning_follows_the_chosen_order_of_a_repeated_mode() {
         let bears = t.graveyard(P0, "Grizzly Bears");
         let giant = t.graveyard(P0, "Hill Giant");
         let card = in_hand(&mut t, P0, "Moment of Reckoning");
-        let (x, y) = if first_bears { (bears, giant) } else { (giant, bears) };
+        let (x, y) = if first_bears {
+            (bears, giant)
+        } else {
+            (giant, bears)
+        };
         t.cast(P0, card).modes(&[1, 1]).target(x).target(y).go();
         t.resolve_all();
         let (bx, gx) = (t.obj_now(bears).timestamp, t.obj_now(giant).timestamp);

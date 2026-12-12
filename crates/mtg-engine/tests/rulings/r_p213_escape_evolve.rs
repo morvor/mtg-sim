@@ -375,12 +375,11 @@ fn skyway_robber_casts_only_cards_exiled_by_its_last_escape() {
     }
     // Deals combat damage to P1, choosing to cast any exiled Shock (at P1).
     fn hit(t: &mut TestGame, robber: ObjectId) {
-        let shocks: Vec<Entity> = t
-            .g
-            .find_in_zone(Zone::Exile, "Shock")
-            .into_iter()
-            .map(Entity::Object)
-            .collect();
+        let shocks: Vec<Entity> =
+            t.g.find_in_zone(Zone::Exile, "Shock")
+                .into_iter()
+                .map(Entity::Object)
+                .collect();
         t.answer_choose(P0, &shocks);
         t.answer_targets(P0, &[Entity::Player(P1)]);
         attack_with(t, &[(robber, Entity::Player(P1))]);

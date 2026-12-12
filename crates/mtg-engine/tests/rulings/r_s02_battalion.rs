@@ -22,7 +22,10 @@ fn a_battalion_trigger_resolves_even_if_fewer_creatures_are_still_attacking() {
     let b = t.battlefield(P0, "Grizzly Bears");
     let p1 = Entity::Player(P1);
     attack_with(&mut t, &[(elite, p1), (a, p1), (b, p1)]);
-    assert_eq!(triggers_on_stack(&t, "at least two other creatures attack"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "at least two other creatures attack"),
+        1
+    );
     // Both other attackers leave combat (one is destroyed) before the trigger resolves.
     t.g.destroy(a, None);
     mtg_engine::combat::remove_from_combat(&mut t.g, b);
@@ -56,7 +59,10 @@ fn battalion_attackers_can_attack_different_players_and_planeswalkers() {
             (b, Entity::Player(P2)),
         ],
     );
-    assert_eq!(triggers_on_stack(&t, "at least two other creatures attack"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "at least two other creatures attack"),
+        1
+    );
     t.resolve_all();
     assert_eq!(t.pt(elite), (3, 3));
 }
@@ -87,7 +93,10 @@ fn paladin_elizabeth_taggerdys_battalion_counts_attackers_of_different_defenders
             (b, Entity::Player(P1)),
         ],
     );
-    assert_eq!(triggers_on_stack(&t, "at least two other creatures attack"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "at least two other creatures attack"),
+        1
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
 }
@@ -98,8 +107,14 @@ fn battalion_doesnt_trigger_with_only_two_attackers() {
     let mut t = TestGame::new(2);
     let elite = t.battlefield(P0, "Boros Elite");
     let a = t.battlefield(P0, "Grizzly Bears");
-    attack_with(&mut t, &[(elite, Entity::Player(P1)), (a, Entity::Player(P1))]);
-    assert_eq!(triggers_on_stack(&t, "at least two other creatures attack"), 0);
+    attack_with(
+        &mut t,
+        &[(elite, Entity::Player(P1)), (a, Entity::Player(P1))],
+    );
+    assert_eq!(
+        triggers_on_stack(&t, "at least two other creatures attack"),
+        0
+    );
     t.resolve_all();
     assert_eq!(t.pt(elite), (1, 1));
 }

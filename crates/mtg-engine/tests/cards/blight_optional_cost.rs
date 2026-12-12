@@ -82,6 +82,10 @@ fn requiting_hex_gains_life_if_its_blight_cost_was_paid() {
         t.resolve_all();
         assert!(t.in_graveyard(P1, "Grizzly Bears"));
         assert_eq!(t.counters(giant, counters::MINUS1), u32::from(blight));
-        assert_eq!(t.life(P0), if blight { 22 } else { 20 }, "blighted: {blight}");
+        assert_eq!(
+            t.life(P0),
+            if blight { 22 } else { 20 },
+            "blighted: {blight}"
+        );
     }
 }

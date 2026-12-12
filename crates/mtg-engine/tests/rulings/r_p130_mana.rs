@@ -576,7 +576,9 @@ fn dawns_reflection_adds_two_mana_of_different_colors_chosen_by_the_lands_contro
     let asked: Vec<PlayerId> = t
         .asked()
         .iter()
-        .filter(|(_, d)| matches!(d, Decision::ChooseOption { prompt, .. } if prompt.contains("mana")))
+        .filter(
+            |(_, d)| matches!(d, Decision::ChooseOption { prompt, .. } if prompt.contains("mana")),
+        )
         .map(|(p, _)| *p)
         .collect();
     assert!(asked.iter().all(|p| *p == P1));

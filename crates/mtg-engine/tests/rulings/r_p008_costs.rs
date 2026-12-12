@@ -211,7 +211,11 @@ fn nahiris_wrath_copy_has_the_same_targets_and_damage() {
     cast_new(&mut t, P0, "Twincast", &[obj(spell)]);
     keep_copy_targets(&mut t, P0);
     t.resolve_all();
-    assert_eq!(dmg(&t, target), 4, "2 from the copy and 2 from the original");
+    assert_eq!(
+        dmg(&t, target),
+        4,
+        "2 from the copy and 2 from the original"
+    );
 }
 
 #[test]
@@ -415,7 +419,10 @@ fn discard_then_draw_with_an_empty_hand() {
     );
     for (name, method) in [
         ("Fiery Encore", NORMAL),
-        ("Torrent Sculptor // Flamethrower Sonata", CastMethod::Half(1)),
+        (
+            "Torrent Sculptor // Flamethrower Sonata",
+            CastMethod::Half(1),
+        ),
     ] {
         let mut t = TestGame::new(2);
         let wurm = t.battlefield(P1, "Craw Wurm");

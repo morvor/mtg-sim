@@ -8,7 +8,10 @@ use mtg_engine::*;
 #[test]
 fn lethal_damage_is_checked_against_power() {
     cr!("704.5g");
-    ruling!("Zilortha, Strength Incarnate", "use the power of your creatures rather than their toughness");
+    ruling!(
+        "Zilortha, Strength Incarnate",
+        "use the power of your creatures rather than their toughness"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Zilortha, Strength Incarnate");
     // 1/4: two damage is lethal by power but not by toughness.
@@ -28,7 +31,10 @@ fn lethal_damage_is_checked_against_power() {
 #[test]
 fn zero_power_creature_needs_at_least_one_damage() {
     cr!("704.5g");
-    ruling!("Zilortha, Strength Incarnate", "A creature with 0 power isn't destroyed unless it has at least 1 damage");
+    ruling!(
+        "Zilortha, Strength Incarnate",
+        "A creature with 0 power isn't destroyed unless it has at least 1 damage"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Zilortha, Strength Incarnate");
     let wall = t.battlefield(P0, "Wall of Stone");
@@ -44,7 +50,10 @@ fn zero_power_creature_needs_at_least_one_damage() {
 #[test]
 fn trample_assigns_lethal_damage_by_the_blockers_power() {
     cr!("702.19b");
-    ruling!("Zilortha, Strength Incarnate", "This includes being assigned trample damage");
+    ruling!(
+        "Zilortha, Strength Incarnate",
+        "This includes being assigned trample damage"
+    );
     let mut t = TestGame::new(2);
     let z = t.battlefield(P0, "Zilortha, Strength Incarnate");
     t.battlefield(P1, "Zilortha, Strength Incarnate");

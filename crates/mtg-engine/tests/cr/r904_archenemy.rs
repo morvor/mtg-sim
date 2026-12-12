@@ -115,10 +115,16 @@ fn the_default_archenemy_setup() {
         range_of_influence: Some(2),
         ..GameConfig::archenemy_game(vec![0, 1, 1, 1])
     };
-    assert!(bad.validate(4).unwrap_err().contains(&SetupError::VariantOptions));
+    assert!(bad
+        .validate(4)
+        .unwrap_err()
+        .contains(&SetupError::VariantOptions));
     // Exactly two teams.
     let three = GameConfig::archenemy_game(vec![0, 1, 1, 2]);
-    assert!(three.validate(4).unwrap_err().contains(&SetupError::ArchenemyTeams));
+    assert!(three
+        .validate(4)
+        .unwrap_err()
+        .contains(&SetupError::ArchenemyTeams));
     // Shared team turns: the archenemy's opponents take their turns together.
     let mut t = TestGame::with_config(4, GameConfig::archenemy_game(vec![0, 1, 1, 1]));
     t.set_step(P1, Step::PrecombatMain);
@@ -142,7 +148,10 @@ fn one_team_is_a_single_player_the_archenemy() {
     assert!(!is_archenemy(&t.g, P0));
     // Two teams of two: no single player, not an Archenemy game.
     let c = GameConfig::archenemy_game(vec![0, 0, 1, 1]);
-    assert!(c.validate(4).unwrap_err().contains(&SetupError::ArchenemyTeams));
+    assert!(c
+        .validate(4)
+        .unwrap_err()
+        .contains(&SetupError::ArchenemyTeams));
 }
 
 #[test]
@@ -183,7 +192,11 @@ fn a_scheme_deck_has_twenty_schemes_at_most_two_of_each() {
 #[test]
 fn scheme_cards_stay_in_the_command_zone() {
     cr!("904.4");
-    let mut t = archenemy_pregame(vec![0, 1, 1], 0, &["Roots of All Evil", "The Very Soil Shall Shake"]);
+    let mut t = archenemy_pregame(
+        vec![0, 1, 1],
+        0,
+        &["Roots of All Evil", "The Very Soil Shall Shake"],
+    );
     t.g.start();
     let deck = variants::scheme_deck(&t.g, P0);
     assert_eq!(deck.len(), 2);
@@ -357,7 +370,10 @@ fn supervillain_rumble_is_free_for_all_between_archenemies() {
         range_of_influence: Some(1),
         ..GameConfig::supervillain_rumble()
     };
-    assert!(bad.validate(4).unwrap_err().contains(&SetupError::VariantOptions));
+    assert!(bad
+        .validate(4)
+        .unwrap_err()
+        .contains(&SetupError::VariantOptions));
     // Each player has their own scheme deck.
     let mut t = TestGame::with_config(3, GameConfig::supervillain_rumble());
     let a = add_scheme_deck(&mut t, P0, vec![real("Roots of All Evil")]);
@@ -423,7 +439,11 @@ fn archenemy_commander_is_commander_with_the_archenemy_rules() {
     assert!(t.g.designate_commander(P0, "Isamaru, Hound of Konda"));
     t.g.start();
     // The Commander rules: the commander is in the command zone.
-    assert_eq!(t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda")
+            .len(),
+        1
+    );
     // The Archenemy rules: the archenemy goes first and sets schemes in motion.
     assert_eq!(t.g.turn.starting_player, P0);
     t.advance_to(P0, Step::PrecombatMain);

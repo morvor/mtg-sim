@@ -111,7 +111,12 @@ fn tooth_and_nail_puts_up_to_two_creatures() {
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {
-            Decision::ChooseEntities { min, max, candidates, .. } => Some((min, max, candidates)),
+            Decision::ChooseEntities {
+                min,
+                max,
+                candidates,
+                ..
+            } => Some((min, max, candidates)),
             _ => None,
         })
         .unwrap();
@@ -237,7 +242,12 @@ fn braids_permanent_put_during_upkeep_misses_that_upkeeps_trigger() {
     t.answer_choose(P1, &[Entity::Object(djinn)]);
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Juzám Djinn").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Juzám Djinn").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     t.advance_to(P1, Step::Draw);
     // "At the beginning of your upkeep" had already happened: no damage this turn.
     assert_eq!(t.life(P1), 20, "{}", t.dump_log());

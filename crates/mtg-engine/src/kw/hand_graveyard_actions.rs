@@ -30,7 +30,8 @@ pub const PUT_THERE_THIS_TURN: &str = "put into its graveyard this turn from:";
 /// `Modification::Custom` name prefix (layer 6): "has all activated abilities of all
 /// [kind] cards in [all graveyards | your graveyard]" — followed by "all:" or "your:" and
 /// the card type or subtype word.
-pub const ACTIVATED_ABILITIES_OF_GRAVEYARD: &str = "has all activated abilities of cards in graveyards:";
+pub const ACTIVATED_ABILITIES_OF_GRAVEYARD: &str =
+    "has all activated abilities of cards in graveyards:";
 
 /// `Filter::Custom`: the bottom card of its graveyard (the one put there earliest, CR
 /// 404.2).
@@ -63,9 +64,18 @@ impl KeywordRules for HandGraveyardActions {
         true
     }
 
-    fn custom_filter(&self, g: &Game, name: &str, id: crate::types::ObjectId, ctx: &Ctx) -> Option<bool> {
+    fn custom_filter(
+        &self,
+        g: &Game,
+        name: &str,
+        id: crate::types::ObjectId,
+        ctx: &Ctx,
+    ) -> Option<bool> {
         if name == SOURCE_OR_NEXT {
-            return Some(ctx.source.is_some_and(|s| s == id || g.obj(s).next == Some(id)));
+            return Some(
+                ctx.source
+                    .is_some_and(|s| s == id || g.obj(s).next == Some(id)),
+            );
         }
         if name == TOP_OF_GRAVEYARD {
             let o = g.obj(id);

@@ -73,7 +73,11 @@ fn a_modal_double_faced_card_has_only_the_characteristics_of_the_face_up() {
     );
     let mut t = TestGame::new(2);
     // Off the stack and battlefield: a black 3/3 Human Hero Villain named Eddie Brock.
-    for id in [t.graveyard(P0, EDDIE), t.exile(P0, EDDIE), t.hand(P1, EDDIE)] {
+    for id in [
+        t.graveyard(P0, EDDIE),
+        t.exile(P0, EDDIE),
+        t.hand(P1, EDDIE),
+    ] {
         let o = t.obj(id);
         assert_eq!(o.chars.name, "Eddie Brock");
         assert_eq!(o.chars.colors, color_set(&[Color::Black]));
@@ -94,7 +98,9 @@ fn a_modal_double_faced_card_has_only_the_characteristics_of_the_face_up() {
     t.resolve_all();
     let venom = t.g.current(spell);
     assert_eq!(t.pt(venom), (5, 5));
-    assert!(t.obj(venom).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(t
+        .obj(venom)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
     // Eddie Brock on the battlefield: no haste, no trample.
     let eddie = t.battlefield(P1, EDDIE);
     assert_eq!(t.pt(eddie), (3, 3));
@@ -192,5 +198,7 @@ fn a_card_put_onto_the_battlefield_qualifies_by_its_front_face_and_enters_front_
     let call = t.graveyard(P0, "Emeria's Call // Emeria, Shattered Skyclave");
     assert!(put_onto_battlefield(&mut t, P0, call, false).is_none());
     assert_eq!(t.zone(call), Zone::Graveyard(P0));
-    assert!(t.named_on_battlefield("Emeria, Shattered Skyclave").is_empty());
+    assert!(t
+        .named_on_battlefield("Emeria, Shattered Skyclave")
+        .is_empty());
 }

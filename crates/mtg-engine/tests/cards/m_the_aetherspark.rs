@@ -65,7 +65,9 @@ fn plus_one_attaches_it_and_minus_ten_adds_ten_mana() {
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
     let spark = t.g.current(spark);
-    t.g.objects[spark.0 as usize].counters.insert("loyalty".into(), 10);
+    t.g.objects[spark.0 as usize]
+        .counters
+        .insert("loyalty".into(), 10);
     t.activate(P0, spark, 2, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.g.player(P0).mana_pool.total(), 10);

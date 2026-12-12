@@ -168,7 +168,13 @@ fn slow_motions_player_sacrifices_the_creature_unless_they_pay() {
     next_upkeep(&mut t, P1);
     t.resolve_all();
     assert!(t.on_battlefield(bears));
-    assert_eq!(t.g.battlefield.iter().filter(|id| t.g.obj(**id).tapped).count(), 2);
+    assert_eq!(
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.g.obj(**id).tapped)
+            .count(),
+        2
+    );
 }
 
 #[test]

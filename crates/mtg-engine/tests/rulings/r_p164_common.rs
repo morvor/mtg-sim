@@ -27,16 +27,15 @@ pub fn pl(p: PlayerId) -> Entity {
 /// `x`), with every cost change applied (CR 601.2f, 602.2b).
 pub fn ability_mana(t: &mut TestGame, p: PlayerId, src: ObjectId, n: usize, x: u32) -> String {
     t.g.recompute();
-    let a = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .nth(n)
-        .cloned()
-        .expect("no such ability");
+    let a =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .nth(n)
+            .cloned()
+            .expect("no such ability");
     let AbilityKind::Activated(act) = &a.kind else {
         unreachable!()
     };

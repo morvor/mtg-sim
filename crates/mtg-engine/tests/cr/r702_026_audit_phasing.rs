@@ -61,9 +61,17 @@ fn a_creature_that_phased_out_doesnt_fight() {
         .expect("fight ability");
     ripple(&mut t, P0, taunter);
     t.resolve_all();
-    assert_eq!(damage_on(&t, giant), 0, "the phased-out Taunter deals no damage");
+    assert_eq!(
+        damage_on(&t, giant),
+        0,
+        "the phased-out Taunter deals no damage"
+    );
     assert_eq!(damage_on(&t, taunter), 0, "and is dealt none");
-    assert_eq!(t.life(P1), 20, "so its 'whenever it's dealt damage' has nothing to see");
+    assert_eq!(
+        t.life(P1),
+        20,
+        "so its 'whenever it's dealt damage' has nothing to see"
+    );
     // Unphased, the same fight happens (and the Taunter passes the 3 damage it's dealt on).
     let mut t = TestGame::new(2);
     let taunter = t.battlefield(P0, "Brash Taunter");
@@ -209,7 +217,10 @@ fn no_counter_moves_onto_a_creature_that_phased_out() {
     assert_eq!(t.stack_len(), 1);
     ripple(&mut t, P0, bears);
     t.resolve_all();
-    assert!(t.on_battlefield(initiate), "the Initiate keeps its counter and lives");
+    assert!(
+        t.on_battlefield(initiate),
+        "the Initiate keeps its counter and lives"
+    );
     assert_eq!(t.counters(initiate, counters::PLUS1), 1);
     assert_eq!(t.counters(bears, counters::PLUS1), 0);
     // A creature that stays phased in gets the counter (and the Initiate, now 0/0, dies).
@@ -395,7 +406,10 @@ fn shimmering_efreet_phasing_in_alone_phases_itself_out() {
     let efreet = t.battlefield(P0, "Shimmering Efreet");
     to_upkeep(&mut t, P0);
     t.settle();
-    assert!(phased_out(&t, efreet), "phasing: out at its controller's untap step");
+    assert!(
+        phased_out(&t, efreet),
+        "phasing: out at its controller's untap step"
+    );
     to_upkeep(&mut t, P0);
     t.settle();
     assert!(!phased_out(&t, efreet));

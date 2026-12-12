@@ -76,7 +76,11 @@ fn wrangle_resolves_fully_if_the_creatures_power_rises_as_you_gain_control() {
     assert_eq!(controller(&mut t, baloth), P0);
     assert_eq!(t.pt(baloth), (5, 5));
     assert!(!tapped(&t, baloth), "still untapped");
-    assert!(t.obj_now(baloth).has_keyword(mtg_engine::keywords::KeywordKind::Haste), "it has haste");
+    assert!(
+        t.obj_now(baloth)
+            .has_keyword(mtg_engine::keywords::KeywordKind::Haste),
+        "it has haste"
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     assert!(can_attack(&mut t, baloth), "it can attack");
     to_next_turn(&mut t);
@@ -149,7 +153,10 @@ fn chamber_of_manipulation_neither_untaps_nor_gives_haste() {
     activate_containing(&mut t, P0, island, "Gain control").unwrap();
     t.resolve_all();
     assert_eq!(controller(&mut t, pyro), P0);
-    assert!(!can_activate(&mut t, P0, pyro), "can't use its {{T}} ability");
+    assert!(
+        !can_activate(&mut t, P0, pyro),
+        "can't use its {{T}} ability"
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     let giant = t.battlefield(P0, "Hill Giant");
     assert!(can_attack(&mut t, giant));

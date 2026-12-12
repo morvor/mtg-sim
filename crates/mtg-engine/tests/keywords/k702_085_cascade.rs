@@ -63,7 +63,13 @@ fn cascade_exiles_until_a_cheaper_nonland_card_and_casts_it_for_free() {
     stack_library(
         &mut t,
         P0,
-        &["Forest", "Hill Giant", "Mountain", "Grizzly Bears", "Llanowar Elves"],
+        &[
+            "Forest",
+            "Hill Giant",
+            "Mountain",
+            "Grizzly Bears",
+            "Llanowar Elves",
+        ],
     );
     let lib = t.library_size(P0);
     let elf = cast_from_hand(&mut t, P0, "Bloodbraid Elf");
@@ -252,10 +258,7 @@ fn each_instance_of_cascade_triggers_separately() {
         t.g.obj(top).stack.as_ref().unwrap().kind,
         StackKind::Triggered { .. }
     ));
-    assert_eq!(
-        spell_names(&t),
-        vec!["Maelstrom Wanderer", "Enlisted Wurm"]
-    );
+    assert_eq!(spell_names(&t), vec!["Maelstrom Wanderer", "Enlisted Wurm"]);
 }
 
 #[test]
@@ -331,10 +334,7 @@ impl Agent for PickLandByName {
                 let pick: Vec<Entity> = candidates
                     .iter()
                     .copied()
-                    .filter(|e| {
-                        e.object()
-                            .is_some_and(|o| g.obj(o).chars.name == self.name)
-                    })
+                    .filter(|e| e.object().is_some_and(|o| g.obj(o).chars.name == self.name))
                     .take(1)
                     .collect();
                 // Keep the scripted agent's log of decisions.

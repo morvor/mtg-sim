@@ -120,11 +120,10 @@ fn second_main_phase_counts_main_phases_this_turn() {
     assert_eq!(steps.iter().filter(|s| s.is_main()).count(), 2);
     // Three main phases this turn: "At the beginning of your second main phase, create a
     // Food token" triggered only in the second one.
-    let food = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Food"))
-        .count();
+    let food =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Food"))
+            .count();
     assert_eq!(food, 1);
 }
 
@@ -232,9 +231,10 @@ fn attractions_are_visited_after_lore_counters_then_priority() {
     });
     to_step_start(&mut t, P0, Step::PrecombatMain);
     let began = event_index(&t, step_began(Step::PrecombatMain)).unwrap();
-    let lore = event_index(&t, |e| {
-        matches!(e, Event::CountersAdded { target: Entity::Object(o), .. } if *o == saga)
-    })
+    let lore = event_index(
+        &t,
+        |e| matches!(e, Event::CountersAdded { target: Entity::Object(o), .. } if *o == saga),
+    )
     .unwrap();
     let visited = event_index(
         &t,
@@ -245,7 +245,10 @@ fn attractions_are_visited_after_lore_counters_then_priority() {
     // Fourth, the active player gets priority (after the triggered abilities go on the
     // stack).
     t.g.advance();
-    assert_eq!(probe_lines(&seen).first().map(String::as_str), Some("stack:2"));
+    assert_eq!(
+        probe_lines(&seen).first().map(String::as_str),
+        Some("stack:2")
+    );
 }
 
 #[test]

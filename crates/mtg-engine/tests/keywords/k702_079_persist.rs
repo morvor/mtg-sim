@@ -180,12 +180,11 @@ fn a_token_with_persist_cant_return() {
         &[Entity::Object(finks)],
     );
     t.resolve_all();
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.is_token() && o.chars.name == "Kitchen Finks")
-        .map(|o| o.id)
-        .expect("token copy");
+    let token =
+        t.g.permanents()
+            .find(|o| o.is_token() && o.chars.name == "Kitchen Finks")
+            .map(|o| o.id)
+            .expect("token copy");
     destroy(&mut t, token);
     t.settle();
     assert_eq!(stack_triggers(&t, "Persist").len(), 1);

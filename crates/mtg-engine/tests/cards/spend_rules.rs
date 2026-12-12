@@ -18,7 +18,11 @@ fn sunglasses_of_urza_white_mana_pays_red() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 1);
     let bolt = t.hand(P0, "Lightning Bolt");
-    assert!(t.cast(P0, bolt).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     t.battlefield(P0, "Sunglasses of Urza");
     t.g.recompute();
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
@@ -97,7 +101,11 @@ fn delighted_halfling_mana_makes_a_legendary_spell_uncounterable() {
     let h = t.battlefield(P0, "Delighted Halfling");
     t.activate(P0, h, 1, &[]).unwrap();
     let bolt = t.hand(P0, "Lightning Bolt");
-    assert!(t.cast(P0, bolt).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
 }
 
 #[test]

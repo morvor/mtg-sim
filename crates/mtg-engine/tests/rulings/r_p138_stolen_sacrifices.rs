@@ -40,7 +40,11 @@ fn stolen_when_sacrificed_to_pay_a_cost_before_the_ability_resolves() {
         // "Sacrifice Mogg Fanatic: It deals 1 damage to any target."
         t.activate(P1, fanatic, 0, &[pl(P0)]).expect("activated");
         t.settle();
-        assert_eq!(t.stack_len(), 2, "mace {mace}: the trigger is above the ability");
+        assert_eq!(
+            t.stack_len(),
+            2,
+            "mace {mace}: the trigger is above the ability"
+        );
         if mace {
             t.answer_yes(P1, false);
         }
@@ -79,7 +83,11 @@ fn it_doesnt_matter_whose_graveyard_the_card_goes_to() {
         t.g.recompute();
         sac(&mut t, P1, bears);
         assert_eq!(t.zone(bears), Zone::Graveyard(P0));
-        assert_eq!(triggers_on_stack(&t, "onto the battlefield"), 1, "mace {mace}");
+        assert_eq!(
+            triggers_on_stack(&t, "onto the battlefield"),
+            1,
+            "mace {mace}"
+        );
         if mace {
             t.answer_yes(P1, false);
         }

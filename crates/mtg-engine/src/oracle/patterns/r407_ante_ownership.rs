@@ -121,7 +121,8 @@ inventory::submit! { EffectPattern { name: "r407 put the exchanged cards", prior
 /// beyond the game (CR 407.3), which the game itself doesn't see.
 fn permanent_change(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     end(&s.to_lowercase()) == "this change in ownership is permanent"
-        && (contains_custom(prev, EXCHANGE_OWNERSHIP) || format!("{prev:?}").contains(PUT_EXCHANGED))
+        && (contains_custom(prev, EXCHANGE_OWNERSHIP)
+            || format!("{prev:?}").contains(PUT_EXCHANGED))
 }
 
 inventory::submit! { FollowupPattern { name: "r407 this change in ownership is permanent", priority: 100, apply: permanent_change } }

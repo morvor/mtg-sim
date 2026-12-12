@@ -74,13 +74,12 @@ fn a_target_card_exiled_this_way_is_looked_for_in_exile() {
     assert_eq!(t.zone(exiled), Zone::Exile);
     t.answer_targets(P0, &[Entity::Object(exiled)]);
     t.resolve_all();
-    let tokens: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| !before.contains(o))
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| !before.contains(o))
+            .collect();
     assert_eq!(tokens.len(), 1, "{}", t.dump_log());
     assert_eq!(t.obj_now(tokens[0]).chars.name.as_str(), "Grizzly Bears");
 }

@@ -220,7 +220,8 @@ fn silent_assassin_at_the_next_end_of_combat_step() {
     assert_eq!(t.g.turn.step, Step::EndOfCombat);
     mana(&mut t, P1, ManaType::B, 1);
     mana(&mut t, P1, ManaType::C, 3);
-    t.activate(P1, assassin, 0, &[Entity::Object(wall)]).unwrap();
+    t.activate(P1, assassin, 0, &[Entity::Object(wall)])
+        .unwrap();
     t.resolve_all();
     t.advance_to(P0, Step::End);
     assert!(t.on_battlefield(wall), "destroyed this turn");
@@ -314,11 +315,7 @@ fn key_to_the_city_untap_trigger_waits_for_upkeep_triggers() {
         t.battlefield(P0, "Phyrexian Arena");
         t.g.tap(key);
         let order_from = t.asked().len();
-        crate::r_s03_common::respond(
-            &mut t,
-            P0,
-            if key_first { key_bottom } else { key_top },
-        );
+        crate::r_s03_common::respond(&mut t, P0, if key_first { key_bottom } else { key_top });
         t.advance_to(P0, Step::Upkeep);
         t.settle();
         assert_eq!(t.g.turn.step, Step::Upkeep);

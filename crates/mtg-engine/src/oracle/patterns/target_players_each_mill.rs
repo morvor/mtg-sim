@@ -14,7 +14,11 @@ fn target_players_each_mill(l: &str, b: &mut Builder) -> Option<Effect> {
     } else if let Some(r) = l.strip_prefix("up to ") {
         let (n, r) = parse_number(r)?;
         n.as_const()?;
-        (0, n, r.trim_start().strip_prefix("target players each mill ")?)
+        (
+            0,
+            n,
+            r.trim_start().strip_prefix("target players each mill ")?,
+        )
     } else {
         return None;
     };

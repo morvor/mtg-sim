@@ -15,20 +15,29 @@ fn cast_approach(t: &mut TestGame) -> ObjectId {
 #[test]
 fn first_one_goes_seventh_from_the_top_and_gains_seven() {
     cr!("104.2b");
-    ruling!("Approach of the Second Sun", "place Approach of the Second Sun just under them");
+    ruling!(
+        "Approach of the Second Sun",
+        "place Approach of the Second Sun just under them"
+    );
     let mut t = TestGame::new(2);
     cast_approach(&mut t);
     assert_eq!(t.life(P0), 27);
     assert!(t.g.result.is_none());
     let lib = &t.g.players[0].library;
     let seventh = lib[lib.len() - 7];
-    assert_eq!(t.g.obj(seventh).chars.name.as_str(), "Approach of the Second Sun");
+    assert_eq!(
+        t.g.obj(seventh).chars.name.as_str(),
+        "Approach of the Second Sun"
+    );
 }
 
 #[test]
 fn second_one_cast_from_hand_wins() {
     cr!("104.2b");
-    ruling!("Approach of the Second Sun", "it checks only whether the first one was cast, not whether the first one resolved");
+    ruling!(
+        "Approach of the Second Sun",
+        "it checks only whether the first one was cast, not whether the first one resolved"
+    );
     let mut t = TestGame::new(2);
     // The first one is countered.
     t.lands(P0, "Plains", 7);
@@ -63,13 +72,23 @@ fn an_opponents_approach_doesnt_count() {
 #[test]
 fn the_second_one_must_be_cast_from_hand() {
     cr!("104.2b");
-    ruling!("Approach of the Second Sun", "The second Approach of the Second Sun that you cast must be cast from your hand");
+    ruling!(
+        "Approach of the Second Sun",
+        "The second Approach of the Second Sun that you cast must be cast from your hand"
+    );
     let mut t = TestGame::new(2);
     cast_approach(&mut t);
     // A second one cast from exile doesn't win: it's put into the library again.
     t.lands(P0, "Plains", 7);
     let a = t.exile(P0, "Approach of the Second Sun");
-    mtg_engine::casting::grant_play_permission(&mut t.g, P0, vec![a], ability::Duration::Permanent, false, None);
+    mtg_engine::casting::grant_play_permission(
+        &mut t.g,
+        P0,
+        vec![a],
+        ability::Duration::Permanent,
+        false,
+        None,
+    );
     t.cast(P0, a).go();
     t.resolve();
     assert!(t.g.result.is_none());
@@ -79,11 +98,21 @@ fn the_second_one_must_be_cast_from_hand() {
 #[test]
 fn the_first_one_may_have_been_cast_from_anywhere() {
     cr!("104.2b");
-    ruling!("Approach of the Second Sun", "but first may have been cast from anywhere");
+    ruling!(
+        "Approach of the Second Sun",
+        "but first may have been cast from anywhere"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 7);
     let a = t.exile(P0, "Approach of the Second Sun");
-    mtg_engine::casting::grant_play_permission(&mut t.g, P0, vec![a], ability::Duration::Permanent, false, None);
+    mtg_engine::casting::grant_play_permission(
+        &mut t.g,
+        P0,
+        vec![a],
+        ability::Duration::Permanent,
+        false,
+        None,
+    );
     t.cast(P0, a).go();
     t.resolve();
     assert_eq!(t.life(P0), 27);
@@ -94,14 +123,20 @@ fn the_first_one_may_have_been_cast_from_anywhere() {
 #[test]
 fn with_fewer_than_seven_cards_it_goes_on_the_bottom() {
     cr!("401.7");
-    ruling!("Approach of the Second Sun", "If you have fewer than six cards in your library");
+    ruling!(
+        "Approach of the Second Sun",
+        "If you have fewer than six cards in your library"
+    );
     let mut t = TestGame::new(2);
     t.g.players[0].library.truncate(3);
     cast_approach(&mut t);
     let lib = &t.g.players[0].library;
     assert_eq!(lib.len(), 4);
     // The bottom card is the first in the list.
-    assert_eq!(t.g.obj(lib[0]).chars.name.as_str(), "Approach of the Second Sun");
+    assert_eq!(
+        t.g.obj(lib[0]).chars.name.as_str(),
+        "Approach of the Second Sun"
+    );
 }
 
 #[test]
@@ -126,7 +161,10 @@ fn the_first_one_may_have_been_cast_in_an_earlier_turn() {
 #[test]
 fn a_copy_isnt_cast_so_it_counts_as_neither() {
     cr!("707.10");
-    ruling!("Approach of the Second Sun", "A copy of a spell isn't cast, so it won't count");
+    ruling!(
+        "Approach of the Second Sun",
+        "A copy of a spell isn't cast, so it won't count"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 7);
     t.lands(P0, "Island", 2);
@@ -144,15 +182,20 @@ fn a_copy_isnt_cast_so_it_counts_as_neither() {
 #[test]
 fn the_same_card_cast_again_is_another_spell() {
     cr!("400.7", "104.2b");
-    ruling!("Approach of the Second Sun", "casting the same Approach of the Second Sun card on a later turn");
+    ruling!(
+        "Approach of the Second Sun",
+        "casting the same Approach of the Second Sun card on a later turn"
+    );
     let mut t = TestGame::new(2);
     let a = cast_approach(&mut t);
     // The very card, back from the library.
     let in_library = t.g.current(a);
-    assert!(matches!(t.zone(in_library), mtg_engine::object::Zone::Library(_)));
-    let again = t
-        .g
-        .move_object(
+    assert!(matches!(
+        t.zone(in_library),
+        mtg_engine::object::Zone::Library(_)
+    ));
+    let again =
+        t.g.move_object(
             in_library,
             mtg_engine::object::Zone::Hand(P0),
             mtg_engine::events::MoveCause::Effect,

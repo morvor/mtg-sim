@@ -81,7 +81,10 @@ fn soul_spike_is_cast_for_its_alternative_cost_with_an_additional_cost_paid() {
         .expect("the alternative cost is available");
     t.answer_choose(P0, &[Entity::Object(ritual), Entity::Object(duress)]);
     t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
-    t.cast(P0, spike).method(alt).target(Entity::Player(P1)).go();
+    t.cast(P0, spike)
+        .method(alt)
+        .target(Entity::Player(P1))
+        .go();
     assert_eq!(t.zone(ritual), Zone::Exile);
     assert_eq!(t.zone(duress), Zone::Exile);
     assert_eq!(t.zone(bolt), Zone::Hand(P0));
@@ -163,7 +166,10 @@ fn a_card_with_two_flashback_abilities_may_be_cast_for_either_cost() {
             .collect();
         assert_eq!(
             offered,
-            vec![vec!["flashback {2}{U}".to_string(), "flashback {1}{U}".to_string()]]
+            vec![vec![
+                "flashback {2}{U}".to_string(),
+                "flashback {1}{U}".to_string()
+            ]]
         );
         assert_eq!(tapped_lands(&t, P0), taps);
         t.resolve_all();

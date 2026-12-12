@@ -43,7 +43,10 @@
 //!   lose all unspent mana", "the amount of mana that player lost this way"
 //!   ([`vars::MANA_LOST`]).
 
-use super::{AbilityPattern, EffectPattern, FilterSuffixPattern, FollowupPattern, StaticPattern, TriggerPattern};
+use super::{
+    AbilityPattern, EffectPattern, FilterSuffixPattern, FollowupPattern, StaticPattern,
+    TriggerPattern,
+};
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
@@ -277,10 +280,7 @@ fn targeting_restrictions(c: &str) -> Option<Vec<Restriction>> {
 /// turn and the next one (CR 611.2a).
 fn p_this_turn_and_next_turn(l: &str, b: &mut Builder) -> Option<Effect> {
     let rest = end(l).trim().strip_prefix("this turn and next turn, ")?;
-    let clauses: Vec<&str> = rest
-        .split(", and ")
-        .flat_map(|c| c.split(", "))
-        .collect();
+    let clauses: Vec<&str> = rest.split(", and ").flat_map(|c| c.split(", ")).collect();
     let saved = b.targets.len();
     let mut out = Vec::new();
     for c in clauses {
@@ -633,7 +633,10 @@ inventory::submit! { EffectPattern { name: "combat procedures: you may have defe
 /// mana").
 pub(crate) fn value_phrase(s: &str, b: &Builder) -> Option<(Value, String)> {
     let rest = s.strip_prefix("the amount of mana that player lost this way")?;
-    if !matches!(b.it_player, PlayerRef::DefendingPlayer | PlayerRef::Target(_)) {
+    if !matches!(
+        b.it_player,
+        PlayerRef::DefendingPlayer | PlayerRef::Target(_)
+    ) {
         return None;
     }
     Some((Value::Var(vars::MANA_LOST), rest.to_string()))

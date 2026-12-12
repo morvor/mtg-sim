@@ -26,7 +26,10 @@ fn upkeep_sprite() -> mtg_engine::card::CardDef {
 #[test]
 fn extra_turns_are_added_one_at_a_time_directly_after_this_turn() {
     cr!("500.7");
-    ruling!("Time Stretch", "the most recently created extra turn is taken first");
+    ruling!(
+        "Time Stretch",
+        "the most recently created extra turn is taken first"
+    );
     let mut t = TestGame::new(2);
     let stretch = t.hand(P0, "Time Stretch");
     t.lands(P0, "Island", 10);

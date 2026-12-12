@@ -79,10 +79,7 @@ fn night_becomes_day_if_the_previous_active_player_cast_two_spells() {
 #[test]
 fn if_its_neither_day_nor_night_it_remains_neither() {
     cr!("731.2c");
-    ruling!(
-        "Sunrise Cavalier",
-        "The game starts as neither."
-    );
+    ruling!("Sunrise Cavalier", "The game starts as neither.");
     let mut t = TestGame::new(2);
     assert_eq!(through_next_untap_step(&mut t), (None, None));
     let mut t = TestGame::new(2);

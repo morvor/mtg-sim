@@ -223,7 +223,12 @@ fn a_morph_can_be_turned_up_in_response_to_a_split_second_spell() {
     t.g.turn.priority = Some(P1);
     let shock = t.cast(P1, shock).target(P0).go();
     // P0 can't cast Counterspell, but can turn Voidmage Apprentice face up ({2}{U}{U}).
-    assert!(!can_cast(&mut t, P0, cs, mtg_engine::object::CastMethod::Normal));
+    assert!(!can_cast(
+        &mut t,
+        P0,
+        cs,
+        mtg_engine::object::CastMethod::Normal
+    ));
     assert!(can_turn_face_up(&mut t, P0, va));
     t.answer_targets(P0, &[Entity::Object(shock)]);
     assert!(turn_face_up(&mut t, P0, va));
@@ -262,7 +267,9 @@ fn turning_ainok_tracker_face_up_is_a_special_action_only_for_the_permanent() {
     assert!(!t.obj(tracker).face_down);
     assert_eq!(t.obj(tracker).chars.name.as_str(), "Ainok Tracker");
     assert_eq!(t.pt(tracker), (3, 3));
-    assert!(t.obj(tracker).has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(t
+        .obj(tracker)
+        .has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
 }
 
 #[test]

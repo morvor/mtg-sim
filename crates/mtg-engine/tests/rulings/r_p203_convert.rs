@@ -53,7 +53,10 @@ fn blitzwing_converted_by_first_strike_damage_keeps_attacking_and_deals_regular_
     // convert it.") equipped with Fireshrieker (double strike). It deals 3 first-strike
     // damage, converts into Blitzwing, Cruel Tormentor (6/5), and deals 6 more.
     let mut t = TestGame::new(2);
-    let b = back_face_up(&mut t, "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant");
+    let b = back_face_up(
+        &mut t,
+        "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant",
+    );
     attach_new(&mut t, P0, "Fireshrieker", b);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();

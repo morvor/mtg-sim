@@ -22,7 +22,10 @@ fn player_gains_control(l: &str, b: &mut Builder) -> Option<Effect> {
     // (`control_players_grammar`).
     if matches!(
         who,
-        PlayerRef::EachPlayer | PlayerRef::EachOpponent | PlayerRef::EachOtherPlayer | PlayerRef::Each(_)
+        PlayerRef::EachPlayer
+            | PlayerRef::EachOpponent
+            | PlayerRef::EachOtherPlayer
+            | PlayerRef::Each(_)
     ) {
         return None;
     }

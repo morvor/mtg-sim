@@ -25,7 +25,13 @@ impl super::KeywordRules for DamageSharesAColor {
         &[]
     }
 
-    fn custom_filter(&self, g: &Game, name: &str, id: crate::types::ObjectId, ctx: &Ctx) -> Option<bool> {
+    fn custom_filter(
+        &self,
+        g: &Game,
+        name: &str,
+        id: crate::types::ObjectId,
+        ctx: &Ctx,
+    ) -> Option<bool> {
         if name != SHARES_COLOR_WITH_PRODUCED_MANA {
             return None;
         }

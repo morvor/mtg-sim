@@ -63,7 +63,9 @@ fn gloom_stalker_has_double_strike_even_if_it_arrived_after_the_dungeon() {
     let before = t.battlefield(P0, "Gloom Stalker");
     assert!(!has(&mut t, before, KeywordKind::DoubleStrike));
     t.g.players[0].dungeons_completed = 1;
-    t.g.players[0].completed_dungeons.push("Lost Mine of Phandelver".into());
+    t.g.players[0]
+        .completed_dungeons
+        .push("Lost Mine of Phandelver".into());
     t.g.recompute();
     let after = t.battlefield(P0, "Gloom Stalker");
     assert!(has(&mut t, after, KeywordKind::DoubleStrike));
@@ -375,7 +377,10 @@ fn opal_champion_becomes_a_creature_before_the_spell_resolves() {
     assert!(!t.obj_now(opal).is(mtg_engine::types::CardType::Enchantment));
     assert_eq!(t.pt(opal), (3, 3));
     t.resolve_all();
-    assert!(t.on_battlefield(opal), "the Kestrel had no enchantment to destroy");
+    assert!(
+        t.on_battlefield(opal),
+        "the Kestrel had no enchantment to destroy"
+    );
 }
 
 #[test]

@@ -18,7 +18,11 @@ use mtg_engine::*;
 fn declare_blocks(t: &mut TestGame, dp: PlayerId, blocks: &[(ObjectId, ObjectId)]) {
     let ap = t.g.turn.active;
     t.resolve_all();
-    t.answer(dp, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+    t.answer(
+        dp,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks.to_vec()),
+    );
     let turn = t.g.turn.number;
     let ok = t.g.run_until(10_000, |g| {
         (g.turn.step == Step::DeclareBlockers
@@ -395,10 +399,7 @@ fn intimidate_matters_only_as_blockers_are_declared() {
     t.resolve_all();
     assert_eq!(t.obj_now(bears).chars.colors, ColorSet::single(Color::Blue));
     assert!(t.g.combat.as_ref().unwrap().is_blocked(bears));
-    assert_eq!(
-        t.g.combat.as_ref().unwrap().blockers_of(bears),
-        vec![elves]
-    );
+    assert_eq!(t.g.combat.as_ref().unwrap().blockers_of(bears), vec![elves]);
     t.advance_to(P0, Step::EndOfCombat);
     assert!(!t.on_battlefield(elves));
     assert_eq!(t.life(P1), 20);

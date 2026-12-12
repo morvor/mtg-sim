@@ -50,7 +50,11 @@ fn to_declare_blockers(
     );
     if !blocks.is_empty() {
         let dp = t.g.obj(blocks[0].0).controller;
-        t.answer(dp, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+        t.answer(
+            dp,
+            DecisionKind::Blockers,
+            Answer::Blockers(blocks.to_vec()),
+        );
     }
     let turn = t.g.turn.number;
     let ok = t.g.run_until(10_000, |g| {

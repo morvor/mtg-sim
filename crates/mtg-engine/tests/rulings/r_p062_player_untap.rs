@@ -65,7 +65,10 @@ fn untaps_during_others_untap_steps(spell: &str, name: &str) {
     assert!(!is_tapped(&t, perm), "it untapped during P1's untap step");
     tap(&mut t, perm);
     t.advance_to(P2, Step::Upkeep);
-    assert!(is_tapped(&t, perm), "it untapped during P2's next untap step");
+    assert!(
+        is_tapped(&t, perm),
+        "it untapped during P2's next untap step"
+    );
     t.advance_to(P0, Step::Upkeep);
     assert!(!is_tapped(&t, perm));
 }
@@ -345,11 +348,7 @@ fn incite_war_modes() {
     let giant = t.battlefield(P1, "Hill Giant");
     t.lands(P0, "Mountain", 3);
     let card = t.hand(P0, "Incite War");
-    t.cast(P0, card)
-        .kicked(false)
-        .modes(&[0])
-        .target(P1)
-        .go();
+    t.cast(P0, card).kicked(false).modes(&[0]).target(P1).go();
     t.resolve_all();
     t.g.combat = None;
     t.set_step(P1, Step::BeginningOfCombat);

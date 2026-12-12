@@ -37,7 +37,11 @@ fn only_card_types_count_not_supertypes_or_subtypes() {
         (P1, "Ornithopter", 7),
         (P0, "Mind Rot", 8),
         // A battle — Siege (its front face's characteristics in the graveyard).
-        (P1, "Invasion of Kaladesh // Aetherwing, Golden-Scale Flagship", 9),
+        (
+            P1,
+            "Invasion of Kaladesh // Aetherwing, Golden-Scale Flagship",
+            9,
+        ),
     ] {
         t.graveyard(owner, name);
         t.g.recompute();

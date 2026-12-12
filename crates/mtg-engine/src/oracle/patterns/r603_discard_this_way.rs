@@ -28,7 +28,9 @@ fn when_you_discard_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     // "... equal to that card's mana value" (Narset of the Ancient Way): its mana value.
     let rewritten = effect.contains("that card's");
-    let effect = effect.replace("that card's", "its").replace("that card", "it");
+    let effect = effect
+        .replace("that card's", "its")
+        .replace("that card", "it");
     // The rewritten "its" still means that card (see `Builder::its_is_it`).
     let saved = b.its_is_it;
     b.its_is_it = saved || rewritten;

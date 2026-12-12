@@ -160,9 +160,10 @@ fn leech_bonder_moves_any_kind_of_counter_between_any_two_creatures() {
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.answer_targets(P0, &[Entity::Object(giant)]);
     let pick_flying = |_g: &mtg_engine::game::Game, d: &Decision| match d {
-        Decision::ChooseOption { options, .. } => {
-            options.iter().position(|o| o == "flying").map(Answer::Index)
-        }
+        Decision::ChooseOption { options, .. } => options
+            .iter()
+            .position(|o| o == "flying")
+            .map(Answer::Index),
         _ => None,
     };
     crate::r_s03_common::respond(&mut t, P0, pick_flying);

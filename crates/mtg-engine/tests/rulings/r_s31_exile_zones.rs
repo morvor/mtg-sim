@@ -70,9 +70,7 @@ fn eradicate_must_find_graveyard_copies_but_may_leave_hidden_ones() {
         .iter()
         .filter(|(p, _)| *p == P0)
         .flat_map(|(_, d)| match d {
-            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => {
-                candidates.clone()
-            }
+            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => candidates.clone(),
             _ => vec![],
         })
         .collect();

@@ -113,7 +113,11 @@ fn animating_again_overrides_set_power_but_keeps_modifications() {
             a,
             vec![Modification::SetPT(Some(Value::c(0)), Some(Value::c(1)))],
         );
-        modify_until_eot(&mut t, a, vec![Modification::ModifyPT(Value::c(3), Value::c(3))]);
+        modify_until_eot(
+            &mut t,
+            a,
+            vec![Modification::ModifyPT(Value::c(3), Value::c(3))],
+        );
         assert_eq!(t.pt(a), (3, 4), "{name}");
         // Animated again: its own values are back, plus 3/3.
         animate(&mut t);
@@ -183,7 +187,10 @@ fn copy_land_gets_the_copied_lands_enters_abilities() {
     assert_eq!(copy.chars.name, "Khalni Garden");
     assert!(copy.is(CardType::Enchantment) && copy.is(CardType::Land));
     assert!(copy.tapped);
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Plant").len(), 1);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Plant").len(),
+        1
+    );
 }
 
 /// A token copy of `name` for P0 that entered this turn.
@@ -209,7 +216,8 @@ fn copied_tokens_enters_abilities_work() {
     supported("Romana II");
     supported("Corsair Captain");
     supported("Bloatfly Swarm");
-    let treasures = |t: &TestGame| crate::r_s05_common::tokens_with_subtype(t, P0, "Treasure").len();
+    let treasures =
+        |t: &TestGame| crate::r_s05_common::tokens_with_subtype(t, P0, "Treasure").len();
     // City of Death, chapter II: "Create a token that's a copy of target non-Saga token
     // you control."
     let mut t = TestGame::new(2);
@@ -327,7 +335,12 @@ fn harnfel_cards_not_played_stay_exiled() {
     t.advance_to(P0, Step::PrecombatMain);
     t.lands(P0, "Mountain", 2);
     let bolt = t.g.current(lib[0]);
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, bolt, CastMethod::Normal));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bolt,
+        CastMethod::Normal
+    ));
 }
 
 // ---------------------------------------------------------------------------
@@ -400,6 +413,16 @@ fn jetsam_casts_during_resolution_ignoring_timing() {
     t.resolve_all();
     assert_eq!(t.zone(bears), Zone::Graveyard(P1));
     add_mana(&mut t, P0, ManaType::G, 2);
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, bears, CastMethod::Normal));
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, bears, CastMethod::Free));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bears,
+        CastMethod::Normal
+    ));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bears,
+        CastMethod::Free
+    ));
 }

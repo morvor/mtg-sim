@@ -25,7 +25,10 @@ fn activating_puts_an_ability_on_the_stack_and_pays_its_costs() {
     let mut t = TestGame::new(2);
     // "{T}: This creature deals 1 damage to any target."
     let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
-    let ability = t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).unwrap().unwrap();
+    let ability = t
+        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
+        .unwrap()
+        .unwrap();
     assert!(t.obj(sorcerer).tapped);
     assert_eq!(t.stack_len(), 1);
     assert!(matches!(
@@ -76,15 +79,14 @@ fn a_card_without_a_controller_is_activated_by_its_owner() {
     t.lands(P1, "Island", 1);
     // Cycling {U} from P0's hand.
     let aven = t.hand(P0, "Windcaller Aven");
-    let i = t
-        .g
-        .obj(aven)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .position(|a| a.text == "Cycling")
-        .unwrap();
+    let i =
+        t.g.obj(aven)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .position(|a| a.text == "Cycling")
+            .unwrap();
     assert!(t.activate(P1, aven, i, &[]).is_err());
     let hand = t.hand_size(P0);
     t.activate(P0, aven, i, &[]).unwrap();
@@ -137,7 +139,8 @@ fn leaving_the_battlefield_counts_as_becoming_unattached() {
     let wargear = t.battlefield(P0, "Grafted Wargear");
     t.g.attach(wargear, Entity::Object(bears));
     t.g.recompute();
-    t.activate(P0, wargear, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, wargear, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.on_battlefield(giant));

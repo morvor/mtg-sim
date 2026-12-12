@@ -288,7 +288,11 @@ fn an_attacker_that_must_be_blocked_is_blocked_by_the_only_creature_able_to_bloc
         );
         block(&mut t, P1, &[]);
         go_to(&mut t, Step::DeclareBlockers);
-        assert_eq!(blockers_of(&t, angel), vec![spider], "different: {different}");
+        assert_eq!(
+            blockers_of(&t, angel),
+            vec![spider],
+            "different: {different}"
+        );
     }
 }
 
@@ -338,10 +342,18 @@ fn trove_of_temptation_binds_the_only_creature_able_to_attack_its_controller() {
         // different creatures the illegal attack was accepted (found reviewing mutation-2's
         // combat.rs sample).
         let (t, angel) = trove_board(different, None);
-        assert_eq!(attacks(&t, angel), Some(Entity::Player(P1)), "different: {different}");
+        assert_eq!(
+            attacks(&t, angel),
+            Some(Entity::Player(P1)),
+            "different: {different}"
+        );
         // The Angel attacking P1 is enough: the others are free to attack P2.
         let (t, angel) = trove_board(different, Some(Entity::Player(P1)));
-        assert_eq!(attacks(&t, angel), Some(Entity::Player(P1)), "different: {different}");
+        assert_eq!(
+            attacks(&t, angel),
+            Some(Entity::Player(P1)),
+            "different: {different}"
+        );
         assert_eq!(attackers(&t).len(), 18, "different: {different}");
     }
 }

@@ -19,11 +19,7 @@ fn snake_basket_makes_snake_tokens() {
     supported("Snake Basket");
     let mut t = TestGame::new(2);
     let basket = t.battlefield(P0, "Snake Basket");
-    t.answer(
-        P0,
-        DecisionKind::X,
-        mtg_engine::decision::Answer::Number(3),
-    );
+    t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(3));
     activate_resolve(&mut t, P0, basket, 0, &[]);
     let snakes = with_subtype(&t, P0, "Snake");
     assert_eq!(snakes.len(), 3);

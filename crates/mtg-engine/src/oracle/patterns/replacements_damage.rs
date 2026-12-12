@@ -384,7 +384,10 @@ fn damage_replacement(l: &str, is_static: bool) -> Option<(ReplacementDef, bool)
             if rest.trim() != "instead" || format!("{v:?}") != format!("{v2:?}") {
                 return None;
             }
-            ReplacementAction::Add(Value::Diff(Box::new(v.clone()), Box::new(Value::EventAmount)))
+            ReplacementAction::Add(Value::Diff(
+                Box::new(v.clone()),
+                Box::new(Value::EventAmount),
+            ))
         }
         None => damage_action(act, is_static)?,
     };
@@ -466,7 +469,8 @@ fn for_a_duration(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let target = Filter::In(Box::new(Sel::Target(k)));
     match &mut def.event {
-        ReplacementEvent::Damage { source, .. } | ReplacementEvent::NoncombatDamage { source, .. }
+        ReplacementEvent::Damage { source, .. }
+        | ReplacementEvent::NoncombatDamage { source, .. }
             if matches!(source, Filter::Source) =>
         {
             *source = target;

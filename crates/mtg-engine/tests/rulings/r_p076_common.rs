@@ -40,7 +40,11 @@ pub fn unblockable_after_blocked(
     assert!(is_blocked(t, attacker), "the attacker became unblocked");
     assert!(blocks_now(t).contains(&(blocker, t.g.current(attacker))));
     t.advance_to(P0, Step::EndOfCombat);
-    assert_eq!(t.life(P1), 20, "the blocked attacker dealt damage to the player");
+    assert_eq!(
+        t.life(P1),
+        20,
+        "the blocked attacker dealt damage to the player"
+    );
 }
 
 /// Hand size of `p`.

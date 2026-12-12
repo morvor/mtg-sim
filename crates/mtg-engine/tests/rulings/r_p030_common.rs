@@ -28,7 +28,10 @@ pub fn fling_giant(t: &mut TestGame, p: PlayerId, target: Entity) -> ObjectId {
     let giant = t.battlefield(p, "Hill Giant");
     t.answer_choose(p, &[Entity::Object(giant)]);
     let fling = cast_new(t, p, "Fling", &[target]);
-    assert!(!t.on_battlefield(giant), "the Giant was sacrificed to cast Fling");
+    assert!(
+        !t.on_battlefield(giant),
+        "the Giant was sacrificed to cast Fling"
+    );
     fling
 }
 

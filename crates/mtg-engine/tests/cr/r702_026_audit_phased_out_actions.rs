@@ -130,7 +130,8 @@ fn a_phased_out_creature_isnt_sacrificed() {
     assert!(!t.on_battlefield(thopter));
     assert!(t.in_graveyard(P0, "Ornithopter"));
     assert_eq!(t.counters(juri, counters::PLUS1), 1);
-    t.activate(P0, satchel, 0, &[]).expect("an artifact was sacrificed");
+    t.activate(P0, satchel, 0, &[])
+        .expect("an artifact was sacrificed");
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Thopter Token").len(), 1);
 }
@@ -300,9 +301,7 @@ fn a_phased_out_class_doesnt_gain_a_level() {
     t.activate(P0, class, 0, &[]).expect("level 2");
     t.lands(P0, "Plains", 4);
     let conceal = t.hand(P0, "Clever Concealment");
-    t.cast(P0, conceal)
-        .targets(&[Entity::Object(class)])
-        .go();
+    t.cast(P0, conceal).targets(&[Entity::Object(class)]).go();
     t.resolve();
     assert!(phased_out(&t, class));
     t.resolve_all();
@@ -361,9 +360,7 @@ fn a_creature_whose_aura_phased_out_isnt_enchanted() {
     assert_eq!(pt(&mut t, druid), (3, 4));
     t.lands(P0, "Plains", 4);
     let conceal = t.hand(P0, "Clever Concealment");
-    t.cast(P0, conceal)
-        .targets(&[Entity::Object(aura)])
-        .go();
+    t.cast(P0, conceal).targets(&[Entity::Object(aura)]).go();
     t.resolve_all();
     assert!(phased_out(&t, aura) && !phased_out(&t, druid));
     assert_eq!(pt(&mut t, druid), (2, 2));
@@ -399,7 +396,10 @@ fn a_creature_whose_equipment_phased_out_isnt_equipped() {
     to_upkeep(&mut t, P0);
     t.settle();
     t.g.recompute();
-    assert_eq!(t.obj_now(splitter).attached_to, Some(Entity::Object(duelist)));
+    assert_eq!(
+        t.obj_now(splitter).attached_to,
+        Some(Entity::Object(duelist))
+    );
     assert!(t.obj_now(duelist).has_keyword(KeywordKind::DoubleStrike));
     assert_eq!(pt(&mut t, duelist), (3, 1));
 }

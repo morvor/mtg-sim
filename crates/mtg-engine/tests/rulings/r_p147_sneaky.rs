@@ -119,7 +119,9 @@ fn zareth_in_the_first_strike_step_deals_regular_damage_even_with_first_strike()
     crate::r_s26_common::modify_until_eot(
         &mut t,
         zz,
-        vec![Modification::AddKeyword(Keyword::new(KeywordKind::FirstStrike))],
+        vec![Modification::AddKeyword(Keyword::new(
+            KeywordKind::FirstStrike,
+        ))],
     );
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 14);
@@ -212,7 +214,9 @@ fn shark_shredders_creature_entering_in_the_regular_step_deals_no_combat_damage(
     crate::r_s26_common::modify_until_eot(
         &mut t,
         s,
-        vec![Modification::AddKeyword(Keyword::new(KeywordKind::DoubleStrike))],
+        vec![Modification::AddKeyword(Keyword::new(
+            KeywordKind::DoubleStrike,
+        ))],
     );
     to_combat(&mut t, P0);
     attack_with(&mut t, &at(P1, &[s]));

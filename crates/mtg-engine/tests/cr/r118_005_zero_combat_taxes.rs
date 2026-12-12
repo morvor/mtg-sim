@@ -205,10 +205,7 @@ fn blocking_with_a_creature_taxed_zero_means_acknowledging_paying_zero() {
         t.answer_yes(P1, pay);
         go_to(&mut t, Step::DeclareBlockers);
         let prompts = yes_no_prompts(&t, P1);
-        assert!(
-            prompts.iter().any(|p| p.contains("blocks")),
-            "{prompts:?}"
-        );
+        assert!(prompts.iter().any(|p| p.contains("blocks")), "{prompts:?}");
         assert_eq!(t.g.is_blocking(myr), pay, "pay: {pay}");
     }
 }

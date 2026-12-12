@@ -91,7 +91,10 @@ fn several_sources_each_have_their_own_lifelink_and_infect() {
 fn several_sources_deathtouch_comes_from_its_own_source() {
     cr!("120.2", "702.2b", "120.3f");
     // 4 damage to a 2/10, but 2 of it from Vampire Nighthawk (deathtouch, lifelink).
-    let (t, _, anc) = kamahls_will(&["Vampire Nighthawk", "Grizzly Bears"], "Indomitable Ancients");
+    let (t, _, anc) = kamahls_will(
+        &["Vampire Nighthawk", "Grizzly Bears"],
+        "Indomitable Ancients",
+    );
     assert!(!t.on_battlefield(anc));
     assert_eq!(t.life(P0), 22);
     // Without the Nighthawk, the same 4 damage doesn't destroy it.

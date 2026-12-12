@@ -250,7 +250,10 @@ fn an_aura_that_cant_phase_out_sees_its_creature_phase_out_once() {
     t.resolve_all();
     assert_eq!(t.life(P0), 19);
     ripple(&mut t, bears);
-    assert!(t.in_graveyard(P0, "Phasing Ward"), "it didn't phase out, and fell off");
+    assert!(
+        t.in_graveyard(P0, "Phasing Ward"),
+        "it didn't phase out, and fell off"
+    );
     assert_eq!(t.stack_len(), 1, "one event, one trigger");
     t.resolve_all();
     assert_eq!(t.life(P0), 21);
@@ -284,7 +287,11 @@ fn a_permanent_phased_out_earlier_doesnt_see_another_phase_out() {
     assert_eq!(t.stack_len(), 0);
     // Phased out, it doesn't see the Hill Giant phase out.
     ripple(&mut t, giant);
-    assert_eq!(t.stack_len(), 0, "a phased-out permanent's ability triggered");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "a phased-out permanent's ability triggered"
+    );
     assert_eq!(t.life(P0), 21);
 }
 

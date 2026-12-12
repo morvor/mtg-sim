@@ -131,10 +131,7 @@ fn only_the_cast_doors_characteristics_exist_on_the_stack() {
     // The shared type line: an Enchantment — Room spell.
     assert!(c.is(CardType::Enchantment) && c.has_subtype("Room"));
     assert_eq!(mana_value(&t, spell), 4);
-    assert_eq!(
-        count_abilities(&c),
-        count_abilities(&card_face(THEATER, 0))
-    );
+    assert_eq!(count_abilities(&c), count_abilities(&card_face(THEATER, 0)));
 }
 
 fn card_face(name: &str, i: usize) -> mtg_engine::object::Characteristics {
@@ -276,7 +273,9 @@ fn a_room_has_two_names_and_only_one_can_be_chosen() {
     t.g.recompute();
     let ctx = Ctx::new(None, P0);
     assert!(t.g.matches(card, &Filter::Named("Glassworks".into()), &ctx));
-    assert!(t.g.matches(card, &Filter::Named("Shattered Yard".into()), &ctx));
+    assert!(t
+        .g
+        .matches(card, &Filter::Named("Shattered Yard".into()), &ctx));
     // Meddling Mage: "As this creature enters, choose a nonland card name. Spells with the
     // chosen name can't be cast." Naming both isn't a legal choice.
     t.answer(
@@ -357,10 +356,7 @@ fn a_locked_doors_unlock_cost_is_paid_as_a_special_action() {
     // respond before it happened. (Its "When you unlock this door" ability triggers.)
     assert_eq!(rooms::unlocked(&t.g, room), [true, true]);
     assert!(t.g.stack.is_empty());
-    assert_eq!(
-        crate::r_s08_common::priority_asks_of(&t, P1, from),
-        0
-    );
+    assert_eq!(crate::r_s08_common::priority_asks_of(&t, P1, from), 0);
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Demon").len(), 1);
 }

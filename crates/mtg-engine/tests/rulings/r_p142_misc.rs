@@ -4,8 +4,8 @@
 //! that outlive their source, "you may pay ... If you do" paid once, and Grand Master of
 //! Flowers as a creature.
 
-use crate::r_p142_common::*;
 use crate::r_p009_common::gain;
+use crate::r_p142_common::*;
 use crate::r_p146_common::lose_life;
 use crate::r_s01_common::watch;
 use mtg_engine::decision::{Answer, Decision};
@@ -127,11 +127,18 @@ fn hans_eriksson_creature_attacks_the_defending_player_or_their_planeswalker() {
     attack_with(&mut t, &[(h, obj(pw))]);
     t.resolve_all();
     let g = t.named_on_battlefield("Hill Giant")[0];
-    let target = t.g.combat.as_ref().unwrap().attack_target(g).expect("attacking");
+    let target =
+        t.g.combat
+            .as_ref()
+            .unwrap()
+            .attack_target(g)
+            .expect("attacking");
     assert!(target == pl(P2) || target == obj(pw), "{target:?}");
     // Nothing of P1's was offered.
     for (_, d) in &t.asked()[from..] {
-        if let Decision::ChooseEntities { candidates, .. } | Decision::ChooseTargets { candidates, .. } = d {
+        if let Decision::ChooseEntities { candidates, .. }
+        | Decision::ChooseTargets { candidates, .. } = d
+        {
             assert!(!candidates.contains(&pl(P1)), "{d:?}");
         }
     }
@@ -510,7 +517,10 @@ fn illuna_exiles_face_up() {
         .go();
     t.resolve_all();
     assert!(t.in_hand(P0, "Hill Giant"));
-    assert!(p1_saw.lock().unwrap().iter().any(|x| *x), "face up in exile");
+    assert!(
+        p1_saw.lock().unwrap().iter().any(|x| *x),
+        "face up in exile"
+    );
 }
 
 #[test]

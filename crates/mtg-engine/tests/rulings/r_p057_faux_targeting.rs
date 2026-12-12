@@ -123,7 +123,10 @@ fn black_vise_and_the_rack_keep_their_chosen_player() {
         // The chosen player holds enough (or few enough) cards for it to deal damage;
         // so does the other opponent.
         let (hand, lost) = upkeep_of(&mut t, P1, 20);
-        assert!(lost == dmg(hand) && lost > 0, "{name}: {hand} cards, lost {lost}");
+        assert!(
+            lost == dmg(hand) && lost > 0,
+            "{name}: {hand} cards, lost {lost}"
+        );
         let (hand, lost) = upkeep_of(&mut t, P2, 20);
         assert!(dmg(hand) > 0 && lost == 0, "{name}: only the chosen player");
         assert_eq!(upkeep_of(&mut t, P0, 20).1, 0, "{name}");
@@ -131,7 +134,10 @@ fn black_vise_and_the_rack_keep_their_chosen_player() {
         give_control(&mut t, a, P2);
         let life = t.life(P1);
         let (hand, lost) = upkeep_of(&mut t, P1, life);
-        assert!(lost == dmg(hand) && lost > 0, "{name}: {hand} cards, lost {lost}");
+        assert!(
+            lost == dmg(hand) && lost > 0,
+            "{name}: {hand} cards, lost {lost}"
+        );
         assert_eq!(upkeep_of(&mut t, P2, 20).1, 0, "{name}");
         assert_eq!(upkeep_of(&mut t, P0, 20).1, 0, "{name}");
         // P1 leaves: it stays and does nothing.

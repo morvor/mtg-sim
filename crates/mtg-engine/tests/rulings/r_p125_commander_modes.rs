@@ -46,7 +46,10 @@ fn akromas_will(t: &mut TestGame) -> Vec<u32> {
 #[test]
 fn the_commander_you_control_doesnt_have_to_be_yours() {
     cr!("700.2", "903.3");
-    ruling!("Akroma's Will", "The commander you control doesn't have to be your commander.");
+    ruling!(
+        "Akroma's Will",
+        "The commander you control doesn't have to be your commander."
+    );
     ruling!(
         "SOLDIER Military Program",
         "The commander you control doesn't have to be your commander."
@@ -74,10 +77,17 @@ fn the_commander_you_control_doesnt_have_to_be_yours() {
             commander_for_p0(&mut t, P1, "Hill Giant");
         }
         let from = t.asked().len();
-        t.answer(P0, DecisionKind::Modes, Answer::Indices(if with_commander { vec![0, 1] } else { vec![0] }));
+        t.answer(
+            P0,
+            DecisionKind::Modes,
+            Answer::Indices(if with_commander { vec![0, 1] } else { vec![0] }),
+        );
         t.advance_to(P0, Step::BeginningOfCombat);
         t.resolve_all();
-        assert_eq!(max_modes(&t, from), vec![if with_commander { 2 } else { 1 }]);
+        assert_eq!(
+            max_modes(&t, from),
+            vec![if with_commander { 2 } else { 1 }]
+        );
         let soldiers = crate::r_p108_common::tokens_with(&t, P0, "Soldier");
         assert_eq!(soldiers, 1);
     }
@@ -86,7 +96,10 @@ fn the_commander_you_control_doesnt_have_to_be_yours() {
 #[test]
 fn more_commanders_give_no_extra_bonus() {
     cr!("700.2", "903.3");
-    ruling!("Akroma's Will", "There's no extra bonus if you control more than one commander.");
+    ruling!(
+        "Akroma's Will",
+        "There's no extra bonus if you control more than one commander."
+    );
     let mut t = TestGame::new(2);
     commander_for_p0(&mut t, P0, "Grizzly Bears");
     commander_for_p0(&mut t, P1, "Hill Giant");

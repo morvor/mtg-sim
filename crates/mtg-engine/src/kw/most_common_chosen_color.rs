@@ -30,7 +30,10 @@ pub fn name(color: Option<Color>, among: Among, strict: bool) -> String {
     let a = match among {
         Among::ChosenPlayersNontoken => "chosen player's nontoken",
     };
-    format!("{PREFIX}{c}:{a}:{}", if strict { "strict" } else { "or tied" })
+    format!(
+        "{PREFIX}{c}:{a}:{}",
+        if strict { "strict" } else { "or tied" }
+    )
 }
 
 /// The parts of a name built by [`name`].

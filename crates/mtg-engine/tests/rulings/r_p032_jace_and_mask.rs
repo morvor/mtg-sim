@@ -29,8 +29,7 @@ fn castaway_ultimate() -> (TestGame, ObjectId, Vec<ObjectId>) {
     t.set_step(P0, Step::PrecombatMain);
     let jace = t.battlefield(P0, "Jace, Cunning Castaway");
     let have = t.counters(jace, counters::LOYALTY);
-    t.g
-        .add_counters(obj(jace), counters::LOYALTY, 7 - have, None);
+    t.g.add_counters(obj(jace), counters::LOYALTY, 7 - have, None);
     crate::r_p021_common::modify(
         &mut t,
         jace,

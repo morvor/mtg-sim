@@ -19,10 +19,7 @@ fn is_surveil(d: &Decision) -> bool {
 /// library (top first), keeping the cards at indices `top` on top in that order and
 /// putting those at `graveyard` into the graveyard. Returns the three cards, the top three
 /// cards of the library afterwards, and which of the three are in the graveyard.
-fn gaze(
-    top: &[usize],
-    graveyard: &[usize],
-) -> (Vec<ObjectId>, Vec<ObjectId>, Vec<ObjectId>) {
+fn gaze(top: &[usize], graveyard: &[usize]) -> (Vec<ObjectId>, Vec<ObjectId>, Vec<ObjectId>) {
     let mut t = TestGame::new(2);
     let cards = stack_library(&mut t, P0, &["Swamp", "Island", "Forest"]);
     t.lands(P0, "Island", 1);
@@ -170,7 +167,9 @@ fn you_surveil_before_the_destroyed_creatures_dies_triggers_resolve() {
     let traveler = t.battlefield(P1, "Doomed Traveler");
     let seen = watch(&mut t, P0, is_surveil, |g| {
         (
-            g.permanents().filter(|o| o.chars.has_subtype("Spirit")).count(),
+            g.permanents()
+                .filter(|o| o.chars.has_subtype("Spirit"))
+                .count(),
             g.stack.len(),
         )
     });

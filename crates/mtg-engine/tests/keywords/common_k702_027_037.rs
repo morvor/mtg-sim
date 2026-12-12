@@ -36,7 +36,9 @@ pub fn untapped_lands(t: &TestGame, p: PlayerId) -> usize {
 pub fn pay_questions(t: &TestGame, p: PlayerId) -> usize {
     t.asked()
         .iter()
-        .filter(|(q, d)| *q == p && matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Pay")))
+        .filter(|(q, d)| {
+            *q == p && matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Pay"))
+        })
         .count()
 }
 
@@ -77,18 +79,17 @@ pub fn activate_named(
 ) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
     t.g.recompute();
     let source = t.g.current(source);
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| {
-            matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)) && a.text == text
-        })
-        .nth(nth)
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| {
+                matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)) && a.text == text
+            })
+            .nth(nth)
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     let r = t.g.activate_ability(p, source, uid);
     t.g.flush_events();

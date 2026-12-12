@@ -321,7 +321,10 @@ fn wild_might_each_player_may_pay() {
         .filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
         .map(|(p, _)| *p)
         .collect();
-    assert!(askers.contains(&P0) && askers.contains(&P1) && askers.contains(&P2), "{askers:?}");
+    assert!(
+        askers.contains(&P0) && askers.contains(&P1) && askers.contains(&P2),
+        "{askers:?}"
+    );
     // P2 paid: no extra +4/+4.
     assert_eq!(t.pt(bears), (3, 3));
     assert_eq!(crate::r_s04_common::untapped_lands(&t, P2), 0);
@@ -371,7 +374,11 @@ fn emblems_arent_permanents_and_have_no_characteristics() {
         assert!(
             o.chars.abilities.iter().any(|a| a.text.contains(check)),
             "{name}: {:?}",
-            o.chars.abilities.iter().map(|a| a.text.clone()).collect::<Vec<_>>()
+            o.chars
+                .abilities
+                .iter()
+                .map(|a| a.text.clone())
+                .collect::<Vec<_>>()
         );
         // A Wrath of God doesn't touch it; it stays for the rest of the game.
         t.lands(P0, "Plains", 4);

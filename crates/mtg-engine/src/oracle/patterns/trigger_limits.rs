@@ -40,7 +40,8 @@ mod tests {
     fn limits() {
         let (r, l) = limit_suffix("Draw a card. This ability triggers only once.").unwrap();
         assert_eq!((r, l), ("Draw a card.", TriggerLimit::Once));
-        let (_, l) = limit_suffix("Draw a card. This ability triggers only twice each turn.").unwrap();
+        let (_, l) =
+            limit_suffix("Draw a card. This ability triggers only twice each turn.").unwrap();
         assert_eq!(l, TriggerLimit::PerTurn(2));
         let (_, l) =
             limit_suffix("Draw a card. This ability triggers only three times each turn.").unwrap();

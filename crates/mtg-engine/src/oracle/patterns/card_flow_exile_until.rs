@@ -101,7 +101,10 @@ fn exile_until(l: &str, b: &mut Builder) -> Option<Effect> {
     const THEY: &str = "exiles cards from the top of their library until they exile ";
     let (who, r) = if let Some(r) = l.strip_prefix(YOU) {
         (PlayerRef::You, r)
-    } else if let Some(r) = l.strip_prefix("that player ").and_then(|r| r.strip_prefix(THEY)) {
+    } else if let Some(r) = l
+        .strip_prefix("that player ")
+        .and_then(|r| r.strip_prefix(THEY))
+    {
         match b.it_player {
             PlayerRef::Target(_) | PlayerRef::TriggerPlayer | PlayerRef::DefendingPlayer => {
                 (b.it_player.clone(), r)
@@ -142,8 +145,7 @@ fn exile_until(l: &str, b: &mut Builder) -> Option<Effect> {
 /// mana cost if ...", Ryan Sinclair), not every card exiled; "the exiled cards" are all of
 /// them.
 pub(super) fn name_the_exiled_card(b: &mut Builder) {
-    b.named
-        .push(("the exiled card".into(), Sel::Var(vars::IT)));
+    b.named.push(("the exiled card".into(), Sel::Var(vars::IT)));
 }
 
 fn effect(who: PlayerRef, filter: Filter) -> Effect {
@@ -172,12 +174,9 @@ fn ends_with_exile_until(e: &Effect) -> bool {
 fn may_cast_that_card(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let free = match end(l) {
         "until end of turn, you may cast that card without paying its mana cost"
-        | "until end of turn, you may cast the exiled card without paying its mana cost" => {
-            true
-        }
-        "until end of turn, you may cast that card" | "until end of turn, you may cast the exiled card" => {
-            false
-        }
+        | "until end of turn, you may cast the exiled card without paying its mana cost" => true,
+        "until end of turn, you may cast that card"
+        | "until end of turn, you may cast the exiled card" => false,
         _ => return false,
     };
     if !ends_with_exile_until(prev) {

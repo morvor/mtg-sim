@@ -223,7 +223,12 @@ fn hexproof_from_two_qualities_is_two_abilities() {
     // Raddic, Tal Zealot: "Hexproof from white and from black".
     let raddic = t.battlefield(P0, "Raddic, Tal Zealot");
     assert_eq!(keyword_count(&t, raddic, KeywordKind::Hexproof), 2);
-    assert!(!spell_can_target(&mut t, P1, "Swords to Plowshares", raddic));
+    assert!(!spell_can_target(
+        &mut t,
+        P1,
+        "Swords to Plowshares",
+        raddic
+    ));
     assert!(!spell_can_target(&mut t, P1, "Disfigure", raddic));
     assert!(spell_can_target(&mut t, P1, "Lightning Bolt", raddic));
     // Both are hexproof abilities: losing hexproof loses them both (CR 702.11e).
@@ -242,7 +247,12 @@ fn hexproof_from_each_color_is_one_ability_per_color() {
     // Breaker of Creation: "Hexproof from each color".
     let breaker = t.battlefield(P0, "Breaker of Creation");
     assert_eq!(keyword_count(&t, breaker, KeywordKind::Hexproof), 5);
-    for spell in ["Swords to Plowshares", "Disfigure", "Lightning Bolt", "Giant Growth"] {
+    for spell in [
+        "Swords to Plowshares",
+        "Disfigure",
+        "Lightning Bolt",
+        "Giant Growth",
+    ] {
         assert!(!spell_can_target(&mut t, P1, spell, breaker), "{spell}");
     }
     // A colorless source's ability can target it.

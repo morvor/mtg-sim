@@ -88,7 +88,11 @@ fn pako_counts_the_noncreature_cards_exiled_from_each_library() {
 fn kefka_counts_card_types_among_the_cards_every_player_discarded() {
     cr!("608.2c", "205.2a");
     let c = card("Kefka, Court Mage // Kefka, Ruler of Ruin");
-    assert!(c.faces[0].unsupported.is_empty(), "{:?}", c.faces[0].unsupported);
+    assert!(
+        c.faces[0].unsupported.is_empty(),
+        "{:?}",
+        c.faces[0].unsupported
+    );
     let mut t = TestGame::new(2);
     t.hand(P0, "Grizzly Bears");
     t.hand(P1, "Island");

@@ -79,7 +79,11 @@ fn setting_auras_overwrite_earlier_setting_effects_and_later_ones_overwrite_them
         assert_eq!(t.pt(giant), pt, "{aura} overwrites the earlier effect");
         // Scale Up: base 6/4 until end of turn (later) overwrites the Aura's effect.
         cast_at(&mut t, P0, "Scale Up", giant);
-        assert_eq!(t.pt(giant), (6, 4), "{aura} is overwritten by a later effect");
+        assert_eq!(
+            t.pt(giant),
+            (6, 4),
+            "{aura} is overwritten by a later effect"
+        );
         // When the later effect ends, the Aura's applies again.
         t.advance_to(P1, mtg_engine::turn::Step::Upkeep);
         assert_eq!(t.pt(giant), pt, "{aura}");

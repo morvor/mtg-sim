@@ -51,7 +51,11 @@ fn skulk_cant_be_blocked_by_creatures_with_greater_power() {
     assert!(t.g.can_block(elves, homunculus));
     assert!(t.g.can_block(bears, homunculus));
     assert!(!t.g.can_block(giant, homunculus));
-    assert!(legal_blocks(&t, P1, &[(elves, homunculus), (bears, homunculus)]));
+    assert!(legal_blocks(
+        &t,
+        P1,
+        &[(elves, homunculus), (bears, homunculus)]
+    ));
     assert!(!legal_blocks(&t, P1, &[(giant, homunculus)]));
     finish_combat(&mut t, P1, &[(bears, homunculus)]);
     assert!(t.in_graveyard(P0, "Furtive Homunculus"));
@@ -125,7 +129,9 @@ fn multiple_instances_of_skulk_are_redundant() {
     let homunculus = t.battlefield(P0, "Furtive Homunculus");
     gain(&mut t, P0, homunculus, Keyword::new(KeywordKind::Skulk));
     assert_eq!(
-        t.obj_now(homunculus).chars.keyword_count(KeywordKind::Skulk),
+        t.obj_now(homunculus)
+            .chars
+            .keyword_count(KeywordKind::Skulk),
         2
     );
     let bears = t.battlefield(P1, "Grizzly Bears");

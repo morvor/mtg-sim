@@ -72,8 +72,16 @@ fn cant_be_equipped_and_cant_be_enchanted_by_other_auras() {
     let brawler = t.battlefield(P0, "Goblin Brawler");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let sword = t.battlefield(P0, "Short Sword");
-    assert!(!mtg_engine::attach::can_attach(&t.g, sword, Entity::Object(brawler)));
-    assert!(mtg_engine::attach::can_attach(&t.g, sword, Entity::Object(bears)));
+    assert!(!mtg_engine::attach::can_attach(
+        &t.g,
+        sword,
+        Entity::Object(brawler)
+    ));
+    assert!(mtg_engine::attach::can_attach(
+        &t.g,
+        sword,
+        Entity::Object(bears)
+    ));
 
     // Consecrate Land enchants a land; another Aura already on it falls off (SBA).
     let mut t = TestGame::new(2);
@@ -83,7 +91,10 @@ fn cant_be_equipped_and_cant_be_enchanted_by_other_auras() {
     let consecrate = t.battlefield(P0, "Consecrate Land");
     t.g.attach(consecrate, Entity::Object(land));
     t.settle();
-    assert_eq!(t.obj_now(consecrate).attached_to, Some(Entity::Object(land)));
+    assert_eq!(
+        t.obj_now(consecrate).attached_to,
+        Some(Entity::Object(land))
+    );
     assert!(!t.on_battlefield(other));
     assert!(t.in_graveyard(P0, "Wild Growth"));
 }
@@ -252,7 +263,8 @@ fn spells_cant_be_countered_effects() {
     let giant = t.hand(P0, "Hill Giant");
     let spell = t.cast(P0, giant).go();
     t.lands(P0, "Forest", 1);
-    t.activate(P0, shusher, 0, &[Entity::Object(spell)]).unwrap();
+    t.activate(P0, shusher, 0, &[Entity::Object(spell)])
+        .unwrap();
     t.resolve();
     let counter = t.hand(P1, "Cancel");
     t.lands(P1, "Island", 3);
@@ -265,8 +277,14 @@ fn spells_cant_be_countered_effects() {
 #[test]
 fn creature_spells_you_cast_this_turn_cant_be_countered() {
     cr!("701.6a", "611.2c");
-    ruling!("Domri, Anarch of Bolas", "not just the one you spend the mana on");
-    ruling!("Domri, Anarch of Bolas", "can still target a creature spell you control");
+    ruling!(
+        "Domri, Anarch of Bolas",
+        "not just the one you spend the mana on"
+    );
+    ruling!(
+        "Domri, Anarch of Bolas",
+        "can still target a creature spell you control"
+    );
     let mut t = TestGame::new(2);
     let domri = t.battlefield(P0, "Domri, Anarch of Bolas");
     t.activate(P0, domri, 0, &[]).unwrap();

@@ -45,7 +45,8 @@ fn case_of_the_burning_masks_counts_sources_not_damage_events() {
         let bears = t.battlefield(P0, "Grizzly Bears");
         // The Pyromancer deals damage twice (its ability, then as a permanent), the Bears
         // once: two sources.
-        t.activate(P0, pyro, 0, &[Entity::Player(P1)]).expect("Pyromancer");
+        t.activate(P0, pyro, 0, &[Entity::Player(P1)])
+            .expect("Pyromancer");
         t.resolve_all();
         damage(&mut t, pyro, Entity::Player(P1), 1);
         damage(&mut t, bears, Entity::Player(P1), 2);
@@ -75,7 +76,8 @@ fn time_elemental_targets_permanents_with_no_auras() {
     pool(&mut t, P0, &[ManaType::U], 2);
     pool(&mut t, P0, &[ManaType::C], 2);
     let n = t.asked().len();
-    t.activate(P0, te, 0, &[obj(plain)]).expect("Time Elemental");
+    t.activate(P0, te, 0, &[obj(plain)])
+        .expect("Time Elemental");
     let cands = crate::r_s02_common::target_candidates(&t, P0, n);
     assert!(!cands[0].contains(&obj(enchanted)));
     assert!(cands[0].contains(&obj(strength)) && cands[0].contains(&obj(plain)));
@@ -102,7 +104,10 @@ fn creatures_put_onto_the_battlefield_attacking_werent_declared_as_attackers() {
     let cage = t.named_on_battlefield("Kessig Cagebreakers");
     assert_eq!(cage.len(), 1);
     assert!(t.g.is_attacking(cage[0]));
-    assert!(tokens(&t, P0).is_empty(), "Cagebreakers' attack trigger didn't trigger");
+    assert!(
+        tokens(&t, P0).is_empty(),
+        "Cagebreakers' attack trigger didn't trigger"
+    );
 
     // Tokens created attacking: Connecting the Dots ("Whenever a creature you control
     // attacks") triggers only for the creature declared as an attacker.
@@ -118,7 +123,11 @@ fn creatures_put_onto_the_battlefield_attacking_werent_declared_as_attackers() {
         "Mardu Ascendancy",
         "Although the tokens are attacking, they were never declared as attacking creatures"
     );
-    for name in ["Kessig Cagebreakers", "Launch the Fleet", "Mardu Ascendancy"] {
+    for name in [
+        "Kessig Cagebreakers",
+        "Launch the Fleet",
+        "Mardu Ascendancy",
+    ] {
         supported(name);
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Connecting the Dots");
@@ -211,10 +220,14 @@ fn angelic_shield_bonus_ends_as_it_is_sacrificed() {
     t.g.objects[bears.0 as usize].damage = 2;
     t.settle();
     assert!(t.on_battlefield(bears), "2/3");
-    t.activate(P0, shield, 0, &[obj(bears)]).expect("Angelic Shield");
+    t.activate(P0, shield, 0, &[obj(bears)])
+        .expect("Angelic Shield");
     t.settle();
     assert!(t.in_graveyard(P0, "Angelic Shield"));
-    assert!(t.in_graveyard(P0, "Grizzly Bears"), "destroyed before the return");
+    assert!(
+        t.in_graveyard(P0, "Grizzly Bears"),
+        "destroyed before the return"
+    );
     t.resolve_all();
     assert!(!t.in_hand(P0, "Grizzly Bears"));
 }
@@ -231,7 +244,8 @@ fn assemble_the_entmoot_counts_life_gained_ignoring_life_lost() {
     t.g.gain_life(P0, 3);
     t.g.lose_life(P0, 3);
     t.g.flush_events();
-    t.activate(P0, entmoot, 0, &[]).expect("Assemble the Entmoot");
+    t.activate(P0, entmoot, 0, &[])
+        .expect("Assemble the Entmoot");
     t.resolve_all();
     let toks = tokens(&t, P0);
     assert_eq!(toks.len(), 3);
@@ -311,13 +325,15 @@ fn quest_for_pure_flame_sources() {
     // An activated ability: its source is the Pyromancer.
     let pyro = t.battlefield(P0, "Prodigal Pyromancer");
     t.answer_yes(P0, true);
-    t.activate(P0, pyro, 0, &[Entity::Player(P1)]).expect("Pyromancer");
+    t.activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .expect("Pyromancer");
     t.resolve_all();
     assert_eq!(t.counters(quest, "quest"), 2);
     // Mogg Fanatic, sacrificed to pay for its ability: last known information.
     let fanatic = t.battlefield(P0, "Mogg Fanatic");
     t.answer_yes(P0, true);
-    t.activate(P0, fanatic, 0, &[Entity::Player(P1)]).expect("Mogg Fanatic");
+    t.activate(P0, fanatic, 0, &[Entity::Player(P1)])
+        .expect("Mogg Fanatic");
     t.resolve_all();
     assert_eq!(t.counters(quest, "quest"), 3);
     // P1's source dealing damage to P0's opponent? No: a source P1 controls.
@@ -475,13 +491,12 @@ fn connecting_the_dots_has_its_own_exiled_cards() {
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     t.resolve_all();
     destroy(&mut t, dots);
-    let card = t
-        .g
-        .objects
-        .iter()
-        .find(|o| o.zone == Zone::Exile && t.g.is_live(o.id))
-        .unwrap()
-        .id;
+    let card =
+        t.g.objects
+            .iter()
+            .find(|o| o.zone == Zone::Exile && t.g.is_live(o.id))
+            .unwrap()
+            .id;
     assert!(t.g.obj(card).face_down);
     // A new Connecting the Dots has no connection to it.
     let dots = reanimate(&mut t, P0, dots);
@@ -635,10 +650,14 @@ fn no_rest_for_the_wicked_returns_creatures_that_died_before_it_entered() {
     cast_new(&mut t, P0, "No Rest for the Wicked", &[]);
     t.resolve_all();
     let nrftw = t.named_on_battlefield("No Rest for the Wicked")[0];
-    t.activate(P0, nrftw, 0, &[]).expect("No Rest for the Wicked");
+    t.activate(P0, nrftw, 0, &[])
+        .expect("No Rest for the Wicked");
     t.resolve_all();
     assert!(t.in_hand(P0, "Grizzly Bears"));
-    assert!(t.in_graveyard(P0, "Hill Giant"), "discarded, not from the battlefield");
+    assert!(
+        t.in_graveyard(P0, "Hill Giant"),
+        "discarded, not from the battlefield"
+    );
 }
 
 #[test]

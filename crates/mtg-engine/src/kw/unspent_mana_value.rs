@@ -34,8 +34,7 @@ impl super::KeywordRules for UnspentManaValue {
             let t = crate::mana::ManaType::from_letter_str(t)?;
             return Some(g.player(ctx.controller).mana_pool.count(t) as i64);
         }
-        (name == UNSPENT_MANA_YOU_HAVE)
-            .then(|| g.player(ctx.controller).mana_pool.total() as i64)
+        (name == UNSPENT_MANA_YOU_HAVE).then(|| g.player(ctx.controller).mana_pool.total() as i64)
     }
 }
 

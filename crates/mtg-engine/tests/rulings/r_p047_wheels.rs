@@ -112,7 +112,10 @@ fn hand_dumps_with_an_empty_hand_still_draw() {
         "Path of the Pyromancer",
         "If your hand is empty as Path of the Pyromancer resolves, you won’t add any mana, but you will draw a card."
     );
-    ruling!("Into the Night", "If you discard zero cards, you will draw one card.");
+    ruling!(
+        "Into the Night",
+        "If you discard zero cards, you will draw one card."
+    );
     ruling!(
         "Valakut Awakening // Valakut Stoneforge",
         "If you put zero cards on the bottom of your library, you draw one card."
@@ -133,7 +136,10 @@ fn hand_dumps_with_an_empty_hand_still_draw() {
         t.answer_choose(P0, &[]);
         spell(&mut t, P0, name, &[]);
         assert_eq!(t.hand_size(P0), after, "{name}");
-        assert_eq!(discards(&t, P0), 3 * usize::from(name == "Drastic Revelation"));
+        assert_eq!(
+            discards(&t, P0),
+            3 * usize::from(name == "Drastic Revelation")
+        );
         if name == "Path of the Pyromancer" {
             assert!(t.g.players[0].mana_pool.is_empty(), "no mana");
         }
@@ -243,7 +249,10 @@ fn moonveil_regent_disturb_colors_from_the_color_indicator() {
     t.lands(P0, "Plains", 2);
     yes(&mut t, P0, true);
     t.cast(P0, vet).method(disturb()).go();
-    assert_eq!(t.g.obj(t.g.current(vet)).chars.colors, ColorSet::single(Color::White));
+    assert_eq!(
+        t.g.obj(t.g.current(vet)).chars.colors,
+        ColorSet::single(Color::White)
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 1);
 }
@@ -585,7 +594,10 @@ fn valakut_awakening_chooses_on_resolution() {
 #[test]
 fn ill_gotten_gains_fewer_than_three() {
     cr!("608.2c", "609.3");
-    ruling!("Ill-Gotten Gains", "Players can get fewer than 3 cards if they want.");
+    ruling!(
+        "Ill-Gotten Gains",
+        "Players can get fewer than 3 cards if they want."
+    );
     supported("Ill-Gotten Gains");
     let mut t = TestGame::new(2);
     let g1 = t.graveyard(P1, "Grizzly Bears");

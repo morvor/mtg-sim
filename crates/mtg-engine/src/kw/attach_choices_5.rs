@@ -34,13 +34,17 @@ pub const LAST_CHOSEN_CREATURE_TYPE: &str = "attach5: creature type is the last 
 /// The static ability making these choices.
 pub fn as_attached_choose(kinds: &[ChoiceKind]) -> Option<StaticEffect> {
     let json = serde_json::to_string(kinds).ok()?;
-    Some(StaticEffect::Custom(format!("{AS_ATTACHED_CHOOSE}{json}").into()))
+    Some(StaticEffect::Custom(
+        format!("{AS_ATTACHED_CHOOSE}{json}").into(),
+    ))
 }
 
 /// The static ability performing `e` as the source becomes attached to a creature.
 pub fn as_attached_do(e: &crate::ability::Effect) -> Option<StaticEffect> {
     let json = serde_json::to_string(e).ok()?;
-    Some(StaticEffect::Custom(format!("{AS_ATTACHED_DO}{json}").into()))
+    Some(StaticEffect::Custom(
+        format!("{AS_ATTACHED_DO}{json}").into(),
+    ))
 }
 
 /// The instruction of an [`AS_ATTACHED_DO`] static ability.

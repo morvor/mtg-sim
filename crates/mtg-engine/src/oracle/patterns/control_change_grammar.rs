@@ -329,7 +329,9 @@ fn but_dont_control<'a>(t: &'a str, so_far: &Filter) -> Option<(Filter, &'a str)
     let r = t.strip_prefix("but don't control")?;
     // Only after "you own".
     let owned = match so_far {
-        Filter::And(v) => v.iter().any(|f| matches!(f, Filter::OwnedBy(PlayerRel::You))),
+        Filter::And(v) => v
+            .iter()
+            .any(|f| matches!(f, Filter::OwnedBy(PlayerRel::You))),
         f => matches!(f, Filter::OwnedBy(PlayerRel::You)),
     };
     (owned && (r.is_empty() || r.starts_with([' ', ',', '.'])))
@@ -397,7 +399,8 @@ fn p_swap_all(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     }
-    let on_battlefield = |c: Filter| Filter::and(vec![f.clone(), Filter::InZone(ZoneKind::Battlefield), c]);
+    let on_battlefield =
+        |c: Filter| Filter::and(vec![f.clone(), Filter::InZone(ZoneKind::Battlefield), c]);
     let theirs = Sel::All(on_battlefield(super::value_grammar::controlled_by(&who)));
     let yours = Sel::All(on_battlefield(Filter::ControlledBy(PlayerRel::You)));
     let both = Sel::Union(vec![Sel::Var(SWAPPED_THEIRS), Sel::Var(SWAPPED_YOURS)]);
@@ -443,11 +446,13 @@ fn neither_target(c: &str) -> Option<Condition> {
     if plural || !end(tail).is_empty() || f.zone().is_some() {
         return None;
     }
-    Some(Condition::Not(Box::new(Condition::Exists(Filter::and(vec![
-        f,
-        Filter::In(Box::new(Sel::AllTargets)),
-        Filter::ControlledBy(PlayerRel::You),
-    ])))))
+    Some(Condition::Not(Box::new(Condition::Exists(Filter::and(
+        vec![
+            f,
+            Filter::In(Box::new(Sel::AllTargets)),
+            Filter::ControlledBy(PlayerRel::You),
+        ],
+    )))))
 }
 
 inventory::submit! { super::ConditionPattern { name: "control grammar: you control neither [target]", priority: 110, parse: neither_target } }

@@ -208,7 +208,9 @@ fn detention_sphere_exiles_lands_and_protected_permanents_with_the_name() {
     let sphere = t.enter(P0, "Detention Sphere");
     t.resolve_all();
     let cands = target_candidates(&t, P0, from);
-    assert!(cands[0].iter().all(|e| !lands.iter().any(|l| *e == obj(*l))));
+    assert!(cands[0]
+        .iter()
+        .all(|e| !lands.iter().any(|l| *e == obj(*l))));
     assert!(!cands[0].contains(&obj(warded)));
     assert!(cands[0].contains(&obj(target)));
     assert_eq!(t.zone(fake), Zone::Exile);

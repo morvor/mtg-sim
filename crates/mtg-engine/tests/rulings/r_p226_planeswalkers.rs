@@ -6,8 +6,8 @@ use crate::r_s01_common::with_subtype;
 use crate::r_s02_common::can_activate;
 use crate::r_s06_common::activate_containing;
 use crate::r_s17_common::*;
-use mtg_engine::testing::*;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -83,13 +83,16 @@ fn a_planeswalker_that_returns_to_the_battlefield_is_a_new_object_with_no_activa
     assert!(!can_activate(&mut t, P0, arlinn));
     assert!(can_activate(&mut t, P0, other));
     let id = t.g.current(arlinn);
-    let exiled = t
-        .g
-        .move_object(id, Zone::Exile, events::MoveCause::Effect, Some(P0))
-        .unwrap();
-    let back = t
-        .g
-        .move_object(exiled, Zone::Battlefield, events::MoveCause::Effect, Some(P0))
+    let exiled =
+        t.g.move_object(id, Zone::Exile, events::MoveCause::Effect, Some(P0))
+            .unwrap();
+    let back =
+        t.g.move_object(
+            exiled,
+            Zone::Battlefield,
+            events::MoveCause::Effect,
+            Some(P0),
+        )
         .unwrap();
     t.settle();
     assert_eq!(name_of(&t, back), "Arlinn Kord");

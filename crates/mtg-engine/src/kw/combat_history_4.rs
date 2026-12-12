@@ -42,7 +42,8 @@ pub const ENCHANTED_ATTACKS_YOU: &str = "combat4:enchanted player attacks you or
 /// each creature that player controls" instruction is being performed for.
 pub const EACH_ATTACKER: Var = vars::USER + 13376;
 /// `Filter::Custom`: controlled by the player [`EACH_ATTACKER`] is attacking.
-pub const CONTROLLED_BY_ITS_DEFENDER: &str = "combat4:controlled by the player that creature attacks";
+pub const CONTROLLED_BY_ITS_DEFENDER: &str =
+    "combat4:controlled by the player that creature attacks";
 /// While an attack tax is determined: what the creature would attack.
 pub const ATTACK_TARGET: Var = vars::USER + 13373;
 
@@ -94,7 +95,10 @@ impl KeywordRules for CombatHistory4 {
         else {
             return true;
         };
-        let Some(player) = g.resolve_sel(&Sel::Target(p), ctx).first().and_then(|e| e.player())
+        let Some(player) = g
+            .resolve_sel(&Sel::Target(p), ctx)
+            .first()
+            .and_then(|e| e.player())
         else {
             return true;
         };

@@ -13,10 +13,10 @@
 use super::{
     AbilityPattern, ConditionPattern, EffectPattern, FollowupPattern, StaticPattern, TriggerPattern,
 };
-use crate::oracle::effects::Builder;
 use crate::ability::*;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::kw::renown::RENOWNED;
+use crate::oracle::effects::Builder;
 use crate::oracle::phrases::{end, parse_object_phrase};
 use crate::oracle::CompileContext;
 use smol_str::SmolStr;
@@ -161,9 +161,7 @@ fn sacrificed_while_casting_emerge(r: &str) -> Option<(TriggerCond, Sel, PlayerR
     Some((
         TriggerCond::Where {
             trigger: Box::new(TriggerCond::YouSacrifice(Filter::Source)),
-            cond: Condition::Custom(SmolStr::new(
-                crate::kw::emerge::CASTING_A_SPELL_WITH_EMERGE,
-            )),
+            cond: Condition::Custom(SmolStr::new(crate::kw::emerge::CASTING_A_SPELL_WITH_EMERGE)),
         },
         Sel::TriggerObject,
         PlayerRef::You,
@@ -288,8 +286,7 @@ fn crew_triggers(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
             PlayerRef::TriggerPlayer,
         ));
     }
-    let (first_time, subj) = match r.strip_suffix(" becomes crewed for the first time each turn")
-    {
+    let (first_time, subj) = match r.strip_suffix(" becomes crewed for the first time each turn") {
         Some(s) => (true, s),
         None => (false, r.strip_suffix(" becomes crewed")?),
     };

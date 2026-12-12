@@ -27,7 +27,9 @@ fn when_exiled_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
         Some(f)
     };
     let rewritten = effect.contains("that card's");
-    let effect = effect.replace("that card's", "its").replace("that card", "it");
+    let effect = effect
+        .replace("that card's", "its")
+        .replace("that card", "it");
     // The rewritten "its" still means that card (see `Builder::its_is_it`).
     let saved = b.its_is_it;
     b.its_is_it = saved || rewritten;

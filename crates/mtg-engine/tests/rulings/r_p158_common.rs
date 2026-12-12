@@ -11,8 +11,8 @@ pub use crate::r_p024_common::{is_artifact, typed_token};
 pub use crate::r_p194_common::{damage, end_step, mana};
 pub use crate::r_p198_common::{act, act_only, ctl, has_ability, pass_turn, to_upkeep};
 pub use crate::r_s01_common::{
-    asked_since, attack_with, block_and_finish, creatures, place, stack_library, supported,
-    tokens, triggers_on_stack, with_subtype,
+    asked_since, attack_with, block_and_finish, creatures, place, stack_library, supported, tokens,
+    triggers_on_stack, with_subtype,
 };
 pub use crate::r_s08_common::legal_cast_methods;
 pub use crate::r_s25_common::{spell_copies, targets_of, x_of};
@@ -27,7 +27,12 @@ use mtg_engine::*;
 
 /// `p` casts the card `card` from their graveyard by a non-normal method (flashback, or
 /// one an effect granted) with the given targets and plenty of mana. Returns the spell.
-pub fn cast_from_graveyard(t: &mut TestGame, p: PlayerId, card: ObjectId, targets: &[Entity]) -> ObjectId {
+pub fn cast_from_graveyard(
+    t: &mut TestGame,
+    p: PlayerId,
+    card: ObjectId,
+    targets: &[Entity],
+) -> ObjectId {
     let card = t.g.current(card);
     lots(t, p);
     let m = legal_cast_methods(t, p, card)
@@ -114,7 +119,9 @@ pub fn make_color(t: &mut TestGame, id: ObjectId, color: Color) {
     crate::r_s26_common::modify_until_eot(
         t,
         id,
-        vec![mtg_engine::ability::Modification::SetColors(ColorSet::single(color))],
+        vec![mtg_engine::ability::Modification::SetColors(
+            ColorSet::single(color),
+        )],
     );
 }
 

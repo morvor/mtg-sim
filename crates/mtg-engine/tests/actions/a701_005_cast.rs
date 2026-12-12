@@ -54,12 +54,11 @@ fn casting_a_card_is_casting_it_as_a_spell() {
     t.settle();
     t.resolve();
     // The card was cast: it's a spell on the stack, and casting it triggered.
-    let s = *t
-        .g
-        .stack
-        .iter()
-        .find(|s| t.obj(**s).chars.name.as_str() == "Lightning Bolt")
-        .expect("the card is on the stack");
+    let s =
+        *t.g.stack
+            .iter()
+            .find(|s| t.obj(**s).chars.name.as_str() == "Lightning Bolt")
+            .expect("the card is on the stack");
     assert!(t.obj(s).is_spell());
     assert!(t
         .g
@@ -100,7 +99,10 @@ fn countering_an_ability_refunds_nothing_either() {
     supported("Prodigal Sorcerer");
     let mut t = TestGame::new(2);
     let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
-    let ab = t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).unwrap().unwrap();
+    let ab = t
+        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
+        .unwrap()
+        .unwrap();
     t.lands(P1, "Island", 1);
     let stifle = t.hand(P1, "Stifle");
     t.cast(P1, stifle).target(ab).go();

@@ -34,7 +34,10 @@ pub fn still_attacks_after(t: &mut TestGame, attacker: ObjectId, act: impl FnOnc
     assert!(attacking(t, attacker));
     act(t);
     t.resolve_all();
-    assert!(attacking(t, attacker), "the attacker was removed from combat");
+    assert!(
+        attacking(t, attacker),
+        "the attacker was removed from combat"
+    );
     // The effect did apply: the creature couldn't attack now even if it were untapped.
     let a = t.g.current(attacker);
     let tapped = std::mem::replace(&mut t.g.objects[a.0 as usize].tapped, false);
@@ -43,7 +46,11 @@ pub fn still_attacks_after(t: &mut TestGame, attacker: ObjectId, act: impl FnOnc
     assert!(!could, "the effect didn't apply");
     let power = t.pt(attacker).0;
     t.advance_to(P0, Step::EndOfCombat);
-    assert_eq!(t.life(P1), 20 - power, "the attacker didn't deal combat damage");
+    assert_eq!(
+        t.life(P1),
+        20 - power,
+        "the attacker didn't deal combat damage"
+    );
 }
 
 /// P0 attacks P1 with `attacker` and P1 blocks it with `blocker`; then, in the declare
@@ -73,7 +80,11 @@ pub fn still_blocks_after(
     let blocker_power = if blocker_alive { t.pt(b).0 } else { 0 };
     let before = t.g.obj(a).damage;
     t.advance_to(P0, Step::EndOfCombat);
-    assert_eq!(t.life(P1), 20, "the blocked attacker dealt damage to the player");
+    assert_eq!(
+        t.life(P1),
+        20,
+        "the blocked attacker dealt damage to the player"
+    );
     if blocker_alive && t.on_battlefield(a) {
         assert_eq!(
             t.g.obj(a).damage,

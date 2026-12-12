@@ -80,7 +80,9 @@ mod tests {
     fn wordings() {
         assert!(is_one_poison_counter_then_none("if you would get one or more poison counters, instead you get one poison counter and you can't get additional poison counters this turn."));
         assert!(is_one_poison_counter_then_none("if you would get one or more poison counters, you get one poison counter instead and you can't get any more poison counters this turn"));
-        assert!(!is_one_poison_counter_then_none("if you would get one or more poison counters, instead you get one poison counter"));
+        assert!(!is_one_poison_counter_then_none(
+            "if you would get one or more poison counters, instead you get one poison counter"
+        ));
         assert!(!is_one_poison_counter_then_none("if you would get one or more +1/+1 counters, instead you get one poison counter and you can't get additional poison counters this turn"));
     }
 }

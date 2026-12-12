@@ -45,13 +45,8 @@ fn at_least_creature_cards(s: &str) -> Option<Condition> {
     let (n, r) = parse_number(s)?;
     n.as_const()?;
     let r = r.strip_prefix("or more creature cards")?;
-    r.is_empty().then(|| {
-        Condition::Compare(
-            Value::Count(creature_cards_above(false)),
-            Cmp::Ge,
-            n,
-        )
-    })
+    r.is_empty()
+        .then(|| Condition::Compare(Value::Count(creature_cards_above(false)), Cmp::Ge, n))
 }
 
 fn graveyard_order_condition(c: &str) -> Option<Condition> {

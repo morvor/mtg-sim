@@ -58,8 +58,16 @@ fn devoured_value(quality: &str) -> Option<Value> {
     let q = quality.trim();
     if matches!(
         q,
-        "creature" | "creatures" | "permanent" | "permanents" | "artifact" | "artifacts"
-            | "land" | "lands" | "food" | "foods"
+        "creature"
+            | "creatures"
+            | "permanent"
+            | "permanents"
+            | "artifact"
+            | "artifacts"
+            | "land"
+            | "lands"
+            | "food"
+            | "foods"
     ) {
         return Some(Value::Custom(DEVOURED_COUNT.into()));
     }
@@ -109,7 +117,10 @@ fn devoured_effects(l: &str, b: &mut Builder) -> Option<Effect> {
     let quality = rest
         .strip_prefix("the number of ")?
         .strip_suffix(" it devoured")
-        .or_else(|| rest.strip_prefix("the number of ")?.strip_suffix(" ~ devoured"))?;
+        .or_else(|| {
+            rest.strip_prefix("the number of ")?
+                .strip_suffix(" ~ devoured")
+        })?;
     let count = devoured_value(quality)?;
     let by = if factor == 1 {
         count
@@ -215,27 +226,27 @@ fn exiled_card_effects(l: &str, b: &mut Builder) -> Option<Effect> {
         Some(r) => (true, r),
         None => (false, l),
     };
-    let (play, r) = if let Some(r) = r.strip_prefix("cast the exiled card without paying its mana cost")
-    {
-        // "you may cast the exiled card without paying its mana cost" (Smuggler's
-        // Buggy): the spells cast are "it" for "If you do, ...".
-        let cast = Effect::CastCard {
-            who: PlayerRef::You,
-            what: still_exiled(),
-            free: true,
-            optional,
+    let (play, r) =
+        if let Some(r) = r.strip_prefix("cast the exiled card without paying its mana cost") {
+            // "you may cast the exiled card without paying its mana cost" (Smuggler's
+            // Buggy): the spells cast are "it" for "If you do, ...".
+            let cast = Effect::CastCard {
+                who: PlayerRef::You,
+                what: still_exiled(),
+                free: true,
+                optional,
+            };
+            (cast, r)
+        } else {
+            let r = r.strip_prefix("play the exiled card without paying its mana cost")?;
+            let play = Effect::PlayCard {
+                who: PlayerRef::You,
+                what: still_exiled(),
+                free: true,
+                optional,
+            };
+            (play, r)
         };
-        (cast, r)
-    } else {
-        let r = r.strip_prefix("play the exiled card without paying its mana cost")?;
-        let play = Effect::PlayCard {
-            who: PlayerRef::You,
-            what: still_exiled(),
-            free: true,
-            optional,
-        };
-        (play, r)
-    };
     if r.is_empty() {
         return Some(play);
     }
@@ -309,7 +320,11 @@ inventory::submit! { StaticPattern { name: "[quality] spells you cast have prowl
 
 /// "[Quality] cards in your graveyard have retrace." (Deeproot Historian), optionally
 /// "During your turn, ..." (the effect applies only during your turn).
-fn graveyard_cards_have_retrace(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn graveyard_cards_have_retrace(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     let (cond, r) = match l.strip_prefix("during your turn, ") {
         Some(r) => (Some(Condition::YourTurn), r),
         None => (None, l),

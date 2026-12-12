@@ -282,8 +282,14 @@ fn nalia_full_party_is_four_different_creatures() {
     );
     supported("Nalia de'Arnise");
     for (others, full) in [
-        (&["Soulmender", "Oreskos Swiftclaw", "Prodigal Sorcerer"][..], true),
-        (&["Soulmender", "Oreskos Swiftclaw", "Changeling Outcast"][..], true),
+        (
+            &["Soulmender", "Oreskos Swiftclaw", "Prodigal Sorcerer"][..],
+            true,
+        ),
+        (
+            &["Soulmender", "Oreskos Swiftclaw", "Changeling Outcast"][..],
+            true,
+        ),
         // Nalia (Rogue), a Cleric and a changeling: three creatures.
         (&["Soulmender", "Changeling Outcast"][..], false),
     ] {
@@ -317,7 +323,10 @@ fn nalia_checks_on_trigger_and_resolution_and_keeps_deathtouch() {
     // Triggers, then the Wizard leaves: nothing happens.
     let mut t = TestGame::new(2);
     let nalia = t.battlefield(P0, "Nalia de'Arnise");
-    let ps = party(&mut t, &["Soulmender", "Oreskos Swiftclaw", "Prodigal Sorcerer"]);
+    let ps = party(
+        &mut t,
+        &["Soulmender", "Oreskos Swiftclaw", "Prodigal Sorcerer"],
+    );
     t.advance_to(P0, Step::BeginningOfCombat);
     t.settle();
     assert_eq!(triggers_on_stack(&t, "full party"), 1);
@@ -327,7 +336,10 @@ fn nalia_checks_on_trigger_and_resolution_and_keeps_deathtouch() {
     // Resolves; the Wizard leaves afterwards: the others keep deathtouch.
     let mut t = TestGame::new(2);
     let nalia = t.battlefield(P0, "Nalia de'Arnise");
-    let ps = party(&mut t, &["Soulmender", "Oreskos Swiftclaw", "Prodigal Sorcerer"]);
+    let ps = party(
+        &mut t,
+        &["Soulmender", "Oreskos Swiftclaw", "Prodigal Sorcerer"],
+    );
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
     to_hand(&mut t, ps[2]);
@@ -463,16 +475,15 @@ fn dynaheir_ignores_mana_abilities() {
     t.activate(P0, dy, 0, &[]).unwrap();
     t.resolve_all();
     // Cataracts' {5}, {T}: five mana (a mana ability): no copy.
-    let uid = t
-        .g
-        .obj(cc)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| a.is_mana_ability())
-        .nth(1)
-        .map(|a| a.uid)
-        .unwrap();
+    let uid =
+        t.g.obj(cc)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| a.is_mana_ability())
+            .nth(1)
+            .map(|a| a.uid)
+            .unwrap();
     t.g.turn.priority = Some(P0);
     t.g.activate_ability(P0, cc, uid).unwrap();
     t.g.flush_events();
@@ -648,7 +659,9 @@ fn mazzy_exiles_a_non_aura_card_and_its_cast_follows_the_rules() {
     let satyr = t.hand(P0, "Leafcrown Dryad");
     t.lands(P0, "Forest", 5);
     t.cast(P0, satyr)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Bestow))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Bestow,
+        ))
         .target(bears)
         .go();
     t.resolve_all();
@@ -713,9 +726,18 @@ fn neera_decline_cast_and_targets_needed() {
         .iter()
         .map(|c| t.g.obj(*c).chars.name.to_string())
         .collect();
-    assert!(bottom_names.contains(&"Hill Giant".to_string()), "{bottom_names:?}");
-    assert!(bottom_names.contains(&"Forest".to_string()), "{bottom_names:?}");
-    assert!(bottom_names.contains(&"Grizzly Bears".to_string()), "{bottom_names:?}");
+    assert!(
+        bottom_names.contains(&"Hill Giant".to_string()),
+        "{bottom_names:?}"
+    );
+    assert!(
+        bottom_names.contains(&"Forest".to_string()),
+        "{bottom_names:?}"
+    );
+    assert!(
+        bottom_names.contains(&"Grizzly Bears".to_string()),
+        "{bottom_names:?}"
+    );
     let _ = top;
 }
 
@@ -759,9 +781,13 @@ fn asmodeus_face_down_exile_and_empty_library() {
     to_graveyard(&mut t, a);
     let card = t.g.current(a);
     assert_eq!(t.zone(card), Zone::Graveyard(P0));
-    let a2 = t
-        .g
-        .move_object(card, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0))
+    let a2 =
+        t.g.move_object(
+            card,
+            Zone::Battlefield,
+            mtg_engine::events::MoveCause::Effect,
+            Some(P0),
+        )
         .unwrap();
     assert_eq!(t.g.obj(a2).chars.name, "Asmodeus the Archfiend");
     t.lands(P0, "Swamp", 1);
@@ -769,7 +795,10 @@ fn asmodeus_face_down_exile_and_empty_library() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 0);
     assert_eq!(t.life(P0), 20);
-    assert_eq!(t.g.exile.iter().filter(|c| t.g.obj(**c).face_down).count(), 2);
+    assert_eq!(
+        t.g.exile.iter().filter(|c| t.g.obj(**c).face_down).count(),
+        2
+    );
     // Empty library: nothing exiled, and the player doesn't lose.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Asmodeus the Archfiend");
@@ -819,7 +848,10 @@ fn commander_liara_portyr_reduction_and_players_attacked() {
     t.battlefield(P0, "Commander Liara Portyr");
     let bg = t.hand(P0, "Bonecrusher Giant // Stomp");
     t.lands(P0, "Mountain", 2);
-    t.cast(P0, bg).method(CastMethod::Half(1)).target(pl(P1)).go();
+    t.cast(P0, bg)
+        .method(CastMethod::Half(1))
+        .target(pl(P1))
+        .go();
     t.resolve_all();
     let b = t.battlefield(P0, "Grizzly Bears");
     attack_with(&mut t, &[(b, pl(P1))]);

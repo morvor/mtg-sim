@@ -47,7 +47,10 @@ fn die_result_table(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let mut indicated = Vec::new();
     for b in &bullets {
         let (n, what) = b.strip_prefix("• ")?.split_once(" — ")?;
-        indicated.push((n.trim().parse::<i64>().ok()?, what.trim().trim_end_matches('.')));
+        indicated.push((
+            n.trim().parse::<i64>().ok()?,
+            what.trim().trim_end_matches('.'),
+        ));
     }
     // "For each result of 1, [instruction]." and "For each other result, it gains the
     // indicated ability until end of turn."

@@ -95,7 +95,8 @@ fn granted_keyword_x_where(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
         "~" => Filter::Source,
         "equipped creature" | "enchanted creature" => Filter::AttachedToSource,
         _ => {
-            let (f, _, tail) = parse_object_phrase(subject.strip_prefix("each ").unwrap_or(subject))?;
+            let (f, _, tail) =
+                parse_object_phrase(subject.strip_prefix("each ").unwrap_or(subject))?;
             if !end(tail).is_empty() {
                 return None;
             }
@@ -112,7 +113,10 @@ fn granted_keyword_x_where(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     };
     mods.push(Modification::AddKeyword(kw));
     Some(vec![AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous { affected, mods })),
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous {
+            affected,
+            mods,
+        })),
         block.trim(),
     )])
 }
@@ -243,9 +247,9 @@ inventory::submit! { AbilityPattern { name: "k702.183 tiered modes choosing base
 /// harmonize until end of turn").
 fn grants_costless(e: &Effect, kind: KeywordKind) -> bool {
     match e {
-        Effect::Modify { mods, .. } => mods.iter().any(|m| {
-            matches!(m, Modification::AddKeyword(k) if k.kind == kind && k.cost.is_none())
-        }),
+        Effect::Modify { mods, .. } => mods.iter().any(
+            |m| matches!(m, Modification::AddKeyword(k) if k.kind == kind && k.cost.is_none()),
+        ),
         Effect::Seq(v) => v.iter().any(|e| grants_costless(e, kind)),
         Effect::If { then, .. } => grants_costless(then, kind),
         Effect::May { effect, .. } | Effect::ForEach { effect, .. } => {
@@ -347,7 +351,10 @@ fn warp_conditions(c: &str) -> Option<Condition> {
     let custom = |n: &str| Condition::Custom(n.into());
     Some(match end(c) {
         "a nonland permanent left the battlefield this turn or a spell was warped this turn" => {
-            Condition::Or(vec![custom(NONLAND_LEFT_THIS_TURN), custom(WARPED_THIS_TURN)])
+            Condition::Or(vec![
+                custom(NONLAND_LEFT_THIS_TURN),
+                custom(WARPED_THIS_TURN),
+            ])
         }
         "a spell was warped this turn" => custom(WARPED_THIS_TURN),
         "a nonland permanent left the battlefield this turn" => custom(NONLAND_LEFT_THIS_TURN),
@@ -384,8 +391,8 @@ fn keyword_cost_paid(c: &str) -> Option<Condition> {
         "she was cast using ",
         "this spell was cast using ",
     ]
-        .iter()
-        .find_map(|p| c.strip_prefix(p))
+    .iter()
+    .find_map(|p| c.strip_prefix(p))
     {
         let name = match kw {
             "web-slinging" => crate::kw::web_slinging::WEB_SLINGING,
@@ -539,7 +546,9 @@ fn tokens_enter_attacking_if(l: &str, prev: &mut Effect, _b: &mut Builder) -> bo
     let plain = prev.clone();
     let mut attacking = prev.clone();
     if let Effect::CreateToken {
-        tapped, attacking: a, ..
+        tapped,
+        attacking: a,
+        ..
     } = &mut attacking
     {
         *tapped = true;
@@ -561,9 +570,13 @@ inventory::submit! {
 /// CR 702.187b), "if ~ was cast from a graveyard", "if ~ was cast from exile" (warp, CR
 /// 702.185a), "if ~ was cast from anywhere other than your hand".
 fn cast_from_zone(c: &str) -> Option<Condition> {
-    let r = ["~ was cast from ", "it was cast from ", "this spell was cast from "]
-        .iter()
-        .find_map(|p| end(c).strip_prefix(p))?;
+    let r = [
+        "~ was cast from ",
+        "it was cast from ",
+        "this spell was cast from ",
+    ]
+    .iter()
+    .find_map(|p| end(c).strip_prefix(p))?;
     Some(match r {
         "your graveyard" | "a graveyard" => Condition::CastFrom(ZoneKind::Graveyard),
         "exile" => Condition::CastFrom(ZoneKind::Exile),
@@ -591,7 +604,9 @@ fn two_groups_of_cards_have(l: &str, text: &str, ctx: &CompileContext) -> Option
         let line = format!("{group} cards in your {zone} {rest}.");
         let v = crate::oracle::parse_ability(&line, ctx)?;
         let [a] = v.as_slice() else { return None };
-        let AbilityKind::Static(s) = &a.kind else { return None };
+        let AbilityKind::Static(s) = &a.kind else {
+            return None;
+        };
         let StaticEffect::Continuous { affected, mods } = &s.effect else {
             return None;
         };

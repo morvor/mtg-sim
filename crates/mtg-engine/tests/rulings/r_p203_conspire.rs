@@ -93,7 +93,10 @@ fn each_creature_tapped_for_conspire_must_share_a_color_with_the_spell() {
     // (Ghor-Clan Rampager) with a blue one: all work.
     for pair in [
         ["Grizzly Bears", "Kiora's Follower"],
-        ["Merfolk of the Pearl Trident", "Merfolk of the Pearl Trident"],
+        [
+            "Merfolk of the Pearl Trident",
+            "Merfolk of the Pearl Trident",
+        ],
         ["Ghor-Clan Rampager", "Merfolk of the Pearl Trident"],
     ] {
         supported(pair[0]);

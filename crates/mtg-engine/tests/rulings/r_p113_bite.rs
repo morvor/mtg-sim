@@ -48,7 +48,10 @@ fn scenario(
     (t, mine, theirs, spell)
 }
 
-fn spell_start(name: &'static str, modes: &'static [usize]) -> impl Fn(&mut TestGame, ObjectId, ObjectId) -> Option<ObjectId> {
+fn spell_start(
+    name: &'static str,
+    modes: &'static [usize],
+) -> impl Fn(&mut TestGame, ObjectId, ObjectId) -> Option<ObjectId> {
     move |t, m, o| Some(cast_modes(t, P0, name, modes, &[ent(m), ent(o)]))
 }
 
@@ -106,8 +109,16 @@ fn bites_deal_no_damage_if_either_target_is_illegal() {
         ("Tail Slash", Box::new(spell_start("Tail Slash", &[])), 3),
         ("Tenderize", Box::new(spell_start("Tenderize", &[])), 3),
         ("Giantfall", Box::new(spell_start("Giantfall", &[0])), 3),
-        ("Wing Puncture", Box::new(spell_start("Wing Puncture", &[])), 3),
-        ("Assert Perfection", Box::new(spell_start("Assert Perfection", &[])), 4),
+        (
+            "Wing Puncture",
+            Box::new(spell_start("Wing Puncture", &[])),
+            3,
+        ),
+        (
+            "Assert Perfection",
+            Box::new(spell_start("Assert Perfection", &[])),
+            4,
+        ),
         ("Vivien", Box::new(vivien_start), 3),
         ("Hunter's Talent", Box::new(talent_start), 3),
     ];
@@ -145,7 +156,10 @@ fn with_both_targets_illegal_the_spell_or_ability_doesnt_resolve() {
         "If both targets are illegal, the ability won't resolve at all."
     );
     // One illegal target: Wing Puncture resolves (without effect).
-    let (t, _, theirs, spell) = scenario(spell_start("Wing Puncture", &[]), Bad::Mine(Spoil::Hexproof));
+    let (t, _, theirs, spell) = scenario(
+        spell_start("Wing Puncture", &[]),
+        Bad::Mine(Spoil::Hexproof),
+    );
     assert!(resolved(&t, spell.unwrap()));
     assert_eq!(damage_on(&t, theirs), 0);
     // Both illegal: it doesn't resolve.
@@ -274,7 +288,13 @@ fn fall_of_the_hammer_uses_the_power_as_it_resolves() {
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Grizzly Bears");
     let theirs = t.battlefield(P1, "Craw Wurm");
-    cast_modes(&mut t, P0, "Fall of the Hammer", &[], &[ent(mine), ent(theirs)]);
+    cast_modes(
+        &mut t,
+        P0,
+        "Fall of the Hammer",
+        &[],
+        &[ent(mine), ent(theirs)],
+    );
     // In response, the Bears gets +3/+3.
     cast_new(&mut t, P0, "Giant Growth", &[ent(mine)]);
     t.resolve_all();
@@ -496,9 +516,10 @@ fn electropotence_targets_on_trigger_pays_on_resolution_and_uses_last_known_powe
     // No new target was chosen on resolution, and no player got priority between the
     // decision to pay and the damage (the whole thing happens as the ability resolves).
     let after = t.asked()[before..].to_vec();
-    assert!(!after
-        .iter()
-        .any(|(_, d)| matches!(d, Decision::ChooseTargets { .. } | Decision::Priority { .. })));
+    assert!(!after.iter().any(|(_, d)| matches!(
+        d,
+        Decision::ChooseTargets { .. } | Decision::Priority { .. }
+    )));
     // Declining to pay: no damage.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Electropotence");

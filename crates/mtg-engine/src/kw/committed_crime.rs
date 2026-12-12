@@ -21,9 +21,9 @@ impl KeywordRules for CommittedCrime {
 
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
         (name == COMMITTED_CRIME_THIS_TURN).then(|| {
-            g.turn_events.iter().any(
-                |e| matches!(e, Event::CrimeCommitted { player } if *player == ctx.controller),
-            )
+            g.turn_events
+                .iter()
+                .any(|e| matches!(e, Event::CrimeCommitted { player } if *player == ctx.controller))
         })
     }
 }

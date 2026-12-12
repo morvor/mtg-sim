@@ -135,9 +135,7 @@ fn excess_instead_to_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> 
         None => return false,
     };
     let then = match rest {
-        Some(x) => match parse_clause(x, b)
-            .or_else(|| parse_clause(x.strip_prefix("you ")?, b))
-        {
+        Some(x) => match parse_clause(x, b).or_else(|| parse_clause(x.strip_prefix("you ")?, b)) {
             Some(e) => Some(e),
             None => return false,
         },
@@ -180,7 +178,10 @@ fn excess_instead_to_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> 
     let Sel::Target(k) = to else {
         return false;
     };
-    if !targets.get(k as usize).is_some_and(|t| t.text.contains("creature")) {
+    if !targets
+        .get(k as usize)
+        .is_some_and(|t| t.text.contains("creature"))
+    {
         return false;
     }
     let mut steps = vec![Effect::DealDamageExcess {

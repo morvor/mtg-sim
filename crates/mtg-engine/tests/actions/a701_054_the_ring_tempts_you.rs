@@ -10,7 +10,13 @@ use mtg_engine::types::*;
 use mtg_engine::*;
 
 fn tempt(t: &mut TestGame, p: PlayerId) {
-    run(t, p, None, ka(KeywordAction::TheRingTemptsYou, Sel::None, 1), &[]);
+    run(
+        t,
+        p,
+        None,
+        ka(KeywordAction::TheRingTemptsYou, Sel::None, 1),
+        &[],
+    );
 }
 
 #[test]

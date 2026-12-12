@@ -197,7 +197,8 @@ pub fn expand_repeated(g: &Game, cost: &Cost, ctx: &Ctx) -> Cost {
     };
     for part in &cost.parts {
         let CostPart::Repeated { cost: sub, times } = part else {
-            out.parts.push(crate::defined_x_costs::lock(g, part, ctx).unwrap_or_else(|| part.clone()));
+            out.parts
+                .push(crate::defined_x_costs::lock(g, part, ctx).unwrap_or_else(|| part.clone()));
             continue;
         };
         let n = g.eval_value(times, ctx).max(0);

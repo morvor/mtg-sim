@@ -267,7 +267,12 @@ fn tempt_with_reflections_tokens_use_the_copied_enters_with_abilities() {
     let (mut t, rift) = with_riftwatcher(P0);
     let (mine, theirs) = (t.life(P0), t.life(P1));
     t.answer_yes(P1, true);
-    cast_and_resolve(&mut t, "Tempt with Reflections", &[], &[Entity::Object(rift)]);
+    cast_and_resolve(
+        &mut t,
+        "Tempt with Reflections",
+        &[],
+        &[Entity::Object(rift)],
+    );
     riftwatcher_tokens_entered(&t, P0, &[], mine, 2);
     riftwatcher_tokens_entered(&t, P1, &[], theirs, 1);
 }

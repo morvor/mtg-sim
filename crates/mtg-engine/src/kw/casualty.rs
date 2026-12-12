@@ -180,7 +180,13 @@ impl KeywordRules for Casualty {
 }
 
 /// Gives the copy `copy` of a casualty spell the exceptions (CR 707.9).
-fn apply_copy_exceptions(g: &mut Game, copy: ObjectId, exceptions: &str, x: i32, controller: PlayerId) {
+fn apply_copy_exceptions(
+    g: &mut Game,
+    copy: ObjectId,
+    exceptions: &str,
+    x: i32,
+    controller: PlayerId,
+) {
     let mut values = g.obj(copy).copiable.clone();
     for e in exceptions.split(',') {
         match e {

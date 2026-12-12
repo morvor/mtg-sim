@@ -190,7 +190,11 @@ fn xiras_delayed_ability_checks_the_egg_counter_as_the_creature_dies() {
         t.settle();
         assert_eq!(t.stack_len(), keeps_counter as usize, "{}", t.dump_log());
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand + keeps_counter as usize, "{keeps_counter}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + keeps_counter as usize,
+            "{keeps_counter}"
+        );
     }
 }
 

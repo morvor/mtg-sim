@@ -11,7 +11,8 @@ use crate::kw::game_rules::ANY_RING_BEARER;
 
 fn protection_from_ring_bearers(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let head = end(l).strip_suffix(" protection from ring-bearers")?;
-    let parsed = crate::oracle::statics::parse_static(&format!("{head} protection from creatures"), ctx)?;
+    let parsed =
+        crate::oracle::statics::parse_static(&format!("{head} protection from creatures"), ctx)?;
     let mut out = Vec::new();
     for a in parsed {
         let AbilityKind::Static(s) = &a.kind else {

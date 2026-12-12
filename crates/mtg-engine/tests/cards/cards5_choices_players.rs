@@ -243,7 +243,11 @@ fn riku_max(modes: &[usize], riku_modes: &[usize]) -> (Option<u32>, TestGame, Ob
     t.set_step(P0, Step::PrecombatMain);
     let from = t.asked().len();
     t.cast(P0, mc).modes(modes).go();
-    t.answer(P0, DecisionKind::Modes, Answer::Indices(riku_modes.to_vec()));
+    t.answer(
+        P0,
+        DecisionKind::Modes,
+        Answer::Indices(riku_modes.to_vec()),
+    );
     t.settle();
     // Riku's trigger's choice is the last choice of modes (after the spell's own).
     let max = t.asked()[from..].iter().rev().find_map(|(_, d)| match d {
@@ -477,7 +481,9 @@ fn boltbender_chooses_new_targets_for_any_number_of_other_spells() {
     let card = t.hand(P0, "Boltbender");
     t.set_step(P0, Step::PrecombatMain);
     t.cast(P0, card)
-        .method(mtg_engine::object::CastMethod::FaceDown(KeywordKind::Disguise))
+        .method(mtg_engine::object::CastMethod::FaceDown(
+            KeywordKind::Disguise,
+        ))
         .go();
     t.resolve();
     let bb = t.g.current(card);
@@ -499,7 +505,10 @@ fn boltbender_chooses_new_targets_for_any_number_of_other_spells() {
 #[test]
 fn alhammarret_chooses_one_name_among_the_revealed_nonland_cards() {
     cr!("614.12a", "607.2d");
-    ruling!("Alhammarret, High Arbiter", "You choose one card name, not one name per opponent.");
+    ruling!(
+        "Alhammarret, High Arbiter",
+        "You choose one card name, not one name per opponent."
+    );
     ruling!(
         "Alhammarret, High Arbiter",
         "If your opponents have no nonland cards in their hands, you can't choose a card name."
@@ -525,9 +534,17 @@ fn alhammarret_chooses_one_name_among_the_revealed_nonland_cards() {
     );
     // Lightning Bolt was chosen: P1 can't cast it; Shock can be cast.
     t.set_step(P1, Step::Upkeep);
-    assert!(t.cast(P1, bolt).target(Entity::Player(P0)).try_go().is_err());
+    assert!(t
+        .cast(P1, bolt)
+        .target(Entity::Player(P0))
+        .try_go()
+        .is_err());
     t.clear_answers();
-    assert!(t.cast(P2, shock).target(Entity::Player(P0)).try_go().is_ok());
+    assert!(t
+        .cast(P2, shock)
+        .target(Entity::Player(P0))
+        .try_go()
+        .is_ok());
     // No nonland card revealed: no name is chosen, nobody is asked.
     let mut t = TestGame::new(2);
     t.hand(P1, "Forest");
@@ -575,7 +592,10 @@ fn queen_kayla_may_choose_each_mana_value_and_returns_them_together() {
 #[test]
 fn equipoise_phases_out_what_the_target_player_controls_in_excess() {
     cr!("702.26a", "608.2c");
-    ruling!("Equipoise", "You perform the selection and phasing out on lands first");
+    ruling!(
+        "Equipoise",
+        "You perform the selection and phasing out on lands first"
+    );
     compiles("Equipoise");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Equipoise");
@@ -643,7 +663,13 @@ fn collision_of_realms_only_players_who_shuffled_a_nontoken_creature_reveal() {
     let creatures = |t: &TestGame, p: PlayerId| {
         t.g.battlefield
             .iter()
-            .filter(|id| t.g.obj(**id).controller == p && t.g.obj(**id).chars.is(mtg_engine::types::CardType::Creature))
+            .filter(|id| {
+                t.g.obj(**id).controller == p
+                    && t.g
+                        .obj(**id)
+                        .chars
+                        .is(mtg_engine::types::CardType::Creature)
+            })
             .count()
     };
     assert_eq!(creatures(&t, P0), 1);
@@ -702,15 +728,14 @@ fn disorienting_choice_searches_for_each_chosen_permanent_still_on_the_battlefie
         t.cast(P0, spell).target(rock).go();
         t.resolve_all();
         assert_eq!(t.on_battlefield(rock), !exile);
-        let lands = t
-            .g
-            .battlefield
-            .iter()
-            .filter(|id| {
-                t.g.obj(**id).controller == P0
-                    && t.g.obj(**id).chars.is(mtg_engine::types::CardType::Land)
-            })
-            .count();
+        let lands =
+            t.g.battlefield
+                .iter()
+                .filter(|id| {
+                    t.g.obj(**id).controller == P0
+                        && t.g.obj(**id).chars.is(mtg_engine::types::CardType::Land)
+                })
+                .count();
         (lands, lib - t.library_size(P0))
     };
     // Kept: one land card searched for and put onto the battlefield.
@@ -795,7 +820,8 @@ fn jhoiras_timebug_adds_or_removes_a_time_counter_on_the_target() {
     t.answer_yes(P0, true);
     // Remove one.
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
-    t.activate(P0, bug, 0, &[Entity::Object(card)]).expect("activate");
+    t.activate(P0, bug, 0, &[Entity::Object(card)])
+        .expect("activate");
     t.resolve_all();
     assert_eq!(t.counters(card, "time"), 1);
     // Put another on a permanent you control with a time counter.
@@ -806,7 +832,8 @@ fn jhoiras_timebug_adds_or_removes_a_time_counter_on_the_target() {
     t.g.recompute();
     t.answer_yes(P0, true);
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
-    t.activate(P0, bug, 0, &[Entity::Object(rock)]).expect("activate");
+    t.activate(P0, bug, 0, &[Entity::Object(rock)])
+        .expect("activate");
     t.resolve_all();
     assert_eq!(t.counters(rock, "time"), 2);
     // Without a time counter: nothing.
@@ -815,7 +842,8 @@ fn jhoiras_timebug_adds_or_removes_a_time_counter_on_the_target() {
     let rock = t.battlefield(P0, "Mind Stone");
     t.answer_yes(P0, true);
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
-    t.activate(P0, bug, 0, &[Entity::Object(rock)]).expect("activate");
+    t.activate(P0, bug, 0, &[Entity::Object(rock)])
+        .expect("activate");
     t.resolve_all();
     assert_eq!(t.counters(rock, "time"), 0);
 }
@@ -837,9 +865,14 @@ fn psychic_paper_sets_the_equipped_creatures_name_and_creature_type() {
         .iter()
         .position(|x| x == "Elf")
         .expect("Elf");
-    t.answer(P0, DecisionKind::Name, Answer::Text("Llanowar Elves".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Llanowar Elves".into()),
+    );
     t.answer(P0, DecisionKind::Option, Answer::Index(elf));
-    t.activate(P0, paper, 0, &[Entity::Object(bears)]).expect("equip");
+    t.activate(P0, paper, 0, &[Entity::Object(bears)])
+        .expect("equip");
     t.resolve_all();
     t.g.recompute();
     let o = t.obj_now(bears);
@@ -855,7 +888,8 @@ fn psychic_paper_sets_the_equipped_creatures_name_and_creature_type() {
         .expect("Warrior");
     t.answer(P0, DecisionKind::Name, Answer::Text("Grizzly Bears".into()));
     t.answer(P0, DecisionKind::Option, Answer::Index(warrior));
-    t.activate(P0, paper, 0, &[Entity::Object(wurm)]).expect("equip");
+    t.activate(P0, paper, 0, &[Entity::Object(wurm)])
+        .expect("equip");
     t.resolve_all();
     t.g.recompute();
     assert_eq!(t.obj_now(bears).chars.name.as_str(), "Grizzly Bears");
@@ -897,7 +931,10 @@ fn paleontologists_pick_axe_copies_the_chosen_craft_material() {
     t.activate(P0, axe, craft, &[]).expect("craft");
     t.resolve_all();
     let headdress = t.g.current(axe);
-    assert_eq!(t.obj_now(headdress).attached_to, Some(Entity::Object(bears)));
+    assert_eq!(
+        t.obj_now(headdress).attached_to,
+        Some(Entity::Object(bears))
+    );
     t.g.recompute();
     let o = t.obj_now(bears);
     assert_eq!(o.chars.name.as_str(), "Craw Wurm");
@@ -928,9 +965,9 @@ fn eye_of_ojer_taq_chooses_a_card_type_its_craft_materials_share() {
     assert!(t.on_battlefield(apex));
     assert!(t.obj_now(apex).tapped);
     let offered = t.asked()[from..].iter().find_map(|(_, d)| match d {
-        Decision::ChooseOption { options, prompt, .. } if prompt == "Choose a card type" => {
-            Some(options.clone())
-        }
+        Decision::ChooseOption {
+            options, prompt, ..
+        } if prompt == "Choose a card type" => Some(options.clone()),
         _ => None,
     });
     assert_eq!(
@@ -946,7 +983,10 @@ fn eye_of_ojer_taq_chooses_a_card_type_its_craft_materials_share() {
 #[test]
 fn mirror_of_fate_puts_the_chosen_face_up_exiled_cards_on_top_of_an_empty_library() {
     cr!("406.3", "608.2c");
-    ruling!("Mirror of Fate", "You don’t choose the exiled cards until Mirror of Fate’s ability resolves.");
+    ruling!(
+        "Mirror of Fate",
+        "You don’t choose the exiled cards until Mirror of Fate’s ability resolves."
+    );
     compiles("Mirror of Fate");
     let mut t = TestGame::new(2);
     let mirror = t.battlefield(P0, "Mirror of Fate");
@@ -966,7 +1006,10 @@ fn mirror_of_fate_puts_the_chosen_face_up_exiled_cards_on_top_of_an_empty_librar
     });
     assert_eq!(offered, Some(vec![Entity::Object(bolt)]));
     assert_eq!(t.library_size(P0), 1);
-    assert_eq!(t.zone(t.g.current(bolt)), mtg_engine::object::Zone::Library(P0));
+    assert_eq!(
+        t.zone(t.g.current(bolt)),
+        mtg_engine::object::Zone::Library(P0)
+    );
     assert!(t.in_exile("Island"));
     let _ = theirs;
 }
@@ -990,7 +1033,11 @@ fn emergent_ultimatum_casts_the_cards_the_opponent_didnt_choose() {
     t.set_step(P0, Step::PrecombatMain);
     t.answer_choose(
         P0,
-        &[Entity::Object(bears), Entity::Object(elves), Entity::Object(div)],
+        &[
+            Entity::Object(bears),
+            Entity::Object(elves),
+            Entity::Object(div),
+        ],
     );
     t.answer_choose_moved(P1, &[Entity::Object(div)]);
     t.answer_yes(P0, true);
@@ -1117,7 +1164,17 @@ fn dance_with_calamity_exiles_as_many_times_as_you_choose_then_casts_if_13_or_le
         }
         t.cast(P0, spell).go();
         t.resolve_all();
-        (t.g.battlefield.iter().filter(|id| t.g.obj(**id).chars.is(mtg_engine::types::CardType::Creature)).count(), t.g.exile.len())
+        (
+            t.g.battlefield
+                .iter()
+                .filter(|id| {
+                    t.g.obj(**id)
+                        .chars
+                        .is(mtg_engine::types::CardType::Creature)
+                })
+                .count(),
+            t.g.exile.len(),
+        )
     };
     // Two cards (at most 12): both cast.
     let (creatures, _) = run(2);
@@ -1323,8 +1380,16 @@ fn zevlor_copies_the_spell_for_each_other_opponent() {
     t.resolve_all();
     let bolt = t.hand(P0, "Lightning Bolt");
     // P2: the player; P3: their Bears.
-    t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Player(P2)]));
-    t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Object(bears)]));
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Player(P2)]),
+    );
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(bears)]),
+    );
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
@@ -1443,7 +1508,10 @@ fn nihiloor_chooses_a_creature_for_only_one_opponent() {
         .collect();
     assert_eq!(choices.len(), 2, "{choices:?}");
     assert!(choices[0].contains(&Entity::Object(giant)));
-    assert!(!choices[1].contains(&Entity::Object(giant)), "already chosen for P1");
+    assert!(
+        !choices[1].contains(&Entity::Object(giant)),
+        "already chosen for P1"
+    );
     assert!(choices[1].contains(&Entity::Object(elves)));
     // One creature tapped, one reflexive ability.
     assert!(t.obj_now(giant).tapped);

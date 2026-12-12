@@ -29,7 +29,10 @@ fn another_creature_with_its_ability_reveals_until_a_card_named_mirror_mad_phant
     // has the ability, CR 201.5b), then reveals until a card named Mirror-Mad Phantasm, not
     // one named Necrotic Ooze: the Phantasm from the library enters, the Ooze doesn't.
     cr!("201.5b", "701.20a");
-    ruling!("Mirror-Mad Phantasm", "its owner reveals cards until they reveal a card named Mirror-Mad Phantasm");
+    ruling!(
+        "Mirror-Mad Phantasm",
+        "its owner reveals cards until they reveal a card named Mirror-Mad Phantasm"
+    );
     let mut t = TestGame::new(2);
     t.graveyard(P1, "Mirror-Mad Phantasm");
     let ooze = t.battlefield(P0, "Necrotic Ooze");

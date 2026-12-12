@@ -51,10 +51,9 @@ pub fn activate_x(
 /// Moves `id` (followed across zone changes) to `zone` by an effect.
 pub fn move_to(t: &mut TestGame, id: ObjectId, zone: Zone) -> ObjectId {
     let id = t.g.current(id);
-    let x = t
-        .g
-        .move_object(id, zone, mtg_engine::events::MoveCause::Effect, None)
-        .expect("move failed");
+    let x =
+        t.g.move_object(id, zone, mtg_engine::events::MoveCause::Effect, None)
+            .expect("move failed");
     t.settle();
     x
 }
@@ -120,5 +119,7 @@ pub fn target_named_when_offered(t: &mut TestGame, p: PlayerId, name: &str) {
 /// Casts `card` (followed across zone changes) for `p` without paying its mana cost.
 pub fn cast_free(t: &mut TestGame, p: PlayerId, card: ObjectId) -> ObjectId {
     let c = t.g.current(card);
-    t.cast(p, c).method(mtg_engine::object::CastMethod::Free).go()
+    t.cast(p, c)
+        .method(mtg_engine::object::CastMethod::Free)
+        .go()
 }

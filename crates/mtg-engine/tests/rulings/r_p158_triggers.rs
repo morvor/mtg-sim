@@ -109,7 +109,10 @@ fn white_mage_cant_save_a_creature_dealt_lethal_damage_as_the_life_is_gained() {
     assert!(!choices.is_empty(), "the trigger was put on the stack");
     for cands in &choices {
         assert!(cands.contains(&obj(bears)), "{cands:?}");
-        assert!(!cands.contains(&obj(mage)) && !cands.contains(&obj(t.g.current(mage))), "{cands:?}");
+        assert!(
+            !cands.contains(&obj(mage)) && !cands.contains(&obj(t.g.current(mage))),
+            "{cands:?}"
+        );
     }
     assert_eq!(t.counters(bears, "+1/+1"), 1);
 }
@@ -162,7 +165,11 @@ fn a_full_party_is_four_creatures_in_the_party() {
         t.answer_targets(P0, &[obj(mage)]);
         gain(&mut t, P0, 1);
         t.resolve_all();
-        assert_eq!(t.counters(mage, "+1/+1"), if full { 3 } else { 1 }, "full {full}");
+        assert_eq!(
+            t.counters(mage, "+1/+1"),
+            if full { 3 } else { 1 },
+            "full {full}"
+        );
         // The Black Mage: 1 damage to each opponent, or 3.
         let mut t = TestGame::new(2);
         party(&mut t, 1);
@@ -269,7 +276,8 @@ fn cast_triggers_resolve_before_the_spell_even_if_it_is_countered() {
     for (source, check) in [
         (
             "Prismari Pianist",
-            (&|t: &TestGame| tokens(t, P0).len() == 1 && t.life(P1) == 20) as &dyn Fn(&TestGame) -> bool,
+            (&|t: &TestGame| tokens(t, P0).len() == 1 && t.life(P1) == 20)
+                as &dyn Fn(&TestGame) -> bool,
         ),
         ("The Destined Black Mage", &|t: &TestGame| t.life(P1) == 19),
     ] {
@@ -281,7 +289,10 @@ fn cast_triggers_resolve_before_the_spell_even_if_it_is_countered() {
         t.settle();
         assert_eq!(t.stack_len(), 2, "{source}");
         t.resolve();
-        assert!(t.g.stack.contains(&shock), "{source}: the trigger resolved first");
+        assert!(
+            t.g.stack.contains(&shock),
+            "{source}: the trigger resolved first"
+        );
         assert!(check(&t), "{source}");
         // Resolves even when the spell is countered.
         let mut t = TestGame::new(2);
@@ -374,7 +385,9 @@ fn yidaros_trigger_without_yidaro_in_the_graveyard_still_shuffles_unless_the_fou
     t.resolve_all();
     assert!(!crate::r_s33_common::shuffled_since(&t, from, P0));
     assert!(t.in_exile("Yidaro, Wandering Monster"));
-    assert!(t.named_on_battlefield("Yidaro, Wandering Monster").is_empty());
+    assert!(t
+        .named_on_battlefield("Yidaro, Wandering Monster")
+        .is_empty());
     // (Left alone the fourth time, it enters.)
     let mut t = TestGame::new(2);
     for _ in 0..4 {
@@ -404,7 +417,11 @@ fn shilgengar_uses_the_sacrificed_angels_toughness_as_it_last_existed() {
         t.answer_choose(P0, &[obj(angel)]);
         act(&mut t, P0, s, 0, &[]);
         assert!(!t.on_battlefield(angel));
-        assert_eq!(with_subtype(&t, P0, "Blood").len(), blood, "pumped {pumped}");
+        assert_eq!(
+            with_subtype(&t, P0, "Blood").len(),
+            blood,
+            "pumped {pumped}"
+        );
     }
 }
 
@@ -464,7 +481,15 @@ fn the_necrobloom_counts_lands_with_different_names_including_those_entering_tog
     let found = stack_library(
         &mut t,
         P0,
-        &["Plains", "Island", "Swamp", "Mountain", "Wastes", "Snow-Covered Forest", "Snow-Covered Plains"],
+        &[
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Wastes",
+            "Snow-Covered Forest",
+            "Snow-Covered Plains",
+        ],
     );
     lots(&mut t, P0);
     let s = t.hand(P0, "Scapeshift");
@@ -497,7 +522,11 @@ fn necrobloom_dredge_replaces_each_draw_in_turn_with_no_actions_in_between() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, NECROBLOOM);
     let plains = t.graveyard(P0, "Plains");
-    let top = stack_library(&mut t, P0, &["Opt", "Forest", "Shock", "Divination", "Hill Giant"]);
+    let top = stack_library(
+        &mut t,
+        P0,
+        &["Opt", "Forest", "Shock", "Divination", "Hill Giant"],
+    );
     let forest = top[1];
     let from = t.asked().len();
     t.answer_yes(P0, true);
@@ -506,14 +535,26 @@ fn necrobloom_dredge_replaces_each_draw_in_turn_with_no_actions_in_between() {
     t.g.draw_cards(P0, 2);
     t.g.flush_events();
     t.settle();
-    assert!(t.in_hand(P0, "Plains") && t.in_hand(P0, "Forest"), "{}", t.dump_log());
+    assert!(
+        t.in_hand(P0, "Plains") && t.in_hand(P0, "Forest"),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.hand_size(P0), 2);
-    assert!(t.in_graveyard(P0, "Opt") && t.in_graveyard(P0, "Shock") && t.in_graveyard(P0, "Divination"));
+    assert!(
+        t.in_graveyard(P0, "Opt")
+            && t.in_graveyard(P0, "Shock")
+            && t.in_graveyard(P0, "Divination")
+    );
     assert_eq!(crate::r_s33_common::library_top_first(&t, P0)[0], top[4]);
     assert_eq!(crate::r_p051_common::drawn_this_turn(&t, P0), 0);
     assert!(t.g.is_live(t.g.current(plains)));
     // Nobody but P0 decided anything meanwhile.
-    assert!(asked_since(&t, from).iter().all(|(p, _)| *p == P0), "{:?}", asked_since(&t, from));
+    assert!(
+        asked_since(&t, from).iter().all(|(p, _)| *p == P0),
+        "{:?}",
+        asked_since(&t, from)
+    );
 }
 
 #[test]
@@ -533,9 +574,16 @@ fn mr_house_triggers_on_four_or_more_on_any_die() {
         crate::r_s35_common::load_dice(&mut t, &[natural]);
         cast_at(&mut t, P0, "Contact Other Plane", &[]);
         t.resolve_all();
-        assert_eq!(crate::r_s35_common::die_rolls(&t), vec![(P0, 20, natural, natural)]);
+        assert_eq!(
+            crate::r_s35_common::die_rolls(&t),
+            vec![(P0, 20, natural, natural)]
+        );
         assert_eq!(with_subtype(&t, P0, "Robot").len(), robots, "{natural}");
-        assert_eq!(with_subtype(&t, P0, "Treasure").len(), treasures, "{natural}");
+        assert_eq!(
+            with_subtype(&t, P0, "Treasure").len(),
+            treasures,
+            "{natural}"
+        );
     }
 }
 

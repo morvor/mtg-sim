@@ -42,9 +42,8 @@ pub fn decisions_since(t: &TestGame, p: PlayerId, from: usize) -> Vec<String> {
 /// Puts `n` filler cards into `p`'s hand.
 pub fn fill_hand(t: &mut TestGame, p: PlayerId, n: usize) {
     for _ in 0..n {
-        let id = t
-            .g
-            .create_card_object(filler_card(), p, mtg_engine::object::Zone::Hand(p));
+        let id =
+            t.g.create_card_object(filler_card(), p, mtg_engine::object::Zone::Hand(p));
         t.g.players[p.idx()].hand.push(id);
     }
 }

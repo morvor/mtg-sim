@@ -9,8 +9,8 @@ use crate::r_s01_common::supported;
 use crate::r_s05_common::move_to;
 use crate::r_s06_common::{attach_new, damage};
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::deck::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::deck::*;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -33,7 +33,10 @@ fn becomes_lethal(t: &mut TestGame, creature: ObjectId, remove: impl FnOnce(&mut
     remove(t);
     t.g.recompute();
     t.settle();
-    assert!(!t.on_battlefield(creature), "the marked damage became lethal");
+    assert!(
+        !t.on_battlefield(creature),
+        "the marked damage became lethal"
+    );
 }
 
 #[test]
@@ -230,8 +233,16 @@ fn planeswalker_deck_tutors_need_a_legal_target() {
         "You won't search for Liliana, Death Mage. If the target is legal but not destroyed (most likely because it has indestructible), you do search for Liliana."
     );
     let cases = [
-        ("Tezzeret's Betrayal", "Tezzeret, Master of Metal", [ManaType::U, ManaType::B]),
-        ("Liliana's Scorn", "Liliana, Death Mage", [ManaType::B, ManaType::B]),
+        (
+            "Tezzeret's Betrayal",
+            "Tezzeret, Master of Metal",
+            [ManaType::U, ManaType::B],
+        ),
+        (
+            "Liliana's Scorn",
+            "Liliana, Death Mage",
+            [ManaType::B, ManaType::B],
+        ),
     ];
     for (spell_name, walker, colors) in cases {
         supported(spell_name);
@@ -309,7 +320,11 @@ fn any_number_rules_dont_ignore_format_legality_or_the_card_pool() {
         "Seven Dwarves",
         "The last ability of Seven Dwarves lets you ignore the \"four-of\" rule. It doesn't let you ignore format legality."
     );
-    for (name, max) in [("Rat Colony", None), ("Relentless Rats", None), ("Seven Dwarves", Some(7))] {
+    for (name, max) in [
+        ("Rat Colony", None),
+        ("Relentless Rats", None),
+        ("Seven Dwarves", Some(7)),
+    ] {
         // The four-of rule is ignored in constructed.
         let d = deck(&[(name, 7), ("Swamp", 53)]);
         assert!(check_constructed(&d).is_empty(), "{name}");

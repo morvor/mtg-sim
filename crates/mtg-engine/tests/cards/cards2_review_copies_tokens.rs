@@ -128,7 +128,10 @@ fn rapacious_one_spawn_tokens_have_the_mana_ability() {
     let spawn = t.named_on_battlefield("Eldrazi Spawn Token");
     assert_eq!(spawn.len(), 5);
     assert_eq!(t.pt(spawn[0]), (0, 1));
-    assert_eq!(t.obj_now(spawn[0]).chars.colors, mtg_engine::types::ColorSet::default());
+    assert_eq!(
+        t.obj_now(spawn[0]).chars.colors,
+        mtg_engine::types::ColorSet::default()
+    );
     t.activate(P0, spawn[0], 0, &[]).unwrap();
     t.resolve_all();
     assert!(!t.on_battlefield(spawn[0]));
@@ -181,7 +184,9 @@ fn esix_can_replace_a_noncreature_token_with_a_copy() {
     assert_eq!(t.named_on_battlefield("Esix, Fractal Bloom").len(), 1);
     let giants = t.named_on_battlefield("Hill Giant");
     assert_eq!(giants.len(), 2);
-    assert!(giants.iter().any(|g| *g != giant && t.obj_now(*g).is_token()));
+    assert!(giants
+        .iter()
+        .any(|g| *g != giant && t.obj_now(*g).is_token()));
 }
 
 #[test]
@@ -223,14 +228,14 @@ fn moonlit_meditation_copies_of_a_legendary_permanent_are_legendary() {
     // Two legendary copies were created; the legend rule leaves one Isamaru.
     assert!(t.named_on_battlefield("Soldier Token").is_empty());
     assert_eq!(t.named_on_battlefield("Isamaru, Hound of Konda").len(), 1);
-    assert!(t
-        .g
-        .events
-        .iter()
-        .chain(t.turn_events.iter())
-        .filter(|e| matches!(e, mtg_engine::events::Event::TokenCreated { .. }))
-        .count()
-        >= 2);
+    assert!(
+        t.g.events
+            .iter()
+            .chain(t.turn_events.iter())
+            .filter(|e| matches!(e, mtg_engine::events::Event::TokenCreated { .. }))
+            .count()
+            >= 2
+    );
 }
 
 #[test]
@@ -265,4 +270,3 @@ fn mirrormind_crown_copies_only_the_copiable_values() {
         assert!(!t.obj_now(c).has_keyword(KeywordKind::Haste));
     }
 }
-

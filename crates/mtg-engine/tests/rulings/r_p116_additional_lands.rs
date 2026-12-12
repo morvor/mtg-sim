@@ -294,4 +294,3 @@ fn augur_of_autumn_lets_you_look_at_the_top_card_any_time() {
     assert!(!can_look_at(&t.g, P1, top));
     assert_eq!(t.stack_len(), 0);
 }
-

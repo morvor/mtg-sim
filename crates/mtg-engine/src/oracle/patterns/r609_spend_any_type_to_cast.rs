@@ -12,7 +12,9 @@ fn spend_any_type_to_cast(l: &str, text: &str, _ctx: &CompileContext) -> Option<
     let l = end(l);
     let kind = l
         .strip_prefix("you can spend mana of any type to cast ")
-        .or_else(|| l.strip_prefix("you may spend mana as though it were mana of any type to cast "))?;
+        .or_else(|| {
+            l.strip_prefix("you may spend mana as though it were mana of any type to cast ")
+        })?;
     let what = if kind == "spells" {
         Filter::Any
     } else {

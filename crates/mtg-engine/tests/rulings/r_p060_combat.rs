@@ -7,8 +7,8 @@
 use crate::r_p060_common::*;
 use crate::r_s01_common::{attack_with, block_and_finish, triggers_on_stack};
 use crate::r_s02_common::can_attack;
-use crate::r_s21_common::{blocks_now, legal_blocks};
 use crate::r_s06_common::attach_new;
+use crate::r_s21_common::{blocks_now, legal_blocks};
 use mtg_engine::decision::Answer;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -21,7 +21,10 @@ fn flumph_triggers_once_per_damage_event_even_if_lethal() {
         "Flumph",
         "Flumph's ability only triggers once each time it is dealt damage, even if multiple sources are dealing damage to it at once."
     );
-    ruling!("Flumph", "Flumph's ability will trigger even if it is dealt lethal damage.");
+    ruling!(
+        "Flumph",
+        "Flumph's ability will trigger even if it is dealt lethal damage."
+    );
     ruling!(
         "Flumph",
         "Flumph's triggered ability is not optional. You must target an opponent if able."
@@ -350,7 +353,10 @@ fn bribery_counters_stop_attacks_and_blocks_only_while_a_gwafa_is_there() {
     // Gwafa leaves: the counter stays, and the creature can block.
     destroy(&mut t, gwafa);
     assert_eq!(t.counters(bears, "bribery"), 1);
-    assert!(legal_blocks(&mut t, P1, &[(bears, raider)]), "blocks as normal");
+    assert!(
+        legal_blocks(&mut t, P1, &[(bears, raider)]),
+        "blocks as normal"
+    );
     // A bribed creature can't attack.
     let mut t = TestGame::new(2);
     let gwafa = t.battlefield(P0, "Gwafa Hazid, Profiteer");

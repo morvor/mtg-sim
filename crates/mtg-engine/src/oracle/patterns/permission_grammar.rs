@@ -658,8 +658,16 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
                 super::zone_move_grammar::MILLED_THIS_TURN,
                 false,
             ),
-            ("that were put there from your library this turn", PUT_THERE_FROM_LIBRARY, false),
-            ("that were put there from libraries this turn", PUT_THERE_FROM_LIBRARY, true),
+            (
+                "that were put there from your library this turn",
+                PUT_THERE_FROM_LIBRARY,
+                false,
+            ),
+            (
+                "that were put there from libraries this turn",
+                PUT_THERE_FROM_LIBRARY,
+                true,
+            ),
             (
                 "that were put there from anywhere other than the battlefield this turn",
                 PUT_THERE_NOT_FROM_BATTLEFIELD,
@@ -670,7 +678,10 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
             if any_zone != (z == From::AnyGraveyard) {
                 continue;
             }
-            if let Some(x) = r.strip_prefix(q).filter(|x| x.is_empty() || x.starts_with(',')) {
+            if let Some(x) = r
+                .strip_prefix(q)
+                .filter(|x| x.is_empty() || x.starts_with(','))
+            {
                 p.zone_filter = Some(Filter::Custom(name.into()));
                 return Some((z, x));
             }
@@ -686,15 +697,26 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
     }
     // "from your hand, from your graveyard, or from among cards you own in exile" (Kaya
     // the Inexorable's emblem): any of those zones.
-    if let Some(r) = s.strip_prefix(" from your hand, from your graveyard, or from among cards you own in exile") {
+    if let Some(r) =
+        s.strip_prefix(" from your hand, from your graveyard, or from among cards you own in exile")
+    {
         return Some((From::HandGraveyardOwnedExile, r));
     }
     for (p_, z) in [
         (" from your graveyard", From::Graveyard),
         (" from the top of your graveyard", From::GraveyardTop),
-        (" from each opponent's graveyard", From::EachOpponentGraveyard),
-        (" from that player's graveyard", From::TriggerPlayerGraveyard),
-        (" from the triggering player's graveyard", From::TriggerPlayerGraveyard),
+        (
+            " from each opponent's graveyard",
+            From::EachOpponentGraveyard,
+        ),
+        (
+            " from that player's graveyard",
+            From::TriggerPlayerGraveyard,
+        ),
+        (
+            " from the triggering player's graveyard",
+            From::TriggerPlayerGraveyard,
+        ),
         (" from any graveyard", From::AnyGraveyard),
         (" from exile", From::Exile),
         (" from the top of your library", From::LibraryTop),
@@ -750,12 +772,14 @@ fn gerund_cost(s: &str) -> Option<Cost> {
     // "by waterbending {X} ..., where X is its mana value" (Hama, the Bloodbender): the
     // waterbend cost relative to the spell (CR 701.67a).
     if s == "waterbending {x} where x is its mana value" {
-        return Some(Cost::free().with(CostPart::Effect(Box::new(Effect::KeywordAction {
-            action: KeywordAction::Waterbend,
-            who: PlayerRef::You,
-            what: Sel::None,
-            n: Value::ManaValueOf(Box::new(Sel::This)),
-        }))));
+        return Some(
+            Cost::free().with(CostPart::Effect(Box::new(Effect::KeywordAction {
+                action: KeywordAction::Waterbend,
+                who: PlayerRef::You,
+                what: Sel::None,
+                n: Value::ManaValueOf(Box::new(Sel::This)),
+            }))),
+        );
     }
     if s == "paying an amount of {e} equal to its mana value" {
         return Some(Cost {
@@ -1031,7 +1055,10 @@ fn strip_spend(s: &str, p: &mut Perm) -> String {
     // that spell", "... mana from snow sources ..." (CR 609.4b).
     for lead in [", and ", " and "] {
         for (clause, snow) in [
-            ("you may spend colorless mana as though it were mana of any color to cast ", false),
+            (
+                "you may spend colorless mana as though it were mana of any color to cast ",
+                false,
+            ),
             (
                 "you may spend mana from snow sources as though it were mana of any color to cast ",
                 true,
@@ -1282,12 +1309,19 @@ pub fn parse(l: &str) -> Option<Perm> {
             // "a spell from among them with mana value 3 or less": a quality after the
             // cards it's among.
             if z == From::AmongReferent {
-                if let (Some(q), Obj::Class { what, .. }) = (rest.strip_prefix(" with "), &mut p.obj) {
-                    let stop = [" without paying", " this turn", " until ", " for as long as "]
-                        .iter()
-                        .filter_map(|w| q.find(w))
-                        .min()
-                        .unwrap_or(q.len());
+                if let (Some(q), Obj::Class { what, .. }) =
+                    (rest.strip_prefix(" with "), &mut p.obj)
+                {
+                    let stop = [
+                        " without paying",
+                        " this turn",
+                        " until ",
+                        " for as long as ",
+                    ]
+                    .iter()
+                    .filter_map(|w| q.find(w))
+                    .min()
+                    .unwrap_or(q.len());
                     let f = object_filter(&format!("card with {}", &q[..stop]))?;
                     *what = Filter::and(vec![what.clone(), f]);
                     rest = &q[stop..];
@@ -1313,10 +1347,10 @@ pub fn parse(l: &str) -> Option<Perm> {
     }
     // "a card from exile with a discovery counter on it": which cards in exile.
     if p.from == Some(From::Exile) && p.zone_filter.is_none() {
-        if let Some((d, x)) = rest
-            .strip_prefix(" with ")
-            .and_then(|r| r.split_once(" counter on it").or_else(|| r.split_once(" counters on them")))
-        {
+        if let Some((d, x)) = rest.strip_prefix(" with ").and_then(|r| {
+            r.split_once(" counter on it")
+                .or_else(|| r.split_once(" counters on them"))
+        }) {
             let f = object_filter(&format!("card with {d} counter on it"))?;
             p.zone_filter = Some(f);
             rest = x;
@@ -1972,9 +2006,7 @@ fn referent_effect(
                 // permission looks, and only while it's exiled (CR 406.3). ("... this
                 // turn": having been allowed to look at it, they may go on looking at it
                 // after the turn, CR 406.3.)
-                if p.who != Who::You
-                    || !matches!(d, Duration::Permanent | Duration::EndOfTurn)
-                {
+                if p.who != Who::You || !matches!(d, Duration::Permanent | Duration::EndOfTurn) {
                     return None;
                 }
                 return Some(Effect::seq(vec![
@@ -2787,9 +2819,7 @@ fn exile_instead(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     // "you may cast a spell from each opponent's graveyard ...": each spell cast.
     let prev = match prev {
         Effect::ForEachPlayer { effect, .. } if ends_casting(effect) => effect.as_mut(),
-        Effect::Seq(v)
-            if matches!(v.last(), Some(Effect::ForEachPlayer { effect, .. }) if ends_casting(effect)) =>
-        {
+        Effect::Seq(v) if matches!(v.last(), Some(Effect::ForEachPlayer { effect, .. }) if ends_casting(effect)) => {
             match v.last_mut() {
                 Some(Effect::ForEachPlayer { effect, .. }) => effect.as_mut(),
                 _ => return false,

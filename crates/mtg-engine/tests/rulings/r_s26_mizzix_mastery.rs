@@ -122,12 +122,11 @@ fn overloaded_mastery_copies_each_card_but_not_itself() {
     let hand = t.hand_size(P0);
     t.resolve();
     // Both instant and sorcery cards were copied and cast; Mizzix's Mastery wasn't.
-    let names: Vec<String> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| t.obj(*s).chars.name.to_string())
-        .collect();
+    let names: Vec<String> =
+        t.g.stack
+            .iter()
+            .map(|s| t.obj(*s).chars.name.to_string())
+            .collect();
     assert_eq!(names.len(), 2);
     assert!(names.contains(&"Night's Whisper".to_string()));
     assert!(names.contains(&"Lightning Bolt".to_string()));
@@ -170,12 +169,11 @@ fn overloaded_mastery_casts_the_copies_in_the_order_you_choose() {
         // The copies were cast in the chosen order: the first one cast is at the bottom,
         // the last one cast on top (it resolves first).
         let cast_order: Vec<String> = perm.iter().map(|i| items[*i].clone()).collect();
-        let stack: Vec<String> = t
-            .g
-            .stack
-            .iter()
-            .map(|s| t.obj(*s).chars.name.to_string())
-            .collect();
+        let stack: Vec<String> =
+            t.g.stack
+                .iter()
+                .map(|s| t.obj(*s).chars.name.to_string())
+                .collect();
         assert_eq!(stack, cast_order);
         let top = *t.g.stack.last().unwrap();
         let hand = t.hand_size(P0);

@@ -61,11 +61,15 @@ fn as_long_as_youve_completed_a_dungeon() {
     let gargoyle = t.battlefield(P0, "Cloister Gargoyle");
     t.settle();
     assert_eq!(t.pt(gargoyle), (0, 4));
-    assert!(!t.obj_now(gargoyle).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(!t
+        .obj_now(gargoyle)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
     complete_dungeon(&mut t);
     t.settle();
     assert_eq!(t.pt(gargoyle), (3, 4));
-    assert!(t.obj_now(gargoyle).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(t
+        .obj_now(gargoyle)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
 }
 
 #[test]

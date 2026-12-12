@@ -240,7 +240,11 @@ fn combat_damage_to_two_players_at_once_triggers_for_each() {
     attach_new(&mut t, P0, "Rancor", ripper);
     // Ornithopter: a 0/2 blocker.
     let thopter = t.battlefield(P1, "Ornithopter");
-    to_blockers(&mut t, &[(ripper, Entity::Player(P1))], &[(thopter, ripper)]);
+    to_blockers(
+        &mut t,
+        &[(ripper, Entity::Player(P1))],
+        &[(thopter, ripper)],
+    );
     // P2's Sivvi's Valor: "All damage that would be dealt to target creature this turn is
     // dealt to you instead."
     t.lands(P2, "Plains", 1);

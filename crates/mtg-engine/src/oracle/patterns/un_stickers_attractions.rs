@@ -23,7 +23,10 @@ pub fn count(r: &str) -> Option<(Value, String)> {
     if !(rest.is_empty() || rest.starts_with([' ', ',', '.'])) {
         return None;
     }
-    Some((Value::Custom(SmolStr::new(VISITED_THIS_TURN)), rest.to_string()))
+    Some((
+        Value::Custom(SmolStr::new(VISITED_THIS_TURN)),
+        rest.to_string(),
+    ))
 }
 
 /// "Open two Attractions." (CR 701.51)

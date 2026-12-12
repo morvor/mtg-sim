@@ -33,7 +33,12 @@ fn no_player_may_act_while_a_mana_value_matters_spell_is_cast_or_ability_activat
         "Neoform",
         "Players can respond to Neoform only after it's been cast and all its costs have been paid. No one can try to destroy the creature you sacrificed to stop you from casting this spell."
     );
-    for c in ["Pyre of Heroes", "The Capitoline Triad", "Anchor to Reality", "Neoform"] {
+    for c in [
+        "Pyre of Heroes",
+        "The Capitoline Triad",
+        "Anchor to Reality",
+        "Neoform",
+    ] {
         supported(c);
     }
     // Pyre of Heroes sacrificing Grizzly Bears: P1 gets no decision until the ability is
@@ -62,7 +67,10 @@ fn no_player_may_act_while_a_mana_value_matters_spell_is_cast_or_ability_activat
     assert!(others_asked_since(&t, from, P0).is_empty());
     assert_eq!(pool(&t, P0), 0);
     // Anchor to Reality sacrificing a Mind Stone, Neoform sacrificing Grizzly Bears.
-    for (name, cost, sacrificed) in [("Anchor to Reality", "2UU", "Mind Stone"), ("Neoform", "GU", "Grizzly Bears")] {
+    for (name, cost, sacrificed) in [
+        ("Anchor to Reality", "2UU", "Mind Stone"),
+        ("Neoform", "GU", "Grizzly Bears"),
+    ] {
         let mut t = TestGame::new(2);
         let s = t.battlefield(P0, sacrificed);
         p1_can_shock(&mut t);
@@ -95,10 +103,22 @@ fn the_capitoline_triad_cast_from_the_graveyard_doesnt_count_itself() {
     let triad = t.graveyard(P0, "The Capitoline Triad");
     cast_resolve(&mut t, P0, "Yawgmoth's Will", "2B", &[]);
     mana(&mut t, P0, "4");
-    assert!(t.cast(P0, triad).try_go().is_err(), "{{4}} isn't enough: {}", t.dump_log());
-    assert!(!can_cast(&mut t, P0, triad, mtg_engine::object::CastMethod::Normal), "{{4}} isn't enough");
+    assert!(
+        t.cast(P0, triad).try_go().is_err(),
+        "{{4}} isn't enough: {}",
+        t.dump_log()
+    );
+    assert!(
+        !can_cast(&mut t, P0, triad, mtg_engine::object::CastMethod::Normal),
+        "{{4}} isn't enough"
+    );
     mana(&mut t, P0, "1");
-    assert!(can_cast(&mut t, P0, triad, mtg_engine::object::CastMethod::Normal));
+    assert!(can_cast(
+        &mut t,
+        P0,
+        triad,
+        mtg_engine::object::CastMethod::Normal
+    ));
     t.cast(P0, triad).go();
     assert_eq!(pool(&t, P0), 0, "{{5}} paid");
     assert_eq!(t.zone(triad), Zone::Stack);
@@ -127,6 +147,11 @@ fn the_capitoline_triads_cost_is_locked_in_before_mana_abilities_are_activated()
     mana(&mut t, P0, "3");
     t.cast(P0, triad).go();
     assert_eq!(t.zone(triad), Zone::Stack);
-    assert_eq!(t.zone(thopter), Zone::Graveyard(P0), "sacrificed for {{C}}{{C}}: {}", t.dump_log());
+    assert_eq!(
+        t.zone(thopter),
+        Zone::Graveyard(P0),
+        "sacrificed for {{C}}{{C}}: {}",
+        t.dump_log()
+    );
     assert_eq!(pool(&t, P0), 0, "{{5}} paid, not {{4}}: {}", t.dump_log());
 }

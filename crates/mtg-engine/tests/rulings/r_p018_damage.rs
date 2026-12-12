@@ -186,7 +186,11 @@ fn a_goblin_or_orc_you_control_ignores_damage_from_a_goblin_spell() {
         Some((1, 1)),
         "Whenever a Goblin or Orc you control deals damage to a player, you gain 1 life.",
     );
-    assert!(watcher.is_fully_supported(), "{:?}", watcher.unsupported_text());
+    assert!(
+        watcher.is_fully_supported(),
+        "{:?}",
+        watcher.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.custom(P0, watcher, Zone::Battlefield);
     // A Goblin permanent you control: it triggers.
@@ -202,7 +206,11 @@ fn a_goblin_or_orc_you_control_ignores_damage_from_a_goblin_spell() {
     t.cast(P0, tarfire).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
-    assert_eq!(t.life(P0), 21, "a kindred Goblin spell isn't a Goblin permanent");
+    assert_eq!(
+        t.life(P0),
+        21,
+        "a kindred Goblin spell isn't a Goblin permanent"
+    );
 }
 
 // ---------------------------------------------------------------------------

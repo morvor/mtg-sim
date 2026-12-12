@@ -62,7 +62,10 @@ fn knights_of_the_black_rose_does_nothing_if_you_became_the_monarch_this_turn() 
 #[test]
 fn mindstorm_crown_draws_if_your_hand_was_empty_as_the_turn_began() {
     cr!("603.4");
-    ruling!("Mindstorm Crown", "doesn’t have an “intervening ‘if’ clause.”");
+    ruling!(
+        "Mindstorm Crown",
+        "doesn’t have an “intervening ‘if’ clause.”"
+    );
     assert_supported("Mindstorm Crown");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Mindstorm Crown");
@@ -119,7 +122,10 @@ fn game_over_costs_less_with_a_player_at_half_their_starting_life_or_less() {
     t.lands(P0, "Swamp", 3);
     let go = t.hand(P0, "Game Over");
     t.g.players[P1.idx()].life = 11;
-    assert!(t.cast_with(P0, go, &[]).is_err(), "11 is more than half of 20");
+    assert!(
+        t.cast_with(P0, go, &[]).is_err(),
+        "11 is more than half of 20"
+    );
     t.g.players[P1.idx()].life = 10;
     t.cast_with(P0, go, &[]).unwrap();
 }
@@ -151,7 +157,10 @@ fn happily_ever_after_wins_with_all_three_conditions() {
     t.g.players[P0.idx()].life = 19;
     next_turn(&mut t, P1, P0, Step::Upkeep);
     t.resolve_all();
-    assert!(t.g.result.is_none(), "less life than the starting life total");
+    assert!(
+        t.g.result.is_none(),
+        "less life than the starting life total"
+    );
     t.g.players[P0.idx()].life = 20;
     next_turn(&mut t, P0, P1, Step::PrecombatMain);
     next_turn(&mut t, P1, P0, Step::Upkeep);
@@ -229,15 +238,14 @@ fn diseased_vermin_targets_only_an_opponent_it_dealt_damage_to_before() {
 /// Cycles `card` from `p`'s hand (paying with `p`'s lands).
 fn cycle(t: &mut TestGame, p: PlayerId, card: ObjectId) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(card)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| a.text == "Cycling")
-        .map(|a| a.uid)
-        .expect("a cycling ability");
+    let uid =
+        t.g.obj(card)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| a.text == "Cycling")
+            .map(|a| a.uid)
+            .expect("a cycling ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, card, uid).expect("cycling");
     t.g.flush_events();
@@ -257,7 +265,9 @@ fn yidaro_comes_back_on_the_fourth_cycle_of_the_game() {
             t.g.objects[l.0 as usize].tapped = false;
         }
     }
-    assert!(t.named_on_battlefield("Yidaro, Wandering Monster").is_empty());
+    assert!(t
+        .named_on_battlefield("Yidaro, Wandering Monster")
+        .is_empty());
     // A later turn: the cycles of earlier turns count.
     next_turn(&mut t, P0, P1, Step::PrecombatMain);
     next_turn(&mut t, P1, P0, Step::PrecombatMain);
@@ -300,7 +310,10 @@ fn once_upon_a_time_isnt_free_after_a_spell_cast_in_an_earlier_turn() {
         t.g.objects[l.0 as usize].tapped = true;
     }
     let ouat = t.hand(P0, "Once Upon a Time");
-    assert!(alternatives(&t, P0, ouat).is_empty(), "a spell was cast this game");
+    assert!(
+        alternatives(&t, P0, ouat).is_empty(),
+        "a spell was cast this game"
+    );
     assert!(matches!(t.zone(ouat), Zone::Hand(_)));
 }
 
@@ -356,18 +369,23 @@ fn this_game_queries_compile_only_for_events_kept_for_the_game() {
     assert!(
         unsupported_of("At the beginning of your end step, if you've cast two or more spells this game, draw a card.").is_empty()
     );
-    assert!(
-        !unsupported_of("At the beginning of your end step, if you gained life this game, draw a card.").is_empty()
-    );
-    assert!(
-        unsupported_of("At the beginning of your end step, if you gained life this turn, draw a card.").is_empty()
-    );
+    assert!(!unsupported_of(
+        "At the beginning of your end step, if you gained life this game, draw a card."
+    )
+    .is_empty());
+    assert!(unsupported_of(
+        "At the beginning of your end step, if you gained life this turn, draw a card."
+    )
+    .is_empty());
 }
 
 #[test]
 fn knights_of_the_black_rose_drains_each_new_monarch_this_turn() {
     cr!("725.1", "603.4");
-    ruling!("Knights of the Black Rose", "even if the most recent monarch was another player");
+    ruling!(
+        "Knights of the Black Rose",
+        "even if the most recent monarch was another player"
+    );
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Knights of the Black Rose");
     mtg_engine::designations::become_monarch(&mut t.g, P0);
@@ -388,7 +406,10 @@ fn knights_of_the_black_rose_drains_each_new_monarch_this_turn() {
 #[test]
 fn mindstorm_crown_counts_the_hand_as_the_turn_began_for_each_crown() {
     cr!("603.4");
-    ruling!("Mindstorm Crown", "cares about the number of cards in your hand at the time the turn started");
+    ruling!(
+        "Mindstorm Crown",
+        "cares about the number of cards in your hand at the time the turn started"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Mindstorm Crown");
     t.battlefield(P0, "Mindstorm Crown");

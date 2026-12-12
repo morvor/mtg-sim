@@ -226,10 +226,7 @@ fn deadeye(remove: usize) -> (TestGame, ObjectId, Vec<ObjectId>) {
     ];
     t.library_top(P0, "Craw Wurm");
     t.lands(P0, "Swamp", 2);
-    t.answer_targets(
-        P0,
-        &[Entity::Object(cards[0]), Entity::Object(cards[1])],
-    );
+    t.answer_targets(P0, &[Entity::Object(cards[0]), Entity::Object(cards[1])]);
     activate_containing(&mut t, P0, tracker, "explores").expect("activate");
     for c in &cards[..remove] {
         t.g.move_object(*c, Zone::Hand(P1), MoveCause::Effect, None);

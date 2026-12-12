@@ -32,8 +32,7 @@ pub fn came_under_control_since_last_upkeep(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     let p = o.controller;
     let ups = &g.player(p).upkeeps_begun;
-    let in_own_upkeep =
-        g.turn.step == crate::turn::Step::Upkeep && g.active_players().contains(&p);
+    let in_own_upkeep = g.turn.step == crate::turn::Step::Upkeep && g.active_players().contains(&p);
     let last = if in_own_upkeep {
         ups.iter().rev().nth(1)
     } else {

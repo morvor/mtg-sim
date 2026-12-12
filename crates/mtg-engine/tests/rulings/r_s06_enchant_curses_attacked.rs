@@ -64,10 +64,7 @@ fn curse_of_vitality_doesnt_trigger_if_only_a_planeswalker_is_attacked() {
     let giant = t.battlefield(P2, "Hill Giant");
     attack_with(
         &mut t,
-        &[
-            (bears, Entity::Object(lili)),
-            (giant, Entity::Player(P1)),
-        ],
+        &[(bears, Entity::Object(lili)), (giant, Entity::Player(P1))],
     );
     assert_eq!(on_stack(&t, "gain 2 life"), 1);
     t.resolve_all();
@@ -157,10 +154,8 @@ fn curse_of_bounty_triggers_once_however_many_creatures_attack() {
     let my_land = t.battlefield(P0, "Forest");
     t.g.tap(my_land);
     let attackers: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P2, "Grizzly Bears")).collect();
-    let decl: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let decl: Vec<(ObjectId, Entity)> =
+        attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     attack_with(&mut t, &decl);
     assert!(attackers.iter().all(|a| t.obj_now(*a).tapped));
     assert_eq!(on_stack(&t, "untap all nonland permanents"), 1);
@@ -227,12 +222,11 @@ fn with_no_creature_attacking_on_resolution_only_the_controller_gets_gold() {
     assert_eq!(tokens_of_type(&t, P2, "Gold"), 0);
     // The Gold token works for its controller: "Sacrifice this token: Add one mana of any
     // color."
-    let gold = t
-        .g
-        .permanents()
-        .find(|o| o.controller == P0 && o.chars.has_subtype("Gold"))
-        .map(|o| o.id)
-        .unwrap();
+    let gold =
+        t.g.permanents()
+            .find(|o| o.controller == P0 && o.chars.has_subtype("Gold"))
+            .map(|o| o.id)
+            .unwrap();
     assert!(activate_containing(&mut t, P0, gold, "Add").is_ok());
     assert!(!t.g.is_live(gold));
 }

@@ -94,8 +94,13 @@ fn a_leaves_the_battlefield_trigger_still_judges_the_permanent_as_it_last_existe
     t.custom(P0, mourner, Zone::Battlefield);
     let bears = t.battlefield(P1, "Grizzly Bears");
     given_by_p1(&mut t, bears, P2);
-    t.g.move_object(bears, Zone::Graveyard(P1), events::MoveCause::Effect, Some(P1))
-        .unwrap();
+    t.g.move_object(
+        bears,
+        Zone::Graveyard(P1),
+        events::MoveCause::Effect,
+        Some(P1),
+    )
+    .unwrap();
     t.g.flush_events();
     t.settle();
     t.resolve_all();

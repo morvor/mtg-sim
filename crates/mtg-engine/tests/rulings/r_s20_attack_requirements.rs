@@ -9,8 +9,8 @@ use crate::r_s04_common::add_mana;
 use crate::r_s06_common::activate_containing;
 use crate::r_s09_common::legal_attack;
 use crate::r_s20_common::*;
-use mtg_engine::mana::ManaType;
 use mtg_engine::combat::{block_declaration_legal, block_options, required_attack_cost};
+use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 

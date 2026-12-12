@@ -44,7 +44,10 @@ fn uvilda_exiled_card_is_cast_for_four_less_when_the_last_refine_counter_leaves(
     supported("Uvilda, Dean of Perfection // Nassari, Dean of Expression");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
-    let uvilda = t.battlefield(P0, "Uvilda, Dean of Perfection // Nassari, Dean of Expression");
+    let uvilda = t.battlefield(
+        P0,
+        "Uvilda, Dean of Perfection // Nassari, Dean of Expression",
+    );
     t.g.objects[uvilda.0 as usize].summoning_sick = false;
     let div = t.hand(P0, "Divination");
     for _ in 0..3 {
@@ -91,7 +94,10 @@ fn caller_of_the_untamed_x_is_the_mana_value_of_the_copied_card() {
     // X = 3: no such card, the ability can't be activated for it.
     t.answer(P0, DecisionKind::X, Answer::Number(3));
     let r = t.activate(P0, caller, 0, &[]);
-    let x3 = r.ok().flatten().and_then(|a| t.g.obj(a).stack.as_ref().and_then(|s| s.x));
+    let x3 = r
+        .ok()
+        .flatten()
+        .and_then(|a| t.g.obj(a).stack.as_ref().and_then(|s| s.x));
     assert!(x3.is_none() || x3 == Some(2) || x3 == Some(4), "{x3:?}");
     t.resolve_all();
     // X = 2: a copy of the Bears.
@@ -241,7 +247,12 @@ fn spellweaver_helix_does_nothing_with_one_imprinted_card_left() {
     t.resolve_all();
     // The Lava Spike leaves exile: only the Divination is still exiled with it.
     let spike = t.g.current(spike);
-    t.g.move_object(spike, mtg_engine::object::Zone::Graveyard(P1), events::MoveCause::Effect, None);
+    t.g.move_object(
+        spike,
+        mtg_engine::object::Zone::Graveyard(P1),
+        events::MoveCause::Effect,
+        None,
+    );
     t.settle();
     t.lands(P0, "Island", 3);
     for _ in 0..3 {

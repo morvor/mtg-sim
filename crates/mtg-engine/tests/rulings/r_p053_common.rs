@@ -38,15 +38,14 @@ pub fn can_activate_text(t: &mut TestGame, p: PlayerId, source: ObjectId, needle
     t.g.turn.priority = Some(p);
     t.g.recompute();
     let s = t.g.current(source);
-    let uid = t
-        .g
-        .obj(s)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(s)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     let ok = t.g.legal_actions(p).iter().any(
         |a| matches!(a, Action::Activate { source, ability, .. } if *source == s && *ability == uid),
     );

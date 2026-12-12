@@ -71,11 +71,10 @@ fn cards_exiled_from_a_single_graveyard_come_from_the_same_one() {
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(!t.in_graveyard(P1, "Gray Ogre"));
     t.resolve_all();
-    let saprolings = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Saproling"))
-        .count();
+    let saprolings =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Saproling"))
+            .count();
     assert_eq!(saprolings, 1);
 }
 

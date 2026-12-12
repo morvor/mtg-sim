@@ -59,10 +59,7 @@ fn reconfigure_attaches_it_to_another_creature_and_it_stops_being_a_creature() {
     assert!(o.is(CardType::Artifact));
     assert!(o.chars.has_subtype("Equipment"));
     assert!(!o.chars.has_subtype("Lizard"));
-    assert!(t
-        .obj(bears)
-        .chars
-        .has_keyword(KeywordKind::DoubleStrike));
+    assert!(t.obj(bears).chars.has_keyword(KeywordKind::DoubleStrike));
     // Unattached, it's a creature again.
     let (_, unattach) = reconfigure_uids(&mut t, blades);
     add_mana(&mut t, P0, ManaType::C, 2);
@@ -71,10 +68,7 @@ fn reconfigure_attaches_it_to_another_creature_and_it_stops_being_a_creature() {
     assert_eq!(t.obj(blades).attached_to, None);
     assert!(t.obj(blades).is_creature());
     assert!(t.obj(blades).chars.has_subtype("Lizard"));
-    assert!(!t
-        .obj(bears)
-        .chars
-        .has_keyword(KeywordKind::DoubleStrike));
+    assert!(!t.obj(bears).chars.has_keyword(KeywordKind::DoubleStrike));
 }
 
 #[test]
@@ -290,4 +284,47 @@ fn reconfigure_isnt_an_equip_ability() {
     assert!(!activatable(&mut t, P0, blades, attach));
     add_mana(&mut t, P0, ManaType::C, 1);
     assert!(activatable(&mut t, P0, blades, attach));
+}
+
+/// CR 702.151b: "... causes the Equipment to stop being a creature until it becomes
+/// unattached from that creature" — not only while that permanent is a creature. Attached
+/// to a permanent that stops being a creature, it stays a noncreature Equipment until 704.5n
+/// unattaches it at the next check of state-based actions.
+///
+/// Found by nversion-settle-3's review: the engine made it a creature again as soon as the
+/// permanent it was attached to stopped being one.
+#[test]
+fn it_isnt_a_creature_until_it_becomes_unattached_from_a_permanent_that_stopped_being_one() {
+    cr!("702.151b", "704.5n", "704.3");
+    ruling!(
+        "Lizard Blades",
+        "Attaching an Equipment with reconfigure to a creature causes that Equipment to stop being a creature until it becomes unattached."
+    );
+    assert_supported("Ambush Commander");
+    let mut t = TestGame::new(2);
+    // Ambush Commander: "Forests you control are 1/1 green Elf creatures that are still
+    // lands."
+    let commander = t.battlefield(P0, "Ambush Commander");
+    let forest = t.battlefield(P0, "Forest");
+    let blades = t.battlefield(P0, "Lizard Blades");
+    attach_with_reconfigure(&mut t, blades, forest);
+    assert!(!t.obj(blades).is_creature());
+    assert!(t.obj(forest).is_creature());
+    // Lethal damage for the 2/2 Commander.
+    t.g.objects[commander.0 as usize].damage = 2;
+    t.g.dirty = true;
+    // The check that puts the Commander into the graveyard leaves the Forest a land only,
+    // the Blades still attached to it: not a creature.
+    assert!(t.g.check_sbas());
+    t.g.recompute();
+    assert!(t.in_graveyard(P0, "Ambush Commander"));
+    assert!(!t.obj(forest).is_creature());
+    assert_eq!(t.obj(blades).attached_to, Some(Entity::Object(forest)));
+    assert!(!t.obj(blades).is_creature(), "{}", t.dump_log());
+    // The next check unattaches it from the illegal permanent: a creature again.
+    assert!(t.g.check_sbas());
+    t.g.recompute();
+    assert_eq!(t.obj(blades).attached_to, None);
+    assert!(t.obj(blades).is_creature());
+    assert_eq!(t.pt(blades), (1, 1));
 }

@@ -2,8 +2,8 @@
 //! during your main phase, [effect]."
 
 use crate::r_s01_common::*;
-use mtg_engine::testing::*;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 

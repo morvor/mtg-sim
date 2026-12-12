@@ -101,9 +101,8 @@ fn each_instance_of_fading_works_separately() {
         "Fading 2\nFading 1",
     );
     let id = t.custom(P0, def, Zone::Nowhere);
-    let wisp = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let wisp =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: id,
             to: Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,

@@ -35,13 +35,14 @@ fn create_for_each_opponent_dealt_damage(l: &str, b: &mut Builder) -> Option<Eff
         return None;
     }
     let body = body.strip_prefix("you ").unwrap_or(body);
-    let token = body.strip_prefix("create a ").or_else(|| body.strip_prefix("create an "))?;
+    let token = body
+        .strip_prefix("create a ")
+        .or_else(|| body.strip_prefix("create an "))?;
     // "a Treasure token" → "X Treasure tokens".
     let plural = token.strip_suffix(" token")?;
     let dmg = if combat { "combat damage" } else { "damage" };
-    let text = format!(
-        "create x {plural} tokens, where x is the number of {who}s dealt {dmg} this way"
-    );
+    let text =
+        format!("create x {plural} tokens, where x is the number of {who}s dealt {dmg} this way");
     parse_sentence(&text, b)
 }
 
@@ -111,9 +112,7 @@ fn each_player_who_did_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> 
         "exiled" => Some(obj),
         _ => None,
     };
-    let Some(obj) = obj
-        .and_then(|o| o.strip_prefix("a ").or_else(|| o.strip_prefix("an ")))
-    else {
+    let Some(obj) = obj.and_then(|o| o.strip_prefix("a ").or_else(|| o.strip_prefix("an "))) else {
         return false;
     };
     let Some((f, false, tail)) = parse_object_phrase(obj) else {
@@ -182,9 +181,13 @@ fn keep_discarded_and_sacrificed(v: &mut serde_json::Value) -> usize {
                 n += keep_discarded_and_sacrificed(x);
             }
             let is_action = m.len() == 1
-                && (m.get("Discard").is_some_and(|d| d.get("who").is_some() && d.get("n").is_some())
+                && (m
+                    .get("Discard")
+                    .is_some_and(|d| d.get("who").is_some() && d.get("n").is_some())
                     || m.get("Sacrifice").is_some_and(|d| {
-                        d.get("who").is_some() && d.get("filter").is_some() && d.get("count").is_some()
+                        d.get("who").is_some()
+                            && d.get("filter").is_some()
+                            && d.get("count").is_some()
                     }));
             if is_action {
                 let keep = serde_json::to_value(Effect::Store {
@@ -271,7 +274,10 @@ fn discard_to_manifest(v: &mut serde_json::Value) -> usize {
     match v {
         J::Object(m) => {
             if let Some(d) = m.get("Discard") {
-                let k = d.get("n").and_then(|x| x.get("Const")).and_then(|x| x.as_u64());
+                let k = d
+                    .get("n")
+                    .and_then(|x| x.get("Const"))
+                    .and_then(|x| x.as_u64());
                 let plain = d.get("random") == Some(&J::Bool(false))
                     && d.get("filter") == Some(&J::String("Any".into()));
                 if let (Some(k), true, 1) = (k, plain, m.len()) {
@@ -549,7 +555,8 @@ fn other_players_dig_chain(l: &str, b: &mut Builder) -> Option<Effect> {
     let (subj, r) = (&l[..at], &l[at + " reveals ".len()..]);
     let r = r.strip_prefix("the top ")?;
     let (n, r) = r.split_once(" cards of their library, may put ")?;
-    let (put, rest) = r.split_once(" onto the battlefield, then puts the rest into their graveyard")?;
+    let (put, rest) =
+        r.split_once(" onto the battlefield, then puts the rest into their graveyard")?;
     if !rest.is_empty() || !put.ends_with(" from among them") {
         return None;
     }
@@ -563,11 +570,13 @@ fn other_players_dig_chain(l: &str, b: &mut Builder) -> Option<Effect> {
         "Reveal the top {n} cards of your library. You may put {put} onto the battlefield. Put the rest into your graveyard"
     );
     let body = crate::oracle::effects::parse_effect_text(&format!("{text}."), b);
-    let Some(body) = body.filter(|e| serde_json::to_string(e).is_ok_and(|j| j.contains("\"Dig\""))) else {
+    let Some(body) = body.filter(|e| serde_json::to_string(e).is_ok_and(|j| j.contains("\"Dig\"")))
+    else {
         b.targets.truncate(first);
         return None;
     };
-    b.named.push(("\u{1}dig chain".into(), Sel::Var(PUT_BY_THEIR_DIG)));
+    b.named
+        .push(("\u{1}dig chain".into(), Sel::Var(PUT_BY_THEIR_DIG)));
     Some(Effect::seq(vec![
         Effect::Store {
             var: PUT_BY_THEIR_DIG,
@@ -625,7 +634,10 @@ fn you_do_the_same_dig(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some((k, _)) = crate::oracle::phrases::parse_number(n) else {
         return false;
     };
-    if !j.contains(&format!("\"n\":{}", serde_json::to_string(&k).unwrap_or_default())) {
+    if !j.contains(&format!(
+        "\"n\":{}",
+        serde_json::to_string(&k).unwrap_or_default()
+    )) {
         return false;
     }
     let old = std::mem::take(prev);

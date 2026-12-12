@@ -32,7 +32,10 @@ fn incubate_creates_an_incubator_token_that_enters_with_counters() {
     // The front face: a colorless Incubator artifact, not a creature.
     assert_eq!(o.chars.card_types, CardTypeSet::single(CardType::Artifact));
     assert_eq!(o.chars.colors, ColorSet::NONE);
-    assert_eq!(o.card.as_ref().map(|c| c.layout), Some(Layout::DoubleFacedToken));
+    assert_eq!(
+        o.card.as_ref().map(|c| c.layout),
+        Some(Layout::DoubleFacedToken)
+    );
     assert_eq!(t.counters(inc, "+1/+1"), 3);
     // The counters were put on it as it entered: they're part of its zone-change event,
     // which comes before the counters event and the token-created event.

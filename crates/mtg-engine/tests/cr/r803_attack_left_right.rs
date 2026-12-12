@@ -51,7 +51,10 @@ fn with_attack_left_only_the_opponent_immediately_to_the_left() {
     // P4's left-hand neighbor is P0, around the table.
     let mut t = sided(5, AttackSide::Left);
     let a = bear(&mut t, P4);
-    assert_eq!(targets_of(&attack_choices(&mut t, P4), a), vec![Entity::Player(P0)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P4), a),
+        vec![Entity::Player(P0)]
+    );
     // If the nearest opponent to the left is more than one seat away (a teammate sits
     // there), the player can't attack.
     let mut t = with_teams(
@@ -65,7 +68,10 @@ fn with_attack_left_only_the_opponent_immediately_to_the_left() {
     let a = bear(&mut t, P0);
     assert!(targets_of(&attack_choices(&mut t, P0), a).is_empty());
     let b = bear(&mut t, P1);
-    assert_eq!(targets_of(&attack_choices(&mut t, P1), b), vec![Entity::Player(P2)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P1), b),
+        vec![Entity::Player(P2)]
+    );
 }
 
 #[test]
@@ -76,7 +82,10 @@ fn with_attack_right_only_the_opponent_immediately_to_the_right() {
     let targets = targets_of(&attack_choices(&mut t, P2), a);
     assert_eq!(targets, vec![Entity::Player(P1)]);
     let a0 = bear(&mut t, P0);
-    assert_eq!(targets_of(&attack_choices(&mut t, P0), a0), vec![Entity::Player(P4)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P0), a0),
+        vec![Entity::Player(P4)]
+    );
     // A teammate to the right: no attack.
     let mut t = with_teams(
         &[0, 0, 1, 1, 2],

@@ -157,10 +157,7 @@ fn world_at_war_adds_combat_after_the_second_main_phase() {
     assert_eq!(t.g.turn.combat_phases, 2);
     assert_eq!(t.g.turn.main_phases, 2);
     assert!(!t.g.obj(bears).tapped);
-    assert_eq!(
-        t.g.turn.schedule.iter().filter(|s| s.is_main()).count(),
-        1
-    );
+    assert_eq!(t.g.turn.schedule.iter().filter(|s| s.is_main()).count(), 1);
 }
 
 #[test]

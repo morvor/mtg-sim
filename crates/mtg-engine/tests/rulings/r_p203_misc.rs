@@ -41,9 +41,11 @@ fn encode_on_shroud_creature(name: &str, target: impl Fn(&mut TestGame) -> Entit
         .iter()
         .any(|c| c.contains(&Entity::Object(ench))));
     assert_eq!(encoded_on(&t.g, t.g.current(c)), Some(ench), "{name}");
-    assert!(!t.g.turn_events.iter().any(
-        |e| matches!(e, Event::BecameTarget { target: Entity::Object(o), .. } if *o == ench)
-    ));
+    assert!(!t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::BecameTarget { target: Entity::Object(o), .. } if *o == ench)));
 }
 
 #[test]
@@ -301,7 +303,13 @@ fn mana_spent_on_a_cost_increase_counts_for_converge() {
     supported("Sphere of Resistance");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Sphere of Resistance");
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         t.g.players[0].mana_pool.add_type(ty, 1);
     }
     let c = t.hand(P0, "Crystalline Crawler");

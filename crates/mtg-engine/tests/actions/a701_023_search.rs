@@ -106,9 +106,10 @@ fn found_cards_are_revealed_only_if_the_effect_says_so() {
     supported("Diabolic Tutor");
     supported("Lay of the Land");
     let revealed = |t: &TestGame| {
-        count_events(t, |e| {
-            matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED)
-        })
+        count_events(
+            t,
+            |e| matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED),
+        )
     };
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 4);
@@ -153,7 +154,13 @@ fn searching_a_portion_of_a_library_is_still_searching_it() {
     assert_eq!(t.named_on_battlefield("Forest").len(), 2);
     // The whole library was shuffled, and "whenever an opponent searches their library"
     // triggered.
-    assert_eq!(count_events(&t, |e| matches!(e, Event::Shuffled { player } if *player == P1)), 1);
+    assert_eq!(
+        count_events(
+            &t,
+            |e| matches!(e, Event::Shuffled { player } if *player == P1)
+        ),
+        1
+    );
     assert_eq!(t.life(P1), 10);
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
 }
@@ -196,7 +203,12 @@ fn searching_a_library_twice_before_shuffling_is_one_search() {
     };
     // "Search your library for a land card and put it into your hand, then search your
     // library for a land card and put it into your hand, then shuffle."
-    run(&mut t, P1, None, Effect::Seq(vec![search(false), search(true)]));
+    run(
+        &mut t,
+        P1,
+        None,
+        Effect::Seq(vec![search(false), search(true)]),
+    );
     t.resolve_all();
     assert_eq!(count_events(&t, |e| matches!(e, Event::Searched { .. })), 1);
     // Ob Nixilis triggered once.
@@ -226,15 +238,14 @@ fn players_searching_at_once_choose_in_apnap_order_then_the_cards_move() {
         )),
         _ => None,
     });
-    let i = t
-        .g
-        .obj(ruin)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .position(|a| a.text.contains("Destroy"))
-        .unwrap();
+    let i =
+        t.g.obj(ruin)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .position(|a| a.text.contains("Destroy"))
+            .unwrap();
     t.activate(P0, ruin, i, &[Entity::Object(target)]).unwrap();
     t.resolve();
     assert_eq!(probe_lines(&log), vec!["true".to_string()]);
@@ -249,10 +260,7 @@ fn players_searching_at_once_choose_in_apnap_order_then_the_cards_move() {
     assert_eq!(order, vec![P0, P1]);
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);
     assert_eq!(t.named_on_battlefield("Island").len(), 1);
-    assert_eq!(
-        t.obj(t.named_on_battlefield("Island")[0]).controller,
-        P1
-    );
+    assert_eq!(t.obj(t.named_on_battlefield("Island")[0]).controller, P1);
 }
 
 #[test]

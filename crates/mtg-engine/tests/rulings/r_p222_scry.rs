@@ -404,7 +404,11 @@ fn scry_triggers_count_the_cards_actually_looked_at() {
         cast(&mut t, P0, "Augury Owl", &[]);
         let from = t.asked().len();
         t.resolve_all();
-        assert_eq!(target_maxes(&t, P0, from), vec![looked as u32], "library {lib}");
+        assert_eq!(
+            target_maxes(&t, P0, from),
+            vec![looked as u32],
+            "library {lib}"
+        );
         let tapped = foes.iter().filter(|o| t.obj(**o).tapped).count();
         assert_eq!(tapped, looked);
     }

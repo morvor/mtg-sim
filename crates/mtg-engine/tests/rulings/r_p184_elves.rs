@@ -274,7 +274,11 @@ fn prowess_of_the_fair_sees_an_elf_dying_with_it() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Prowess of the Fair"));
     assert!(t.in_graveyard(P0, "Llanowar Elves"));
-    assert_eq!(with_subtype(&t, P0, "Elf").len(), 1, "one Elf Warrior token");
+    assert_eq!(
+        with_subtype(&t, P0, "Elf").len(),
+        1,
+        "one Elf Warrior token"
+    );
 }
 
 #[test]
@@ -433,7 +437,10 @@ fn immaculate_magistrate_counts_on_resolution_and_targets_any_creature() {
         "Immaculate Magistrate",
         "The number of counters to put on the target creature is determined only as Immaculate Magistrate's ability resolves. Elves coming and going later won't cause that creature to gain or lose +1/+1 counters."
     );
-    ruling!("Immaculate Magistrate", "The target creature doesn't have to be an Elf.");
+    ruling!(
+        "Immaculate Magistrate",
+        "The target creature doesn't have to be an Elf."
+    );
     supported("Immaculate Magistrate");
     let mut t = TestGame::new(2);
     let mag = t.battlefield(P0, "Immaculate Magistrate");

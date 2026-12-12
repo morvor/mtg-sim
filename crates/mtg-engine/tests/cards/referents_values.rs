@@ -93,7 +93,11 @@ fn lightning_coils_removes_its_counters_and_creates_that_many() {
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.counters(coils, "charge"), 0);
-    assert_eq!(tokens(&t, P0).len(), 6, "as many tokens as counters removed");
+    assert_eq!(
+        tokens(&t, P0).len(),
+        6,
+        "as many tokens as counters removed"
+    );
 }
 
 #[test]
@@ -117,7 +121,10 @@ fn sarulf_exiles_by_the_number_of_counters_removed() {
     assert_eq!(t.counters(sarulf, "+1/+1"), 0);
     // "won't affect any other counters it may have"
     assert_eq!(t.counters(sarulf, "charge"), 1);
-    assert!(!t.on_battlefield(cheap), "mana value 2 <= 2 counters removed");
+    assert!(
+        !t.on_battlefield(cheap),
+        "mana value 2 <= 2 counters removed"
+    );
     assert!(t.on_battlefield(pricey), "mana value 4 > 2");
     assert!(t.on_battlefield(land), "nonland only");
     assert!(t.on_battlefield(sarulf), "other permanents only");
@@ -164,12 +171,11 @@ fn shadow_urchin_exiles_as_many_cards_as_counters() {
     t.g.add_counters(Entity::Object(bear), "-1/-1", 3, None);
     t.resolve_all();
     assert!(!t.on_battlefield(bear));
-    let exiled = t
-        .g
-        .exile
-        .iter()
-        .filter(|id| t.g.obj(**id).chars.name.as_str() == "Island")
-        .count();
+    let exiled =
+        t.g.exile
+            .iter()
+            .filter(|id| t.g.obj(**id).chars.name.as_str() == "Island")
+            .count();
     assert_eq!(exiled, 4);
 }
 
@@ -190,7 +196,11 @@ fn namor_counts_blue_mana_symbols() {
     let conc = t.hand(P0, "Concentrate");
     t.cast(P0, conc).go();
     t.resolve_all();
-    assert_eq!(merfolk_tokens(&t), 3, "Concentrate has two blue mana symbols");
+    assert_eq!(
+        merfolk_tokens(&t),
+        3,
+        "Concentrate has two blue mana symbols"
+    );
     // No blue mana symbols: it doesn't trigger.
     let bolt = t.hand(P0, "Lightning Bolt");
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
@@ -394,9 +404,15 @@ fn oath_of_lim_dul_offers_the_discard_for_each_life_lost() {
     t.g.lose_life(P0, 2);
     t.resolve_all();
     assert_eq!(discard_offers(&t), 2, "one offer for each 1 life lost");
-    assert!(t.in_graveyard(P0, "Swamp"), "the card P0 chose was discarded");
+    assert!(
+        t.in_graveyard(P0, "Swamp"),
+        "the card P0 chose was discarded"
+    );
     assert!(t.in_hand(P0, "Island"));
-    assert!(!t.on_battlefield(forest), "declining: the permanent P0 chose");
+    assert!(
+        !t.on_battlefield(forest),
+        "declining: the permanent P0 chose"
+    );
     assert!(t.on_battlefield(bears) && t.on_battlefield(elves));
 }
 
@@ -831,13 +847,12 @@ fn outlaw_stitcher_counts_spells_other_than_the_first() {
     let stitcher = t.hand(P0, "Outlaw Stitcher");
     t.cast(P0, stitcher).go();
     t.resolve_all();
-    let zombie = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| t.g.obj(*id).chars.has_subtype("Zombie"))
-        .expect("a Zombie token");
+    let zombie =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).chars.has_subtype("Zombie"))
+            .expect("a Zombie token");
     // Opt and Outlaw Stitcher: one spell other than the first.
     assert_eq!(t.counters(zombie, "+1/+1"), 2);
 }

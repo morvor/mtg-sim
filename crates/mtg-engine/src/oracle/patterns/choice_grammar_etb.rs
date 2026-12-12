@@ -72,7 +72,12 @@ pub(crate) fn card_chooses_object() -> bool {
         if !name.is_empty() {
             t = t.replace(&name.to_lowercase(), "~");
         }
-        for p in ["this creature", "this artifact", "this enchantment", "this permanent"] {
+        for p in [
+            "this creature",
+            "this artifact",
+            "this enchantment",
+            "this permanent",
+        ] {
             t = t.replace(p, "~");
         }
         etb_object_choice(&t).is_some()

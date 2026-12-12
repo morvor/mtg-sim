@@ -119,10 +119,7 @@ fn their_number_is_legion_can_be_cast_from_your_graveyard() {
     // Normal timing: a sorcery can't be cast during the opponent's turn.
     t.advance_to(P1, Step::Upkeep);
     t.g.turn.priority = Some(P0);
-    assert!(t
-        .g
-        .cast_spell(P0, legion, CastMethod::Normal)
-        .is_err());
+    assert!(t.g.cast_spell(P0, legion, CastMethod::Normal).is_err());
     assert_eq!(t.zone(t.g.current(legion)), Zone::Graveyard(P0));
     t.advance_to(P0, Step::PrecombatMain);
     t.cast(P0, legion).x(2).go();

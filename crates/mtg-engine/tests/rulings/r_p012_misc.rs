@@ -6,10 +6,10 @@ use crate::r_p012_common::*;
 use crate::r_p127_common::move_to;
 use crate::r_s01_common::{asked_since, stack_library, supported};
 use mtg_engine::card::card;
+use mtg_engine::decision::Decision;
 use mtg_engine::deck::{
     check_commander, check_constructed, check_format_legality, check_limited, DeckProblem,
 };
-use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -43,7 +43,11 @@ fn any_number_of_cards_named_ignores_the_singleton_and_four_of_rules_only() {
     );
     // (the card, a commander of its colors, a basic land of those colors)
     for (name, commander, land) in [
-        ("Slime Against Humanity", "Azusa, Lost but Seeking", "Forest"),
+        (
+            "Slime Against Humanity",
+            "Azusa, Lost but Seeking",
+            "Forest",
+        ),
         ("Cid, Timeless Artificer", "Brago, King Eternal", "Island"),
     ] {
         let many = |n: usize, rest: usize| -> Vec<Arc<_>> {
@@ -53,7 +57,10 @@ fn any_number_of_cards_named_ignores_the_singleton_and_four_of_rules_only() {
                 .collect()
         };
         // Constructed: twenty copies are fine.
-        assert!(!too_many_copies(&check_constructed(&many(20, 40))), "{name}");
+        assert!(
+            !too_many_copies(&check_constructed(&many(20, 40))),
+            "{name}"
+        );
         // But not in a format the card isn't legal in (Old School).
         let problems = check_format_legality(&many(20, 40), &[], "oldschool");
         assert!(
@@ -67,7 +74,10 @@ fn any_number_of_cards_named_ignores_the_singleton_and_four_of_rules_only() {
         let cmd = card(commander);
         let mut deck = many(30, 69);
         deck.push(cmd.clone());
-        assert!(!too_many_copies(&check_commander(&deck, &cmd, &[], false)), "{name}");
+        assert!(
+            !too_many_copies(&check_commander(&deck, &cmd, &[], false)),
+            "{name}"
+        );
         // Limited: no more copies than the card pool has.
         let pool = many(1, 0);
         let problems = check_limited(&many(5, 35), &pool);
@@ -203,5 +213,4 @@ fn animists_awakening_with_x_beyond_the_library_size() {
     assert!(!t.g.turn_events[before..]
         .iter()
         .any(|e| matches!(e, mtg_engine::events::Event::Shuffled { .. })));
-
 }

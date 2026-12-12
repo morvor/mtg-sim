@@ -248,11 +248,15 @@ fn uncivil_unrest_and_prevention_order_chosen_by_the_damaged_player() {
         t.answer(P1, DecisionKind::Modes, Answer::Indices(vec![1]));
         cast_new(&mut t, P1, "Healing Salve", &[Entity::Player(P1)]);
         t.resolve_all();
-        crate::r_s03_common::respond(&mut t, P1, if prevent_first {
-            |g, d| crate::r_s30_common::pick_replacement(g, d, "Healing Salve")
-        } else {
-            |g, d| crate::r_s30_common::pick_replacement(g, d, "double")
-        });
+        crate::r_s03_common::respond(
+            &mut t,
+            P1,
+            if prevent_first {
+                |g, d| crate::r_s30_common::pick_replacement(g, d, "Healing Salve")
+            } else {
+                |g, d| crate::r_s30_common::pick_replacement(g, d, "double")
+            },
+        );
         attack_with(&mut t, &[(bears, Entity::Player(P1))]);
         crate::r_s01_common::block_and_finish(&mut t, P1, &[]);
         assert_eq!(t.life(P1), 20 - expected, "prevent_first = {prevent_first}");
@@ -352,6 +356,11 @@ fn power_depot_can_only_be_played_as_a_land() {
     supported("Power Depot");
     let mut t = TestGame::new(2);
     let d = t.hand(P0, "Power Depot");
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, d, CastMethod::Normal));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        d,
+        CastMethod::Normal
+    ));
     assert!(crate::r_s02_common::can_play_land(&mut t, P0, d));
 }

@@ -33,9 +33,13 @@ fn urzas_bauble_looks_privately_at_a_random_card() {
     assert!(mtg_engine::facedown::can_look_at(&t.g, P0, card));
     // Once it changes zones it's a new object the looker hasn't seen (CR 400.7): put on
     // top of its owner's library, it's hidden again.
-    let moved = t
-        .g
-        .move_object(card, mtg_engine::object::Zone::Library(P1), events::MoveCause::Effect, None)
+    let moved =
+        t.g.move_object(
+            card,
+            mtg_engine::object::Zone::Library(P1),
+            events::MoveCause::Effect,
+            None,
+        )
         .expect("moved");
     assert!(!mtg_engine::facedown::can_look_at(&t.g, P0, moved));
     assert!(!mtg_engine::facedown::can_look_at(&t.g, P0, card));

@@ -96,7 +96,9 @@ fn chancellor(n: usize, chancellors: usize) -> TestGame {
 /// `p` casts Opt with `extra` generic mana to spare, answering `pay` to paying for it.
 fn cast_opt(t: &mut TestGame, p: PlayerId, extra: u32, pay: bool) {
     let opt = t.hand(p, "Opt");
-    t.g.players[p.idx()].mana_pool.add_type(ManaType::U, 1 + extra);
+    t.g.players[p.idx()]
+        .mana_pool
+        .add_type(ManaType::U, 1 + extra);
     t.answer_yes(p, pay);
     t.cast(p, opt).go();
     t.resolve_all();
@@ -326,7 +328,7 @@ fn canal_dredger_gets_the_last_card_of_each_pack() {
     d.pick(P1, &[0]).unwrap();
     d.pick(P0, &[0]).unwrap(); // Hill Giant
     d.pick(P1, &[0]).unwrap(); // Opt
-    // Both packs have one card left: both come to P0, one at a time.
+                               // Both packs have one card left: both come to P0, one at a time.
     assert_eq!(names(d.pack(P0)), ["Memnite"]);
     assert!(d.pack(P1).is_empty());
     d.pick(P0, &[0]).unwrap();
@@ -370,7 +372,10 @@ fn canal_dredger_each_player_chooses_among_several_drafters() {
                 }
             }
         }
-        assert!(names(&d.pool(to)).contains(&"Memnite".to_string()), "to {to:?}");
+        assert!(
+            names(&d.pool(to)).contains(&"Memnite".to_string()),
+            "to {to:?}"
+        );
         assert_eq!(d.pool(P2).len(), 1);
     }
 }

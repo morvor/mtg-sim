@@ -30,7 +30,11 @@ fn a_required_attack_the_engine_declares_goes_to_the_next_player_in_turn_order()
     t.answer(P1, DecisionKind::Attackers, Answer::Attackers(vec![]));
     t.advance_to(P1, Step::DeclareAttackers);
     let c = t.g.combat.as_ref().expect("combat");
-    let a = c.attackers.iter().find(|a| a.id == juggernaut).expect("it attacks");
+    let a = c
+        .attackers
+        .iter()
+        .find(|a| a.id == juggernaut)
+        .expect("it attacks");
     assert_eq!(a.target, Some(Entity::Player(P2)));
 }
 
@@ -95,7 +99,10 @@ fn targets_that_must_go_together_are_replaced_without_regard_to_seats() {
         DecisionKind::Targets,
         Answer::Entities(vec![Entity::Object(p0[0]), Entity::Object(p2[0])]),
     );
-    let ab = t.activate(P1, tracker, 0, &[]).unwrap().expect("on the stack");
+    let ab = t
+        .activate(P1, tracker, 0, &[])
+        .unwrap()
+        .expect("on the stack");
     let targets = &t.g.obj(ab).stack.as_ref().unwrap().chosen[0].targets[0];
     // P2 is the first opponent after P1 in turn order.
     assert_eq!(

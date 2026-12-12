@@ -562,7 +562,10 @@ fn arachne_chooses_a_card_type_other_than_creature_never_a_subtype() {
         "planeswalker",
         "sorcery",
     ] {
-        assert!(lower.iter().any(|o| o == ty), "{ty} missing from {options:?}");
+        assert!(
+            lower.iter().any(|o| o == ty),
+            "{ty} missing from {options:?}"
+        );
     }
     for no in ["creature", "spider", "hero", "treasure", "food", "aura"] {
         assert!(!lower.iter().any(|o| o == no), "{no} offered: {options:?}");
@@ -606,7 +609,7 @@ fn leonardo_sewer_samurai_graveyard_casts_follow_costs_and_timing() {
     t.battlefield(P0, "Leonardo, Sewer Samurai");
     let lions = t.graveyard(P0, "Savannah Lions"); // 2/1
     let elves = t.graveyard(P0, "Llanowar Elves"); // 1/1
-    // No mana: not castable.
+                                                   // No mana: not castable.
     assert!(!can_cast(&mut t, P0, elves, CastMethod::Normal));
     t.lands(P0, "Forest", 1);
     assert!(can_cast(&mut t, P0, elves, CastMethod::Normal));

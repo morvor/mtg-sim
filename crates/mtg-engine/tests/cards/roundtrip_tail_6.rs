@@ -12,15 +12,14 @@ use mtg_engine::*;
 /// Activates the first activated ability of `source` whose text starts with `prefix`.
 fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId, prefix: &str) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.starts_with(prefix))
-        .map(|a| a.uid)
-        .expect("no such ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.starts_with(prefix))
+            .map(|a| a.uid)
+            .expect("no such ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, source, uid).expect("activation");
     t.g.flush_events();
@@ -44,7 +43,11 @@ fn celestial_dawn_makes_a_spell_you_own_white_while_another_player_controls_it()
     let o = t.obj_now(spell);
     assert_eq!(o.zone, Zone::Stack);
     assert_eq!(o.controller, P1);
-    assert!(o.chars.colors.contains(Color::White), "{:?}", o.chars.colors);
+    assert!(
+        o.chars.colors.contains(Color::White),
+        "{:?}",
+        o.chars.colors
+    );
     assert!(!o.chars.colors.contains(Color::Red), "{:?}", o.chars.colors);
     // A spell P1 owns stays red.
     t.resolve_all();
@@ -82,7 +85,10 @@ fn deafening_silence_counts_a_cast_copy_of_a_card() {
     assert_eq!(t.life(P1), 17, "{}", t.dump_log());
     let shock = t.hand(P0, "Shock");
     assert!(
-        t.cast(P0, shock).target(Entity::Player(P1)).try_go().is_err(),
+        t.cast(P0, shock)
+            .target(Entity::Player(P1))
+            .try_go()
+            .is_err(),
         "{}",
         t.dump_log()
     );
@@ -200,12 +206,11 @@ fn skeletonizes_token_regenerates_itself() {
     t.cast(P0, s).target(bears).go();
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.chars.subtypes.iter().any(|x| x.as_str() == "Skeleton"))
-        .map(|o| o.id)
-        .expect("Skeleton token");
+    let token =
+        t.g.permanents()
+            .find(|o| o.chars.subtypes.iter().any(|x| x.as_str() == "Skeleton"))
+            .map(|o| o.id)
+            .expect("Skeleton token");
     t.lands(P0, "Swamp", 1);
     t.activate(P0, token, 0, &[]).unwrap();
     t.resolve_all();
@@ -231,7 +236,7 @@ fn gollum_reveals_the_top_card_the_guess_was_about() {
     t.answer(P0, DecisionKind::Option, Answer::Index(0)); // land
     t.answer(P1, DecisionKind::Option, Answer::Index(1)); // no: a wrong guess
     t.answer_choose(P0, &[Entity::Player(P1)]); // the opponent who guesses
-    // (On the old code: the card "that card" was, chosen among the two looked at.)
+                                                // (On the old code: the card "that card" was, chosen among the two looked at.)
     t.answer_choose(P0, &[Entity::Object(bears)]);
     t.answer(
         P0,

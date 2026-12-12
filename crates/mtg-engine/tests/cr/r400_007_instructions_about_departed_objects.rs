@@ -83,7 +83,8 @@ fn a_creature_that_left_cant_be_sacrificed_as_a_cost_its_ability_asks_for() {
         t.settle();
         assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
         if leaves {
-            let back = t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
+            let back =
+                t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
             assert!(back.is_some());
         }
         t.answer_yes(P0, true);
@@ -140,7 +141,11 @@ fn a_source_sacrificed_for_mana_cant_have_counters_removed_as_its_cost() {
     t.resolve_all();
     assert!(t.on_battlefield(squadron));
     assert_eq!(t.counters(squadron, "+1/+1"), 2);
-    let tokens = t.g.battlefield.iter().filter(|o| !t.obj(**o).is_card()).count();
+    let tokens =
+        t.g.battlefield
+            .iter()
+            .filter(|o| !t.obj(**o).is_card())
+            .count();
     assert_eq!(tokens, 1, "{}", t.dump_log());
 }
 
@@ -212,7 +217,12 @@ fn a_face_down_permanent_returned_for_its_own_morph_cost_isnt_turned_face_up() {
         assert!(t.obj(initiate).face_down && t.on_battlefield(initiate));
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.g.recompute();
-        assert!(t.obj(initiate).chars.subtypes.iter().any(|s| s.as_str() == "Bird"));
+        assert!(t
+            .obj(initiate)
+            .chars
+            .subtypes
+            .iter()
+            .any(|s| s.as_str() == "Bird"));
         let returned = if return_itself { initiate } else { bears };
         t.answer_choose(P0, &[Entity::Object(returned)]);
         t.g.turn.priority = Some(P0);

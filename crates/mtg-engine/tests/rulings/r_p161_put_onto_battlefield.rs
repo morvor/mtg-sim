@@ -206,7 +206,10 @@ fn preeminent_captain_you_choose_what_the_soldier_attacks() {
     let soldier = t.named_on_battlefield("Elite Vanguard")[0];
     let att = attackers(&t);
     assert!(att.contains(&(captain, Some(Entity::Player(P1)))));
-    assert!(att.contains(&(soldier, Some(Entity::Object(oko)))), "{att:?}");
+    assert!(
+        att.contains(&(soldier, Some(Entity::Object(oko)))),
+        "{att:?}"
+    );
 }
 
 #[test]

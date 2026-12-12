@@ -127,7 +127,8 @@ fn run_fiends(antes: bool) -> (TestGame, ObjectId, ObjectId, ObjectId) {
     let fiends = t.battlefield(P0, "Timmerian Fiends");
     t.lands(P0, "Swamp", 3);
     t.answer_yes(P1, antes);
-    t.activate(P0, fiends, 0, &[Entity::Object(thopter)]).unwrap();
+    t.activate(P0, fiends, 0, &[Entity::Object(thopter)])
+        .unwrap();
     t.resolve_all();
     (t, fiends, thopter, top)
 }
@@ -156,7 +157,11 @@ fn timmerian_fiends_exchanges_ownership_unless_the_owner_antes() {
 /// nontoken permanent an opponent owns. That player may pay 10 life. If they do, put this
 /// card into its owner's graveyard. Otherwise, that player owns this card and you own the
 /// other exiled card."
-fn run_tablet(t: &mut TestGame, pays: bool, before: impl FnOnce(&mut TestGame, ObjectId)) -> (ObjectId, ObjectId) {
+fn run_tablet(
+    t: &mut TestGame,
+    pays: bool,
+    before: impl FnOnce(&mut TestGame, ObjectId),
+) -> (ObjectId, ObjectId) {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let tablet = t.battlefield(P0, "Bronze Tablet");
     t.g.objects[tablet.0 as usize].tapped = false;

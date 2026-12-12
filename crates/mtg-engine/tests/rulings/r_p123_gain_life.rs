@@ -255,7 +255,10 @@ fn dealt_lethal_damage_as_you_gain_life_dies_first() {
     // On P1's turn the creature blocks P1's Craw Wurm (6/4) while P0's Vampire Nighthawk
     // blocks a Grizzly Bears; Vampire Scrivener ("during your turn") instead attacks on
     // P0's turn and is blocked by Giant Spider (reach) while a Nighthawk deals damage to P1.
-    for gainer in ALL.iter().filter(|g| g.name != "Excalibur II" && g.name != "Ajani's Pridemate") {
+    for gainer in ALL
+        .iter()
+        .filter(|g| g.name != "Excalibur II" && g.name != "Ajani's Pridemate")
+    {
         let mut t = TestGame::new(2);
         let (id, ap) = if gainer.name != "Vampire Scrivener" {
             let wall = t.battlefield(P0, gainer.name);

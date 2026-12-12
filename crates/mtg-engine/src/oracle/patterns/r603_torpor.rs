@@ -14,16 +14,17 @@ use crate::types::CardType;
 
 fn entering_doesnt_trigger(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let l = end(l).trim();
-    let (rest, opponents_only) = if let Some(r) = l.strip_suffix(" don't cause abilities to trigger") {
-        (r, false)
-    } else {
-        (
-            l.strip_suffix(
-                " don't cause abilities of permanents your opponents control to trigger",
-            )?,
-            true,
-        )
-    };
+    let (rest, opponents_only) =
+        if let Some(r) = l.strip_suffix(" don't cause abilities to trigger") {
+            (r, false)
+        } else {
+            (
+                l.strip_suffix(
+                    " don't cause abilities of permanents your opponents control to trigger",
+                )?,
+                true,
+            )
+        };
     let (subject, events) = if let Some(s) = rest.strip_suffix(" entering or dying") {
         (s, vec![TorporEvent::Enter, TorporEvent::Die])
     } else if let Some(s) = rest
@@ -49,7 +50,11 @@ fn entering_doesnt_trigger(l: &str, text: &str, _ctx: &CompileContext) -> Option
     if events.contains(&TorporEvent::Die) && types != [CardType::Creature] {
         return None;
     }
-    let s = StaticAbility::new(StaticEffect::Custom(static_name(&events, &types, opponents_only)));
+    let s = StaticAbility::new(StaticEffect::Custom(static_name(
+        &events,
+        &types,
+        opponents_only,
+    )));
     Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])
 }
 

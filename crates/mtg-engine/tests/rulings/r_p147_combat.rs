@@ -620,7 +620,11 @@ fn medomai_cant_attack_during_any_extra_turn_whoevers_it_is() {
         to_combat(&mut t, P1);
         t.g.turn.extra = extra;
         assert_eq!(t.obj_now(m).controller, P1);
-        assert_eq!(legal_attack(&mut t, &at(P0, &[m])), !extra, "extra: {extra}");
+        assert_eq!(
+            legal_attack(&mut t, &at(P0, &[m])),
+            !extra,
+            "extra: {extra}"
+        );
     }
 }
 

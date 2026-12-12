@@ -6,8 +6,8 @@
 
 use crate::r_p054_common::*;
 use crate::r_s01_common::{attack_with, with_subtype};
-use crate::r_s14_common::triggers_from;
 use crate::r_s06_common::attach_new;
+use crate::r_s14_common::triggers_from;
 use crate::r_s21_common::legal_blocks;
 use mtg_engine::ability::{Modification, Value};
 use mtg_engine::decision::Answer;

@@ -107,7 +107,9 @@ fn nicol_bolas_the_card_is_cast_following_timing_rules() {
     let b = t.named_on_battlefield("Nicol Bolas, God-Pharaoh")[0];
     let _ = t.g.destroy(b, None);
     t.settle();
-    assert!(t.named_on_battlefield("Nicol Bolas, God-Pharaoh").is_empty());
+    assert!(t
+        .named_on_battlefield("Nicol Bolas, God-Pharaoh")
+        .is_empty());
     // Not while a spell is on the stack.
     crate::r_s04_common::add_mana(&mut t, P0, mtg_engine::mana::ManaType::R, 1);
     let bolt = t.hand(P0, "Lightning Bolt");
@@ -119,9 +121,7 @@ fn nicol_bolas_the_card_is_cast_following_timing_rules() {
     assert!(legal_cast_methods(&mut t, P0, bears).is_empty());
     // In the main phase with an empty stack: yes, without paying its mana cost.
     t.set_step(P0, Step::PostcombatMain);
-    t.cast(P0, t.g.current(bears))
-        .method(CastMethod::Free)
-        .go();
+    t.cast(P0, t.g.current(bears)).method(CastMethod::Free).go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert_eq!(t.obj_now(bears).controller, P0);

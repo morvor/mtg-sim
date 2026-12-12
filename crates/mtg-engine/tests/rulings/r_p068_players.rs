@@ -126,7 +126,11 @@ fn face_down_cards_stay_exiled_unseen_when_their_exiler_leaves() {
     supported("Outrageous Robbery");
     // Gonti.
     let mut t = TestGame::new(3);
-    let lib = stack_library(&mut t, P1, &["Grizzly Bears", "Hill Giant", "Forest", "Island"]);
+    let lib = stack_library(
+        &mut t,
+        P1,
+        &["Grizzly Bears", "Hill Giant", "Forest", "Island"],
+    );
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.answer_choose(P0, &[o(lib[0])]);
     t.enter(P0, "Gonti, Lord of Luxury");
@@ -212,7 +216,11 @@ fn share_the_spoils_borrowed_from_a_player_who_loses_doesnt_trigger() {
     assert_eq!(t.stack_len(), 0, "{}", t.dump_log());
     t.resolve_all();
     // Nothing is exiled: the top cards stay where they were.
-    assert!(!exiled(&t, bears) && !exiled(&t, forest), "{}", t.dump_log());
+    assert!(
+        !exiled(&t, bears) && !exiled(&t, forest),
+        "{}",
+        t.dump_log()
+    );
     assert!(t.g.exile.is_empty(), "{}", t.dump_log());
     assert_eq!(t.g.library_top(P0), Some(bears), "{}", t.dump_log());
     assert_eq!(t.g.library_top(P1), Some(forest), "{}", t.dump_log());
@@ -228,7 +236,11 @@ fn share_the_spoils_borrowed_from_a_player_who_loses_doesnt_trigger() {
     let trigger = *t.g.stack.last().unwrap();
     assert_eq!(t.obj_now(trigger).controller, P0);
     t.resolve_all();
-    assert!(t.on_battlefield(sts) && exiled(&t, bears), "{}", t.dump_log());
+    assert!(
+        t.on_battlefield(sts) && exiled(&t, bears),
+        "{}",
+        t.dump_log()
+    );
     mana(&mut t, P0, G, 2);
     assert!(castable(&mut t, P0, bears), "{}", t.dump_log());
 }
@@ -292,7 +304,11 @@ fn kaya_emblem_judges_each_face_as_the_spell_it_would_be() {
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert!(was_offered(&t, from, extus), "{}", t.dump_log());
-    assert!(t.named_on_battlefield("Avatar Token").is_empty(), "{}", t.dump_log());
+    assert!(
+        t.named_on_battlefield("Avatar Token").is_empty(),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(
         t.named_on_battlefield("Extus, Oriq Overlord").len(),
         1,
@@ -391,12 +407,11 @@ fn several_arcane_savants_each_exile_a_drafted_card() {
         t.answer_yes(P0, reveal == 2);
         t.answer_choose(P0, &[o(side[1])]);
         mtg_engine::opening_hand::before_shuffle_actions(&mut t.g);
-        let named = t
-            .g
-            .named_exiles
-            .iter()
-            .filter(|(p, n, _)| *p == P0 && n == "Arcane Savant")
-            .count();
+        let named =
+            t.g.named_exiles
+                .iter()
+                .filter(|(p, n, _)| *p == P0 && n == "Arcane Savant")
+                .count();
         assert_eq!(named, reveal);
         assert_eq!(t.g.exile.len(), reveal);
     }

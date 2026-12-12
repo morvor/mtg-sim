@@ -294,7 +294,10 @@ fn sarcomite_myr_is_a_blue_artifact_creature() {
     let m = t.battlefield(P0, "Sarcomite Myr");
     let o = t.obj_now(m);
     assert!(o.is(CardType::Artifact) && o.is(CardType::Creature));
-    assert_eq!(crate::r_s05_common::colors(&t, m), ColorSet::single(Color::Blue));
+    assert_eq!(
+        crate::r_s05_common::colors(&t, m),
+        ColorSet::single(Color::Blue)
+    );
 }
 
 #[test]

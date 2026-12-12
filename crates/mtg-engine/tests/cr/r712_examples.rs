@@ -53,7 +53,10 @@ fn yes_no_asked(t: &TestGame, p: PlayerId) -> usize {
 #[test]
 fn a_clone_copying_wildblood_pack_cant_transform() {
     cr!("712.9", "701.27c");
-    cr_example!("712.9", "A Clone enters the battlefield as a copy of Wildblood Pack");
+    cr_example!(
+        "712.9",
+        "A Clone enters the battlefield as a copy of Wildblood Pack"
+    );
     supported(INSTIGATOR);
     supported("Clone");
     let mut t = TestGame::new(2);
@@ -216,7 +219,11 @@ fn otherworldly_journey_returns_both_cards_of_chittering_host_with_a_counter() {
     for name in ["Graf Rats", "Midnight Scavengers"] {
         let back = t.named_on_battlefield(name);
         assert_eq!(back.len(), 1, "{name} returned");
-        assert_eq!(t.obj_now(back[0]).controller, P1, "under its owner's control");
+        assert_eq!(
+            t.obj_now(back[0]).controller,
+            P1,
+            "under its owner's control"
+        );
         assert_eq!(t.counters(back[0], "+1/+1"), 1, "{name}");
     }
     assert!(t.named_on_battlefield("Chittering Host").is_empty());
@@ -270,7 +277,10 @@ fn leyline_of_the_void_or_wheel_of_sun_and_moon_moves_both_cards_of_chittering_h
             .iter()
             .filter(|(p, d)| *p == P0 && matches!(d, Decision::ChooseReplacement { .. }))
             .count();
-        assert_eq!(choices, 1, "the affected player chooses once for both cards");
+        assert_eq!(
+            choices, 1,
+            "the affected player chooses once for both cards"
+        );
         assert_eq!(t.graveyard_size(P0), 0);
         let exiled = cards_named(&t, Zone::Exile, "Graf Rats")
             + cards_named(&t, Zone::Exile, "Midnight Scavengers");

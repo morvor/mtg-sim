@@ -22,7 +22,13 @@ use mtg_engine::*;
 // ---------------------------------------------------------------------------
 
 /// P1 casts `name` with `targets` (one per slot) during P0's main phase; returns it.
-fn opponent_casts(t: &mut TestGame, name: &str, ty: ManaType, n: u32, targets: &[Entity]) -> ObjectId {
+fn opponent_casts(
+    t: &mut TestGame,
+    name: &str,
+    ty: ManaType,
+    n: u32,
+    targets: &[Entity],
+) -> ObjectId {
     mana(t, P1, ty, n);
     let c = t.hand(P1, name);
     let spell = t.cast_with(P1, c, targets).expect("cast");
@@ -76,7 +82,13 @@ fn fugitive_droid_target_left_vs_became_illegal() {
     let mut t = TestGame::new(2);
     let droid = t.battlefield(P0, "Fugitive Droid");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let spell = opponent_casts(&mut t, "Lightning Bolt", ManaType::R, 1, &[Entity::Object(bears)]);
+    let spell = opponent_casts(
+        &mut t,
+        "Lightning Bolt",
+        ManaType::R,
+        1,
+        &[Entity::Object(bears)],
+    );
     bounce(&mut t, bears);
     mana(&mut t, P0, ManaType::U, 1);
     assert!(t.activate(P0, droid, 0, &[Entity::Object(spell)]).is_err());
@@ -84,7 +96,13 @@ fn fugitive_droid_target_left_vs_became_illegal() {
     let mut t = TestGame::new(2);
     let droid = t.battlefield(P0, "Fugitive Droid");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let spell = opponent_casts(&mut t, "Lightning Bolt", ManaType::R, 1, &[Entity::Object(bears)]);
+    let spell = opponent_casts(
+        &mut t,
+        "Lightning Bolt",
+        ManaType::R,
+        1,
+        &[Entity::Object(bears)],
+    );
     mana(&mut t, P0, ManaType::G, 1);
     let guile = t.hand(P0, "Ranger's Guile");
     t.cast(P0, guile).target(bears).go();
@@ -226,7 +244,10 @@ fn storm_sculptor_chooses_on_resolution() {
     let trig = stack_triggers_from(&t, ss);
     assert_eq!(trig.len(), 1);
     let si = t.obj(trig[0]).stack.clone().unwrap();
-    assert!(si.chosen.iter().all(|c| c.targets.iter().all(|s| s.is_empty())));
+    assert!(si
+        .chosen
+        .iter()
+        .all(|c| c.targets.iter().all(|s| s.is_empty())));
     // A creature entering before it resolves can be chosen.
     let giant = t.battlefield(P0, "Hill Giant");
     t.answer_choose(P0, &[Entity::Object(giant)]);
@@ -261,10 +282,7 @@ fn gearseeker_serpent_cost_locked_before_sacrificing_artifacts_for_mana() {
     // {2}{U}{U}: one Island and three Treasures sacrificed while paying.
     let spell = t.cast(P0, serpent).try_go().expect("cost {2}{U}{U}");
     assert!(t.g.stack.contains(&spell));
-    assert!(t
-        .g
-        .permanents()
-        .all(|o| !o.chars.has_subtype("Treasure")));
+    assert!(t.g.permanents().all(|o| !o.chars.has_subtype("Treasure")));
     // Nobody got priority while the spell was being cast.
     assert!(t.asked()[from..]
         .iter()
@@ -390,10 +408,10 @@ fn goblin_vandal_no_artifact_no_trigger() {
     assert_eq!(triggers_of(&t, vandal), 0);
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 19);
-    assert!(t.asked().iter().all(|(_, d)| !matches!(
-        d,
-        Decision::OptionalCost { .. } | Decision::YesNo { .. }
-    )));
+    assert!(t
+        .asked()
+        .iter()
+        .all(|(_, d)| !matches!(d, Decision::OptionalCost { .. } | Decision::YesNo { .. })));
 }
 
 #[test]
@@ -465,7 +483,11 @@ fn horobi_only_target_destroyed_spell_doesnt_resolve() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.in_graveyard(P0, "Defiant Strike"));
-    assert_eq!(t.hand_size(P0), hand - 1, "Defiant Strike didn't resolve (no draw)");
+    assert_eq!(
+        t.hand_size(P0),
+        hand - 1,
+        "Defiant Strike didn't resolve (no draw)"
+    );
 }
 
 #[test]
@@ -588,7 +610,10 @@ fn exalted_counters_give_that_many_instances() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     emissary_exalts(&mut t, 4, bears, 2);
     assert_eq!(t.counters(bears, "exalted"), 2);
-    assert_eq!(t.g.player(P0).counters.get("energy").copied().unwrap_or(0), 0);
+    assert_eq!(
+        t.g.player(P0).counters.get("energy").copied().unwrap_or(0),
+        0
+    );
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     t.resolve_all();
     assert_eq!(t.pt(bears), (4, 4), "two instances of exalted: +2/+2");
@@ -637,7 +662,8 @@ fn arixmethes_taps_for_mana_the_turn_it_enters() {
     assert!(t.obj(arix).summoning_sick);
     // "If you can figure out how to untap it".
     t.g.objects[arix.0 as usize].tapped = false;
-    t.activate(P0, arix, 0, &[]).expect("a land taps for mana regardless of when it came under your control");
+    t.activate(P0, arix, 0, &[])
+        .expect("a land taps for mana regardless of when it came under your control");
     let pool = &t.g.player(P0).mana_pool;
     assert_eq!(pool.total(), 2);
 }
@@ -674,7 +700,11 @@ fn arixmethes_enters_as_a_creature_but_landfall_sees_a_land() {
     t.resolve_all();
     assert_eq!(t.counters(arix, "slumber"), 5, "Blood Moon didn't stop it");
     assert!(t.obj(arix).tapped);
-    assert_eq!(t.counters(arix, counters::PLUS1), 1, "entered as a creature");
+    assert_eq!(
+        t.counters(arix, counters::PLUS1),
+        1,
+        "entered as a creature"
+    );
     assert!(t.obj(arix).is(CardType::Land));
     // Landfall: Steppe Lynx (0/1) gets +2/+2.
     assert_eq!(t.pt(lynx), (2, 3));

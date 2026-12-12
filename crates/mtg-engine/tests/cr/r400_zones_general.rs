@@ -16,7 +16,10 @@ use mtg_engine::*;
 
 /// The given objects, which are in a zone of this kind.
 fn in_zone(zone: ZoneKind, ids: Vec<ObjectId>) -> Sel {
-    Sel::All(Filter::and(vec![Filter::InZone(zone), Filter::Objects(ids)]))
+    Sel::All(Filter::and(vec![
+        Filter::InZone(zone),
+        Filter::Objects(ids),
+    ]))
 }
 
 fn sideboard(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
@@ -69,13 +72,12 @@ fn each_player_has_their_own_library_hand_and_graveyard_and_shares_the_other_zon
         },
         &[],
     );
-    let emblems: Vec<ObjectId> = t
-        .g
-        .command
-        .iter()
-        .copied()
-        .filter(|id| t.obj(*id).kind == ObjKind::Emblem)
-        .collect();
+    let emblems: Vec<ObjectId> =
+        t.g.command
+            .iter()
+            .copied()
+            .filter(|id| t.obj(*id).kind == ObjKind::Emblem)
+            .collect();
     assert_eq!(emblems.len(), 2);
     // Objects in the public zones can be seen by every player; the ante zone is one of
     // them.
@@ -375,7 +377,10 @@ fn the_controller_or_else_the_owner_chooses_between_contradictory_effects() {
         &[],
     );
     assert_eq!(replacement_choosers(&t, asked), vec![P1]);
-    assert!(matches!(t.zone(card_in_hand), Zone::Exile | Zone::Library(_)));
+    assert!(matches!(
+        t.zone(card_in_hand),
+        Zone::Exile | Zone::Library(_)
+    ));
     assert_eq!(t.graveyard_size(P1), 0);
 }
 

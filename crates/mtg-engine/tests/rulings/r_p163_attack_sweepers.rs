@@ -131,7 +131,12 @@ fn gouged_zealot_counts_card_types_not_supertypes_or_subtypes() {
         (&["All Is Dust", "Forest", "Grizzly Bears"], true),
         // Battle, land, creature, instant: four.
         (
-            &["Invasion of Ravnica", "Forest", "Grizzly Bears", "Lightning Bolt"],
+            &[
+                "Invasion of Ravnica",
+                "Forest",
+                "Grizzly Bears",
+                "Lightning Bolt",
+            ],
             true,
         ),
         // Snow basic land, legendary creature, Cyclops Berserker creature, instant: three.
@@ -296,7 +301,10 @@ fn balefire_dragon_damage_isnt_combat_damage() {
     assert!(!t.on_battlefield(wurm));
     let dealt = damage_by(&t, d);
     assert!(dealt.contains(&(Entity::Player(P1), 6, true)), "{dealt:?}");
-    assert!(dealt.contains(&(Entity::Object(wurm), 6, false)), "{dealt:?}");
+    assert!(
+        dealt.contains(&(Entity::Object(wurm), 6, false)),
+        "{dealt:?}"
+    );
 }
 
 #[test]

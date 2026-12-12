@@ -61,7 +61,11 @@ fn allure_of_the_unknown_opponent_casts_now_ignoring_timing() {
     t.answer_choose_moved(P1, &[obj(bears)]);
     t.answer_yes(P1, true);
     t.resolve();
-    assert!(t.g.stack.iter().any(|s| t.g.obj(*s).chars.name == "Grizzly Bears"));
+    assert!(t
+        .g
+        .stack
+        .iter()
+        .any(|s| t.g.obj(*s).chars.name == "Grizzly Bears"));
     t.resolve_all();
     let b = t.named_on_battlefield("Grizzly Bears");
     assert_eq!(b.len(), 1);
@@ -133,13 +137,16 @@ fn allure_of_the_unknown_without_paying_additional_costs_still_apply() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Fervent Mastery"));
     let alt = t.asked()[m..].iter().any(|(p, d)| {
-        *p == P1 && matches!(d, Decision::ChooseCastingMethod { .. } | Decision::OptionalCost { .. })
+        *p == P1
+            && matches!(
+                d,
+                Decision::ChooseCastingMethod { .. } | Decision::OptionalCost { .. }
+            )
     });
     assert!(!alt, "no alternative cost offered");
     assert!(
-        t.asked()[m..]
-            .iter()
-            .all(|(p, d)| !(*p == P0 && matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("iscard")))),
+        t.asked()[m..].iter().all(|(p, d)| !(*p == P0
+            && matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("iscard")))),
         "P0 wasn't made to choose discards"
     );
 }
@@ -186,7 +193,11 @@ fn dubious_challenge_choices() {
     let from = t.g.turn_events.len();
     t.resolve_all();
     assert_eq!(*seen.lock().unwrap(), vec![true]);
-    assert_eq!(t.library_size(P0), lib - 2, "the rest never left the library");
+    assert_eq!(
+        t.library_size(P0),
+        lib - 2,
+        "the rest never left the library"
+    );
     assert!(t.g.turn_events[from..].iter().any(|e| matches!(e,
         mtg_engine::events::Event::Shuffled { player } if *player == P0)));
     let giant = t.named_on_battlefield("Hill Giant");
@@ -292,7 +303,9 @@ fn see_the_unwritten_puts_creatures_without_casting() {
     let k = t.named_on_battlefield("Kavu Titan");
     assert_eq!(k.len(), 1);
     assert_eq!(t.counters(k[0], "+1/+1"), 0, "not kicked");
-    assert!(!t.obj_now(k[0]).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(!t
+        .obj_now(k[0])
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
     assert!(t.asked()[m..]
         .iter()
         .all(|(_, d)| !matches!(d, Decision::OptionalCost { .. })));
@@ -373,7 +386,11 @@ fn court_of_ambition_opponents_choose_in_turn_order_then_discard_together() {
         }
     }
     assert_eq!(order, vec![P2, P0]);
-    assert_eq!(*seen.lock().unwrap(), vec![1], "nothing discarded before P0 decided");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![1],
+        "nothing discarded before P0 decided"
+    );
     assert!(t.in_graveyard(P2, "Island"));
     assert!(t.in_hand(P0, "Island"));
     assert_eq!(t.life(P2), 20);
@@ -409,20 +426,30 @@ fn regnas_sanction_foes_choose_in_turn_order_then_tap_together() {
         |g| {
             let tapped = g.battlefield.iter().filter(|o| g.obj(**o).tapped).count();
             let known = g.known_apnap_choices(P0);
-            (tapped, known.iter().filter(|(p, c)| *p == P2 && c.is_some()).count())
+            (
+                tapped,
+                known
+                    .iter()
+                    .filter(|(p, c)| *p == P2 && c.is_some())
+                    .count(),
+            )
         },
     );
     let m = mark(&t);
     cast_at(&mut t, P1, "Regna's Sanction", &[]);
     t.resolve_all();
-    let order: Vec<PlayerId> = choosers(&t, m)
-        .into_iter()
-        .filter(|p| *p != P1)
-        .collect();
+    let order: Vec<PlayerId> = choosers(&t, m).into_iter().filter(|p| *p != P1).collect();
     assert_eq!(order, vec![P2, P0]);
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.first().map(|s| s.0), Some(0), "tapped together, after the choices");
-    assert!(seen.first().is_some_and(|s| s.1 > 0), "P2's choice is known");
+    assert_eq!(
+        seen.first().map(|s| s.0),
+        Some(0),
+        "tapped together, after the choices"
+    );
+    assert!(
+        seen.first().is_some_and(|s| s.1 > 0),
+        "P2's choice is known"
+    );
     assert!(tapped(&t, a1) && !tapped(&t, a2));
     assert!(!tapped(&t, b1) && tapped(&t, b2));
 }
@@ -465,7 +492,11 @@ fn mythos_of_snapdax_choices_in_turn_order_then_sacrifice_together() {
     cast_at(&mut t, P1, "Mythos of Snapdax", &[]);
     t.resolve();
     assert_eq!(choosers(&t, m), vec![P1, P2, P0]);
-    assert_eq!(*seen.lock().unwrap(), vec![7], "nothing sacrificed before P0 chose");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![7],
+        "nothing sacrificed before P0 chose"
+    );
     assert!(!t.on_battlefield(p1[0]) && t.on_battlefield(p1[1]));
     assert!(t.on_battlefield(p2[0]) && !t.on_battlefield(p2[1]));
     assert!(t.on_battlefield(mine[0]) && !t.on_battlefield(mine[1]));
@@ -571,7 +602,14 @@ fn benthic_explorers_counts_replacement_effects_on_the_lands_mana() {
     t.answer_choose(P0, &[obj(forest)]);
     t.g.turn.priority = Some(P0);
     t.g.recompute();
-    let uid = t.obj_now(ex).chars.abilities.iter().find(|a| a.is_mana_ability()).unwrap().uid;
+    let uid = t
+        .obj_now(ex)
+        .chars
+        .abilities
+        .iter()
+        .find(|a| a.is_mana_ability())
+        .unwrap()
+        .uid;
     t.g.activate_ability(P0, ex, uid).expect("activated");
     let pool = &t.g.player(P0).mana_pool;
     assert_eq!(pool.total(), 1);

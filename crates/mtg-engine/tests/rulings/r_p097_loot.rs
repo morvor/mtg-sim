@@ -227,15 +227,9 @@ fn rowdy_crew_needs_two_discarded_cards_sharing_a_card_type() {
         "The discarded cards just need to share one card type. For example, Rowdy Crew will get two +1/+1 counters if you discard an artifact creature and an enchantment creature."
     );
     // Any two of these share artifact and creature: still two counters.
-    assert_eq!(
-        rowdy_crew(&["Ornithopter", "Ornithopter", "Memnite"]),
-        2
-    );
+    assert_eq!(rowdy_crew(&["Ornithopter", "Ornithopter", "Memnite"]), 2);
     // Any two share only creature.
-    assert_eq!(
-        rowdy_crew(&["Ornithopter", "Boon Satyr", "Dryad Arbor"]),
-        2
-    );
+    assert_eq!(rowdy_crew(&["Ornithopter", "Boon Satyr", "Dryad Arbor"]), 2);
     // Any two share only kindred.
     assert_eq!(
         rowdy_crew(&["Bitterblossom", "Nameless Inversion", "Morsel Theft"]),
@@ -243,7 +237,11 @@ fn rowdy_crew_needs_two_discarded_cards_sharing_a_card_type() {
     );
     // Any two share only the legendary supertype: no counters.
     assert_eq!(
-        rowdy_crew(&["Isamaru, Hound of Konda", "Mox Amber", "Urborg, Tomb of Yawgmoth"]),
+        rowdy_crew(&[
+            "Isamaru, Hound of Konda",
+            "Mox Amber",
+            "Urborg, Tomb of Yawgmoth"
+        ]),
         0
     );
 }

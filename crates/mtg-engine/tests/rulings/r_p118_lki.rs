@@ -138,12 +138,11 @@ fn furnace_gremlin_incubates_its_last_known_power() {
     );
     let mut t = TestGame::new(2);
     dies_with(&mut t, "Furnace Gremlin", 3, &[]);
-    let incubator = t
-        .g
-        .permanents()
-        .find(|o| o.controller == P0 && o.chars.has_subtype("Incubator"))
-        .map(|o| o.id)
-        .expect("no Incubator");
+    let incubator =
+        t.g.permanents()
+            .find(|o| o.controller == P0 && o.chars.has_subtype("Incubator"))
+            .map(|o| o.id)
+            .expect("no Incubator");
     assert_eq!(plus1(&t, incubator), 4);
 }
 
@@ -159,7 +158,11 @@ fn fiendish_panda_target_legality_uses_its_last_known_power() {
         let mut t = TestGame::new(2);
         let angel = t.graveyard(P0, "Serra Angel");
         dies_with(&mut t, "Fiendish Panda", n, &[obj(angel)]);
-        assert_eq!(t.named_on_battlefield("Serra Angel").len(), returns as usize, "{n}");
+        assert_eq!(
+            t.named_on_battlefield("Serra Angel").len(),
+            returns as usize,
+            "{n}"
+        );
     }
 }
 

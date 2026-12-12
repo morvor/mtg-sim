@@ -114,7 +114,10 @@ fn players_can_respond_to_proliferating_but_not_to_its_choices() {
     assert_eq!(*p, P0);
     assert!(matches!(next, Decision::Priority { .. }));
     let seen = seen.lock().unwrap();
-    assert!(seen.contains(&(2, 1)), "P0 had priority with the ability on the stack");
+    assert!(
+        seen.contains(&(2, 1)),
+        "P0 had priority with the ability on the stack"
+    );
     assert!(seen.contains(&(2, 0)));
     assert!(seen.iter().all(|(n, stack)| *stack > 0 || *n == 2));
 
@@ -407,14 +410,15 @@ fn any_permanent_or_player_with_a_counter_can_be_chosen_but_no_other_cards() {
         expected.sort();
         (theirs, exiled, expected)
     };
-    let check = |t: &TestGame, from: usize, expected: &[Entity], theirs: ObjectId, exiled: ObjectId| {
-        let mut cands = proliferate_candidates(t, from).remove(0);
-        cands.sort();
-        assert_eq!(cands, expected);
-        assert_eq!(t.counters(theirs, counters::PLUS1), 3);
-        assert_eq!(t.g.player(P1).counter(counters::POISON), 5);
-        assert_eq!(t.g.obj(exiled).counter(counters::TIME), 3);
-    };
+    let check =
+        |t: &TestGame, from: usize, expected: &[Entity], theirs: ObjectId, exiled: ObjectId| {
+            let mut cands = proliferate_candidates(t, from).remove(0);
+            cands.sort();
+            assert_eq!(cands, expected);
+            assert_eq!(t.counters(theirs, counters::PLUS1), 3);
+            assert_eq!(t.g.player(P1).counter(counters::POISON), 5);
+            assert_eq!(t.g.obj(exiled).counter(counters::TIME), 3);
+        };
     // Karn's Bastion: the opponent's creature and the opponent are chosen.
     let mut t = TestGame::new(2);
     let b = bastion(&mut t, P0);
@@ -501,7 +505,8 @@ fn plus_one_and_minus_one_counters_are_removed_in_pairs() {
     let discard = t.hand(P0, "Memnite");
     t.answer_choose(P0, &[Entity::Object(discard)]);
     t.answer_choose(P0, &[Entity::Object(bear)]);
-    t.activate(P0, yawgmoth, 1, &[]).expect("Yawgmoth's proliferate");
+    t.activate(P0, yawgmoth, 1, &[])
+        .expect("Yawgmoth's proliferate");
     t.resolve_all();
     assert_eq!(t.counters(bear, counters::PLUS1), 2);
     assert_eq!(t.counters(bear, counters::MINUS1), 0);

@@ -55,7 +55,15 @@ fn formless_genesis_is_every_creature_type_in_every_zone() {
         "The subtype Shapeshifter that appears on the type line is mostly there to reinforce the flavor. A spell or token with changeling is just as much an Elf, a Dwarf, a Sliver, a Goat, a Coward, and a Zombie as it is a Shapeshifter."
     );
     // (Formless Genesis's changeling compiles; its token-making effect doesn't.)
-    let types = ["Shapeshifter", "Elf", "Dwarf", "Sliver", "Goat", "Coward", "Zombie"];
+    let types = [
+        "Shapeshifter",
+        "Elf",
+        "Dwarf",
+        "Sliver",
+        "Goat",
+        "Coward",
+        "Zombie",
+    ];
     let mut t = TestGame::new(2);
     let in_library = t.library_top(P0, "Formless Genesis");
     let in_graveyard = t.graveyard(P0, "Formless Genesis");

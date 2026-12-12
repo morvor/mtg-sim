@@ -15,7 +15,8 @@ use crate::object::Zone;
 
 /// `Condition::Custom`: the source (the same object, not a new one it became) is in the
 /// command zone or on the battlefield.
-pub const IN_COMMAND_ZONE_OR_ON_BATTLEFIELD: &str = "eminence:in the command zone or on the battlefield";
+pub const IN_COMMAND_ZONE_OR_ON_BATTLEFIELD: &str =
+    "eminence:in the command zone or on the battlefield";
 
 pub struct Eminence;
 

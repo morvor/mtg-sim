@@ -1639,14 +1639,19 @@ impl Game {
                         t.trigger,
                         TriggerCond::LeavesBattlefield(_) | TriggerCond::Dies(_)
                     ) && crate::attach::attached_to_nothing(self, src);
+                    // (What it was last attached to too, which `Sel::AttachedTo` reads for a
+                    // source that left after becoming unattached, CR 701.3d.)
                     let saved = if detach {
-                        self.objects[src.0 as usize].attached_to.take()
+                        let o = &mut self.objects[src.0 as usize];
+                        (o.attached_to.take(), o.last_attached_to.take())
                     } else {
-                        None
+                        (None, None)
                     };
                     let holds = self.eval_cond(c, &ctx);
                     if detach {
-                        self.objects[src.0 as usize].attached_to = saved;
+                        let o = &mut self.objects[src.0 as usize];
+                        o.attached_to = saved.0;
+                        o.last_attached_to = saved.1;
                     }
                     if !holds {
                         self.remove_from_stack(id);

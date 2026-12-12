@@ -157,5 +157,10 @@ fn each_chosen_mode_adds_its_additional_cost() {
     t.lands(P0, "Swamp", 3);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let acc = t.hand(P0, "Unfortunate Accident");
-    assert!(t.cast(P0, acc).modes(&[0, 1]).target(bears).try_go().is_err());
+    assert!(t
+        .cast(P0, acc)
+        .modes(&[0, 1])
+        .target(bears)
+        .try_go()
+        .is_err());
 }

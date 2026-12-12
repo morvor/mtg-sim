@@ -49,7 +49,9 @@ impl KeywordRules for Escalate {
         let modes = ctx
             .source
             .and_then(|s| g.obj(s).stack.as_deref())
-            .map_or(0, |si| si.chosen.iter().filter(|c| c.mode.is_some()).count());
+            .map_or(0, |si| {
+                si.chosen.iter().filter(|c| c.mode.is_some()).count()
+            });
         Some(modes.saturating_sub(1) as i64)
     }
 }

@@ -92,7 +92,12 @@ fn if_it_isnt_cast_the_card_is_put_into_the_graveyard() {
     t.resolve();
     assert!(t.in_graveyard(P0, "Fiery Temper"));
     assert_eq!(untapped_lands(&t, P0), 1);
-    assert!(!can_cast(&mut t, P0, temper, CastMethod::Keyword(KeywordKind::Madness)));
+    assert!(!can_cast(
+        &mut t,
+        P0,
+        temper,
+        CastMethod::Keyword(KeywordKind::Madness)
+    ));
     // It can't be paid: it's put into the graveyard too.
     let mut t = TestGame::new(2);
     empty_hand(&mut t, P0);
@@ -377,6 +382,10 @@ fn abilities_can_check_whether_the_madness_cost_was_paid() {
         assert!(t.on_battlefield(scrabbler));
         // "When ~ enters, if its madness cost was paid, you may return target creature
         // card from a graveyard to its owner's hand."
-        assert_eq!(t.in_hand(P1, "Grizzly Bears"), madness, "madness: {madness}");
+        assert_eq!(
+            t.in_hand(P1, "Grizzly Bears"),
+            madness,
+            "madness: {madness}"
+        );
     }
 }

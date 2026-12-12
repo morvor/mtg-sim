@@ -70,9 +70,8 @@ fn attackers_whose_owner_left_the_game_during_their_turn_are_removed_from_combat
     // The turn continues without an active player (CR 800.4j), and with no attacking or
     // blocking creature with first strike there's no first-strike combat damage step.
     let turn = t.g.turn.number;
-    assert!(t
-        .g
-        .run_until(10_000, |g| g.turn.step == Step::EndOfCombat || g.turn.number != turn));
+    assert!(t.g.run_until(10_000, |g| g.turn.step == Step::EndOfCombat
+        || g.turn.number != turn));
     assert_eq!(t.g.turn.number, turn);
     let steps = steps_this_turn(&t);
     assert!(steps.contains(&Step::CombatDamage));

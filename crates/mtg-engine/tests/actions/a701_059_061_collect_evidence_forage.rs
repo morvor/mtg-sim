@@ -54,7 +54,10 @@ fn collecting_evidence_exiles_cards_with_total_mana_value_n_or_greater() {
     assert_eq!(t.zone(bears), Zone::Exile);
     assert_eq!(t.zone(elves), Zone::Exile);
     assert_eq!(t.zone(giant), Zone::Graveyard(P0));
-    assert_eq!(custom_events(&t, COLLECTED_EVIDENCE), vec![(Some(P0), None, 3)]);
+    assert_eq!(
+        custom_events(&t, COLLECTED_EVIDENCE),
+        vec![(Some(P0), None, 3)]
+    );
     // Any number of cards: more than needed may be exiled.
     let mut t = TestGame::new(2);
     let researcher = t.battlefield(P0, "Forensic Researcher");
@@ -97,7 +100,10 @@ fn whenever_you_collect_evidence_triggers_for_any_collection() {
     t.resolve_all();
     assert_eq!(t.graveyard_size(P0), 0);
     assert_eq!(thopters(&t), 1);
-    assert!(t.g.permanents().all(|o| !o.is_token() || o.controller == P0));
+    assert!(t
+        .g
+        .permanents()
+        .all(|o| !o.is_token() || o.controller == P0));
 }
 
 #[test]
@@ -401,5 +407,8 @@ fn a_card_exiled_by_the_same_instruction_isnt_evidence() {
     assert_eq!(t.zone(back), Zone::Battlefield);
     assert!(t.obj_now(back).tapped);
     assert_eq!(t.zone(giant), Zone::Exile);
-    assert_eq!(custom_events(&t, COLLECTED_EVIDENCE), vec![(Some(P0), None, 4)]);
+    assert_eq!(
+        custom_events(&t, COLLECTED_EVIDENCE),
+        vec![(Some(P0), None, 4)]
+    );
 }

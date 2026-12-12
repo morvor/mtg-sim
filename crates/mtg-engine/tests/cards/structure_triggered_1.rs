@@ -5,9 +5,9 @@
 
 use super::structure_seed_common::*;
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::object::Zone;
 use mtg_engine::*;
 
 /// Puts `name` onto the battlefield through a real zone change and resolves its triggers.
@@ -27,10 +27,7 @@ fn next_turn(t: &mut TestGame) {
 /// Starts a combat on P0's turn with the given attackers (and P1's blocks) and runs it to
 /// its end.
 fn fight(t: &mut TestGame, attackers: &[ObjectId], blocks: &[(ObjectId, ObjectId)]) {
-    let a: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let a: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&a, blocks);
 }
@@ -548,7 +545,10 @@ fn exquisite_huntmaster_makes_an_elf_warrior_when_it_dies() {
     let e = elves[0];
     assert!(t.obj_now(e).is_token());
     assert!(t.obj_now(e).chars.has_subtype("Warrior"));
-    assert_eq!(t.obj_now(e).chars.colors, types::ColorSet::single(types::Color::Green));
+    assert_eq!(
+        t.obj_now(e).chars.colors,
+        types::ColorSet::single(types::Color::Green)
+    );
     assert_eq!(t.pt(e), (1, 1));
     assert_eq!(count_subtype(&t, P1, "Elf"), 0);
 }

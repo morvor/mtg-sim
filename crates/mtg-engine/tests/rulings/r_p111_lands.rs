@@ -92,7 +92,10 @@ fn a_battle_land_is_a_forest_for_destroy_target_forest_but_not_a_basic_land() {
     cast_new(&mut t, P0, "Tend the Sprigs", &[]);
     t.resolve_all();
     let offered = all_candidates(&t, from);
-    assert!(offered.contains(&Entity::Object(forest)), "positive control");
+    assert!(
+        offered.contains(&Entity::Object(forest)),
+        "positive control"
+    );
     assert!(!offered.contains(&Entity::Object(vista)));
 }
 
@@ -140,14 +143,46 @@ fn dual_lands_with_two_basic_land_types_arent_basic_but_have_the_types() {
         Verge(&'static str, &'static str),
     }
     let cases = [
-        ("Temple Garden", ["Forest", "Plains"], Check::EntersUntapped("Great Arashin City")),
-        ("Coastal Peak", ["Island", "Mountain"], Check::Reveal("Frostboil Snarl")),
-        ("Eclipsed Steppe", ["Plains", "Swamp"], Check::Reveal("Shineshadow Snarl")),
-        ("Festering Thicket", ["Swamp", "Forest"], Check::Verge("Wastewood Verge", "{B}")),
-        ("Radiant Summit", ["Mountain", "Plains"], Check::Verge("Sunbillow Verge", "{R}")),
-        ("Scorched Geyser", ["Island", "Mountain"], Check::Reveal("Frostboil Snarl")),
-        ("Umbral Expanse", ["Plains", "Swamp"], Check::Reveal("Shineshadow Snarl")),
-        ("Vernal Fen", ["Swamp", "Forest"], Check::Verge("Wastewood Verge", "{B}")),
+        (
+            "Temple Garden",
+            ["Forest", "Plains"],
+            Check::EntersUntapped("Great Arashin City"),
+        ),
+        (
+            "Coastal Peak",
+            ["Island", "Mountain"],
+            Check::Reveal("Frostboil Snarl"),
+        ),
+        (
+            "Eclipsed Steppe",
+            ["Plains", "Swamp"],
+            Check::Reveal("Shineshadow Snarl"),
+        ),
+        (
+            "Festering Thicket",
+            ["Swamp", "Forest"],
+            Check::Verge("Wastewood Verge", "{B}"),
+        ),
+        (
+            "Radiant Summit",
+            ["Mountain", "Plains"],
+            Check::Verge("Sunbillow Verge", "{R}"),
+        ),
+        (
+            "Scorched Geyser",
+            ["Island", "Mountain"],
+            Check::Reveal("Frostboil Snarl"),
+        ),
+        (
+            "Umbral Expanse",
+            ["Plains", "Swamp"],
+            Check::Reveal("Shineshadow Snarl"),
+        ),
+        (
+            "Vernal Fen",
+            ["Swamp", "Forest"],
+            Check::Verge("Wastewood Verge", "{B}"),
+        ),
     ];
     supported("Tend the Sprigs");
     for (land, types, check) in cases {
@@ -192,9 +227,16 @@ fn dual_lands_with_two_basic_land_types_arent_basic_but_have_the_types() {
             Check::Verge(verge, needle) => {
                 supported(verge);
                 let v = t.battlefield(P0, verge);
-                assert!(mana_from(&mut t, P0, v, needle).is_empty(), "{verge}: control");
+                assert!(
+                    mana_from(&mut t, P0, v, needle).is_empty(),
+                    "{verge}: control"
+                );
                 t.battlefield(P0, land);
-                assert_eq!(mana_from(&mut t, P0, v, needle).len(), 1, "{verge} with {land}");
+                assert_eq!(
+                    mana_from(&mut t, P0, v, needle).len(),
+                    1,
+                    "{verge} with {land}"
+                );
             }
         }
     }
@@ -247,7 +289,10 @@ fn a_land_type_change_replaces_both_types_but_a_text_change_edits_one() {
     supported("Magical Hack");
     let mut t = TestGame::new(2);
     let badlands = t.battlefield(P0, "Badlands");
-    assert_eq!(mana_kinds(&mut t, P0, badlands), vec![ManaType::B, ManaType::R]);
+    assert_eq!(
+        mana_kinds(&mut t, P0, badlands),
+        vec![ManaType::B, ManaType::R]
+    );
     seas_claim(&mut t, badlands);
     assert_eq!(subtypes_now(&t, badlands), vec!["Island"]);
     assert_eq!(mana_kinds(&mut t, P0, badlands), vec![ManaType::U]);
@@ -264,7 +309,10 @@ fn a_land_type_change_replaces_both_types_but_a_text_change_edits_one() {
     let mut sub = subtypes_now(&t, badlands);
     sub.sort();
     assert_eq!(sub, vec!["Island", "Mountain"]);
-    assert_eq!(mana_kinds(&mut t, P0, badlands), vec![ManaType::U, ManaType::R]);
+    assert_eq!(
+        mana_kinds(&mut t, P0, badlands),
+        vec![ManaType::U, ManaType::R]
+    );
 }
 
 #[test]
@@ -313,11 +361,18 @@ fn dryad_arbor_with_flash_ignores_only_the_timing_of_land_plays() {
     // Teferi: "Creature cards you own that aren't on the battlefield have flash."
     t.battlefield(P0, "Teferi, Mage of Zhalfir");
     t.g.recompute();
-    assert!(t.obj_now(arbor).has_keyword(mtg_engine::keywords::KeywordKind::Flash));
+    assert!(t
+        .obj_now(arbor)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flash));
     assert!(can_play_land(&mut t, P0, arbor));
-    t.play_land(P0, arbor).expect("Dryad Arbor with flash in combat");
+    t.play_land(P0, arbor)
+        .expect("Dryad Arbor with flash in combat");
     assert!(t.on_battlefield(arbor));
-    assert_eq!(t.g.player(P0).lands_played_this_turn, 1, "it uses a land play");
+    assert_eq!(
+        t.g.player(P0).lands_played_this_turn,
+        1,
+        "it uses a land play"
+    );
     // With a spell on the stack in the main phase.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Teferi, Mage of Zhalfir");
@@ -325,7 +380,8 @@ fn dryad_arbor_with_flash_ignores_only_the_timing_of_land_plays() {
     cast_new(&mut t, P0, "Lightning Bolt", &[Entity::Player(P1)]);
     assert_eq!(t.stack_len(), 1);
     assert!(can_play_land(&mut t, P0, arbor));
-    t.play_land(P0, arbor).expect("Dryad Arbor with flash, stack not empty");
+    t.play_land(P0, arbor)
+        .expect("Dryad Arbor with flash, stack not empty");
     assert!(t.on_battlefield(arbor));
     // No land play left.
     let mut t = TestGame::new(2);
@@ -362,7 +418,9 @@ fn permissions_to_cast_spells_as_though_they_had_flash_dont_apply_to_land_plays(
     // Control: the Orrery does let a creature spell be cast then.
     lands_for_cost(&mut t, P0, "Grizzly Bears");
     let bears = t.hand(P0, "Grizzly Bears");
-    t.cast(P0, bears).try_go().expect("Orrery lets a creature be cast in combat");
+    t.cast(P0, bears)
+        .try_go()
+        .expect("Orrery lets a creature be cast in combat");
 }
 
 #[test]
@@ -380,7 +438,8 @@ fn scouts_warning_lets_dryad_arbor_be_played_in_combat_and_is_used_up() {
     t.resolve_all();
     t.set_step(P0, Step::BeginningOfCombat);
     assert!(can_play_land(&mut t, P0, arbor));
-    t.play_land(P0, arbor).expect("Dryad Arbor under Scout's Warning in combat");
+    t.play_land(P0, arbor)
+        .expect("Dryad Arbor under Scout's Warning in combat");
     assert!(t.on_battlefield(arbor));
     assert_eq!(t.g.player(P0).lands_played_this_turn, 1);
     // Playing Dryad Arbor used the effect up: the next creature card can't be cast now.
@@ -394,7 +453,9 @@ fn scouts_warning_lets_dryad_arbor_be_played_in_combat_and_is_used_up() {
     t.set_step(P0, Step::BeginningOfCombat);
     lands_for_cost(&mut t, P0, "Grizzly Bears");
     let bears = t.hand(P0, "Grizzly Bears");
-    t.cast(P0, bears).try_go().expect("Scout's Warning gives the creature flash");
+    t.cast(P0, bears)
+        .try_go()
+        .expect("Scout's Warning gives the creature flash");
     // Not during an opponent's turn.
     let mut t = TestGame::new(2);
     let arbor = t.hand(P0, "Dryad Arbor");
@@ -402,7 +463,9 @@ fn scouts_warning_lets_dryad_arbor_be_played_in_combat_and_is_used_up() {
     t.g.turn.priority = Some(P0);
     lands_for_cost(&mut t, P0, "Scout's Warning");
     let sw = t.hand(P0, "Scout's Warning");
-    t.cast(P0, sw).try_go().expect("Scout's Warning is an instant");
+    t.cast(P0, sw)
+        .try_go()
+        .expect("Scout's Warning is an instant");
     t.resolve_all();
     t.g.turn.priority = Some(P0);
     assert!(!can_play_land(&mut t, P0, arbor));

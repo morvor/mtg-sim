@@ -109,7 +109,10 @@ fn pain_for_all_uses_last_known_power() {
     assert_eq!(t.stack_len(), 1);
     // "Any other target": not the enchanted creature.
     let cands = target_candidates(&t, P0, from);
-    assert!(cands.iter().all(|c| !c.contains(&Entity::Object(giant))), "{cands:?}");
+    assert!(
+        cands.iter().all(|c| !c.contains(&Entity::Object(giant))),
+        "{cands:?}"
+    );
     move_to(&mut t, giant, Zone::Hand(P0));
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
@@ -117,7 +120,9 @@ fn pain_for_all_uses_last_known_power() {
 
 /// P0's Hill Giant enchanted by Predatory Urge activates the ability targeting P1's
 /// Grizzly Bears; `respond` runs while it's on the stack.
-fn predatory_urge(respond: impl FnOnce(&mut TestGame, ObjectId, ObjectId, ObjectId)) -> (TestGame, ObjectId, ObjectId) {
+fn predatory_urge(
+    respond: impl FnOnce(&mut TestGame, ObjectId, ObjectId, ObjectId),
+) -> (TestGame, ObjectId, ObjectId) {
     supported("Predatory Urge");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -187,7 +192,11 @@ fn pain_for_all_triggers_once_for_simultaneous_damage() {
     attach_new(&mut t, P0, "Pain for All", giant);
     let b1 = t.battlefield(P1, "Grizzly Bears");
     let b2 = t.battlefield(P1, "Grizzly Bears");
-    to_blockers(&mut t, &[(giant, Entity::Player(P1))], &[(b1, giant), (b2, giant)]);
+    to_blockers(
+        &mut t,
+        &[(giant, Entity::Player(P1))],
+        &[(b1, giant), (b2, giant)],
+    );
     t.advance_to(P0, Step::CombatDamage);
     t.settle();
     assert_eq!(on_stack(&t, "dealt damage"), 1);

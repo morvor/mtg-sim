@@ -44,7 +44,10 @@ fn cast_self_from_graveyard(l: &str, text: &str, _ctx: &CompileContext) -> Optio
     let r = l.strip_prefix("you may cast ~ from your graveyard by ")?;
     let (costs, instead) = match r.strip_suffix(" rather than paying its mana cost") {
         Some(c) => (c, true),
-        None => (r.strip_suffix(" in addition to paying its other costs")?, false),
+        None => (
+            r.strip_suffix(" in addition to paying its other costs")?,
+            false,
+        ),
     };
     let cost = cost_text(costs)?;
     let (_, loyalty) = crate::oracle::costs::parse_cost(&cost)?;

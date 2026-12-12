@@ -54,7 +54,10 @@ fn magus_of_the_future_reveals_the_new_top_card_only_after_casting_or_playing() 
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     assert_eq!(seen.lock().unwrap().len(), 1);
     assert!(!seen.lock().unwrap()[0].contains(&next));
-    assert!(can_look_at(&t.g, P1, next), "revealed once the spell is cast");
+    assert!(
+        can_look_at(&t.g, P1, next),
+        "revealed once the spell is cast"
+    );
     t.resolve();
     assert_eq!(t.life(P1), 17);
     // Playing Steam Vents from the top ("As this land enters, you may pay 2 life"): the
@@ -130,7 +133,10 @@ fn magus_of_the_future_lands_only_in_a_main_phase_with_an_empty_stack() {
     pool(&mut t, P0, ManaType::R, 1);
     let bolt = t.hand(P0, "Lightning Bolt");
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
-    assert!(!can_play_land(&mut t, P0, top), "not with a spell on the stack");
+    assert!(
+        !can_play_land(&mut t, P0, top),
+        "not with a spell on the stack"
+    );
     t.resolve_all();
     assert!(can_play_land(&mut t, P0, top));
     // Not on an opponent's turn.
@@ -245,7 +251,10 @@ fn future_sight_mandatory_additional_costs_must_be_paid() {
     assert!(castable(&mut t, P0, rites));
     let hand = t.hand_size(P0);
     t.cast(P0, rites).go();
-    assert!(t.in_graveyard(P0, "Grizzly Bears"), "sacrificed as it was cast");
+    assert!(
+        t.in_graveyard(P0, "Grizzly Bears"),
+        "sacrificed as it was cast"
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 2);
     // Timing: a sorcery-speed card on top can't be cast in combat.
@@ -268,7 +277,10 @@ fn garruks_horde_additional_and_alternative_costs() {
     let titan = t.library_top(P0, "Kavu Titan");
     let lands = t.lands(P0, "Forest", 5);
     t.cast(P0, titan).kicked(true).go();
-    assert!(lands.iter().all(|l| is_tapped(&t, *l)), "{{1}}{{G}} plus {{2}}{{G}}");
+    assert!(
+        lands.iter().all(|l| is_tapped(&t, *l)),
+        "{{1}}{{G}} plus {{2}}{{G}}"
+    );
     t.resolve_all();
     assert_eq!(t.counters(titan, "+1/+1"), 3);
     // Evoke (an alternative cost): Mulldrifter for {2}{U}.

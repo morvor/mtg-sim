@@ -39,7 +39,11 @@ fn s_lingering(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     }
     let mut s = s.clone();
     s.lingers = Some(Duration::EndOfTurn);
-    Some(vec![AbilityDef::with_link(AbilityKind::Static(s), text, a.link)])
+    Some(vec![AbilityDef::with_link(
+        AbilityKind::Static(s),
+        text,
+        a.link,
+    )])
 }
 
 inventory::submit! { StaticPattern { name: "[static ability]. If ~ leaves the battlefield, this effect continues until end of turn.", priority: 100, parse: s_lingering } }

@@ -89,7 +89,8 @@ fn liliana_loyalty_abilities_need_a_main_phase_and_empty_stack() {
     assert!(!can_activate(&mut t, P0, walker));
     t.resolve_all();
     assert!(can_activate(&mut t, P0, walker));
-    t.activate(P0, walker, 0, &[]).expect("+2 the turn it transformed");
+    t.activate(P0, walker, 0, &[])
+        .expect("+2 the turn it transformed");
 }
 
 #[test]
@@ -104,8 +105,18 @@ fn liliana_plus_two_discards_are_chosen_in_turn_order_then_simultaneous() {
     t.hand(P2, "Savannah Lions");
     t.hand(P2, "Llanowar Elves");
     // When P1 and P2 choose, nobody's card has been discarded yet.
-    let seen1 = watch(&mut t, P1, |d| matches!(d, Decision::ChooseEntities { .. }), |g| g.player(PlayerId(0)).graveyard.len());
-    let seen2 = watch(&mut t, P2, |d| matches!(d, Decision::ChooseEntities { .. }), |g| g.player(PlayerId(1)).graveyard.len());
+    let seen1 = watch(
+        &mut t,
+        P1,
+        |d| matches!(d, Decision::ChooseEntities { .. }),
+        |g| g.player(PlayerId(0)).graveyard.len(),
+    );
+    let seen2 = watch(
+        &mut t,
+        P2,
+        |d| matches!(d, Decision::ChooseEntities { .. }),
+        |g| g.player(PlayerId(1)).graveyard.len(),
+    );
     let yard0 = t.graveyard_size(P0);
     let yard1 = t.graveyard_size(P1);
     let from = t.asked().len();
@@ -116,7 +127,11 @@ fn liliana_plus_two_discards_are_chosen_in_turn_order_then_simultaneous() {
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)
         .collect();
-    assert_eq!(order, vec![P0, P1, P2], "P0 chooses first, then the others in turn order");
+    assert_eq!(
+        order,
+        vec![P0, P1, P2],
+        "P0 chooses first, then the others in turn order"
+    );
     assert_eq!(*seen1.lock().unwrap(), vec![yard0]);
     assert_eq!(*seen2.lock().unwrap(), vec![yard1]);
     assert_eq!(t.graveyard_size(P0), yard0 + 1);

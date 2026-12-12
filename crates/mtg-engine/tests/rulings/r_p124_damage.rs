@@ -59,12 +59,20 @@ fn rescue_retriever_leaving_before_damage_ends_the_prevention() {
         let retriever = t.battlefield(P0, "Rescue Retriever");
         let vanguard = t.battlefield(P0, "Elite Vanguard");
         let bears = t.battlefield(P1, "Grizzly Bears");
-        to_blockers(&mut t, &[(vanguard, Entity::Player(P1))], &[(bears, vanguard)]);
+        to_blockers(
+            &mut t,
+            &[(vanguard, Entity::Player(P1))],
+            &[(bears, vanguard)],
+        );
         if leaves {
             exile_now(&mut t, retriever);
         }
         t.advance_to(P0, Step::EndOfCombat);
-        assert_eq!(t.on_battlefield(vanguard), !leaves, "Retriever left: {leaves}");
+        assert_eq!(
+            t.on_battlefield(vanguard),
+            !leaves,
+            "Retriever left: {leaves}"
+        );
         assert!(!t.on_battlefield(bears));
     }
 }
@@ -94,7 +102,10 @@ fn mikaeus_destroys_any_human_that_deals_damage_to_you() {
     let mikaeus = t.battlefield(P0, "Mikaeus, the Unhallowed");
     let human = t.battlefield(P1, "Elite Vanguard");
     t.g.deal_damage_batch(
-        vec![(human, Entity::Player(P0), 1), (human, Entity::Object(mikaeus), 5)],
+        vec![
+            (human, Entity::Player(P0), 1),
+            (human, Entity::Object(mikaeus), 5),
+        ],
         false,
     );
     t.g.flush_events();
@@ -142,7 +153,11 @@ fn domri_fight_with_an_illegal_target_deals_no_damage() {
         let giant = t.battlefield(P0, "Hill Giant");
         let bears = t.battlefield(P1, "Grizzly Bears");
         t.activate(P0, domri, 1, &[obj(giant), obj(bears)]).unwrap();
-        let (leaving, staying) = if gone == 0 { (giant, bears) } else { (bears, giant) };
+        let (leaving, staying) = if gone == 0 {
+            (giant, bears)
+        } else {
+            (bears, giant)
+        };
         bounce(&mut t, leaving);
         t.resolve_all();
         assert_eq!(t.obj_now(staying).damage, 0, "target {gone} left");
@@ -204,8 +219,16 @@ fn ready_willing_multiple_lifelink_is_redundant() {
     // A creature with lifelink and deathtouch gains both again: 2 damage gains 2 life.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    give_keywords(&mut t, bears, &[KeywordKind::Lifelink, KeywordKind::Deathtouch]);
-    give_keywords(&mut t, bears, &[KeywordKind::Lifelink, KeywordKind::Deathtouch]);
+    give_keywords(
+        &mut t,
+        bears,
+        &[KeywordKind::Lifelink, KeywordKind::Deathtouch],
+    );
+    give_keywords(
+        &mut t,
+        bears,
+        &[KeywordKind::Lifelink, KeywordKind::Deathtouch],
+    );
     let giant = t.battlefield(P1, "Hill Giant");
     t.attack(&[(bears, Entity::Player(P1))], &[(giant, bears)]);
     assert_eq!(t.life(P0), 22);
@@ -228,7 +251,9 @@ fn sparkshaper_visionary_planeswalkers_become_birds() {
     t.resolve_all();
     t.g.recompute();
     assert!(t.obj_now(jace).is(mtg_engine::types::CardType::Creature));
-    assert!(!t.obj_now(jace).is(mtg_engine::types::CardType::Planeswalker));
+    assert!(!t
+        .obj_now(jace)
+        .is(mtg_engine::types::CardType::Planeswalker));
     assert_eq!(t.pt(jace), (3, 3));
     assert_eq!(t.counters(jace, LOYALTY), 3);
     // Damage doesn't remove loyalty.

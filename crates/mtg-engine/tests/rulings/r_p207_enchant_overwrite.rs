@@ -199,7 +199,11 @@ fn no_longer_a_creature(name: &str, subtype: &str, artifact_aura: &str) {
     assert_eq!(c.card_types, CardTypeSet::single(CardType::Artifact));
     assert!(c.has_subtype(subtype));
     assert!(t.on_battlefield(splitter));
-    assert_eq!(attached_to(&t, splitter), None, "{name}: Equipment still attached");
+    assert_eq!(
+        attached_to(&t, splitter),
+        None,
+        "{name}: Equipment still attached"
+    );
     assert!(!t.on_battlefield(strength));
     assert!(t.in_graveyard(P0, "Holy Strength"));
     assert!(t.on_battlefield(other));

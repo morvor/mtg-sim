@@ -333,9 +333,7 @@ fn gyrus_put_onto_the_battlefield_has_no_counters_and_dies() {
 
 #[test]
 fn imposter_mech_copying_a_creature_planeswalker_is_neither() {
-    cr!(
-        "707.9b", "205.1a", "606.3", "306.5", "306.5b", "120.3c", "120.3e", "702.122a", "508.1b"
-    );
+    cr!("707.9b", "205.1a", "606.3", "306.5", "306.5b", "120.3c", "120.3e", "702.122a", "508.1b");
     ruling!(
         "Imposter Mech",
         "If Imposter Mech enters the battlefield as a copy of a creature that was also a planeswalker, it loses both the planeswalker and creature card types. Its controller may activate any loyalty abilities it now has as normal, but it notably cannot be attacked and it does not lose loyalty counters when it is dealt damage."
@@ -715,7 +713,11 @@ fn cursed_mirror_copy_has_the_copied_enters_with_abilities_however_it_enters() {
         t.resolve_all();
         let m = t.g.current(m);
         assert_eq!(name_of(&t, m), crate::r_p020_common::RIFTWATCHER, "{how}");
-        assert_eq!(t.counters(m, counters::TIME), 3, "{how}: no vanishing counters");
+        assert_eq!(
+            t.counters(m, counters::TIME),
+            3,
+            "{how}: no vanishing counters"
+        );
         assert_eq!(t.life(P0), life + 2, "{how}: {}", t.dump_log());
     }
 }

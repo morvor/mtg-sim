@@ -13,9 +13,13 @@ use mtg_engine::*;
 
 /// Puts `card` into exile as if `by` had exiled it, with `n` counters of `kind` on it.
 fn exile_by(t: &mut TestGame, card: ObjectId, by: PlayerId, kind: &str, n: u32) -> ObjectId {
-    let x = t
-        .g
-        .move_object(card, Zone::Exile, mtg_engine::events::MoveCause::Exile, Some(by))
+    let x =
+        t.g.move_object(
+            card,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Exile,
+            Some(by),
+        )
         .unwrap();
     if n > 0 {
         t.g.obj_mut(x).counters.insert(kind.into(), n);
@@ -146,7 +150,11 @@ fn fallen_shinobi_and_haldan_dont_change_when_you_can_play_the_cards() {
     block_and_finish(&mut t, P1, &[]);
     t.settle();
     t.resolve_all();
-    assert!(exiled(&t, cards[0]) && exiled(&t, cards[1]), "{}", t.dump_log());
+    assert!(
+        exiled(&t, cards[0]) && exiled(&t, cards[1]),
+        "{}",
+        t.dump_log()
+    );
     assert!(!castable(&mut t, P0, cards[0]), "end of combat");
     assert!(!playable_land(&mut t, P0, cards[1]), "end of combat");
     sorcery_timing_only(&mut t, P0, cards[0], ManaType::C, 0);
@@ -267,7 +275,12 @@ fn heartless_conscription_land_creature_cards_are_played_as_lands() {
 /// P0 casts Hazoret's Undying Fury with a library of exactly `lib` (top first); `picks`
 /// are the cards cast during its resolution, in order; `targets` answers their targets.
 /// Returns the library cards and the spell.
-fn hazoret(t: &mut TestGame, lib: &[&str], picks: &[usize], targets: &[Entity]) -> (Vec<ObjectId>, ObjectId) {
+fn hazoret(
+    t: &mut TestGame,
+    lib: &[&str],
+    picks: &[usize],
+    targets: &[Entity],
+) -> (Vec<ObjectId>, ObjectId) {
     supported("Hazoret's Undying Fury");
     t.g.players[0].library.clear();
     let cards = stack_library(t, P0, lib);
@@ -299,9 +312,16 @@ fn hazorets_undying_fury_each_spell_has_mana_value_5_or_less_not_the_total() {
         &[0, 1],
         &[],
     );
-    assert!(!was_offered(&t, from, cards[2]), "Shivan Dragon has mana value 6");
+    assert!(
+        !was_offered(&t, from, cards[2]),
+        "Shivan Dragon has mana value 6"
+    );
     t.resolve_all();
-    assert!(t.on_battlefield(cards[0]) && t.on_battlefield(cards[1]), "{}", t.dump_log());
+    assert!(
+        t.on_battlefield(cards[0]) && t.on_battlefield(cards[1]),
+        "{}",
+        t.dump_log()
+    );
     assert!(exiled(&t, cards[2]) && exiled(&t, cards[3]));
 }
 
@@ -326,7 +346,12 @@ fn hazorets_undying_fury_spells_can_target_earlier_ones_or_it_but_it_leaves_soon
     assert_eq!(t.life(P1), 14);
     // Cancel targeting Hazoret's Undying Fury: the Fury goes to the graveyard as it
     // finishes resolving, and Cancel's only target is then illegal.
-    let (cards, fury) = hazoret(&mut t2, &["Cancel", "Hill Giant", "Hill Giant", "Hill Giant"], &[0], &[]);
+    let (cards, fury) = hazoret(
+        &mut t2,
+        &["Cancel", "Hill Giant", "Hill Giant", "Hill Giant"],
+        &[0],
+        &[],
+    );
     let cancel = t2.g.current(cards[0]);
     assert_eq!(crate::r_s25_common::targets_of(&t2, cancel), vec![o(fury)]);
     assert!(t2.in_graveyard(P0, "Hazoret's Undying Fury"));
@@ -387,13 +412,20 @@ fn two_hazorets_undying_fury_untap_effects_both_wear_off_in_the_next_untap_step(
         t.resolve_all();
     }
     t.advance_to(P0, Step::Upkeep);
-    assert!(lands.iter().all(|l| t.obj_now(*l).tapped), "first untap step");
+    assert!(
+        lands.iter().all(|l| t.obj_now(*l).tapped),
+        "first untap step"
+    );
     for l in &lands {
         t.g.obj_mut(*l).tapped = true;
     }
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
-    assert!(lands.iter().all(|l| !t.obj_now(*l).tapped), "the one after {}", t.dump_log());
+    assert!(
+        lands.iter().all(|l| !t.obj_now(*l).tapped),
+        "the one after {}",
+        t.dump_log()
+    );
 }
 
 #[test]

@@ -94,7 +94,10 @@ fn emry_cost_is_locked_in_before_mana_abilities_are_activated() {
     }
     let emry = t.hand(P0, "Emry, Lurker of the Loch");
     t.cast(P0, emry).go();
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Treasure").len(), 1);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Treasure").len(),
+        1
+    );
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Emry, Lurker of the Loch").len(), 1);
     // Through the priority loop: P0, with an Ornithopter and a Treasure (Emry costs {U})
@@ -382,7 +385,10 @@ fn glimpse_the_impossible_moves_only_the_cards_still_exiled() {
     assert!(!t.named_on_battlefield("Island").is_empty());
     assert!(t.in_graveyard(P0, "Lightning Bolt"));
     assert!(!t.in_graveyard(P0, "Grizzly Bears"));
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Spawn").len(), 1);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Spawn").len(),
+        1
+    );
 }
 
 #[test]
@@ -560,7 +566,9 @@ fn carnelian_orb_mana_on_a_dragon_making_sorcery_gives_no_haste() {
     let mut t = TestGame::new(2);
     let orb = t.battlefield(P0, "Carnelian Orb of Dragonkind");
     t.lands(P0, "Mountain", 5);
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, orb, "Add {R}"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t, P0, orb, "Add {R}"
+    ));
     let c = t.hand(P0, "Death by Dragons");
     t.cast(P0, c).target(pl(P1)).go();
     t.resolve_all();
@@ -688,7 +696,9 @@ fn disturbing_mirth_is_sacrificed_only_by_an_effect_that_allows_it() {
     // No action of P0's sacrifices it.
     t.g.recompute();
     let actions = t.g.legal_actions(P0);
-    assert!(!actions.iter().any(|a| format!("{a:?}").contains(&format!("{:?}", mirth))));
+    assert!(!actions
+        .iter()
+        .any(|a| format!("{a:?}").contains(&format!("{:?}", mirth))));
     // Another Disturbing Mirth's enters ability lets P0 sacrifice it: it manifests dread.
     t.lands(P0, "Swamp", 1);
     t.lands(P0, "Mountain", 1);
@@ -787,7 +797,9 @@ fn titania_gaea_incarnate_animates_lands_indefinitely_and_repeatedly() {
     t.set_step(P1, Step::End);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
-    assert!(t.named_on_battlefield("Argoth, Sanctum of Nature").is_empty());
+    assert!(t
+        .named_on_battlefield("Argoth, Sanctum of Nature")
+        .is_empty());
     let titania = t.named_on_battlefield("Titania, Gaea Incarnate");
     assert_eq!(titania.len(), 1);
     let titania = titania[0];

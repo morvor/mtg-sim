@@ -48,7 +48,11 @@ pub fn assert_new_object(t: &TestGame, d: &Decorated) {
     let now = t.g.current(d.id);
     assert_ne!(now, d.id, "a new object");
     assert!(t.on_battlefield(now), "returned: {}", t.dump_log());
-    assert_eq!(t.counters(now, counters::PLUS1), 0, "counters cease to exist");
+    assert_eq!(
+        t.counters(now, counters::PLUS1),
+        0,
+        "counters cease to exist"
+    );
     let aura_owner = t.obj_now(d.aura).owner;
     assert_eq!(t.zone(d.aura), Zone::Graveyard(aura_owner), "Aura");
     assert!(t.on_battlefield(d.equipment), "Equipment stays");

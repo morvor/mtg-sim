@@ -151,7 +151,11 @@ fn falkenrath_gorger_choose_which_madness_ability_exiles_it() {
             "the two abilities are told apart: {options:?}"
         );
         assert!(t.in_exile("Stromkirk Occultist"));
-        assert_eq!(triggers_on_stack(&t, "adness"), 1, "only the one that exiled it");
+        assert_eq!(
+            triggers_on_stack(&t, "adness"),
+            1,
+            "only the one that exiled it"
+        );
         add_mana(&mut t, P0, ManaType::R, 1);
         add_mana(&mut t, P0, ManaType::C, 1);
         t.answer_yes(P0, true);
@@ -185,7 +189,11 @@ fn falkenrath_gorger_gone_the_discarded_card_is_still_found_after_madness() {
     );
     discard(&mut t, P0, v);
     assert_eq!(t.stack_len(), 2);
-    assert_eq!(top_name(&t), "Vampire Interloper ability", "the madness trigger on top");
+    assert_eq!(
+        top_name(&t),
+        "Vampire Interloper ability",
+        "the madness trigger on top"
+    );
     kill(&mut t, gorger);
     t.answer_yes(P0, false);
     t.resolve();

@@ -123,7 +123,10 @@ fn attack_trigger(t: &TriggerCond) -> bool {
 /// attacking creature" is the creature of the trigger event. "Another target creature"
 /// after "have it deal damage" is a creature other than "it" (Farrel's Mantle's ruling:
 /// the enchanted creature can't deal the damage to itself).
-fn attacking_creature_trigger(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn attacking_creature_trigger(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let lower = block.to_lowercase();
     if IN_ATTACK_TRIGGER.with(|f| f.get())
         || !lower.starts_with("whenever ")
@@ -182,7 +185,10 @@ inventory::submit! { EffectPattern { name: "paper combat: the attacking creature
 /// turn"): block history with the source (see `kw::block_history`).
 fn blocked_source_suffix<'a>(s: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
     for (head, rel) in [
-        ("that blocked or were blocked by ~", BlockRel::BlockingOrBlockedBy),
+        (
+            "that blocked or were blocked by ~",
+            BlockRel::BlockingOrBlockedBy,
+        ),
         ("that blocked ~", BlockRel::Blocking),
         ("that were blocked by ~", BlockRel::BlockedBy),
     ] {
@@ -308,9 +314,15 @@ inventory::submit! { super::StaticPattern { name: "paper combat: can't attack/bl
 /// attack." (Akron Legionnaire): the restriction's subject without the excepted groups
 /// (Akron Legionnaire's ruling: every creature named ~ can attack).
 fn except_for_groups(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let (except, main) = end(l.trim()).strip_prefix("except for ")?.split_once(", ")?;
+    let (except, main) = end(l.trim())
+        .strip_prefix("except for ")?
+        .split_once(", ")?;
     let mut excluded = Vec::new();
-    for part in except.replace(", and ", ", ").replace(" and ", ", ").split(", ") {
+    for part in except
+        .replace(", and ", ", ")
+        .replace(" and ", ", ")
+        .split(", ")
+    {
         let (f, plural) = whole_object_phrase(part)?;
         if !plural {
             return None;

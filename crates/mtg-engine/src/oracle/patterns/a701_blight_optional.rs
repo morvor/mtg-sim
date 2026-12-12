@@ -30,7 +30,8 @@ fn optional_blight(text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
             }
         )
     };
-    if cost.mana.is_some() || !matches!(cost.parts.as_slice(), [CostPart::Effect(e)] if is_blight(e))
+    if cost.mana.is_some()
+        || !matches!(cost.parts.as_slice(), [CostPart::Effect(e)] if is_blight(e))
     {
         return None;
     }

@@ -32,7 +32,10 @@ fn distinct(prefix: &str, n: usize) -> Vec<Arc<CardDef>> {
 
 /// The given objects, which are in a zone of this kind.
 fn in_zone(zone: ZoneKind, ids: Vec<ObjectId>) -> Sel {
-    Sel::All(Filter::and(vec![Filter::InZone(zone), Filter::Objects(ids)]))
+    Sel::All(Filter::and(vec![
+        Filter::InZone(zone),
+        Filter::Objects(ids),
+    ]))
 }
 
 fn names_of(t: &TestGame, ids: &[ObjectId]) -> Vec<String> {
@@ -108,7 +111,10 @@ fn a_library_is_a_face_down_pile_no_one_can_look_at_or_reorder() {
     assert_eq!(lib[0], t.g.current(bottom));
     assert_eq!(&lib[lib.len() - 3..], &[a, b, c]);
     let drawn = t.g.draw_cards(P0, 3);
-    assert_eq!(names_of(&t, &drawn), ["Lightning Bolt", "Hill Giant", "Grizzly Bears"]);
+    assert_eq!(
+        names_of(&t, &drawn),
+        ["Lightning Bolt", "Hill Giant", "Grizzly Bears"]
+    );
     assert_eq!(t.g.player(P0).library[0], t.g.current(bottom));
 }
 
@@ -152,7 +158,10 @@ fn any_player_may_count_the_cards_in_any_library() {
 #[test]
 fn the_owner_arranges_cards_put_on_top_of_their_library_at_the_same_time() {
     cr!("401.4");
-    ruling!("Plow Under", "The owner decides the order the two lands are stacked there.");
+    ruling!(
+        "Plow Under",
+        "The owner decides the order the two lands are stacked there."
+    );
     supported("Plow Under");
     for order in [vec![0, 1], vec![1, 0]] {
         let mut t = TestGame::new(2);
@@ -278,8 +287,7 @@ fn the_new_top_card_isnt_revealed_until_the_spell_becomes_cast() {
     assert_eq!(zones::revealed_top(&t.g, P0), Some(bolt));
     // While casting the top card (choosing its target), the card below isn't revealed.
     let log = spy(&mut t, P0, move |g, _, d| {
-        matches!(d, Decision::ChooseTargets { .. })
-            .then(|| format!("{}", can_look_at(g, P1, next)))
+        matches!(d, Decision::ChooseTargets { .. }).then(|| format!("{}", can_look_at(g, P1, next)))
     });
     t.cast(P0, bolt).target(P1).go();
     assert_eq!(probe_lines(&log), ["false"]);
@@ -329,9 +337,10 @@ fn drawing_several_cards_reveals_each_but_putting_several_on_top_reveals_one() {
         "if you draw multiple cards, reveal each one before you draw it"
     );
     let reveals = |t: &TestGame| {
-        crate::r114_common::events_matching(t, |e| {
-            matches!(e, events::Event::Custom { name, .. } if name == zones::TOP_REVEALED)
-        })
+        crate::r114_common::events_matching(
+            t,
+            |e| matches!(e, events::Event::Custom { name, .. } if name == zones::TOP_REVEALED),
+        )
         .len()
     };
     let mut t = TestGame::new(2);
@@ -417,8 +426,14 @@ fn a_revealed_top_card_that_is_shuffled_stops_being_revealed() {
 #[test]
 fn nth_from_the_top_of_a_short_library_is_the_bottom() {
     cr!("401.7");
-    ruling!("Oust", "that creature is put into that library directly under the top card");
-    ruling!("Oust", "that creature is put into that library as the only card there");
+    ruling!(
+        "Oust",
+        "that creature is put into that library directly under the top card"
+    );
+    ruling!(
+        "Oust",
+        "that creature is put into that library as the only card there"
+    );
     supported("Oust");
     // A library with enough cards: second from the top.
     let mut t = TestGame::new(2);

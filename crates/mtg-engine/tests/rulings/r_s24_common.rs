@@ -6,11 +6,11 @@
 
 #![allow(dead_code)]
 
+use mtg_engine::ability::LibraryPosition;
 use mtg_engine::card::card;
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
 use mtg_engine::mana::ManaType;
-use mtg_engine::ability::LibraryPosition;
 use mtg_engine::object::Zone;
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;

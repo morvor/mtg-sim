@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn casts_a_suspend_card_for_its_suspend_cost() {
     cr!("118.9", "702.62a");
-    ruling!("The Face of Boe", "You cast the spell immediately as The Face of Boe's ability resolves");
+    ruling!(
+        "The Face of Boe",
+        "You cast the spell immediately as The Face of Boe's ability resolves"
+    );
     let mut t = TestGame::new(2);
     let boe = t.battlefield(P0, "The Face of Boe");
     // Ancestral Vision: no mana cost; suspend 4—{U}. "Target player draws three cards."

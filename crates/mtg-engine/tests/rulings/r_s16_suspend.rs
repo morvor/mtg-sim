@@ -96,7 +96,12 @@ fn an_alternative_cost_equal_to_a_missing_mana_cost_cant_be_paid() {
     // Ancestral Vision has no mana cost: its flashback cost can't be paid.
     assert!(!can_cast(&mut t, P0, vision, FLASHBACK));
     let hand = t.hand_size(P0);
-    assert!(t.cast(P0, vision).method(FLASHBACK).target(P0).try_go().is_err());
+    assert!(t
+        .cast(P0, vision)
+        .method(FLASHBACK)
+        .target(P0)
+        .try_go()
+        .is_err());
     t.clear_answers();
     assert!(t.in_graveyard(P0, "Ancestral Vision"));
     assert_eq!(t.hand_size(P0), hand);
@@ -141,7 +146,13 @@ fn granted_harmonize_and_madness_costs_equal_to_a_missing_mana_cost_cant_be_paid
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Falkenrath Gorger");
     t.lands(P0, "Swamp", 5);
-    let vamp = custom_card("Costless Vampire", "Creature — Vampire", "", Some((2, 2)), "");
+    let vamp = custom_card(
+        "Costless Vampire",
+        "Creature — Vampire",
+        "",
+        Some((2, 2)),
+        "",
+    );
     let v = t.custom(P0, vamp, Zone::Hand(P0));
     assert!(t.obj_now(v).chars.has_keyword(KeywordKind::Madness));
     t.g.discard(P0, v, None);

@@ -274,10 +274,14 @@ fn ruric_thar_doesnt_have_to_attack_if_it_cant_or_it_costs() {
     let cases: [(&str, Setup, bool); 3] = [
         ("untapped", |_, _| {}, true),
         ("tapped", |t, r| crate::r_p127_common::tap(t, r), false),
-        ("Ghostly Prison", |t, _| {
-            t.battlefield(P1, "Ghostly Prison");
-            t.lands(P0, "Wastes", 2);
-        }, false),
+        (
+            "Ghostly Prison",
+            |t, _| {
+                t.battlefield(P1, "Ghostly Prison");
+                t.lands(P0, "Wastes", 2);
+            },
+            false,
+        ),
     ];
     for (what, setup, attacks) in cases {
         let mut t = TestGame::new(2);

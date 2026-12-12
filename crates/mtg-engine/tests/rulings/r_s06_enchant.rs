@@ -110,7 +110,10 @@ fn aura_fizzles(name: &str) {
     move_to(&mut t, bears, Zone::Hand(P0));
     t.resolve();
     t.resolve_all();
-    assert!(t.in_graveyard(P0, name), "{name} should be in the graveyard");
+    assert!(
+        t.in_graveyard(P0, name),
+        "{name} should be in the graveyard"
+    );
     assert!(t.named_on_battlefield(name).is_empty());
     // The bounced Grizzly Bears is the only new card in hand: no card was drawn.
     assert_eq!(t.hand_size(P0), hand + 1);

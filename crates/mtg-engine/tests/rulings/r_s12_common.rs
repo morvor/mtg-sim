@@ -21,7 +21,10 @@ pub fn morph(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     assert!(t.obj(spell).face_down);
     t.resolve_all();
     let id = t.g.current(spell);
-    assert!(t.obj(id).face_down && t.on_battlefield(id), "{name} not face down");
+    assert!(
+        t.obj(id).face_down && t.on_battlefield(id),
+        "{name} not face down"
+    );
     id
 }
 

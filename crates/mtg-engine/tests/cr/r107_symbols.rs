@@ -124,7 +124,10 @@ fn zero_symbol_costs_nothing() {
 #[test]
 fn hybrid_symbols() {
     cr!("107.4e");
-    cr_example!("107.4e", "{G/W}{G/W} can be paid by spending {G}{G}, {G}{W}, or {W}{W}");
+    cr_example!(
+        "107.4e",
+        "{G/W}{G/W} can be paid by spending {G}{G}, {G}{W}, or {W}{W}"
+    );
     // Example: {G/W}{G/W} can be paid by spending {G}{G}, {G}{W}, or {W}{W}.
     for p in [[G, G], [G, W], [W, W]] {
         assert!(payable("{G/W}{G/W}", &p, 0).is_some());
@@ -150,7 +153,10 @@ fn hybrid_symbols() {
 #[test]
 fn phyrexian_symbols() {
     cr!("107.4f");
-    cr_example!("107.4f", "by spending {W} and paying 2 life, or by paying 4 life");
+    cr_example!(
+        "107.4f",
+        "by spending {W} and paying 2 life, or by paying 4 life"
+    );
     // Example: {W/P}{W/P} can be paid by spending {W}{W}, by spending {W} and paying 2
     // life, or by paying 4 life.
     assert_eq!(payable("{W/P}{W/P}", &[W, W], 20), Some(0));
@@ -302,15 +308,14 @@ fn loyalty_symbols() {
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     // (Find the −X ability by its text: which of Chandra's other abilities the compiler
     // supports doesn't matter here.)
-    let minus_x = t
-        .g
-        .obj(chandra)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .position(|a| a.text.contains("damage to each creature"))
-        .expect("Chandra's −X ability");
+    let minus_x =
+        t.g.obj(chandra)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .position(|a| a.text.contains("damage to each creature"))
+            .expect("Chandra's −X ability");
     t.activate(P0, chandra, minus_x, &[]).unwrap();
     assert_eq!(t.counters(chandra, "loyalty"), 2);
     t.resolve();

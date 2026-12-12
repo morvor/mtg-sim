@@ -131,7 +131,9 @@ fn settle_beyond_reality_and_rescue_the_foal() {
             .target(bears)
             .go();
         t.resolve_all();
-        assert!(t.in_exile("Pegasus Guardian // Rescue the Foal") || t.in_exile("Pegasus Guardian"));
+        assert!(
+            t.in_exile("Pegasus Guardian // Rescue the Foal") || t.in_exile("Pegasus Guardian")
+        );
     });
 }
 

@@ -38,7 +38,10 @@ fn without_flying_cant_block(name: &str, apply: impl FnOnce(&mut TestGame)) {
     let late = t.enter(P1, "Craw Wurm");
     assert!(!can_block(&mut t, late), "{name}: it entered later");
     crate::r_p015_common::gain_control(&mut t, P1, ours);
-    assert!(!can_block(&mut t, ours), "{name}: it came under P1's control later");
+    assert!(
+        !can_block(&mut t, ours),
+        "{name}: it came under P1's control later"
+    );
 }
 
 #[test]
@@ -192,7 +195,10 @@ fn incite_hysteria_locks_in_the_creatures_affected() {
     modify_until_eot(&mut t, elves, vec![Modification::SetColors(red)]);
     assert!(!can_block(&mut t, elves), "still has the ability");
     modify_until_eot(&mut t, giant, vec![Modification::SetColors(green)]);
-    assert!(can_block(&mut t, giant), "didn't share a color as it resolved");
+    assert!(
+        can_block(&mut t, giant),
+        "didn't share a color as it resolved"
+    );
     let late = t.enter(P1, "Llanowar Elves");
     assert!(can_block(&mut t, late), "entered later");
 }
@@ -273,7 +279,10 @@ fn mark_for_death_requirement_when_it_cant_block() {
     to_combat(&mut t, P0);
     attack_with(&mut t, &[(goblin, Entity::Player(P1))]);
     assert!(legal_blocks(&mut t, P1, &[]));
-    assert!(!legal_blocks(&mut t, P1, &[(other, goblin)]), "other creatures can't block");
+    assert!(
+        !legal_blocks(&mut t, P1, &[(other, goblin)]),
+        "other creatures can't block"
+    );
     // All attackers fly.
     let mut t = TestGame::new(2);
     let drake = t.battlefield(P0, "Wind Drake");

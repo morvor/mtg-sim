@@ -11,7 +11,9 @@ fn pays_three_life_for_each_velocity_counter() {
     cr!("601.2f", "602.2b", "119.4");
     let mut t = TestGame::new(2);
     let tornado = t.battlefield(P0, "Tornado");
-    t.g.objects[tornado.0 as usize].counters.insert("velocity".into(), 2);
+    t.g.objects[tornado.0 as usize]
+        .counters
+        .insert("velocity".into(), 2);
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Forest", 3);
     t.activate(P0, tornado, 0, &[Entity::Object(bear)]).unwrap();

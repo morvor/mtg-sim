@@ -71,7 +71,8 @@ fn nahiri_exiles_a_tapped_creature_but_cant_target_an_untapped_one() {
     let untapped = t.battlefield(P1, "Grizzly Bears");
     let tapped = t.battlefield(P1, "Hill Giant");
     t.g.tap(tapped);
-    t.activate(P0, nahiri, 1, &[Entity::Object(tapped)]).unwrap();
+    t.activate(P0, nahiri, 1, &[Entity::Object(tapped)])
+        .unwrap();
     let cands = last_target_candidates(&t, P0);
     assert!(cands.contains(&Entity::Object(tapped)));
     assert!(!cands.contains(&Entity::Object(untapped)));
@@ -126,11 +127,7 @@ fn cone_of_flame_deals_damage_to_three_different_targets() {
     let b = t.battlefield(P1, "Hill Giant");
     t.lands(P0, "Mountain", 5);
     let spell = t.hand(P0, "Cone of Flame");
-    t.cast(P0, spell)
-        .target(a)
-        .target(P1)
-        .target(b)
-        .go();
+    t.cast(P0, spell).target(a).target(P1).target(b).go();
     t.resolve();
     // 1 to the Bears, 2 to P1, 3 to the Giant.
     assert!(t.on_battlefield(a));
@@ -200,13 +197,18 @@ fn hidden_strings_taps_or_untaps_two_different_permanents() {
     let lands = t.lands(P0, "Island", 2);
     let spell = t.hand(P0, "Hidden Strings");
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(0));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(0),
+    );
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(1));
-    t.cast(P0, spell)
-        .target(a)
-        .target(lands[0])
-        .go();
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(1),
+    );
+    t.cast(P0, spell).target(a).target(lands[0]).go();
     t.resolve();
     assert!(t.obj_now(a).tapped);
     assert!(!t.obj_now(lands[0]).tapped);

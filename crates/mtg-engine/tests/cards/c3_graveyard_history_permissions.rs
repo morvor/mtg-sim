@@ -234,7 +234,11 @@ fn eye_of_duskmantle_casts_surveilled_cards_for_life() {
     t.lands(P0, "Island", 1);
     let bears = t.library_top(P0, "Grizzly Bears");
     let consider = t.hand(P0, "Consider");
-    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![], vec![bears]));
+    t.answer(
+        P0,
+        DecisionKind::Surveil,
+        Answer::Split(vec![], vec![bears]),
+    );
     t.cast(P0, consider).go();
     t.resolve_all();
     let bears_x = t.g.current(bears);
@@ -276,7 +280,13 @@ fn eye_of_duskmantle_doesnt_cast_cards_seen_while_surveilling_and_milled_later()
     t.cast(P0, scour).target(P0).go();
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(bolt)), Zone::Graveyard(P0));
-    assert!(!can_cast_as(&mut t, P0, bolt, &[Entity::Player(P1)], PAY_LIFE));
+    assert!(!can_cast_as(
+        &mut t,
+        P0,
+        bolt,
+        &[Entity::Player(P1)],
+        PAY_LIFE
+    ));
     assert!(can_cast_as(&mut t, P0, bears, &[], PAY_LIFE));
     assert_eq!(t.life(P0), 18);
 }

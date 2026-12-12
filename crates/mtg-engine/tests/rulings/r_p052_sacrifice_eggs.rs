@@ -92,7 +92,8 @@ fn an_implements_draw_resolves_first_and_its_target_is_chosen_before() {
         |g| g.player(P0).hand.len(),
     );
     fill_pool(&mut t, P0, 1);
-    t.activate(P0, implement, 0, &[obj(bears)]).expect("activate");
+    t.activate(P0, implement, 0, &[obj(bears)])
+        .expect("activate");
     assert_eq!(*seen.lock().unwrap(), vec![hand]);
     t.settle();
     assert_eq!(t.stack_len(), 2);

@@ -15,22 +15,28 @@ use mtg_engine::*;
 
 pub use crate::r_p046_common::{cost_to_cast, fill_pool, pool, tap_lands};
 pub use crate::r_p048_common::*;
-pub use crate::r_p127_common::untap;
 pub use crate::r_p108_common::{a_creature_dies, end_step, resolved, two_headed_giant};
+pub use crate::r_p127_common::untap;
 pub use crate::r_s01_common::{attack_with, block_and_finish, supported, triggers_on_stack, watch};
 pub use crate::r_s02_common::{can_activate, can_cast, create_token, target_candidates};
 pub use crate::r_s06_common::{attached_to, give_control};
 pub use crate::r_s24_common::enter_together;
-pub use crate::r_s25_common::{abilities_from, cast_new, lands_for_cost, name_now, spell_copies, x_of};
+pub use crate::r_s25_common::{
+    abilities_from, cast_new, lands_for_cost, name_now, spell_copies, x_of,
+};
 pub use crate::r_s30_common::set_life;
 
 /// The real card `name`, owned by `owner`, enters the battlefield under `controller`'s
 /// control (one zone change: enters abilities trigger and replacement effects apply).
-pub fn enter_owned_by(t: &mut TestGame, owner: PlayerId, controller: PlayerId, name: &str) -> ObjectId {
+pub fn enter_owned_by(
+    t: &mut TestGame,
+    owner: PlayerId,
+    controller: PlayerId,
+    name: &str,
+) -> ObjectId {
     let id = t.g.create_card_object(card(name), owner, Zone::Nowhere);
-    let r = t
-        .g
-        .move_object_ev(MoveEv {
+    let r =
+        t.g.move_object_ev(MoveEv {
             obj: id,
             to: Zone::Battlefield,
             pos: LibraryPosition::Top,
@@ -80,13 +86,12 @@ pub fn token_like(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
         &mut ctx,
     );
     t.g.recompute();
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| !before.contains(id))
-        .expect("no token was created");
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| !before.contains(id))
+            .expect("no token was created");
     t.g.objects[token.0 as usize].summoning_sick = false;
     t.g.flush_events();
     t.settle();

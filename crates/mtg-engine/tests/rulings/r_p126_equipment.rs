@@ -39,8 +39,16 @@ fn ogre_geargrabber_attaches_after_attacks_trigger_window() {
     t.resolve_all();
     assert_eq!(t.obj_now(sword).controller, P0);
     assert_eq!(attached_to(&t, sword), Some(obj(ogre)));
-    assert_eq!(t.stack_len(), 0, "the Sword's attack trigger didn't trigger");
-    assert_eq!(t.zone(forest), Zone::Library(P0), "no land was searched for");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "the Sword's attack trigger didn't trigger"
+    );
+    assert_eq!(
+        t.zone(forest),
+        Zone::Library(P0),
+        "no land was searched for"
+    );
 }
 
 #[test]

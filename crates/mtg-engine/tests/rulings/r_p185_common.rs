@@ -61,7 +61,10 @@ pub fn lethal_when_it_leaves(t: &mut TestGame, member: ObjectId, leaver: ObjectI
     crate::r_s06_common::damage(t, src, tough - 1, member);
     assert!(t.on_battlefield(member), "{what}: survives while boosted");
     crate::r_s02_common::destroy(t, leaver);
-    assert!(!t.on_battlefield(member), "{what}: the marked damage is now lethal");
+    assert!(
+        !t.on_battlefield(member),
+        "{what}: the marked damage is now lethal"
+    );
 }
 
 /// Wraps `p`'s agent so that the first "choose an option" decision with an option
@@ -85,7 +88,10 @@ pub fn pick_option_containing(
             if let Decision::ChooseOption { options, .. } = d {
                 self.seen.lock().unwrap().push(options.clone());
                 if let Some(n) = &self.needle {
-                    if let Some(i) = options.iter().position(|o| o.to_lowercase().starts_with(n.as_str())) {
+                    if let Some(i) = options
+                        .iter()
+                        .position(|o| o.to_lowercase().starts_with(n.as_str()))
+                    {
                         self.needle = None;
                         return Answer::Index(i);
                     }

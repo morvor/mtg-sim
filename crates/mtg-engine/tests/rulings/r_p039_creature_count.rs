@@ -255,7 +255,10 @@ fn benevolent_offering_chooses_opponents_on_resolution() {
     );
     // Different opponents: P1 gets the Spirits, P2 the life.
     let t = offering("Benevolent Offering", None, P1, P2);
-    assert_eq!((spirits(&t, P0), spirits(&t, P1), spirits(&t, P2)), (3, 3, 0));
+    assert_eq!(
+        (spirits(&t, P0), spirits(&t, P1), spirits(&t, P2)),
+        (3, 3, 0)
+    );
     assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (26, 20, 20));
     // The same opponent (with a hexproof player) for both.
     let t = offering("Benevolent Offering", None, P1, P1);
@@ -337,10 +340,7 @@ fn muerra_adds_a_chosen_color_for_each_raccoon() {
     t.advance_to(P0, Step::PrecombatMain);
     t.resolve_all();
     let pool = &t.g.players[0].mana_pool;
-    assert_eq!(
-        (pool.count(ManaType::R), pool.count(ManaType::G)),
-        (1, 2)
-    );
+    assert_eq!((pool.count(ManaType::R), pool.count(ManaType::G)), (1, 2));
 }
 
 #[test]

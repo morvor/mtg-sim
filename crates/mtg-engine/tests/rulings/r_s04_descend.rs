@@ -67,7 +67,11 @@ fn descend_abilities_count_permanent_cards_in_your_graveyard() {
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.g.add_counters(Entity::Object(wurm), "+1/+1", 2, None);
-    bury(&mut t, P0, &["Forest", "Grizzly Bears", "Mind Stone", "Shock"]);
+    bury(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Shock"],
+    );
     give_mana_for(&mut t, P0, "Join the Dead");
     let join = t.hand(P0, "Join the Dead");
     t.cast(P0, join).target(wurm).go();
@@ -77,7 +81,11 @@ fn descend_abilities_count_permanent_cards_in_your_graveyard() {
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.g.add_counters(Entity::Object(wurm), "+1/+1", 2, None);
-    bury(&mut t, P0, &["Forest", "Grizzly Bears", "Mind Stone", "Fervor"]);
+    bury(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Fervor"],
+    );
     give_mana_for(&mut t, P0, "Join the Dead");
     let join = t.hand(P0, "Join the Dead");
     t.cast(P0, join).target(wurm).go();
@@ -101,7 +109,11 @@ fn a_descend_trigger_checks_as_it_triggers_and_again_as_it_resolves() {
     // Three permanent cards: it doesn't trigger.
     let mut t = TestGame::new(2);
     let crawler = t.battlefield(P0, "Stinging Cave Crawler");
-    bury(&mut t, P0, &["Forest", "Grizzly Bears", "Mind Stone", "Lightning Bolt"]);
+    bury(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Lightning Bolt"],
+    );
     let hand = t.hand_size(P0);
     attack_with(&mut t, &[(crawler, Entity::Player(P1))]);
     assert_eq!(on_stack(&t, "permanent cards"), 0, "{:?}", stack_items(&t));
@@ -111,7 +123,11 @@ fn a_descend_trigger_checks_as_it_triggers_and_again_as_it_resolves() {
     // Four: it triggers and resolves.
     let mut t = TestGame::new(2);
     let crawler = t.battlefield(P0, "Stinging Cave Crawler");
-    bury(&mut t, P0, &["Forest", "Grizzly Bears", "Mind Stone", "Fervor"]);
+    bury(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Fervor"],
+    );
     let hand = t.hand_size(P0);
     attack_with(&mut t, &[(crawler, Entity::Player(P1))]);
     assert_eq!(on_stack(&t, "permanent cards"), 1, "{:?}", stack_items(&t));
@@ -123,7 +139,11 @@ fn a_descend_trigger_checks_as_it_triggers_and_again_as_it_resolves() {
     let mut t = TestGame::new(2);
     let crawler = t.battlefield(P0, "Stinging Cave Crawler");
     let relic = t.battlefield(P1, "Relic of Progenitus");
-    let cards = bury(&mut t, P0, &["Forest", "Grizzly Bears", "Mind Stone", "Fervor"]);
+    let cards = bury(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Fervor"],
+    );
     let hand = t.hand_size(P0);
     attack_with(&mut t, &[(crawler, Entity::Player(P1))]);
     assert_eq!(on_stack(&t, "permanent cards"), 1);

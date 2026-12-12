@@ -440,7 +440,11 @@ fn robber_grenzo_and_nightveil_exile_face_up() {
         "The card is exiled face up. All players may look at it."
     );
     supported("Grenzo, Havoc Raiser");
-    for name in ["Robber of the Rich", "Grenzo, Havoc Raiser", "Nightveil Specter"] {
+    for name in [
+        "Robber of the Rich",
+        "Grenzo, Havoc Raiser",
+        "Nightveil Specter",
+    ] {
         let mut t = TestGame::new(2);
         let c = t.battlefield(P0, name);
         t.hand(P1, "Island");
@@ -466,7 +470,11 @@ fn grima_exiles_the_cards_face_up() {
     supported("Gríma, Saruman's Footman");
     let mut t = TestGame::new(2);
     let g = t.battlefield(P0, "Gríma, Saruman's Footman");
-    let cards = stack_library(&mut t, P1, &["Hill Giant", "Forest", "Divination", "Island"]);
+    let cards = stack_library(
+        &mut t,
+        P1,
+        &["Hill Giant", "Forest", "Divination", "Island"],
+    );
     // While P0 decides whether to cast Divination, the exiled cards are face up.
     let seen = watch(
         &mut t,

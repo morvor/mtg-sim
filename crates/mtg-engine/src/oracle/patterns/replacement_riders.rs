@@ -109,8 +109,7 @@ fn prevented_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     } else {
         return false;
     };
-    let Some(effect) =
-        super::replacement_grammar::instructions(r, b.ctx, Sel::TriggerObject)
+    let Some(effect) = super::replacement_grammar::instructions(r, b.ctx, Sel::TriggerObject)
     else {
         return false;
     };
@@ -140,7 +139,10 @@ inventory::submit! { FollowupPattern { name: "replacement riders: when damage is
 
 /// "black or red", "black", "artifact": the quality of a source.
 fn source_quality(s: &str) -> Option<Filter> {
-    let s = s.strip_prefix("a ").or_else(|| s.strip_prefix("an ")).unwrap_or(s);
+    let s = s
+        .strip_prefix("a ")
+        .or_else(|| s.strip_prefix("an "))
+        .unwrap_or(s);
     let mut alts = Vec::new();
     for w in s.split(" or ") {
         alts.push(match crate::types::Color::from_word(w.trim()) {

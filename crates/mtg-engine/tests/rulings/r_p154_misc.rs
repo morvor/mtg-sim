@@ -64,13 +64,23 @@ fn sydri_animates_an_artifact_keeping_its_other_types() {
     let sydri = t.battlefield(P0, "Sydri, Galvanic Genius");
     let splitter = t.battlefield(P0, "Bonesplitter");
     mana(&mut t, P0, "U");
-    act(&mut t, P0, sydri, "becomes an artifact creature", &[obj(splitter)]).expect("Sydri");
+    act(
+        &mut t,
+        P0,
+        sydri,
+        "becomes an artifact creature",
+        &[obj(splitter)],
+    )
+    .expect("Sydri");
     t.resolve_all();
     let o = t.obj_now(splitter);
     assert!(o.is(CardType::Artifact) && o.is(CardType::Creature));
     assert!(o.chars.has_subtype("Equipment"));
     assert_eq!(t.pt(splitter), (1, 1));
-    assert!(o.chars.subtypes.iter().all(|s| s.as_str() == "Equipment"), "no creature types");
+    assert!(
+        o.chars.subtypes.iter().all(|s| s.as_str() == "Equipment"),
+        "no creature types"
+    );
 }
 
 #[test]
@@ -130,7 +140,9 @@ fn spells_on_the_stack_use_the_chosen_x_for_their_mana_value() {
     let torment = t.cast(P0, torment).x(2).go();
     mana(&mut t, P0, "2U");
     t.answer_targets(P0, &[obj(torment)]);
-    t.cast(P0, rc).method(CastMethod::Keyword(KeywordKind::Aftermath)).go();
+    t.cast(P0, rc)
+        .method(CastMethod::Keyword(KeywordKind::Aftermath))
+        .go();
     keep_copy_targets(&mut t, P0);
     t.resolve();
     let copies = spell_copies(&t);
@@ -168,7 +180,11 @@ fn planeswalkers_fury_and_mirth_do_nothing_with_an_empty_hand() {
         mana(&mut t, P0, cost);
         act(&mut t, P0, src, "reveals a card at random", &[pl(P1)]).expect(card);
         t.resolve_all();
-        assert_eq!((t.life(P0), t.life(P1)), (life0, life1), "{card} with card: {with_card}");
+        assert_eq!(
+            (t.life(P0), t.life(P1)),
+            (life0, life1),
+            "{card} with card: {with_card}"
+        );
     }
 }
 
@@ -215,7 +231,11 @@ fn radagast_finds_nothing_without_a_creature_of_a_new_type() {
     // Grizzly Bears): nothing goes to hand.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Grizzly Bears");
-    stack_library(&mut t, P0, &["Forest", "Grizzly Bears", "Island", "Mountain", "Swamp"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Island", "Mountain", "Swamp"],
+    );
     let hand = t.hand_size(P0);
     t.enter(P0, "Radagast the Brown");
     t.resolve_all();
@@ -290,7 +310,11 @@ fn enchanters_bane_must_target_itself_when_it_is_the_only_enchantment() {
     end_step(&mut t, P0);
     let cands = target_candidates(&t, P0, from);
     assert_eq!(cands, vec![vec![obj(bane)]]);
-    assert_eq!(t.life(P0), 18, "2 damage to its controller rather than sacrificing it");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "2 damage to its controller rather than sacrificing it"
+    );
     assert!(t.on_battlefield(bane));
 }
 
@@ -328,7 +352,9 @@ fn viviens_search_cant_find_the_target_of_a_mutating_spell() {
     supported("Dreamtail Heron");
     let mut t = TestGame::new(2);
     let vivien = t.battlefield(P0, "Vivien, Monsters' Advocate");
-    t.g.objects[vivien.0 as usize].counters.insert("loyalty".into(), 5);
+    t.g.objects[vivien.0 as usize]
+        .counters
+        .insert("loyalty".into(), 5);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.library_top(P0, "Hill Giant");
     act(&mut t, P0, vivien, "When you next cast", &[]).expect("-2");
@@ -346,7 +372,11 @@ fn viviens_search_cant_find_the_target_of_a_mutating_spell() {
     t.resolve();
     assert_eq!(count_named(&t, "Hill Giant"), 1);
     t.resolve_all();
-    assert_eq!(t.obj_now(bears).chars.name.as_str(), "Dreamtail Heron", "merged onto the Bears");
+    assert_eq!(
+        t.obj_now(bears).chars.name.as_str(),
+        "Dreamtail Heron",
+        "merged onto the Bears"
+    );
     assert_eq!(count_named(&t, "Hill Giant"), 1);
     assert_eq!(t.obj_now(giant).chars.name.as_str(), "Hill Giant");
 }
@@ -376,7 +406,10 @@ fn lozhan_triggers_on_the_adventure_not_on_the_creature_half() {
     let bg = t.hand(P0, "Bonecrusher Giant // Stomp");
     mana(&mut t, P0, "1R");
     t.answer_targets(P0, &[pl(P1)]);
-    t.cast(P0, bg).method(CastMethod::Half(1)).target(pl(P1)).go();
+    t.cast(P0, bg)
+        .method(CastMethod::Half(1))
+        .target(pl(P1))
+        .go();
     t.settle();
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
@@ -574,7 +607,10 @@ fn cait_gets_no_counters_if_she_cant_discard() {
 #[test]
 fn invoke_prejudice_affects_every_opponent_in_a_multiplayer_game() {
     cr!("102.2", "603.2", "701.6a");
-    ruling!("Invoke Prejudice", "In a multi-player game, it affects all opposing players.");
+    ruling!(
+        "Invoke Prejudice",
+        "In a multi-player game, it affects all opposing players."
+    );
     supported("Invoke Prejudice");
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Invoke Prejudice");
@@ -611,14 +647,22 @@ fn havi_can_return_a_copy_that_died_as_its_own_smaller_card() {
     let sak = t.enter(P0, "Sakashima the Impostor");
     t.resolve_all();
     assert_eq!(mana_value(&t, sak), 6, "a copy of the Wurm");
-    assert!(t.obj_now(sak).chars.supertypes.iter().any(|s| s == Supertype::Legendary));
+    assert!(t
+        .obj_now(sak)
+        .chars
+        .supertypes
+        .iter()
+        .any(|s| s == Supertype::Legendary));
     // It dies: a legendary creature (mana value 6) died, and its card (Sakashima, 4) is a
     // legendary creature card with lesser mana value.
     let from = t.asked().len();
     t.answer_targets(P0, &[obj(sak)]);
     kill(&mut t, sak);
     t.resolve_all();
-    assert_eq!(target_candidate_names(&t, P0, from), vec!["Sakashima the Impostor".to_string()]);
+    assert_eq!(
+        target_candidate_names(&t, P0, from),
+        vec!["Sakashima the Impostor".to_string()]
+    );
     let back = t.named_on_battlefield("Sakashima the Impostor");
     assert_eq!(back.len(), 1);
     assert!(t.obj_now(back[0]).tapped);

@@ -27,13 +27,21 @@ fn an_object_is_the_colors_of_the_mana_symbols_in_its_mana_cost() {
     let f = |c: Color| mtg_engine::ability::Filter::Color(c);
     assert!(crate::r105_util::matches(&t, vampire, &f(Color::White), P0));
     assert!(crate::r105_util::matches(&t, vampire, &f(Color::Black), P0));
-    assert!(!crate::r105_util::matches(&t, marshal, &f(Color::Black), P0));
+    assert!(!crate::r105_util::matches(
+        &t,
+        marshal,
+        &f(Color::Black),
+        P0
+    ));
 }
 
 #[test]
 fn a_clone_copying_ravager_of_the_fells_has_mana_value_zero() {
     cr!("202.3b", "707.2");
-    cr_example!("202.3b", "A Clone enters the battlefield as a copy of Ravager");
+    cr_example!(
+        "202.3b",
+        "A Clone enters the battlefield as a copy of Ravager"
+    );
     let mut t = TestGame::new(2);
     let hunt = t.battlefield(P0, "Huntmaster of the Fells");
     assert!(mtg_engine::dfc::transform(&mut t.g, hunt));

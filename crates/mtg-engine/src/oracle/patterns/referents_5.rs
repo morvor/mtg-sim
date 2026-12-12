@@ -166,7 +166,9 @@ fn x_is_in_an_opponents_graveyard(text: &str, ctx: &CompileContext) -> Option<Ve
         Filter::OwnedBy(PlayerRel::Iterated),
     ]));
     let rule = CostChange::Rule(CostRule::XOneOf(PlayerFilter::Opponent, Box::new(v)));
-    Some(vec![super::costs_casting_self::this_spell_cost_ability(rule, None, text)])
+    Some(vec![super::costs_casting_self::this_spell_cost_ability(
+        rule, None, text,
+    )])
 }
 
 inventory::submit! { AbilityPattern { name: "referents 5: X is the number of [cards] in an opponent's graveyard as you cast ~", priority: 80, parse: x_is_in_an_opponents_graveyard } }
@@ -217,7 +219,10 @@ fn target_of_an_ability_from<'a>(s: &'a str, _so_far: &Filter) -> Option<(Filter
     let (negate, r) = if let Some(r) = s.strip_prefix("that isn't the target of an ability from ") {
         (true, r)
     } else {
-        (false, s.strip_prefix("that's the target of an ability from ")?)
+        (
+            false,
+            s.strip_prefix("that's the target of an ability from ")?,
+        )
     };
     let (f, false, tail) = crate::oracle::phrases::parse_object_phrase(r)? else {
         return None;
@@ -244,12 +249,13 @@ inventory::submit! { super::FilterSuffixPattern { name: "referents 5: that isn't
 /// Beguiler): the comparison is part of the trigger event, made as the Aura becomes
 /// attached (not an intervening "if", CR 603.4).
 fn attached_with_lesser_mana_value(l: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
-    let head = end(l)
-        .strip_suffix(" with mana value less than or equal to that aura's mana value")?;
+    let head =
+        end(l).strip_suffix(" with mana value less than or equal to that aura's mana value")?;
     if !head.contains(" becomes attached to ") || !head.starts_with("an aura ") {
         return None;
     }
-    let (t, it, player) = crate::oracle::triggers::parse_trigger_condition(&format!("whenever {head}"))?;
+    let (t, it, player) =
+        crate::oracle::triggers::parse_trigger_condition(&format!("whenever {head}"))?;
     if !matches!(t, TriggerCond::AttachChanged { attached: true, .. }) {
         return None;
     }
@@ -313,9 +319,7 @@ fn cast_target_groups(l: &str, b: &mut Builder) -> Option<Effect> {
     let before = b.targets.len();
     let e = crate::oracle::effects::parse_clause(&format!("exile {head}"), b);
     let what = match e {
-        Some(Effect::Exile { what, .. })
-            if matches!(&what, Sel::Union(v) if v.len() > 1 && v.iter().all(|x| matches!(x, Sel::Target(_)))) =>
-        {
+        Some(Effect::Exile { what, .. }) if matches!(&what, Sel::Union(v) if v.len() > 1 && v.iter().all(|x| matches!(x, Sel::Target(_)))) => {
             what
         }
         _ => {

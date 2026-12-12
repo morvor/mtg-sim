@@ -324,9 +324,9 @@ fn borderland_explorer_discards_in_turn_order_then_all_at_once() {
         P1,
         |d| matches!(d, Decision::ChooseEntities { .. } | Decision::YesNo { .. }),
         |g| {
-            let shown = g.turn_events.iter().filter(|e| {
-                matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED)
-            });
+            let shown = g.turn_events.iter().filter(
+                |e| matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED),
+            );
             (g.player(PlayerId(0)).graveyard.len(), shown.count())
         },
     );

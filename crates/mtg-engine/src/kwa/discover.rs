@@ -62,7 +62,10 @@ pub fn discover(g: &mut Game, p: PlayerId, n: u32, ctx: &mut Ctx) -> Option<Obje
         } else if options.len() == 1 {
             Some(0)
         } else {
-            let labels = options.iter().map(|(name, _)| format!("Cast {name}")).collect();
+            let labels = options
+                .iter()
+                .map(|(name, _)| format!("Cast {name}"))
+                .collect();
             Some(g.ask_option(p, Some(card), "Choose what to cast", labels))
         };
         let spell = choice.and_then(|i| {

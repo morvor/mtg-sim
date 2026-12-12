@@ -42,7 +42,12 @@ fn retarget(e: &mut Effect, var: Var) -> bool {
 
 /// Replaces every "each player" in `e` with the players in `var`; the number replaced.
 fn retarget_all(e: &Effect, var: Var) -> Option<(Effect, usize)> {
-    fn walk(v: serde_json::Value, from: &serde_json::Value, to: &serde_json::Value, n: &mut usize) -> serde_json::Value {
+    fn walk(
+        v: serde_json::Value,
+        from: &serde_json::Value,
+        to: &serde_json::Value,
+        n: &mut usize,
+    ) -> serde_json::Value {
         use serde_json::Value as J;
         if v == *from {
             *n += 1;
@@ -50,7 +55,11 @@ fn retarget_all(e: &Effect, var: Var) -> Option<(Effect, usize)> {
         }
         match v {
             J::Array(a) => J::Array(a.into_iter().map(|x| walk(x, from, to, n)).collect()),
-            J::Object(m) => J::Object(m.into_iter().map(|(k, x)| (k, walk(x, from, to, n))).collect()),
+            J::Object(m) => J::Object(
+                m.into_iter()
+                    .map(|(k, x)| (k, walk(x, from, to, n)))
+                    .collect(),
+            ),
             x => x,
         }
     }

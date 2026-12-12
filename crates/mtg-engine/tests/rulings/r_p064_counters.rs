@@ -77,8 +77,15 @@ fn essence_channeler_dealt_lethal_damage_as_you_gain_life_isnt_saved() {
         &[(bears, ec)],
     );
     t.resolve_all();
-    assert_eq!(t.life(P0), 22, "lifelink gained life as the damage was dealt");
-    assert!(!t.on_battlefield(ec), "it died before its life-gain trigger resolved");
+    assert_eq!(
+        t.life(P0),
+        22,
+        "lifelink gained life as the damage was dealt"
+    );
+    assert!(
+        !t.on_battlefield(ec),
+        "it died before its life-gain trigger resolved"
+    );
     assert!(t.in_graveyard(P0, "Essence Channeler"));
 }
 
@@ -95,7 +102,11 @@ fn essence_channeler_triggers_once_for_life_gained_for_each() {
     crate::r_s25_common::cast_new(&mut t, P0, "Bountiful Harvest", &[]);
     t.resolve();
     assert!(t.life(P0) > 24, "gained a life for each land");
-    assert_eq!(triggers_from(&t, ec), 1, "one trigger for the one life gain");
+    assert_eq!(
+        triggers_from(&t, ec),
+        1,
+        "one trigger for the one life gain"
+    );
     t.resolve_all();
     assert_eq!(t.counters(ec, P11), 1);
 }
@@ -116,7 +127,11 @@ fn essence_channeler_ignores_life_your_teammate_gains() {
     t.g.gain_life(P0, 3);
     t.g.flush_events();
     t.settle();
-    assert_eq!(triggers_from(&t, ec), 1, "your own life gain does trigger it");
+    assert_eq!(
+        triggers_from(&t, ec),
+        1,
+        "your own life gain does trigger it"
+    );
 }
 
 #[test]
@@ -201,7 +216,10 @@ fn reluctant_role_model_includes_minus_counters_killing_the_target() {
     t.answer_targets(P0, &[obj(lions)]);
     crate::r_s02_common::destroy(&mut t, bears);
     t.resolve_all();
-    assert!(!t.on_battlefield(lions), "the 1/1 got a -1/-1 counter and died");
+    assert!(
+        !t.on_battlefield(lions),
+        "the 1/1 got a -1/-1 counter and died"
+    );
 }
 
 #[test]
@@ -285,7 +303,10 @@ fn manor_gargoyle_losing_indestructible_after_lethal_damage_is_destroyed() {
     assert_eq!(t.obj_now(mg).damage, 5, "the damage stays marked");
     pool(&mut t, P0, ManaType::C, 1);
     activate_and_resolve(&mut t, P0, mg, "loses defender");
-    assert!(!t.on_battlefield(mg), "destroyed by the marked lethal damage");
+    assert!(
+        !t.on_battlefield(mg),
+        "destroyed by the marked lethal damage"
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -348,7 +369,11 @@ fn crystalline_giant_puts_the_random_counter_as_its_ability_resolves() {
     assert_eq!(total(&t), 0);
     t.resolve();
     assert_eq!(t.stack_len(), 0);
-    assert_eq!(total(&t), 1, "the counter was put on as the ability resolved");
+    assert_eq!(
+        total(&t),
+        1,
+        "the counter was put on as the ability resolved"
+    );
 }
 
 #[test]

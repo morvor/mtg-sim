@@ -26,7 +26,12 @@ fn creature_type(name: &str) -> usize {
 
 fn subtypes(t: &mut TestGame, id: ObjectId) -> Vec<String> {
     t.g.recompute();
-    t.obj_now(id).chars.subtypes.iter().map(|s| s.to_string()).collect()
+    t.obj_now(id)
+        .chars
+        .subtypes
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
 }
 
 #[test]
@@ -41,7 +46,11 @@ fn conspiracy_creatures_are_only_the_chosen_type_everywhere() {
     let theirs = t.battlefield(P1, "Grizzly Bears");
     let their_card = t.hand(P1, "Hill Giant");
     let land = t.hand(P0, "Forest");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Goblin")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Goblin")),
+    );
     t.enter(P0, "Conspiracy");
     for id in [bears, in_hand, in_gy, in_library] {
         assert_eq!(subtypes(&mut t, id), vec!["Goblin".to_string()]);
@@ -58,7 +67,11 @@ fn rukarumel_nontoken_creatures_have_the_chosen_type_in_addition() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let in_gy = t.graveyard(P0, "Hill Giant");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Sliver")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Sliver")),
+    );
     let ruka = t.enter(P0, "Rukarumel, Biologist");
     let mut b = subtypes(&mut t, bears);
     b.sort();
@@ -75,7 +88,11 @@ fn ashes_of_the_fallen_creature_cards_in_your_graveyard() {
     let in_gy = t.graveyard(P0, "Hill Giant");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let their_gy = t.graveyard(P1, "Hill Giant");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Zombie")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Zombie")),
+    );
     t.enter(P0, "Ashes of the Fallen");
     let mut g = subtypes(&mut t, in_gy);
     g.sort();
@@ -109,7 +126,10 @@ fn serras_emissary_you_and_your_creatures_have_protection_from_the_chosen_card_t
     compiles("Serra's Emissary");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let i = CardType::ALL.iter().position(|c| *c == CardType::Instant).unwrap();
+    let i = CardType::ALL
+        .iter()
+        .position(|c| *c == CardType::Instant)
+        .unwrap();
     t.answer(P0, DecisionKind::Option, Answer::Index(i));
     t.enter(P0, "Serra's Emissary");
     t.lands(P1, "Mountain", 2);

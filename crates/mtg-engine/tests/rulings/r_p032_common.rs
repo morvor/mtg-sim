@@ -52,7 +52,10 @@ pub fn assert_plain_copy(t: &TestGame, id: ObjectId, name: &str, pt: Option<(i32
     if let Some(pt) = pt {
         assert_eq!(t.pt(id), pt, "{name}: power and toughness");
     }
-    assert!(fresh(t, id), "{name}: token copied the tapped state, counters or attachments");
+    assert!(
+        fresh(t, id),
+        "{name}: token copied the tapped state, counters or attachments"
+    );
     assert_eq!(o.damage, 0, "{name}: token copied the damage");
 }
 

@@ -488,7 +488,12 @@ fn territorial_hellkite_may_attack_a_battle_when_free_not_to_attack_the_chosen_p
     // can't attack you.") or attacking P1 costs (P1's Archon of Absolution), it may attack the
     // battle or not attack. If attacking at all costs (Brainwash: "Enchanted creature can't
     // attack unless its controller pays {3}."), it attacks P1 or doesn't attack.
-    for case in ["free", "can't attack P1", "attacking P1 costs", "attacking costs"] {
+    for case in [
+        "free",
+        "can't attack P1",
+        "attacking P1 costs",
+        "attacking costs",
+    ] {
         let (mut t, b) = two_with_siege();
         let hk = t.battlefield(P0, "Territorial Hellkite");
         match case {
@@ -520,11 +525,7 @@ fn territorial_hellkite_may_attack_a_battle_when_free_not_to_attack_the_chosen_p
             legal.1,
             "{case}: the battle ({POLICY})"
         );
-        assert_eq!(
-            legal_attack(&mut t, &[(hk, pl(P1))]),
-            legal.2,
-            "{case}: P1"
-        );
+        assert_eq!(legal_attack(&mut t, &[(hk, pl(P1))]), legal.2, "{case}: P1");
     }
 }
 

@@ -320,7 +320,10 @@ fn legality_by_the_adventure(name: &str) {
     t.battlefield(P0, "Garruk's Horde");
     rainbow_lands(&mut t, P0, 3);
     let top = t.library_top(P0, name);
-    assert_eq!(legal_cast_methods(&mut t, P0, top), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, top),
+        vec![CastMethod::Normal]
+    );
     // From the hand: both in P0's main phase; during P1's turn, only an instant
     // Adventure (the creature doesn't have flash).
     let c = t.hand(P0, name);
@@ -400,7 +403,11 @@ fn a_cascade_hit_can_be_cast_as_its_adventure_only_if_that_costs_less() {
     // Bloodbraid Elf (4) could cast either.
     let mut t = TestGame::new(2);
     let serra = t.battlefield(P1, "Serra Angel");
-    cascade_into_adventure(&mut t, "Giant Killer // Chop Down", &[Entity::Object(serra)]);
+    cascade_into_adventure(
+        &mut t,
+        "Giant Killer // Chop Down",
+        &[Entity::Object(serra)],
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Serra Angel"));
 }

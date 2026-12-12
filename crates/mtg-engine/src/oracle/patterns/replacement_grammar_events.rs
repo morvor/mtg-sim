@@ -62,7 +62,9 @@ fn player_event(s: &str, ctx: &CompileContext) -> Option<PlayerEvent> {
         "connive" => Some(ReplaceableAction::Connive),
         _ => None,
     } {
-        let r = subj.strip_prefix("a ").or_else(|| subj.strip_prefix("an "))?;
+        let r = subj
+            .strip_prefix("a ")
+            .or_else(|| subj.strip_prefix("an "))?;
         let (f, plural, rest) = parse_object_phrase(r)?;
         if plural || !rest.trim().is_empty() {
             return None;
@@ -122,7 +124,11 @@ fn player_event(s: &str, ctx: &CompileContext) -> Option<PlayerEvent> {
 
 /// The replacement for a player event, given the rest of the text (which can continue
 /// in later sentences).
-fn player_action(s: &str, ev: &PlayerEvent, ctx: &CompileContext) -> Option<(ReplacementAction, bool)> {
+fn player_action(
+    s: &str,
+    ev: &PlayerEvent,
+    ctx: &CompileContext,
+) -> Option<(ReplacementAction, bool)> {
     let s = s.trim();
     let s = s.strip_suffix('.').unwrap_or(s);
     if let Some(r) = s.strip_prefix("you may ") {
@@ -130,7 +136,10 @@ fn player_action(s: &str, ev: &PlayerEvent, ctx: &CompileContext) -> Option<(Rep
         return Some((a, true));
     }
     if let ReplacementEvent::DrawCards { .. } = ev.event {
-        for p in ["you draw that many cards plus ", "they draw that many cards plus "] {
+        for p in [
+            "you draw that many cards plus ",
+            "they draw that many cards plus ",
+        ] {
             if let Some(x) = s.strip_prefix(p).and_then(|x| x.strip_suffix(" instead")) {
                 let (n, rest) = parse_number(x)?;
                 if !rest.trim().is_empty() {
@@ -273,15 +282,12 @@ fn p_if_player(l: &str, b: &mut Builder) -> Option<Effect> {
         // "If that player or that planeswalker's controller would gain life this turn"
         // (after "target player or planeswalker"): the targeted player, or the controller
         // of the targeted planeswalker, as the effect is created.
-        let pev = match ev.strip_prefix("that player or that planeswalker's controller would ")
-        {
+        let pev = match ev.strip_prefix("that player or that planeswalker's controller would ") {
             Some(verb) => {
                 let k = b.targets.len().checked_sub(1)? as u8;
                 let who = PlayerFilter::Or(vec![
                     PlayerFilter::Ref(Box::new(PlayerRef::Target(k))),
-                    PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::Target(
-                        k,
-                    ))))),
+                    PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::Target(k))))),
                 ]);
                 let mut pev = player_event(&format!("a player would {verb}"), ctx)?;
                 pev.event = match pev.event {
@@ -320,4 +326,3 @@ fn p_if_player(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "replacement grammar: [this turn] if [player event], [replacement]", priority: 150, parse: p_if_player } }
-

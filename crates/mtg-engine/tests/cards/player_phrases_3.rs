@@ -36,13 +36,23 @@ fn academic_probation_opponents_cant_cast_the_chosen_name() {
     t.lands(P0, "Mountain", 1);
     let spell = t.hand(P0, "Academic Probation");
     t.advance_to(P0, Step::PrecombatMain);
-    t.answer(P0, DecisionKind::Name, Answer::Text("Lightning Bolt".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Lightning Bolt".into()),
+    );
     t.cast(P0, spell).modes(&[0]).go();
     t.resolve_all();
-    assert!(!can_cast(&mut t, P1, bolt), "an opponent can't cast the name");
+    assert!(
+        !can_cast(&mut t, P1, bolt),
+        "an opponent can't cast the name"
+    );
     assert!(can_cast(&mut t, P1, shock), "other names are fine");
     t.resolve_all();
-    assert!(can_cast(&mut t, P0, own_bolt), "the caster isn't an opponent");
+    assert!(
+        can_cast(&mut t, P0, own_bolt),
+        "the caster isn't an opponent"
+    );
 }
 
 #[test]
@@ -74,10 +84,7 @@ fn motherlode(pay: bool) -> (i32, bool) {
     let land = t.battlefield(P1, "Ancient Tomb");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.answer(P0, DecisionKind::YesNo, Answer::Bool(pay));
-    t.attack(
-        &[(motherlode, Entity::Player(P1))],
-        &[(bears, motherlode)],
-    );
+    t.attack(&[(motherlode, Entity::Player(P1))], &[(bears, motherlode)]);
     (t.life(P1), t.on_battlefield(land))
 }
 

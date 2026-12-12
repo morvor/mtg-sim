@@ -136,9 +136,8 @@ pub fn enter_obj(t: &mut TestGame, p: PlayerId, id: ObjectId) -> ObjectId {
 /// Like [`enter_obj`], without putting the triggers on the stack yet (so that their
 /// targets can be scripted naming the new object).
 pub fn enter_quiet(t: &mut TestGame, p: PlayerId, id: ObjectId) -> ObjectId {
-    let new = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let new =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: id,
             to: mtg_engine::object::Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,
@@ -165,7 +164,11 @@ pub fn new_card(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
 }
 
 /// The casting methods `p` has for `card` now (from the legal actions).
-pub fn cast_methods(t: &mut TestGame, p: PlayerId, card: ObjectId) -> Vec<mtg_engine::object::CastMethod> {
+pub fn cast_methods(
+    t: &mut TestGame,
+    p: PlayerId,
+    card: ObjectId,
+) -> Vec<mtg_engine::object::CastMethod> {
     t.g.turn.priority = Some(p);
     t.g.legal_actions(p)
         .into_iter()

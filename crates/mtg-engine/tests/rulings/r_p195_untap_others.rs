@@ -34,7 +34,10 @@ fn untap_effects_can_target_untapped_permanents() {
         "Wings of the Cosmos",
         "Wings of the Cosmos can target a creature that’s already untapped. It will still get +1/+3 and gain flying until end of turn."
     );
-    ruling!("Argothian Elder", "The ability can target an already untapped land.");
+    ruling!(
+        "Argothian Elder",
+        "The ability can target an already untapped land."
+    );
     ruling!("Candelabra of Tawnos", "Can be used on an untapped land.");
     ruling!(
         "Candelabra of Tawnos",
@@ -223,8 +226,16 @@ fn flying_after_blocks_does_not_undo_the_block() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let blocker = t.battlefield(P1, "Hill Giant");
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(bears, pl(P1))]));
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(blocker, bears)]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, pl(P1))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(blocker, bears)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     cast_at(&mut t, P0, "Vault Skyward", &[obj(bears)]);
     t.resolve_all();
@@ -236,8 +247,16 @@ fn flying_after_blocks_does_not_undo_the_block() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let blocker = t.battlefield(P1, "Hill Giant");
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(bears, pl(P1))]));
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(blocker, bears)]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, pl(P1))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(blocker, bears)]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     cast_at(&mut t, P0, "Vault Skyward", &[obj(bears)]);
     t.resolve_all();
@@ -293,15 +312,14 @@ fn ghalta_dinosaur_attacks_what_you_choose() {
         .expect("no Dinosaur token");
     assert_eq!(t.pt(dino), (2, 2));
     assert!(tapped(&t, dino));
-    let target = t
-        .g
-        .combat
-        .as_ref()
-        .unwrap()
-        .attackers
-        .iter()
-        .find(|a| a.id == dino)
-        .and_then(|a| a.target);
+    let target =
+        t.g.combat
+            .as_ref()
+            .unwrap()
+            .attackers
+            .iter()
+            .find(|a| a.id == dino)
+            .and_then(|a| a.target);
     assert_eq!(target, Some(obj(jace)));
 }
 
@@ -343,11 +361,26 @@ fn deathcoil_wurm_all_or_nothing_and_banding() {
     for (banding, yes) in [(false, true), (false, false), (true, true), (true, false)] {
         let mut t = TestGame::new(2);
         let w = t.battlefield(P0, "Deathcoil Wurm");
-        let blocker = t.battlefield(P1, if banding { "Benalish Hero" } else { "Grizzly Bears" });
+        let blocker = t.battlefield(
+            P1,
+            if banding {
+                "Benalish Hero"
+            } else {
+                "Grizzly Bears"
+            },
+        );
         let decider = if banding { P1 } else { P0 };
         t.answer_yes(decider, yes);
-        t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(w, pl(P1))]));
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(blocker, w)]));
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(w, pl(P1))]),
+        );
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(blocker, w)]),
+        );
         let from = t.asked().len();
         t.advance_to(P0, Step::EndOfCombat);
         let asked: Vec<PlayerId> = t.asked()[from..]

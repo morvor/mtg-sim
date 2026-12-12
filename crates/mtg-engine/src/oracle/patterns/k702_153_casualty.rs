@@ -29,8 +29,7 @@ fn spells_you_cast_have_casualty(
                 _ => None,
             })
             .collect();
-    if kws.len() != 1 || kws[0].kind != KeywordKind::Casualty || kws[0].n.is_none_or(|n| n < 0)
-    {
+    if kws.len() != 1 || kws[0].kind != KeywordKind::Casualty || kws[0].n.is_none_or(|n| n < 0) {
         return None;
     }
     // "instant and sorcery spell": a spell that's an instant or a sorcery.

@@ -54,7 +54,10 @@ fn spellbook_low_roll_pays_all_costs() {
     let mut t = TestGame::new(2);
     let book = t.battlefield(P0, "Wizard's Spellbook");
     let bolt = t.graveyard(P1, "Lightning Bolt");
-    activate(&mut t, book, bolt, 5, |t| { t.answer_yes(P0, true); t.answer_targets(P0, &[player(P1)]); });
+    activate(&mut t, book, bolt, 5, |t| {
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[player(P1)]);
+    });
     assert_eq!(t.zone(bolt), Zone::Exile);
     assert_eq!(t.life(P1), 20);
     assert_eq!(copies_in_exile(&t), 0);
@@ -64,7 +67,10 @@ fn spellbook_low_roll_pays_all_costs() {
     let book = t.battlefield(P0, "Wizard's Spellbook");
     let bolt = t.graveyard(P1, "Lightning Bolt");
     pool(&mut t, ManaType::R, 1);
-    activate(&mut t, book, bolt, 9, |t| { t.answer_yes(P0, true); t.answer_targets(P0, &[player(P1)]); });
+    activate(&mut t, book, bolt, 9, |t| {
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[player(P1)]);
+    });
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
     // Declined: the copy ceases to exist.
@@ -72,7 +78,9 @@ fn spellbook_low_roll_pays_all_costs() {
     let book = t.battlefield(P0, "Wizard's Spellbook");
     let bolt = t.graveyard(P1, "Lightning Bolt");
     pool(&mut t, ManaType::R, 1);
-    activate(&mut t, book, bolt, 1, |t| { t.answer_yes(P0, false); });
+    activate(&mut t, book, bolt, 1, |t| {
+        t.answer_yes(P0, false);
+    });
     assert_eq!(t.life(P1), 20);
     assert_eq!(copies_in_exile(&t), 0);
 }
@@ -96,7 +104,9 @@ fn spellbook_middle_roll_pays_one_generic() {
     let div = t.graveyard(P0, "Divination");
     pool(&mut t, ManaType::C, 1);
     let hand = t.hand_size(P0);
-    activate(&mut t, book, div, 15, |t| { t.answer_yes(P0, true); });
+    activate(&mut t, book, div, 15, |t| {
+        t.answer_yes(P0, true);
+    });
     assert_eq!(t.hand_size(P0), hand + 2);
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
     // Village Rites: its mandatory additional cost (sacrifice a creature) is still paid.
@@ -106,7 +116,10 @@ fn spellbook_middle_roll_pays_one_generic() {
     let rites = t.graveyard(P0, "Village Rites");
     pool(&mut t, ManaType::C, 1);
     let hand = t.hand_size(P0);
-    activate(&mut t, book, rites, 10, |t| { t.answer_yes(P0, true); t.answer_choose(P0, &[obj(bears)]); });
+    activate(&mut t, book, rites, 10, |t| {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(bears)]);
+    });
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.hand_size(P0), hand + 2);
 }
@@ -130,11 +143,20 @@ fn spellbook_twenty_casts_every_card_it_exiled_for_free() {
     let bolt = t.graveyard(P1, "Lightning Bolt");
     let div = t.graveyard(P1, "Divination");
     // A exiles Shock, B exiles Divination (copies declined), with no mana.
-    activate(&mut t, a, shock, 3, |t| { t.answer_yes(P0, false); });
-    activate(&mut t, b, div, 3, |t| { t.answer_yes(P0, false); });
+    activate(&mut t, a, shock, 3, |t| {
+        t.answer_yes(P0, false);
+    });
+    activate(&mut t, b, div, 3, |t| {
+        t.answer_yes(P0, false);
+    });
     // A exiles Lightning Bolt with a 20: copies of Shock and Bolt, both cast for free.
     let hand = t.hand_size(P0);
-    activate(&mut t, a, bolt, 20, |t| { for _ in 0..2 { t.answer_yes(P0, true); t.answer_targets(P0, &[player(P1)]); } });
+    activate(&mut t, a, bolt, 20, |t| {
+        for _ in 0..2 {
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[player(P1)]);
+        }
+    });
     assert_eq!(t.life(P1), 15);
     // Not Divination, exiled with the other Spellbook.
     assert_eq!(t.hand_size(P0), hand);
@@ -154,7 +176,10 @@ fn spellbook_twenty_still_pays_mandatory_additional_costs() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let rites = t.graveyard(P0, "Village Rites");
     let hand = t.hand_size(P0);
-    activate(&mut t, book, rites, 20, |t| { t.answer_yes(P0, true); t.answer_choose(P0, &[obj(bears)]); });
+    activate(&mut t, book, rites, 20, |t| {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(bears)]);
+    });
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.hand_size(P0), hand + 2);
 }

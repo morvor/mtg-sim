@@ -21,8 +21,7 @@ fn enchanted_player_event(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     if !matches!(player, PlayerRef::TriggerPlayer) {
         return None;
     }
-    let enchanted =
-        PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::AttachedTo))));
+    let enchanted = PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::AttachedTo))));
     // A batched trigger ("is dealt damage", once per batch of simultaneous damage) is
     // matched event by event inside the batch.
     let cond = super::trigger_grammar_events::where_events(

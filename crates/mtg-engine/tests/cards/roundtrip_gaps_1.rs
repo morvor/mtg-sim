@@ -5,9 +5,9 @@
 
 use mtg_engine::ability::*;
 use mtg_engine::card::card;
+use mtg_engine::events::Event;
 use mtg_engine::oracle::render::compare::check_card;
 use mtg_engine::testing::*;
-use mtg_engine::events::Event;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
@@ -63,7 +63,10 @@ fn target_opponent_blights_has_one_target() {
     // The opponent blights 2: two -1/-1 counters on their Grizzly Bears.
     t.answer_choose(P1, &[Entity::Object(bears)]);
     t.resolve();
-    assert!(!t.on_battlefield(bears), "the opponent's 2/2 got two -1/-1 counters");
+    assert!(
+        !t.on_battlefield(bears),
+        "the opponent's 2/2 got two -1/-1 counters"
+    );
 }
 
 /// Sauron attacks with a creature card in your graveyard; the token copy is created.
@@ -74,7 +77,11 @@ fn sauron_attacks(ring_bearer: bool) -> (TestGame, ObjectId) {
     t.answer_targets(P0, &[Entity::Object(card)]);
     t.attack(&[(sauron, Entity::Player(P1))], &[]);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1, "the token copy");
+    assert_eq!(
+        t.named_on_battlefield("Hill Giant").len(),
+        1,
+        "the token copy"
+    );
     if ring_bearer {
         t.g.player_mut(P0).ring_bearer = Some(sauron);
     }
@@ -180,7 +187,9 @@ fn nephalia_academy_reveals_the_discarded_card_and_puts_it_on_top() {
     let top = *t.g.player(P0).library.last().expect("a card on top");
     assert_eq!(t.g.obj(top).name(), "Grizzly Bears", "{}", t.dump_log());
     assert!(
-        t.g.turn_events.iter().any(|e| matches!(e, Event::Custom { name, obj: Some(o), .. }
+        t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, Event::Custom { name, obj: Some(o), .. }
             if name == mtg_engine::reveal::REVEALED && *o == bears)),
         "the card was revealed: {}",
         t.dump_log()

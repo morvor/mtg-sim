@@ -108,10 +108,7 @@ fn curse_of_predation_doesnt_trigger_for_attacks_on_planeswalkers() {
     let giant = t.battlefield(P0, "Hill Giant");
     attack_with(
         &mut t,
-        &[
-            (bears, Entity::Object(lili)),
-            (giant, Entity::Player(P1)),
-        ],
+        &[(bears, Entity::Object(lili)), (giant, Entity::Player(P1))],
     );
     assert_eq!(on_stack(&t, "+1/+1 counter"), 1);
     t.resolve_all();

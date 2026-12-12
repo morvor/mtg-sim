@@ -32,11 +32,7 @@ fn spells_cant_be_countered(l: &str, text: &str, ctx: &CompileContext) -> Option
 /// "Activated abilities of artifacts can't be activated", "Activated abilities of
 /// creatures your opponents control can't be activated", "... unless they're mana
 /// abilities".
-fn abilities_cant_be_activated(
-    l: &str,
-    text: &str,
-    ctx: &CompileContext,
-) -> Option<Vec<Ability>> {
+fn abilities_cant_be_activated(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if ctx.is_spell() {
         return None;
     }
@@ -64,11 +60,7 @@ fn abilities_cant_be_activated(
 }
 
 /// "Cards in graveyards can't be the targets of spells or abilities" (CR 115.4).
-fn graveyard_cards_untargetable(
-    l: &str,
-    text: &str,
-    ctx: &CompileContext,
-) -> Option<Vec<Ability>> {
+fn graveyard_cards_untargetable(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if ctx.is_spell() {
         return None;
     }

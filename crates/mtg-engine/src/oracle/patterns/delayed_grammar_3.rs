@@ -121,7 +121,8 @@ fn those_exiled_cards_returned_later(s: &str, prev: &mut Effect, b: &mut Builder
     if !delay.starts_with("at the beginning of ")
         || !matches!(
             instr,
-            "that player returns those cards to their hand" | "they return those cards to their hand"
+            "that player returns those cards to their hand"
+                | "they return those cards to their hand"
         )
     {
         return false;
@@ -150,7 +151,8 @@ pub(crate) fn reads_from_its_owners_graveyard(eff: &str) -> bool {
 }
 
 fn return_card_from_its_owners_graveyard(l: &str, b: &mut Builder) -> Option<Effect> {
-    let r = end(l).strip_prefix("return a creature card from its owner's graveyard to the battlefield")?;
+    let r = end(l)
+        .strip_prefix("return a creature card from its owner's graveyard to the battlefield")?;
     if !b.in_trigger || !matches!(b.it, Sel::TriggerObject | Sel::TriggerLki) {
         return None;
     }
@@ -251,7 +253,8 @@ fn this_turn_damage_to_that_player(l: &str, b: &mut Builder) -> Option<Effect> {
             PlayerFilter::Ref(Box::new(chosen)),
         ),
     };
-    let body = crate::oracle::effects::parse_trigger_body(eff, b.ctx, it, PlayerRef::TriggerPlayer)?;
+    let body =
+        crate::oracle::effects::parse_trigger_body(eff, b.ctx, it, PlayerRef::TriggerPlayer)?;
     Some(Effect::DelayedTrigger {
         trigger: TriggerCond::ThisTurn(Box::new(trigger)),
         body: Box::new(body),
@@ -326,7 +329,10 @@ fn cast_the_copy_after_this_turn_copy(s: &str, prev: &mut Effect, b: &mut Builde
     let Effect::Seq(v) = prev else {
         return false;
     };
-    let Some(Effect::DelayedTrigger { body, once: false, .. }) = v.last_mut() else {
+    let Some(Effect::DelayedTrigger {
+        body, once: false, ..
+    }) = v.last_mut()
+    else {
         return false;
     };
     let copies_exiled = serde_json::to_string(&body.effect)

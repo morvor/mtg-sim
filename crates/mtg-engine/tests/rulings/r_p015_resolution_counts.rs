@@ -7,8 +7,8 @@ use crate::r_p016_common::{cast_at, lots};
 use crate::r_s01_common::supported;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 #[test]
@@ -23,7 +23,11 @@ fn sage_dies_to_an_empty_hand_before_its_draw_trigger_resolves() {
     t.library_top(P0, "Forest");
     let hand = t.hand_size(P0);
     assert_eq!(hand, 0);
-    let sage = enter(&mut t, P0, "Sage of Ancient Lore // Werewolf of Ancient Hunger");
+    let sage = enter(
+        &mut t,
+        P0,
+        "Sage of Ancient Lore // Werewolf of Ancient Hunger",
+    );
     assert!(!on_bf(&t, sage), "a 0/0 is put into the graveyard");
     assert_eq!(t.stack_len(), 1);
     t.resolve();

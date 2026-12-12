@@ -104,7 +104,10 @@ fn dragons_disciple_reveals_as_it_resolves_not_as_a_cost() {
     t.answer_yes(P0, true);
     t.answer(P0, DecisionKind::Entities, Answer::Default);
     let disciple = cast_new(&mut t, P0, "Dragon's Disciple", &[]);
-    assert!(seen.lock().unwrap().is_empty(), "nothing asked while casting");
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "nothing asked while casting"
+    );
     t.resolve_all();
     assert!(!seen.lock().unwrap().is_empty(), "asked as it resolved");
     assert_eq!(t.counters(disciple, "+1/+1"), 1);
@@ -262,12 +265,16 @@ fn domri_rade_second_target_can_be_yours_but_not_the_same_creature() {
         .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
         .position(|a| a.text.contains("fights"))
         .expect("the -2 ability");
-    t.activate(P0, domri, minus_two, &[obj(giant), obj(bears)]).expect("-2");
+    t.activate(P0, domri, minus_two, &[obj(giant), obj(bears)])
+        .expect("-2");
     let cands = crate::r_s02_common::target_candidates(&t, P0, from);
     assert_eq!(cands.len(), 2);
     assert!(cands[0].contains(&obj(giant)));
     assert!(cands[1].contains(&obj(bears)));
-    assert!(!cands[1].contains(&obj(giant)), "not the first target again");
+    assert!(
+        !cands[1].contains(&obj(giant)),
+        "not the first target again"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
     assert_eq!(damage_marked(&t, giant), 2);
@@ -334,7 +341,11 @@ fn domri_rade_plus_one_puts_back_an_unwanted_card_unrevealed() {
         })
     };
     // (top card, take it?) -> whether it ends up in P0's hand.
-    for (top, take) in [("Forest", true), ("Grizzly Bears", false), ("Grizzly Bears", true)] {
+    for (top, take) in [
+        ("Forest", true),
+        ("Grizzly Bears", false),
+        ("Grizzly Bears", true),
+    ] {
         let mut t = TestGame::new(2);
         let domri = t.battlefield(P0, "Domri Rade");
         loyalty(&mut t, domri, 3);
@@ -345,7 +356,11 @@ fn domri_rade_plus_one_puts_back_an_unwanted_card_unrevealed() {
         let to_hand = take && top == "Grizzly Bears";
         assert_eq!(t.in_hand(P0, top), to_hand, "{top} {take}");
         if !to_hand {
-            assert_eq!(t.g.player(P0).library.last().copied(), Some(t.g.current(card)), "back on top");
+            assert_eq!(
+                t.g.player(P0).library.last().copied(),
+                Some(t.g.current(card)),
+                "back on top"
+            );
             assert!(!revealed(&t));
         }
     }

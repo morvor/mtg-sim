@@ -256,13 +256,12 @@ fn calamity_copies_creatures_that_saddled_it_twice() {
     t.attack(&[(calamity, Entity::Player(P1))], &[]);
     // Calamity 4 + a Bears token 2 + a Hill Giant token 3.
     assert_eq!(t.life(P1), 11);
-    let tokens: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).is_token())
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).is_token())
+            .collect();
     assert_eq!(tokens.len(), 2);
     // Both are sacrificed at the beginning of the end step.
     t.advance_to(P0, Step::End);

@@ -10,11 +10,7 @@ use mtg_engine::*;
 
 /// Puts cards on top of P0's library so that the first one listed is on top.
 fn stack_library(t: &mut TestGame, names: &[&str]) -> Vec<ObjectId> {
-    let ids: Vec<ObjectId> = names
-        .iter()
-        .rev()
-        .map(|n| t.library_top(P0, n))
-        .collect();
+    let ids: Vec<ObjectId> = names.iter().rev().map(|n| t.library_top(P0, n)).collect();
     ids.into_iter().rev().collect()
 }
 
@@ -37,7 +33,7 @@ fn discover_exiles_until_a_nonland_card_with_small_enough_mana_value() {
     let appraiser = t.hand(P0, "Geological Appraiser");
     t.cast(P0, appraiser).go();
     t.resolve(); // the creature spell
-    // Cast Lightning Bolt without paying its mana cost, targeting P1.
+                 // Cast Lightning Bolt without paying its mana cost, targeting P1.
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.resolve_all();

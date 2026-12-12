@@ -51,7 +51,9 @@ fn yennetts_free_cast_has_x_0_pays_no_alternative_cost_and_pays_additional_costs
     assert!(t.in_graveyard(P0, "Blaze"), "{}", t.dump_log());
     assert_eq!(dmg(&t, bears), 0);
     assert!(
-        asked_of(&t, P0, from).iter().all(|d| !matches!(d, Decision::ChooseX { max, .. } if *max > 0)),
+        asked_of(&t, P0, from)
+            .iter()
+            .all(|d| !matches!(d, Decision::ChooseX { max, .. } if *max > 0)),
         "{:?}",
         asked_of(&t, P0, from)
     );
@@ -61,7 +63,9 @@ fn yennetts_free_cast_has_x_0_pays_no_alternative_cost_and_pays_additional_costs
     yennett_reveals(&mut t, "Mulldrifter", true, |_| {});
     assert_eq!(count_named(&t, "Mulldrifter"), 1);
     assert!(
-        asked_of(&t, P0, from).iter().all(|d| !matches!(d, Decision::ChooseCastingMethod { .. })),
+        asked_of(&t, P0, from)
+            .iter()
+            .all(|d| !matches!(d, Decision::ChooseCastingMethod { .. })),
         "{:?}",
         asked_of(&t, P0, from)
     );
@@ -79,7 +83,11 @@ fn yennetts_free_cast_has_x_0_pays_no_alternative_cost_and_pays_additional_costs
     // With Yennett the only creature, casting it means sacrificing Yennett.
     let mut t = TestGame::new(2);
     yennett_reveals(&mut t, "Village Rites", true, |_| {});
-    assert!(t.in_graveyard(P0, "Yennett, Cryptic Sovereign"), "{}", t.dump_log());
+    assert!(
+        t.in_graveyard(P0, "Yennett, Cryptic Sovereign"),
+        "{}",
+        t.dump_log()
+    );
     assert!(t.in_graveyard(P0, "Village Rites"));
 }
 
@@ -128,7 +136,11 @@ fn electrodominances_free_cast_may_pay_kicker_and_must_pay_mandatory_additional_
     mana(&mut t, P0, "2G");
     electrodominance(&mut t, 2, pl(P1), |t| {
         t.answer_choose(P0, &[obj(colony)]);
-        t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(true));
+        t.answer(
+            P0,
+            DecisionKind::OptionalCost,
+            mtg_engine::decision::Answer::Bool(true),
+        );
     });
     assert_eq!(t.life(P1), 18);
     assert!(t.on_battlefield(colony));
@@ -143,7 +155,9 @@ fn electrodominances_free_cast_may_pay_kicker_and_must_pay_mandatory_additional_
     });
     assert!(t.on_battlefield(drifter));
     assert!(
-        asked_of(&t, P0, from).iter().all(|d| !matches!(d, Decision::ChooseCastingMethod { .. })),
+        asked_of(&t, P0, from)
+            .iter()
+            .all(|d| !matches!(d, Decision::ChooseCastingMethod { .. })),
         "{:?}",
         asked_of(&t, P0, from)
     );
@@ -169,7 +183,11 @@ fn electrodominances_free_cast_may_pay_kicker_and_must_pay_mandatory_additional_
         t.answer_choose(P0, &[obj(bankrupt)]);
     });
     assert!(t.in_hand(P0, "Bankrupt in Blood"));
-    assert!(!was_offered(&t, P0, from, bankrupt), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        !was_offered(&t, P0, from, bankrupt),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
 }
 
 #[test]
@@ -190,7 +208,11 @@ fn electrodominance_with_an_illegal_target_casts_nothing() {
     t.resolve_all();
     assert!(!resolved(&t, spell));
     assert!(t.in_hand(P0, "Hill Giant"));
-    assert!(!was_offered(&t, P0, from, giant), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        !was_offered(&t, P0, from, giant),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
 }
 
 #[test]
@@ -213,7 +235,11 @@ fn a_creature_dealt_lethal_damage_by_electrodominance_is_there_during_the_free_c
     let dom = cast_x(&mut t, P0, "Electrodominance", 2, &[obj(eidolon)]);
     t.resolve();
     assert!(resolved(&t, dom));
-    assert!(t.in_graveyard(P1, "Eidolon of the Great Revel"), "{}", t.dump_log());
+    assert!(
+        t.in_graveyard(P1, "Eidolon of the Great Revel"),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(
         stack_items(&t).len(),
         2,
@@ -223,7 +249,11 @@ fn a_creature_dealt_lethal_damage_by_electrodominance_is_there_during_the_free_c
     let shock_spell = t.g.current(shock);
     assert_eq!(targets_of(&t, shock_spell), vec![obj(eidolon)]);
     t.resolve_all();
-    assert_eq!(t.life(P0), 18, "the Eidolon's trigger resolved after it died");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "the Eidolon's trigger resolved after it died"
+    );
     assert!(!resolved(&t, shock_spell), "its target had died");
     assert_eq!(t.life(P1), 20);
 }
@@ -244,11 +274,20 @@ fn yahennis_expertise_leaves_shrunken_creatures_there_while_the_free_spell_is_ca
     let spell = cast(&mut t, P0, "Yahenni's Expertise", "2BB", &[]);
     t.resolve();
     assert!(resolved(&t, spell));
-    assert!(t.in_graveyard(P1, "Eidolon of the Great Revel"), "{}", t.dump_log());
+    assert!(
+        t.in_graveyard(P1, "Eidolon of the Great Revel"),
+        "{}",
+        t.dump_log()
+    );
     let shock_spell = t.g.current(shock);
     assert_eq!(t.zone(shock), Zone::Stack);
     assert_eq!(targets_of(&t, shock_spell), vec![obj(eidolon)]);
-    assert_eq!(triggers_on_stack(&t, "deals 2 damage"), 1, "{:?}", stack_items(&t));
+    assert_eq!(
+        triggers_on_stack(&t, "deals 2 damage"),
+        1,
+        "{:?}",
+        stack_items(&t)
+    );
     t.resolve_all();
     assert_eq!(t.life(P0), 18);
     assert!(!resolved(&t, shock_spell));
@@ -267,7 +306,10 @@ fn an_expertise_whose_targets_became_illegal_casts_nothing() {
     );
     supported("Baral's Expertise");
     supported("Kari Zev's Expertise");
-    for (name, cost) in [("Baral's Expertise", "3UU"), ("Kari Zev's Expertise", "1RR")] {
+    for (name, cost) in [
+        ("Baral's Expertise", "3UU"),
+        ("Kari Zev's Expertise", "1RR"),
+    ] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P1, "Grizzly Bears");
         let free = t.hand(P0, "Memnite");
@@ -278,7 +320,11 @@ fn an_expertise_whose_targets_became_illegal_casts_nothing() {
         t.resolve_all();
         assert!(!resolved(&t, spell), "{name}");
         assert!(t.in_hand(P0, "Memnite"), "{name}");
-        assert!(!was_offered(&t, P0, from, free), "{name}: {:?}", asked_of(&t, P0, from));
+        assert!(
+            !was_offered(&t, P0, from, free),
+            "{name}: {:?}",
+            asked_of(&t, P0, from)
+        );
     }
 }
 
@@ -326,7 +372,14 @@ fn rishkars_expertise_draws_for_the_greatest_power_as_it_resolves_and_casts_rega
     let bears = t.battlefield(P0, "Grizzly Bears");
     let hand = t.hand_size(P0);
     cast(&mut t, P0, "Rishkar's Expertise", "4GG", &[]);
-    modify(&mut t, bears, vec![mtg_engine::ability::Modification::ModifyPT(mtg_engine::ability::Value::c(3), mtg_engine::ability::Value::c(3))]);
+    modify(
+        &mut t,
+        bears,
+        vec![mtg_engine::ability::Modification::ModifyPT(
+            mtg_engine::ability::Value::c(3),
+            mtg_engine::ability::Value::c(3),
+        )],
+    );
     assert_eq!(t.pt(bears), (5, 5));
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 5);
@@ -339,7 +392,10 @@ fn coveted_prize_casts_the_card_it_found_during_its_resolution_only() {
         "Coveted Prize",
         "If you have a full party and wish to cast a spell with Coveted Prize's effect, you do so as part of the resolution of Coveted Prize after searching for a card. You can't wait to cast it later in the turn. Timing permissions based on a card's type are ignored."
     );
-    ruling!("Coveted Prize", "The card you search for may be the one you cast.");
+    ruling!(
+        "Coveted Prize",
+        "The card you search for may be the one you cast."
+    );
     supported("Coveted Prize");
     // A full party: Coveted Prize costs {B}; it finds Hill Giant, which is cast for free
     // while the Prize is still resolving (a creature spell with the stack not empty).
@@ -406,11 +462,21 @@ fn fires_of_inventions_free_cast_pays_additional_costs_but_no_alternative_cost()
     let bears = t.battlefield(P0, "Grizzly Bears");
     let fling = t.hand(P0, "Fling");
     t.answer_choose(P0, &[obj(bears)]);
-    t.cast(P0, fling).method(CastMethod::Free).target(pl(P1)).go();
-    assert!(t.in_graveyard(P0, "Grizzly Bears"), "sacrificed as the spell was cast");
+    t.cast(P0, fling)
+        .method(CastMethod::Free)
+        .target(pl(P1))
+        .go();
+    assert!(
+        t.in_graveyard(P0, "Grizzly Bears"),
+        "sacrificed as the spell was cast"
+    );
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
-    assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 0, "nothing was paid");
+    assert_eq!(
+        crate::r_s01_common::tapped_lands(&t, P0),
+        0,
+        "nothing was paid"
+    );
 }
 
 #[test]
@@ -453,7 +519,11 @@ fn fires_of_inventions_restriction_beats_permissions_to_cast_in_other_turns_or_a
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert!(t.in_hand(P0, "Memnite"), "a third spell can't be cast");
-    assert!(!was_offered(&t, P0, from, memnite), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        !was_offered(&t, P0, from, memnite),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
 }
 
 #[test]
@@ -472,11 +542,23 @@ fn fires_of_invention_cant_cast_a_flashback_card_free_from_the_graveyard() {
     // mana for the flashback cost; with {2}{U} it can be flashed back, paying.
     let tt = t.graveyard(P0, "Think Twice");
     assert!(!can_cast(&mut t, P0, tt, CastMethod::Free));
-    assert!(!can_cast(&mut t, P0, tt, CastMethod::Keyword(KeywordKind::Flashback)));
+    assert!(!can_cast(
+        &mut t,
+        P0,
+        tt,
+        CastMethod::Keyword(KeywordKind::Flashback)
+    ));
     mana(&mut t, P0, "2U");
     assert!(!can_cast(&mut t, P0, tt, CastMethod::Free));
-    assert!(can_cast(&mut t, P0, tt, CastMethod::Keyword(KeywordKind::Flashback)));
-    t.cast(P0, tt).method(CastMethod::Keyword(KeywordKind::Flashback)).go();
+    assert!(can_cast(
+        &mut t,
+        P0,
+        tt,
+        CastMethod::Keyword(KeywordKind::Flashback)
+    ));
+    t.cast(P0, tt)
+        .method(CastMethod::Keyword(KeywordKind::Flashback))
+        .go();
     assert_eq!(pool(&t, P0), 0, "the flashback cost was paid");
     t.resolve_all();
     assert_eq!(t.zone(tt), Zone::Exile);
@@ -517,7 +599,10 @@ fn fires_of_invention_counts_countered_spells_and_both_casts_of_an_adventurer_ca
     t.battlefield(P0, "Fires of Invention");
     t.lands(P0, "Mountain", 5);
     let giant = t.hand(P0, "Bonecrusher Giant // Stomp");
-    t.cast(P0, giant).method(CastMethod::Half(1)).target(pl(P1)).go();
+    t.cast(P0, giant)
+        .method(CastMethod::Half(1))
+        .target(pl(P1))
+        .go();
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
     assert_eq!(t.zone(giant), Zone::Exile);

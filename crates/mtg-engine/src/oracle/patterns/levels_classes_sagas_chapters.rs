@@ -20,7 +20,9 @@ pub(crate) fn is_flavor_word(head: &str) -> bool {
     if words.is_empty() || words.len() > 5 || head.contains(['{', ':', '"', '.', ',', '~']) {
         return false;
     }
-    let small = ["of", "the", "and", "a", "an", "to", "in", "on", "for", "from", "with"];
+    let small = [
+        "of", "the", "and", "a", "an", "to", "in", "on", "for", "from", "with",
+    ];
     words.iter().enumerate().all(|(i, w)| {
         w.chars().next().is_some_and(|c| c.is_uppercase()) || (i > 0 && small.contains(w))
     })

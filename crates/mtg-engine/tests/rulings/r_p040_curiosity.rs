@@ -776,13 +776,12 @@ fn nimble_trapfinder_looks_at_each_of_simultaneous_entrants_as_it_entered() {
     let alarm = t.hand(P0, "Raise the Alarm");
     t.cast(P0, alarm).go();
     t.resolve_all();
-    let soldiers: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| has_subtype(&t, *id, "Soldier"))
-        .collect();
+    let soldiers: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| has_subtype(&t, *id, "Soldier"))
+            .collect();
     assert_eq!(soldiers.len(), 2);
     let cleric = subtype_lists()
         .creature

@@ -166,7 +166,11 @@ fn token_names_and_the_legend_rule() {
     let voja = tokens_named(&t, P0, "Voja");
     assert_eq!(voja.len(), 1);
     assert!(subtypes(&t, voja[0]).contains(&"Wolf".to_string()));
-    assert!(t.obj_now(voja[0]).chars.supertypes.contains(Supertype::Legendary));
+    assert!(t
+        .obj_now(voja[0])
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary));
     assert_eq!(t.pt(voja[0]), (4, 4));
     t.g.untap(tol);
     activate_containing(&mut t, P0, tol, "Voja").unwrap();
@@ -316,10 +320,7 @@ fn stitcher_s_apprentice_sacrifices_before_enters_triggers_resolve() {
     assert_eq!(tokens(&t, P0).len(), 1);
     // The Warden's trigger goes on the stack only now.
     assert_eq!(t.life(P0), life);
-    assert_eq!(
-        crate::r_s01_common::triggers_on_stack(&t, "gain 1 life"),
-        1
-    );
+    assert_eq!(crate::r_s01_common::triggers_on_stack(&t, "gain 1 life"), 1);
     t.resolve_all();
     assert_eq!(t.life(P0), life + 1);
     // Sacrificing the new Homunculus itself.

@@ -30,7 +30,13 @@ pub fn became(n: i32) -> Condition {
 
 /// Whether `e` is an instruction changing the object's own characteristics.
 fn modifies_self(e: &Effect) -> bool {
-    matches!(e, Effect::Modify { what: Sel::This, .. })
+    matches!(
+        e,
+        Effect::Modify {
+            what: Sel::This,
+            ..
+        }
+    )
 }
 
 fn power_becomes(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {

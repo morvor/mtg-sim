@@ -69,7 +69,10 @@ fn ancient_stone_idol_total_cost_is_locked_before_mana_abilities() {
     let idol = t.hand(P0, "Ancient Stone Idol");
     let spell = t.cast(P0, idol).try_go().expect("cast for {5}");
     assert_eq!(t.zone(spell), Zone::Stack);
-    assert!(!t.on_battlefield(ids[4]), "the Blood Pet was sacrificed for mana");
+    assert!(
+        !t.on_battlefield(ids[4]),
+        "the Blood Pet was sacrificed for mana"
+    );
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 4);
 }
 
@@ -87,7 +90,12 @@ fn cost_reductions_dont_change_mana_value() {
     supported("Ephara's Dispersal");
     supported("Sentry Bot");
     let mut t = TestGame::new(2);
-    let ids = attack(&mut t, P1, &["Grizzly Bears", "Memnite"], Entity::Player(P0));
+    let ids = attack(
+        &mut t,
+        P1,
+        &["Grizzly Bears", "Memnite"],
+        Entity::Player(P0),
+    );
     // Ephara's Dispersal for {U}.
     t.lands(P0, "Island", 1);
     let d = t.hand(P0, "Ephara's Dispersal");
@@ -115,7 +123,12 @@ fn sentry_bot_cost_cant_be_changed_while_it_is_being_cast() {
         "Once you announce that you’re casting Sentry Bot, no player may take actions until you’re done casting it. Notably, opponents can’t remove creatures from combat to try to change Sentry Bot’s total cost."
     );
     let mut t = TestGame::new(2);
-    let ids = attack(&mut t, P1, &["Grizzly Bears", "Memnite"], Entity::Player(P0));
+    let ids = attack(
+        &mut t,
+        P1,
+        &["Grizzly Bears", "Memnite"],
+        Entity::Player(P0),
+    );
     t.lands(P0, "Plains", 1);
     t.lands(P0, "Wastes", 2);
     let bot = t.hand(P0, "Sentry Bot");
@@ -147,11 +160,19 @@ fn stone_idol_trap_has_a_mandatory_reduction_counting_any_attackers() {
     supported("Stone Idol Trap");
     // P0's own two attackers: {3}{R}.
     let mut t = TestGame::new(2);
-    attack(&mut t, P0, &["Grizzly Bears", "Memnite"], Entity::Player(P1));
+    attack(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Memnite"],
+        Entity::Player(P1),
+    );
     t.lands(P0, "Mountain", 1);
     t.lands(P0, "Wastes", 3);
     let trap = t.hand(P0, "Stone Idol Trap");
-    assert!(alternatives(&mut t, P0, trap).is_empty(), "no alternative cost");
+    assert!(
+        alternatives(&mut t, P0, trap).is_empty(),
+        "no alternative cost"
+    );
     let from = t.asked().len();
     t.cast(P0, trap).try_go().expect("cast for {3}{R}");
     assert!(!t.asked()[from..].iter().any(|(_, d)| matches!(
@@ -188,7 +209,12 @@ fn tokens_from_traps_cast_in_the_declare_attackers_step_can_block() {
     // Nemesis Trap in the declare attackers step: P0's copy of the exiled Giant can block
     // the Bears.
     let mut t = TestGame::new(2);
-    let ids = attack(&mut t, P1, &["Grizzly Bears", "Hill Giant"], Entity::Player(P0));
+    let ids = attack(
+        &mut t,
+        P1,
+        &["Grizzly Bears", "Hill Giant"],
+        Entity::Player(P0),
+    );
     cast_card(&mut t, P0, "Nemesis Trap", &[obj(ids[1])]).unwrap();
     t.resolve_all();
     let copy = tokens(&t, P0)[0];
@@ -237,7 +263,10 @@ fn trap_alternative_costs_can_target_any_attacker() {
     let trap = t.hand(P0, "Nemesis Trap");
     let alt = alternatives(&mut t, P0, trap);
     assert_eq!(alt.len(), 1);
-    t.cast(P0, trap).method(alt[0].clone()).target(obj(ids[1])).go();
+    t.cast(P0, trap)
+        .method(alt[0].clone())
+        .target(obj(ids[1]))
+        .go();
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
     // Slingbow Trap: black Vampire Bats and white Serra Angel attack; {G} destroys the
@@ -253,7 +282,10 @@ fn trap_alternative_costs_can_target_any_attacker() {
     let trap = t.hand(P0, "Slingbow Trap");
     let alt = alternatives(&mut t, P0, trap);
     assert_eq!(alt.len(), 1);
-    t.cast(P0, trap).method(alt[0].clone()).target(obj(ids[1])).go();
+    t.cast(P0, trap)
+        .method(alt[0].clone())
+        .target(obj(ids[1]))
+        .go();
     t.resolve_all();
     assert!(!t.on_battlefield(ids[1]));
     assert!(t.on_battlefield(ids[0]));
@@ -301,7 +333,10 @@ fn nemesis_trap_token_copies_only_the_printed_values() {
         .iter()
         .find(|x| t.obj_now(**x).chars.name == "Mutavault")
         .unwrap();
-    assert!(!crate::r_s04_common::is_creature(&t, vault_copy), "just a land");
+    assert!(
+        !crate::r_s04_common::is_creature(&t, vault_copy),
+        "just a land"
+    );
 }
 
 /// P1 has Qasali Ambusher in hand and controls `lands`.

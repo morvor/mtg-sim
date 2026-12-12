@@ -120,7 +120,10 @@ fn akroma_as_a_face_down_commander_pays_the_tax_and_deals_commander_damage() {
         .commander_casts
         .insert("Akroma, Angel of Fury".into(), 1);
     t.lands(P0, "Wastes", 4);
-    assert!(t.cast(P0, akroma).method(MORPH).try_go().is_err(), "{{3}} plus {{2}}");
+    assert!(
+        t.cast(P0, akroma).method(MORPH).try_go().is_err(),
+        "{{3}} plus {{2}}"
+    );
     t.lands(P0, "Wastes", 1);
     let spell = t.cast(P0, akroma).method(MORPH).go();
     t.resolve_all();
@@ -419,7 +422,11 @@ fn scourge_of_valkas_damage_comes_from_the_dragon_even_after_it_left() {
     assert_eq!(t.stack_len(), 1);
     destroy(&mut t, shivan);
     t.resolve_all();
-    assert_eq!(t.life(P1), 19, "X = 1 Dragon now; the Shivan Dragon deals it");
+    assert_eq!(
+        t.life(P1),
+        19,
+        "X = 1 Dragon now; the Shivan Dragon deals it"
+    );
 }
 
 #[test]
@@ -472,7 +479,9 @@ fn ill_tempered_loner_uses_last_known_lifelink() {
         None,
         Effect::Modify {
             what: Sel::All(Filter::Objects(vec![loner])),
-            mods: vec![Modification::AddKeyword(Keyword::new(KeywordKind::Lifelink))],
+            mods: vec![Modification::AddKeyword(Keyword::new(
+                KeywordKind::Lifelink,
+            ))],
             duration: Duration::EndOfTurn,
         },
         &[],

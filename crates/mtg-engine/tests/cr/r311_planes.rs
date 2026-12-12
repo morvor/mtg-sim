@@ -156,7 +156,10 @@ fn the_planar_controller_controls_the_face_up_plane() {
 #[test]
 fn a_plane_turned_face_down_becomes_a_new_object() {
     cr!("311.6");
-    ruling!("Goldmeadow", "becomes a new object with no relation to its previous existence");
+    ruling!(
+        "Goldmeadow",
+        "becomes a new object with no relation to its previous existence"
+    );
     let mut t = planechase_game(2, false);
     let deck = add_planar_deck(&mut t, P0, &["Krosa", "Goldmeadow"]);
     planechase::set_starting_plane(&mut t.g);

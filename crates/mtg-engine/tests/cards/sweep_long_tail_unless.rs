@@ -61,7 +61,10 @@ fn countervailing_winds_costs_one_per_card_in_graveyard() {
 #[test]
 fn rethink_costs_the_spells_mana_value() {
     cr!("118.12a");
-    ruling!("Rethink", "The spell’s controller gets the option to pay when this spell resolves.");
+    ruling!(
+        "Rethink",
+        "The spell’s controller gets the option to pay when this spell resolves."
+    );
     assert_supported("Rethink");
     for (lands, countered) in [(4, false), (3, true)] {
         let mut t = TestGame::new(2);
@@ -192,7 +195,8 @@ fn frost_titan_taxes_activated_abilities_too() {
         let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
         t.lands(P1, "Mountain", lands);
         t.answer_yes(P1, true);
-        t.activate(P1, sorcerer, 0, &[Entity::Object(titan)]).unwrap();
+        t.activate(P1, sorcerer, 0, &[Entity::Object(titan)])
+            .unwrap();
         t.resolve_all();
         assert_eq!(t.obj_now(titan).damage == 0, countered, "{}", t.dump_log());
         // The cost was paid either way.
@@ -210,7 +214,8 @@ fn kira_counters_the_first_spell_or_ability_targeting_each_creature_each_turn() 
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
     t.lands(P1, "Mountain", 2);
     // The first targeting (an ability) is countered...
-    t.activate(P1, sorcerer, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P1, sorcerer, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.obj_now(bears).damage, 0, "{}", t.dump_log());
     // ...the second one this turn isn't.
@@ -227,7 +232,8 @@ fn retromancer_damages_the_controller_of_a_targeting_ability() {
     let mut t = TestGame::new(2);
     let retro = t.battlefield(P0, "Retromancer");
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
-    t.activate(P1, sorcerer, 0, &[Entity::Object(retro)]).unwrap();
+    t.activate(P1, sorcerer, 0, &[Entity::Object(retro)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.life(P1), 17, "{}", t.dump_log());
     assert_eq!(t.life(P0), 20);

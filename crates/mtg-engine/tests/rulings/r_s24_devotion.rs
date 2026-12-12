@@ -213,7 +213,11 @@ fn an_aura_on_an_opponents_permanent_and_a_siege_they_protect_count_toward_your_
     let hand = t.hand_size(P0);
     assert!(hand >= 1);
     t.answer_yes(P0, true);
-    enter(&mut t, P0, "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno");
+    enter(
+        &mut t,
+        P0,
+        "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",
+    );
     t.resolve_all();
     // {R}{R} + {R} + {R}: four cards.
     assert_eq!(t.hand_size(P0), 4);

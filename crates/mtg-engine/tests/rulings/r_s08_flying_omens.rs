@@ -51,7 +51,10 @@ fn an_omen_can_be_cast_without_paying_its_mana_cost() {
     t.resolve_all();
     assert!(t.in_hand(P0, "Forest"));
     assert!(t.named_on_battlefield("Sagu Wildling").is_empty());
-    assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Sagu Wildling").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Library(P0), "Sagu Wildling").len(),
+        1
+    );
 }
 
 /// P0 casts Charring Bite ({1}{R} sorcery — Omen: "deals 5 damage to target creature

@@ -33,9 +33,11 @@ fn paralyze(t: &mut TestGame, target: ObjectId) {
 
 /// The number of "Exert ... as it attacks?" questions asked since decision `from`.
 fn exert_questions(t: &TestGame, from: usize) -> usize {
-    count_asked(t, from, |d| {
-        matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Exert"))
-    })
+    count_asked(
+        t,
+        from,
+        |d| matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Exert")),
+    )
 }
 
 #[test]
@@ -135,9 +137,8 @@ fn a_creature_is_exerted_as_it_is_declared_as_an_attacker() {
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     let from = t.asked().len();
     let card = t.exile(P0, "Glory-Bound Initiate");
-    let new = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let new =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: LibraryPosition::Top,

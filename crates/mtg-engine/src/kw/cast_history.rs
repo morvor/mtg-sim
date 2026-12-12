@@ -95,7 +95,9 @@ pub fn record_payment(
     }
     if let Some(si) = o.stack.as_mut() {
         si.cast.mana_sources.extend(sources);
-        si.cast.mana_spent_snow_types.extend(snow_types.iter().copied());
+        si.cast
+            .mana_spent_snow_types
+            .extend(snow_types.iter().copied());
         if ability {
             si.cast.mana_spent.extend(types.iter().copied());
         }
@@ -105,10 +107,7 @@ pub fn record_payment(
 /// The cast information of an object: a spell's, or the spell's a permanent was.
 pub(crate) fn object_cast(g: &Game, id: ObjectId) -> Option<&CastInfo> {
     let o = g.try_obj(id)?;
-    o.stack
-        .as_deref()
-        .map(|si| &si.cast)
-        .or(o.cast.as_deref())
+    o.stack.as_deref().map(|si| &si.cast).or(o.cast.as_deref())
 }
 
 /// The payment `whose` refers to.
@@ -158,7 +157,8 @@ fn payment<'a>(g: &'a Game, whose: &str, ctx: &'a Ctx) -> Option<&'a CastInfo> {
 /// `Filter::Custom`: the object shares a color with the mana spent on the activation cost
 /// of the ability being resolved ("a source of your choice that shares a color with the
 /// mana spent on this activation cost", Protective Sphere). Colorless mana shares no color.
-pub const SHARES_COLOR_WITH_MANA_SPENT: &str = "cast history:shares a color with the mana spent on this ability";
+pub const SHARES_COLOR_WITH_MANA_SPENT: &str =
+    "cast history:shares a color with the mana spent on this ability";
 
 /// The colors of the mana spent on the ability being resolved.
 pub fn colors_spent_on_this_ability(g: &Game, ctx: &Ctx) -> ColorSet {
@@ -306,9 +306,9 @@ impl KeywordRules for CastHistory {
             return Some(cast.is_some_and(|c| amount(g, c, what, colors).unwrap_or(0) > 0));
         }
         if name == USING_SOURCE_MANA {
-            return Some(cast.is_some_and(|c| {
-                ctx.source.is_some_and(|s| c.mana_sources.contains(&s))
-            }));
+            return Some(
+                cast.is_some_and(|c| ctx.source.is_some_and(|s| c.mana_sources.contains(&s))),
+            );
         }
         if name == WAS_CAST {
             return Some(cast.is_some());
@@ -317,7 +317,9 @@ impl KeywordRules for CastHistory {
             return Some(cast.is_some_and(|c| c.turn == g.turn.number));
         }
         if name == KICKED {
-            return Some(cast.is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")));
+            return Some(
+                cast.is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")),
+            );
         }
         if let Some(k) = name.strip_prefix(CAST_FOR) {
             return Some(cast.is_some_and(|c| {

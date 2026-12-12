@@ -80,10 +80,18 @@ fn wand_of_wonder_x_is_the_rows_value_for_the_result() {
     for (roll, x) in [(1, 1), (9, 1), (10, 2), (19, 2), (20, 3)] {
         let (t, offered, cast) = wand(roll);
         assert_eq!(offered, x, "roll {roll}");
-        assert_eq!(cast as u32, x, "roll {roll}: each Divination drew two cards");
+        assert_eq!(
+            cast as u32, x,
+            "roll {roll}: each Divination drew two cards"
+        );
         // Each opponent exiled their Divination.
         for p in [P1, P2, P3] {
-            assert!(!t.g.player(p).library.iter().any(|c| t.obj_now(*c).chars.name == "Divination"));
+            assert!(!t
+                .g
+                .player(p)
+                .library
+                .iter()
+                .any(|c| t.obj_now(*c).chars.name == "Divination"));
         }
     }
 }
@@ -296,7 +304,11 @@ fn squirrel_whacker_rolls_its_base_power_and_toughness_as_it_enters() {
         t.resolve_all();
         let w = t.named_on_battlefield("Vedalken Squirrel-Whacker")[0];
         assert_eq!(t.pt(w), (p as i32, tough as i32));
-        assert_eq!(die_rolls(&t), vec![(P0, p), (P0, tough)], "two separate rolls");
+        assert_eq!(
+            die_rolls(&t),
+            vec![(P0, p), (P0, tough)],
+            "two separate rolls"
+        );
     }
 }
 
@@ -450,7 +462,11 @@ fn mr_house_rolls_an_extra_die_for_each_mana_from_treasures() {
     let t = mr_house(2, &[4, 6, 2]);
     assert_eq!(die_rolls(&t), vec![(P0, 4), (P0, 6), (P0, 2)]);
     assert_eq!(subtype_count(&t, P0, "Robot"), 2);
-    assert_eq!(subtype_count(&t, P0, "Treasure"), 1, "the two spent were sacrificed");
+    assert_eq!(
+        subtype_count(&t, P0, "Treasure"),
+        1,
+        "the two spent were sacrificed"
+    );
     // No Treasure: one die.
     let t = mr_house(0, &[5, 6]);
     assert_eq!(die_rolls(&t), vec![(P0, 5)]);

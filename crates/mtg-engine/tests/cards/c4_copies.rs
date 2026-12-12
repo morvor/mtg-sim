@@ -34,7 +34,10 @@ fn metamorphic_alteration_enchanted_creature_is_a_copy_of_the_chosen_creature() 
     assert!(t.on_battlefield(aura), "{}", t.dump_log());
     assert_eq!(t.g.obj(bears).chars.name.as_str(), "Serra Angel");
     assert_eq!(t.pt(bears), (4, 4));
-    assert!(t.g.obj(bears).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(t
+        .g
+        .obj(bears)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
     // The Aura leaves: the creature is itself again.
     t.lands(P0, "Plains", 2);
     let dis = t.hand(P0, "Disenchant");
@@ -109,9 +112,8 @@ fn spirit_of_resilience_may_become_a_copy_of_a_card_that_left_the_graveyard() {
 fn fourteenth_doctor(copy: bool) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let seventh = t.library_top(P0, "The Seventh Doctor");
-    let milled = t
-        .g
-        .move_object(
+    let milled =
+        t.g.move_object(
             seventh,
             mtg_engine::object::Zone::Graveyard(P0),
             mtg_engine::events::MoveCause::Mill,
@@ -137,7 +139,12 @@ fn the_fourteenth_doctor_gains_haste_only_if_it_entered_as_a_copy() {
     supported("The Fourteenth Doctor");
     let haste = mtg_engine::keywords::KeywordKind::Haste;
     let (t, doc) = fourteenth_doctor(true);
-    assert_eq!(t.obj_now(doc).chars.name.as_str(), "The Seventh Doctor", "{}", t.dump_log());
+    assert_eq!(
+        t.obj_now(doc).chars.name.as_str(),
+        "The Seventh Doctor",
+        "{}",
+        t.dump_log()
+    );
     assert!(t.obj_now(doc).has_keyword(haste));
     let (t, doc) = fourteenth_doctor(false);
     assert_eq!(t.obj_now(doc).chars.name.as_str(), "The Fourteenth Doctor");
@@ -156,7 +163,12 @@ fn ulalek_copies_all_spells_you_control() {
     t.cast(P0, dev).go();
     t.resolve_all();
     // The Eldrazi spell and its copy both resolve.
-    assert_eq!(t.named_on_battlefield("Eldrazi Devastator").len(), 2, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Eldrazi Devastator").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -175,7 +187,12 @@ fn metamorphic_alteration_ignores_later_changes_to_the_chosen_creatures_copiable
     // A second Alteration makes the Angel a copy of the Hill Giant: its copiable values
     // change, the Bears' don't.
     alter(&mut t, angel, giant);
-    assert_eq!(t.g.obj(angel).chars.name.as_str(), "Hill Giant", "{}", t.dump_log());
+    assert_eq!(
+        t.g.obj(angel).chars.name.as_str(),
+        "Hill Giant",
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.g.obj(bears).chars.name.as_str(), "Serra Angel");
     assert_eq!(t.pt(bears), (4, 4));
 }
@@ -194,9 +211,17 @@ fn metamorphic_alteration_copying_a_copy_copies_what_it_copies() {
     alter(&mut t, angel, giant);
     assert_eq!(t.g.obj(angel).chars.name.as_str(), "Hill Giant");
     alter(&mut t, bears, angel);
-    assert_eq!(t.g.obj(bears).chars.name.as_str(), "Hill Giant", "{}", t.dump_log());
+    assert_eq!(
+        t.g.obj(bears).chars.name.as_str(),
+        "Hill Giant",
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.pt(bears), (3, 3));
-    assert!(!t.g.obj(bears).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(!t
+        .g
+        .obj(bears)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
 }
 
 /// Cytoshape: "Choose a nonlegendary creature on the battlefield. Target creature becomes
@@ -222,7 +247,12 @@ fn metamorphic_alteration_and_other_copy_effects_apply_in_timestamp_order() {
     cytoshape(&mut t, bears, giant);
     assert_eq!(t.g.obj(bears).chars.name.as_str(), "Hill Giant");
     alter(&mut t, bears, angel);
-    assert_eq!(t.g.obj(bears).chars.name.as_str(), "Serra Angel", "{}", t.dump_log());
+    assert_eq!(
+        t.g.obj(bears).chars.name.as_str(),
+        "Serra Angel",
+        "{}",
+        t.dump_log()
+    );
     // Cytoshape after the Alteration: Cytoshape's copy effect is applied last.
     let mut t = TestGame::new(2);
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
@@ -231,7 +261,12 @@ fn metamorphic_alteration_and_other_copy_effects_apply_in_timestamp_order() {
     let giant = t.battlefield(P1, "Hill Giant");
     alter(&mut t, bears, angel);
     cytoshape(&mut t, bears, giant);
-    assert_eq!(t.g.obj(bears).chars.name.as_str(), "Hill Giant", "{}", t.dump_log());
+    assert_eq!(
+        t.g.obj(bears).chars.name.as_str(),
+        "Hill Giant",
+        "{}",
+        t.dump_log()
+    );
     // Cytoshape ends: the Alteration's copy effect is all that's left.
     t.advance_to(P1, mtg_engine::turn::Step::Upkeep);
     t.g.recompute();

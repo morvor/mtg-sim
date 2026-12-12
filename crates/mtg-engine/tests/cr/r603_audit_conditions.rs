@@ -41,7 +41,8 @@ fn an_intervening_if_false_on_resolution_removes_the_ability() {
     assert_eq!(triggers_of(&t, "Revel in Riches"), 1);
     // In response, P0 sacrifices a Treasure for mana.
     let treasure = t.named_on_battlefield("Treasure Token")[0];
-    t.activate(P0, treasure, 0, &[]).expect("Treasure's mana ability");
+    t.activate(P0, treasure, 0, &[])
+        .expect("Treasure's mana ability");
     assert_eq!(tokens_named(&t, P0, "Treasure"), 9);
     t.resolve();
     assert!(!t.has_lost(P1));
@@ -172,7 +173,11 @@ fn an_unless_choice_is_made_on_resolution_even_if_the_spell_was_countered() {
         .filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
         .map(|(p, _)| *p)
         .collect();
-    assert_eq!(asked, vec![P1, P0], "P1 decides about paying, then P0 about drawing");
+    assert_eq!(
+        asked,
+        vec![P1, P0],
+        "P1 decides about paying, then P0 about drawing"
+    );
     assert_eq!(t.hand_size(P0), hand + 1);
 }
 
@@ -184,7 +189,11 @@ fn a_state_trigger_triggers_once_until_it_leaves_the_stack_and_isnt_rechecked() 
     let dandan = t.battlefield(P0, "Dandân");
     t.settle();
     t.settle();
-    assert_eq!(triggers_of(&t, "Dandân"), 1, "once, while it's on the stack");
+    assert_eq!(
+        triggers_of(&t, "Dandân"),
+        1,
+        "once, while it's on the stack"
+    );
     // Countered: the state still holds, so it triggers again.
     t.lands(P1, "Island", 1);
     let stifle = t.hand(P1, "Stifle");

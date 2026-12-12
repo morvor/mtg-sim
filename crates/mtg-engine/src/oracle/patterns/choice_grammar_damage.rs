@@ -12,9 +12,13 @@ fn group_deals_damage(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (group, rest) = super::pronoun_groups::plural_object_ref(l, b)??;
     let rest = rest.trim_start();
-    let rest = ["deals damage equal to ", "deal damage equal to ", "each deal damage equal to "]
-        .iter()
-        .find_map(|p| rest.strip_prefix(p))?;
+    let rest = [
+        "deals damage equal to ",
+        "deal damage equal to ",
+        "each deal damage equal to ",
+    ]
+    .iter()
+    .find_map(|p| rest.strip_prefix(p))?;
     // "its power" / "their power": each of the sources in turn (the executor binds
     // `vars::AFFECTED` to each).
     let saved = std::mem::replace(&mut b.it, Sel::Var(vars::AFFECTED));
@@ -60,21 +64,23 @@ fn divided_instead(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         (n, r)
     };
-    let among = rest.trim_start().strip_prefix("damage divided as you choose among ")?;
+    let among = rest
+        .trim_start()
+        .strip_prefix("damage divided as you choose among ")?;
     let among = among.strip_suffix(" instead")?;
     if !matches!(
         among,
-        "them" | "those targets" | "those permanents and/or players" | "those creatures and/or planeswalkers"
+        "them"
+            | "those targets"
+            | "those permanents and/or players"
+            | "those creatures and/or planeswalkers"
     ) {
         return None;
     }
     let cond = super::conditions_referents::parse_condition_with(cond, b)
         .or_else(|| crate::oracle::statics::parse_condition(cond, b.ctx))?;
     // The one slot whose damage is divided.
-    let mut divided = b
-        .targets
-        .iter_mut()
-        .filter(|s| s.divide.is_some());
+    let mut divided = b.targets.iter_mut().filter(|s| s.divide.is_some());
     let spec = divided.next()?;
     if divided.next().is_some() {
         return None;

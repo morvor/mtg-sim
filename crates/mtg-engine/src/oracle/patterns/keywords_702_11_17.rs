@@ -12,10 +12,10 @@
 
 use super::{AbilityPattern, EffectPattern, StaticPattern};
 use crate::ability::*;
+use crate::keywords::KeywordKind;
 use crate::oracle::effects::{parse_simple, Builder};
 use crate::oracle::keywords::{parse_keyword_line, protection_qualities, split_keyword_phrases};
 use crate::oracle::phrases::{end, parse_object_phrase};
-use crate::keywords::KeywordKind;
 use crate::oracle::CompileContext;
 
 fn static_ability(effect: StaticEffect, text: &str) -> Ability {
@@ -28,7 +28,10 @@ fn duration_suffix(s: &str) -> (Duration, &str) {
         (" until end of turn", Duration::EndOfTurn),
         (" this turn", Duration::EndOfTurn),
         (" until your next turn", Duration::UntilYourNextTurn),
-        (" until the end of your next turn", Duration::UntilEndOfYourNextTurn),
+        (
+            " until the end of your next turn",
+            Duration::UntilEndOfYourNextTurn,
+        ),
     ] {
         if let Some(r) = s.strip_suffix(suffix) {
             return (d, r);
@@ -149,10 +152,12 @@ pub(crate) fn lost_keywords(s: &str) -> Option<Vec<Modification>> {
             "all landwalk abilities" | "landwalk" => {
                 out.push(Modification::RemoveKeyword(KeywordKind::Landwalk))
             }
-            "all \"bands with other\" abilities" => out.push(Modification::LoseKeywordWithQuality {
-                kind: KeywordKind::Banding,
-                quality: None,
-            }),
+            "all \"bands with other\" abilities" => {
+                out.push(Modification::LoseKeywordWithQuality {
+                    kind: KeywordKind::Banding,
+                    quality: None,
+                })
+            }
             _ => {
                 for k in keyword_list(&p)? {
                     if k.cost.is_some() || k.n.is_some() {
@@ -161,7 +166,10 @@ pub(crate) fn lost_keywords(s: &str) -> Option<Vec<Modification>> {
                     match k.filter {
                         None => out.push(Modification::RemoveKeyword(k.kind)),
                         Some(q)
-                            if matches!(k.kind, KeywordKind::Protection | KeywordKind::Landwalk) =>
+                            if matches!(
+                                k.kind,
+                                KeywordKind::Protection | KeywordKind::Landwalk
+                            ) =>
                         {
                             out.push(Modification::LoseKeywordWithQuality {
                                 kind: k.kind,
@@ -187,7 +195,10 @@ fn loses_keywords(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let (subject, verb_gain, rest) = [(" loses ", "gains"), (" lose ", "gain")]
         .into_iter()
-        .find_map(|(v, g)| l.split_once(v).map(|(s, r)| (s.to_string(), g, r.to_string())))?;
+        .find_map(|(v, g)| {
+            l.split_once(v)
+                .map(|(s, r)| (s.to_string(), g, r.to_string()))
+        })?;
     let (duration, rest) = duration_suffix(&rest);
     // "loses hexproof and gains first strike": the lost part, then what's gained.
     let (lost, gained) = match rest
@@ -333,7 +344,10 @@ fn as_though_no_hexproof(l: &str, text: &str, _ctx: &CompileContext) -> Option<V
         }
         _ => return None,
     };
-    Some(vec![static_ability(StaticEffect::Custom(name.into()), text)])
+    Some(vec![static_ability(
+        StaticEffect::Custom(name.into()),
+        text,
+    )])
 }
 
 /// "Creatures with islandwalk can be blocked as though they didn't have islandwalk"
@@ -341,21 +355,24 @@ fn as_though_no_hexproof(l: &str, text: &str, _ctx: &CompileContext) -> Option<V
 /// have those abilities" (Staff of the Ages).
 fn as_though_no_landwalk(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = l.strip_prefix("creatures with ")?;
-    let which = if r == "landwalk abilities can be blocked as though they didn't have those abilities"
-    {
-        String::new()
-    } else {
-        let (a, b) = r.split_once(" can be blocked as though they didn't have ")?;
-        if a != b || !a.ends_with("walk") || a.contains(' ') {
-            return None;
-        }
-        a.to_string()
-    };
+    let which =
+        if r == "landwalk abilities can be blocked as though they didn't have those abilities" {
+            String::new()
+        } else {
+            let (a, b) = r.split_once(" can be blocked as though they didn't have ")?;
+            if a != b || !a.ends_with("walk") || a.contains(' ') {
+                return None;
+            }
+            a.to_string()
+        };
     let name = format!(
         "{}{which}",
         crate::kw::landwalk::BLOCKABLE_AS_THOUGH_NO_LANDWALK
     );
-    Some(vec![static_ability(StaticEffect::Custom(name.into()), text)])
+    Some(vec![static_ability(
+        StaticEffect::Custom(name.into()),
+        text,
+    )])
 }
 
 /// "~ can't be blocked except by creatures with flying" (Treetop Rangers; a creature

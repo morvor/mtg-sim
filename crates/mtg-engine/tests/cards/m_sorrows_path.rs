@@ -7,7 +7,10 @@ use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn blocking(t: &TestGame, b: ObjectId) -> Vec<ObjectId> {
-    t.g.combat.as_ref().map(|c| c.blocking(b)).unwrap_or_default()
+    t.g.combat
+        .as_ref()
+        .map(|c| c.blocking(b))
+        .unwrap_or_default()
 }
 
 /// P0 attacks with both; P1 blocks `a1` with `b1` and `a2` with `b2`; stops in the declare
@@ -51,7 +54,10 @@ fn the_blockers_swap_what_they_block() {
 #[test]
 fn nothing_happens_if_one_couldnt_block_the_others_attacker() {
     cr!("509.1b");
-    ruling!("Sorrow's Path", "take into account evasion abilities (like flying)");
+    ruling!(
+        "Sorrow's Path",
+        "take into account evasion abilities (like flying)"
+    );
     let mut t = TestGame::new(2);
     let path = t.battlefield(P0, "Sorrow's Path");
     let angel = t.battlefield(P0, "Serra Angel");
@@ -69,7 +75,10 @@ fn nothing_happens_if_one_couldnt_block_the_others_attacker() {
 #[test]
 fn a_blocker_whose_attackers_left_combat_takes_over_and_the_other_blocks_nothing() {
     cr!("506.4", "509.1");
-    ruling!("Sorrow's Path", "if all the creatures that one of the targeted creatures was blocking have left combat");
+    ruling!(
+        "Sorrow's Path",
+        "if all the creatures that one of the targeted creatures was blocking have left combat"
+    );
     let mut t = TestGame::new(2);
     let path = t.battlefield(P0, "Sorrow's Path");
     let wurm = t.battlefield(P0, "Craw Wurm");
@@ -99,9 +108,16 @@ fn the_two_blockers_must_be_controlled_by_the_same_opponent() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(wurm, Entity::Player(P1)), (giant, Entity::Player(P2))]),
+        Answer::Attackers(vec![
+            (wurm, Entity::Player(P1)),
+            (giant, Entity::Player(P2)),
+        ]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(wall, wurm)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, wurm)]),
+    );
     t.answer(
         P2,
         DecisionKind::Blockers,
@@ -114,13 +130,17 @@ fn the_two_blockers_must_be_controlled_by_the_same_opponent() {
     // the other's attacker anyway (CR 802.4a), so only the targets tell.
     t.answer_targets(P0, &[Entity::Object(wall), Entity::Object(bears)]);
     t.activate(P0, path, 0, &[]).unwrap();
-    let ability = t
-        .g
-        .stack
-        .iter()
-        .copied()
-        .find(|s| t.obj(*s).stack.as_ref().is_some_and(|x| !x.chosen.is_empty()))
-        .expect("the ability on the stack");
+    let ability =
+        t.g.stack
+            .iter()
+            .copied()
+            .find(|s| {
+                t.obj(*s)
+                    .stack
+                    .as_ref()
+                    .is_some_and(|x| !x.chosen.is_empty())
+            })
+            .expect("the ability on the stack");
     let targets = t.obj(ability).stack.as_ref().unwrap().chosen[0].targets[0].clone();
     assert_eq!(targets.len(), 2);
     assert!(targets.contains(&Entity::Object(bears)) || targets.contains(&Entity::Object(bears2)));
@@ -130,7 +150,10 @@ fn the_two_blockers_must_be_controlled_by_the_same_opponent() {
 #[test]
 fn a_blocker_tapped_since_it_blocked_couldnt_block_the_others_attackers() {
     cr!("509.1a", "506.4b");
-    ruling!("Sorrow's Path", "Take into account whether those creatures are tapped");
+    ruling!(
+        "Sorrow's Path",
+        "Take into account whether those creatures are tapped"
+    );
     let mut t = TestGame::new(2);
     let path = t.battlefield(P0, "Sorrow's Path");
     let wurm = t.battlefield(P0, "Craw Wurm");

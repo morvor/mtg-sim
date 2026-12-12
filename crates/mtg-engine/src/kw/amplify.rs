@@ -28,9 +28,9 @@ impl KeywordRules for Amplify {
         let n = kw.n.unwrap_or(0);
         let s = StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
             event: ReplacementEvent::EntersBattlefield(Filter::Source),
-            action: ReplacementAction::AsEnters(Box::new(Effect::Custom(SmolStr::new(
-                format!("{AMPLIFY}{n}"),
-            )))),
+            action: ReplacementAction::AsEnters(Box::new(Effect::Custom(SmolStr::new(format!(
+                "{AMPLIFY}{n}"
+            ))))),
             self_replacement: false,
             optional: false,
         }));

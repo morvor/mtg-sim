@@ -43,7 +43,11 @@ fn by_default_shadrix_silverquill_chooses_its_first_two_modes() {
     t.library_top(P1, "Island");
     let hand = t.hand_size(P1);
     assert!(combat_by_default(&mut t));
-    assert_eq!(t.stack_len(), 1, "the trigger is on the stack with two modes");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "the trigger is on the stack with two modes"
+    );
     let top = *t.g.stack.last().unwrap();
     let modes: Vec<Option<usize>> = t
         .obj(top)

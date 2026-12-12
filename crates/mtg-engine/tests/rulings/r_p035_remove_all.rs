@@ -530,7 +530,10 @@ fn corrosion_destroys_your_own_rusted_artifacts_and_clears_all_rust() {
     put(&mut t, ring, "rust", 1);
     let theirs = t.battlefield(P1, "Mind Stone");
     corrosion_upkeep(&mut t, P1);
-    assert!(t.in_graveyard(P0, "Sol Ring"), "destroyed though P0 controls it");
+    assert!(
+        t.in_graveyard(P0, "Sol Ring"),
+        "destroyed though P0 controls it"
+    );
     assert_eq!(t.counters(mine, "rust"), 0, "only the opponent's artifacts");
     assert_eq!(t.counters(theirs, "rust"), 1);
     // Leaving: every rust counter on every permanent is removed (a creature too).

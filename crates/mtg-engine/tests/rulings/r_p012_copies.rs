@@ -365,5 +365,9 @@ fn ivys_copy_is_not_cast() {
     cast_card(&mut t, P1, "Giant Growth", &[obj(bears)]);
     t.resolve_all();
     assert_eq!(t.pt(ivy_id), (5, 4), "the copy resolved");
-    assert_eq!(t.life(P0), 19, "Ebon Drake triggered only for the Giant Growth");
+    assert_eq!(
+        t.life(P0),
+        19,
+        "Ebon Drake triggered only for the Giant Growth"
+    );
 }

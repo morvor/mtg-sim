@@ -2,8 +2,8 @@
 //! entering at the same time as the permanent with the ability, who is affected, and
 //! "if a creature entered the battlefield under your control this turn".
 
-use crate::r_p039_common::*;
 use crate::r_p017_common::enter_copying;
+use crate::r_p039_common::*;
 use crate::r_s01_common::{give_mana_for, supported, triggers_on_stack};
 use crate::r_s02_common::{can_activate, create_token, destroy, target_candidates};
 use mtg_engine::testing::*;
@@ -64,7 +64,12 @@ fn griffin_protector_triggers_for_each_creature_entering_with_it() {
     let mut t = TestGame::new(2);
     let c = return_together(
         &mut t,
-        &["Griffin Protector", "Grizzly Bears", "Grizzly Bears", "Hill Giant"],
+        &[
+            "Griffin Protector",
+            "Grizzly Bears",
+            "Grizzly Bears",
+            "Hill Giant",
+        ],
     );
     assert_eq!(triggers_on_stack(&t, "gets +1/+1"), 3);
     t.resolve_all();

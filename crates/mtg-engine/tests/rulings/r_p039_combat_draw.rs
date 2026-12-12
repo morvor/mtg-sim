@@ -224,7 +224,11 @@ fn ohran_frostfang_triggers_for_each_creature_while_dying() {
     let b = old(&mut t, P0, "Grizzly Bears");
     let blocker = old(&mut t, P1, "Typhoid Rats");
     let hand = t.hand_size(P0);
-    combat(&mut t, &[(o_, pl(P1)), (a, pl(P1)), (b, pl(P1))], &[(blocker, o_)]);
+    combat(
+        &mut t,
+        &[(o_, pl(P1)), (a, pl(P1)), (b, pl(P1))],
+        &[(blocker, o_)],
+    );
     assert!(!t.on_battlefield(o_));
     assert_eq!(t.hand_size(P0), hand + 2);
 }
@@ -579,8 +583,12 @@ fn driven_affects_only_creatures_you_control_as_it_resolves() {
     t.cast(P0, c).method(m[0].clone()).go();
     t.resolve_all();
     let later = old(&mut t, P0, "Hill Giant");
-    assert!(t.obj_now(b).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
-    assert!(!t.obj_now(later).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(t
+        .obj_now(b)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(!t
+        .obj_now(later)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
     let hand = t.hand_size(P0);
     combat(&mut t, &[(b, pl(P1)), (later, pl(P1))], &[]);
     assert_eq!(t.hand_size(P0), hand + 1);
@@ -682,7 +690,10 @@ fn tovolar_triggers_once_for_a_wolf_werewolf() {
         "If a creature you control that's a Wolf and a Werewolf deals combat damage to a player, the first ability triggers only once."
     );
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Tovolar, Dire Overlord // Tovolar, the Midnight Scourge");
+    t.battlefield(
+        P0,
+        "Tovolar, Dire Overlord // Tovolar, the Midnight Scourge",
+    );
     // Changeling Outcast is every creature type.
     let c = old(&mut t, P0, "Changeling Outcast");
     let hand = t.hand_size(P0);
@@ -847,9 +858,10 @@ fn green_goblin_reduction_doesnt_itself_allow_graveyard_casting() {
     let g = t.graveyard(P0, "Grizzly Bears");
     mana_all(&mut t, P0, 3);
     assert!(!can_cast(&mut t, P0, g, CastMethod::Normal));
-    let any = t.g.legal_actions(P0).iter().any(|a| {
-        matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == g)
-    });
+    let any =
+        t.g.legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == g));
     assert!(!any);
 }
 
@@ -889,12 +901,11 @@ fn green_goblin_reduces_only_generic_mana() {
     t.g.discard(P0, e, None);
     t.g.flush_events();
     let e = t.g.current(e);
-    let methods: Vec<_> = t
-        .g
-        .legal_actions(P0)
-        .into_iter()
-        .filter(|a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == e))
-        .collect();
+    let methods: Vec<_> =
+        t.g.legal_actions(P0)
+            .into_iter()
+            .filter(|a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == e))
+            .collect();
     assert!(methods.is_empty(), "{methods:?}");
 }
 
@@ -906,7 +917,11 @@ fn the_ravens_warning_puts_a_sideboard_card_on_top() {
         "a card from outside the game comes from your sideboard"
     );
     let mut t = TestGame::new(2);
-    let side = t.custom(P0, (*mtg_engine::card::card("Serra Angel")).clone(), Zone::Outside(P0));
+    let side = t.custom(
+        P0,
+        (*mtg_engine::card::card("Serra Angel")).clone(),
+        Zone::Outside(P0),
+    );
     let saga = old(&mut t, P0, "The Raven's Warning");
     t.g.add_counters(o(saga), counters::LORE, 2, None);
     yes(&mut t, P0, true);

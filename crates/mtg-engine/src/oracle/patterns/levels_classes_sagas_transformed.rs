@@ -156,7 +156,13 @@ fn f_gendered_return(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         return false;
     };
     // Only after exiling the source.
-    if !matches!(last_effect(prev), Effect::Exile { what: Sel::This, .. }) {
+    if !matches!(
+        last_effect(prev),
+        Effect::Exile {
+            what: Sel::This,
+            ..
+        }
+    ) {
         return false;
     }
     let r = r
@@ -203,13 +209,7 @@ fn f_delayed_exile_then_return(l: &str, prev: &mut Effect, b: &mut Builder) -> b
         return false;
     };
     let exile = std::mem::replace(&mut **effect, Effect::Noop);
-    **effect = Effect::seq(vec![
-        exile,
-        Effect::Move {
-            what: returned,
-            to,
-        },
-    ]);
+    **effect = Effect::seq(vec![exile, Effect::Move { what: returned, to }]);
     true
 }
 

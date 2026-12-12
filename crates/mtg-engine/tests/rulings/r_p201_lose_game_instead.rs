@@ -81,7 +81,11 @@ fn the_replacement_does_nothing_on_concession() {
         t.g.perform_action(P0, Action::Concede).unwrap();
         t.settle();
         assert!(t.has_lost(P0), "{name}");
-        assert_eq!(t.obj(src).zone, mtg_engine::object::Zone::Battlefield, "{name}");
+        assert_eq!(
+            t.obj(src).zone,
+            mtg_engine::object::Zone::Battlefield,
+            "{name}"
+        );
     }
 }
 

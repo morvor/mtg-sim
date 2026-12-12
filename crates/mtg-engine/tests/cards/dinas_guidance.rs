@@ -19,7 +19,11 @@ fn shuffles(t: &TestGame) -> usize {
 fn the_found_creature_card_goes_into_your_hand_or_graveyard() {
     cr!("701.23a", "701.24a");
     let c = card("Dina's Guidance");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     for (choice, zone) in [(0, Zone::Hand(P0)), (1, Zone::Graveyard(P0))] {
         let mut t = TestGame::new(2);
         t.lands(P0, "Forest", 2);

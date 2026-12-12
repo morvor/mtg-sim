@@ -32,7 +32,10 @@ fn jeweled_amulet_stores_mana_of_the_type_spent_to_charge_it() {
 #[test]
 fn jeweled_amulet_uses_the_last_noted_type_and_colorless_can_be_noted() {
     cr!("607.2e");
-    ruling!("Jeweled Amulet", "The types of mana are white, blue, black, red, green, and colorless.");
+    ruling!(
+        "Jeweled Amulet",
+        "The types of mana are white, blue, black, red, green, and colorless."
+    );
     let mut t = TestGame::new(2);
     let amulet = t.battlefield(P0, "Jeweled Amulet");
     t.lands(P0, "Island", 1);
@@ -73,10 +76,9 @@ fn a_new_object_has_no_note() {
     t.resolve_all();
     // It's flickered: the new object keeps no note, even with a charge counter.
     let ex = t.g.exile_object(amulet, None).unwrap();
-    let new = t
-        .g
-        .move_object(ex, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let new =
+        t.g.move_object(ex, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.g.add_counters(Entity::Object(new), "charge", 1, None);
     t.g.untap(new);
     t.activate(P0, new, 1, &[]).unwrap();

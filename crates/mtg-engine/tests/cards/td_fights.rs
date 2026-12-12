@@ -99,7 +99,11 @@ fn neyith_draws_once_for_creatures_fighting_or_becoming_blocked() {
     assert_eq!(t.hand_size(P0), hand + 1);
     // Two creatures becoming blocked at once: one card.
     t.answer_yes(P0, false);
-    declare(&mut t, P0, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        P0,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
+    );
     t.resolve_all();
     let before = t.hand_size(P0);
     t.answer(

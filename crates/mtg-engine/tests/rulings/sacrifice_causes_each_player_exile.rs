@@ -9,7 +9,12 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-fn compiled(name: &str, type_line: &str, text: &str, pt: Option<&str>) -> mtg_engine::card::CardDef {
+fn compiled(
+    name: &str,
+    type_line: &str,
+    text: &str,
+    pt: Option<&str>,
+) -> mtg_engine::card::CardDef {
     use mtg_engine::oracle::{self, CompileContext};
     let tl = TypeLine::parse(type_line);
     let ctx = CompileContext {
@@ -23,7 +28,11 @@ fn compiled(name: &str, type_line: &str, text: &str, pt: Option<&str>) -> mtg_en
         toughness: pt,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     let (p, _) = mtg_engine::card::parse_pt(pt);
     mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: smol_str::SmolStr::new(name),

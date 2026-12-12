@@ -40,7 +40,13 @@ fn armies(g: &Game, p: PlayerId) -> Vec<ObjectId> {
 }
 
 /// `p` amasses [subtype] N (CR 701.47a–c). Returns the Army they chose.
-pub fn amass(g: &mut Game, p: PlayerId, subtype: &Subtype, n: u32, ctx: &mut Ctx) -> Option<ObjectId> {
+pub fn amass(
+    g: &mut Game,
+    p: PlayerId,
+    subtype: &Subtype,
+    n: u32,
+    ctx: &mut Ctx,
+) -> Option<ObjectId> {
     if g.dirty {
         g.recompute();
     }

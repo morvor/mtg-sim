@@ -447,6 +447,7 @@ fn steam_vines_that_player_attaches_it_to_a_land_of_their_choice() {
     assert!(t.on_battlefield(vines));
     assert_eq!(t.obj_now(vines).attached_to, Some(Entity::Object(island)));
     // P1 chose.
-    assert!(t.asked().iter().any(|(p, d)| *p == P1
-        && matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })));
+    assert!(t.asked().iter().any(
+        |(p, d)| *p == P1 && matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })
+    ));
 }

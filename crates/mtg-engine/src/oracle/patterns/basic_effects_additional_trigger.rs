@@ -29,12 +29,12 @@ fn event_condition(ev: &str) -> Option<TriggerCond> {
     // The event itself, not a batch of such events (the cause is matched against the
     // single event that made the ability trigger).
     let parse = |s: String| {
-        crate::oracle::triggers::parse_trigger_condition(&format!("whenever {s}")).map(|t| {
-            match t.0 {
+        crate::oracle::triggers::parse_trigger_condition(&format!("whenever {s}")).map(
+            |t| match t.0 {
                 TriggerCond::Batched { trigger, .. } => *trigger,
                 c => c,
-            }
-        })
+            },
+        )
     };
     if let Some(np) = ev.strip_suffix(" entering or leaving the battlefield") {
         // "a legendary permanent or an artifact": each of them.
@@ -48,7 +48,10 @@ fn event_condition(ev: &str) -> Option<TriggerCond> {
     let forms: [(&str, &str); 6] = [
         (" attacking", " attacks"),
         (" being dealt damage", " is dealt damage"),
-        (" dealing combat damage to a player", " deals combat damage to a player"),
+        (
+            " dealing combat damage to a player",
+            " deals combat damage to a player",
+        ),
         (" dealing damage", " deals damage"),
         (" leaving the battlefield", " leaves the battlefield"),
         (" drawing a card", " draws a card"),
@@ -74,7 +77,9 @@ fn event_condition(ev: &str) -> Option<TriggerCond> {
 fn caused_additional_time(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let ev = end(l).strip_prefix("if ")?.strip_suffix(TAIL)?;
     // Entering or dying alone: see `triggers_additional_time*.rs`.
-    if ev.ends_with(" dying") || ev.ends_with(" entering") || ev.ends_with(" entering the battlefield")
+    if ev.ends_with(" dying")
+        || ev.ends_with(" entering")
+        || ev.ends_with(" entering the battlefield")
     {
         return None;
     }
@@ -101,7 +106,9 @@ fn source_item(s: &str) -> Option<Filter> {
         Some(r) => (true, r),
         None => (
             false,
-            s.strip_prefix("a ").or_else(|| s.strip_prefix("an ")).unwrap_or(s),
+            s.strip_prefix("a ")
+                .or_else(|| s.strip_prefix("an "))
+                .unwrap_or(s),
         ),
     };
     let (f, plural, tail) = parse_object_phrase(s)?;
@@ -133,21 +140,25 @@ fn controls(f: &Filter) -> bool {
 /// more Shrines, ...".
 fn sources_additional_time(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("if a triggered ability of ")?;
-    let (objects, cond) = if let Some(o) = r.strip_suffix(" triggers, that ability triggers an additional time") {
-        match o.split_once(" triggers while ") {
-            Some(_) => return None,
-            None => (o, None),
-        }
-    } else {
-        let (o, rest) = r.split_once(" triggers while ")?;
-        let c = rest.strip_suffix(", that ability triggers an additional time")?;
-        (o, Some(super::super::statics::parse_condition(c, ctx)?))
-    };
+    let (objects, cond) =
+        if let Some(o) = r.strip_suffix(" triggers, that ability triggers an additional time") {
+            match o.split_once(" triggers while ") {
+                Some(_) => return None,
+                None => (o, None),
+            }
+        } else {
+            let (o, rest) = r.split_once(" triggers while ")?;
+            let c = rest.strip_suffix(", that ability triggers an additional time")?;
+            (o, Some(super::super::statics::parse_condition(c, ctx)?))
+        };
     let items: Vec<&str> = objects.split(" or ").collect();
     if items.len() < 2 && cond.is_none() {
         return None;
     }
-    let mut fs: Vec<Filter> = items.iter().map(|i| source_item(i)).collect::<Option<_>>()?;
+    let mut fs: Vec<Filter> = items
+        .iter()
+        .map(|i| source_item(i))
+        .collect::<Option<_>>()?;
     // "a Shaman or another Wizard you control": the controller describes them all.
     if fs.len() > 1 && controls(fs.last().expect("several")) {
         for f in fs.iter_mut() {

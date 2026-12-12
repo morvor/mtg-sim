@@ -74,7 +74,10 @@ pub fn atom(s: &str, b: &mut Builder) -> Option<(Value, String)> {
     // "Whenever ~ deals combat damage to a creature, if that creature was dealt excess
     // damage this turn, you get X {E}, where X is that excess damage." (Overclocked
     // Electromancer): the excess damage the creature was dealt this turn (CR 120.10).
-    if let Some(r) = s.strip_prefix("that excess damage").filter(|r| phrase_end(r)) {
+    if let Some(r) = s
+        .strip_prefix("that excess damage")
+        .filter(|r| phrase_end(r))
+    {
         let raw = crate::oracle::raw_text().to_lowercase();
         if b.in_trigger
             && matches!(b.it, Sel::TriggerObject)
@@ -96,7 +99,11 @@ pub fn atom(s: &str, b: &mut Builder) -> Option<(Value, String)> {
 }
 
 /// Replaces each JSON value equal to `from` by `to`; the number replaced.
-fn replace_json(v: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value) -> usize {
+fn replace_json(
+    v: &mut serde_json::Value,
+    from: &serde_json::Value,
+    to: &serde_json::Value,
+) -> usize {
     if v == from {
         *v = to.clone();
         return 1;
@@ -117,9 +124,15 @@ fn each_of_those_opponents(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     named(b, BATCH_PLAYERS)?;
     let plain = l
-        .replace("each of those opponents' libraries", "each opponent's library")
+        .replace(
+            "each of those opponents' libraries",
+            "each opponent's library",
+        )
         .replace("each of those opponents' hands", "each opponent's hand")
-        .replace("each of those opponents' graveyards", "each opponent's graveyard")
+        .replace(
+            "each of those opponents' graveyards",
+            "each opponent's graveyard",
+        )
         .replace("each of those opponents", "each opponent");
     let e = parse_sentence(&plain, b)?;
     let mut json = serde_json::to_value(&e).ok()?;
@@ -161,7 +174,8 @@ fn last_mut(e: &mut Effect) -> &mut Effect {
 /// of putting it into your hand." after a search that puts one card into its searcher's
 /// hand.
 fn search_destination_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    const ALT: &str = "you may put that card onto the battlefield instead of putting it into your hand";
+    const ALT: &str =
+        "you may put that card onto the battlefield instead of putting it into your hand";
     let l = end(l);
     let cond_s = if let Some(r) = l.strip_prefix(ALT) {
         match r.strip_prefix(" if ") {
@@ -300,7 +314,10 @@ fn one_of_those_from_condition(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (head, rest) = l.split_once(" one of those ")?;
     let (noun, after) = rest.split_once(' ').unwrap_or((rest, ""));
-    let after = after.strip_prefix("of their choice").unwrap_or(after).trim_start();
+    let after = after
+        .strip_prefix("of their choice")
+        .unwrap_or(after)
+        .trim_start();
     let raw = crate::oracle::raw_text().to_lowercase();
     // The condition's phrase: "if that player controls one or more [nouns] [qualifier],".
     let key = format!("if that player controls one or more {noun} ");
@@ -507,7 +524,11 @@ fn if_you_put_counters_on_n(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
         Effect::AddCounters { kind: k, .. } => Some(k.to_string()),
         _ => None,
     };
-    if steps.is_empty() || steps.iter().any(|e| counter_kind(e).as_deref() != Some(kind)) {
+    if steps.is_empty()
+        || steps
+            .iter()
+            .any(|e| counter_kind(e).as_deref() != Some(kind))
+    {
         return false;
     }
     let Some(e) = parse_clause(then, b) else {
@@ -580,7 +601,10 @@ std::thread_local! {
 /// (if the condition holds) the alternative set (CR 601.2c, 608.2c); read as "[Verb] target
 /// creature you own [rest]. If this spell was kicked, instead [verb] any number of target
 /// creatures you own [rest]."
-fn choose_instead_choose_then_act(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn choose_instead_choose_then_act(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     if !ctx.is_spell() || REWRITING_CHOOSE.with(|r| r.get()) {
         return None;
     }
@@ -593,8 +617,10 @@ fn choose_instead_choose_then_act(block: &str, ctx: &crate::oracle::CompileConte
     let (second, r) = r.split_once(". ")?;
     let (verb, r) = r.split_once(" each chosen ")?;
     let (noun, r) = r.split_once(' ').unwrap_or((r, ""));
-    if !matches!(noun, "creature" | "permanent" | "card" | "creature." | "permanent.")
-        || verb.contains(' ')
+    if !matches!(
+        noun,
+        "creature" | "permanent" | "card" | "creature." | "permanent."
+    ) || verb.contains(' ')
         || !first.starts_with("target ")
         || !second.contains("target ")
     {
@@ -604,11 +630,14 @@ fn choose_instead_choose_then_act(block: &str, ctx: &crate::oracle::CompileConte
         Some((x, tail)) => (x.to_string(), format!(" {tail}")),
         None => (r.trim_end_matches('.').to_string(), String::new()),
     };
-    let rest = if rest.is_empty() { String::new() } else { format!(" {rest}") };
+    let rest = if rest.is_empty() {
+        String::new()
+    } else {
+        format!(" {rest}")
+    };
     let lower_verb = verb.to_lowercase();
-    let rewritten = format!(
-        "{verb} {first}{rest}. If {cond}, instead {lower_verb} {second}{rest}.{tail}"
-    );
+    let rewritten =
+        format!("{verb} {first}{rest}. If {cond}, instead {lower_verb} {second}{rest}.{tail}");
     let mut text: Vec<String> = before.iter().map(|s| s.to_string()).collect();
     text.push(rewritten);
     REWRITING_CHOOSE.with(|r| r.set(true));
@@ -669,7 +698,11 @@ inventory::submit! { EffectPattern { name: "referents 5: until end of turn, gain
 /// (CR 702.66; `CastInfo::delved`, which the permanent keeps) has in exile (Soulflayer
 /// rulings: abilities a card would grant itself don't count, and "hexproof from white"
 /// is gained as that variant).
-fn delve_exiled_keywords(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn delve_exiled_keywords(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     if !ctx.is_permanent() {
         return None;
     }
@@ -715,7 +748,9 @@ fn instead_chosen_cards_battlefield_or_hand(l: &str, prev: &mut Effect, b: &mut 
     let Some(r) = end(l).strip_prefix("if ") else {
         return false;
     };
-    let Some((c, rest)) = r.split_once(", instead put the chosen cards onto the battlefield or into your hand") else {
+    let Some((c, rest)) =
+        r.split_once(", instead put the chosen cards onto the battlefield or into your hand")
+    else {
         return false;
     };
     // The rest goes where it went before.
@@ -732,9 +767,9 @@ fn instead_chosen_cards_battlefield_or_hand(l: &str, prev: &mut Effect, b: &mut 
         return false;
     };
     // The move of the chosen cards ("it", after the choice) into your hand.
-    let Some(i) = v.iter().rposition(|e| {
-        matches!(e, Effect::Move { what: Sel::Var(vars::IT), to } if to.zone == ZoneKind::Hand)
-    }) else {
+    let Some(i) = v.iter().rposition(
+        |e| matches!(e, Effect::Move { what: Sel::Var(vars::IT), to } if to.zone == ZoneKind::Hand),
+    ) else {
         return false;
     };
     // The chosen cards' move of a dig ("put those cards into your hand and the rest on
@@ -792,7 +827,13 @@ fn you_choose_for_each_player_instead(l: &str, prev: &mut Effect, b: &mut Builde
         return false;
     };
     let last = last_mut(prev);
-    if !matches!(last, Effect::KeepAndSacrificeRest { who: PlayerRef::EachPlayer, .. }) {
+    if !matches!(
+        last,
+        Effect::KeepAndSacrificeRest {
+            who: PlayerRef::EachPlayer,
+            ..
+        }
+    ) {
         return false;
     }
     let plain = last.clone();

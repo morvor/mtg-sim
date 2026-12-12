@@ -153,12 +153,7 @@ impl KeywordRules for Warp {
 
     fn custom_condition(&self, g: &Game, name: &str, _ctx: &Ctx) -> Option<bool> {
         match name {
-            WARPED_THIS_TURN => Some(
-                g.history
-                    .spells_cast
-                    .iter()
-                    .any(|(_, s)| warped(g, *s)),
-            ),
+            WARPED_THIS_TURN => Some(g.history.spells_cast.iter().any(|(_, s)| warped(g, *s))),
             NONLAND_LEFT_THIS_TURN => Some(
                 g.history
                     .permanents_left

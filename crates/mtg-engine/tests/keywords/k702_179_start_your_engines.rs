@@ -229,7 +229,10 @@ fn a_real_creature_starts_and_raises_your_speed() {
 #[test]
 fn max_speed_is_speed_4() {
     cr!("702.179e");
-    ruling!("Hazoret, Godseeker", "A player “has max speed” if their speed is 4.");
+    ruling!(
+        "Hazoret, Godseeker",
+        "A player “has max speed” if their speed is 4."
+    );
     // "Hazoret can't attack or block unless you have max speed."
     let attack = |s: u32| {
         let mut t = TestGame::new(2);

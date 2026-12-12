@@ -169,7 +169,11 @@ fn ante_cards_cant_be_brought_into_the_game_from_outside_it_without_ante() {
                 ..Default::default()
             },
         );
-        t.custom(P0, (*card("Contract from Below")).clone(), Zone::Outside(P0));
+        t.custom(
+            P0,
+            (*card("Contract from Below")).clone(),
+            Zone::Outside(P0),
+        );
         t.lands(P0, "Mountain", 2);
         let wish = t.hand(P0, "Burning Wish");
         t.cast(P0, wish).go();
@@ -275,4 +279,3 @@ fn only_the_owner_of_an_object_can_ante_it() {
     assert_eq!(t.zone(theirs), Zone::Ante);
     assert_eq!(t.obj_now(theirs).owner, P1);
 }
-

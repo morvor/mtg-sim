@@ -10,7 +10,10 @@ use mtg_engine::*;
 fn double_striker_deals_damage_in_both_combat_damage_steps() {
     cr!("702.4a", "702.4b", "510.4");
     // Fencing Ace: 1/1 double strike.
-    assert_eq!(printed_keywords("Fencing Ace", KeywordKind::DoubleStrike).len(), 1);
+    assert_eq!(
+        printed_keywords("Fencing Ace", KeywordKind::DoubleStrike).len(),
+        1
+    );
     let mut t = TestGame::new(2);
     let ace = t.battlefield(P0, "Fencing Ace");
     t.set_step(P0, Step::BeginningOfCombat);

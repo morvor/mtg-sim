@@ -119,18 +119,27 @@ fn may_play_them(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     } else {
         (None, l)
     };
-    let (spells_only, r) = match (r.strip_prefix("you may play "), r.strip_prefix("you may cast ")) {
+    let (spells_only, r) = match (
+        r.strip_prefix("you may play "),
+        r.strip_prefix("you may cast "),
+    ) {
         (Some(r), _) => (false, r),
         (None, Some(r)) => (true, r),
         (None, None) => return false,
     };
-    let Some(r) = ["that card", "those cards", "them", "it", "the exiled card", "the exiled cards"]
-        .iter()
-        .find_map(|p| {
-            r.strip_prefix(p)
-                .filter(|x| x.is_empty() || x.starts_with(' '))
-        })
-    else {
+    let Some(r) = [
+        "that card",
+        "those cards",
+        "them",
+        "it",
+        "the exiled card",
+        "the exiled cards",
+    ]
+    .iter()
+    .find_map(|p| {
+        r.strip_prefix(p)
+            .filter(|x| x.is_empty() || x.starts_with(' '))
+    }) else {
         return false;
     };
     let duration = match (duration, r.trim()) {
@@ -156,7 +165,11 @@ fn may_play_them(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
         duration,
         free: false,
     };
-    let grant = if spells_only { grant.cast_only() } else { grant };
+    let grant = if spells_only {
+        grant.cast_only()
+    } else {
+        grant
+    };
     *prev = Effect::seq(vec![old, grant]);
     true
 }

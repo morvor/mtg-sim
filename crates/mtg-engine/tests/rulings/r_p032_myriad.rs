@@ -91,7 +91,11 @@ fn myriad_token_attacks_jace(
     let tok = attack_p1(t, attacker);
     assert_eq!(tok.len(), n_tokens);
     let offered = attack_choices(t, from);
-    assert_eq!(offered.len(), n_tokens, "one choice per token, as it's created");
+    assert_eq!(
+        offered.len(),
+        n_tokens,
+        "one choice per token, as it's created"
+    );
     for o in offered {
         let mut o = o.clone();
         o.sort();
@@ -200,7 +204,9 @@ fn granted_myriad_tokens_attack_the_player_or_a_planeswalker_never_a_battle() {
     t.set_step(P0, Step::PrecombatMain);
     let cmd = t.battlefield(P0, "Mass of Mysteries");
     t.g.objects[cmd.0 as usize].is_commander = true;
-    t.g.players[0].commander_names.push("Mass of Mysteries".into());
+    t.g.players[0]
+        .commander_names
+        .push("Mass of Mysteries".into());
     let forger = t.battlefield(P0, "Ironwill Forger");
     t.answer_targets(P0, &[obj(forger)]);
     t.advance_to(P0, Step::BeginningOfCombat);

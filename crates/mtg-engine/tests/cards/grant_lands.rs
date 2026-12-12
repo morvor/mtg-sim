@@ -42,7 +42,10 @@ fn lithoform_blight_enchanted_land_loses_land_types_and_abilities() {
     let o = t.obj_now(forest);
     assert!(!o.chars.has_subtype("Forest"));
     assert!(o.chars.card_types.contains(CardType::Land));
-    assert!(o.chars.supertypes.contains(mtg_engine::types::Supertype::Basic));
+    assert!(o
+        .chars
+        .supertypes
+        .contains(mtg_engine::types::Supertype::Basic));
     // "{T}: Add {C}" and "{T}, Pay 1 life: Add one mana of any color", not {G}.
     assert_eq!(mana_abilities(&t, forest), 2);
 }
@@ -106,7 +109,10 @@ fn sheltering_prayers_basic_lands_of_players_with_few_lands_have_shroud() {
     let nonbasic = t.battlefield(P0, "Mutavault");
     t.settle();
     assert!(!t.obj_now(nonbasic).has_keyword(KeywordKind::Shroud));
-    assert!(!t.obj_now(few[0]).has_keyword(KeywordKind::Shroud), "now four lands");
+    assert!(
+        !t.obj_now(few[0]).has_keyword(KeywordKind::Shroud),
+        "now four lands"
+    );
 }
 
 #[test]
@@ -140,5 +146,8 @@ fn alpine_moon_named_lands_lose_their_abilities_and_gain_any_color() {
     // Not your own lands, nor lands with another name.
     assert!(t.obj_now(mine).has_keyword(KeywordKind::Indestructible));
     assert_eq!(mana_abilities(&t, other), 1);
-    assert_eq!(t.obj_now(other).chars.abilities.len(), mtg_engine::card("Mutavault").faces[0].chars.abilities.len());
+    assert_eq!(
+        t.obj_now(other).chars.abilities.len(),
+        mtg_engine::card("Mutavault").faces[0].chars.abilities.len()
+    );
 }

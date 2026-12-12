@@ -367,7 +367,10 @@ fn the_defending_player_chooses_which_required_blocker_blocks() {
         assert!(!legal_blocks(&mut t, P1, &[]), "{equipment}");
         assert!(!legal_blocks(&mut t, P1, &[(other, bears)]), "{equipment}");
         block_and_finish(&mut t, P1, &[(b, bears)]);
-        assert!(!t.on_battlefield(b) || t.obj_now(b).damage > 0, "{equipment}");
+        assert!(
+            !t.on_battlefield(b) || t.obj_now(b).damage > 0,
+            "{equipment}"
+        );
         assert!(t.on_battlefield(a), "{equipment}");
     }
 }
