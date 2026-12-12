@@ -138,15 +138,34 @@ struct Pre {
     loss_effects: Vec<(u32, PlayerId)>,
 }
 
+/// What [`begin`] started, handed back to [`end`]. Dropped without [`end`] (a panic
+/// unwinding through the settle loop, caught further up), it discards its record and any
+/// opened after it, so no stale record stays open on the thread to collect the steps of
+/// later settles.
+pub struct Started(Option<usize>);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        if let Some(depth) = self.0.take() {
+            let _ = ACTIVE.try_with(|a| {
+                if let Ok(mut a) = a.try_borrow_mut() {
+                    a.truncate(depth);
+                }
+            });
+        }
+    }
+}
+
 /// Called as [`Game::settle`] starts: starts a record if recording is on.
-pub fn begin(g: &Game) -> bool {
+pub fn begin(g: &Game) -> Started {
     let on = has_sink() || (snapshot_dir().is_some() && !std::thread::panicking());
     if !on {
-        return false;
+        return Started(None);
     }
     let _ = g;
-    ACTIVE.with(|a| {
-        a.borrow_mut().push(Rec {
+    let depth = ACTIVE.with(|a| {
+        let mut a = a.borrow_mut();
+        a.push(Rec {
             steps: Vec::new(),
             pre: None,
             pending_before: BTreeSet::new(),
@@ -154,9 +173,16 @@ pub fn begin(g: &Game) -> bool {
             second_waiting: Vec::new(),
             eventful: false,
             check_events: None,
-        })
+        });
+        a.len() - 1
     });
-    true
+    Started(Some(depth))
+}
+
+/// Whether a settle loop is being recorded on this thread (none once every settle ended,
+/// or unwound).
+pub fn is_recording() -> bool {
+    recording()
 }
 
 fn with_rec(f: impl FnOnce(&mut Rec)) {
@@ -381,11 +407,15 @@ pub fn after_placement(g: &Game) {
 }
 
 /// Called as [`Game::settle`] ends.
-pub fn end(g: &Game, started: bool, did: bool) {
-    if !started {
+pub fn end(g: &Game, mut started: Started, did: bool) {
+    let Some(depth) = started.0.take() else {
         return;
-    }
-    let Some(rec) = ACTIVE.with(|a| a.borrow_mut().pop()) else {
+    };
+    let Some(rec) = ACTIVE.with(|a| {
+        let mut a = a.borrow_mut();
+        a.truncate(depth + 1);
+        a.pop()
+    }) else {
         return;
     };
     if !rec.eventful && !has_sink() {
@@ -400,15 +430,16 @@ pub fn end(g: &Game, started: bool, did: bool) {
             .collect();
         json!({"winners": winners, "draw": winners.is_empty()})
     });
-    let record = json!({
-        "eventful": rec.eventful,
-        "steps": rec.steps,
-        "did": did,
-        "result": result,
-        "priority": g.turn.priority.map(|p| p.0),
-        "cleanup": g.turn.step == Step::Cleanup,
-        "turn": g.turn.number,
-    });
+    // The steps are moved into the record (`json!` would serialize a deep copy of them).
+    let mut record = Map::new();
+    record.insert("eventful".into(), json!(rec.eventful));
+    record.insert("steps".into(), J::Array(rec.steps));
+    record.insert("did".into(), json!(did));
+    record.insert("result".into(), json!(result));
+    record.insert("priority".into(), json!(g.turn.priority.map(|p| p.0)));
+    record.insert("cleanup".into(), json!(g.turn.step == Step::Cleanup));
+    record.insert("turn".into(), json!(g.turn.number));
+    let record = J::Object(record);
     if has_sink() {
         SINK.with(|s| {
             if let Some(f) = s.borrow_mut().as_mut() {
@@ -2386,7 +2417,6 @@ pub fn snapshot_dir() -> Option<&'static std::path::Path> {
 }
 
 fn write_line(dir: &std::path::Path, line: &J) {
-    use std::io::Write;
     use std::sync::{Mutex, OnceLock};
     static FILE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
     let f = FILE.get_or_init(|| {
@@ -2401,7 +2431,7 @@ fn write_line(dir: &std::path::Path, line: &J) {
     });
     if let Some(f) = f {
         if let Ok(mut f) = f.lock() {
-            let _ = writeln!(f, "{line}");
+            let _ = crate::record_file::write_record(&mut *f, line);
         }
     }
 }

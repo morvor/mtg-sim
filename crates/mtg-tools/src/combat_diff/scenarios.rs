@@ -469,6 +469,7 @@ mod tests {
             dump: None,
             quiet: false,
             show_known: false,
+            skip_cards: false,
         };
         let t = run(&opts);
         for r in &t.reports {

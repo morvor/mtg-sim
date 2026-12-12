@@ -96,8 +96,33 @@ pub fn without_manual<T>(f: impl FnOnce() -> T) -> T {
     r
 }
 
+/// `text` with each character whose lowercase is another length in UTF-8 (the Kelvin sign,
+/// 'İ', 'Ⱥ') written in lowercase. The compiler finds words in a lowercased copy of a text
+/// and cuts the text itself at the same byte offsets, which then fall on the same
+/// characters. (No Oracle text has such a character; arbitrary text can.)
+pub(crate) fn case_stable(text: &str) -> std::borrow::Cow<'_, str> {
+    let stable = |c: char| {
+        let mut l = c.to_lowercase();
+        l.next().is_some_and(|x| x.len_utf8() == c.len_utf8()) && l.next().is_none()
+    };
+    if text.chars().all(stable) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if stable(c) {
+            out.push(c);
+        } else {
+            out.extend(c.to_lowercase());
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// Compiles a face's oracle text.
 pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
+    let text = case_stable(text);
+    let text: &str = &text;
     RAW_TEXT.with(|r| *r.borrow_mut() = text.to_string());
     let prev_name = CARD_NAME.with(|r| r.replace(ctx.card_name.to_string()));
     let mut out = Compiled::default();
@@ -906,5 +931,107 @@ mod tests {
     fn splits_cost() {
         assert_eq!(split_cost("{T}: Add {G}."), Some(("{T}", "Add {G}.")));
         assert_eq!(split_cost("Whenever you gain life, draw: nope"), None);
+    }
+
+    /// Every character of a case-stable text keeps its UTF-8 length in lowercase, so an
+    /// offset found in the lowercased text falls on the same character in the text.
+    #[test]
+    fn case_stable_text_keeps_its_offsets_in_lowercase() {
+        let mut buf = [0u8; 4];
+        for c in (0..=0x10FFFF).filter_map(char::from_u32) {
+            for x in case_stable(c.encode_utf8(&mut buf)).chars() {
+                let mut l = x.to_lowercase();
+                let one = l.next().is_some_and(|y| y.len_utf8() == x.len_utf8());
+                assert!(one && l.next().is_none(), "{c:?}");
+            }
+        }
+        let text = "Flying\n\u{2022} \u{c9}lan \u{2014} \u{3a3}";
+        assert!(matches!(case_stable(text), std::borrow::Cow::Borrowed(_)));
+        assert_eq!(case_stable("\u{212A}\u{130}\u{23A}"), "ki\u{307}\u{2C65}");
+    }
+
+    /// Texts that cut a string inside a character or past its end (found reviewing the
+    /// oracle fuzz target's first crash, item coverage-fuzz-2): an offset found in one
+    /// string used in another (a lowercased copy whose characters are of other lengths, the
+    /// end of a line after its condition, a rewording of the line, a line trimmed by more
+    /// than its period), a first character taken to be one byte, a subject taken to have
+    /// words after it. They compile.
+    #[test]
+    fn offsets_from_another_string_dont_cut_inside_a_character() {
+        fn ctx(type_line: &TypeLine) -> CompileContext<'_> {
+            CompileContext {
+                card_name: "Test Card",
+                full_name: "Test Card",
+                type_line,
+                layout: Layout::Normal,
+                face_index: 0,
+                keywords: &[],
+                power: None,
+                toughness: None,
+            }
+        }
+        let permanent = TypeLine::parse("Creature \u{2014} Human Wizard");
+        let spell = TypeLine::parse("Sorcery");
+        // The Kelvin sign is 3 bytes and its lowercase 'k' one; 'Ⱥ' is 2 and 'ⱥ' 3.
+        let permanent_texts = [
+            "\u{212A} this creature gets +1/+1.",
+            "\u{212A}\u{212A}. Any player may pay {1} for that player to ignore this effect until end of turn.",
+            "Each \u{23A} card in your graveyard has unearth \u{e9}.",
+            "Each \u{23A} card in your hand has miracle \u{e9}.",
+            "~ has first strike \u{212A} as long as it's blocking or blocked by a Goblin.",
+            "\u{23A} spells you cast have prowl \u{e9}.",
+            "\u{212A} as long as they all share a color.",
+            "During your turn, \u{212A} and \u{23A}\u{23A} cost {1} less to cast.",
+            "\u{212A} and can't be countered.",
+            "\u{212A} and can't have counters put on it.",
+            "~ can't attack \u{212A} unless defending player controls an Island.",
+            "Each \u{23A}\u{23A}\u{23A}\u{23A}\u{23A}\u{23A}\u{23A}\u{23A}\u{23A}\u{23A} card in your hand has ninjutsu \u{e9}.",
+            "Commander ninjutsu \u{212A}",
+            "\u{212A}ic\u{212A}er {2}",
+            "Whenever ~ attacks, if you control a creature named \u{23A}, \u{e9}\u{e9} draw a card.",
+            "When ~ enters, \u{212A}. When you do, choose one \u{2014}\n\u{2022} Draw a card.\n\u{2022} You gain 1 life.",
+            "When ~ enters, \u{212A}. When you remove a counter this way, choose one \u{2014}\n\u{2022} Draw a card.\n\u{2022} You gain 1 life.",
+            "When ~ enters, choose one \u{212A} and draw a card \u{2014}\n\u{2022} Draw a card.\n\u{2022} You gain 1 life.",
+            "\u{23A}\u{23A} and Goblins have \u{212A}x.",
+            // The line after a condition, or reworded ("for every two" as "for each").
+            "As long as ~ has a abcdefghijk\u{e9} counter on it, creatures you control get +1/+1 and can't have counters put on it.",
+            "As long as ~ has a abcdefghijklmnopq\u{e9} counter on it, spells you cast cost {1} less to cast and can't be countered.",
+            "As long as ~ has a abcdefghijk\u{e9} counter on it, creatures you control get +1/+1 as long as they all share a color.",
+            "Spells you cast cost {1} less to cast for every two artifacts \u{e9}\u{e9}\u{e9}\u{e9} and can't be countered.",
+            "During your turn, creatures you control get +1/+0 for every two artifacts \u{e9}\u{e9}\u{e9}\u{e9} and spells you cast cost {1} less to cast.",
+            // A creature type's first letter.
+            "~ has all activated abilities of all \u{e9} cards exiled with ~.",
+        ];
+        for text in permanent_texts {
+            let _ = compile(text, &ctx(&permanent));
+        }
+        let spell_texts = [
+            "As long as \u{23A} and ~ is in your graveyard, it has \u{e9}.",
+            "If a is less than b, \u{212A} the difference.",
+            "\u{212A}. X can't be greater than 3.",
+            "\u{23A}\u{23A}\nCreate a 1/1 white Soldier creature token named \u{212A}x.",
+            // Nothing after the subject.
+            "Return the top creature card of your graveyard to the battlefield. It.",
+            "Return the top creature card of your graveyard to the battlefield. That creature.",
+            // A line's end trimmed by more than its period.
+            "Choose one. \u{c9} has that base power and toughness, becomes that creature type, and gains that ability .\n\u{2022} 1/3 Turtle with hexproof.\n\u{2022} 2/2 Fox with vigilance.",
+        ];
+        for text in spell_texts {
+            let _ = compile(text, &ctx(&spell));
+        }
+        // The same grammars still read their texts.
+        for (text, type_line) in [
+            (
+                "Spells with flash you cast cost {1} less to cast and can't be countered.",
+                &permanent,
+            ),
+            (
+                "Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn.",
+                &spell,
+            ),
+        ] {
+            let r = compile(text, &ctx(type_line));
+            assert!(r.unsupported.is_empty(), "{text}: {:?}", r.unsupported);
+        }
     }
 }

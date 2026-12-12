@@ -341,7 +341,7 @@ fn block_cost_and_requirements() {
             creature(10, P1, 2, 2),
             creature(20, P2, 1, 1)
                 .with(Ability::BlocksEachCombatIfAble)
-                .with(Ability::BlockCost(2)),
+                .with(Ability::BlockCost(2.into())),
         ],
     );
     let c = combat_after(&s, &attack_p2(&[10]));

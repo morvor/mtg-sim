@@ -2402,7 +2402,8 @@ fn s_activated_abilities_of_exiled(
             if crate::types::CardType::from_word(k).is_some() {
                 k.to_string()
             } else {
-                let title = k[..1].to_uppercase() + &k[1..];
+                // (A first character of one byte: creature types are ASCII.)
+                let title = k.get(..1)?.to_uppercase() + &k[1..];
                 if !crate::types::is_creature_type(&title) {
                     return None;
                 }

@@ -600,8 +600,9 @@ fn bundle_modes(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<
             subj.strip_suffix(
                 " has that base power and toughness, becomes that creature type, and gains that ability",
             )?;
-            let subj = &instr[instr.len() - instr_l.len() - (instr.len() - instr.trim_end_matches('.').len())..];
-            let subj = &subj[lead.len()..lead.len() + instr_l.len() - lead.len() - " has that base power and toughness, becomes that creature type, and gains that ability".len()];
+            // `instr_l` is `instr` lowercased with its end trimmed (by more than its period
+            // in "... ability ."), and starts where `instr` does.
+            let subj = instr.get(lead.len()..instr_l.len() - " has that base power and toughness, becomes that creature type, and gains that ability".len())?;
             // The creature types only: a mode's words are its creature types.
             if words.split(' ').any(|w| crate::types::Color::from_word(w).is_some()) {
                 return None;

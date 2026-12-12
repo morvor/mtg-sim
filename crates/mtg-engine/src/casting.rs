@@ -518,8 +518,12 @@ impl Game {
     // ------------------------------------------------------------------
 
     /// Priority actions available to a player (a superset check: some may still fail
-    /// when attempted, in which case the game state is rolled back).
+    /// when attempted, in which case the game state is rolled back). None for a player id
+    /// the game doesn't have.
     pub fn legal_actions(&mut self, p: PlayerId) -> Vec<Action> {
+        if p.idx() >= self.players.len() {
+            return vec![];
+        }
         if self.dirty {
             self.recompute();
         }
@@ -779,8 +783,12 @@ impl Game {
     /// Cards in zones other than hand that the player may be able to play because of
     /// static permissions or grants. Whether a particular way of playing the card is
     /// permitted is decided by [`Game::permission_allows`] (CR 601.3e: the permission
-    /// looks at the characteristics the card would have as it's played).
+    /// looks at the characteristics the card would have as it's played). None for a player
+    /// id the game doesn't have.
     pub fn permitted_cards(&self, p: PlayerId) -> Vec<ObjectId> {
+        if p.idx() >= self.players.len() {
+            return vec![];
+        }
         let mut out = crate::permissions::effect_permitted_cards(self, p);
         // CR 722.3c: a prepared permanent's controller may cast its prepare-spell copy.
         // CR 903.8: a player may cast a commander they own from the command zone.
@@ -825,8 +833,12 @@ impl Game {
 
     /// Ways a card can be cast by this player from where it is, each with the permission
     /// it uses if an effect's permission is needed or chosen for it (CR 601.2, 601.3; see
-    /// `permissions.rs`).
+    /// `permissions.rs`). None for a player or object that doesn't exist (the check of
+    /// [`Game::cast_spell`]).
     pub fn cast_options(&self, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+        if self.check_actor_and_object(p, card).is_err() {
+            return vec![];
+        }
         let all = self.permitted_cast_options(p, card);
         let mut out = if crate::permissions::own_only()
             || !crate::permissions::may_be_permitted(self, p, card)
@@ -1075,8 +1087,12 @@ impl Game {
     }
 
     /// Whether the player could begin casting the card this way right now (timing,
-    /// permissions, targets, and an optimistic cost check).
+    /// permissions, targets, and an optimistic cost check). False for a player or object
+    /// that doesn't exist (the check of [`Game::cast_spell`]).
     pub fn can_begin_cast(&self, p: PlayerId, card: ObjectId, opt: &CastOption) -> bool {
+        if self.check_actor_and_object(p, card).is_err() {
+            return false;
+        }
         self.can_begin_cast_checking(p, card, opt, true)
     }
 
@@ -1373,7 +1389,13 @@ impl Game {
     /// from being cast: as the spell it is (its mana value includes X, CR 202.3e, 601.3a),
     /// and as the card `card` in the zone it's cast from with that X ("Players can't cast
     /// spells from graveyards" applies to a spell with {X} proposed from a graveyard).
-    fn proposed_cast_prohibited(&self, p: PlayerId, card: ObjectId, id: ObjectId, x: i64) -> bool {
+    pub(crate) fn proposed_cast_prohibited(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        id: ObjectId,
+        x: i64,
+    ) -> bool {
         let proposed = &self.obj(id).chars;
         let mut from_zone = proposed.clone();
         if let Some(m) = from_zone.mana_cost.as_mut() {
@@ -1387,7 +1409,12 @@ impl Game {
     /// value is announced (CR 107.3a), then gives it back the X it had: its mana value
     /// includes that X (CR 202.3e), for the cost changes and prohibitions that look at it
     /// (CR 601.2e, 601.2f).
-    fn with_spell_x<R>(&mut self, id: ObjectId, x: i64, f: impl FnOnce(&Game) -> R) -> R {
+    pub(crate) fn with_spell_x<R>(
+        &mut self,
+        id: ObjectId,
+        x: i64,
+        f: impl FnOnce(&Game) -> R,
+    ) -> R {
         let old = self.objects[id.0 as usize]
             .stack
             .as_mut()
@@ -1511,7 +1538,7 @@ impl Game {
     /// game and the object exists and hasn't left its zone (CR 400.7: an object that moved
     /// is a new object, named by its new id). Callers outside `Game::ask` (tests, embedders,
     /// mtg-api) can name anything; such a call is refused rather than a panic.
-    fn check_actor_and_object(&self, p: PlayerId, id: ObjectId) -> Result<(), Illegal> {
+    pub(crate) fn check_actor_and_object(&self, p: PlayerId, id: ObjectId) -> Result<(), Illegal> {
         if p.idx() >= self.players.len() {
             return Err(Illegal(format!("{p:?} isn't in the game")));
         }
@@ -2175,15 +2202,18 @@ impl Game {
                 // value is judged with the spell having it as its X (`with_spell_x`), and
                 // since a change can apply only from some mana value on ("Creature spells
                 // you cast with mana value 6 or greater cost {2} less"), a value may be
-                // covered when a smaller one isn't: every one is looked at.
+                // covered when a smaller one isn't: every one is looked at. So can convoke,
+                // improvise and delve, which help pay the total cost determined with X
+                // (CR 702.51a, 702.126a, 702.66a; Chord of Calling's ruling: "first choose
+                // the value for X ... Then you can tap creatures you control to help pay
+                // that cost"): the mana counted is what they leave to pay.
                 let avail = self.max_mana_available(p) as i64;
                 let mut m = avail;
                 for n in avail + 1..=avail + 64 {
                     let total = self.with_spell_x(id, n, |g| {
-                        g.total_cost_with(p, id, &chars, opt, n as u32, &extra)
-                            .mana
-                            .as_ref()
-                            .map_or(0, |m| m.mana_value()) as i64
+                        let mut c = g.total_cost_with(p, id, &chars, opt, n as u32, &extra);
+                        crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                        c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
                     });
                     if total <= avail {
                         m = n;
@@ -2283,6 +2313,15 @@ impl Game {
             }
             // (A value the alternative cost can't be paid with isn't a legal choice, nor is
             // one the spell's text forbids: "X can't be 0", CR 107.3a.)
+            // The differential harness's record (`costs_export.rs`; off unless enabled).
+            crate::costs_export::x_offered(crate::costs_export::XFor::Spell(id), x_min, max);
+            if crate::costs_export::recording() {
+                let n = max + 1;
+                let allowed = x_ok(n) && x_cap.is_none_or(|c| n <= c);
+                crate::costs_export::x_next_spell(
+                    self, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
+                );
+            }
             let answer = self.ask(
                 p,
                 Decision::ChooseX {
@@ -2418,7 +2457,9 @@ impl Game {
                 }
             }
         }
+        crate::costs_export::begin_total();
         let (mut total, mut x_left) = self.total_cost_and_x(p, id, &chars, opt, x as u32, &extra);
+        crate::costs_export::end_total();
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
         }
@@ -2441,8 +2482,11 @@ impl Game {
             .then_some(chars.mana_cost.clone())
             .flatten();
         crate::cast_rules::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
+        crate::costs_export::total_open(&total);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
+        // The differential harness's record (`costs_export.rs`; off unless enabled).
+        crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
         // pay part of it other than with mana (the X part first, as for reductions).
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
@@ -2453,7 +2497,11 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
-        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total)?;
+        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
+        if let Err(e) = &relied_on {
+            crate::costs_export::paid(self, Err(&e.0), &[]);
+        }
+        let relied_on = relied_on?;
         // What convoke, improvise and the like tapped (CR 702.51a, 702.126a).
         let paid_otherwise: Vec<ObjectId> = untapped
             .into_iter()
@@ -2523,11 +2571,17 @@ impl Game {
         // A spell cast "if able" during a resolution: activating mana abilities for it is
         // still the player's choice (CR 601.2g).
         if !crate::cost_rules::agrees_to_activate_mana_abilities(self, p, id, &total, &spend) {
+            crate::costs_export::paid(self, Err("declined mana abilities"), &paid_otherwise);
             return Err(Illegal(crate::cost_rules::DECLINED_MANA_ABILITIES.into()));
         }
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
         self.paid_otherwise = prev_otherwise;
+        crate::costs_export::paid(
+            self,
+            paid.as_ref().map_err(|e| e.0.as_str()),
+            &paid_otherwise,
+        );
         ctx.cost_of = None;
         let paid = paid?;
         if paid_otherwise
@@ -2765,14 +2819,15 @@ impl Game {
                         match &cm.change {
                             // A repeated part ("{1}{G} more for each target beyond the
                             // first") is part of the total before reductions apply.
-                            CostChange::AdditionalCost(c) => add_cost(
-                                &mut cost,
-                                &crate::kw::cumulative_upkeep::expand_repeated(
+                            CostChange::AdditionalCost(c) => {
+                                let c = crate::kw::cumulative_upkeep::expand_repeated(
                                     self,
                                     &crate::cost_sets::unannounced_repeats_left_out(self, card, c),
                                     &ctx,
-                                ),
-                            ),
+                                );
+                                crate::costs_export::own_additional(&c);
+                                add_cost(&mut cost, &c)
+                            }
                             // Alternative and optional costs are announced as the spell
                             // is cast (see `cost_choices`).
                             other => {
@@ -2888,8 +2943,12 @@ impl Game {
     // Activated abilities (CR 602)
     // ------------------------------------------------------------------
 
-    /// Activated abilities the player may activate now: (source, ability).
+    /// Activated abilities the player may activate now: (source, ability). None for a
+    /// player id the game doesn't have.
     pub fn activatable_abilities(&mut self, p: PlayerId) -> Vec<(ObjectId, Ability)> {
+        if p.idx() >= self.players.len() {
+            return vec![];
+        }
         let mut out = Vec::new();
         for id in self.live_objects() {
             let o = self.obj(id);
@@ -3377,6 +3436,23 @@ impl Game {
         let mut x = 0i64;
         if has_x {
             let mut max = crate::activation_costs::x_bound(self, p, act);
+            // Cost reductions, and paying mana otherwise ("you may tap an untapped creature
+            // you control rather than pay that mana"), can let X exceed the mana available
+            // (Training Grounds' ruling: "If you control Training Grounds and you activate
+            // the ability with X equal to 5, you'll have to pay only {3}{B}{B}"): the
+            // greatest X whose total cost the mana available could still cover is offered
+            // too (looked for up to 64 more), as for a spell's X (`default-numbers`).
+            if paid_cost.mana.as_ref().is_some_and(|m| m.has_x()) {
+                let avail = self.max_mana_available(p) as i64;
+                for n in avail + 1..=avail + 64 {
+                    let mut c =
+                        self.ability_total_cost_with(p, src, a, act, None, n as u32, alt.as_ref());
+                    crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut c);
+                    if c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64 <= avail {
+                        max = max.max(n);
+                    }
+                }
+            }
             let rules = crate::payment_rules::ability_rules(act);
             if let Some(cap) = crate::payment_rules::x_maximum(self, &rules, &ctx) {
                 max = max.min(cap);
@@ -3438,6 +3514,28 @@ impl Game {
             } else {
                 max
             };
+            // The differential harness's record (`costs_export.rs`; off unless enabled).
+            crate::costs_export::x_offered(
+                crate::costs_export::XFor::Ability(src, a.uid),
+                min,
+                max,
+            );
+            if crate::costs_export::recording() {
+                let n = max + 1;
+                let allowed = holds(self, n)
+                    && crate::payment_rules::x_maximum(self, &rules, &ctx).is_none_or(|c| n <= c);
+                crate::costs_export::x_next_ability(
+                    self,
+                    p,
+                    src,
+                    a,
+                    act,
+                    alt.as_ref(),
+                    &ctx,
+                    n,
+                    allowed,
+                );
+            }
             x = match self.ask(
                 p,
                 Decision::ChooseX {
@@ -3532,6 +3630,7 @@ impl Game {
                 .collect();
             let mana: Vec<crate::mana::ManaType> =
                 added.iter().flat_map(|(_, m)| m.iter().copied()).collect();
+            crate::costs_export::mana_activated(src, a.uid, &mana);
             // CR 605.1b: the mana each player added because of it.
             for (player, m) in added {
                 if !m.is_empty() {
@@ -3606,10 +3705,15 @@ impl Game {
             return Err(Illegal("no legal targets".into()));
         }
         // Costs (CR 601.2f: with the targets chosen).
+        crate::costs_export::begin_total();
         let (mut cost, x_left) =
             self.ability_total_cost_and_x(p, src, a, act, Some(id), x as u32, alt.as_ref());
+        crate::costs_export::end_total();
+        crate::costs_export::total_open(&cost);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(src), Some(id), &mut cost);
+        // The differential harness's record (`costs_export.rs`; off unless enabled).
+        crate::costs_export::ability_determined(self, p, src, id, a, act, alt.as_ref(), x, &cost);
         // Paying part of it other than with mana ("you may tap an untapped creature you
         // control rather than pay that mana").
         let untapped: Vec<ObjectId> = self
@@ -3666,6 +3770,11 @@ impl Game {
         let paid = self.with_paid_otherwise(&paid_otherwise, |g| {
             g.pay_total_cost(p, &cost, Some(src), &spend, &ctx)
         });
+        crate::costs_export::paid(
+            self,
+            paid.as_ref().map_err(|e| e.0.as_str()),
+            &paid_otherwise,
+        );
         ctx.cost_of = None;
         ctx.stack_obj = before;
         let paid = paid?;
