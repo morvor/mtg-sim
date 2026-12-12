@@ -88,7 +88,7 @@ search).
      both parts of a scry's or fateseal's `put_on_top_and_bottom`, and before `shuffle_library_by`
      shuffles). Test `tests/actions/a701_020_reveal.rs`
      `a_top_card_revealed_while_it_may_be_played_and_scried_away_becomes_a_new_object`.
-  2. A reversal (CR 733.1) that kept a shuffle put a card the attempt's shuffle had made a new object in
+  2. A reversal (CR 734.1) that kept a shuffle put a card the attempt's shuffle had made a new object in
      its library (a revealed top card, CR 701.20d) at its old place, not where the attempt shuffled it:
      `reversal::Replay::map` followed the attempt's objects back only through zone-change events. It
      follows the objects' `prev` links too now. Test `tests/cr/r733_001_kept_library_actions.rs`
@@ -109,3 +109,14 @@ search).
   from 701.20e's letter, so it's its own provisional deviation, `looked-at-library-cards-stay-the-same-objects`,
   and the tests pinning it cite it instead of citing 701.20e; the entry now lists every ruling of the cards
   involved and Wan Shi Tong, All-Knowing's.
+- Runs on the review's code (before the merge with cr-update-2026-11): the metamorphic properties on 50
+  games (seat, snapshot, rollback, determinism, replay: all held), hidden information on 150 games (all
+  held), 200 random-deck games (no failure), and the 111 names re-swept (107 in the pool, 214 games, 0
+  failures, 106/106 cast: the same report as the implementer's sweep, so the tier file stands).
+- Merged after cr-update-2026-11 landed: this item's one moved citation renumbered (733.1 -> 734.1,
+  `scripts/cr_renumber.py apply --since`); every other rule it cites kept its number and text.
+- Left: cards only looked at never become new objects (`looked-at-library-cards-stay-the-same-objects`);
+  rearrangements inside a library emit no position event for observers (scry never did; the in-library
+  `Effect::Move` cards no longer show "a card was put on the bottom" in mtg-api's events, as they did as
+  zone changes); the random bottom order of `place_rest` and `dig_steps::rearrange` uses the game's shared
+  randomness, not the player's (pre-existing).

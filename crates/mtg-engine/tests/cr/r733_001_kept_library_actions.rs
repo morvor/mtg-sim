@@ -152,7 +152,7 @@ fn a_shuffle_stays_with_the_order_it_gave_the_library() {
 /// attempt's shuffle put it too.
 #[test]
 fn a_kept_shuffle_puts_a_reordered_revealed_card_where_the_attempt_put_it() {
-    cr!("733.1", "701.24a", "701.20d");
+    cr!("734.1", "701.24a", "701.20d");
     interp!("illegal-action-reversal-restores-libraries");
     let (during, after, t) = colossus_shuffled_with(&["Crown of Convergence"]);
     assert_eq!(after, during);
