@@ -397,7 +397,8 @@ pub enum PreventAmount {
 pub enum Action {
     /// "... [put it into zone] instead": the same event with another destination, and
     /// with `counters` on the object there ("instead exile it with a void counter on it",
-    /// Dauthi Voidwalker; CR 122.1).
+    /// Dauthi Voidwalker; CR 122.1): the zone change's `with_counters`, or, onto the
+    /// battlefield, counters it enters with.
     ChangeDestination {
         to: Zone,
         #[serde(default)]

@@ -405,7 +405,8 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 - **Exiled with a counter** (Dauthi Voidwalker, CR 614.1a, 122.1, 400.7;
   `cards_destroy_exile::dauthi_*`): `change_destination` takes `"counters": {"void": 1}`
   (default none), and the zone change then carries `"with_counters": {"void": 1}`, the
-  counters the object has in its new zone (reading 21). The pattern: `{"kind":
+  counters the object has in its new zone (reading 21; onto the battlefield they are
+  added to `enter.counters` instead). The pattern: `{"kind":
   "zone_change", "object": {"token": false, "owner": "opponent"}, "to": ["graveyard"]}`
   with `{"kind": "change_destination", "to": "exile", "counters": {"void": 1}}`.
 - **Not a subtype** (Grumgully, the Generous; `cards_enter_reveal::grumgully_*`): filters

@@ -1194,8 +1194,14 @@ impl<'a> Engine<'a> {
             Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
                     z.to = *to;
+                    // Onto the battlefield, they're counters it enters with (CR 122.6).
+                    let m = if *to == Zone::Battlefield {
+                        &mut z.enter.counters
+                    } else {
+                        &mut z.with_counters
+                    };
                     for (k, n) in counters {
-                        let c = z.with_counters.entry(k.clone()).or_default();
+                        let c = m.entry(k.clone()).or_default();
                         *c = c.saturating_add(*n);
                     }
                 }

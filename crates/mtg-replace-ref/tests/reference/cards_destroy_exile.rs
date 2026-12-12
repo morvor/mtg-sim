@@ -297,3 +297,44 @@ fn umbra_armors_destruction_of_the_aura_is_a_destruction() {
     assert!(!out.state.obj(10).unwrap().tapped);
     assert_eq!(out.applied(), vec![1, 2]);
 }
+
+#[test]
+fn a_change_of_destination_onto_the_battlefield_with_counters() {
+    cr!("614.1a", "122.6");
+    // "If this card would be put into a graveyard from your hand, put it onto the
+    // battlefield with a +1/+1 counter on it instead": counters it enters with, which
+    // Hardened Scales (P0's) modifies.
+    let mut s = S::new(2);
+    s.add(10, P0, Zone::Hand, creature_chars("Returner", 1, 1));
+    s.eff(Effect::self_ability(
+        1,
+        10,
+        P0,
+        Pattern::ZoneChange {
+            object: ObjFilter::this(),
+            from: vec![Zone::Hand],
+            to: vec![Zone::Graveyard],
+            causes: vec![],
+            by: None,
+            object_in_from_zone: false,
+        },
+        Action::ChangeDestination {
+            to: Zone::Battlefield,
+            counters: BTreeMap::from([("+1/+1".to_string(), 1)]),
+        },
+    ));
+    s.obj(10).controller = None;
+    if let Some(Effect {
+        origin: Origin::Static { zones, .. },
+        ..
+    }) = s.input.effects.last_mut()
+    {
+        *zones = vec![Zone::Hand];
+    }
+    hardened_scales(&mut s, 2, 20, P0);
+    s.step(vec![Event::discard(10)]);
+    let out = s.run();
+    let o = out.state.obj(10).unwrap();
+    assert_eq!(o.zone, Zone::Battlefield);
+    assert_eq!(o.counters.get("+1/+1"), Some(&2));
+}
