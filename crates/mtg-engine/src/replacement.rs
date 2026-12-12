@@ -1253,6 +1253,13 @@ impl Game {
             {
                 continue;
             }
+            // CR 615.7: "Once the shield has been reduced to 0, any remaining damage is dealt
+            // normally." A shield of 0 (Panacea's "Prevent the next X damage" with X = 0)
+            // prevents or redirects nothing: it isn't among the effects chosen between
+            // (CR 616.1).
+            if inst.remaining == Some(0) {
+                continue;
+            }
             let ctx = Ctx::new(inst.source, inst.controller);
             if self.repl_event_matches(&inst.def.event, &ctx, ev, inst.objects.as_deref()) {
                 out.push(Candidate {
