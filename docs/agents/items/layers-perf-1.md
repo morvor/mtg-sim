@@ -121,10 +121,12 @@ counts equal on plain games (19.16 vs 19.17 billion for 20 default-deck games).
   engine (the payment planner change included: no game in them has a triggered mana ability whose
   plan changes). The base's logs were checked reproducible first (same md5 twice).
 - `mtg-tools layers-diff --stress --games 200 --jobs 2`: 50 stress boards and 38,217 game states,
-  all agree.
+  all agree (at `81f1184f`); at the final head (merged): 50 boards and 38,204 states, all agree.
 - `mtg-sim --properties --games 100 --jobs 2`: seat, snapshot, rollback, determinism and replay
-  held on all 100 (game 83's replay, slow before, held in time).
-- `cargo test --workspace`.
+  held on all 100 (game 83's replay, slow before, held in time), at `81f1184f` (496 s) and at the
+  final head (552 s).
+- `cargo test --workspace` at the final head: 36,325 passed, 0 failed (6 ignored, as before);
+  `cargo build --workspace --all-targets` without warnings.
 
 ### 2. Payment planner gaps (`mana_abilities.rs`)
 
@@ -146,6 +148,10 @@ counts equal on plain games (19.16 vs 19.17 billion for 20 default-deck games).
   without the fix (the plan and the payment disagreed, or {C}{C} from one Wastes wasn't planned).
   Every ruling of Heartbeat of Spring, Mana Flare, Zhur-Taa Ancient, Barbflare Gremlin, Forsaken
   Monument, City of Brass, Gauntlet of Power and Rikala read: no judgment call (no register entry).
+- Tier file: merged over the development branch's with a fresh structure log: no card lower;
+  Tetzin, Gnome Champion // The Golden-Gear Colossus round-trip -> verified (its last unexercised
+  structure is exercised in the merged test suite: the incoming tier file's structure log predated
+  that test).
 - Re-sweep: 64 names, the 61 cards whose Oracle text has a "tapped for mana" / "tap ... for mana"
   trigger adding mana, plus City of Brass, Mana Confluence and Shahrazad (60 in the pool): 120 games, 0
   failures; merged with `verified --fuzz-from`: no tier changed.
