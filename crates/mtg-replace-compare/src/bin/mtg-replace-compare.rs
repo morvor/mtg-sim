@@ -162,7 +162,10 @@ fn main() {
                         let after = g.primary[0]
                             .batch
                             .and_then(|b| afters.get(&(g.label.clone(), b)).copied());
-                        let c = compare::compare(&g, after);
+                        let Some(c) = sum.compare_guarded(&g.label, || compare::compare(&g, after))
+                        else {
+                            continue;
+                        };
                         if card.as_ref().is_some_and(|n| !c.cards.contains(n)) {
                             continue;
                         }
@@ -200,6 +203,9 @@ fn main() {
                 println!("log lines that aren't a record (not compared): {unreadable}");
             }
             sum.print(dir);
+            if !sum.panicked.is_empty() {
+                std::process::exit(1);
+            }
         }
         Some("pool") => {
             // `pool [FILE]`: the fully supported cards with a replacement or prevention

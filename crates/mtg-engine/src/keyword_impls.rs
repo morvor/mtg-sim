@@ -250,6 +250,7 @@ pub fn cost_reductions_from_keywords(
 ) {
     for kw in chars.keywords() {
         let n = affinity_reduction(g, p, card, kw);
+        crate::costs_export::keyword_reduction("affinity", n);
         if let Some(m) = cost.mana.as_mut() {
             m.reduce_generic(n);
         }

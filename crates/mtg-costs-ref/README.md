@@ -304,6 +304,64 @@ the comparison item (nversion-costs-2):
     spell's characteristics before X and targets are announced (X = 0, no targets), not with
     601.4's look-ahead.
 
+## Differential harness (nversion-costs-2)
+
+`mtg-tools costs-diff` (`crates/mtg-tools/src/costs_diff/`) compares the engine's costs
+with this crate. The engine records each spell cast and each non-mana ability activated
+once its total cost is determined (`crates/mtg-engine/src/costs_export.rs`, plain JSON; the
+engine doesn't depend on this crate): the announced choices (the alternative cost paid,
+the additional costs announced, X, how each Phyrexian symbol will be paid), each
+cost-changing effect that applied with the amount the engine evaluated, the total cost
+the engine locked in, the spell's mana value on the stack, the greatest X it offered, the
+payer's resources as the payment begins (life, mana pool, hand, graveyard, permanents with
+their mana abilities) and the engine's payment (the mana abilities it activated with the
+mana each made, what convoke, improvise and delve took, the objects tapped, sacrificed,
+discarded and exiled, the life paid, the mana spent and left). `model.rs` translates a
+record into this crate's model: the cost changes become effects applying to that spell or
+ability with their amounts fixed (`Count::One`/`Count::Fixed`), the objects a cost part
+may take are named by a tag the export adds to their subtypes (the engine evaluates the
+filters), and the alternative and additional costs become the card's own. The comparison
+(`mod.rs`):
+
+- every concrete total the engine's total stands for (each hybrid symbol either half, each
+  Phyrexian symbol whose payment wasn't announced either way) must be one this crate
+  reaches over the announcements the engine left open and every order of reductions
+  (`all_spell_total_costs`, `all_ability_total_costs`);
+- the order of reductions: the engine doesn't ask (reading 1); it applies them in an order
+  that leaves the least to pay, so its total before the ways of paying hybrid and
+  Phyrexian symbols are announced, paid the cheapest way, must leave no more mana than the
+  cheapest total this crate reaches over every announcement and order;
+- the mana value on the stack;
+- payability: the engine's own check (optimistic by design: only "unpayable" for a cost
+  this crate can pay disagrees) and whether it paid, against `can_pay`; a failed payment
+  this crate could make is checked again with the engine's convoke, improvise and delve
+  choices kept (the player's choices may leave the rest unpayable, CR 733.1);
+- the greatest X offered: X one more (recorded with the cost changes the engine applies at
+  that X) must be one this crate can't pay, unless the engine's own check of the targets,
+  the prohibitions and the text's bounds on X rules it out;
+- the engine's payment replayed through this crate's decisions (`pay` with a policy that
+  answers as the engine paid, backtracking over choices the record doesn't pin down, then
+  the answers found replayed as `Policy::Scripted`): legal, and the same mana abilities,
+  mana spent and left, objects and life.
+
+Resources this crate can't model (mana abilities with other costs or effects, restricted
+mana) are left out of the payer's resources and the record says so: what this crate can
+pay the engine can then pay too, but not the other way round, so "paid, but unpayable
+here" isn't compared on those records. A record with any other construct this crate
+doesn't model is skipped with the first one that stops it (counted by reason).
+`known.rs` counts apart the disagreements a registered reading explains, re-running this
+crate with the reading applied.
+
+```sh
+cargo run --release -p mtg-tools -- costs-diff --scenarios          # this crate's test inputs, rebuilt with real cards (also a cargo test)
+cargo run --release -p mtg-tools -- costs-diff --games 1000 --seed 1000 --jobs 2
+MTG_COSTS_SNAPSHOT=$PWD/target/costsnap cargo test --workspace    # record the engine's tests
+cargo run --release -p mtg-tools -- costs-diff --snapshots target/costsnap
+# --show N, --dump DIR (each disagreeing record), --state FILE (re-run a dumped record), --show-known, --quiet
+```
+
+The findings and the readings compared are in `docs/agents/reports/nversion-costs-2.md`.
+
 ## Ruling notes
 
 No ruling consulted contradicts the CR or Oracle text in a way that changes what this model

@@ -92,3 +92,37 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
     }
     assert!(untriaged.is_empty(), "{untriaged:#?}");
 }
+
+/// `logs`: a group whose comparison panics (a panicking stub) is counted, and the groups
+/// after it are still compared (harness-robustness-1).
+#[test]
+fn a_comparison_that_panics_is_counted_and_the_run_goes_on() {
+    let s = scenarios::all().into_iter().next().expect("a scenario");
+    let recs = scenarios::run(&s);
+    let mut sum = mtg_replace_compare::Summary::default();
+    let mut compared = 0;
+    for (i, c) in compare_records(&recs).into_iter().enumerate() {
+        if i == 0 {
+            let got = sum.compare_guarded("the doctored group", || {
+                panic!("a comparison panicked on a doctored group")
+            });
+            assert!(got.is_none());
+        }
+        if let Some(c) = sum.compare_guarded(&c.label.clone(), || c) {
+            sum.add(&c);
+            compared += 1;
+        }
+    }
+    assert!(compared > 0);
+    assert_eq!(
+        sum.panicked.iter().collect::<Vec<_>>(),
+        vec![(
+            &"the doctored group: a comparison panicked on a doctored group".to_string(),
+            &1
+        )]
+    );
+    assert_eq!(
+        sum.agree + sum.disagree + sum.trivial + sum.skipped.values().sum::<usize>(),
+        compared
+    );
+}

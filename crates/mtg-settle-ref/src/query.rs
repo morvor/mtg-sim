@@ -34,6 +34,27 @@ pub fn is_opponent(state: &State, a: PlayerId, b: PlayerId) -> bool {
     !same_team(state, a, b)
 }
 
+/// `other` is within `of`'s range of influence (CR 801.2, 801.2b; no limit unless `of` has
+/// a `range`).
+pub fn player_in_range(state: &State, of: PlayerId, other: PlayerId) -> bool {
+    of == other
+        || match player(state, of).and_then(|p| p.range.as_ref()) {
+            None => true,
+            Some(r) => r.contains(&other),
+        }
+}
+
+/// Object `o` is within `of`'s range of influence (CR 801.2d): its controller is (for a
+/// card that has no controller, its owner, 108.4a), or it is a battle protected by a player
+/// who is.
+pub fn object_in_range(state: &State, of: PlayerId, o: &Object) -> bool {
+    player_in_range(state, of, controller_of(o))
+        || (has_type(o, CardType::Battle)
+            && o.protector
+                .map(|p| player_in_range(state, of, p))
+                .unwrap_or(false))
+}
+
 /// The shared team turns option is used (CR 805.1: always in Two-Headed Giant).
 pub fn shared_team_turns(state: &State) -> bool {
     state.variant.shared_team_turns || state.variant.two_headed_giant
@@ -126,6 +147,16 @@ pub fn functioning(o: &Object) -> bool {
             }))
 }
 
+/// The controller of an object for its abilities: a permanent's or spell's controller, an
+/// emblem's or other command-zone object's; for a card in any other zone (which has no
+/// controller), its owner (CR 108.4, 108.4a).
+pub fn controller_of(o: &Object) -> PlayerId {
+    match o.zone {
+        Zone::Battlefield | Zone::Stack | Zone::Command => o.controller,
+        _ => o.owner,
+    }
+}
+
 pub fn has_type(o: &Object, t: CardType) -> bool {
     o.card_types.contains(&t)
 }
@@ -150,6 +181,21 @@ pub fn filter_matches(
     o: &Object,
     you: PlayerId,
     source: ObjId,
+) -> bool {
+    filter_matches_pt(state, filter, o, you, source, true)
+}
+
+/// [`filter_matches`]; with `pt` false, power and toughness ranges are compared with the
+/// power and toughness after counters only, without `modify_pt` (used for the filters and
+/// conditions of static abilities, which power and toughness are computed from, so the
+/// computation doesn't depend on itself).
+fn filter_matches_pt(
+    state: &State,
+    filter: &Filter,
+    o: &Object,
+    you: PlayerId,
+    source: ObjId,
+    pt: bool,
 ) -> bool {
     if !filter.types.is_empty() && !filter.types.iter().any(|t| has_type(o, *t)) {
         return false;
@@ -192,7 +238,103 @@ pub fn filter_matches(
         Some(false) if o.id == source => return false,
         _ => {}
     }
+    if let Some(kind) = &filter.with_counter {
+        if counters(o, kind) == 0 {
+            return false;
+        }
+    }
+    if let Some(c) = &filter.counter_count {
+        let r = Range {
+            at_least: c.at_least,
+            at_most: c.at_most,
+        };
+        if !r.contains(counters(o, &c.kind) as i64) {
+            return false;
+        }
+    }
+    if !filter
+        .keywords
+        .iter()
+        .all(|k| o.keywords.iter().any(|x| x.eq_ignore_ascii_case(k)))
+    {
+        return false;
+    }
+    if let Some(a) = filter.attacking {
+        if o.combat.attacking != a {
+            return false;
+        }
+    }
+    if let Some(b) = filter.blocking {
+        if o.combat.blocking != b {
+            return false;
+        }
+    }
+    if !filter.any_of.is_empty()
+        && !filter
+            .any_of
+            .iter()
+            .any(|f| filter_matches_pt(state, f, o, you, source, pt))
+    {
+        return false;
+    }
+    if let Some(by) = filter.dealt_damage_by {
+        let dealer = match by {
+            DamagedBy::This => Some(source),
+            DamagedBy::Attached => obj(state, source).and_then(|s| match s.attached_to {
+                Some(Attachment::Object(t)) => Some(t),
+                _ => None,
+            }),
+        };
+        match dealer {
+            Some(d) if o.damaged_by_this_turn.contains(&d) => {}
+            _ => return false,
+        }
+    }
+    if let Some(by_owner) = filter.controlled_by_owner {
+        if (o.controller == o.owner) != by_owner {
+            return false;
+        }
+    }
+    if let Some(r) = &filter.power {
+        let p = if pt { power(state, o) } else { base_power(o) };
+        if !r.contains(p) {
+            return false;
+        }
+    }
+    if let Some(r) = &filter.toughness {
+        let t = if pt {
+            toughness(state, o)
+        } else {
+            base_toughness(o)
+        };
+        if !r.contains(t) {
+            return false;
+        }
+    }
     true
+}
+
+/// A player's life total for effects and conditions: in Two-Headed Giant, the team's
+/// (CR 810.9a).
+pub fn life_of(state: &State, p: PlayerId) -> Option<i64> {
+    if state.variant.two_headed_giant {
+        if let Some(t) = player(state, p)
+            .and_then(|x| x.team)
+            .and_then(|t| state.teams.iter().find(|x| x.team == t))
+        {
+            return Some(t.life);
+        }
+    }
+    player(state, p).map(|x| x.life)
+}
+
+/// Power and toughness after counters only (CR 122.1a), before `modify_pt`.
+pub fn base_power(o: &Object) -> i64 {
+    o.power + counters(o, "+1/+1") as i64 - counters(o, "-1/-1") as i64
+}
+
+pub fn base_toughness(o: &Object) -> i64 {
+    o.toughness + counters(o, "+1/+1") as i64 - counters(o, "-1/-1") as i64
 }
 
 pub fn condition_holds(state: &State, cond: &Condition, you: PlayerId, source: ObjId) -> bool {
@@ -200,13 +342,15 @@ pub fn condition_holds(state: &State, cond: &Condition, you: PlayerId, source: O
         Condition::YouControl { filter } => state.objects.iter().any(|o| {
             on_battlefield(o)
                 && o.controller == you
-                && filter_matches(state, filter, o, you, source)
+                && filter_matches_pt(state, filter, o, you, source, false)
         }),
         Condition::ExactlyOnBattlefield { filter, count } => {
             state
                 .objects
                 .iter()
-                .filter(|o| on_battlefield(o) && filter_matches(state, filter, o, you, source))
+                .filter(|o| {
+                    on_battlefield(o) && filter_matches_pt(state, filter, o, you, source, false)
+                })
                 .count() as u32
                 == *count
         }
@@ -244,7 +388,10 @@ pub fn toughness(state: &State, o: &Object) -> i64 {
             ..
         } = &s.effect
         {
-            if on_battlefield(o) && filter_matches(state, affects, o, src.controller, src.id) {
+            if on_battlefield(o)
+                && object_in_range(state, src.controller, o)
+                && filter_matches_pt(state, affects, o, src.controller, src.id, false)
+            {
                 t += dt;
             }
         }
@@ -259,7 +406,10 @@ pub fn power(state: &State, o: &Object) -> i64 {
             power: dp, affects, ..
         } = &s.effect
         {
-            if on_battlefield(o) && filter_matches(state, affects, o, src.controller, src.id) {
+            if on_battlefield(o)
+                && object_in_range(state, src.controller, o)
+                && filter_matches_pt(state, affects, o, src.controller, src.id, false)
+            {
                 p += dp;
             }
         }
@@ -284,17 +434,60 @@ pub fn dont_lose_for_zero_life(state: &State, p: PlayerId) -> bool {
     })
 }
 
-/// The source of a functioning "if you would lose the game, instead ..." controlled by `p`.
-pub fn lose_replacement(state: &State, p: PlayerId) -> Option<(ObjId, bool, Option<i64>)> {
-    active_statics(state)
-        .iter()
-        .find_map(|(src, s)| match &s.effect {
-            StaticEffect::LoseReplacement {
-                shuffle_into_library,
-                life_becomes,
-            } if src.controller == p => Some((src.id, *shuffle_into_library, *life_becomes)),
-            _ => None,
-        })
+/// The instructions of a static loss replacement (the first form translated).
+pub fn loss_instructions(effect: &StaticEffect) -> Option<Vec<LossInstruction>> {
+    match effect {
+        StaticEffect::LoseReplacement {
+            shuffle_into_library,
+            life_becomes,
+        } => {
+            let mut v = Vec::new();
+            if *shuffle_into_library {
+                v.push(LossInstruction::ShuffleIntoLibrary {
+                    hand: true,
+                    graveyard: true,
+                    permanents: true,
+                });
+            }
+            if let Some(life) = life_becomes {
+                v.push(LossInstruction::LifeBecomes { life: *life });
+            }
+            Some(v)
+        }
+        StaticEffect::LossReplacement { instructions } => Some(instructions.clone()),
+        _ => None,
+    }
+}
+
+/// The "if you would lose the game, instead ..." replacements that apply to the loss of the
+/// players `unit` (one player, or a Two-Headed Giant team losing together): for each, the
+/// player who does it ("you"), which it is, and its instructions. Static abilities those
+/// players control (in object order), then their one-shot effects, player by player.
+pub fn loss_options(
+    state: &State,
+    unit: &[PlayerId],
+) -> Vec<(PlayerId, LossReplacementRef, Vec<LossInstruction>)> {
+    let mut v = Vec::new();
+    for &p in unit {
+        for (src, s) in active_statics(state) {
+            if src.controller != p {
+                continue;
+            }
+            if let Some(ins) = loss_instructions(&s.effect) {
+                v.push((p, LossReplacementRef::Static { source: src.id }, ins));
+            }
+        }
+        if let Some(pl) = player(state, p) {
+            for (index, e) in pl.loss_replacements.iter().enumerate() {
+                v.push((
+                    p,
+                    LossReplacementRef::Effect { player: p, index },
+                    e.instructions.clone(),
+                ));
+            }
+        }
+    }
+    v
 }
 
 /// The object is the source of a triggered ability (of `kind`, if given) that has triggered
@@ -313,14 +506,28 @@ pub fn source_of_pending_trigger(
         })
 }
 
-/// One more than the largest object id in use (by an object, or as the source or subject of
+/// One more than the largest object id in use (by an object, named by an object's
+/// attachment, enchant ability or damage record, or as the source or subject of
 /// an ability on the stack or waiting, which may name an object that no longer exists), or
 /// `state.next_id` if larger.
 pub fn fresh_id(state: &mut State) -> ObjId {
     let max = state
         .objects
         .iter()
-        .map(|o| o.id)
+        .flat_map(|o| {
+            let attached = match o.attached_to {
+                Some(Attachment::Object(t)) => Some(t),
+                _ => None,
+            };
+            let specific = match &o.enchant {
+                Some(Enchant::Specific { object, .. }) => Some(*object),
+                _ => None,
+            };
+            std::iter::once(o.id)
+                .chain(o.damaged_by_this_turn.iter().copied())
+                .chain(attached)
+                .chain(specific)
+        })
         .chain(state.stack.iter().map(|s| s.source))
         .chain(
             state

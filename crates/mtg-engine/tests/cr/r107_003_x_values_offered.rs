@@ -228,3 +228,72 @@ fn a_shoals_greatest_x_is_one_its_alternative_cost_can_be_paid_with() {
         assert_eq!(t.pt(bears), (2 + x as i32, 2), "Reidane: {reidane}");
     }
 }
+
+/// Convoke, improvise and delve help pay the total cost determined with X (CR 702.51b,
+/// 702.126b, 702.66b: they apply "only after the total cost ... is determined"; their
+/// rulings: X is chosen first): the greatest X offered, and the default (`default-numbers`),
+/// counts what they could pay. Before the review of work item nversion-costs-2 it counted
+/// mana only (Chord of Calling with three Forests and four green creatures was offered X up
+/// to 0; found by the costs reference's check of X + 1).
+#[test]
+fn the_greatest_x_counts_what_convoke_improvise_and_delve_could_pay() {
+    cr!("107.3a", "601.2b", "702.51a", "702.51b", "702.126a", "702.126b", "702.66a", "702.66b");
+    interp!("default-numbers");
+    ruling!(
+        "Chord of Calling",
+        "That choice, plus any cost increases or decreases, will determine the spell's total cost. Then you can tap creatures you control to help pay that cost."
+    );
+    ruling!(
+        "Whir of Invention",
+        "Then you can tap artifacts you control to help pay that cost."
+    );
+    ruling!(
+        "Logic Knot",
+        "To cast Logic Knot, you choose a value for X, determine the total cost, then pay the total cost with some combination of mana and exiling cards."
+    );
+    supported("Chord of Calling");
+    supported("Whir of Invention");
+    supported("Logic Knot");
+    // Chord of Calling {X}{G}{G}{G} (convoke), three Forests and four green creatures: X = 4,
+    // {4}{G}{G}{G}.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, turn::Step::PrecombatMain);
+    t.lands(P0, "Forest", 3);
+    let bears: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
+    let chord = t.hand(P0, "Chord of Calling");
+    let spell = t.cast(P0, chord).go();
+    assert_eq!(offered_x_max(&t, P0), Some(4));
+    assert_eq!(x_of(&t, spell), Some(4));
+    assert!(bears.iter().all(|b| is_tapped(&t, *b)));
+    assert_eq!(untapped_lands(&t, P0), 0);
+    // Whir of Invention {X}{U}{U}{U} (improvise), four Islands and four artifacts: X = 5,
+    // {5}{U}{U}{U}.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, turn::Step::PrecombatMain);
+    t.lands(P0, "Island", 4);
+    let arts: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Ornithopter")).collect();
+    t.library_top(P0, "Memnite");
+    let whir = t.hand(P0, "Whir of Invention");
+    let spell = t.cast(P0, whir).go();
+    assert_eq!(offered_x_max(&t, P0), Some(5));
+    assert_eq!(x_of(&t, spell), Some(5));
+    assert!(arts.iter().all(|a| is_tapped(&t, *a)));
+    assert_eq!(untapped_lands(&t, P0), 0);
+    // Logic Knot {X}{U}{U} (delve), two Islands and five cards in the graveyard: X = 5,
+    // {5}{U}{U}.
+    let mut t = TestGame::new(2);
+    t.set_step(P1, turn::Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    let target = t.cast(P1, bolt).target(P0).go();
+    t.lands(P0, "Island", 2);
+    for _ in 0..5 {
+        t.graveyard(P0, "Grizzly Bears");
+    }
+    let knot = t.hand(P0, "Logic Knot");
+    let spell = t.cast(P0, knot).target(target).go();
+    assert_eq!(offered_x_max(&t, P0), Some(5));
+    assert_eq!(x_of(&t, spell), Some(5));
+    assert!(t.player(P0).graveyard.is_empty());
+    assert_eq!(untapped_lands(&t, P0), 0);
+}

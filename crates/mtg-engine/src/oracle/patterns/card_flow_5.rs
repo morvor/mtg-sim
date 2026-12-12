@@ -402,13 +402,13 @@ fn those_players_put_the_exiled_cards(l: &str, prev: &mut Effect, _b: &mut Build
         },
         e => e,
     };
-    let Effect::ForEach { sel, var, effect } = last else {
+    let Effect::ForEach { sel, effect, .. } = last else {
         return false;
     };
     if !ends_exiling(effect) {
         return false;
     }
-    let (sel, var) = (sel.clone(), *var);
+    let sel = sel.clone();
     let body = std::mem::replace(effect.as_mut(), Effect::Noop);
     **effect = Effect::seq(vec![
         body,
@@ -433,12 +433,12 @@ fn those_players_put_the_exiled_cards(l: &str, prev: &mut Effect, _b: &mut Build
             ])),
             to,
         },
-        Effect::ForEach {
-            sel,
-            var,
-            effect: Box::new(Effect::Shuffle {
-                who: PlayerRef::ControllerOf(Box::new(Sel::Var(var))),
-            }),
+        // "then shuffle": each of those players shuffles once, however many of their
+        // permanents were destroyed.
+        Effect::Shuffle {
+            who: PlayerRef::Each(PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(
+                Box::new(sel),
+            )))),
         },
     ]);
     true

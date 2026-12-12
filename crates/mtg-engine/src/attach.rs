@@ -104,7 +104,10 @@ pub fn aura_target_spec(chars: &Characteristics) -> Option<TargetSpec> {
 pub fn attached_to_nothing(g: &Game, obj: ObjectId) -> bool {
     let o = g.obj(obj);
     let Some(to) = o.attached_to else {
-        return false;
+        // It became unattached as what it was attached to left (CR 701.3d), then left the
+        // battlefield itself (an Aura put into the graveyard, 704.5m): attached to nothing as
+        // it last existed. (`Sel::AttachedTo` still finds that object for its effects.)
+        return !g.is_live(obj) && o.last_attached_to.is_some();
     };
     if g.is_live(obj) {
         o.zone == Zone::Battlefield
@@ -259,6 +262,42 @@ fn can_attach_by(g: &Game, obj: ObjectId, to: Entity, as_creature: bool, aura_on
         }
     }
     legal_attachment_by(g, obj, to, as_creature, aura_only)
+}
+
+/// CR 701.3d: "If an Aura, Equipment, or Fortification that was attached to an object or
+/// player ceases to be attached to it, that counts as “becoming unattached [from that object
+/// or player]”; this includes if that Aura, Equipment, or Fortification leaves the
+/// battlefield, the object leaves the zone it was in, or that player leaves the game." A
+/// permanent attached to an object that has left its zone (a new object now, CR 400.7, or
+/// out of the game with its owner) or to a player who has left the game has become
+/// unattached as part of that event — not by a state-based action of a later check (CR
+/// 301.5c's "nonexistent permanent" then never arises): its "becomes unattached" abilities
+/// trigger with it (603.2e, 603.10c), a bestowed Aura ceases to be bestowed (702.103f), an
+/// Equipment with reconfigure is a creature again (702.151b), and an Aura is then put into
+/// its owner's graveyard by the next check for being attached to nothing (704.5m). The
+/// engine performs it as soon as anything looks: in a check of state-based actions, after
+/// its zone changes and after players leave (800.4a); after each instruction of a resolving
+/// spell or ability (`resolve.rs`, before state triggers are looked for); and, for an object
+/// moved otherwise (a cost, a spell's last instruction), as the settle loop starts, before
+/// state triggers are looked for, and as any check begins, before its state-based actions are
+/// found. A phased-out permanent keeps its attachment until it phases in (CR 702.26i).
+/// Returns whether anything became unattached.
+pub fn detach_orphans(g: &mut Game) -> bool {
+    let orphans: Vec<ObjectId> = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|id| !g.obj(*id).phased_out)
+        .filter(|id| match g.obj(*id).attached_to {
+            Some(Entity::Object(h)) => !g.is_live(h),
+            Some(Entity::Player(p)) => !g.player(p).in_game(),
+            None => false,
+        })
+        .collect();
+    for id in &orphans {
+        g.unattach(*id);
+    }
+    !orphans.is_empty()
 }
 
 /// Whether `obj` attached to `to` is legal (used by SBAs 704.5m/n): legal as each of its

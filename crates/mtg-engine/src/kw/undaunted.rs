@@ -36,6 +36,7 @@ impl KeywordRules for Undaunted {
         _x: u32,
     ) {
         let n = opponent_count(g, p);
+        crate::costs_export::keyword_reduction("undaunted", n);
         if let Some(m) = cost.mana.as_mut() {
             m.reduce_generic(n);
         }

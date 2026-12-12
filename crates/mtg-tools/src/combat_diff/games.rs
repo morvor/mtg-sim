@@ -22,6 +22,7 @@
 //!   attacker, creatures blocking several attackers when they can, or at random.
 
 use super::{Opts, Tally};
+use crate::game_guard::{self, Progress, Reporting, Watched};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::card::{CardDb, CardDef};
 use mtg_engine::decision::{Agent, Answer, Decision};
@@ -31,6 +32,7 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 /// Markers of combat-relevant constructs in a card's compiled abilities (their JSON).
 const MARKERS: [&str; 44] = [
@@ -285,6 +287,24 @@ impl Setup {
         }
     }
 
+    /// The options that give these settings (for the command that replays a game).
+    pub fn args(&self) -> String {
+        let mut a = String::new();
+        if self.two_headed_giant {
+            a.push_str(" --2hg");
+        } else if self.players != 2 {
+            a.push_str(&format!(" --players {}", self.players));
+        }
+        if self.mix == Mix::Requirements {
+            a.push_str(" --mix requirements");
+        }
+        if self.brawl {
+            a.push_str(" --brawl");
+        }
+        a.push_str(&format!(" --turns {}", self.turns));
+        a
+    }
+
     pub fn describe(&self) -> String {
         let v = if self.two_headed_giant {
             "Two-Headed Giant".to_string()
@@ -423,8 +443,9 @@ impl Agent for Brawler {
     }
 }
 
-/// Plays one game and compares every combat decision point of it.
-pub fn game(seed: u64, setup: &Setup, opts: &Opts) -> Tally {
+/// Plays one game and compares every combat decision point of it (its agents report each
+/// decision to `progress`, the wall-clock guard's, `crate::game_guard`).
+pub fn game(seed: u64, setup: &Setup, opts: &Opts, progress: &Arc<Progress>) -> Tally {
     let mut t = Tally::default();
     let n = setup.seats();
     let decks: Vec<_> = (0..n as u64)
@@ -436,13 +457,17 @@ pub fn game(seed: u64, setup: &Setup, opts: &Opts) -> Tally {
                 inner: RandomAgent::new(seed ^ (0x1234 + i)),
                 rng: ChaCha8Rng::seed_from_u64(seed ^ (0x9876 + i)),
             };
+            let progress = progress.clone();
             if setup.brawl {
-                Box::new(Brawler {
-                    inner: d,
-                    rng: ChaCha8Rng::seed_from_u64(seed ^ (0x5555 + i)),
+                Box::new(Watched {
+                    inner: Brawler {
+                        inner: d,
+                        rng: ChaCha8Rng::seed_from_u64(seed ^ (0x5555 + i)),
+                    },
+                    progress,
                 }) as Box<dyn Agent>
             } else {
-                Box::new(d) as Box<dyn Agent>
+                Box::new(Watched { inner: d, progress }) as Box<dyn Agent>
             }
         })
         .collect();
@@ -465,6 +490,10 @@ pub fn game(seed: u64, setup: &Setup, opts: &Opts) -> Tally {
         g.run();
     }));
     let records = mtg_engine::combat_export::finish();
+    if progress.stopped() {
+        // The guard gave up on the game: nobody waits for its result.
+        return Tally::default();
+    }
     if r.is_err() {
         // An engine bug the random-deck fuzzer would also find; the run fails on it.
         t.error(&format!("engine or export panicked (game {seed} aborted)"));
@@ -484,41 +513,50 @@ pub fn game(seed: u64, setup: &Setup, opts: &Opts) -> Tally {
     t
 }
 
-pub fn run(n: u64, seed: u64, jobs: usize, setup: &Setup, opts: &Opts) -> Tally {
+/// Plays games `seed`..`seed + n`, each on a thread of its own given at most `limit`
+/// (a game still running then is a HANG: reported, counted as an error, and left behind).
+pub fn run(n: u64, seed: u64, jobs: usize, setup: &Setup, limit: Duration, opts: &Opts) -> Tally {
     eprintln!(
         "combat-heavy pool: {} cards ({} with requirements); {}",
         pool().len(),
         pool().iter().filter(|c| c.requirement).count(),
         setup.describe()
     );
-    let next = Arc::new(Mutex::new(0u64));
-    let total = Arc::new(Mutex::new(Tally::default()));
-    std::thread::scope(|sc| {
-        for _ in 0..jobs.max(1) {
-            let next = next.clone();
-            let total = total.clone();
-            sc.spawn(move || loop {
-                let i = {
-                    let mut x = next.lock().unwrap();
-                    if *x >= n {
-                        return;
-                    }
-                    *x += 1;
-                    *x - 1
-                };
-                let t = game(seed + i, setup, opts);
-                if !opts.quiet {
-                    eprintln!(
-                        "game {}: {} compared, {} disagree",
-                        seed + i,
-                        t.total_compared(),
-                        t.disagreed
-                    );
-                }
-                total.lock().unwrap().merge(t);
+    let total = Mutex::new(Tally::default());
+    let shared = Arc::new(opts.clone());
+    let setup = *setup;
+    let rep = Reporting {
+        tool: "combat-diff",
+        args: setup.args(),
+        dump: opts.dump.as_deref(),
+        limit,
+    };
+    let not_played = game_guard::run_games(
+        n,
+        seed,
+        jobs,
+        limit,
+        None,
+        Arc::new(move |s, progress| game(s, &setup, &shared, &progress)),
+        &|s, r| {
+            let t = r.unwrap_or_else(|f| {
+                let mut t = Tally::default();
+                t.error(&rep.report(s, &f));
+                t
             });
-        }
-    });
-    let mut t = total.lock().unwrap();
-    std::mem::take(&mut *t)
+            if !opts.quiet {
+                eprintln!(
+                    "game {s}: {} compared, {} disagree",
+                    t.total_compared(),
+                    t.disagreed
+                );
+            }
+            total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
+        },
+    );
+    let mut t = total.into_inner().unwrap_or_else(|e| e.into_inner());
+    if not_played > 0 {
+        t.error(&rep.not_played(not_played, n));
+    }
+    t
 }
