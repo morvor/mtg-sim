@@ -74,16 +74,21 @@ impl Layout {
         }
     }
 
-    /// Double-faced cards (CR 712).
+    /// Double-faced cards (CR 712.1): nonmodal and modal double-faced cards (Sieges
+    /// among them) and double-faced tokens. Meld cards aren't double-faced cards (CR
+    /// 713.1; they were under the rules before 2026-11-06).
     pub fn is_double_faced(self) -> bool {
         matches!(
             self,
-            Layout::Transform
-                | Layout::ModalDfc
-                | Layout::Meld
-                | Layout::DoubleFacedToken
-                | Layout::Battle
+            Layout::Transform | Layout::ModalDfc | Layout::DoubleFacedToken | Layout::Battle
         )
+    }
+
+    /// Double-faced cards and meld cards: the cards with a Magic card face on each side
+    /// (half of an oversized face on a meld card's back), for the rules that treat them
+    /// alike (CR 712.13, 713.7: they can't be turned face down).
+    pub fn is_double_faced_or_meld(self) -> bool {
+        self.is_double_faced() || self == Layout::Meld
     }
 }
 

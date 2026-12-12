@@ -158,11 +158,9 @@ fn has_double_faced_component(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id).iter().any(|c| {
         let o = g.obj(*c);
         o.kind == ObjKind::Card
-            && o.card.as_ref().is_some_and(|card| {
-                card.layout.is_double_faced()
-                    && card.layout != crate::card::Layout::Meld
-                    && card.faces.len() > 1
-            })
+            && o.card
+                .as_ref()
+                .is_some_and(|card| card.layout.is_double_faced() && card.faces.len() > 1)
     })
 }
 
@@ -258,11 +256,7 @@ pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
         let Some(card) = co.card.clone() else {
             continue;
         };
-        if co.kind != ObjKind::Card
-            || !card.layout.is_double_faced()
-            || card.layout == crate::card::Layout::Meld
-            || card.faces.len() < 2
-        {
+        if co.kind != ObjKind::Card || !card.layout.is_double_faced() || card.faces.len() < 2 {
             continue;
         }
         let (new_face, idx) = match co.face {

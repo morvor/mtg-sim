@@ -14,9 +14,9 @@
 205.3m	behavior	already so (parsed from the CR text) except Jem’Hadar, Na’kuhl, Vau-N’Akat: fixed, types::subtype_lists writes the creature types' apostrophe straight as the card data does; test tests/cr/r205_type_line.rs creature_types (Star Trek types, a changeling has them, Xenograft offers them)
 207.2c	behavior	already so (oracle::strip_ability_word has no list): test tests/cr/r207_text_box.rs ability_words_added_in_2026_have_no_rules_meaning (custom cards per word, Christine Chapel, Hoshi Sato)
 208.3	behavior	already so (722.2c): Wedgelight Rammer in hand added to tests/cr/r208_power_toughness.rs noncreature_permanents_have_no_power_or_toughness; 208.3 cited in tests/cr/r721_station_cards.rs outside_the_battlefield_a_station_card_has_no_power_or_toughness
-508.4e	behavior	TODO new: several effects putting a creature onto the battlefield attacking each keep their specification of what it attacks
-608.2g	behavior	TODO new sentence: a player casting several spells during resolution casts them in the order of their choice
-614.13a	behavior	TODO now also excludes objects leaving any zone at the same time; absorbs 614.13b (the same object can't be chosen twice) and its Jund example
+508.4e	behavior	already so, vacuously: an entering object has one attack specification (EtbInfo::attacking), set by the one effect that moves it (destinations, token creation) or by sneak for a resolving spell; no replacement effect makes an entering creature attack, so no two effects can both put one creature onto the battlefield attacking; left uncited
+608.2g	behavior	already so: cited in tests/rulings/r_p066_exile.rs plargg_spells_cast_this_way_can_target_earlier_ones, which casts Plargg and Nassari's spells in both orders (register cast-order-as-chosen)
+614.13a	behavior	fixed: objects leaving any zone in the same move are also kept out of an entering permanent's choices (zones::changing_zones_with_entering, ZoneState::leaving_together set in Game::move_objects; used by Sel::Choose, choices::pick_at_random, devour, The Mimeoplasm's procedure), test tests/cr/r609_614_entering.rs objects_leaving_a_zone_at_the_same_time_cant_be_chosen; the absorbed Jund example was already so (tests/cr/r614_examples.rs thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once); register entering-cards-may-be-revealed Decision/Code updated
 614.13b	wording	old 614.13b merged into 614.13a; old 614.13c is now 614.13b (same text)
 700.17	behavior	TODO new term "faces a dilemma" (choosing one or more modes); Seven of Nine (not legal in any format yet: DEFERRED)
 701.27c	wording	new 701.27c = old 712.18 (transforming doesn't make a new object); old 701.27c is now 701.27d
@@ -26,7 +26,7 @@
 701.27j	wording	= old 712.13a, moved from 712 ("on the stack" dropped; "an exception to 712.10" added)
 701.28a	wording	references updated
 701.28c	wording	new: converting doesn't make a new object (old 712.18 said it for transform and convert); old 701.28c is now 701.28d
-701.28h	behavior	TODO new: the convert counterpart of 701.27j (a double-faced spell entering converted with an instant or sorcery back face goes to the graveyard)
+701.28h	behavior	already so (entering converted and transformed are the same EtbInfo::transformed, 712.11a): cited in tests/cr/r712_double_faced_cards.rs a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (Invasion of Kylem goes to the graveyard)
 701.42a	wording	reference 712 "Double-Faced Cards" -> 713 "Meld Cards"
 701.72	behavior	TODO new keyword action assimilate
 701.72a	behavior	TODO assimilate a permanent
@@ -35,9 +35,9 @@
 702.196	behavior	TODO new keyword beam me up
 702.196a	behavior	TODO beam me up
 702.196b	behavior	TODO beam me up: a creature that can't be beamed up can't pay the cost
-707.2	behavior	TODO "when copying a spell" (was "an object on the stack": abilities' choices are 707.10's); defense added to the copiable values
+707.2	behavior	already so (defense is copied with the printed characteristics); wording otherwise: tests/rulings/r_s17_transform_battles.rs a_permanent_entering_as_a_copy_of_a_battle_gets_its_defense_counters now asserts the token copy's copiable defense
 707.8	wording	meld cards named separately (713)
-712.1	behavior	TODO meld cards are no longer double-faced cards (713.1)
+712.1	behavior	fixed: card::Layout::is_double_faced no longer includes meld cards; Layout::is_double_faced_or_meld for the rules that treat both alike (transform_rules::is_double_faced_permanent: can't be turned face down, 712.13/713.7; the arena placement check); the Oracle "double-faced card" filter (kw/dig_filters.rs DOUBLE_FACED) now excludes meld cards; tests tests/cr/r712_double_faced_cards.rs there_are_two_kinds_of_double_faced_cards (was there_are_three_kinds_...) and a_meld_card_isnt_a_double_faced_card_for_effects_that_name_them (Tetzin with The Mightstone and Weakstone)
 712.2	wording	adds references to 701.27, 701.28
 712.2b	wording	typo fix ("back-face symbols")
 712.4	wording	new 712.4 = old 712.6 (looking at both faces); old 712.4 (meld) is now 713.1
@@ -50,7 +50,7 @@
 712.8c	wording	new 712.8c = old 712.11c; old 712.8c is now 712.6b
 712.9	wording	new 712.9 = old 712.12; old 712.9 is now 712.7 (and 701.27d)
 712.10	wording	new 712.10 = old 712.13 (a reference to 701.27j added); old 712.10 is now 701.27e / 701.28e
-712.11b	behavior	TODO new 712.11b (was old 712.14b): any double-faced card (not only modal) put onto the battlefield with an instant or sorcery face up stays in its zone, and goes to the graveyard if that zone is the stack
+712.11b	behavior	already so (Game::move_forbidden keeps any card whose face up would be an instant or sorcery where it is; a resolving permanent spell that can't enter goes to the graveyard, 608.3e): tests/cr/r712_double_faced_cards.rs a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is (now also Invasion of Kylem returned transformed from a graveyard) and a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (the stack case)
 712.13	wording	new 712.13 = old 712.16 without meld (713.7); old 712.13 is now 712.10
 712.13a	wording	old 712.13a is now 701.27j / 701.28h
 712.14b	wording	old 712.14b is now 712.11b (see there)

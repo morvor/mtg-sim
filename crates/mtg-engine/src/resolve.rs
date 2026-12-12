@@ -446,14 +446,18 @@ impl Game {
                 // change zones; Arsenal Thresher's and Game Trail's rulings). Amplify says
                 // otherwise for its own reveal (CR 702.38a, `kw/amplify.rs`).
                 let entering = if *var == crate::kw::reveal_from_hand::REVEALED {
-                    Some(std::mem::take(&mut self.entering))
+                    Some((
+                        std::mem::take(&mut self.entering),
+                        std::mem::take(&mut self.zones.leaving_together),
+                    ))
                 } else {
                     None
                 };
                 let narrowed = crate::kw::each_player_collect::narrow_pick(self, *var, sel, ctx);
                 let mut v = self.resolve_sel(narrowed.as_ref().unwrap_or(sel), ctx);
-                if let Some(e) = entering {
+                if let Some((e, l)) = entering {
                     self.entering = e;
+                    self.zones.leaving_together = l;
                 }
                 // "~" after its cost moved it (CR 400.7j).
                 if matches!(sel, Sel::This) {
@@ -3124,11 +3128,12 @@ impl Game {
                 }
                 let p = self.eval_player(chooser, ctx).unwrap_or(ctx.controller);
                 let n = self.eval_value(count, ctx).max(0) as u32;
-                // CR 614.13a: objects entering the battlefield right now can't be chosen.
+                // CR 614.13a: objects entering the battlefield right now, or leaving a zone
+                // as they do, can't be chosen.
                 let mut cands: Vec<ObjectId> = self
                     .objects_matching(filter, ctx)
                     .into_iter()
-                    .filter(|o| !self.entering.contains(o))
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 // CR 724.4: a controlled player can't be made to choose cards from
                 // outside the game.

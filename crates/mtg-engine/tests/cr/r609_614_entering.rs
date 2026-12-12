@@ -310,6 +310,43 @@ fn objects_entering_at_the_same_time_cant_be_chosen() {
 }
 
 #[test]
+fn objects_leaving_a_zone_at_the_same_time_cant_be_chosen() {
+    // CR 614.13a (since the CR of 2026-11-06): nor can an object leaving any zone at the
+    // same time. Sutured Ghoul ("As this creature enters, exile any number of creature
+    // cards from your graveyard.") enters from the graveyard as Runeclaw Bear leaves it for
+    // its owner's hand, or for exile: the Ghoul can't choose the Bear.
+    cr!("614.13a");
+    for bear_to in [Zone::Hand(P0), Zone::Exile] {
+        let mut t = TestGame::new(2);
+        let ghoul = t.graveyard(P0, "Sutured Ghoul");
+        let bear = t.graveyard(P0, "Runeclaw Bear");
+        let other = t.graveyard(P0, "Grizzly Bears");
+        t.answer_choose(P0, &[Entity::Object(other)]);
+        let leave = MoveEv {
+            to: bear_to,
+            etb: EtbInfo::default(),
+            ..to_battlefield(bear, P0)
+        };
+        t.g.move_objects(vec![to_battlefield(ghoul, P0), leave]);
+        let asked = t.asked();
+        let cands = asked
+            .iter()
+            .find_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(cands, vec![Entity::Object(other)], "{bear_to:?}");
+        let ghoul = t.named_on_battlefield("Sutured Ghoul")[0];
+        assert!(t.in_exile("Grizzly Bears"));
+        // Only the Grizzly Bears' power counts.
+        assert_eq!(t.pt(ghoul), (2, 2));
+        let moved = t.g.current(bear);
+        assert_eq!(t.zone(moved), bear_to, "{bear_to:?}");
+    }
+}
+
+#[test]
 fn the_same_object_cant_be_chosen_twice() {
     // CR 614.13a: when applying two effects that each have a player sacrifice creatures as
     // a permanent enters (devour-like), the same creature can't be chosen for both.

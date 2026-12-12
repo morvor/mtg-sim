@@ -45,9 +45,9 @@ pub const TRANSFORMED_THIS_WAY: Var = vars::USER + 731;
 /// `Filter::Custom`: "transformed permanent" (CR 701.27h).
 pub const TRANSFORMED: &str = "transformed";
 
-/// A double-faced card or token that isn't a meld card (CR 712.7).
+/// A double-faced card or token (CR 712.7; not a meld card, CR 713.1, 713.1c).
 fn transforming_layout(l: Layout) -> bool {
-    l.is_double_faced() && l != Layout::Meld
+    l.is_double_faced()
 }
 
 /// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e).
@@ -94,7 +94,9 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
 pub fn is_double_faced_permanent(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     matches!(o.kind, ObjKind::Card | ObjKind::Token)
-        && o.card.as_ref().is_some_and(|c| c.layout.is_double_faced())
+        && o.card
+            .as_ref()
+            .is_some_and(|c| c.layout.is_double_faced_or_meld())
 }
 
 /// Whether the card `id` can be put onto the battlefield transformed (with its back face

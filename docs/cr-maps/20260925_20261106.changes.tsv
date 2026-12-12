@@ -26,7 +26,7 @@
 502.2	changed	old 502.2 -> 502.2 (refs); new 502.2 <- 502.2 (refs)	references	
 505.4	changed	old 505.4 -> 505.4 (refs); new 505.4 <- 505.4 (refs)	references	
 508.1	changed	old 508.1 -> 508.1 (refs); new 508.1 <- 508.1 (refs)	references	
-508.4e	added	new 508.4e <- (none)	behavior	TODO new: several effects putting a creature onto the battlefield attacking each keep their specification of what it attacks
+508.4e	added	new 508.4e <- (none)	behavior	already so, vacuously: an entering object has one attack specification (EtbInfo::attacking), set by the one effect that moves it (destinations, token creation) or by sneak for a resolving spell; no replacement effect makes an entering creature attack, so no two effects can both put one creature onto the battlefield attacking; left uncited
 509.1	changed	old 509.1 -> 509.1 (refs); new 509.1 <- 509.1 (refs)	references	
 510.1e	changed	old 510.1e -> 510.1e (refs); new 510.1e <- 510.1e (refs)	references	
 601.2	changed	old 601.2 -> 601.2 (refs); new 601.2 <- 601.2 (refs)	references	
@@ -34,10 +34,10 @@
 601.6	changed	old 601.6 -> 601.6 (refs); new 601.6 <- 601.6 (refs)	references	
 602.2	changed	old 602.2 -> 602.2 (refs); new 602.2 <- 602.2 (refs)	references	
 603.3a	changed	old 603.3a -> 603.3a (reworded); new 603.3a <- 603.3a (reworded)	wording	reference corrected: 603.7d–f -> 603.7d–g
-608.2g	changed	old 608.2g -> 608.2g (reworded); new 608.2g <- 608.2g (reworded)	behavior	TODO new sentence: a player casting several spells during resolution casts them in the order of their choice
+608.2g	changed	old 608.2g -> 608.2g (reworded); new 608.2g <- 608.2g (reworded)	behavior	already so: cited in tests/rulings/r_p066_exile.rs plargg_spells_cast_this_way_can_target_earlier_ones, which casts Plargg and Nassari's spells in both orders (register cast-order-as-chosen)
 608.3d	changed	old 608.3d -> 608.3d (refs); new 608.3d <- 608.3d (refs)	references	
 613.2a	changed	old 613.2a -> 613.2a (refs); new 613.2a <- 613.2a (refs)	references	
-614.13a	changed	old 614.13a -> 614.13a (reworded); new 614.13a <- 614.13a (reworded), 614.13b (moved-reworded)	behavior	TODO now also excludes objects leaving any zone at the same time; absorbs 614.13b (the same object can't be chosen twice) and its Jund example
+614.13a	changed	old 614.13a -> 614.13a (reworded); new 614.13a <- 614.13a (reworded), 614.13b (moved-reworded)	behavior	fixed: objects leaving any zone in the same move are also kept out of an entering permanent's choices (zones::changing_zones_with_entering, ZoneState::leaving_together set in Game::move_objects; used by Sel::Choose, choices::pick_at_random, devour, The Mimeoplasm's procedure), test tests/cr/r609_614_entering.rs objects_leaving_a_zone_at_the_same_time_cant_be_chosen; the absorbed Jund example was already so (tests/cr/r614_examples.rs thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once); register entering-cards-may-be-revealed Decision/Code updated
 614.13b	changed	old 614.13b -> 614.13a (moved-reworded); new 614.13b <- 614.13c (moved)	wording	old 614.13b merged into 614.13a; old 614.13c is now 614.13b (same text)
 614.13c	removed	old 614.13c -> 614.13b (moved)	renumbered	
 700.17	added	new 700.17 <- (none)	behavior	TODO new term "faces a dilemma" (choosing one or more modes); Seven of Nine (not legal in any format yet: DEFERRED)
@@ -56,7 +56,7 @@
 701.28e	changed	old 701.28e -> 701.28f (moved); new 701.28e <- 701.28d (moved)	renumbered	
 701.28f	changed	old 701.28f -> 701.28g (moved); new 701.28f <- 701.28e (moved)	renumbered	
 701.28g	added	new 701.28g <- 701.28f (moved)	renumbered	
-701.28h	added	new 701.28h <- (none)	behavior	TODO new: the convert counterpart of 701.27j (a double-faced spell entering converted with an instant or sorcery back face goes to the graveyard)
+701.28h	added	new 701.28h <- (none)	behavior	already so (entering converted and transformed are the same EtbInfo::transformed, 712.11a): cited in tests/cr/r712_double_faced_cards.rs a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (Invasion of Kylem goes to the graveyard)
 701.42a	changed	old 701.42a -> 701.42a (reworded); new 701.42a <- 701.42a (reworded)	wording	reference 712 "Double-Faced Cards" -> 713 "Meld Cards"
 701.51a	changed	old 701.51a -> 701.51a (refs); new 701.51a <- 701.51a (refs)	references	
 701.52a	changed	old 701.52a -> 701.52a (refs); new 701.52a <- 701.52a (refs)	references	
@@ -78,10 +78,10 @@
 702.196b	added	new 702.196b <- (none)	behavior	TODO beam me up: a creature that can't be beamed up can't pay the cost
 703.4f	changed	old 703.4f -> 703.4f (refs); new 703.4f <- 703.4f (refs)	references	
 704.5s	changed	old 704.5s -> 704.5s (refs); new 704.5s <- 704.5s (refs)	references	
-707.2	changed	old 707.2 -> 707.2 (reworded); new 707.2 <- 707.2 (reworded)	behavior	TODO "when copying a spell" (was "an object on the stack": abilities' choices are 707.10's); defense added to the copiable values
+707.2	changed	old 707.2 -> 707.2 (reworded); new 707.2 <- 707.2 (reworded)	behavior	already so (defense is copied with the printed characteristics); wording otherwise: tests/rulings/r_s17_transform_battles.rs a_permanent_entering_as_a_copy_of_a_battle_gets_its_defense_counters now asserts the token copy's copiable defense
 707.8	changed	old 707.8 -> 707.8 (reworded); new 707.8 <- 707.8 (reworded)	wording	meld cards named separately (713)
 711.7	changed	old 711.7 -> 711.7 (refs); new 711.7 <- 711.7 (refs)	references	
-712.1	changed	old 712.1 -> 712.1 (reworded); new 712.1 <- 712.1 (reworded)	behavior	TODO meld cards are no longer double-faced cards (713.1)
+712.1	changed	old 712.1 -> 712.1 (reworded); new 712.1 <- 712.1 (reworded)	behavior	fixed: card::Layout::is_double_faced no longer includes meld cards; Layout::is_double_faced_or_meld for the rules that treat both alike (transform_rules::is_double_faced_permanent: can't be turned face down, 712.13/713.7; the arena placement check); the Oracle "double-faced card" filter (kw/dig_filters.rs DOUBLE_FACED) now excludes meld cards; tests tests/cr/r712_double_faced_cards.rs there_are_two_kinds_of_double_faced_cards (was there_are_three_kinds_...) and a_meld_card_isnt_a_double_faced_card_for_effects_that_name_them (Tetzin with The Mightstone and Weakstone)
 712.2	changed	old 712.2 -> 712.2 (reworded); new 712.2 <- 712.2 (reworded)	wording	adds references to 701.27, 701.28
 712.2b	changed	old 712.2b -> 712.2b (reworded); new 712.2b <- 712.2b (reworded)	wording	typo fix ("back-face symbols")
 712.4	changed	old 712.4 -> 713.1 (moved-reworded); new 712.4 <- 712.6 (moved)	wording	new 712.4 = old 712.6 (looking at both faces); old 712.4 (meld) is now 713.1
@@ -115,7 +115,7 @@
 712.10	changed	old 712.10 -> 701.27e (moved-reworded); new 712.10 <- 712.13 (moved-reworded)	wording	new 712.10 = old 712.13 (a reference to 701.27j added); old 712.10 is now 701.27e / 701.28e
 712.11	changed	old 712.11 -> 712.8 (moved); new 712.11 <- 712.14 (moved)	renumbered	
 712.11a	changed	old 712.11a -> 712.8a (moved); new 712.11a <- 712.14a (moved)	renumbered	
-712.11b	changed	old 712.11b -> 712.8b (moved); new 712.11b <- 712.14b (moved-reworded)	behavior	TODO new 712.11b (was old 712.14b): any double-faced card (not only modal) put onto the battlefield with an instant or sorcery face up stays in its zone, and goes to the graveyard if that zone is the stack
+712.11b	changed	old 712.11b -> 712.8b (moved); new 712.11b <- 712.14b (moved-reworded)	behavior	already so (Game::move_forbidden keeps any card whose face up would be an instant or sorcery where it is; a resolving permanent spell that can't enter goes to the graveyard, 608.3e): tests/cr/r712_double_faced_cards.rs a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is (now also Invasion of Kylem returned transformed from a graveyard) and a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (the stack case)
 712.11c	removed	old 712.11c -> 712.8c (moved)	renumbered	
 712.11d	removed	old 712.11d -> 712.8d (moved)	renumbered	
 712.12	changed	old 712.12 -> 712.9 (moved); new 712.12 <- 712.15 (moved)	renumbered	

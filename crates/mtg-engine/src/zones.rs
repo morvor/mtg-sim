@@ -61,6 +61,11 @@ pub struct ZoneState {
     /// [`Game::move_objects`]).
     #[serde(default)]
     pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
+    /// The objects of the move being performed that leave their zone without entering the
+    /// battlefield, while others of its objects enter it: effects modifying how those enter
+    /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
+    #[serde(default)]
+    pub leaving_together: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -164,6 +169,14 @@ pub const PUT_ON_BOTTOM: &str = "put on the bottom of a library";
 pub const PUT_FROM_TOP: &str = "put into a library from the top";
 
 /// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
+/// Whether `id` is entering the battlefield, or leaving a zone, in the move whose entering
+/// permanents' replacement effects are being applied: such an effect can't choose it (CR
+/// 614.13a: "You can’t choose the object that will become that permanent or any other
+/// object entering or leaving any zone at the same time that object is entering.").
+pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
+    g.entering.contains(&id) || g.zones.leaving_together.contains(&id)
+}
+
 pub fn library_position_event(p: PlayerId, obj: ObjectId, pos: LibraryPosition) -> Option<Event> {
     let (name, amount) = match pos {
         LibraryPosition::Top => (PUT_ON_TOP, 1),

@@ -294,6 +294,9 @@ fn a_permanent_entering_as_a_copy_of_a_battle_gets_its_defense_counters() {
     assert_eq!(tok.len(), 1);
     assert_eq!(t.counters(tok[0], counters::DEFENSE), 4);
     assert!(t.obj(tok[0]).is(CardType::Battle));
+    // Defense is one of the copiable values (CR 707.2, since the CR of 2026-11-06).
+    assert_eq!(t.obj(tok[0]).chars.defense, t.obj(siege).chars.defense);
+    assert_eq!(t.obj(tok[0]).copiable.defense, Some(4));
     assert_eq!(battle::protector(&t.g, tok[0]), Some(P1));
 }
 

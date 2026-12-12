@@ -42,17 +42,18 @@ fn value(t: &mut TestGame, p: PlayerId, v: Value) -> i64 {
 }
 
 #[test]
-fn there_are_three_kinds_of_double_faced_cards() {
-    cr!("712.1");
-    for (name, layout) in [
-        (PROWLER, Layout::Transform),
-        (MAMMOTH, Layout::ModalDfc),
-        ("Graf Rats", Layout::Meld),
-    ] {
+fn there_are_two_kinds_of_double_faced_cards() {
+    // Since the CR of 2026-11-06, nonmodal and modal: meld cards aren't double-faced cards
+    // (CR 713.1).
+    cr!("712.1", "713.1");
+    for (name, layout) in [(PROWLER, Layout::Transform), (MAMMOTH, Layout::ModalDfc)] {
         let d = card(name);
         assert_eq!(d.layout, layout, "{name}");
         assert!(d.layout.is_double_faced(), "{name}");
     }
+    let rats = card("Graf Rats");
+    assert_eq!(rats.layout, Layout::Meld);
+    assert!(!rats.layout.is_double_faced());
     // Split, flip and adventurer cards have a normal card back.
     for name in [
         "Fire // Ice",
@@ -61,7 +62,7 @@ fn there_are_three_kinds_of_double_faced_cards() {
     ] {
         assert!(!card(name).layout.is_double_faced(), "{name}");
     }
-    // Each kind behaves differently: a nonmodal one transforms, a meld card doesn't.
+    // A nonmodal one transforms, a meld card doesn't (CR 713.1c).
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, PROWLER);
     let rats = t.battlefield(P0, "Graf Rats");
@@ -69,6 +70,30 @@ fn there_are_three_kinds_of_double_faced_cards() {
     transform(&mut t, rats);
     assert_eq!(t.obj(prowler).face, FaceState::Back);
     assert_eq!(t.obj(rats).face, FaceState::Front);
+}
+
+#[test]
+fn a_meld_card_isnt_a_double_faced_card_for_effects_that_name_them() {
+    // Tetzin, Gnome Champion: "Whenever Tetzin or another double-faced artifact you control
+    // enters, mill three cards. ..." The Mightstone and Weakstone, a meld artifact, isn't
+    // a double-faced artifact (CR 712.1, 713.1); Treasure Map is.
+    cr!("712.1", "713.1");
+    supported("Tetzin, Gnome Champion // The Golden-Gear Colossus");
+    supported("The Mightstone and Weakstone");
+    supported("Treasure Map // Treasure Cove");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tetzin, Gnome Champion // The Golden-Gear Colossus");
+    for _ in 0..10 {
+        t.library_top(P0, "Island");
+    }
+    // (The Mightstone and Weakstone's own trigger draws two cards: count the milled ones.)
+    t.answer_choose(P0, &[]);
+    t.enter(P0, "The Mightstone and Weakstone");
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 0, "no trigger for a meld card");
+    t.enter(P0, "Treasure Map // Treasure Cove");
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 3, "a double-faced artifact");
 }
 
 #[test]
@@ -319,7 +344,11 @@ fn enters_transformed() -> CardDef {
 
 #[test]
 fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard() {
-    cr!("701.27j", "713.1c");
+    // Entering "converted" is the same: with its back face up (CR 712.11a); the engine
+    // makes no difference between the two (CR 701.28h, the CR of 2026-11-06, is 701.27j's
+    // convert counterpart). The card stays on the stack, its current zone, so it's put
+    // into its owner's graveyard instead (CR 712.11b).
+    cr!("701.27j", "701.28h", "712.11b", "713.1c");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.custom(P0, enters_transformed(), Zone::Battlefield);
@@ -440,6 +469,26 @@ fn a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is
     );
     assert!(t.g.is_live(gate));
     assert_eq!(t.zone(gate), Zone::Graveyard(P0));
+    assert!(t.g.battlefield.is_empty());
+    // Since the CR of 2026-11-06, the same for any double-faced card put onto the
+    // battlefield with an instant or sorcery face up: Invasion of Kylem, a Siege whose back
+    // face is a sorcery, returned to the battlefield transformed (or converted, CR
+    // 712.11a) stays in the graveyard.
+    let kylem = t.graveyard(P0, "Invasion of Kylem // Valor's Reach Tag Team");
+    let mut to = Destination::battlefield();
+    to.transformed = true;
+    run_effect(
+        &mut t,
+        P0,
+        None,
+        &[Entity::Object(kylem)],
+        Effect::Move {
+            what: Sel::Target(0),
+            to,
+        },
+    );
+    assert!(t.g.is_live(kylem));
+    assert_eq!(t.zone(kylem), Zone::Graveyard(P0));
     assert!(t.g.battlefield.is_empty());
 }
 

@@ -81,6 +81,18 @@ impl Game {
                 .map(|m| m.obj)
                 .collect(),
         );
+        // CR 614.13a: so can't the objects leaving their zones at the same time.
+        let leaving_together: Vec<ObjectId> = if self.entering.is_empty() {
+            vec![]
+        } else {
+            moves
+                .iter()
+                .filter(|m| m.to != Zone::Battlefield)
+                .map(|m| m.obj)
+                .collect()
+        };
+        let prev_leaving_together =
+            std::mem::replace(&mut self.zones.leaving_together, leaving_together);
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
@@ -155,6 +167,7 @@ impl Game {
         }
         self.zones.entry_batch_uses = prev_batch_uses;
         self.zones.batch_statics = prev_batch_statics;
+        self.zones.leaving_together = prev_leaving_together;
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
