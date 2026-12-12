@@ -73,7 +73,10 @@ pub fn effects(
             pattern,
         }),
     };
-    let exile_instead = Action::ChangeDestination { to: Zone::Exile };
+    let exile_instead = Action::ChangeDestination {
+        counters: Default::default(),
+        to: Zone::Exile,
+    };
     let you_creature = ObjFilter::typed(CardType::Creature).controlled_by(PlayerRel::You);
     let opp_or_their_perm = RecipientFilter::either(
         PlayerRel::Opponent,
@@ -140,6 +143,7 @@ pub fn effects(
                         patterns: vec![
                             Pattern::dies(creature_opp.clone()),
                             Pattern::ZoneChange {
+                                object_in_from_zone: false,
                                 object: creature_opp,
                                 from: vec![
                                     Zone::Library,
@@ -211,6 +215,7 @@ pub fn effects(
                         controller: PlayerRel::You,
                     },
                     Action::ModifyCount {
+                        divide: 1,
                         multiply: 2,
                         add: 0,
                     },
@@ -221,6 +226,7 @@ pub fn effects(
                 st(
                     id(),
                     Pattern::PutCounters {
+                        by: None,
                         on: RecipientFilter::object(ObjFilter {
                             zone: Some(Zone::Battlefield),
                             ..ObjFilter::any().controlled_by(PlayerRel::You)
@@ -229,6 +235,7 @@ pub fn effects(
                         effect_only: true,
                     },
                     Action::ModifyCount {
+                        divide: 1,
                         multiply: 2,
                         add: 0,
                     },
@@ -241,6 +248,7 @@ pub fn effects(
                 id(),
                 Pattern::counters(RecipientFilter::object(you_creature.clone()), Some("+1/+1")),
                 Action::ModifyCount {
+                    divide: 1,
                     multiply: 1,
                     add: 1,
                 },
@@ -252,6 +260,7 @@ pub fn effects(
                 id(),
                 Pattern::counters(RecipientFilter::object(you_creature.clone()), Some("-1/-1")),
                 Action::ModifyCount {
+                    divide: 1,
                     multiply: 1,
                     add: -1,
                 },
@@ -371,6 +380,7 @@ pub fn effects(
                 id(),
                 Pattern::enters(you_creature.clone()),
                 Action::EnterAsCopy {
+                    tapped: false,
                     of: ObjFilter::is(src),
                     optional: false,
                     add_types: vec![],
@@ -382,6 +392,7 @@ pub fn effects(
             st(
                 id(),
                 Pattern::ZoneChange {
+                    object_in_from_zone: false,
                     object: ObjFilter::typed(CardType::Land),
                     from: vec![],
                     to: vec![Zone::Battlefield],
@@ -482,7 +493,10 @@ pub fn effects(
                 ..st(
                     id(),
                     Pattern::to_graveyard(ObjFilter::this()),
-                    Action::ChangeDestination { to: Zone::Library },
+                    Action::ChangeDestination {
+                        counters: Default::default(),
+                        to: Zone::Library,
+                    },
                 )
             },
         )],
@@ -528,6 +542,7 @@ pub fn effects(
             selfab(
                 id(),
                 Action::EnterAsCopy {
+                    tapped: false,
                     of: ObjFilter::typed(CardType::Creature),
                     optional: true,
                     add_types: vec![],
@@ -539,6 +554,7 @@ pub fn effects(
             selfab(
                 id(),
                 Action::EnterAsCopy {
+                    tapped: false,
                     of: ObjFilter::any().types(&[CardType::Artifact, CardType::Creature]),
                     optional: true,
                     add_types: vec![CardType::Artifact],

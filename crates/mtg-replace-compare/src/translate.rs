@@ -329,6 +329,7 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             origin,
             ..
         } => Event::PutCounters {
+            by: None,
             target: target(*t),
             counter: kind.clone(),
             amount: *n,

@@ -286,6 +286,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             let entering = *to == Some(ZoneKind::Battlefield);
             (
                 Pattern::ZoneChange {
+                    object_in_from_zone: false,
                     object: filter(f, cx, entering)?,
                     from: zones(from)?,
                     to: zones(to)?,
@@ -300,6 +301,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         // hand into a graveyard by a discard, wherever it would go.
         ReplacementEvent::Discard(p, f) => (
             Pattern::ZoneChange {
+                object_in_from_zone: false,
                 object: filter(f, cx, false)?,
                 from: vec![Zone::Hand],
                 to: vec![],
@@ -369,6 +371,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             kind,
         } => (
             Pattern::PutCounters {
+                by: None,
                 on: recipient(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
@@ -383,6 +386,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             effect_only,
         } => (
             Pattern::PutCounters {
+                by: None,
                 on: recipient(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: *effect_only,
@@ -691,6 +695,7 @@ pub fn action(
             optional,
             tapped: false,
         } if entering(pat) => Action::EnterAsCopy {
+            tapped: false,
             // (The reference's candidates are permanents: not "a creature card in a
             // graveyard", Body Double, nor "that card", a card linked to it, Dynamic
             // Cloner.)
@@ -711,7 +716,10 @@ pub fn action(
         ReplacementAction::MoveInstead(d) | ReplacementAction::RevealAndMoveInstead(d)
             if simple(d) =>
         {
-            Action::ChangeDestination { to: zone(d.zone)? }
+            Action::ChangeDestination {
+                counters: Default::default(),
+                to: zone(d.zone)?,
+            }
         }
         // "... instead. Return it at the beginning of the next end step." / "When you do,
         // ...": what follows is a delayed or reflexive triggered ability (CR 603.7, 603.12),
@@ -767,15 +775,18 @@ pub fn action(
             factor: u32::try_from(*k).ok()?,
         },
         ReplacementAction::Multiply(k) if counting => Action::ModifyCount {
+            divide: 1,
             multiply: u32::try_from(*k).ok()?,
             add: 0,
         },
         ReplacementAction::Add(v) if damage => Action::AddDamage { amount: fixed(v)? },
         ReplacementAction::Add(v) if counting => Action::ModifyCount {
+            divide: 1,
             multiply: 1,
             add: i64::from(fixed(v)?),
         },
         ReplacementAction::Subtract(v) if counting => Action::ModifyCount {
+            divide: 1,
             multiply: 1,
             add: -i64::from(fixed(v)?),
         },
@@ -792,11 +803,13 @@ pub fn action(
             }
         }
         ReplacementAction::Multiply(k) if life => Action::ModifyCount {
+            divide: 1,
             multiply: u32::try_from(*k).ok()?,
             add: 0,
         },
         // ("If you would gain life, you gain that much life plus 1 instead.")
         ReplacementAction::Add(v) if life => Action::ModifyCount {
+            divide: 1,
             multiply: 1,
             add: i64::from(fixed(v)?),
         },
@@ -1200,7 +1213,10 @@ pub fn counter_effects(
                 o.id,
                 ctl,
                 Pattern::dies(ObjFilter::this()),
-                Action::ChangeDestination { to: Zone::Exile },
+                Action::ChangeDestination {
+                    counters: Default::default(),
+                    to: Zone::Exile,
+                },
             )
             .at(o.timestamp)
             .named("Finality counter"),
@@ -1272,6 +1288,7 @@ pub fn restriction(r: &ab::Restriction, cx: &Cx, locked: Option<&[u32]>) -> Opti
         // ("Can't enter the battlefield", CR 614.17d, isn't in the reference's model: it's
         // checked against the permanent as replacement effects have it enter.)
         R::CantBeSacrificed(f) => Pattern::ZoneChange {
+            object_in_from_zone: false,
             object: filter(f, cx, false)?,
             from: vec![Zone::Battlefield],
             to: vec![],
