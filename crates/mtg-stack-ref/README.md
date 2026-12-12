@@ -181,4 +181,6 @@ changes, intervening "if" clauses (608.2a), "an effect says this must be chosen 
 (601.2c), "change any targets" (115.7c; no card here), copies for each object a spell
 "could target" (707.10d), copies of abilities beyond keeping their source, bestow and
 mutate (608.3b), APNAP choices while resolving (608.2e–f), split second, keyword abilities
-that target (115.1e), and who chooses when an opponent chooses targets (602.3).
+that target (115.1e), split cards (fused or not), what ward and "becomes the target" triggers
+do once they trigger, Odric's condition (assumed true), and who chooses when an opponent
+chooses targets (602.3).
