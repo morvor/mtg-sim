@@ -1981,6 +1981,13 @@ impl Renderer<'_> {
                 // (`Event::BecameMonarch`, CR 726.1).
                 let vp = if name == "monarch" {
                     "become the monarch".to_string()
+                } else if name == crate::kw::dilemma::FACED_DILEMMA {
+                    // CR 700.17 (`kw/dilemma.rs`).
+                    if *who == PlayerRel::You {
+                        "face a dilemma".to_string()
+                    } else {
+                        "faces a dilemma".to_string()
+                    }
                 } else if name == crate::scry_rules::SCRIED_TO_BOTTOM {
                     // CR 701.22a (`oracle/patterns/scry_bottom.rs`).
                     let lib = if *who == PlayerRel::You { "your" } else { "their" };

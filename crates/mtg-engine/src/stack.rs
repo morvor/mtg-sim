@@ -272,9 +272,9 @@ impl Game {
             // CR 700.2: modes are performed in the order printed.
             picks.sort_unstable();
             crate::modal_history::record(self, id, &modal.chooser, &picks);
-            // CR 700.17: the player who chose the modes faced a dilemma (nobody chose modes
-            // chosen at random).
-            if !random && !picks.is_empty() {
+            // CR 700.17: the player who chose the modes faced a dilemma, the controller
+            // choosing at random included (register `who-faces-a-dilemma`).
+            if !picks.is_empty() {
                 let chose = match modal.chooser {
                     ModeChooser::Opponent => self.objects[id.0 as usize]
                         .stack

@@ -8,8 +8,8 @@ A rule is **cited** when a test calls `cr!("<rule>")` (which also verifies the r
 |---|---:|---:|
 | Cited by tests | 3055 | 96.0% |
 | Covered via subrules | 73 | 2.3% |
-| Exempt (with reason) | 52 | 1.6% |
-| **Uncovered** | **3** | 0.1% |
+| Exempt (with reason) | 55 | 1.7% |
+| **Uncovered** | **0** | 0.0% |
 | Total numbered rules | 3183 | |
 
 ## Worked examples
@@ -98,7 +98,7 @@ The paragraphs starting "Example:" that follow a rule. An example is **covered**
 | 505 | Main Phase | 10 | 10 | 0 |
 | 506 | Combat Phase | 29 | 29 | 0 |
 | 507 | Beginning of Combat Step | 2 | 2 | 0 |
-| 508 | Declare Attackers Step | 39 | 38 | 1 |
+| 508 | Declare Attackers Step | 39 | 39 | 0 |
 | 509 | Declare Blockers Step | 23 | 23 | 0 |
 | 510 | Combat Damage Step | 10 | 10 | 0 |
 | 511 | End of Combat Step | 3 | 3 | 0 |
@@ -135,7 +135,7 @@ The paragraphs starting "Example:" that follow a rule. An example is **covered**
 | 710 | Flip Cards | 8 | 8 | 0 |
 | 711 | Leveler Cards | 9 | 9 | 0 |
 | 712 | Double-Faced Cards | 34 | 34 | 0 |
-| 713 | Meld Cards | 27 | 25 | 2 |
+| 713 | Meld Cards | 27 | 27 | 0 |
 | 714 | Substitute Cards | 8 | 8 | 0 |
 | 715 | Saga Cards | 13 | 13 | 0 |
 | 716 | Adventurer Cards | 12 | 12 | 0 |
@@ -178,9 +178,6 @@ The paragraphs starting "Example:" that follow a rule. An example is **covered**
 
 ## Uncovered rules
 
-- **508.4e** If more than one effect causes a creature to be put onto the battlefield attacking, any specifications those effects have regarding which pl
-- **713.3** Players who are allowed to look at a meld card may look at both sides of that card.
-- **713.4** Players must ensure that meld cards in hidden zones are indistinguishable from other cards in the same zone. To do this, the owner of a meld
 
 ## Exemptions
 
@@ -208,6 +205,7 @@ The paragraphs starting "Example:" that follow a rule. An example is **covered**
 - **309.4b**: Room names are flavor text with no effect on game play; there is no behavior to exercise (the room abilities themselves are tested under 309.4c).
 - **403.5**: Informational: historical terminology ("in play") replaced by Oracle errata; the engine reads Oracle text, which says "battlefield", so there is no game behavior to test
 - **406.8**: Informational: historical terminology ("removed from the game", "set aside") replaced by Oracle errata; the engine reads Oracle text, which says "exile", so there is no game behavior to test
+- **508.4e**: Not engine-testable yet: the engine can't put one creature onto the battlefield attacking through two effects (a creature enters attacking only through the one EtbInfo::attacking that the effect moving it, or sneak, sets; no replacement or static effect makes an entering creature attack, and no card has one); revisit when an effect can make an entering creature attack
 - **602.1d**: Informational: historical wording ("playing" an ability) replaced by Oracle errata; no game behavior
 - **609.5**: Statement about card wording: the game defines no default rule for ties, so there is no engine behavior to test; tie handling is part of each card's own text (e.g. voting, CR 701.38).
 - **701.18d**: Oracle errata history: cards once said "play" a spell; their Oracle text now says "cast", which is what the engine compiles
@@ -224,16 +222,18 @@ The paragraphs starting "Example:" that follow a rule. An example is **covered**
 - **712.3b**: Physical card presentation: the back-face symbol printed on modal double-faced cards has no game effect
 - **712.4**: Information access: an agent allowed to look at a card sees its whole card definition, both faces included; there is no partial view to test
 - **712.5**: Physical play: opaque sleeves or substitute cards keep double-faced cards in hidden zones indistinguishable; engine objects in hidden zones are never shown to players who can't look at them
+- **713.3**: Information access: an agent allowed to look at a meld card sees its whole card definition, both sides included; there is no partial view to test
+- **713.4**: Physical play: opaque sleeves or substitute cards keep meld cards in hidden zones indistinguishable; engine objects in hidden zones are never shown to players who can't look at them
 - **714.1**: Physical play: a substitute card is a paper proxy with a normal card back; the engine uses the double-faced or meld card definition itself
 - **714.2**: Physical card presentation: what is written on a paper substitute card has no engine representation
 - **714.2a**: Physical card presentation: 2011-2018 checklist substitute cards with fill-in circles are paper proxies only
 - **714.2b**: Physical card presentation: the Core Set 2019 Nicol Bolas, the Ravager substitute card is a paper proxy only
-- **714.2c**: Physical card presentation: Zendikar Rising write-in modal double-faced substitute cards are paper proxies only
+- **714.2c**: Physical card presentation: write-in substitute cards (Zendikar Rising and later) for any double-faced or meld card are paper proxies only
 - **714.3**: Physical play: setting aside the represented card for a paper proxy; engine decks contain the double-faced or meld card definitions directly
 - **714.4**: Physical play: a paper proxy stands in for the represented card; engine objects are always the represented card itself
 - **714.5**: Physical play: swapping a face-up paper proxy for the real card; engine objects are always the represented card itself
 - **720.1**: Physical card presentation: a Case card's illustration and type line placement have no game effect
 - **720.2**: Physical card presentation: the Case frame has no rules meaning by definition; the card's abilities are what the engine compiles
-- **733.1a**: Informal guidance for human players: any mutually understood shortcut system is acceptable; the engine's shortcut procedure itself (CR 732.2) is tested
+- **733.1a**: Informal guidance for human players: any mutually understood shortcut system is acceptable; the engine's shortcut procedure itself (CR 733.2) is tested
 - **733.1c**: Tournament procedure: the Magic Tournament Rules' modified shortcut and loop rules apply only in sanctioned tournaments, outside the game rules the engine implements
 - **800.3**: Tournament procedure: points to the Magic Tournament Rules document for multiplayer tournament rules (including deck construction), outside the game rules the engine implements

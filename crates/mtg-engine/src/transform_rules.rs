@@ -90,13 +90,19 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
 /// Whether `id` is represented by a double-faced card or a double-faced token, or by a
 /// meld card or a melded permanent (no longer double-faced cards, CR 712.1, 713.1, but
 /// alike for turning face down, CR 712.13, 713.7), as opposed to a single-faced object
-/// that may be a copy of one (CR 712.7).
+/// that may be a copy of one (CR 712.7). A token copy of a meld card or of a melded
+/// permanent is neither a double-faced token (CR 707.8a covers only double-faced objects)
+/// nor a meld card, so it isn't one.
 pub fn is_double_faced_permanent(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
-    matches!(o.kind, ObjKind::Card | ObjKind::Token)
-        && o.card
-            .as_ref()
-            .is_some_and(|c| c.layout.is_double_faced_or_meld())
+    let Some(card) = o.card.as_ref() else {
+        return false;
+    };
+    match o.kind {
+        ObjKind::Card => card.layout.is_double_faced_or_meld(),
+        ObjKind::Token => card.layout.is_double_faced(),
+        _ => false,
+    }
 }
 
 /// Whether the card `id` can be put onto the battlefield transformed (with its back face

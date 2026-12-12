@@ -3166,7 +3166,11 @@ impl Game {
             t.source_lki.clone(),
         );
         // CR 603.3c–d: choose modes and targets; if targets can't be chosen, remove it.
+        let events_before = self.events.len();
         if !self.choose_modes_and_targets(id, &body, &mut ctx) {
+            // Its modes weren't chosen after all: nobody faced a dilemma for it (CR
+            // 700.17), as when a spell or activation that can't be completed is reversed.
+            crate::kw::dilemma::retract(self, id, events_before);
             self.stack.retain(|x| *x != id);
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.state_triggers_active

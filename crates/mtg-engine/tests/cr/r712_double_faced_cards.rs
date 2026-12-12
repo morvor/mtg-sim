@@ -324,7 +324,13 @@ fn a_spell_cast_transformed_has_its_back_face_up() {
 
 /// An enchantment: "Battles and creatures you control enter transformed."
 fn enters_transformed() -> CardDef {
-    CB::new("Warp Gate")
+    enters_back_face_up("Warp Gate")
+}
+
+/// An enchantment named `name` whose replacement effect has battles and creatures its
+/// controller controls enter with their back face up.
+fn enters_back_face_up(name: &str) -> CardDef {
+    CB::new(name)
         .enchantment()
         .cost("{0}")
         .ability(stat(StaticEffect::Replacement(ReplacementDef {
@@ -344,11 +350,10 @@ fn enters_transformed() -> CardDef {
 
 #[test]
 fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard() {
-    // Entering "converted" is the same: with its back face up (CR 712.11a); the engine
-    // makes no difference between the two (CR 701.28h, the CR of 2026-11-06, is 701.27j's
-    // convert counterpart). The card stays on the stack, its current zone, so it's put
-    // into its owner's graveyard instead (CR 712.11b).
-    cr!("701.27j", "701.28h", "712.11b", "713.1c");
+    // The card stays on the stack, its current zone, so it's put into its owner's
+    // graveyard instead (CR 712.11b). (Entering converted: see
+    // `a_copy_of_a_spell_entering_converted_with_a_sorcery_back_face_ceases_to_exist`.)
+    cr!("701.27j", "712.11b", "713.1c");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.custom(P0, enters_transformed(), Zone::Battlefield);
@@ -391,6 +396,54 @@ fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the
     t.cast(P0, kylem).go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Invasion of Kylem").len(), 1);
+}
+
+/// An enchantment: "Battles and creatures you control enter converted." (Entering
+/// converted is entering with the back face up, as entering transformed is, CR 712.11a,
+/// 701.28a.)
+fn enters_converted() -> CardDef {
+    enters_back_face_up("Conversion Field")
+}
+
+#[test]
+fn a_copy_of_a_spell_entering_converted_with_a_sorcery_back_face_ceases_to_exist() {
+    // CR 701.28h (and 701.27j for "transformed"): "... or that spell is a copy of a
+    // double-faced card created with an instant or sorcery back face, it doesn't enter the
+    // battlefield and is instead put into its owner's graveyard." A copy of Invasion of
+    // Kylem (a Siege whose back face is a sorcery) entering converted is put into the
+    // graveyard, where it ceases to exist (CR 704.5d); the card goes there too (CR 712.11b).
+    cr!("701.28h", "701.27j", "712.11b", "704.5d");
+    for effect in [enters_converted(), enters_transformed()] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.custom(P0, effect, Zone::Battlefield);
+        t.lands(P0, "Mountain", 3);
+        t.lands(P0, "Plains", 1);
+        let kylem = t.hand(P0, "Invasion of Kylem // Valor's Reach Tag Team");
+        let spell = t.cast(P0, kylem).go();
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            &[Entity::Object(spell)],
+            Effect::CopySpell {
+                what: Sel::Target(0),
+                count: Value::c(1),
+                new_targets: false,
+            },
+        );
+        assert_eq!(t.stack_len(), 2);
+        let copy = t.g.stack[1];
+        assert_ne!(copy, spell);
+        t.resolve_all();
+        assert!(t.named_on_battlefield("Invasion of Kylem").is_empty());
+        assert!(t.named_on_battlefield("Valor's Reach Tag Team").is_empty());
+        // Only the card is in the graveyard; the copy has ceased to exist.
+        let yard: Vec<ObjectId> = t.g.player(P0).graveyard.clone();
+        assert_eq!(yard.len(), 1, "{yard:?}");
+        assert_eq!(t.obj(yard[0]).kind, ObjKind::Card);
+        assert_eq!(t.obj(yard[0]).chars.name, "Invasion of Kylem");
+    }
 }
 
 #[test]
@@ -556,6 +609,65 @@ fn double_faced_permanents_cant_be_turned_face_down() {
     assert!(!t.obj(prowler).face_down);
     assert_eq!(t.obj(prowler).chars.name, "Sinuous Predator");
     assert!(!t.obj(rats).face_down);
+}
+
+#[test]
+fn token_copies_of_meld_cards_and_melded_permanents_can_be_turned_face_down() {
+    // A token copy of a meld card or of a melded permanent is neither a double-faced token
+    // (707.8a makes one only of a double-faced permanent or card) nor a meld card (713.1,
+    // 713.7): it can be turned face down. The meld card itself can't.
+    cr!("707.8a", "713.7");
+    let mut t = TestGame::new(2);
+    let rats = t.battlefield(P0, "Graf Rats");
+    let host = {
+        let r = t.exile(P0, "Graf Rats");
+        let s = t.exile(P0, "Midnight Scavengers");
+        let host = mtg_engine::merge::meld(&mut t.g, r, s, card("Chittering Host"), P0).unwrap();
+        t.g.recompute();
+        host
+    };
+    let mut tokens = Vec::new();
+    for (of, name) in [(rats, "Graf Rats"), (host, "Chittering Host")] {
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            &[Entity::Object(of)],
+            Effect::CreateTokenCopy {
+                of: Sel::Target(0),
+                count: Value::c(1),
+                controller: PlayerRef::You,
+                tapped: false,
+                attacking: false,
+                mods: vec![],
+            },
+        );
+        let token = t
+            .named_on_battlefield(name)
+            .into_iter()
+            .find(|id| t.obj_now(*id).is_token())
+            .expect("token copy");
+        tokens.push(token);
+    }
+    for id in [rats, host, tokens[0], tokens[1]] {
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            &[Entity::Object(id)],
+            Effect::TurnFaceDown {
+                what: Sel::Target(0),
+            },
+        );
+    }
+    assert!(!t.obj(rats).face_down);
+    assert!(!t.obj(host).face_down);
+    assert_eq!(t.obj(host).chars.name, "Chittering Host");
+    for token in tokens {
+        assert!(t.obj(token).face_down);
+        assert_eq!(t.pt(token), (2, 2));
+        assert!(t.obj(token).chars.name.is_empty());
+    }
 }
 
 #[test]

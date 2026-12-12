@@ -368,6 +368,17 @@ impl Game {
                 (Some(f), Some(card)) if o.kind == ObjKind::Card => {
                     card.characteristics(f).card_types
                 }
+                // CR 701.27j, 701.28h: nor does a copy of a double-faced spell (a token by
+                // now, CR 608.3f) entering transformed or converted when the card it copies
+                // has an instant or sorcery back face; it's put into its owner's graveyard
+                // instead, where it ceases to exist (CR 704.5d).
+                (Some(FaceState::Back), Some(card))
+                    if mv.etb.transformed
+                        && card.layout.is_double_faced()
+                        && card.faces.len() > 1 =>
+                {
+                    card.characteristics(FaceState::Back).card_types
+                }
                 _ => o.chars.card_types,
             };
             if types.contains(CardType::Instant) || types.contains(CardType::Sorcery) {

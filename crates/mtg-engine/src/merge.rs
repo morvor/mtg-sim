@@ -210,10 +210,25 @@ pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     true
 }
 
+/// Whether `id` contains a component represented by a meld card (CR 713.1).
+fn has_meld_component(g: &Game, id: ObjectId) -> bool {
+    physical_components(g, id).iter().any(|c| {
+        let o = g.obj(*c);
+        o.kind == ObjKind::Card
+            && o.card
+                .as_ref()
+                .is_some_and(|card| card.layout == crate::card::Layout::Meld)
+    })
+}
+
 /// CR 731.2j: a face-up merged permanent that contains a double-faced component can't be
-/// turned face down.
+/// turned face down. CR 713.7: nor can one with a meld card among its components, wherever
+/// that card is in the pile: the meld card is on the battlefield as part of the permanent
+/// (register `meld-component-of-a-merged-permanent-is-on-the-battlefield`).
 pub fn cant_turn_face_down(g: &Game, id: ObjectId) -> bool {
-    is_merged(g, id) && !g.obj(id).face_down && has_double_faced_component(g, id)
+    is_merged(g, id)
+        && !g.obj(id).face_down
+        && (has_double_faced_component(g, id) || has_meld_component(g, id))
 }
 
 /// CR 731.2g: a face-down merged permanent that contains an instant or sorcery card can't

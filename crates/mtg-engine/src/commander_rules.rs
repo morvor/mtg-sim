@@ -255,7 +255,8 @@ pub const ANY_IDENTITY: &str = "commander deck:any color identity:";
 /// The suffix of an [`ANY_IDENTITY`] ability for "and any basic land cards".
 pub const ANY_BASIC_LANDS: &str = ";any basic land cards";
 
-/// Whether `card` has every card type, subtype or supertype word of `group`.
+/// Whether `card` has every card type or subtype word of `group` (a creature type also
+/// matches a card with every creature type, changeling).
 fn has_type_words(card: &CardDef, group: &str) -> bool {
     let c = &card.front().chars;
     group.split(' ').filter(|w| !w.is_empty()).all(|w| {
@@ -272,6 +273,38 @@ fn capitalized(w: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The rest of an [`ANY_IDENTITY`] ability's name, if `a` is one.
+fn any_identity_ability(a: &Ability) -> Option<&str> {
+    match &a.kind {
+        AbilityKind::Static(s) => match &s.effect {
+            StaticEffect::Custom(n) => n.strip_prefix(ANY_IDENTITY),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The deck's commanders as one card for the deck checks: the first commander with the
+/// combined color identity of all of them (CR 702.124c, 903.5c) and the deck-construction
+/// abilities of each of them (CR 903.5e: an ability of either commander applies).
+pub fn combined_commander(commanders: &[Arc<CardDef>]) -> Option<CardDef> {
+    let first = commanders.first()?;
+    let mut combined = (**first).clone();
+    for c in commanders.iter().skip(1) {
+        combined.color_identity = combined.color_identity.union(color_identity(c));
+        let extra: Vec<Ability> = c
+            .front()
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| any_identity_ability(a).is_some())
+            .cloned()
+            .collect();
+        combined.faces[0].chars.abilities.extend(extra);
+    }
+    Some(combined)
+}
+
 /// The [`ANY_IDENTITY`] abilities of `commander`: (groups, basic lands too).
 fn any_identity_abilities(commander: &CardDef) -> Vec<(Vec<String>, bool)> {
     commander
@@ -279,13 +312,7 @@ fn any_identity_abilities(commander: &CardDef) -> Vec<(Vec<String>, bool)> {
         .chars
         .abilities
         .iter()
-        .filter_map(|a| match &a.kind {
-            AbilityKind::Static(s) => match &s.effect {
-                StaticEffect::Custom(n) => n.strip_prefix(ANY_IDENTITY),
-                _ => None,
-            },
-            _ => None,
-        })
+        .filter_map(any_identity_ability)
         .map(|rest| {
             let (groups, basics) = match rest.strip_suffix(ANY_BASIC_LANDS) {
                 Some(g) => (g, true),
@@ -562,17 +589,16 @@ pub fn check_commander_draft_deck(
             });
         }
     }
-    // Color identity (CR 903.5c, 903.5d).
-    let Some(first) = commanders.first() else {
+    // Color identity (CR 903.5c, 903.5d), unless a commander's ability lets a card be in
+    // the deck whatever its color identity (CR 903.5e).
+    let Some(combined) = combined_commander(commanders) else {
         return problems;
     };
-    let mut combined = (**first).clone();
-    for c in commanders {
-        combined.color_identity = combined.color_identity.union(color_identity(c));
-    }
     let identity = color_identity(&combined);
     for c in &cards {
-        if color_identity(c).union(identity) != identity {
+        if color_identity(c).union(identity) != identity
+            && !commander_allows_any_identity(&combined, c)
+        {
             problems.push(DeckProblem::OutsideColorIdentity {
                 name: c.name.to_string(),
             });

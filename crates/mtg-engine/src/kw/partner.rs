@@ -307,16 +307,11 @@ pub fn check_commander_deck(
         .chain(ineligible_commander(&refs, brawl))
         .map(|reason| DeckProblem::InvalidCommanders { reason })
         .collect();
-    let Some(first) = commanders.first() else {
+    // CR 702.124c: the combined color identity; CR 903.5e: either commander's
+    // deck-construction ability.
+    let Some(combined) = crate::commander_rules::combined_commander(commanders) else {
         return problems;
     };
-    // CR 702.124c: the combined color identity.
-    let mut combined = (**first).clone();
-    for c in commanders.iter().skip(1) {
-        combined.color_identity = combined
-            .color_identity
-            .union(crate::commander_rules::color_identity(c));
-    }
     problems.extend(crate::deck::check_commander_cards(
         deck, &combined, sideboard, brawl,
     ));

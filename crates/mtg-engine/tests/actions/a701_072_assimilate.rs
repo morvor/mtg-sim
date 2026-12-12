@@ -5,6 +5,7 @@ use mtg_engine::ability::*;
 use mtg_engine::eval::Ctx;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -68,8 +69,9 @@ fn assimilating_a_permanent() {
     assert!(o.chars.has_subtype("Forest") && o.chars.has_subtype("Borg"));
     assert!(!o.chars.has_subtype("Dryad"));
     assert_eq!(t.pt(arbor), (2, 2));
-    // Both last indefinitely.
-    t.g.begin_turn(P1, false);
+    // Both last indefinitely: past the cleanup step and into the next turn.
+    t.set_step(P0, Step::End);
+    t.advance_to(P1, Step::Upkeep);
     t.g.recompute();
     let o = t.obj_now(arbor);
     assert_eq!(o.controller, P0);
@@ -82,13 +84,17 @@ fn assimilating_a_permanent() {
 }
 
 #[test]
-fn only_a_permanent_card_is_assimilated() {
-    cr!("701.72b");
+fn an_instant_card_isnt_assimilated() {
+    // CR 701.72b assimilates a permanent card. Lightning Bolt isn't one: it stays in the
+    // graveyard. (An instant couldn't enter the battlefield anyway, CR 304.4, so this
+    // doesn't tell assimilate's own permanent-card check from that rule.)
+    cr!("701.72b", "304.4");
     let mut t = TestGame::new(2);
     let bolt = t.graveyard(P1, "Lightning Bolt");
     assimilate(&mut t, P0, None, bolt);
     assert!(t.g.is_live(bolt));
     assert_eq!(t.zone(bolt), Zone::Graveyard(P1));
+    assert_eq!(t.counters(bolt, counters::PLUS1), 0);
 }
 
 #[test]

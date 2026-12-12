@@ -346,6 +346,106 @@ fn objects_leaving_a_zone_at_the_same_time_cant_be_chosen() {
     }
 }
 
+/// The candidates of the first choice of objects `t`'s players were asked to make.
+fn first_choice_candidates(t: &TestGame) -> Vec<Entity> {
+    t.asked()
+        .iter()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn an_as_enters_choice_that_moves_nothing_may_choose_a_leaving_object() {
+    // CR 614.13a restricts the choice of "objects that will also change zones": Phylactery
+    // Lich ("As this creature enters, put a phylactery counter on an artifact you control.")
+    // moves nothing it chooses, so an artifact leaving the battlefield as it enters can get
+    // the counter. An artifact entering with it can't (its ruling).
+    cr!("614.13a");
+    interp!("entering-cards-may-be-revealed");
+    ruling!(
+        "Phylactery Lich",
+        "If Phylactery Lich and an artifact are entering the battlefield under your control at the same time, you can’t put a phylactery counter on that artifact."
+    );
+    let mut t = TestGame::new(2);
+    let lich = t.hand(P0, "Phylactery Lich");
+    let staying = t.battlefield(P0, "Ornithopter");
+    let leaving = t.battlefield(P0, "Memnite");
+    let entering = t.hand(P0, "Bottle Gnomes");
+    t.answer_choose(P0, &[Entity::Object(staying)]);
+    let leave = MoveEv {
+        to: Zone::Hand(P0),
+        etb: EtbInfo::default(),
+        ..to_battlefield(leaving, P0)
+    };
+    t.g.move_objects(vec![
+        to_battlefield(lich, P0),
+        leave,
+        to_battlefield(entering, P0),
+    ]);
+    let cands = first_choice_candidates(&t);
+    assert_eq!(cands.len(), 2, "{cands:?}");
+    assert!(cands.contains(&Entity::Object(staying)));
+    assert!(cands.contains(&Entity::Object(leaving)));
+    assert_eq!(t.counters(staying, "phylactery"), 1);
+}
+
+#[test]
+fn a_creature_another_entering_permanent_devours_cant_be_chosen_to_change_zones() {
+    // CR 614.13a: a creature Thunder-Thrash Elder (devour 3) devours as it enters is leaving
+    // the battlefield at the same time as the permanents entering with it: another one's
+    // "as this enters, sacrifice any number of creatures" can't choose it.
+    cr!("614.13a");
+    interp!("entering-cards-may-be-revealed");
+    let mut t = TestGame::new(2);
+    let devoured = t.battlefield(P0, "Runeclaw Bear");
+    let other = t.battlefield(P0, "Grizzly Bears");
+    let elder = t.hand(P0, "Thunder-Thrash Elder");
+    let sacrificer = creature_with(
+        "Sacrificer",
+        1,
+        1,
+        &[Color::Red],
+        vec![replacement(
+            ReplacementEvent::EntersBattlefield(Filter::Source),
+            ReplacementAction::AsEnters(Box::new(Effect::seq(vec![
+                Effect::Store {
+                    var: 20,
+                    sel: Sel::Choose {
+                        chooser: PlayerRef::You,
+                        filter: Filter::creature().you_control().other(),
+                        count: Value::c(99),
+                        up_to: true,
+                        store: None,
+                    },
+                },
+                Effect::SacrificeObjects { what: Sel::Var(20) },
+            ]))),
+        )],
+    );
+    let sac = t.custom(P0, sacrificer, Zone::Hand(P0));
+    t.answer_choose(P0, &[Entity::Object(devoured)]);
+    t.answer_choose(P0, &[Entity::Object(other)]);
+    t.g.move_objects(vec![to_battlefield(elder, P0), to_battlefield(sac, P0)]);
+    let asked: Vec<Vec<Entity>> = t
+        .asked()
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[0].contains(&Entity::Object(devoured)));
+    assert_eq!(asked[1], vec![Entity::Object(other)]);
+    assert!(!t.on_battlefield(devoured));
+    assert!(!t.on_battlefield(other));
+    let elder = t.named_on_battlefield("Thunder-Thrash Elder")[0];
+    assert_eq!(t.counters(elder, counters::PLUS1), 3);
+}
+
 #[test]
 fn the_same_object_cant_be_chosen_twice() {
     // CR 614.13a: when applying two effects that each have a player sacrifice creatures as

@@ -2451,9 +2451,24 @@ impl Game {
                     std::mem::replace(&mut self.objects[m.obj.0 as usize].chars, hyp)
                 });
                 let effects_before: Vec<u32> = self.effects.iter().map(|x| x.id).collect();
+                // CR 614.13a restricts only choices of objects that will also change
+                // zones: an effect that moves nothing it chooses ("put a counter on an
+                // artifact you control") may choose an object leaving a zone at the same
+                // time, or one another entering permanent devours.
+                let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
+                    (
+                        std::mem::take(&mut self.zones.leaving_together),
+                        std::mem::take(&mut self.zones.entry_sacrifices),
+                    )
+                });
                 // What it does happens as the permanent enters, before the instructions
                 // other effects left for after its entering (CR 614.6).
                 self.rider_scope(|g| g.exec(&e, &mut c));
+                if let Some((leaving, sacrifices)) = unmoved {
+                    self.zones.leaving_together = leaving;
+                    let added = std::mem::replace(&mut self.zones.entry_sacrifices, sacrifices);
+                    self.zones.entry_sacrifices.extend(added);
+                }
                 let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.effects)
                     .into_iter()
                     .partition(|x| {

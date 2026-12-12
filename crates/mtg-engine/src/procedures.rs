@@ -1117,8 +1117,8 @@ fn planar_top_two(g: &mut Game, ctx: &Ctx) {
 fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKind, ctx: &mut Ctx) {
     let you = ctx.controller;
     // CR 614.13a: the card that will become the permanent, and the other objects entering
-    // or leaving a zone with it, can't be chosen (The Mimeoplasm put onto the battlefield from a graveyard
-    // can't exile itself).
+    // or leaving a zone with it, can't be chosen (The Mimeoplasm put onto the battlefield
+    // from a graveyard can't exile itself).
     let cands: Vec<ObjectId> = g
         .players
         .iter()

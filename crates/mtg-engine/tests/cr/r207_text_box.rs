@@ -126,6 +126,7 @@ fn ability_words_added_in_2026_have_no_rules_meaning() {
     for word in [
         "Battlefront",
         "Federation",
+        "Rulebreaker",
         "Seek out",
         "Strange new worlds",
     ] {

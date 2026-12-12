@@ -33,6 +33,16 @@ fn whenever_you_choose_modes_you_face_a_dilemma() {
     // Seven of Nine: "Whenever you face a dilemma, draw a card."
     supported(SEVEN);
     supported("Boros Charm");
+    let seven = mtg_engine::card::card(SEVEN);
+    let lines = mtg_engine::oracle::render::render_card(&seven)[0]
+        .lines
+        .clone();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Whenever you face a dilemma, draw a card")),
+        "{lines:?}"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.battlefield(P0, SEVEN);
@@ -118,11 +128,15 @@ fn the_player_who_chooses_the_modes_faces_the_dilemma() {
 }
 
 #[test]
-fn modes_chosen_at_random_and_modal_abilities() {
-    cr!("700.17", "700.2b");
-    interp!("random-modes-arent-a-dilemma");
-    // A modal activated ability counts like a modal spell; modes chosen at random aren't
-    // chosen by a player.
+fn modes_chosen_at_random_and_modal_activated_abilities() {
+    cr!("700.17", "700.2a");
+    interp!("who-faces-a-dilemma");
+    ruling!(
+        "Umaro, Raging Yeti",
+        "As you put Umaro's triggered ability on the stack, you choose a mode at random."
+    );
+    // A modal activated ability counts like a modal spell, and so does one whose mode its
+    // controller chooses at random.
     let chooser = oracle_card(
         "Two Roads",
         "Artifact",
@@ -148,9 +162,43 @@ fn modes_chosen_at_random_and_modal_abilities() {
     assert_eq!(dilemmas(&mut t, P0), 1);
     t.activate(P0, roads, 1, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand + 1);
-    assert_eq!(dilemmas(&mut t, P0), 1);
+    assert_eq!(t.hand_size(P0), hand + 2);
+    assert_eq!(dilemmas(&mut t, P0), 2);
+    assert_eq!(dilemmas(&mut t, P1), 0);
     assert!(matches!(t.life(P0), 23 | 24), "{}", t.life(P0));
+}
+
+#[test]
+fn modal_triggered_abilities_are_dilemmas_as_they_go_on_the_stack() {
+    cr!("700.17", "700.2b");
+    interp!("who-faces-a-dilemma");
+    ruling!(
+        "Umaro, Raging Yeti",
+        "As you put Umaro's triggered ability on the stack, you choose a mode at random."
+    );
+    // The Mightstone and Weakstone: "When The Mightstone and Weakstone enters, choose one —
+    // • Draw two cards. • Target creature gets -5/-5 until end of turn." Its controller
+    // chooses the mode as the trigger is put on the stack: a dilemma before it resolves.
+    supported("The Mightstone and Weakstone");
+    supported("Umaro, Raging Yeti");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, SEVEN);
+    t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
+    let hand = t.hand_size(P0);
+    t.enter(P0, "The Mightstone and Weakstone");
+    t.settle();
+    assert_eq!(dilemmas(&mut t, P0), 1);
+    t.resolve_all();
+    // Two cards from the trigger, one from Seven of Nine.
+    assert_eq!(t.hand_size(P0), hand + 3);
+    // Umaro, Raging Yeti: "At the beginning of combat on your turn, choose one at random
+    // — ...". Its controller chooses the mode, at random: a dilemma too.
+    t.battlefield(P0, "Umaro, Raging Yeti");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.settle();
+    assert_eq!(dilemmas(&mut t, P0), 2);
+    assert_eq!(dilemmas(&mut t, P1), 0);
 }
 
 #[test]
