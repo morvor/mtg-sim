@@ -1078,9 +1078,16 @@ impl Game {
                         && o.zone == Zone::Battlefield
                         && self.current(*x) == id)
             }),
-            Filter::AttachedToSource => {
-                ctx.source.and_then(|s| self.obj(s).attached_to) == Some(Entity::Object(id))
-            }
+            Filter::AttachedToSource => ctx.source.is_some_and(|s| {
+                let src = self.obj(s);
+                src.attached_to == Some(Entity::Object(id))
+                    // A permanent that left the battlefield with the source attached to it:
+                    // the source became unattached as it left (CR 701.3d), but "whenever
+                    // equipped creature dies" looks back to it (603.10a).
+                    || (src.attached_to.is_none()
+                        && src.last_attached_to == Some(Entity::Object(id))
+                        && !self.is_live(id))
+            }),
             Filter::Attached => o.attached_to.is_some(),
             Filter::AttachedTo(sel) => o
                 .attached_to
@@ -1607,8 +1614,23 @@ impl Game {
                 } else {
                     None
                 };
+                // A source that has left the battlefield: what it was last attached to
+                // ("use the power of the creature it was last enchanting", Bind the
+                // Monster's ruling; it became unattached as that creature left, 701.3d).
+                // The same for the spell or ability whose earlier instruction moved that
+                // object ("destroy enchanted land and ~ deals 2 damage to that land's
+                // controller": that land as it last existed, 608.2c, 608.2h).
+                let attached = |s: ObjectId| {
+                    let o = self.obj(s);
+                    o.attached_to.or_else(|| {
+                        o.last_attached_to.filter(|_| {
+                            !self.is_live(s)
+                                || ctx.stack_obj.is_some() && o.unattached_while == ctx.stack_obj
+                        })
+                    })
+                };
                 recorded
-                    .or_else(|| ctx.source.and_then(|s| self.obj(s).attached_to))
+                    .or_else(|| ctx.source.and_then(attached))
                     .into_iter()
                     .collect()
             }

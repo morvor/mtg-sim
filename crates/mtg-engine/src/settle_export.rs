@@ -8,24 +8,31 @@
 //!
 //! # Recording
 //!
-//! [`Game::settle`] calls the hooks of this module ([`begin`], [`loop_top`], [`after_check`],
-//! [`after_state_triggers`], [`after_placement`], [`end`]); they do nothing unless a
-//! recording is on: a sink installed on the thread ([`set_sink`], used by the harness's
-//! random games) or `MTG_SETTLE_SNAPSHOT=<dir>` ([`SNAPSHOT_ENV`], test runs: every settle
-//! of a test that did something is written to `<dir>/settle-<pid>.jsonl`, with the test's
-//! name). A record is one settle loop:
+//! [`Game::settle`] calls the hooks of this module ([`begin`], [`after_state_triggers_start`],
+//! [`loop_top`], [`after_check`], [`after_state_triggers_between`], [`after_state_triggers`],
+//! [`after_placement`], [`end`]); they do nothing unless a recording is on: a sink installed
+//! on the thread ([`set_sink`], used by the harness's random games) or
+//! `MTG_SETTLE_SNAPSHOT=<dir>` ([`SNAPSHOT_ENV`], test runs: every settle of a test that did
+//! something is written to `<dir>/settle-<pid>.jsonl`, with the test's name). A record is
+//! one settle loop:
 //!
-//! - `steps`: in order, `{"at": "top", "pending": [...], "state": {...}}` each time the loop
-//!   is about to check state-based actions (after the events so far were checked for
-//!   triggers; `"skip": reason` instead of `state` when the state can't be expressed in the
-//!   reference's vocabulary); `{"at": "check", "performed": bool, "actions": [...]}` after
-//!   each check (what it did, read from its events and from the state before it);
-//!   `{"at": "state_triggers", "new": [...]}`; `{"at": "place", "placed": [...], "second":
-//!   [...]}` after the waiting triggered abilities were put on the stack (`placed`: in the
-//!   order they went on it; `second`: those that triggered on one of them triggering and
-//!   went on the stack in the second part of CR 603.3b's process, as waiting abilities;
-//!   one that triggered on an ability never put on the stack, CR 800.4d, was waiting
-//!   already and is in the steps' `pending` instead, flagged `on_ability_triggering`);
+//! - `steps`: in order, first `{"at": "state_triggers", "start": true, "new": [...]}`, the
+//!   state triggers found in the state the loop starts from (CR 603.8; they're among the
+//!   first top's waiting abilities); `{"at": "top", "pending": [...], "state": {...}}` each
+//!   time the loop is about to check state-based actions (after the events so far were
+//!   checked for triggers; `"skip": reason` instead of `state` when the state can't be
+//!   expressed in the reference's vocabulary); `{"at": "check", "performed": bool,
+//!   "actions": [...]}` after each check (what it did, read from its events and from the
+//!   state before it);
+//!   `{"at": "state_triggers", "new": [...]}` after a check that performed nothing, and
+//!   `{"at": "state_triggers", "between": true, "new": [...]}` after one that performed
+//!   something (CR 603.8: the state between two checks); `{"at": "place", "placed":
+//!   [...], "second": [...]}` after the waiting triggered abilities were put on the stack
+//!   (`placed`: in the order they went on it; `second`: those that triggered on one of them
+//!   triggering and went on the stack in the second part of CR 603.3b's process, as
+//!   waiting abilities; one that triggered on an ability never put on the stack, CR 800.4d,
+//!   was waiting already and is in the steps' `pending` instead, flagged
+//!   `on_ability_triggering`);
 //! - `did`, `result` (the game's end), `priority` and `cleanup` at the end.
 //!
 //! # Translation
@@ -226,6 +233,63 @@ pub fn after_check(g: &Game, performed: bool) {
         r.eventful |= performed;
         r.steps
             .push(json!({"at": "check", "performed": performed, "actions": actions}));
+    });
+}
+
+/// The orders of the abilities waiting now, while a recording is on (for
+/// [`after_state_triggers_start`]).
+pub fn pending_orders(g: &Game) -> BTreeSet<u64> {
+    if !recording() {
+        return BTreeSet::new();
+    }
+    g.pending_triggers.iter().map(|t| t.order).collect()
+}
+
+/// Called after the loop checked state triggers in the state it starts from, before its
+/// first check (CR 603.8): `{"at": "state_triggers", "start": true, "new": [...]}`, before
+/// the first top, whose waiting abilities include them. `before`: the orders of those
+/// waiting before that look ([`pending_orders`]).
+pub fn after_state_triggers_start(g: &Game, before: &BTreeSet<u64>) {
+    if !recording() {
+        return;
+    }
+    let new: Vec<PendingTrigger> = g
+        .pending_triggers
+        .iter()
+        .filter(|t| !before.contains(&t.order) && trigger_flags(&t.ability).1)
+        .cloned()
+        .collect();
+    with_rec(|r| {
+        r.steps
+            .push(json!({"at": "state_triggers", "start": true, "new": pending_json(g, &new)}));
+    });
+}
+
+/// Called after the loop checked state triggers between two checks, after one that
+/// performed something (CR 603.8): `{"at": "state_triggers", "between": true, "new": [...]}`.
+/// The next state's waiting abilities include them; the harness compares them apart from
+/// what the check triggered.
+pub fn after_state_triggers_between(g: &Game) {
+    if !recording() {
+        return;
+    }
+    // (Of the waiting abilities new since the top, the state triggers: the check's own may
+    // be among them too, if it processed its events itself, a player losing.)
+    let before = ACTIVE.with(|a| {
+        a.borrow()
+            .last()
+            .map(|r| r.pending_before.clone())
+            .unwrap_or_default()
+    });
+    let new: Vec<PendingTrigger> = g
+        .pending_triggers
+        .iter()
+        .filter(|t| !before.contains(&t.order) && trigger_flags(&t.ability).1)
+        .cloned()
+        .collect();
+    with_rec(|r| {
+        r.steps
+            .push(json!({"at": "state_triggers", "between": true, "new": pending_json(g, &new)}));
     });
 }
 
@@ -495,6 +559,12 @@ fn actions_of(g: &Game, pre: &Pre, events: &[crate::events::Event]) -> Vec<J> {
     for (id, zone, counters, attached, kind) in &pre.objects {
         let o = g.obj(*id);
         if moved.contains(id) {
+            // Unattached before it moved: its creature had left (CR 701.3d; the check
+            // began with that), then this check put it into the graveyard (704.5m). One
+            // that left while attached isn't "unattached" in the reference's terms.
+            if attached.is_some() && o.attached_to.is_none() {
+                out.push(json!({"a": "unattach", "object": id.0}));
+            }
             continue;
         }
         if o.zone == Zone::Nowhere && *zone != Zone::Nowhere {

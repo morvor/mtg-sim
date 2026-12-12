@@ -216,7 +216,10 @@ fn replacement_ids(rec: &J) -> Vec<String> {
     v.into_iter().collect()
 }
 
-/// An "actions" or "final zones" difference made only of moves (or final zones) of `ids`.
+/// An "actions" or "final zones" difference made only of moves (or final zones) of `ids`,
+/// and of unattachments of them: the reference moves the creature the replacement kept on
+/// the battlefield, and what was attached to it becomes unattached as it leaves (CR 701.3d)
+/// — the Aura the engine destroyed or sacrificed instead.
 fn moves_only_about(m: &Mismatch, ids: &[String]) -> bool {
     match m.field.as_str() {
         "actions" => {
@@ -227,9 +230,9 @@ fn moves_only_about(m: &Mismatch, ids: &[String]) -> bool {
                 .filter(|a| !r.contains(a))
                 .chain(r.iter().filter(|a| !e.contains(a)))
                 .collect();
-            !diff.is_empty()
+            diff.iter().any(|a| a.starts_with("move "))
                 && diff.iter().all(|a| {
-                    a.starts_with("move ")
+                    (a.starts_with("move ") || a.starts_with("unattach "))
                         && a.split(' ')
                             .nth(1)
                             .is_some_and(|x| ids.iter().any(|i| i == x))

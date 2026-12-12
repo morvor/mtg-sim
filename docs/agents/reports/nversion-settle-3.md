@@ -228,6 +228,12 @@ reference's reading 26 exposed an engine bug no corpus reached; see "Review".)
   leaving player but controlled by another player would have triggered by 603.2/603.3a, but it
   leaves with its owner before the engine looks. That case remains open.
 - **Grand Melee's several stacks; Vanguard.**
+- **A directly phased-out Aura or Equipment whose object left** (review, round 2): 702.26i has
+  it phase in unattached and 702.26j keeps "becomes unattached" abilities from triggering; the
+  engine phases it in still recorded as attached and the next check unattaches it with the event,
+  so those abilities trigger (704.5n did the same before). The four in the pool (Grafted
+  Wargear, Grafted Exoskeleton, Stitcher's Graft, Captain's Hook) act on the departed permanent
+  and do nothing then.
 
 ## Tests
 
@@ -235,7 +241,7 @@ reference's reading 26 exposed an engine bug no corpus reached; see "Review".)
 - `tests/cr/r603_004_state_trigger_intervening_if.rs` (1)
 - `tests/keywords/k702_103f_bestowed_aura_unattached_by_the_next_check.rs` (1; the review
   rewrote it as `k702_103f_bestowed_aura_ceases_as_its_creature_leaves.rs`, 3 tests)
-- `settle_diff::stress::tests::stress_boards_agree` (46 loops)
+- `settle_diff::stress::tests::stress_boards_agree` (46 loops; 50 with the review's four boards)
 - `cargo test --workspace` passes (run with `MTG_SETTLE_SNAPSHOT` for corpus (a)).
 
 ## Review
@@ -246,7 +252,8 @@ sampled the export's translations, mutation-checked every new engine test (each 
 the test fails) and re-ran the corpora with the final binaries. It reclassified one
 disagreement (row 5: a reference bug, not an engine bug; the engine change that "fixed" it is
 reverted), found one more engine bug by reading the reference's reading 26 against the engine,
-and found three test errors.
+and found three test errors. A second round, after the clean-room agent fixed that reference bug
+(522627a), reviewed the fix and found three more engine bugs ("Round 2").
 
 ### Reclassified
 
@@ -365,9 +372,10 @@ and found three test errors.
   the 43 bestow cards, the 145 "only once each turn" cards and ten additional-trigger cards
   (198 names, 180 in the pool): 360 games, 0 failures.
 
-### Reference bugs (outstanding: not landed)
+### Reference bugs
 
-1. **Reading 33, bestow** (`crates/mtg-settle-ref/src/sba.rs`, `find_attachments`: a bestowed
+1. **Reading 33, bestow — fixed by the clean-room agent in 522627a (round 2, below).**
+   (`crates/mtg-settle-ref/src/sba.rs`, `find_attachments`: a bestowed
    Aura that isn't legally attached is put in `plan.unattach` under "702.103f" — also when the
    object it was attached to has left; README reading 33; `tests/k702_103_bestow.rs`). Decided by
    701.3d and 702.103f's first sentence (quoted above): as the enchanted creature leaves the
@@ -387,8 +395,129 @@ and found three test errors.
    (`nighthowler_zero_toughness_creature_form_then_704_5f`; 702.103g): it has already ceased to be
    bestowed, so the first check sees the creature (Nighthowler's 0/0 is put into the graveyard by
    704.5f in that check; the engine catches up before the check's actions); actual: unbestowed
-   in the first check, 704.5f in the second. Once fixed, add a stress board (a bestowed Nyxborn
-   Rollicker on a creature dealt lethal damage) and re-run (a).
+   in the first check, 704.5f in the second. The stress board (a bestowed Nyxborn Rollicker on a
+   creature dealt lethal damage) was added and (a) re-run in round 2.
+
+### Round 2: the reference fix 522627a, and three more engine bugs
+
+The clean-room agent fixed reference bug 1 in 522627a (241 reference tests pass) and generalized
+it: `sba::detach_orphans` unattaches anything attached to an object no longer in the state, or to
+a player who left (event `unattached`, rule `701.3d`; a bestowed Aura also
+`ceased_to_be_bestowed`, 702.103f), at the end of a check's actions (after loss-replacement moves
+too), after each of 800.4a's two leaving steps, and as its own batch at the start of every check
+(a given state whose attached object is already gone). README readings 33 and 34 rewritten.
+
+**522627a against the CR: right; no reference issue left.** 701.3d makes the object leaving its
+zone (or the player leaving the game) the attachment's becoming unattached; 702.103f's first
+sentence then makes a bestowed Aura cease to be bestowed in that batch, and its second sentence
+stays the state-based action for an Aura attached to an object that's still there but illegal.
+An ordinary Aura is unattached at once and still goes to the graveyard by 704.5m in the next
+check ("... or is not attached to an object or player"); an Equipment's unattachment from a
+creature that left is the 701.3d event in the same check, not 704.5n in the next (301.5c's clause
+about a "nonexistent permanent" has nothing left to do); "becomes unattached" abilities trigger
+with that event, looking back at the state before it (603.10c, 603.2e). `left_attached` still
+handles an attachment that leaves itself, and `detach_orphans` skips objects off the
+battlefield, so nothing triggers twice. The rulings agree: Grafted Wargear (2020-11-10),
+Stitcher's Graft (2016-07-13), Captain's Hook (2018-01-19): "(It also becomes unattached if the
+equipped creature leaves the battlefield, ...)". A given state with a bestowed Aura attached to
+nothing (702.103g's case) ceases in the check's first batch; the engine never exports one (its
+new `became_unattached` hook makes the Aura cease as it becomes unattached).
+
+**Engine bug (701.3d), fixed.** The engine left an Aura or Equipment attached to an object that
+had left its zone until a state-based action of the next check (704.5m, 704.5n): an Equipment
+became unattached a check late, so its "becomes unattached" ability (Grafted Wargear) triggered a
+check late, and an Equipment with reconfigure stayed a noncreature through the next check (and
+through the rest of the resolution that moved its creature: Vendetta destroying the creature
+Lizard Blades equips left Emperor Crocodile's controller with no other creature between its
+instructions, and the Crocodile was sacrificed). Now `attach::detach_orphans` unattaches it at
+the end of the check that moved its object (also what was attached to objects that left with a
+player who lost, or to that player, 800.4a), after each instruction of a resolving spell or
+ability (`resolve.rs`, before state triggers are looked for) and, for an object moved otherwise
+(a cost, a spell's last instruction), as the settle loop starts, before state triggers are looked
+for (and as any check begins, which then counts as performing something: the check repeats and
+the triggers are processed). `Game::unattach` calls a new keyword hook, `became_unattached`, by
+which a bestowed Aura ceases to be bestowed whatever unattached it (702.103f's first sentence).
+Three look-backs had relied on the stale attachment and were made explicit: "whenever
+equipped/enchanted creature dies" matches the creature the source was last attached to once that
+creature has left (603.10a; `Filter::AttachedToSource`); an ability of a source that has left
+reads "enchanted creature" as the creature it was last attached to (`Sel::AttachedTo`; Bind the
+Monster's ruling, "use the power of the creature it was last enchanting"); and a spell or ability
+whose earlier instruction moved what its source was attached to reads that object as it last
+existed in its later references (608.2c, 608.2h: Orcish Mine's "destroy enchanted land and this
+Aura deals 2 damage to that land's controller"; `GameObject::unattached_while`, pinned by the
+existing `that_lands_controller_after_it_was_destroyed`, which failed until then). An Aura
+unattached before it left was attached to nothing as it last existed (`attached_to_nothing`,
+`stack.rs`; the existing Followed Footsteps, Historian's Wisdom, Mechanized Production and
+Spellweaver Volute tests pin it). Tests:
+`tests/cr/r701_003d_attachments_become_unattached_as_their_object_leaves.rs` (7: Grafted Wargear
+unattached and triggering in the check that kills its creature; Lizard Blades a 0/0 creature the
+next check; the same after a spell destroyed the creature, as the next check begins; an Equipment
+on a creature that leaves the game with its owner; Vendetta, Smallpox and Ashnod's Altar with
+Lizard Blades and Emperor Crocodile) and
+`a_bestowed_aura_on_a_creature_that_leaves_the_game_with_its_owner_ceases_in_that_check`; each of
+the four call sites and the hook, reverted, fails one of them.
+
+**Engine bug (603.8), fixed.** The engine looked at state triggers after each instruction of a
+resolving spell or ability and once a check performed nothing: not in the state the settle loop
+starts from, nor between two checks; the reference looks at both (its reading 16: "State
+triggers are checked on the state the loop starts from ... and after every check"). 603.8:
+"These abilities trigger as soon as the game state matches the condition." Real-card cases, both
+with Emperor Crocodile ("When you control no other creatures, sacrifice this creature."), Ambush
+Commander ("Forests you control are 1/1 green Elf creatures that are still lands.") and a Forest
+enchanted by a bestowed Nyxborn Rollicker: (1) P1 Shocks the Commander; the first check puts it
+into the graveyard, so the Forest is a land only, the Rollicker still a bestowed Aura on it and
+P0 controls no other creature; the second check finds the Rollicker attached to an illegal
+object and it becomes an enchantment creature (702.103f): the Crocodile triggers between the two
+checks. (2) P0 sacrifices the Commander to its own ability ("{1}{G}, Sacrifice an Elf: ..."):
+the state before the first check is the same, and the first check makes the Rollicker a
+creature: the Crocodile triggers before it. Either way it isn't checked again (its rulings,
+2016-06-08: "Emperor Crocodile’s ability will trigger if you don’t control another creature,
+even if it’s only for a brief moment during the resolution of another spell or ability (such as
+that of Brago, King Eternal)." and "The ability only checks if you control no other creatures at
+the time it triggers. It does not check again on resolution, so gaining control of a creature
+before then will not save Emperor Crocodile."); the engine never triggered it. Now the settle
+loop looks for state triggers in the state it starts from (after what was attached to an object
+moved since has become unattached, 701.3d: Lizard Blades on a creature sacrificed to Ashnod's
+Altar is a creature by then) and after every check that performed something (`sba.rs`). The
+export records both (`{"at": "state_triggers", "start": true}` before the first top,
+`{"at": "state_triggers", "between": true}` after a check), and the harness compares them, apart
+from what the checks triggered, with the reference's state triggers in the engine's own state
+(the first top's, or the next top's, less the abilities that look added: the reference doesn't
+recompute characteristics, so its own state after the check would still see the Forest as a
+creature). Tests: `tests/cr/r603_008_state_triggers_between_checks.rs` (the two Crocodile tests
+each fail with their part reverted; Lurking Jackals with Lich's Mirror and with The Golden Throne,
+an opponent at 0 or 1 life before the check that replaces the loss, pass either way: the
+replacement's instructions run through the effect interpreter, which already looked) and
+`an_equipment_whose_creature_was_sacrificed_as_a_cost_is_unattached_before_anything_looks` (fails
+without the unattachment before that look); stress board "603.8 with 704.3: Emperor Crocodile
+...".
+
+**Engine bug (702.151b), fixed.** "Attaching an Equipment with reconfigure to another creature
+causes the Equipment to stop being a creature until it becomes unattached from that creature."
+The engine's effect lasted only while the Equipment was attached to a creature: attached to a
+permanent that stopped being one, it was a creature again a check before 704.5n unattached it.
+Lizard Blades' rulings (2022-02-18): "Attaching an Equipment with reconfigure to a creature causes
+that Equipment to stop being a creature until it becomes unattached. It also loses any creature
+subtypes it had." and "If an Equipment with reconfigure somehow loses its abilities while it is
+attached, the effect causing it to not be a creature continues to apply until it becomes
+unattached."; its reminder text: "While attached, this isn't a creature." Now it lasts while the
+Equipment is attached (`kw/reconfigure.rs`). Found looking for the 603.8 case (Lizard Blades on
+the Commander's Forest was a creature between the checks). Test:
+`it_isnt_a_creature_until_it_becomes_unattached_from_a_permanent_that_stopped_being_one`
+(`tests/keywords/k702_151_reconfigure.rs`; fails on the old condition).
+
+**Harness.** The export reports an object unattached and then moved in one check (an Aura whose
+creature left before the check: 701.3d as the check begins, then 704.5m), which the first (b) run
+against 522627a showed missing in 26 loops; the end-of-check unattachment also runs when the game
+ends (one of them). Corpus (a) against 522627a then showed 10 more: 9 umbra armor and Emergence
+loops (the engine destroys or sacrifices the Aura instead of its creature or land; the reference,
+which models no such replacement, moves the creature and now also unattaches the Aura, 701.3d),
+which the zone-replacement explanation accepts once an unattachment of one of the objects
+involved may differ along with the moves (`known.rs`, `moves_only_about`); and one game-ending
+check (Curse of Vengeance on a player who lost as P2 won): the engine's losers leave and what was
+attached to them is unattached, the reference ends the game first; like "left", that isn't
+compared once the game is over. Three stress boards: a bestowed Nyxborn Rollicker whose creature
+dies; Grafted Wargear and Pacifism on a creature that dies; the Emperor Crocodile board.
 
 ### Changed by the review
 
@@ -403,6 +532,21 @@ and found three test errors.
   Reanimate's multiplayer ruling, and lists the Strict Proctor test; index regenerated.
 - Harness: stress board for "only once each turn" with Teysa Karlov (47 boards' loops agree).
 - This report: row 5 reclassified, the bestow claims corrected.
+- Round 2, engine: `attach.rs` (`detach_orphans`; `attached_to_nothing` for an Aura unattached
+  before it left), `sba.rs` (the three `detach_orphans` calls; state triggers as the loop starts
+  and between checks), `resolve.rs` (`detach_orphans` after each instruction), `object.rs` and
+  `actions.rs` (`unattached_while`),
+  `actions.rs` (`unattach` calls the new `kw::became_unattached` hook), `kw/mod.rs` (the hook),
+  `kw/bestow.rs` (implements it), `kw/reconfigure.rs` (702.151b), `eval.rs`
+  (`Filter::AttachedToSource` and `Sel::AttachedTo` look back at the last attachment of a
+  departed object), `stack.rs` (an intervening "if" doesn't see that last attachment).
+- Round 2, tests: `tests/cr/r701_003d_attachments_become_unattached_as_their_object_leaves.rs`
+  (7), `tests/cr/r603_008_state_triggers_between_checks.rs` (4), one more in
+  `k702_103f_bestowed_aura_ceases_as_its_creature_leaves.rs` and in `k702_151_reconfigure.rs`.
+- Round 2, harness: `settle_export.rs` (the `start` and `between` steps; an object unattached
+  then moved), `settle_diff/mod.rs` (compares them; unattachments from players not compared once
+  the game is over), `known.rs` (zone replacements with the reference's 701.3d unattachment),
+  three stress boards (50 loops).
 
 ### Test errors found
 
@@ -422,9 +566,18 @@ and found three test errors.
 | (a) tests, review | 45,880 | 45,879 | 135 | 1 (reference bug 1) | 262,867 | 44,968 | 97 | 912 |
 | (b, c) `--games 300 --seed 1000` (every kind), implementer / review | 2,261 / 2,261 | all | 18 / 18 | 0 / 0 | 12,615 / 12,615 | 2,071 / 2,071 | 4 / 4 | 190 / 190 |
 | (d) stress boards, implementer / review | 46 / 47 | all | 0 / 0 | 0 / 0 | 217 / 224 | 36 / 37 | 0 / 0 | 10 / 10 |
+| (a) tests, review round 2 | 45,794 | 45,794 | 135 | 0 | 321,314 | 44,963 | 97 | 831 |
+| (b, c) `--games 300 --seed 1000`, review round 2 | 2,259 | all | 18 | 0 | 15,564 | 2,097 | 4 | 162 |
+| (d) stress boards, review round 2 | 50 | all | 0 | 0 | 333 | 38 | 0 | 12 |
 
-(a)'s explained loops: zone-change replacements 71, counters on a permanent leaving 55, Aura
-Equipment 4, Lich's Mirror's choice 2, Exquisite Archangel's choice 2, a sector 1. `settle-diff
---snapshots` exits 1 on the one disagreement; the stress boards and (b) exit 0. `cargo test
---workspace` passes (with recording on); `rulings-coverage --check` and `interpretations
---check` pass.
+(a)'s explained loops (round 1): zone-change replacements 71, counters on a permanent leaving 55,
+Aura Equipment 4, Lich's Mirror's choice 2, Exquisite Archangel's choice 2, a sector 1; round 2:
+the same 135 (the 71 zone replacements include the 9 umbra armor and Emergence loops whose
+explanation now accepts the reference's 701.3d unattachment of the Aura replaced instead).
+Round 1's `settle-diff --snapshots` exited 1 on the one disagreement (reference bug 1); round
+2's three corpora exit 0. Steps compared grew in round 2 by the state triggers compared as the
+loop starts and between checks. `cargo test --workspace` passes (with recording
+on); `rulings-coverage --check` and `interpretations --check` pass. Round 2 re-sweep (`--names`,
+`--threads 2`) of the cards its changes touch (reconfigure, bestow, "becomes unattached",
+"equipped/enchanted creature dies" and player-condition state triggers): 194 cards,
+388 games, 0 failures.

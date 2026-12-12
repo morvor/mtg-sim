@@ -151,3 +151,35 @@ fn an_attachment_made_illegal_by_a_check_is_undone_by_the_next_check() {
     assert_eq!(t.zone(satyr), Zone::Battlefield);
     assert!(t.on_battlefield(relic));
 }
+
+#[test]
+fn a_bestowed_aura_on_a_creature_that_leaves_the_game_with_its_owner_ceases_in_that_check() {
+    cr!("702.103f", "701.3d", "800.4a");
+    ruling!(
+        "Gnarled Scarhide",
+        "If the enchanted creature leaves the battlefield, the Aura stops being an Aura and remains on the battlefield."
+    );
+    assert_supported("Gnarled Scarhide");
+    let mut t = TestGame::with_config(3, mtg_engine::game::GameConfig::free_for_all());
+    // P0 casts Gnarled Scarhide ({B} 2/1, bestow {3}{B}, "Enchanted creature gets +2/+1 and
+    // can't block.") bestowed on P1's Bears.
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Swamp", 4);
+    let card = t.hand(P0, "Gnarled Scarhide");
+    t.cast(P0, card).method(BESTOW).target(bears).go();
+    t.resolve_all();
+    let aura = t.g.current(card);
+    assert!(is_bestowed(&t.g, aura));
+    // P1 loses and leaves the game; the Bears leave with their owner (800.4a, leaving the
+    // battlefield, 603.6c). In that check the Scarhide becomes unattached and ceases to be
+    // bestowed: P0's 2/1 enchantment creature.
+    t.g.players[1].life = 0;
+    assert!(t.g.check_sbas());
+    t.g.recompute();
+    assert!(!t.g.player(P1).in_game());
+    assert!(!is_bestowed(&t.g, aura), "{}", t.dump_log());
+    assert_eq!(t.obj_now(aura).attached_to, None);
+    assert!(t.obj_now(aura).is_creature());
+    assert_eq!(t.obj_now(aura).controller, P0);
+    assert_eq!(t.pt(aura), (2, 1));
+}

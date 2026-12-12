@@ -199,12 +199,23 @@ impl KeywordRules for Bestow {
         is_bestowed(g, aura)
     }
 
+    /// CR 702.103f: "If a bestowed Aura becomes unattached, it ceases to be bestowed." —
+    /// whatever unattached it: an effect, a state-based action, or the creature it enchanted
+    /// leaving the battlefield (CR 701.3d, `attach::detach_orphans`).
+    fn became_unattached(&self, g: &mut Game, obj: ObjectId) {
+        if is_bestowed(g, obj) {
+            cease_to_be_bestowed(g, obj);
+        }
+    }
+
     /// CR 701.3d, 702.103f–g: a bestowed Aura that has become unattached has ceased to be
     /// bestowed. Its creature leaving the battlefield (or the player it enchants leaving the
     /// game) counts as its becoming unattached (701.3d), so it's then the creature it would
     /// otherwise be, not as a state-based action. The engine catches up with an Aura whose
     /// creature left before a check (destroyed by a spell, sacrificed as a cost) as the
-    /// check begins, before its state-based actions are found, so they see the creature.
+    /// check begins, before its state-based actions are found, so they see the creature
+    /// (`attach::detach_orphans` unattaches it first and [`Self::became_unattached`] makes
+    /// it cease; this also covers one that phased in unattached, 702.103g).
     fn static_state_checks(&self, g: &mut Game) {
         cease_if_unattached(g);
     }

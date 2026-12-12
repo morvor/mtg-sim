@@ -430,6 +430,57 @@ pub fn boards() -> Vec<Board> {
             },
         ),
         (
+            "701.3d with 702.103f: a bestowed Nyxborn Rollicker whose creature dies",
+            2,
+            std2,
+            |t| {
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.lands(P0, "Mountain", 2);
+                let card = t.hand(P0, "Nyxborn Rollicker");
+                t.cast(P0, card)
+                    .method(mtg_engine::object::CastMethod::Keyword(
+                        mtg_engine::keywords::KeywordKind::Bestow,
+                    ))
+                    .target(bears)
+                    .go();
+                t.resolve_all();
+                damage(t, bears, 3);
+            },
+        ),
+        (
+            "701.3d: Grafted Wargear and Pacifism on a creature that dies",
+            2,
+            std2,
+            |t| {
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let wargear = t.battlefield(P0, "Grafted Wargear");
+                attach(t, wargear, Entity::Object(bears));
+                let pacifism = t.battlefield(P1, "Pacifism");
+                attach(t, pacifism, Entity::Object(bears));
+                damage(t, bears, 4);
+            },
+        ),
+        (
+            "603.8 with 704.3: Emperor Crocodile in the state between two checks (Ambush Commander dies, a bestowed Nyxborn Rollicker on a Forest)",
+            2,
+            std2,
+            |t| {
+                let commander = t.battlefield(P0, "Ambush Commander");
+                let forest = t.battlefield(P0, "Forest");
+                t.battlefield(P0, "Emperor Crocodile");
+                t.lands(P0, "Mountain", 2);
+                let card = t.hand(P0, "Nyxborn Rollicker");
+                t.cast(P0, card)
+                    .method(mtg_engine::object::CastMethod::Keyword(
+                        mtg_engine::keywords::KeywordKind::Bestow,
+                    ))
+                    .target(forest)
+                    .go();
+                t.resolve_all();
+                damage(t, commander, 2);
+            },
+        ),
+        (
             "104.3, 614: Exquisite Archangel replaces its controller's loss",
             2,
             std2,

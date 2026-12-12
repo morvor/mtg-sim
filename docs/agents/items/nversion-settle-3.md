@@ -37,12 +37,16 @@ state triggers ignored their intervening "if" (603.4: the Urza's-block enchantme
 bestowed Auras were unattached a check early (702.103f). No reference bug. Report:
 docs/agents/reports/nversion-settle-3.md.
 
-STATUS (review, Dec 11): reviewed; NOT landed — a reference bug is outstanding (reading 33, bestow:
-by CR 701.3d and 702.103f's first sentence a bestowed Aura ceases to be bestowed as its creature
-leaves, not in the next check), routed to the clean-room agent; land once it's fixed and (a) is
-re-run. The review reverted the implementer's bestow change (it made the engine agree with that
-bug) and refined the timing, fixed one more engine bug ("only once each turn" didn't cap
-additional triggers; register `once-each-turn-caps-additional-triggers`, provisional) and three
-test errors. Corpora with the review's binaries: (a) 45,880 loops, 1 disagreement (the reference
-bug); (b, c) 2,261 loops, all agree; (d) 47, all agree. Report: "Review" in
-docs/agents/reports/nversion-settle-3.md.
+STATUS (review, Dec 11): done, landed. Round 1 reverted the implementer's bestow change (it
+agreed with a reference bug, reading 33, which the clean-room agent fixed in 522627a), fixed
+"only once each turn" not capping additional triggers (register
+`once-each-turn-caps-additional-triggers`, provisional) and three test errors. Round 2 reviewed
+522627a (right by 701.3d and 702.103f) and fixed three engine bugs: an Aura or Equipment stayed
+attached to an object that had left until the next check (701.3d: Grafted Wargear's trigger and
+reconfigure a check late, Lizard Blades a noncreature for the rest of the spell that destroyed
+its creature), state triggers weren't looked for in the state the settle loop starts from or
+between two checks (603.8: Emperor Crocodile with Ambush Commander and a bestowed Aura), and an
+Equipment with reconfigure became a creature while still attached to a permanent that had
+stopped being one (702.151b). Corpora with the final binaries: (a) 45,794 loops, all
+agree (135 explained); (b, c) 2,259, all agree; (d) 50, all agree. Report:
+"Review" in docs/agents/reports/nversion-settle-3.md.
