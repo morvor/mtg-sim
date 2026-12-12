@@ -274,7 +274,7 @@ fn outside_the_stack_it_has_only_its_normal_characteristics() {
 
 #[test]
 fn the_omens_name_may_be_chosen() {
-    cr!("721.5");
+    cr!("721.5", "201.4f");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "If an effect instructs you to choose a card name, you may choose the alternative Omen name"

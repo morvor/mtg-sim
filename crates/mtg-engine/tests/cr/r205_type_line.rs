@@ -341,6 +341,87 @@ fn planeswalker_types() {
 }
 
 #[test]
+fn planeswalker_types_added_in_2026() {
+    // The CR of 2026-11-06 added Arzakon, Dyfed, Feroz, Greensleeves, Sifa, Thomil and
+    // Worzel.
+    cr!("205.3j");
+    for pw in [
+        "Arzakon",
+        "Dyfed",
+        "Feroz",
+        "Greensleeves",
+        "Sifa",
+        "Thomil",
+        "Worzel",
+    ] {
+        assert_eq!(subtype_kind(pw), Some(SubtypeKind::Planeswalker), "{pw}");
+        assert!(mtg_engine::types::planeswalker_types().iter().any(|t| t == pw), "{pw}");
+    }
+    assert_eq!(subtypes_of("Arzakon"), vec!["Arzakon"]);
+}
+
+#[test]
+fn artifact_type_communicator() {
+    // Added by the CR of 2026-11-06.
+    cr!("205.3g");
+    assert_eq!(subtype_kind("Communicator"), Some(SubtypeKind::Artifact));
+    assert!(!is_creature_type("Communicator"));
+    let tl = TypeLine::parse("Artifact — Communicator");
+    assert_eq!(tl.subtypes, vec!["Communicator"]);
+}
+
+#[test]
+fn creature_types() {
+    cr!("205.3m");
+    let list = &subtype_lists().creature;
+    assert!(list.len() > 300, "{}", list.len());
+    for t in list {
+        assert_eq!(subtype_kind(t), Some(SubtypeKind::Creature), "{t}");
+    }
+    // Some of those the CR of 2026-11-06 added, written with the apostrophe the card
+    // data uses ("Jem’Hadar" in the rule).
+    for ct in [
+        "Aenar",
+        "Andorian",
+        "Android",
+        "Borg",
+        "Cardassian",
+        "El-Aurian",
+        "Ferengi",
+        "Jem'Hadar",
+        "Klingon",
+        "Na'kuhl",
+        "Officer",
+        "Q",
+        "Romulan",
+        "Tribble",
+        "Vau-N'Akat",
+        "Vulcan",
+        "Xindi",
+    ] {
+        assert!(is_creature_type(ct), "{ct}");
+    }
+    assert_eq!(subtypes_of("Head of Security"), vec!["Andorian", "Soldier"]);
+    assert_eq!(
+        subtypes_of("Worf, Chief Tactical Officer"),
+        vec!["Klingon", "Warrior", "Officer"]
+    );
+    // A changeling is every creature type, the new ones included (CR 702.73a).
+    let mut t = TestGame::new(2);
+    let wc = t.battlefield(P0, "Woodland Changeling");
+    for ct in ["Vulcan", "Jem'Hadar", "Borg", "Tribble"] {
+        assert!(t.obj_now(wc).chars.has_subtype(ct), "{ct}");
+    }
+    // "Choose a creature type" offers them (Xenograft).
+    let mut t = TestGame::new(2);
+    t.enter(P0, "Xenograft");
+    let opts = last_options(&t, P0);
+    for ct in ["Vulcan", "Jem'Hadar", "Q"] {
+        assert!(opts.iter().any(|o| o == ct), "{ct}");
+    }
+}
+
+#[test]
 fn spell_types() {
     cr!("205.3k");
     assert_eq!(

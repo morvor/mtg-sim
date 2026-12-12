@@ -107,7 +107,7 @@ fn a_station_symbol_with_a_power_toughness_box_makes_it_a_creature() {
 
 #[test]
 fn outside_the_battlefield_a_station_card_has_no_power_or_toughness() {
-    cr!("722.2c");
+    cr!("722.2c", "208.3");
     ruling!(
         "Atmospheric Greenhouse",
         "That card also doesn't have that power and toughness in any zone other than the battlefield"

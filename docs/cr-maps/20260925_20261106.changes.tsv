@@ -11,15 +11,15 @@
 121.8	changed	old 121.8 -> 121.8 (refs); new 121.8 <- 121.8 (refs)	references	
 122.1g	changed	old 122.1g -> 122.1g (reworded); new 122.1g <- 122.1g (reworded)	wording	now restates the split SBA that 704.5v/704.5w already had (Siege: unless the source of a trigger on the stack; non-Siege: always)
 122.1i	changed	old 122.1i -> 122.1i (refs); new 122.1i <- 122.1i (refs)	references	
-201.4f	changed	old 201.4f -> 201.4f (reworded); new 201.4f <- 201.4f (reworded)	behavior	TODO
+201.4f	changed	old 201.4f -> 201.4f (reworded); new 201.4f <- 201.4f (reworded)	behavior	already so (choices::valid_card_name takes any face's name and that face's characteristics): cr! added to tests/cr/r720_omen_cards.rs the_omens_name_may_be_chosen and tests/rulings/r_s13_prepared.rs the_prepare_spells_name_can_be_chosen_as_a_card_name
 202.3b	changed	old 202.3b -> 202.3b (reworded); new 202.3b <- 202.3b (reworded)	wording	adds a reference to 712
 202.3c	changed	old 202.3c -> 202.3c (reworded); new 202.3c <- 202.3c (reworded)	wording	adds a reference to 713
-205.3g	changed	old 205.3g -> 205.3g (reworded); new 205.3g <- 205.3g (reworded)	behavior	TODO new artifact type Communicator
+205.3g	changed	old 205.3g -> 205.3g (reworded); new 205.3g <- 205.3g (reworded)	behavior	already so (the subtype lists are parsed from the CR text): test tests/cr/r205_type_line.rs artifact_type_communicator
 205.3h	changed	old 205.3h -> 205.3h (refs); new 205.3h <- 205.3h (refs)	references	
-205.3j	changed	old 205.3j -> 205.3j (reworded); new 205.3j <- 205.3j (reworded)	behavior	TODO new planeswalker types Arzakon, Dyfed, Feroz, Greensleeves, Sifa, Thomil, Worzel
-205.3m	changed	old 205.3m -> 205.3m (reworded); new 205.3m <- 205.3m (reworded)	behavior	TODO new creature types
-207.2c	changed	old 207.2c -> 207.2c (reworded); new 207.2c <- 207.2c (reworded)	behavior	TODO new ability words battlefront, federation, rulebreaker, seek out, strange new worlds
-208.3	changed	old 208.3 -> 208.3 (reworded); new 208.3 <- 208.3 (reworded)	behavior	TODO a noncreature object outside the battlefield has no P/T when its printed P/T is part of an ability (station cards; 722.2c said so already)
+205.3j	changed	old 205.3j -> 205.3j (reworded); new 205.3j <- 205.3j (reworded)	behavior	already so (parsed from the CR text): test tests/cr/r205_type_line.rs planeswalker_types_added_in_2026 (Arzakon)
+205.3m	changed	old 205.3m -> 205.3m (reworded); new 205.3m <- 205.3m (reworded)	behavior	already so (parsed from the CR text) except Jem’Hadar, Na’kuhl, Vau-N’Akat: fixed, types::subtype_lists writes the creature types' apostrophe straight as the card data does; test tests/cr/r205_type_line.rs creature_types (Star Trek types, a changeling has them, Xenograft offers them)
+207.2c	changed	old 207.2c -> 207.2c (reworded); new 207.2c <- 207.2c (reworded)	behavior	already so (oracle::strip_ability_word has no list): test tests/cr/r207_text_box.rs ability_words_added_in_2026_have_no_rules_meaning (custom cards per word, Christine Chapel, Hoshi Sato)
+208.3	changed	old 208.3 -> 208.3 (reworded); new 208.3 <- 208.3 (reworded)	behavior	already so (722.2c): Wedgelight Rammer in hand added to tests/cr/r208_power_toughness.rs noncreature_permanents_have_no_power_or_toughness; 208.3 cited in tests/cr/r721_station_cards.rs outside_the_battlefield_a_station_card_has_no_power_or_toughness
 303.5	changed	old 303.5 -> 303.5 (refs); new 303.5 <- 303.5 (refs)	references	
 303.6	changed	old 303.6 -> 303.6 (refs); new 303.6 <- 303.6 (refs)	references	
 405.4	changed	old 405.4 -> 405.4 (reworded); new 405.4 <- 405.4 (reworded)	wording	reference corrected: 603.7d–f -> 603.7d–g

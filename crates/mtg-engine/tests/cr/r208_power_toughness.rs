@@ -159,6 +159,11 @@ fn noncreature_permanents_have_no_power_or_toughness() {
     assert!(crate::r105_util::matches(&t, in_hand, &pt_filter, P0));
     let bolt = t.hand(P0, "Lightning Bolt");
     assert_eq!(pt_of(&t, bolt), (None, None));
+    // ... and not part of an ability: a station card's power and toughness are part of its
+    // station ability (CR 722.2), so Wedgelight Rammer in hand has none.
+    let rammer = t.hand(P0, "Wedgelight Rammer");
+    assert_eq!(pt_of(&t, rammer), (None, None));
+    assert!(!crate::r105_util::matches(&t, rammer, &pt_filter, P0));
 }
 
 #[test]

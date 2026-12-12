@@ -114,7 +114,7 @@ fn casting_the_prepare_copy_isnt_casting_it_for_an_alternative_cost() {
 
 #[test]
 fn the_prepare_spells_name_can_be_chosen_as_a_card_name() {
-    cr!("723.5", "201.4a");
+    cr!("723.5", "201.4a", "201.4f");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "If an effect instructs you to choose a card name, you may choose the alternative prepare spell's name. Consider only the alternative characteristics to determine whether that is an appropriate name to choose."
