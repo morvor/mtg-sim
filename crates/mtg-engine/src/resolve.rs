@@ -1626,21 +1626,22 @@ impl Game {
                 let fixed = self.fix_mods(mods, ctx);
                 let mut copies = vec![];
                 for o in self.resolve_objects(what, ctx) {
-                    let mut made = vec![];
                     for _ in 0..n {
-                        made.extend(crate::copy::copy_spell(
+                        // The exceptions are made as the copy is created, before its new
+                        // targets are chosen (CR 707.9b, 707.10c).
+                        copies.extend(crate::copy::copy_spell_except(
                             self,
                             o,
                             ctx.controller,
                             *new_targets,
+                            &fixed,
                         ));
                     }
                     if n > 0 {
-                        made.extend(crate::copy::additional_copies(self, o, ctx.controller));
-                    }
-                    for c in made {
-                        crate::copy::add_copy_exceptions(self, c, ctx.controller, &fixed);
-                        copies.push(c);
+                        for c in crate::copy::additional_copies(self, o, ctx.controller) {
+                            crate::copy::add_copy_exceptions(self, c, ctx.controller, &fixed);
+                            copies.push(c);
+                        }
                     }
                 }
                 crate::copy::order_copies(self, ctx.controller, &copies);

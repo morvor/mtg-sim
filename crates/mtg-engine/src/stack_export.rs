@@ -457,7 +457,15 @@ fn instances(
                     return Err("targets for each opponent without their players".into());
                 }
                 let mut seen = vec![false; v.len()];
-                for q in opponents_order(g, ctl) {
+                // The controller's opponents in order; then any other player a target was
+                // chosen for (a copy controlled by one of them keeps them, CR 707.10).
+                let mut players = opponents_order(g, ctl);
+                for p in &ps {
+                    if !players.contains(p) {
+                        players.push(*p);
+                    }
+                }
+                for q in players {
                     let idx: Vec<usize> = (0..v.len()).filter(|k| ps[*k] == q).collect();
                     let inst = out.len();
                     for (j, k) in idx.iter().enumerate() {
@@ -543,8 +551,11 @@ impl<'a> Board<'a> {
     fn tag_slot(&mut self, s: &Slot, ctx: &Ctx, ids: &[ObjectId]) -> Result<(), String> {
         let g = self.g;
         let spec = &s.spec;
+        // For "for each opponent": what the slot describes for each player (an instance of
+        // a copy may be bound to its own controller, CR 707.10; the reference's slot asks
+        // that the object be controlled by the instance's player).
         let players: Vec<Option<PlayerId>> = if spec.per_player.is_some() {
-            opponents_order(g, self.ctl).into_iter().map(Some).collect()
+            g.players_in_game().into_iter().map(Some).collect()
         } else {
             vec![None]
         };

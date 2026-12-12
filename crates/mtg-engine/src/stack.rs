@@ -660,7 +660,9 @@ impl Game {
         // filter that reaches the stack, "target spell, nonland permanent, or card in a
         // graveyard", would otherwise find it).
         if e == Entity::Object(stack_obj)
-            && self.try_obj(stack_obj).is_some_and(|o| o.zone == Zone::Stack)
+            && self
+                .try_obj(stack_obj)
+                .is_some_and(|o| o.zone == Zone::Stack)
         {
             return false;
         }

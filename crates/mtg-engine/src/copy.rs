@@ -97,7 +97,22 @@ pub fn copy_spell(
     controller: PlayerId,
     new_targets: bool,
 ) -> Option<ObjectId> {
+    copy_spell_except(g, spell, controller, new_targets, &[])
+}
+
+/// [`copy_spell`] with exceptions of the copy effect ("except that the copy is red",
+/// Fork): they're part of the copy's copiable values from the start (CR 707.9b), so its
+/// new targets are chosen with them (CR 707.10c: a red copy can't target a creature with
+/// protection from red).
+pub fn copy_spell_except(
+    g: &mut Game,
+    spell: ObjectId,
+    controller: PlayerId,
+    new_targets: bool,
+    mods: &[crate::ability::Modification],
+) -> Option<ObjectId> {
     let id = copy_spell_quiet(g, spell, controller)?;
+    add_copy_exceptions(g, id, controller, mods);
     let before = chosen_targets(g, id);
     if new_targets && has_chosen_targets(g, id) {
         let keep = g.ask(

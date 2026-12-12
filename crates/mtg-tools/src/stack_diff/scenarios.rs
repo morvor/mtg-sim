@@ -589,6 +589,147 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             cast(t, P0, "Moment of Triumph", &[&[o(a)]]);
             t.resolve_all();
         }),
+        // Readings and the disagreements of the nversion-stack-2 report.
+        (
+            "Chaos Mutation: one target gone, the other now under its last controller",
+            |t| {
+                // Reading 1 against `dependent-target-checked-against-an-illegal-target`.
+                main_phase(t, P0);
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P1, "Hill Giant");
+                cast(t, P0, "Chaos Mutation", &[&[o(a), o(b)]]);
+                cast(t, P1, "Murder", &[&[o(a)]]);
+                cast(t, P1, "Ray of Command", &[&[o(a)]]);
+                t.resolve_all();
+            },
+        ),
+        ("Meteor Swarm with X greater than 8", |t| {
+            main_phase(t, P0);
+            let mut v = Vec::new();
+            for _ in 0..9 {
+                v.push(o(t.battlefield(P1, "Grizzly Bears")));
+            }
+            cast_x(t, P0, "Meteor Swarm", 9, &[&v]);
+        }),
+        ("Meteor Swarm divided among eight", |t| {
+            main_phase(t, P0);
+            let mut v = Vec::new();
+            for _ in 0..8 {
+                v.push(o(t.battlefield(P1, "Grizzly Bears")));
+            }
+            t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![1; 8]));
+            cast_x(t, P0, "Meteor Swarm", 8, &[&v]);
+            t.resolve_all();
+        }),
+        ("Dennick, Pious Apprentice stops Raise Dead", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Dennick, Pious Apprentice");
+            let a = t.graveyard(P0, "Grizzly Bears");
+            cast(t, P0, "Raise Dead", &[&[o(a)]]);
+        }),
+        ("Ravager Wurm: choose neither mode", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Grizzly Bears");
+            t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![]));
+            cast(t, P0, "Ravager Wurm", &[]);
+            t.resolve_all();
+        }),
+        ("Sawblade Slinger with no mode it could choose", |t| {
+            main_phase(t, P0);
+            cast(t, P0, "Sawblade Slinger", &[]);
+            t.resolve_all();
+        }),
+        (
+            "Gilded Drake: still resolves if its target becomes illegal",
+            |t| {
+                main_phase(t, P0);
+                let b = t.battlefield(P1, "Grizzly Bears");
+                t.answer_targets(P0, &[o(b)]);
+                cast(t, P0, "Gilded Drake", &[]);
+                t.settle();
+                kill(t, P1, b);
+                t.resolve_all();
+            },
+        ),
+        (
+            "Fork's red copy can't target a creature with protection from red",
+            |t| {
+                // Reading 11.
+                main_phase(t, P1);
+                let a = t.battlefield(P1, "Grizzly Bears");
+                t.battlefield(P0, "Paladin en-Vec");
+                let s = cast(t, P1, "Giant Growth", &[&[o(a)]]).unwrap();
+                t.answer_yes(P0, true);
+                cast(t, P0, "Fork", &[&[o(s)]]);
+                t.resolve_all();
+            },
+        ),
+        (
+            "Twincast a Blatant Thievery: the copy keeps the bound player",
+            |t| {
+                // Reading 22.
+                main_phase(t, P0);
+                let a = t.battlefield(P1, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                let s = cast(t, P0, "Blatant Thievery", &[&[o(a)]]).unwrap();
+                t.answer_yes(P1, true);
+                cast(t, P1, "Twincast", &[&[o(s)]]);
+                t.resolve_all();
+            },
+        ),
+        ("Twincast keeps an unchanged target that ward sees", |t| {
+            // Reading 4.
+            main_phase(t, P0);
+            let w = t.battlefield(P1, "Waterfall Aerialist");
+            let s = cast(t, P0, "Lightning Bolt", &[&[o(w)]]).unwrap();
+            t.answer_yes(P0, false);
+            cast(t, P0, "Twincast", &[&[o(s)]]);
+            t.resolve_all();
+        }),
+        ("Redirect Arc Trail's first target onto its second", |t| {
+            // Readings 3 and 7: the final set must stay legal.
+            main_phase(t, P1);
+            let bear = t.battlefield(P0, "Runeclaw Bear");
+            let elves = t.battlefield(P0, "Llanowar Elves");
+            let s = cast(t, P1, "Arc Trail", &[&[o(bear)], &[o(elves)]]).unwrap();
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[]);
+            t.answer_targets(P0, &[o(bear)]);
+            cast(t, P0, "Redirect", &[&[o(s)]]);
+            t.resolve_all();
+        }),
+        ("Fiery Justice with no damage targets", |t| {
+            // Reading 2.
+            main_phase(t, P0);
+            t.battlefield(P1, "Grizzly Bears");
+            cast(t, P0, "Fiery Justice", &[&[], &[pl(P1)]]);
+            t.resolve_all();
+        }),
+        ("Fire Covenant with X = 3 and no targets", |t| {
+            // Reading 2.
+            main_phase(t, P0);
+            t.battlefield(P1, "Grizzly Bears");
+            cast_x(t, P0, "Fire Covenant", 3, &[&[]]);
+            t.resolve_all();
+        }),
+        ("Shifting Loyalties: same controller", |t| {
+            // Reading 15.
+            main_phase(t, P0);
+            let a = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Hill Giant");
+            cast(t, P0, "Shifting Loyalties", &[&[o(a), o(b)]]);
+            t.resolve_all();
+        }),
+        ("Hexproof gained by a control change after targeting", |t| {
+            // Reading 10.
+            main_phase(t, P1);
+            let g = t.battlefield(P0, "Gladecover Scout");
+            let _ = g;
+            let b = t.battlefield(P0, "Grizzly Bears");
+            cast(t, P1, "Lightning Bolt", &[&[o(b)]]);
+            cast(t, P0, "Ranger's Guile", &[&[o(b)]]);
+            t.resolve_all();
+        }),
         ("Psionic Blast", |t| {
             main_phase(t, P0);
             cast(t, P0, "Psionic Blast", &[&[pl(P1)]]);

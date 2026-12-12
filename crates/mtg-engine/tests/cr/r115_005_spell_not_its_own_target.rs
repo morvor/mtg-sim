@@ -10,7 +10,13 @@ use mtg_engine::types::*;
 use mtg_engine::*;
 
 fn lots(t: &mut TestGame, p: PlayerId) {
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         t.g.players[p.idx()].mana_pool.add_type(ty, 3);
     }
 }
