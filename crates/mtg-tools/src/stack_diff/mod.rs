@@ -179,7 +179,26 @@ fn announce(rec: &J, out: &mut Outcome) -> Result<(), String> {
             out.differ("modes", format!("{engine:?}"), format!("{reference:?}"));
         }
     }
+    // The engine's check that a legal choice of targets exists (non-modal).
+    if let Some(possible) = rec["engine"]["possible"].as_bool() {
+        let reference = with_temp_item(&mut built, rec, &[], |g, id| g.has_legal_choice(id))?;
+        out.check("targets possible");
+        if possible != reference {
+            out.differ(
+                "targets possible",
+                format!("{possible}"),
+                format!("{reference}"),
+            );
+        }
+    }
     let ok = rec["ok"] == true;
+    if !ok && rec["engine"]["possible"] == true {
+        // The player's choices left a later instance of "target" without a legal target:
+        // the announcement is reversed (CR 733.1), though a legal one exists.
+        out.not_checked
+            .push("no legal announcement after the player's choices (733.1)".into());
+        return Ok(());
+    }
     if ok {
         let modes = modes_of(rec, &rec["engine"]["modes"]);
         let division = rec["engine"]["division_after_costs"] != true;

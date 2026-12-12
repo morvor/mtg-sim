@@ -128,7 +128,6 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         && item["modal"]["modes"].as_u64().unwrap_or(0) > 0
         && item["modal"]["min"] == 0;
     let division_count = kind == "announce"
-        && rec["ok"] == false
         && item["slots"].as_array().into_iter().flatten().any(|s| {
             s["divided"]
                 .as_i64()
@@ -141,21 +140,34 @@ pub fn explain(rec: &J, out: &mut Outcome) {
                 && (rec["engine"]["resolved"].is_null()
                     || (rec["engine"]["resolved"] == true) == resolves)
         });
-    let mut keep: Vec<Mismatch> = Vec::new();
-    for m in std::mem::take(&mut out.mismatches) {
-        let banned_candidates = !banned.is_empty() && m.check.starts_with("candidates") && {
+    let banned_only = |m: &Mismatch| {
+        !banned.is_empty() && m.check.starts_with("candidates") && {
             let e = parse_set(&m.engine);
             let r = parse_set(&m.reference);
             e.is_subset(&r) && r.difference(&e).all(|x| banned.contains(x))
-        };
-        let banned_choice = !banned.is_empty()
-            && m.check == "no legal choice"
-            && banned.iter().any(|b| {
-                m.reference.contains(&format!("{b},")) || m.reference.contains(&format!("{b}]"))
-            });
+        }
+    };
+    // Every difference in the legal targets is such a card: then so is the difference in
+    // whether a legal choice exists.
+    let all_banned = out
+        .mismatches
+        .iter()
+        .any(|m| m.check.starts_with("candidates"))
+        && out
+            .mismatches
+            .iter()
+            .filter(|m| m.check.starts_with("candidates"))
+            .all(banned_only);
+    let mut keep: Vec<Mismatch> = Vec::new();
+    for m in std::mem::take(&mut out.mismatches) {
+        let banned_candidates = banned_only(&m);
+        let banned_choice = all_banned
+            && (m.check == "no legal choice" || m.check == "targets possible");
         let why = if no_mode_trigger && m.check == "no legal choice" {
             Some(REFBUG_NO_MODE_TRIGGER)
-        } else if division_count && m.check == "no legal choice" {
+        } else if division_count
+            && (m.check == "no legal choice" || m.check == "targets possible")
+        {
             Some(REFBUG_DIVISION_COUNT)
         } else if banned_candidates || banned_choice {
             Some(REFBUG_GRAVEYARD_BANS)

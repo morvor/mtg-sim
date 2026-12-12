@@ -956,9 +956,6 @@ fn modal_json(g: &Game, body: &Body, ctx: &Ctx) -> Result<J, String> {
     if modal.optional {
         return Err("optional modes".into());
     }
-    if modal.per_mode_cost {
-        return Err("modes with costs (spree, escalate)".into());
-    }
     let min = g.eval_value(&modal.min, ctx).max(0);
     let max = g.eval_value(&modal.max, ctx).max(min);
     Ok(json!({"modes": modal.modes.len(), "min": min, "max": max}))
@@ -1098,9 +1095,16 @@ fn announce_inner(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, ok: bool) -> R
             .filter(|i| g.targets_possible(&m.modes[*i].targets, &c, id))
             .collect::<Vec<_>>()
     });
+    // Whether the engine's own check finds a legal choice of targets (what casting and
+    // activating ask before the targets are chosen).
+    let possible = body
+        .modal
+        .is_none()
+        .then(|| g.targets_possible(&body.targets, &c, id));
     let mut engine = json!({
         "candidates": candidates,
         "available_modes": available,
+        "possible": possible,
     });
     if ok {
         let (inst, _) = instances(g, &slots, &si.chosen, ctl, &inactive)?;

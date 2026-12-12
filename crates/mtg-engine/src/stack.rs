@@ -440,6 +440,17 @@ impl Game {
                     || crate::per_player_targets::possible(self, s, ctx, stack_obj);
             }
             let min = self.target_min(s, ctx);
+            // CR 601.2d: each target of a divided amount gets at least one of it, so a fixed
+            // amount can't be divided among more targets ("8 damage divided as you choose
+            // among X target creatures": X can't be greater than 8).
+            if s.condition.is_none()
+                && s.divide
+                    .as_ref()
+                    .and_then(|d| d.as_const())
+                    .is_some_and(|total| min as i64 > total.max(0) as i64)
+            {
+                return false;
+            }
             min == 0 || s.condition.is_some() || {
                 let cands = if s.chosen_by_opponent && ctx.chosen_player.is_none() {
                     // The opponent who'll choose isn't chosen yet ("target creature of an
@@ -1071,8 +1082,10 @@ impl Game {
                 spec_max = spec_max.min(total.max(min));
             }
             // A target that would leave a later instance of "target" that must be a
-            // different object without enough choices isn't one to choose (CR 115.3).
-            if spec_max == 1 {
+            // different object without enough choices isn't one to choose (CR 115.3). For
+            // a slot of several targets too: a set with that target would leave the later
+            // instance fewer choices still.
+            if spec_max >= 1 {
                 let later: Vec<usize> = order[pos + 1..].to_vec();
                 if later.iter().any(|k| {
                     specs[*k].distinct_from.contains(&(i as u8))
