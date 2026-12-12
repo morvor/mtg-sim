@@ -89,7 +89,16 @@ fn library_keys(g: &Game, p: PlayerId, known: usize) -> Vec<String> {
 /// mana and shuffled into its owner's library, then nothing is left to sacrifice), and
 /// returns the library as the attempt shuffled it and as it is after the reversal.
 fn colossus_shuffled() -> (Vec<String>, Vec<String>, TestGame) {
+    colossus_shuffled_with(&[])
+}
+
+/// [`colossus_shuffled`] with the named permanents on P0's battlefield too.
+fn colossus_shuffled_with(others: &[&str]) -> (Vec<String>, Vec<String>, TestGame) {
     let mut t = TestGame::new(2);
+    for name in others {
+        t.battlefield(P0, name);
+    }
+    t.g.recompute();
     t.battlefield(P0, "Ashnod's Altar");
     t.battlefield(P0, "Darksteel Colossus");
     t.lands(P0, "Mountain", 1);
@@ -135,6 +144,23 @@ fn a_shuffle_stays_with_the_order_it_gave_the_library() {
         format!("{:?}", t.g.player_rngs),
         format!("{:?}", t2.g.player_rngs)
     );
+}
+
+/// With Crown of Convergence ("Play with the top card of your library revealed."), the
+/// attempt's shuffle reorders the revealed top card, which becomes a new object in the
+/// library without changing zones (CR 701.20d). The kept shuffle puts that card where the
+/// attempt's shuffle put it too.
+#[test]
+fn a_kept_shuffle_puts_a_reordered_revealed_card_where_the_attempt_put_it() {
+    cr!("733.1", "701.24a", "701.20d");
+    interp!("illegal-action-reversal-restores-libraries");
+    let (during, after, t) = colossus_shuffled_with(&["Crown of Convergence"]);
+    assert_eq!(after, during);
+    // The card that was on top became a new object in the attempt and after it.
+    let named: Vec<&String> = after.iter().filter(|k| !k.starts_with('#')).collect();
+    assert_eq!(named.len(), 2, "{after:?}");
+    assert!(after.iter().any(|k| k == "Darksteel Colossus"));
+    assert_eq!(t.g.reversals.kept, 2);
 }
 
 #[test]

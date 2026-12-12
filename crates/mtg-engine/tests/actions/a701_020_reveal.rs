@@ -164,6 +164,27 @@ fn lurking_predators_reveal(t: &mut TestGame, top: &str, to_bottom: bool) -> Obj
     card
 }
 
+/// The events of this turn so far, those still waiting to be checked for triggers
+/// included.
+fn all_events(t: &TestGame) -> Vec<Event> {
+    t.g.turn_events
+        .iter()
+        .chain(t.g.events.iter())
+        .cloned()
+        .collect()
+}
+
+/// The cards revealed as the top card of a library so far this turn (`zones::TOP_REVEALED`).
+fn top_reveals(t: &TestGame) -> Vec<ObjectId> {
+    all_events(t)
+        .iter()
+        .filter_map(|e| match e {
+            Event::Custom { name, obj, .. } if name == mtg_engine::zones::TOP_REVEALED => *obj,
+            _ => None,
+        })
+        .collect()
+}
+
 fn library_zone_changes(t: &TestGame, from: usize) -> usize {
     t.g.turn_events[from..]
         .iter()
@@ -250,18 +271,36 @@ fn revealed_cards_put_on_the_bottom_in_any_order_become_new_objects() {
         )),
         _ => None,
     });
-    t.answer_yes(P0, false); // keep the clashed card on top
+    // Keep the clashed card on top.
+    t.answer_yes(P0, false);
+    // The owner arranges them (CR 401.4): offered top first (the Shock, then the Bolt), P0
+    // puts the Bolt above the Shock, which goes to the very bottom.
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     t.cast(P0, spell).go();
     t.resolve();
     assert_eq!(t.named_on_battlefield("Forest").len(), 4);
     let lines = probe_lines(&seen);
     assert!(lines[0].starts_with("Hill Giant "), "{lines:?}");
+    let order: Vec<(PlayerId, Vec<String>)> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::Order { items, .. } => Some((p, items)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(order.len(), 1, "{order:?}");
+    assert_eq!(order[0].0, P0);
+    assert!(order[0].1[0].contains("Shock") && order[0].1[1].contains("Lightning Bolt"));
+    assert_eq!(
+        t.g.player(P0).library[..2],
+        [t.g.current(shock), t.g.current(bolt)]
+    );
     // The revealed Shock and Bolt were reordered: new objects, no longer revealed.
     for c in [shock, bolt] {
         assert!(!t.g.is_live(c));
         let now = t.g.current(c);
         assert_eq!(t.zone(now), Zone::Library(P0));
-        assert!(t.g.player(P0).library[..2].contains(&now));
         assert!(!is_revealed(&t.g, now));
     }
     assert_eq!(library_zone_changes(&t, from), 0);
@@ -287,6 +326,7 @@ fn revealed_cards_put_on_the_bottom_in_a_random_order_become_new_objects() {
     t.library_top(P0, "Island");
     let bears = t.library_top(P0, "Grizzly Bears");
     let spell = t.hand(P0, "Animist's Awakening");
+    let from = all_events(&t).len();
     t.cast(P0, spell).x(3).go();
     t.resolve();
     assert_eq!(t.named_on_battlefield("Island").len(), 1);
@@ -296,6 +336,14 @@ fn revealed_cards_put_on_the_bottom_in_a_random_order_become_new_objects() {
         assert!(t.g.player(P0).library[..2].contains(&now));
         assert!(!is_revealed(&t.g, now));
     }
+    // A random order no player chooses, which isn't the game action of shuffling.
+    assert!(!t
+        .asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::Order { .. })));
+    assert!(!all_events(&t)[from..]
+        .iter()
+        .any(|e| matches!(e, Event::Shuffled { .. } | Event::ShuffledByAnother { .. })));
 }
 
 /// Courser of Kruphix ("Play with the top card of your library revealed.") and a scry 1 of
@@ -343,6 +391,47 @@ fn scrying_a_revealed_top_card_reorders_it_only_if_it_moves() {
     }
 }
 
+/// Temporal Aperture ("{5}, {T}: Shuffle your library, then reveal the top card. Until end
+/// of turn, for as long as that card remains on top of your library, play with the top card
+/// of your library revealed and you may play that card without paying its mana cost."):
+/// while the permission lasts, the top card is revealed. A scry (Temple of Mystery) puts it
+/// on the bottom: it was revealed as it was reordered, so it becomes a new object, though
+/// it's revealed only while it's on top.
+#[test]
+fn a_top_card_revealed_while_it_may_be_played_and_scried_away_becomes_a_new_object() {
+    cr!("701.20d", "701.22a");
+    interp!("library-reorder-which-cards");
+    ruling!(
+        "Temporal Aperture",
+        "If your library is shuffled or that card otherwise leaves the top of your library, the effect ends."
+    );
+    supported("Temporal Aperture");
+    supported("Temple of Mystery");
+    let mut t = TestGame::new(2);
+    clear_library(&mut t, P0);
+    t.library_top(P0, "Hill Giant");
+    t.library_top(P0, "Grizzly Bears");
+    let aperture = t.battlefield(P0, "Temporal Aperture");
+    t.lands(P0, "Plains", 5);
+    t.activate(P0, aperture, 0, &[]).unwrap();
+    t.resolve_all();
+    // The activation's own reveal is over; the permission's lasts.
+    let top = t.g.library_top(P0).unwrap();
+    assert!(is_revealed(&t.g, top));
+    let other = t.g.player(P0).library[0];
+    t.answer(P0, DecisionKind::Scry, Answer::Split(vec![], vec![top]));
+    let temple = t.hand(P0, "Temple of Mystery");
+    t.play_land(P0, temple).unwrap();
+    t.resolve_all();
+    assert!(!t.g.is_live(top), "{}", t.dump_log());
+    let now = t.g.current(top);
+    assert_eq!(t.g.player(P0).library[0], now);
+    assert!(!is_revealed(&t.g, now));
+    // The effect has ended: the new top card isn't revealed.
+    assert_eq!(t.g.library_top(P0), Some(other));
+    assert!(!is_revealed(&t.g, other));
+}
+
 /// Sage Owl ("look at the top four cards of your library, then put them back in any
 /// order"), with Courser of Kruphix revealing the top card: the cards are put back
 /// together in an order the other players don't learn (CR 401.4), so the revealed card is
@@ -352,6 +441,7 @@ fn scrying_a_revealed_top_card_reorders_it_only_if_it_moves() {
 fn putting_cards_back_in_any_order_reorders_a_revealed_card_even_in_place() {
     cr!("701.20d", "401.4", "401.6");
     interp!("library-reorder-which-cards");
+    interp!("looked-at-library-cards-stay-the-same-objects");
     ruling!(
         "Courser of Kruphix",
         "If you put multiple cards on top of your library at once, reveal only the one new top card."
@@ -366,6 +456,7 @@ fn putting_cards_back_in_any_order_reorders_a_revealed_card_even_in_place() {
     t.battlefield(P0, "Courser of Kruphix");
     t.g.recompute();
     assert!(is_revealed(&t.g, top));
+    let reveals = top_reveals(&t).len();
     // The same order: the Shock back on top.
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![0, 1, 2, 3]));
     t.enter(P0, "Sage Owl");
@@ -374,8 +465,13 @@ fn putting_cards_back_in_any_order_reorders_a_revealed_card_even_in_place() {
     let now = t.g.current(top);
     assert_eq!(t.g.library_top(P0), Some(now));
     assert!(is_revealed(&t.g, now));
-    // Only the top card was revealed: the others are the same objects.
-    assert!(cards[..3].iter().all(|c| t.g.is_live(*c)));
+    // Only the one new top card was revealed, once; the others, only looked at, aren't
+    // revealed and are the same objects.
+    assert_eq!(top_reveals(&t)[reveals..], [now]);
+    for c in &cards[..3] {
+        assert!(t.g.is_live(*c));
+        assert!(!is_revealed(&t.g, *c));
+    }
 }
 
 /// Spin into Myth ("Put target creature on top of its owner's library, then fateseal 2.")
@@ -385,6 +481,7 @@ fn putting_cards_back_in_any_order_reorders_a_revealed_card_even_in_place() {
 fn fatesealing_a_revealed_top_card_to_the_bottom_makes_it_a_new_object() {
     cr!("701.20d", "701.29a");
     interp!("library-reorder-which-cards");
+    interp!("looked-at-library-cards-stay-the-same-objects");
     supported("Spin into Myth");
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Hill Giant");
@@ -406,7 +503,8 @@ fn fatesealing_a_revealed_top_card_to_the_bottom_makes_it_a_new_object() {
     let now = t.g.current(top);
     assert_eq!(t.g.player(P1).library[0], now);
     assert!(!is_revealed(&t.g, now));
-    // The Forest, looked at and left on top, is revealed now; it wasn't reordered.
+    // The Forest, only looked at, was put on top: the same object, revealed now as the
+    // new top card.
     assert!(t.g.is_live(second));
     assert_eq!(t.g.library_top(P1), Some(second));
     assert!(is_revealed(&t.g, second));
@@ -414,14 +512,23 @@ fn fatesealing_a_revealed_top_card_to_the_bottom_makes_it_a_new_object() {
 
 /// Telling Time ("Look at the top three cards of your library. Put one of those cards into
 /// your hand, one on top of your library, and one on the bottom of your library."): the
-/// cards put back stay in the library, rearranged, without a zone change (CR 400.7); only
+/// cards put back stay in the library, rearranged, without a zone change (CR 400.7), so
+/// Wan Shi Tong, All-Knowing ("Whenever one or more cards are put into a library from
+/// anywhere, create two 1/1 colorless Spirit creature tokens ...") doesn't trigger; only
 /// looked at, they stay the same objects.
 #[test]
 fn cards_put_back_into_their_library_are_rearranged_not_moved() {
-    cr!("400.7", "701.20e");
+    cr!("400.7", "603.2");
     interp!("library-reorder-which-cards");
+    interp!("looked-at-library-cards-stay-the-same-objects");
+    ruling!(
+        "Wan Shi Tong, All-Knowing",
+        "It won't trigger when you scry, surveil, or otherwise reorder cards in your library."
+    );
     supported("Telling Time");
+    supported("Wan Shi Tong, All-Knowing");
     let mut t = TestGame::new(2);
+    t.battlefield(P0, "Wan Shi Tong, All-Knowing");
     t.lands(P0, "Island", 2);
     let c = t.library_top(P0, "Shock");
     let b = t.library_top(P0, "Grizzly Bears");
@@ -438,6 +545,46 @@ fn cards_put_back_into_their_library_are_rearranged_not_moved() {
     assert_eq!(t.g.library_top(P0), Some(c));
     assert_eq!(t.g.player(P0).library[0], b);
     assert_eq!(library_zone_changes(&t, from), 0);
+    // No card was put into a library: Wan Shi Tong didn't trigger.
+    t.resolve_all();
+    assert_eq!(t.stack_len(), 0);
+    assert!(!t.g.permanents().any(|o| o.is_token()));
+}
+
+/// Cream of the Crop ("Whenever a creature you control enters, you may look at the top X
+/// cards of your library, where X is that creature's power. If you do, put one of those
+/// cards on top of your library and the rest on the bottom of your library in any order."):
+/// the card put on top stays in the library, the same object (CR 400.7), and isn't among
+/// "the rest" put on the bottom.
+#[test]
+fn a_card_put_on_top_of_the_library_its_in_isnt_among_the_rest() {
+    cr!("400.7");
+    interp!("looked-at-library-cards-stay-the-same-objects");
+    supported("Cream of the Crop");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Cream of the Crop");
+    clear_library(&mut t, P0);
+    let deep = t.library_top(P0, "Island");
+    let c = t.library_top(P0, "Shock");
+    let b = t.library_top(P0, "Forest");
+    let a = t.library_top(P0, "Lightning Bolt");
+    // Hill Giant (power 3): P0 looks at the Bolt, the Forest and the Shock and puts the
+    // Forest on top.
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(b)]);
+    let from = t.g.turn_events.len();
+    t.enter(P0, "Hill Giant");
+    t.resolve_all();
+    let lib = t.g.player(P0).library.clone();
+    assert_eq!(lib.len(), 4);
+    assert_eq!(lib.last(), Some(&b), "{}", t.dump_log());
+    let mut bottom2 = lib[..2].to_vec();
+    bottom2.sort();
+    let mut rest = vec![a, c];
+    rest.sort();
+    assert_eq!(bottom2, rest);
+    assert_eq!(lib[2], deep);
+    assert_eq!(library_zone_changes(&t, from), 0);
 }
 
 /// Munda, Ambush Leader ("... look at the top four cards of your library. If you do, reveal
@@ -446,8 +593,9 @@ fn cards_put_back_into_their_library_are_rearranged_not_moved() {
 /// are reordered and become new objects; the cards only looked at stay the same objects.
 #[test]
 fn revealed_cards_put_back_on_top_in_any_order_become_new_objects() {
-    cr!("701.20d", "701.20e", "401.4");
+    cr!("701.20d", "401.4");
     interp!("library-reorder-which-cards");
+    interp!("looked-at-library-cards-stay-the-same-objects");
     supported("Munda, Ambush Leader");
     let mut t = TestGame::new(2);
     let forest = t.library_top(P0, "Forest");
@@ -456,11 +604,25 @@ fn revealed_cards_put_back_on_top_in_any_order_become_new_objects() {
     let ally2 = t.library_top(P0, "Kazandu Blademaster");
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(ally2), Entity::Object(ally1)]);
+    // P0 arranges the Allies ("on top of your library in any order", CR 401.4): the second
+    // one offered goes on top.
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     let from = t.g.turn_events.len();
     t.enter(P0, "Munda, Ambush Leader");
     t.resolve_all();
+    let offered = t
+        .asked()
+        .into_iter()
+        .find_map(|(p, d)| match d {
+            Decision::Order { items, .. } if p == P0 => Some(items),
+            _ => None,
+        })
+        .expect("the Allies' order");
     let lib = t.g.player(P0).library.clone();
     let top2 = &lib[lib.len() - 2..];
+    let name = |c: ObjectId| t.g.obj(c).chars.name.to_string();
+    assert!(offered[1].contains(&name(top2[1])), "{offered:?}");
+    assert!(offered[0].contains(&name(top2[0])), "{offered:?}");
     for c in [ally1, ally2] {
         assert!(!t.g.is_live(c), "{}", t.dump_log());
         assert!(top2.contains(&t.g.current(c)));

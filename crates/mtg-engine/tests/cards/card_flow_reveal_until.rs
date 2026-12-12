@@ -61,6 +61,7 @@ fn clifftop_lookout_puts_the_land_onto_the_battlefield_tapped_and_the_rest_on_th
     let mut bottom2 = lib[..2].to_vec();
     bottom2.sort();
     // (Revealed as they were reordered: new objects, CR 701.20d.)
+    assert!(!t.g.is_live(bolt) && !t.g.is_live(bears));
     let mut expected = vec![t.g.current(bolt), t.g.current(bears)];
     expected.sort();
     assert_eq!(bottom2, expected);
@@ -156,5 +157,7 @@ fn a_creature_put_onto_the_battlefield_tapped_and_attacking() {
     assert!(t.obj_now(bears).tapped);
     // Raph & Mikey 7 (trample) + the Bears 2.
     assert_eq!(t.life(P1), 11);
+    // The revealed Bolt went to the bottom: reordered, a new object (CR 701.20d).
+    assert!(!t.g.is_live(bolt));
     assert_eq!(*t.g.player(P0).library.first().unwrap(), t.g.current(bolt));
 }

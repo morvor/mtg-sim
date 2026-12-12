@@ -1,6 +1,7 @@
 //! CR 701.29: fateseal, and CR 701.30: clash.
 
 use crate::a701_028_071_common::*;
+use crate::a701_common::{probe_lines, spy};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kwa::fateseal_clash::CLASHED;
 use mtg_engine::object::Zone;
@@ -103,7 +104,7 @@ fn clash_reveal_top_cards_and_the_higher_mana_value_wins() {
 
 #[test]
 fn clashing_players_decide_in_apnap_order_after_revealing() {
-    cr!("701.30c");
+    cr!("701.30a", "701.30c", "701.20d");
     let mut t = TestGame::new(2);
     let mine = t.library_top(P0, "Grizzly Bears");
     let theirs = t.library_top(P1, "Hill Giant");
@@ -111,8 +112,19 @@ fn clashing_players_decide_in_apnap_order_after_revealing() {
     t.set_step(P1, Step::PrecombatMain);
     t.answer_yes(P0, true);
     t.answer_yes(P1, true);
+    // When P1 decides, both cards have been revealed.
+    let seen = spy(&mut t, P1, move |g, _p, d| {
+        matches!(d, Decision::YesNo { .. }).then(|| {
+            format!(
+                "{} {}",
+                mtg_engine::reveal::is_revealed(g, mine),
+                mtg_engine::reveal::is_revealed(g, theirs)
+            )
+        })
+    });
     t.enter(P0, "Adder-Staff Boggart");
     t.resolve_all();
+    assert_eq!(probe_lines(&seen), vec!["true true".to_string()]);
     let order: Vec<PlayerId> = t
         .asked()
         .into_iter()
@@ -120,6 +132,7 @@ fn clashing_players_decide_in_apnap_order_after_revealing() {
         .collect();
     assert_eq!(order, vec![P1, P0]);
     // Both cards moved (each a new object, CR 701.20d).
+    assert!(!t.g.is_live(mine) && !t.g.is_live(theirs));
     assert_eq!(t.g.player(P0).library[0], t.g.current(mine));
     assert_eq!(t.g.player(P1).library[0], t.g.current(theirs));
     assert_eq!(t.zone(t.g.current(mine)), Zone::Library(P0));

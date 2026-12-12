@@ -303,7 +303,7 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
     supported("Winds of Abandon");
     let mut t = TestGame::new(3);
     t.lands(P0, "Plains", 6);
-    // P1 loses three creatures and has two basic land cards; P2 loses one.
+    // P1 loses three creatures and has three basic land cards; P2 loses one.
     for name in ["Grizzly Bears", "Hill Giant", "Llanowar Elves"] {
         t.battlefield(P1, name);
     }
@@ -313,6 +313,7 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
     let forest = t.library_top(P1, "Forest");
     t.library_top(P1, "Shock");
     let island = t.library_top(P1, "Island");
+    let swamp = t.library_top(P1, "Swamp");
     t.library_top(P2, "Mountain");
     t.library_top(P2, "Plains");
     let winds = t.hand(P0, "Winds of Abandon");
@@ -341,7 +342,7 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
             _ => None,
         })
         .collect();
-    assert_eq!(searches, vec![(P1, 2), (P2, 1)], "{}", t.dump_log());
+    assert_eq!(searches, vec![(P1, 3), (P2, 1)], "{}", t.dump_log());
     let events = &t.g.turn_events[from_events..];
     let searched = |p: PlayerId| {
         events
@@ -357,15 +358,15 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
     };
     assert_eq!((searched(P1), searched(P2)), (1, 1));
     assert_eq!((shuffled(P1), shuffled(P2)), (1, 1));
-    // P1 found both basic lands (neither twice); every card found entered tapped under its
-    // owner's control.
-    assert!(!t.g.is_live(forest) && !t.g.is_live(island));
+    // P1 found the three basic lands (none twice); every card found entered tapped under
+    // its owner's control.
+    assert!(!t.g.is_live(forest) && !t.g.is_live(island) && !t.g.is_live(swamp));
     let lands: Vec<(String, PlayerId, bool)> =
         t.g.permanents()
             .filter(|o| o.controller != P0)
             .map(|o| (o.chars.name.to_string(), o.controller, o.tapped))
             .collect();
-    assert_eq!(lands.len(), 3, "{lands:?}");
+    assert_eq!(lands.len(), 4, "{lands:?}");
     for (name, p, tapped) in &lands {
         assert!(tapped, "{name}");
         assert_eq!(
@@ -397,6 +398,57 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
         .iter()
         .position(|e| matches!(e, Event::Shuffled { .. }))
         .unwrap();
-    assert_eq!(entered.len(), 3);
+    assert_eq!(entered.len(), 4);
     assert!(entered.iter().all(|i| *i < first_shuffle));
+}
+
+/// From the Ashes ("Destroy all nonbasic lands. For each land destroyed this way, its
+/// controller may search their library for a basic land card and put it onto the
+/// battlefield. Then each player who searched their library this way shuffles."): a player
+/// who lost two lands is instructed to search their library twice before shuffling it,
+/// which is one search (CR 701.23h): Ob Nixilis, Unshackled ("Whenever an opponent searches
+/// their library, that player sacrifices a creature of their choice and loses 10 life.")
+/// triggers once, and the library is shuffled once.
+#[test]
+fn from_the_ashes_searches_each_library_once_however_many_lands_its_owner_lost() {
+    cr!("701.23h", "701.24a");
+    ruling!(
+        "Ob Nixilis, Unshackled",
+        "If the opponent controls no creatures when the first triggered ability resolves, that player still loses 10 life."
+    );
+    supported("From the Ashes");
+    supported("Ob Nixilis, Unshackled");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Ob Nixilis, Unshackled");
+    t.lands(P0, "Mountain", 4);
+    t.battlefield(P1, "Evolving Wilds");
+    t.battlefield(P1, "Evolving Wilds");
+    clear_library(&mut t, P1);
+    t.library_top(P1, "Forest");
+    t.library_top(P1, "Shock");
+    t.library_top(P1, "Forest");
+    t.answer_yes(P1, true);
+    t.answer_yes(P1, true);
+    let from_events = t.g.turn_events.len();
+    let spell = t.hand(P0, "From the Ashes");
+    t.cast(P0, spell).go();
+    t.resolve_all();
+    assert!(t.named_on_battlefield("Evolving Wilds").is_empty());
+    assert_eq!(
+        t.named_on_battlefield("Forest").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
+    let events = &t.g.turn_events[from_events..];
+    let searched = events
+        .iter()
+        .filter(|e| matches!(e, Event::Searched { player, .. } if *player == P1))
+        .count();
+    let shuffled = events
+        .iter()
+        .filter(|e| matches!(e, Event::Shuffled { player } if *player == P1))
+        .count();
+    assert_eq!((searched, shuffled), (1, 1));
+    assert_eq!(t.life(P1), 10);
 }

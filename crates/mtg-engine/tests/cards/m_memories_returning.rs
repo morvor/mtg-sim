@@ -25,6 +25,7 @@ fn you_and_an_opponent_alternate_picks() {
     let lib = &t.g.player(P0).library;
     // The two the opponent chose are on the bottom.
     // (Revealed as they were reordered: new objects, CR 701.20d.)
+    assert!(!t.g.is_live(cards[1]) && !t.g.is_live(cards[3]));
     assert_eq!(lib[0], t.g.current(cards[1]));
     assert_eq!(lib[1], t.g.current(cards[3]));
 }

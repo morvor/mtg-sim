@@ -204,10 +204,10 @@ fn place(g: &mut Game, cards: Vec<ObjectId>, to: &Destination, ctx: &mut Ctx) ->
 /// Of `cards` put `to` a position of their owners' libraries, those already in their
 /// owners' libraries stay there and are rearranged (no zone change, CR 400.7; revealed
 /// ones become new objects, CR 701.20d), in the order `orderer` chooses (`None`: each
-/// library's owner, CR 401.4). Returns
-/// the objects they are afterwards, and the other cards (to be moved there). With any
-/// other destination (or one whose position is chosen as the cards are put there), every
-/// card is returned as one to move.
+/// library's owner, CR 401.4; register `library-in-any-order-arranged-by-instructing-player`).
+/// Returns the objects they are afterwards, and the other cards (to be moved there). With
+/// any other destination (or one whose position is chosen as the cards are put there),
+/// every card is returned as one to move.
 pub(crate) fn rearrange_in_libraries(
     g: &mut Game,
     cards: Vec<ObjectId>,

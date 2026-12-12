@@ -1639,12 +1639,14 @@ impl Game {
     /// library", performed by its controller: [`Event::ShuffledByAnother`]).
     pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
         use rand::seq::SliceRandom;
+        // CR 701.20d: revealed cards that are reordered stop being revealed and become new
+        // objects (a revealed top card included: it's revealed anew, CR 401.6). Which are
+        // revealed is taken before the shuffle moves them.
+        let revealed = crate::reveal::revealed_library_cards(self, p);
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
         self.players[p.idx()].library = lib;
-        // CR 701.20d: revealed cards that are reordered stop being revealed and become new
-        // objects (a revealed top card included: it's revealed anew, CR 401.6).
-        crate::reveal::library_reordered(self, p);
+        crate::reveal::reordered(self, p, &revealed);
         crate::zones::library_shuffled(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);

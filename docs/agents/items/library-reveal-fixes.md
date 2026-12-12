@@ -76,3 +76,36 @@ Left: cards only looked at (701.20e) aren't tracked, so they never become new ob
 repeated before a shuffle by a construct other than Winds of Abandon's would still be able to find a card
 twice (none compiles that way today; `search_rules` could exclude cards found earlier in the same open
 search).
+
+## Review (library-reveal-fixes, Dec 12)
+
+- Engine bugs found by the review (each with a test that fails when its fix is reverted):
+  1. Which reordered cards were revealed was checked after they moved (`reveal::reordered` asked
+     `is_revealed` once the library had changed): a top card revealed only while it's on top, under a
+     permission to play it "for as long as that card remains on top of your library" (Temporal Aperture),
+     wasn't revealed any more once a scry or a shuffle had moved it, so it stayed the same object. Now
+     `reveal::revealed_in_library` is taken before the cards move (`library::Before`, also once before
+     both parts of a scry's or fateseal's `put_on_top_and_bottom`, and before `shuffle_library_by`
+     shuffles). Test `tests/actions/a701_020_reveal.rs`
+     `a_top_card_revealed_while_it_may_be_played_and_scried_away_becomes_a_new_object`.
+  2. A reversal (CR 733.1) that kept a shuffle put a card the attempt's shuffle had made a new object in
+     its library (a revealed top card, CR 701.20d) at its old place, not where the attempt shuffled it:
+     `reversal::Replay::map` followed the attempt's objects back only through zone-change events. It
+     follows the objects' `prev` links too now. Test `tests/cr/r733_001_kept_library_actions.rs`
+     `a_kept_shuffle_puts_a_reordered_revealed_card_where_the_attempt_put_it` (Crown of Convergence).
+- Checked and right: From the Ashes and Wave of Vitriol search once per player (CR 701.23h) through
+  `search_rules::begin`, which makes a further search of a library already being searched by the same
+  ability no new search (Ob Nixilis, Unshackled triggers once; test
+  `from_the_ashes_searches_each_library_once_however_many_lands_its_owner_lost`).
+- Tests strengthened: the four existing tests that added a 701.20d citation now assert the revealed cards
+  became new objects (Clifftop Lookout, Raph & Mikey, Lost in the Woods, Memories Returning; and the clash
+  APNAP test, which now also checks both cards are revealed when the players decide, CR 701.30a, 701.30c);
+  Recross the Paths and Munda check the order their owner chose (CR 401.4); Animist's Awakening checks no
+  player orders the cards and nothing is shuffled (its ruling); Sage Owl with Courser checks only the new
+  top card is revealed, once (Courser's ruling); Telling Time also checks Wan Shi Tong, All-Knowing doesn't
+  trigger (its ruling: "otherwise reorder cards in your library"); Winds of Abandon's player who lost three
+  creatures finds three lands (the count was indistinguishable from two).
+- Register: part (3) of `library-reorder-which-cards` (cards only looked at stay the same objects) departs
+  from 701.20e's letter, so it's its own provisional deviation, `looked-at-library-cards-stay-the-same-objects`,
+  and the tests pinning it cite it instead of citing 701.20e; the entry now lists every ruling of the cards
+  involved and Wan Shi Tong, All-Knowing's.

@@ -162,29 +162,31 @@ pub fn is_revealed(g: &Game, card: ObjectId) -> bool {
         .any(|r| r.card == card && still_revealed(g, r))
 }
 
-/// `p`'s library was shuffled: every card in it is reordered (CR 701.20d), see
-/// [`reordered`].
+/// `p`'s library is shuffled, from the order it has now: every card in it is reordered
+/// (CR 701.20d), see [`reordered`]. ([`Game::shuffle_library_by`] takes the revealed cards
+/// before it shuffles, [`revealed_library_cards`], and makes them new objects after.)
 pub fn library_reordered(g: &mut Game, p: PlayerId) {
-    // Only these can be revealed in a library: the cards an effect revealed, and the top
-    // card (revealed as the top card or while a permission to play it lasts).
+    let revealed = revealed_library_cards(g, p);
+    reordered(g, p, &revealed);
+}
+
+/// The cards of `p`'s library revealed now ([`revealed_in_library`]) among those that can
+/// be revealed there: the cards an effect revealed, and the top card (revealed as the top
+/// card, or while a permission to play it lasts).
+pub fn revealed_library_cards(g: &mut Game, p: PlayerId) -> Vec<ObjectId> {
     let mut cards: Vec<ObjectId> = g.reveals.revealed.iter().map(|r| r.card).collect();
     cards.extend(crate::zones::revealed_top(g, p));
     cards.extend(g.library_top(p));
-    reordered(g, p, &cards);
+    revealed_in_library(g, p, &cards)
 }
 
-/// The hook every reordering of a library goes through (CR 701.20d: "If cards in a
-/// player's library are shuffled or otherwise reordered, any revealed cards that are
-/// reordered stop being revealed and become new objects."): `cards`, in `p`'s library,
-/// were reordered — shuffled, or put in a position of the library by an instruction
-/// (`library::rearranged` says which cards such an instruction reorders, register
-/// `library-reorder-which-cards`). Those of them that are revealed now — by an effect
-/// that still needs them (CR 701.20a; reveals that have ended are forgotten first), as
-/// the revealed top card of the library (CR 401.6), or while a permission to play them
-/// lasts — stop being revealed and become new objects. Returns the new objects, as
-/// (old, new) pairs.
-pub fn reordered(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec<(ObjectId, ObjectId)> {
-    // Reveals that have ended don't make cards new objects.
+/// The cards of `cards` (each as the object it is now) in `p`'s library that are revealed
+/// now: by an effect that still needs them (CR 701.20a; reveals that have ended are
+/// forgotten first), as the revealed top card of the library (CR 401.6), or while a
+/// permission to play them lasts. A reorder takes them before it moves the cards: a card
+/// revealed only while it's on top isn't revealed any more once it's been moved, but it
+/// was revealed as it was reordered.
+pub fn revealed_in_library(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec<ObjectId> {
     prune(g);
     // A card revealed more than once (CR 701.20c: by two reveal-until loops of one
     // effect, Indomitable Creativity) becomes one new object.
@@ -199,8 +201,27 @@ pub fn reordered(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec<(ObjectId
             revealed.push(c);
         }
     }
+    revealed
+}
+
+/// The hook every reordering of a library goes through (CR 701.20d: "If cards in a
+/// player's library are shuffled or otherwise reordered, any revealed cards that are
+/// reordered stop being revealed and become new objects."): `revealed`, in `p`'s library,
+/// were revealed ([`revealed_in_library`], taken before the cards moved) and reordered —
+/// shuffled, or put in a position of the library by an instruction (`library::rearranged`
+/// says which cards such an instruction reorders, register `library-reorder-which-cards`).
+/// They stop being revealed and become new objects in the same library (no zone change).
+/// Returns the new objects, as (old, new) pairs.
+pub fn reordered(g: &mut Game, p: PlayerId, revealed: &[ObjectId]) -> Vec<(ObjectId, ObjectId)> {
+    // In the order of their old objects, not of their new places: the new objects' ids
+    // don't tell the order no other player learns (CR 401.4).
+    let mut revealed = revealed.to_vec();
+    revealed.sort_unstable();
     let mut out = Vec::new();
     for c in revealed {
+        if !g.is_live(c) || g.obj(c).zone != Zone::Library(p) {
+            continue;
+        }
         g.reveals.revealed.retain(|r| r.card != c);
         // A revealed top card stops being revealed: the top card is revealed anew (a new
         // object already, so not again a new one, CR 401.6).

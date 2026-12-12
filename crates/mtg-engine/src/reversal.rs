@@ -120,7 +120,9 @@ struct Replay<'a> {
 
 impl Replay<'_> {
     /// The restored game's object for the attempt's `id`: the same card (CR 400.7: the
-    /// objects it was are followed back through the attempt's zone changes).
+    /// objects it was are followed back through the attempt's zone changes, and through
+    /// the new objects it became without changing zones: a revealed card reordered in its
+    /// library, CR 701.20d, or a top card revealed again, CR 401.6).
     fn map(&self, g: &Game, mut id: ObjectId) -> Option<ObjectId> {
         loop {
             if let Some(m) = self.made.get(&id) {
@@ -129,7 +131,10 @@ impl Replay<'_> {
             if (id.0 as usize) < self.known {
                 return Some(g.current(id));
             }
-            id = *self.previous.get(&id)?;
+            id = match self.previous.get(&id) {
+                Some(old) => *old,
+                None => self.attempted.try_obj(id)?.prev?,
+            };
         }
     }
 }

@@ -78,6 +78,7 @@ fn lost_in_the_woods_removes_the_attacking_creature_not_the_revealed_card() {
         assert_eq!(t.life(P0), 20 - damage, "{top}: {}", t.dump_log());
         // Then the revealed card went to the bottom.
         // (Revealed as it was reordered: a new object, CR 701.20d.)
+        assert!(!t.g.is_live(ids[1]), "{top}");
         assert_eq!(t.g.player(P0).library[0], t.g.current(ids[1]), "{top}");
     }
 }
