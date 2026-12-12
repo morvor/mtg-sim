@@ -2803,6 +2803,7 @@ impl Game {
         let o = &mut self.objects[obj.0 as usize];
         o.attached_to = Some(to);
         o.last_attached_to = None;
+        o.unattached_while = None;
         // CR 613.7e: new timestamp when attached.
         o.timestamp = ts;
         self.dirty = true;
@@ -2814,14 +2815,16 @@ impl Game {
         self.assert_live(obj, "unattach");
         if let Some(prev) = self.obj(obj).attached_to {
             // Remembered only when it became unattached because what it was attached to
-            // left the battlefield (CR 704.5n): "Equipment attached to that creature" then
-            // means those attached to it as it last existed there (CR 608.2h). One
-            // unattached earlier wasn't attached to it then.
+            // left the battlefield (CR 701.3d, `attach::detach_orphans`): "Equipment
+            // attached to that creature" then means those attached to it as it last existed
+            // there (CR 608.2h). One unattached earlier wasn't attached to it then.
             let host_left = matches!(prev, Entity::Object(h) if !self.is_live(h));
             self.objects[obj.0 as usize].attached_to = None;
             self.objects[obj.0 as usize].last_attached_to = host_left.then_some(prev);
+            self.objects[obj.0 as usize].unattached_while = self.resolving.filter(|_| host_left);
             self.dirty = true;
             self.emit(Event::Unattached { obj, from: prev });
+            crate::kw::became_unattached(self, obj);
         }
     }
 

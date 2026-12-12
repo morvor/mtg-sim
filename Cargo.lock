@@ -423,6 +423,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-stack-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+]
+
+[[package]]
 name = "mtg-tools"
 version = "0.1.0"
 dependencies = [

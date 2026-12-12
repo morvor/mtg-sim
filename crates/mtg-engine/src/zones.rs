@@ -110,6 +110,11 @@ pub struct ZoneState {
     /// after them (CR 704.3: one event; `Game::check_sbas`).
     #[serde(skip)]
     pub sba_regenerated: Option<Vec<ObjectId>>,
+    /// During a state-based action check: the bestowed Auras the check found attached to
+    /// an illegal object or player (one still there), which become unattached and cease to
+    /// be bestowed with the check's other actions (CR 702.103f, 704.3).
+    #[serde(skip)]
+    pub sba_unbestow: Vec<ObjectId>,
 }
 
 /// CR 400.6: a state-based action and another effect would move the same object at the
