@@ -89,7 +89,7 @@ fn self_damage(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> u32 {
 }
 
 /// Mana types an AddMana effect could produce, per unit.
-fn production_units(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaType>>> {
+pub(crate) fn production_units(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaType>>> {
     let units = production_units_raw(g, e, ctx)?;
     // Colored mana added as another type (False Dawn).
     Some(match colored_added_becomes(g, ctx.controller) {
@@ -113,7 +113,7 @@ fn production_units(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaType>
 /// (Gilded Lotus), "Add X mana of any one color, where X is ..." (Food Chain), "Add X mana
 /// of any one type that land could produce", "Add {B}{B} or {G}{G}." (Cadaverous Bloom).
 /// Two or more, the first units it makes, or 0 (each unit is then planned on its own).
-fn one_type_units(g: &Game, e: &Effect, ctx: &Ctx) -> usize {
+pub(crate) fn one_type_units(g: &Game, e: &Effect, ctx: &Ctx) -> usize {
     let at_least_two = |k: usize| if k >= 2 { k } else { 0 };
     match e {
         Effect::AddMana {
@@ -705,7 +705,11 @@ fn replacement_orders(reps: &[(ObjectId, PlayerId, ReplacementDef)]) -> Vec<Vec<
 /// as an alternative of its own (an ability that can make only one of them at a time). If
 /// there are too many ways to list, a unit that could be one of several types isn't
 /// multiplied, which underestimates what it makes.
-fn replaced_units(g: &Game, perm: ObjectId, units: Vec<Vec<ManaType>>) -> Vec<Vec<Vec<ManaType>>> {
+pub(crate) fn replaced_units(
+    g: &Game,
+    perm: ObjectId,
+    units: Vec<Vec<ManaType>>,
+) -> Vec<Vec<Vec<ManaType>>> {
     let reps = produce_mana_replacements(g, perm);
     if reps.is_empty() {
         return vec![units];
@@ -1367,7 +1371,7 @@ fn bind_chosen(g: &Game, source: Option<ObjectId>, f: &Filter) -> Filter {
 }
 
 /// The spending restriction on the mana an ability's effect adds, if any (CR 106.6).
-fn effect_restriction(e: &Effect) -> Option<&ManaRestriction> {
+pub(crate) fn effect_restriction(e: &Effect) -> Option<&ManaRestriction> {
     match e {
         Effect::AddMana { restriction, .. } => restriction.as_ref(),
         Effect::Seq(v) => v.iter().find_map(effect_restriction),
