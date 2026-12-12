@@ -45,6 +45,10 @@ fn a_panic_caught_mid_check_leaves_no_settle_record_open() {
     let got = records.lock().unwrap();
     assert!(!got.is_empty());
     for r in got.iter() {
-        assert_eq!(r["steps"][0]["at"], "top", "{r}");
+        // A record of its own: the state triggers found as the loop started (CR 603.8),
+        // then its first top.
+        assert_eq!(r["steps"][0]["at"], "state_triggers", "{r}");
+        assert_eq!(r["steps"][0]["start"], true, "{r}");
+        assert_eq!(r["steps"][1]["at"], "top", "{r}");
     }
 }
