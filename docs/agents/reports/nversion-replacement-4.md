@@ -328,10 +328,12 @@ A max-effort review re-checked each engine fix against the CR text with its part
 every classification against its evidence and every ruling of the cards involved (all
 dates), the register changes, and each construct the clean-room agent added to the
 reference (a mutant of each); it re-ran every source in the weekly job's configuration with
-the code as it lands. **One more bug of ours** (a batch inside a batch took the effects that
-existed as it began, not the enclosing batch's: CR 614.4, a custom-card corner), three test
-errors, three labels and one restriction omission narrowed in the harness, one provisional
-entry completed; two reference behaviours no test pins (specified for a clean-room agent:
+the code as it lands. **Two more bugs of ours**: a batch inside a batch took the effects
+that existed as it began, not the enclosing batch's (CR 614.4, a custom-card corner); and,
+found by the run after merging the PR branch, a prevention shield of 0 was offered among the
+effects to choose between (CR 615.7, Panacea with X = 0). Three test errors, three labels
+and one restriction omission narrowed in the harness, one provisional entry completed; two
+reference behaviours no test pins (specified for a clean-room agent:
 `docs/agents/items/nversion-replacement-ref-tests-1.md`). No reference construct is wrong.
 
 ### Engine fixes
@@ -420,8 +422,9 @@ can't edit the reference (it has read the engine), so they are specified in rule
 
 ### Problems found and fixed
 
-- **Engine (1)**: a batch inside a batch took the effects that existed as it began (#2
-  above; `zones.rs`, `open_batch_statics`); register entry and tests updated.
+- **Engine (2)**: a batch inside a batch took the effects that existed as it began (#2
+  above; `zones.rs`, `open_batch_statics`); register entry and tests updated. A shield of 0
+  offered among the effects (#17 below; `replacement.rs`, `replacement_candidates`).
 - **Test errors (3)**: `furnace_sacrificed_for_dralnu_...` cited Dralnu's ruling on
   sacrificed permanents dealing or being dealt damage with none doing so: the citation moved
   to a new test where a Goblin sacrificed for Dralnu deals its damage at the same time,
@@ -446,8 +449,9 @@ the static at every record of the group.
 
 ### Register entries (the review)
 
-In `docs/interpretations/replacement-prevention.md`; `interpretations --check` passes (309
-entries, 85 provisional, 0 problems); no new entry.
+In `docs/interpretations/replacement-prevention.md`; `interpretations --check` passes (as
+landed: 312 entries, 88 provisional, 0 problems); `rulings-coverage --check` passes (31,886
+ruling texts cited, unchanged); no new entry.
 - `replacing-instructions-run-as-the-effect-applies` (decided by the rules): confirmed
   decided for each of the item's additions (614.4 for every kind of batch, 614.6, 510.2,
   704.3, 614.12b; Dralnu's, Kill-Suit Cultist's, Hyena Umbra's, Rhythm of the Wild's,
@@ -464,21 +468,53 @@ entries, 85 provisional, 0 problems); no new entry.
   right (`vorinclex_and_counters_from_damage`), and the label's removal shows no
   disagreement in any source.
 
+### After merging the PR branch
+
+The PR branch moved while the review ran (cr-update-2026-11: the CR of 2026-11-06 and the
+renumbering of its citations; ci-5), and was merged (5a65f89). Two conflicts: the
+reference's README ("What it covers" and "What it doesn't cover": the clean-room agent's
+additions kept with the renumbered rules, 614.13a–c → 614.13a–b, 712.13a and 712.14a →
+701.27j and 712.11a; a mechanical merge, no content of the reference changed) and
+`docs/agents/yield.tsv` (both sides' rows kept). `scripts/cr_renumber.py apply
+docs/cr-maps/20260925_20261106.tsv --since origin/...` finds no moved rule among this
+branch's lines; of the rules the item and the review cite, only 614.13a changed its words
+(it now also keeps objects leaving a zone at the same time out of the objects an entering
+permanent's effect chooses to move), and the reference test citing it (Port Town revealing
+a land entering with it) is about a reveal, which moves nothing.
+
+The run after the merge had one disagreement to triage, in the corpus-biased random decks
+(the merged engine plays the random games differently):
+
+| # | Cards | Ours | Reference | Class | Fix |
+|---|---|---|---|---|---|
+| 17 | Panacea's shields of 7 and 0 ("Prevent the next X damage that would be dealt to any target this turn." activated with X = 0) on a Thing in the Ice dealt 1 combat damage | asked its controller to choose between the two shields | no choice: a shield of 0 doesn't apply | **our bug**: 615.7 "Once the shield has been reduced to 0, any remaining damage is dealt normally"; 616.1 chooses among the effects that would modify the event. The outcome is the same either way; the question was extra (`questions-only-for-a-choice`: asked only with two or more options) | `replacement_candidates` leaves out an instance whose remaining shield is 0 (a used-up one was already removed; this covers "the next X damage ... is dealt to ... instead" too); test `tests/cr/r615_007_a_shield_of_zero_prevents_nothing.rs` (fails without) |
+
 ### Counts (the review's runs)
 
-The weekly job's configuration (`scripts/replace_compare.sh 300`, exit 0), with the code as
-it lands; the engine-test log from `MTG_REPLACE_LOG=... cargo test -q -p mtg-engine` (35,172
-passed, 0 failed), given to the script with `REPLACE_COMPARE_TESTS_LOG`.
+The weekly job's configuration (`scripts/replace_compare.sh 300`), the engine-test log from
+`MTG_REPLACE_LOG=... cargo test -q -p mtg-engine` given to the script with
+`REPLACE_COMPARE_TESTS_LOG`. "Review": the review's code before the merge (engine tests
+35,172 passed, 0 failed; the script exits 0). "As landed": after the merge and #17's fix
+(engine tests 35,200 passed, 0 failed; the script exits 0).
 
-| Source | Implementer (Dec 12) | Review (as landed) |
-|---|---|---|
-| Scenarios | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 |
-| Engine tests | 9,066 / 9,013 / 53 / 55,405 / 3,273 | 9,066 / 9,013 / 53 / 55,398 / 3,284 |
-| Random decks (`--min-applied 2`) | 25 / 22 / 3 / 0 / 14 | 25 / 22 / 3 / 0 / 14 |
-| Corpus-biased random decks | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,837 / 3,774 / 63 / 24,400 / 1,343 |
-| Corpus decks | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 |
+| Source | Implementer (Dec 12) | Review | As landed |
+|---|---|---|---|
+| Scenarios | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 |
+| Engine tests | 9,066 / 9,013 / 53 / 55,405 / 3,273 | 9,066 / 9,013 / 53 / 55,398 / 3,284 | 9,073 / 9,020 / 53 / 55,438 / 3,293 |
+| Random decks (`--min-applied 2`) | 25 / 22 / 3 / 0 / 14 | 25 / 22 / 3 / 0 / 14 | 26 / 23 / 3 / 0 / 14 |
+| Corpus-biased random decks | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,870 / 3,814 / 56 / 24,455 / 1,350 |
+| Corpus decks | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 |
 
-(compared / agree / disagree / trivial / skipped.) 20,085 groups compared; every
+(compared / agree / disagree / trivial / skipped.) As landed: 20,126 groups compared, every
+disagreement at a registered reading, 0 to triage in every source: engine tests and
+scenarios as below; random decks `damage-life-loss-per-source` 2,
+`replacing-instructions-run-as-the-effect-applies` 1; corpus-biased 49 and 7 (the merged
+engine's games: Crumbling Sanctuary's and Kalitas's instructions, the reading's grouping
+shape); corpus decks 165, 124, 10, 3. Skipped, engine tests: untranslated effects 2,319
+(608 sources), untranslated restrictions 69, a merged permanent 139 (the merge's new tests),
+entering transformed 22; the other reasons as below.
+
+Review (before the merge): 20,085 groups compared; every
 disagreement at a registered reading, 0 to triage in every source; the disagreements are
 the implementer's exactly (the same groups, the same readings: engine tests
 `damage-life-loss-per-source` 19, `replacing-instructions-run-as-the-effect-applies` 19,
@@ -506,7 +542,9 @@ inside a batch, so the 2,316 fully supported cards with a replacement or prevent
 --threads 2 --names ...`: **4,632 games, 0 failures**; 2,314 of 2,316 cast or played
 (Brace for Impact and Reality Twist never legal to cast), 1,791 of 1,879 activated and
 triggered abilities used (the implementer's numbers; the rest the usual never-activatable
-or never-triggered ones). `docs/verified-cards.tsv` unchanged.
+or never-triggered ones). Again after the merge and #17's fix: **4,632 games, 0
+failures**, 2,312 cast or played (Glyph of Destruction and Reverberation found no legal
+moment in their two games), 1,784 abilities used. `docs/verified-cards.tsv` unchanged.
 
 ### Remaining gaps
 
