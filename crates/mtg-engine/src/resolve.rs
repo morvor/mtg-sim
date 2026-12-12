@@ -694,9 +694,22 @@ impl Game {
                         crate::zones::target_not_source_moved(ctx, what, e, found).object()
                     })
                     .collect();
+                // Cards put in a position of the library they're in are rearranged there,
+                // not moved (CR 400.7, 701.20d: `library::rearranged`). (Shuffled into it:
+                // see `move_objects`.)
+                let (stayed, objs) = if matches!(to.position, LibraryPosition::Shuffled) {
+                    (Vec::new(), objs)
+                } else {
+                    crate::dig_steps::rearrange_in_libraries(self, objs, to, ctx.controller)
+                };
+                // Put somewhere: not among "the rest" of the cards looked at
+                // (`DigStep::Rest`), though they stay in the library.
+                crate::dig_steps::note_taken(ctx, &stayed);
                 let mut moves = self.destination_moves(objs, to, ctx);
                 self.put_by_chooser(what, to, ctx, &mut moves);
-                let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
+                let mut res: Vec<ObjectId> =
+                    self.move_objects(moves).into_iter().flatten().collect();
+                res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 712.21c, 730.3c: a melded or merged permanent became several cards.
                 let mut res = crate::merge::found_all(self, res);

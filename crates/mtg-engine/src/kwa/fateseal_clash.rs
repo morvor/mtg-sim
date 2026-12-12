@@ -78,14 +78,16 @@ fn same_cards(all: &[ObjectId], a: &[ObjectId], b: &[ObjectId]) -> bool {
 pub fn clash_players(
     g: &mut Game,
     players: &[PlayerId],
-    source: Option<ObjectId>,
+    ctx: &Ctx,
 ) -> Vec<(PlayerId, Option<ObjectId>, bool)> {
-    // Everyone reveals at the same time.
+    let source = ctx.source;
+    // Everyone reveals at the same time (CR 701.20a: revealed while the clash needs them;
+    // one put on the bottom is reordered, CR 701.20d).
     let revealed: Vec<(PlayerId, Option<ObjectId>)> =
         players.iter().map(|p| (*p, g.library_top(*p))).collect();
     for (p, c) in &revealed {
         if let Some(c) = c {
-            g.log(|g| format!("{p} reveals {} (clash)", g.describe(*c)));
+            crate::reveal::reveal_in(g, *p, &[*c], Some(ctx));
         }
     }
     // Then each decides, in APNAP order, whether to put theirs on the bottom.
@@ -122,21 +124,22 @@ pub fn clash_players(
     results
 }
 
-/// `p` clashes with an opponent (CR 701.30b). Returns whether `p` won.
-pub fn clash_with_opponent(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> bool {
-    clash_with_chosen_opponent(g, p, source).0
+/// `p` clashes with an opponent (CR 701.30b), for the spell or ability resolving in `ctx`.
+/// Returns whether `p` won.
+pub fn clash_with_opponent(g: &mut Game, p: PlayerId, ctx: &Ctx) -> bool {
+    clash_with_chosen_opponent(g, p, ctx).0
 }
 
 /// `p` clashes with an opponent (CR 701.30b). Returns whether `p` won, and the opponent.
 pub fn clash_with_chosen_opponent(
     g: &mut Game,
     p: PlayerId,
-    source: Option<ObjectId>,
+    ctx: &Ctx,
 ) -> (bool, Option<PlayerId>) {
     let mut players = vec![p];
-    let opponent = choose_opponent(g, p, source);
+    let opponent = choose_opponent(g, p, ctx.source);
     players.extend(opponent);
-    let won = clash_players(g, &players, source)
+    let won = clash_players(g, &players, ctx)
         .into_iter()
         .any(|(q, _, won)| q == p && won);
     (won, opponent)
@@ -171,7 +174,7 @@ impl KeywordActionRules for Clash {
         let mut won = false;
         let mut opponents = Vec::new();
         for p in g.eval_players(a.who, ctx) {
-            let (w, opponent) = clash_with_chosen_opponent(g, p, ctx.source);
+            let (w, opponent) = clash_with_chosen_opponent(g, p, ctx);
             won |= w;
             opponents.extend(opponent.map(Entity::Player));
         }

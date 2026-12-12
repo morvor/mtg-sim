@@ -400,3 +400,64 @@ fn fatesealing_a_revealed_top_card_to_the_bottom_makes_it_a_new_object() {
     assert_eq!(t.g.library_top(P1), Some(second));
     assert!(is_revealed(&t.g, second));
 }
+
+/// Telling Time ("Look at the top three cards of your library. Put one of those cards into
+/// your hand, one on top of your library, and one on the bottom of your library."): the
+/// cards put back stay in the library, rearranged, without a zone change (CR 400.7); only
+/// looked at, they stay the same objects.
+#[test]
+fn cards_put_back_into_their_library_are_rearranged_not_moved() {
+    cr!("400.7", "701.20e");
+    interp!("library-reorder-which-cards");
+    supported("Telling Time");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Island", 2);
+    let c = t.library_top(P0, "Shock");
+    let b = t.library_top(P0, "Grizzly Bears");
+    let a = t.library_top(P0, "Forest");
+    let spell = t.hand(P0, "Telling Time");
+    t.answer_choose(P0, &[Entity::Object(a)]);
+    t.answer_choose(P0, &[Entity::Object(c)]);
+    t.answer_choose(P0, &[Entity::Object(b)]);
+    let from = t.g.turn_events.len();
+    t.cast(P0, spell).go();
+    t.resolve();
+    assert_eq!(t.zone(t.g.current(a)), Zone::Hand(P0));
+    assert!(t.g.is_live(b) && t.g.is_live(c));
+    assert_eq!(t.g.library_top(P0), Some(c));
+    assert_eq!(t.g.player(P0).library[0], b);
+    assert_eq!(library_zone_changes(&t, from), 0);
+}
+
+/// Munda, Ambush Leader ("... look at the top four cards of your library. If you do, reveal
+/// any number of Ally cards from among them, then put those cards on top of your library in
+/// any order and the rest on the bottom in any order."): the revealed Allies put back on top
+/// are reordered and become new objects; the cards only looked at stay the same objects.
+#[test]
+fn revealed_cards_put_back_on_top_in_any_order_become_new_objects() {
+    cr!("701.20d", "701.20e", "401.4");
+    interp!("library-reorder-which-cards");
+    supported("Munda, Ambush Leader");
+    let mut t = TestGame::new(2);
+    let forest = t.library_top(P0, "Forest");
+    let ally1 = t.library_top(P0, "Ondu Cleric");
+    let shock = t.library_top(P0, "Shock");
+    let ally2 = t.library_top(P0, "Kazandu Blademaster");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(ally2), Entity::Object(ally1)]);
+    let from = t.g.turn_events.len();
+    t.enter(P0, "Munda, Ambush Leader");
+    t.resolve_all();
+    let lib = t.g.player(P0).library.clone();
+    let top2 = &lib[lib.len() - 2..];
+    for c in [ally1, ally2] {
+        assert!(!t.g.is_live(c), "{}", t.dump_log());
+        assert!(top2.contains(&t.g.current(c)));
+        assert!(!is_revealed(&t.g, t.g.current(c)));
+    }
+    for c in [shock, forest] {
+        assert!(t.g.is_live(c));
+        assert!(lib[..2].contains(&c));
+    }
+    assert_eq!(library_zone_changes(&t, from), 0);
+}

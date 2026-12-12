@@ -321,7 +321,7 @@ impl KeywordRules for BasicEffects {
             let me = ctx.controller;
             let mut players = vec![me];
             players.extend(g.defending_player_for(ctx).filter(|d| *d != me));
-            let won = crate::kwa::fateseal_clash::clash_players(g, &players, ctx.source)
+            let won = crate::kwa::fateseal_clash::clash_players(g, &players, ctx)
                 .into_iter()
                 .any(|(q, _, won)| q == me && won);
             ctx.prev_happened = won;

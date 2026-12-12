@@ -27,15 +27,14 @@ fn stack(t: &mut TestGame, names: &[&str]) -> Vec<ObjectId> {
 /// Activates the first activated ability of `source`.
 fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .map(|a| a.uid)
-        .expect("no activated ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .map(|a| a.uid)
+            .expect("no activated ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, source, uid).expect("activation");
     t.g.flush_events();
@@ -43,7 +42,7 @@ fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId) {
 
 #[test]
 fn clifftop_lookout_puts_the_land_onto_the_battlefield_tapped_and_the_rest_on_the_bottom() {
-    cr!("701.20a");
+    cr!("701.20a", "701.20d");
     assert_supported("Clifftop Lookout");
     let mut t = TestGame::new(2);
     let deep = t.library_top(P0, "Hill Giant");
@@ -61,7 +60,8 @@ fn clifftop_lookout_puts_the_land_onto_the_battlefield_tapped_and_the_rest_on_th
     assert_eq!(*lib.last().unwrap(), deep);
     let mut bottom2 = lib[..2].to_vec();
     bottom2.sort();
-    let mut expected = vec![bolt, bears];
+    // (Revealed as they were reordered: new objects, CR 701.20d.)
+    let mut expected = vec![t.g.current(bolt), t.g.current(bears)];
     expected.sort();
     assert_eq!(bottom2, expected);
 }
@@ -120,7 +120,8 @@ fn riptide_shapeshifter_finds_a_creature_of_the_chosen_type() {
     cr!("701.20a");
     assert_supported("Riptide Shapeshifter");
     let mut t = TestGame::new(2);
-    let [giant, elves, bears] = stack(&mut t, &["Hill Giant", "Llanowar Elves", "Grizzly Bears"])[..]
+    let [giant, elves, bears] =
+        stack(&mut t, &["Hill Giant", "Llanowar Elves", "Grizzly Bears"])[..]
     else {
         unreachable!()
     };
@@ -142,7 +143,7 @@ fn riptide_shapeshifter_finds_a_creature_of_the_chosen_type() {
 
 #[test]
 fn a_creature_put_onto_the_battlefield_tapped_and_attacking() {
-    cr!("701.20a", "508.4");
+    cr!("701.20a", "508.4", "701.20d");
     assert_supported("Raph & Mikey, Troublemakers");
     let mut t = TestGame::new(2);
     let [bears, bolt] = stack(&mut t, &["Grizzly Bears", "Lightning Bolt"])[..] else {
@@ -155,5 +156,5 @@ fn a_creature_put_onto_the_battlefield_tapped_and_attacking() {
     assert!(t.obj_now(bears).tapped);
     // Raph & Mikey 7 (trample) + the Bears 2.
     assert_eq!(t.life(P1), 11);
-    assert_eq!(*t.g.player(P0).library.first().unwrap(), bolt);
+    assert_eq!(*t.g.player(P0).library.first().unwrap(), t.g.current(bolt));
 }

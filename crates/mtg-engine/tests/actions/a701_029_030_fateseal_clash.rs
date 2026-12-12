@@ -49,7 +49,7 @@ fn fateseal_arranges_the_top_cards_of_an_opponents_library() {
 
 #[test]
 fn clash_reveal_top_cards_and_the_higher_mana_value_wins() {
-    cr!("701.30a", "701.30b", "701.30d");
+    cr!("701.30a", "701.30b", "701.30d", "701.20d");
     supported("Adder-Staff Boggart");
     // "When this creature enters, clash with an opponent. If you win, put a +1/+1 counter
     // on this creature."
@@ -62,7 +62,10 @@ fn clash_reveal_top_cards_and_the_higher_mana_value_wins() {
     let boggart = t.enter(P0, "Adder-Staff Boggart");
     t.resolve_all();
     assert_eq!(t.counters(boggart, "+1/+1"), 1);
-    assert_eq!(t.g.player(P0).library[0], mine);
+    // The revealed card put on the bottom was reordered: a new object (CR 701.20d); the one
+    // left on top is the same object.
+    assert!(!t.g.is_live(mine));
+    assert_eq!(t.g.player(P0).library[0], t.g.current(mine));
     assert_eq!(t.g.library_top(P1), Some(theirs));
     assert_eq!(
         custom_events(&t, CLASHED),
@@ -107,10 +110,10 @@ fn clashing_players_decide_in_apnap_order_after_revealing() {
         .filter_map(|(p, d)| matches!(d, Decision::YesNo { .. }).then_some(p))
         .collect();
     assert_eq!(order, vec![P1, P0]);
-    // Both cards moved.
-    assert_eq!(t.g.player(P0).library[0], mine);
-    assert_eq!(t.g.player(P1).library[0], theirs);
-    assert_eq!(t.zone(mine), Zone::Library(P0));
+    // Both cards moved (each a new object, CR 701.20d).
+    assert_eq!(t.g.player(P0).library[0], t.g.current(mine));
+    assert_eq!(t.g.player(P1).library[0], t.g.current(theirs));
+    assert_eq!(t.zone(t.g.current(mine)), Zone::Library(P0));
 }
 
 #[test]

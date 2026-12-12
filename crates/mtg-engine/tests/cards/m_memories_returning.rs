@@ -5,7 +5,7 @@ use mtg_engine::*;
 
 #[test]
 fn you_and_an_opponent_alternate_picks() {
-    cr!("701.20a");
+    cr!("701.20a", "701.20d");
     let mut t = TestGame::new(2);
     let names = ["Island", "Forest", "Swamp", "Mountain", "Plains"];
     let cards: Vec<ObjectId> = names.iter().map(|n| t.library_top(P0, n)).collect();
@@ -24,6 +24,7 @@ fn you_and_an_opponent_alternate_picks() {
     }
     let lib = &t.g.player(P0).library;
     // The two the opponent chose are on the bottom.
-    assert_eq!(lib[0], cards[1]);
-    assert_eq!(lib[1], cards[3]);
+    // (Revealed as they were reordered: new objects, CR 701.20d.)
+    assert_eq!(lib[0], t.g.current(cards[1]));
+    assert_eq!(lib[1], t.g.current(cards[3]));
 }
