@@ -5,7 +5,8 @@
 # Run from a checkout or worktree on a wip/<slug> branch with everything committed.
 # 1. fetches origin's PR branch and merges it into this branch (on conflict: stops; resolve
 #    keeping both sides' behavior, commit, re-run),
-# 2. builds and tests the whole workspace (on failure: stops; fix, commit, re-run),
+# 2. checks the formatting of every Rust file (scripts/fmt.sh --check, as CI does), builds
+#    and tests the whole workspace (on failure: stops; fix, commit, re-run),
 # 3. pushes this branch to origin as the PR branch, fast-forward only. If another landing
 #    got there first, loops back to step 1.
 # 4. fast-forwards a clean local checkout of the PR branch, if there is one.
@@ -31,9 +32,17 @@ main() {
       echo "== merging origin/$PR into $BR"
       if ! git merge --no-edit "origin/$PR"; then
         echo "CONFLICT: resolve the conflicted files keeping BOTH sides' behavior,"
-        echo "run cargo fmt, 'git add' them, 'git commit --no-edit', then re-run this script."
+        echo "run scripts/fmt.sh, 'git add' them, 'git commit --no-edit', then re-run this script."
         exit 3
       fi
+    fi
+    echo "== scripts/fmt.sh --check"
+    if ! "$(git rev-parse --show-toplevel)/scripts/fmt.sh" --check >"$LOG" 2>&1; then
+      # rustfmt colors its own errors: strip the escapes before matching.
+      sed -E 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E "^Diff in |ERROR|error" \
+        | sed -E 's/^Diff in (.*):[0-9]+:$/not formatted: \1/' | sort -u | head -40
+      echo "FORMATTING: run scripts/fmt.sh, commit, re-run."
+      exit 4
     fi
     echo "== cargo build --workspace --all-targets"
     if ! cargo build --workspace --all-targets >"$LOG" 2>&1; then

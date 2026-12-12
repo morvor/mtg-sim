@@ -23,10 +23,18 @@ on:
         description: Random games compared with the combat reference (mtg-tools combat-diff --games N)
         type: number
         default: 1000
+      combat_variant_games:
+        description: Random games of each multiplayer and requirement configuration of combat-diff (--games N each)
+        type: number
+        default: 200
       settle_games:
         description: Random games compared with the settle reference (mtg-tools settle-diff --games N)
         type: number
         default: 300
+      costs_games:
+        description: Random games compared with the costs reference (mtg-tools costs-diff --games N)
+        type: number
+        default: 1000
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -120,10 +128,12 @@ jobs:
     # docs/agents/reports/nversion-combat-2.md: the engine's combat (CR 506-511) compared with
     # the clean-room reference crates/mtg-combat-ref on the reference's own scenarios built
     # with real cards, and at every declaration of attackers and blockers and every combat
-    # damage step of random combat-heavy games, deterministic per seed. Exits 1 on a
-    # disagreement no registered reading or named harness limit explains, or an error (a
-    # panic of the engine, the export or the reference, or a game still running after
-    # --game-timeout seconds, a HANG); the disagreeing records are uploaded as `combat-diff`.
+    # damage step of random combat-heavy games, deterministic per seed; then, from
+    # docs/agents/reports/nversion-combat-3.md, games of its multiplayer and requirement
+    # configurations. Each run exits 1 on a disagreement no registered reading or named
+    # harness limit explains, or an error (a panic of the engine, the export or the reference,
+    # or a game still running after --game-timeout seconds, a HANG); the disagreeing records
+    # are uploaded as `combat-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -132,7 +142,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release
-      - run: cargo build --release -p mtg-tools
+      - id: build
+        run: cargo build --release -p mtg-tools
       - name: mtg-tools combat-diff
         # Game i is the one of seed S + i: S is the run number times a million, as for
         # layers-diff. The summary names an example record ("seed N record I") of each kind
@@ -146,11 +157,41 @@ jobs:
             echo "::error::combat-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N for a game named in the summary (seed N record I) or on a HANG line, or --scenarios; or --state FILE for a record of the combat-diff artifact."
             exit 1
           }
+      - name: mtg-tools combat-diff, multiplayer and requirement configurations
+        # Free-for-all with 3 and 4 players (attack multiple players), Two-Headed Giant, and
+        # requirement-mix decks with brawling agents (most creatures attack, blocks spread) in
+        # two-player, 4-player and Two-Headed Giant games: N games of each, of the seeds S,
+        # S + 1, ... as above (the configuration shapes each game, so they're different games).
+        # After a failed run of the default configuration too (not when the build failed);
+        # every configuration runs, and the step fails if one did.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          GAMES: ${{ inputs.combat_variant_games || 200 }}
+          SEED: ${{ github.run_number }}
+        run: |
+          failed=0
+          for config in "players-3:--players 3" "players-4:--players 4" "2hg:--2hg" \
+            "requirements:--mix requirements --brawl" \
+            "players-4-requirements:--players 4 --mix requirements --brawl" \
+            "2hg-requirements:--2hg --mix requirements --brawl"; do
+            name=${config%%:*}
+            read -r -a opts <<< "${config#*:}"
+            echo "== combat-diff ${opts[*]}"
+            cargo run --release -p mtg-tools -- combat-diff --games "$GAMES" --seed "$((SEED * 1000000))" \
+              "${opts[@]}" --jobs 2 --game-timeout 300 --quiet --dump "target/combat-diff-configs/$name" || {
+              echo "::error::combat-diff ${opts[*]} disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N ${opts[*]} for a game named in the summary (seed N record I) or on a HANG line (which has the command); or --state FILE for a record of the combat-diff artifact (combat-diff-configs/$name)."
+              failed=1
+            }
+          done
+          exit $failed
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: combat-diff
-          path: target/combat-diff
+          path: |
+            target/combat-diff
+            target/combat-diff-configs
+          if-no-files-found: ignore
 
   settle-diff:
     name: state-based actions and triggers against the reference
@@ -191,6 +232,47 @@ jobs:
         with:
           name: settle-diff
           path: target/settle-diff
+          if-no-files-found: ignore
+
+  costs-diff:
+    name: costs against the reference
+    # docs/agents/reports/nversion-costs-2.md ("Nightly CI recommendation"): the engine's costs
+    # (CR 601.2b-h, 602.2b, 118, 107.3, 202.3) compared with the clean-room reference
+    # crates/mtg-costs-ref at every spell cast and ability activated in random games of
+    # cost-heavy decks (the total cost, the order of reductions, the mana value, the greatest
+    # X offered, payability, and the engine's payment replayed through the reference),
+    # deterministic per seed; the reference's own scenarios are compared by cargo test.
+    # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
+    # error (a panic of the engine, the export or the reference, or a game still running
+    # after --game-timeout seconds, a HANG); the disagreeing records are uploaded as
+    # `costs-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools costs-diff
+        # Game i is the one of seed S + i: S is the run number times a million, as for
+        # layers-diff. The summary names an example record ("seed N record I") of each kind
+        # of disagreement.
+        env:
+          GAMES: ${{ inputs.costs_games || 1000 }}
+          SEED: ${{ github.run_number }}
+        run: |
+          cargo run --release -p mtg-tools -- costs-diff --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff || {
+            echo "::error::costs-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- costs-diff --games 1 --seed N for a game named in the summary (seed N record I) or on a HANG line; or --state FILE for a record of the costs-diff artifact."
+            exit 1
+          }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: costs-diff
+          path: target/costs-diff
           if-no-files-found: ignore
 
   fuzz:

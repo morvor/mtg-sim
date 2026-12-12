@@ -7,6 +7,7 @@
 //! `cost_heavy`). The agents are random agents.
 
 use super::{Opts, Tally};
+use crate::game_guard::{self, Progress, Reporting, Watched};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::card::{CardDb, CardDef};
 use mtg_engine::decision::Agent;
@@ -15,6 +16,7 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 /// Markers of cost constructs in a card's compiled abilities (their JSON).
 const MARKERS: [&str; 18] = [
@@ -123,12 +125,18 @@ pub fn deck(seed: u64) -> Vec<Arc<CardDef>> {
     deck
 }
 
-/// Plays one game and compares every cost record of it.
-pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
+/// Plays one game and compares every cost record of it (its agents report each decision to
+/// `progress`, the wall-clock guard's, `crate::game_guard`).
+pub fn game(seed: u64, turns: u32, opts: &Opts, progress: &Arc<Progress>) -> Tally {
     let mut t = Tally::default();
     let decks = vec![deck(seed.wrapping_mul(2)), deck(seed.wrapping_mul(2) + 1)];
     let agents: Vec<Box<dyn Agent>> = (0..2)
-        .map(|i| Box::new(RandomAgent::new(seed ^ (0x1234 + i))) as Box<dyn Agent>)
+        .map(|i| {
+            Box::new(Watched {
+                inner: RandomAgent::new(seed ^ (0x1234 + i)),
+                progress: progress.clone(),
+            }) as Box<dyn Agent>
+        })
         .collect();
     let config = GameConfig {
         seed,
@@ -142,6 +150,10 @@ pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
         g.run();
     }));
     let records = mtg_engine::costs_export::finish();
+    if progress.stopped() {
+        // The guard gave up on the game: nobody waits for its result.
+        return Tally::default();
+    }
     if r.is_err() {
         t.error(&format!("engine or export panicked (game {seed} aborted)"));
     }
@@ -160,36 +172,91 @@ pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
     t
 }
 
-pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, opts: &Opts) -> Tally {
+/// Plays games `seed`..`seed + n`, each on a thread of its own given at most `limit`
+/// (a game still running then is a HANG: reported, counted as an error, and left behind).
+pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, limit: Duration, opts: &Opts) -> Tally {
     eprintln!("cost-heavy pool: {} cards", pool().len());
-    let next = Arc::new(Mutex::new(0u64));
-    let total = Arc::new(Mutex::new(Tally::default()));
-    std::thread::scope(|sc| {
-        for _ in 0..jobs.max(1) {
-            let next = next.clone();
-            let total = total.clone();
-            sc.spawn(move || loop {
-                let i = {
-                    let mut x = next.lock().unwrap();
-                    if *x >= n {
-                        return;
-                    }
-                    *x += 1;
-                    *x - 1
-                };
-                let t = game(seed + i, turns, opts);
-                if !opts.quiet {
-                    eprintln!(
-                        "game {}: {} compared, {} disagree",
-                        seed + i,
-                        t.total_compared(),
-                        t.disagreed
-                    );
-                }
-                total.lock().unwrap().merge(t);
+    let total = Mutex::new(Tally::default());
+    let shared = Arc::new(opts.clone());
+    let rep = Reporting {
+        tool: "costs-diff",
+        args: format!(" --turns {turns}"),
+        dump: opts.dump.as_deref(),
+        limit,
+    };
+    let not_played = game_guard::run_games(
+        n,
+        seed,
+        jobs,
+        limit,
+        None,
+        Arc::new(move |s, progress| game(s, turns, &shared, &progress)),
+        &|s, r| {
+            let t = r.unwrap_or_else(|f| {
+                let mut t = Tally::default();
+                t.error(&rep.report(s, &f));
+                t
             });
-        }
-    });
-    let mut t = total.lock().unwrap();
-    std::mem::take(&mut *t)
+            if !opts.quiet {
+                eprintln!(
+                    "game {s}: {} compared, {} disagree",
+                    t.total_compared(),
+                    t.disagreed
+                );
+            }
+            total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
+        },
+    );
+    let mut t = total.into_inner().unwrap_or_else(|e| e.into_inner());
+    if not_played > 0 {
+        t.error(&rep.not_played(not_played, n));
+    }
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `costs-diff --games` plays each game under the wall-clock guard: a game that makes no
+    /// progress (the test switch makes it sleep at its first decision) is a HANG, an error of
+    /// the run with a dump naming the command that replays it, and the other games are
+    /// still played and compared.
+    #[test]
+    fn a_hung_costs_game_is_reported_and_the_run_goes_on() {
+        const SEED: u64 = 8_100_000;
+        crate::game_guard::hang_for_test(SEED + 1);
+        let dump =
+            std::env::temp_dir().join(format!("mtg-tools-costs-hang-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dump);
+        let opts = Opts {
+            show: 0,
+            dump: Some(dump.to_string_lossy().into_owned()),
+            quiet: true,
+            show_known: false,
+        };
+        let t = run(3, SEED, 2, 4, Duration::from_secs(2), &opts);
+        let hangs: Vec<(&String, &usize)> = t
+            .errors
+            .iter()
+            .filter(|(k, _)| k.starts_with("HANG"))
+            .collect();
+        assert_eq!(hangs.len(), 1, "errors: {:?}", t.errors);
+        assert_eq!(*hangs[0].1, 1, "one game hung");
+        assert_eq!(t.errors.len(), 1, "no other error: {:?}", t.errors);
+        // The two other games were played and compared (cost-heavy decks cast spells within
+        // four turns).
+        assert!(t.total_compared() > 0, "nothing compared");
+        let text = std::fs::read_to_string(dump.join(format!("hang_seed_{}.json", SEED + 1)))
+            .expect("the hang's dump");
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            v["reproduce"],
+            format!(
+                "cargo run --release -p mtg-tools -- costs-diff --games 1 --seed {} --turns 4",
+                SEED + 1
+            )
+        );
+        let _ = std::fs::remove_dir_all(&dump);
+    }
 }

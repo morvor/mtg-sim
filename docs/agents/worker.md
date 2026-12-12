@@ -79,7 +79,7 @@ reviewer reported, and remaining gaps.
 >   the engine; never #[ignore], delete, or weaken existing tests. Keep tests fast.
 > - Iterate with targeted builds and tests (`cargo build -p mtg-engine --all-targets`;
 >   `cargo test -p mtg-engine --test <cr|keywords|actions|cards|rulings> <filter>`).
->   Before returning: `cargo fmt`; `cargo build --workspace --all-targets` with no new
+>   Before returning: `scripts/fmt.sh` (`cargo fmt` misses tests/ and the registry directories); `cargo build --workspace --all-targets` with no new
 >   warnings; `cargo test --workspace` passing; everything committed.
 >
 > REPORT: worktree, branch, commits, summary (engine changes, new files, tests),
@@ -134,7 +134,7 @@ reviewer reported, and remaining gaps.
 >    (finish-line-plan §1.1), so count every bug whatever found it.
 > 5. Land: run `scripts/land.sh` from the worktree. It merges the latest origin PR branch,
 >    builds, tests, and pushes fast-forward only, retrying if another machine landed
->    first. On CONFLICT: resolve keeping both sides' behavior, `cargo fmt`, `git add`,
+>    first. On CONFLICT: resolve keeping both sides' behavior, `scripts/fmt.sh`, `git add`,
 >    `git commit --no-edit`, re-run. On build or test failure: find the root cause and fix
 >    it (never skip, ignore or delete tests), commit, re-run. Repeat until it prints LANDED.
 > 6. After LANDED: `cargo clean` inside the worktree.
