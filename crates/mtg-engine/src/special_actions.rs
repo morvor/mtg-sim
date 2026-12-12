@@ -85,9 +85,9 @@ pub struct SpecialState {
     pub stickers: crate::stickers::StickerState,
     /// The unlocked designations of Rooms (CR 709.5c).
     pub rooms: crate::rooms::RoomState,
-    /// Cards exiled as Adventure spells resolved (CR 715.3d).
+    /// Cards exiled as Adventure spells resolved (CR 716.3d).
     pub adventures: crate::adventure::AdventureState,
-    /// Spells cast as prepare spells, and copies of them (CR 722.3d).
+    /// Spells cast as prepare spells, and copies of them (CR 723.3d).
     pub prepare_spells: Vec<ObjectId>,
     /// Cards a player may spend mana of any type to cast (CR 118.14): (player, card,
     /// duration, source, turn created).
@@ -382,7 +382,7 @@ pub fn pay_for(
 /// cost can be paid so). If it leaves anyway as the cost is paid (chosen for a part such
 /// as "return a Bird you control to its owner's hand"), it's a new object (CR 400.7) the
 /// action can't act on: the action can't be completed, so it's reversed and nothing is
-/// paid (CR 733.1). Actions that don't act on their source once it's paid ("sacrifice a
+/// paid (CR 734.1). Actions that don't act on their source once it's paid ("sacrifice a
 /// permanent ... to ignore this effect", which may be the source itself, CR 116.2d;
 /// discarding Circling Vultures, CR 116.2e) use [`pay`].
 pub fn pay_keeping_source(

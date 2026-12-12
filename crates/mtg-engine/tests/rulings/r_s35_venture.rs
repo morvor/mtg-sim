@@ -1,4 +1,4 @@
-//! Rulings batch S35 — venturing into Undercity (CR 701.49d, 726.2): taking the
+//! Rulings batch S35 — venturing into Undercity (CR 701.49d, 727.2): taking the
 //! initiative (or having it as your upkeep begins) makes you venture into Undercity,
 //! which moves you on in the dungeon you're in, or starts Undercity, and nothing else
 //! does.
@@ -59,7 +59,7 @@ fn dungeons_offered(t: &TestGame, from: usize) -> Vec<Vec<String>> {
 
 #[test]
 fn venturing_into_undercity_starts_only_undercity() {
-    cr!("701.49d", "726.2");
+    cr!("701.49d", "727.2");
     ruling!(
         "Aarakocra Sneak",
         "Similarly, when instructed to venture into Undercity, you can't start a dungeon that isn't Undercity."
@@ -77,7 +77,7 @@ fn venturing_into_undercity_starts_only_undercity() {
 
 #[test]
 fn venturing_into_undercity_in_another_dungeon_moves_on_in_it() {
-    cr!("701.49d", "726.2", "309.7");
+    cr!("701.49d", "727.2", "309.7");
     ruling!(
         "Goliath Paladin",
         "If you're already in a dungeon when instructed to venture into Undercity, you move to the next room of that dungeon. If you are already in the last room, you will complete that dungeon and start Undercity. This is true whether you're already in Undercity or any other dungeon."
@@ -121,7 +121,7 @@ fn venturing_into_undercity_in_another_dungeon_moves_on_in_it() {
 
 #[test]
 fn only_the_initiative_ventures_into_undercity() {
-    cr!("701.49a", "701.49d", "726.2");
+    cr!("701.49a", "701.49d", "727.2");
     ruling!(
         "Sarevok's Tome",
         "You cannot venture into Undercity unless instructed to do so, either because you have the initiative at the beginning of your upkeep or because you take the initiative. Notably, if you aren't in a dungeon and an effect instructs you to venture into the dungeon (not venture into Undercity), you can't start Undercity."

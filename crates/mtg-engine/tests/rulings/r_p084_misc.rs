@@ -38,7 +38,7 @@ fn unsick(t: &mut TestGame, id: ObjectId) {
 
 #[test]
 fn cemetery_illuminator_casts_a_face_sharing_a_type_with_the_exiled_card() {
-    cr!("601.3", "601.3e", "712.11b", "712.11c");
+    cr!("601.3", "601.3e", "712.8b", "712.8c");
     ruling!(
         "Cemetery Illuminator",
         "Cemetery Illuminator's ability allows you to cast a spell that shares a card type with the exiled card, even if the card on top of the library doesn't. For example, if you've exiled an artifact card, you could cast The Omenkeel from the top of your library, even though it's the back face of the modal double-faced card Cosima, God of the Voyage, which isn't an artifact."
@@ -252,7 +252,7 @@ fn endless_detour_puts_a_token_into_the_library_then_it_ceases_to_exist() {
 
 #[test]
 fn a_melded_permanent_goes_all_on_top_or_all_on_the_bottom() {
-    cr!("712.21a", "712.21c", "401.4");
+    cr!("713.8a", "713.8c", "401.4");
     ruling!(
         "Endless Detour",
         "If multiple cards are put into the library this way (such as when the spell targets a melded permanent), that permanent's owner puts all the cards on top or all the cards on the bottom. They put them in whatever order they wish, and do not need to reveal the order."
@@ -492,7 +492,7 @@ fn stonecloakers_return_doesnt_target_and_cant_be_responded_to() {
 
 #[test]
 fn esper_valigarmandas_mana_chapters_use_the_stack() {
-    cr!("714.2b", "605.1b", "605.5a");
+    cr!("715.2b", "605.1b", "605.5a");
     ruling!(
         "Summon: Esper Valigarmanda",
         "Summon: Esper Valigarmanda's second, third, and fourth chapter abilities aren't mana abilities. They use the stack and can be responded to."
@@ -534,7 +534,7 @@ fn next_chapter(t: &mut TestGame, s: ObjectId) {
 
 #[test]
 fn king_narfis_betrayal_casts_only_its_own_cards_at_their_usual_time() {
-    cr!("607.2a", "601.3", "307.1", "714.2b");
+    cr!("607.2a", "601.3", "307.1", "715.2b");
     ruling!(
         "King Narfi's Betrayal",
         "The \"cards exiled with King Narfi's Betrayal\" are only the cards exiled by that particular King Narfi's Betrayal, not any other Betrayals that you previously controlled."

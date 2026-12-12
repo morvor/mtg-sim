@@ -1,6 +1,6 @@
 //! Rulings batch P136 (removal) — planeswalkers with removal abilities: delayed returns
 //! (CR 603.7, 610.3), emblems (CR 114), effects that don't lock in what they affect
-//! (CR 611.2c), choices made on resolution (CR 603.7c), Karn Liberated's restart (CR 727)
+//! (CR 611.2c), choices made on resolution (CR 603.7c), Karn Liberated's restart (CR 728)
 //! and Liliana, Dreadhorde General's leaves-the-battlefield triggers (CR 603.10a).
 
 use crate::r_p108_common::end_step;
@@ -249,7 +249,7 @@ fn to_first_upkeep(t: &mut TestGame) {
 
 #[test]
 fn karn_keeps_only_permanent_cards_exiled_by_its_first_two_abilities() {
-    cr!("607.2a", "727.5");
+    cr!("607.2a", "728.5");
     ruling!(
         "Karn Liberated",
         "Only non-Aura permanent cards exiled by either of Karn's first two abilities will remain in exile when the game restarts."
@@ -276,7 +276,7 @@ fn karn_keeps_only_permanent_cards_exiled_by_its_first_two_abilities() {
 
 #[test]
 fn karn_triggers_wait_for_the_first_upkeep_and_tapped_permanents_untap() {
-    cr!("727.4", "502.3");
+    cr!("728.4", "502.3");
     ruling!(
         "Karn Liberated",
         "If this causes any triggered abilities to trigger, those abilities are put onto the stack at the beginning of the first upkeep step."
@@ -326,7 +326,7 @@ fn karn_permanents_are_exiled_if_their_controller_leaves() {
 
 #[test]
 fn karn_nothing_from_the_old_game_carries_over() {
-    cr!("727.2", "727.1");
+    cr!("728.2", "728.1");
     ruling!(
         "Karn Liberated",
         "No actions taken in the game that was restarted apply to the new game."

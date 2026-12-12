@@ -11,7 +11,7 @@ use smol_str::SmolStr;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// Card layouts (Scryfall `layout`, CR 709–722).
+/// Card layouts (Scryfall `layout`, CR 709–723).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Layout {
     Normal,
@@ -74,22 +74,27 @@ impl Layout {
         }
     }
 
-    /// Double-faced cards (CR 712).
+    /// Double-faced cards (CR 712.1): nonmodal and modal double-faced cards (Sieges
+    /// among them) and double-faced tokens. Meld cards aren't double-faced cards (CR
+    /// 713.1; they were under the rules before 2026-11-06).
     pub fn is_double_faced(self) -> bool {
         matches!(
             self,
-            Layout::Transform
-                | Layout::ModalDfc
-                | Layout::Meld
-                | Layout::DoubleFacedToken
-                | Layout::Battle
+            Layout::Transform | Layout::ModalDfc | Layout::DoubleFacedToken | Layout::Battle
         )
+    }
+
+    /// Double-faced cards and meld cards: the cards with a Magic card face on each side
+    /// (half of an oversized face on a meld card's back), for the rules that treat them
+    /// alike (CR 712.13, 713.7: they can't be turned face down).
+    pub fn is_double_faced_or_meld(self) -> bool {
+        self.is_double_faced() || self == Layout::Meld
     }
 }
 
 /// The card a set of characteristics comes from ([`Characteristics::printed`]): its halves,
 /// faces and alternative characteristics are part of the copiable values (CR 709.5b,
-/// 715.2b, 720.2b, 722.2b).
+/// 716.2b, 721.2b, 723.2b).
 #[derive(Clone)]
 pub struct PrintedCard(pub Arc<CardDef>);
 
@@ -139,7 +144,7 @@ pub struct CardDef {
     pub legal_formats: Vec<String>,
     /// Formats in which the card is restricted to one copy (tournament rules, CR 100.6).
     pub restricted_formats: Vec<String>,
-    /// Attraction lights, for attraction cards (CR 717).
+    /// Attraction lights, for attraction cards (CR 718).
     pub attraction_lights: Vec<u32>,
     /// An alternate name printed in the upper left corner of this printing, with the
     /// card's Oracle name in a secondary title bar (CR 201.6). The card has only its
@@ -177,8 +182,8 @@ impl CardDef {
             .collect()
     }
 
-    /// Characteristics for the given face state (CR 709.4 for split cards, 712.8 for
-    /// double-faced cards, 715.4 for adventurers, 710 for flip cards).
+    /// Characteristics for the given face state (CR 709.4 for split cards, 712.6 for
+    /// double-faced cards, 716.4 for adventurers, 710 for flip cards).
     pub fn characteristics(&self, face: FaceState) -> Characteristics {
         match (self.layout, face) {
             (_, FaceState::Back) if self.faces.len() > 1 => self.faces[1].chars.clone(),
@@ -245,7 +250,7 @@ impl CardDef {
                 .map(|ci| ColorSet::from_letters(ci));
             let (mut power, star_power) = parse_pt(f.power.as_deref());
             let (mut toughness, star_toughness) = parse_pt(f.toughness.as_deref());
-            // CR 721.2b, 721.2c: a station card's power/toughness box belongs to its
+            // CR 722.2b, 722.2c: a station card's power/toughness box belongs to its
             // highest station symbol; elsewhere than the battlefield it has no power or
             // toughness.
             if c.keywords.iter().any(|k| k.eq_ignore_ascii_case("station")) {

@@ -349,7 +349,7 @@ fn soulcipher_board_counts_creature_cards_not_creatures_dying() {
 
 #[test]
 fn rad_counter_mills_are_one_batch() {
-    cr!("728.1", "701.17a", "603.2c");
+    cr!("729.1", "701.17a", "603.2c");
     ruling!(
         "Nightkin Ambusher",
         "The cards are milled all at once, which means abilities that trigger \"whenever one or more nonland cards are milled\" will trigger exactly once as long as at least one nonland card was milled."
@@ -974,7 +974,7 @@ fn terra_reflexive_trigger_targets_after_paying() {
 
 #[test]
 fn awaken_the_honored_dead_may_return_the_card_it_just_discarded() {
-    cr!("603.12", "603.3d", "714.2b");
+    cr!("603.12", "603.3d", "715.2b");
     ruling!(
         "Awaken the Honored Dead",
         "You don’t choose a target for Awaken the Honored Dead’s final chapter ability at the time it triggers. Rather, a second “reflexive” ability triggers when you discard a card this way. You choose a target for that ability as it goes on the stack. You may choose the card you just discarded as the target or a card that was already in your graveyard. Each player may respond to this triggered ability as normal."

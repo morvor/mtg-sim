@@ -1,4 +1,4 @@
-//! CR 104.6 (and 727): Karn Liberated restarts the game.
+//! CR 104.6 (and 728): Karn Liberated restarts the game.
 
 use crate::r100_common::*;
 use mtg_engine::game::{GameConfig, Variant};
@@ -45,7 +45,7 @@ fn cards_owned(t: &TestGame, p: PlayerId) -> Vec<String> {
 
 #[test]
 fn karn_liberated_restarts_the_game() {
-    cr!("104.6", "104.1", "727.1", "727.1a", "727.2", "727.4", "727.5");
+    cr!("104.6", "104.1", "728.1", "728.1a", "728.2", "728.4", "728.5");
     ruling!(
         "Karn Liberated",
         "No player wins, loses, or draws the original game as a result of Karn's ability."
@@ -123,7 +123,7 @@ fn karn_liberated_restarts_the_game() {
 
 #[test]
 fn players_who_left_arent_in_the_new_game() {
-    cr!("104.6", "727.1");
+    cr!("104.6", "728.1");
     ruling!(
         "Karn Liberated",
         "In a multiplayer game, any player who left the game before it was restarted with Karn's ability won't be involved in the new game."
@@ -147,7 +147,7 @@ fn players_who_left_arent_in_the_new_game() {
 
 #[test]
 fn an_exempted_commander_stays_in_exile_and_remains_the_commander() {
-    cr!("727.5a");
+    cr!("728.5a");
     ruling!(
         "Karn Liberated",
         "In that case, the commander remains in exile and will be put onto the battlefield when Karn's ability finishes resolving."

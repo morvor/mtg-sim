@@ -364,7 +364,7 @@ fn blade_copy(t: &mut TestGame, blade: ObjectId, host: ObjectId, target: ObjectI
 
 #[test]
 fn blade_of_shared_souls_copies_the_face_shown() {
-    cr!("712.8e", "707.2", "202.3e");
+    cr!("712.6d", "707.2", "202.3e");
     ruling!(
         "Blade of Shared Souls",
         "If the target creature is a double-faced or melded permanent, the equipped creature copies the face shown. If the equipped creature copies a melded permanent or the back face of a double-faced card, its mana value is 0."

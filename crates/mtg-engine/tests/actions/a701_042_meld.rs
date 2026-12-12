@@ -1,4 +1,4 @@
-//! CR 701.42: meld, and melded permanents (CR 712.4).
+//! CR 701.42: meld, and melded permanents (CR 713.1).
 
 use mtg_engine::events::MoveCause;
 use mtg_engine::merge;
@@ -20,7 +20,7 @@ fn to_combat(t: &mut TestGame) {
 
 #[test]
 fn a_meld_pair_melds_into_one_permanent() {
-    cr!("701.42a", "712.4a");
+    cr!("701.42a", "713.1a");
     let mut t = TestGame::new(2);
     let rats = t.battlefield(P0, "Graf Rats");
     let scavengers = t.battlefield(P0, "Midnight Scavengers");

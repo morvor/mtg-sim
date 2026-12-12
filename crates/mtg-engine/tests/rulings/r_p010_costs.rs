@@ -290,7 +290,7 @@ fn barrel_down_sokenzan_returns_mountains_on_resolution() {
 
 #[test]
 fn night_is_the_games_day_night_designation() {
-    cr!("731.1", "601.2f");
+    cr!("732.1", "601.2f");
     ruling!(
         "Moonrager's Slash",
         "The phrase \"if it's night\" refers to the day or night designation the game can have."

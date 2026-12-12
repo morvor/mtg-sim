@@ -1,4 +1,4 @@
-//! Attractions (CR 701.51, 701.52, 702.159, 717) beyond the visit ability itself:
+//! Attractions (CR 701.51, 701.52, 702.159, 718) beyond the visit ability itself:
 //!
 //! - "Open two Attractions." (CR 701.51)
 //! - "the number of Attractions you've visited this turn", "for each Attraction you've

@@ -381,7 +381,7 @@ fn an_empty_hand_still_shuffles_the_library() {
 
 #[test]
 fn days_undoing_triggers_while_ending_the_turn_go_on_the_stack_in_cleanup() {
-    cr!("724.1b", "724.1f", "514.3a");
+    cr!("725.1b", "725.1f", "514.3a");
     ruling!(
         "Day's Undoing",
         "If any triggered abilities do trigger during the process of ending the turn, they’re put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn ends."
@@ -389,7 +389,7 @@ fn days_undoing_triggers_while_ending_the_turn_go_on_the_stack_in_cleanup() {
     supported("Stonebinder's Familiar");
     let mut t = TestGame::new(2);
     // "Whenever one or more cards are put into exile during your turn, put a +1/+1 counter
-    // on this creature." Day's Undoing is exiled as the turn ends (CR 724.1b).
+    // on this creature." Day's Undoing is exiled as the turn ends (CR 725.1b).
     let familiar = t.battlefield(P0, "Stonebinder's Familiar");
     give_mana_for(&mut t, P0, "Day's Undoing");
     let s = t.hand(P0, "Day's Undoing");

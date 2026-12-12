@@ -158,7 +158,7 @@ fn emry_cost_is_locked_in_before_mana_abilities_are_activated() {
 
 #[test]
 fn advanced_reconstruction_reduction_applies_after_increases() {
-    cr!("601.2f", "202.3", "716.2a");
+    cr!("601.2f", "202.3", "717.2a");
     ruling!(
         "Advanced Reconstruction",
         "To determine the total cost of a spell, start with the mana cost or alternative cost you're paying, add any cost increases, then apply any cost reductions (such as that of Advanced Reconstruction's level 3 ability). The mana value of the spell is determined by only its mana cost, no matter what the total cost to cast that spell was."

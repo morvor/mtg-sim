@@ -4,7 +4,7 @@
 //! CR 118.9a–b), the player choosing which permission they use as they play a card
 //! (CR 601.2, 601.3, 305.1) — including Muldrotha's one-of-each-permanent-type
 //! permissions (CR 110.4, 601.3e) — and foretold modal double-faced cards cast as either
-//! face (CR 702.143d, 712.11b).
+//! face (CR 702.143d, 712.8b).
 
 use crate::r_s01_common::*;
 use crate::r_s04_common::add_mana;
@@ -48,7 +48,7 @@ fn valkyrie_foretells(t: &mut TestGame, card: ObjectId) -> ObjectId {
 
 #[test]
 fn ethereal_valkyrie_foretells_an_mdfc_cast_as_either_face_for_that_faces_cost() {
-    cr!("702.143d", "712.11b", "601.2f");
+    cr!("702.143d", "712.8b", "601.2f");
     ruling!(
         "Ethereal Valkyrie",
         "If you foretell a modal double-faced card, the foretell cost will be based on the mana cost of the face you cast from exile. For example, if you foretell Kolvori, God of Kinship/The Ringhart Crest, you could cast Kolvori by paying {G}{G} or The Ringhart Crest by paying {G} on a future turn."
@@ -317,7 +317,7 @@ fn inside_information_spells_are_cast_for_life_with_additional_costs_but_no_othe
     let exiled = inside_information(&mut t2, &["Stir Up Trouble"]);
     let bears = t2.battlefield(P1, "Grizzly Bears");
     t2.g.turn.priority = Some(P0);
-    // Nothing to sacrifice and no {4}: it can't be cast (the attempt is undone, CR 733).
+    // Nothing to sacrifice and no {4}: it can't be cast (the attempt is undone, CR 734).
     assert!(t2
         .cast(P0, exiled[0])
         .method(PAY_LIFE)
@@ -847,7 +847,7 @@ fn lurrus_the_mana_value_counts_the_value_chosen_for_x() {
         legal_cast_methods(&mut t, P0, walker),
         vec![CastMethod::Normal]
     );
-    // X = 2: the proposed spell isn't one Lurrus allows; the casting is undone (CR 733).
+    // X = 2: the proposed spell isn't one Lurrus allows; the casting is undone (CR 734).
     assert!(t.cast(P0, walker).x(2).try_go().is_err());
     assert_eq!(t.obj(walker).zone, Zone::Graveyard(P0));
     assert_eq!(tapped_lands(&t, P0), 0);
@@ -1035,7 +1035,7 @@ fn karador_with_yawgmoths_will_uses_the_permission_chosen() {
 
 #[test]
 fn korvold_and_the_noble_thief_plays_an_opponents_exiled_cards_this_turn() {
-    cr!("714.2b", "305.1", "601.3", "601.2f");
+    cr!("715.2b", "305.1", "601.3", "601.2f");
     ruling!(
         "Korvold and the Noble Thief",
         "You pay all costs and follow all normal timing rules for a card played this way. For example, if the exiled card is a land card, you may play it only during your main phase while the stack is empty."

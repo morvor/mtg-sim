@@ -1,7 +1,7 @@
 //! Mana value (CR 202.3): the total amount of mana in an object's mana cost, with the
 //! special cases for objects with no mana cost (CR 202.3a): the back face of a nonmodal
-//! double-faced card (CR 202.3b, 712.8c, 712.8e) and melded permanents (CR 202.3c,
-//! 712.8g). X is 0 except on the stack (CR 202.3e); hybrid and Phyrexian symbols are
+//! double-faced card (CR 202.3b, 712.6b, 712.6d) and melded permanents (CR 202.3c,
+//! 713.5c). X is 0 except on the stack (CR 202.3e); hybrid and Phyrexian symbols are
 //! counted by [`crate::mana::ManaSymbol::mana_value`] (CR 202.3f, 202.3g); split cards
 //! get their combined or half's mana cost from their characteristics (CR 202.3d).
 
@@ -46,7 +46,7 @@ pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
     let Some(card) = &o.card else {
         return 0;
     };
-    // CR 202.3b, 712.8c, 712.8e: the back face of a nonmodal double-faced card (up on the
+    // CR 202.3b, 712.6b, 712.6d: the back face of a nonmodal double-faced card (up on the
     // battlefield or the stack, or the face a spell would have as it's cast transformed,
     // CR 601.3e) uses the mana cost of its front face.
     let nonmodal_dfc =
@@ -59,7 +59,7 @@ pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
             .as_ref()
             .map_or(0, |m| m.mana_value_with_x(x));
     }
-    // CR 202.3c, 712.8g: a melded permanent uses the combined mana cost of the front faces
+    // CR 202.3c, 713.5c: a melded permanent uses the combined mana cost of the front faces
     // of each card that represents it.
     if o.face == FaceState::Melded {
         return o

@@ -107,7 +107,7 @@ fn glorious_protector_exiles_on_resolution_and_new_objects_return() {
 
 #[test]
 fn hide_on_the_ceiling_returns_a_double_faced_card_front_face_up() {
-    cr!("712.14", "400.7", "603.7");
+    cr!("712.11", "400.7", "603.7");
     ruling!(
         "Hide on the Ceiling",
         "If a double-faced card is exiled this way, it will return to the battlefield with its front face up, regardless of which face was up when it was exiled."

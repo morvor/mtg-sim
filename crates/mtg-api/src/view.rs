@@ -682,7 +682,7 @@ pub struct Observation {
     /// The stack, top first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stack: Vec<StackObjectView>,
-    /// "day", "night", or absent if it's neither (CR 731).
+    /// "day", "night", or absent if it's neither (CR 732).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day_night: Option<String>,
     /// The game's turn order has been reversed (Aeon Engine): play proceeds to the right

@@ -22,7 +22,7 @@ pub fn top_cards(g: &Game, p: PlayerId, n: u32) -> Vec<ObjectId> {
 /// Puts the cards named in [`crate::game::GameConfig::top_of_library`] on top of each
 /// player's library (top first), after the starting shuffle. A name not found in the
 /// library is looked for among the player's face-down cards in the command zone — their
-/// supplementary decks (planar, scheme and Attraction decks, CR 901.4, 904.4, 717.2),
+/// supplementary decks (planar, scheme and Attraction decks, CR 901.4, 904.4, 718.2),
 /// which run in command-zone order — and that card is put on top of its deck.
 pub fn stack_starting_libraries(g: &mut Game) {
     for (i, names) in g.config.top_of_library.clone().iter().enumerate() {
@@ -187,7 +187,7 @@ pub fn search_excluding(
             min,
             max: n,
         };
-        // "While they're searching their libraries" (CR 723.2).
+        // "While they're searching their libraries" (CR 724.2).
         let ans = if searcher == owner {
             crate::player_control::while_searching(g, searcher, |g| g.ask(searcher, decision))
         } else {

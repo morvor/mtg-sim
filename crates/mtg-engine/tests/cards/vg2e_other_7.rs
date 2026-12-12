@@ -27,7 +27,7 @@ fn stays_transformed(t: &mut TestGame, id: ObjectId, name: &str) {
 
 #[test]
 fn vg2e_transform_self() {
-    cr!("602.2", "701.27a", "712.8e");
+    cr!("602.2", "701.27a", "712.6d");
     let rows: &[Row] = &[
         (
             "Balamb Garden, SeeD Academy // Balamb Garden, Airborne",

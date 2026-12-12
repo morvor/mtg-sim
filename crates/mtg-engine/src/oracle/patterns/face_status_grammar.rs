@@ -478,7 +478,7 @@ inventory::submit! { EffectPattern { name: "face grammar: turn [objects] face up
 // ---------------------------------------------------------------------------
 
 /// "transform [target phrase / all objects / any number of objects]": each one that can
-/// transform does; anything else doesn't (CR 701.27c).
+/// transform does; anything else doesn't (CR 701.27d).
 fn p_transform_objects(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("transform ")?;
     let on_battlefield = |f: Filter| {
@@ -1069,7 +1069,7 @@ inventory::submit! { super::StaticPattern { name: "face grammar: you may look at
 // ---------------------------------------------------------------------------
 
 /// "[then] if there are N or more cards exiled with ~, transform it": "it" is the source
-/// (a card in exile can't transform, CR 701.27c), not the card just exiled. "[then] if
+/// (a card in exile can't transform, CR 701.27d), not the card just exiled. "[then] if
 /// there are N or more [kind] counters on it, remove all of them and transform it": "all
 /// of them" are those counters. The sentence, with those words made explicit.
 fn if_counted_transform_it(l: &str) -> Option<String> {

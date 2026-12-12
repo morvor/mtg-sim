@@ -303,7 +303,7 @@ fn fall_of_the_hammer_uses_the_power_as_it_resolves() {
 
 #[test]
 fn wolf_strike_deals_damage_even_if_its_day() {
-    cr!("608.2c", "731.1");
+    cr!("608.2c", "732.1");
     ruling!(
         "Wolf Strike",
         "The target creature you control deals damage equal to its power to the target creature you don't control even if it's day."

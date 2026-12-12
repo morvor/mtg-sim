@@ -85,7 +85,7 @@ fn invert_the_skies_and_unnerving_assault_affect_only_creatures_there_as_they_re
 
 #[test]
 fn chittering_host_affects_only_creatures_there_as_its_ability_resolves() {
-    cr!("611.2c", "712.4a");
+    cr!("611.2c", "713.1a");
     // The ruling describes Chittering Host, the meld result of Graf Rats.
     ruling!(
         "Graf Rats",

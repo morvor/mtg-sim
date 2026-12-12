@@ -331,7 +331,7 @@ fn harald_chapter_three_trigger_resolves_before_blockers() {
 
 #[test]
 fn harald_chapter_two_counts_elves_as_it_resolves() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "Harald Unites the Elves",
         "Only Elves you control as the chapter II ability resolves will get a +1/+1 counter. Elves that come under your control later in the turn will not."

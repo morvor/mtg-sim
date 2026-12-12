@@ -1,6 +1,6 @@
 //! Rulings batch P080 — "target creature's owner puts it on their choice of the top or
 //! bottom of their library": the owner chooses (also for a melded permanent, whose cards
-//! all go to the same place, CR 712.21), and Aetherspouts' choices in APNAP order
+//! all go to the same place, CR 713.8), and Aetherspouts' choices in APNAP order
 //! (CR 101.4).
 
 use crate::r_p079_common::*;
@@ -105,7 +105,7 @@ fn ragnarok(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn a_melded_permanents_cards_all_go_on_top_or_all_on_the_bottom() {
-    cr!("712.21", "401.4", "608.2c");
+    cr!("713.8", "401.4", "608.2c");
     ruling!(
         "Uneasy Partings",
         "If multiple cards are put into the library this way (such as when the spell targets a melded creature), that creature's owner puts all the cards on top or all the cards on the bottom."

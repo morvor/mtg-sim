@@ -602,10 +602,10 @@ pub const DECLINED_MANA_ABILITIES: &str = "declined to activate mana abilities";
 /// choice: The player may cast the card, produce mana, and pay the cost. Or the player may
 /// choose to activate no mana abilities, thus making the card impossible to cast". Mana
 /// already in the pool must be spent; a cost no mana ability could pay isn't asked about.
-/// A player who declines has the casting reversed (CR 733.1) and casts the card again if
+/// A player who declines has the casting reversed (CR 734.1) and casts the card again if
 /// the mana in their pool alone pays for it (`SpecialState::pool_only`, `Effect::CastCard`):
 /// one who announced a kicker cost only those mana abilities would pay casts it unkicked
-/// (CR 733.2). By default the player activates them (`cast-if-able-mana-abilities-default`).
+/// (CR 734.2). By default the player activates them (`cast-if-able-mana-abilities-default`).
 pub fn agrees_to_activate_mana_abilities(
     g: &mut Game,
     p: PlayerId,

@@ -151,7 +151,7 @@ fn assimilation_aegis_cant_copy_an_exiled_noncreature_card() {
 
 #[test]
 fn olag_stays_a_copy_after_the_card_leaves_exile() {
-    cr!("707.2b", "712.20", "607.2a");
+    cr!("707.2b", "701.27i", "607.2a");
     ruling!(
         "Ludevic, Necrogenius // Olag, Ludevic's Hubris",
         "Olag remains a copy of the creature card you choose even if that card later leaves exile."

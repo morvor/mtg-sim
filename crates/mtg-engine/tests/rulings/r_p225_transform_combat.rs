@@ -1,5 +1,5 @@
 //! Rulings batch P225 — permanents that transform during combat or with abilities on the
-//! stack: a transforming permanent stays the same object (CR 712.18), so it stays tapped,
+//! stack: a transforming permanent stays the same object (CR 712.15), so it stays tapped,
 //! attacking, blocking or blocked (CR 506.4, 509.1h), and effects that already applied
 //! keep applying (CR 611.2c); attack triggers of the new face don't trigger
 //! retroactively (CR 603.2), and resolved abilities of the other face still do their thing.
@@ -29,7 +29,7 @@ const MISSIONARIES: &str = "Avacynian Missionaries // Lunarch Inquisitors";
 
 #[test]
 fn transforming_doesnt_change_blocks_already_declared() {
-    cr!("509.1h", "506.4", "712.18");
+    cr!("509.1h", "506.4", "712.15");
     ruling!(
         "Kruin Outlaw // Terror of Kruin Pass",
         "any Werewolves you control that are blocked by a single creature will remain blocked"
@@ -97,7 +97,7 @@ fn transforming_doesnt_change_blocks_already_declared() {
 
 #[test]
 fn transforming_doesnt_untap_a_permanent() {
-    cr!("712.18", "702.20b");
+    cr!("712.15", "702.20b");
     ruling!(
         "Tangleclaw Werewolf // Fibrous Entangler",
         "having vigilance won't cause it to become untapped"
@@ -184,7 +184,7 @@ fn legions_landing_transforms_even_if_attackers_left_combat() {
 
 #[test]
 fn conduit_of_storms_attack_trigger_adds_red_after_it_transforms() {
-    cr!("603.7", "712.18", "113.7a");
+    cr!("603.7", "712.15", "113.7a");
     ruling!(
         "Conduit of Storms // Conduit of Emrakul",
         "you’ll add {R}, not {C}{C} and not {C}{C}{R}"
@@ -207,7 +207,7 @@ fn conduit_of_storms_attack_trigger_adds_red_after_it_transforms() {
 
 #[test]
 fn ballista_faces_abilities_are_independent() {
-    cr!("611.2c", "712.18", "702.145c");
+    cr!("611.2c", "712.15", "702.145c");
     ruling!(
         "Ballista Watcher // Ballista Wielder",
         "The activated abilities of Ballista Watcher and Ballista Wielder are completely independent of one another."
@@ -250,7 +250,7 @@ fn ballista_faces_abilities_are_independent() {
 
 #[test]
 fn equipment_stays_attached_when_avacynian_missionaries_transforms() {
-    cr!("712.18");
+    cr!("712.15");
     ruling!(
         "Avacynian Missionaries // Lunarch Inquisitors",
         "The Equipment attached to Avacynian Missionaries remains attached after it transforms into Lunarch Inquisitors."

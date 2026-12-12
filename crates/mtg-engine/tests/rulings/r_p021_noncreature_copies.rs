@@ -3,7 +3,7 @@
 //! subtype or power/toughness the copy effect adds doesn't stick to a noncreature, even
 //! if it later becomes a creature (CR 205.3d, 208.3, 707.2, 707.9b), and Machine God's
 //! Effigy, an artifact with the copied abilities, isn't a Saga, a land, or a planeswalker
-//! (CR 205.1a, 305.6, 306.5b, 714.3).
+//! (CR 205.1a, 305.6, 306.5b, 715.3).
 
 use crate::r_p021_common::*;
 use crate::r_p023_common::enter_copying;
@@ -158,7 +158,7 @@ fn machine_gods_effigy_copying_an_animated_forest_has_only_its_own_mana_ability(
 
 #[test]
 fn machine_gods_effigy_copying_an_animated_saga_isnt_a_saga() {
-    cr!("707.9b", "714.3a", "714.2b", "714.4");
+    cr!("707.9b", "715.3a", "715.2b", "715.4");
     ruling!(
         "Machine God's Effigy",
         "If Machine God’s Effigy copies a Saga that has become a creature due to an effect, it will have that Saga’s chapter abilities, but it won’t get a lore counter every turn"

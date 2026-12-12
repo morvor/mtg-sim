@@ -448,7 +448,7 @@ fn food_makers_with_an_illegal_target_make_no_food() {
 
 #[test]
 fn food_making_abilities_with_an_illegal_target_make_no_food() {
-    cr!("608.2b", "603.3d", "714.3b");
+    cr!("608.2b", "603.3d", "715.3b");
     ruling!(
         "Ignis Scientia",
         "If the target card is an illegal target as Ignis Scientia's last ability resolves, it won't resolve and none of its effects will happen. You won't create a Food token even if the target card was a creature card."

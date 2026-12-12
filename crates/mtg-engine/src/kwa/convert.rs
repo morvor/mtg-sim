@@ -4,17 +4,17 @@
 //!   rules for transforming (CR 701.28a): `dfc::transform`, with the same event, so
 //!   "whenever [a permanent] transforms" also triggers when it converts.
 //! * Converting isn't turning a permanent face up or face down (CR 701.28b).
-//! * A permanent that isn't a double-faced card or token doesn't convert (CR 701.28c), nor
-//!   one whose other face is an instant or sorcery face (CR 701.28d).
+//! * A permanent that isn't a double-faced card or token doesn't convert (CR 701.28d), nor
+//!   one whose other face is an instant or sorcery face (CR 701.28e).
 //! * An ability of a permanent converts it only if it hasn't converted or transformed
 //!   since the ability was put onto the stack (for a delayed triggered ability, since it
-//!   was created) (CR 701.28e): converting and transforming are recorded together.
-//! * A permanent that can't transform can't convert either (CR 701.28f):
+//!   was created) (CR 701.28f): converting and transforming are recorded together.
+//! * A permanent that can't transform can't convert either (CR 701.28g):
 //!   [`cant_transform`], checked for both.
 
 use super::*;
 
-/// Whether a "can't transform" effect applies to `id` (CR 701.28f): a static ability
+/// Whether a "can't transform" effect applies to `id` (CR 701.28g): a static ability
 /// ("Non-Human Werewolves you control can't transform") or a rules effect of a resolved
 /// spell or ability.
 pub fn cant_transform(g: &Game, id: ObjectId) -> bool {
@@ -40,13 +40,13 @@ impl KeywordActionRules for Convert {
     fn perform(&self, g: &mut Game, a: &Args, ctx: &mut Ctx) {
         let mut converted = false;
         for o in g.resolve_objects(a.what, ctx) {
-            // CR 701.28e: not if it converted or transformed since its ability was put
+            // CR 701.28f: not if it converted or transformed since its ability was put
             // onto the stack (or, for a delayed triggered ability, created).
             if crate::transform_rules::ability_may_transform(g, o, ctx) {
                 converted |= crate::dfc::transform(g, o);
             }
         }
-        // "Convert it. If you do, ..." (CR 701.28c–f: it may not convert).
+        // "Convert it. If you do, ..." (CR 701.28d–f: it may not convert).
         ctx.prev_happened = converted;
     }
 }

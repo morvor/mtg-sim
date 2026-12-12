@@ -1,5 +1,5 @@
-//! The worked examples of CR 712 (double-faced cards, meld cards and melded permanents),
-//! played out as tests.
+//! The worked examples of CR 701.27 (transform), 712 (double-faced cards) and 713 (meld
+//! cards and melded permanents), played out as tests.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -52,9 +52,9 @@ fn yes_no_asked(t: &TestGame, p: PlayerId) -> usize {
 
 #[test]
 fn a_clone_copying_wildblood_pack_cant_transform() {
-    cr!("712.9", "701.27c");
+    cr!("712.7", "701.27d");
     cr_example!(
-        "712.9",
+        "701.27d",
         "A Clone enters the battlefield as a copy of Wildblood Pack"
     );
     supported(INSTIGATOR);
@@ -83,8 +83,8 @@ fn a_clone_copying_wildblood_pack_cant_transform() {
 
 #[test]
 fn a_kruin_outlaw_copying_elite_vanguard_transforms_but_stays_a_copy_that_turn() {
-    cr!("712.9", "707.2");
-    cr_example!("712.9", "Cytoshape");
+    cr!("712.7", "701.27d", "707.2");
+    cr_example!("701.27d", "Cytoshape");
     supported(KRUIN);
     supported("Cytoshape");
     supported("Moonmist");
@@ -124,8 +124,8 @@ fn a_kruin_outlaw_copying_elite_vanguard_transforms_but_stays_a_copy_that_turn()
 
 #[test]
 fn village_ironsmith_keeps_its_pump_as_it_transforms_into_ironfang() {
-    cr!("712.18", "611.2c");
-    cr_example!("712.18", "Village Ironsmith");
+    cr!("712.15", "701.27c", "611.2c");
+    cr_example!("701.27c", "Village Ironsmith");
     supported(IRONSMITH);
     let mut t = TestGame::new(2);
     let smith = t.battlefield(P0, IRONSMITH);
@@ -163,8 +163,8 @@ fn village_ironsmith_keeps_its_pump_as_it_transforms_into_ironfang() {
 
 #[test]
 fn duplicants_controller_chooses_which_card_of_chittering_host_was_exiled_last() {
-    cr!("712.21b", "607.2a");
-    cr_example!("712.21b", "Duplicant");
+    cr!("713.8b", "607.2a");
+    cr_example!("713.8b", "Duplicant");
     // "The last creature card exiled with it" is the one with the latest timestamp.
     ruling!(
         "Duplicant",
@@ -202,8 +202,8 @@ fn duplicants_controller_chooses_which_card_of_chittering_host_was_exiled_last()
 
 #[test]
 fn otherworldly_journey_returns_both_cards_of_chittering_host_with_a_counter() {
-    cr!("712.21c", "603.7c");
-    cr_example!("712.21c", "Otherworldly Journey");
+    cr!("713.8c", "603.7c");
+    cr_example!("713.8c", "Otherworldly Journey");
     supported("Otherworldly Journey");
     let mut t = TestGame::new(2);
     let host = chittering_host(&mut t, P1);
@@ -231,8 +231,8 @@ fn otherworldly_journey_returns_both_cards_of_chittering_host_with_a_counter() {
 
 #[test]
 fn mimic_vat_makes_one_choice_for_both_cards_of_chittering_host() {
-    cr!("712.21c", "603.10a");
-    cr_example!("712.21c", "Mimic Vat");
+    cr!("713.8c", "603.10a");
+    cr_example!("713.8c", "Mimic Vat");
     supported("Mimic Vat");
     for exile in [true, false] {
         let mut t = TestGame::new(2);
@@ -253,8 +253,8 @@ fn mimic_vat_makes_one_choice_for_both_cards_of_chittering_host() {
 
 #[test]
 fn leyline_of_the_void_or_wheel_of_sun_and_moon_moves_both_cards_of_chittering_host() {
-    cr!("712.21d", "616.1");
-    cr_example!("712.21d", "Wheel of Sun and Moon");
+    cr!("713.8d", "616.1");
+    cr_example!("713.8d", "Wheel of Sun and Moon");
     supported("Leyline of the Void");
     supported("Wheel of Sun and Moon");
     let mut outcomes = Vec::new();
@@ -304,7 +304,7 @@ fn leyline_of_the_void_or_wheel_of_sun_and_moon_moves_both_cards_of_chittering_h
 const BIRD_ADMIRER: &str = "Bird Admirer // Wing Shredder";
 const KYLEM: &str = "Invasion of Kylem // Valor's Reach Tag Team";
 
-/// The situation of the CR 712.13a example: P0 controls Mycosynth Lattice and (if
+/// The situation of the CR 701.27j example: P0 controls Mycosynth Lattice and (if
 /// `march`) March of the Machines, and a Clone that is a copy of Bird Admirer; it's
 /// night. P0 casts Mystic Reflection targeting the Clone, then Invasion of Kylem.
 /// Returns the game, the Clone and the Invasion card.
@@ -356,8 +356,8 @@ fn mystic_reflection_on_a_clone(march: bool) -> (TestGame, ObjectId, ObjectId) {
 
 #[test]
 fn invasion_of_kylem_entering_as_a_night_copy_of_bird_admirer_goes_to_the_graveyard() {
-    cr!("712.13a", "702.145b", "614.12", "707.9");
-    cr_example!("712.13a", "Mystic Reflection");
+    cr!("701.27j", "702.145b", "614.12", "707.9");
+    cr_example!("701.27j", "Mystic Reflection");
     for name in [
         BIRD_ADMIRER,
         KYLEM,

@@ -161,7 +161,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
         return;
     }
     let groups = instructions(body);
-    // CR 732.6: "That player may pay {1}. If that player doesn't, ..." (Tidal Flats), as
+    // CR 733.6: "That player may pay {1}. If that player doesn't, ..." (Tidal Flats), as
     // for a sequence of instructions (`shortcuts::unless_follows`).
     let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
     for (i, group) in groups.iter().enumerate() {
@@ -1317,7 +1317,7 @@ fn plan(
             then,
             otherwise,
         } if plannable(g, e, ctx, p) => {
-            // CR 732.6: whether a decline is declining the [B] of "[A] unless [B]".
+            // CR 733.6: whether a decline is declining the [B] of "[A] unless [B]".
             let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
             if let (Some(q), Some(part)) = (g.eval_player(who, ctx), choice_cost(cost)) {
                 // "You" in the cost is the player who pays it ("for each opponent, you
@@ -1341,7 +1341,7 @@ fn plan(
                 return match cands.filter(|_| pays) {
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
                     None => {
-                        // CR 732.6: declining the [B] of "[A] unless [B]".
+                        // CR 733.6: declining the [B] of "[A] unless [B]".
                         if can && unless {
                             crate::shortcuts::declined_unless(g);
                         }
@@ -1375,7 +1375,7 @@ fn plan(
             if pays {
                 Plan::PayLife { player: q, cost }
             } else {
-                // CR 732.6: declining the [B] of "[A] unless [B]".
+                // CR 733.6: declining the [B] of "[A] unless [B]".
                 if can && unless {
                     crate::shortcuts::declined_unless(g);
                 }
@@ -2196,7 +2196,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ..
         } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
-            // CR 712.21c, 730.3c: a melded or merged permanent became several cards.
+            // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
             let mut res = crate::merge::found_all(g, res);
             // What `Game::exec`'s "exile" records after the move: cards looked at and exiled
             // face down stay seen (CR 406.3), the source moved, the cards dug.

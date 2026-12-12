@@ -1,4 +1,4 @@
-//! Saga chapter abilities with a flavor word (CR 714.2b, 207.2d): "{rN} — Aerial Blast —
+//! Saga chapter abilities with a flavor word (CR 715.2b, 207.2d): "{rN} — Aerial Blast —
 //! ~ deals 4 damage to target tapped creature an opponent controls." The flavor word has
 //! no rules meaning, so the chapter ability is the chapter without it (parsed by the core
 //! chapter pattern in `r107_symbols.rs`).

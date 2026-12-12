@@ -28,7 +28,7 @@ fn is_creature(t: &TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn a_station_artifact_stays_0_0_as_charge_counters_are_added() {
-    cr!("613.4b", "613.7", "721.2a", "721.2b");
+    cr!("613.4b", "613.7", "722.2a", "722.2b");
     ruling!(
         "Donatello, Mutant Mechanic",
         "If the target artifact has station, its base power and toughness will be set to 0/0. Adding charge counters to that artifact won't restore the power and toughness printed in any of its striations."

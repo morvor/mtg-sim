@@ -124,7 +124,7 @@ fn annie_joins_up_two_exiled_cards_for_a_linked_ability() {
 
 #[test]
 fn ral_and_the_implicit_maze_makes_a_spellgorger_weird() {
-    cr!("714.2b", "111.4");
+    cr!("715.2b", "111.4");
     ruling!(
         "Ral and the Implicit Maze",
         "Ral and the Implicit Maze's last ability creates a token that's a copy of the card Spellgorger Weird in the Oracle card reference. Official text for Spellgorger Weird can be found using the Gatherer card database at Gatherer.Wizards.com."
@@ -191,7 +191,7 @@ fn bears_of_littjara_base_power_and_toughness_in_timestamp_order() {
 
 #[test]
 fn invasion_of_the_giants_reflexive_trigger_can_be_responded_to() {
-    cr!("603.12", "714.2b");
+    cr!("603.12", "715.2b");
     ruling!(
         "Invasion of the Giants",
         "The chapter II ability goes on the stack without a target. You choose whether to reveal a Giant card from your hand after you have drawn a card. When you do, the reflexive triggered ability triggers. This is different than effects that say \"If you do\" in that players can respond after you've revealed the Giant card but before damage is dealt."

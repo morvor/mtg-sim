@@ -649,7 +649,7 @@ fn mage_il_vec_needs_a_card_to_discard() {
 
 #[test]
 fn ennis_doesnt_count_the_copy_of_a_prepare_spell() {
-    cr!("722.3c", "707.10", "603.4");
+    cr!("723.3c", "707.10", "603.4");
     ruling!(
         "Ennis, Debate Moderator",
         "Since copies of prepare spells aren't cards, they won't count for Ennis's last ability."

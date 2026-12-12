@@ -1,7 +1,7 @@
 //! Rulings batch P060 — other draw effects: last known information for a source that left
 //! (CR 608.2h), linked exile that ends with the object (CR 607.2a, 400.7), granted
 //! triggered abilities that stack, sacrifice restrictions, simultaneous madness discards
-//! (CR 101.4, 702.35), names of double-faced cards in other zones (CR 712.8), destroy
+//! (CR 101.4, 702.35), names of double-faced cards in other zones (CR 712.6), destroy
 //! results, free casts (CR 118.9), multiplayer opponents, tapping costs, triggers that
 //! resolve before their spell, and searches that skip the battlefield.
 
@@ -220,7 +220,7 @@ fn simultaneous_madness_discards_stack_in_apnap_order() {
 
 #[test]
 fn a_back_face_name_isnt_found_in_other_zones() {
-    cr!("712.8a", "712.8f", "201.2");
+    cr!("712.6a", "712.6e", "201.2");
     ruling!(
         "Test of Talents",
         "If the back face of a modal double-faced card is countered, you will not be able to exile any cards, including the one that you countered, because those cards have only their front-face characteristics (including name) in the graveyard, hand, and library."

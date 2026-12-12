@@ -110,7 +110,7 @@ fn oversimplify_counts_the_power_of_creatures_each_player_controlled() {
 
 #[test]
 fn word_of_command_mana_can_be_spent_only_on_the_chosen_card() {
-    cr!("723.7", "106.6");
+    cr!("724.7", "106.6");
     // "While doing so, the player can activate mana abilities only if they're from lands
     // that player controls and only if mana they produce is spent to activate other mana
     // abilities of lands the player controls and/or to play that card."

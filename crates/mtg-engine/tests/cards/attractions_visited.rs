@@ -1,4 +1,4 @@
-//! Attractions (CR 701.51, 701.52, 717) compiled with
+//! Attractions (CR 701.51, 701.52, 718) compiled with
 //! `oracle/patterns/un_stickers_attractions.rs`: "open two Attractions", Attractions
 //! visited this turn, "whenever you visit an Attraction", "whenever you roll to visit your
 //! Attractions, if you roll a 6".

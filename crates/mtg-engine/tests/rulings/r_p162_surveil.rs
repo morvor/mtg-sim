@@ -58,7 +58,7 @@ fn eat_to_extinction_illegal_target_means_no_surveil_and_kept_card_stays_on_top(
 
 #[test]
 fn celestus_sanctifier_the_other_card_stays_on_top() {
-    cr!("701.25a", "731.1");
+    cr!("701.25a", "732.1");
     ruling!(
         "Celestus Sanctifier",
         "The card you don't put into your graveyard stays on top of your library."
@@ -364,7 +364,7 @@ fn glowcap_lantern_needs_to_be_on_a_creature_you_control() {
 
 #[test]
 fn esper_maduins_mana_chapter_uses_the_stack() {
-    cr!("714.2b", "605.5a");
+    cr!("715.2b", "605.5a");
     ruling!(
         "Esper Origins // Summon: Esper Maduin",
         "Summon: Esper Maduin's second chapter ability isn't a mana ability. It uses the stack and can be responded to."

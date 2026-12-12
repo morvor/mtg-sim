@@ -599,7 +599,7 @@ pub fn strip_ability_word(text: &str) -> &str {
             && head != "Boast"
             && head != "Exhaust"
             // Nor are a Case's "To solve — [Condition]" and "Solved — [Ability]"
-            // (CR 719.3).
+            // (CR 720.3).
             && head != "To solve"
             && head != "Solved";
         if looks_like_word {

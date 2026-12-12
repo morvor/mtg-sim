@@ -320,7 +320,7 @@ fn nezahal_returns_before_cleanup_if_exiled_before_the_end_step() {
 
 #[test]
 fn prowl_draws_only_while_it_is_still_stoic_strategist() {
-    cr!("607.2a", "712.8e");
+    cr!("607.2a", "712.6d");
     ruling!(
         "Prowl, Stoic Strategist // Prowl, Pursuit Vehicle",
         "The exiled cards' owners may play them for as long as they remain exiled, but the triggered ability that causes you to draw a card will trigger only if Prowl is still on the battlefield as Prowl, Stoic Strategist."

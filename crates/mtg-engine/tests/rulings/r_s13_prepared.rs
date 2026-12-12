@@ -1,7 +1,7 @@
-//! Rulings batch S13 — prepared (CR 722.3): a permanent with a prepare spell that becomes
+//! Rulings batch S13 — prepared (CR 723.3): a permanent with a prepare spell that becomes
 //! prepared gets the "prepared" designation, and its controller creates a copy of it in
 //! exile with only the prepare spell's characteristics, which they may cast while the
-//! permanent stays prepared (CR 722.3a, 722.3c).
+//! permanent stays prepared (CR 723.3a, 723.3c).
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::can_cast;
@@ -41,7 +41,7 @@ fn exiled_copies(t: &TestGame) -> Vec<ObjectId> {
 
 #[test]
 fn a_prepared_creature_that_loses_all_abilities_stays_prepared() {
-    cr!("722.3a", "722.3c", "722.2b", "613.1f");
+    cr!("723.3a", "723.3c", "723.2b", "613.1f");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "If a prepared creature loses all abilities, it won't stop being prepared, and nothing will happen to its alternative characteristics or to the copy of its prepare spell in exile."
@@ -77,7 +77,7 @@ fn a_prepared_creature_that_loses_all_abilities_stays_prepared() {
 
 #[test]
 fn casting_the_prepare_copy_isnt_casting_it_for_an_alternative_cost() {
-    cr!("722.3c", "118.9", "118.9a", "601.2b", "601.2f");
+    cr!("723.3c", "118.9", "118.9a", "601.2b", "601.2f");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "Casting a copy of a prepare spell from exile isn't casting it for an alternative cost. Effects that allow you to cast a spell for an alternative cost or without paying its mana cost may allow you to apply those to a copy of a prepare spell cast from exile."
@@ -114,7 +114,7 @@ fn casting_the_prepare_copy_isnt_casting_it_for_an_alternative_cost() {
 
 #[test]
 fn the_prepare_spells_name_can_be_chosen_as_a_card_name() {
-    cr!("722.5", "201.4a");
+    cr!("723.5", "201.4a", "201.4f");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "If an effect instructs you to choose a card name, you may choose the alternative prepare spell's name. Consider only the alternative characteristics to determine whether that is an appropriate name to choose."
@@ -167,7 +167,7 @@ fn the_prepare_spells_name_can_be_chosen_as_a_card_name() {
 
 #[test]
 fn a_prepared_creature_cant_become_prepared_again() {
-    cr!("722.3a");
+    cr!("723.3a");
     ruling!(
         "Encouraging Aviator // Jump",
         "A creature with a prepare spell can't become prepared more than once at the same time."
@@ -195,7 +195,7 @@ fn a_prepared_creature_cant_become_prepared_again() {
 
 #[test]
 fn becoming_prepared_creates_a_castable_copy_that_lasts_while_prepared() {
-    cr!("722.3a", "722.3c", "704.5e", "601.2i");
+    cr!("723.3a", "723.3c", "704.5e", "601.2i");
     ruling!(
         "Goblin Glasswright // Craft with Pride",
         "As an effect causes a creature with a prepare spell to become prepared (including effects that state that a creature \"enters prepared\"), that creature's controller creates a copy of that creature's prepare spell in exile."
@@ -240,7 +240,7 @@ fn becoming_prepared_creates_a_castable_copy_that_lasts_while_prepared() {
 
 #[test]
 fn a_prepared_creature_that_stops_being_a_creature_or_becomes_a_copy_stays_prepared() {
-    cr!("722.3a", "722.3c", "707.2", "305.7");
+    cr!("723.3a", "723.3c", "707.2", "305.7");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "If a prepared creature stops being a creature, it will still be prepared, and the copy of its prepare spell will remain in exile. That permanent's controller will still be able to cast it. The same is true if a prepared creature becomes a copy of something else, even if it's then a permanent without a prepare spell."
@@ -299,7 +299,7 @@ fn a_prepared_creature_that_stops_being_a_creature_or_becomes_a_copy_stays_prepa
 
 #[test]
 fn a_prepare_spell_that_doesnt_resolve_still_unprepared_its_permanent() {
-    cr!("722.3c", "608.2b", "601.2i");
+    cr!("723.3c", "608.2b", "601.2i");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "If a prepare spell with one or more targets has no legal targets when it tries to resolve, it won't resolve and none of its effects will happen. Since the spell was cast, the associated permanent will still not be prepared."

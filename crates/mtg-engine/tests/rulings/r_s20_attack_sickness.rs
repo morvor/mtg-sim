@@ -257,7 +257,7 @@ fn lands_made_creatures_by_natural_emergence_are_subject_to_summoning_sickness()
 
 #[test]
 fn an_artifact_animated_by_synthesizer_labship_attacks_if_controlled_since_the_turn_began() {
-    cr!("302.6", "508.1a", "721.2a");
+    cr!("302.6", "508.1a", "722.2a");
     ruling!(
         "Synthesizer Labship",
         "The resulting artifact creature will be able to attack if it’s been under your control continuously since the turn began. That is, it doesn’t matter how long it’s been a creature, just how long it’s been on the battlefield."

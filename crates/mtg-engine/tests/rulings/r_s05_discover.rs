@@ -69,7 +69,7 @@ fn a_split_card_is_found_by_its_combined_mana_value_and_either_half_can_be_cast(
 
 #[test]
 fn an_adventurer_card_can_be_cast_only_as_a_spell_with_small_enough_mana_value() {
-    cr!("701.57a", "715.3", "715.4");
+    cr!("701.57a", "716.3", "716.4");
     ruling!(
         "Walk with the Ancestors",
         "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value."

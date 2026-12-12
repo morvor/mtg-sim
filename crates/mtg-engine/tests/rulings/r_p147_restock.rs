@@ -453,7 +453,7 @@ fn mortuary_is_not_optional() {
 
 #[test]
 fn bubble_up_cant_target_an_adventurer_card() {
-    cr!("715.4", "115.1");
+    cr!("716.4", "115.1");
     ruling!(
         "Aquatic Alchemist // Bubble Up",
         "Adventurer cards aren't instant or sorcery cards while they're in your graveyard. You can't use Bubble Up to put an adventurer card from your graveyard on top of your library."

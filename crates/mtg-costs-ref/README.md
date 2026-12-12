@@ -335,7 +335,7 @@ filters), and the alternative and additional costs become the card's own. The co
 - payability: the engine's own check (optimistic by design: only "unpayable" for a cost
   this crate can pay disagrees) and whether it paid, against `can_pay`; a failed payment
   this crate could make is checked again with the engine's convoke, improvise and delve
-  choices kept (the player's choices may leave the rest unpayable, CR 733.1);
+  choices kept (the player's choices may leave the rest unpayable, CR 734.1);
 - the greatest X offered: X one more (recorded with the cost changes the engine applies at
   that X) must be one this crate can't pay, unless the engine's own check of the targets,
   the prohibitions and the text's bounds on X rules it out;

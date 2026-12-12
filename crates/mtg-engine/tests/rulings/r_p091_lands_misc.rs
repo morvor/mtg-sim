@@ -217,7 +217,7 @@ fn desert_warfare_returns_only_deserts_still_in_the_graveyard_after_it_entered()
 
 #[test]
 fn the_first_tyrannic_war_checks_the_mana_cost_of_what_the_creature_copies() {
-    cr!("707.2", "202.1", "714.2b");
+    cr!("707.2", "202.1", "715.2b");
     ruling!(
         "The First Tyrannic War",
         "If the card you are putting onto the battlefield with the first chapter ability would enter the battlefield as a copy of another permanent, it will get +1/+1 counters this way only if the permanent that it is copying has a mana cost that contains {X}, regardless of the original card's mana cost."

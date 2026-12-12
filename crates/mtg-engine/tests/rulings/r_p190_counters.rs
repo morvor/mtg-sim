@@ -185,7 +185,7 @@ fn gemstone_mine_isnt_sacrificed_if_its_last_counter_is_removed_otherwise() {
 
 #[test]
 fn a_non_dfc_copy_of_edgar_doesnt_return() {
-    cr!("712.14a", "707.2");
+    cr!("712.11a", "707.2");
     ruling!(
         "Edgar, Charmed Groom // Edgar Markov's Coffin",
         "If a card that isn't a double-faced card is a copy of Edgar, Charmed Groom, it won't return to the battlefield when it dies."

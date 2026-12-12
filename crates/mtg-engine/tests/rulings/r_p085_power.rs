@@ -580,7 +580,7 @@ fn blocks_stay_after_power_changes() {
 
 #[test]
 fn squeak_by_block_stays() {
-    cr!("509.1h", "715.3");
+    cr!("509.1h", "716.3");
     ruling!(
         "Cheeky House-Mouse // Squeak By",
         "Increasing a creature's power after it has blocked a creature affected by Squeak By will not remove that blocking creature from combat"

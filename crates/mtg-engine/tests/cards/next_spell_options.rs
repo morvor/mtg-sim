@@ -55,7 +55,7 @@ fn marshland_bloodcaster_is_used_up_by_a_spell_cast_normally() {
 
 #[test]
 fn world_war_hulk_next_red_or_green_creature_spell_is_free() {
-    cr!("118.9", "611.2f", "714.2b");
+    cr!("118.9", "611.2f", "715.2b");
     assert_supported(&["World War Hulk"]);
     let mut t = TestGame::new(2);
     t.enter(P0, "World War Hulk");

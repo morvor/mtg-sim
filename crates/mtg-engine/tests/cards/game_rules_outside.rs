@@ -78,7 +78,7 @@ fn research_shuffles_up_to_four_outside_cards_into_your_library() {
 
 #[test]
 fn the_ravens_warning_puts_an_outside_card_on_top_of_your_library() {
-    cr!("400.11b", "714.2b");
+    cr!("400.11b", "715.2b");
     assert_supported(&["The Raven's Warning"]);
     let mut t = TestGame::new(2);
     let side =

@@ -439,7 +439,7 @@ fn pain_distributors_treasure_comes_after_the_spell_is_paid_for() {
 
 #[test]
 fn safana_needs_the_initiative_as_her_trigger_triggers_and_resolves() {
-    cr!("603.4", "726.1", "309.7");
+    cr!("603.4", "727.1", "309.7");
     ruling!(
         "Safana, Calimport Cutthroat",
         "Safana's second ability triggers only if you have the initiative as your end step begins. If the ability does trigger, it will check if you have the initiative again as it tries to resolve. If you don't still have the initiative at that time, the ability won't resolve and none of its effects will happen. Notably, if you don't have the initiative as your end step begins but you have completed a dungeon, the ability won't trigger and you won't create any Treasures."

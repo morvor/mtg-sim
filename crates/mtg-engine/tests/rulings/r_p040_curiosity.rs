@@ -1158,7 +1158,7 @@ fn arm_mounted_anchor_discards_a_pirate_or_two_cards() {
 
 #[test]
 fn the_ravens_warning_doesnt_reveal_the_card_from_outside_the_game() {
-    cr!("400.11a", "714.2b");
+    cr!("400.11a", "715.2b");
     ruling!(
         "The Raven's Warning",
         "You don't have to reveal the card you bring into the game via the chapter III ability."

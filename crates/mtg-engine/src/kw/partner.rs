@@ -259,7 +259,7 @@ pub fn characteristics_outside_the_game(card: &CardDef) -> Characteristics {
 }
 
 /// Whether a card has a power/toughness box. A station card's box belongs to a station
-/// symbol (CR 721.2b): the card has no power or toughness of its own, but a static
+/// symbol (CR 722.2b): the card has no power or toughness of its own, but a static
 /// ability making it a creature with that base power and toughness.
 fn has_pt_box(c: &Characteristics) -> bool {
     (c.power.is_some() && c.toughness.is_some())
@@ -310,16 +310,11 @@ pub fn check_commander_deck(
         .chain(ineligible_commander(&refs, brawl))
         .map(|reason| DeckProblem::InvalidCommanders { reason })
         .collect();
-    let Some(first) = commanders.first() else {
+    // CR 702.124c: the combined color identity; CR 903.5e: either commander's
+    // deck-construction ability.
+    let Some(combined) = crate::commander_rules::combined_commander(commanders) else {
         return problems;
     };
-    // CR 702.124c: the combined color identity.
-    let mut combined = (**first).clone();
-    for c in commanders.iter().skip(1) {
-        combined.color_identity = combined
-            .color_identity
-            .union(crate::commander_rules::color_identity(c));
-    }
     problems.extend(crate::deck::check_commander_cards(
         deck, &combined, sideboard, brawl,
     ));

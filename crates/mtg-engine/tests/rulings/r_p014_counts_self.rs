@@ -287,7 +287,7 @@ fn defined_pt_counts_the_object_itself() {
 
 #[test]
 fn aetherwing_counts_itself_while_its_an_artifact() {
-    cr!("604.3", "712.8e");
+    cr!("604.3", "712.6d");
     ruling!(
         "Invasion of Kaladesh // Aetherwing, Golden-Scale Flagship",
         "As long as Aetherwing is still an artifact, its ability will count Aetherwing itself."

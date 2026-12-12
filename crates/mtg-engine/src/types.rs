@@ -498,7 +498,7 @@ pub struct SubtypeLists {
 }
 
 fn parse_type_list(rule_text: &str) -> Vec<String> {
-    // "... The artifact types are Attraction (see rule 717), Blood, ..., and Vehicle."
+    // "... The artifact types are Attraction (see rule 718), Blood, ..., and Vehicle."
     let Some(pos) = rule_text.find(" are ").or_else(|| rule_text.find(" is ")) else {
         return vec![];
     };
@@ -558,7 +558,9 @@ pub fn subtype_lists() -> &'static SubtypeLists {
                     let s = s.trim();
                     let s = s.strip_prefix("and ").unwrap_or(s).trim();
                     if !s.is_empty() {
-                        v.push(s.to_string());
+                        // "Jem’Hadar", "Na’kuhl", "Vau-N’Akat": the card data writes the
+                        // apostrophe straight.
+                        v.push(s.replace('\u{2019}', "'"));
                     }
                 }
             }

@@ -304,7 +304,7 @@ fn into_end_step(t: &mut TestGame) {
 
 #[test]
 fn hunters_talent_level_three_triggers_once_if_you_control_a_big_creature() {
-    cr!("603.4", "716.2a");
+    cr!("603.4", "717.2a");
     ruling!(
         "Hunter's Talent",
         "Hunter's Talent's level 3 class ability will trigger only once during your end step, no matter how many creatures you control with power 4 or greater. However, if you don't control a creature with power 4 or greater as your end step begins, the ability won't trigger at all."

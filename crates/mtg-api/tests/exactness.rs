@@ -308,7 +308,7 @@ impl Agent for Checker {
 
 #[test]
 fn options_are_exact_in_random_games() {
-    cr!("117.1", "733.1");
+    cr!("117.1", "734.1");
     let problems: Arc<Mutex<Vec<String>>> = Arc::default();
     let checked: Arc<Mutex<u32>> = Arc::default();
     for game in 0..3u64 {

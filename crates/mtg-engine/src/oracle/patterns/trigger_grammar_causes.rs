@@ -298,7 +298,7 @@ fn you_turn_face_up(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 inventory::submit! { TriggerPattern { name: "whenever you turn a permanent face up", priority: 100, parse: you_turn_face_up } }
 
 /// "Whenever you solve a Case" (Case File Auditor): a Case you control becomes solved
-/// (CR 719.3a-b; `cases.rs` reports it).
+/// (CR 720.3a-b; `cases.rs` reports it).
 fn you_solve_a_case(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     (end(t) == "you solve a case").then(|| {
         (

@@ -126,7 +126,7 @@ fn kalitas_cant_sacrifice_itself() {
 
 #[test]
 fn brightcap_badger_is_a_creature_card_outside_the_stack() {
-    cr!("715.4", "202.3");
+    cr!("716.4", "202.3");
     ruling!(
         "Brightcap Badger // Fungus Frolic",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure. Ignore its alternative characteristics in those cases. For example, while it's in your graveyard, Brightcap Badger is a green creature card whose mana value is 4."
@@ -148,7 +148,7 @@ fn brightcap_badger_is_a_creature_card_outside_the_stack() {
 
 #[test]
 fn johann_can_cast_only_the_adventure_of_brightcap_badger() {
-    cr!("715.3a", "601.3e");
+    cr!("716.3a", "601.3e");
     ruling!(
         "Brightcap Badger // Fungus Frolic",
         "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell. For example, if you control Johann, Apprentice Sorcerer (\"Once each turn, you may cast an instant or sorcery spell from the top of your library\") and Brightcap Badger is on top of your library, you can cast Fungus Frolic, but not Brightcap Badger."

@@ -528,10 +528,10 @@ fn land_equilibrium_makes_an_opponent_with_as_many_lands_sacrifice_one() {
 /// GI18: a modal double-faced card played as its land face is a land as it would exist on
 /// the battlefield, though in the hand it has only its front face's characteristics (an
 /// instant): Land Equilibrium's "would put a land onto the battlefield" applies to it (CR
-/// 614.12, 712.8a, 712.12).
+/// 614.12, 712.6a, 712.9).
 #[test]
 fn land_equilibrium_sees_a_modal_double_faced_card_played_as_its_land_face() {
-    cr!("614.12", "712.8a", "712.12");
+    cr!("614.12", "712.6a", "712.9");
     interp!("zone-change-to-battlefield-as-it-would-exist");
     ruling!(
         "Land Equilibrium",

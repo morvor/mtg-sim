@@ -226,7 +226,7 @@ pub fn affinity_reduction(g: &Game, p: PlayerId, card: ObjectId, kw: &Keyword) -
 /// effects tied to how it was cast.
 pub fn resolved_spell_destination(g: &Game, id: ObjectId) -> (Zone, LibraryPosition) {
     let o = g.obj(id);
-    // A spell cast as an Adventure or an Omen (CR 715.3d, 720.3d). An Omen that would be
+    // A spell cast as an Adventure or an Omen (CR 716.3d, 721.3d). An Omen that would be
     // shuffled into its owner's library is exiled instead if a keyword it was cast with
     // exiles it "instead of putting it anywhere else" (flashback, CR 702.34a; Lier's
     // ruling: "A spell cast using flashback will always be exiled afterward"), whichever of

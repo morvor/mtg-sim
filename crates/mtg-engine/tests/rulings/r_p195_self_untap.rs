@@ -87,7 +87,7 @@ fn hydro_man_becomes_a_land_until_your_next_turn() {
 
 #[test]
 fn foreboding_statue_transforms_as_it_untaps() {
-    cr!("701.27a", "712.8e");
+    cr!("701.27a", "712.6d");
     ruling!(
         "Foreboding Statue // Forsaken Thresher",
         "You can't tap Foreboding Statue to get one more mana while resolving its triggered ability in your end step."

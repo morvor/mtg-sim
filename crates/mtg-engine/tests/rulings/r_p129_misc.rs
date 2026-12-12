@@ -217,7 +217,7 @@ fn yes_man_control_and_ownership_when_players_leave() {
 
 #[test]
 fn rise_of_sozin_ignores_permanents_with_the_name() {
-    cr!("714.2b", "701.23a");
+    cr!("715.2b", "701.23a");
     ruling!(
         "The Rise of Sozin // Fire Lord Sozin",
         "This ability has no effect on permanents with the chosen name that are on the battlefield."

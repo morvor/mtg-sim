@@ -241,7 +241,7 @@ fn mindleecher_lands_need_a_land_play() {
 
 #[test]
 fn dragon_kami_reborn_cards_stay_visible_after_it_leaves() {
-    cr!("406.3", "714.2b");
+    cr!("406.3", "715.2b");
     ruling!(
         "The Dragon-Kami Reborn // Dragon-Kami's Egg",
         "You may look at the cards you exile with The Dragon-Kami Reborn's first two chapter abilities, and you may continue to do so after it has left the battlefield."
@@ -687,7 +687,7 @@ fn knowledge_pool_card_can_be_kicked() {
 
 #[test]
 fn discover_the_impossible_casts_an_instant_half_of_a_card_that_isnt() {
-    cr!("715.3a", "406.3b", "608.2g");
+    cr!("716.3a", "406.3b", "608.2g");
     ruling!(
         "Discover the Impossible",
         "You may cast the card you exile with Discover the Impossible as long as the resulting spell is an instant spell with mana value 2 or less, even if the card you exiled doesn't match that criteria. This may happen if you exile a split card, a modal double-faced card, an adventurer card, or similar."
@@ -713,7 +713,7 @@ fn discover_the_impossible_casts_an_instant_half_of_a_card_that_isnt() {
 
 #[test]
 fn codie_lets_you_cast_an_instant_face_of_a_permanent_mdfc() {
-    cr!("712.11b", "712.11c", "601.3");
+    cr!("712.8b", "712.8c", "601.3");
     ruling!(
         "Codie, Vociferous Codex",
         "While you control Codie (as much as anyone can really “control” Codie), you may cast any face of a modal double-faced card that’s an instant or sorcery face, even if the other face is a permanent face."

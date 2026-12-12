@@ -373,7 +373,7 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   values in `printed` (they are copiable values) or as a `copy` effect with `values`.
 - Durations (611.2a–b): every listed effect is active. 611.2d (X fixed on resolution): give the
   number. 611.2f (next-spell effects), 611.3d.
-- Merged permanents (613.2a mutate, 730), stickers (612.9, 613.7k), planes/schemes/vanguards/
+- Merged permanents (613.2a mutate, 731), stickers (612.9, 613.7k), planes/schemes/vanguards/
   conspiracies (613.7h–j), Exchange of Words (612.5), Spy Kit (612.7), splice (612.10).
 - Double-faced cards and melds: the caller gives the face that's up as `printed` (707.8 is then
   automatic); 707.8a/707.10g (copies of DFCs as tokens/spells) and mana value of back faces,

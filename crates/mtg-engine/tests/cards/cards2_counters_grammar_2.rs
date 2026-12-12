@@ -450,7 +450,7 @@ fn exotic_pets_puts_a_counter_of_each_kind_among_creatures_on_the_fish() {
 
 #[test]
 fn the_caves_of_androzani_may_add_a_counter_of_a_chosen_kind_to_each_permanent() {
-    cr!("122.1", "714.2b");
+    cr!("122.1", "715.2b");
     supported("The Caves of Androzani");
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Grizzly Bears");

@@ -1,6 +1,6 @@
 //! CR 702.146 Disturb: "You may cast this card transformed from your graveyard by paying
 //! [cost] rather than its mana cost" (CR 702.146a). The spell has its back face up on the
-//! stack (CR 712.8c), and a resolving disturb spell enters the battlefield with its back
+//! stack (CR 712.6b), and a resolving disturb spell enters the battlefield with its back
 //! face up (CR 702.146b). The back faces of disturb cards carry their own "If this would
 //! be put into a graveyard from anywhere, exile it instead." (see
 //! `oracle/patterns/control_exile_graveyard.rs`).

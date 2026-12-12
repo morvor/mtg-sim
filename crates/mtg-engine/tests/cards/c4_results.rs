@@ -153,7 +153,7 @@ fn call_the_spirit_dragons_doesnt_win_with_four_dragons() {
 
 #[test]
 fn vault_21_makes_treasure_for_each_revealed_card_sharing_a_mana_value() {
-    cr!("202.3", "714.2b");
+    cr!("202.3", "715.2b");
     supported("Vault 21: House Gambit");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "Vault 21: House Gambit");

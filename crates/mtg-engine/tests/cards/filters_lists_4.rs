@@ -83,7 +83,7 @@ fn ultimate_spider_man_doubles_counters_on_spiders_and_legendary_creatures() {
 
 #[test]
 fn the_tale_of_tamiyo_targets_instants_sorceries_and_tamiyo_planeswalkers() {
-    cr!("714.2b", "205.3j");
+    cr!("715.2b", "205.3j");
     assert_supported("The Tale of Tamiyo");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "The Tale of Tamiyo");

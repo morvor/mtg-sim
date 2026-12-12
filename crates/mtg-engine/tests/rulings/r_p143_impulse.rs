@@ -293,7 +293,7 @@ fn flame_channeler_counts_damage_from_spells_on_the_stack() {
 
 #[test]
 fn dread_whispers_from_the_graveyard_follows_timing_and_costs() {
-    cr!("715.3", "601.3", "307.1");
+    cr!("716.3", "601.3", "307.1");
     supported("Mosswood Dreadknight // Dread Whispers");
     ruling!(
         "Mosswood Dreadknight // Dread Whispers",

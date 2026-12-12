@@ -451,7 +451,7 @@ fn academic_probation_named_permanent_cards_can_still_be_put_onto_the_battlefiel
 
 #[test]
 fn academic_probation_names_one_face_or_half() {
-    cr!("201.3", "709.3", "712.8c");
+    cr!("201.3", "709.3", "712.6b");
     ruling!(
         "Academic Probation",
         "You can name either face of a modal double-faced card, but not both, and you can name either half of a split card, but not both. Opponents may still cast the face or half you didn't name."
@@ -831,7 +831,7 @@ fn dread(hands: [&[&str]; 3]) -> [i32; 3] {
 
 #[test]
 fn creeping_dread_a_double_faced_card_compares_its_front_face() {
-    cr!("712.8a", "205.2a");
+    cr!("712.6a", "205.2a");
     ruling!(
         "Creeping Dread",
         "Because you consider only the characteristics of a double-faced card's front face while it's not on the battlefield, a double-faced card with different card types among its faces (such as Skin Invasion) only compares its front face to the other discarded cards."

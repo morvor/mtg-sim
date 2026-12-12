@@ -1,10 +1,10 @@
-//! Rulings batch P024 — the rest: attack requirements (CR 508.1d, 508.1h), becoming a copy
-//! of a revealed card (CR 701.20, 707.2), triggers that are too late (CR 603.2), copies of
-//! double-faced and melded permanents (CR 707.8, 712.8, 701.42b), undefined characteristics
-//! (CR 612.6), nothing to copy (CR 607.2a), copy effects overwriting each other (CR 613.2,
-//! 613.7), attack triggers for each player (CR 508.1m, 802.2), demonstrate (CR 702.144a),
-//! the legend rule (CR 704.5j), modes in order (CR 700.2, 608.2c), tokens entering one at
-//! a time (CR 608.2c, 603.2), replacement effects (CR 614, 616.1) and multiple triggers.
+//! Rulings batch P024 — the rest: attack requirements (CR 508.1d, 508.1h), becoming a copy of a
+//! revealed card (CR 701.20, 707.2), triggers that are too late (CR 603.2), copies of
+//! double-faced and melded permanents (CR 707.8, 712.6, 713.5c, 701.42b), undefined
+//! characteristics (CR 612.6), nothing to copy (CR 607.2a), copy effects overwriting each other
+//! (CR 613.2, 613.7), attack triggers for each player (CR 508.1m, 802.2), demonstrate (CR
+//! 702.144a), the legend rule (CR 704.5j), modes in order (CR 700.2, 608.2c), tokens entering
+//! one at a time (CR 608.2c, 603.2), replacement effects (CR 614, 616.1) and multiple triggers.
 
 use crate::r_p024_common::*;
 use crate::r_s09_common::{legal_attack, to_combat};
@@ -178,7 +178,7 @@ fn identity_thief_is_too_late_for_attack_triggers() {
 #[test]
 fn identity_thief_copies_the_face_shown_of_a_double_faced_permanent() {
     cr!(
-        "707.8", "712.8e", "712.8g", "202.3b", "202.3c", "701.27c", "712.14", "712.21c", "701.42b",
+        "707.8", "712.6d", "713.5c", "202.3b", "202.3c", "701.27d", "712.11", "713.8c", "701.42b",
         "701.42c"
     );
     ruling!("Identity Thief", "If the targeted creature is a double-faced or melded permanent, Identity Thief copies the face shown. Because Identity Thief is not a double-faced card or meld card, it won't be able to transform or meld. If it copies a melded permanent or the back face of a double-faced card, its mana value will be 0. Exiled double-faced cards and exiled meld cards will return with their front faces up.");

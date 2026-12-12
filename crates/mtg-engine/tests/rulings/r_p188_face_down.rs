@@ -3,7 +3,7 @@
 //! "They're 2/2 Horror creatures."): the listed characteristics are its face-down
 //! characteristics (CR 708.2a) and copiable values (CR 613.2b, 707.2), they end when it's
 //! turned face up (CR 708.8), a double-faced permanent isn't turned face down or changed
-//! (CR 712.16), and only the controller may look at it (CR 708.5). Mondassian Colony Ship,
+//! (CR 712.13), and only the controller may look at it (CR 708.5). Mondassian Colony Ship,
 //! Cyber Conversion, Illithid Harvester.
 
 use crate::r_s01_common::supported;
@@ -123,7 +123,7 @@ fn cyber_conversion_makes_a_nameless_colorless_2_2_cyberman() {
 
 #[test]
 fn a_double_faced_permanent_isnt_turned_face_down_or_made_a_cyberman() {
-    cr!("712.16", "708.2b");
+    cr!("712.13", "708.2b");
     ruling!(
         "Cyber Conversion",
         "Double-faced permanents that are already on the battlefield can't be turned face down this way."
@@ -279,7 +279,7 @@ fn a_copy_of_a_face_down_horror_is_a_2_2_horror() {
 
 #[test]
 fn plant_tadpoles_taps_creatures_that_skip_their_next_untap() {
-    cr!("715.3a", "502.3");
+    cr!("716.3a", "502.3");
     // Plant Tadpoles: "Tap X target creatures. They don't untap during their controllers'
     // next untap steps."
     let mut t = TestGame::new(2);

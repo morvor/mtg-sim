@@ -520,7 +520,7 @@ fn bureau_headmaster_and_cloud_reduce_equip_variants_but_not_reconfigure() {
 
 #[test]
 fn fighter_class_reduces_generic_equip_costs_per_class_down_to_zero() {
-    cr!("601.2f", "602.2b", "118.7a", "702.6a", "716.2a");
+    cr!("601.2f", "602.2b", "118.7a", "702.6a", "717.2a");
     ruling!(
         "Fighter Class",
         "The discount to equip abilities applies only to generic mana requirements. If you control multiple Fighter Classes that are level 2 or higher, equip abilities cost {2} less for each one. This can't make an ability cost less than {0}."

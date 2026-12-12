@@ -1,4 +1,4 @@
-//! CR 601.3e (709.3a, 712.11c, 715.3a, 718.3b, 702.37c, 406.3a): whether a card can be
+//! CR 601.3e (709.3a, 712.8c, 715.3a, 718.3b, 702.37c, 406.3a): whether a card can be
 //! cast (the legal actions a player is offered) is judged with the characteristics it would
 //! have as the spell cast that way, including the cost increases and reductions that would
 //! then apply to it — the same ones that apply once it is being cast (CR 601.2f).
@@ -22,7 +22,7 @@ fn offered(t: &mut TestGame, p: PlayerId, card: ObjectId, method: CastMethod) ->
 
 #[test]
 fn an_adventure_gets_the_cost_changes_of_an_instant() {
-    cr!("601.3e", "715.3a", "601.2f");
+    cr!("601.3e", "716.3a", "601.2f");
     const ADVENTURE: CastMethod = CastMethod::Half(1);
     // Petty Theft ({1}{U} instant — Adventure) of Brazen Borrower (a creature card).
     // Goblin Electromancer: "Instant and sorcery spells you cast cost {1} less to cast."
@@ -73,7 +73,7 @@ fn a_face_down_spell_gets_only_the_cost_changes_of_a_colorless_creature() {
 
 #[test]
 fn a_split_half_or_back_face_gets_the_cost_changes_of_that_half_or_face() {
-    cr!("601.3e", "709.3a", "712.11c", "601.2f");
+    cr!("601.3e", "709.3a", "712.8c", "601.2f");
     // Fire // Ice is a red and blue card; Ice ({1}{U}) is a blue spell, which Ruby
     // Medallion ("Red spells you cast cost {1} less to cast.") doesn't reduce.
     let mut t = TestGame::new(2);
@@ -116,7 +116,7 @@ fn a_split_half_or_back_face_gets_the_cost_changes_of_that_half_or_face() {
 
 #[test]
 fn a_prototyped_spell_gets_the_cost_changes_of_its_color() {
-    cr!("601.3e", "718.3b", "601.2f");
+    cr!("601.3e", "719.3b", "601.2f");
     const PROTOTYPE: CastMethod = CastMethod::Keyword(KeywordKind::Prototype);
     // Phyrexian Fleshgorger is a colorless card; prototyped ({1}{B}{B}) it's a black
     // spell, which Jet Medallion ("Black spells you cast cost {1} less to cast.")

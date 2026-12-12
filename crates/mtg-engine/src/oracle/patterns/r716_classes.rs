@@ -1,5 +1,5 @@
-//! Class cards (CR 716): "When this Class becomes level N, ..." (in a class level
-//! section, CR 716.2a).
+//! Class cards (CR 717): "When this Class becomes level N, ..." (in a class level
+//! section, CR 717.2a).
 
 use super::TriggerPattern;
 use crate::ability::*;

@@ -306,7 +306,7 @@ fn duskworker_is_removed_from_combat_only_when_it_regenerates() {
 
 #[test]
 fn ulvenwald_primordials_shield_carries_over_to_the_front_face() {
-    cr!("701.19a", "712.18");
+    cr!("701.19a", "712.15");
     ruling!("Ulvenwald Mystics // Ulvenwald Primordials", "You can regenerate Ulvenwald Primordials in response to the triggered ability that would transform it. If you do, the regeneration shield will apply to Ulvenwald Mystics that turn.");
     supported("Ulvenwald Mystics // Ulvenwald Primordials");
     let mut t = TestGame::new(2);

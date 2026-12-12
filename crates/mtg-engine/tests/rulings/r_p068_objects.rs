@@ -1,7 +1,7 @@
 //! Rulings batch P068 — cards cast from exile as new objects (CR 400.7): a card that comes
 //! back to exile isn't the one a permission or link was about (CR 607.2a); where the spell
-//! goes after it resolves (CR 608.2n, 702.27a); Adventures (CR 715.4), split cards (CR
-//! 709.3) and modal double-faced cards (CR 712.11) cast this way; illegal targets (CR
+//! goes after it resolves (CR 608.2n, 702.27a); Adventures (CR 716.4), split cards (CR
+//! 709.3) and modal double-faced cards (CR 712.8) cast this way; illegal targets (CR
 //! 608.2b); copies (CR 707.10, 707.12); cost order (CR 601.2f); Knowledge Pool's "if the
 //! player does" (CR 608.2c).
 
@@ -211,7 +211,7 @@ fn stomp(t: &mut TestGame, giant: ObjectId) {
 
 #[test]
 fn covetous_urge_and_robber_of_the_rich_adventure_you_cast_the_creature_later() {
-    cr!("715.4", "715.3d", "609.4b");
+    cr!("716.4", "716.3d", "609.4b");
     ruling!(
         "Covetous Urge",
         "If you cast an Adventure with Covetous Urge, it's you, not the card's owner, who may cast the creature later."
@@ -257,7 +257,7 @@ fn covetous_urge_and_robber_of_the_rich_adventure_you_cast_the_creature_later() 
 
 #[test]
 fn gales_redirection_can_cast_an_adventurer_cards_adventure() {
-    cr!("715.3", "715.3a");
+    cr!("716.3", "716.3a");
     ruling!(
         "Gale's Redirection",
         "If the exiled card is an adventurer card, you may cast the Adventure spell this way."
@@ -322,7 +322,7 @@ fn elite_arcanist_split_card_x_is_the_total_and_each_copy_picks_a_half() {
 
 #[test]
 fn jodah_can_cast_the_nonlegendary_back_face_of_a_legendary_mdfc() {
-    cr!("712.11b", "712.11c", "712.8a");
+    cr!("712.8b", "712.8c", "712.6a");
     ruling!(
         "Jodah, the Unifier",
         "If the legendary nonland card exiled this way is a modal double-faced card, and the back face is also a nonland card face, you may cast either face, even if the back face isn’t legendary."
@@ -363,7 +363,7 @@ fn jodah_can_cast_the_nonlegendary_back_face_of_a_legendary_mdfc() {
 
 #[test]
 fn tibalts_trickery_mdfc_back_face_name() {
-    cr!("712.8a", "712.11b", "712.11c");
+    cr!("712.6a", "712.8b", "712.8c");
     ruling!(
         "Tibalt's Trickery",
         "If the spell that's countered was the back face of a modal double-faced card, no card in the player's library will have the same name as that spell because those cards all use only their front-face characteristics while in the library; however, if the first card the player exiles that has a different name than the spell is a modal double-faced card, they may cast either face, even if the back face has the same name as the countered spell."

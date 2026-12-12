@@ -215,7 +215,7 @@ fn weaver_of_harmony_copies_a_cycling_ability_of_an_enchantment_card() {
 
 #[test]
 fn tenacious_tomeseeker_cant_return_an_adventurer_card() {
-    cr!("715.4", "702.166a");
+    cr!("716.4", "702.166a");
     ruling!(
         "Tenacious Tomeseeker",
         "Adventurer cards aren't instant or sorcery cards while they're in your graveyard. You can't use Tenacious Tomeseeker's ability to return an adventurer card from your graveyard to your hand."

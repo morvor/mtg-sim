@@ -32,7 +32,7 @@ fn hulking_metamorph_copies_with_its_printed_power_and_toughness() {
 
 #[test]
 fn a_prototyped_hulking_metamorph_copies_as_a_3_3() {
-    cr!("707.9b", "718.3b");
+    cr!("707.9b", "719.3b");
     ruling!(
         "Hulking Metamorph",
         "Use the appropriate printed power and toughness"
@@ -56,7 +56,7 @@ fn a_prototyped_hulking_metamorph_copies_as_a_3_3() {
 
 #[test]
 fn the_apprentices_folly_makes_hasty_nonlegendary_reflections() {
-    cr!("707.9b", "714.2b");
+    cr!("707.9b", "715.2b");
     supported("The Apprentice's Folly");
     let mut t = TestGame::new(2);
     let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");

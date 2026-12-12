@@ -142,7 +142,7 @@ fn baron_bertram_graywater_token_copy_and_original_both_trigger() {
 
 #[test]
 fn tail_the_suspects_extra_land_plays_are_cumulative() {
-    cr!("305.2", "305.2a", "715.3");
+    cr!("305.2", "305.2a", "716.3");
     ruling!(
         "Kellan, Inquisitive Prodigy // Tail the Suspect",
         "The effect of Tail the Suspect that allows you to play an additional land is cumulative with similar effects."

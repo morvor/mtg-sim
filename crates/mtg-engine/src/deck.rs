@@ -75,7 +75,7 @@ pub enum DeckProblem {
     PoolMismatch { name: String },
     /// Commander: a card whose color identity isn't within the commander's (CR 903.5c).
     OutsideColorIdentity { name: String },
-    /// Commander: a Commander game doesn't use sideboards (CR 903.5e).
+    /// Commander: a Commander game doesn't use sideboards (CR 903.5f).
     SideboardNotAllowed,
     /// Tournament rules bar the card from the format (CR 100.6): it's banned, or from a
     /// set the format doesn't use.
@@ -86,7 +86,7 @@ pub enum DeckProblem {
     /// A card that must be removed from decks and sideboards when not playing for ante
     /// (CR 407.3).
     AnteCard { name: String },
-    /// A card in an Attraction deck that isn't an Attraction (CR 717.2).
+    /// A card in an Attraction deck that isn't an Attraction (CR 718.2).
     NotAnAttraction { name: String },
     /// Commander: the cards designated as the deck's commander can't be its commanders
     /// together (CR 702.124, see `kw/partner.rs`).
@@ -435,7 +435,9 @@ pub(crate) fn check_commander_cards(
         // CR 903.5c: every color in its color identity is in the commander's — except
         // Brawl's basic lands for a colorless commander (CR 903.12e).
         let identity = crate::commander_rules::color_identity(commander);
-        if crate::commander_rules::brawl_basic_exception(c, &identity, brawl) {
+        if crate::commander_rules::brawl_basic_exception(c, &identity, brawl)
+            || crate::commander_rules::commander_allows_any_identity(commander, c)
+        {
             continue;
         }
         let ci = crate::commander_rules::color_identity(c);

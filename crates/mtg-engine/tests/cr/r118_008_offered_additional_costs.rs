@@ -138,13 +138,13 @@ fn each_object_offers_its_own_cost_once() {
 }
 
 /// "Any amount of mana" is an amount announced (CR 601.2b) and paid with the total cost
-/// (601.2f–h): an amount the player can't pay reverses the casting (733.1) even when the
+/// (601.2f–h): an amount the player can't pay reverses the casting (734.1) even when the
 /// spell itself costs nothing. (It was stopped at the mana available: Memnite was cast for
 /// three with four announced. Item ci-2.) An amount greater than any game could pay is
 /// reversed at once, as an X is.
 #[test]
 fn an_amount_of_mana_that_cant_be_paid_reverses_a_free_spell() {
-    cr!("601.2b", "601.2f", "601.2h", "733.1");
+    cr!("601.2b", "601.2f", "601.2h", "734.1");
     interp!("x-announced-beyond-a-million-is-unpayable");
     supported("Chorus of the Conclave");
     for amount in [4, 1_000_000, 1_000_001, (1 << 32) + 3, i64::MAX] {
@@ -175,7 +175,7 @@ fn an_amount_of_mana_that_cant_be_paid_reverses_a_free_spell() {
 /// {2}, leaving a mana. Review of item ci-2.)
 #[test]
 fn a_cost_reduction_applies_to_the_amount_of_mana_announced() {
-    cr!("601.2b", "601.2f", "601.2h", "733.1");
+    cr!("601.2b", "601.2f", "601.2h", "734.1");
     supported("Chorus of the Conclave");
     supported("Etherium Sculptor");
     let setup = || {
@@ -203,7 +203,7 @@ fn a_cost_reduction_applies_to_the_amount_of_mana_announced() {
 
 #[test]
 fn an_amount_of_mana_paid_as_an_additional_cost_gives_counters() {
-    cr!("118.8", "601.2b", "601.2f", "601.2h", "733.1", "614.1c", "122.6");
+    cr!("118.8", "601.2b", "601.2f", "601.2h", "734.1", "614.1c", "122.6");
     supported("Chorus of the Conclave");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Chorus of the Conclave");

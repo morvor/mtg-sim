@@ -629,7 +629,7 @@ fn curse_of_the_werefox_without_the_role_there_is_no_fight() {
 
 #[test]
 fn vorinclex_grand_evolution_chapter_iii_affects_only_creatures_then() {
-    cr!("611.2c", "714.2b");
+    cr!("611.2c", "715.2b");
     ruling!(
         "Vorinclex // The Grand Evolution",
         "The set of creatures that gain the activated fight ability is determined as the chapter III ability resolves. Creatures you begin to control later in the turn and noncreature permanents that become creatures later in the turn won’t gain that ability. Notably, Vorinclex won’t be back on the battlefield yet, so it won’t gain the ability either."

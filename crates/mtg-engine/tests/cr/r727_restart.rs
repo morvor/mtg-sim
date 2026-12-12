@@ -1,4 +1,4 @@
-//! CR 727: restarting the game (see also r104_restart.rs).
+//! CR 728: restarting the game (see also r104_restart.rs).
 
 use mtg_engine::game::GameConfig;
 use mtg_engine::object::Zone;
@@ -36,7 +36,7 @@ fn shrink_library(t: &mut TestGame, p: PlayerId, n: usize) {
 
 #[test]
 fn a_player_with_fewer_than_seven_cards_loses_the_restarted_game_in_the_first_upkeep() {
-    cr!("727.3");
+    cr!("728.3");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -64,7 +64,7 @@ fn a_player_with_fewer_than_seven_cards_loses_the_restarted_game_in_the_first_up
 
 #[test]
 fn all_players_are_involved_regardless_of_range_of_influence() {
-    cr!("727.7");
+    cr!("728.7");
     let mut t = TestGame::with_config(
         5,
         GameConfig {

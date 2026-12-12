@@ -285,7 +285,7 @@ fn sanctum_of_tranquil_light_reduces_only_generic_mana() {
 
 #[test]
 fn keldon_warcaller_chapter_resolves_before_blockers() {
-    cr!("714.2b", "508.2");
+    cr!("715.2b", "508.2");
     ruling!(
         "Keldon Warcaller",
         "The target Saga’s appropriate chapter ability triggers and resolves before blockers are declared."

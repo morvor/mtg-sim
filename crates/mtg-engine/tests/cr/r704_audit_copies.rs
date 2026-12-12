@@ -288,7 +288,7 @@ fn copy_enchantment_copying_an_aura_enters_attached_to_a_chosen_creature() {
 
 #[test]
 fn a_copy_of_a_saga_is_a_saga_with_its_own_lore_counters() {
-    cr!("704.5s", "714.3a", "707.2");
+    cr!("704.5s", "715.3a", "707.2");
     supported("The Eldest Reborn");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "The Eldest Reborn");

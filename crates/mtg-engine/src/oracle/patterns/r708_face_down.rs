@@ -27,7 +27,7 @@ inventory::submit! { EffectPattern { name: "r708 turn face down", priority: 0, p
 /// "Turn target creature face down. It becomes a 2/2 Cyberman artifact creature." / "It's
 /// a 2/2 Cyberman artifact creature." / "They're 2/2 Horror creatures.": characteristics listed for the permanent turned face
 /// down (CR 708.2a) apply only while it's face down. Turned face up, it's whatever is
-/// printed on the card; one that couldn't be turned face down (CR 708.2b, 712.16) isn't
+/// printed on the card; one that couldn't be turned face down (CR 708.2b, 712.13) isn't
 /// changed at all.
 fn f_face_down_listed(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Effect::TurnFaceDown { what } = &*prev else {

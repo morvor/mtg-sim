@@ -135,7 +135,7 @@ fn arvinox_isnt_a_creature_unless_you_control_three_permanents_you_dont_own() {
 
 #[test]
 fn fall_from_favor_untaps_only_for_the_monarch() {
-    cr!("502.3", "725.1");
+    cr!("502.3", "726.1");
     assert_supported(&["Fall from Favor"]);
     let mut t = TestGame::new(2);
     let aura = t.battlefield(P0, "Fall from Favor");
@@ -496,7 +496,7 @@ fn kazuul_triggers_only_when_you_are_the_defending_player() {
 
 #[test]
 fn spear_of_bashenga_makes_you_the_monarch_only_if_there_is_none() {
-    cr!("603.4", "725.1");
+    cr!("603.4", "726.1");
     let mut t = TestGame::new(2);
     t.enter(P0, "The Spear of Bashenga");
     t.resolve_all();

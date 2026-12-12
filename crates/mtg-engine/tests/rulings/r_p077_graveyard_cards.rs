@@ -153,7 +153,7 @@ fn back_from_the_brink_token_enters_with_its_abilities() {
 
 #[test]
 fn back_from_the_brink_copies_a_double_faced_cards_front_face() {
-    cr!("707.8a", "712.8a", "701.27a");
+    cr!("707.8a", "712.6a", "701.27a");
     ruling!(
         "Back from the Brink",
         "If you exile a double-faced creature card this way, you'll pay the mana cost of the front face. The token will be a copy of the front face"

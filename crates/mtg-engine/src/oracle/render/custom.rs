@@ -193,7 +193,7 @@ impl Renderer<'_> {
                     Err(_) => return self.gap(format!("Effect::Custom({n})")),
                 }
             }
-            // "You control target opponent during their next turn" (CR 723).
+            // "You control target opponent during their next turn" (CR 724).
             n if n.starts_with("player control:") => {
                 let parts: Vec<&str> = n["player control:".len()..].split(':').collect();
                 // "The first player controls the second player during the second

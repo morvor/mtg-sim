@@ -1,5 +1,5 @@
 //! Rulings batch P115 — Word of Command: controlling another player while they play the
-//! chosen card (CR 723), which cards can be chosen, and what "play" means (CR 305).
+//! chosen card (CR 724), which cards can be chosen, and what "play" means (CR 305).
 
 use crate::r_p115_common::*;
 use mtg_engine::decision::Decision;
@@ -65,7 +65,7 @@ fn word_of_command_can_be_responded_to_and_chooses_on_resolution() {
 
 #[test]
 fn word_of_command_chooses_only_from_the_hand() {
-    cr!("723.7");
+    cr!("724.7");
     ruling!(
         "Word of Command",
         "Word of Command can't be used to force a player to play a card that isn't in their hand."
@@ -91,7 +91,7 @@ fn word_of_command_chooses_only_from_the_hand() {
 
 #[test]
 fn word_of_command_can_make_the_player_play_a_land() {
-    cr!("305.2b", "305.3", "723.7");
+    cr!("305.2b", "305.3", "724.7");
     ruling!(
         "Word of Command",
         "To \"play a card\" is to either cast a spell or to put a land onto the battlefield using the main phase special action."
@@ -123,7 +123,7 @@ fn word_of_command_can_make_the_player_play_a_land() {
 
 #[test]
 fn word_of_command_lets_the_player_counter_the_forced_spell() {
-    cr!("723.2", "117.3d");
+    cr!("724.2", "117.3d");
     ruling!(
         "Word of Command",
         "Your opponent can't counter the Word of Command after letting you look at their hand, but they can attempt to counter the spell you force them to cast."
@@ -180,7 +180,7 @@ fn word_of_command_lets_the_player_counter_the_forced_spell() {
 
 #[test]
 fn word_of_command_controller_makes_the_forced_spells_search() {
-    cr!("723.5", "723.4", "701.23a");
+    cr!("724.5", "724.4", "701.23a");
     ruling!(
         "Word of Command",
         "If that player is required to search their library as part of playing the card or as part of its resolution if it's cast as a spell, then you can see the cards in that player's library as well."
@@ -224,7 +224,7 @@ fn word_of_command_controller_makes_the_forced_spells_search() {
 
 #[test]
 fn word_of_command_can_require_a_pitch_spells_alternative_cost() {
-    cr!("723.5", "118.9");
+    cr!("724.5", "118.9");
     ruling!(
         "Word of Command",
         "If there is a non-mana way to cast a spell, as with Pitch Spells, you may require that way to be used if it is possible to do so."
@@ -249,7 +249,7 @@ fn word_of_command_can_require_a_pitch_spells_alternative_cost() {
 
 #[test]
 fn word_of_commands_controller_chooses_the_lands_and_their_mana_abilities() {
-    cr!("723.5", "601.2g", "605.3a");
+    cr!("724.5", "601.2g", "605.3a");
     interp!("word-of-command-lands-chosen-before-the-card-is-played");
     ruling!(
         "Word of Command",
@@ -272,7 +272,7 @@ fn word_of_commands_controller_chooses_the_lands_and_their_mana_abilities() {
     assert!(t.g.obj(forest).tapped);
     let spell = t.g.current(bears);
     assert_eq!(t.g.obj(spell).zone, Zone::Stack, "{}", t.dump_log());
-    // P1's decisions, answered from P0's script (CR 723.5): the Vein, then the Forest
+    // P1's decisions, answered from P0's script (CR 724.5): the Vein, then the Forest
     // (none left after it).
     let asked_lands = t
         .asked()
@@ -288,7 +288,7 @@ fn word_of_commands_controller_chooses_the_lands_and_their_mana_abilities() {
 
 #[test]
 fn word_of_commands_controller_choosing_no_land_leaves_the_payment_automatic() {
-    cr!("601.2g", "723.7");
+    cr!("601.2g", "724.7");
     interp!("word-of-command-lands-chosen-before-the-card-is-played");
     // P0 picks none: the automatic payment taps P1's lands, never sacrificing the Vein.
     let mut t = TestGame::new(2);
@@ -306,7 +306,7 @@ fn word_of_commands_controller_choosing_no_land_leaves_the_payment_automatic() {
 
 #[test]
 fn word_of_commands_controller_cant_make_the_card_unplayable_by_the_lands_it_taps() {
-    cr!("723.7", "601.2", "733.1");
+    cr!("724.7", "601.2", "734.1");
     interp!("word-of-command-lands-chosen-before-the-card-is-played");
     ruling!(
         "Word of Command",
@@ -316,7 +316,7 @@ fn word_of_commands_controller_cant_make_the_card_unplayable_by_the_lands_it_tap
     // P1 has Karplusan Forest ("{T}: Add {C}." / "{T}: Add {R} or {G}. ...") and a Mountain;
     // P0 makes P1 cast Grizzly Bears ({1}{G}) and has them tap the Forest for {C} and the
     // Mountain for {R}, which can't pay {G}. "The player plays that card if able": the
-    // activations are reversed with the cast (CR 733.1) and the Bears are cast anyway,
+    // activations are reversed with the cast (CR 734.1) and the Bears are cast anyway,
     // paid automatically.
     let mut t = TestGame::new(2);
     let forest = t.battlefield(P1, "Karplusan Forest");

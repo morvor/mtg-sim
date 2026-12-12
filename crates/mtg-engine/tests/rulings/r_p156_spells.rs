@@ -114,7 +114,7 @@ fn urza_chapter_three(t: &mut TestGame) {
 
 #[test]
 fn urza_assembles_the_titans_allows_exactly_two_loyalty_activations() {
-    cr!("606.3", "714.2b");
+    cr!("606.3", "715.2b");
     ruling!(
         "Urza Assembles the Titans",
         "After this Saga’s third chapter ability resolves, you may activate the same ability of a planeswalker twice that turn, or you may activate two different abilities of that planeswalker that turn."

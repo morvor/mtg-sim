@@ -47,7 +47,7 @@ pub trait KeywordRules: Sync + Send {
     /// Ways to cast `card` because it has `kw` that don't involve an alternative cost
     /// (CR 118.9), so that an effect instructing a player to cast the card (CR 608.2g),
     /// even "without paying its mana cost", allows them too, e.g. casting a prototype card
-    /// as a prototyped spell (CR 718.3). Without an alternative cost of their own.
+    /// as a prototyped spell (CR 719.3). Without an alternative cost of their own.
     fn cast_options_with_any_cost(
         &self,
         g: &Game,
@@ -661,7 +661,7 @@ pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
         }
     }
     // The back face of a modal double-faced card is cast with its own characteristics
-    // (CR 712.11b, 601.3e): keywords static abilities give spells with those
+    // (CR 712.8b, 601.3e): keywords static abilities give spells with those
     // characteristics as they're cast offer ways to cast it as that face (Henzie "Toolbox"
     // Torre's ruling, 2022-04-29: "If the back face of a modal double-faced card is a
     // creature with mana value 4 or greater, you may cast it using the blitz ability

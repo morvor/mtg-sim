@@ -147,7 +147,7 @@ impl Renderer<'_> {
         })
     }
 
-    /// Word of Command's instructions (`player_control.rs`, CR 723.7), each about the
+    /// Word of Command's instructions (`player_control.rs`, CR 724.7), each about the
     /// player in its target slot.
     fn word_of_command(&mut self, name: &str) -> Option<String> {
         let (step, slot) = name

@@ -160,7 +160,7 @@ fn hand_dumps_with_an_empty_hand_still_draw() {
 
 #[test]
 fn case_of_the_crimson_pulse_with_no_cards_in_hand() {
-    cr!("719.3", "701.9a");
+    cr!("720.3", "701.9a");
     ruling!(
         "Case of the Crimson Pulse",
         "If you have no cards in hand as Case of the Crimson Pulse's first ability resolves, you won't discard a card, but you will still draw two cards. Similarly, if you have no cards in hand when Case of the Crimson Pulse's last ability resolves, you won't discard any cards, but you'll still draw two cards."
@@ -212,7 +212,7 @@ fn moonveil_regent_empty_hands_and_colorless_spells() {
 
 #[test]
 fn moonveil_regent_disturb_colors_from_the_color_indicator() {
-    cr!("702.146a", "712.8c", "105.2");
+    cr!("702.146a", "712.6b", "105.2");
     ruling!(
         "Moonveil Regent",
         "The colors of a nonmodal double-faced card that was cast with the disturb keyword ability are determined by its color indicator, not the mana cost on the front face of the card."

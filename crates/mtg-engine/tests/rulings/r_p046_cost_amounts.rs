@@ -195,7 +195,7 @@ fn ertais_scorn_costs_u_less_only_once() {
 
 #[test]
 fn wolfkin_outcast_costs_less_even_at_night() {
-    cr!("601.2f", "731.1");
+    cr!("601.2f", "732.1");
     ruling!(
         "Wolfkin Outcast // Wedding Crasher",
         "Wolfkin Outcast costs {2} less to cast if you control a Wolf or Werewolf even if it's currently night."

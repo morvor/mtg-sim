@@ -262,7 +262,7 @@ fn krovikan_plague_falls_off_a_creature_that_becomes_a_wall() {
 
 #[test]
 fn arlinn_isnt_a_werewolf() {
-    cr!("205.3j", "712.8d");
+    cr!("205.3j", "712.6c");
     ruling!(
         "Arlinn Kord",
         "Arlinn, Embraced by the Moon is not a Werewolf card; that is, she doesn’t have the creature type Werewolf. Spells and abilities that refer to Werewolf cards or Werewolves don’t apply to Arlinn."

@@ -235,7 +235,7 @@ fn sharkey_spends_mana_of_any_type_but_not_nonsnow_for_snow() {
 
 #[test]
 fn braided_quipu_goes_to_the_bottom_of_a_small_library_front_face_up() {
-    cr!("401.4", "712.8a", "400.7");
+    cr!("401.4", "712.6a", "400.7");
     ruling!(
         "Braided Net // Braided Quipu",
         "After drawing cards for Braided Quipu's ability, if you have two or fewer cards in your library, you'll put Braided Quipu on the bottom of your library."

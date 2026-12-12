@@ -309,7 +309,7 @@ fn consulate_crackdown_returns_the_artifacts_together_immediately() {
 
 #[test]
 fn sentinel_of_lost_lore_adventure_modes_and_the_graveyard_mode() {
-    cr!("700.2b", "715.2a", "603.3c");
+    cr!("700.2b", "716.2a", "603.3c");
     ruling!(
         "Sentinel of Lost Lore",
         "The first and second modes of Sentinel of Lost Lore's ability can target any face-up exiled card that has an Adventure as long as it's owned by an appropriate player. It doesn't matter whether the card was cast as an Adventure."

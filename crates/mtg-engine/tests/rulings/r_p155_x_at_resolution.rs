@@ -139,7 +139,7 @@ fn muzzio_determines_x_as_the_ability_resolves() {
 
 #[test]
 fn summon_bahamut_uses_the_total_mana_value_as_the_chapter_resolves() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "Summon: Bahamut",
         "Use the total mana value of other permanents you control as Summon: Bahamut's fourth chapter ability resolves to determine how much damage is dealt."

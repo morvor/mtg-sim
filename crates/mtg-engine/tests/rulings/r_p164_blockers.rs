@@ -125,7 +125,7 @@ fn high_ground_allows_overlapping_blocks_and_the_defender_divides_damage() {
 
 #[test]
 fn entourage_blocks_two_divides_damage_and_the_block_survives_losing_the_monarchy() {
-    cr!("509.1b", "510.1c", "510.1d", "725.3");
+    cr!("509.1b", "510.1c", "510.1d", "726.3");
     ruling!(
         "Entourage of Trest",
         "Entourage of Trest checks if you're the monarch only as blockers are declared. If it blocks two attacking creatures, another player becoming the monarch won't change or undo that block."

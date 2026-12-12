@@ -1,4 +1,4 @@
-//! Saga chapter abilities with flavor words (CR 714.2b, 207.2d) and "When you next cast
+//! Saga chapter abilities with flavor words (CR 715.2b, 207.2d) and "When you next cast
 //! [a spell] this turn, [effect]" delayed triggers (CR 603.7b) in chapters and spells.
 
 use mtg_engine::ability::AbilityKind;
@@ -22,7 +22,7 @@ fn bolt(t: &mut TestGame, p: PlayerId, target: PlayerId) {
 
 #[test]
 fn chapter_abilities_with_flavor_words_compile_without_them() {
-    cr!("207.2d", "714.2b");
+    cr!("207.2d", "715.2b");
     for c in [
         "Summon: Primal Odin",
         "Summon: G.F. Cerberus",
@@ -46,7 +46,7 @@ fn chapter_abilities_with_flavor_words_compile_without_them() {
 
 #[test]
 fn flavor_worded_chapters_do_what_they_say() {
-    cr!("207.2d", "714.2b", "714.3a");
+    cr!("207.2d", "715.2b", "715.3a");
     let mut t = TestGame::new(2);
     let victim = t.battlefield(P1, "Grizzly Bears");
     t.answer_targets(P0, &[Entity::Object(victim)]);
@@ -137,7 +137,7 @@ fn a_creature_spell_is_not_an_instant_or_sorcery_spell() {
 
 #[test]
 fn chapter_copies_the_next_spell_twice() {
-    cr!("714.2b", "603.7b", "707.10");
+    cr!("715.2b", "603.7b", "707.10");
     let mut t = TestGame::new(2);
     let saga = t.enter(P0, "Summon: G.F. Cerberus");
     t.resolve_all();
@@ -151,7 +151,7 @@ fn chapter_copies_the_next_spell_twice() {
 
 #[test]
 fn next_creature_spell_enters_with_an_additional_counter() {
-    cr!("714.2b", "603.7b", "614.1c");
+    cr!("715.2b", "603.7b", "614.1c");
     let mut t = TestGame::new(2);
     let saga = t.enter(P0, "Kumano Faces Kakkazan // Etching of Kumano");
     t.resolve_all();
@@ -177,7 +177,7 @@ fn next_creature_spell_enters_with_an_additional_counter() {
 
 #[test]
 fn the_next_creature_spell_gains_haste_and_keeps_it_as_a_permanent() {
-    cr!("714.2b", "603.7b", "400.7a");
+    cr!("715.2b", "603.7b", "400.7a");
     let mut t = TestGame::new(2);
     // II, III — Gestalt Mode — When you next cast a creature spell this turn, it gains
     // haste until end of turn.

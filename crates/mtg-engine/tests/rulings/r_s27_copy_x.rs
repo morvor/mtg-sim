@@ -78,7 +78,7 @@ fn relm_s_sketching_s_copy_of_an_artifact_with_x_has_x_0() {
 
 #[test]
 fn restore_relic_s_copy_of_a_card_with_x_has_x_0() {
-    cr!("707.2", "107.3g", "107.3m", "722.3c");
+    cr!("707.2", "107.3g", "107.3m", "723.3c");
     ruling!(
         "Lorehold Archivist // Restore Relic",
         "If the copied card has {X} in its mana cost, X is 0."

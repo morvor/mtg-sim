@@ -153,7 +153,7 @@ pub struct Request {
     /// The seat (player) whose agent is asked.
     pub seat: u8,
     /// The player the decision is for (another player than `seat` while `seat` controls
-    /// that player, CR 723).
+    /// that player, CR 724).
     pub player: u8,
     /// The kind of decision: "priority", "mulligan", "put_on_bottom", "choose_modes",
     /// "choose_x", "casting_method", "optional_cost", "targets", "divide", "yes_no",

@@ -50,7 +50,7 @@ impl KeywordRules for Escape {
         // An adventurer card, a split card, or a modal double-faced card is cast as the
         // face or half its caster chooses, paying that one's cost (the card's mana cost
         // for "equal to its mana cost plus ...") plus the rest (CR 601.2b, 601.2f,
-        // 709.3, 715.3).
+        // 709.3, 716.3).
         crate::casting::castable_faces(g, card)
             .into_iter()
             .map(|face| {

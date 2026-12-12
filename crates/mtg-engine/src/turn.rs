@@ -140,7 +140,7 @@ pub struct TurnState {
     /// turn (CR 508.6: "has attacked [a player]").
     #[serde(default)]
     pub attacked_players: Vec<(PlayerId, PlayerId)>,
-    /// Illegal actions the player with priority attempted in a row (CR 733.2).
+    /// Illegal actions the player with priority attempted in a row (CR 734.2).
     #[serde(default)]
     pub illegal_attempts: u32,
     /// The active player of the most recent turn that wasn't an extra turn: turn order
@@ -239,7 +239,7 @@ impl Game {
         }
         // CR 103.3a: supplementary planar decks are shuffled too.
         crate::planechase::shuffle_planar_decks(self);
-        // CR 717.2, 103.3a: and Attraction decks.
+        // CR 718.2, 103.3a: and Attraction decks.
         crate::attraction_cards::shuffle_attraction_decks(self);
         // And scheme decks.
         crate::variants::shuffle_scheme_decks(self);
@@ -393,7 +393,7 @@ impl Game {
         // Effects that apply "during [that player's] next turn" begin.
         crate::next_turn::turn_began(self);
         self.log(|g| format!("--- Turn {} ({}) ---", g.turn.number, active));
-        // CR 723.1: player-controlling effects for this turn start (and last turn's end).
+        // CR 724.1: player-controlling effects for this turn start (and last turn's end).
         crate::player_control::turn_began(self);
         // CR 800.4m, 801.2c: the effects of the players who left whose turns would have begun
         // end; ranges of influence.
@@ -537,7 +537,7 @@ impl Game {
             }
             return;
         }
-        // The player's choice, with shortcuts and loops (CR 732, 104.4b).
+        // The player's choice, with shortcuts and loops (CR 733, 104.4b).
         let Some(action) = self.priority_decision(p) else {
             return;
         };
@@ -574,7 +574,7 @@ impl Game {
                     self.turn.priority = Some(p);
                     self.turn.illegal_attempts = 0;
                 } else if self.turn.illegal_attempts + 1 < MAX_ILLEGAL_ATTEMPTS {
-                    // CR 733.2: the illegal action was reversed (CR 733.1); the player who
+                    // CR 734.2: the illegal action was reversed (CR 734.1); the player who
                     // had priority retains it and may take another action or pass.
                     self.turn.illegal_attempts += 1;
                     self.turn.priority = Some(p);
@@ -1009,7 +1009,7 @@ impl Game {
         if self.day != Some(is_day) {
             let had_designation = self.day.is_some();
             self.day = Some(is_day);
-            // CR 731.1a: "day becomes night"/"night becomes day" means losing one
+            // CR 732.1a: "day becomes night"/"night becomes day" means losing one
             // designation and gaining the other; the game first becoming day or night
             // from neither isn't such a change.
             if had_designation {
@@ -1025,7 +1025,7 @@ impl Game {
         if crate::life_totals::is_archenemy_game(self) {
             crate::variants::archenemy_main_phase(self, active);
         }
-        // CR 505.4 / 714.3b: lore counters on Sagas.
+        // CR 505.4 / 715.3b: lore counters on Sagas.
         self.recompute();
         let sagas: Vec<ObjectId> = self
             .permanents()
@@ -1037,7 +1037,7 @@ impl Game {
             .map(|o| o.id)
             .collect();
         for s in sagas {
-            // CR 714.3c: the active player puts them, as a turn-based action (not an
+            // CR 715.3c: the active player puts them, as a turn-based action (not an
             // effect).
             self.put_counters(
                 Entity::Object(s),
@@ -1048,7 +1048,7 @@ impl Game {
         }
         // CR 505.5: attractions.
         crate::variants::roll_to_visit_attractions(self, active);
-        // CR 122.1i, 728.1: the rad counter triggered ability.
+        // CR 122.1i, 729.1: the rad counter triggered ability.
         crate::counter_rules::rad_trigger(self);
     }
 

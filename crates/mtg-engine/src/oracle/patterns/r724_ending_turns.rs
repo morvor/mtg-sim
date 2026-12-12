@@ -1,4 +1,4 @@
-//! Oracle patterns for ending turns and phases (CR 724): "End the turn." (Time Stop,
+//! Oracle patterns for ending turns and phases (CR 725): "End the turn." (Time Stop,
 //! Sundial of the Infinite), "The player whose turn it is may end the turn." (Obeka,
 //! Brute Chronologist) and "End the combat phase." (Mandate of Peace).
 

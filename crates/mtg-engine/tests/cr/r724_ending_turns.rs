@@ -1,4 +1,4 @@
-//! CR 724: ending turns and phases.
+//! CR 725: ending turns and phases.
 
 use crate::r506_common::custom_card;
 use mtg_engine::end_turn::end_the_combat_phase;
@@ -43,7 +43,7 @@ fn run_to_turn_of(t: &mut TestGame, active: PlayerId) -> (Vec<Step>, bool) {
 
 #[test]
 fn ending_the_turn_exiles_the_stack_and_skips_to_the_cleanup_step() {
-    cr!("724.1", "724.1b", "724.1d", "724.1e");
+    cr!("725.1", "725.1b", "725.1d", "725.1e");
     ruling!(
         "Time Stop",
         "Ending the turn this way means the following things happen in order: 1) All spells and abilities on the stack are exiled. This includes Time Stop, though it will continue to resolve."
@@ -89,7 +89,7 @@ fn ending_the_turn_exiles_the_stack_and_skips_to_the_cleanup_step() {
 
 #[test]
 fn abilities_that_triggered_before_the_turn_ends_cease_to_exist() {
-    cr!("724.1a");
+    cr!("725.1a");
     ruling!(
         "Day's Undoing",
         "If any abilities trigger while players are shuffling cards into their library or drawing seven cards, those abilities cease to exist when the turn ends. They won’t be put on the stack."
@@ -112,7 +112,7 @@ fn abilities_that_triggered_before_the_turn_ends_cease_to_exist() {
 
 #[test]
 fn abilities_that_trigger_during_the_process_are_put_on_the_stack_in_the_cleanup_step() {
-    cr!("724.1c", "724.1f");
+    cr!("725.1c", "725.1f");
     ruling!(
         "Sundial of the Infinite",
         "If any triggered abilities do trigger during this process, they're put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn finally ends."
@@ -146,7 +146,7 @@ fn abilities_that_trigger_during_the_process_are_put_on_the_stack_in_the_cleanup
 
 #[test]
 fn ending_the_turn_during_the_cleanup_step_begins_a_new_cleanup_step() {
-    cr!("724.1d", "724.1b");
+    cr!("725.1d", "725.1b");
     let mut t = TestGame::new(2);
     let first = t.battlefield(P0, "Sundial of the Infinite");
     let second = t.battlefield(P0, "Sundial of the Infinite");
@@ -182,7 +182,7 @@ fn ending_the_turn_during_the_cleanup_step_begins_a_new_cleanup_step() {
 
 #[test]
 fn ending_the_turn_during_combat_removes_creatures_from_combat() {
-    cr!("724.1d");
+    cr!("725.1d");
     ruling!(
         "Glorious End",
         "2) If there are any attacking and blocking creatures, they’re removed from combat."
@@ -213,7 +213,7 @@ fn ending_the_turn_during_combat_removes_creatures_from_combat() {
 
 #[test]
 fn obeka_lets_the_player_whose_turn_it_is_end_the_turn() {
-    cr!("724.1");
+    cr!("725.1");
     ruling!(
         "Obeka, Brute Chronologist",
         "If the turn ends before the end step, any \"At the beginning of the next end step\" triggered abilities won't get the chance to trigger that turn because the end step has been skipped."
@@ -252,7 +252,7 @@ fn draw_and_end_combat() -> CardDef {
 
 #[test]
 fn ending_the_combat_phase_skips_to_the_postcombat_main_phase() {
-    cr!("724.2", "724.2b", "724.2d", "724.2e");
+    cr!("725.2", "725.2b", "725.2d", "725.2e");
     ruling!(
         "Mandate of Peace",
         "Ending the combat phase this way means the following things happen in order: 1) All spells and abilities on the stack are exiled."
@@ -312,7 +312,7 @@ fn ending_the_combat_phase_skips_to_the_postcombat_main_phase() {
 
 #[test]
 fn abilities_triggering_while_ending_the_combat_phase() {
-    cr!("724.2a", "724.2c", "724.2f");
+    cr!("725.2a", "725.2c", "725.2f");
     ruling!(
         "Mandate of Peace",
         "If any triggered abilities trigger during this process, they’re put onto the stack after the game skips to the appropriate phase or step."
@@ -351,7 +351,7 @@ fn abilities_triggering_while_ending_the_combat_phase() {
 
 #[test]
 fn ending_the_combat_phase_outside_combat_does_nothing() {
-    cr!("724.2g");
+    cr!("725.2g");
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 1);
     let bolt = t.hand(P0, "Lightning Bolt");

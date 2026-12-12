@@ -1,7 +1,7 @@
 //! Rulings batch S31 — casting cards from exile (and a graveyard) during the resolution
 //! of an ability (CR 608.2g) without paying their mana costs (CR 118.9): the order of
 //! several casts, what can be targeted, the characteristics of the cards in exile
-//! (CR 712.8a, 709.4), {X} being 0 for a copy of an exiled card (CR 107.3b, 202.3e), and
+//! (CR 712.6a, 709.4), {X} being 0 for a copy of an exiled card (CR 107.3b, 202.3e), and
 //! a replacement that applies only to the spell's way to the graveyard (CR 614.1a).
 
 use crate::r_s01_common::{attack_with, stack_library, supported};
@@ -145,7 +145,7 @@ fn nexus_of_becoming_copies_an_x_card_with_x_0() {
 
 #[test]
 fn jodah_sees_only_the_front_face_of_a_double_faced_card_in_exile() {
-    cr!("712.8a", "709.4b", "202.3");
+    cr!("712.6a", "709.4b", "202.3");
     ruling!(
         "Jodah, the Unifier",
         "The types and mana value of a double-faced card in exile are determined by the characteristics of its front face. The mana value of a split card is the total mana value of both halves of the split card added together."

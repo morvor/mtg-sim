@@ -301,7 +301,7 @@ fn null_chamber_names_must_not_be_basic_land_names() {
 
 #[test]
 fn day_of_the_moon_goads_every_creature_with_a_name_chosen_for_it() {
-    cr!("701.15a", "714.2b");
+    cr!("701.15a", "715.2b");
     compiles("Day of the Moon");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

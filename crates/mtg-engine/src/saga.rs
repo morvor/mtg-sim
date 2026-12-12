@@ -1,13 +1,13 @@
-//! Sagas (CR 714). Chapter abilities are triggered abilities with the trigger
+//! Sagas (CR 715). Chapter abilities are triggered abilities with the trigger
 //! `TriggerCond::Custom("chapter:N")`, which trigger when lore counters are put on the
-//! Saga bringing the count from below N to at least N (CR 714.2b, 714.2c).
+//! Saga bringing the count from below N to at least N (CR 715.2b, 715.2c).
 //!
-//! * A Saga enters with a lore counter (CR 714.3a); one with read ahead enters with the
+//! * A Saga enters with a lore counter (CR 715.3a); one with read ahead enters with the
 //!   number of lore counters its controller chooses, and its chapter abilities trigger
-//!   the turn it entered only for exactly that many counters (CR 714.3b, 702.155).
+//!   the turn it entered only for exactly that many counters (CR 715.3b, 702.155).
 //! * Its controller puts a lore counter on it as their precombat main phase begins
-//!   (CR 714.3c, `turn.rs`), and sacrifices it once it has as many lore counters as its
-//!   final chapter number and no chapter ability of it is on the stack (CR 714.4,
+//!   (CR 715.3c, `turn.rs`), and sacrifices it once it has as many lore counters as its
+//!   final chapter number and no chapter ability of it is on the stack (CR 715.4,
 //!   `sba.rs`).
 
 use crate::ability::*;
@@ -34,7 +34,7 @@ pub fn chapter_numbers(o: &GameObject) -> Vec<u32> {
     v
 }
 
-/// Whether the ability is a chapter ability (CR 714.2).
+/// Whether the ability is a chapter ability (CR 715.2).
 pub fn is_chapter(a: &Ability) -> bool {
     matches!(&a.kind, AbilityKind::Triggered(t)
         if matches!(&t.trigger, TriggerCond::Custom(name) if name.starts_with("chapter:")))
@@ -45,7 +45,7 @@ pub fn has_chapters(o: &GameObject) -> bool {
 }
 
 /// The final chapter number: the greatest value among its chapter abilities, `None` (0)
-/// if it somehow has none (CR 714.2d).
+/// if it somehow has none (CR 715.2d).
 pub fn final_chapter(o: &GameObject) -> Option<u32> {
     chapter_numbers(o).into_iter().max()
 }
@@ -56,8 +56,8 @@ pub fn has_read_ahead(o: &GameObject) -> bool {
 }
 
 /// The lore counters the permanent `id` enters with: one for a Saga without read ahead
-/// (CR 714.3a); for one with read ahead, the number between one and its final chapter
-/// number its controller chooses as it enters (CR 714.3b, 702.155b). Zero for anything
+/// (CR 715.3a); for one with read ahead, the number between one and its final chapter
+/// number its controller chooses as it enters (CR 715.3b, 702.155b). Zero for anything
 /// else.
 pub fn entering_lore_counters(g: &mut Game, id: ObjectId) -> u32 {
     let o = g.obj(id);

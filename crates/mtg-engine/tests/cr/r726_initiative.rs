@@ -1,4 +1,4 @@
-//! CR 726: the initiative.
+//! CR 727: the initiative.
 
 use mtg_engine::designations::take_initiative;
 use mtg_engine::dungeons;
@@ -34,7 +34,7 @@ fn take(t: &mut TestGame, p: PlayerId) {
 
 #[test]
 fn there_is_no_initiative_until_a_player_takes_it() {
-    cr!("726.1", "726.2");
+    cr!("727.1", "727.2");
     ruling!(
         "Aarakocra Sneak",
         "There is no initiative in a game until an effect instructs a player to take the initiative. Once a player is instructed to do this, they have the initiative until another player takes the initiative."
@@ -60,7 +60,7 @@ fn there_is_no_initiative_until_a_player_takes_it() {
 
 #[test]
 fn the_player_with_the_initiative_ventures_at_the_beginning_of_their_upkeep() {
-    cr!("726.2");
+    cr!("727.2");
     ruling!(
         "Aarakocra Sneak",
         "First, whenever a player takes the initiative, and at the beginning of the upkeep of the player with the initiative, that player ventures into Undercity."
@@ -92,7 +92,7 @@ fn the_player_with_the_initiative_ventures_at_the_beginning_of_their_upkeep() {
 
 #[test]
 fn creatures_dealing_combat_damage_to_the_player_with_the_initiative_take_it() {
-    cr!("726.2", "726.3");
+    cr!("727.2", "727.3");
     ruling!(
         "Aarakocra Sneak",
         "Second, whenever one or more creatures a player controls deal combat damage to the player who has the initiative, the first player takes the initiative."
@@ -128,7 +128,7 @@ fn creatures_dealing_combat_damage_to_the_player_with_the_initiative_take_it() {
 
 #[test]
 fn if_the_player_with_the_initiative_leaves_the_active_player_takes_it() {
-    cr!("726.4");
+    cr!("727.4");
     ruling!(
         "Aarakocra Sneak",
         "If the player with the initiative leaves the game, the active player takes the initiative at the same time that player leaves the game. If the active player is leaving the game or if there is no active player, the next player in turn order takes the initiative."
@@ -154,7 +154,7 @@ fn if_the_player_with_the_initiative_leaves_the_active_player_takes_it() {
 
 #[test]
 fn taking_the_initiative_again_ventures_again_without_a_second_designation() {
-    cr!("726.5", "726.3");
+    cr!("727.5", "727.3");
     ruling!(
         "Aarakocra Sneak",
         "A player who currently has the initiative may take the initiative again. This causes that player to venture into Undercity again, but does not cause them to have multiple initiative designations."

@@ -3,7 +3,7 @@
 //! (CR 205.1a), X chosen on the stack (CR 202.3e, 707.10), empty hands and libraries,
 //! redirected damage whose new recipient left (CR 614.1, 608.2h), ties, forced
 //! self-targets (CR 115.3), Phyrexian artifact creatures (CR 603.2c), Adventures (CR
-//! 715), noted mana values (CR 607.2e), suspend with no counters (CR 702.62), players
+//! 716), noted mana values (CR 607.2e), suspend with no counters (CR 702.62), players
 //! leaving the game (CR 800.4a), multiplayer opponents (CR 102.2), and a copy that died
 //! (CR 707.2, 400.7).
 
@@ -383,7 +383,7 @@ fn viviens_search_cant_find_the_target_of_a_mutating_spell() {
 
 #[test]
 fn lozhan_triggers_on_the_adventure_not_on_the_creature_half() {
-    cr!("715.3", "715.3a", "715.3b");
+    cr!("716.3", "716.3a", "716.3b");
     ruling!(
         "Lozhan, Dragons' Legacy",
         "If you cast a non-Dragon permanent spell that has an Adventure (rather than the Adventure itself) Lozhan's triggered ability will not trigger."

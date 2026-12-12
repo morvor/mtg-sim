@@ -1,5 +1,5 @@
 //! Rulings batch P154 — abilities that scale with a mana value, miscellany (second half):
-//! a Saga whose chapter was copied (CR 707.10, 714.2), activated abilities in other zones
+//! a Saga whose chapter was copied (CR 707.10, 715.2), activated abilities in other zones
 //! and face-down exiled cards (CR 602.2, 406.3), mana added by a triggered ability (CR
 //! 605.1a), "as enters" replacements (CR 614.1c), reflexive triggers (CR 603.12),
 //! combat damage steps (CR 510.4), triggers with no legal target (CR 603.3d), intervening
@@ -45,7 +45,7 @@ fn avacyn_with_two_exiled(t: &mut TestGame, first: &str, second: &str) -> (Objec
 
 #[test]
 fn the_creation_of_avacyn_with_two_exiled_cards() {
-    cr!("707.10", "714.2b", "608.2c");
+    cr!("707.10", "715.2b", "608.2c");
     ruling!(
         "The Creation of Avacyn",
         "In the unusual case where two or more cards are exiled face down with The Creation of Avacyn's first chapter ability (likely because the triggered ability was copied or the ability triggered a second time), the second chapter ability will turn all of the exiled cards face up. If at least one of them is a creature card, you'll lose life equal to the combined mana value of all the exiled cards."

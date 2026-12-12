@@ -101,7 +101,7 @@ fn civilized_scholar_untaps_and_transforms_without_a_chance_to_loot_again() {
 
 #[test]
 fn homicidal_brute_remembers_that_civilized_scholar_attacked() {
-    cr!("603.4", "508.1", "712.18");
+    cr!("603.4", "508.1", "712.15");
     ruling!(
         "Civilized Scholar // Homicidal Brute",
         "If Civilized Scholar attacks, and later in the turn (but before the beginning of your end step), it transforms, Homicidal Brute's last ability won't trigger."

@@ -348,7 +348,7 @@ fn raging_river_an_attacker_arriving_later_can_be_blocked_normally() {
 
 #[test]
 fn vault_11_votes_only_as_its_chapter_ability_resolves() {
-    cr!("701.38a", "608.2c", "714.2b");
+    cr!("701.38a", "608.2c", "715.2b");
     ruling!(
         "Vault 11: Voter's Dilemma",
         "No player votes until Vault 11's last ability resolves. Any responses to the ability must be made without knowing the outcome of the vote."

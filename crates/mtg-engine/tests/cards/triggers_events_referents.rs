@@ -2,7 +2,7 @@
 //! permanent, CR 303.4), "that creature's toughness to the creature's controller", "it"
 //! after an intervening "if ~ ..." condition when the event has no object of its own,
 //! the owner named by "an opponent owns", "[Title] [Name]" for a legendary card, and "the
-//! monarch's end step" (CR 725.1).
+//! monarch's end step" (CR 726.1).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -133,7 +133,7 @@ fn a_legendary_card_called_by_its_title_and_name() {
 
 #[test]
 fn at_the_beginning_of_the_monarchs_end_step() {
-    cr!("725.1");
+    cr!("726.1");
     // (Its first ability, about your commander, isn't compiled yet.)
     let archivist = card("Archivist of Gondor");
     let unsupported = archivist.unsupported_text();
@@ -144,7 +144,7 @@ fn at_the_beginning_of_the_monarchs_end_step() {
         "{unsupported:?}"
     );
     // The same turns with and without Archivist of Gondor (the monarch also draws a card
-    // at the beginning of their end step by the rules, CR 725.2).
+    // at the beginning of their end step by the rules, CR 726.2).
     let run = |archivist: bool| {
         let mut t = TestGame::new(2);
         if archivist {

@@ -4090,7 +4090,7 @@ impl Renderer<'_> {
                 } else if self.after_exile && w == "them" {
                     w = "{alt:them|the exiled cards|those cards}".to_string();
                 }
-                // "you may cast it from your graveyard as an Adventure" (CR 715.3): the
+                // "you may cast it from your graveyard as an Adventure" (CR 716.3): the
                 // card the triggered ability's source became.
                 if let Some(face) = self.play_terms.as_ref().and_then(|t| t.cast_face) {
                     if matches!(what, Sel::This) {

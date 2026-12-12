@@ -911,7 +911,7 @@ fn green_goblin_reduces_only_generic_mana() {
 
 #[test]
 fn the_ravens_warning_puts_a_sideboard_card_on_top() {
-    cr!("400.11a", "714.2b");
+    cr!("400.11a", "715.2b");
     ruling!(
         "The Raven's Warning",
         "a card from outside the game comes from your sideboard"

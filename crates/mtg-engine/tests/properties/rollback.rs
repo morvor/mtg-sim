@@ -7,7 +7,7 @@ use mtg_engine::*;
 
 #[test]
 fn reversed_actions_leave_the_game_as_it_was() {
-    cr!("733.1", "733.2");
+    cr!("734.1", "734.2");
     let mut checked = 0;
     for s in fixed_set() {
         let r = rollback_identity(&s).unwrap_or_else(|e| panic!("seed {}: {e}", s.seed));
@@ -28,7 +28,7 @@ fn reversed_actions_leave_the_game_as_it_was() {
 /// its type). These seeds give such a reversal on the first turn.
 #[test]
 fn reversals_are_checked_from_the_priority_decision_despite_malformed_answers() {
-    cr!("733.1");
+    cr!("734.1");
     let mut checked = 0;
     for (seed, rate) in [(25, 0.3), (27, 0.3), (27, 0.5)] {
         let mut s = setup(

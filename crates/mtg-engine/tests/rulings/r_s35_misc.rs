@@ -1,6 +1,6 @@
 //! Rulings batch S35 — miscellaneous shared rulings: searching for a card with a stated
 //! quality (CR 701.23b), modes in printed order (CR 700.2), creature spells, "sacrifice it
-//! unless" after it left, the monarch (CR 725), paying energy once, mana added by a
+//! unless" after it left, the monarch (CR 726), paying energy once, mana added by a
 //! triggered ability, cumulative cost reductions, attack costs in Two-Headed Giant, and
 //! friend or foe.
 
@@ -137,7 +137,7 @@ fn the_action_may_still_be_performed_after_the_creature_left() {
 
 #[test]
 fn there_is_at_most_one_monarch() {
-    cr!("725.1", "725.3");
+    cr!("726.1", "726.3");
     ruling!(
         "Court of Embereth",
         "The game starts with no monarch. As a player becomes the monarch, the current monarch (if any) ceases being the monarch. There is never more than one monarch at a time."

@@ -2,7 +2,7 @@
 //! uses X in a part other than mana ("Reveal X green cards from your hand"): up to the
 //! greatest at which the cost could be paid (`default-numbers`), as for a spell's X. A
 //! greater value couldn't be paid ("Unpayable costs can't be paid", CR 601.2h), and the
-//! activation would be reversed (CR 733.1). Before work item register-sweep-6 (the casting.rs
+//! activation would be reversed (CR 734.1). Before work item register-sweep-6 (the casting.rs
 //! mutation sample's "not fixed") the bound was the number of objects that could pay parts
 //! of costs (Martyr of Spores with one green card in hand was offered X up to 6). That bound
 //! didn't count what a part pays with other than objects and the counters on permanents, so

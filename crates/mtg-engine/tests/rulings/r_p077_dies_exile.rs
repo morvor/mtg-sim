@@ -174,7 +174,7 @@ fn malicious_eclipse_exiles_opponents_creatures_that_die_any_way() {
 
 #[test]
 fn welcome_to_gone_before_chapter_one_resolves_makes_no_walls() {
-    cr!("611.2b", "714.2b");
+    cr!("611.2b", "715.2b");
     ruling!(
         "Welcome to . . . // Jurassic Park",
         "If Welcome to… leaves the battlefield before its first chapter ability resolves, that ability will have no effect. The target noncreature artifacts won't become Walls at all."

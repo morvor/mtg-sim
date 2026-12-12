@@ -469,7 +469,7 @@ fn trample_over_planeswalkers_reaches_the_defending_player_past_a_blocker_once_t
 
 #[test]
 fn an_attack_whose_cost_cant_be_paid_the_way_chosen_is_undone_and_its_attackers_untap() {
-    cr!("508.1", "508.1f", "508.1j", "733.1", "107.4f");
+    cr!("508.1", "508.1f", "508.1j", "734.1", "107.4f");
     supported("Norn's Annex");
     // Norn's Annex: attacking P1 needs {W/P}. P0 has no white mana but 20 life, so the
     // attack can be paid for; P0 chooses to pay {W} rather than 2 life, and can't. The

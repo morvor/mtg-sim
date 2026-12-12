@@ -100,7 +100,7 @@ fn burning_tree_shaman_ignores_mana_abilities_even_ones_that_cost_mana() {
 
 #[test]
 fn focus_fire_counts_a_spacecraft_creature_once() {
-    cr!("608.2h", "721.2");
+    cr!("608.2h", "722.2");
     ruling!(
         "Focus Fire",
         "A Spacecraft you control that’s also a creature counts only once toward the value of X."

@@ -502,7 +502,7 @@ fn shifting_loyalties_two_permanents_that_share_a_card_type() {
 
 #[test]
 fn trickster_gods_heist_chapter_two_targets_share_a_card_type() {
-    cr!("714.2b", "701.12a", "608.2b");
+    cr!("715.2b", "701.12a", "608.2b");
     ruling!(
         "The Trickster-God's Heist",
         "For the chapter II ability, either target can have card types the other does not. For example, you can target an artifact land and an artifact."

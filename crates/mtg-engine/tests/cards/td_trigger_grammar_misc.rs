@@ -146,7 +146,7 @@ fn glyph_of_life_gains_life_for_damage_attacking_creatures_deal_to_the_wall() {
 
 #[test]
 fn case_file_auditor_digs_whenever_you_solve_a_case() {
-    cr!("719.3b", "603.2");
+    cr!("720.3b", "603.2");
     supported("Case File Auditor");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Case File Auditor");

@@ -76,7 +76,7 @@ fn mythos_of_vadrok_stops_activated_but_not_triggered_abilities() {
 
 #[test]
 fn bears_of_littjara_base_pt_is_modified_by_earlier_effects_and_counters() {
-    cr!("613.4b", "613.4c", "714.2b");
+    cr!("613.4b", "613.4c", "715.2b");
     ruling!(
         "The Bears of Littjara",
         "Any effects that modify the Shapeshifter’s power or toughness without setting it to a specific value will apply after its base power and toughness are set, regardless of the order in which those effects were created. The same is true of counters that modify its power and toughness."

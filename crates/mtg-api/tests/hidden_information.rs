@@ -136,7 +136,7 @@ const ATTRACTIONS: [&str; 10] = [
 /// deck).
 #[test]
 fn the_ids_of_face_down_decks_in_the_command_zone_dont_tell_their_cards() {
-    cr!("400.2", "406.3", "103.3a", "717.2");
+    cr!("400.2", "406.3", "103.3a", "718.2");
     interp!("deck-order-ids-before-shuffle");
     let lands = [(20usize, "Plains"), (20, "Island")];
     let attractions = vec![with(&lands, &ATTRACTIONS), with(&lands, &ATTRACTIONS[..3])];

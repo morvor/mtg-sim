@@ -51,7 +51,7 @@ fn ixion_chapter_two(targets: &[usize], respond: impl FnOnce(&mut TestGame, Obje
 
 #[test]
 fn ixion_chapter_two_with_no_targets_still_gains_life() {
-    cr!("714.2b", "603.3d", "601.2c");
+    cr!("715.2b", "603.3d", "601.2c");
     ruling!(
         "Summon: Ixion",
         "You don't have to choose any targets for Summon: Ixion's second or third chapter ability."
@@ -62,7 +62,7 @@ fn ixion_chapter_two_with_no_targets_still_gains_life() {
 
 #[test]
 fn ixion_chapter_two_with_its_only_target_gone_doesnt_resolve() {
-    cr!("608.2b", "714.2b");
+    cr!("608.2b", "715.2b");
     ruling!(
         "Summon: Ixion",
         "if you do and all of the targets are illegal when the ability tries to resolve, it won't resolve and none of its effects will happen. You won't gain life."

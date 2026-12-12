@@ -179,7 +179,7 @@ fn hofri_ghostforge_token_returns_the_exiled_card_when_it_leaves() {
 
 #[test]
 fn ludevic_transforms_into_a_copy_with_a_counter_per_exiled_creature_card() {
-    cr!("712.20", "707.9b", "122.6");
+    cr!("701.27i", "707.9b", "122.6");
     supported("Ludevic, Necrogenius // Olag, Ludevic's Hubris");
     use mtg_engine::decision::Answer;
     let mut t = TestGame::new(2);

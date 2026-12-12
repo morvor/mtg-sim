@@ -130,7 +130,7 @@ pub enum LossInstruction {
     ExileSource,
     /// "Exile [this], then return it to the battlefield transformed under your control"
     /// (Liliana's Other Contract): a new object with its other face up (`other_face`); a card
-    /// with no other face stays in exile (712.14a).
+    /// with no other face stays in exile (712.11a).
     ExileSourceReturnTransformed,
     /// "You lose this emblem" (Puresteel Angel's emblem): the source ceases to exist.
     RemoveSource,
@@ -544,7 +544,7 @@ pub struct Object {
     /// not bestowed (702.103e-g). Without it, ceasing to be bestowed removes the Aura
     /// subtype and the enchant ability and adds the creature type.
     pub bestow_creature: Option<Box<Face>>,
-    /// A double-faced permanent with its back face up (CR 701.27g).
+    /// A double-faced permanent with its back face up (CR 701.27h).
     pub transformed: bool,
     pub statics: Vec<StaticAbility>,
     pub triggers: Vec<TriggeredAbility>,
@@ -753,7 +753,7 @@ pub enum TriggerEvent {
     PlayerLosesGame { player: Rel },
     /// "Whenever this Equipment becomes unattached from a permanent" (CR 603.10c).
     BecomesUnattached,
-    /// A chapter ability "{rN}" (CR 714.2b): lore counters were put on this Saga and the
+    /// A chapter ability "{rN}" (CR 715.2b): lore counters were put on this Saga and the
     /// number went from below N to at least N.
     Chapter { chapter: u32 },
     /// "Whenever the final chapter ability of a Saga [rel controls] triggers" — a trigger
@@ -855,7 +855,7 @@ pub enum PlayerPredicate {
 pub enum AbilityKind {
     #[default]
     Other,
-    /// A Saga's chapter ability (CR 714.2); `final_chapter` if it is the final one (714.2e).
+    /// A Saga's chapter ability (CR 715.2); `final_chapter` if it is the final one (714.2e).
     Chapter { chapter: u32, final_chapter: bool },
     /// A dungeon's room ability (CR 309.4c).
     Room,
@@ -1011,7 +1011,7 @@ pub enum Event {
     /// The planar controller planeswalks (CR 704.6f); the phenomenon goes to the bottom of
     /// the planar deck.
     Planeswalked { player: PlayerId, phenomenon: ObjId },
-    /// Input only: lore counters were put on a Saga (CR 714.2b).
+    /// Input only: lore counters were put on a Saga (CR 715.2b).
     LoreCountersAdded {
         object: ObjId,
         before: u32,

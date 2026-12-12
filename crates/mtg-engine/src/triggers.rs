@@ -527,7 +527,7 @@ impl Game {
             return;
         }
         // The initiative's "whenever one or more creatures a player controls deal combat
-        // damage to the player who has the initiative" (CR 726.2). (It reads only combat
+        // damage to the player who has the initiative" (CR 727.2). (It reads only combat
         // damage, which a permanent's entering triggering nothing doesn't affect.)
         crate::monarch_initiative::detect_batch(self, batch);
         let mut sources = self.current_trigger_sources();
@@ -1108,8 +1108,8 @@ impl Game {
                 }
             }
         }
-        // The monarch's and the initiative's inherent triggered abilities (CR 725.2,
-        // 726.2).
+        // The monarch's and the initiative's inherent triggered abilities (CR 726.2,
+        // 727.2).
         if !entering_off {
             crate::monarch_initiative::detect(self, ev);
             // Keywords' sourceless triggered abilities (e.g. speed's, CR 702.179d).
@@ -2326,7 +2326,7 @@ impl Game {
                 }
             }
             // Player actions reported by their own events: "whenever you become the
-            // monarch" (CR 725.1), "take the initiative" (CR 726.1), "shuffle".
+            // monarch" (CR 726.1), "take the initiative" (CR 727.1), "shuffle".
             (
                 TriggerCond::PlayerAction { name, who },
                 Event::BecameMonarch { player }
@@ -3278,7 +3278,11 @@ impl Game {
             t.source_lki.clone(),
         );
         // CR 603.3c–d: choose modes and targets; if targets can't be chosen, remove it.
+        let events_before = self.events.len();
         if !self.choose_modes_and_targets(id, &body, &mut ctx) {
+            // Its modes weren't chosen after all: nobody faced a dilemma for it (CR
+            // 700.17), as when a spell or activation that can't be completed is reversed.
+            crate::kw::dilemma::retract(self, id, events_before);
             self.stack.retain(|x| *x != id);
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.state_triggers_active

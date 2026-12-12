@@ -188,7 +188,7 @@ fn affinity_applies_to_the_prototyped_spell() {
 
 #[test]
 fn a_prototype_card_is_colorless_outside_the_stack_and_battlefield() {
-    cr!("702.160a", "718.4");
+    cr!("702.160a", "719.4");
     ruling!(
         "Frogmyr Enforcer",
         "A prototype card is a colorless card in every zone except the stack or the battlefield, as well as while on the stack or the battlefield if not cast as a prototyped spell."
@@ -253,7 +253,7 @@ fn a_permission_to_cast_red_spells_permits_the_prototyped_spell() {
 
 #[test]
 fn copies_made_by_skitterbeam_battalion_have_its_prototyped_characteristics() {
-    cr!("702.160a", "718.3d");
+    cr!("702.160a", "719.3d");
     ruling!(
         "Skitterbeam Battalion",
         "The copies will have the same mana cost, mana value, color, power, and toughness as Skitterbeam Battalion, which vary depending on whether it was cast as a prototyped spell."

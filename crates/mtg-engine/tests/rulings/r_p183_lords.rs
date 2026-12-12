@@ -123,7 +123,7 @@ fn a_creature_with_several_of_the_listed_types_gets_the_bonus_once() {
 
 #[test]
 fn vault_12_counts_rad_counters_of_players_in_the_game_and_counters_each_zombie_mutant_once() {
-    cr!("714.2b", "800.4", "122.1");
+    cr!("715.2b", "800.4", "122.1");
     ruling!(
         "Vault 12: The Necropolis",
         "A creature you control that’s both a Zombie and a Mutant will get only two +1/+1 counters from Vault 12’s last ability."

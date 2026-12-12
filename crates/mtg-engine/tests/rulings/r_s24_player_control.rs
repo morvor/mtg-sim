@@ -1,4 +1,4 @@
-//! Rulings batch S24 — controlling another player (CR 723): Emrakul, the Promised End and
+//! Rulings batch S24 — controlling another player (CR 724): Emrakul, the Promised End and
 //! Sorin Markov's last ability.
 
 use crate::r_s01_common::supported;
@@ -37,7 +37,7 @@ fn sorin(t: &mut TestGame) {
 
 #[test]
 fn the_controlled_player_is_still_active_and_keeps_control_of_their_objects() {
-    cr!("723.1", "723.3", "723.5");
+    cr!("724.1", "724.3", "724.5");
     ruling!(
         "Emrakul, the Promised End",
         "The player you’re controlling is still the active player during that turn."
@@ -73,7 +73,7 @@ fn the_controlled_player_is_still_active_and_keeps_control_of_their_objects() {
 
 #[test]
 fn the_controller_cant_make_the_controlled_player_concede() {
-    cr!("723.6");
+    cr!("724.6");
     ruling!(
         "Emrakul, the Promised End",
         "You can’t make the affected player concede. That player may choose to concede at any time, even while you’re controlling that player."
@@ -93,7 +93,7 @@ fn the_controller_cant_make_the_controlled_player_concede() {
 
 #[test]
 fn the_controller_sees_what_the_controlled_player_sees() {
-    cr!("723.4");
+    cr!("724.4");
     ruling!(
         "Sorin Markov",
         "While controlling another player, you can see all cards in the game that player can see. This includes cards in that player’s hand, face-down cards that player controls, and any cards in that player’s library the player may look at."
@@ -113,7 +113,7 @@ fn the_controller_sees_what_the_controlled_player_sees() {
 
 #[test]
 fn the_controller_cant_see_the_sideboard_or_choose_a_card_from_outside_the_game() {
-    cr!("723.4");
+    cr!("724.4");
     ruling!(
         "Sorin Markov",
         "Controlling a player doesn’t allow you to look at that player’s sideboard. If an effect instructs that player to choose a card from outside the game, you can’t have that player choose any card."

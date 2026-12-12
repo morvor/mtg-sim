@@ -1,11 +1,11 @@
-//! Double-faced cards returning to the battlefield transformed (CR 712.14, 701.27):
+//! Double-faced cards returning to the battlefield transformed (CR 712.11, 701.27):
 //!
 //! * "When ~ dies, return it to the battlefield [tapped and] transformed under its
 //!   owner's control [with three time counters on it]", "Return ~ from your graveyard to
 //!   the battlefield transformed", "Put ~ from your graveyard onto the battlefield
 //!   transformed": the card (found in the graveyard by a dies trigger, CR 400.7e) enters
 //!   with its back face up; a card that isn't a double-faced card stays where it is
-//!   (CR 712.14a, see `Game::move_forbidden`).
+//!   (CR 712.11a, see `Game::move_forbidden`).
 //! * "... attached to target opponent": an Aura back face enters attached to the target.
 //! * "... at the beginning of the next end step": the delayed-trigger pattern
 //!   (`triggers_delayed.rs`) wraps this effect; its delayed ability returns the card then
@@ -61,7 +61,7 @@ fn transformed_destination(s: &str, what: &Sel, b: &mut Builder) -> Option<Desti
             t = x.trim_start();
         } else if let Some(x) = t
             .strip_prefix("transformed")
-            // CR 712.14a: "converted" also means with its back face up.
+            // CR 712.11a: "converted" also means with its back face up.
             .or_else(|| t.strip_prefix("converted"))
         {
             d.transformed = true;

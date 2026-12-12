@@ -1039,7 +1039,7 @@ impl Renderer<'_> {
                 let l = crate::rule_statics::turns_taken::ordinal_list(n);
                 format!("it's your {l} turn of the game")
             }
-            // CR 730.1: "it's neither day nor night" (the game has neither designation).
+            // CR 731.1: "it's neither day nor night" (the game has neither designation).
             Condition::And(v)
                 if v.len() == 2
                     && v.iter().any(|x| matches!(x, Condition::Not(c) if matches!(c.as_ref(), Condition::IsDay)))
@@ -1434,7 +1434,7 @@ impl Renderer<'_> {
             Condition::Custom(n) if n == "you_were_the_starting_player" => {
                 "you weren't the starting player".into()
             }
-            // "if there is no monarch" (CR 724.1: no player is the monarch).
+            // "if there is no monarch" (CR 725.1: no player is the monarch).
             Condition::PlayerMatches(PlayerRef::EachPlayer, PlayerFilter::Monarch) => {
                 "there is no monarch".into()
             }

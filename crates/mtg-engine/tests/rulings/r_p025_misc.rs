@@ -291,7 +291,7 @@ fn shapeshifters_marrow_triggers_for_each_opponent_in_two_headed_giant() {
 
 #[test]
 fn the_eleventh_hour_finds_a_doctor_by_creature_type() {
-    cr!("205.3m", "701.23a", "714.2b");
+    cr!("205.3m", "701.23a", "715.2b");
     ruling!(
         "The Eleventh Hour",
         "The Eleventh Hour's first ability can find any card with the Doctor creature type, not cards with the word \"Doctor\" in the name."

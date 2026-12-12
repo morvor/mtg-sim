@@ -700,7 +700,7 @@ fn draco_upkeep_cost_is_reduced_by_domain() {
 
 #[test]
 fn urzas_saga_finds_an_artifact_with_mana_cost_0_or_1() {
-    cr!("202.1", "714.2c");
+    cr!("202.1", "715.2c");
     // "III — Search your library for an artifact card with mana cost {0} or {1}, put it
     // onto the battlefield, then shuffle."
     let mut t = TestGame::new(2);

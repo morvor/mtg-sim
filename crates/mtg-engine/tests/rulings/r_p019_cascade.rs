@@ -153,7 +153,7 @@ fn cascade_uses_the_mana_value_not_the_cost_paid() {
 
 #[test]
 fn cascade_cant_cast_a_face_with_a_greater_mana_value() {
-    cr!("702.85a", "712.11b");
+    cr!("702.85a", "712.8b");
     ruling!(
         "Wild-Magic Sorcerer",
         "Due to a recent rules change to cascade, not only do you stop exiling cards if you exile a nonland card with lesser mana value than the spell with cascade, but the resulting spell you cast must also have lesser mana value. Previously, in cases where a card's mana value differed from the resulting spell, such as with some modal double-faced cards or cards with an Adventure, you could cast a spell with a higher mana value than the exiled card."

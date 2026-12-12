@@ -142,7 +142,7 @@ fn reclaim_puts_a_card_from_your_graveyard_on_top_of_your_library() {
 
 #[test]
 fn peer_review_creates_a_named_cadet_and_surveils() {
-    cr!("608.2", "111.1", "111.4", "701.25a", "722.3c");
+    cr!("608.2", "111.1", "111.4", "701.25a", "723.3c");
     // Prudent Fateseer // Peer Review: "Create a 2/2 colorless Wizard Soldier creature
     // token named Cadet. Surveil 1."
     const CARD: &str = "Prudent Fateseer // Peer Review";

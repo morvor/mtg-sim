@@ -69,7 +69,7 @@ fn land_play_permissions_dont_change_timing_or_the_number_of_land_plays() {
 
 #[test]
 fn graveyard_land_permissions_dont_allow_activating_abilities_or_casting_spell_faces() {
-    cr!("305.2", "712.12", "702.29a", "602.2");
+    cr!("305.2", "712.9", "702.29a", "602.2");
     ruling!(
         "Ancient Greenwarden",
         "Ancient Greenwarden doesn't allow you to activate abilities (such as cycling) of land cards in your graveyard."
