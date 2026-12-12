@@ -700,7 +700,12 @@ impl Game {
                 let (stayed, objs) = if matches!(to.position, LibraryPosition::Shuffled) {
                     (Vec::new(), objs)
                 } else {
-                    crate::dig_steps::rearrange_in_libraries(self, objs, to, ctx.controller)
+                    // Arranged by the player the text names, or else their owner (CR 401.4).
+                    let by = to
+                        .arranged_by
+                        .as_ref()
+                        .and_then(|r| self.eval_player(r, ctx));
+                    crate::dig_steps::rearrange_in_libraries(self, objs, to, by)
                 };
                 // Put somewhere: not among "the rest" of the cards looked at
                 // (`DigStep::Rest`), though they stay in the library.

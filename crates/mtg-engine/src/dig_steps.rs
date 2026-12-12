@@ -196,14 +196,15 @@ fn place(g: &mut Game, cards: Vec<ObjectId>, to: &Destination, ctx: &mut Ctx) ->
     if to.zone != ZoneKind::Library || !to.position_choice.is_empty() {
         return g.move_to_destination(cards, to, ctx);
     }
-    let (mut out, elsewhere) = rearrange_in_libraries(g, cards, to, ctx.controller);
+    let (mut out, elsewhere) = rearrange_in_libraries(g, cards, to, Some(ctx.controller));
     out.extend(g.move_to_destination(elsewhere, to, ctx));
     out
 }
 
 /// Of `cards` put `to` a position of their owners' libraries, those already in their
 /// owners' libraries stay there and are rearranged (no zone change, CR 400.7; revealed
-/// ones become new objects, CR 701.20d), in the order `orderer` chooses (CR 401.4). Returns
+/// ones become new objects, CR 701.20d), in the order `orderer` chooses (`None`: each
+/// library's owner, CR 401.4). Returns
 /// the objects they are afterwards, and the other cards (to be moved there). With any
 /// other destination (or one whose position is chosen as the cards are put there), every
 /// card is returned as one to move.
@@ -211,7 +212,7 @@ pub(crate) fn rearrange_in_libraries(
     g: &mut Game,
     cards: Vec<ObjectId>,
     to: &Destination,
-    orderer: PlayerId,
+    orderer: Option<PlayerId>,
 ) -> (Vec<ObjectId>, Vec<ObjectId>) {
     if to.zone != ZoneKind::Library || !to.position_choice.is_empty() {
         return (Vec::new(), cards);
@@ -229,7 +230,13 @@ pub(crate) fn rearrange_in_libraries(
             .copied()
             .filter(|o| g.obj(*o).owner == owner)
             .collect();
-        rearrange(g, owner, mine.clone(), to.position, orderer);
+        rearrange(
+            g,
+            owner,
+            mine.clone(),
+            to.position,
+            orderer.unwrap_or(owner),
+        );
         out.extend(mine.iter().map(|o| g.current(*o)));
     }
     (out, elsewhere)

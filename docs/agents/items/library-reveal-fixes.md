@@ -59,7 +59,8 @@ has landed). `cargo test --workspace` passes; yield row; notify.
      Time, Munda, Cream of the Crop, Lantern of Revealing, Kaboom!, Cosmic Cube, Voda Sea Scavenger, ...:
      49 cards by AST shape) was a zone change (new objects for every card, a library-to-library
      zone-change event); it now rearranges them (`dig_steps::rearrange_in_libraries`, no zone change,
-     CR 400.7) and keeps them out of a following "the rest";
+     CR 400.7; arranged by the player `Destination::arranged_by` names, else their owner, CR 401.4) and
+     keeps them out of a following "the rest";
    - fixed: `dig_steps::rearrange` left cards put "Nth from the top" where they were;
    - fixed: clash didn't reveal the clashed cards (no `revealed` event, no reveal record); it does now
      (CR 701.30a), so a clashed card put on the bottom becomes a new object;
