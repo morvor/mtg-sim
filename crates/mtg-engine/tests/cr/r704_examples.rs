@@ -86,7 +86,9 @@ fn lichs_mirror_replaces_a_double_game_loss_once() {
     assert_eq!(
         t.g.turn_events
             .iter()
-            .filter(|e| matches!(e, mtg_engine::events::Event::Shuffled { player } if *player == P0))
+            .filter(
+                |e| matches!(e, mtg_engine::events::Event::Shuffled { player } if *player == P0)
+            )
             .count(),
         1
     );

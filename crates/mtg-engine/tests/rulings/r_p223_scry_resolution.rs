@@ -65,7 +65,10 @@ fn oath_of_jace_with_no_planeswalkers_doesnt_scry() {
         giants(&mut t, P0, 3);
         t.battlefield(P0, "Oath of Jace");
         t.battlefield(P0, "Arwen Undómiel");
-        for name in ["Samut, Tyrant Smasher", "Jace Beleren"].iter().take(walkers) {
+        for name in ["Samut, Tyrant Smasher", "Jace Beleren"]
+            .iter()
+            .take(walkers)
+        {
             t.battlefield(P0, name);
         }
         t.set_step(P0, Step::End);
@@ -207,7 +210,10 @@ fn overwhelmed_apprentice_scries_once_after_every_opponent_mills() {
 #[test]
 fn mischievous_chimera_scries_once_however_many_opponents_are_dealt_damage() {
     cr!("608.2c", "701.22a");
-    ruling!("Mischievous Chimera", "You scry 1 just once, no matter how many opponents are dealt damage.");
+    ruling!(
+        "Mischievous Chimera",
+        "You scry 1 just once, no matter how many opponents are dealt damage."
+    );
     supported("Mischievous Chimera");
     let mut t = TestGame::new(3);
     giants(&mut t, P0, 3);
@@ -237,7 +243,10 @@ fn two_headed() -> TestGame {
 #[test]
 fn two_headed_giant_each_opponent_loses_life_but_you_scry_once() {
     cr!("810.9", "701.22a");
-    ruling!("Mischievous Chimera", "In a Two-Headed Giant game, each opposing team loses 2 life and you scry 1.");
+    ruling!(
+        "Mischievous Chimera",
+        "In a Two-Headed Giant game, each opposing team loses 2 life and you scry 1."
+    );
     supported("Mischievous Chimera");
     let mut t = two_headed();
     giants(&mut t, P0, 3);
@@ -332,7 +341,10 @@ fn netherese_puzzle_ward_scries_before_drawing_for_a_natural_four() {
 #[test]
 fn lifecrafters_bestiary_scries_before_the_draw() {
     cr!("503.1", "504.1", "701.22a");
-    ruling!("Lifecrafter's Bestiary", "The draw step is after the upkeep step, so you'll scry 1 before you draw for the turn.");
+    ruling!(
+        "Lifecrafter's Bestiary",
+        "The draw step is after the upkeep step, so you'll scry 1 before you draw for the turn."
+    );
     supported("Lifecrafter's Bestiary");
     let mut t = TestGame::new(2);
     let g = giants(&mut t, P0, 2);
@@ -388,7 +400,10 @@ fn tenth_district_legionnaire_scries_even_without_the_counter() {
 #[test]
 fn harsh_scrutiny_scries_even_with_no_creature_card_to_discard() {
     cr!("608.2c", "701.9a");
-    ruling!("Harsh Scrutiny", "You scry 1 even if that player has no creature card to discard.");
+    ruling!(
+        "Harsh Scrutiny",
+        "You scry 1 even if that player has no creature card to discard."
+    );
     supported("Harsh Scrutiny");
     let mut t = TestGame::new(2);
     giants(&mut t, P0, 3);
@@ -468,7 +483,10 @@ fn library_top(t: &TestGame) -> ObjectId {
 #[test]
 fn arwen_finishes_scrying_before_choosing_a_target() {
     cr!("701.22d", "603.3d");
-    ruling!("Arwen Undómiel", "You finish scrying before choosing a target for Arwen's first ability.");
+    ruling!(
+        "Arwen Undómiel",
+        "You finish scrying before choosing a target for Arwen's first ability."
+    );
     supported("Arwen Undómiel");
     let mut t = TestGame::new(2);
     giants(&mut t, P0, 3);
@@ -564,7 +582,10 @@ fn aangs_iceberg_must_still_be_there_to_be_sacrificed_for_the_scry() {
         let berg = t.battlefield(P0, "Aang's Iceberg");
         t.lands(P0, "Wastes", 3);
         t.activate(P0, berg, 0, &[]).expect("waterbend");
-        assert!(t.on_battlefield(berg), "sacrificed on resolution, not as a cost");
+        assert!(
+            t.on_battlefield(berg),
+            "sacrificed on resolution, not as a cost"
+        );
         if leaves {
             destroy(&mut t, berg);
         }
@@ -617,12 +638,11 @@ fn a_shard_token_is_a_colorless_enchantment_that_scries_then_draws() {
     t.cast(P0, niko).x(1).go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Niko Aris").len(), 1);
-    let shards: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.has_subtype("Shard"))
-        .map(|o| o.id)
-        .collect();
+    let shards: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Shard"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(shards.len(), 1, "X = 1 Shard token");
     let shard = shards[0];
     let o = t.obj_now(shard);
@@ -737,7 +757,10 @@ fn synchronized_eviction_costs_less_with_two_creatures_sharing_a_type() {
 #[test]
 fn galadriel_reveals_after_the_scry_is_finished() {
     cr!("701.22d", "603.2", "701.20a");
-    ruling!("Galadriel of Lothlórien", "You finish scrying before revealing the top card of your library.");
+    ruling!(
+        "Galadriel of Lothlórien",
+        "You finish scrying before revealing the top card of your library."
+    );
     supported("Galadriel of Lothlórien");
     // "Whenever you scry, you may reveal the top card of your library. If a land card is
     // revealed this way, put it onto the battlefield tapped." Library: Hill Giant, then
@@ -802,7 +825,10 @@ fn elven_farsight_draws_if_a_creature_card_is_revealed() {
 #[test]
 fn inspire_awe_scries_as_it_resolves_and_prevents_other_combat_damage() {
     cr!("608.2c", "615.1", "701.22a");
-    ruling!("Inspire Awe", "You scry 2 while Inspire Awe is resolving, not after damage is prevented.");
+    ruling!(
+        "Inspire Awe",
+        "You scry 2 while Inspire Awe is resolving, not after damage is prevented."
+    );
     supported("Inspire Awe");
     // "Prevent all combat damage that would be dealt this turn except combat damage that
     // would be dealt by enchanted creatures and enchantment creatures. Scry 2."

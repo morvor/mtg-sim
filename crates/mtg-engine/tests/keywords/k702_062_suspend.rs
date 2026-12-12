@@ -45,7 +45,10 @@ fn a_suspended_creature_counts_down_is_cast_and_has_haste() {
         "Lotus Bloom",
         "Exiling a card with suspend isn't casting that card. This action doesn't use the stack and can't be responded to."
     );
-    ruling!("Lotus Bloom", "Cards exiled with suspend are exiled face up.");
+    ruling!(
+        "Lotus Bloom",
+        "Cards exiled with suspend are exiled face up."
+    );
     assert_supported("Keldon Halberdier");
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 1);
@@ -289,10 +292,7 @@ fn countering_the_upkeep_trigger_removes_no_counter() {
 #[test]
 fn casting_with_suspend_is_casting_without_paying_the_mana_cost() {
     cr!("702.62d");
-    ruling!(
-        "Lotus Bloom",
-        "You can, however, pay additional costs."
-    );
+    ruling!("Lotus Bloom", "You can, however, pay additional costs.");
     ruling!(
         "Lotus Bloom",
         "The mana value of a spell cast without paying its mana cost is determined by its mana cost"
@@ -515,12 +515,11 @@ fn an_ability_can_trigger_when_the_last_time_counter_is_removed_in_exile() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert!(t.on_battlefield(knight));
-    let tokens: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Knight"))
-        .map(|o| o.chars.has_keyword(KeywordKind::Haste))
-        .collect();
+    let tokens: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Knight"))
+            .map(|o| o.chars.has_keyword(KeywordKind::Haste))
+            .collect();
     assert_eq!(tokens, vec![true]);
 }
 

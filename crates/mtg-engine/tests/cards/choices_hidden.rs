@@ -30,7 +30,8 @@ fn guardian_archon_secret_opponent_revealed_as_a_cost_gives_protection_from_them
     let ch = &t.g.obj(archon).choices;
     assert_eq!(ch.player, Some(P2));
     assert_eq!(ch.secret, vec![P0], "chosen secretly");
-    t.activate(P0, archon, 0, &[Entity::Object(archon)]).unwrap();
+    t.activate(P0, archon, 0, &[Entity::Object(archon)])
+        .unwrap();
     assert!(
         t.g.obj(archon).choices.secret.is_empty(),
         "the cost reveals the choice"
@@ -62,7 +63,9 @@ fn guardian_archon_without_a_chosen_opponent_the_reveal_cost_cant_be_paid() {
     // Put onto the battlefield without entering through its replacement effect: no
     // opponent was chosen.
     let archon = t.battlefield(P0, "Guardian Archon");
-    assert!(t.activate(P0, archon, 0, &[Entity::Object(archon)]).is_err());
+    assert!(t
+        .activate(P0, archon, 0, &[Entity::Object(archon)])
+        .is_err());
 }
 
 #[test]
@@ -143,7 +146,10 @@ fn stalking_leonin_does_nothing_to_an_attacker_of_another_opponent() {
     t.activate(P0, leonin, 0, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
     assert!(t.on_battlefield(bears), "P1 isn't the chosen player");
-    assert!(t.g.obj(leonin).choices.secret.is_empty(), "but it was revealed");
+    assert!(
+        t.g.obj(leonin).choices.secret.is_empty(),
+        "but it was revealed"
+    );
 }
 
 #[test]
@@ -163,7 +169,8 @@ fn emissary_of_grudges_redirects_a_spell_of_the_chosen_player_that_targets_you()
     let bolt = t.hand(P1, "Lightning Bolt");
     let spell = t.cast(P1, bolt).target(Entity::Player(P0)).go();
     // The new target: P1 themself.
-    t.activate(P0, emissary, 0, &[Entity::Object(spell)]).unwrap();
+    t.activate(P0, emissary, 0, &[Entity::Object(spell)])
+        .unwrap();
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.resolve_all();
     assert_eq!(t.life(P0), 20);
@@ -205,10 +212,14 @@ fn a_killer_among_us_bonus_only_for_a_token_of_the_secretly_chosen_type() {
         ]),
     );
     t.advance_to(P0, Step::DeclareAttackers);
-    t.activate(P0, killer, 0, &[Entity::Object(goblin)]).unwrap();
+    t.activate(P0, killer, 0, &[Entity::Object(goblin)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.counters(goblin, "+1/+1"), 3);
-    assert!(t.obj_now(goblin).chars.has_keyword(mtg_engine::keywords::KeywordKind::Deathtouch));
+    assert!(t
+        .obj_now(goblin)
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Deathtouch));
 }
 
 #[test]
@@ -219,13 +230,12 @@ fn a_killer_among_us_wrong_type_gets_nothing() {
     t.answer(P0, DecisionKind::Option, Answer::Index(2)); // Goblin
     let killer = t.enter(P0, "A Killer Among Us");
     t.resolve_all();
-    let human = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| t.g.obj(*id).chars.has_subtype("Human"))
-        .unwrap();
+    let human =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).chars.has_subtype("Human"))
+            .unwrap();
     t.g.objects[human.0 as usize].summoning_sick = false;
     t.advance_to(P0, Step::BeginningOfCombat);
     t.answer(

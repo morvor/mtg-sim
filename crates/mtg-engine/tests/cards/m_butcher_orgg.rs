@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn unblocked_it_divides_damage_among_the_player_and_their_creatures() {
     cr!("510.1b");
-    ruling!("Butcher Orgg", "You can use the ability to divide damage even if it is not blocked.");
+    ruling!(
+        "Butcher Orgg",
+        "You can use the ability to divide damage even if it is not blocked."
+    );
     let mut t = TestGame::new(2);
     let orgg = t.battlefield(P0, "Butcher Orgg");
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -64,7 +67,11 @@ fn blocked_with_its_blockers_gone_it_assigns_nothing() {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(orgg, Entity::Player(P1))]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, orgg)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, orgg)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     t.g.destroy(giant, None);
     t.settle();

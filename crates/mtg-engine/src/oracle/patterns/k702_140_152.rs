@@ -18,8 +18,7 @@
 //! * "Whenever ~ trains" (CR 702.149c), and phrases of cards with training.
 
 use super::{
-    AbilityPattern, ConditionPattern, EffectPattern, FollowupPattern, StaticPattern,
-    TriggerPattern,
+    AbilityPattern, ConditionPattern, EffectPattern, FollowupPattern, StaticPattern, TriggerPattern,
 };
 use crate::ability::*;
 use crate::keywords::KeywordKind;
@@ -484,7 +483,8 @@ inventory::submit! { TriggerPattern { name: "~ trains", priority: 100, parse: tr
 /// graveyard" (Savior of Ollenbock, whose ability triggers when it trains): the cards are
 /// exiled with it (CR 607.2a).
 fn exile_creature_or_creature_card(l: &str, b: &mut Builder) -> Option<Effect> {
-    let text = "up to one other target creature from the battlefield or creature card from a graveyard";
+    let text =
+        "up to one other target creature from the battlefield or creature card from a graveyard";
     if end(l).strip_prefix("exile ")? != text {
         return None;
     }

@@ -154,7 +154,10 @@ fn vedalken_shackles_compares_power_with_the_number_of_islands() {
     t.activate(P0, shackles, 0, &[bears.into()]).unwrap();
     let cands = last_target_candidates(&t, P0);
     assert!(cands.contains(&bears.into()));
-    assert!(!cands.contains(&giant.into()), "power 3 is more than two Islands");
+    assert!(
+        !cands.contains(&giant.into()),
+        "power 3 is more than two Islands"
+    );
     t.resolve();
     assert_eq!(t.obj_now(bears).controller, P0);
 }
@@ -240,7 +243,7 @@ fn porphyry_nodes_destroys_the_creature_with_the_least_power() {
     t.battlefield(P0, "Porphyry Nodes");
     let elves = t.battlefield(P1, "Llanowar Elves"); // 1/1
     let bears = t.battlefield(P0, "Grizzly Bears"); // 2/2
-    // Protection from white: not targeted, still destroyed.
+                                                    // Protection from white: not targeted, still destroyed.
     let knight = t.battlefield(P1, "Black Knight"); // 2/2, protection from white
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
@@ -287,7 +290,10 @@ fn blot_out_exiles_the_opponents_creature_or_planeswalker_with_the_greatest_mana
         "Blot Out",
         "Consider all creatures and planeswalkers the target opponent controls as one group"
     );
-    ruling!("Blot Out", "A permanent with hexproof may be exiled this way");
+    ruling!(
+        "Blot Out",
+        "A permanent with hexproof may be exiled this way"
+    );
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant"); // 4
     let elspeth = t.battlefield(P1, "Elspeth, Sun's Champion"); // 6
@@ -336,9 +342,7 @@ fn patch_up_targets_must_have_total_mana_value_three_or_less() {
     t.lands(P0, "Plains", 3);
     let c = t.hand(P0, "Patch Up");
     // Bears and Hill Giant together are too much: only a legal group is chosen.
-    t.cast(P0, c)
-        .targets(&[bears.into(), giant.into()])
-        .go();
+    t.cast(P0, c).targets(&[bears.into(), giant.into()]).go();
     t.resolve();
     assert!(t.named_on_battlefield("Grizzly Bears").len() == 1);
     assert!(t.named_on_battlefield("Hill Giant").is_empty());
@@ -372,17 +376,16 @@ fn protean_hulk_finds_creatures_with_total_mana_value_six_or_less() {
     let w = t.library_top(P0, "Hill Giant"); // 4
     let x = t.library_top(P0, "Hill Giant"); // 4
     let y = t.library_top(P0, "Grizzly Bears"); // 2
-    // Choosing both Hill Giants (8) isn't allowed: the cards found are a legal group.
+                                                // Choosing both Hill Giants (8) isn't allowed: the cards found are a legal group.
     t.answer_choose(P0, &[w.into(), x.into(), y.into()]);
     t.g.destroy(hulk, None);
     t.resolve_all();
-    let total: u32 = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).controller == P0)
-        .map(|o| t.g.mana_value_of(*o))
-        .sum();
+    let total: u32 =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).controller == P0)
+            .map(|o| t.g.mana_value_of(*o))
+            .sum();
     assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert_eq!(total, 6);
@@ -507,7 +510,6 @@ fn ancient_ooze_counts_the_total_mana_value_of_other_creatures() {
     assert_eq!(t.pt(ooze), (6, 6));
 }
 
-
 #[test]
 fn uncage_the_menagerie_finds_creatures_with_mana_value_x_and_different_names() {
     cr!("201.2b", "107.3a");
@@ -572,13 +574,21 @@ fn reciprocate_exiles_only_a_creature_that_dealt_damage_to_you_this_turn() {
     t.set_step(P1, Step::BeginningOfCombat);
     t.attack(&[(bears, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 18);
-    let in_hand = t
-        .g
-        .move_object(bears, mtg_engine::object::Zone::Hand(P1), mtg_engine::events::MoveCause::Effect, None)
+    let in_hand =
+        t.g.move_object(
+            bears,
+            mtg_engine::object::Zone::Hand(P1),
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
-    let back = t
-        .g
-        .move_object(in_hand, mtg_engine::object::Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None)
+    let back =
+        t.g.move_object(
+            in_hand,
+            mtg_engine::object::Zone::Battlefield,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
     let giant = t.battlefield(P1, "Hill Giant");
     t.lands(P0, "Plains", 1);
@@ -595,7 +605,10 @@ fn reciprocate_exiles_only_a_creature_that_dealt_damage_to_you_this_turn() {
 #[test]
 fn legions_to_ashes_exiles_the_target_and_that_players_tokens_with_its_name() {
     cr!("201.2a");
-    ruling!("Legions to Ashes", "The target permanent need not be a token");
+    ruling!(
+        "Legions to Ashes",
+        "The target permanent need not be a token"
+    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let other = t.battlefield(P1, "Grizzly Bears"); // not a token: stays
@@ -647,7 +660,10 @@ fn surgical_extraction_may_leave_cards_even_in_the_graveyard() {
     t.answer_choose(P0, &[a.into(), in_hand.into()]);
     t.cast(P0, s).target(a).go();
     t.resolve();
-    assert_eq!(t.zone(t.g.current(b)), mtg_engine::object::Zone::Graveyard(P1));
+    assert_eq!(
+        t.zone(t.g.current(b)),
+        mtg_engine::object::Zone::Graveyard(P1)
+    );
     assert!(!t.in_hand(P1, "Grizzly Bears"));
     assert!(t.g.player(P1).library.contains(&t.g.current(lib)));
 }
@@ -668,7 +684,10 @@ fn extirpate_exiles_every_copy_in_the_graveyard() {
     t.cast(P0, s).target(a).go();
     t.resolve();
     assert!(t.in_exile("Grizzly Bears"));
-    assert_ne!(t.zone(t.g.current(b)), mtg_engine::object::Zone::Graveyard(P1));
+    assert_ne!(
+        t.zone(t.g.current(b)),
+        mtg_engine::object::Zone::Graveyard(P1)
+    );
     assert_eq!(t.zone(giant), mtg_engine::object::Zone::Graveyard(P1));
 }
 
@@ -792,16 +811,23 @@ fn an_ability_after_a_comma_list_describes_its_last_item() {
     assert!(cands.contains(&relic.into()), "any artifact");
     assert!(cands.contains(&artifact.into()));
     assert!(cands.contains(&drake.into()));
-    assert!(!cands.contains(&bears.into()), "only a creature with flying");
+    assert!(
+        !cands.contains(&bears.into()),
+        "only a creature with flying"
+    );
     t.resolve();
     assert!(!t.on_battlefield(relic));
     // Exorcise: "... or creature with power 4 or greater": a power only for creatures.
-    let (f, _, _) = parse_object_phrase("artifact, enchantment, or creature with power 4 or greater")
-        .unwrap();
-    assert!(matches!(&f, Filter::Or(v) if matches!(v[0], Filter::Type(_))), "{f:?}");
+    let (f, _, _) =
+        parse_object_phrase("artifact, enchantment, or creature with power 4 or greater").unwrap();
+    assert!(
+        matches!(&f, Filter::Or(v) if matches!(v[0], Filter::Type(_))),
+        "{f:?}"
+    );
     // Mana value describes them all.
     let (f, _, _) =
-        parse_object_phrase("artifact, creature, or enchantment with mana value 3 or less").unwrap();
+        parse_object_phrase("artifact, creature, or enchantment with mana value 3 or less")
+            .unwrap();
     assert!(matches!(&f, Filter::And(_)), "{f:?}");
 }
 
@@ -817,7 +843,10 @@ fn fear_fire_foes_damages_the_other_creatures_of_the_targets_controller() {
     t.cast(P0, s).x(2).target(target).go();
     t.resolve();
     assert_eq!(t.obj_now(target).damage, 2);
-    assert!(!t.on_battlefield(theirs), "1 damage: same controller as the target");
+    assert!(
+        !t.on_battlefield(theirs),
+        "1 damage: same controller as the target"
+    );
     assert!(t.on_battlefield(mine));
 }
 
@@ -870,7 +899,10 @@ fn hammerhead_tyrant_compares_with_the_cast_spells_mana_value() {
     t.settle();
     let cands = last_target_candidates(&t, P0);
     assert!(cands.contains(&bears.into()));
-    assert!(!cands.contains(&giant.into()), "mana value 4 is greater than 2");
+    assert!(
+        !cands.contains(&giant.into()),
+        "mana value 4 is greater than 2"
+    );
     t.resolve_all();
     assert!(t.in_hand(P1, "Grizzly Bears"));
     assert!(t.on_battlefield(giant));
@@ -946,7 +978,6 @@ fn vulpine_harvester_compares_with_the_attackers_total_power() {
         );
     }
 }
-
 
 #[test]
 fn scrap_welder_returns_a_card_with_mana_value_less_than_the_sacrificed_ones() {
@@ -1025,4 +1056,3 @@ fn another_card_in_a_dies_trigger_isnt_the_dead_creatures_card() {
         "another artifact card: not Myr Retriever itself"
     );
 }
-

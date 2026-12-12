@@ -16,7 +16,10 @@ fn empty_library(t: &mut TestGame, p: PlayerId) {
 fn permanents_are_shuffled_away_and_replaced() {
     cr!("701.24a");
     ruling!("Warp World", "All of these cards enter at the same time");
-    ruling!("Warp World", "Each player puts all enchantment cards revealed this way onto the battlefield");
+    ruling!(
+        "Warp World",
+        "Each player puts all enchantment cards revealed this way onto the battlefield"
+    );
     let mut t = TestGame::new(2);
     empty_library(&mut t, P0);
     empty_library(&mut t, P1);
@@ -78,6 +81,13 @@ fn the_rest_go_to_the_bottom_in_the_order_their_owner_chooses() {
         // Listed top first: the last one listed is at the very bottom.
         let bottom = t.g.obj(t.g.player(P0).library[0]).chars.name.to_string();
         assert_eq!(t.library_size(P0), 2);
-        assert_eq!(bottom, if reversed { items[0].clone() } else { items[1].clone() });
+        assert_eq!(
+            bottom,
+            if reversed {
+                items[0].clone()
+            } else {
+                items[1].clone()
+            }
+        );
     }
 }

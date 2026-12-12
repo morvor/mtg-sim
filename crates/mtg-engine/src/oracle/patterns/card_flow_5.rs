@@ -23,7 +23,9 @@ fn which_have(l: &str, b: &mut Builder) -> Option<Effect> {
     if !l.contains(" which have ") && !l.contains(" which has ") {
         return None;
     }
-    let l = l.replace(" which have ", " with ").replace(" which has ", " with ");
+    let l = l
+        .replace(" which have ", " with ")
+        .replace(" which has ", " with ");
     parse_clause(&l, b)
 }
 
@@ -308,21 +310,20 @@ inventory::submit! { EffectPattern { name: "card flow 5: [player] does X, then d
 fn player_reveals_until(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let l = l.strip_prefix("then ").unwrap_or(l);
-    let (who, rest) = if let Some(r) =
-        l.strip_prefix("they reveal cards from the top of their library until ")
-    {
-        (b.it_player.clone(), r)
-    } else {
-        let (subj, r) = l.split_once(" reveals cards from the top of their library until ")?;
-        if subj == "you" || subj.starts_with("each ") || subj.contains(" and ") {
-            return None;
-        }
-        let (who, tail) = crate::oracle::effects::player_ref(subj, b)?;
-        if !tail.trim().is_empty() {
-            return None;
-        }
-        (who, r)
-    };
+    let (who, rest) =
+        if let Some(r) = l.strip_prefix("they reveal cards from the top of their library until ") {
+            (b.it_player.clone(), r)
+        } else {
+            let (subj, r) = l.split_once(" reveals cards from the top of their library until ")?;
+            if subj == "you" || subj.starts_with("each ") || subj.contains(" and ") {
+                return None;
+            }
+            let (who, tail) = crate::oracle::effects::player_ref(subj, b)?;
+            if !tail.trim().is_empty() {
+                return None;
+            }
+            (who, r)
+        };
     if matches!(who, PlayerRef::You)
         || super::oracle_hardening_referents::is_no_player_referent(&who)
     {
@@ -454,7 +455,8 @@ inventory::submit! { super::FollowupPattern { name: "card flow 5: those players 
 /// (CR 701.20a, 608.2c).
 fn for_each_target_reveal_damage(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("for each of them, ")?;
-    let (reveal, rest) = r.split_once(", ~ deals damage equal to that card's mana value to that ")?;
+    let (reveal, rest) =
+        r.split_once(", ~ deals damage equal to that card's mana value to that ")?;
     let (_noun, then) = rest.split_once(", then ")?;
     if !reveal.starts_with("reveal cards from the top of your library until you reveal ") {
         return None;
@@ -528,7 +530,10 @@ pub const EACH_EXILED: Var = vars::USER + 52003;
 /// hand each card they exiled this way." (Magus of the Jar): the cards all the players
 /// exiled are kept (each player's own: from their own hand), and the delayed instruction
 /// returns them to their owners' hands after the discard.
-pub(crate) fn returns_each_card_they_exiled(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+pub(crate) fn returns_each_card_they_exiled(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     const TAIL: &str = " and returns to their hand each card they exiled this way.";
     let head = block.strip_suffix(TAIL)?;
     if block.contains('\n') || !head.contains("Each player exiles ") {
@@ -618,7 +623,10 @@ fn put_both_cards(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let [first, Effect::SearchCards(s)] = v.as_slice() else {
         return false;
     };
-    if !s.dests.is_empty() || s.shuffle != SearchShuffle::No || !matches!(first, Effect::Exile { .. }) {
+    if !s.dests.is_empty()
+        || s.shuffle != SearchShuffle::No
+        || !matches!(first, Effect::Exile { .. })
+    {
         return false;
     }
     let saved = b.it.clone();
@@ -712,8 +720,12 @@ inventory::submit! { super::AbilityPattern { name: "card flow 5: each player loo
 /// "choose an opponent who controls more lands than you. Search your library for a number
 /// of Plains cards equal to the difference, ..." (Boreas Charger): the difference between
 /// the chosen opponent's lands and yours, as the search begins.
-fn search_equal_to_the_difference(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
-    const CHOOSE: &str = "choose an opponent who controls more lands than you. Search your library for a number of ";
+fn search_equal_to_the_difference(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
+    const CHOOSE: &str =
+        "choose an opponent who controls more lands than you. Search your library for a number of ";
     let (before, after) = block.split_once(CHOOSE)?;
     let (kind, rest) = after.split_once(" cards equal to the difference, ")?;
     if block.contains('\n') {
@@ -771,8 +783,13 @@ const SPLIT_OPPONENT: Var = vars::USER + 52006;
 /// Put two of them onto the battlefield tapped under your control and the rest into your
 /// hand. Then shuffle." (Verdant Mastery): a three-way split of the cards found, the first
 /// part (if the condition holds) under the control of an opponent you choose.
-fn search_split_with_opponent(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
-    let (search, rest) = block.split_once(". Put one of them onto the battlefield tapped under an opponent's control if ")?;
+fn search_split_with_opponent(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
+    let (search, rest) = block.split_once(
+        ". Put one of them onto the battlefield tapped under an opponent's control if ",
+    )?;
     let (cond, rest) = rest.split_once(". ")?;
     if !ctx.is_spell() || block.contains('\n') {
         return None;

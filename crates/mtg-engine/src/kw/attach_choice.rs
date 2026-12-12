@@ -107,7 +107,9 @@ impl KeywordRules for AttachChoice {
             .is_some_and(|v| v.contains(&Entity::Object(id)));
         Some(
             !picked
-                && to.is_some_and(|to| to != Entity::Object(id) && crate::attach::can_attach(g, id, to)),
+                && to.is_some_and(|to| {
+                    to != Entity::Object(id) && crate::attach::can_attach(g, id, to)
+                }),
         )
     }
 }

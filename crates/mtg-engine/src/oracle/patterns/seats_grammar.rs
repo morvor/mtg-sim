@@ -76,7 +76,12 @@ inventory::submit! { FilterSuffixPattern { name: "seats: controlled by the playe
 fn choose_direction(l: &str, _b: &mut Builder) -> Option<Effect> {
     (end(l) == "choose left or right").then(|| Effect::Choose {
         who: PlayerRef::You,
-        kind: ChoiceKind::Word(crate::seats::DIRECTIONS.iter().map(|s| s.to_string()).collect()),
+        kind: ChoiceKind::Word(
+            crate::seats::DIRECTIONS
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        ),
     })
 }
 
@@ -140,9 +145,7 @@ fn starting_with_you_choose_kinds(l: &str, b: &mut Builder) -> Option<Effect> {
     let kinds = kinds.replace(", and ", ", ");
     let mut filters = Vec::new();
     for k in kinds.split(", ") {
-        let k = k
-            .strip_prefix("an ")
-            .or_else(|| k.strip_prefix("a "))?;
+        let k = k.strip_prefix("an ").or_else(|| k.strip_prefix("a "))?;
         let (f, plural, tail) = parse_object_phrase(k)?;
         if plural || !tail.trim().is_empty() || f.zone().is_some() {
             return None;

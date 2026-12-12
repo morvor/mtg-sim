@@ -88,12 +88,14 @@ fn the_equipped_creature_is_the_one_the_equipment_is_attached_to() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P0, "Hill Giant");
     t.lands(P0, "Wastes", 2);
-    t.activate(P0, splitter, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, splitter, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve();
     assert_eq!(t.obj(splitter).attached_to, Some(Entity::Object(bears)));
     assert_eq!(t.pt(bears), (4, 2));
     // Equipping another creature: that one is now the equipped creature.
-    t.activate(P0, splitter, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, splitter, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve();
     assert_eq!(t.pt(bears), (2, 2));
     assert_eq!(t.pt(giant), (5, 3));
@@ -266,7 +268,10 @@ fn equipped_creature_refers_to_what_a_non_equipment_permanent_is_attached_to() {
 #[test]
 fn a_fortification_is_attached_to_a_land_by_fortify() {
     cr!("301.6", "702.67a");
-    ruling!("Darksteel Garrison", "Fortification is to lands what Equipment is to creatures");
+    ruling!(
+        "Darksteel Garrison",
+        "Fortification is to lands what Equipment is to creatures"
+    );
     let mut t = TestGame::new(2);
     let garrison = t.battlefield(P0, "Darksteel Garrison");
     let bears = t.battlefield(P0, "Grizzly Bears");

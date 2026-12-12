@@ -32,9 +32,7 @@ fn one_card_per_card_type(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool 
     else {
         return false;
     };
-    if !matches!(take, Value::Const(0))
-        || !super::card_flow_dig::is_in_place(rest_to)
-    {
+    if !matches!(take, Value::Const(0)) || !super::card_flow_dig::is_in_place(rest_to) {
         return false;
     }
     *filter = Filter::Together(TargetGroup::OnePerCardType);

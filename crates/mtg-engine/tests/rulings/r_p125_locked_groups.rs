@@ -92,7 +92,11 @@ fn a_full_party_is_four_creatures_in_your_party() {
     assert!(indestructible(&t, commander));
     // Archpriest: power 4 (its party) +1 from its own trigger, and flying.
     assert_eq!(t.pt(archpriest), (6, 3));
-    assert!(has(&t, archpriest, mtg_engine::keywords::KeywordKind::Flying));
+    assert!(has(
+        &t,
+        archpriest,
+        mtg_engine::keywords::KeywordKind::Flying
+    ));
 
     // Three (no Wizard): none of them trigger.
     let mut t = TestGame::new(2);
@@ -123,19 +127,21 @@ fn sylvan_awakening_affects_only_lands_controlled_as_it_resolves_and_doesnt_unta
     let forest = t.battlefield(P0, "Forest");
     cast_new(&mut t, P0, "Sylvan Awakening", &[]);
     t.resolve_all();
-    let paid: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.tapped)
-        .map(|o| o.id)
-        .collect();
+    let paid: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.tapped)
+            .map(|o| o.id)
+            .collect();
     assert_eq!(paid.len(), 3);
     for l in paid.iter().chain([&forest]) {
         assert!(t.obj_now(*l).is(mtg_engine::types::CardType::Creature));
         assert_eq!(t.pt(*l), (2, 2));
         assert!(indestructible(&t, *l));
     }
-    assert!(paid.iter().all(|l| t.obj_now(*l).tapped), "they stay tapped");
+    assert!(
+        paid.iter().all(|l| t.obj_now(*l).tapped),
+        "they stay tapped"
+    );
     let later = t.battlefield(P0, "Plains");
     assert!(!t.obj_now(later).is(mtg_engine::types::CardType::Creature));
 }
@@ -212,7 +218,12 @@ fn bleeding_effect_is_determined_as_it_resolves() {
     assert!(!has(&t, bears, Trample));
     // A creature card with trample enters the graveyard, the flier leaves: nothing changes.
     t.graveyard(P0, "Colossal Dreadmaw");
-    let birds = t.g.players[0].graveyard.iter().copied().find(|id| t.g.obj(*id).chars.name == "Birds of Paradise").unwrap();
+    let birds = t.g.players[0]
+        .graveyard
+        .iter()
+        .copied()
+        .find(|id| t.g.obj(*id).chars.name == "Birds of Paradise")
+        .unwrap();
     t.g.exile_object(birds, None);
     t.g.recompute();
     assert!(has(&t, bears, Flying));
@@ -321,7 +332,10 @@ fn loxodon_hierarch_sets_up_a_shield_for_each_creature() {
     t.activate(P0, hierarch, 0, &[]).expect("activate");
     t.resolve_all();
     destroy(&mut t, bears);
-    assert!(t.on_battlefield(bears) && t.obj_now(bears).tapped, "regenerated");
+    assert!(
+        t.on_battlefield(bears) && t.obj_now(bears).tapped,
+        "regenerated"
+    );
     // The Bears' shield is used up; the Giant's isn't.
     destroy(&mut t, bears);
     assert!(!t.on_battlefield(bears));
@@ -366,7 +380,8 @@ fn asceticism_can_regenerate_any_creature() {
     let asceticism = t.battlefield(P0, "Asceticism");
     let ogre = t.battlefield(P1, "Gray Ogre");
     t.lands(P0, "Forest", 2);
-    t.activate(P0, asceticism, 0, &[obj(ogre)]).expect("activate");
+    t.activate(P0, asceticism, 0, &[obj(ogre)])
+        .expect("activate");
     t.resolve_all();
     destroy(&mut t, ogre);
     assert!(t.on_battlefield(ogre));

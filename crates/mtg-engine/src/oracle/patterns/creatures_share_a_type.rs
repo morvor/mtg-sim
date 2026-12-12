@@ -55,7 +55,11 @@ pub fn player_has_n_sharing(g: &Game, p: crate::types::PlayerId, n: usize) -> bo
         .filter(|c| !crate::kw::changeling::every_creature_type(c))
     {
         let mut seen: Vec<&str> = Vec::new();
-        for s in c.subtypes.iter().filter(|s| crate::types::is_creature_type(s)) {
+        for s in c
+            .subtypes
+            .iter()
+            .filter(|s| crate::types::is_creature_type(s))
+        {
             if !seen.contains(&s.as_str()) {
                 seen.push(s.as_str());
                 *counts.entry(s.as_str()).or_default() += 1;

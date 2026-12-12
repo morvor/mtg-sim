@@ -124,11 +124,7 @@ fn cradle_of_vitality_triggers_for_each_lifelink_creature() {
     let a = t.battlefield(P0, "Vampire Nighthawk");
     let b = t.battlefield(P0, "Vampire Nighthawk");
     attack_with(&mut t, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
-    t.answer(
-        P1,
-        DecisionKind::Blockers,
-        Answer::Blockers(vec![]),
-    );
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
     t.advance_to(P0, mtg_engine::turn::Step::CombatDamage);
     t.settle();
     assert_eq!(t.life(P0), 24);
@@ -183,7 +179,10 @@ fn divergent_transformations_enters_sequentially_and_triggers_wait() {
     assert!(t.in_graveyard(P1, "Hill Giant"));
     // Sequential: Soul Warden entering second sees nothing; entering first, it sees the
     // second creature.
-    for (order, gained) in [(["Grizzly Bears", "Soul Warden"], 0), (["Soul Warden", "Grizzly Bears"], 1)] {
+    for (order, gained) in [
+        (["Grizzly Bears", "Soul Warden"], 0),
+        (["Soul Warden", "Grizzly Bears"], 1),
+    ] {
         let mut t = TestGame::new(2);
         let a = t.battlefield(P0, "Hill Giant");
         let b = t.battlefield(P0, "Hill Giant");

@@ -192,12 +192,11 @@ fn frontline_heroism_copied_aura_becomes_a_token_that_isnt_created() {
     // Doubling Season doubles the Soldier the trigger creates, not the Aura token.
     let soldiers = with_subtype(&t, P0, "Soldier");
     assert_eq!(soldiers.len(), 2);
-    let auras: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.name == "Holy Strength")
-        .map(|o| o.id)
-        .collect();
+    let auras: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.chars.name == "Holy Strength")
+            .map(|o| o.id)
+            .collect();
     assert_eq!(auras.len(), 2);
     let token_auras: Vec<ObjectId> = auras
         .iter()
@@ -205,7 +204,10 @@ fn frontline_heroism_copied_aura_becomes_a_token_that_isnt_created() {
         .filter(|a| t.obj_now(*a).is_token())
         .collect();
     assert_eq!(token_auras.len(), 1);
-    let on = t.obj_now(token_auras[0]).attached_to.and_then(|e| e.object());
+    let on = t
+        .obj_now(token_auras[0])
+        .attached_to
+        .and_then(|e| e.object());
     assert!(on.is_some_and(|o| soldiers.contains(&o)));
     assert_eq!(t.pt(bears), (3, 4));
 }
@@ -224,11 +226,7 @@ fn frontline_heroism_copy_of_a_multi_target_spell_targets_the_token_each_time() 
     let s = t.hand(P0, "Seeds of Strength");
     mana(&mut t, P0, ManaType::G, 1);
     mana(&mut t, P0, ManaType::W, 1);
-    t.cast(P0, s)
-        .target(bears)
-        .target(bears)
-        .target(bears)
-        .go();
+    t.cast(P0, s).target(bears).target(bears).target(bears).go();
     t.resolve_all();
     let soldiers = with_subtype(&t, P0, "Soldier");
     assert_eq!(soldiers.len(), 1);
@@ -297,7 +295,9 @@ fn goblin_scouts_tokens_are_goblins_with_mountainwalk_text() {
     t.resolve_all();
     let scouts = with_subtype(&t, P0, "Scout");
     assert_eq!(scouts.len(), 3);
-    assert!(scouts.iter().all(|s| t.obj_now(*s).chars.has_subtype("Goblin")));
+    assert!(scouts
+        .iter()
+        .all(|s| t.obj_now(*s).chars.has_subtype("Goblin")));
     assert!(scouts.iter().all(|s| t.pt(*s) == (2, 2)));
     // Magical Hack: Mountain → Island on one token (indices: the five basic land types,
     // then the four others).
@@ -323,7 +323,10 @@ fn goblin_scouts_tokens_are_goblins_with_mountainwalk_text() {
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
     t.cast(P0, hack).target(target).go();
     t.resolve_all();
-    assert_eq!(walk(&t, target), vec!["Some(Subtype(\"Island\"))".to_string()]);
+    assert_eq!(
+        walk(&t, target),
+        vec!["Some(Subtype(\"Island\"))".to_string()]
+    );
     assert_eq!(
         walk(&t, scouts[1]),
         vec!["Some(Subtype(\"Mountain\"))".to_string()]

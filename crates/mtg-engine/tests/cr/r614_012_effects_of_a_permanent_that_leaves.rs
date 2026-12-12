@@ -186,8 +186,7 @@ fn sphinx_under_biomancer_and_mimic(picks: &[usize]) -> (TestGame, ObjectId, Vec
 /// Biomancer's 2 counters, the Sphinx's 1 and Mimic's 1. (Keeping only the effects
 /// determined as the event was proposed, before Biomancer's made it a Mutant, would leave 3.)
 #[test]
-fn metallic_mimics_effect_for_a_sphinx_made_a_mutant_still_applies_once_the_sphinx_returns_it(
-) {
+fn metallic_mimics_effect_for_a_sphinx_made_a_mutant_still_applies_once_the_sphinx_returns_it() {
     cr!("614.12", "616.1f", "616.2");
     interp!("entry-effects-of-a-leaving-source");
     // (Rhythm of the Wild's ruling, cited by the riot test above, is the principle applied

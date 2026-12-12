@@ -234,15 +234,28 @@ fn soulfire_eruption_exiled_cards_keep_their_timing_and_can_be_played_once() {
     let giant = t.library_top(P0, "Hill Giant");
     t.library_top(P0, "Forest");
     t.answer_choose_moved(P0, &[obj(giant)]);
-    cast_x(&mut t, P0, "Nahiri's Warcrafting", NORMAL, None, &[obj(bears)]);
+    cast_x(
+        &mut t,
+        P0,
+        "Nahiri's Warcrafting",
+        NORMAL,
+        None,
+        &[obj(bears)],
+    );
     t.resolve_all();
     let giant = t.g.current(giant);
     assert_eq!(t.zone(giant), Zone::Exile);
-    assert!(!can_cast(&mut t, P0, giant, NORMAL), "its cost must be paid");
+    assert!(
+        !can_cast(&mut t, P0, giant, NORMAL),
+        "its cost must be paid"
+    );
     t.lands(P0, "Mountain", 4);
     assert!(can_cast(&mut t, P0, giant, NORMAL));
     cast_x(&mut t, P0, "Shock", NORMAL, None, &[pl(P1)]);
-    assert!(!can_cast(&mut t, P0, giant, NORMAL), "the stack isn't empty");
+    assert!(
+        !can_cast(&mut t, P0, giant, NORMAL),
+        "the stack isn't empty"
+    );
     t.resolve_all();
     t.set_step(P0, Step::BeginningOfCombat);
     assert!(!can_cast(&mut t, P0, giant, NORMAL), "not a main phase");
@@ -416,7 +429,13 @@ fn two_enters_triggers_are_ordered_by_their_controller() {
             let from = t.g.turn_events.len();
             t.resolve();
             firsts.push(t.g.turn_events[from..].iter().any(|e| {
-                matches!(e, mtg_engine::events::Event::ZoneChange { to: Zone::Hand(_), .. })
+                matches!(
+                    e,
+                    mtg_engine::events::Event::ZoneChange {
+                        to: Zone::Hand(_),
+                        ..
+                    }
+                )
             }));
             t.resolve_all();
         }
@@ -491,5 +510,8 @@ fn lithomantic_barrage_can_be_targeted_by_counterspells() {
     t.resolve_all();
     assert_eq!(t.hand_size(P1), hand + 1, "P1 drew a card");
     assert!(t.in_graveyard(P1, "Dismiss"));
-    assert!(!t.on_battlefield(knight), "Barrage resolved: 5 to a white creature");
+    assert!(
+        !t.on_battlefield(knight),
+        "Barrage resolved: 5 to a white creature"
+    );
 }

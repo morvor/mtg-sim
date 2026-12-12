@@ -28,10 +28,7 @@ pub fn cast_now(t: &mut TestGame, p: PlayerId, card: ObjectId, targets: &[Entity
 /// Casts `card` (followed across zone changes) for `p` without paying its mana cost.
 pub fn cast_free(t: &mut TestGame, p: PlayerId, card: ObjectId, targets: &[Entity]) -> ObjectId {
     let c = t.g.current(card);
-    t.cast(p, c)
-        .method(CastMethod::Free)
-        .targets(targets)
-        .go()
+    t.cast(p, c).method(CastMethod::Free).targets(targets).go()
 }
 
 /// Asserts that `card`, owned by P1, is (as the object it is now) a permanent P0 controls,
@@ -86,7 +83,11 @@ pub fn sorcery_timing_only(t: &mut TestGame, p: PlayerId, card: ObjectId, ty: Ma
     t.set_step(p, Step::PostcombatMain);
     no_mana(t, p);
     mana(t, p, ty, n);
-    assert!(castable(t, p, card), "main phase, empty stack: {}", t.dump_log());
+    assert!(
+        castable(t, p, card),
+        "main phase, empty stack: {}",
+        t.dump_log()
+    );
     let bolt = t.hand(other, "Lightning Bolt");
     mana(t, other, ManaType::R, 1);
     t.g.turn.priority = Some(other);

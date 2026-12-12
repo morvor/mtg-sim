@@ -55,9 +55,8 @@ impl KeywordRules for KeywordTriggerResolving {
                     .and_then(|r| g.try_obj(r))
                     .and_then(|o| o.stack.as_deref())
                     .is_some_and(|s| match &s.kind {
-                        StackKind::Activated { source, .. } | StackKind::Triggered { source, .. } => {
-                            Some(*source) == ctx.source
-                        }
+                        StackKind::Activated { source, .. }
+                        | StackKind::Triggered { source, .. } => Some(*source) == ctx.source,
                         StackKind::Spell => false,
                     }),
             );

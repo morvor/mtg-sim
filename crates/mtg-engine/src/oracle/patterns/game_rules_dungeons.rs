@@ -8,7 +8,11 @@ use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 use crate::types::CardType;
 
-fn room_abilities_additional_time(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn room_abilities_additional_time(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     if end(l) != "room abilities of dungeons you own trigger an additional time" {
         return None;
     }

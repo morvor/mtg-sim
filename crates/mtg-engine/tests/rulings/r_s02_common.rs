@@ -97,13 +97,12 @@ pub fn create_token(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
         &mut ctx,
     );
     t.g.recompute();
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| !before.contains(id))
-        .expect("no token was created");
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| !before.contains(id))
+            .expect("no token was created");
     t.g.objects[token.0 as usize].summoning_sick = false;
     token
 }

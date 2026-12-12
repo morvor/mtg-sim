@@ -135,7 +135,10 @@ fn aurochs_abilities_count_every_other_creature_with_the_creature_type_aurochs()
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Bull Aurochs");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    attack_with(&mut t, &[(a, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(a, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     t.resolve_all();
     assert_eq!(t.pt(a).0, p);
 }

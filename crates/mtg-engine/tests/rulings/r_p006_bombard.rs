@@ -89,7 +89,11 @@ fn flame_kin_war_scout_triggers_twice_but_sacrifices_once() {
     t.resolve_all();
     let alive: Vec<_> = giants.iter().filter(|g| t.on_battlefield(**g)).collect();
     assert_eq!(alive.len(), 1);
-    assert_eq!(t.obj_now(*alive[0]).damage, 0, "no damage from the second trigger");
+    assert_eq!(
+        t.obj_now(*alive[0]).damage,
+        0,
+        "no damage from the second trigger"
+    );
 }
 
 /// Activates Mogg Mob's ability dividing `division` among `targets`.

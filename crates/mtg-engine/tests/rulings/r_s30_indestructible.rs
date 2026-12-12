@@ -13,7 +13,11 @@ use mtg_engine::*;
 
 /// Checks that `id` survives lethal damage and a "destroy" effect, then dies to 0
 /// toughness.
-fn survives_damage_and_destroy_but_not_0_toughness(t: &mut TestGame, source: ObjectId, id: ObjectId) {
+fn survives_damage_and_destroy_but_not_0_toughness(
+    t: &mut TestGame,
+    source: ObjectId,
+    id: ObjectId,
+) {
     let toughness = t.pt(id).1;
     damage(t, source, toughness + 3, id);
     assert!(t.on_battlefield(id));
@@ -51,10 +55,7 @@ fn indestructible_ulamog_leaves_by_sacrifice_or_the_legend_rule() {
     let a = t.battlefield(P0, "Ulamog, the Infinite Gyre");
     let b = t.battlefield(P0, "Ulamog, the Infinite Gyre");
     t.settle();
-    assert_eq!(
-        [a, b].iter().filter(|x| t.on_battlefield(**x)).count(),
-        1
-    );
+    assert_eq!([a, b].iter().filter(|x| t.on_battlefield(**x)).count(), 1);
 }
 
 #[test]

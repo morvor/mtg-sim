@@ -20,7 +20,10 @@ fn edict(t: &mut TestGame, caster: PlayerId, victim: PlayerId) {
 #[test]
 fn an_opponents_spell_cant_make_you_sacrifice() {
     cr!("701.21a");
-    ruling!("Sigarda, Host of Herons", "if it would force you to sacrifice a permanent, you just don't");
+    ruling!(
+        "Sigarda, Host of Herons",
+        "if it would force you to sacrifice a permanent, you just don't"
+    );
     ruling!("Tajuru Preserver", "if it would force you to sacrifice a permanent (as the annihilator ability does), you just don't");
     let mut t = TestGame::new(2);
     let sigarda = t.battlefield(P0, "Sigarda, Host of Herons");
@@ -57,7 +60,10 @@ fn your_own_spells_and_costs_still_can() {
 #[test]
 fn an_opponents_ability_can_be_activated_by_sacrificing() {
     cr!("701.21a", "602.2b");
-    ruling!("Tajuru Preserver", "even if that ability comes from a permanent an opponent controls (such as Excavation)");
+    ruling!(
+        "Tajuru Preserver",
+        "even if that ability comes from a permanent an opponent controls (such as Excavation)"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Tajuru Preserver");
     let exc = t.battlefield(P1, "Excavation");
@@ -73,8 +79,14 @@ fn an_opponents_ability_can_be_activated_by_sacrificing() {
 #[test]
 fn you_cant_choose_to_sacrifice_for_an_opponents_unless_cost() {
     cr!("701.21a", "118.12");
-    ruling!("Sigarda, Host of Herons", "you can't choose to sacrifice a permanent");
-    ruling!("Tajuru Preserver", "you can't choose to sacrifice a permanent. You must perform the action");
+    ruling!(
+        "Sigarda, Host of Herons",
+        "you can't choose to sacrifice a permanent"
+    );
+    ruling!(
+        "Tajuru Preserver",
+        "you can't choose to sacrifice a permanent. You must perform the action"
+    );
     let run = |with_sigarda: bool| {
         let mut t = TestGame::new(2);
         if with_sigarda {
@@ -99,17 +111,17 @@ fn you_cant_choose_to_sacrifice_for_an_opponents_unless_cost() {
 fn game_rules_still_put_permanents_into_the_graveyard() {
     cr!("701.21a", "704.5j", "704.5g");
     ruling!("Sigarda, Host of Herons", "won't stop a permanent from being put into its owner's graveyard due to the \"legend rule.\"");
-    ruling!("Tajuru Preserver", "won’t stop a permanent from being put into the graveyard due to the “legend rule.”");
+    ruling!(
+        "Tajuru Preserver",
+        "won’t stop a permanent from being put into the graveyard due to the “legend rule.”"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Sigarda, Host of Herons");
     let a = t.battlefield(P0, "Isamaru, Hound of Konda");
     let b = t.battlefield(P0, "Isamaru, Hound of Konda");
     t.answer_choose(P0, &[Entity::Object(a)]);
     t.settle();
-    assert_eq!(
-        [a, b].iter().filter(|x| t.on_battlefield(**x)).count(),
-        1
-    );
+    assert_eq!([a, b].iter().filter(|x| t.on_battlefield(**x)).count(), 1);
     // Lethal damage.
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P1, "Mountain", 1);
@@ -147,18 +159,20 @@ fn your_triggered_abilities_cant_exile_your_creature_tokens() {
 #[test]
 fn a_special_action_from_an_opponents_permanent_may_sacrifice() {
     cr!("701.21a", "116.2d");
-    ruling!("Tajuru Preserver", "You may sacrifice a permanent as a special action");
+    ruling!(
+        "Tajuru Preserver",
+        "You may sacrifice a permanent as a special action"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Tajuru Preserver");
     t.battlefield(P1, "Damping Engine");
     t.lands(P0, "Forest", 2);
     t.g.turn.priority = Some(P0);
-    let sa = t
-        .g
-        .legal_actions(P0)
-        .into_iter()
-        .find(|a| matches!(a, Action::Special(_)))
-        .expect("Damping Engine's special action");
+    let sa =
+        t.g.legal_actions(P0)
+            .into_iter()
+            .find(|a| matches!(a, Action::Special(_)))
+            .expect("Damping Engine's special action");
     let before = t.graveyard_size(P0);
     t.g.take_action(P0, sa);
     assert_eq!(t.graveyard_size(P0), before + 1);
@@ -190,7 +204,10 @@ fn an_opponents_annihilator_trigger_cant_make_you_sacrifice() {
 #[test]
 fn an_opponents_sacrifice_all_but_spell_sacrifices_nothing() {
     cr!("701.21a");
-    ruling!("Sigarda, Host of Herons", "if it would force you to sacrifice a permanent, you just don't");
+    ruling!(
+        "Sigarda, Host of Herons",
+        "if it would force you to sacrifice a permanent, you just don't"
+    );
     let mut t = TestGame::new(2);
     let sigarda = t.battlefield(P0, "Sigarda, Host of Herons");
     let bears = t.battlefield(P0, "Grizzly Bears");

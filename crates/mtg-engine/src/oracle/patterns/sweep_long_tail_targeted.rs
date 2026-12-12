@@ -120,9 +120,7 @@ fn controller_of_the_spell(kind: &AbilityKind) -> Option<AbilityKind> {
         }
         match v {
             J::Array(a) => J::Array(a.into_iter().map(|x| walk(x, from, to)).collect()),
-            J::Object(m) => {
-                J::Object(m.into_iter().map(|(k, x)| (k, walk(x, from, to))).collect())
-            }
+            J::Object(m) => J::Object(m.into_iter().map(|(k, x)| (k, walk(x, from, to))).collect()),
             x => x,
         }
     }
@@ -161,7 +159,10 @@ fn counter_targeting_spell(l: &str, _b: &mut Builder) -> Option<Effect> {
         // Reality Smasher: discarding a card is the cost its controller may pay.
         let (cost, _) = crate::oracle::costs::parse_cost("discard a card")?;
         if cost.mana.is_some()
-            || !matches!(cost.parts.as_slice(), [CostPart::Discard { random: false, .. }])
+            || !matches!(
+                cost.parts.as_slice(),
+                [CostPart::Discard { random: false, .. }]
+            )
         {
             return None;
         }

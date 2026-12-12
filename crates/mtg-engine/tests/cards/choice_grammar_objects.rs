@@ -173,12 +173,17 @@ fn thran_tome_target_opponent_chooses_one_of_those_cards() {
     let b = t.library_top(P0, "Forest");
     t.answer_choose(P1, &[Entity::Object(b)]);
     let hand = t.hand_size(P0);
-    t.activate(P0, tome, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, tome, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Forest"));
     assert_eq!(t.zone(t.g.current(a)), mtg_engine::object::Zone::Hand(P0));
     assert_eq!(t.hand_size(P0), hand + 1);
-    assert!(t.has_lost(P0), "drew from an empty library: {}", t.dump_log());
+    assert!(
+        t.has_lost(P0),
+        "drew from an empty library: {}",
+        t.dump_log()
+    );
 }
 
 #[test]

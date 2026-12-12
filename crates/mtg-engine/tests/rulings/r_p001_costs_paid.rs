@@ -150,7 +150,10 @@ fn champion_of_stray_souls_returns_itself_only_from_the_graveyard() {
             t.activate(P0, champ, last, &[]).unwrap();
             t.resolve_all();
             assert_eq!(t.library_size(P0), lib + 1);
-            assert_eq!(t.g.player(P0).library.last().copied(), Some(t.g.current(champ)));
+            assert_eq!(
+                t.g.player(P0).library.last().copied(),
+                Some(t.g.current(champ))
+            );
         }
     }
 }

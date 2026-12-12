@@ -153,7 +153,10 @@ fn as_enters_exile(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     } else {
         return None;
     };
-    Some(vec![etb(ReplacementAction::AsEnters(Box::new(body)), block)])
+    Some(vec![etb(
+        ReplacementAction::AsEnters(Box::new(body)),
+        block,
+    )])
 }
 
 /// "~ enters with four +1/+1 counters on it".

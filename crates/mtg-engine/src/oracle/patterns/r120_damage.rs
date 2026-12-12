@@ -83,7 +83,8 @@ fn excess_to_controller(block: &str, ctx: &CompileContext) -> Option<Vec<Ability
 fn conditional_excess_to_controller(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let t = block.trim();
     let (rest, cond) = t.split_once(" If the creature you control has ")?;
-    let kw = cond.strip_suffix(", excess damage is dealt to that creature's controller instead.")?;
+    let kw =
+        cond.strip_suffix(", excess damage is dealt to that creature's controller instead.")?;
     let kw = crate::keywords::KeywordKind::from_name(kw)?;
     let [a] = &crate::oracle::parse_ability(rest, ctx)?[..] else {
         return None;
@@ -112,7 +113,11 @@ fn conditional_excess_to_controller(block: &str, ctx: &CompileContext) -> Option
         then: Box::new(excess),
         otherwise: Box::new(Effect::DealDamage { source, amount, to }),
     };
-    Some(vec![AbilityDef::with_link(AbilityKind::Spell(s), t, a.link)])
+    Some(vec![AbilityDef::with_link(
+        AbilityKind::Spell(s),
+        t,
+        a.link,
+    )])
 }
 
 inventory::submit! { AbilityPattern { name: "conditional excess damage to controller", priority: 0, parse: conditional_excess_to_controller } }

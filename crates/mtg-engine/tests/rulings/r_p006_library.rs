@@ -51,7 +51,15 @@ fn impulse_doesnt_shuffle() {
     let below = library_of(
         &mut t,
         P0,
-        &["Forest", "Island", "Swamp", "Mountain", "Plains", "Hill Giant", "Craw Wurm"],
+        &[
+            "Forest",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Plains",
+            "Hill Giant",
+            "Craw Wurm",
+        ],
     );
     t.lands(P0, "Island", 2);
     let imp = t.hand(P0, "Impulse");
@@ -84,7 +92,13 @@ fn worldly_counsel_you_choose_the_bottom_order() {
     let cards = library_of(
         &mut t,
         P0,
-        &["Hill Giant", "Grizzly Bears", "Craw Wurm", "Ornithopter", "Forest"],
+        &[
+            "Hill Giant",
+            "Grizzly Bears",
+            "Craw Wurm",
+            "Ornithopter",
+            "Forest",
+        ],
     );
     let wc = t.hand(P0, "Worldly Counsel");
     t.cast(P0, wc).go();
@@ -126,7 +140,11 @@ fn augur_of_bolas_with_a_short_library_and_what_it_reveals() {
     assert!(!t.has_lost(P0));
     // Only the chosen instant is revealed.
     let mut t = TestGame::new(2);
-    let cards = library_of(&mut t, P0, &["Lightning Bolt", "Grizzly Bears", "Hill Giant", "Forest"]);
+    let cards = library_of(
+        &mut t,
+        P0,
+        &["Lightning Bolt", "Grizzly Bears", "Hill Giant", "Forest"],
+    );
     t.enter(P0, "Augur of Bolas");
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(cards[0])]);
@@ -173,7 +191,14 @@ fn peer_through_depths_without_an_instant_puts_all_on_the_bottom() {
     let cards = library_of(
         &mut t,
         P0,
-        &["Lightning Bolt", "Grizzly Bears", "Hill Giant", "Forest", "Craw Wurm", "Island"],
+        &[
+            "Lightning Bolt",
+            "Grizzly Bears",
+            "Hill Giant",
+            "Forest",
+            "Craw Wurm",
+            "Island",
+        ],
     );
     t.lands(P0, "Island", 2);
     let peer = t.hand(P0, "Peer Through Depths");
@@ -182,7 +207,11 @@ fn peer_through_depths_without_an_instant_puts_all_on_the_bottom() {
     t.answer_choose(P0, &[]);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 0);
-    assert_eq!(t.g.player(P0).library.last().copied(), Some(cards[5]), "Island on top");
+    assert_eq!(
+        t.g.player(P0).library.last().copied(),
+        Some(cards[5]),
+        "Island on top"
+    );
     let mut b = bottom(&t, P0, 5);
     b.sort();
     let mut want = cards[..5].to_vec();
@@ -202,13 +231,24 @@ fn fertile_thicket_may_leave_nothing_on_top() {
     let cards = library_of(
         &mut t,
         P0,
-        &["Forest", "Grizzly Bears", "Hill Giant", "Lightning Bolt", "Craw Wurm", "Island"],
+        &[
+            "Forest",
+            "Grizzly Bears",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Craw Wurm",
+            "Island",
+        ],
     );
     t.enter(P0, "Fertile Thicket");
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[]);
     t.resolve_all();
-    assert_eq!(t.g.player(P0).library.last().copied(), Some(cards[5]), "Island on top");
+    assert_eq!(
+        t.g.player(P0).library.last().copied(),
+        Some(cards[5]),
+        "Island on top"
+    );
     let mut b = bottom(&t, P0, 5);
     b.sort();
     let mut want = cards[..5].to_vec();
@@ -228,7 +268,13 @@ fn ancient_stirrings_lands_are_colorless() {
     let cards = library_of(
         &mut t,
         P0,
-        &["Grizzly Bears", "Forest", "Lightning Bolt", "Hill Giant", "Craw Wurm"],
+        &[
+            "Grizzly Bears",
+            "Forest",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Craw Wurm",
+        ],
     );
     t.lands(P0, "Forest", 1);
     let st = t.hand(P0, "Ancient Stirrings");
@@ -254,14 +300,27 @@ fn goblin_ringleader_takes_only_goblin_cards() {
     let cards = library_of(
         &mut t,
         P0,
-        &["Goblin Gathering", "Mogg Fanatic", "Goblin Raider", "Hill Giant", "Forest"],
+        &[
+            "Goblin Gathering",
+            "Mogg Fanatic",
+            "Goblin Raider",
+            "Hill Giant",
+            "Forest",
+        ],
     );
     t.enter(P0, "Goblin Ringleader");
     t.resolve_all();
     assert!(in_hand(&t, cards[1]) && in_hand(&t, cards[2]));
-    assert_eq!(t.zone(cards[0]), Zone::Library(P0), "Goblin Gathering isn't a Goblin");
+    assert_eq!(
+        t.zone(cards[0]),
+        Zone::Library(P0),
+        "Goblin Gathering isn't a Goblin"
+    );
     assert_eq!(t.zone(cards[3]), Zone::Library(P0));
-    assert_eq!(t.g.player(P0).library.last().copied(), Some(t.g.current(cards[4])));
+    assert_eq!(
+        t.g.player(P0).library.last().copied(),
+        Some(t.g.current(cards[4]))
+    );
 }
 
 #[test]
@@ -322,7 +381,9 @@ fn riverwise_augur_draws_and_puts_back_in_one_resolution() {
     t.g.resolve_top();
     assert!(priority_since(&t, from).is_empty());
     assert_eq!(t.hand_size(P0), 1, "three drawn, two put back");
-    assert!(choices_since(&t, P0, from).iter().any(|(_, min, max)| (*min, *max) == (2, 2)));
+    assert!(choices_since(&t, P0, from)
+        .iter()
+        .any(|(_, min, max)| (*min, *max) == (2, 2)));
 }
 
 // --- Glimpse the Cosmos ----------------------------------------------------------------
@@ -394,9 +455,10 @@ fn glimpse_the_cosmos_caster_gets_priority_first_after_it_resolves() {
     assert_eq!(t.g.turn.step, Step::PrecombatMain);
     assert_eq!(t.g.turn.priority, Some(P0), "P0 receives priority first");
     let gy = t.g.player(P0).graveyard.clone();
-    let can = t.g.legal_actions(P0).iter().any(|a| {
-        matches!(a, Action::Cast { card, .. } if gy.contains(card))
-    });
+    let can =
+        t.g.legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, Action::Cast { card, .. } if gy.contains(card)));
     assert!(can, "P0 may cast it again from the graveyard");
 }
 
@@ -416,13 +478,21 @@ fn glimpse_the_cosmos_with_another_permission() {
     t.enter(P0, "Snapcaster Mage");
     t.resolve_all();
     let methods = legal_cast_methods(&mut t, P0, g);
-    assert!(methods.contains(&CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback)));
+    assert!(methods.contains(&CastMethod::Keyword(
+        mtg_engine::keywords::KeywordKind::Flashback
+    )));
     assert!(own_method(&mut t, g).is_none(), "no Giant");
     let spell = t
         .cast(P0, g)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .go();
-    assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 2, "paid {{1}}{{U}}");
+    assert_eq!(
+        crate::r_s01_common::tapped_lands(&t, P0),
+        2,
+        "paid {{1}}{{U}}"
+    );
     t.answer_choose(P0, &[]);
     t.resolve_all();
     assert_eq!(t.zone(spell), Zone::Exile);

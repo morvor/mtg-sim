@@ -20,11 +20,22 @@ use mtg_engine::types::{counters, Color, ColorSet};
 use mtg_engine::*;
 
 fn make_vampire(t: &mut TestGame, id: ObjectId) {
-    modify_until_eot(t, id, vec![Modification::AddSubtypes(vec!["Vampire".into()])]);
+    modify_until_eot(
+        t,
+        id,
+        vec![Modification::AddSubtypes(vec!["Vampire".into()])],
+    );
 }
 
 fn pump(t: &mut TestGame, id: ObjectId, p: i32) {
-    modify_until_eot(t, id, vec![Modification::ModifyPT(mtg_engine::ability::Value::c(p), mtg_engine::ability::Value::c(0))]);
+    modify_until_eot(
+        t,
+        id,
+        vec![Modification::ModifyPT(
+            mtg_engine::ability::Value::c(p),
+            mtg_engine::ability::Value::c(0),
+        )],
+    );
 }
 
 fn has_destroy_ability(t: &TestGame, id: ObjectId) -> bool {

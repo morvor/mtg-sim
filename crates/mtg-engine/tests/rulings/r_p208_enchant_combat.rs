@@ -33,7 +33,11 @@ fn setons_desire_forces_only_creatures_able_to_block() {
     // The untapped Hill Giant must block; the tapped Bears can't.
     assert!(!legal_blocks(&mut t, P1, &[]));
     assert!(legal_blocks(&mut t, P1, &[(giant, bears)]));
-    assert!(!legal_blocks(&mut t, P1, &[(giant, bears), (tapped, bears)]));
+    assert!(!legal_blocks(
+        &mut t,
+        P1,
+        &[(giant, bears), (tapped, bears)]
+    ));
     // With only tapped creatures, no block is required.
     crate::r_p209_common::tap(&mut t, giant);
     assert!(legal_blocks(&mut t, P1, &[]));
@@ -175,13 +179,21 @@ fn mardu_runemark_losing_first_strike_doesnt_deal_damage_twice() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let lions = t.battlefield(P0, "Savannah Lions");
     attach_new(&mut t, P0, "Mardu Runemark", bears);
-    assert!(has_kw(&t, bears, mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(has_kw(
+        &t,
+        bears,
+        mtg_engine::keywords::KeywordKind::FirstStrike
+    ));
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
     t.advance_to(P0, Step::FirstStrikeDamage);
     assert_eq!(t.life(P1), 16);
     destroy(&mut t, lions);
-    assert!(!has_kw(&t, bears, mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(!has_kw(
+        &t,
+        bears,
+        mtg_engine::keywords::KeywordKind::FirstStrike
+    ));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 16);
 }

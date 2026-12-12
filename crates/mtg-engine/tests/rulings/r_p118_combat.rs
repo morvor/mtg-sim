@@ -37,7 +37,10 @@ fn compared_at_blocks(watcher: &str, back: bool, n: u32, other: bool, blocker: &
     };
     let mut t = TestGame::new(2);
     let (_, a, b) = setup(&mut t);
-    assert!(!legal_blocks(&mut t, P1, &[(b, a)]), "{watcher}: blocked by {blocker}");
+    assert!(
+        !legal_blocks(&mut t, P1, &[(b, a)]),
+        "{watcher}: blocked by {blocker}"
+    );
     let mut t = TestGame::new(2);
     let (w, a, b) = setup(&mut t);
     giant_growth(&mut t, b);
@@ -94,8 +97,20 @@ fn power_comparisons_for_blocking_are_made_only_as_blockers_are_declared() {
     compared_at_blocks("Howlgeist", false, 0, false, "Hill Giant");
     compared_at_blocks("Aura Gnarlid", false, 0, false, "Llanowar Elves");
     // Shrill Howler 3/1 and Howling Chorus 3/5.
-    compared_at_blocks("Shrill Howler // Howling Chorus", false, 0, false, "Grizzly Bears");
-    compared_at_blocks("Shrill Howler // Howling Chorus", true, 0, false, "Grizzly Bears");
+    compared_at_blocks(
+        "Shrill Howler // Howling Chorus",
+        false,
+        0,
+        false,
+        "Grizzly Bears",
+    );
+    compared_at_blocks(
+        "Shrill Howler // Howling Chorus",
+        true,
+        0,
+        false,
+        "Grizzly Bears",
+    );
 }
 
 // --- "can't attack or block unless its power is ..." -----------------------------------------
@@ -154,8 +169,16 @@ fn wojek_bodyguard_attack_requirement_forces_a_partner_to_attack() {
     to_combat(&mut t, P0);
     // It gains Bloodrock Cyclops's "This creature attacks each combat if able."
     supported("Bloodrock Cyclops");
-    let must = mtg_engine::card::card("Bloodrock Cyclops").front().chars.abilities[0].clone();
-    modify(&mut t, wojek, vec![mtg_engine::ability::Modification::AddAbility(must)]);
+    let must = mtg_engine::card::card("Bloodrock Cyclops")
+        .front()
+        .chars
+        .abilities[0]
+        .clone();
+    modify(
+        &mut t,
+        wojek,
+        vec![mtg_engine::ability::Modification::AddAbility(must)],
+    );
     // Not attacking, or attacking with the Bears alone, doesn't obey the requirement;
     // Wojek can't attack alone, so both must attack.
     assert!(!legal_attack(&mut t, &[]));
@@ -235,7 +258,11 @@ fn legion_warboss_token_isnt_forced_to_attack_if_it_cant_or_if_it_costs() {
     );
     supported("Legion Warboss");
     // (tap the token, P1 controls Ghostly Prison, not attacking is legal)
-    for (tap, prison, ok) in [(false, false, false), (true, false, true), (false, true, true)] {
+    for (tap, prison, ok) in [
+        (false, false, false),
+        (true, false, true),
+        (false, true, true),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Legion Warboss");
         if prison {
@@ -243,12 +270,11 @@ fn legion_warboss_token_isnt_forced_to_attack_if_it_cant_or_if_it_costs() {
         }
         beginning_of_combat(&mut t);
         t.resolve_all();
-        let tok = t
-            .g
-            .permanents()
-            .find(|o| o.controller == P0 && o.is_token())
-            .map(|o| o.id)
-            .expect("Goblin token");
+        let tok =
+            t.g.permanents()
+                .find(|o| o.controller == P0 && o.is_token())
+                .map(|o| o.id)
+                .expect("Goblin token");
         if tap {
             t.g.objects[tok.0 as usize].tapped = true;
         }
@@ -270,12 +296,11 @@ fn krenko_tokens_arent_attacking() {
     let k = t.battlefield(P0, "Krenko, Tin Street Kingpin");
     attack_with(&mut t, &at(P1, &[k]));
     t.resolve_all();
-    let goblins: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.id)
-        .collect();
+    let goblins: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.id)
+            .collect();
     assert_eq!(goblins.len(), 2);
     assert!(goblins.iter().all(|g| !attacking(&t, *g)));
     t.advance_to(P0, Step::EndOfCombat);
@@ -507,19 +532,18 @@ fn ravenous_tyrannosaurus_deals_excess_damage_simultaneously_and_modifiably() {
         attack_with(&mut t, &at(P1, &[r]));
         assert_eq!(stack(&t), 1);
         t.resolve();
-        let dealt: u32 = t
-            .g
-            .turn_events
-            .iter()
-            .filter_map(|e| match e {
-                mtg_engine::events::Event::Damage { amount, target, .. }
-                    if matches!(target, Entity::Object(_)) =>
-                {
-                    Some(*amount)
-                }
-                _ => None,
-            })
-            .sum();
+        let dealt: u32 =
+            t.g.turn_events
+                .iter()
+                .filter_map(|e| match e {
+                    mtg_engine::events::Event::Damage { amount, target, .. }
+                        if matches!(target, Entity::Object(_)) =>
+                    {
+                        Some(*amount)
+                    }
+                    _ => None,
+                })
+                .sum();
         assert_eq!(dealt, to_bears, "furnace {furnace}");
         assert_eq!(lost(&t, P1), to_p1, "furnace {furnace}");
         assert!(t.in_graveyard(P1, "Grizzly Bears"));

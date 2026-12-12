@@ -8,7 +8,10 @@ use mtg_engine::*;
 #[test]
 fn one_mana_spell_costs_three_while_untapped() {
     cr!("601.2f");
-    ruling!("Trinisphere", "The mana value of the spell remains unchanged");
+    ruling!(
+        "Trinisphere",
+        "The mana value of the spell remains unchanged"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Trinisphere");
     t.lands(P0, "Mountain", 2);
@@ -22,12 +25,11 @@ fn one_mana_spell_costs_three_while_untapped() {
     t.resolve();
     assert_eq!(t.life(P1), 17);
     // All three lands were tapped to pay {2}{R}.
-    let untapped = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|&l| !t.g.obj(l).tapped)
-        .count();
+    let untapped =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|&l| !t.g.obj(l).tapped)
+            .count();
     assert_eq!(untapped, 0);
 }
 

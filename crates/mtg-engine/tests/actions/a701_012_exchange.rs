@@ -28,7 +28,9 @@ fn exchanging_control_of_two_creatures() {
     let mine = t.battlefield(P0, "Grizzly Bears");
     let theirs = t.battlefield(P1, "Hill Giant");
     let s = t.hand(P0, "Switcheroo");
-    t.cast(P0, s).targets(&[Entity::Object(mine), Entity::Object(theirs)]).go();
+    t.cast(P0, s)
+        .targets(&[Entity::Object(mine), Entity::Object(theirs)])
+        .go();
     t.resolve();
     assert_eq!(t.obj_now(mine).controller, P1);
     assert_eq!(t.obj_now(theirs).controller, P0);
@@ -47,7 +49,9 @@ fn exchanging_control_of_permanents_with_the_same_controller_does_nothing() {
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Hill Giant");
     let s = t.hand(P0, "Switcheroo");
-    t.cast(P0, s).targets(&[Entity::Object(a), Entity::Object(b)]).go();
+    t.cast(P0, s)
+        .targets(&[Entity::Object(a), Entity::Object(b)])
+        .go();
     t.resolve();
     assert_eq!(t.obj_now(a).controller, P1);
     assert_eq!(t.obj_now(b).controller, P1);
@@ -56,7 +60,10 @@ fn exchanging_control_of_permanents_with_the_same_controller_does_nothing() {
 #[test]
 fn if_the_entire_exchange_cant_be_completed_no_part_of_it_occurs() {
     cr!("701.12a");
-    cr_example!("701.12a", "one of those creatures is destroyed before the spell resolves");
+    cr_example!(
+        "701.12a",
+        "one of those creatures is destroyed before the spell resolves"
+    );
     ruling!(
         "Switcheroo",
         "If one of the target creatures is an illegal target when Switcheroo resolves, the exchange won’t happen."
@@ -67,7 +74,9 @@ fn if_the_entire_exchange_cant_be_completed_no_part_of_it_occurs() {
     let mine = t.battlefield(P0, "Grizzly Bears");
     let theirs = t.battlefield(P1, "Hill Giant");
     let s = t.hand(P0, "Switcheroo");
-    t.cast(P0, s).targets(&[Entity::Object(mine), Entity::Object(theirs)]).go();
+    t.cast(P0, s)
+        .targets(&[Entity::Object(mine), Entity::Object(theirs)])
+        .go();
     // One of them is destroyed in response.
     t.g.destroy(theirs, None);
     t.resolve();
@@ -77,7 +86,10 @@ fn if_the_entire_exchange_cant_be_completed_no_part_of_it_occurs() {
 #[test]
 fn exchanging_a_zone_with_an_empty_zone() {
     cr!("701.12d", "701.12f");
-    ruling!("Morality Shift", "This spell works even if your graveyard or library is empty.");
+    ruling!(
+        "Morality Shift",
+        "This spell works even if your graveyard or library is empty."
+    );
     supported("Morality Shift");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 7);

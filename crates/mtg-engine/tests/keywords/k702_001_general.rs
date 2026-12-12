@@ -19,7 +19,11 @@ fn keyword_lines_compile_to_keyword_abilities_and_reminder_text_is_ignored() {
     assert!(matches!(&abilities[0].kind, AbilityKind::Keyword(k) if k.kind == KeywordKind::Haste));
     // One line may list several keywords: "Deathtouch, lifelink".
     let aetherborn = card("Gifted Aetherborn");
-    let kinds: Vec<KeywordKind> = aetherborn.faces[0].chars.keywords().map(|k| k.kind).collect();
+    let kinds: Vec<KeywordKind> = aetherborn.faces[0]
+        .chars
+        .keywords()
+        .map(|k| k.kind)
+        .collect();
     assert_eq!(kinds, vec![KeywordKind::Deathtouch, KeywordKind::Lifelink]);
     // The keyword stands for its rules: the Aetherborn destroys what it damages and its
     // controller gains life.
@@ -78,12 +82,18 @@ fn equip_cost_reductions_reduce_only_generic_mana_of_equip_costs() {
     t.resolve_all();
     assert_eq!(t.obj_now(sword).attached_to, Some(Entity::Object(bears)));
     // Equip {W} still costs {W}.
-    assert!(t.activate(P0, greatsword, 0, &[Entity::Object(bears)]).is_err());
+    assert!(t
+        .activate(P0, greatsword, 0, &[Entity::Object(bears)])
+        .is_err());
     t.clear_answers();
     t.lands(P0, "Plains", 1);
-    t.activate(P0, greatsword, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, greatsword, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
-    assert_eq!(t.obj_now(greatsword).attached_to, Some(Entity::Object(bears)));
+    assert_eq!(
+        t.obj_now(greatsword).attached_to,
+        Some(Entity::Object(bears))
+    );
 }
 
 #[test]
@@ -139,7 +149,12 @@ fn a_granted_keyword_cost_variable_is_reevaluated() {
             .chars
             .keywords()
             .find(|k| k.kind == KeywordKind::Ward)
-            .and_then(|k| k.cost.as_ref().and_then(|c| c.mana.as_ref()).map(|m| m.mana_value()))
+            .and_then(|k| {
+                k.cost
+                    .as_ref()
+                    .and_then(|c| c.mana.as_ref())
+                    .map(|m| m.mana_value())
+            })
     };
     assert_eq!(ward_mv(&t), Some(0));
     t.g.add_counters(Entity::Player(P0), "experience", 2, None);
@@ -173,9 +188,7 @@ fn the_same_is_true_for_grants_every_variant_of_each_listed_keyword() {
     // Only the listed keywords are granted: not Darksteel Myr's indestructible.
     t.graveyard(P1, "Darksteel Myr");
     t.g.recompute();
-    assert!(!t
-        .obj_now(wanderer)
-        .has_keyword(KeywordKind::Indestructible));
+    assert!(!t.obj_now(wanderer).has_keyword(KeywordKind::Indestructible));
     t.graveyard(P1, "Serra Angel");
     t.graveyard(P1, "Wind Drake");
     t.graveyard(P0, "White Knight");
@@ -198,7 +211,9 @@ fn the_same_is_true_for_grants_every_variant_of_each_listed_keyword() {
     assert!(prot
         .iter()
         .any(|f| matches!(f, Some(Filter::Color(Color::Black)))));
-    assert!(prot.iter().any(|f| matches!(f, Some(Filter::Color(Color::Red)))));
+    assert!(prot
+        .iter()
+        .any(|f| matches!(f, Some(Filter::Color(Color::Red)))));
     // Swampwalk: the landwalk variant.
     let walk: Vec<Option<Filter>> = o
         .chars
@@ -278,11 +293,8 @@ fn the_same_is_true_for_on_a_resolving_ability_locks_in_what_is_granted() {
         assert!(o.has_keyword(KeywordKind::Flying), "flying");
         assert!(o.has_keyword(KeywordKind::Vigilance), "vigilance");
         assert!(o.has_keyword(KeywordKind::Landwalk), "swampwalk");
-        assert!(o
-            .chars
-            .keywords()
-            .any(|k| k.kind == KeywordKind::Protection
-                && matches!(k.filter, Some(Filter::Color(Color::Red)))));
+        assert!(o.chars.keywords().any(|k| k.kind == KeywordKind::Protection
+            && matches!(k.filter, Some(Filter::Color(Color::Red)))));
     }
     // The original creatures and Concerted Effort leave: the granted abilities stay.
     t.g.destroy(knight, None);

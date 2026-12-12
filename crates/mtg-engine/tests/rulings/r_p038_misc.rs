@@ -38,13 +38,12 @@ fn token_with(t: &mut TestGame, p: PlayerId, types: &[CardType], subtypes: &[&st
         &mut ctx,
     );
     t.g.recompute();
-    let id = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| !before.contains(id))
-        .unwrap();
+    let id =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| !before.contains(id))
+            .unwrap();
     t.g.flush_events();
     id
 }
@@ -123,7 +122,10 @@ fn tokens_named_after_cards_have_no_mana_cost() {
         "Llanowar Mentor",
         "Unlike the card Llanowar Elves, the token has no mana cost. Its mana value is 0."
     );
-    for (card, token) in [("Cloudseeder", "Cloud Sprite"), ("Llanowar Mentor", "Llanowar Elves")] {
+    for (card, token) in [
+        ("Cloudseeder", "Cloud Sprite"),
+        ("Llanowar Mentor", "Llanowar Elves"),
+    ] {
         supported(card);
         let mut t = TestGame::new(2);
         let src = t.battlefield(P0, card);
@@ -186,11 +188,21 @@ fn counting_cards_by_card_specific_rules() {
     // Honored Dreyleader: a Squirrel Food counts once and triggers once.
     supported("Honored Dreyleader");
     let mut t = TestGame::new(2);
-    token_with(&mut t, P0, &[CardType::Artifact, CardType::Creature], &["Squirrel", "Food"]);
+    token_with(
+        &mut t,
+        P0,
+        &[CardType::Artifact, CardType::Creature],
+        &["Squirrel", "Food"],
+    );
     let d = enter(&mut t, P0, "Honored Dreyleader");
     t.resolve_all();
     assert_eq!(t.counters(d, counters::PLUS1), 1);
-    token_with(&mut t, P0, &[CardType::Artifact, CardType::Creature], &["Squirrel", "Food"]);
+    token_with(
+        &mut t,
+        P0,
+        &[CardType::Artifact, CardType::Creature],
+        &["Squirrel", "Food"],
+    );
     t.settle();
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
@@ -263,7 +275,10 @@ fn deathbringer_regent_destroys_all_others_and_copies_trigger() {
     assert_eq!(creature_count(&t, P1), 0);
     let left = creatures(&t, P0);
     assert_eq!(left.len(), 1);
-    assert_eq!(t.obj_now(left[0]).chars.name.as_str(), "Deathbringer Regent");
+    assert_eq!(
+        t.obj_now(left[0]).chars.name.as_str(),
+        "Deathbringer Regent"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +357,11 @@ fn throne_resolves_after_the_opponents_end_step_triggers() {
     t.settle();
     assert_eq!(t.stack_len(), 2);
     let top = *t.g.stack.last().unwrap();
-    assert_eq!(t.g.obj(top).controller, P1, "the opponent's trigger resolves first");
+    assert_eq!(
+        t.g.obj(top).controller,
+        P1,
+        "the opponent's trigger resolves first"
+    );
     // Wound Reflection resolves first (P0 lost no life), then Throne: P1 loses 1.
     t.resolve_all();
     assert_eq!(t.life(P0), 20);
@@ -361,7 +380,9 @@ fn growing_rites_and_creatures_leaving_or_lent_until_end_of_turn() {
         "If you gain control of a creature \"until end of turn,\" or if a noncreature permanent you control becomes a creature \"until end of turn,\" it'll be a creature under your control through the entire end step."
     );
     let rites_name = "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun";
-    let transformed = |t: &TestGame, r: ObjectId| t.obj_now(r).chars.name.as_str() == "Itlimoc, Cradle of the Sun";
+    let transformed = |t: &TestGame, r: ObjectId| {
+        t.obj_now(r).chars.name.as_str() == "Itlimoc, Cradle of the Sun"
+    };
     // Ball Lightning (sacrificed at the beginning of the end step) is the fourth creature:
     // ordering Growing Rites' trigger to resolve first transforms it.
     supported("Ball Lightning");

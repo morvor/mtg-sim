@@ -11,7 +11,11 @@ use mtg_engine::*;
 /// P0 has Spellweaver Volute attached to Lightning Bolt in P0's graveyard (cast normally).
 fn setup() -> (TestGame, ObjectId, ObjectId) {
     let c = mtg_engine::card::card("Spellweaver Volute");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     let bolt = t.graveyard(P0, "Lightning Bolt");
     t.lands(P0, "Island", 5);

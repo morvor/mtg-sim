@@ -55,7 +55,13 @@ fn with_one_card_it_is_manifested_and_nothing_goes_to_the_graveyard() {
     let mut t = TestGame::new(2);
     t.g.players[0].library.clear();
     let only = t.library_top(P0, "Hill Giant");
-    run(&mut t, P0, None, ka(KeywordAction::ManifestDread, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::ManifestDread, Sel::None, 1),
+        &[],
+    );
     assert!(t.obj_now(only).face_down);
     assert_eq!(t.graveyard_size(P0), 0);
 }
@@ -77,7 +83,13 @@ fn whenever_you_manifest_dread_triggers_even_if_nothing_could_be_done() {
     );
     t.custom(P0, watcher, Zone::Battlefield);
     t.g.players[0].library.clear();
-    run(&mut t, P0, None, ka(KeywordAction::ManifestDread, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::ManifestDread, Sel::None, 1),
+        &[],
+    );
     t.resolve_all();
     assert_eq!(custom_events(&t, MANIFESTED_DREAD).len(), 1);
     assert_eq!(t.life(P0), 22);

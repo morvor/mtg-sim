@@ -13,16 +13,20 @@ fn fights_a_creature_targeted_by_your_labyrinth() {
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Mountain", 4);
     t.set_step(P1, Step::DeclareBlockers);
-    t.g.combat.as_mut().unwrap().attackers.push(mtg_engine::combat::AttackerInfo {
-        id: bear,
-        target: Some(Entity::Player(P0)),
-        original_target: Some(Entity::Player(P0)),
-        declared: true,
-        blocked: false,
-        blockers: vec![],
-        band: None,
-        defending_player: Some(P0),
-    });
+    t.g.combat
+        .as_mut()
+        .unwrap()
+        .attackers
+        .push(mtg_engine::combat::AttackerInfo {
+            id: bear,
+            target: Some(Entity::Player(P0)),
+            original_target: Some(Entity::Player(P0)),
+            declared: true,
+            blocked: false,
+            blockers: vec![],
+            band: None,
+            defending_player: Some(P0),
+        });
     t.answer_yes(P0, true);
     // The Labyrinth's second activated ability.
     t.activate(P0, lab, 1, &[Entity::Object(bear)]).unwrap();

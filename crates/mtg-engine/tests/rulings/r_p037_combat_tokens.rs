@@ -73,7 +73,10 @@ fn geist_of_saint_traft_s_angel_ignores_attack_restrictions() {
     let wastes = t.lands(P0, "Wastes", 2);
     t.answer_yes(P0, true);
     attack_with(&mut t, &[(geist, Entity::Player(P1))]);
-    assert!(wastes.iter().all(|w| t.obj(*w).tapped), "Geist's {{2}} was paid");
+    assert!(
+        wastes.iter().all(|w| t.obj(*w).tapped),
+        "Geist's {{2}} was paid"
+    );
     t.resolve_all();
     let angel = crate::r_s01_common::tokens(&t, P0)[0];
     assert!(attacking(&t, angel));
@@ -172,7 +175,10 @@ fn toby_s_beast_can_t_attack_alone_but_its_partners_choose_their_own_targets() {
         DecisionKind::Blockers,
         Answer::Blockers(vec![(b, a1), (bears, a2)]),
     );
-    attack_with(&mut t, &[(a1, Entity::Player(P1)), (a2, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(a1, Entity::Player(P1)), (a2, Entity::Player(P1))],
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     let c = t.g.combat.as_ref().unwrap();
     assert!(c.is_blocked(a1) && c.is_blocked(a2));
@@ -208,7 +214,10 @@ fn toby_s_beast_keeps_attacking_after_the_others_leave() {
     let mut t = TestGame::new(2);
     let b = beast(&mut t, P0);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    attack_with(&mut t, &[(b, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(b, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     t.g.destroy(bears, None);
     t.settle();
     assert!(attacking(&t, b));
@@ -272,7 +281,9 @@ fn flameblast_dragon_targets_on_trigger_and_pays_on_resolution() {
     assert_eq!(trig.len(), 1);
     assert_eq!(targets_of(&t, trig[0]), vec![Entity::Player(P1)]);
     assert!(
-        !t.asked().iter().any(|(_, d)| matches!(d, Decision::ChooseX { .. })),
+        !t.asked()
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::ChooseX { .. })),
         "X isn't chosen yet"
     );
     let from = t.asked().len();
@@ -341,7 +352,11 @@ fn renowned_weaver_sacrificed_while_blocking_leaves_the_attacker_blocked() {
     t.lands(P0, "Forest", 2);
     let giant = t.battlefield(P1, "Hill Giant");
     t.set_step(P1, Step::BeginningOfCombat);
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(w, giant)]));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(w, giant)]),
+    );
     attack_with(&mut t, &[(giant, Entity::Player(P0))]);
     t.advance_to(P1, Step::DeclareBlockers);
     activate_containing(&mut t, P0, w, "Spider").unwrap();

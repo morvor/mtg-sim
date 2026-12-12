@@ -17,7 +17,10 @@ fn thg() -> TestGame {
     TestGame::with_config(4, GameConfig::two_headed_giant(vec![0, 0, 1, 1]))
 }
 
-fn thg_pregame(starting: PlayerId, decks: Vec<Vec<std::sync::Arc<mtg_engine::card::CardDef>>>) -> TestGame {
+fn thg_pregame(
+    starting: PlayerId,
+    decks: Vec<Vec<std::sync::Arc<mtg_engine::card::CardDef>>>,
+) -> TestGame {
     super::r100_common::pregame(
         GameConfig {
             starting_player: Some(starting),
@@ -87,7 +90,10 @@ fn the_primary_player_sits_rightmost_and_decides_for_the_team() {
     let a3 = bear(&mut t, P3);
     let b2 = bear(&mut t, P2);
     t.set_step(P3, Step::BeginningOfCombat);
-    declare(&mut t, &[(a0, Entity::Player(P1)), (a3, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(a0, Entity::Player(P1)), (a3, Entity::Player(P2))],
+    );
     block(&mut t, P1, &[(b2, a0)]);
     go_to(&mut t, Step::DeclareBlockers);
     assert_eq!(
@@ -116,7 +122,10 @@ fn the_primary_player_declares_the_block_whatever_the_turn_order() {
     let a3 = bear(&mut t, P3);
     let b2 = bear(&mut t, P2);
     t.set_step(P3, Step::BeginningOfCombat);
-    declare(&mut t, &[(a0, Entity::Player(P1)), (a3, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(a0, Entity::Player(P1)), (a3, Entity::Player(P2))],
+    );
     block(&mut t, P1, &[(b2, a0)]);
     go_to(&mut t, Step::DeclareBlockers);
     assert_eq!(
@@ -149,7 +158,10 @@ fn the_starting_team_is_chosen_like_a_starting_player() {
 #[test]
 fn the_starting_team_declares_mulligans_first() {
     cr!("805.3a");
-    let mut t = thg_pregame(P2, (0..4).map(|_| super::r100_common::fillers(40)).collect());
+    let mut t = thg_pregame(
+        P2,
+        (0..4).map(|_| super::r100_common::fillers(40)).collect(),
+    );
     // P2 keeps; P3 may still mulligan after that.
     t.answer(P3, DecisionKind::Mulligan, Answer::Bool(true));
     t.answer(P0, DecisionKind::Mulligan, Answer::Bool(true));
@@ -245,8 +257,16 @@ fn each_players_step_triggers_trigger_for_each_player_on_the_active_team() {
 fn teams_have_priority() {
     cr!("805.5", "805.5a", "805.5b");
     let mut t = thg();
-    let a = t.custom(P1, super::r114_common::free_instant("Team Gift"), Zone::Hand(P1));
-    let b = t.custom(P2, super::r114_common::free_instant("Other Gift"), Zone::Hand(P2));
+    let a = t.custom(
+        P1,
+        super::r114_common::free_instant("Team Gift"),
+        Zone::Hand(P1),
+    );
+    let b = t.custom(
+        P2,
+        super::r114_common::free_instant("Other Gift"),
+        Zone::Hand(P2),
+    );
     let cast = |c: ObjectId| Action::Cast {
         card: c,
         method: mtg_engine::object::CastMethod::Normal,
@@ -317,8 +337,14 @@ fn the_active_team_draws_first() {
         })
         .collect();
     assert_eq!(drawers.len(), 8);
-    assert!(drawers[..4].iter().all(|p| *p == P0 || *p == P1), "{drawers:?}");
-    assert!(drawers[4..].iter().all(|p| *p == P2 || *p == P3), "{drawers:?}");
+    assert!(
+        drawers[..4].iter().all(|p| *p == P0 || *p == P1),
+        "{drawers:?}"
+    );
+    assert!(
+        drawers[4..].iter().all(|p| *p == P2 || *p == P3),
+        "{drawers:?}"
+    );
 }
 
 #[test]
@@ -372,7 +398,9 @@ fn extra_turns_and_skipped_turns_are_the_teams() {
     to_turn_of(&mut t, P2);
     to_turn_of(&mut t, P2);
     assert!(
-        t.g.turn.previous_active.is_some_and(|p| t.g.player(p).team == 1),
+        t.g.turn
+            .previous_active
+            .is_some_and(|p| t.g.player(p).team == 1),
         "the P0/P1 team's turn was skipped"
     );
     // A single effect making both players of a team skip their next untap step: the team
@@ -443,7 +471,10 @@ fn a_team_attacks_the_other_team_as_a_group() {
     assert_eq!(c.defending_players, vec![P2, P3]);
     // One combined attack: each attacking creature attacks a defending player, a
     // planeswalker or a battle.
-    declare(&mut t, &[(a0, Entity::Player(P2)), (a1, Entity::Object(jace))]);
+    declare(
+        &mut t,
+        &[(a0, Entity::Player(P2)), (a1, Entity::Object(jace))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     assert_eq!(attack_target(&t, a0), Some(Entity::Player(P2)));
     assert_eq!(attack_target(&t, a1), Some(Entity::Object(jace)));
@@ -454,7 +485,10 @@ fn a_team_attacks_the_other_team_as_a_group() {
     let a0 = bear(&mut t, P0);
     let a1 = bear(&mut t, P1);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(a0, Entity::Player(P2)), (a1, Entity::Player(P3))]);
+    declare(
+        &mut t,
+        &[(a0, Entity::Player(P2)), (a1, Entity::Player(P3))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     assert!(attacking(&t).len() < 2);
 }
@@ -472,7 +506,10 @@ fn the_attacking_player_for_a_blocker_is_the_controller_of_what_it_blocks() {
     let goon = t.battlefield(P2, "Goblin Goon");
     bear(&mut t, P2);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(a0, Entity::Player(P2)), (a1, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(a0, Entity::Player(P2)), (a1, Entity::Player(P2))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     let options = mtg_engine::combat::block_options(&t.g, &[P2, P3]);
     let can_block: Vec<ObjectId> = options
@@ -480,7 +517,10 @@ fn the_attacking_player_for_a_blocker_is_the_controller_of_what_it_blocks() {
         .find(|(b, _)| *b == goon)
         .map(|(_, v)| v.clone())
         .unwrap_or_default();
-    assert!(can_block.contains(&a0), "P0 controls fewer creatures than P2");
+    assert!(
+        can_block.contains(&a0),
+        "P0 controls fewer creatures than P2"
+    );
     assert!(!can_block.contains(&a1), "P1 doesn't");
 }
 

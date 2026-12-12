@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn auras_return_attached_to_creatures() {
     cr!("303.4f", "303.4g");
-    ruling!("Retether", "All the Auras return to the battlefield simultaneously");
+    ruling!(
+        "Retether",
+        "All the Auras return to the battlefield simultaneously"
+    );
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P0, "Grizzly Bears");
     t.graveyard(P0, "Holy Strength");

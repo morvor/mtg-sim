@@ -11,9 +11,14 @@ use crate::oracle::phrases::*;
 
 fn if_its_mana_value_was(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("if ")?;
-    let r = ["its ", "that permanent's ", "that spell's ", "that creature's "]
-        .iter()
-        .find_map(|p| r.strip_prefix(p))?;
+    let r = [
+        "its ",
+        "that permanent's ",
+        "that spell's ",
+        "that creature's ",
+    ]
+    .iter()
+    .find_map(|p| r.strip_prefix(p))?;
     let r = r.strip_prefix("mana value was ")?;
     let (n, r) = parse_number(r)?;
     let n = n.as_const()?;

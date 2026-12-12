@@ -84,7 +84,10 @@ fn angels_grace_you_cant_pay_more_life_than_you_have() {
 #[test]
 fn vilis_paying_life_is_losing_life() {
     cr!("119.4", "119.3", "603.2");
-    ruling!("Vilis, Broker of Blood", "A player loses life if they pay life.");
+    ruling!(
+        "Vilis, Broker of Blood",
+        "A player loses life if they pay life."
+    );
     supported("Vilis, Broker of Blood");
     // "{B}, Pay 2 life: Target creature gets -1/-1 until end of turn. Whenever you lose
     // life, draw that many cards."

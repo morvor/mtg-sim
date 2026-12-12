@@ -110,12 +110,10 @@ fn a_permanent_that_isnt_a_double_faced_card_doesnt_transform() {
     assert_eq!(t.obj(bruna).face, FaceState::Front);
     // ... or a face-down double-faced permanent (CR 712.15, 712.15a): a Kessig Prowler that
     // entered the battlefield face down.
-    let card = t
-        .g
-        .create_card_object(mtg_engine::card::card("Kessig Prowler"), P0, Zone::Nowhere);
-    let down = t
-        .g
-        .move_object_ev(MoveEv {
+    let card =
+        t.g.create_card_object(mtg_engine::card::card("Kessig Prowler"), P0, Zone::Nowhere);
+    let down =
+        t.g.move_object_ev(MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: LibraryPosition::Top,
@@ -200,7 +198,10 @@ fn a_permanent_doesnt_transform_into_an_instant_or_sorcery_face() {
 #[test]
 fn transforms_into_triggers_on_the_quality_after_transforming() {
     cr!("701.27e");
-    ruling!("Cult of the Waxing Moon", "Westvale Abbey and Thraben Gargoyle will both cause");
+    ruling!(
+        "Cult of the Waxing Moon",
+        "Westvale Abbey and Thraben Gargoyle will both cause"
+    );
     ruling!(
         "Cult of the Waxing Moon",
         "put onto the battlefield transformed, such as Skin Shedder, will not cause"
@@ -243,8 +244,7 @@ fn transforms_into_triggers_on_the_quality_after_transforming() {
 }
 
 #[test]
-fn an_ability_of_a_permanent_doesnt_transform_it_if_it_transformed_since_it_was_put_on_the_stack(
-) {
+fn an_ability_of_a_permanent_doesnt_transform_it_if_it_transformed_since_it_was_put_on_the_stack() {
     cr!("701.27f");
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, "Kessig Prowler");

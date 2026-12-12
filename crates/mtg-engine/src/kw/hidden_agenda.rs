@@ -68,7 +68,12 @@ pub fn chosen_names(g: &Game, card: ObjectId) -> Vec<SmolStr> {
     let ch = &g.obj(card).choices;
     match &ch.text {
         Some(t) if t.contains('|') => t.split('|').map(SmolStr::new).collect(),
-        _ => ch.card_name.iter().filter(|n| !n.is_empty()).cloned().collect(),
+        _ => ch
+            .card_name
+            .iter()
+            .filter(|n| !n.is_empty())
+            .cloned()
+            .collect(),
     }
 }
 
@@ -109,7 +114,11 @@ pub fn as_put_into_command_zone(g: &mut Game, p: PlayerId, card: ObjectId) {
     ch.card_name = Some(names.first().cloned().unwrap_or_default());
     if n > 1 {
         ch.text = Some(SmolStr::new(
-            names.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("|"),
+            names
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join("|"),
         ));
     }
     g.dirty = true;

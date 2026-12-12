@@ -21,9 +21,7 @@ use crate::oracle::phrases::end;
 pub(crate) fn moves_attacking(e: &Effect) -> bool {
     match e {
         Effect::Move { to, .. } => to.zone == ZoneKind::Battlefield && to.attacking,
-        Effect::Dig { take_to, .. } => {
-            take_to.zone == ZoneKind::Battlefield && take_to.attacking
-        }
+        Effect::Dig { take_to, .. } => take_to.zone == ZoneKind::Battlefield && take_to.attacking,
         Effect::DigStep(s) => {
             matches!(&**s, DigStep::Take { to, .. } if to.zone == ZoneKind::Battlefield && to.attacking)
         }
@@ -37,9 +35,7 @@ pub(crate) fn moves_attacking(e: &Effect) -> bool {
 fn moves_onto_battlefield(e: &Effect) -> bool {
     match e {
         Effect::Move { to, .. } => to.zone == ZoneKind::Battlefield && !to.attacking,
-        Effect::Dig { take_to, .. } => {
-            take_to.zone == ZoneKind::Battlefield && !take_to.attacking
-        }
+        Effect::Dig { take_to, .. } => take_to.zone == ZoneKind::Battlefield && !take_to.attacking,
         Effect::May { effect, .. } => moves_onto_battlefield(effect),
         Effect::Seq(v) => v.iter().any(moves_onto_battlefield) && !v.iter().any(creates_tokens),
         _ => false,
@@ -89,7 +85,10 @@ pub(crate) fn split_defender(l: &str) -> Option<(&str, &str, bool)> {
         "defending player",
         "the defending player",
     ] {
-        if let Some(base) = l.strip_suffix(who).and_then(|x| x.strip_suffix(" attacking ")) {
+        if let Some(base) = l
+            .strip_suffix(who)
+            .and_then(|x| x.strip_suffix(" attacking "))
+        {
             return Some((&l[..base.len() + " attacking".len()], who, walkers));
         }
     }
@@ -562,7 +561,10 @@ fn p_that_trigger_noun(l: &str, b: &mut Builder) -> Option<Effect> {
         .split(|c: char| !c.is_alphanumeric())
         .next()?;
     if word.is_empty()
-        || matches!(word, "creature" | "player" | "card" | "permanent" | "spell" | "opponent")
+        || matches!(
+            word,
+            "creature" | "player" | "card" | "permanent" | "spell" | "opponent"
+        )
         || !(raw.contains(&format!("whenever a {word} you control attacks"))
             || raw.contains(&format!("whenever an {word} you control attacks")))
     {
@@ -593,9 +595,15 @@ fn delayed_at_combat_step(e: &Effect) -> bool {
             ]
             .iter()
             .any(|w| s.contains(w))
-                && !["\"End\"", "\"Upkeep\"", "\"Draw\"", "Main\"", "\"EndOfCombat\""]
-                    .iter()
-                    .any(|w| s.contains(w))
+                && ![
+                    "\"End\"",
+                    "\"Upkeep\"",
+                    "\"Draw\"",
+                    "Main\"",
+                    "\"EndOfCombat\"",
+                ]
+                .iter()
+                .any(|w| s.contains(w))
         }
         _ => false,
     }
@@ -840,11 +848,13 @@ fn s_attacks_opponent_with_most_life(
             return None;
         }
         crate::card::CardDb::global().get(name)?;
-        Some(Condition::Not(Box::new(Condition::Exists(Filter::and(vec![
-            Filter::Type(crate::types::CardType::Creature),
-            Filter::Named(name.into()),
-            Filter::ControlledBy(PlayerRel::You),
-        ])))))
+        Some(Condition::Not(Box::new(Condition::Exists(Filter::and(
+            vec![
+                Filter::Type(crate::types::CardType::Creature),
+                Filter::Named(name.into()),
+                Filter::ControlledBy(PlayerRel::You),
+            ],
+        )))))
     };
     let most = PlayerFilter::And(vec![
         PlayerFilter::Opponent,
@@ -871,7 +881,10 @@ inventory::submit! { super::StaticPattern { name: "combat 4: ~ attacks an oppone
 /// may have that creature's base power and toughness become 4/3 until end of turn."
 /// (Creepy Puppeteer): "that creature" is the other creature declared as an attacker
 /// (CR 508.1) by you this combat.
-fn a_attacked_with_exactly_one_other(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn a_attacked_with_exactly_one_other(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let text = crate::oracle::strip_ability_word(block.trim());
     let lower = text.to_lowercase();
     let l = end(&lower);
@@ -908,7 +921,12 @@ fn a_attacked_with_exactly_one_other(block: &str, ctx: &crate::oracle::CompileCo
     let this = serde_json::to_value(Sel::This).ok()?;
     let mut json = serde_json::to_value(&t.body).ok()?;
     let mut n = 0;
-    fn walk(v: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value, n: &mut u32) {
+    fn walk(
+        v: &mut serde_json::Value,
+        from: &serde_json::Value,
+        to: &serde_json::Value,
+        n: &mut u32,
+    ) {
         if v == from {
             *v = to.clone();
             *n += 1;
@@ -1171,10 +1189,8 @@ fn p_for_as_long_as_it_has_counter(l: &str, b: &mut Builder) -> Option<Effect> {
     if !matches!(sel, Sel::Var(_) | Sel::Target(_) | Sel::TriggerObject) {
         return None;
     }
-    let duration = Duration::WhileCondition(Condition::SelMatches(
-        sel,
-        Filter::HasCounter(Some(kind)),
-    ));
+    let duration =
+        Duration::WhileCondition(Condition::SelMatches(sel, Filter::HasCounter(Some(kind))));
     Some(Effect::seq(
         rs.into_iter()
             .map(|restriction| Effect::AddRestriction {
@@ -1203,9 +1219,10 @@ fn p_attacks_the_other_chosen_player(l: &str, b: &mut Builder) -> Option<Effect>
         return None;
     }
     // The two players the text chose as targets.
-    let slot = b.targets.iter().position(|t| {
-        matches!(t.what, TargetKind::Player(_)) && matches!(t.max, Value::Const(2))
-    })? as u8;
+    let slot =
+        b.targets.iter().position(|t| {
+            matches!(t.what, TargetKind::Player(_)) && matches!(t.max, Value::Const(2))
+        })? as u8;
     if b.targets.len() != 1 {
         return None;
     }
@@ -1263,15 +1280,14 @@ fn t_attacks_between_you_and_enchanted(r: &str) -> Option<(TriggerCond, Sel, Pla
         }
     };
     let trigger = match r.split_once(" or when they attack ") {
-        Some((a, b)) if b == "you or a planeswalker you control" => {
-            TriggerCond::AnyOf(vec![one(a)?, TriggerCond::Custom(ENCHANTED_ATTACKS_YOU.into())])
-        }
+        Some((a, b)) if b == "you or a planeswalker you control" => TriggerCond::AnyOf(vec![
+            one(a)?,
+            TriggerCond::Custom(ENCHANTED_ATTACKS_YOU.into()),
+        ]),
         Some(_) => return None,
         None => one(r)?,
     };
-    if !matches!(&trigger, TriggerCond::AnyOf(_))
-        && !matches!(&trigger, TriggerCond::Custom(_))
-    {
+    if !matches!(&trigger, TriggerCond::AnyOf(_)) && !matches!(&trigger, TriggerCond::Custom(_)) {
         return None;
     }
     Some((trigger, Sel::None, PlayerRef::TriggerPlayer))

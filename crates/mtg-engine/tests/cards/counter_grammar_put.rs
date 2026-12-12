@@ -214,10 +214,7 @@ fn nine_lives_prevents_damage_to_you_and_is_exiled_at_nine() {
     let b = t.battlefield(P1, "Hill Giant");
     t.set_step(P1, Step::PrecombatMain);
     t.advance_to(P1, Step::BeginningOfCombat);
-    t.attack(
-        &[(a, Entity::Player(P0)), (b, Entity::Player(P0))],
-        &[],
-    );
+    t.attack(&[(a, Entity::Player(P0)), (b, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 20);
     assert_eq!(t.counters(lives, "incarnation"), 2);
     // Nine counters: it's exiled (and its controller then loses the game).
@@ -398,7 +395,9 @@ fn recursive_recruitment_counts_groups_of_three_cards_when_cast_from_a_graveyard
     t.lands(P0, "Island", 4);
     t.lands(P0, "Swamp", 4);
     t.cast(P0, rr)
-        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Flashback))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Flashback,
+        ))
         .go();
     t.resolve_all();
     let cadets = t.named_on_battlefield("Cadet");

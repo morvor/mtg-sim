@@ -48,10 +48,7 @@ fn card_wording_comes_from_the_oracle_card_reference() {
 #[test]
 fn only_cards_count_as_cards() {
     cr!("108.2", "108.2b");
-    ruling!(
-        "Tarmogoyf",
-        "Tarmogoyf counts card types, not cards."
-    );
+    ruling!("Tarmogoyf", "Tarmogoyf counts card types, not cards.");
     let mut t = TestGame::new(2);
     let goyf = t.battlefield(P0, "Tarmogoyf");
     t.g.recompute();
@@ -62,10 +59,9 @@ fn only_cards_count_as_cards() {
     // (The Token Maker sorcery went to the graveyard: one card type so far.)
     t.g.recompute();
     assert_eq!(t.pt(goyf), (1, 2));
-    let gone = t
-        .g
-        .move_object(token, Zone::Graveyard(P0), MoveCause::Effect, None)
-        .unwrap();
+    let gone =
+        t.g.move_object(token, Zone::Graveyard(P0), MoveCause::Effect, None)
+            .unwrap();
     assert!(t.obj(gone).is_token());
     t.g.recompute();
     assert_eq!(t.pt(goyf), (1, 2));
@@ -143,11 +139,7 @@ fn a_cards_owner_is_the_player_who_started_the_game_with_it() {
     cr!("108.3");
     let decks = vec![vec![card("Forest"); 10], vec![card("Grizzly Bears"); 10]];
     let g = Game::new(GameConfig::default(), decks, vec![]);
-    assert!(g
-        .player(P1)
-        .library
-        .iter()
-        .all(|id| g.obj(*id).owner == P1));
+    assert!(g.player(P1).library.iter().all(|id| g.obj(*id).owner == P1));
     // Ownership doesn't change when another player controls it: the stolen creature goes
     // to its owner's graveyard.
     let mut t = TestGame::new(2);
@@ -281,17 +273,19 @@ fn nontraditional_cards_cant_be_brought_in_from_outside_the_game() {
     t.cast(P0, e).go();
     t.resolve();
     assert_eq!(t.zone(dungeon), Zone::Outside(P0));
-    assert!(t.g.command.iter().all(|c| t.obj(*c).base.name.as_str() != "Lost Mine of Phandelver"));
+    assert!(t
+        .g
+        .command
+        .iter()
+        .all(|c| t.obj(*c).base.name.as_str() != "Lost Mine of Phandelver"));
     // Venturing into the dungeon puts it into the command zone (CR 309.2a); that doesn't
     // work for the plane.
-    let r = t
-        .g
-        .move_object(plane, Zone::Command, MoveCause::Venture, Some(P0));
+    let r =
+        t.g.move_object(plane, Zone::Command, MoveCause::Venture, Some(P0));
     assert!(r.is_none());
     assert_eq!(t.zone(plane), Zone::Outside(P0));
-    let d = t
-        .g
-        .move_object(dungeon, Zone::Command, MoveCause::Venture, Some(P0))
-        .expect("the dungeon enters the command zone");
+    let d =
+        t.g.move_object(dungeon, Zone::Command, MoveCause::Venture, Some(P0))
+            .expect("the dungeon enters the command zone");
     assert_eq!(t.obj(d).zone, Zone::Command);
 }

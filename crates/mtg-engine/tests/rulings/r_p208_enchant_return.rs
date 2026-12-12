@@ -196,7 +196,10 @@ fn athreos_returns_a_creature_with_a_coin_counter_that_dies_or_is_exiled() {
         assert_eq!(t.g.obj(back[0]).controller, P0);
         assert_eq!(t.g.obj(back[0]).owner, P1);
         // No coin counter: the Hill Giant stays where it went.
-        assert!(t.named_on_battlefield("Hill Giant").is_empty(), "exile: {exile}");
+        assert!(
+            t.named_on_battlefield("Hill Giant").is_empty(),
+            "exile: {exile}"
+        );
         if exile {
             assert!(t.in_exile("Hill Giant"));
         } else {

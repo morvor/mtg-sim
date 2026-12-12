@@ -48,19 +48,21 @@ fn faramir_creates_soldiers_if_the_chosen_opponent_attacked_you() {
     cr!("603.7", "508.1");
     let (t, hand) = faramir(true);
     assert_eq!(t.hand_size(P0), hand, "{}", t.dump_log());
-    let soldiers = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).controller == P0 && t.g.obj(**o).chars.has_subtype("Soldier"))
-        .count();
+    let soldiers =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).controller == P0 && t.g.obj(**o).chars.has_subtype("Soldier"))
+            .count();
     assert_eq!(soldiers, 3);
 }
 
 #[test]
 fn godsend_exiles_one_of_the_creatures_blocking_it() {
     cr!("509.1h", "506.4");
-    ruling!("Godsend", "You choose which creature to exile when the ability resolves.");
+    ruling!(
+        "Godsend",
+        "You choose which creature to exile when the ability resolves."
+    );
     supported("Godsend");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -72,7 +74,12 @@ fn godsend_exiles_one_of_the_creatures_blocking_it() {
     t.answer_choose(P0, &[Entity::Object(b)]);
     t.attack(&[(bears, Entity::Player(P1))], &[(a, bears), (b, bears)]);
     t.resolve_all();
-    assert_eq!(t.zone(b), mtg_engine::object::Zone::Exile, "{}", t.dump_log());
+    assert_eq!(
+        t.zone(b),
+        mtg_engine::object::Zone::Exile,
+        "{}",
+        t.dump_log()
+    );
     // The other blocker was dealt lethal damage.
     assert!(!t.on_battlefield(a));
 }

@@ -47,7 +47,10 @@ fn tap_others_for_mana(l: &str, _b: &mut Builder) -> Option<Effect> {
     if !format!("{what:?}").contains("ControlledBy(NotYou)") {
         return None;
     }
-    Some(rule_until_end_of_turn(GameRule::TapForManaOthers { what, spend: None }))
+    Some(rule_until_end_of_turn(GameRule::TapForManaOthers {
+        what,
+        spend: None,
+    }))
 }
 
 /// "Spend this mana only to cast spells." after [`tap_others_for_mana`]: the restriction on

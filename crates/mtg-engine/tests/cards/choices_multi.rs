@@ -172,13 +172,18 @@ fn illusionary_terrain_basic_lands_of_the_first_chosen_type_are_the_second() {
         mtg_engine::decision::Decision::ChooseOption { options, .. } => Some(options),
         _ => None,
     });
-    assert!(second.last().is_some_and(|o| !o.contains(&"Island".to_string())));
+    assert!(second
+        .last()
+        .is_some_and(|o| !o.contains(&"Island".to_string())));
 }
 
 #[test]
 fn vision_charm_each_land_of_the_first_chosen_type_becomes_the_second() {
     cr!("305.7", "611.2c");
-    ruling!("Vision Charm", "All lands changed are changed to the same type");
+    ruling!(
+        "Vision Charm",
+        "All lands changed are changed to the same type"
+    );
     compiles("Vision Charm");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 1);
@@ -195,7 +200,10 @@ fn vision_charm_each_land_of_the_first_chosen_type_becomes_the_second() {
     let f = &t.obj_now(forest).chars;
     assert!(f.has_subtype("Mountain") && !f.has_subtype("Forest"));
     t.advance_to(P1, Step::Upkeep);
-    assert!(t.obj_now(forest).chars.has_subtype("Forest"), "until end of turn");
+    assert!(
+        t.obj_now(forest).chars.has_subtype("Forest"),
+        "until end of turn"
+    );
 }
 
 #[test]
@@ -213,7 +221,10 @@ fn greymond_humans_have_each_of_the_two_chosen_abilities() {
     let h = &t.obj_now(human).chars;
     assert!(h.has_keyword(KeywordKind::FirstStrike) && h.has_keyword(KeywordKind::Lifelink));
     assert!(!h.has_keyword(KeywordKind::Vigilance));
-    assert!(!t.obj_now(bears).chars.has_keyword(KeywordKind::FirstStrike), "not a Human");
+    assert!(
+        !t.obj_now(bears).chars.has_keyword(KeywordKind::FirstStrike),
+        "not a Human"
+    );
 }
 
 #[test]
@@ -252,7 +263,11 @@ fn mindblaze(n: i64) -> i32 {
     t.library_top(P1, "Lightning Bolt");
     let spell = t.hand(P0, "Mindblaze");
     t.advance_to(P0, Step::PrecombatMain);
-    t.answer(P0, DecisionKind::Name, Answer::Text("Lightning Bolt".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Lightning Bolt".into()),
+    );
     t.answer(P0, DecisionKind::Number, Answer::Number(n));
     t.cast(P0, spell).target(Entity::Player(P1)).go();
     t.resolve_all();
@@ -286,7 +301,10 @@ fn scrying_glass(n: i64) -> usize {
 #[test]
 fn scrying_glass_draws_if_exactly_the_chosen_number_of_the_chosen_color() {
     cr!("608.2d");
-    ruling!("Scrying Glass", "You choose a number and color during resolution");
+    ruling!(
+        "Scrying Glass",
+        "You choose a number and color during resolution"
+    );
     compiles("Scrying Glass");
     assert_eq!(scrying_glass(1), 1);
     assert_eq!(scrying_glass(2), 0);
@@ -326,7 +344,10 @@ fn tablet(spell: &str) -> i32 {
 #[test]
 fn tablet_of_the_guilds_life_for_each_chosen_color_the_spell_is() {
     cr!("603.4", "105.2");
-    ruling!("Tablet of the Guilds", "You must choose two different colors");
+    ruling!(
+        "Tablet of the Guilds",
+        "You must choose two different colors"
+    );
     compiles("Tablet of the Guilds");
     assert_eq!(tablet("Lightning Bolt"), 1, "red");
     assert_eq!(tablet("Izzet Charm"), 2, "blue and red");
@@ -472,7 +493,13 @@ fn thelons_curse_pay_for_each_chosen_tapped_creature_to_untap_them() {
     t.answer_yes(P1, true);
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();
-    assert!(!t.obj_now(a).tapped && !t.obj_now(b).tapped, "paid for both");
+    assert!(
+        !t.obj_now(a).tapped && !t.obj_now(b).tapped,
+        "paid for both"
+    );
     assert!(t.obj_now(c).tapped, "not chosen");
-    assert!(islands.iter().all(|i| t.obj_now(*i).tapped), "{{U}} for each");
+    assert!(
+        islands.iter().all(|i| t.obj_now(*i).tapped),
+        "{{U}} for each"
+    );
 }

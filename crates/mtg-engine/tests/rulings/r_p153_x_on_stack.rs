@@ -104,10 +104,7 @@ fn rashmi_counts_the_spells_x_and_the_library_cards_x_as_0() {
     t.resolve();
     assert_eq!(t.zone(krasis), Zone::Hand(P0));
     assert_eq!(
-        crate::r_s04_common::asked_of_since(&t, P0, from, |d| matches!(
-            d,
-            Decision::YesNo { .. }
-        )),
+        crate::r_s04_common::asked_of_since(&t, P0, from, |d| matches!(d, Decision::YesNo { .. })),
         0
     );
 }
@@ -171,7 +168,10 @@ fn alchemists_talent_deals_the_spells_mana_value_with_its_x() {
     let blaze = t.hand(P0, "Blaze");
     t.cast(P0, blaze).x(2).target(Entity::Player(P1)).go();
     t.settle();
-    assert_eq!(triggers_on_stack(&t, "deals damage equal to that spell's mana value"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "deals damage equal to that spell's mana value"),
+        1
+    );
     t.resolve();
     assert_eq!(t.life(P1), 17);
     t.resolve();
@@ -197,7 +197,9 @@ fn hammerhead_tyrant_measures_the_spells_mana_value_with_its_x() {
     assert_eq!(t.zone(giant), Zone::Hand(P1));
     assert!(t.on_battlefield(bears));
     let cands = crate::r_s02_common::target_candidates(&t, P0, from);
-    assert!(cands.iter().any(|c| c.contains(&obj(giant)) && c.contains(&obj(bears))));
+    assert!(cands
+        .iter()
+        .any(|c| c.contains(&obj(giant)) && c.contains(&obj(bears))));
     // With X = 0 it has mana value 1: neither creature is a legal target, and the
     // ability (up to one target) targets nothing.
     let mut t = TestGame::new(2);
@@ -302,7 +304,10 @@ fn reinterpret_counts_the_countered_spells_x() {
     // Blaze had mana value 4: Hill Giant (4) may be cast, Craw Wurm (6) may not.
     let cands = entity_candidates(&t, P0, from);
     assert!(cands.iter().any(|c| c.contains(&obj(giant))), "{cands:?}");
-    assert!(cands.iter().all(|c| !c.contains(&obj(colossus))), "{cands:?}");
+    assert!(
+        cands.iter().all(|c| !c.contains(&obj(colossus))),
+        "{cands:?}"
+    );
     assert_eq!(t.zone(giant), Zone::Stack);
     t.resolve_all();
     assert!(t.on_battlefield(giant));
@@ -561,7 +566,9 @@ fn a_face_down_creature_spell_has_mana_value_0() {
     mana(&mut t, P0, C, 3);
     let spell = t
         .cast(P0, morph)
-        .method(CastMethod::FaceDown(mtg_engine::keywords::KeywordKind::Morph))
+        .method(CastMethod::FaceDown(
+            mtg_engine::keywords::KeywordKind::Morph,
+        ))
         .go();
     assert!(t.g.obj(spell).is(CardType::Creature));
     assert_eq!(mv(&t, spell), 0);

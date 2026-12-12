@@ -64,7 +64,9 @@ fn delayed_unless_pays_before(l: &str, b: &mut Builder) -> Option<Effect> {
             .rposition(|t| t.text.contains("player or planeswalker"))? as u8;
         PlayerFilter::Or(vec![
             PlayerFilter::Ref(Box::new(PlayerRef::Target(slot))),
-            PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::Target(slot))))),
+            PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::Target(
+                slot,
+            ))))),
         ])
     } else {
         // "they": the player the delayed instruction affects.
@@ -186,7 +188,9 @@ pub(crate) fn delayed_with_duration(l: &str, b: &mut Builder) -> Option<Effect> 
     let cond = normalize_subject(cond);
     let mut eff = eff.to_string();
     if cond.starts_with("~ ") {
-        eff = eff.replacen("he deals ", "~ deals ", 1).replacen("she deals ", "~ deals ", 1);
+        eff = eff
+            .replacen("he deals ", "~ deals ", 1)
+            .replacen("she deals ", "~ deals ", 1);
     }
     let text = format!("whenever {cond} this turn, {eff}");
     let n0 = b.targets.len();
@@ -274,7 +278,9 @@ fn instruction_object(e: &Effect) -> Option<Sel> {
 /// with: checked as its event occurs and again as it resolves.
 fn with_intervening_if(e: &mut Effect, cond_of: &dyn Fn(&Sel) -> Condition) -> bool {
     match e {
-        Effect::Seq(v) => v.last_mut().is_some_and(|x| with_intervening_if(x, cond_of)),
+        Effect::Seq(v) => v
+            .last_mut()
+            .is_some_and(|x| with_intervening_if(x, cond_of)),
         Effect::DelayedTrigger {
             trigger,
             body,
@@ -325,12 +331,14 @@ fn delayed_if_still_exiled(l: &str, b: &mut Builder) -> Option<Effect> {
     if plural != (instruction.contains(" them ") || instruction.ends_with(" them")) {
         return None;
     }
-    let mut e =
-        super::delayed_grammar::delayed_instruction(&format!("at the beginning of {delay}, {instruction}"), b)?;
+    let mut e = super::delayed_grammar::delayed_instruction(
+        &format!("at the beginning of {delay}, {instruction}"),
+        b,
+    )?;
     let still_exiled = |obj: &Sel| match obj {
-        Sel::Var(v) => Condition::Custom(
-            format!("{}{v}", crate::kw::delayed_conditions::STILL_EXILED).into(),
-        ),
+        Sel::Var(v) => {
+            Condition::Custom(format!("{}{v}", crate::kw::delayed_conditions::STILL_EXILED).into())
+        }
         _ => Condition::Never,
     };
     with_intervening_if(&mut e, &still_exiled).then_some(e)

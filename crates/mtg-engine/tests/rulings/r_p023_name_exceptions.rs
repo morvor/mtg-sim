@@ -93,8 +93,7 @@ fn sarkhan_treats_x_in_the_copied_dragons_cost_as_zero() {
     let mut t = TestGame::new(2);
     let sarkhan = t.battlefield(P0, "Sarkhan, Soul Aflame");
     // A +1/+1 counter keeps Sarkhan alive as a copy of the 0/0 Devastator.
-    t.g
-        .add_counters(Entity::Object(sarkhan), counters::PLUS1, 1, None);
+    t.g.add_counters(Entity::Object(sarkhan), counters::PLUS1, 1, None);
     t.lands(P0, "Mountain", 4);
     let dev = t.hand(P0, "Shivan Devastator");
     t.answer_yes(P0, true);

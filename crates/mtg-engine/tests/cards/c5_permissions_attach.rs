@@ -109,12 +109,9 @@ fn finale_of_promise_both_groups_are_from_your_graveyard_with_mana_value_x_or_le
         // An illegal answer isn't taken: the instant isn't among the spell's targets.
         let targeted = r.ok().is_some_and(|spell| {
             t.g.obj(spell).stack.as_ref().is_some_and(|s| {
-                s.chosen.iter().any(|c| {
-                    c.targets
-                        .iter()
-                        .flatten()
-                        .any(|e| *e == Entity::Object(i))
-                })
+                s.chosen
+                    .iter()
+                    .any(|c| c.targets.iter().flatten().any(|e| *e == Entity::Object(i)))
             })
         });
         assert_eq!(targeted, legal, "{instant} in {who:?}'s graveyard");

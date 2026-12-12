@@ -691,7 +691,10 @@ fn baral_triggers_when_your_spell_counters_a_spell_not_when_one_fizzles() {
         .iter()
         .filter(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::YesNo { .. }))
         .count();
-    assert_eq!(looted, 1, "Baral triggered once (for Cancel, not for the fizzle)");
+    assert_eq!(
+        looted, 1,
+        "Baral triggered once (for Cancel, not for the fizzle)"
+    );
 }
 
 #[test]
@@ -797,7 +800,10 @@ fn sigardian_paladin_looks_at_what_the_permanent_was_when_the_counter_was_put_on
 fn trumpeter_triggers_at_end_step(t: &mut TestGame, active: PlayerId) -> usize {
     t.advance_to(active, Step::End);
     t.settle();
-    triggers_on_stack(t, "if a +1/+1 counter was put on a permanent under your control")
+    triggers_on_stack(
+        t,
+        "if a +1/+1 counter was put on a permanent under your control",
+    )
 }
 
 #[test]

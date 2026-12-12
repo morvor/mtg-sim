@@ -13,8 +13,8 @@ use crate::r_s25_common::name_now;
 use crate::r_s29_common::cast_and_resolve;
 use crate::r_s32_common::{basic_now, options_offered, subtypes_now};
 use crate::r_s35_common::pick_options;
-use mtg_engine::object::Zone;
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -251,7 +251,10 @@ fn realmwright_offers_only_basic_land_types() {
     let offered = options_offered(&t, from);
     let mut opts = offered[0].clone();
     opts.sort();
-    assert_eq!(opts, vec!["Forest", "Island", "Mountain", "Plains", "Swamp"]);
+    assert_eq!(
+        opts,
+        vec!["Forest", "Island", "Mountain", "Plains", "Swamp"]
+    );
     let gate = t.battlefield(P0, "Azorius Guildgate");
     t.g.recompute();
     let mut subs = subtypes_now(&t, gate);
@@ -324,9 +327,16 @@ fn urborg_and_yavimaya_change_only_land_types_on_the_battlefield() {
         let gate = t.battlefield(P1, "Azorius Guildgate");
         let src = t.battlefield(P0, land);
         t.g.recompute();
-        assert!(!has_sub(&t, in_hand, ty) && !has_sub(&t, in_gy, ty), "{land}");
+        assert!(
+            !has_sub(&t, in_hand, ty) && !has_sub(&t, in_gy, ty),
+            "{land}"
+        );
         assert!(has_sub(&t, src, ty), "{land}");
-        assert!(t.obj_now(src).chars.supertypes.contains(Supertype::Legendary));
+        assert!(t
+            .obj_now(src)
+            .chars
+            .supertypes
+            .contains(Supertype::Legendary));
         // Each land on the battlefield (any controller) gets the type and nothing else changes.
         let o = t.obj_now(snow);
         assert_eq!(o.chars.name.as_str(), "Snow-Covered Plains");

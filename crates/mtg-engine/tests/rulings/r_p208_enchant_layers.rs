@@ -59,9 +59,15 @@ fn abilities_gained_after_lose_all_abilities_auras_are_kept() {
         let mut t = TestGame::new(2);
         let hawk = t.battlefield(P1, "Healer's Hawk");
         attach_new(&mut t, P0, aura, hawk);
-        assert!(!has_kw(&t, hawk, KeywordKind::Flying), "{aura} removes flying");
+        assert!(
+            !has_kw(&t, hawk, KeywordKind::Flying),
+            "{aura} removes flying"
+        );
         jump(&mut t, hawk);
-        assert!(has_kw(&t, hawk, KeywordKind::Flying), "{aura}: gained later");
+        assert!(
+            has_kw(&t, hawk, KeywordKind::Flying),
+            "{aura}: gained later"
+        );
         if aura != "Tightening Coils" {
             assert!(!has_kw(&t, hawk, KeywordKind::Lifelink), "{aura}");
         }
@@ -200,7 +206,12 @@ fn reprobation_keeps_an_animated_permanent_a_creature() {
     t.advance_to(P1, Step::Upkeep);
     assert!(is_creature(&t, vault));
     assert!(t.on_battlefield(vault));
-    assert!(t.obj_now(vault).chars.subtypes.iter().any(|s| s == "Coward"));
+    assert!(t
+        .obj_now(vault)
+        .chars
+        .subtypes
+        .iter()
+        .any(|s| s == "Coward"));
     assert_eq!(t.pt(vault), (0, 1));
 }
 

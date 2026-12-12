@@ -49,7 +49,10 @@ fn mind_control_alex_leaves_and_the_griffin_reverts_to_bianca() {
     let (mut t, mc, griffin) = mind_control_on_griffin();
     concede(&mut t, ALEX);
     t.settle();
-    assert!(left_game(&t, mc), "Mind Control leaves the game with its owner");
+    assert!(
+        left_game(&t, mc),
+        "Mind Control leaves the game with its owner"
+    );
     assert!(on_bf(&t, griffin));
     assert_eq!(t.obj_now(griffin).controller, BIANCA);
 }
@@ -60,7 +63,10 @@ fn mind_control_bianca_leaves_and_mind_control_goes_to_alexs_graveyard() {
     cr_example!("800.4a", "Alex casts Mind Control");
     let (mut t, mc, griffin) = mind_control_on_griffin();
     concede(&mut t, BIANCA);
-    assert!(left_game(&t, griffin), "Assault Griffin leaves the game with its owner");
+    assert!(
+        left_game(&t, griffin),
+        "Assault Griffin leaves the game with its owner"
+    );
     t.settle();
     assert_eq!(t.zone(mc), Zone::Graveyard(ALEX));
 }
@@ -97,7 +103,11 @@ fn bribery_for_serra_angel() -> (TestGame, ObjectId) {
     t.set_step(ALEX, Step::PrecombatMain);
     t.lands(ALEX, "Island", 5);
     let bribery = t.hand(ALEX, "Bribery");
-    t.answer(ALEX, DecisionKind::Entities, Answer::Entities(vec![Entity::Object(angel)]));
+    t.answer(
+        ALEX,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(angel)]),
+    );
     t.cast(ALEX, bribery).target(Entity::Player(BIANCA)).go();
     t.resolve();
     let angel = t.g.current(angel);

@@ -11,7 +11,9 @@ use crate::types::*;
 const MARK: &str = "{STATION ";
 
 fn is_station_card(ctx: &CompileContext) -> bool {
-    ctx.keywords.iter().any(|k| k.eq_ignore_ascii_case("station"))
+    ctx.keywords
+        .iter()
+        .any(|k| k.eq_ignore_ascii_case("station"))
 }
 
 /// "9+ | Flying, first strike" → (9, "Flying, first strike").
@@ -84,7 +86,10 @@ fn station_striation(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
         Cmp::Ge,
         Value::c(n as i32),
     ));
-    Some(vec![AbilityDef::new(AbilityKind::Static(s), &block[MARK.len()..])])
+    Some(vec![AbilityDef::new(
+        AbilityKind::Static(s),
+        &block[MARK.len()..],
+    )])
 }
 
 inventory::submit! { AbilityPattern { name: "r721 station symbol", priority: 70, parse: station_striation } }

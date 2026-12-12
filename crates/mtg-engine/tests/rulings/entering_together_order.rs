@@ -580,7 +580,10 @@ fn an_effect_determined_at_the_proposal_no_longer_applies_once_the_permanent_ent
         let questions = order_questions(&t, P0);
         assert_eq!(questions.len(), 1, "{pick:?}: {questions:?}");
         assert!(questions[0][0].starts_with("Grumgully"), "{questions:?}");
-        assert!(questions[0][1].starts_with("Metallic Mimic"), "{questions:?}");
+        assert!(
+            questions[0][1].starts_with("Metallic Mimic"),
+            "{questions:?}"
+        );
         assert!(t.obj_now(mimic).chars.has_subtype("Human"), "{pick:?}");
         assert_eq!(plus1(&t, mimic), counters, "{pick:?}\n{}", t.dump_log());
     }

@@ -96,7 +96,11 @@ fn captain_americas_throw_reads_the_unattached_equipments_mana_value() {
         toughness: Some("2"),
     };
     let compiled = mtg_engine::oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     let def = CardDef::custom(mtg_engine::object::Characteristics {
         name: "Thrower".into(),
         mana_cost: mtg_engine::mana::ManaCost::parse("{1}{W}"),

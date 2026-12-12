@@ -23,7 +23,8 @@ use crate::types::*;
 
 /// `StaticEffect::Custom`: "Creatures you control can boast twice during each of your
 /// turns rather than once."
-pub const BOAST_TWICE: &str = "boast:creatures you control can boast twice during each of your turns";
+pub const BOAST_TWICE: &str =
+    "boast:creatures you control can boast twice during each of your turns";
 /// `TriggerCond::Custom`: "Whenever you activate a boast ability" (CR 702.142b).
 pub const BOAST_ACTIVATED: &str = "boast:you activate a boast ability";
 

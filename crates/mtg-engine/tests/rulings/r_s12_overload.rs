@@ -18,12 +18,18 @@ const OVERLOAD: CastMethod = CastMethod::Keyword(KeywordKind::Overload);
 /// Whether `id` has protection from each color: from a card of each color P1 holds.
 fn protected_from_all_colors(t: &mut TestGame, id: ObjectId) -> bool {
     let id = t.g.current(id);
-    ["Savannah Lions", "Counterspell", "Doom Blade", "Lightning Bolt", "Giant Growth"]
-        .iter()
-        .map(|n| t.hand(P1, n))
-        .collect::<Vec<_>>()
-        .into_iter()
-        .all(|src| t.g.protected_from(id, src))
+    [
+        "Savannah Lions",
+        "Counterspell",
+        "Doom Blade",
+        "Lightning Bolt",
+        "Giant Growth",
+    ]
+    .iter()
+    .map(|n| t.hand(P1, n))
+    .collect::<Vec<_>>()
+    .into_iter()
+    .all(|src| t.g.protected_from(id, src))
 }
 
 #[test]

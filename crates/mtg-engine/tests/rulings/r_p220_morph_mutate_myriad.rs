@@ -11,8 +11,8 @@ use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
-use mtg_engine::types::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::*;
 use mtg_engine::*;
 
 const MUTATE: CastMethod = CastMethod::Keyword(KeywordKind::Mutate);
@@ -56,7 +56,10 @@ fn hooded_hydra_gets_its_counters_however_it_turns_face_up() {
 #[test]
 fn gift_of_dooms_morph_cost_is_paid_only_once() {
     cr!("702.37e", "116.2b");
-    ruling!("Gift of Doom", "You can't pay Gift of Doom's morph cost more than once.");
+    ruling!(
+        "Gift of Doom",
+        "You can't pay Gift of Doom's morph cost more than once."
+    );
     supported("Gift of Doom");
     // Morph—Sacrifice another creature. "As this Aura is turned face up, you may attach
     // it to a creature."
@@ -96,7 +99,9 @@ fn otrimi_dealt_lethal_damage_as_it_deals_combat_damage_can_return_itself() {
     assert_eq!(t.life(P1), 18);
     // Otrimi died; its trigger (the only creature card with mutate in the graveyard was
     // Otrimi itself) returned it to P0's hand.
-    assert!(t.named_on_battlefield("Otrimi, the Ever-Playful").is_empty());
+    assert!(t
+        .named_on_battlefield("Otrimi, the Ever-Playful")
+        .is_empty());
     t.resolve_all();
     assert!(t.in_hand(P0, "Otrimi, the Ever-Playful"));
     assert!(t.in_graveyard(P1, "Craw Wurm"));
@@ -149,15 +154,17 @@ fn mindleecher_cards_are_cast_paying_their_costs_or_mutate() {
     add_mana(&mut t, P0, ManaType::C, 4);
     mutate_onto(&mut t, P0, ml, bears);
     // (Exiled face down: found by its card.)
-    let liger = t
-        .g
-        .objects
-        .iter()
-        .find(|o| {
-            o.zone == Zone::Exile && o.card.as_ref().is_some_and(|c| c.name == "Huntmaster Liger")
-        })
-        .map(|o| o.id)
-        .expect("exiled Liger");
+    let liger =
+        t.g.objects
+            .iter()
+            .find(|o| {
+                o.zone == Zone::Exile
+                    && o.card
+                        .as_ref()
+                        .is_some_and(|c| c.name == "Huntmaster Liger")
+            })
+            .map(|o| o.id)
+            .expect("exiled Liger");
     // With no mana, it can't be cast.
     let methods = |t: &mut TestGame| {
         t.g.turn.priority = Some(P0);

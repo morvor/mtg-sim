@@ -28,7 +28,9 @@ fn three_players() -> TestGame {
 /// The Clue tokens `p` controls.
 fn clues(t: &TestGame, p: PlayerId) -> usize {
     t.g.permanents()
-        .filter(|o| o.controller == p && o.is_token() && o.chars.subtypes.iter().any(|s| s == "Clue"))
+        .filter(|o| {
+            o.controller == p && o.is_token() && o.chars.subtypes.iter().any(|s| s == "Clue")
+        })
         .count()
 }
 

@@ -54,16 +54,19 @@ fn abilities_two_objects_give_one_object_have_distinct_links() {
     let l = links(&mut t, bears, "Add one mana of any color");
     assert_eq!(l.len(), 2, "{l:?}");
     assert!(l.iter().all(|x| acquired(*x)), "{l:?}");
-    assert_ne!(l[0], l[1], "one grant from each Rite, not linked to each other");
+    assert_ne!(
+        l[0], l[1],
+        "one grant from each Rite, not linked to each other"
+    );
     // The same each time characteristics are computed.
     assert_eq!(links(&mut t, bears, "Add one mana of any color"), l);
     // A new object starts over (CR 400.7) and keeps the abilities apart too.
-    let back = t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
+    let back =
+        t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
     let back = back.expect("returned to hand");
-    let again = t
-        .g
-        .move_object(back, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .expect("back on the battlefield");
+    let again =
+        t.g.move_object(back, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .expect("back on the battlefield");
     let l2 = links(&mut t, again, "Add one mana of any color");
     assert_eq!(l2.len(), 2);
     assert_ne!(l2[0], l2[1]);

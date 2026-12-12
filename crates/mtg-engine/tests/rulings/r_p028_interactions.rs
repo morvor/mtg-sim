@@ -340,10 +340,13 @@ fn mirari_s_copy_is_kicked_like_the_original_but_flashback_isnt_copied() {
     t.graveyard(P0, "Think Twice");
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 2);
-    let tt = t.g.find_in_zone(mtg_engine::object::Zone::Graveyard(P0), "Think Twice")[0];
+    let tt =
+        t.g.find_in_zone(mtg_engine::object::Zone::Graveyard(P0), "Think Twice")[0];
     let hand = t.hand_size(P0);
     t.cast(P0, tt)
-        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Flashback))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Flashback,
+        ))
         .go();
     t.answer_yes(P0, true);
     t.resolve_all();
@@ -609,7 +612,9 @@ fn tzaangor_shaman_dealing_combat_damage_twice_copies_the_next_spell_twice() {
     modify_until_eot(
         &mut t,
         shaman,
-        vec![Modification::AddKeyword(Keyword::new(KeywordKind::DoubleStrike))],
+        vec![Modification::AddKeyword(Keyword::new(
+            KeywordKind::DoubleStrike,
+        ))],
     );
     attack_with(&mut t, &[(shaman, Entity::Player(P1))]);
     block_and_finish(&mut t, P1, &[]);
@@ -649,17 +654,16 @@ fn doublecast_copied_by_doublecast_copies_the_next_spell_twice() {
         keep_copy_targets(&mut t, P0);
     }
     t.settle();
-    let triggers = t
-        .g
-        .stack
-        .iter()
-        .filter(|x| {
-            matches!(
-                t.g.obj(**x).stack.as_ref().map(|s| &s.kind),
-                Some(mtg_engine::object::StackKind::Triggered { .. })
-            )
-        })
-        .count();
+    let triggers =
+        t.g.stack
+            .iter()
+            .filter(|x| {
+                matches!(
+                    t.g.obj(**x).stack.as_ref().map(|s| &s.kind),
+                    Some(mtg_engine::object::StackKind::Triggered { .. })
+                )
+            })
+            .count();
     assert_eq!(triggers, 3);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 8);

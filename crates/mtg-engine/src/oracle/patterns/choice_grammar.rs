@@ -118,7 +118,9 @@ pub fn player_phrase(s: &str, b: &mut Builder) -> Option<(PlayerRef, String)> {
     // "Whenever a player attacks enchanted player ..., that attacking player ...": not the
     // trigger's player, who is the attacked one (CR 508.3e).
     if let Some(r) = s.strip_prefix("that attacking player") {
-        let attacking = crate::oracle::raw_text().to_lowercase().contains("whenever a player attacks");
+        let attacking = crate::oracle::raw_text()
+            .to_lowercase()
+            .contains("whenever a player attacks");
         if b.in_trigger
             && attacking
             && !super::oracle_hardening_referents::is_no_player_referent(&b.it_player)
@@ -291,9 +293,11 @@ fn they_the_chosen_player(l: &str, b: &mut Builder) -> Option<Effect> {
         let rest = they_as_that_player(rest).unwrap_or_else(|| rest.to_string());
         let then = match (rest.contains(" equal to the difference"), difference) {
             (true, Some(diff)) => {
-                let t = rest
-                    .replacen("a number of ", "x ", 1)
-                    .replacen(" equal to the difference", "", 1);
+                let t = rest.replacen("a number of ", "x ", 1).replacen(
+                    " equal to the difference",
+                    "",
+                    1,
+                );
                 let e = crate::oracle::effects::parse_sentence(&t, b)?;
                 super::r107_numbers::substitute_x(&e, &diff)?
             }
@@ -324,7 +328,10 @@ fn chosen_player_condition(c: &str, who: &PlayerRef) -> Option<(Condition, Optio
         if !x.is_empty() {
             return None;
         }
-        let (a, y) = (Value::LifeTotal(who.clone()), Value::LifeTotal(PlayerRef::You));
+        let (a, y) = (
+            Value::LifeTotal(who.clone()),
+            Value::LifeTotal(PlayerRef::You),
+        );
         return Some((
             Condition::Compare(a.clone(), Cmp::Gt, y.clone()),
             Some(Value::Diff(Box::new(a), Box::new(y))),
@@ -471,9 +478,7 @@ inventory::submit! { EffectPattern { name: "choice grammar: [objects] that playe
 fn controlled_by_ref<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
     let r = t.strip_prefix(CONTROLLED_BY_REF)?;
     // Hex digits of the JSON (sentences are lowercased).
-    let k = r
-        .find(|c: char| !c.is_ascii_hexdigit())
-        .unwrap_or(r.len());
+    let k = r.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(r.len());
     let bytes: Option<Vec<u8>> = (0..k / 2)
         .map(|i| u8::from_str_radix(&r[2 * i..2 * i + 2], 16).ok())
         .collect();
@@ -492,7 +497,16 @@ fn you_imperative(l: &str, b: &mut Builder) -> Option<Effect> {
     let verb = r.split(' ').next()?;
     if !matches!(
         verb,
-        "gain" | "put" | "return" | "exile" | "destroy" | "tap" | "untap" | "create" | "sacrifice" | "add"
+        "gain"
+            | "put"
+            | "return"
+            | "exile"
+            | "destroy"
+            | "tap"
+            | "untap"
+            | "create"
+            | "sacrifice"
+            | "add"
     ) || r.starts_with("gain ") && !r.starts_with("gain control of ")
     {
         return None;
@@ -580,11 +594,14 @@ fn target_of_their_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     let e = crate::oracle::effects::parse_sentence(&text, b)?;
     // The target named right before "of their choice" (the last one the sentence added):
     // an object, or "any target" when the phrase follows it (Pandemonium).
-    let Some(slot) = (first..b.targets.len()).rev().find(|i| match b.targets[*i].what {
-        TargetKind::Object(_) => true,
-        TargetKind::AnyTarget => any_target,
-        _ => false,
-    }) else {
+    let Some(slot) = (first..b.targets.len())
+        .rev()
+        .find(|i| match b.targets[*i].what {
+            TargetKind::Object(_) => true,
+            TargetKind::AnyTarget => any_target,
+            _ => false,
+        })
+    else {
         b.targets.truncate(saved.0);
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
@@ -655,7 +672,11 @@ fn those_players_each(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let (verb, rest) = r.split_once(' ').unwrap_or((r, ""));
     let verb = if l.starts_with("each of those players ") {
         verb.to_string()
-    } else if verb.ends_with("sh") || verb.ends_with("ch") || verb.ends_with('s') || verb.ends_with('x') {
+    } else if verb.ends_with("sh")
+        || verb.ends_with("ch")
+        || verb.ends_with('s')
+        || verb.ends_with('x')
+    {
         format!("{verb}es")
     } else {
         format!("{verb}s")

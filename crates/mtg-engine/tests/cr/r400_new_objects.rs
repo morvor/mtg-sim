@@ -2,7 +2,7 @@
 //! the exceptions that let effects follow it.
 
 use crate::r600_common::*;
-use crate::r703_common::{archenemy_game, add_scheme_deck, oracle_card, run_effect, supported};
+use crate::r703_common::{add_scheme_deck, archenemy_game, oracle_card, run_effect, supported};
 use mtg_engine::ability::*;
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
@@ -16,7 +16,10 @@ use mtg_engine::*;
 
 /// The given objects, which are in a zone of this kind.
 fn in_zone(zone: ZoneKind, ids: Vec<ObjectId>) -> Sel {
-    Sel::All(Filter::and(vec![Filter::InZone(zone), Filter::Objects(ids)]))
+    Sel::All(Filter::and(vec![
+        Filter::InZone(zone),
+        Filter::Objects(ids),
+    ]))
 }
 
 // ---------------------------------------------------------------------------
@@ -39,7 +42,12 @@ fn changes_to_a_permanent_spells_characteristics_and_controller_carry_over() {
     t.resolve();
     let thief = t.custom(
         P0,
-        compile_def("Spell Thief", "Instant", "{0}", "Gain control of target spell."),
+        compile_def(
+            "Spell Thief",
+            "Instant",
+            "{0}",
+            "Gain control of target spell.",
+        ),
         Zone::Hand(P0),
     );
     t.cast(P0, thief).target(spell).go();
@@ -123,7 +131,11 @@ fn prevention_of_damage_from_a_permanent_spell_carries_over() {
     let perm = t.named_on_battlefield("Keldon Marauders")[0];
     assert_ne!(perm, spell);
     t.resolve_all();
-    assert_eq!(t.life(P0), 20, "the damage from the permanent was prevented");
+    assert_eq!(
+        t.life(P0),
+        20,
+        "the damage from the permanent was prevented"
+    );
     // Without the shield, it would have dealt 1 damage.
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
@@ -302,7 +314,10 @@ fn other_parts_of_an_effect_find_the_permanent_a_land_played_with_it_became() {
         .unwrap();
     let land = t.named_on_battlefield("Forest")[0];
     assert_ne!(land, forest);
-    assert!(t.obj(land).chars.abilities.len() > 1, "it gained the ability");
+    assert!(
+        t.obj(land).chars.abilities.len() > 1,
+        "it gained the ability"
+    );
     // A land played from the hand doesn't.
     let island = t.hand(P0, "Island");
     t.g.players[P0.idx()].lands_played_this_turn = 0;
@@ -411,22 +426,19 @@ fn stickers_stay_on_an_object_moving_between_public_zones() {
     t.g.recompute();
     assert_eq!(t.pt(bears), (5, 5));
     // Battlefield → graveyard → exile: public zones. The sticker and its effect follow.
-    let gy = t
-        .g
-        .move_object(bears, Zone::Graveyard(P0), MoveCause::Effect, Some(P0))
-        .unwrap();
-    let ex = t
-        .g
-        .move_object(gy, Zone::Exile, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let gy =
+        t.g.move_object(bears, Zone::Graveyard(P0), MoveCause::Effect, Some(P0))
+            .unwrap();
+    let ex =
+        t.g.move_object(gy, Zone::Exile, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.g.recompute();
     assert!(stickers::is_stickered(&t.g, ex));
     assert_eq!(t.obj(ex).chars.power, Some(5));
     // Into a hand (hidden), it's gone.
-    let hand = t
-        .g
-        .move_object(ex, Zone::Hand(P0), MoveCause::Effect, Some(P0))
-        .unwrap();
+    let hand =
+        t.g.move_object(ex, Zone::Hand(P0), MoveCause::Effect, Some(P0))
+            .unwrap();
     t.g.recompute();
     assert!(!stickers::is_stickered(&t.g, hand));
     assert_eq!(t.obj(hand).chars.power, Some(2));
@@ -514,10 +526,9 @@ fn an_object_put_into_the_command_zone_from_it_becomes_a_new_object() {
     cr!("400.10");
     let mut t = TestGame::new(2);
     let emblem_source = t.command(P0, "Grizzly Bears");
-    let moved = t
-        .g
-        .move_object(emblem_source, Zone::Command, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let moved =
+        t.g.move_object(emblem_source, Zone::Command, MoveCause::Effect, Some(P0))
+            .unwrap();
     assert_ne!(moved, emblem_source);
     assert!(!t.is_live(emblem_source));
     assert_eq!(t.zone(moved), Zone::Command);

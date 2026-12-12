@@ -55,7 +55,9 @@ inventory::submit! { EffectPattern { name: "game rules: get N [kind] counters (a
 fn up_to_n_counters(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("if target player has fewer than ")?;
     let (n, r) = parse_number(r)?;
-    let (kind, r) = r.trim_start().split_once(" counters, they get a number of ")?;
+    let (kind, r) = r
+        .trim_start()
+        .split_once(" counters, they get a number of ")?;
     if r != format!("{kind} counters equal to the difference") {
         return None;
     }

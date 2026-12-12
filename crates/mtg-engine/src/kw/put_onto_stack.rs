@@ -69,9 +69,7 @@ pub fn put_on_stack(ev: &Event) -> Option<ObjectId> {
         } => Some(*a),
         Event::AbilityTriggeredOnStack { ability, .. } => Some(*ability),
         Event::Custom {
-            name,
-            obj: Some(a),
-            ..
+            name, obj: Some(a), ..
         } if name == crate::copy::ABILITY_COPIED => Some(*a),
         _ => None,
     }

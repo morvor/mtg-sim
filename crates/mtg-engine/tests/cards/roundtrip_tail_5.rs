@@ -247,5 +247,10 @@ fn inquisitor_eisenhorn_token_even_if_the_revealed_card_left_your_hand() {
     t.g.discard(P0, in_hand, None);
     t.settle();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Cherubael").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Cherubael").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
 }

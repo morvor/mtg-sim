@@ -34,7 +34,10 @@ impl KeywordRules for Fortify {
             ),
         );
         act.timing = ActivationTiming::Sorcery;
-        Some(vec![AbilityDef::new(AbilityKind::Activated(act), "Fortify")])
+        Some(vec![AbilityDef::new(
+            AbilityKind::Activated(act),
+            "Fortify",
+        )])
     }
 }
 

@@ -418,7 +418,11 @@ fn grandmother_ravi_sengir_triggers_for_creatures_dying_with_her() {
     supported("Invasion of Ulgrotha // Grandmother Ravi Sengir");
     supported("Wrath of God");
     let mut t = TestGame::new(2);
-    let ravi = back_face(&mut t, P0, "Invasion of Ulgrotha // Grandmother Ravi Sengir");
+    let ravi = back_face(
+        &mut t,
+        P0,
+        "Invasion of Ulgrotha // Grandmother Ravi Sengir",
+    );
     assert_eq!(name_now(&t, ravi), "Grandmother Ravi Sengir");
     t.battlefield(P1, "Grizzly Bears");
     t.battlefield(P1, "Hill Giant");
@@ -527,12 +531,11 @@ fn gollums_trigger_does_nothing_once_all_three_modes_have_been_chosen() {
             "spell {i}"
         );
         t.resolve_all();
-        for l in t
-            .g
-            .permanents()
-            .filter(|o| o.controller == P1 && o.is(CardType::Land))
-            .map(|o| o.id)
-            .collect::<Vec<_>>()
+        for l in
+            t.g.permanents()
+                .filter(|o| o.controller == P1 && o.is(CardType::Land))
+                .map(|o| o.id)
+                .collect::<Vec<_>>()
         {
             t.g.objects[l.0 as usize].tapped = false;
         }

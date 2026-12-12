@@ -34,7 +34,9 @@ fn pair_o_dice_lost_chooses_after_rolling_and_exiles_itself_regardless() {
     let from = t.asked().len();
     cast_resolve(&mut t, P0, "Pair o' Dice Lost", "3GG", &[]);
     assert!(
-        asked_of(&t, P0, from).iter().all(|d| !matches!(d, Decision::ChooseTargets { .. })),
+        asked_of(&t, P0, from)
+            .iter()
+            .all(|d| !matches!(d, Decision::ChooseTargets { .. })),
         "{:?}",
         asked_of(&t, P0, from)
     );
@@ -232,13 +234,19 @@ fn each_opponent_chooses_in_turn_order_then_the_actions_happen_together() {
     t.resolve_all();
     let mut order: Vec<PlayerId> = t.asked()[from..]
         .iter()
-        .filter(|(p, d)| *p != P0 && matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. }))
+        .filter(|(p, d)| {
+            *p != P0 && matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. })
+        })
         .map(|(p, _)| *p)
         .collect();
     order.dedup();
     assert_eq!(order, vec![P1, P2], "{:?}", t.asked()[from..].to_vec());
     assert!(t.in_graveyard(P1, "Hill Giant"), "{}", t.dump_log());
-    assert!(t.in_graveyard(P2, "Grizzly Bears"), "{:?}", t.asked()[from..].to_vec());
+    assert!(
+        t.in_graveyard(P2, "Grizzly Bears"),
+        "{:?}",
+        t.asked()[from..].to_vec()
+    );
     assert_eq!(t.life(P1), 20);
     assert_eq!(t.life(P2), 20);
     // Perforating Artist's raid trigger at the end step: the same, with P2 taking 3.
@@ -255,7 +263,9 @@ fn each_opponent_chooses_in_turn_order_then_the_actions_happen_together() {
     t.resolve_all();
     let mut order: Vec<PlayerId> = t.asked()[from..]
         .iter()
-        .filter(|(p, d)| *p != P0 && matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. }))
+        .filter(|(p, d)| {
+            *p != P0 && matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. })
+        })
         .map(|(p, _)| *p)
         .collect();
     order.dedup();
@@ -313,7 +323,12 @@ fn elemental_resonance_triggers_in_the_first_main_phase_only() {
     t.set_step(P1, Step::End);
     t.advance_to(P0, Step::PrecombatMain);
     t.settle();
-    assert_eq!(triggers_on_stack(&t, "add mana"), 1, "{:?}", stack_items(&t));
+    assert_eq!(
+        triggers_on_stack(&t, "add mana"),
+        1,
+        "{:?}",
+        stack_items(&t)
+    );
     t.resolve_all();
     assert_eq!(pool(&t, P0), 2, "{{1}}{{G}}: {{C}}{{G}}");
     // Relentless Assault: an additional combat phase and main phase follow this one.
@@ -323,14 +338,22 @@ fn elemental_resonance_triggers_in_the_first_main_phase_only() {
     t.advance_to(P0, Step::PostcombatMain);
     t.settle();
     assert_eq!(t.g.turn.step, Step::PostcombatMain);
-    assert_eq!(triggers_on_stack(&t, "add mana"), 0, "{:?}", stack_items(&t));
+    assert_eq!(
+        triggers_on_stack(&t, "add mana"),
+        0,
+        "{:?}",
+        stack_items(&t)
+    );
     assert_eq!(pool(&t, P0), 0);
 }
 
 #[test]
 fn tariff_has_the_player_choose_among_tied_creatures_as_it_resolves() {
     cr!("608.2d", "608.2e");
-    ruling!("Tariff", "The choice of creatures is made on resolution and not on announcement.");
+    ruling!(
+        "Tariff",
+        "The choice of creatures is made on resolution and not on announcement."
+    );
     supported("Tariff");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -369,7 +392,11 @@ fn black_suns_twilight_chooses_the_card_to_return_as_it_resolves() {
     t.answer_choose(P0, &[obj(bears)]);
     let spell = cast_x(&mut t, P0, "Black Sun's Twilight", 5, &[obj(giant)]);
     assert_eq!(targets_of(&t, spell), vec![obj(giant)]);
-    assert!(entity_candidates(&t, P0, from).is_empty(), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        entity_candidates(&t, P0, from).is_empty(),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Hill Giant"));
     assert!(was_offered(&t, P0, from, bears));
@@ -397,11 +424,21 @@ fn atemsis_can_reveal_a_hand_that_is_already_revealed() {
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Telepathy");
     let atemsis = t.battlefield(P0, "Atemsis, All-Seeing");
-    for c in ["Forest", "Shock", "Grizzly Bears", "Hill Giant", "Air Elemental", "Craw Wurm"] {
+    for c in [
+        "Forest",
+        "Shock",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Air Elemental",
+        "Craw Wurm",
+    ] {
         t.hand(P0, c);
     }
     t.settle();
-    assert!(mtg_engine::reveal::hand_revealed(&t.g, P0), "Telepathy: P0 plays with their hand revealed");
+    assert!(
+        mtg_engine::reveal::hand_revealed(&t.g, P0),
+        "Telepathy: P0 plays with their hand revealed"
+    );
     t.answer_yes(P0, true);
     crate::r_p151_common::damage(&mut t, atemsis, pl(P1), 4);
     t.resolve_all();
@@ -425,7 +462,12 @@ fn droning_bureaucrats_after_attackers_are_declared_restricts_only_blockers() {
     answer_x(&mut t, P0, 2);
     act(&mut t, P0, bureaucrats, "can't attack or block", &[]).expect("Bureaucrats");
     t.resolve_all();
-    assert!(crate::r_s09_common::attacks_now(&t).iter().any(|(a, _)| *a == mine), "still attacking");
+    assert!(
+        crate::r_s09_common::attacks_now(&t)
+            .iter()
+            .any(|(a, _)| *a == mine),
+        "still attacking"
+    );
     assert!(!t.g.can_block(theirs, mine));
     block_and_finish(&mut t, P1, &[]);
     assert_eq!(t.life(P1), 18);

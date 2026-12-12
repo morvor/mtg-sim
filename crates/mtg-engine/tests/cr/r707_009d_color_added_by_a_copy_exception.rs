@@ -41,13 +41,12 @@ fn a_color_added_by_a_copy_exception_leaves_devoid_copied() {
     t.activate(P0, man, 0, &[Entity::Object(forerunner)])
         .expect("The Jolly Balloon Man's ability");
     t.resolve_all();
-    let tokens: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| !before.contains(id))
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| !before.contains(id))
+            .collect();
     assert_eq!(tokens.len(), 1);
     let c = t.obj_now(tokens[0]).chars.clone();
     assert_eq!(c.name, "Forerunner of Slaughter");

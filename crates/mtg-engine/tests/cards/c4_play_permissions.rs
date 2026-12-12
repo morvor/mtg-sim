@@ -10,7 +10,10 @@ use mtg_engine::*;
 #[test]
 fn kotose_plays_one_of_all_the_cards_it_exiled() {
     cr!("601.3", "607.2a", "609.4b");
-    ruling!("Kotose, the Silent Spider", "You may play exactly one of the exiled cards");
+    ruling!(
+        "Kotose, the Silent Spider",
+        "You may play exactly one of the exiled cards"
+    );
     assert_supported("Kotose, the Silent Spider");
     let mut t = TestGame::new(2);
     let target = t.graveyard(P1, "Lightning Bolt");
@@ -29,7 +32,10 @@ fn kotose_plays_one_of_all_the_cards_it_exiled() {
     assert!(exiled.iter().all(|o| t.zone(*o) == Zone::Exile));
     // Only a card other than a basic land card in an opponent's graveyard was a target.
     assert_eq!(last_target_candidates(&t, P0), vec![Entity::Object(target)]);
-    assert_eq!((t.zone(basic), t.zone(own)), (Zone::Graveyard(P1), Zone::Graveyard(P0)));
+    assert_eq!(
+        (t.zone(basic), t.zone(own)),
+        (Zone::Graveyard(P1), Zone::Graveyard(P0))
+    );
     // The target card (exiled by the first instruction) can be cast, with any mana.
     t.lands(P0, "Forest", 2);
     t.cast(P0, exiled[0]).target(Entity::Player(P1)).go();
@@ -59,7 +65,10 @@ fn kotose_permission_covers_the_searched_cards_too() {
 #[test]
 fn knowledge_pool_casts_another_card_not_the_one_just_exiled() {
     cr!("607.2a", "601.3");
-    ruling!("Knowledge Pool", "The spell a player casts from their hand won't resolve if it's exiled");
+    ruling!(
+        "Knowledge Pool",
+        "The spell a player casts from their hand won't resolve if it's exiled"
+    );
     assert_supported("Knowledge Pool");
     let mut t = TestGame::new(2);
     for _ in 0..3 {
@@ -88,7 +97,10 @@ fn knowledge_pool_casts_another_card_not_the_one_just_exiled() {
 #[test]
 fn share_the_spoils_playing_a_card_exiles_the_players_top_card() {
     cr!("601.3", "603.2", "607.2a");
-    ruling!("Share the Spoils", "it's one land or one spell, not one of each");
+    ruling!(
+        "Share the Spoils",
+        "it's one land or one spell, not one of each"
+    );
     assert_supported("Share the Spoils");
     let mut t = TestGame::new(2);
     let bolt = t.library_top(P1, "Lightning Bolt");
@@ -112,7 +124,10 @@ fn share_the_spoils_playing_a_card_exiles_the_players_top_card() {
 #[test]
 fn aminatous_augury_one_free_spell_of_each_nonland_card_type() {
     cr!("601.3", "118.9");
-    ruling!("Aminatou's Augury", "you may cast it as either of those types");
+    ruling!(
+        "Aminatou's Augury",
+        "you may cast it as either of those types"
+    );
     assert_supported("Aminatou's Augury");
     let mut t = TestGame::new(2);
     let names = [
@@ -136,7 +151,10 @@ fn aminatous_augury_one_free_spell_of_each_nonland_card_type() {
     let cur = |t: &TestGame, i: usize| t.g.current(ids[i]);
     // An instant (Bolt), then not a second instant (Shock).
     let bolt = cur(&t, 1);
-    t.cast(P0, bolt).method(CastMethod::Free).target(Entity::Player(P1)).go();
+    t.cast(P0, bolt)
+        .method(CastMethod::Free)
+        .target(Entity::Player(P1))
+        .go();
     t.resolve();
     assert_eq!(t.life(P1), 17);
     let shock = cur(&t, 2);
@@ -179,7 +197,10 @@ fn talent_game(mastery: bool) -> (TestGame, Vec<ObjectId>) {
 #[test]
 fn talent_of_the_telepath_casts_two_with_spell_mastery() {
     cr!("608.2c", "118.9");
-    ruling!("Talent of the Telepath", "you'll cast the two cards in order");
+    ruling!(
+        "Talent of the Telepath",
+        "you'll cast the two cards in order"
+    );
     assert_supported("Talent of the Telepath");
     let (mut t, ids) = talent_game(true);
     let talent = t.hand(P0, "Talent of the Telepath");
@@ -190,9 +211,9 @@ fn talent_of_the_telepath_casts_two_with_spell_mastery() {
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
     let max = t.asked().into_iter().find_map(|(_, d)| match d {
-        decision::Decision::ChooseEntities { max, candidates, .. } if candidates.len() == 2 => {
-            Some(max)
-        }
+        decision::Decision::ChooseEntities {
+            max, candidates, ..
+        } if candidates.len() == 2 => Some(max),
         _ => None,
     });
     assert_eq!(max, Some(2));
@@ -211,9 +232,9 @@ fn talent_of_the_telepath_casts_one_without_spell_mastery() {
     assert_eq!(t.life(P1), 17);
     // Up to one card was offered.
     let max = t.asked().into_iter().find_map(|(_, d)| match d {
-        decision::Decision::ChooseEntities { max, candidates, .. } if candidates.len() == 2 => {
-            Some(max)
-        }
+        decision::Decision::ChooseEntities {
+            max, candidates, ..
+        } if candidates.len() == 2 => Some(max),
         _ => None,
     });
     assert_eq!(max, Some(1));

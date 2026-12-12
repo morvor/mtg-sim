@@ -49,11 +49,19 @@ fn creature_or_planeswalker_burn_with_a_rider_doesnt_resolve() {
     );
     // (spell, lands to pay with, the creature targeted)
     let cases: [(&str, &[&str], &str); 6] = [
-        ("Broadside Barrage", &["Wastes", "Island", "Mountain"], "Craw Wurm"),
+        (
+            "Broadside Barrage",
+            &["Wastes", "Island", "Mountain"],
+            "Craw Wurm",
+        ),
         ("Consuming Corruption", &["Swamp", "Swamp"], "Craw Wurm"),
         (
             "Tundra Fumarole",
-            &["Snow-Covered Mountain", "Snow-Covered Mountain", "Snow-Covered Mountain"],
+            &[
+                "Snow-Covered Mountain",
+                "Snow-Covered Mountain",
+                "Snow-Covered Mountain",
+            ],
             "Craw Wurm",
         ),
         ("Fry", &["Wastes", "Mountain"], "Serra Angel"),
@@ -254,7 +262,11 @@ fn domris_ambush_and_brokers_charm_with_one_target_illegal() {
             None,
             &[obj(mine), obj(wurm)],
         );
-        spoil(&mut t, if mine_illegal { mine } else { wurm }, Spoil::Hexproof);
+        spoil(
+            &mut t,
+            if mine_illegal { mine } else { wurm },
+            Spoil::Hexproof,
+        );
         t.resolve_all();
         if mine_illegal {
             assert_eq!(t.counters(mine, "+1/+1"), 0);
@@ -268,7 +280,11 @@ fn domris_ambush_and_brokers_charm_with_one_target_illegal() {
         let mine = t.battlefield(P0, "Grizzly Bears");
         let wurm = t.battlefield(P1, "Craw Wurm");
         cast_modes(&mut t, P0, "Brokers Charm", &[0], &[obj(mine), obj(wurm)]);
-        spoil(&mut t, if mine_illegal { mine } else { wurm }, Spoil::Hexproof);
+        spoil(
+            &mut t,
+            if mine_illegal { mine } else { wurm },
+            Spoil::Hexproof,
+        );
         t.resolve_all();
         if mine_illegal {
             assert_eq!(t.pt(mine), (2, 2));
@@ -392,7 +408,8 @@ fn triggered_and_activated_burn_with_an_illegal_target() {
     let src = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Wastes", 3);
     t.answer(P0, DecisionKind::X, Answer::Number(3));
-    t.activate(P0, archon, 0, &[pl(P1)]).expect("Vengeful Archon");
+    t.activate(P0, archon, 0, &[pl(P1)])
+        .expect("Vengeful Archon");
     player_hexproof(&mut t, P1);
     t.resolve_all();
     hit_player(&mut t, src, P0, 2);
@@ -519,7 +536,10 @@ fn manticore_of_the_gauntlet_targets_a_planeswalker_when_its_opponents_have_hexp
     t.settle();
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
-    assert_eq!((t.counters(mine, "-1/-1"), t.counters(own, "loyalty")), (1, 2));
+    assert_eq!(
+        (t.counters(mine, "-1/-1"), t.counters(own, "loyalty")),
+        (1, 2)
+    );
 }
 
 #[test]

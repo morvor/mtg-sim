@@ -62,9 +62,14 @@ fn apex_devastators_cascades_resolve_one_after_another() {
     cast_from_hand(&mut t, "Apex Devastator");
     t.settle();
     assert_eq!(triggers_on_stack(&t, "Cascade"), 4);
-    for (i, name) in ["Hill Giant", "Grizzly Bears", "Llanowar Elves", "Centaur Courser"]
-        .iter()
-        .enumerate()
+    for (i, name) in [
+        "Hill Giant",
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Centaur Courser",
+    ]
+    .iter()
+    .enumerate()
     {
         t.resolve();
         assert_eq!(top_name(&t), *name);

@@ -112,7 +112,10 @@ fn affected_set_locked_for_characteristics_but_not_rules() {
     // rules and applies to creatures that enter later and permanents that become creatures.
     cr!("611.2c");
     cr_example!("611.2c", "All white creatures get +1/+1 until end of turn");
-    cr_example!("611.2c", "Prevent all damage creatures would deal this turn");
+    cr_example!(
+        "611.2c",
+        "Prevent all damage creatures would deal this turn"
+    );
     let mut t = TestGame::new(2);
     let w = t.custom(
         P0,

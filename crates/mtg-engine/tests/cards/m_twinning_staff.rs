@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn copying_a_spell_makes_an_additional_copy() {
     cr!("707.10", "614.1a");
-    ruling!("Twinning Staff", "If you have a second Twinning Staff, copying a spell results in two additional copies");
+    ruling!(
+        "Twinning Staff",
+        "If you have a second Twinning Staff, copying a spell results in two additional copies"
+    );
     for (staves, life) in [(0, 14), (1, 11), (2, 8)] {
         let mut t = TestGame::new(2);
         for _ in 0..staves {

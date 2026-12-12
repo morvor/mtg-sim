@@ -12,13 +12,21 @@ use crate::oracle::phrases::{end, parse_number};
 /// Replaces player target slot `slot` in `e` with the chosen opponent. `None` if the slot
 /// is used other than as a player.
 fn target_to_chosen_opponent(e: &Effect, slot: usize) -> Option<Effect> {
-    fn subst(v: serde_json::Value, from: &serde_json::Value, to: &serde_json::Value) -> serde_json::Value {
+    fn subst(
+        v: serde_json::Value,
+        from: &serde_json::Value,
+        to: &serde_json::Value,
+    ) -> serde_json::Value {
         use serde_json::Value as J;
         if &v == from {
             return to.clone();
         }
         match v {
-            J::Object(m) => J::Object(m.into_iter().map(|(k, x)| (k, subst(x, from, to))).collect()),
+            J::Object(m) => J::Object(
+                m.into_iter()
+                    .map(|(k, x)| (k, subst(x, from, to)))
+                    .collect(),
+            ),
             J::Array(a) => J::Array(a.into_iter().map(|x| subst(x, from, to)).collect()),
             other => other,
         }

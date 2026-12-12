@@ -63,7 +63,9 @@ fn choose_each(chooser: PlayerRef, base: &Filter, kinds: Vec<Filter>) -> Effect 
 /// "a land of each basic land type" / "a land you control of each basic land type".
 fn of_each_basic_land_type(s: &str) -> Option<Filter> {
     let noun = s.strip_suffix(" of each basic land type")?;
-    let x = noun.strip_prefix("a ").or_else(|| noun.strip_prefix("an "))?;
+    let x = noun
+        .strip_prefix("a ")
+        .or_else(|| noun.strip_prefix("an "))?;
     let (f, false, tail) = parse_object_phrase(x)? else {
         return None;
     };
@@ -147,9 +149,12 @@ inventory::submit! { FollowupPattern { name: "those lands (chosen one of each ty
 /// Whether `e` ends with choices of one object of each type ([`choose_each`]).
 fn chose_each(e: &Effect) -> bool {
     match e {
-        Effect::Seq(v) => v.last().is_some_and(chose_each)
-            || (v.len() >= 2
-                && v.iter().all(|x| matches!(x, Effect::Store { var, .. } if *var == CHOSEN_EACH))),
+        Effect::Seq(v) => {
+            v.last().is_some_and(chose_each)
+                || (v.len() >= 2
+                    && v.iter()
+                        .all(|x| matches!(x, Effect::Store { var, .. } if *var == CHOSEN_EACH)))
+        }
         Effect::ForEachPlayer { effect, .. } | Effect::AsPlayer { effect, .. } => {
             chose_each(effect)
         }
@@ -160,7 +165,9 @@ fn chose_each(e: &Effect) -> bool {
 /// "For each player, you choose from among the permanents that player controls an
 /// artifact, a creature, an enchantment, and a planeswalker."
 fn you_choose_for_each_player(l: &str, _b: &mut Builder) -> Option<Effect> {
-    let r = end(l).strip_prefix("for each player, you choose from among the permanents that player controls ")?;
+    let r = end(l).strip_prefix(
+        "for each player, you choose from among the permanents that player controls ",
+    )?;
     let list = r.replace(", and ", ", ").replace(" and ", ", ");
     let mut kinds = Vec::new();
     for item in list.split(", ") {

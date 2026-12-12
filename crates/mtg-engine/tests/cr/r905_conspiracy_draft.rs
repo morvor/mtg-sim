@@ -6,8 +6,8 @@ use crate::r100_common::{fillers, pregame};
 use crate::r703_common::supported;
 use crate::r900_common::*;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::deck::{check_limited, DeckProblem};
 use mtg_engine::decision::{Action, SpecialAction};
+use mtg_engine::deck::{check_limited, DeckProblem};
 use mtg_engine::draft::{Draft, DraftError, DraftStyle, PassDirection};
 use mtg_engine::game::GameConfig;
 use mtg_engine::multiplayer::setup::SetupError;
@@ -269,7 +269,10 @@ fn noted_draft_information_is_used_during_the_game() {
     d.pick(P1, &[0]).unwrap();
     d.pick(P2, &[0]).unwrap();
     assert!(!d.can_see(P1, "Garbage Fire"));
-    assert!(d.drafted(P0).iter().any(|c| c.card.name == "Garbage Fire" && !c.face_up));
+    assert!(d
+        .drafted(P0)
+        .iter()
+        .any(|c| c.card.name == "Garbage Fire" && !c.face_up));
     assert_eq!(d.info.notes[0].card, "Garbage Fire");
     draft_all(&mut d);
     let (_, info) = d.finish();
@@ -305,7 +308,10 @@ fn a_conspiracy_draft_game_is_multiplayer_free_for_all() {
     cr!("905.3");
     interp!("conspiracy-draft-needs-three-players");
     let c = GameConfig::conspiracy_draft_game();
-    assert!(c.validate(2).unwrap_err().contains(&SetupError::NotMultiplayer));
+    assert!(c
+        .validate(2)
+        .unwrap_err()
+        .contains(&SetupError::NotMultiplayer));
     assert_eq!(c.validate(4), Ok(()));
     assert!(c.attack_multiple_players);
     assert_eq!(c.range_of_influence, None);
@@ -321,7 +327,11 @@ fn conspiracies_go_from_the_sideboard_to_the_command_zone_as_the_game_starts() {
     let mut t = conspiracy_pregame(3);
     let side = t.g.add_to_sideboard(
         P0,
-        vec![card("Power Play"), card("Iterative Analysis"), card("Grizzly Bears")],
+        vec![
+            card("Power Play"),
+            card("Iterative Analysis"),
+            card("Grizzly Bears"),
+        ],
     );
     // Any number of them: P0 puts one of the two conspiracies in.
     t.answer_choose(P0, &[Entity::Object(side[0])]);

@@ -127,8 +127,11 @@ fn every_map_keyed_by_ability_ids_is_compared_up_to_renaming() {
 fn every_set_of_object_ability_pairs_is_compared_up_to_renaming() {
     use mtg_engine::properties::agent::rename_uids;
     let text = |a: u64, b: u64| {
-        let set: std::collections::BTreeSet<(mtg_engine::types::ObjectId, u64)> =
-            [(mtg_engine::types::ObjectId(4), a), (mtg_engine::types::ObjectId(4), b)].into();
+        let set: std::collections::BTreeSet<(mtg_engine::types::ObjectId, u64)> = [
+            (mtg_engine::types::ObjectId(4), a),
+            (mtg_engine::types::ObjectId(4), b),
+        ]
+        .into();
         rename_uids(&format!(
             "AbilityDef {{ uid: {a} }}, AbilityDef {{ uid: {b} }}, activated: {set:?}"
         ))

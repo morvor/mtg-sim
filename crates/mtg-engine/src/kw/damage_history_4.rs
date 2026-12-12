@@ -25,7 +25,8 @@ pub const SOURCE_OR_ITS_SPELL: &str = "history:the source or the spell it was";
 /// context refers to (CR 702.51c), each as it was tapped for it if it has left the
 /// battlefield since (CR 608.2h): "all creatures except those that share a creature type
 /// with a creature that convoked this spell" (Everything Comes to Dust).
-pub const SHARES_TYPE_WITH_CONVOKER: &str = "history:shares a creature type with a creature that convoked it";
+pub const SHARES_TYPE_WITH_CONVOKER: &str =
+    "history:shares a creature type with a creature that convoked it";
 
 /// `Filter::Custom`: a permanent that entered the battlefield face down this turn (CR
 /// 708.2a): it's face down now, or it was turned face up this turn, and it wasn't turned

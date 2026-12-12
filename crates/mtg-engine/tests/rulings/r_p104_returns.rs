@@ -79,7 +79,11 @@ fn sudden_reclamation_returns_a_creature_even_without_a_land() {
     );
     supported("Sudden Reclamation");
     let mut t = TestGame::new(2);
-    set_library(&mut t, P0, &["Lightning Bolt", "Shock", "Opt", "Grizzly Bears"]);
+    set_library(
+        &mut t,
+        P0,
+        &["Lightning Bolt", "Shock", "Opt", "Grizzly Bears"],
+    );
     t.lands(P0, "Forest", 4);
     let s = t.hand(P0, "Sudden Reclamation");
     t.cast(P0, s).go();
@@ -342,7 +346,8 @@ fn throne_of_death_exiles_its_cost_before_anyone_can_respond() {
         "Although players may respond to Throne of Death's activated ability, they can't respond to the paying of its activation cost. The creature card will already be exiled by the time anyone can respond."
     );
     let mut t = TestGame::new(2);
-    let throne = crate::r_p079_common::back_face(&mut t, P0, "Egon, God of Death // Throne of Death");
+    let throne =
+        crate::r_p079_common::back_face(&mut t, P0, "Egon, God of Death // Throne of Death");
     assert_eq!(t.obj_now(throne).chars.name, "Throne of Death");
     let bears = t.graveyard(P0, "Grizzly Bears");
     t.lands(P0, "Swamp", 3);

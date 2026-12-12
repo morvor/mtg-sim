@@ -48,7 +48,9 @@ fn soulfire_grand_master_not_for_a_spell_cast_from_the_graveyard() {
     // Flashback (from the graveyard): exiled as usual.
     let think = t.graveyard(P0, "Think Twice");
     t.cast(P0, think)
-        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Flashback))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Flashback,
+        ))
         .go();
     t.resolve_all();
     assert!(t.in_exile("Think Twice"));

@@ -724,7 +724,11 @@ fn vodalian_mindsinger_kicks_once_for_each_kicker_cost() {
     t.cast(P0, m).try_go().expect("castable kicked once");
     t.resolve_all();
     let m = t.named_on_battlefield("Vodalian Mindsinger")[0];
-    assert_eq!(plus1(&t, m), 2, "kicked once: {{1}}{{R}} can't pay for {{1}}{{G}}");
+    assert_eq!(
+        plus1(&t, m),
+        2,
+        "kicked once: {{1}}{{R}} can't pay for {{1}}{{G}}"
+    );
 }
 
 // --- "~ deals damage equal to its power to that creature" ------------------------------
@@ -762,7 +766,10 @@ fn palazzo_archers_deals_its_own_last_known_power_to_the_attacker() {
 #[test]
 fn abyssal_hunter_deals_its_own_power_to_a_tapped_target() {
     cr!("115.1");
-    ruling!("Abyssal Hunter", "The ability can target an already tapped creature.");
+    ruling!(
+        "Abyssal Hunter",
+        "The ability can target an already tapped creature."
+    );
     supported("Abyssal Hunter");
     let mut t = TestGame::new(2);
     let hunter = t.battlefield(P0, "Abyssal Hunter");

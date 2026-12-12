@@ -131,7 +131,10 @@ fn chandra_pyromaster_exiled_card_follows_the_normal_timing_rules() {
     t.lands(P0, "Forest", 2);
     assert!(can_cast(&mut t, P0, bears, NORMAL));
     cast_x(&mut t, P0, "Shock", NORMAL, None, &[pl(P1)]);
-    assert!(!can_cast(&mut t, P0, bears, NORMAL), "the stack isn't empty");
+    assert!(
+        !can_cast(&mut t, P0, bears, NORMAL),
+        "the stack isn't empty"
+    );
     t.resolve_all();
     t.set_step(P0, Step::BeginningOfCombat);
     assert!(!can_cast(&mut t, P0, bears, NORMAL), "not a main phase");
@@ -152,7 +155,11 @@ fn sarkhan_the_mad_damages_himself_as_the_ability_resolves() {
     t.resolve();
     assert_eq!(t.stack_len(), 0, "nothing in between");
     assert!(t.in_hand(P0, "Craw Wurm"));
-    assert_eq!(t.counters(s, "loyalty"), 1, "dealt 6 damage (Craw Wurm's mana value)");
+    assert_eq!(
+        t.counters(s, "loyalty"),
+        1,
+        "dealt 6 damage (Craw Wurm's mana value)"
+    );
 }
 
 #[test]
@@ -170,7 +177,11 @@ fn nicol_bolas_control_change_has_no_duration() {
     assert_eq!(t.obj_now(wurm).controller, P0);
     destroy(&mut t, b);
     t.advance_to(P1, Step::Upkeep);
-    assert_eq!(t.obj_now(wurm).controller, P0, "after Bolas left and turns passed");
+    assert_eq!(
+        t.obj_now(wurm).controller,
+        P0,
+        "after Bolas left and turns passed"
+    );
     give_control(&mut t, wurm, P1);
     assert_eq!(t.obj_now(wurm).controller, P1, "a later control change");
 }

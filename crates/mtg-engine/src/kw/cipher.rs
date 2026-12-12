@@ -158,7 +158,10 @@ fn encode(g: &mut Game, ctx: &mut Ctx) {
             to: DamageRecipient::Player(PlayerRel::Any),
             combat_only: true,
         },
-        Body::effect(Effect::Custom(SmolStr::new(format!("{CAST_COPY}{}", card.0)))),
+        Body::effect(Effect::Custom(SmolStr::new(format!(
+            "{CAST_COPY}{}",
+            card.0
+        )))),
     );
     let id = g.new_effect_id();
     let timestamp = g.new_timestamp();
@@ -179,7 +182,13 @@ fn encode(g: &mut Game, ctx: &mut Ctx) {
         created_turn: turn,
     });
     g.dirty = true;
-    g.log(|g| format!("{} is encoded on {}", g.describe(card), g.describe(creature)));
+    g.log(|g| {
+        format!(
+            "{} is encoded on {}",
+            g.describe(card),
+            g.describe(creature)
+        )
+    });
 }
 
 /// The granted triggered ability: its controller may copy the encoded card (in exile) and

@@ -32,13 +32,12 @@ fn sheoldred_cant_target_a_creature_another_upkeep_trigger_will_sacrifice() {
     // the only creature card in the graveyard then.
     assert_eq!(t.stack_len(), 2);
     assert!(t.on_battlefield(bears));
-    let targeted: Vec<Vec<Entity>> = t
-        .g
-        .stack
-        .iter()
-        .map(|id| crate::r_p016_common::stack_targets(&t, *id))
-        .filter(|v| !v.is_empty())
-        .collect();
+    let targeted: Vec<Vec<Entity>> =
+        t.g.stack
+            .iter()
+            .map(|id| crate::r_p016_common::stack_targets(&t, *id))
+            .filter(|v| !v.is_empty())
+            .collect();
     assert_eq!(targeted, vec![vec![obj(giant)]]);
     t.resolve_all();
     // The Bears' card stays in the graveyard.

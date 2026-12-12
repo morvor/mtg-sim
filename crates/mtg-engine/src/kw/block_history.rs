@@ -85,10 +85,7 @@ impl KeywordRules for BlockHistory {
         let (Some(blocker), Some(attacker)) = (blocker, attacker) else {
             return Some(false);
         };
-        Some(
-            controller_when_blocked_by(g, blocker, attacker)
-                .is_some_and(|p| g.obj(id).owner == p),
-        )
+        Some(controller_when_blocked_by(g, blocker, attacker).is_some_and(|p| g.obj(id).owner == p))
     }
 
     fn on_event(&self, g: &mut Game, ev: &Event) {

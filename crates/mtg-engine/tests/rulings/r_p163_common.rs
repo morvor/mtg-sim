@@ -18,8 +18,8 @@ pub use crate::r_s01_common::{
 pub use crate::r_s02_common::{can_activate, can_cast, destroy};
 pub use crate::r_s05_common::{enter, move_to, run_from};
 pub use crate::r_s06_common::give_control;
-pub use crate::r_s35_common::{creature_type_options, pick_options};
 pub use crate::r_s25_common::{cast_new, lands_for_cost};
+pub use crate::r_s35_common::{creature_type_options, pick_options};
 
 /// The damage dealt this turn by `source` (followed by id): (recipient, amount, combat).
 pub fn damage_by(t: &TestGame, source: ObjectId) -> Vec<(Entity, u32, bool)> {
@@ -130,12 +130,10 @@ pub fn prefer(t: &mut TestGame, p: PlayerId, ids: &[ObjectId]) {
 /// real zone change, and settles.
 pub fn enter_tapped(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     use mtg_engine::object::Zone;
-    let id = t
-        .g
-        .create_card_object(mtg_engine::card::card(name), p, Zone::Nowhere);
-    let id = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let id =
+        t.g.create_card_object(mtg_engine::card::card(name), p, Zone::Nowhere);
+    let id =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: id,
             to: Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,

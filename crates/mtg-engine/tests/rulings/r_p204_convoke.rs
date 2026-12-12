@@ -69,7 +69,12 @@ fn a_creature_that_would_pay_nothing_cant_be_tapped_for_convoke() {
     assert_eq!(info.convoked.len(), 5);
     t.resolve_all();
     // The two untapped Bears are dealt 6 damage; the five that convoked survive.
-    assert_eq!(t.g.permanents().filter(|o| o.chars.name == "Grizzly Bears").count(), 5);
+    assert_eq!(
+        t.g.permanents()
+            .filter(|o| o.chars.name == "Grizzly Bears")
+            .count(),
+        5
+    );
 
     // Thalia ("Noncreature spells cost {1} more to cast") increases the total cost before
     // it's paid: eight creatures can convoke it (two red Raging Goblins pay {R}{R}).
@@ -303,7 +308,9 @@ fn feaster_of_fools_can_devour_its_convokers_but_not_creatures_entering_with_it(
     );
     let offered = devour_offer(&t, from);
     assert!(offered.contains(&Entity::Object(old)));
-    assert!(!offered.iter().any(|e| e.object().is_some_and(|o| t.g.obj(o).chars.name == "Hill Giant")));
+    assert!(!offered.iter().any(|e| e
+        .object()
+        .is_some_and(|o| t.g.obj(o).chars.name == "Hill Giant")));
 }
 
 fn devour_offer(t: &TestGame, from: usize) -> Vec<Entity> {
@@ -337,7 +344,11 @@ fn goldbug_converting_before_combat_damage_stops_preventing_it() {
         let human = t.battlefield(P0, "Elite Vanguard");
         let giant = t.battlefield(P1, "Hill Giant");
         crate::r_s01_common::attack_with(&mut t, &[(human, Entity::Player(P1))]);
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, human)]));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(giant, human)]),
+        );
         t.advance_to(P0, mtg_engine::turn::Step::DeclareBlockers);
         t.settle();
         if second_spell {
@@ -385,7 +396,10 @@ fn lethal_scheme_can_be_convoked_by_at_most_four_creatures_which_connive() {
     // no counters), the others didn't.
     assert_eq!(t.hand_size(P0), hand);
     assert_eq!(
-        graveyard_names(&t, P0).iter().filter(|n| *n == "Island").count(),
+        graveyard_names(&t, P0)
+            .iter()
+            .filter(|n| *n == "Island")
+            .count(),
         4
     );
 }
@@ -412,7 +426,10 @@ fn lethal_scheme_destroying_its_own_convoker_still_has_it_connive() {
     t.resolve_all();
     assert!(!t.on_battlefield(c[2]));
     assert_eq!(
-        graveyard_names(&t, P0).iter().filter(|n| *n == "Shock").count(),
+        graveyard_names(&t, P0)
+            .iter()
+            .filter(|n| *n == "Shock")
+            .count(),
         4
     );
     for x in [c[0], c[1], c[3]] {

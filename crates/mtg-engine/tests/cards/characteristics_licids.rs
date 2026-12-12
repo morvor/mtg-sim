@@ -112,9 +112,15 @@ fn transmogrifying_licid_stops_being_an_artifact_creature() {
     assert!(!c.card_types.contains(CardType::Artifact) && !c.is_creature());
     // Enchanted creature gets +1/+1 and is an artifact in addition to its other types.
     assert_eq!(t.pt(bear), (3, 3));
-    assert!(t.obj_now(bear).chars.card_types.contains(CardType::Artifact));
+    assert!(t
+        .obj_now(bear)
+        .chars
+        .card_types
+        .contains(CardType::Artifact));
     t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, 1);
-    let sa = end_effect_actions(&mut t, P0).pop().expect("end the effect");
+    let sa = end_effect_actions(&mut t, P0)
+        .pop()
+        .expect("end the effect");
     t.g.take_action(P0, Action::Special(sa));
     t.settle();
     let c = &t.obj_now(licid).chars;

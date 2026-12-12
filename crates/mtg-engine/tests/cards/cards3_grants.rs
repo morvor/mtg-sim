@@ -53,13 +53,12 @@ fn the_wedding_of_river_song_suspends_both_exiled_cards() {
     t.cast(P0, spell).target(Entity::Player(P1)).go();
     t.resolve_all();
     for (name, n) in [("Grizzly Bears", 2), ("Hill Giant", 4)] {
-        let o = t
-            .g
-            .exile
-            .iter()
-            .copied()
-            .find(|o| t.g.obj(*o).chars.name == name)
-            .unwrap_or_else(|| panic!("{name} not exiled"));
+        let o =
+            t.g.exile
+                .iter()
+                .copied()
+                .find(|o| t.g.obj(*o).chars.name == name)
+                .unwrap_or_else(|| panic!("{name} not exiled"));
         assert!(t.g.obj(o).has_keyword(KeywordKind::Suspend), "{name}");
         // Its mana value; P0's time travel may have added or removed one on P0's own
         // card, but not on P1's.

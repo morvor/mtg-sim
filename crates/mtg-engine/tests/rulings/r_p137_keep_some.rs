@@ -210,10 +210,15 @@ fn destined_confrontation_keeps_any_creatures_with_total_power_four_or_less() {
     let one = t.battlefield(P1, "Elvish Mystic");
     let three = t.battlefield(P1, "Hill Giant");
     t.answer_choose(P1, &[obj(b1), obj(b2)]);
-    let mine: Vec<ObjectId> = ["Grizzly Bears", "Runeclaw Bear", "Elvish Mystic", "Hill Giant"]
-        .iter()
-        .map(|n| t.battlefield(P0, n))
-        .collect();
+    let mine: Vec<ObjectId> = [
+        "Grizzly Bears",
+        "Runeclaw Bear",
+        "Elvish Mystic",
+        "Hill Giant",
+    ]
+    .iter()
+    .map(|n| t.battlefield(P0, n))
+    .collect();
     t.answer_choose(P0, &mine.iter().map(|o| obj(*o)).collect::<Vec<_>>());
     give_mana_for(&mut t, P0, "Destined Confrontation");
     let spell = t.hand(P0, "Destined Confrontation");

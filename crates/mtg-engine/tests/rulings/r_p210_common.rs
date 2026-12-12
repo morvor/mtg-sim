@@ -36,7 +36,13 @@ pub fn deal(t: &mut TestGame, source: ObjectId, n: i32, to: impl Into<Entity>) {
 
 /// Plenty of mana of every color for `p`.
 pub fn lots_of_mana(t: &mut TestGame, p: PlayerId) {
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         add_mana(t, p, ty, 3);
     }
     add_mana(t, p, ManaType::C, 8);

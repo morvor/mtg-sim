@@ -29,22 +29,17 @@ fn twisted_reflections_modes_may_target_the_same_creature_or_two() {
     let giant = t.battlefield(P1, "Hill Giant");
     let c = in_hand_with_mana(&mut t, P0, "Twisted Reflection");
     t.lands(P0, "Swamp", 1);
-    t.cast(P0, c)
-        .kicked(true)
-        .target(giant)
-        .target(giant)
-        .go();
+    t.cast(P0, c).kicked(true).target(giant).target(giant).go();
     let spell = t.g.current(c);
-    let slots: Vec<Vec<Entity>> = t
-        .g
-        .obj(spell)
-        .stack
-        .as_ref()
-        .unwrap()
-        .chosen
-        .iter()
-        .flat_map(|m| m.targets.clone())
-        .collect();
+    let slots: Vec<Vec<Entity>> =
+        t.g.obj(spell)
+            .stack
+            .as_ref()
+            .unwrap()
+            .chosen
+            .iter()
+            .flat_map(|m| m.targets.clone())
+            .collect();
     assert_eq!(
         slots,
         vec![vec![Entity::Object(giant)], vec![Entity::Object(giant)]]
@@ -76,11 +71,7 @@ fn twisted_reflection_is_blue_even_when_entwined() {
     let giant = t.battlefield(P1, "Hill Giant");
     let c = in_hand_with_mana(&mut t, P0, "Twisted Reflection");
     t.lands(P0, "Swamp", 1);
-    t.cast(P0, c)
-        .kicked(true)
-        .target(giant)
-        .target(giant)
-        .go();
+    t.cast(P0, c).kicked(true).target(giant).target(giant).go();
     let spell = t.g.current(c);
     assert_eq!(chosen_modes(&t, spell), vec![0, 1]);
     t.g.recompute();
@@ -176,7 +167,8 @@ fn spectral_shifts_modes_may_target_the_same_permanent() {
         t.obj_now(yeti)
             .chars
             .keywords()
-            .any(|k| k.kind == KeywordKind::Protection && format!("{:?}", k.filter).contains("Black")),
+            .any(|k| k.kind == KeywordKind::Protection
+                && format!("{:?}", k.filter).contains("Black")),
         "{text}"
     );
     assert!(text.contains("Island"), "{text}");

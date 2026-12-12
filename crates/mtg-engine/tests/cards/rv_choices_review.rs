@@ -9,14 +9,8 @@ use mtg_engine::*;
 fn random_cards_from_outside_the_game_are_not_read_as_permanents() {
     // "a creature card with mana value X chosen at random", "a copy of a Liliana
     // planeswalker chosen at random": cards outside the game, not the battlefield.
-    for name in [
-        "Momir Vig, Simic Visionary Avatar",
-        "The Disciple of Vess",
-    ] {
-        assert!(
-            !card(name).unsupported_text().is_empty(),
-            "{name} compiles"
-        );
+    for name in ["Momir Vig, Simic Visionary Avatar", "The Disciple of Vess"] {
+        assert!(!card(name).unsupported_text().is_empty(), "{name} compiles");
     }
 }
 
@@ -24,7 +18,11 @@ fn random_cards_from_outside_the_game_are_not_read_as_permanents() {
 fn aether_gust_a_permanent_goes_on_top_or_bottom_of_its_owners_library() {
     cr!("115.1", "608.2d");
     let def = card("Aether Gust");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -44,7 +42,11 @@ fn dubious_challenge_the_exiled_cards_are_not_the_cards_looked_at() {
     // control.": the cards exiled, not the cards looked at (which were shuffled away).
     cr!("608.2c");
     let def = card("Dubious Challenge");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 4);
     let bears = t.library_top(P0, "Grizzly Bears");
@@ -66,7 +68,11 @@ fn dubious_challenge_the_exiled_cards_are_not_the_cards_looked_at() {
 fn storm_of_memories_casts_the_random_card_and_exiles_it_after() {
     cr!("608.2d", "614.1a");
     let def = card("Storm of Memories");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 5);
     let bolt = t.graveyard(P0, "Lightning Bolt");
@@ -86,7 +92,11 @@ fn storm_of_memories_casts_the_random_card_and_exiles_it_after() {
 fn alpha_brawl_each_of_those_creatures_deals_damage_equal_to_its_power() {
     cr!("120.2");
     let def = card("Alpha Brawl");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 8);
     let wurm = t.battlefield(P1, "Craw Wurm");
@@ -106,7 +116,11 @@ fn alpha_brawl_each_of_those_creatures_deals_damage_equal_to_its_power() {
 fn coordinated_clobbering_they_each_deal_damage_equal_to_their_power() {
     cr!("120.2");
     let def = card("Coordinated Clobbering");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 1);
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -125,7 +139,11 @@ fn coordinated_clobbering_they_each_deal_damage_equal_to_their_power() {
 fn the_abyss_the_upkeep_player_chooses_their_creature_to_destroy() {
     cr!("601.2c", "603.3d");
     let def = card("The Abyss");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "The Abyss");
     let a = t.battlefield(P1, "Grizzly Bears");
@@ -144,7 +162,11 @@ fn the_abyss_the_upkeep_player_chooses_their_creature_to_destroy() {
 fn witch_hunt_a_random_opponent_gains_control() {
     cr!("115.1");
     let def = card("Witch Hunt");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut seen = std::collections::BTreeSet::new();
     for seed in 0..12 {
         let mut t = TestGame::with_config(
@@ -173,7 +195,11 @@ fn witch_hunt_a_random_opponent_gains_control() {
 fn by_invitation_only_each_player_sacrifices_that_many() {
     cr!("701.21a", "101.4");
     let def = card("By Invitation Only");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 5);
     let mine = [
@@ -189,7 +215,11 @@ fn by_invitation_only_each_player_sacrifices_that_many() {
     let spell = t.hand(P0, "By Invitation Only");
     t.cast(P0, spell).go();
     t.resolve();
-    assert!(mine.iter().all(|o| !t.on_battlefield(*o)), "{}", t.dump_log());
+    assert!(
+        mine.iter().all(|o| !t.on_battlefield(*o)),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(theirs.iter().filter(|o| t.on_battlefield(**o)).count(), 1);
 }
 
@@ -197,7 +227,11 @@ fn by_invitation_only_each_player_sacrifices_that_many() {
 fn endless_whispers_the_chosen_opponent_gets_the_creature_at_the_end_step() {
     cr!("603.7", "608.2d");
     let def = card("Endless Whispers");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
     t.battlefield(P0, "Endless Whispers");

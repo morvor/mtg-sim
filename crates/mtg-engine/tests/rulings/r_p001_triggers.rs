@@ -113,9 +113,19 @@ fn capricious_efreet_chooses_at_random_among_the_targets_still_legal() {
         to_p0_upkeep(&mut t);
         assert_eq!(t.stack_len(), 1);
         let e = t.g.current(efreet);
-        t.g.move_object(e, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+        t.g.move_object(
+            e,
+            Zone::Hand(P0),
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        );
         let a2 = t.g.current(a);
-        t.g.move_object(a2, Zone::Hand(P1), mtg_engine::events::MoveCause::Effect, None);
+        t.g.move_object(
+            a2,
+            Zone::Hand(P1),
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        );
         t.resolve_all();
         assert!(in_graveyard(&t, b), "seed {seed}");
         assert!(in_hand(&t, efreet) && in_hand(&t, a));

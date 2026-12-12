@@ -26,9 +26,7 @@ fn instant_and_sorcery_spells_you_control_have_split_second() {
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     // Once it has left the stack, they can again.
-    assert!(t
-        .activate(P1, pyromancer, 0, &[Entity::Player(P0)])
-        .is_ok());
+    assert!(t.activate(P1, pyromancer, 0, &[Entity::Player(P0)]).is_ok());
     t.resolve_all();
     assert_eq!(t.life(P0), 19);
     // An opponent's instant doesn't have split second: P0 can respond to it.

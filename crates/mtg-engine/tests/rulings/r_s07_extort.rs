@@ -9,9 +9,11 @@ use mtg_engine::testing::*;
 use mtg_engine::*;
 
 fn pay_questions(t: &TestGame, from: usize) -> usize {
-    count_asked(t, from, |d| {
-        matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Pay"))
-    })
+    count_asked(
+        t,
+        from,
+        |d| matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Pay")),
+    )
 }
 
 #[test]

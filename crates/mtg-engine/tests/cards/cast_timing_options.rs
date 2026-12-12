@@ -124,7 +124,11 @@ fn qasali_ambusher_free_with_flash_while_attacked() {
     let free = |t: &TestGame| {
         t.g.cast_options(P0, q)
             .into_iter()
-            .find(|o| o.alt_cost.as_ref().is_some_and(|c| c.mana.is_none() && c.parts.is_empty()))
+            .find(|o| {
+                o.alt_cost
+                    .as_ref()
+                    .is_some_and(|c| c.mana.is_none() && c.parts.is_empty())
+            })
             .map(|o| o.method)
     };
     // Not attacked: no.

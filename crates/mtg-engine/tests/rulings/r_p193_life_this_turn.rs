@@ -5,15 +5,15 @@
 use crate::r_s01_common::*;
 use crate::r_s02_common::destroy;
 use crate::r_s03_common::run_effect;
+use crate::r_s14_common::triggers_from;
 use crate::r_s16_common::to_second_main;
 use crate::r_s17_common::enter_transformed;
 use crate::r_s24_common::pool;
 use crate::r_s29_common::divide;
-use crate::r_s14_common::triggers_from;
 use crate::r_s33_common::two_headed_giant;
 use mtg_engine::ability::{Effect, PlayerRef, Value};
-use mtg_engine::mana::ManaType;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -126,7 +126,11 @@ fn gumdrop_poisoner_and_celestine_use_life_gained_ignoring_life_lost() {
     t.resolve_all();
     assert!(t.on_battlefield(t.g.current(courser)));
     let cands = crate::r_s02_common::target_candidates(&t, P0, from);
-    assert_eq!(cands[0].len(), 1, "Hill Giant (mana value 4) isn't a candidate");
+    assert_eq!(
+        cands[0].len(),
+        1,
+        "Hill Giant (mana value 4) isn't a candidate"
+    );
 }
 
 #[test]
@@ -204,10 +208,12 @@ fn lathiel_distribution_is_locked_in_and_lost_on_illegal_targets() {
                 assert_eq!(t.counters(b, counters::PLUS1), 2);
             }
             1 => assert_eq!(t.counters(a, counters::PLUS1), 1),
-            _ => assert!(t
-                .g
-                .permanents()
-                .all(|o| o.counters.get(counters::PLUS1).copied().unwrap_or(0) == 0)),
+            _ => assert!(t.g.permanents().all(|o| o
+                .counters
+                .get(counters::PLUS1)
+                .copied()
+                .unwrap_or(0)
+                == 0)),
         }
     }
 }
@@ -311,12 +317,10 @@ fn opponents_who_left_the_game_still_count_for_life_lost_this_turn() {
 
 /// The number of cards Florian's ability let P0 choose among since decision `from`.
 fn florian_looked(t: &TestGame, from: usize) -> Option<usize> {
-    asked_since(t, from)
-        .into_iter()
-        .find_map(|(p, d)| match d {
-            Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates.len()),
-            _ => None,
-        })
+    asked_since(t, from).into_iter().find_map(|(p, d)| match d {
+        Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates.len()),
+        _ => None,
+    })
 }
 
 #[test]
@@ -419,7 +423,11 @@ fn neheb_and_florian_trigger_in_each_postcombat_main_phase() {
         crate::r_s21_common::go_to(&mut t, Step::EndOfCombat);
         crate::r_s21_common::go_to(&mut t, Step::PostcombatMain);
         t.settle();
-        assert_eq!(triggers_from(&t, it), 1, "{name}: the additional main phase");
+        assert_eq!(
+            triggers_from(&t, it),
+            1,
+            "{name}: the additional main phase"
+        );
     }
 }
 
@@ -447,7 +455,10 @@ fn mortarion_x_is_capped_by_life_lost_including_a_life_total_set_lower() {
     t.settle();
     t.resolve_all();
     assert_eq!(x_max_asked(&t, from), vec![3]);
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Astartes").len(), 3);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Astartes").len(),
+        3
+    );
     // An effect sets P0's life total from 20 to 15: 5 life lost.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Mortarion, Daemon Primarch");
@@ -609,21 +620,34 @@ fn heliod_warped_eclipse_reduces_after_x_and_increases() {
     supported("Blaze");
     supported("Thalia, Guardian of Thraben");
     let mut t = TestGame::new(2);
-    enter_transformed(&mut t, P0, "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse");
+    enter_transformed(
+        &mut t,
+        P0,
+        "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
+    );
     t.g.draw_cards(P1, 2);
     t.g.flush_events();
     t.settle();
     t.lands(P0, "Mountain", 1);
     t.lands(P0, "Wastes", 2);
     let blaze = t.hand(P0, "Blaze");
-    assert!(t.cast(P0, blaze).x(5).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, blaze)
+        .x(5)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     t.lands(P0, "Wastes", 1);
     t.cast(P0, blaze).x(5).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert_eq!(t.life(P1), 15);
     // With Thalia: Blaze with X=1 costs {1}{R} + {1} - {2} = {R}.
     let mut t = TestGame::new(2);
-    enter_transformed(&mut t, P0, "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse");
+    enter_transformed(
+        &mut t,
+        P0,
+        "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
+    );
     t.battlefield(P1, "Thalia, Guardian of Thraben");
     t.g.draw_cards(P1, 2);
     t.g.flush_events();

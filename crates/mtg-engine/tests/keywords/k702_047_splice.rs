@@ -147,7 +147,11 @@ fn a_splice_cost_can_be_an_action() {
         .chars
         .abilities
         .iter()
-        .find_map(|a| a.keyword().filter(|k| k.kind == KeywordKind::Splice).cloned())
+        .find_map(|a| {
+            a.keyword()
+                .filter(|k| k.kind == KeywordKind::Splice)
+                .cloned()
+        })
         .expect("Roar of Jukai has splice");
     assert!(splice_kw.cost.is_some());
     let bears = t.battlefield(P0, "Grizzly Bears");

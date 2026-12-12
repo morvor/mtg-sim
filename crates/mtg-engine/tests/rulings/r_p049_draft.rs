@@ -292,14 +292,19 @@ fn cards_removed_from_the_draft_are_in_no_card_pool_and_hidden() {
         "No other player may look at the cards you remove from the draft (unless Cogwork Spy allows a player to)."
     );
     supported("Cogwork Grinder");
-    let filler = |k: usize| -> Vec<Arc<CardDef>> { (0..k).map(|_| card("Grizzly Bears")).collect() };
+    let filler =
+        |k: usize| -> Vec<Arc<CardDef>> { (0..k).map(|_| card("Grizzly Bears")).collect() };
     // P0 drafts the Grinder (face up: everyone sees it), then removes Serra Angel from
     // the pack P2 passes them.
     let mut d = Draft::new(
         vec![
             vec![vec![card("Cogwork Grinder"), card("Shock"), card("Opt")]],
             vec![filler(3)],
-            vec![vec![card("Serra Angel"), card("Grizzly Bears"), card("Grizzly Bears")]],
+            vec![vec![
+                card("Serra Angel"),
+                card("Grizzly Bears"),
+                card("Grizzly Bears"),
+            ]],
         ],
         DraftStyle::Conspiracy,
         1,
@@ -352,14 +357,19 @@ fn cogwork_spy_may_look_at_a_card_removed_face_down_by_cogwork_grinder() {
     );
     supported("Cogwork Spy");
     supported("Cogwork Grinder");
-    let filler = |k: usize| -> Vec<Arc<CardDef>> { (0..k).map(|_| card("Grizzly Bears")).collect() };
+    let filler =
+        |k: usize| -> Vec<Arc<CardDef>> { (0..k).map(|_| card("Grizzly Bears")).collect() };
     // P2 drafts Cogwork Spy from their pack, which passes left to P0, who drafts the
     // next card from it (Serra Angel) and removes it with the Grinder drafted first.
     let mut d = Draft::new(
         vec![
             vec![vec![card("Cogwork Grinder"), card("Shock"), card("Opt")]],
             vec![filler(3)],
-            vec![vec![card("Cogwork Spy"), card("Serra Angel"), card("Grizzly Bears")]],
+            vec![vec![
+                card("Cogwork Spy"),
+                card("Serra Angel"),
+                card("Grizzly Bears"),
+            ]],
         ],
         DraftStyle::Conspiracy,
         1,
@@ -421,7 +431,10 @@ fn a_card_removed_by_cogwork_grinder_is_still_drafted() {
         .any(|n| n.player == P0 && n.card == "Lurking Automaton" && n.number == Some(3)));
     assert_eq!(info.removed.len(), 2);
     assert!(info.removed.iter().all(|r| !r.face_up));
-    assert!(info.removed.iter().any(|r| r.card.name == "Cogwork Grinder"));
+    assert!(info
+        .removed
+        .iter()
+        .any(|r| r.card.name == "Cogwork Grinder"));
     // Both removed cards count for the Grinder that stayed in the pool.
     let mut t = game_after(info);
     let g = t.enter(P0, "Cogwork Grinder");
@@ -435,7 +448,10 @@ fn a_card_removed_by_cogwork_grinder_is_still_drafted() {
 #[test]
 fn paliano_the_high_citys_three_colors_are_different() {
     cr!("905.2b");
-    ruling!("Paliano, the High City", "The three chosen colors must be different.");
+    ruling!(
+        "Paliano, the High City",
+        "The three chosen colors must be different."
+    );
     supported("Paliano, the High City");
     // The default choices: three different colors.
     for seed in 1..6 {

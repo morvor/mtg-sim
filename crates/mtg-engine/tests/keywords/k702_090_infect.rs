@@ -97,7 +97,9 @@ fn infect_applies_to_noncombat_damage_and_is_damage_in_all_respects() {
         P0,
         Effect::Modify {
             what: Sel::Target(0),
-            mods: vec![Modification::AddKeyword(Keyword::new(KeywordKind::Lifelink))],
+            mods: vec![Modification::AddKeyword(Keyword::new(
+                KeywordKind::Lifelink,
+            ))],
             duration: Duration::EndOfTurn,
         },
         &[Entity::Object(elf)],

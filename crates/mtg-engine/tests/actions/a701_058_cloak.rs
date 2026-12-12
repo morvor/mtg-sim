@@ -47,7 +47,10 @@ fn a_cloaked_card_is_a_face_down_2_2_creature_with_ward_2() {
     assert!(o.chars.mana_cost.is_none());
     assert!(o.has_keyword(KeywordKind::Ward));
     let ward = o.chars.keyword(KeywordKind::Ward).unwrap();
-    assert_eq!(format!("{:?}", ward.cost.as_ref().unwrap().mana), format!("{:?}", mtg_engine::mana::ManaCost::parse("{2}")));
+    assert_eq!(
+        format!("{:?}", ward.cost.as_ref().unwrap().mana),
+        format!("{:?}", mtg_engine::mana::ManaCost::parse("{2}"))
+    );
     // Equipped: +1/+0.
     assert_eq!(t.obj(coat).attached_to, Some(Entity::Object(c)));
     assert_eq!(t.pt(c), (3, 2));
@@ -121,7 +124,13 @@ fn several_cards_are_cloaked_one_at_a_time() {
     let mut t = TestGame::new(2);
     let second = t.library_top(P0, "Grizzly Bears");
     let first = t.library_top(P0, "Hill Giant");
-    run(&mut t, P0, None, ka(KeywordAction::Cloak, Sel::None, 2), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::Cloak, Sel::None, 2),
+        &[],
+    );
     let (a, b) = (t.g.current(first), t.g.current(second));
     assert!(t.obj(a).face_down && t.obj(b).face_down);
     let moves: Vec<ObjectId> = t
@@ -155,7 +164,13 @@ fn a_card_that_cant_enter_the_battlefield_isnt_cloaked() {
         &[],
     );
     let card = t.library_top(P0, "Hill Giant");
-    run(&mut t, P0, None, ka(KeywordAction::Cloak, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::Cloak, Sel::None, 1),
+        &[],
+    );
     assert!(t.g.is_live(card));
     assert_eq!(t.zone(card), Zone::Library(P0));
     assert!(!t.obj(card).face_down);

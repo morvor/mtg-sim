@@ -24,7 +24,10 @@ fn a_player_who_did_nothing_last_turn_cant_be_attacked() {
 #[test]
 fn a_player_who_cast_a_spell_last_turn_can_be_attacked() {
     cr!("508.1c");
-    ruling!("Arboria", "If a player cast a spell during their last turn but that spell was countered");
+    ruling!(
+        "Arboria",
+        "If a player cast a spell during their last turn but that spell was countered"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Arboria");
     let b = t.battlefield(P1, "Grizzly Bears");

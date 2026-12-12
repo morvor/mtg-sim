@@ -55,10 +55,9 @@ pub fn cast(t: &mut TestGame, p: PlayerId, name: &str, slots: &[&[Entity]]) -> O
 pub fn bounce(t: &mut TestGame, id: ObjectId) -> ObjectId {
     let id = t.g.current(id);
     let owner = t.g.obj(id).owner;
-    let new = t
-        .g
-        .move_object(id, Zone::Hand(owner), MoveCause::Effect, None)
-        .expect("bounced");
+    let new =
+        t.g.move_object(id, Zone::Hand(owner), MoveCause::Effect, None)
+            .expect("bounced");
     t.g.flush_events();
     new
 }

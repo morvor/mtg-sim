@@ -69,11 +69,7 @@ fn delve_doesnt_change_mana_cost_or_mana_value() {
         let mut t = TestGame::new(2);
         let (spell, _) = cast_with_delve(&mut t, name, 3, lands);
         assert_eq!(t.graveyard_size(P0), 5, "{name}");
-        assert_eq!(
-            crate::r_s04_common::untapped_lands(&t, P0),
-            0,
-            "{name}"
-        );
+        assert_eq!(crate::r_s04_common::untapped_lands(&t, P0), 0, "{name}");
         assert_eq!(t.obj(spell).chars.mana_value(), mv, "{name}");
     }
 }
@@ -356,7 +352,11 @@ fn demonic_counsels_delirium_search_doesnt_reveal() {
     };
     // With delirium: any card (Hill Giant), not revealed.
     let mut t = TestGame::new(2);
-    bury(&mut t, P0, &["Forest", "Grizzly Bears", "Mind Stone", "Lightning Bolt"]);
+    bury(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Lightning Bolt"],
+    );
     let giant = t.library_top(P0, "Hill Giant");
     t.library_top(P0, "Lord of the Pit");
     give_mana_for(&mut t, P0, "Demonic Counsel");
@@ -379,7 +379,6 @@ fn demonic_counsels_delirium_search_doesnt_reveal() {
     assert!(t.in_hand(P0, "Lord of the Pit"));
     assert!(!t.in_hand(P0, "Hill Giant"));
     assert_eq!(reveals(&t), 1);
-
 }
 
 fn bury(t: &mut TestGame, p: PlayerId, names: &[&str]) {

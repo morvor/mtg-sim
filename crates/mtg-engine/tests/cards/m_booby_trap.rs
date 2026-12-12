@@ -14,7 +14,10 @@ fn trap(t: &mut TestGame) -> ObjectId {
 #[test]
 fn drawing_the_chosen_card_sets_it_off() {
     cr!("603.2");
-    ruling!("Booby Trap", "it has to be on the battlefield when the trigger resolves");
+    ruling!(
+        "Booby Trap",
+        "it has to be on the battlefield when the trigger resolves"
+    );
     let mut t = TestGame::new(2);
     let trap = trap(&mut t);
     t.library_top(P1, "Lightning Bolt");

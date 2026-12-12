@@ -93,7 +93,10 @@ fn urzas_armor_prevents_one_damage_to_you_only() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     t.g.deal_damage_batch(
-        vec![(giant, Entity::Player(P0), 2), (giant, Entity::Object(bears), 1)],
+        vec![
+            (giant, Entity::Player(P0), 2),
+            (giant, Entity::Object(bears), 1),
+        ],
         false,
     );
     assert_eq!(t.life(P0), 19);
@@ -133,10 +136,7 @@ fn thunderstaff_prevents_combat_damage_only_while_untapped() {
     let g1 = t.battlefield(P1, "Hill Giant");
     let g2 = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P1, Step::BeginningOfCombat);
-    t.attack(
-        &[(g1, Entity::Player(P0)), (g2, Entity::Player(P0))],
-        &[],
-    );
+    t.attack(&[(g1, Entity::Player(P0)), (g2, Entity::Player(P0))], &[]);
     // 3 + 2, one prevented from each creature.
     assert_eq!(t.life(P0), 17);
     // Noncombat damage from a creature isn't prevented.
@@ -266,20 +266,19 @@ fn charging_tuskodon_doubles_combat_damage_to_players_only() {
     t.attack(&[(tusk, Entity::Player(P1))], &[]);
     assert_eq!(t.life(P1), 12);
     // One damage event of 8, and it's combat damage.
-    let dealt: Vec<(u32, bool)> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            Event::Damage {
-                source,
-                target: Entity::Player(p),
-                amount,
-                combat,
-            } if *source == tusk && *p == P1 => Some((*amount, *combat)),
-            _ => None,
-        })
-        .collect();
+    let dealt: Vec<(u32, bool)> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Damage {
+                    source,
+                    target: Entity::Player(p),
+                    amount,
+                    combat,
+                } if *source == tusk && *p == P1 => Some((*amount, *combat)),
+                _ => None,
+            })
+            .collect();
     assert_eq!(dealt, vec![(8, true)]);
     // Noncombat damage isn't doubled, nor is damage to a creature.
     t.g.deal_damage(tusk, Entity::Player(P1), 1, false);

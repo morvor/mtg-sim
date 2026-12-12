@@ -19,7 +19,11 @@ fn primary(name: &str) -> String {
 }
 
 /// P0 casts the real card `name` as its Adventure with the targets `setup` returns.
-fn cast_as_adventure(t: &mut TestGame, name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) -> ObjectId {
+fn cast_as_adventure(
+    t: &mut TestGame,
+    name: &str,
+    setup: fn(&mut TestGame) -> Vec<Entity>,
+) -> ObjectId {
     let targets = setup(t);
     rainbow_lands(t, P0, 3);
     let c = t.hand(P0, name);
@@ -106,7 +110,11 @@ fn an_adventure_is_exiled_only_if_it_resolves() {
         }),
     );
     // Take a Glance: "Scry 2."
-    goes_on_an_adventure_only_by_resolving("Bilbo Baggins, Burglar // Take a Glance", |_| vec![], None);
+    goes_on_an_adventure_only_by_resolving(
+        "Bilbo Baggins, Burglar // Take a Glance",
+        |_| vec![],
+        None,
+    );
     // Swift End: "Destroy target creature or planeswalker. You lose 2 life."
     goes_on_an_adventure_only_by_resolving(
         "Murderous Rider // Swift End",
@@ -144,7 +152,10 @@ fn exiled_another_way(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
     let exiled = exiled_named(&t, &creature);
     assert_eq!(exiled.len(), 1);
     rainbow_lands(&mut t, P0, 3);
-    assert!(legal_cast_methods(&mut t, P0, exiled[0]).is_empty(), "{name}");
+    assert!(
+        legal_cast_methods(&mut t, P0, exiled[0]).is_empty(),
+        "{name}"
+    );
 }
 
 #[test]
@@ -183,7 +194,10 @@ fn timing_from_exile(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
     t.resolve_all();
     let exiled = exiled_named(&t, &creature)[0];
     rainbow_lands(&mut t, P0, 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, exiled), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, exiled),
+        vec![CastMethod::Normal]
+    );
     // Not while a spell is on the stack.
     let shock = t.hand(P0, "Shock");
     t.cast(P0, shock).target(P1).go();
@@ -195,7 +209,10 @@ fn timing_from_exile(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
     t.set_step(P1, Step::PrecombatMain);
     assert!(legal_cast_methods(&mut t, P0, exiled).is_empty());
     t.set_step(P0, Step::PostcombatMain);
-    assert_eq!(legal_cast_methods(&mut t, P0, exiled), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, exiled),
+        vec![CastMethod::Normal]
+    );
 }
 
 #[test]
@@ -235,7 +252,11 @@ fn a_land_played_from_exile_needs_a_land_play() {
     supported("Lindblum, Industrial Regency // Mage Siege");
     // Mage Siege ({2}{R} instant): "Create a 0/1 black Wizard creature token ..."
     let mut t = TestGame::new(2);
-    cast_as_adventure(&mut t, "Lindblum, Industrial Regency // Mage Siege", |_| vec![]);
+    cast_as_adventure(
+        &mut t,
+        "Lindblum, Industrial Regency // Mage Siege",
+        |_| vec![],
+    );
     t.resolve_all();
     let lindblum = exiled_named(&t, "Lindblum, Industrial Regency")[0];
     assert!(can_play_land(&mut t, P0, lindblum));
@@ -255,7 +276,11 @@ fn a_land_played_from_exile_needs_a_land_play() {
     assert!(!can_play_land(&mut t, P0, lindblum));
     // With an available land play, it's played as a land.
     let mut t = TestGame::new(2);
-    cast_as_adventure(&mut t, "Lindblum, Industrial Regency // Mage Siege", |_| vec![]);
+    cast_as_adventure(
+        &mut t,
+        "Lindblum, Industrial Regency // Mage Siege",
+        |_| vec![],
+    );
     t.resolve_all();
     let lindblum = exiled_named(&t, "Lindblum, Industrial Regency")[0];
     t.play_land(P0, lindblum).expect("play Lindblum");

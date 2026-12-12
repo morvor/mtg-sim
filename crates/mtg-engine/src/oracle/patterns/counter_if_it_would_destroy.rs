@@ -30,7 +30,10 @@ pub const DESTROYED: Var = vars::USER + 9764;
 
 /// The condition "it would destroy a [filter]".
 pub fn would_destroy(f: Filter) -> Condition {
-    Condition::Exists(Filter::and(vec![Filter::In(Box::new(Sel::Var(DESTROYED))), f]))
+    Condition::Exists(Filter::and(vec![
+        Filter::In(Box::new(Sel::Var(DESTROYED))),
+        f,
+    ]))
 }
 
 fn counter_if_it_would_destroy(l: &str, b: &mut Builder) -> Option<Effect> {
@@ -64,7 +67,11 @@ fn destroyed_by(g: &Game, e: &Effect, sctx: &Ctx, out: &mut Vec<ObjectId>) {
     match e {
         Effect::Destroy { what, .. } => match what {
             Sel::Target(_) | Sel::AllTargets | Sel::All(_) | Sel::This | Sel::AttachedTo => {
-                for o in g.eval_sel(what, sctx).into_iter().filter_map(Entity::object) {
+                for o in g
+                    .eval_sel(what, sctx)
+                    .into_iter()
+                    .filter_map(Entity::object)
+                {
                     if g.is_live(o) && !out.contains(&o) {
                         out.push(o);
                     }

@@ -52,7 +52,10 @@ fn check_copy(t: &mut TestGame, arc: ObjectId, giant: ObjectId) {
 #[test]
 fn each_target_of_pyrokinesis_must_be_assigned_at_least_1_damage() {
     cr!("601.2d");
-    ruling!("Pyrokinesis", "Each target must be assigned at least 1 damage.");
+    ruling!(
+        "Pyrokinesis",
+        "Each target must be assigned at least 1 damage."
+    );
     supported("Pyrokinesis");
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Hill Giant");

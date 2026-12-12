@@ -386,14 +386,20 @@ fn each_level_bar_is_an_activated_ability_with_the_listed_cost() {
     let class = t.battlefield(P0, "Leader's Talent");
     assert_eq!(level_abilities(&mut t, class), vec![2, 3]);
     t.lands(P0, "Plains", 2);
-    assert!(gain_level(&mut t, P0, class, 2).is_err(), "{{2}}{{W}} needs three mana");
+    assert!(
+        gain_level(&mut t, P0, class, 2).is_err(),
+        "{{2}}{{W}} needs three mana"
+    );
     t.lands(P0, "Plains", 1);
     gain_level(&mut t, P0, class, 2).unwrap();
     assert_eq!(tapped_lands(&t, P0), 3);
     t.resolve_all();
     assert_eq!(level(&t, class), 2);
     t.lands(P0, "Plains", 3);
-    assert!(gain_level(&mut t, P0, class, 3).is_err(), "{{3}}{{W}} needs four mana");
+    assert!(
+        gain_level(&mut t, P0, class, 3).is_err(),
+        "{{3}}{{W}} needs four mana"
+    );
     t.lands(P0, "Plains", 1);
     gain_level(&mut t, P0, class, 3).unwrap();
     assert_eq!(tapped_lands(&t, P0), 7);

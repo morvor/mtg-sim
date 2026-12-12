@@ -111,7 +111,13 @@ fn vorinclex_cares_about_who_puts_the_counters() {
     let mine = t.battlefield(P0, "Grizzly Bears");
     // P0 puts counters on P1's creature and on P1: doubled.
     assert_eq!(
-        put_by(&mut t, vorinclex, Entity::Object(theirs), counters::PLUS1, 2),
+        put_by(
+            &mut t,
+            vorinclex,
+            Entity::Object(theirs),
+            counters::PLUS1,
+            2
+        ),
         4
     );
     assert_eq!(

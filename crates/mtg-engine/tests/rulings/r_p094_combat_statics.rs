@@ -7,10 +7,10 @@ use crate::r_s01_common::{attack_with, supported, triggers_on_stack};
 use crate::r_s02_common::{can_activate, destroy};
 use crate::r_s05_common::move_to;
 use crate::r_s06_common::{activate_containing, attach_new, damage, has_kw};
-use mtg_engine::keywords::KeywordKind;
 use crate::r_s16_common::set_speed;
 use crate::r_s20_common::tap_for_mana;
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -165,7 +165,9 @@ fn ian_the_reckless_checks_modified_on_attack_and_on_resolution() {
     // Modified by Short Sword, which is destroyed in response: no effect.
     let mut t = TestGame::new(2);
     let mut sword = None;
-    ian_attacks(&mut t, |t, ian| sword = Some(attach_new(t, P0, "Short Sword", ian)));
+    ian_attacks(&mut t, |t, ian| {
+        sword = Some(attach_new(t, P0, "Short Sword", ian))
+    });
     assert_eq!(triggers_on_stack(&t, "damage equal to its power"), 1);
     destroy(&mut t, sword.unwrap());
     t.resolve_all();
@@ -310,7 +312,6 @@ fn second_crovax_legend_rule_and_shrunken_creatures_simultaneously() {
     assert_eq!(t.named_on_battlefield("Crovax, Ascendant Hero").len(), 1);
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
 }
-
 
 #[test]
 fn modified_creature_leaving_is_judged_with_its_last_attachments() {

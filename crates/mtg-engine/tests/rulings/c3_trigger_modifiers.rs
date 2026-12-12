@@ -98,13 +98,21 @@ fn hushbringer_one_or_more_dies_abilities_dont_trigger_but_sacrifice_ones_do() {
     let towns = t.battlefield(P0, "Vengeful Townsfolk");
     let bears = t.battlefield(P0, "Grizzly Bears");
     destroy(&mut t, bears);
-    assert_eq!(triggers_on_stack(&t, "die"), 1, "without Hushbringer it triggers");
+    assert_eq!(
+        triggers_on_stack(&t, "die"),
+        1,
+        "without Hushbringer it triggers"
+    );
     t.resolve_all();
     assert_eq!(t.counters(towns, counters::PLUS1), 1);
     t.battlefield(P0, "Hushbringer");
     let bears = t.battlefield(P0, "Grizzly Bears");
     destroy(&mut t, bears);
-    assert_eq!(triggers_on_stack(&t, "die"), 0, "the Bears dying triggers nothing");
+    assert_eq!(
+        triggers_on_stack(&t, "die"),
+        0,
+        "the Bears dying triggers nothing"
+    );
     t.resolve_all();
     assert_eq!(t.counters(towns, counters::PLUS1), 1);
     // Forge Boss: "Whenever you sacrifice one or more other creatures, this creature deals 2
@@ -147,7 +155,11 @@ fn hushbringer_stops_searing_bloods_delayed_dies_ability() {
         t.cast(P0, sb).target(bears).go();
         t.resolve_all();
         assert!(t.in_graveyard(P1, "Grizzly Bears"), "Hushbringer: {hush}");
-        assert_eq!(t.life(P1), if hush { 20 } else { 17 }, "Hushbringer: {hush}");
+        assert_eq!(
+            t.life(P1),
+            if hush { 20 } else { 17 },
+            "Hushbringer: {hush}"
+        );
     }
 }
 
@@ -211,7 +223,11 @@ fn elesh_norn_doesnt_stop_an_opponents_delayed_triggered_ability() {
         t.g.flush_events();
         t.resolve_all();
     }
-    assert_eq!(t.life(P0), 18, "chapter I: you draw two cards and you lose 2 life");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "chapter I: you draw two cards and you lose 2 life"
+    );
     t.enter(P0, "Grizzly Bears");
     t.settle();
     t.resolve_all();
@@ -245,7 +261,11 @@ fn elesh_norn_doesnt_double_your_delayed_triggered_ability() {
         t.g.flush_events();
         t.resolve_all();
     }
-    assert_eq!(t.life(P0), 18, "chapter I: you draw two cards and you lose 2 life");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "chapter I: you draw two cards and you lose 2 life"
+    );
     t.battlefield(P0, "Elesh Norn, Mother of Machines");
     t.enter(P0, "Grizzly Bears");
     t.settle();

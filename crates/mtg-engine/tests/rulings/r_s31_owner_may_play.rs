@@ -53,7 +53,10 @@ fn spellbinders_exiled_card_is_played_with_normal_timing_and_costs_two_more() {
         .unsupported_text()
         .iter()
         .all(|u| u.starts_with("At the beginning of your end step")));
-    for name in ["Elite Spellbinder", "Invasion of Gobakhan // Lightshield Array"] {
+    for name in [
+        "Elite Spellbinder",
+        "Invasion of Gobakhan // Lightshield Array",
+    ] {
         let mut t = TestGame::new(2);
         let bears = spellbinder_exiles(&mut t, name, "Grizzly Bears", "Forest");
         t.lands(P1, "Forest", 4);
@@ -66,12 +69,11 @@ fn spellbinders_exiled_card_is_played_with_normal_timing_and_costs_two_more() {
         t.cast(P1, c).go();
         t.resolve_all();
         assert!(t.on_battlefield(bears), "{name}: Bears didn't resolve");
-        let untapped = t
-            .g
-            .battlefield
-            .iter()
-            .filter(|o| t.g.obj(**o).controller == P1 && !t.g.obj(**o).tapped)
-            .count();
+        let untapped =
+            t.g.battlefield
+                .iter()
+                .filter(|o| t.g.obj(**o).controller == P1 && !t.g.obj(**o).tapped)
+                .count();
         // Only Grizzly Bears is untapped: all four Forests paid for it.
         assert_eq!(untapped, 1, "{name}: the spell didn't cost {{2}} more");
     }
@@ -163,7 +165,10 @@ fn lightstall_inquisitors_cards_follow_timing_cost_more_and_lands_enter_tapped()
     let c = t.g.current(forest);
     t.play_land(P1, c).expect("play the exiled Forest");
     assert!(t.on_battlefield(forest));
-    assert!(t.obj_now(forest).tapped, "a land played this way enters tapped");
+    assert!(
+        t.obj_now(forest).tapped,
+        "a land played this way enters tapped"
+    );
     // A land played from hand isn't affected.
     let other = t.hand(P1, "Forest");
     t.g.players[P1.idx()].lands_played_this_turn = 0;

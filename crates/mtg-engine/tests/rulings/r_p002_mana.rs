@@ -56,7 +56,11 @@ fn verazol_copies_a_spell_countered_meanwhile_and_the_copy_resolves_first() {
     t.resolve();
     assert_eq!(t.stack_len(), 2);
     let top = *t.g.stack.last().unwrap();
-    assert_eq!(crate::r_s25_common::spell_copies(&t), vec![top], "the copy is on top");
+    assert_eq!(
+        crate::r_s25_common::spell_copies(&t),
+        vec![top],
+        "the copy is on top"
+    );
     assert_eq!(t.g.stack[0], burst);
     t.resolve();
     assert_eq!(t.life(P1), 16);
@@ -210,11 +214,9 @@ fn ambitious_augmenter_s_minus_counters_can_kill_the_fractal() {
         t.g.turn_events
             .iter()
             .filter_map(|e| match e {
-                mtg_engine::events::Event::CountersAdded { target, kind, n, .. }
-                    if *target == obj(tok) && kind == counters::MINUS1 =>
-                {
-                    Some(*n)
-                }
+                mtg_engine::events::Event::CountersAdded {
+                    target, kind, n, ..
+                } if *target == obj(tok) && kind == counters::MINUS1 => Some(*n),
                 _ => None,
             })
             .sum();

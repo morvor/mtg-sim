@@ -83,7 +83,11 @@ fn three_player_game() -> (TestGame, ObjectId) {
 /// The creatures attacking P2.
 fn attacking_p2(t: &TestGame) -> Vec<ObjectId> {
     t.g.permanents()
-        .filter(|o| t.g.combat.as_ref().is_some_and(|c| c.attack_target(o.id) == Some(Entity::Player(P2))))
+        .filter(|o| {
+            t.g.combat
+                .as_ref()
+                .is_some_and(|c| c.attack_target(o.id) == Some(Entity::Player(P2)))
+        })
         .map(|o| o.id)
         .collect()
 }
@@ -97,7 +101,11 @@ fn myriad_attack(t: &mut TestGame, repo: ObjectId, creature: ObjectId, name: &st
     attack_with(t, &[(creature, Entity::Player(P1))]);
     t.resolve_all();
     let toks = tokens_named(t, P0, name);
-    assert_eq!(toks.len(), 1, "one myriad token (the token's myriad didn't trigger)");
+    assert_eq!(
+        toks.len(),
+        1,
+        "one myriad token (the token's myriad didn't trigger)"
+    );
     assert_eq!(attacking_p2(t), toks);
     assert_eq!(t.counters(repo, "charge"), 1);
     assert!(untapped_lands.iter().all(|l| !t.obj_now(*l).tapped));
@@ -152,7 +160,13 @@ fn warren_warleader_s_rabbit_wasnt_declared_as_an_attacker() {
     let rabbits = crate::r_s01_common::with_subtype(&t, P0, "Rabbit");
     let rabbits: Vec<ObjectId> = rabbits.into_iter().filter(|r| *r != ww).collect();
     assert_eq!(rabbits.len(), 1);
-    assert!(t.g.combat.as_ref().unwrap().attack_target(rabbits[0]).is_some());
+    assert!(t
+        .g
+        .combat
+        .as_ref()
+        .unwrap()
+        .attack_target(rabbits[0])
+        .is_some());
     assert_eq!(t.counters(repo, "charge"), 1);
 }
 

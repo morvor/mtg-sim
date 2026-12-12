@@ -25,18 +25,17 @@ pub fn tap_for_mana(t: &mut TestGame, p: PlayerId, source: ObjectId, needle: &st
     t.g.turn.priority = Some(p);
     t.g.recompute();
     let source = t.g.current(source);
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| {
-            matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability)
-                && a.text.contains(needle)
-        })
-        .map(|a| a.uid)
-        .unwrap_or_else(|| panic!("no mana ability containing {needle:?}"));
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| {
+                matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability)
+                    && a.text.contains(needle)
+            })
+            .map(|a| a.uid)
+            .unwrap_or_else(|| panic!("no mana ability containing {needle:?}"));
     let before = t.g.player(p).mana_pool.total();
     let ok = t.g.activate_ability(p, source, uid).is_ok();
     t.g.flush_events();

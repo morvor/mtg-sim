@@ -88,8 +88,14 @@ fn living_wish_cant_get_ante_cards() {
     t.resolve_all();
     for (_, d) in &t.asked()[from..] {
         if let mtg_engine::decision::Decision::ChooseEntities { candidates, .. } = d {
-            assert!(!candidates.contains(&Entity::Object(anted)), "{candidates:?}");
-            assert!(!candidates.contains(&Entity::Object(dead)), "{candidates:?}");
+            assert!(
+                !candidates.contains(&Entity::Object(anted)),
+                "{candidates:?}"
+            );
+            assert!(
+                !candidates.contains(&Entity::Object(dead)),
+                "{candidates:?}"
+            );
         }
     }
     assert_eq!(t.zone(anted), Zone::Ante);

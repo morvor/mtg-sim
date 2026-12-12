@@ -97,7 +97,10 @@ fn single_target_spells_with_an_illegal_target_dont_scry() {
     ruling!("Skywhaler's Shot", "If the target creature is an illegal target by the time Skywhaler's Shot tries to resolve, the spell doesn't resolve. You don't scry 1.");
     ruling!("Storm Strike", "If the target creature is an illegal target by the time Storm Strike tries to resolve, the spell doesn’t resolve. You won’t scry 1.");
     ruling!("Boon of Safety", "If the target is illegal as Boon of Safety attempts to resolve, it will be removed from the stack and its controller will not scry.");
-    ruling!("Jaya's Firenado", "If the target is illegal as Jaya's Firenado tries to resolve, you won't get to scry.");
+    ruling!(
+        "Jaya's Firenado",
+        "If the target is illegal as Jaya's Firenado tries to resolve, you won't get to scry."
+    );
     ruling!("Freeze in Place", "If the target is not legal as Freeze in Place tries to resolve, Freeze in Place will be removed from the stack. You won't scry.");
     ruling!("Daring Escape", "If the target is not legal as the spell would resolve, its controller does not get to scry.");
     ruling!("Rubble Reading", "If the target land is an illegal target by the time Rubble Reading tries to resolve, the spell doesn’t resolve. You don’t scry 2.");
@@ -193,7 +196,10 @@ fn a_foretold_poison_the_cup_with_an_illegal_target_doesnt_scry() {
         }
         t.resolve_all();
         assert!(t.in_graveyard(P1, "Grizzly Bears"));
-        assert_eq!(scry_sizes(&t, P0, from), if illegal { vec![] } else { vec![2] });
+        assert_eq!(
+            scry_sizes(&t, P0, from),
+            if illegal { vec![] } else { vec![2] }
+        );
     }
 }
 
@@ -300,9 +306,17 @@ fn up_to_n_targets_zero_targets_still_scries_but_all_illegal_targets_dont() {
     ] {
         supported(name);
         let zero_x = x.map(|_| 0);
-        assert_eq!(up_to_n(name, 0, zero_x, false), vec![1], "{name}: no targets");
+        assert_eq!(
+            up_to_n(name, 0, zero_x, false),
+            vec![1],
+            "{name}: no targets"
+        );
         assert_eq!(up_to_n(name, n, x, false), vec![1], "{name}: legal targets");
-        assert_eq!(up_to_n(name, n, x, true), Vec::<usize>::new(), "{name}: all illegal");
+        assert_eq!(
+            up_to_n(name, n, x, true),
+            Vec::<usize>::new(),
+            "{name}: all illegal"
+        );
         // One of two targets illegal: it resolves.
         if n >= 2 {
             let mut t = TestGame::new(2);
@@ -416,9 +430,9 @@ fn attack_until_trigger(t: &mut TestGame, attacker: ObjectId) {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(attacker, Entity::Player(P1))]),
     );
-    let ok = t
-        .g
-        .run_until(1_000, |g| g.turn.step == Step::DeclareAttackers && !g.stack.is_empty());
+    let ok = t.g.run_until(1_000, |g| {
+        g.turn.step == Step::DeclareAttackers && !g.stack.is_empty()
+    });
     assert!(ok);
 }
 

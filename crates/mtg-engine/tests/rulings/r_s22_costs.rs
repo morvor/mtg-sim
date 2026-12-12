@@ -168,19 +168,18 @@ fn deadly_alliance_no_player_can_change_the_party_while_it_is_being_cast() {
     );
     t.answer_targets(P0, &[Entity::Object(target)]);
     let from = t.asked().len();
-    let ok = t
-        .g
-        .run_until(1000, |g| g.stack.iter().any(|s| g.obj(*s).chars.name == "Shock"));
+    let ok = t.g.run_until(1000, |g| {
+        g.stack.iter().any(|s| g.obj(*s).chars.name == "Shock")
+    });
     assert!(ok);
     // Three Swamps paid; Deadly Alliance was already on the stack when P1 first got
     // priority.
     assert_eq!(tapped_lands(&t, P0), 3);
-    let names: Vec<String> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| t.g.obj(*s).chars.name.to_string())
-        .collect();
+    let names: Vec<String> =
+        t.g.stack
+            .iter()
+            .map(|s| t.g.obj(*s).chars.name.to_string())
+            .collect();
     assert_eq!(names, vec!["Deadly Alliance", "Shock"]);
     let p1_asked = t.asked()[from..]
         .iter()
@@ -528,9 +527,9 @@ fn an_expertise_cant_cast_a_land_card() {
     let offered: Vec<Vec<Entity>> = t.asked()[from..]
         .iter()
         .filter_map(|(_, d)| match d {
-            Decision::ChooseEntities { candidates, prompt, .. } if prompt.contains("hand") => {
-                Some(candidates.clone())
-            }
+            Decision::ChooseEntities {
+                candidates, prompt, ..
+            } if prompt.contains("hand") => Some(candidates.clone()),
             _ => None,
         })
         .collect();

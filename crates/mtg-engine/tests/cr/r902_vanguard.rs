@@ -70,7 +70,12 @@ fn vanguard_is_two_player_or_multiplayer() {
     assert_eq!(c.validate(4), Ok(()));
     // A four-player Vanguard game: each player's own vanguard modifies their life.
     let mut t = vanguard_pregame(
-        &[Some("Titania"), Some("Urza"), None, Some("Royal Assassin Avatar")],
+        &[
+            Some("Titania"),
+            Some("Urza"),
+            None,
+            Some("Royal Assassin Avatar"),
+        ],
         false,
     );
     t.g.start();
@@ -84,13 +89,12 @@ fn vanguard_is_two_player_or_multiplayer() {
 fn vanguard_cards_start_face_up_in_the_command_zone_and_stay_there() {
     cr!("902.3");
     let mut t = vanguard_pregame(&[Some("Urza"), Some("Titania")], false);
-    let v = t
-        .g
-        .command
-        .iter()
-        .copied()
-        .find(|id| t.obj(*id).owner == P0)
-        .expect("vanguard");
+    let v =
+        t.g.command
+            .iter()
+            .copied()
+            .find(|id| t.obj(*id).owner == P0)
+            .expect("vanguard");
     // Before the game begins, it's already face up in the command zone.
     assert_eq!(t.zone(v), Zone::Command);
     assert!(!t.obj(v).face_down);

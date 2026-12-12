@@ -137,7 +137,8 @@ fn ninjutsu_in_the_first_strike_step_deals_damage_in_the_regular_step() {
         t.resolve_all();
         let n = t.g.current(ninja);
         assert!(
-            t.obj(n).has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike),
+            t.obj(n)
+                .has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike),
             "{name}"
         );
         t.advance_to(P0, Step::EndOfCombat);
@@ -207,7 +208,11 @@ fn the_ninja_attacks_what_the_returned_creature_was_attacking() {
         let from = t.asked().len();
         ninjutsu(&mut t, P0, ninja, bears);
         t.resolve_all();
-        assert_eq!(attack_target(&t, ninja), Some(Entity::Object(jace)), "{name}");
+        assert_eq!(
+            attack_target(&t, ninja),
+            Some(Entity::Object(jace)),
+            "{name}"
+        );
         // No choice of what it attacks was asked.
         assert!(!asked_since(&t, from).iter().any(|(_, d)| matches!(
             d,
@@ -333,7 +338,9 @@ fn kaito_is_a_hexproof_ninja_creature_only_during_your_turn() {
     t.g.dirty = true;
     t.g.recompute();
     assert!(!t.obj(k).is_creature());
-    assert!(!t.obj(k).has_keyword(mtg_engine::keywords::KeywordKind::Hexproof));
+    assert!(!t
+        .obj(k)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Hexproof));
     t.g.objects[k.0 as usize].counters = saved;
     t.g.dirty = true;
     t.g.recompute();
@@ -344,5 +351,3 @@ fn kaito_is_a_hexproof_ninja_creature_only_during_your_turn() {
     assert!(!o.is_creature());
     assert!(!o.has_keyword(mtg_engine::keywords::KeywordKind::Hexproof));
 }
-
-

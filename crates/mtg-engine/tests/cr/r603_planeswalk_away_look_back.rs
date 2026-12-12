@@ -115,8 +115,11 @@ fn planeswalking_away_from_a_plane_that_leaves_the_game_with_its_owner() {
     assert_eq!(triggers_from(&t, theirs[0]), 1);
     // P0, who planeswalked away from it, controls the trigger.
     t.settle();
-    assert!(t.g.stack.iter().any(|s| t.g.ability_source_of(*s) == theirs[0]
-        && t.obj(*s).controller == P0));
+    assert!(t
+        .g
+        .stack
+        .iter()
+        .any(|s| t.g.ability_source_of(*s) == theirs[0] && t.obj(*s).controller == P0));
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
     assert!(!t.on_battlefield(giant));

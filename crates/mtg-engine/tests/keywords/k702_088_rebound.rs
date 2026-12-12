@@ -21,8 +21,10 @@ fn rebound_triggers(t: &TestGame) -> usize {
     t.g.stack
         .iter()
         .filter(|s| {
-            matches!(&t.g.obj(**s).stack.as_ref().unwrap().kind,
-                mtg_engine::object::StackKind::Triggered { .. })
+            matches!(
+                &t.g.obj(**s).stack.as_ref().unwrap().kind,
+                mtg_engine::object::StackKind::Triggered { .. }
+            )
         })
         .count()
 }
@@ -171,11 +173,10 @@ fn casting_with_rebound_is_an_alternative_cost_and_ignores_sorcery_timing() {
     // cost of casting it without paying its mana cost.
     t.battlefield(P1, "Thalia, Guardian of Thraben");
     next_upkeep(&mut t, P0);
-    let lands_untapped = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.is_land() && !o.tapped)
-        .count();
+    let lands_untapped =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.is_land() && !o.tapped)
+            .count();
     assert!(lands_untapped >= 1);
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.resolve();
@@ -183,11 +184,10 @@ fn casting_with_rebound_is_an_alternative_cost_and_ignores_sorcery_timing() {
     let recast = t.g.current(spell);
     assert_eq!(t.g.obj(recast).zone, Zone::Stack);
     assert_eq!(t.g.obj(recast).chars.mana_value(), 1);
-    let now_untapped = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.is_land() && !o.tapped)
-        .count();
+    let now_untapped =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.is_land() && !o.tapped)
+            .count();
     assert_eq!(now_untapped, lands_untapped - 1);
 }
 

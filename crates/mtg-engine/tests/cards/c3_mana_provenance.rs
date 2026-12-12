@@ -74,12 +74,11 @@ fn cataclysmic_prospecting_makes_a_tapped_treasure_for_each_desert_mana() {
     t.resolve_all();
     // X = 1: 1 damage to each creature.
     assert_eq!(t.g.obj(t.g.current(bear)).damage, 1);
-    let treasures: Vec<ObjectId> = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Treasure"))
-        .collect();
+    let treasures: Vec<ObjectId> =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Treasure"))
+            .collect();
     assert_eq!(treasures.len(), 1);
     assert!(t.g.obj(treasures[0]).tapped);
 }
@@ -96,9 +95,7 @@ fn spoils_of_the_hunt_counts_treasure_mana_and_the_pump_ends() {
     let bear = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     let spoils = t.hand(P0, "Spoils of the Hunt");
-    t.cast(P0, spoils)
-        .target(bear).target(giant)
-        .go();
+    t.cast(P0, spoils).target(bear).target(giant).go();
     t.resolve_all();
     // Two Treasure mana: +2/+0; the 4-power Bears deals 4 damage to the 3/3 Giant.
     assert_eq!(t.pt(bear), (4, 2));
@@ -295,12 +292,11 @@ fn barracks_of_the_thousand_makes_a_gnome_soldier() {
     t.settle();
     assert_eq!(t.stack_len(), 2);
     t.resolve();
-    let soldiers: Vec<ObjectId> = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Gnome"))
-        .collect();
+    let soldiers: Vec<ObjectId> =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Gnome"))
+            .collect();
     assert_eq!(soldiers.len(), 1);
     // It counts itself and Barracks of the Thousand (an artifact land) until the Bears
     // resolves.

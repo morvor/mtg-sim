@@ -48,8 +48,14 @@ fn fight_to_the_death_destroys_blockers_whose_attackers_left_and_creatures_put_b
     t.cast(P0, fight).go();
     t.resolve_all();
     assert!(!t.on_battlefield(elves), "the blocker whose attacker left");
-    assert!(!t.on_battlefield(wall), "the creature put onto the battlefield blocking");
-    assert!(!t.on_battlefield(giant), "the creature it blocks is blocked");
+    assert!(
+        !t.on_battlefield(wall),
+        "the creature put onto the battlefield blocking"
+    );
+    assert!(
+        !t.on_battlefield(giant),
+        "the creature it blocks is blocked"
+    );
     assert!(t.on_battlefield(bystander) && t.on_battlefield(idle));
 }
 

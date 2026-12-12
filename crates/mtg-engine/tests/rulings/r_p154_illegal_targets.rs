@@ -40,7 +40,11 @@ fn artifact_destroyers_gain_no_life_for_an_illegal_target() {
         t.resolve_all();
         assert_eq!(resolved(&t, spell), !illegal, "{card} illegal: {illegal}");
         let gainer = if card == "Crumble" { P1 } else { P0 };
-        assert_eq!(t.life(gainer), if illegal { 20 } else { 22 }, "{card} illegal: {illegal}");
+        assert_eq!(
+            t.life(gainer),
+            if illegal { 20 } else { 22 },
+            "{card} illegal: {illegal}"
+        );
         assert!(t.in_graveyard(P0, card));
     }
 }
@@ -61,7 +65,13 @@ fn vengeful_rebirth_with_one_of_its_two_targets_illegal() {
     let mut t = TestGame::new(2);
     let giant_card = t.graveyard(P0, "Hill Giant");
     let victim = t.battlefield(P1, "Indomitable Ancients");
-    let spell = cast(&mut t, P0, "Vengeful Rebirth", "4RG", &[obj(giant_card), obj(victim)]);
+    let spell = cast(
+        &mut t,
+        P0,
+        "Vengeful Rebirth",
+        "4RG",
+        &[obj(giant_card), obj(victim)],
+    );
     exile(&mut t, giant_card);
     t.resolve_all();
     assert!(resolved(&t, spell));
@@ -72,7 +82,13 @@ fn vengeful_rebirth_with_one_of_its_two_targets_illegal() {
     let mut t = TestGame::new(2);
     let giant_card = t.graveyard(P0, "Hill Giant");
     let victim = t.battlefield(P1, "Indomitable Ancients");
-    let spell = cast(&mut t, P0, "Vengeful Rebirth", "4RG", &[obj(giant_card), obj(victim)]);
+    let spell = cast(
+        &mut t,
+        P0,
+        "Vengeful Rebirth",
+        "4RG",
+        &[obj(giant_card), obj(victim)],
+    );
     bounce(&mut t, victim);
     t.resolve_all();
     assert!(resolved(&t, spell));
@@ -83,7 +99,13 @@ fn vengeful_rebirth_with_one_of_its_two_targets_illegal() {
     let mut t = TestGame::new(2);
     let giant_card = t.graveyard(P0, "Hill Giant");
     let victim = t.battlefield(P1, "Indomitable Ancients");
-    cast_resolve(&mut t, P0, "Vengeful Rebirth", "4RG", &[obj(giant_card), obj(victim)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Vengeful Rebirth",
+        "4RG",
+        &[obj(giant_card), obj(victim)],
+    );
     assert!(t.in_hand(P0, "Hill Giant"));
     assert_eq!(dmg(&t, victim), 4);
     assert!(t.in_exile("Vengeful Rebirth"));
@@ -113,7 +135,10 @@ fn self_exiling_spells_with_an_illegal_target_go_to_the_graveyard_and_do_nothing
         t.resolve_all();
         assert!(!resolved(&t, spell), "kicked: {kicked}");
         assert_eq!(t.life(P0), 20, "kicked: {kicked}");
-        assert!(t.in_graveyard(P0, "Sheoldred's Restoration"), "kicked: {kicked}");
+        assert!(
+            t.in_graveyard(P0, "Sheoldred's Restoration"),
+            "kicked: {kicked}"
+        );
         assert_eq!(count_named(&t, "Hill Giant"), 0);
     }
     // Both kinds of Restoration with a legal target: 4 life gained or lost, and exiled.
@@ -212,7 +237,11 @@ fn megatrons_reflexive_trigger_with_an_illegal_target_deals_no_damage() {
     kill(&mut t, elves);
     t.resolve_all();
     assert_eq!(t.life(P1), 20, "no excess damage to P1");
-    assert_eq!(t.obj_now(m).face, mtg_engine::object::FaceState::Back, "not converted");
+    assert_eq!(
+        t.obj_now(m).face,
+        mtg_engine::object::FaceState::Back,
+        "not converted"
+    );
 }
 
 #[test]
@@ -484,6 +513,9 @@ fn reinterpret_still_lets_you_cast_when_the_target_cant_be_countered() {
     t.answer_choose(P0, &[obj(bears)]);
     cast(&mut t, P0, "Reinterpret", "2UR", &[obj(debate)]);
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Hill Giant"), "Heated Debate resolved: 4 damage");
+    assert!(
+        t.in_graveyard(P0, "Hill Giant"),
+        "Heated Debate resolved: 4 damage"
+    );
     assert_eq!(count_named(&t, "Grizzly Bears"), 1);
 }

@@ -197,10 +197,7 @@ fn run(g: &mut Game, search: &SameNameSearch, ctx: &mut Ctx) {
         };
         // The hand (and the graveyard for "any number"): the searcher chooses which to
         // find (all by default).
-        for cands in [
-            if any_number { in_graveyard } else { vec![] },
-            in_hand,
-        ] {
+        for cands in [if any_number { in_graveyard } else { vec![] }, in_hand] {
             if cands.is_empty() {
                 continue;
             }

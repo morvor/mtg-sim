@@ -163,11 +163,7 @@ fn knight_of_dawns_light_applies_once_per_life_gain_event() {
     let a = t.battlefield(P0, "Mesa Unicorn");
     let x = t.battlefield(P1, "Llanowar Elves");
     let y = t.battlefield(P1, "Llanowar Elves");
-    t.answer(
-        P0,
-        DecisionKind::Damage,
-        Answer::Numbers(vec![1, 1]),
-    );
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![1, 1]));
     t.attack(&[(a, Entity::Player(P1))], &[(x, a), (y, a)]);
     assert!(!t.on_battlefield(x) && !t.on_battlefield(y));
     assert_eq!(t.life(P0), 23);
@@ -436,7 +432,10 @@ fn vonas_hunger_choices_go_in_turn_order_then_sacrifice_together() {
         t.battlefield(P1, "Grizzly Bears"),
         t.battlefield(P1, "Grizzly Bears"),
     ];
-    let p2 = [t.battlefield(P2, "Hill Giant"), t.battlefield(P2, "Hill Giant")];
+    let p2 = [
+        t.battlefield(P2, "Hill Giant"),
+        t.battlefield(P2, "Hill Giant"),
+    ];
     let from = t.asked().len();
     cast_only(&mut t, P0, "Vona's Hunger", &[]);
     t.resolve_all();
@@ -449,14 +448,13 @@ fn vonas_hunger_choices_go_in_turn_order_then_sacrifice_together() {
     // Half rounded up: two of P1's three, one of P2's two.
     assert_eq!(p1.iter().filter(|x| t.on_battlefield(**x)).count(), 1);
     assert_eq!(p2.iter().filter(|x| t.on_battlefield(**x)).count(), 1);
-    let sacrificed: Vec<usize> = t
-        .g
-        .turn_events
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| matches!(e, Event::Sacrificed { .. }))
-        .map(|(i, _)| i)
-        .collect();
+    let sacrificed: Vec<usize> =
+        t.g.turn_events
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| matches!(e, Event::Sacrificed { .. }))
+            .map(|(i, _)| i)
+            .collect();
     assert_eq!(sacrificed.len(), 3);
 }
 
@@ -535,7 +533,10 @@ fn faiths_shield_chooses_one_color_as_it_resolves() {
 #[test]
 fn searches_and_targets_that_may_find_nothing() {
     cr!("701.23b", "115.1", "608.2b", "701.24a");
-    ruling!("Primal Growth", "You may choose not to find any basic lands when you search.");
+    ruling!(
+        "Primal Growth",
+        "You may choose not to find any basic lands when you search."
+    );
     ruling!(
         "Anoint with Affliction",
         "You may choose to target a creature that has mana value greater than 3 even if no player has three of more poison counters."
@@ -703,13 +704,12 @@ fn talent_of_the_telepath_ignores_type_timing_but_not_other_timing() {
         assert!(!cands[0].contains(&obj(panic)));
         assert_eq!(t.hand_size(P0), hand + drawn, "{name}");
         assert!(t.in_graveyard(P1, "Panic"), "{name}");
-        let cast = t
-            .g
-            .history
-            .spells_cast
-            .iter()
-            .filter(|(p, _)| *p == P0)
-            .count();
+        let cast =
+            t.g.history
+                .spells_cast
+                .iter()
+                .filter(|(p, _)| *p == P0)
+                .count();
         assert_eq!(cast, if name == "Panic" { 1 } else { 2 }, "{name}");
     }
 }

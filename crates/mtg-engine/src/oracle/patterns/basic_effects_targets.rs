@@ -43,7 +43,9 @@ pub(crate) fn object_alternatives(s: &str) -> Option<(Filter, bool, &str)> {
     loop {
         let (f, plural, r) = parse_object_phrase(rest)?;
         let consumed = rest[..rest.len() - r.len()].trim_end();
-        let took_sep = [",", " or", " and/or"].iter().any(|x| consumed.ends_with(x));
+        let took_sep = [",", " or", " and/or"]
+            .iter()
+            .any(|x| consumed.ends_with(x));
         items.push(f);
         plural_any |= plural;
         rest = r;
@@ -85,7 +87,10 @@ pub(crate) fn object_alternatives(s: &str) -> Option<(Filter, bool, &str)> {
 /// alternative description.
 fn starts_new_target(s: &str) -> bool {
     let w = split_word(s).0;
-    matches!(w, "up" | "target" | "another" | "any" | "a" | "an" | "each" | "all" | "you")
+    matches!(
+        w,
+        "up" | "target" | "another" | "any" | "a" | "an" | "each" | "all" | "you"
+    )
 }
 
 /// "target [alternatives]", "up to one target ...", "up to two target ... and/or ...",
@@ -187,7 +192,10 @@ fn one_target(s: &str, b: &mut Builder) -> Option<(Sel, String)> {
                             f,
                             Filter::ControlledByPlayer(Box::new(b.it_player.clone())),
                         ]);
-                        return Some((Sel::All(f), r[i + " that player controls".len()..].to_string()));
+                        return Some((
+                            Sel::All(f),
+                            r[i + " that player controls".len()..].to_string(),
+                        ));
                     }
                 }
             }
@@ -213,7 +221,9 @@ fn object_list(s: &str, b: &mut Builder) -> Option<(Vec<Sel>, String)> {
         let (sel, r) = one_target(&rest, b)?;
         // The object phrase parser may have taken the separator after the phrase.
         let consumed = rest[..rest.len() - r.len()].trim_end().to_string();
-        let took_sep = [",", " and", " and/or"].iter().any(|x| consumed.ends_with(x));
+        let took_sep = [",", " and", " and/or"]
+            .iter()
+            .any(|x| consumed.ends_with(x));
         sels.push(sel);
         rest = r;
         let t = rest.trim_start().to_string();
@@ -288,8 +298,16 @@ fn player_or_battle(s: &str) -> Option<(TargetSpec, &str)> {
         ("target battle or player", false, PlayerFilter::Any),
         ("target opponent or battle", false, PlayerFilter::Opponent),
         ("target battle or opponent", false, PlayerFilter::Opponent),
-        ("another target battle or opponent", true, PlayerFilter::Opponent),
-        ("another target opponent or battle", true, PlayerFilter::Opponent),
+        (
+            "another target battle or opponent",
+            true,
+            PlayerFilter::Opponent,
+        ),
+        (
+            "another target opponent or battle",
+            true,
+            PlayerFilter::Opponent,
+        ),
     ] {
         if let Some(r) = s.strip_prefix(p) {
             if !(r.is_empty() || r.starts_with(' ') || r.starts_with(',')) {
@@ -300,7 +318,10 @@ fn player_or_battle(s: &str) -> Option<(TargetSpec, &str)> {
             } else {
                 battle.clone()
             };
-            return Some((TargetSpec::one(TargetKind::ObjectOrPlayer(f, players), p), r));
+            return Some((
+                TargetSpec::one(TargetKind::ObjectOrPlayer(f, players), p),
+                r,
+            ));
         }
     }
     None
@@ -357,7 +378,10 @@ fn damage_recipient(s: &str, b: &mut Builder) -> Option<(Sel, String, bool)> {
             Filter::Custom(crate::kw::basic_effects::protected_by(&PlayerRef::EachOpponent).into()),
         ]);
         return Some((
-            Sel::Union(vec![Sel::Players(PlayerRef::EachOpponent), Sel::All(battles)]),
+            Sel::Union(vec![
+                Sel::Players(PlayerRef::EachOpponent),
+                Sel::All(battles),
+            ]),
             r.to_string(),
             true,
         ));
@@ -383,7 +407,10 @@ fn damage_recipient(s: &str, b: &mut Builder) -> Option<(Sel, String, bool)> {
             ]),
         ]);
         let text = "target planeswalker that player controls or battle that player protects";
-        let slot = b.add_target(TargetSpec::one(TargetKind::Object(f), text.to_string()), text);
+        let slot = b.add_target(
+            TargetSpec::one(TargetKind::Object(f), text.to_string()),
+            text,
+        );
         return Some((Sel::Target(slot), r.to_string(), true));
     }
     // "that source's controller", "that creature's controller": an object the trigger
@@ -471,8 +498,8 @@ fn damage_recipient(s: &str, b: &mut Builder) -> Option<(Sel, String, bool)> {
             }
             sel
         } else if head.starts_with("target ") {
-            let (spec, tail) = parse_target(head)
-                .or_else(|| super::basic_effects_counter::stack_target(head))?;
+            let (spec, tail) =
+                parse_target(head).or_else(|| super::basic_effects_counter::stack_target(head))?;
             if !end(tail).is_empty() {
                 return None;
             }
@@ -502,10 +529,17 @@ fn damage_recipient(s: &str, b: &mut Builder) -> Option<(Sel, String, bool)> {
             Filter::Type(crate::types::CardType::Planeswalker),
             Filter::Type(crate::types::CardType::Battle),
         ]);
-        let (objects, players, rest) = if let Some(x) = r.strip_prefix("was dealt damage this turn") {
-            (Filter::DealtDamageThisTurn, PlayerFilter::DealtDamageThisTurn, x)
+        let (objects, players, rest) = if let Some(x) = r.strip_prefix("was dealt damage this turn")
+        {
+            (
+                Filter::DealtDamageThisTurn,
+                PlayerFilter::DealtDamageThisTurn,
+                x,
+            )
         } else {
-            let x = r.strip_prefix("isn't a ").or_else(|| r.strip_prefix("isn't an "))?;
+            let x = r
+                .strip_prefix("isn't a ")
+                .or_else(|| r.strip_prefix("isn't an "))?;
             let (f, plural, x) = parse_object_phrase(x)?;
             if plural {
                 return None;
@@ -621,7 +655,10 @@ fn damage_amount(s: &str, source: &Sel, b: &mut Builder) -> Option<(Value, Strin
         // object the text is about.
         let (subject_its, r) = match referent_possessive(r) {
             Some(x) => (false, x),
-            None => (r.starts_with("its ") || r.starts_with("their "), r.to_string()),
+            None => (
+                r.starts_with("its ") || r.starts_with("their "),
+                r.to_string(),
+            ),
         };
         let saved = subject_its.then(|| std::mem::replace(&mut b.it, source.clone()));
         let parsed = crate::oracle::statics::parse_value_phrase(&r, b);
@@ -863,7 +900,8 @@ mod tests {
 
     #[test]
     fn alternatives() {
-        let (f, _, rest) = object_alternatives("enchantment, tapped artifact, or tapped creature").unwrap();
+        let (f, _, rest) =
+            object_alternatives("enchantment, tapped artifact, or tapped creature").unwrap();
         assert_eq!(end(rest), "");
         assert!(matches!(f, Filter::Or(ref v) if v.len() == 3));
         let (f, _, rest) =
@@ -871,7 +909,8 @@ mod tests {
                 .unwrap();
         assert_eq!(end(rest), "");
         assert!(matches!(f, Filter::And(ref v) if matches!(v[1], Filter::ControlledBy(_))));
-        let (_, _, rest) = object_alternatives("spirit, creature with disturb, or enchantment").unwrap();
+        let (_, _, rest) =
+            object_alternatives("spirit, creature with disturb, or enchantment").unwrap();
         assert_eq!(end(rest), "");
         let (_, _, rest) = object_alternatives("creature, vehicle, or nonbasic land").unwrap();
         assert_eq!(end(rest), "");
@@ -952,7 +991,12 @@ fn both_creatures(l: &str, b: &mut Builder) -> Option<Effect> {
     // creatures." (Dead-Iron Sledge): an Equipment's or Aura's creature, not itself — the
     // one the trigger is about (the event's other creature), even if the Equipment has
     // moved since (CR 603.2, 608.2b; ruling).
-    let mine = if b.ctx.type_line.card_types.contains(crate::types::CardType::Creature) {
+    let mine = if b
+        .ctx
+        .type_line
+        .card_types
+        .contains(crate::types::CardType::Creature)
+    {
         Sel::This
     } else {
         Sel::TriggerOtherObject

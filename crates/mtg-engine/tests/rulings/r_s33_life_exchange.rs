@@ -211,12 +211,11 @@ fn transfusion(t: &mut TestGame) -> (i32, i32) {
         "Profane Transfusion",
         &[Entity::Player(P0), Entity::Player(P1)],
     );
-    let horrors: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Horror"))
-        .map(|o| o.id)
-        .collect();
+    let horrors: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Horror"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(horrors.len(), 1);
     t.pt(horrors[0])
 }

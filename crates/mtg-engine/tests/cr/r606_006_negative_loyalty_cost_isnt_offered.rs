@@ -23,15 +23,14 @@ fn a_minus_loyalty_ability_isnt_a_legal_action_without_enough_counters() {
         .map(|a| a.uid)
         .collect();
     assert_eq!(uids.len(), 3);
-    let offered: Vec<u64> = t
-        .g
-        .legal_actions(P0)
-        .iter()
-        .filter_map(|a| match a {
-            Action::Activate { source, ability } if *source == liliana => Some(*ability),
-            _ => None,
-        })
-        .collect();
+    let offered: Vec<u64> =
+        t.g.legal_actions(P0)
+            .iter()
+            .filter_map(|a| match a {
+                Action::Activate { source, ability } if *source == liliana => Some(*ability),
+                _ => None,
+            })
+            .collect();
     // The +1 and the −2 can be activated; the −6 can't.
     assert_eq!(offered, vec![uids[0], uids[1]]);
 }

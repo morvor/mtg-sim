@@ -85,7 +85,10 @@ fn a_drain_spell_whose_damage_is_prevented_still_gains_life() {
         "If, on the other hand, Pharika's Cure does resolve but the damage is prevented, you'll still gain life."
     );
     assert_eq!(case("Pharika's Cure"), 22);
-    ruling!("Last Kiss", "You gain 2 life even if the damage is prevented.");
+    ruling!(
+        "Last Kiss",
+        "You gain 2 life even if the damage is prevented."
+    );
     assert_eq!(case("Last Kiss"), 22);
 }
 
@@ -106,9 +109,7 @@ fn essence_harvest_targets_only_the_player() {
     // The one target choice offered players only.
     let offered = target_candidates(&t, P0, from);
     assert_eq!(offered.len(), 1);
-    assert!(offered[0]
-        .iter()
-        .all(|e| matches!(e, Entity::Player(_))));
+    assert!(offered[0].iter().all(|e| matches!(e, Entity::Player(_))));
     // P1 gets hexproof in response: the only target is illegal.
     t.battlefield(P1, "Leyline of Sanctity");
     t.resolve_all();

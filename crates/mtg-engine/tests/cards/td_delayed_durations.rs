@@ -18,7 +18,11 @@ fn fight(t: &mut TestGame, decl: &[(ObjectId, Entity)], blocks: &[(ObjectId, Obj
     t.resolve_all();
     if !blocks.is_empty() {
         let dp = t.g.obj(blocks[0].0).controller;
-        t.answer(dp, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+        t.answer(
+            dp,
+            DecisionKind::Blockers,
+            Answer::Blockers(blocks.to_vec()),
+        );
     }
     t.advance_to(ap, Step::EndOfCombat);
     t.resolve_all();
@@ -35,7 +39,10 @@ fn additional_combat(t: &mut TestGame) {
     t.cast_with(ap, ra, &[]).unwrap();
     t.resolve_all();
     t.advance_to(ap, Step::BeginningOfCombat);
-    assert_eq!(t.g.turn.number, turn, "an additional combat phase this turn");
+    assert_eq!(
+        t.g.turn.number, turn,
+        "an additional combat phase this turn"
+    );
 }
 
 #[test]
@@ -45,7 +52,10 @@ fn tamiyo_draws_for_each_creature_until_your_next_turn() {
         "Tamiyo, Field Researcher",
         "both deal combat damage at the same time, the delayed triggered ability triggers twice"
     );
-    ruling!("Tamiyo, Field Researcher", "You’ll draw a card, not their controller");
+    ruling!(
+        "Tamiyo, Field Researcher",
+        "You’ll draw a card, not their controller"
+    );
     supported("Tamiyo, Field Researcher");
     let mut t = TestGame::new(2);
     let tamiyo = t.battlefield(P0, "Tamiyo, Field Researcher");
@@ -86,7 +96,11 @@ fn tamiyo_both_creatures_dealing_damage_at_once_draw_two() {
     t.g.destroy(tamiyo, None);
     t.resolve_all();
     let hand = t.hand_size(P0);
-    fight(&mut t, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))], &[]);
+    fight(
+        &mut t,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
+        &[],
+    );
     assert_eq!(t.hand_size(P0), hand + 2);
 }
 
@@ -102,7 +116,11 @@ fn vraska_destroys_creatures_dealing_her_combat_damage_until_your_next_turn() {
     t.resolve_all();
     next_combat(&mut t, P1);
     // Combat damage to Vraska destroys that creature; to P0, it doesn't.
-    fight(&mut t, &[(a, Entity::Object(vraska)), (b, Entity::Player(P0))], &[]);
+    fight(
+        &mut t,
+        &[(a, Entity::Object(vraska)), (b, Entity::Player(P0))],
+        &[],
+    );
     assert!(!t.on_battlefield(a));
     assert!(t.on_battlefield(b));
     // After P0's next turn begins, it's over.
@@ -320,4 +338,3 @@ fn goblin_flotilla_gives_first_strike_this_combat_unless_you_pay() {
         .chars
         .has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
 }
-

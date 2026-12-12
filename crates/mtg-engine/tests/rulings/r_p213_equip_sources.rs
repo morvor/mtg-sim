@@ -4,8 +4,8 @@
 
 use crate::r_p213_common::*;
 use crate::r_s01_common::*;
-use crate::r_s04_common::{ability_targets, spell_targets};
 use crate::r_s02_common::destroy;
+use crate::r_s04_common::{ability_targets, spell_targets};
 use crate::r_s06_common::*;
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -225,13 +225,21 @@ fn unattach_costs_leave_the_equipment_on_the_battlefield() {
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P0, "Hill Giant");
     let trident = attach_new(&mut t, P0, "Surestrike Trident", giant);
-    assert!(has_kw(&t, giant, mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(has_kw(
+        &t,
+        giant,
+        mtg_engine::keywords::KeywordKind::FirstStrike
+    ));
     t.activate(P0, giant, 0, &[Entity::Player(P1)]).unwrap();
     assert_eq!(attached_to(&t, trident), None);
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert!(t.on_battlefield(trident));
-    assert!(!has_kw(&t, giant, mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(!has_kw(
+        &t,
+        giant,
+        mtg_engine::keywords::KeywordKind::FirstStrike
+    ));
 }
 
 #[test]

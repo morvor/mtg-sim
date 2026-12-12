@@ -149,7 +149,9 @@ fn the_token_copies_the_creature_as_it_last_existed_on_the_battlefield() {
     assert_eq!(tokens.len(), 1);
     let c = t.obj_now(tokens[0]).chars.clone();
     assert_eq!(c.name, "Thalia, Guardian of Thraben");
-    assert!(!c.supertypes.contains(mtg_engine::types::Supertype::Legendary));
+    assert!(!c
+        .supertypes
+        .contains(mtg_engine::types::Supertype::Legendary));
     assert!(c.has_subtype("Human") && c.has_subtype("Soldier") && c.has_subtype("Zombie"));
     assert!(c.has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
     assert!(c.colors.contains(mtg_engine::types::Color::White));

@@ -23,7 +23,13 @@ fn color_mana(s: &str) -> Option<ManaType> {
     Some(ManaType::from_color(c))
 }
 
-const COLORED: [ManaType; 5] = [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G];
+const COLORED: [ManaType; 5] = [
+    ManaType::W,
+    ManaType::U,
+    ManaType::B,
+    ManaType::R,
+    ManaType::G,
+];
 
 /// "you may spend white mana as though it were red mana", "... mana of any color".
 fn as_though_sentence(s: &str) -> Option<(ManaType, Vec<ManaType>)> {
@@ -107,7 +113,11 @@ fn a_restricted_mana_uncounterable(block: &str, ctx: &CompileContext) -> Option<
             additional: true,
         };
         act.is_mana_ability = act.body.targets.is_empty();
-        out.push(AbilityDef::with_link(AbilityKind::Activated(act), t, a.link));
+        out.push(AbilityDef::with_link(
+            AbilityKind::Activated(act),
+            t,
+            a.link,
+        ));
     }
     Some(out)
 }

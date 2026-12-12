@@ -126,7 +126,10 @@ inventory::submit! { AbilityPattern { name: "a701 optional waterbend cost", prio
 /// already dealt to him is healed." (CR 701.69a).
 fn heal_other_damage(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("if damage would be dealt to ~, instead that damage is dealt, but all other damage already dealt to ")?;
-    if !matches!(r, "him is healed" | "her is healed" | "it is healed" | "them is healed") {
+    if !matches!(
+        r,
+        "him is healed" | "her is healed" | "it is healed" | "them is healed"
+    ) {
         return None;
     }
     let heal = action(

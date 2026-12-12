@@ -552,7 +552,10 @@ fn orims_chant_kicked_after_attacks() {
         crate::r_s25_common::lands_for_cost(t, P1, "Orim's Chant");
         t.lands(P1, "Plains", 1);
         let chant = t.hand(P1, "Orim's Chant");
-        t.cast(P1, chant).kicked(true).target(Entity::Player(P0)).go();
+        t.cast(P1, chant)
+            .kicked(true)
+            .target(Entity::Player(P0))
+            .go();
     });
 }
 

@@ -40,11 +40,15 @@ fn anticognition_targets_only_creature_or_planeswalker_spells_either_way() {
     t.resolve();
     assert_eq!(t.zone(bears), Zone::Graveyard(P1));
     assert!(
-        !asked_since(&t, from).iter().any(|(p, d)| *p == P1 && matches!(d, Decision::YesNo { .. })),
+        !asked_since(&t, from)
+            .iter()
+            .any(|(p, d)| *p == P1 && matches!(d, Decision::YesNo { .. })),
         "{:?}",
         asked_since(&t, from)
     );
-    assert!(asked_since(&t, from).iter().any(|(p, d)| *p == P0 && matches!(d, Decision::Scry { .. })));
+    assert!(asked_since(&t, from)
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, Decision::Scry { .. })));
 }
 
 #[test]
@@ -70,7 +74,11 @@ fn t_chocobo(mine: bool, theirs: bool) {
     let ogre = t.battlefield(P1, "Gray Ogre");
     t.lands(P0, "Forest", 2);
     let k = t.hand(P0, "Chocobo Kick");
-    let k = t.cast(P0, k).kicked(false).targets(&[obj(giant), obj(ogre)]).go();
+    let k = t
+        .cast(P0, k)
+        .kicked(false)
+        .targets(&[obj(giant), obj(ogre)])
+        .go();
     if mine {
         kill(&mut t, giant);
     }
@@ -80,7 +88,11 @@ fn t_chocobo(mine: bool, theirs: bool) {
     t.resolve_all();
     let hit = !mine && !theirs;
     assert_eq!(t.on_battlefield(ogre), !hit, "mine {mine} theirs {theirs}");
-    assert_eq!(resolved(&t, k), !(mine && theirs), "mine {mine} theirs {theirs}");
+    assert_eq!(
+        resolved(&t, k),
+        !(mine && theirs),
+        "mine {mine} theirs {theirs}"
+    );
     assert!(t.in_graveyard(P0, "Chocobo Kick"));
 }
 
@@ -106,7 +118,11 @@ fn once_and_future_with_one_illegal_target_still_exiles_itself() {
         assert_eq!(t.in_exile("Once and Future"), !both, "both {both}");
         assert_eq!(t.in_graveyard(P0, "Once and Future"), both, "both {both}");
         if !both {
-            assert_eq!(crate::r_s33_common::library_top_first(&t, P0)[0], t.g.current(b), "the Giant is on top");
+            assert_eq!(
+                crate::r_s33_common::library_top_first(&t, P0)[0],
+                t.g.current(b),
+                "the Giant is on top"
+            );
         }
     }
 }
@@ -127,9 +143,7 @@ fn sundering_stroke_keeps_its_division_when_a_target_becomes_illegal() {
     mana(&mut t, P0, mtg_engine::mana::ManaType::C, 6);
     divide(&mut t, P0, &[4, 2, 1]);
     let s = t.hand(P0, "Sundering Stroke");
-    t.cast(P0, s)
-        .targets(&[pl(P1), pl(P2), obj(bears)])
-        .go();
+    t.cast(P0, s).targets(&[pl(P1), pl(P2), obj(bears)]).go();
     kill(&mut t, bears);
     t.resolve_all();
     assert_eq!((t.life(P1), t.life(P2)), (16, 18));
@@ -164,8 +178,18 @@ fn spell_crumple_with_an_illegal_target_goes_to_the_graveyard() {
     let crumple = cast_at(&mut t, P0, "Spell Crumple", &[obj(shock)]);
     t.resolve();
     assert!(resolved(&t, crumple));
-    assert_eq!(*crate::r_s33_common::library_top_first(&t, P0).last().unwrap(), t.g.current(crumple));
-    assert_eq!(*crate::r_s33_common::library_top_first(&t, P1).last().unwrap(), t.g.current(shock));
+    assert_eq!(
+        *crate::r_s33_common::library_top_first(&t, P0)
+            .last()
+            .unwrap(),
+        t.g.current(crumple)
+    );
+    assert_eq!(
+        *crate::r_s33_common::library_top_first(&t, P1)
+            .last()
+            .unwrap(),
+        t.g.current(shock)
+    );
 }
 
 #[test]
@@ -207,7 +231,10 @@ fn urzas_rage_with_an_illegal_target_doesnt_resolve_even_kicked() {
         t.resolve_all();
         assert!(!resolved(&t, r), "kicked {kicked}");
         assert!(t.in_graveyard(P0, "Urza's Rage"), "kicked {kicked}");
-        assert!(t.on_battlefield(bears) && t.obj_now(bears).damage == 0, "kicked {kicked}");
+        assert!(
+            t.on_battlefield(bears) && t.obj_now(bears).damage == 0,
+            "kicked {kicked}"
+        );
     }
 }
 

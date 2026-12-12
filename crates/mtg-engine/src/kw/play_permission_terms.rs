@@ -149,9 +149,7 @@ impl KeywordRules for PlayPermissionTerms {
             .map(|gr| g.are_opponents(gr.player, controller))
             .collect();
         for (gr, opponent) in g.play_grants.iter_mut().zip(opponents) {
-            if cards.contains(&gr.object)
-                && gr.source == source
-                && (!t.opponents_only || opponent)
+            if cards.contains(&gr.object) && gr.source == source && (!t.opponents_only || opponent)
             {
                 gr.terms.cost_increase += t.cost_increase;
                 gr.terms.lands_enter_tapped |= t.lands_enter_tapped;

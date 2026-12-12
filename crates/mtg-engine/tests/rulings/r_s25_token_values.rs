@@ -55,7 +55,12 @@ fn a_token_s_name_is_its_subtypes_plus_token() {
     cast_new(&mut t, P1, "Repel Intruders", &[]);
     t.resolve_all();
     assert_eq!(tokens(&t, P1).len(), 6);
-    cast_new(&mut t, P0, "Maelstrom Pulse", &[Entity::Object(soldiers[0])]);
+    cast_new(
+        &mut t,
+        P0,
+        "Maelstrom Pulse",
+        &[Entity::Object(soldiers[0])],
+    );
     t.resolve_all();
     let left = tokens(&t, P1);
     assert_eq!(left.len(), 2);

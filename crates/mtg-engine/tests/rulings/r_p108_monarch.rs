@@ -106,7 +106,12 @@ fn palace_jailer_waits_for_an_opponent_to_become_the_monarch() {
         "If you're not the monarch as Palace Jailer's second ability resolves, the creature will be exiled until there's a new monarch and that player is one of your opponents. The creature won't immediately return just because an opponent is the monarch."
     );
     // P1 is the monarch as the exile trigger resolves; P0 then becomes the monarch.
-    let (mut t, _, v) = jailer(2, true, |t| monarch(t, P1), |t| t.battlefield(P1, "Hill Giant"));
+    let (mut t, _, v) = jailer(
+        2,
+        true,
+        |t| monarch(t, P1),
+        |t| t.battlefield(P1, "Hill Giant"),
+    );
     assert_eq!(t.zone(v), Zone::Exile);
     assert_eq!(t.g.monarch, Some(P0));
     // An opponent becoming the monarch returns it.

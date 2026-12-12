@@ -18,7 +18,8 @@ fn checkpoint_officer_taps_target_creature() {
     let officer = t.battlefield(P0, "Checkpoint Officer");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Plains", 2);
-    t.activate(P0, officer, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, officer, 0, &[Entity::Object(bears)])
+        .unwrap();
     assert!(t.obj_now(officer).tapped, "{{T}} is part of the cost");
     t.resolve_all();
     assert!(t.obj_now(bears).tapped);

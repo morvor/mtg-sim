@@ -11,7 +11,9 @@ use mtg_engine::*;
 /// Whether the permanent `id` has (exactly) these card types.
 fn has_types(t: &TestGame, id: ObjectId, types: &[CardType]) -> bool {
     let c = &t.obj_now(id).chars;
-    CardType::ALL.iter().all(|ty| c.is(*ty) == types.contains(ty))
+    CardType::ALL
+        .iter()
+        .all(|ty| c.is(*ty) == types.contains(ty))
 }
 
 #[test]
@@ -106,7 +108,12 @@ fn the_type_line_gives_card_types_then_subtypes() {
     assert!(is_mountain_land(&t, mountain));
     assert!(is_goblin_wizard_creature(&t, goblin));
     assert!(has_types(&t, splitter, &[CardType::Artifact]));
-    assert!(matches(&t, splitter, &Filter::Subtype("Equipment".into()), P0));
+    assert!(matches(
+        &t,
+        splitter,
+        &Filter::Subtype("Equipment".into()),
+        P0
+    ));
     // The parsed type lines say the same.
     let tl = TypeLine::parse("Basic Land — Mountain");
     assert_eq!(tl.card_types, CardTypeSet::single(CardType::Land));

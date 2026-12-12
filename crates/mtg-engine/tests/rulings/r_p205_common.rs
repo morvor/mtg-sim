@@ -26,5 +26,9 @@ pub fn bury(t: &mut TestGame, p: PlayerId, names: &[&str]) -> Vec<ObjectId> {
 
 /// Four card types (land, creature, artifact, instant) in `p`'s graveyard: delirium.
 pub fn delirium_graveyard(t: &mut TestGame, p: PlayerId) -> Vec<ObjectId> {
-    bury(t, p, &["Forest", "Grizzly Bears", "Mind Stone", "Lightning Bolt"])
+    bury(
+        t,
+        p,
+        &["Forest", "Grizzly Bears", "Mind Stone", "Lightning Bolt"],
+    )
 }

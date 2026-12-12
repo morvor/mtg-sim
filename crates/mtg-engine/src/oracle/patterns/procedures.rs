@@ -103,7 +103,10 @@ pub(crate) fn split_block(block: &str, ctx: &CompileContext) -> Option<(Head, St
             if let Some((cond, _, player)) =
                 crate::oracle::triggers::parse_trigger_condition(&lower[..i])
             {
-                return Some((Head::Trigger(cond, player), end(&lower[i + 2..]).to_string()));
+                return Some((
+                    Head::Trigger(cond, player),
+                    end(&lower[i + 2..]).to_string(),
+                ));
             }
         }
         return None;
@@ -117,7 +120,12 @@ pub(crate) fn split_block(block: &str, ctx: &CompileContext) -> Option<(Head, St
 }
 
 /// The ability with `head`, `targets` and `effect`, with the oracle text `text`.
-pub(crate) fn ability(head: Head, targets: Vec<TargetSpec>, effect: Effect, text: &str) -> Vec<Ability> {
+pub(crate) fn ability(
+    head: Head,
+    targets: Vec<TargetSpec>,
+    effect: Effect,
+    text: &str,
+) -> Vec<Ability> {
     let body = Body::simple(targets, effect);
     let kind = match head {
         Head::Spell => AbilityKind::Spell(SpellAbility { body }),
@@ -330,7 +338,9 @@ inventory::submit! { AbilityPattern { name: "procedures: choose [objects] one at
 fn a_tap_to_save(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (head, body) = split_block(block, ctx)?;
     let rest = body.strip_prefix("each player may tap any number of untapped ")?;
-    let (tap, rest) = rest.split_once(" they control. for each creature tapped this way, that player chooses up to ")?;
+    let (tap, rest) = rest.split_once(
+        " they control. for each creature tapped this way, that player chooses up to ",
+    )?;
     let (n, rest) = rest.split_once(' ')?;
     let (save, rest) = rest.split_once(". then destroy all ")?;
     let doomed = rest.strip_suffix(" that weren't chosen this way by any player")?;
@@ -424,7 +434,12 @@ fn a_different_players(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     if let Some(c) = c {
         steps.push((c.to_string(), as_their_instruction(c, ctx)?));
     }
-    Some(ability(head, vec![], proc(Procedure::DifferentPlayers(steps)), block))
+    Some(ability(
+        head,
+        vec![],
+        proc(Procedure::DifferentPlayers(steps)),
+        block,
+    ))
 }
 
 inventory::submit! { AbilityPattern { name: "procedures: choose a player. they [A]. choose a second player to [B]. then choose a third player to [C]", priority: 100, parse: a_different_players } }
@@ -446,7 +461,12 @@ fn a_alternating_picks(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     if n != 5 {
         return None;
     }
-    Some(ability(head, vec![], proc(Procedure::AlternatingPicks { n }), block))
+    Some(ability(
+        head,
+        vec![],
+        proc(Procedure::AlternatingPicks { n }),
+        block,
+    ))
 }
 
 inventory::submit! { AbilityPattern { name: "procedures: alternating picks from the revealed cards with a chosen opponent", priority: 100, parse: a_alternating_picks } }
@@ -463,7 +483,12 @@ fn a_color_pair_picks(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
     {
         return None;
     }
-    Some(ability(head, vec![], proc(Procedure::ColorPairPicks { n: num(n)? }), block))
+    Some(ability(
+        head,
+        vec![],
+        proc(Procedure::ColorPairPicks { n: num(n)? }),
+        block,
+    ))
 }
 
 inventory::submit! { AbilityPattern { name: "procedures: for each color pair, choose a card that's exactly those colors from among the revealed cards", priority: 100, parse: a_color_pair_picks } }
@@ -478,7 +503,12 @@ fn a_return_auras_onto(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     let (f, true, "") = parse_object_phrase(noun)? else {
         return None;
     };
-    Some(ability(head, vec![], proc(Procedure::ReturnAurasOnto { onto: f }), block))
+    Some(ability(
+        head,
+        vec![],
+        proc(Procedure::ReturnAurasOnto { onto: f }),
+        block,
+    ))
 }
 
 inventory::submit! { AbilityPattern { name: "procedures: return each aura card from your graveyard to the battlefield; only [objects] can be enchanted this way", priority: 100, parse: a_return_auras_onto } }
@@ -488,7 +518,8 @@ inventory::submit! { AbilityPattern { name: "procedures: return each aura card f
 fn a_pay_life_or_put_back(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (head, body) = split_block(block, ctx)?;
     let (first, rest) = body.split_once(" if you do, choose ")?;
-    let (n, rest) = rest.split_once(" cards in your hand drawn this turn. for each of those cards, pay ")?;
+    let (n, rest) =
+        rest.split_once(" cards in your hand drawn this turn. for each of those cards, pay ")?;
     let life = rest.strip_suffix(" life or put the card on top of your library")?;
     let mut b = Builder::new(ctx);
     b.in_trigger = matches!(head, Head::Trigger(..));
@@ -526,7 +557,12 @@ fn a_search_then_they_name(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
         return None;
     };
     let who = who.clone();
-    Some(ability(head, vec![], proc(Procedure::SearchThenTheyName { who }), block))
+    Some(ability(
+        head,
+        vec![],
+        proc(Procedure::SearchThenTheyName { who }),
+        block,
+    ))
 }
 
 inventory::submit! { AbilityPattern { name: "procedures: search that player's library for a card, then that player chooses a card name", priority: 100, parse: a_search_then_they_name } }
@@ -539,7 +575,8 @@ inventory::submit! { AbilityPattern { name: "procedures: search that player's li
 fn a_redeal(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (head, body) = split_block(block, ctx)?;
     let rest = body.strip_prefix("each player shuffles all permanents they own into their library, then reveals that many cards from the top of their library. each player puts all ")?;
-    let (first, rest) = rest.split_once(" cards revealed this way onto the battlefield, then does the same for ")?;
+    let (first, rest) =
+        rest.split_once(" cards revealed this way onto the battlefield, then does the same for ")?;
     let then = rest.strip_suffix(" cards, then puts all cards revealed this way that weren't put onto the battlefield on the bottom of their library")?;
     let e = proc(Procedure::Redeal {
         first: card_type_list(first)?,
@@ -742,7 +779,11 @@ inventory::submit! { StaticPattern { name: "procedures: all instances of color w
 /// "As ~ enters, you may exile two creature cards from graveyards. If you do, it enters as
 /// a copy of one of those cards with a number of additional +1/+1 counters on it equal to
 /// the power of the other card."
-fn s_enter_as_copy_of_one_exiled(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn s_enter_as_copy_of_one_exiled(
+    l: &str,
+    text: &str,
+    ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     if !ctx.is_permanent() {
         return None;
     }
@@ -799,7 +840,9 @@ fn a_copy_until_turned_face_down(block: &str, ctx: &CompileContext) -> Option<Ve
     }
     let lower = block.trim().to_lowercase();
     let rest = lower.strip_prefix("as ~ enters or is turned face up, you may choose another ")?;
-    let (noun, rest) = rest.split_once(" on the battlefield. if you do, until ~ is turned face down, it becomes a copy of that ")?;
+    let (noun, rest) = rest.split_once(
+        " on the battlefield. if you do, until ~ is turned face down, it becomes a copy of that ",
+    )?;
     let rest = rest.strip_prefix(noun)?.strip_prefix(", except ")?;
     // The exceptions as printed (a quoted ability keeps its case).
     let exceptions = &block.trim()[block.trim().len() - rest.len()..];
@@ -858,12 +901,14 @@ fn a_copy_until_turned_face_down(block: &str, ctx: &CompileContext) -> Option<Ve
         exceptions: mods?,
     };
     out.push(AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
-            event: ReplacementEvent::TurnedFaceUp,
-            action: ReplacementAction::AsEnters(Box::new(become_copy)),
-            self_replacement: true,
-            optional: false,
-        }))),
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
+            ReplacementDef {
+                event: ReplacementEvent::TurnedFaceUp,
+                action: ReplacementAction::AsEnters(Box::new(become_copy)),
+                self_replacement: true,
+                optional: false,
+            },
+        ))),
         block,
     ));
     Some(out)

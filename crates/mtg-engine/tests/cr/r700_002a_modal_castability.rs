@@ -34,9 +34,11 @@ fn a_modal_spell_with_no_choosable_mode_isnt_a_legal_action() {
             continue;
         }
         let def = card(&sc.name);
-        let modal = def.faces[0].chars.abilities.iter().any(
-            |a| matches!(&a.kind, AbilityKind::Spell(s) if s.body.modal.is_some()),
-        );
+        let modal = def.faces[0]
+            .chars
+            .abilities
+            .iter()
+            .any(|a| matches!(&a.kind, AbilityKind::Spell(s) if s.body.modal.is_some()));
         if !def.is_fully_supported() || !modal {
             continue;
         }
@@ -67,7 +69,10 @@ fn a_modal_spell_with_no_choosable_mode_isnt_a_legal_action() {
     assert!(checked > 100, "only {checked} modal spells checked");
     // Bant Charm (destroy target artifact; put target creature on the bottom; counter
     // target instant spell) is among those that can't be cast here.
-    assert!(uncastable.iter().any(|n| n == "Bant Charm"), "{uncastable:?}");
+    assert!(
+        uncastable.iter().any(|n| n == "Bant Charm"),
+        "{uncastable:?}"
+    );
 }
 
 #[test]
@@ -84,11 +89,10 @@ fn default_modes_repeat_a_mode_that_may_be_chosen_more_than_once() {
     let c = t.hand(P0, "Eldrazi Confluence");
     t.cast(P0, c).go();
     t.resolve_all();
-    let scions = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Scion"))
-        .count();
+    let scions =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Scion"))
+            .count();
     assert_eq!(scions, 3);
 }
 

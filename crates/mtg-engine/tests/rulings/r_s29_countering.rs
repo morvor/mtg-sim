@@ -82,7 +82,10 @@ fn a_counterspell_resolves_but_doesnt_counter_an_uncounterable_spell() {
     let counterspell = cast_new(&mut t, P1, "Counterspell", &[Entity::Object(mongoose)]);
     t.resolve();
     assert!(t.in_graveyard(P1, "Counterspell"));
-    assert_eq!(t.zone(counterspell), mtg_engine::object::Zone::Graveyard(P1));
+    assert_eq!(
+        t.zone(counterspell),
+        mtg_engine::object::Zone::Graveyard(P1)
+    );
     assert_eq!(t.zone(mongoose), mtg_engine::object::Zone::Stack);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Blurred Mongoose").len(), 1);

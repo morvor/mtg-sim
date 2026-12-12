@@ -425,7 +425,10 @@ fn draw_then_discard_leaves_no_window_to_act() {
         cast(&mut t, P0, spell, &[]);
         t.advance_to(P0, Step::BeginningOfCombat);
         let hands = hands.lock().unwrap().clone();
-        assert!(hands.len() >= 2, "{spell}: priority before and after: {hands:?}");
+        assert!(
+            hands.len() >= 2,
+            "{spell}: priority before and after: {hands:?}"
+        );
         assert!(hands.iter().all(|n| *n == 0), "{spell}: {hands:?}");
         assert_eq!(t.hand_size(P0), 0, "{spell}");
         assert!(t.in_graveyard(P0, "Mountain") && t.in_graveyard(P0, "Forest"));

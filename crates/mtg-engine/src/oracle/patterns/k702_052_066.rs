@@ -4,11 +4,9 @@
 use crate::ability::*;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::oracle::effects::parse_trigger_body;
-use crate::oracle::keywords::compile_keyword;
 use crate::oracle::effects::Builder;
-use crate::oracle::patterns::{
-    AbilityPattern, ConditionPattern, EffectPattern, StaticPattern,
-};
+use crate::oracle::keywords::compile_keyword;
+use crate::oracle::patterns::{AbilityPattern, ConditionPattern, EffectPattern, StaticPattern};
 use crate::oracle::CompileContext;
 use crate::types::counters;
 
@@ -70,11 +68,9 @@ inventory::submit! { AbilityPattern { name: "k702_052_066 keywords", priority: 1
 /// cost." (Hatchery Sliver, Djinn Illuminatus): the spells have replicate as they're cast
 /// (CR 702.56a), with a cost that is the spell's own mana cost (see `kw/replicate.rs`).
 fn spells_have_replicate(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let subject = l
-        .strip_prefix("each ")?
-        .strip_suffix(
-            " spell you cast has replicate. the replicate cost is equal to its mana cost",
-        )?;
+    let subject = l.strip_prefix("each ")?.strip_suffix(
+        " spell you cast has replicate. the replicate cost is equal to its mana cost",
+    )?;
     let mut parts = vec![spell_quality(subject)?];
     parts.push(Filter::Spell);
     parts.push(Filter::ControlledBy(PlayerRel::You));
@@ -118,7 +114,10 @@ inventory::submit! { StaticPattern { name: "each [quality] spell you cast has re
 /// "Spells you cast have ripple N." (Thrumming Stone): the spells have ripple as they're
 /// cast, so it triggers when they're cast (CR 702.60a).
 fn spells_have_ripple(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let n: i32 = l.strip_prefix("spells you cast have ripple ")?.parse().ok()?;
+    let n: i32 = l
+        .strip_prefix("spells you cast have ripple ")?
+        .parse()
+        .ok()?;
     let s = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::And(vec![Filter::Spell, Filter::ControlledBy(PlayerRel::You)]),
         mods: vec![Modification::AddKeyword(
@@ -146,10 +145,7 @@ fn enters_with_counter_per_delved_card(block: &str, _ctx: &CompileContext) -> Op
     ]);
     let s = StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
         event: ReplacementEvent::EntersBattlefield(Filter::Source),
-        action: ReplacementAction::EnterWithCounters(
-            counters::PLUS1.into(),
-            Value::Count(filter),
-        ),
+        action: ReplacementAction::EnterWithCounters(counters::PLUS1.into(), Value::Count(filter)),
         self_replacement: false,
         optional: false,
     }));
@@ -213,7 +209,8 @@ fn haunted_creature_dies(block: &str, ctx: &CompileContext) -> Option<Vec<Abilit
     let body = parse_trigger_body(eff, ctx, Sel::TriggerObject, PlayerRef::TriggerPlayer)?;
     let mut out = Vec::new();
     if enters {
-        let etb = TriggeredAbility::new(TriggerCond::EntersBattlefield(Filter::Source), body.clone());
+        let etb =
+            TriggeredAbility::new(TriggerCond::EntersBattlefield(Filter::Source), body.clone());
         out.push(AbilityDef::new(AbilityKind::Triggered(etb), t));
     }
     let mut dies = TriggeredAbility::new(
@@ -246,7 +243,10 @@ fn forecast(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (eff_text, timing, max, any_player) =
         crate::oracle::costs::split_activation_restrictions(eff_s);
     if any_player
-        || !matches!(timing, ActivationTiming::Instant | ActivationTiming::YourUpkeep)
+        || !matches!(
+            timing,
+            ActivationTiming::Instant | ActivationTiming::YourUpkeep
+        )
         || max.is_some_and(|m| m != 1)
     {
         return None;
@@ -382,7 +382,10 @@ fn gain_life_per_player(l: &str, _b: &mut Builder) -> Option<Effect> {
     }
     Some(Effect::GainLife {
         who: PlayerRef::You,
-        n: Value::Mul(Box::new(n), Box::new(Value::CountPlayers(PlayerFilter::Any))),
+        n: Value::Mul(
+            Box::new(n),
+            Box::new(Value::CountPlayers(PlayerFilter::Any)),
+        ),
     })
 }
 
@@ -396,8 +399,8 @@ fn last_time_counter_removed_while_exiled(
 ) -> Option<Vec<Ability>> {
     let t = block.trim();
     let lower = t.to_lowercase();
-    let rest = lower
-        .strip_prefix("when the last time counter is removed from ~ while it's exiled, ")?;
+    let rest =
+        lower.strip_prefix("when the last time counter is removed from ~ while it's exiled, ")?;
     let eff = &t[t.len() - rest.len()..];
     let body = parse_trigger_body(eff, ctx, Sel::This, PlayerRef::You)?;
     let mut tr = TriggeredAbility::new(
@@ -455,7 +458,11 @@ fn had_no_counters(l: &str) -> Option<Condition> {
     if kind.is_empty() || kind.contains(' ') {
         return None;
     }
-    let kind = if kind == "+1/+1" { counters::PLUS1 } else { kind };
+    let kind = if kind == "+1/+1" {
+        counters::PLUS1
+    } else {
+        kind
+    };
     Some(Condition::Compare(
         Value::CountersOn(Box::new(Sel::This), Some(kind.into())),
         Cmp::Eq,

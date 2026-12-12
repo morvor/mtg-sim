@@ -47,7 +47,8 @@ fn audacious_swap_the_owner_may_cast_the_card() {
     t.cast(P0, s).target(target).go();
     t.answer_yes(P1, true);
     t.resolve_all();
-    let on = t.named_on_battlefield("Grizzly Bears").len() + t.named_on_battlefield("Hill Giant").len();
+    let on =
+        t.named_on_battlefield("Grizzly Bears").len() + t.named_on_battlefield("Hill Giant").len();
     assert_eq!(on, 1);
     assert!(t
         .g

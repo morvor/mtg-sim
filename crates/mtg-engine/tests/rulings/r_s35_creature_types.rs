@@ -12,8 +12,8 @@ use crate::r_s05_common::enter;
 use crate::r_s24_common::choose_creature_type;
 use crate::r_s35_common::creature_type_options;
 use mtg_engine::card::card;
-use mtg_engine::deck::{self, DeckProblem};
 use mtg_engine::decision::Answer;
+use mtg_engine::deck::{self, DeckProblem};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -209,8 +209,18 @@ fn you_must_choose_an_existing_creature_type_not_a_card_type() {
     for ok in ["Vampire", "Cat", "Elemental"] {
         assert!(opts[0].iter().any(|o| o == ok), "{ok}");
     }
-    for bad in ["Artifact", "Creature", "Enchantment", "Kindred", "Equipment", "Forest"] {
-        assert!(!opts[0].iter().any(|o| o.eq_ignore_ascii_case(bad)), "{bad}");
+    for bad in [
+        "Artifact",
+        "Creature",
+        "Enchantment",
+        "Kindred",
+        "Equipment",
+        "Forest",
+    ] {
+        assert!(
+            !opts[0].iter().any(|o| o.eq_ignore_ascii_case(bad)),
+            "{bad}"
+        );
     }
     // Some creature type was chosen nonetheless: the Bears (not of it) were destroyed.
     assert!(!t.on_battlefield(bears));
@@ -288,7 +298,11 @@ fn gate_has_no_rules_of_its_own_but_is_referred_to() {
     let mut t = TestGame::new(2);
     let gates = t.lands(P0, "Simic Guildgate", 2);
     assert!(t.obj_now(gates[0]).chars.has_subtype("Gate"));
-    assert!(t.obj_now(gates[0]).chars.card_types.contains(CardType::Land));
+    assert!(t
+        .obj_now(gates[0])
+        .chars
+        .card_types
+        .contains(CardType::Land));
     // Gates Ablaze: "deals X damage to each creature, where X is the number of Gates you
     // control." The Guildgates pay for it ({2}) along with a Mountain.
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -341,7 +355,11 @@ fn lessons_can_be_in_the_main_deck() {
     deck.push(card("Introduction to Prophecy"));
     assert!(matches!(
         &deck::check_constructed(&deck)[..],
-        [DeckProblem::TooManyCopies { have: 5, max: 4, .. }]
+        [DeckProblem::TooManyCopies {
+            have: 5,
+            max: 4,
+            ..
+        }]
     ));
     // Drawn from the library, it's cast like any sorcery: "Scry 2, then draw a card."
     let mut t = TestGame::new(2);

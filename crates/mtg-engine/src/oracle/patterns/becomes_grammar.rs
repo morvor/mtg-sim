@@ -21,11 +21,11 @@
 use super::planeswalkers_modal_becomes::{makes_creature, subject};
 use super::statics::{type_predicate_mods, Subject};
 use super::{EffectPattern, FollowupPattern, StaticPattern};
-use crate::oracle::CompileContext;
 use crate::ability::*;
 use crate::keywords::Keyword;
 use crate::oracle::effects::{keyword_mods, object_ref, parse_pt_mod, Builder};
 use crate::oracle::phrases::end;
+use crate::oracle::CompileContext;
 use crate::types::*;
 
 thread_local! {
@@ -36,8 +36,21 @@ thread_local! {
 
 /// The verbs that start a predicate, in their singular and plural forms.
 const VERBS: &[&str] = &[
-    "gets ", "get ", "gains ", "gain ", "has ", "have ", "loses ", "lose ", "becomes ",
-    "become ", "isn't ", "aren't ", "is no longer ", "are no longer ", "can't have ",
+    "gets ",
+    "get ",
+    "gains ",
+    "gain ",
+    "has ",
+    "have ",
+    "loses ",
+    "lose ",
+    "becomes ",
+    "become ",
+    "isn't ",
+    "aren't ",
+    "is no longer ",
+    "are no longer ",
+    "can't have ",
 ];
 
 fn starts_with_verb(s: &str) -> bool {
@@ -282,7 +295,6 @@ fn predicates_if_its(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "becomes grammar: [predicate] if it's a [kind] and [predicate] if it's a [kind]", priority: 1100, parse: predicates_if_its } }
 
-
 pub(crate) fn split_predicates(s: &str) -> Vec<&str> {
     split_predicates_with(s, &[])
 }
@@ -372,8 +384,14 @@ fn kw_list_mods(s: &str, subj: &Subject, b: &mut Builder) -> Option<Vec<Modifica
             continue;
         }
         for (p, kind) in [
-            ("protection from each of ", crate::keywords::KeywordKind::Protection),
-            ("hexproof from each of ", crate::keywords::KeywordKind::Hexproof),
+            (
+                "protection from each of ",
+                crate::keywords::KeywordKind::Protection,
+            ),
+            (
+                "hexproof from each of ",
+                crate::keywords::KeywordKind::Hexproof,
+            ),
         ] {
             let Some(obj) = part
                 .strip_prefix(p)
@@ -435,9 +453,7 @@ fn special_quality_keyword(part: &str, own: bool, b: &mut Builder) -> Option<Mod
             ]))))
         }
         _ => {
-            let obj = q
-                .strip_prefix("each of ")?
-                .strip_suffix("'s card types")?;
+            let obj = q.strip_prefix("each of ")?.strip_suffix("'s card types")?;
             if !own || kind != Protection {
                 return None;
             }
@@ -661,7 +677,11 @@ pub(crate) fn predicate_mods(
     if let Some((head, w)) = r.split_once(" with ").filter(|(h, _)| !h.contains('~')) {
         let (kws, obj) = match w.split_once(" and base power and toughness equal to ") {
             Some((k, o)) => (Some(k), o),
-            None => (None, w.strip_prefix("base power and toughness equal to ").unwrap_or("")),
+            None => (
+                None,
+                w.strip_prefix("base power and toughness equal to ")
+                    .unwrap_or(""),
+            ),
         };
         if let Some(o) = obj.strip_suffix("'s power and toughness") {
             let saved = b.targets.len();
@@ -768,7 +788,13 @@ fn has_printed_pt(what: &Sel, subj_text: &str, b: &Builder) -> bool {
 
 /// Whether a creature made by `mods` has a power and toughness: one they set, or one the
 /// objects already have (creatures, CR 208.3; printed ones).
-fn creature_has_pt(mods: &[Modification], what: &Sel, subj: &Subject, text: &str, b: &Builder) -> bool {
+fn creature_has_pt(
+    mods: &[Modification],
+    what: &Sel,
+    subj: &Subject,
+    text: &str,
+    b: &Builder,
+) -> bool {
     !makes_creature(mods)
         || subj.creatures
         || mods
@@ -812,7 +838,12 @@ fn becomes_one_of(
     let mut out = Vec::new();
     for o in [x, y] {
         let m = predicate_mods(&format!("becomes {o}"), subj, b)?;
-        out.push((o.trim_start_matches("a ").trim_start_matches("an ").to_string(), m));
+        out.push((
+            o.trim_start_matches("a ")
+                .trim_start_matches("an ")
+                .to_string(),
+            m,
+        ));
     }
     Some(out)
 }
@@ -839,7 +870,10 @@ fn trigger_object_is_creature(b: &Builder, pred: &str) -> bool {
     };
     let mut words = vec![];
     for w in r.split(' ') {
-        if matches!(w, "attacks" | "blocks" | "enters" | "dies" | "deals" | "becomes") {
+        if matches!(
+            w,
+            "attacks" | "blocks" | "enters" | "dies" | "deals" | "becomes"
+        ) {
             return matches!(words.first(), Some(&"a" | &"an" | &"another"))
                 && words.contains(&"creature")
                 && !words.iter().any(|w| matches!(*w, "spell" | "or" | "and"));
@@ -1174,9 +1208,8 @@ fn zone_subject(s: &str) -> Option<(Vec<Filter>, Subject)> {
             if !end(tail).trim().is_empty() {
                 return None;
             }
-            lands &= super::statics::filter_mentions(&f, &|x| {
-                matches!(x, Filter::Type(CardType::Land))
-            });
+            lands &=
+                super::statics::filter_mentions(&f, &|x| matches!(x, Filter::Type(CardType::Land)));
             creatures &= super::statics::filter_mentions(&f, &|x| {
                 matches!(x, Filter::Type(CardType::Creature))
             });
@@ -1587,9 +1620,9 @@ fn get_an_additional(l: &str, b: &mut Builder) -> Option<Effect> {
     if !l.contains(" get an additional ") && !l.contains(" gets an additional ") {
         return None;
     }
-    let t = l
-        .replacen(" get an additional ", " get ", 1)
-        .replacen(" gets an additional ", " gets ", 1);
+    let t =
+        l.replacen(" get an additional ", " get ", 1)
+            .replacen(" gets an additional ", " gets ", 1);
     crate::oracle::effects::parse_clause(&t, b)
 }
 
@@ -1801,17 +1834,21 @@ mod tests {
     #[test]
     fn splits_at_verbs_only() {
         assert_eq!(
-            split_predicates(
-                "has base power and toughness 5/3, gains trample, and isn't a human"
-            ),
-            vec!["has base power and toughness 5/3", "gains trample", "isn't a human"]
+            split_predicates("has base power and toughness 5/3, gains trample, and isn't a human"),
+            vec![
+                "has base power and toughness 5/3",
+                "gains trample",
+                "isn't a human"
+            ]
         );
         assert_eq!(
             split_predicates("gets +1/+0, becomes black, and gains shadow"),
             vec!["gets +1/+0", "becomes black", "gains shadow"]
         );
         assert_eq!(
-            split_predicates("becomes a dragon with base power and toughness 4/4, flying, and haste"),
+            split_predicates(
+                "becomes a dragon with base power and toughness 4/4, flying, and haste"
+            ),
             vec!["becomes a dragon with base power and toughness 4/4, flying, and haste"]
         );
     }

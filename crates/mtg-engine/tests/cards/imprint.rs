@@ -22,15 +22,14 @@ fn assert_supported(name: &str) {
 /// Activates the first activated ability of `source` whose text starts with `prefix`.
 fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId, prefix: &str) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.starts_with(prefix))
-        .map(|a| a.uid)
-        .expect("no such ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.starts_with(prefix))
+            .map(|a| a.uid)
+            .expect("no such ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, source, uid).expect("activation");
     t.g.flush_events();
@@ -173,7 +172,12 @@ fn mimic_vat_with_no_card_exiled_with_it_creates_no_token() {
     let vat = t.battlefield(P0, "Mimic Vat");
     // A creature card exiled by something else isn't exiled with the Vat.
     let bears = t.graveyard(P1, "Grizzly Bears");
-    t.g.move_object(bears, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        bears,
+        Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.flush_events();
     assert!(t.in_exile("Grizzly Bears"));
     t.lands(P0, "Wastes", 3);

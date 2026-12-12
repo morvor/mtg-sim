@@ -108,7 +108,11 @@ fn verb_chosen(l: &str, b: &mut Builder) -> Option<Effect> {
     // (Untapping chosen lands is `mana_untap.rs`.)
     let (verb, r) = [Verb::Tap, Verb::Sacrifice, Verb::Exile]
         .into_iter()
-        .find_map(|v| l.strip_prefix(v.word()).and_then(|r| r.strip_prefix(' ')).map(|r| (v, r)))?;
+        .find_map(|v| {
+            l.strip_prefix(v.word())
+                .and_then(|r| r.strip_prefix(' '))
+                .map(|r| (v, r))
+        })?;
     // "any number of", "one or more", "up to N", or exactly N ("exile a land you
     // control"; exactly N only for exiling, the others' exact forms are core verbs).
     let one_or_more = r.starts_with("one or more ");
@@ -274,7 +278,8 @@ inventory::submit! { EffectPattern { name: "basic effects: may [tap/sacrifice/ex
 fn chosen_instruction(e: &Effect) -> Option<(Verb, &Filter)> {
     match e {
         Effect::Seq(v) => {
-            let last_is_count = matches!(v.last(), Some(Effect::StoreValue { var, .. }) if *var == COUNT);
+            let last_is_count =
+                matches!(v.last(), Some(Effect::StoreValue { var, .. }) if *var == COUNT);
             if last_is_count {
                 let f = v.iter().find_map(|x| match x {
                     Effect::Store {
@@ -461,8 +466,7 @@ fn f_about_chosen(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // Targets the sentence added ("up to that many target creatures").
     for i in prev_targets..b.targets.len() {
-        match crate::oracle::patterns::r107_numbers::substitute_x_in_target(&b.targets[i], &count)
-        {
+        match crate::oracle::patterns::r107_numbers::substitute_x_in_target(&b.targets[i], &count) {
             Some(t) => b.targets[i] = t,
             None => {
                 restore(b);
@@ -633,7 +637,10 @@ fn sacrifice_group(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     Some(Effect::SacrificeObjects {
-        what: Sel::All(Filter::and(vec![Filter::Permanent, own(Verb::Sacrifice, f)])),
+        what: Sel::All(Filter::and(vec![
+            Filter::Permanent,
+            own(Verb::Sacrifice, f),
+        ])),
     })
 }
 
@@ -656,10 +663,13 @@ inventory::submit! { EffectPattern { name: "basic effects: you untap/tap ...", p
 /// choice"): whether they did (CR 118.12, 608.2c).
 fn if_that_player_does(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
-    let Some(r) = ["if that player does, ", "if the player does, ", "if they do, "]
-        .iter()
-        .find_map(|p| l.strip_prefix(p))
-    else {
+    let Some(r) = [
+        "if that player does, ",
+        "if the player does, ",
+        "if they do, ",
+    ]
+    .iter()
+    .find_map(|p| l.strip_prefix(p)) else {
         return false;
     };
     // An instruction whose doing is recorded, performed by another player.
@@ -667,7 +677,8 @@ fn if_that_player_does(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         Effect::Seq(v) => v.last(),
         e => Some(e),
     };
-    let recorded = matches!(last, Some(Effect::Sacrifice { who, .. }) if !matches!(who, PlayerRef::You));
+    let recorded =
+        matches!(last, Some(Effect::Sacrifice { who, .. }) if !matches!(who, PlayerRef::You));
     if !recorded || super::oracle_hardening_referents::is_no_player_referent(&b.it_player) {
         return false;
     }
@@ -701,9 +712,9 @@ fn f_about_sacrificed_any(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Effect::Seq(v) = &*prev else {
         return false;
     };
-    let chose = v.iter().position(|x| {
-        matches!(x, Effect::Store { var, sel: Sel::Choose { .. } } if *var == hgg::CHOSEN)
-    });
+    let chose = v.iter().position(
+        |x| matches!(x, Effect::Store { var, sel: Sel::Choose { .. } } if *var == hgg::CHOSEN),
+    );
     let Some(i) = chose else {
         return false;
     };
@@ -713,7 +724,10 @@ fn f_about_sacrificed_any(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     }
     // Only the record of what was sacrificed follows.
     if !v[i + 2..].iter().all(|x| {
-        matches!(x, Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Custom(_))
+        matches!(
+            x,
+            Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Custom(_)
+        )
     }) {
         return false;
     }
@@ -726,9 +740,8 @@ fn f_about_sacrificed_any(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     );
     // (Not "that much" read as an event's amount where no event happened: "Sacrifice any
     // number of creatures. ~ deals that much damage to any target.")
-    let alone = parse_sentence(&end(&s.to_lowercase()), b).is_some_and(|e| {
-        b.in_trigger || !format!("{e:?}").contains("EventAmount")
-    });
+    let alone = parse_sentence(&end(&s.to_lowercase()), b)
+        .is_some_and(|e| b.in_trigger || !format!("{e:?}").contains("EventAmount"));
     b.targets.truncate(state.0);
     (b.it, b.it_player, b.named) = (state.1, state.2, state.3);
     if alone {

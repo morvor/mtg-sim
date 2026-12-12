@@ -287,6 +287,9 @@ fn commander_ninjutsu_also_works_from_the_hand() {
     unblocked_attack(&mut t, bears, Entity::Player(P1));
     t.activate(P0, yuriko, 0, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Yuriko, the Tiger's Shadow").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Yuriko, the Tiger's Shadow").len(),
+        1
+    );
     assert_eq!(t.zone(bears), Zone::Hand(P0));
 }

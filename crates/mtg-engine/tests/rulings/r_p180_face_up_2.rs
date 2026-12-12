@@ -101,7 +101,12 @@ fn willbender_cant_target_a_spell_with_more_than_one_target() {
     t.g.cast_spell(P1, twin, mtg_engine::object::CastMethod::Normal)
         .expect("Twin Bolt");
     // Seeds of Strength targets P1's Grizzly Bears three times.
-    let seeds = cast_targeting(&mut t, P1, "Seeds of Strength", &[obj(c2), obj(c2), obj(c2)]);
+    let seeds = cast_targeting(
+        &mut t,
+        P1,
+        "Seeds of Strength",
+        &[obj(c2), obj(c2), obj(c2)],
+    );
     // Shock has a single target.
     let shock = cast_targeting(&mut t, P1, "Shock", &[obj(a2)]);
     // One of Twin Bolt's targets is gone.
@@ -327,7 +332,10 @@ fn shaper_parasite_chooses_the_bonus_as_it_resolves() {
             t.asked()[from..]
                 .iter()
                 .filter(|(_, d)| {
-                    matches!(d, Decision::ChooseOption { .. } | Decision::ChooseModes { .. })
+                    matches!(
+                        d,
+                        Decision::ChooseOption { .. } | Decision::ChooseModes { .. }
+                    )
                 })
                 .count()
         };

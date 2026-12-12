@@ -1164,7 +1164,9 @@ fn rise_and_shine_puts_counters_on_each_artifact_that_became_a_creature() {
     let rise = t.hand(P0, "Rise and Shine");
     t.advance_to(P0, Step::PrecombatMain);
     t.cast(P0, rise)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Overload))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Overload,
+        ))
         .go();
     t.resolve_all();
     assert_eq!(t.counters(a, "+1/+1"), 4);
@@ -2364,7 +2366,11 @@ fn toralf_deals_the_excess_damage_to_another_target() {
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.resolve_all();
     assert!(!t.on_battlefield(bear));
-    assert_eq!(t.life(P1), 19, "3 damage to a 2-toughness creature: 1 excess");
+    assert_eq!(
+        t.life(P1),
+        19,
+        "3 damage to a 2-toughness creature: 1 excess"
+    );
 }
 
 #[test]
@@ -2446,10 +2452,16 @@ fn azors_gateway_counts_different_mana_values_exiled_with_it() {
         t.library_top(P0, "Forest");
         t.library_top(P1, "Forest");
     }
-    let cards: Vec<ObjectId> = ["Island", "Llanowar Elves", "Grizzly Bears", "Hill Giant", "Craw Wurm"]
-        .iter()
-        .map(|c| t.hand(P0, c))
-        .collect();
+    let cards: Vec<ObjectId> = [
+        "Island",
+        "Llanowar Elves",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Craw Wurm",
+    ]
+    .iter()
+    .map(|c| t.hand(P0, c))
+    .collect();
     for (i, c) in cards.iter().enumerate() {
         t.advance_to(P0, Step::PrecombatMain);
         t.answer_choose(P0, &[Entity::Object(*c)]);
@@ -2458,7 +2470,9 @@ fn azors_gateway_counts_different_mana_values_exiled_with_it() {
         // Mana values 0, 1, 2, 4, 6: the fifth one makes five different values.
         assert_eq!(t.life(P0), if i == 4 { 25 } else { 20 }, "after {}", i + 1);
         // (Drawn Forests leave the hand, so nothing is discarded to hand size.)
-        for f in t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Forest") {
+        for f in
+            t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Forest")
+        {
             t.g.move_object(
                 f,
                 mtg_engine::object::Zone::Graveyard(P0),

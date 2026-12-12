@@ -169,12 +169,11 @@ fn duergar_mine_captain_affects_only_creatures_attacking_as_it_resolves() {
         &mut ctx,
     );
     t.g.recompute();
-    let token = *t
-        .g
-        .battlefield
-        .iter()
-        .find(|o| !before.contains(o))
-        .unwrap();
+    let token =
+        *t.g.battlefield
+            .iter()
+            .find(|o| !before.contains(o))
+            .unwrap();
     assert!(t.g.combat.as_ref().unwrap().attacker(token).is_some());
     assert_eq!(t.pt(token), (1, 1));
 }

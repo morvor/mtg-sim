@@ -25,7 +25,12 @@ fn exile_a_graveyard_card(l: &str, b: &mut Builder) -> Option<Effect> {
     // your graveyard. Create a token that's a copy of it.", Mordor on the March).
     // A Saga's chapter ability doesn't call the Saga "it" ("I — Exile a permanent card from
     // your graveyard. You gain life equal to its mana value.", The Aesir Escape Valhalla).
-    let saga = b.ctx.type_line.subtypes.iter().any(|s| s.as_str() == "Saga");
+    let saga = b
+        .ctx
+        .type_line
+        .subtypes
+        .iter()
+        .any(|s| s.as_str() == "Saga");
     if matches!(b.it, Sel::None)
         || super::oracle_hardening_referents::is_no_referent(&b.it)
         || (saga && matches!(b.it, Sel::This))

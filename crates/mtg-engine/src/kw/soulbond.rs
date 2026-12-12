@@ -167,9 +167,10 @@ impl KeywordRules for Soulbond {
                 })
             }
             IS_PAIRED => Some(this.is_some_and(|s| partner(g, s).is_some())),
-            PAIRED_WITH_SOULBOND => Some(this.and_then(|s| partner(g, s)).is_some_and(|p| {
-                g.obj(p).has_keyword(KeywordKind::Soulbond)
-            })),
+            PAIRED_WITH_SOULBOND => Some(
+                this.and_then(|s| partner(g, s))
+                    .is_some_and(|p| g.obj(p).has_keyword(KeywordKind::Soulbond)),
+            ),
             _ => None,
         }
     }

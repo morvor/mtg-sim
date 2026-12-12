@@ -39,7 +39,11 @@ pub fn on_stack(rest: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         }
         let mut s = s.clone();
         s.zone = FunctionZone::Stack;
-        out.push(AbilityDef::with_link(AbilityKind::Static(s), a.text.clone(), a.link));
+        out.push(AbilityDef::with_link(
+            AbilityKind::Static(s),
+            a.text.clone(),
+            a.link,
+        ));
     }
     if out.is_empty() {
         return None;

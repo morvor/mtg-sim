@@ -25,7 +25,11 @@ fn hero(t: &mut TestGame) -> ObjectId {
 /// An effect setting the creature's base power and toughness to 1/1 until end of turn
 /// (as a resolving spell would, with a timestamp of now; it keeps its abilities).
 fn set_1_1(t: &mut TestGame, id: ObjectId) {
-    modify(t, id, vec![Modification::SetPT(Some(Value::c(1)), Some(Value::c(1)))]);
+    modify(
+        t,
+        id,
+        vec![Modification::SetPT(Some(Value::c(1)), Some(Value::c(1)))],
+    );
 }
 
 /// Turn to Frog ("Target creature loses all abilities and becomes a blue Frog with base
@@ -63,7 +67,11 @@ fn tenth_district_heros_set_effects_overwrite_earlier_ones_and_yield_to_later_on
     put(&mut t, h, counters::PLUS1, 1);
     assert_eq!(t.pt(h), (5, 5));
     set_1_1(&mut t, h);
-    assert_eq!(t.pt(h), (2, 2), "a set effect created later wins; the counter stays");
+    assert_eq!(
+        t.pt(h),
+        (2, 2),
+        "a set effect created later wins; the counter stays"
+    );
     assert!(t.obj_now(h).chars.subtypes.iter().any(|s| s == "Detective"));
     t.activate(P0, h, 1, &[]).expect("second ability");
     t.resolve_all();
@@ -71,7 +79,11 @@ fn tenth_district_heros_set_effects_overwrite_earlier_ones_and_yield_to_later_on
     assert_eq!(t.obj_now(h).chars.name, "Mileva, the Stalwart");
     crate::r_p003_common::switch_pt(&mut t, h);
     assert_eq!(t.pt(h), (6, 6));
-    modify(&mut t, h, vec![Modification::ModifyPT(Value::c(3), Value::c(0))]);
+    modify(
+        &mut t,
+        h,
+        vec![Modification::ModifyPT(Value::c(3), Value::c(0))],
+    );
     assert_eq!(t.pt(h), (6, 9), "+3/+0 first, then the switch (CR 613.4d)");
 }
 
@@ -123,7 +135,11 @@ fn tenth_district_heros_second_ability_checks_for_a_detective_however_it_became_
     // Made a Detective by another effect: it becomes Mileva, the Stalwart.
     let mut t = TestGame::new(2);
     let h = hero(&mut t);
-    modify(&mut t, h, vec![Modification::AddSubtypes(vec!["Detective".into()])]);
+    modify(
+        &mut t,
+        h,
+        vec![Modification::AddSubtypes(vec!["Detective".into()])],
+    );
     t.activate(P0, h, 1, &[]).expect("second ability");
     t.resolve_all();
     assert_eq!(t.obj_now(h).chars.name, "Mileva, the Stalwart");
@@ -145,10 +161,16 @@ fn the_capitoline_triads_emblem_overwrites_earlier_set_effects_only() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P0, "Hill Giant");
     // Darksteel Forge (9) three times, Mind Stone (2) and Sol Ring (1): 30.
-    let historic: Vec<ObjectId> = ["Darksteel Forge", "Darksteel Forge", "Darksteel Forge", "Mind Stone", "Sol Ring"]
-        .iter()
-        .map(|c| t.graveyard(P0, c))
-        .collect();
+    let historic: Vec<ObjectId> = [
+        "Darksteel Forge",
+        "Darksteel Forge",
+        "Darksteel Forge",
+        "Mind Stone",
+        "Sol Ring",
+    ]
+    .iter()
+    .map(|c| t.graveyard(P0, c))
+    .collect();
     turn_to_frog(&mut t, bears);
     assert_eq!(t.pt(bears), (1, 1));
     put(&mut t, giant, counters::PLUS1, 1);
@@ -157,7 +179,11 @@ fn the_capitoline_triads_emblem_overwrites_earlier_set_effects_only() {
     act(&mut t, P0, triad, "Exile any number of historic cards", &[]).expect("Triad");
     t.resolve_all();
     assert!(historic.iter().all(|c| t.zone(*c) == Zone::Exile));
-    assert_eq!(t.pt(bears), (9, 9), "the emblem's later set effect wins over Turn to Frog");
+    assert_eq!(
+        t.pt(bears),
+        (9, 9),
+        "the emblem's later set effect wins over Turn to Frog"
+    );
     assert_eq!(t.pt(giant), (10, 10), "the counter applies on top");
     assert_eq!(t.pt(triad), (9, 9));
     // A set effect created after the emblem wins over it.

@@ -36,7 +36,10 @@ fn reversing_turn_order_changes_the_next_player_and_apnap_order() {
 #[test]
 fn reversing_it_twice_restores_the_original_order() {
     cr!("101.4");
-    ruling!("Aeon Engine", "it will return to the default order used at the beginning of the game");
+    ruling!(
+        "Aeon Engine",
+        "it will return to the default order used at the beginning of the game"
+    );
     let mut t = TestGame::new(3);
     reverse(&mut t);
     assert_eq!(t.g.next_player(P0), P2);

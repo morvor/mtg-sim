@@ -59,7 +59,11 @@ fn veteran_explorer_players_search_in_turn_order_then_shuffle() {
         vec!["search P1", "search P0", "shuffle P1", "shuffle P0"]
     );
     assert_eq!(
-        (basic_lands(&t, P0), basic_lands(&t, P1), basic_lands(&t, P2)),
+        (
+            basic_lands(&t, P0),
+            basic_lands(&t, P1),
+            basic_lands(&t, P2)
+        ),
         (2, 2, 0)
     );
     // The choices were asked in turn order: P1, P2, P0.
@@ -188,7 +192,11 @@ fn veteran_explorer_each_player_knows_the_earlier_decisions_to_search() {
     assert_eq!(*seen[1].lock().unwrap(), vec![p1.clone()]);
     assert_eq!(*seen[2].lock().unwrap(), vec![p1]);
     assert_eq!(
-        (basic_lands(&t, P0), basic_lands(&t, P1), basic_lands(&t, P2)),
+        (
+            basic_lands(&t, P0),
+            basic_lands(&t, P1),
+            basic_lands(&t, P2)
+        ),
         (1, 1, 0)
     );
 }
@@ -223,14 +231,19 @@ fn borderland_explorer_players_discard_then_search_together() {
     t.answer_choose(P1, &[Entity::Object(plains)]);
     // At each of P1's choices: whether P0 is taking part, what P1 knows of P0's choice,
     // and where P0's Bears and Forest are.
-    let seen = watch(&mut t, P1, |_| true, |g| {
-        (
-            takers(g),
-            g.known_apnap_choices(PlayerId(1)),
-            g.player(PlayerId(0)).hand.len(),
-            g.player(PlayerId(0)).graveyard.len(),
-        )
-    });
+    let seen = watch(
+        &mut t,
+        P1,
+        |_| true,
+        |g| {
+            (
+                takers(g),
+                g.known_apnap_choices(PlayerId(1)),
+                g.player(PlayerId(0)).hand.len(),
+                g.player(PlayerId(0)).graveyard.len(),
+            )
+        },
+    );
     let hand0 = t.hand_size(P0);
     let from = t.g.turn_events.len();
     t.enter(P0, "Borderland Explorer");

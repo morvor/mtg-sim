@@ -117,7 +117,11 @@ fn attacks_if_able_if_another_creature_attacks() {
     let opts = attack_options(&t.g);
     assert!(attack_declaration_legal(&t.g, &opts, &[(bears, p1)]));
     assert!(!attack_declaration_legal(&t.g, &opts, &[(bey, p1)]));
-    assert!(attack_declaration_legal(&t.g, &opts, &[(bey, p1), (bears, p1)]));
+    assert!(attack_declaration_legal(
+        &t.g,
+        &opts,
+        &[(bey, p1), (bears, p1)]
+    ));
 
     // War's Toll: its controller's opponents' creatures attack together.
     let mut t = TestGame::new(2);
@@ -182,7 +186,11 @@ fn each_creature_dealt_damage_this_way_attacks_this_turn_if_able() {
     let p0 = Entity::Player(P0);
     assert!(!attack_declaration_legal(&t.g, &opts, &[]));
     assert!(attack_declaration_legal(&t.g, &opts, &[(bears, p0)]));
-    assert!(attack_declaration_legal(&t.g, &opts, &[(bears, p0), (late, p0)]));
+    assert!(attack_declaration_legal(
+        &t.g,
+        &opts,
+        &[(bears, p0), (late, p0)]
+    ));
     let _ = late;
     // Next turn it's over.
     t.advance_to(P0, Step::Upkeep);
@@ -262,8 +270,16 @@ fn all_creatures_able_to_block_the_enchanted_creature_do_so() {
         &[(bears, Entity::Player(P1)), (other, Entity::Player(P1))],
     );
     let opts = block_options(&t.g, &[P1]);
-    assert!(block_declaration_legal(&t.g, &opts, &[(x, bears), (y, bears)]));
-    assert!(!block_declaration_legal(&t.g, &opts, &[(x, bears), (y, other)]));
+    assert!(block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, bears), (y, bears)]
+    ));
+    assert!(!block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, bears), (y, other)]
+    ));
     assert!(!block_declaration_legal(&t.g, &opts, &[]));
 }
 

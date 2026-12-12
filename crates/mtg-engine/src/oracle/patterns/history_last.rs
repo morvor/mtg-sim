@@ -66,7 +66,8 @@ fn is_spell_filter(f: &Filter) -> bool {
 fn discard_last_drawn(s: &str) -> Option<CostPart> {
     let r = s.strip_prefix("discard ")?;
     let (sel, rest) = last_this_turn(r)?;
-    if !rest.trim().is_empty() || !matches!(&sel, Sel::Last(x) if matches!(x.as_ref(), Sel::ThisTurn(c) if matches!(c.as_ref(), TriggerCond::Draws { .. })))
+    if !rest.trim().is_empty()
+        || !matches!(&sel, Sel::Last(x) if matches!(x.as_ref(), Sel::ThisTurn(c) if matches!(c.as_ref(), TriggerCond::Draws { .. })))
     {
         return None;
     }

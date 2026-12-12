@@ -321,10 +321,15 @@ fn primordial_mist_can_exile_a_face_down_token_which_cant_be_cast() {
     t.resolve_all();
     assert!(t.obj_now(soldier).face_down, "{}", t.dump_log());
     t.answer_choose(P0, &[o(soldier)]);
-    t.activate(P0, mist, 0, &[]).expect("the token can be exiled for the cost");
+    t.activate(P0, mist, 0, &[])
+        .expect("the token can be exiled for the cost");
     t.resolve_all();
     // The token ceased to exist in exile: nothing to cast.
-    assert!(!t.g.exile.iter().any(|x| t.g.obj(*x).is_token()), "{}", t.dump_log());
+    assert!(
+        !t.g.exile.iter().any(|x| t.g.obj(*x).is_token()),
+        "{}",
+        t.dump_log()
+    );
     assert!(t.g.stack.is_empty());
 }
 

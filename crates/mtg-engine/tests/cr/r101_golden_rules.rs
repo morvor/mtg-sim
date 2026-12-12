@@ -21,7 +21,10 @@ fn card_text_that_contradicts_a_rule_takes_precedence() {
     let a = t.hand(P0, "Forest");
     let b = t.hand(P0, "Forest");
     t.play_land(P0, a).unwrap();
-    assert!(t.play_land(P0, b).is_err(), "one land per turn by the rules");
+    assert!(
+        t.play_land(P0, b).is_err(),
+        "one land per turn by the rules"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Exploration");
     let a = t.hand(P0, "Forest");
@@ -61,7 +64,10 @@ fn cant_takes_precedence_over_may() {
     // play lands this turn" — the effect that precludes playing lands wins, whatever the
     // order.
     cr!("101.2");
-    cr_example!("101.2", "the effect that precludes you from playing lands wins");
+    cr_example!(
+        "101.2",
+        "the effect that precludes you from playing lands wins"
+    );
     for explore_first in [true, false] {
         let mut t = explore_and_turf_wound(explore_first);
         let land = t.hand(P0, "Forest");
@@ -387,8 +393,7 @@ fn a_permanent_with_several_listed_types_may_be_chosen_for_each() {
     assert!(!t.on_battlefield(bear) && !t.on_battlefield(jace));
     assert_eq!(t.g.permanents().filter(|o| o.controller == P0).count(), 2);
     assert!(t.asked().iter().all(|(_, d)| match d {
-        Decision::ChooseEntities { candidates, .. } =>
-            !candidates.contains(&Entity::Object(jace)),
+        Decision::ChooseEntities { candidates, .. } => !candidates.contains(&Entity::Object(jace)),
         _ => true,
     }));
 }
@@ -414,7 +419,6 @@ fn while_starting_the_game_the_starting_player_is_the_active_player() {
         .collect();
     assert_eq!(order, vec![P2, P0, P1]);
 }
-
 
 #[test]
 fn a_nonactive_players_choice_that_makes_an_earlier_player_choose_restarts_apnap_order() {

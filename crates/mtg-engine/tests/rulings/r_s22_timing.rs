@@ -23,7 +23,8 @@ fn elkin_bottle(t: &mut TestGame, top: &str) -> ObjectId {
     let bottle = t.battlefield(P0, "Elkin Bottle");
     let card = t.library_top(P0, top);
     crate::r_s04_common::add_mana(t, P0, mtg_engine::mana::ManaType::C, 3);
-    t.activate(P0, bottle, 0, &[]).expect("activate Elkin Bottle");
+    t.activate(P0, bottle, 0, &[])
+        .expect("activate Elkin Bottle");
     t.resolve_all();
     let card = t.g.current(card);
     assert_eq!(t.zone(card), Zone::Exile);
@@ -260,7 +261,8 @@ fn channeled(t: &mut TestGame, name: &str) -> ObjectId {
     t.hand(P0, "Island");
     // The card is the first exiled: P0's default choice.
     let cards = stack_library(t, P0, &[name, "Hill Giant"]);
-    t.activate(P0, channeler, 0, &[]).expect("activate Magmatic Channeler");
+    t.activate(P0, channeler, 0, &[])
+        .expect("activate Magmatic Channeler");
     t.resolve_all();
     t.clear_answers();
     let c = t.g.current(cards[0]);
@@ -287,7 +289,10 @@ fn magmatic_channeler_the_exiled_card_is_paid_for_and_may_use_alternative_costs(
     // "{T}, Discard a card: Exile the top two cards of your library, then choose one of
     // them. You may play that card this turn."
     assert_eq!(tormenting_voice_from(channeled_voice, true), (true, true));
-    assert_eq!(tormenting_voice_from(channeled_voice, false), (false, false));
+    assert_eq!(
+        tormenting_voice_from(channeled_voice, false),
+        (false, false)
+    );
     assert_eq!(overloaded_rift_from(channeled_rift), 2);
 }
 

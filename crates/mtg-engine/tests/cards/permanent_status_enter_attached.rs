@@ -279,7 +279,14 @@ fn armored_skyhunter_attaches_an_equipment_put_onto_the_battlefield_this_way() {
     let mut t = TestGame::new(2);
     let skyhunter = t.battlefield(P0, "Armored Skyhunter");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let names = ["Shock", "Island", "Bonesplitter", "Swamp", "Plains", "Forest"];
+    let names = [
+        "Shock",
+        "Island",
+        "Bonesplitter",
+        "Swamp",
+        "Plains",
+        "Forest",
+    ];
     let cards: Vec<ObjectId> = names.iter().map(|n| t.library_top(P0, n)).collect();
     t.set_step(P0, Step::PrecombatMain);
     t.answer_choose(P0, &[Entity::Object(cards[2])]);
@@ -294,11 +301,7 @@ fn armored_skyhunter_attaches_an_equipment_put_onto_the_battlefield_this_way() {
     let lib = t.g.player(P0).library.clone();
     let mut bottom = lib[..5].to_vec();
     bottom.sort();
-    let mut expected: Vec<ObjectId> = cards
-        .iter()
-        .copied()
-        .filter(|c| *c != cards[2])
-        .collect();
+    let mut expected: Vec<ObjectId> = cards.iter().copied().filter(|c| *c != cards[2]).collect();
     expected.sort();
     assert_eq!(bottom, expected);
 }

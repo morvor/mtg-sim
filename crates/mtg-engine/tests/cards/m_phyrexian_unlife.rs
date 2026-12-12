@@ -14,7 +14,10 @@ fn bolt_p0(t: &mut TestGame) {
 #[test]
 fn damage_from_positive_life_is_dealt_normally_then_as_infect() {
     cr!("120.3a", "120.3b", "104.3b");
-    ruling!("Phyrexian Unlife", "won't affect damage that reduces your life total from a positive number to 0 or less");
+    ruling!(
+        "Phyrexian Unlife",
+        "won't affect damage that reduces your life total from a positive number to 0 or less"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Phyrexian Unlife");
     t.g.players[0].life = 1;

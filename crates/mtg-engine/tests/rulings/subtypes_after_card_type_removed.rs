@@ -31,7 +31,10 @@ fn grizzly_bears_under_swift_reconfiguration_crewed_has_no_creature_types() {
     assert!(!is_type(&mut t, bears, CardType::Creature));
     assert!(is_type(&mut t, bears, CardType::Artifact));
     assert!(subtype(&mut t, bears, "Vehicle"));
-    assert!(creature_types(&mut t, bears).is_empty(), "removed with the type");
+    assert!(
+        creature_types(&mut t, bears).is_empty(),
+        "removed with the type"
+    );
     // Crewed by the two Hill Giants: an artifact creature Vehicle with no creature types.
     assert!(crate::r_s04_common::crew(&mut t, P0, bears, &giants));
     t.resolve_all();

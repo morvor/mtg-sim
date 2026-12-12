@@ -28,7 +28,10 @@ fn counters_annihilate_so_persist_can_return_it_again() {
     // nontoken creature you control has persist."), Grizzly Bears.
     for (giver, creature) in [
         (None, "Obstinate Gargoyle"),
-        (Some("Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight"), "Grizzly Bears"),
+        (
+            Some("Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight"),
+            "Grizzly Bears",
+        ),
     ] {
         let mut t = TestGame::new(2);
         if let Some(g) = giver {
@@ -161,10 +164,7 @@ fn a_persisted_creature_is_a_new_object() {
     let back = t.g.current(snake);
     assert!(t.on_battlefield(back));
     assert_ne!(back, snake);
-    assert_eq!(
-        (t.counters(back, MINUS1), t.counters(back, PLUS1)),
-        (1, 0)
-    );
+    assert_eq!((t.counters(back, MINUS1), t.counters(back, PLUS1)), (1, 0));
     assert!(t.in_graveyard(P0, "Holy Strength"));
     assert_ne!(t.zone(aura), Zone::Battlefield);
     assert!(t.on_battlefield(splitter));

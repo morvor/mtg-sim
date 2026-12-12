@@ -16,7 +16,13 @@ fn suspected(t: &TestGame, id: ObjectId) -> bool {
 }
 
 fn suspect(t: &mut TestGame, id: ObjectId) {
-    run(t, P0, None, ka(KeywordAction::Suspect, Sel::Target(0), 1), &[Entity::Object(id)]);
+    run(
+        t,
+        P0,
+        None,
+        ka(KeywordAction::Suspect, Sel::Target(0), 1),
+        &[Entity::Object(id)],
+    );
 }
 
 #[test]
@@ -47,11 +53,12 @@ fn a_suspected_creature_stays_suspected_until_it_leaves_or_an_effect_ends_it() {
     // Leaving the battlefield ends it: the new object isn't suspected.
     suspect(&mut t, poi);
     assert!(suspected(&t, poi));
-    let x = t.g.move_object(poi, Zone::Exile, MoveCause::Effect, None).unwrap();
-    let back = t
-        .g
-        .move_object(x, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let x =
+        t.g.move_object(poi, Zone::Exile, MoveCause::Effect, None)
+            .unwrap();
+    let back =
+        t.g.move_object(x, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.g.recompute();
     assert!(!suspected(&t, back));
     assert!(!t.obj(back).has_keyword(KeywordKind::Menace));
@@ -163,12 +170,11 @@ fn suspecting_the_token_just_created() {
     let mut t = TestGame::new(2);
     let case = t.enter(P0, "Case of the Stashed Skeleton");
     t.resolve_all();
-    let skeletons: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Skeleton"))
-        .map(|o| o.id)
-        .collect();
+    let skeletons: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Skeleton"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(skeletons.len(), 1);
     assert!(suspected(&t, skeletons[0]));
     assert!(t.obj(skeletons[0]).has_keyword(KeywordKind::Menace));

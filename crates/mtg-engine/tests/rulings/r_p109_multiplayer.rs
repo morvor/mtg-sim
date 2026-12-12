@@ -245,7 +245,11 @@ fn battle_at_the_helvault_exiled_permanents_return_as_new_objects() {
 
 /// Three players at the given life totals; P0 controls Breena (and a Grizzly Bears if
 /// `bears`). P1 attacks `defender` with a Grizzly Bears.
-fn breena(life: [i32; 3], defender: PlayerId, bears: bool) -> (TestGame, ObjectId, Option<ObjectId>) {
+fn breena(
+    life: [i32; 3],
+    defender: PlayerId,
+    bears: bool,
+) -> (TestGame, ObjectId, Option<ObjectId>) {
     supported("Breena, the Demagogue");
     let mut t = TestGame::new(3);
     for (i, l) in life.iter().enumerate() {
@@ -306,7 +310,11 @@ fn breena_counters_are_put_on_a_creature_chosen_on_resolution() {
     let mut t = TestGame::new(3);
     t.g.players[1].life = 10;
     let b = t.battlefield(P0, "Breena, the Demagogue");
-    modify_until_eot(&mut t, b, vec![Modification::RemoveTypes(vec![CardType::Creature])]);
+    modify_until_eot(
+        &mut t,
+        b,
+        vec![Modification::RemoveTypes(vec![CardType::Creature])],
+    );
     let attacker = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P1, Step::BeginningOfCombat);
     attack_with(&mut t, &[(attacker, pl(P2))]);
@@ -402,11 +410,36 @@ fn turbulent_lands_have_two_basic_land_types_but_arent_basic() {
     cr!("205.3i", "205.4c", "305.6");
     supported("Rampant Growth");
     for (land, snarl, types, line) in [
-        ("Turbulent Fen", "Necroblossom Snarl", ["Swamp", "Forest"], 0),
-        ("Turbulent Moor", "Shineshadow Snarl", ["Plains", "Swamp"], 1),
-        ("Turbulent Springs", "Frostboil Snarl", ["Island", "Mountain"], 2),
-        ("Turbulent Steppe", "Furycalm Snarl", ["Mountain", "Plains"], 3),
-        ("Turbulent Wilderness", "Vineglimmer Snarl", ["Forest", "Island"], 4),
+        (
+            "Turbulent Fen",
+            "Necroblossom Snarl",
+            ["Swamp", "Forest"],
+            0,
+        ),
+        (
+            "Turbulent Moor",
+            "Shineshadow Snarl",
+            ["Plains", "Swamp"],
+            1,
+        ),
+        (
+            "Turbulent Springs",
+            "Frostboil Snarl",
+            ["Island", "Mountain"],
+            2,
+        ),
+        (
+            "Turbulent Steppe",
+            "Furycalm Snarl",
+            ["Mountain", "Plains"],
+            3,
+        ),
+        (
+            "Turbulent Wilderness",
+            "Vineglimmer Snarl",
+            ["Forest", "Island"],
+            4,
+        ),
     ] {
         let _ = match line {
             0 => ruling!(

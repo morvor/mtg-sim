@@ -133,7 +133,9 @@ fn enters_under_your_control(l: &str) -> Option<(ReplacementDef, bool)> {
     let subj = ev
         .strip_suffix(" would enter the battlefield under an opponent's control")
         .or_else(|| ev.strip_suffix(" would enter under an opponent's control"))?;
-    let s = subj.strip_prefix("a ").or_else(|| subj.strip_prefix("an "))?;
+    let s = subj
+        .strip_prefix("a ")
+        .or_else(|| subj.strip_prefix("an "))?;
     let (f, plural, rest) = parse_object_phrase(s)?;
     if plural || !rest.trim().is_empty() {
         return None;
@@ -289,7 +291,10 @@ fn f_instead_unpreventable(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
     if !b.ctx.is_spell() {
         return false;
     }
-    let Some((c, r)) = l.strip_prefix("if ").and_then(|r| r.split_once(", instead ")) else {
+    let Some((c, r)) = l
+        .strip_prefix("if ")
+        .and_then(|r| r.split_once(", instead "))
+    else {
         return false;
     };
     let Some(r) = r
@@ -390,16 +395,20 @@ fn f_instead_of_number(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         return false;
     };
     // The new number: after "up to" or "for" in the instruction.
-    let new = text.split(' ').collect::<Vec<_>>().windows(2).find_map(|w| {
-        if matches!(w[0], "to" | "for" | "cast" | "put") {
-            match parse_number(w[1]) {
-                Some((Value::Const(n), _)) if w[1] != "a" && w[1] != "an" => Some(n),
-                _ => None,
+    let new = text
+        .split(' ')
+        .collect::<Vec<_>>()
+        .windows(2)
+        .find_map(|w| {
+            if matches!(w[0], "to" | "for" | "cast" | "put") {
+                match parse_number(w[1]) {
+                    Some((Value::Const(n), _)) if w[1] != "a" && w[1] != "an" => Some(n),
+                    _ => None,
+                }
+            } else {
+                None
             }
-        } else {
-            None
-        }
-    });
+        });
     let Some(new) = new else {
         return false;
     };

@@ -10,12 +10,11 @@ use mtg_engine::*;
 
 /// The names of the tokens P0 controls, sorted.
 fn p0_token_names(t: &TestGame) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -45,12 +44,11 @@ fn nexus_of_becoming_copies_only_the_card_it_just_exiled() {
     let bears = nexus_exiles(&mut t, "Grizzly Bears");
     assert_eq!(t.zone(bears), mtg_engine::object::Zone::Exile);
     assert_eq!(p0_token_names(&t), vec!["Grizzly Bears"]);
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.id)
-        .unwrap();
+    let token =
+        t.g.permanents()
+            .find(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.id)
+            .unwrap();
     assert_eq!(t.pt(token), (3, 3));
     assert!(t.obj_now(token).is(CardType::Artifact));
     assert!(t.obj_now(token).chars.has_subtype("Golem"));

@@ -17,12 +17,11 @@ fn supported(name: &str) {
 fn spoils_of_war_x_is_the_number_in_an_opponents_graveyard() {
     cr!("107.3c", "601.2b");
     interp!("x-defined-for-a-player");
-    ruling!(
-        "Spoils of War",
-        "choose a higher or lower value for X"
-    );
+    ruling!("Spoils of War", "choose a higher or lower value for X");
     supported("Spoils of War");
-    for (two_opponents, answer, expected) in [(false, 5, 2), (false, 1, 2), (true, 3, 3), (true, 2, 2)] {
+    for (two_opponents, answer, expected) in
+        [(false, 5, 2), (false, 1, 2), (true, 3, 3), (true, 2, 2)]
+    {
         let mut t = TestGame::new(if two_opponents { 3 } else { 2 });
         let bears = t.battlefield(P0, "Grizzly Bears");
         // P1: two creature cards and a land; P2: three artifact or creature cards.
@@ -37,7 +36,11 @@ fn spoils_of_war_x_is_the_number_in_an_opponents_graveyard() {
         t.lands(P0, "Swamp", 6);
         let spell = t.hand(P0, "Spoils of War");
         t.answer(P0, DecisionKind::X, Answer::Number(answer));
-        t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![expected as i64]));
+        t.answer(
+            P0,
+            DecisionKind::Divide,
+            Answer::Numbers(vec![expected as i64]),
+        );
         let s = t.cast(P0, spell).target(Entity::Object(bears)).go();
         assert_eq!(
             t.g.obj(s).stack.as_ref().and_then(|s| s.x),

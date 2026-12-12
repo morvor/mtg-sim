@@ -60,7 +60,10 @@ fn central_elevator_counts_names_not_doors() {
             "Cramped Vents // Access Maze",
             "Painter's Studio // Defaced Gallery",
         ],
-        &["Underwater Tunnel // Slimy Aquarium", "Cramped Vents // Access Maze"],
+        &[
+            "Underwater Tunnel // Slimy Aquarium",
+            "Cramped Vents // Access Maze",
+        ],
     );
     assert!(!t.has_lost(P1), "{}", t.dump_log());
 }

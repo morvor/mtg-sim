@@ -250,7 +250,11 @@ fn phthisis_adds_negative_power_and_a_negative_total_does_nothing() {
     supported("Phthisis");
     supported("Pin to the Earth");
     // Pin to the Earth (-6/-0): Shivan Dragon is -1/5 (lose 4); Grizzly Bears -4/2 (none).
-    for (name, loss) in [("Shivan Dragon", 4), ("Grizzly Bears", 0), ("Hill Giant", 0)] {
+    for (name, loss) in [
+        ("Shivan Dragon", 4),
+        ("Grizzly Bears", 0),
+        ("Hill Giant", 0),
+    ] {
         let mut t = TestGame::new(2);
         let c = add(&mut t, P1, name);
         attach_new(&mut t, P0, "Pin to the Earth", obj(c));

@@ -96,7 +96,10 @@ fn canopy_stalkers_controller_loses_before_its_ability_goes_on_the_stack() {
     let src = t.battlefield(P1, "Grizzly Bears");
     t.g.players[0].life = 2;
     t.g.deal_damage_batch(
-        vec![(src, Entity::Player(P0), 2), (src, Entity::Object(stalker), 2)],
+        vec![
+            (src, Entity::Player(P0), 2),
+            (src, Entity::Object(stalker), 2),
+        ],
         false,
     );
     t.g.flush_events();
@@ -184,7 +187,14 @@ fn flesh_allergy_counts_every_creature_that_died_and_needs_its_target() {
         let mut t = TestGame::new(2);
         token_dies(&mut t, P0);
         let fodder = t.battlefield(P0, "Llanowar Elves");
-        let victim = t.battlefield(P1, if target == "gone" { "Grizzly Bears" } else { target });
+        let victim = t.battlefield(
+            P1,
+            if target == "gone" {
+                "Grizzly Bears"
+            } else {
+                target
+            },
+        );
         t.lands(P0, "Swamp", 4);
         let fa = t.hand(P0, "Flesh Allergy");
         t.answer_choose(P0, &[Entity::Object(fodder)]);

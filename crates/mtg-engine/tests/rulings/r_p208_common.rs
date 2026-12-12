@@ -4,8 +4,8 @@
 
 use crate::r_s01_common::*;
 use crate::r_s03_common::in_hand_with_mana;
-use mtg_engine::testing::*;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 /// `p` casts the real Aura `name` (with lands for its cost) targeting `target` and only

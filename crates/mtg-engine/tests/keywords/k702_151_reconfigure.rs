@@ -59,10 +59,7 @@ fn reconfigure_attaches_it_to_another_creature_and_it_stops_being_a_creature() {
     assert!(o.is(CardType::Artifact));
     assert!(o.chars.has_subtype("Equipment"));
     assert!(!o.chars.has_subtype("Lizard"));
-    assert!(t
-        .obj(bears)
-        .chars
-        .has_keyword(KeywordKind::DoubleStrike));
+    assert!(t.obj(bears).chars.has_keyword(KeywordKind::DoubleStrike));
     // Unattached, it's a creature again.
     let (_, unattach) = reconfigure_uids(&mut t, blades);
     add_mana(&mut t, P0, ManaType::C, 2);
@@ -71,10 +68,7 @@ fn reconfigure_attaches_it_to_another_creature_and_it_stops_being_a_creature() {
     assert_eq!(t.obj(blades).attached_to, None);
     assert!(t.obj(blades).is_creature());
     assert!(t.obj(blades).chars.has_subtype("Lizard"));
-    assert!(!t
-        .obj(bears)
-        .chars
-        .has_keyword(KeywordKind::DoubleStrike));
+    assert!(!t.obj(bears).chars.has_keyword(KeywordKind::DoubleStrike));
 }
 
 #[test]

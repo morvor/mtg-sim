@@ -46,7 +46,11 @@ fn bronzehide_lion_copy_returns_as_an_aura_with_only_the_granted_abilities() {
     assert!(o.chars.colors.contains(Color::Blue));
     assert!(o.is(CardType::Enchantment) && !o.is(CardType::Creature));
     assert_eq!(o.attached_to, Some(obj(bears)));
-    assert!(o.chars.abilities.iter().any(|a| a.text.contains("Enchanted creature gains indestructible")));
+    assert!(o
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("Enchanted creature gains indestructible")));
     // None of its normal abilities (Clone's "enter as a copy").
     assert!(!o.chars.abilities.iter().any(|a| a.text.contains("copy")));
     // A token copy doesn't return.
@@ -144,8 +148,15 @@ fn final_showdown_later_abilities_survive_and_the_choice_is_on_resolution() {
     let c = t.hand(P0, "Final Showdown");
     let from = t.asked().len();
     t.cast(P0, c).modes(&[0, 1]).go();
-    assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3, "{{W}} plus {{1}} and {{1}}");
-    assert!(crate::r_s25_common::targets_of(&t, c).is_empty(), "no targets");
+    assert_eq!(
+        crate::r_s01_common::tapped_lands(&t, P0),
+        3,
+        "{{W}} plus {{1}} and {{1}}"
+    );
+    assert!(
+        crate::r_s25_common::targets_of(&t, c).is_empty(),
+        "no targets"
+    );
     let chose_before = crate::r_s03_common::choice_candidates(&t, from, "");
     assert!(chose_before.is_empty(), "nothing chosen while casting");
     t.answer_choose(P0, &[obj(bears)]);
@@ -248,7 +259,10 @@ fn gyome_counts_every_nontoken_creature_that_entered_including_itself() {
     give_control(&mut t, given, P1);
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Food").len(), 3);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Food").len(),
+        3
+    );
 }
 
 #[test]
@@ -302,14 +316,20 @@ fn spirit_bonds_pay_on_resolution_once_per_creature() {
     crate::r_s05_common::enter(&mut t, P0, "Grizzly Bears");
     assert_eq!(t.stack_len(), 1);
     assert_eq!(
-        crate::r_s07_common::count_asked(&t, from, |d| matches!(d, Decision::YesNo { .. } | Decision::OptionalCost { .. })),
+        crate::r_s07_common::count_asked(&t, from, |d| matches!(
+            d,
+            Decision::YesNo { .. } | Decision::OptionalCost { .. }
+        )),
         0,
         "nothing decided as it triggers"
     );
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Spirit").len(), 1);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Spirit").len(),
+        1
+    );
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 1);
 }
 
@@ -329,7 +349,10 @@ fn strefan_counts_players_who_lost_life_even_if_they_gained_more() {
     t.g.gain_life(P2, 3);
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Blood").len(), 2);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Blood").len(),
+        2
+    );
 }
 
 // ---------------------------------------------------------------------------

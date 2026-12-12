@@ -21,7 +21,11 @@ fn exert_paragraph(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (condition, lower) = match lower.strip_prefix("if ~ hasn't been exerted this turn, ") {
         Some(r) => (
             Some(Condition::Custom(NOT_EXERTED_THIS_TURN.into())),
-            r.replacen("you may exert it as it attacks.", "you may exert ~ as it attacks.", 1),
+            r.replacen(
+                "you may exert it as it attacks.",
+                "you may exert ~ as it attacks.",
+                1,
+            ),
         ),
         None => (None, lower.clone()),
     };

@@ -11,14 +11,21 @@
 //!   paid.
 
 use super::AbilityPattern;
-use crate::oracle::effects::Builder;
 use crate::ability::*;
 use crate::keywords::KeywordKind;
 use crate::mana::ManaCost;
+use crate::oracle::effects::Builder;
 use crate::oracle::CompileContext;
 
 const VERBS: [&str; 8] = [
-    "discard ", "pay ", "sacrifice ", "exile ", "remove ", "tap ", "return ", "put ",
+    "discard ",
+    "pay ",
+    "sacrifice ",
+    "exile ",
+    "remove ",
+    "tap ",
+    "return ",
+    "put ",
 ];
 
 /// One side of the choice: "pay {2}" (mana), or a cost part.

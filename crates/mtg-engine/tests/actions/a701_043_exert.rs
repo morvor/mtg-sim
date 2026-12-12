@@ -227,7 +227,10 @@ fn whenever_you_exert_a_creature() {
     let naga = t.battlefield(P0, "Watchful Naga");
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
-    t.attack(&[(twins, Entity::Player(P1)), (naga, Entity::Player(P1))], &[]);
+    t.attack(
+        &[(twins, Entity::Player(P1)), (naga, Entity::Player(P1))],
+        &[],
+    );
     // Both exerted: +2/+0.
     assert_eq!(custom_events(&t, EXERTED_EVENT).len(), 2);
     assert_eq!(t.pt(naga), (2 + 2, 2));

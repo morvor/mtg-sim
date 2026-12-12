@@ -260,10 +260,7 @@ fn crabomination_sacrificed_artifact_can_make_mana_but_misses_cast_triggers() {
     t.settle();
     assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
     t.resolve_all();
-    assert!(t
-        .g
-        .permanents()
-        .all(|p| !p.chars.has_subtype("Warrior")));
+    assert!(t.g.permanents().all(|p| !p.chars.has_subtype("Warrior")));
 }
 
 #[test]
@@ -281,7 +278,11 @@ fn crabomination_mana_value_of_back_faces_melded_permanents_and_copies() {
         "Edgar, Charmed Groom // Edgar Markov's Coffin",
     );
     assert_eq!(t.g.mana_value_of(coffin), 4);
-    assert!(emerge(&mut t, coffin, &[(ManaType::B, 2), (ManaType::C, 1)]));
+    assert!(emerge(
+        &mut t,
+        coffin,
+        &[(ManaType::B, 2), (ManaType::C, 1)]
+    ));
     // A Sol Ring that's a copy of it: 0 ({5}{B}{B} left).
     let mut t = TestGame::new(2);
     let coffin = crate::r_s17_common::enter_transformed(
@@ -342,7 +343,11 @@ fn urianger_reduces_only_generic_mana() {
         t.activate(P0, u, 0, &[]).unwrap();
         t.resolve_all();
     }
-    assert!(exiled(&t, cards[0]) && exiled(&t, cards[1]), "{}", t.dump_log());
+    assert!(
+        exiled(&t, cards[0]) && exiled(&t, cards[1]),
+        "{}",
+        t.dump_log()
+    );
     t.g.obj_mut(u).tapped = false;
     t.activate(P0, u, 1, &[]).unwrap();
     t.resolve_all();
@@ -363,7 +368,10 @@ fn uvilda_reduction_doesnt_reduce_colored_mana() {
     // Divination ({2}{U}) costs {U}: not castable with no mana, castable with an Island.
     for islands in [0, 1] {
         let mut t = TestGame::new(2);
-        let u = t.battlefield(P0, "Uvilda, Dean of Perfection // Nassari, Dean of Expression");
+        let u = t.battlefield(
+            P0,
+            "Uvilda, Dean of Perfection // Nassari, Dean of Expression",
+        );
         let div = t.hand(P0, "Divination");
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[o(div)]);

@@ -85,7 +85,9 @@ fn the_new_token_is_the_token_its_creating_effect_described() {
     assert_eq!(o.chars.name, t.obj(spirit).chars.name);
     assert_eq!(o.chars.colors, ColorSet::single(Color::White));
     assert!(o.chars.is_creature() && o.chars.has_subtype("Spirit"));
-    assert!(o.chars.has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(o
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
     assert_eq!(t.pt(new[0]), (1, 1));
 }
 
@@ -216,14 +218,14 @@ fn the_new_tokens_as_enters_and_enters_with_abilities_work() {
     let automaton = t.battlefield(P0, "Adaptive Automaton");
     pick_type(&mut t, P0, "Elf");
     let a_token = counterpart(&mut t, automaton);
-    assert_eq!(
-        t.obj(a_token).choices.creature_type.as_deref(),
-        Some("Elf")
-    );
+    assert_eq!(t.obj(a_token).choices.creature_type.as_deref(), Some("Elf"));
     pick_type(&mut t, P0, "Goblin");
     let new = cayth_populates(&mut t, cayth, a_token);
     assert_eq!(new.len(), 1);
-    assert_eq!(t.obj(new[0]).choices.creature_type.as_deref(), Some("Goblin"));
+    assert_eq!(
+        t.obj(new[0]).choices.creature_type.as_deref(),
+        Some("Goblin")
+    );
     assert!(t.obj(new[0]).chars.has_subtype("Goblin"));
     assert_eq!(t.pt(goblin), (2, 2));
     assert_eq!(t.pt(elf), (2, 2));

@@ -40,12 +40,14 @@ fn plus_tokens(s: &str) -> Option<(TokenSpec, Value)> {
         return ok.then_some((spec, count));
     }
     let desc = if plural {
-        rest.strip_suffix(" tokens")
-            .map(|r| format!("{r} token"))?
+        rest.strip_suffix(" tokens").map(|r| format!("{r} token"))?
     } else {
         rest.to_string()
     };
-    Some((crate::oracle::effects::parse_token_description(&desc)?, count))
+    Some((
+        crate::oracle::effects::parse_token_description(&desc)?,
+        count,
+    ))
 }
 
 /// The tokens an event creates, as the replacement's condition describes them: "tokens",

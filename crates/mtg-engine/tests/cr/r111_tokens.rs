@@ -214,7 +214,10 @@ fn changing_a_tokens_name_doesnt_change_its_subtypes_and_vice_versa() {
 #[test]
 fn a_named_legendary_token_has_the_given_name() {
     cr!("111.4", "111.9");
-    cr_example!("111.4", "neither \"Hamster\" nor \"Token\" are part of its name");
+    cr_example!(
+        "111.4",
+        "neither \"Hamster\" nor \"Token\" are part of its name"
+    );
     let mut t = TestGame::new(2);
     let minsc = t.hand(P0, "Minsc, Beloved Ranger");
     t.lands(P0, "Mountain", 1);
@@ -232,8 +235,12 @@ fn a_named_legendary_token_has_the_given_name() {
     assert!(c.has_subtype("Hamster"));
     assert_eq!(c.colors, cs("R"));
     assert_eq!(t.pt(boo[0]), (1, 1));
-    assert!(t.obj(boo[0]).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
-    assert!(t.obj(boo[0]).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(t
+        .obj(boo[0])
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(t
+        .obj(boo[0])
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
 }
 
 #[test]
@@ -409,9 +416,8 @@ fn a_token_in_a_graveyard_cant_be_moved_to_another_zone() {
     let mut t = TestGame::new(2);
     let soldier = run_text(&mut t, P0, "Create a 1/1 white Soldier creature token.")[0];
     // Move it to the graveyard without checking state-based actions.
-    let in_gy = t
-        .g
-        .move_object(
+    let in_gy =
+        t.g.move_object(
             soldier,
             Zone::Graveyard(P0),
             mtg_engine::events::MoveCause::Effect,
@@ -427,9 +433,12 @@ fn a_token_in_a_graveyard_cant_be_moved_to_another_zone() {
         Some(P0),
     );
     assert!(r.is_none());
-    let r = t
-        .g
-        .move_object(in_gy, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+    let r = t.g.move_object(
+        in_gy,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     assert!(r.is_none());
     assert_eq!(t.obj(in_gy).zone, Zone::Graveyard(P0));
     // It ceases to exist the next time state-based actions are checked.

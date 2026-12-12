@@ -158,7 +158,8 @@ fn copy_spell_inner(l: &str, b: &mut Builder) -> Option<Effect> {
         // "copy target permanent spell you control three times" (Myojin of Cryptic
         // Dreams), "copy target creature spell you control, except ..." (Double Major).
         // "target instant or sorcery spell that targets you" (Mirror Sheen).
-        let (spec, tail) = super::basic_effects_counter::stack_target(r).or_else(|| parse_target(r))?;
+        let (spec, tail) =
+            super::basic_effects_counter::stack_target(r).or_else(|| parse_target(r))?;
         if !matches!(spec.what, TargetKind::Spell(_)) {
             return None;
         }

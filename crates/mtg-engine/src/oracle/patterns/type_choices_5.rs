@@ -89,13 +89,17 @@ fn equipped_last_chosen_name_and_type(
 ) -> Option<Vec<Ability>> {
     use crate::kw::attach_choices_5::{LAST_CHOSEN_CREATURE_TYPE, LAST_CHOSEN_NAME};
     let r = end(l).strip_prefix("equipped creature ")?;
-    let (before, sets) = r.split_once("its name and creature type are the last chosen name and creature type")?;
+    let (before, sets) =
+        r.split_once("its name and creature type are the last chosen name and creature type")?;
     if !sets.trim().is_empty() {
         return None;
     }
     let mut out = Vec::new();
     // "has ward {1}, it can't be blocked, and ".
-    let before = before.trim_end().strip_suffix(" and").unwrap_or(before.trim_end());
+    let before = before
+        .trim_end()
+        .strip_suffix(" and")
+        .unwrap_or(before.trim_end());
     let before = before.trim_end_matches(',');
     for (i, part) in before.split(", ").filter(|p| !p.is_empty()).enumerate() {
         let part = if i == 0 {
@@ -187,7 +191,10 @@ fn as_enters_choose_type_shared_by_materials(
             if orig_first.to_lowercase() != first {
                 return None;
             }
-            out.extend(crate::oracle::parse_ability(&format!("{orig_first}."), ctx)?);
+            out.extend(crate::oracle::parse_ability(
+                &format!("{orig_first}."),
+                ctx,
+            )?);
             format!("as it enters, {rest}")
         }
         None => l.to_string(),
@@ -206,9 +213,8 @@ fn as_enters_choose_type_shared_by_materials(
     if !matches!(n, "two" | "the") {
         return None;
     }
-    let e = Effect::Custom(
-        crate::kw::choices_5_filters::CHOOSE_TYPE_SHARED_BY_CRAFT_MATERIALS.into(),
-    );
+    let e =
+        Effect::Custom(crate::kw::choices_5_filters::CHOOSE_TYPE_SHARED_BY_CRAFT_MATERIALS.into());
     let out_first: Vec<Ability> = out
         .into_iter()
         .map(|a| {
@@ -217,17 +223,22 @@ fn as_enters_choose_type_shared_by_materials(
             std::sync::Arc::new(a)
         })
         .collect();
-    Some(out_first.into_iter().chain([AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
-            ReplacementDef {
-                event: ReplacementEvent::EntersBattlefield(Filter::Source),
-                action: ReplacementAction::AsEnters(Box::new(e)),
-                self_replacement: false,
-                optional: false,
-            },
-        ))),
-        text,
-    )]).collect())
+    Some(
+        out_first
+            .into_iter()
+            .chain([AbilityDef::new(
+                AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
+                    ReplacementDef {
+                        event: ReplacementEvent::EntersBattlefield(Filter::Source),
+                        action: ReplacementAction::AsEnters(Box::new(e)),
+                        self_replacement: false,
+                        optional: false,
+                    },
+                ))),
+                text,
+            )])
+            .collect(),
+    )
 }
 
 inventory::submit! { StaticPattern { name: "as it enters, choose a card type shared among the exiled cards used to craft it", priority: 60, parse: as_enters_choose_type_shared_by_materials } }

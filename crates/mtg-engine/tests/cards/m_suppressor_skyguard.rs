@@ -18,7 +18,10 @@ fn prevents_combat_damage_to_you_if_another_opponent_isnt_attacked() {
 #[test]
 fn no_prevention_if_every_opponent_is_attacked() {
     cr!("603.4");
-    ruling!("Suppressor Skyguard", "if any of the attacking player's opponents besides you aren't being attacked");
+    ruling!(
+        "Suppressor Skyguard",
+        "if any of the attacking player's opponents besides you aren't being attacked"
+    );
     let mut t = TestGame::new(3);
     t.battlefield(P1, "Suppressor Skyguard");
     let bear = t.battlefield(P0, "Grizzly Bears");

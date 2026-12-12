@@ -37,9 +37,7 @@ impl KeywordRules for Unearth {
                     then: Box::new(Effect::Seq(vec![
                         Effect::Modify {
                             what: it(),
-                            mods: vec![Modification::AddKeyword(Keyword::new(
-                                KeywordKind::Haste,
-                            ))],
+                            mods: vec![Modification::AddKeyword(Keyword::new(KeywordKind::Haste))],
                             duration: Duration::Permanent,
                         },
                         Effect::AtNext {

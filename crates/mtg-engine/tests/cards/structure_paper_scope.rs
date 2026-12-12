@@ -178,7 +178,11 @@ fn goblin_spymaster_gives_each_opponent_a_goblin_at_their_end_step() {
     t.battlefield(P0, "Goblin Spymaster");
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert_eq!(count_subtype(&t, P1, "Goblin"), 0, "not on its controller's turn");
+    assert_eq!(
+        count_subtype(&t, P1, "Goblin"),
+        0,
+        "not on its controller's turn"
+    );
     t.advance_to(P1, Step::End);
     t.resolve_all();
     assert_eq!(count_subtype(&t, P1, "Goblin"), 1);

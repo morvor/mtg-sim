@@ -74,7 +74,11 @@ fn huatli_some_targets_illegal_keep_the_division() {
     destroy(&mut t, bears);
     t.resolve_all();
     assert_eq!(t.stack_len(), 0);
-    assert!(t.g.turn_events.iter().all(|e| !matches!(e, mtg_engine::events::Event::Damage { .. })));
+    assert!(t
+        .g
+        .turn_events
+        .iter()
+        .all(|e| !matches!(e, mtg_engine::events::Event::Damage { .. })));
 }
 
 #[test]

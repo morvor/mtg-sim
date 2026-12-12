@@ -20,7 +20,14 @@ impl KeywordRules for NoncombatDamage {
         &[]
     }
 
-    fn after_damage(&self, g: &mut Game, _source: ObjectId, target: Entity, amount: u32, combat: bool) {
+    fn after_damage(
+        &self,
+        g: &mut Game,
+        _source: ObjectId,
+        target: Entity,
+        amount: u32,
+        combat: bool,
+    ) {
         if let (Entity::Object(o), false) = (target, combat) {
             if amount > 0 {
                 g.history.objects_dealt_noncombat_damage.insert(o);

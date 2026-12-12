@@ -47,7 +47,12 @@ fn cast_from_the_graveyard_for_the_mayhem_cost_if_discarded_this_turn() {
     let wurm = t.battlefield(P1, "Craw Wurm");
     let bolt = t.hand(P0, "Electro's Bolt");
     // In hand, mayhem doesn't function.
-    assert!(t.cast(P0, bolt).method(MAYHEM).target(wurm).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .method(MAYHEM)
+        .target(wurm)
+        .try_go()
+        .is_err());
     t.clear_answers();
     let bolt = discard(&mut t, P0, bolt);
     let spell = t.cast(P0, bolt).method(MAYHEM).target(wurm).go();
@@ -80,7 +85,12 @@ fn only_a_card_discarded_this_turn() {
     let bolt = discard(&mut t, P0, bolt);
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
-    assert!(t.cast(P0, bolt).method(MAYHEM).target(wurm).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .method(MAYHEM)
+        .target(wurm)
+        .try_go()
+        .is_err());
     t.clear_answers();
     // Discarded this turn, but it left the graveyard and came back (not discarded): a
     // new object.
@@ -101,7 +111,12 @@ fn only_a_card_discarded_this_turn() {
     }
     let again = now(&t, bolt2);
     assert_eq!(t.zone(again), Zone::Graveyard(P0));
-    assert!(t.cast(P0, again).method(MAYHEM).target(wurm).try_go().is_err());
+    assert!(t
+        .cast(P0, again)
+        .method(MAYHEM)
+        .target(wurm)
+        .try_go()
+        .is_err());
 }
 
 #[test]

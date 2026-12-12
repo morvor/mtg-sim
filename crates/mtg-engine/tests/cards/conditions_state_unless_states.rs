@@ -59,7 +59,11 @@ fn azorius_herald_is_sacrificed_unless_blue_was_spent() {
     let herald = t.hand(P0, "Azorius Herald");
     let herald = t.cast(P0, herald).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Azorius Herald").len(), 1, "{herald:?}");
+    assert_eq!(
+        t.named_on_battlefield("Azorius Herald").len(),
+        1,
+        "{herald:?}"
+    );
     // Cast with white mana only: sacrificed.
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 3);
@@ -181,7 +185,11 @@ fn brainwash_cost_is_paid_again_in_each_combat() {
         t.set_step(P0, Step::BeginningOfCombat);
         t.g.add_extra_combat(false);
         t.attack(&[(bears, Entity::Player(P1))], &[]);
-        assert_eq!(t.life(P1), 18, "{lands} lands: paid {{3}} for the first attack");
+        assert_eq!(
+            t.life(P1),
+            18,
+            "{lands} lands: paid {{3}} for the first attack"
+        );
         // Untapped for the additional combat: it attacks again only if {3} is paid again.
         t.g.objects[bears.0 as usize].tapped = false;
         t.answer(
@@ -196,7 +204,11 @@ fn brainwash_cost_is_paid_again_in_each_combat() {
             assert_eq!(t.life(P1), 16, "paid {{3}} again");
             assert_eq!(tapped, 6);
         } else {
-            assert_eq!(t.life(P1), 18, "no mana for the second attack: it didn't attack");
+            assert_eq!(
+                t.life(P1),
+                18,
+                "no mana for the second attack: it didn't attack"
+            );
             assert_eq!(tapped, 3);
         }
     }
@@ -225,9 +237,7 @@ fn brainwash_taxes_an_attack_on_a_battle_too() {
     assert!(
         mtg_engine::combat::required_attack_cost(&t.g, bears, Entity::Object(battle)).is_none()
     );
-    assert!(
-        mtg_engine::combat::required_attack_cost(&t.g, bears, Entity::Player(P1)).is_some()
-    );
+    assert!(mtg_engine::combat::required_attack_cost(&t.g, bears, Entity::Player(P1)).is_some());
 }
 
 #[test]
@@ -304,8 +314,15 @@ fn reclamation_black_attackers_cost_a_land_each() {
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(forest)]);
     t.advance_to_step(Step::DeclareBlockers);
-    assert!(!t.on_battlefield(forest), "the land was sacrificed to attack");
-    assert!(t.g.combat.as_ref().is_some_and(|c| c.attacker(rats).is_some()));
+    assert!(
+        !t.on_battlefield(forest),
+        "the land was sacrificed to attack"
+    );
+    assert!(t
+        .g
+        .combat
+        .as_ref()
+        .is_some_and(|c| c.attacker(rats).is_some()));
 }
 
 // --- Players compared ------------------------------------------------------------------------
@@ -366,7 +383,12 @@ fn wild_dogs_go_to_the_player_with_the_most_life() {
         "Wild Dogs",
         "If no one player has more life than all other players at that time (i.e., if two or more players are tied for the most life), the ability won’t trigger at all."
     );
-    assert_supported(&["Wild Dogs", "Sokenzan Renegade", "Wild Mammoth", "Thoughtbound Primoc"]);
+    assert_supported(&[
+        "Wild Dogs",
+        "Sokenzan Renegade",
+        "Wild Mammoth",
+        "Thoughtbound Primoc",
+    ]);
     // P1 and P2 tied for the most life: it doesn't trigger at all.
     let mut t = TestGame::new(3);
     let dogs = t.battlefield(P0, "Wild Dogs");
@@ -620,7 +642,11 @@ fn bull_rush_bruiser_needs_another_warrior_on_your_team() {
     );
     t.advance_to_step(Step::DeclareAttackers);
     t.settle();
-    assert_eq!(t.stack_len(), 1, "triggered: another Warrior when it attacked");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "triggered: another Warrior when it attacked"
+    );
     t.g.destroy(other, None);
     t.resolve_all();
     assert!(!t.obj_now(b).has_keyword(KeywordKind::FirstStrike));

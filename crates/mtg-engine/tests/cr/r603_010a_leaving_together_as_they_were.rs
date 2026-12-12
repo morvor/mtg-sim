@@ -120,7 +120,11 @@ fn marauder(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let id = t.battlefield(p, "Baneblade Scoundrel // Baneclaw Marauder");
     let o = &mut t.g.objects[id.0 as usize];
     o.face = FaceState::Back;
-    o.base = o.card.clone().expect("a card").characteristics(FaceState::Back);
+    o.base = o
+        .card
+        .clone()
+        .expect("a card")
+        .characteristics(FaceState::Back);
     t.g.recompute();
     assert_eq!(t.g.obj(id).chars.name.as_str(), "Baneclaw Marauder");
     id
@@ -182,7 +186,11 @@ fn creatures_blocking_baneclaw_marauder_that_die_with_it_were_blocking_it() {
         assert_eq!(asked, vec![names(&[m, giants[0], giants[1]])]);
         assert!(!t.on_battlefield(m));
         assert!(giants.iter().all(|g| !t.on_battlefield(*g)));
-        assert_eq!(life - t.life(P1), 2, "the Giants put there first: {giants_first}");
+        assert_eq!(
+            life - t.life(P1),
+            2,
+            "the Giants put there first: {giants_first}"
+        );
     }
 }
 

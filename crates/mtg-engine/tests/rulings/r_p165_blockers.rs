@@ -216,7 +216,11 @@ fn fibrous_entangler_needs_one_blocker_chosen_by_the_defending_player() {
     // not block.
     assert!(legal_blocks(&mut t, P1, &[(elves, ent)]));
     assert!(legal_blocks(&mut t, P1, &[(wall, ent)]));
-    assert!(legal_blocks(&mut t, P1, &[(wall, ent), (elves, ent), (spider, ent)]));
+    assert!(legal_blocks(
+        &mut t,
+        P1,
+        &[(wall, ent), (elves, ent), (spider, ent)]
+    ));
     assert!(legal_blocks(&mut t, P1, &[(wall, ent), (spider, bears)]));
     // The defending player makes the choice: P1 picks the Spider.
     t.answer(

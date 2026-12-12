@@ -167,7 +167,10 @@ pub(crate) fn take_destination(s: &str) -> Option<(Destination, &str)> {
             "into your hand",
             Destination::zone(ZoneKind::Hand) as Destination,
         ),
-        ("into your graveyard", Destination::zone(ZoneKind::Graveyard)),
+        (
+            "into your graveyard",
+            Destination::zone(ZoneKind::Graveyard),
+        ),
         (
             "onto the battlefield tapped",
             Destination::battlefield().under_your_control().tapped(),
@@ -284,7 +287,8 @@ fn take_from_among(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         return false;
     };
     // "a card that shares a creature type with it": "it" as before the dig.
-    let Some(filter) = card_filter(desc, b).and_then(|f| super::dig_grammar::with_prev_it(f, b)) else {
+    let Some(filter) = card_filter(desc, b).and_then(|f| super::dig_grammar::with_prev_it(f, b))
+    else {
         return false;
     };
     let Some((to, tail)) = take_destination(r.trim_start()) else {

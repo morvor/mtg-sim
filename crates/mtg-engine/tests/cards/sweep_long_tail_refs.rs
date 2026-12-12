@@ -100,7 +100,12 @@ fn scarecrone_returns_only_artifact_creature_cards() {
         .unwrap();
     assert_eq!(offered, vec![Entity::Object(sable)]);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Bronze Sable").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Bronze Sable").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.in_graveyard(P0, "Sol Ring"));
 }

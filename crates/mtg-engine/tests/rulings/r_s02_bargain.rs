@@ -237,17 +237,20 @@ fn a_spell_cast_with_its_bargain_cost_paid_is_bargained() {
         t.answer_choose(P0, &[Entity::Object(food)]);
         let spell = t.cast(P0, c).target(nighthawk).x(2).go();
         t.resolve_all();
-        let damage: Vec<(ObjectId, u32)> = t
-            .g
-            .turn_events
-            .iter()
-            .filter_map(|e| match e {
-                Event::Damage { source, amount, .. } => Some((*source, *amount)),
-                _ => None,
-            })
-            .collect();
+        let damage: Vec<(ObjectId, u32)> =
+            t.g.turn_events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Damage { source, amount, .. } => Some((*source, *amount)),
+                    _ => None,
+                })
+                .collect();
         assert_eq!(damage, vec![(spell, if bargain { 4 } else { 2 })]);
-        assert_eq!(t.on_battlefield(nighthawk), !bargain, "bargained: {bargain}");
+        assert_eq!(
+            t.on_battlefield(nighthawk),
+            !bargain,
+            "bargained: {bargain}"
+        );
         assert_eq!(t.life(P1), 20);
     }
     // Ice Out ("This spell costs {1} less to cast if it's bargained. Counter target
@@ -474,15 +477,14 @@ fn an_instead_clause_about_what_the_spell_deals_keeps_the_spell_as_the_source() 
         let c = t.hand(P0, "Firebending Lesson");
         let spell = t.cast(P0, c).target(nighthawk).kicked(kicked).go();
         t.resolve_all();
-        let damage: Vec<(ObjectId, u32)> = t
-            .g
-            .turn_events
-            .iter()
-            .filter_map(|e| match e {
-                Event::Damage { source, amount, .. } => Some((*source, *amount)),
-                _ => None,
-            })
-            .collect();
+        let damage: Vec<(ObjectId, u32)> =
+            t.g.turn_events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Damage { source, amount, .. } => Some((*source, *amount)),
+                    _ => None,
+                })
+                .collect();
         assert_eq!(damage, vec![(spell, if kicked { 5 } else { 2 })]);
         assert_eq!(t.on_battlefield(nighthawk), !kicked, "kicked: {kicked}");
         assert_eq!(t.life(P1), 20);

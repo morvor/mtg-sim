@@ -27,13 +27,22 @@ fn epic_experiment_ignores_type_timing_but_not_other_timing_restrictions() {
     stack_library(
         &mut t,
         P0,
-        &["Lava Spike", "Mandate of Peace", "Divination", "Tormenting Voice"],
+        &[
+            "Lava Spike",
+            "Mandate of Peace",
+            "Divination",
+            "Tormenting Voice",
+        ],
     );
     add_mana(&mut t, P0, ManaType::U, 1);
     add_mana(&mut t, P0, ManaType::R, 1);
     add_mana(&mut t, P0, ManaType::C, 3);
     let epic = t.hand(P0, "Epic Experiment");
-    choose_names_when_offered(&mut t, P0, &["Lava Spike", "Mandate of Peace", "Divination"]);
+    choose_names_when_offered(
+        &mut t,
+        P0,
+        &["Lava Spike", "Mandate of Peace", "Divination"],
+    );
     t.answer_targets(P0, &[Entity::Player(P1)]);
     let hand = t.hand_size(P0);
     t.cast(P0, epic).x(3).go();

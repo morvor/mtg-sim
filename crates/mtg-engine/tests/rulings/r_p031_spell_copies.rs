@@ -79,7 +79,11 @@ fn sevinne_s_reclamation_copy_isn_t_cast_and_makes_no_copy() {
     assert_eq!(*t.g.stack.first().unwrap(), copies[0]);
     let hand = t.hand_size(P0);
     t.resolve();
-    assert_eq!(t.hand_size(P0), hand + 1, "Visionary's trigger resolved first");
+    assert_eq!(
+        t.hand_size(P0),
+        hand + 1,
+        "Visionary's trigger resolved first"
+    );
     assert!(!t.on_battlefield(bears) && t.named_on_battlefield("Grizzly Bears").is_empty());
     // The copy resolves: no cast trigger, and no further copy.
     t.answer_yes(P0, true);
@@ -278,7 +282,10 @@ fn mind_s_desire_s_card_is_face_up_and_stays_exiled() {
     let bears = t.g.current(bears);
     assert_eq!(t.zone(bears), Zone::Exile);
     assert!(!t.obj(bears).face_down);
-    assert!(can_cast(&mut t, P0, bears, CastMethod::Free) || can_cast(&mut t, P0, bears, CastMethod::Normal));
+    assert!(
+        can_cast(&mut t, P0, bears, CastMethod::Free)
+            || can_cast(&mut t, P0, bears, CastMethod::Normal)
+    );
     t.library_top(P0, "Island");
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
@@ -303,7 +310,10 @@ fn galvanic_relay_s_card_is_played_next_turn_normally() {
     let bears = t.g.current(bears);
     assert_eq!(t.zone(bears), Zone::Exile);
     lands_for_cost(&mut t, P0, "Grizzly Bears");
-    assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "not this turn");
+    assert!(
+        !can_cast(&mut t, P0, bears, CastMethod::Normal),
+        "not this turn"
+    );
     // Next turn: not during the upkeep (sorcery timing), not without mana.
     t.advance_to(P0, Step::Upkeep);
     assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "timing");
@@ -420,11 +430,7 @@ fn plumb_the_forbidden_copies_for_each_creature_sacrificed() {
     supported("Plumb the Forbidden");
     supported("Archmage Emeritus");
     // (creatures sacrificed, Emeritus sacrificed too?) → (cards drawn, life lost)
-    for (n, emeritus_too, draws, loss) in [
-        (0, false, 2, 1),
-        (2, false, 6, 3),
-        (1, true, 2, 2),
-    ] {
+    for (n, emeritus_too, draws, loss) in [(0, false, 2, 1), (2, false, 6, 3), (1, true, 2, 2)] {
         let mut t = TestGame::new(2);
         let em = t.battlefield(P0, "Archmage Emeritus");
         let bears: Vec<ObjectId> = (0..2).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
@@ -440,16 +446,30 @@ fn plumb_the_forbidden_copies_for_each_creature_sacrificed() {
         let hand = t.hand_size(P0) - 1;
         t.cast_with(P0, plumb, &[]).unwrap();
         t.settle();
-        assert_eq!(t.g.battlefield.iter().filter(|o| t.obj(**o).is(CardType::Creature)).count(), 3 - n);
+        assert_eq!(
+            t.g.battlefield
+                .iter()
+                .filter(|o| t.obj(**o).is(CardType::Creature))
+                .count(),
+            3 - n
+        );
         // The spell, with above it the copy trigger (if any creature was sacrificed) and
         // Emeritus's magecraft trigger (if it's still there), all controlled by P0.
         let want = 1 + usize::from(n > 0) + usize::from(!emeritus_too);
-        assert_eq!(t.stack_len(), want, "sacrificed {n}, Emeritus: {emeritus_too}");
+        assert_eq!(
+            t.stack_len(),
+            want,
+            "sacrificed {n}, Emeritus: {emeritus_too}"
+        );
         assert_eq!(t.obj(t.g.stack[0]).chars.name, "Plumb the Forbidden");
         assert!(t.g.stack.iter().all(|s| t.obj(*s).controller == P0));
         t.resolve_all();
         assert!(spell_copies(&t).is_empty());
-        assert_eq!(t.hand_size(P0), hand + draws, "sacrificed {n}, Emeritus: {emeritus_too}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + draws,
+            "sacrificed {n}, Emeritus: {emeritus_too}"
+        );
         assert_eq!(t.life(P0), 20 - loss);
     }
 }

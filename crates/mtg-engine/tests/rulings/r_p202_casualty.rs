@@ -85,4 +85,3 @@ fn grisly_sigil_counts_only_noncombat_damage() {
     assert_eq!(t.obj_now(colossus).damage, 5);
     assert_eq!(t.life(P0), 23);
 }
-

@@ -199,8 +199,16 @@ fn banded_over_planeswalkers(a: [i64; 3], b: [i64; 3]) -> (u32, bool, TestGame) 
         v
     };
     let mut t = TestGame::new(2);
-    let x = t.custom(P0, with_keywords("Big", 4, 4, over(true)), Zone::Battlefield);
-    let y = t.custom(P0, with_keywords("Small", 3, 3, over(false)), Zone::Battlefield);
+    let x = t.custom(
+        P0,
+        with_keywords("Big", 4, 4, over(true)),
+        Zone::Battlefield,
+    );
+    let y = t.custom(
+        P0,
+        with_keywords("Small", 3, 3, over(false)),
+        Zone::Battlefield,
+    );
     let walker = t.custom(
         P1,
         CardDef::custom(Characteristics {

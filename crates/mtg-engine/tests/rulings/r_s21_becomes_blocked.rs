@@ -78,7 +78,10 @@ fn the_laccolith_ability_triggers_when_an_effect_makes_it_blocked() {
     assert!(t.g.combat.as_ref().unwrap().blockers_of(whelp).is_empty());
     assert_eq!(triggers_on_stack(&t, "becomes blocked"), 1);
     t.resolve_all();
-    assert!(!t.on_battlefield(elves), "the Whelp dealt 1 damage to the Elves");
+    assert!(
+        !t.on_battlefield(elves),
+        "the Whelp dealt 1 damage to the Elves"
+    );
     // Blocked by no creature, it deals no combat damage to P1.
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 20);

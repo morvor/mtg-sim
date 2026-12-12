@@ -93,8 +93,8 @@ fn put_her_nth(l: &str, b: &mut Builder) -> Option<Effect> {
 fn shuffle_self_from_graveyard(l: &str, b: &mut Builder) -> Option<Effect> {
     // "When you cycle ~, shuffle it into your library from your graveyard." (Yidaro): "it"
     // is ~.
-    let it_is_self = end(l) == "shuffle it into your library from your graveyard"
-        && matches!(b.it, Sel::This);
+    let it_is_self =
+        end(l) == "shuffle it into your library from your graveyard" && matches!(b.it, Sel::This);
     if end(l) != "shuffle ~ into your library from your graveyard" && !it_is_self {
         return None;
     }

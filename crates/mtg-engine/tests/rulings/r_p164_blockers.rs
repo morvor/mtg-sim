@@ -49,7 +49,11 @@ fn high_ground_and_vanguards_shield_are_cumulative() {
     attack_with(&mut t, &[(a, pl(P1)), (b, pl(P1)), (c, pl(P1))]);
     // The Shield alone: two.
     assert!(legal_blocks(&mut t, P1, &[(wall, a), (wall, b)]));
-    assert!(!legal_blocks(&mut t, P1, &[(wall, a), (wall, b), (wall, c)]));
+    assert!(!legal_blocks(
+        &mut t,
+        P1,
+        &[(wall, a), (wall, b), (wall, c)]
+    ));
     // With High Ground too: three.
     t.battlefield(P1, "High Ground");
     assert!(legal_blocks(&mut t, P1, &[(wall, a), (wall, b), (wall, c)]));
@@ -84,7 +88,11 @@ fn high_ground_allows_overlapping_blocks_and_the_defender_divides_damage() {
     assert!(legal_blocks(&mut t, P1, &blocks));
     // The Craw Wurm (6 power) blocking the Elves and the Hill Giant: P1 puts 1 on the
     // Elves and 5 on the Giant.
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks.to_vec()),
+    );
     t.answer(P1, DecisionKind::Damage, Answer::Numbers(vec![1, 5]));
     t.advance_to(P0, Step::EndOfCombat);
     let dividers: Vec<(PlayerId, ObjectId)> = t
@@ -340,7 +348,11 @@ fn per_creature_block_triggers_trigger_for_each_creature_blocked() {
     let b = t.battlefield(P0, "Llanowar Elves");
     let brimaz = t.battlefield(P1, "Brimaz, King of Oreskos");
     valor_made_real(&mut t, brimaz);
-    to_blockers(&mut t, &[(a, pl(P1)), (b, pl(P1))], &[(brimaz, a), (brimaz, b)]);
+    to_blockers(
+        &mut t,
+        &[(a, pl(P1)), (b, pl(P1))],
+        &[(brimaz, a), (brimaz, b)],
+    );
     assert_eq!(triggers_of(&t, brimaz), 2);
     t.resolve_all();
     let cats = tokens(&t, P1);
@@ -356,7 +368,11 @@ fn per_creature_block_triggers_trigger_for_each_creature_blocked() {
     let b = t.battlefield(P0, "Birds of Paradise");
     let archers = t.battlefield(P1, "Ezuri's Archers");
     valor_made_real(&mut t, archers);
-    to_blockers(&mut t, &[(a, pl(P1)), (b, pl(P1))], &[(archers, a), (archers, b)]);
+    to_blockers(
+        &mut t,
+        &[(a, pl(P1)), (b, pl(P1))],
+        &[(archers, a), (archers, b)],
+    );
     assert_eq!(triggers_of(&t, archers), 2);
     t.resolve_all();
     assert_eq!(t.pt(archers), (7, 2));
@@ -366,7 +382,11 @@ fn per_creature_block_triggers_trigger_for_each_creature_blocked() {
     let b = t.battlefield(P0, "Birds of Paradise");
     let spider = t.battlefield(P1, "Frostweb Spider");
     valor_made_real(&mut t, spider);
-    to_blockers(&mut t, &[(a, pl(P1)), (b, pl(P1))], &[(spider, a), (spider, b)]);
+    to_blockers(
+        &mut t,
+        &[(a, pl(P1)), (b, pl(P1))],
+        &[(spider, a), (spider, b)],
+    );
     assert_eq!(triggers_of(&t, spider), 2);
     t.resolve_all();
     t.advance_to(P0, Step::EndOfCombat);

@@ -75,7 +75,10 @@ fn gains_activated_abilities_of(l: &str, b: &mut Builder) -> Option<Effect> {
             let p = s
                 .strip_suffix(" gains")
                 .or_else(|| s.strip_suffix(" gain"))?;
-            let p = p.strip_prefix("each ").or_else(|| p.strip_prefix("all ")).unwrap_or(p);
+            let p = p
+                .strip_prefix("each ")
+                .or_else(|| p.strip_prefix("all "))
+                .unwrap_or(p);
             let (f, _, rest) = super::statics::object_phrase(p)?;
             if !end(rest).is_empty() {
                 return None;

@@ -9,7 +9,10 @@ use mtg_engine::*;
 #[test]
 fn deathtouch_is_a_static_ability_that_works_when_granted() {
     cr!("702.2a", "702.2b");
-    assert_eq!(printed_keywords("Typhoid Rats", KeywordKind::Deathtouch).len(), 1);
+    assert_eq!(
+        printed_keywords("Typhoid Rats", KeywordKind::Deathtouch).len(),
+        1
+    );
     let mut t = TestGame::new(2);
     // Basilisk Collar: "Equipped creature has deathtouch and lifelink."
     let pyro = t.battlefield(P0, "Prodigal Pyromancer");
@@ -204,10 +207,7 @@ fn deathtouch_on_a_spell_on_the_stack_destroys_the_creature_it_damages() {
 #[test]
 fn a_spell_with_deathtouch_that_deals_no_damage_destroys_nothing() {
     cr!("702.2d", "702.2b");
-    ruling!(
-        "Pestilent Spirit",
-        "Dealing 0 damage isn’t dealing damage."
-    );
+    ruling!("Pestilent Spirit", "Dealing 0 damage isn’t dealing damage.");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Pestilent Spirit");
     let wurm = t.battlefield(P1, "Craw Wurm");

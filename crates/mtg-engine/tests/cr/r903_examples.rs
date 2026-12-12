@@ -130,7 +130,11 @@ fn bosh_iron_golems_color_identity_is_red() {
     assert_eq!(computed_color_identity(&bosh), colors(&[Color::Red]));
     // So a Bosh deck can have red cards, but not green ones.
     assert_eq!(
-        rejected("Bosh, Iron Golem", &["Lightning Bolt", "Giant Growth"], "Mountain"),
+        rejected(
+            "Bosh, Iron Golem",
+            &["Lightning Bolt", "Giant Growth"],
+            "Mountain"
+        ),
         vec!["Giant Growth"]
     );
 }
@@ -148,7 +152,11 @@ fn civilized_scholars_color_identity_is_blue_and_red() {
     );
     // It can't be in a mono-blue deck.
     assert_eq!(
-        rejected("Niv-Mizzet, Parun", &["Civilized Scholar // Homicidal Brute"], "Island"),
+        rejected(
+            "Niv-Mizzet, Parun",
+            &["Civilized Scholar // Homicidal Brute"],
+            "Island"
+        ),
         Vec::<String>::new()
     );
     let mono_blue = "Talrand, Sky Summoner";
@@ -157,7 +165,11 @@ fn civilized_scholars_color_identity_is_blue_and_red() {
         colors(&[Color::Blue])
     );
     assert_eq!(
-        rejected(mono_blue, &["Civilized Scholar // Homicidal Brute"], "Island"),
+        rejected(
+            mono_blue,
+            &["Civilized Scholar // Homicidal Brute"],
+            "Island"
+        ),
         vec!["Civilized Scholar // Homicidal Brute"]
     );
 }
@@ -216,6 +228,13 @@ fn a_wort_deck_may_have_mountains_and_forests_but_no_plains_islands_or_swamps() 
             ],
             "Mountain"
         ),
-        vec!["Badlands", "Island", "Plains", "Plateau", "Swamp", "Volcanic Island"]
+        vec![
+            "Badlands",
+            "Island",
+            "Plains",
+            "Plateau",
+            "Swamp",
+            "Volcanic Island"
+        ]
     );
 }

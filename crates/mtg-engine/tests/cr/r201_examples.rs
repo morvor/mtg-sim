@@ -67,7 +67,12 @@ fn an_artifact_card_name_is_any_artifact_cards_name_but_not_an_artifact_lands() 
     // Black Lotus (legal in no format but Vintage) is an artifact card name.
     let (t, _) = dispossess_naming("Black Lotus");
     assert_eq!(cards_named(&t, Zone::Exile, "Black Lotus"), 2);
-    assert_eq!(cards_named(&t, Zone::Hand(P1), "Black Lotus"), 0, "{}", t.dump_log());
+    assert_eq!(
+        cards_named(&t, Zone::Hand(P1), "Black Lotus"),
+        0,
+        "{}",
+        t.dump_log()
+    );
     // Island isn't, though an Island on the battlefield is an artifact: nothing named
     // Island is exiled.
     let (t, _) = dispossess_naming("Island");

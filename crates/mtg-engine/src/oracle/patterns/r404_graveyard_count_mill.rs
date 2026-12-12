@@ -12,8 +12,10 @@ const TAIL: &str = ", enchanted player mills X cards, where X is the number of c
 fn mill_cards_put_into_graveyard(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let t = block.trim();
     let trigger = t.strip_suffix(TAIL)?;
-    let mut ability =
-        crate::oracle::triggers::parse_triggered(&format!("{trigger}, enchanted player mills a card."), ctx)?;
+    let mut ability = crate::oracle::triggers::parse_triggered(
+        &format!("{trigger}, enchanted player mills a card."),
+        ctx,
+    )?;
     let a = std::sync::Arc::make_mut(&mut ability);
     let AbilityKind::Triggered(tr) = &mut a.kind else {
         return None;

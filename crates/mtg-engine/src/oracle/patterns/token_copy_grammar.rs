@@ -209,9 +209,10 @@ fn mark_pending(e: &mut Effect) -> bool {
                     && spec.toughness == Some(0)
                     && spec.pt_values.is_none()
                     && spec.card_types.contains(&crate::types::CardType::Creature)
-                    && !spec.abilities.iter().any(|a| {
-                        matches!(&a.kind, AbilityKind::Static(st) if st.is_cda)
-                    })
+                    && !spec
+                        .abilities
+                        .iter()
+                        .any(|a| matches!(&a.kind, AbilityKind::Static(st) if st.is_cda))
                 {
                     out.push(spec)
                 }
@@ -263,7 +264,9 @@ fn create_pt_pending(l: &str, b: &mut Builder) -> Option<Effect> {
     let rewritten = format!("{}0/0 {}", &l[..desc_at], &l[desc_at..]);
     let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
     let parsed = crate::oracle::effects::parse_clause(&rewritten, b);
-    let ok = parsed.map(|mut e| mark_pending(&mut e).then_some(e)).flatten();
+    let ok = parsed
+        .map(|mut e| mark_pending(&mut e).then_some(e))
+        .flatten();
     if ok.is_none() {
         b.targets.truncate(saved.0);
         b.it = saved.1;
@@ -545,7 +548,9 @@ pub(crate) fn completes_pending(
 /// enchant ability is in the next sentence; until then the definition is pending.
 fn create_aura_attached(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let r = l.strip_prefix("create a ").or_else(|| l.strip_prefix("create an "))?;
+    let r = l
+        .strip_prefix("create a ")
+        .or_else(|| l.strip_prefix("create an "))?;
     let (desc, to_s) = r.split_once(" attached to ")?;
     if !desc.contains(" aura enchantment token") || desc.contains('"') {
         return None;
@@ -629,7 +634,14 @@ fn f_delayed_about_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         };
         let head = &x[..x.len() - w.len()];
         (
-            format!("{head}{}", if w.ends_with('s') || *w == "them" { "them" } else { "it" }),
+            format!(
+                "{head}{}",
+                if w.ends_with('s') || *w == "them" {
+                    "them"
+                } else {
+                    "it"
+                }
+            ),
             TriggerCond::LeavesBattlefield(Filter::Source),
         )
     } else if let Some(x) = ["that token", "the token", "those tokens"]
@@ -732,7 +744,8 @@ fn f_other_tokens_created_with(l: &str, prev: &mut Effect, _b: &mut Builder) -> 
         Some(x) => x,
         None => return false,
     };
-    if r != "all other tokens created with ~" || !matches!(verb, "exile" | "destroy" | "sacrifice") {
+    if r != "all other tokens created with ~" || !matches!(verb, "exile" | "destroy" | "sacrifice")
+    {
         return false;
     }
     if super::tokens_copies_create::last_create(prev).is_none() {
@@ -1024,7 +1037,9 @@ fn other_creator(l: &str, b: &mut Builder) -> Option<Effect> {
         let v = Value::ManaValueOf(Box::new(exiled));
         ok &= match &mut e {
             Effect::CreateToken { spec, .. }
-                if spec.power == Some(0) && spec.toughness == Some(0) && spec.pt_values.is_none() =>
+                if spec.power == Some(0)
+                    && spec.toughness == Some(0)
+                    && spec.pt_values.is_none() =>
             {
                 spec.pt_values = Some(Box::new((v.clone(), v)));
                 true
@@ -1218,7 +1233,10 @@ fn for_each_destroyed_copy(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     Some(Effect::CreateTokenCopy {
-        of: Sel::All(Filter::and(vec![f, Filter::In(Box::new(Sel::Var(vars::IT)))])),
+        of: Sel::All(Filter::and(vec![
+            f,
+            Filter::In(Box::new(Sel::Var(vars::IT))),
+        ])),
         count: Value::c(1),
         controller: PlayerRef::You,
         tapped: false,
@@ -1270,8 +1288,7 @@ fn then_same_player_creates(l: &str, b: &mut Builder) -> Option<Effect> {
     let (a, c) = l.split_once(", then creates ")?;
     // One player named by the first instruction ("each player discards ..., then creates
     // that many ..." is each of them in turn, `hand_graveyard_grammar`).
-    if a.starts_with("you ") || a.starts_with("~ ") || a.starts_with("each ") || !a.contains(' ')
-    {
+    if a.starts_with("you ") || a.starts_with("~ ") || a.starts_with("each ") || !a.contains(' ') {
         return None;
     }
     let rewritten = format!("{a}, then that player creates {c}");

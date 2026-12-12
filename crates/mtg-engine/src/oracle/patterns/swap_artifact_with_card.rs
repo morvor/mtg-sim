@@ -49,7 +49,12 @@ fn swap(text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let pf = noun(perm)?;
     let cf = noun(&format!("{card} card"))?;
     // Only permanents: "a player controls".
-    if !matches!(&pf, Filter::Type(CardType::Artifact | CardType::Creature | CardType::Enchantment | CardType::Land)) {
+    if !matches!(
+        &pf,
+        Filter::Type(
+            CardType::Artifact | CardType::Creature | CardType::Enchantment | CardType::Land
+        )
+    ) {
         return None;
     }
     let permanent = TargetSpec::object(pf, &format!("target {perm} a player controls"));

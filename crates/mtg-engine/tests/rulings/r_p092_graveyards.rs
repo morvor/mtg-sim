@@ -223,7 +223,11 @@ fn attacks_alone_is_decided_by_the_declaration() {
         t.settle();
         t.resolve_all();
         let n = alone as u32;
-        assert_eq!(t.hand_size(P0), hand + n as usize, "Bilbo's Ring draws: alone={alone}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + n as usize,
+            "Bilbo's Ring draws: alone={alone}"
+        );
         assert_eq!(t.life(P0), life - n as i32, "alone={alone}");
         assert_eq!(t.counters(shadows, "dread"), n, "alone={alone}");
         // Widow's Walk: +1/+0 and deathtouch; Grasping Shadows: deathtouch and lifelink.
@@ -303,7 +307,12 @@ fn embodiment_of_agonies_compares_printed_mana_costs() {
     // Force of Will (alternative cost) and Air Elemental share {3}{U}{U}; Burst Lightning
     // (kicker) and Lightning Bolt share {R}.
     assert_eq!(
-        embodiment_counters(&["Force of Will", "Air Elemental", "Burst Lightning", "Lightning Bolt"]),
+        embodiment_counters(&[
+            "Force of Will",
+            "Air Elemental",
+            "Burst Lightning",
+            "Lightning Bolt"
+        ]),
         2
     );
     // {X} and {0} differ.
@@ -386,7 +395,11 @@ fn bonehoard_and_exoskeletal_armor_count_creature_cards_continuously() {
     let token_now = t.g.current(token);
     t.g.destroy(token_now, None);
     t.g.recompute();
-    assert_eq!(t.zone(token), Zone::Graveyard(P1), "before state-based actions");
+    assert_eq!(
+        t.zone(token),
+        Zone::Graveyard(P1),
+        "before state-based actions"
+    );
     assert_eq!(t.pt(germ), (1, 1));
     t.settle();
     assert_eq!(t.pt(germ), (1, 1));

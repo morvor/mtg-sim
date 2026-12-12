@@ -148,7 +148,11 @@ fn on_the_stack_only_the_cast_half_counts() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Island", 2);
     let co = t.hand(P0, "Consign // Oblivion");
-    let spell = t.cast(P0, co).method(CastMethod::Half(0)).target(bears).go();
+    let spell = t
+        .cast(P0, co)
+        .method(CastMethod::Half(0))
+        .target(bears)
+        .go();
     let c = t.obj(spell).chars.clone();
     assert_eq!(c.name, "Consign");
     assert_eq!(c.colors, ColorSet::single(Color::Blue));
@@ -164,7 +168,10 @@ fn on_the_stack_only_the_cast_half_counts() {
     let bears = t.g.player(P0).graveyard[0];
     t.lands(P0, "Swamp", 1);
     let cf = t.hand(P0, "Claim // Fame");
-    t.cast(P0, cf).method(CastMethod::Half(0)).target(bears).go();
+    t.cast(P0, cf)
+        .method(CastMethod::Half(0))
+        .target(bears)
+        .go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }
@@ -253,9 +260,9 @@ fn cast_both_halves(t: &mut TestGame, name: &'static str, targets: &[Entity]) ->
             done: false,
         });
     }
-    let ok = t
-        .g
-        .run_until(500, |g| g.exile.iter().any(|c| g.obj(*c).chars.name == name));
+    let ok = t.g.run_until(500, |g| {
+        g.exile.iter().any(|c| g.obj(*c).chars.name == name)
+    });
     assert!(ok, "{}", t.dump_log());
     let seen = seen.lock().unwrap().clone();
     assert!(!seen.is_empty());
@@ -279,7 +286,11 @@ fn the_aftermath_half_can_be_cast_right_after_the_first_half_resolves() {
     t.lands(P0, "Mountain", 2);
     t.lands(P0, "Swamp", 3);
     t.answer(P0, DecisionKind::X, Answer::Number(1));
-    assert!(!cast_both_halves(&mut t, "Cut // Ribbons", &[Entity::Object(giant)]));
+    assert!(!cast_both_halves(
+        &mut t,
+        "Cut // Ribbons",
+        &[Entity::Object(giant)]
+    ));
     assert!(!t.on_battlefield(giant));
     assert_eq!(t.life(P1), 19);
     // Claim returns the Bears; Fame gives it +2/+0 and haste.
@@ -287,7 +298,11 @@ fn the_aftermath_half_can_be_cast_right_after_the_first_half_resolves() {
     let bears = t.graveyard(P0, "Grizzly Bears");
     t.lands(P0, "Swamp", 1);
     t.lands(P0, "Mountain", 2);
-    assert!(!cast_both_halves(&mut t, "Claim // Fame", &[Entity::Object(bears)]));
+    assert!(!cast_both_halves(
+        &mut t,
+        "Claim // Fame",
+        &[Entity::Object(bears)]
+    ));
     let bears = t.named_on_battlefield("Grizzly Bears")[0];
     assert_eq!(t.pt(bears), (4, 2));
 }

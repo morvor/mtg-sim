@@ -145,15 +145,14 @@ fn march_of_progress_cast_without_paying_its_mana_cost_cant_be_overloaded() {
     t.advance_to(P0, Step::PrecombatMain);
     lands(&mut t, P0, &[("Island", 1), ("Wastes", 6)]);
     t.g.turn.priority = Some(P0);
-    let methods: Vec<CastMethod> = t
-        .g
-        .legal_actions(P0)
-        .into_iter()
-        .filter_map(|a| match a {
-            mtg_engine::decision::Action::Cast { card, method } if card == m => Some(method),
-            _ => None,
-        })
-        .collect();
+    let methods: Vec<CastMethod> =
+        t.g.legal_actions(P0)
+            .into_iter()
+            .filter_map(|a| match a {
+                mtg_engine::decision::Action::Cast { card, method } if card == m => Some(method),
+                _ => None,
+            })
+            .collect();
     assert!(methods.contains(&CastMethod::Keyword(KeywordKind::Plot)));
     assert!(!methods.contains(&OVERLOAD));
     t.cast(P0, m)

@@ -161,7 +161,8 @@ fn hateflayer_wither_applies_to_combat_and_ability_damage() {
     t.g.objects[h.0 as usize].tapped = true;
     let d = t.battlefield(P1, "Colossal Dreadmaw");
     t.lands(P0, "Mountain", 3);
-    t.activate(P0, h, 0, &[Entity::Object(d)]).expect("Hateflayer");
+    t.activate(P0, h, 0, &[Entity::Object(d)])
+        .expect("Hateflayer");
     t.resolve_all();
     assert_eq!(minus(&t, d), 5);
     assert_eq!(t.obj_now(d).damage, 0);
@@ -235,11 +236,7 @@ fn spinerock_tyrant_wither_applies_to_noncombat_damage_too() {
     let tyrant = t.battlefield(P0, "Spinerock Tyrant");
     let bronto = t.battlefield(P1, "Ancient Brontodon");
     t.set_step(P1, Step::BeginningOfCombat);
-    crate::r_s03_common::to_blockers(
-        &mut t,
-        &[(bronto, Entity::Player(P0))],
-        &[(tyrant, bronto)],
-    );
+    crate::r_s03_common::to_blockers(&mut t, &[(bronto, Entity::Player(P0))], &[(tyrant, bronto)]);
     t.advance_to(P1, Step::EndOfCombat);
     assert_eq!(minus(&t, bronto), 6);
     assert_eq!(t.obj_now(bronto).damage, 0);
@@ -321,8 +318,9 @@ fn foundry_inspector_cant_be_removed_while_the_cost_is_determined() {
     let tome = t.hand(P0, "Jayemdae Tome");
     let from = t.asked().len();
     let spell = t.cast(P0, tome).go();
-    assert!(asked_since(&t, from).iter().all(|(p, d)| *p == P0
-        && !matches!(d, mtg_engine::decision::Decision::Priority { .. })));
+    assert!(asked_since(&t, from)
+        .iter()
+        .all(|(p, d)| *p == P0 && !matches!(d, mtg_engine::decision::Decision::Priority { .. })));
     assert_eq!(t.zone(spell), Zone::Stack);
     assert_eq!(tapped_lands(&t, P0), 3);
     // Removing the Inspector afterwards doesn't change the cost that was paid.

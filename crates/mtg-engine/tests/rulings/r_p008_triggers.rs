@@ -222,7 +222,13 @@ fn invasion_of_the_giants_reflexive_trigger_can_be_responded_to() {
 /// P0 casts Snapdax for its mutate cost onto `onto`, putting it on top.
 fn cast_snapdax(t: &mut TestGame, onto: ObjectId) -> ObjectId {
     let card = t.hand(P0, "Snapdax, Apex of the Hunt");
-    for ty in [ManaType::B, ManaType::W, ManaType::W, ManaType::C, ManaType::C] {
+    for ty in [
+        ManaType::B,
+        ManaType::W,
+        ManaType::W,
+        ManaType::C,
+        ManaType::C,
+    ] {
         t.g.players[0].mana_pool.add_type(ty, 1);
     }
     t.answer(P0, DecisionKind::Option, Answer::Index(0));

@@ -207,7 +207,10 @@ fn incendiary_oracle_exiles_creatures_it_dealt_damage_this_turn() {
     // The blocker was dealt damage by the Oracle and died: exiled.
     assert!(!t.on_battlefield(blocker));
     assert!(t.in_exile("Llanowar Elves"));
-    assert!(t.on_battlefield(oracle), "the 2/2 Oracle survives the Elves' 1 damage");
+    assert!(
+        t.on_battlefield(oracle),
+        "the 2/2 Oracle survives the Elves' 1 damage"
+    );
     // With the Oracle still around, a creature it didn't deal damage to goes to the
     // graveyard as usual.
     bolt(&mut t, other);

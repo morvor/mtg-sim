@@ -19,7 +19,11 @@ use crate::oracle::CompileContext;
 
 /// "You may cast ~ from your graveyard using its bestow ability." (Detective's Phoenix;
 /// CR 702.103a): a static ability functioning in the graveyard.
-fn cast_bestowed_from_graveyard(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn cast_bestowed_from_graveyard(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     if l != "you may cast ~ from your graveyard using its bestow ability" {
         return None;
     }
@@ -177,8 +181,9 @@ fn the_exploited_creature(block: &str, ctx: &CompileContext) -> Option<Vec<Abili
     b.it_player = it_player;
     let effect = if let Some(who) = body
         .strip_prefix("return to their owners' hands all ")
-        .and_then(|r| r.strip_suffix(" with toughness less than the exploited creature's toughness"))
-    {
+        .and_then(|r| {
+            r.strip_suffix(" with toughness less than the exploited creature's toughness")
+        }) {
         let (f, _, tail) = parse_object_phrase(who)?;
         if !end(tail).is_empty() {
             return None;
@@ -232,8 +237,11 @@ inventory::submit! { AbilityPattern { name: "[effect] if it exploited that creat
 /// "if it exploited that creature" (Silumgar Scavenger; CR 702.110b): the trigger object
 /// was exploited by the ability's source.
 fn exploited_that_creature(l: &str) -> Option<Condition> {
-    matches!(l, "it exploited that creature" | "~ exploited that creature")
-        .then(|| Condition::Custom(crate::kw::exploit::EXPLOITED_THAT_CREATURE.into()))
+    matches!(
+        l,
+        "it exploited that creature" | "~ exploited that creature"
+    )
+    .then(|| Condition::Custom(crate::kw::exploit::EXPLOITED_THAT_CREATURE.into()))
 }
 
 inventory::submit! { ConditionPattern { name: "it exploited that creature", priority: 100, parse: exploited_that_creature } }

@@ -119,7 +119,14 @@ fn kessig_cagebreakers_counts_on_resolution() {
     assert_eq!(wolves.len(), 2);
     for w in &wolves {
         assert!(t.obj(*w).tapped);
-        assert!(t.g.combat.as_ref().unwrap().attackers.iter().any(|a| a.id == *w));
+        assert!(t
+            .g
+            .combat
+            .as_ref()
+            .unwrap()
+            .attackers
+            .iter()
+            .any(|a| a.id == *w));
     }
 }
 
@@ -458,7 +465,10 @@ fn shadowborn_demon_etb_is_mandatory() {
     let sd = t.enter(P0, "Shadowborn Demon");
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
-    assert!(t.on_battlefield(sd), "the Demon itself isn't a legal target");
+    assert!(
+        t.on_battlefield(sd),
+        "the Demon itself isn't a legal target"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +490,11 @@ fn aatchik_counts_artifact_creature_cards_once() {
     t.graveyard(P0, "Forest");
     t.enter(P0, "Aatchik, Emerald Radian");
     t.resolve_all();
-    assert_eq!(with_subtype(&t, P0, "Insect").len(), 4, "Aatchik and three tokens");
+    assert_eq!(
+        with_subtype(&t, P0, "Insect").len(),
+        4,
+        "Aatchik and three tokens"
+    );
 }
 
 #[test]

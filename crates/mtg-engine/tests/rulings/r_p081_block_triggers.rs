@@ -108,9 +108,16 @@ fn deeproot_warrior_and_amphibious_kavu_trigger_once() {
         "Deeproot Warrior",
         "Deeproot Warrior’s ability triggers only once if multiple creatures block it."
     );
-    ruling!("Amphibious Kavu", "The ability only triggers once per combat.");
+    ruling!(
+        "Amphibious Kavu",
+        "The ability only triggers once per combat."
+    );
     let mut t = TestGame::new(2);
-    let (w, _) = block_with(&mut t, "Deeproot Warrior", &["Grizzly Bears", "Grizzly Bears"]);
+    let (w, _) = block_with(
+        &mut t,
+        "Deeproot Warrior",
+        &["Grizzly Bears", "Grizzly Bears"],
+    );
     assert_eq!(triggers_from(&t, w), 1);
     t.resolve_all();
     assert_eq!(t.pt(w), (3, 3));
@@ -119,7 +126,10 @@ fn deeproot_warrior_and_amphibious_kavu_trigger_once() {
     let (k, _) = block_with(
         &mut t,
         "Amphibious Kavu",
-        &["Merfolk of the Pearl Trident", "Merfolk of the Pearl Trident"],
+        &[
+            "Merfolk of the Pearl Trident",
+            "Merfolk of the Pearl Trident",
+        ],
     );
     assert_eq!(triggers_from(&t, k), 1);
     t.resolve_all();
@@ -578,8 +588,16 @@ fn anzrag_adds_a_combat_phase_each_time_it_resolves() {
     assert!(!tapped(&t, anz));
     finish_combat(&mut t);
     // A second combat phase: Anzrag attacks and is blocked again.
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(anz, pl(P1))]));
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(w2, anz)]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(anz, pl(P1))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(w2, anz)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     assert_eq!(t.g.turn.combat_phases, 2);
     t.resolve_all();
@@ -592,7 +610,10 @@ fn anzrag_adds_a_combat_phase_each_time_it_resolves() {
 #[test]
 fn wiitigo_removes_a_counter_from_any_source() {
     cr!("122.1a");
-    ruling!("Wiitigo", "Any +1/+1 counter from any source can be used with his ability.");
+    ruling!(
+        "Wiitigo",
+        "Any +1/+1 counter from any source can be used with his ability."
+    );
     supported("Wiitigo");
     let mut t = TestGame::new(2);
     let w = t.enter(P0, "Wiitigo");
@@ -662,7 +683,10 @@ fn aisling_leprechaun_turns_the_creature_green_by_a_trigger_after_blocks() {
     t.set_step(P0, Step::BeginningOfCombat);
     attack_with(&mut t, &[(lep, pl(P1))]);
     t.resolve_all();
-    assert!(!t.g.can_block(bears, lep), "a green creature can't block it");
+    assert!(
+        !t.g.can_block(bears, lep),
+        "a green creature can't block it"
+    );
     assert!(t.g.can_block(giant, lep));
     block_and_finish_with_check(&mut t, lep, giant);
 }
@@ -670,13 +694,21 @@ fn aisling_leprechaun_turns_the_creature_green_by_a_trigger_after_blocks() {
 /// P1 blocks `lep` with `giant`: the color change is a trigger; once it resolves the
 /// blocker is green, and its combat damage to the protected Leprechaun is prevented.
 fn block_and_finish_with_check(t: &mut TestGame, lep: ObjectId, giant: ObjectId) {
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, lep)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, lep)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     t.settle();
     assert_eq!(triggers_from(t, lep), 1);
     assert!(!colors(t, giant).contains(&Color::Green), "not green yet");
     t.resolve_all();
-    assert_eq!(colors(t, giant), vec![Color::Green], "green, and only green");
+    assert_eq!(
+        colors(t, giant),
+        vec![Color::Green],
+        "green, and only green"
+    );
     finish_combat(t);
     assert!(t.on_battlefield(lep));
     assert_eq!(marked(t, lep), 0, "damage from a green source is prevented");

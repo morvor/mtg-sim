@@ -13,7 +13,13 @@ use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
-fn creature(t: &mut TestGame, p: PlayerId, name: &str, type_line: &str, pt: (i32, i32)) -> ObjectId {
+fn creature(
+    t: &mut TestGame,
+    p: PlayerId,
+    name: &str,
+    type_line: &str,
+    pt: (i32, i32),
+) -> ObjectId {
     let def = custom_card(name, type_line, "{1}", Some(pt), "");
     t.custom(p, def, Zone::Battlefield)
 }
@@ -41,7 +47,10 @@ fn must_be_blocked_by_a_creature_type_needs_only_one_blocker() {
     );
     supported("Slayer's Cleaver");
     supported("Ace's Baseball Bat");
-    for (eq, ty) in [("Slayer's Cleaver", "Eldrazi"), ("Ace's Baseball Bat", "Dalek")] {
+    for (eq, ty) in [
+        ("Slayer's Cleaver", "Eldrazi"),
+        ("Ace's Baseball Bat", "Dalek"),
+    ] {
         for copies in [1, 2] {
             let mut t = TestGame::new(2);
             let bears = t.battlefield(P0, "Grizzly Bears");
@@ -61,8 +70,14 @@ fn must_be_blocked_by_a_creature_type_needs_only_one_blocker() {
             assert!(!legal_blocks(&mut t, P1, &[(a, giant)]), "{ctx}");
             assert!(legal_blocks(&mut t, P1, &[(a, bears)]), "{ctx}");
             assert!(legal_blocks(&mut t, P1, &[(b, bears)]), "{ctx}");
-            assert!(legal_blocks(&mut t, P1, &[(a, bears), (b, bears), (c, bears)]), "{ctx}");
-            assert!(legal_blocks(&mut t, P1, &[(a, bears), (b, giant), (c, giant)]), "{ctx}");
+            assert!(
+                legal_blocks(&mut t, P1, &[(a, bears), (b, bears), (c, bears)]),
+                "{ctx}"
+            );
+            assert!(
+                legal_blocks(&mut t, P1, &[(a, bears), (b, giant), (c, giant)]),
+                "{ctx}"
+            );
         }
     }
 }
@@ -80,7 +95,10 @@ fn must_be_blocked_by_a_creature_type_doesnt_force_costs_or_impossible_blocks() 
         "Ace's Baseball Bat",
         "If each Dalek that could block the equipped creature is tapped or is affected by a spell or ability that says it can't block, then none of them block. If there's a cost associated with having each of those creatures block, its controller isn't forced to pay the cost, so they don't have to block in that case either."
     );
-    for (eq, ty) in [("Slayer's Cleaver", "Eldrazi"), ("Ace's Baseball Bat", "Dalek")] {
+    for (eq, ty) in [
+        ("Slayer's Cleaver", "Eldrazi"),
+        ("Ace's Baseball Bat", "Dalek"),
+    ] {
         let line = format!("Creature — {ty}");
         // Tapped, and under Pacifism ("can't block").
         let mut t = TestGame::new(2);
@@ -115,7 +133,10 @@ fn must_be_blocked_by_a_creature_type_doesnt_force_costs_or_impossible_blocks() 
 #[test]
 fn cant_be_blocked_by_more_than_one_plus_menace_means_unblockable() {
     cr!("702.111b", "509.1b");
-    ruling!("Rope", "If the equipped creature also has menace, it can't be blocked at all.");
+    ruling!(
+        "Rope",
+        "If the equipped creature also has menace, it can't be blocked at all."
+    );
     ruling!(
         "Wolfrider's Saddle",
         "If the equipped creature has menace, it can't be blocked at all."

@@ -115,7 +115,8 @@ fn x_is_zero_for_cards_outside_the_stack() {
                 moved = t.graveyard(P0, "Chalice of the Void");
                 let s = t.battlefield(P0, case);
                 pool(&mut t, P0, &[(ManaType::W, 1), (ManaType::C, 1)]);
-                t.activate(P0, s, 0, &[Entity::Object(moved)]).expect("activate");
+                t.activate(P0, s, 0, &[Entity::Object(moved)])
+                    .expect("activate");
             }
             "Chthonian Nightmare" => {
                 // X = 0: Hangarback Walker's mana value.
@@ -125,7 +126,8 @@ fn x_is_zero_for_cards_outside_the_stack() {
                 t.g.players[0].counters.insert("energy".into(), 3);
                 t.answer(P0, DecisionKind::X, Answer::Number(0));
                 t.answer_choose(P0, &[Entity::Object(bears)]);
-                t.activate(P0, n, 0, &[Entity::Object(moved)]).expect("activate");
+                t.activate(P0, n, 0, &[Entity::Object(moved)])
+                    .expect("activate");
             }
             _ => {
                 // Devoted Crop-Mate, exerted as it attacks.
@@ -448,7 +450,11 @@ fn emptiness_checks_all_mana_spent_and_doesnt_multiply() {
     // (mana, creatures returned, -1/-1 counters on the target)
     for (mana, returned, counters) in [
         // Two of each: both abilities, whatever paid the hybrid symbols.
-        (vec![(ManaType::W, 2), (ManaType::B, 2), (ManaType::C, 2)], 1, 3),
+        (
+            vec![(ManaType::W, 2), (ManaType::B, 2), (ManaType::C, 2)],
+            1,
+            3,
+        ),
         // Six white: only the first, once.
         (vec![(ManaType::W, 6)], 1, 0),
         // One white, five black: only the second.
@@ -512,7 +518,8 @@ fn lurrus_x_is_zero_in_the_starting_deck() {
             },
             vec![deck, (0..60).map(|_| card("Forest")).collect()],
         );
-        let side = t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
+        let side =
+            t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
         t.answer_choose(P0, &[Entity::Object(side[0])]);
         t.g.start();
         assert_eq!(t.g.companion_of(P0) == Some(side[0]), ok, "{extra}");

@@ -70,10 +70,7 @@ fn commanders_you_control_have_keywords() {
 #[test]
 fn commander_creatures_you_own_have_a_triggered_ability() {
     cr!("903.3", "613.1f", "603.6a");
-    ruling!(
-        "Candlekeep Sage",
-        "each of them will have that ability"
-    );
+    ruling!("Candlekeep Sage", "each of them will have that ability");
     compiles("Candlekeep Sage");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Candlekeep Sage");
@@ -82,10 +79,9 @@ fn commander_creatures_you_own_have_a_triggered_ability() {
     let bears = t.hand(P0, "Grizzly Bears");
     t.g.objects[bears.0 as usize].is_commander = true;
     let before = t.hand_size(P0);
-    let on_bf = t
-        .g
-        .move_object(bears, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let on_bf =
+        t.g.move_object(bears, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.settle();
     t.resolve_all();
     // "When this creature enters ..., draw a card."

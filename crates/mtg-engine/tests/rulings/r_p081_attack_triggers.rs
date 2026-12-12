@@ -7,11 +7,11 @@
 use crate::r_p081_common::*;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
-use mtg_engine::mana::ManaType;
 use mtg_engine::*;
 
 #[test]
@@ -348,11 +348,15 @@ fn wars_toll_lets_the_opponent_tap_lands_in_response() {
     let toll = t.battlefield(P0, "War's Toll");
     let lands = t.lands(P1, "Forest", 3);
     t.set_step(P1, Step::PrecombatMain);
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P1, lands[0], "{G}"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t, P1, lands[0], "{G}"
+    ));
     t.settle();
     assert_eq!(triggers_from(&t, toll), 1);
     // In response, P1 taps another land for mana, then casts Fog with the two mana.
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P1, lands[1], "{G}"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t, P1, lands[1], "{G}"
+    ));
     assert_eq!(t.g.player(P1).mana_pool.total(), 2);
     let fog = t.hand(P1, "Fog");
     t.cast(P1, fog).go();
@@ -361,8 +365,15 @@ fn wars_toll_lets_the_opponent_tap_lands_in_response() {
     assert!(t.in_graveyard(P1, "Fog"));
     assert_eq!(t.g.player(P1).mana_pool.total(), 1);
     t.advance_to(P1, Step::BeginningOfCombat);
-    assert_eq!(t.g.player(P1).mana_pool.total(), 0, "lost at the end of the step");
-    assert!(lands.iter().all(|l| tapped(&t, *l)), "all of P1's lands are tapped");
+    assert_eq!(
+        t.g.player(P1).mana_pool.total(),
+        0,
+        "lost at the end of the step"
+    );
+    assert!(
+        lands.iter().all(|l| tapped(&t, *l)),
+        "all of P1's lands are tapped"
+    );
 }
 
 #[test]
@@ -545,7 +556,10 @@ fn tamiyo_transformed_in_combat_waits_for_a_main_phase() {
     );
     supported("Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar");
     let mut t = TestGame::new(2);
-    let tam = t.battlefield(P0, "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar");
+    let tam = t.battlefield(
+        P0,
+        "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar",
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     // Three Opts during combat: the third card drawn this turn transforms her.
     for _ in 0..3 {
@@ -560,7 +574,10 @@ fn tamiyo_transformed_in_combat_waits_for_a_main_phase() {
     assert!(!t.on_battlefield(t.g.current(tam)));
     // Left alone, she can be activated in the postcombat main phase.
     let mut t = TestGame::new(2);
-    let tam = t.battlefield(P0, "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar");
+    let tam = t.battlefield(
+        P0,
+        "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar",
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     for _ in 0..3 {
         cast_new(&mut t, P0, "Opt", &[]);
@@ -649,7 +666,11 @@ fn balduvian_trading_post_sacrifices_a_mountain_however_it_enters_and_doubles_ei
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Mana Flare");
         let post = t.battlefield(P0, "Balduvian Trading Post");
-        t.answer(P0, DecisionKind::Option, Answer::Index(if choice == ManaType::R { 1 } else { 0 }));
+        t.answer(
+            P0,
+            DecisionKind::Option,
+            Answer::Index(if choice == ManaType::R { 1 } else { 0 }),
+        );
         assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, post, "Add"));
         t.resolve_all();
         let pool = &t.g.player(P0).mana_pool;

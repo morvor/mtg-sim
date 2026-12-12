@@ -98,9 +98,10 @@ pub fn casts_targeting(t: &mut TestGame, p: PlayerId, name: &str, target: Entity
     {
         let mut script = t.script.lock().unwrap();
         let q = &mut script.queues[p.idx()];
-        if let Some(i) = q.iter().rposition(|(k, a)| {
-            *k == DecisionKind::Targets && *a == Answer::Entities(vec![target])
-        }) {
+        if let Some(i) = q
+            .iter()
+            .rposition(|(k, a)| *k == DecisionKind::Targets && *a == Answer::Entities(vec![target]))
+        {
             q.remove(i);
         }
     }

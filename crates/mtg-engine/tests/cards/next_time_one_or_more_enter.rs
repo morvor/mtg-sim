@@ -84,13 +84,12 @@ fn mystic_reflection_copies_tokens_created_together() {
     let make = t.hand(P0, "Raise the Alarm");
     t.cast(P0, make).go();
     t.resolve_all();
-    let tokens: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| t.obj(*id).is_token())
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| t.obj(*id).is_token())
+            .collect();
     assert_eq!(tokens.len(), 2);
     for id in tokens {
         assert_eq!(t.obj(id).chars.name, "Hill Giant");

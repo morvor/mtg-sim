@@ -623,7 +623,11 @@ fn a_prevention_follow_up_comes_after_the_whole_damage_event() {
             ("Deflecting Palm".to_string(), 2)
         ]
     );
-    assert_eq!(triggers_of(&t, sp), 2, "two events in which P0 was dealt damage");
+    assert_eq!(
+        triggers_of(&t, sp),
+        2,
+        "two events in which P0 was dealt damage"
+    );
 }
 
 #[test]

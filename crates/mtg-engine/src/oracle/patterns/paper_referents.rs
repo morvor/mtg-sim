@@ -19,9 +19,15 @@ use crate::oracle::phrases::*;
 /// Whether the card's trigger is about "a [w]" as its subject.
 fn trigger_subject_is(w: &str) -> bool {
     let raw = crate::oracle::raw_text().to_lowercase();
-    let named = ["whenever a ", "whenever an ", "whenever another ", "when a ", "when an "]
-        .iter()
-        .any(|p| raw.contains(&format!("{p}{w} ")));
+    let named = [
+        "whenever a ",
+        "whenever an ",
+        "whenever another ",
+        "when a ",
+        "when an ",
+    ]
+    .iter()
+    .any(|p| raw.contains(&format!("{p}{w} ")));
     named && !raw.contains(&format!("by a {w}")) && !raw.contains(&format!("by an {w}"))
 }
 
@@ -180,7 +186,9 @@ inventory::submit! { EffectPattern { name: "if the exiled creature was a [qualit
 /// associated only with its token creature").
 fn single_token_card() -> bool {
     let raw = crate::oracle::raw_text().to_lowercase();
-    raw.matches("create ").count() == 1 && raw.contains("create a token") && !raw.contains(" tokens")
+    raw.matches("create ").count() == 1
+        && raw.contains("create a token")
+        && !raw.contains(" tokens")
 }
 
 /// The token the card's other ability created, while it's on the battlefield.
@@ -247,7 +255,12 @@ fn one_and_the_other(l: &str, b: &mut Builder) -> Option<Effect> {
         Effect::Seq(v) => v.iter().find_map(|e| match e {
             Effect::Store {
                 var,
-                sel: Sel::Choose { filter: Filter::In(g), count: Value::Const(1), .. },
+                sel:
+                    Sel::Choose {
+                        filter: Filter::In(g),
+                        count: Value::Const(1),
+                        ..
+                    },
             } if *var == super::referents_batches::ONE_OF_THEM => Some((**g).clone()),
             _ => None,
         }),

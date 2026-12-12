@@ -47,11 +47,7 @@ fn paradigm_cards_are_lessons() {
 
 #[test]
 fn paradigm_cards_compile() {
-    assert_supported(&[
-        PRACTICUM,
-        "Decorum Dissertation",
-        "Restoration Seminar",
-    ]);
+    assert_supported(&[PRACTICUM, "Decorum Dissertation", "Restoration Seminar"]);
 }
 
 #[test]

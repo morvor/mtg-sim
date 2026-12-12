@@ -168,7 +168,10 @@ fn a_spell_already_targeting_your_creature_fizzles_when_the_veil_resolves() {
         }
         t.cast(P0, card).go();
         t.resolve();
-        assert!(t.on_battlefield(bears), "{name}: nothing happens right away");
+        assert!(
+            t.on_battlefield(bears),
+            "{name}: nothing happens right away"
+        );
         assert_eq!(t.stack_len(), 1);
         t.resolve_all();
         assert!(t.on_battlefield(bears), "{name}: Unsummon didn't resolve");
@@ -199,7 +202,11 @@ fn an_aura_spell_targets_but_an_attached_aura_doesnt() {
     let aura = crate::r_s06_common::attach_new(&mut t, P1, "Claustrophobia", bears);
     cast_new(&mut t, P0, "Autumn's Veil", &[]);
     t.resolve_all();
-    assert_eq!(t.obj_now(aura).attached_to, Some(obj(bears)), "stays attached");
+    assert_eq!(
+        t.obj_now(aura).attached_to,
+        Some(obj(bears)),
+        "stays attached"
+    );
     // A new Claustrophobia can't target the Giant.
     assert!(!targetable(&mut t, P1, "Claustrophobia", other));
 }
@@ -264,7 +271,10 @@ fn fiendslayer_paladin_is_hit_by_untargeted_red_spells() {
     let mut t = TestGame::new(2);
     let pal = t.battlefield(P0, "Fiendslayer Paladin");
     assert!(!targetable(&mut t, P1, "Lightning Bolt", pal));
-    assert!(targetable(&mut t, P0, "Lightning Bolt", pal), "your own red spells may");
+    assert!(
+        targetable(&mut t, P0, "Lightning Bolt", pal),
+        "your own red spells may"
+    );
     t.set_step(P1, Step::PrecombatMain);
     cast_new(&mut t, P1, "Pyroclasm", &[]);
     t.resolve_all();
@@ -416,7 +426,11 @@ fn mask_of_law_and_grace_changed_to_white_falls_off() {
             .position(|x| *x == c)
             .unwrap()
     };
-    t.answer(P0, DecisionKind::Option, Answer::Index(idx(Color::Black, None)));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(idx(Color::Black, None)),
+    );
     t.answer(
         P0,
         DecisionKind::Option,
@@ -479,7 +493,10 @@ fn sandstalker_moloch_counts_a_countered_or_pending_blue_spell() {
         }
         // Opt is still on the stack otherwise.
         let hand = t.hand_size(P0);
-        t.answer_choose_moved(P0, &[obj(t.g.player(P0).library[t.g.player(P0).library.len() - 1])]);
+        t.answer_choose_moved(
+            P0,
+            &[obj(t.g.player(P0).library[t.g.player(P0).library.len() - 1])],
+        );
         let moloch = cast_new(&mut t, P0, "Sandstalker Moloch", &[]);
         t.resolve();
         assert!(t.on_battlefield(t.g.current(moloch)));
@@ -600,7 +617,9 @@ fn reap_counts_the_black_permanents_of_the_target_opponent_as_cast() {
     t.cast(P0, card).go();
     // The opponent is a specific target: P1 or P2 were offered.
     let cands = crate::r_s02_common::target_candidates(&t, P0, from);
-    assert!(cands.iter().any(|c| c.contains(&pl(P1)) && c.contains(&pl(P2))));
+    assert!(cands
+        .iter()
+        .any(|c| c.contains(&pl(P1)) && c.contains(&pl(P2))));
     // One of P1's black permanents dies in response: both cards still return.
     cast_new(&mut t, P0, "Murder", &[obj(k1)]);
     t.resolve();
@@ -663,7 +682,10 @@ fn outrider_en_kor_chooses_which_simultaneous_source_is_redirected() {
         assert_eq!(items.len(), 2, "{items:?}");
         let hawk_redirected = items[first].contains("Vampire Nighthawk");
         if hawk_redirected {
-            assert!(died(&t, giant), "the Nighthawk's deathtouch damage went to the Giant");
+            assert!(
+                died(&t, giant),
+                "the Nighthawk's deathtouch damage went to the Giant"
+            );
             assert!(!died(&t, out), "{items:?}");
             assert_eq!(marked(&t, out), 1);
         } else {
@@ -672,7 +694,10 @@ fn outrider_en_kor_chooses_which_simultaneous_source_is_redirected() {
         }
         outrider_died.push(died(&t, out));
     }
-    assert_ne!(outrider_died[0], outrider_died[1], "the choice decides which damage is redirected");
+    assert_ne!(
+        outrider_died[0], outrider_died[1],
+        "the choice decides which damage is redirected"
+    );
     // Two shields: each may take a different source's damage.
     let mut t = TestGame::new(2);
     let out = t.battlefield(P0, "Outrider en-Kor");

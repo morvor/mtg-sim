@@ -250,7 +250,10 @@ fn blitzwing_converts_when_no_life_was_lost_this_way() {
     );
     let play = |lost: u32| {
         let mut t = TestGame::new(2);
-        let bw = t.battlefield(P0, "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant");
+        let bw = t.battlefield(
+            P0,
+            "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant",
+        );
         if lost > 0 {
             t.g.lose_life(P1, lost);
             t.g.flush_events();
@@ -263,15 +266,9 @@ fn blitzwing_converts_when_no_life_was_lost_this_way() {
         (t.life(P1), name)
     };
     // The opponent lost 3 life this turn: they lose 3 more, and Blitzwing stays.
-    assert_eq!(
-        play(3),
-        (14, "Blitzwing, Cruel Tormentor".to_string())
-    );
+    assert_eq!(play(3), (14, "Blitzwing, Cruel Tormentor".to_string()));
     // No life lost this way: Blitzwing converts.
-    assert_eq!(
-        play(0),
-        (20, "Blitzwing, Adaptive Assailant".to_string())
-    );
+    assert_eq!(play(0), (20, "Blitzwing, Adaptive Assailant".to_string()));
 }
 
 #[test]

@@ -55,7 +55,9 @@ fn player_adds(l: &str, b: &mut Builder) -> Option<Effect> {
             ])),
             Effect::AddMana {
                 mana:
-                    ManaProduction::Fixed(_) | ManaProduction::Amount(..) | ManaProduction::ChosenColor(_),
+                    ManaProduction::Fixed(_)
+                    | ManaProduction::Amount(..)
+                    | ManaProduction::ChosenColor(_),
                 ..
             } => Some(e),
             // After "Choose a color.": that color.

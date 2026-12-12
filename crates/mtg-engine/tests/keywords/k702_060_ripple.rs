@@ -48,7 +48,13 @@ fn ripple_casts_revealed_cards_with_the_same_name_for_free() {
     assert_eq!(t.g.history.spells_cast.len(), 3);
     // The revealed cards not cast went to the bottom.
     assert_eq!(t.library_size(P0), library - 2);
-    assert_eq!(t.g.player(P0).library.first().map(|c| t.g.obj(*c).chars.name.to_string()), Some("Filler".to_string()));
+    assert_eq!(
+        t.g.player(P0)
+            .library
+            .first()
+            .map(|c| t.g.obj(*c).chars.name.to_string()),
+        Some("Filler".to_string())
+    );
     let names = library_top_first(&t, P0);
     assert_eq!(names[names.len() - 2], "Grizzly Bears");
     // The cast copies have ripple too: their triggers go on the stack.

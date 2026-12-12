@@ -42,7 +42,10 @@ pub fn disguise(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
         .go();
     t.resolve_all();
     let id = t.g.current(spell);
-    assert!(t.obj(id).face_down && t.on_battlefield(id), "{name} not face down");
+    assert!(
+        t.obj(id).face_down && t.on_battlefield(id),
+        "{name} not face down"
+    );
     id
 }
 

@@ -120,7 +120,11 @@ fn the_affected_player_orders_oboshs_doubling_against_a_prevention_shield() {
         assert_eq!(options.len(), 1, "P1 orders the effects: {options:?}");
         assert_eq!(options[0].len(), 2, "{options:?}");
         let doubling_first = options[0][pick].to_lowercase().contains("obosh");
-        assert_eq!(t.life(P1), if doubling_first { 19 } else { 20 }, "{options:?}");
+        assert_eq!(
+            t.life(P1),
+            if doubling_first { 19 } else { 20 },
+            "{options:?}"
+        );
     }
 }
 
@@ -138,7 +142,13 @@ fn bite_down_on_crime_deals_no_damage_when_either_target_is_illegal() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
-    cast(&mut t, P0, "Bite Down on Crime", "3G", &[obj(bears), obj(giant)]);
+    cast(
+        &mut t,
+        P0,
+        "Bite Down on Crime",
+        "3G",
+        &[obj(bears), obj(giant)],
+    );
     kill(&mut t, giant);
     t.resolve_all();
     assert_eq!(t.pt(bears), (4, 2));
@@ -147,7 +157,13 @@ fn bite_down_on_crime_deals_no_damage_when_either_target_is_illegal() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
-    let spell = cast(&mut t, P0, "Bite Down on Crime", "3G", &[obj(bears), obj(giant)]);
+    let spell = cast(
+        &mut t,
+        P0,
+        "Bite Down on Crime",
+        "3G",
+        &[obj(bears), obj(giant)],
+    );
     kill(&mut t, bears);
     t.resolve_all();
     assert!(resolved(&t, spell), "one target is still legal (CR 608.2b)");
@@ -158,6 +174,12 @@ fn bite_down_on_crime_deals_no_damage_when_either_target_is_illegal() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
-    cast_resolve(&mut t, P0, "Bite Down on Crime", "3G", &[obj(bears), obj(giant)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Bite Down on Crime",
+        "3G",
+        &[obj(bears), obj(giant)],
+    );
     assert!(t.in_graveyard(P1, "Hill Giant"));
 }

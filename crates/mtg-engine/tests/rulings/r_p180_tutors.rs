@@ -121,9 +121,8 @@ fn aether_searcher_uses_its_controllers_notes() {
     search_hand_and_cast(&mut t, bolt);
     t.answer_targets(P0, &[Entity::Player(P1)]);
     // P1's Aether Searcher enters under P0's control.
-    let id = t
-        .g
-        .create_card_object(card("Aether Searcher"), P1, Zone::Nowhere);
+    let id =
+        t.g.create_card_object(card("Aether Searcher"), P1, Zone::Nowhere);
     t.g.move_object_ev(mtg_engine::replacement::MoveEv {
         obj: id,
         to: Zone::Battlefield,
@@ -290,7 +289,11 @@ fn demonic_bargain_must_find_a_card_and_keeps_the_thirteen_exiled() {
     cast_resolve(&mut t, P0, "Demonic Bargain", &[]);
     assert_eq!(t.hand_size(P0), hand + 1);
     assert_eq!(t.library_size(P0), 1);
-    let exiled = t.g.exile.iter().filter(|c| t.g.obj(**c).owner == P0).count();
+    let exiled =
+        t.g.exile
+            .iter()
+            .filter(|c| t.g.obj(**c).owner == P0)
+            .count();
     assert_eq!(exiled, 13);
     // Thirteen cards: all exiled, nothing to put into the hand.
     let mut t = TestGame::new(2);
@@ -331,9 +334,9 @@ fn maralen_stops_every_draw_and_its_trigger_is_mandatory() {
     // No draw; one card searched for even though P0 tried to find none; 3 life lost.
     assert_eq!(t.hand_size(P0), hand + 1);
     assert!(
-        !t.g.turn_events.iter().any(
-            |e| matches!(e, mtg_engine::events::Event::Drew { player, .. } if *player == P0)
-        ),
+        !t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, mtg_engine::events::Event::Drew { player, .. } if *player == P0)),
         "the draw step's draw didn't happen"
     );
     assert_eq!(triggered_from(&t, maralen), 1);
@@ -384,7 +387,9 @@ fn grozoth_finds_cards_with_mana_value_exactly_nine() {
     t.resolve_all();
     let cands = crate::r_s03_common::choice_candidates(&t, from, "");
     assert!(cands.iter().any(|c| c.contains(&obj(other))));
-    assert!(cands.iter().all(|c| !c.contains(&obj(crusher)) && !c.contains(&obj(bears))));
+    assert!(cands
+        .iter()
+        .all(|c| !c.contains(&obj(crusher)) && !c.contains(&obj(bears))));
     assert_eq!(t.zone(t.g.current(other)), Zone::Hand(P0));
     assert_eq!(t.zone(t.g.current(crusher)), Zone::Library(P0));
 }

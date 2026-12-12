@@ -73,7 +73,11 @@ fn unexpected_results_land_and_nonland_cards() {
         t.answer_yes(P0, yes);
         t.resolve_all();
         assert_eq!(t.zone(c), Zone::Library(P0), "{card}");
-        assert_eq!(t.g.player(P0).library.last(), Some(&c), "{card}: not on top");
+        assert_eq!(
+            t.g.player(P0).library.last(),
+            Some(&c),
+            "{card}: not on top"
+        );
     }
     // Other timing restrictions apply: Gorilla War Cry (only during combat) can't be cast
     // in the main phase.
@@ -92,7 +96,10 @@ fn unexpected_results_land_and_nonland_cards() {
     t.answer_targets(P0, &[obj(theirs)]);
     t.answer_choose(P0, &[obj(mine)]);
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Grizzly Bears"), "the additional cost wasn't paid");
+    assert!(
+        t.in_graveyard(P0, "Grizzly Bears"),
+        "the additional cost wasn't paid"
+    );
     assert!(t.in_graveyard(P1, "Hill Giant"));
 }
 
@@ -198,10 +205,15 @@ fn the_moment_phasing_out_ends_for_as_long_as_effects_but_isnt_leaving() {
     assert_eq!(t.obj_now(bears).controller, P0);
     let moment = t.battlefield(P0, "The Moment");
     mana(&mut t, P0);
-    t.activate(P0, moment, 0, &[obj(sower)]).expect("The Moment");
+    t.activate(P0, moment, 0, &[obj(sower)])
+        .expect("The Moment");
     t.resolve_all();
     assert!(t.obj_now(sower).phased_out);
-    assert_eq!(t.obj_now(bears).controller, P1, "the control effect didn't end");
+    assert_eq!(
+        t.obj_now(bears).controller,
+        P1,
+        "the control effect didn't end"
+    );
     // Fairgrounds Warden phases out: the exiled card doesn't return; it returns once the
     // Warden actually leaves.
     let mut t = TestGame::new(2);
@@ -214,7 +226,10 @@ fn the_moment_phasing_out_ends_for_as_long_as_effects_but_isnt_leaving() {
     t.activate(P0, moment, 0, &[obj(w)]).expect("The Moment");
     t.resolve_all();
     assert!(t.obj_now(w).phased_out);
-    assert!(t.in_exile("Grizzly Bears"), "returned when the Warden phased out");
+    assert!(
+        t.in_exile("Grizzly Bears"),
+        "returned when the Warden phased out"
+    );
     // The Moment leaves: the Warden phases in, the Bears is still exiled.
     destroy_and_flush(&mut t, moment);
     t.settle();
@@ -260,11 +275,22 @@ fn rose_tyler_counts_suspended_cards() {
         let mut t = TestGame::new(2);
         let rose = t.battlefield(P0, "Rose Tyler");
         // An exiled card with a time counter: suspended only if it has suspend.
-        let c = t.exile(P0, if suspended { "Rift Bolt" } else { "Grizzly Bears" });
+        let c = t.exile(
+            P0,
+            if suspended {
+                "Rift Bolt"
+            } else {
+                "Grizzly Bears"
+            },
+        );
         t.g.add_counters(obj(c), counters::TIME, 1, None);
         attack_with(&mut t, &[(rose, Entity::Player(P1))]);
         t.resolve_all();
-        assert_eq!(t.counters(rose, counters::TIME), suspended as u32, "{suspended}");
+        assert_eq!(
+            t.counters(rose, counters::TIME),
+            suspended as u32,
+            "{suspended}"
+        );
     }
 }
 
@@ -326,7 +352,11 @@ fn an_equipment_that_is_a_creature_cant_equip() {
     mana(&mut t, P0);
     let _ = t.activate(P0, bs, 0, &[obj(bears)]);
     t.resolve_all();
-    assert_eq!(t.obj_now(bs).attached_to, None, "a creature Equipment got attached");
+    assert_eq!(
+        t.obj_now(bs).attached_to,
+        None,
+        "a creature Equipment got attached"
+    );
     // Dan Lewis: a noncreature artifact is Equipment and can equip.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -368,7 +398,9 @@ fn badgermole_cub_only_sees_creatures_tapped_for_their_own_tap_mana_abilities() 
     let elves = t.battlefield(P0, "Llanowar Elves");
     let drum = t.battlefield(P0, "Springleaf Drum");
     t.answer_choose(P0, &[obj(elves)]);
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, drum, "one mana"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t, P0, drum, "one mana"
+    ));
     assert!(t.obj_now(elves).tapped);
     assert_eq!(t.g.player(P0).mana_pool.total(), 1);
 }
@@ -398,7 +430,11 @@ fn phasing_in_tapped_isnt_becoming_tapped() {
     t.settle();
     let o = t.obj_now(bears);
     assert!(!o.phased_out && o.tapped);
-    assert_eq!(t.stack_len(), 0, "phasing in tapped triggered Verity Circle");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "phasing in tapped triggered Verity Circle"
+    );
 }
 
 #[test]

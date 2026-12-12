@@ -27,21 +27,20 @@ fn simultaneous_entries_choose_different_modes_and_only_three_are_chosen() {
     // Four abilities triggered; only three could be put on the stack, each with a mode
     // that hadn't been chosen.
     assert_eq!(t.stack_len(), 3);
-    let chosen: Vec<Vec<usize>> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| {
-            t.g.obj(*s)
-                .stack
-                .as_ref()
-                .unwrap()
-                .chosen
-                .iter()
-                .filter_map(|c| c.mode)
-                .collect()
-        })
-        .collect();
+    let chosen: Vec<Vec<usize>> =
+        t.g.stack
+            .iter()
+            .map(|s| {
+                t.g.obj(*s)
+                    .stack
+                    .as_ref()
+                    .unwrap()
+                    .chosen
+                    .iter()
+                    .filter_map(|c| c.mode)
+                    .collect()
+            })
+            .collect();
     let mut all: Vec<usize> = chosen.iter().flatten().copied().collect();
     all.sort();
     assert_eq!(all, vec![0, 1, 2]);

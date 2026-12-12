@@ -31,9 +31,9 @@ fn alternatives(t: &TestGame, p: PlayerId, card: ObjectId) -> Vec<CastMethod> {
 fn alt_castable(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     let saved = t.g.turn.priority;
     t.g.turn.priority = Some(p);
-    let ok = t.g.legal_actions(p).iter().any(|a| {
-        matches!(a, Action::Cast { card: c, method: CastMethod::Alternative(_) } if *c == card)
-    });
+    let ok = t.g.legal_actions(p).iter().any(
+        |a| matches!(a, Action::Cast { card: c, method: CastMethod::Alternative(_) } if *c == card),
+    );
     t.g.turn.priority = saved;
     ok
 }
@@ -52,10 +52,7 @@ fn pay_life_instead_if_you_control_a_swamp() {
     let swamp = t.lands(P0, "Swamp", 1)[0];
     let alts = alternatives(&t, P0, snuff);
     assert_eq!(alts.len(), 1);
-    t.cast(P0, snuff)
-        .method(alts[0].clone())
-        .target(bears)
-        .go();
+    t.cast(P0, snuff).method(alts[0].clone()).target(bears).go();
     assert_eq!(t.life(P0), 16);
     // No mana was spent.
     assert!(!t.obj_now(swamp).tapped);

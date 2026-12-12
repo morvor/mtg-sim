@@ -349,8 +349,7 @@ impl KeywordRules for Convoke {
     }
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
-        (name == CONVOKED_COUNT)
-            .then(|| g.cast_info(ctx).map_or(0, |c| c.convoked.len() as i64))
+        (name == CONVOKED_COUNT).then(|| g.cast_info(ctx).map_or(0, |c| c.convoked.len() as i64))
     }
 }
 

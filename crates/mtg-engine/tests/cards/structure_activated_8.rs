@@ -46,12 +46,18 @@ fn hopeful_vigil_sacrifices_itself_on_resolution() {
     let mut t = TestGame::new(2);
     let v = t.battlefield(P0, "Hopeful Vigil");
     t.lands(P0, "Plains", 2);
-    assert!(act(&mut t, P0, v, "sacrifice", &[]).is_err(), "needs {{2}}{{W}}");
+    assert!(
+        act(&mut t, P0, v, "sacrifice", &[]).is_err(),
+        "needs {{2}}{{W}}"
+    );
     t.clear_answers();
     t.lands(P0, "Plains", 1);
     act(&mut t, P0, v, "sacrifice", &[]).unwrap();
     assert_eq!(untapped(&t, P0, "Plains"), 0);
-    assert!(t.on_battlefield(v), "the sacrifice is the effect, not the cost");
+    assert!(
+        t.on_battlefield(v),
+        "the sacrifice is the effect, not the cost"
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Hopeful Vigil"));
     assert_eq!(scries(&t), vec![2], "its leaves-the-battlefield trigger");
@@ -149,14 +155,20 @@ fn pardic_swordsmith_discards_at_random_to_pump_power() {
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Pardic Swordsmith");
     t.lands(P0, "Mountain", 2);
-    assert!(act(&mut t, P0, s, "discard", &[]).is_err(), "no card to discard");
+    assert!(
+        act(&mut t, P0, s, "discard", &[]).is_err(),
+        "no card to discard"
+    );
     t.clear_answers();
     t.hand(P0, "Forest");
     t.hand(P0, "Island");
     act(&mut t, P0, s, "discard", &[]).unwrap();
     assert_eq!(t.hand_size(P0), 1, "discarded as a cost");
     assert_eq!(t.graveyard_size(P0), 1);
-    assert!(entity_choices(&t, P0).is_empty(), "at random: nobody chooses");
+    assert!(
+        entity_choices(&t, P0).is_empty(),
+        "at random: nobody chooses"
+    );
     t.resolve_all();
     assert_eq!(t.pt(s), (3, 1));
     next_turn(&mut t);
@@ -205,7 +217,10 @@ fn phyrexian_vault_sacrifices_a_creature_to_draw() {
     let v = t.battlefield(P0, "Phyrexian Vault");
     t.lands(P0, "Wastes", 2);
     let theirs = t.battlefield(P1, "Grizzly Bears");
-    assert!(act(&mut t, P0, v, "draw", &[]).is_err(), "no creature to sacrifice");
+    assert!(
+        act(&mut t, P0, v, "draw", &[]).is_err(),
+        "no creature to sacrifice"
+    );
     t.clear_answers();
     let elves = t.battlefield(P0, "Llanowar Elves");
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -272,7 +287,10 @@ fn tap_to_grant_a_keyword_until_end_of_turn() {
             assert_eq!(t.life(P1), 19, "1 damage tramples over the 1/1 blocker");
         }
         next_turn(&mut t);
-        assert!(!t.obj_now(bears).has_keyword(kw), "{card}: until end of turn");
+        assert!(
+            !t.obj_now(bears).has_keyword(kw),
+            "{card}: until end of turn"
+        );
     }
 }
 
@@ -304,7 +322,10 @@ fn noose_constrictor_discards_a_card_to_pump_itself() {
     let mut t = TestGame::new(2);
     let n = t.battlefield(P0, "Noose Constrictor");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    assert!(act(&mut t, P0, n, "discard", &[]).is_err(), "nothing to discard");
+    assert!(
+        act(&mut t, P0, n, "discard", &[]).is_err(),
+        "nothing to discard"
+    );
     t.clear_answers();
     let keep = t.hand(P0, "Forest");
     let toss = t.hand(P0, "Island");
@@ -392,7 +413,10 @@ fn mindless_automaton_discards_for_a_counter() {
     let m = with_p1p1(&mut t, P0, "Mindless Automaton", 2);
     let other = with_p1p1(&mut t, P0, "Mindless Automaton", 2);
     t.lands(P0, "Wastes", 1);
-    assert!(act(&mut t, P0, m, "discard", &[]).is_err(), "no card to discard");
+    assert!(
+        act(&mut t, P0, m, "discard", &[]).is_err(),
+        "no card to discard"
+    );
     t.clear_answers();
     t.hand(P0, "Forest");
     act(&mut t, P0, m, "discard", &[]).unwrap();
@@ -529,7 +553,10 @@ fn graveyard_marshal_exiles_a_creature_card_for_a_tapped_zombie() {
     t.lands(P0, "Swamp", 3);
     let land = t.graveyard(P0, "Forest");
     let theirs = t.graveyard(P1, "Grizzly Bears");
-    assert!(act(&mut t, P0, m, "create", &[]).is_err(), "no creature card");
+    assert!(
+        act(&mut t, P0, m, "create", &[]).is_err(),
+        "no creature card"
+    );
     t.clear_answers();
     let bears = t.graveyard(P0, "Grizzly Bears");
     act(&mut t, P0, m, "create", &[]).unwrap();
@@ -572,11 +599,17 @@ fn anurid_swarmsnapper_can_block_an_additional_creature() {
     );
     go_to(&mut t, Step::DeclareAttackers);
     assert!(legal_blocks(&t, P1, &[(s, a)]));
-    assert!(!legal_blocks(&t, P1, &[(s, a), (s, b)]), "one block by default");
+    assert!(
+        !legal_blocks(&t, P1, &[(s, a), (s, b)]),
+        "one block by default"
+    );
     act(&mut t, P1, s, "additional", &[]).unwrap();
     t.resolve_all();
     assert!(legal_blocks(&t, P1, &[(s, a), (s, b)]), "two now");
-    assert!(!legal_blocks(&t, P1, &[(s, a), (s, b), (s, c)]), "not three");
+    assert!(
+        !legal_blocks(&t, P1, &[(s, a), (s, b), (s, c)]),
+        "not three"
+    );
     act(&mut t, P1, s, "additional", &[]).unwrap();
     t.resolve_all();
     assert!(legal_blocks(&t, P1, &[(s, a), (s, b), (s, c)]), "it stacks");
@@ -593,7 +626,10 @@ fn anurid_swarmsnapper_can_block_an_additional_creature() {
     t2.advance_to(P0, Step::BeginningOfCombat);
     declare(&mut t2, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
     go_to(&mut t2, Step::DeclareAttackers);
-    assert!(!legal_blocks(&t2, P1, &[(s, a), (s, b)]), "the effect ended");
+    assert!(
+        !legal_blocks(&t2, P1, &[(s, a), (s, b)]),
+        "the effect ended"
+    );
 }
 
 #[test]
@@ -606,7 +642,10 @@ fn elemental_masterpiece_discards_itself_for_a_treasure() {
     t.battlefield(P0, "Island");
     t.battlefield(P0, "Mountain");
     act(&mut t, P0, m, "treasure", &[]).unwrap();
-    assert!(t.in_graveyard(P0, "Elemental Masterpiece"), "discarded as a cost");
+    assert!(
+        t.in_graveyard(P0, "Elemental Masterpiece"),
+        "discarded as a cost"
+    );
     assert_eq!(untapped(&t, P0, "Island") + untapped(&t, P0, "Mountain"), 0);
     t.resolve_all();
     let tr = subtype_ids(&t, P0, "Treasure");
@@ -722,7 +761,11 @@ fn moggcatcher_puts_a_goblin_permanent_card_onto_the_battlefield() {
     assert!(t.obj_now(m).tapped);
     t.resolve_all();
     let c = entity_choices(&t, P0).pop().unwrap();
-    assert_eq!(c, vec![Entity::Object(gob)], "a kindred Goblin instant isn't a permanent card");
+    assert_eq!(
+        c,
+        vec![Entity::Object(gob)],
+        "a kindred Goblin instant isn't a permanent card"
+    );
     assert!(!c.contains(&Entity::Object(tarfire)) && !c.contains(&Entity::Object(bears)));
     let v = t.named_on_battlefield("Raging Goblin");
     assert_eq!(v.len(), 1);
@@ -805,7 +848,10 @@ fn drowner_of_secrets_taps_an_untapped_merfolk_to_mill() {
     t.answer_choose(P0, &[Entity::Object(d)]);
     act(&mut t, P0, d, "mills", &[Entity::Player(P1)]).unwrap();
     let c = entity_choices(&t, P0).pop().unwrap();
-    assert!(c.contains(&Entity::Object(d)), "itself, even summoning sick");
+    assert!(
+        c.contains(&Entity::Object(d)),
+        "itself, even summoning sick"
+    );
     assert!(c.contains(&Entity::Object(fish)));
     assert!(!c.contains(&Entity::Object(bears)) && !c.contains(&Entity::Object(theirs)));
     assert!(t.obj_now(d).tapped);
@@ -919,7 +965,10 @@ fn sandsower_taps_three_creatures_to_tap_target_creature() {
     let a = t.battlefield_sick(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Llanowar Elves");
     let theirs = t.battlefield(P1, "Hill Giant");
-    t.answer_choose(P0, &[Entity::Object(s), Entity::Object(a), Entity::Object(b)]);
+    t.answer_choose(
+        P0,
+        &[Entity::Object(s), Entity::Object(a), Entity::Object(b)],
+    );
     act(&mut t, P0, s, "tap target", &[Entity::Object(theirs)]).unwrap();
     assert!(t.obj_now(s).tapped && t.obj_now(a).tapped && t.obj_now(b).tapped);
     t.resolve_all();
@@ -975,7 +1024,10 @@ fn seal_of_cleansing_sacrifices_to_destroy_an_artifact_or_enchantment() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let land = t.battlefield(P1, "Forest");
     act(&mut t, P0, s, "destroy", &[Entity::Object(anthem)]).unwrap();
-    assert!(t.in_graveyard(P0, "Seal of Cleansing"), "sacrificed as the cost");
+    assert!(
+        t.in_graveyard(P0, "Seal of Cleansing"),
+        "sacrificed as the cost"
+    );
     let c = target_choices(&t, P0).pop().unwrap();
     assert!(c.contains(&Entity::Object(ring)) && c.contains(&Entity::Object(anthem)));
     assert!(!c.contains(&Entity::Object(bears)) && !c.contains(&Entity::Object(land)));

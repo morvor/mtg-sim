@@ -47,9 +47,9 @@ impl KeywordRules for AssignAsThoughUnblocked {
 
     fn assigns_as_though_unblocked(&self, g: &mut Game, creature: ObjectId) -> bool {
         let controller = g.obj(creature).controller;
-        if g.player(controller).has_mod(
-            |m| matches!(m, PlayerModification::Custom(n) if n == ALL_ASSIGN_UNBLOCKED),
-        ) {
+        if g.player(controller)
+            .has_mod(|m| matches!(m, PlayerModification::Custom(n) if n == ALL_ASSIGN_UNBLOCKED))
+        {
             return true;
         }
         if has_ability(g, creature, ASSIGNS_UNBLOCKED) {

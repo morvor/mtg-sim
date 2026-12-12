@@ -53,7 +53,11 @@ fn each_face_has_its_own_power_toughness_and_loyalty() {
     let mut t = TestGame::new(2);
     // Off the battlefield: only the front face — a 2/2 creature with no loyalty, mana
     // value 3.
-    for id in [t.hand(P0, NISSA), t.graveyard(P0, NISSA), t.exile(P0, NISSA)] {
+    for id in [
+        t.hand(P0, NISSA),
+        t.graveyard(P0, NISSA),
+        t.exile(P0, NISSA),
+    ] {
         let o = t.obj(id);
         assert_eq!(o.chars.name, "Nissa, Vastwood Seer");
         assert!(o.is_creature() && !o.is(CardType::Planeswalker));

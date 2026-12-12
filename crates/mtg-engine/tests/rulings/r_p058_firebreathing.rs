@@ -119,7 +119,10 @@ fn akki_avalanchers_once_each_turn_after_a_control_change() {
     t.resolve_all();
     assert_eq!(t.pt(akki), (3, 1));
     give_control(&mut t, akki, P1);
-    assert!(!can_activate(&mut t, P1, akki), "already activated this turn");
+    assert!(
+        !can_activate(&mut t, P1, akki),
+        "already activated this turn"
+    );
     // Next turn, its new controller can.
     t.advance_to(P1, Step::PrecombatMain);
     assert!(can_activate(&mut t, P1, akki));
@@ -173,11 +176,10 @@ fn prossh_counts_the_commander_tax() {
     t.lands(P0, "Wastes", 4);
     t.cast(P0, prossh).go();
     t.resolve_all();
-    let kobolds = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.name == "Kobolds of Kher Keep")
-        .count();
+    let kobolds =
+        t.g.permanents()
+            .filter(|o| o.chars.name == "Kobolds of Kher Keep")
+            .count();
     assert_eq!(kobolds, 8, "6 + the {{2}} tax");
 }
 
@@ -539,9 +541,7 @@ fn fire_nation_cadets_needs_the_lesson_as_it_attacks() {
         if !before {
             t.graveyard(P0, "Environmental Sciences");
             t.g.recompute();
-            assert!(t
-                .obj_now(cadets)
-                .has_keyword(KeywordKind::Firebending));
+            assert!(t.obj_now(cadets).has_keyword(KeywordKind::Firebending));
         }
         t.resolve_all();
         assert_eq!(pool(&t, P0, ManaType::R), if before { 2 } else { 0 });

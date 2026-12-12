@@ -18,7 +18,9 @@ fn two_conditions(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Abili
         .iter()
         .find_map(|p| rest.strip_prefix(p))?;
     // "on him" / "on her": the object is the permanent itself.
-    let cond = cond.replace(" on him", " on it").replace(" on her", " on it");
+    let cond = cond
+        .replace(" on him", " on it")
+        .replace(" on her", " on it");
     let extra = crate::oracle::statics::parse_condition(&cond, ctx)?;
     let mut abilities = crate::oracle::statics::parse_static(&format!("{turn}, ~ is {rest}"), ctx)?;
     for a in &mut abilities {

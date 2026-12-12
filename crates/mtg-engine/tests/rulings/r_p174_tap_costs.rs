@@ -16,7 +16,9 @@ use mtg_engine::*;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Src {
     /// On the battlefield; `true`: it's in the cost too (summoning sick, tapped by it).
-    Battlefield { taps_itself: bool },
+    Battlefield {
+        taps_itself: bool,
+    },
     Graveyard,
 }
 
@@ -98,7 +100,12 @@ pub fn run(c: TapCase) {
     if taps_itself {
         assert!(tapped(&t, src), "{}: source untapped", c.card);
     }
-    assert!((c.check)(&mut t, src), "{}: no effect\n{}", c.card, t.dump_log());
+    assert!(
+        (c.check)(&mut t, src),
+        "{}: no effect\n{}",
+        c.card,
+        t.dump_log()
+    );
     if c.tap_symbol {
         let (_, _, _, ok) = attempt(&c, true);
         assert!(!ok, "{}: summoning-sick source activated {{T}}", c.card);
@@ -573,7 +580,10 @@ fn tap_symbol_sources_need_continuous_control_but_the_tapped_creatures_dont() {
         "Jaspera Sentinel",
         "You must have controlled Jaspera Sentinel continuously"
     );
-    ruling!("Loam Dryad", "You must have controlled Loam Dryad continuously");
+    ruling!(
+        "Loam Dryad",
+        "You must have controlled Loam Dryad continuously"
+    );
     ruling!(
         "Saruli Caretaker",
         "You must have controlled Saruli Caretaker continuously"
@@ -756,7 +766,9 @@ fn guardian_of_the_great_door_taps_new_creatures() {
     assert!(t.cast(P0, g).try_go().is_ok(), "{}", t.dump_log());
     t.resolve_all();
     assert!(helpers.iter().all(|h| tapped(&t, *h)));
-    assert!(!t.named_on_battlefield("Guardian of the Great Door").is_empty());
+    assert!(!t
+        .named_on_battlefield("Guardian of the Great Door")
+        .is_empty());
 }
 
 #[test]
@@ -782,7 +794,11 @@ fn swallow_whole_taps_exactly_one_new_creature() {
     let a = t.battlefield_sick(P0, "Grizzly Bears");
     let b = t.battlefield_sick(P0, "Grizzly Bears");
     t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b)]);
-    assert!(t.cast(P0, s).target(victim).try_go().is_ok(), "{}", t.dump_log());
+    assert!(
+        t.cast(P0, s).target(victim).try_go().is_ok(),
+        "{}",
+        t.dump_log()
+    );
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
     let tapped_ones: Vec<ObjectId> = [a, b].into_iter().filter(|x| tapped(&t, *x)).collect();

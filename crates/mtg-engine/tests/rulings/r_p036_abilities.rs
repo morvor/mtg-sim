@@ -19,7 +19,12 @@ use mtg_engine::*;
 
 /// The legal first-target candidates for the real instant `name` cast by `p` now, which
 /// is then cast at `pick` (if given). Returns (candidates, the spell).
-fn aim(t: &mut TestGame, p: PlayerId, name: &str, pick: Option<ObjectId>) -> (Vec<Entity>, Option<ObjectId>) {
+fn aim(
+    t: &mut TestGame,
+    p: PlayerId,
+    name: &str,
+    pick: Option<ObjectId>,
+) -> (Vec<Entity>, Option<ObjectId>) {
     lands_for_cost(t, p, name);
     let card = t.hand(p, name);
     let from = t.asked().len();
@@ -27,7 +32,8 @@ fn aim(t: &mut TestGame, p: PlayerId, name: &str, pick: Option<ObjectId>) -> (Ve
         t.answer_targets(p, &[obj(x)]);
     }
     t.g.turn.priority = Some(p);
-    let r = t.g.cast_spell(p, card, mtg_engine::object::CastMethod::Normal);
+    let r =
+        t.g.cast_spell(p, card, mtg_engine::object::CastMethod::Normal);
     t.g.flush_events();
     let c = offered(t, p, from).into_iter().next().unwrap_or_default();
     (c, r.ok())
@@ -85,8 +91,9 @@ fn trickbind_counters_echo_and_echo_never_triggers_again() {
     t.advance_to(P0, Step::Draw);
     t.settle();
     assert!(t.on_battlefield(riders));
-    assert!(!t.asked()[from..].iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::YesNo { .. })));
+    assert!(!t.asked()[from..]
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::YesNo { .. })));
     // Control: unanswered, echo makes P0 sacrifice it (P0 declines to pay).
     let mut t = TestGame::new(2);
     let riders = t.battlefield(P0, "Avalanche Riders");
@@ -110,7 +117,11 @@ fn trickbind_counters_flanking() {
         let lancer = t.battlefield(P0, "Suq'Ata Lancer");
         let bears = t.battlefield(P1, "Grizzly Bears");
         attack_with(&mut t, &[(lancer, Entity::Player(P1))]);
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, lancer)]));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(bears, lancer)]),
+        );
         t.advance_to(P0, Step::DeclareBlockers);
         t.settle();
         assert_eq!(t.stack_len(), 1);
@@ -425,7 +436,9 @@ fn keyword_activated_and_triggered_abilities_can_be_countered() {
     let crewman = t.battlefield(P1, "Grizzly Bears");
     let copter = t.battlefield(P1, "Smuggler's Copter");
     t.answer_choose(P1, &[obj(crewman)]);
-    let crew = activate_containing(&mut t, P1, copter, "Crew").unwrap().unwrap();
+    let crew = activate_containing(&mut t, P1, copter, "Crew")
+        .unwrap()
+        .unwrap();
     amalgam_at(&mut t, crew);
     assert!(!on_stack(&t, crew));
     assert!(!t.obj_now(copter).is(mtg_engine::types::CardType::Creature));
@@ -436,7 +449,9 @@ fn keyword_activated_and_triggered_abilities_can_be_countered() {
     turn_of(&mut t, P1);
     t.lands(P1, "Wastes", 1);
     t.answer_targets(P1, &[obj(bears)]);
-    let equip = activate_containing(&mut t, P1, bs, "Equip").unwrap().unwrap();
+    let equip = activate_containing(&mut t, P1, bs, "Equip")
+        .unwrap()
+        .unwrap();
     amalgam_at(&mut t, equip);
     assert!(!on_stack(&t, equip));
     assert_eq!(t.pt(bears), (2, 2));
@@ -510,7 +525,9 @@ fn nimble_obstructionist_counters_keyword_abilities_of_others() {
     let khenra = t.graveyard(P1, "Earthshaker Khenra");
     t.lands(P1, "Mountain", 2);
     t.lands(P1, "Wastes", 4);
-    let ab = activate_containing(&mut t, P1, khenra, "Eternalize").unwrap().unwrap();
+    let ab = activate_containing(&mut t, P1, khenra, "Eternalize")
+        .unwrap()
+        .unwrap();
     obstruct(&mut t, ab);
     assert!(crate::r_s01_common::tokens(&t, P1).is_empty());
     assert_eq!(t.zone(t.g.current(khenra)), Zone::Exile);
@@ -520,7 +537,11 @@ fn nimble_obstructionist_counters_keyword_abilities_of_others() {
     let ammit = t.battlefield(P1, "Ammit Eternal");
     let bears = t.battlefield(P0, "Grizzly Bears");
     attack_with(&mut t, &[(ammit, Entity::Player(P0))]);
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(bears, ammit)]));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, ammit)]),
+    );
     t.advance_to(P1, Step::DeclareBlockers);
     t.settle();
     let trig = top_of_stack(&t);
@@ -542,7 +563,9 @@ fn nimble_obstructionist_counters_keyword_abilities_of_others() {
     let bs = t.battlefield(P1, "Bonesplitter");
     t.lands(P1, "Wastes", 1);
     t.answer_targets(P1, &[obj(bears)]);
-    let ab = activate_containing(&mut t, P1, bs, "Equip").unwrap().unwrap();
+    let ab = activate_containing(&mut t, P1, bs, "Equip")
+        .unwrap()
+        .unwrap();
     obstruct(&mut t, ab);
     assert_eq!(t.pt(bears), (2, 2));
 }

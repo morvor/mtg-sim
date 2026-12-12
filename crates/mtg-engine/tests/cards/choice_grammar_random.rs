@@ -97,7 +97,10 @@ fn goblin_test_pilot_any_target_chosen_at_random() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let from = t.asked().len();
     t.activate(P0, pilot, 0, &[]).expect("activates");
-    assert!(!asked_for_targets(&t, from, P0), "the target is chosen at random");
+    assert!(
+        !asked_for_targets(&t, from, P0),
+        "the target is chosen at random"
+    );
     t.resolve_all();
     let damage = (20 - t.life(P0))
         + (20 - t.life(P1))
@@ -138,7 +141,8 @@ fn rag_man_discards_a_creature_card_at_random() {
     t.hand(P1, "Llanowar Elves");
     t.hand(P1, "Forest");
     let from = t.asked().len();
-    t.activate(P0, rag, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, rag, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve_all();
     assert!(!asked_to_choose(&t, from, P1));
     assert_eq!(t.hand_size(P1), 2);
@@ -154,7 +158,8 @@ fn tariel_a_creature_card_at_random_from_target_opponents_graveyard() {
     t.graveyard(P1, "Grizzly Bears");
     t.graveyard(P1, "Forest");
     let from = t.asked().len();
-    t.activate(P0, tariel, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, tariel, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve_all();
     assert!(!asked_to_choose(&t, from, P0));
     let bears = t.named_on_battlefield("Grizzly Bears");
@@ -193,14 +198,14 @@ fn tersa_lightshatter_exiles_a_card_at_random_you_may_play() {
     assert!(t.in_exile("Forest"));
     // It may be played this turn: play the land in the second main phase.
     t.advance_to(P0, Step::PostcombatMain);
-    let exiled = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).chars.name == "Forest")
-        .unwrap();
-    t.play_land(P0, exiled).expect("the exiled card may be played");
+    let exiled =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name == "Forest")
+            .unwrap();
+    t.play_land(P0, exiled)
+        .expect("the exiled card may be played");
 }
 
 #[test]

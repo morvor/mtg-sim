@@ -32,7 +32,10 @@ fn leading_duration_moved(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (rest, suffix) = [
         ("until your next upkeep, ", " until your next upkeep"),
-        ("until the end of your next turn, ", " until the end of your next turn"),
+        (
+            "until the end of your next turn, ",
+            " until the end of your next turn",
+        ),
     ]
     .into_iter()
     .find_map(|(p, s)| l.strip_prefix(p).map(|r| (r, s)))?;
@@ -61,7 +64,11 @@ inventory::submit! { EffectPattern { name: "game rules: ~ and that creature phas
 
 /// "~ can't attack during extra turns." (Medomai the Ageless): the restriction applies
 /// while the current turn is an extra turn (CR 500.7).
-fn during_extra_turns(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn during_extra_turns(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let r = end(l).strip_suffix(" during extra turns")?;
     let parsed = crate::oracle::statics::parse_static(r, ctx)?;
     parsed

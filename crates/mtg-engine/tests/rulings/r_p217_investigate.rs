@@ -53,7 +53,10 @@ fn up_to_two(name: &str, n_targets: usize, remove: bool) -> (bool, usize) {
     let bears: Vec<ObjectId> = (0..2).map(|_| t.battlefield(P1, "Grizzly Bears")).collect();
     give_mana_for(&mut t, P0, name);
     let card = t.hand(P0, name);
-    let targets: Vec<Entity> = bears[..n_targets].iter().map(|b| Entity::Object(*b)).collect();
+    let targets: Vec<Entity> = bears[..n_targets]
+        .iter()
+        .map(|b| Entity::Object(*b))
+        .collect();
     t.answer_targets(P0, &targets);
     let spell = t.cast(P0, card).go();
     if remove {

@@ -175,9 +175,10 @@ fn if_this_spells_freerunning_cost_was_paid() {
         assert_eq!(exiled.len(), if freerunning { 4 } else { 2 });
         // They may be played until the end of the next turn.
         t.g.turn.priority = Some(P0);
-        assert!(t.g.legal_actions(P0).contains(
-            &mtg_engine::decision::Action::PlayLand { card: exiled[0] }
-        ));
+        assert!(t
+            .g
+            .legal_actions(P0)
+            .contains(&mtg_engine::decision::Action::PlayLand { card: exiled[0] }));
     }
 }
 

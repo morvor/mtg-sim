@@ -107,7 +107,11 @@ fn disturb_casts_the_card_transformed_from_the_graveyard_for_the_disturb_cost() 
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 2);
     let in_hand = t.hand(P0, VETERAN);
-    assert!(t.cast(P0, in_hand).method(disturb.clone()).try_go().is_err());
+    assert!(t
+        .cast(P0, in_hand)
+        .method(disturb.clone())
+        .try_go()
+        .is_err());
     // From the graveyard, not for its mana cost {W}...
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 1);
@@ -161,8 +165,7 @@ fn a_copy_of_a_disturbed_spell_is_a_token_copy_of_the_back_face() {
 }
 
 #[test]
-fn a_permanent_that_transformed_while_its_pay_to_transform_trigger_waited_doesnt_transform_again()
-{
+fn a_permanent_that_transformed_while_its_pay_to_transform_trigger_waited_doesnt_transform_again() {
     cr!("701.27f");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
@@ -273,10 +276,9 @@ fn a_copy_has_the_costs_paid_for_the_original_but_none_can_be_paid_for_it() {
     t.activate(P0, ring, 0, &[Entity::Object(spell)]).unwrap();
     t.resolve();
     // Nobody was asked whether to kick the copy.
-    assert!(!t.asked()[from..].iter().any(|(_, d)| matches!(
-        d,
-        mtg_engine::decision::Decision::OptionalCost { .. }
-    )));
+    assert!(!t.asked()[from..]
+        .iter()
+        .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::OptionalCost { .. })));
     t.resolve_all();
     assert_eq!(t.life(P1), 12);
     // Not kicked: neither is its copy.

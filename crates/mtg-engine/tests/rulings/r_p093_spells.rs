@@ -31,7 +31,10 @@ fn bad_deal_in_a_multiplayer_game() {
         "Bad Deal",
         "If an opponent has just one card in hand, that player discards just one card. Other opponents still discard two if able."
     );
-    ruling!("Bad Deal", "You draw just two cards no matter how many opponents you have.");
+    ruling!(
+        "Bad Deal",
+        "You draw just two cards no matter how many opponents you have."
+    );
     supported("Bad Deal");
     let mut t = TestGame::new(4);
     hand_of(&mut t, P1, 1);
@@ -202,7 +205,10 @@ fn abzan_charm_counters_for_an_illegal_target_are_lost() {
     let charm = t.hand(P0, "Abzan Charm");
     let from = t.asked().len();
     t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![1, 1]));
-    t.cast(P0, charm).modes(&[2]).targets(&[obj(a), obj(b)]).go();
+    t.cast(P0, charm)
+        .modes(&[2])
+        .targets(&[obj(a), obj(b)])
+        .go();
     assert!(t.asked()[from..]
         .iter()
         .any(|(_, d)| matches!(d, Decision::Divide { total: 2, .. })));
@@ -228,7 +234,11 @@ fn invasion_of_fiora_destroys_legendary_creatures_first() {
     let events = t.g.turn_events.len();
     // Both modes, chosen in the other order: they still happen in the order printed.
     t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1, 0]));
-    crate::r_s05_common::enter(&mut t, P0, "Invasion of Fiora // Marchesa, Resolute Monarch");
+    crate::r_s05_common::enter(
+        &mut t,
+        P0,
+        "Invasion of Fiora // Marchesa, Resolute Monarch",
+    );
     t.resolve_all();
     let destroyed: Vec<ObjectId> = t.g.turn_events[events..]
         .iter()
@@ -611,15 +621,27 @@ fn clue_tokens_and_investigating() {
     ruling!("Air Nomad Legacy", "Clue tokens are artifact tokens with");
     ruling!("Air Nomad Legacy", "isn't the same thing as investigating");
     ruling!("Azula, On the Hunt", "Clue tokens are artifact tokens with");
-    ruling!("Azula, On the Hunt", "isn't the same thing as investigating");
+    ruling!(
+        "Azula, On the Hunt",
+        "isn't the same thing as investigating"
+    );
     ruling!("Callous Inspector", "Clue tokens are artifact tokens with");
     ruling!("Callous Inspector", "isn't the same thing as investigating");
     ruling!("Cunning Maneuver", "Clue tokens are artifact tokens with");
     ruling!("Cunning Maneuver", "isn't the same thing as investigating");
     ruling!("Fire Nation Raider", "Clue tokens are artifact tokens with");
-    ruling!("Fire Nation Raider", "isn't the same thing as investigating");
-    ruling!("Fire Nation Warship", "Clue tokens are artifact tokens with");
-    ruling!("Fire Nation Warship", "isn't the same thing as investigating");
+    ruling!(
+        "Fire Nation Raider",
+        "isn't the same thing as investigating"
+    );
+    ruling!(
+        "Fire Nation Warship",
+        "Clue tokens are artifact tokens with"
+    );
+    ruling!(
+        "Fire Nation Warship",
+        "isn't the same thing as investigating"
+    );
     ruling!(
         "Forecasting Fortune Teller",
         "Clue tokens are artifact tokens with \"{2}, Sacrifice this token: Draw a card.\""
@@ -629,17 +651,32 @@ fn clue_tokens_and_investigating() {
         "Creating a Clue token this way isn't the same thing as investigating. Notably, an ability that triggers whenever you investigate won't trigger because of creating a Clue token this way."
     );
     ruling!("Jet's Brainwashing", "Clue tokens are artifact tokens with");
-    ruling!("Jet's Brainwashing", "isn't the same thing as investigating");
-    ruling!("June, Bounty Hunter", "Clue tokens are artifact tokens with");
-    ruling!("June, Bounty Hunter", "isn't the same thing as investigating");
+    ruling!(
+        "Jet's Brainwashing",
+        "isn't the same thing as investigating"
+    );
+    ruling!(
+        "June, Bounty Hunter",
+        "Clue tokens are artifact tokens with"
+    );
+    ruling!(
+        "June, Bounty Hunter",
+        "isn't the same thing as investigating"
+    );
     ruling!("Knowledge Seeker", "Clue tokens are artifact tokens with");
     ruling!("Knowledge Seeker", "isn't the same thing as investigating");
     ruling!("Lost Days", "Clue tokens are artifact tokens with");
     ruling!("Lost Days", "isn't the same thing as investigating");
     ruling!("Messenger Hawk", "Clue tokens are artifact tokens with");
     ruling!("Messenger Hawk", "isn't the same thing as investigating");
-    ruling!("Nyla, Shirshu Sleuth", "Clue tokens are artifact tokens with");
-    ruling!("Nyla, Shirshu Sleuth", "isn't the same thing as investigating");
+    ruling!(
+        "Nyla, Shirshu Sleuth",
+        "Clue tokens are artifact tokens with"
+    );
+    ruling!(
+        "Nyla, Shirshu Sleuth",
+        "isn't the same thing as investigating"
+    );
     ruling!("Obsessive Pursuit", "Clue tokens are artifact tokens with");
     ruling!("Obsessive Pursuit", "isn't the same thing as investigating");
     ruling!("Raven Eagle", "Clue tokens are artifact tokens with");
@@ -654,8 +691,14 @@ fn clue_tokens_and_investigating() {
     );
     ruling!("Sold Out", "Clue tokens are artifact tokens with");
     ruling!("Sold Out", "isn't the same thing as investigating");
-    ruling!("The Mechanist, Aerial Artisan", "Clue tokens are artifact tokens with");
-    ruling!("The Mechanist, Aerial Artisan", "isn't the same thing as investigating");
+    ruling!(
+        "The Mechanist, Aerial Artisan",
+        "Clue tokens are artifact tokens with"
+    );
+    ruling!(
+        "The Mechanist, Aerial Artisan",
+        "isn't the same thing as investigating"
+    );
     ruling!("Tolls of War", "Clue tokens are artifact tokens with");
     ruling!("Tolls of War", "isn't the same thing as investigating");
     ruling!("True Ancestry", "Clue tokens are artifact tokens with");

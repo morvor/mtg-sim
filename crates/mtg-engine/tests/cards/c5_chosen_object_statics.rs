@@ -48,7 +48,8 @@ fn scheming_fence_takes_the_activated_abilities_of_the_chosen_permanent() {
     // the Fence.
     assert!(!t.obj_now(fence).chars.has_keyword(KeywordKind::Flying));
     let before = t.pt(fence);
-    t.activate(P0, fence, 0, &[]).expect("firebreathing via the Fence");
+    t.activate(P0, fence, 0, &[])
+        .expect("firebreathing via the Fence");
     t.resolve_all();
     assert_eq!(t.pt(fence), (before.0 + 1, before.1));
     assert_eq!(t.pt(dragon), (5, 5));
@@ -74,8 +75,12 @@ fn scheming_fence_choice_is_optional_and_lost_when_the_permanent_leaves() {
     let fence = t.enter(P0, "Scheming Fence");
     t.g.recompute();
     assert_eq!(activated(&t, fence), 1);
-    let id = t.g.move_object(dragon, Zone::Exile, events::MoveCause::Effect, None).expect("exiled");
-    let back = t.g.move_object(id, Zone::Battlefield, events::MoveCause::Effect, Some(P1)).expect("returned");
+    let id =
+        t.g.move_object(dragon, Zone::Exile, events::MoveCause::Effect, None)
+            .expect("exiled");
+    let back =
+        t.g.move_object(id, Zone::Battlefield, events::MoveCause::Effect, Some(P1))
+            .expect("returned");
     t.g.recompute();
     assert_eq!(activated(&t, fence), 0);
     t.lands(P1, "Mountain", 1);

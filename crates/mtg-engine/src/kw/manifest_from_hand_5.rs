@@ -47,14 +47,29 @@ impl KeywordRules for ManifestFromHand {
         let cards = if k == hand.len() {
             hand
         } else {
-            g.ask_objects(p, ctx.source, "Choose cards to manifest", hand, k as u32, k as u32)
+            g.ask_objects(
+                p,
+                ctx.source,
+                "Choose cards to manifest",
+                hand,
+                k as u32,
+                k as u32,
+            )
         };
-        let mut done: Vec<Entity> = ctx.vars.get(&MANIFESTED_THIS_WAY).cloned().unwrap_or_default();
+        let mut done: Vec<Entity> = ctx
+            .vars
+            .get(&MANIFESTED_THIS_WAY)
+            .cloned()
+            .unwrap_or_default();
         for c in cards {
             g.end_event_batch();
-            if let Some(new) =
-                crate::kwa::manifest::put_face_down(g, c, p, crate::kwa::manifest::MANIFESTED, ctx.source)
-            {
+            if let Some(new) = crate::kwa::manifest::put_face_down(
+                g,
+                c,
+                p,
+                crate::kwa::manifest::MANIFESTED,
+                ctx.source,
+            ) {
                 done.push(Entity::Object(new));
             }
         }

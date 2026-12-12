@@ -54,7 +54,10 @@ fn perilous_voyage_uses_the_mana_value_the_permanent_had_on_the_battlefield() {
         let x = t.battlefield(P1, name);
         let from = cast_at(&mut t, "Perilous Voyage", x);
         assert!(t.in_hand(P1, name));
-        assert_eq!(scry_sizes(&t, P0, from), if scry { vec![2] } else { vec![] });
+        assert_eq!(
+            scry_sizes(&t, P0, from),
+            if scry { vec![2] } else { vec![] }
+        );
     }
     // A Hill Giant that's a copy of Grizzly Bears has mana value 2 on the battlefield
     // (4 once it's back in its owner's hand): scry 2.
@@ -119,7 +122,11 @@ fn other_if_its_mana_value_was_spells() {
         let x = t.battlefield(P1, name);
         cast_at(&mut t, "Tainted Treats", x);
         assert!(t.in_graveyard(P1, name));
-        assert_eq!(with_subtype(&t, P0, "Food").len(), usize::from(yes), "{name}");
+        assert_eq!(
+            with_subtype(&t, P0, "Food").len(),
+            usize::from(yes),
+            "{name}"
+        );
     }
     // Raze to the Ground: "Destroy target artifact. If its mana value was 1 or less, draw
     // a card."
@@ -138,7 +145,11 @@ fn other_if_its_mana_value_was_spells() {
         let x = t.battlefield(P1, name);
         cast_at(&mut t, "Seedship Impact", x);
         assert!(t.in_graveyard(P1, name));
-        assert_eq!(with_subtype(&t, P0, "Lander").len(), usize::from(yes), "{name}");
+        assert_eq!(
+            with_subtype(&t, P0, "Lander").len(),
+            usize::from(yes),
+            "{name}"
+        );
     }
     // Carnivorous Canopy: "Destroy target artifact, enchantment, or creature with flying.
     // If that permanent's mana value was 3 or less, proliferate."
@@ -150,7 +161,11 @@ fn other_if_its_mana_value_was_spells() {
         let from = cast_at(&mut t, "Carnivorous Canopy", x);
         assert_eq!(t.counters(b, counters::PLUS1), 1 + u32::from(yes));
         assert!(t.in_graveyard(P1, name));
-        assert_eq!(asked_prompt(&t, from, "Proliferate"), usize::from(yes), "{name}");
+        assert_eq!(
+            asked_prompt(&t, from, "Proliferate"),
+            usize::from(yes),
+            "{name}"
+        );
     }
 }
 

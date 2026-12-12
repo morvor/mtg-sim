@@ -225,7 +225,10 @@ fn fabricate_doesnt_make_it_enter_with_counters() {
     );
     supported("Cayth, Famed Mechanist");
     supported("Marionette Apprentice");
-    for (name, pt) in [("Cayth, Famed Mechanist", (3, 3)), ("Marionette Apprentice", (1, 2))] {
+    for (name, pt) in [
+        ("Cayth, Famed Mechanist", (3, 3)),
+        ("Marionette Apprentice", (1, 2)),
+    ] {
         let mut t = TestGame::new(2);
         let c = enter(&mut t, P0, name);
         // The fabricate ability waits on the stack; the creature has no counter.
@@ -350,9 +353,8 @@ fn fast_healing_discard_and_return_happen_together() {
     t.settle();
     assert_eq!(t.stack_len(), 1);
     // The ability is on the stack: P1 may respond (e.g. P1 gets priority now).
-    let is_choice = |d: &Decision| {
-        matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. })
-    };
+    let is_choice =
+        |d: &Decision| matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. });
     let seen = watch(&mut t, P0, is_choice, old_one_eye_where);
     let from = t.asked().len();
     t.answer_yes(P0, true);

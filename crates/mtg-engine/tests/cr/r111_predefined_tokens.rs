@@ -153,8 +153,10 @@ fn shard_tokens() {
     t.activate(P0, s, 0, &[]).unwrap();
     t.resolve();
     // Scry 1, then draw a card.
-    assert!(t.asked().iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::Scry { .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::Scry { .. })));
     assert_eq!(t.hand_size(P0), hand + 1);
     assert!(tokens_of(&t, P0).is_empty());
 }
@@ -231,7 +233,9 @@ fn incubator_tokens_are_double_faced() {
     assert_eq!(c.colors, ColorSet::NONE);
     assert_eq!(
         c.card_types,
-        [CardType::Artifact, CardType::Creature].into_iter().collect()
+        [CardType::Artifact, CardType::Creature]
+            .into_iter()
+            .collect()
     );
     assert!(c.has_subtype("Phyrexian"));
     // A 0/0 with two +1/+1 counters.
@@ -305,8 +309,10 @@ fn sorcerer_role_tokens() {
     t.set_step(P0, Step::PrecombatMain);
     t.attack(&[(bears, Entity::Player(P1))], &[]);
     t.resolve_all();
-    assert!(t.asked().iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::Scry { .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::Scry { .. })));
 }
 
 #[test]
@@ -401,11 +407,8 @@ fn map_tokens() {
         unreachable!()
     };
     let spec = act.body.targets[0].clone();
-    let cands = t.g.legal_target_candidates(
-        &spec,
-        &mtg_engine::eval::Ctx::new(Some(map), P0),
-        map,
-    );
+    let cands =
+        t.g.legal_target_candidates(&spec, &mtg_engine::eval::Ctx::new(Some(map), P0), map);
     assert!(cands.contains(&Entity::Object(bears)));
     assert!(!cands.contains(&Entity::Object(theirs)));
     t.activate(P0, map, 0, &[Entity::Object(bears)]).unwrap();

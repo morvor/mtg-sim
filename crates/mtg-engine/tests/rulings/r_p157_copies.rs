@@ -38,8 +38,11 @@ fn narsets_reversal_returns_even_an_uncounterable_spell() {
     assert_eq!(t.life(P0), 20);
     assert_eq!(t.life(P1), 17);
     // It wasn't countered: no "countered" event for it.
-    assert!(!t.g.turn_events.iter().any(|e| matches!(e,
-        mtg_engine::events::Event::Countered { .. })));
+    assert!(!t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, mtg_engine::events::Event::Countered { .. })));
 }
 
 #[test]
@@ -117,7 +120,10 @@ fn hazel_and_octomancer_token_copies_have_x_zero() {
         "Hazel of the Rootbloom",
         "If the copied token has {X} in its mana cost, X is 0."
     );
-    ruling!("Octomancer", "If the copied token has {X} in its mana cost, X is 0.");
+    ruling!(
+        "Octomancer",
+        "If the copied token has {X} in its mana cost, X is 0."
+    );
     supported("Hazel of the Rootbloom");
     supported("Octomancer");
     for name in ["Hazel of the Rootbloom", "Octomancer"] {
@@ -363,7 +369,11 @@ fn rowans_emblem_pays_two_only_once() {
         .counters
         .insert(mtg_engine::types::counters::LOYALTY.into(), 5);
     act(&mut t, P0, r, 1, &[]);
-    assert_eq!(t.counters(r, "loyalty"), 1, "the emblem's ability was activated");
+    assert_eq!(
+        t.counters(r, "loyalty"),
+        1,
+        "the emblem's ability was activated"
+    );
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     t.answer_yes(P0, false);

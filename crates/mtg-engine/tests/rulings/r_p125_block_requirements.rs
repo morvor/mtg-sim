@@ -371,7 +371,14 @@ fn rimehorn_aurochs_does_nothing_if_the_first_creature_cant_block_the_second() {
     for flying in [false, true] {
         let mut t = TestGame::new(2);
         let aurochs = t.battlefield(P0, "Rimehorn Aurochs");
-        let attacker = t.battlefield(P0, if flying { "Birds of Paradise" } else { "Grizzly Bears" });
+        let attacker = t.battlefield(
+            P0,
+            if flying {
+                "Birds of Paradise"
+            } else {
+                "Grizzly Bears"
+            },
+        );
         let elves = t.battlefield(P1, "Llanowar Elves");
         t.lands(P0, "Snow-Covered Forest", 3);
         to_beginning_of_combat(&mut t, P0);

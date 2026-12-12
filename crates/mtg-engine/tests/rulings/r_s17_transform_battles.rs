@@ -37,7 +37,12 @@ fn three_players() -> TestGame {
 
 /// `controller`'s Siege `name` entering the battlefield with `protector` chosen, its enters
 /// ability resolved.
-fn enter_siege(t: &mut TestGame, controller: PlayerId, protector: PlayerId, name: &str) -> ObjectId {
+fn enter_siege(
+    t: &mut TestGame,
+    controller: PlayerId,
+    protector: PlayerId,
+    name: &str,
+) -> ObjectId {
     t.answer_choose(controller, &[Entity::Player(protector)]);
     let id = t.enter(controller, name);
     t.g.flush_events();
@@ -466,7 +471,8 @@ fn a_transforming_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transf
     let rimebound = t.named_on_battlefield("Ashling, Rimebound");
     assert_eq!(rimebound.len(), 1);
     assert_eq!(t.obj(rimebound[0]).face, FaceState::Back);
-    assert!(t.obj(rimebound[0])
+    assert!(t
+        .obj(rimebound[0])
         .cast
         .as_ref()
         .is_some_and(|c| c.was_cast));

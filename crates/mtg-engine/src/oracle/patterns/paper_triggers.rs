@@ -26,14 +26,13 @@ type Parsed = (TriggerCond, Sel, PlayerRef);
 /// color among ... or is tied for most common".
 fn most_common_chosen(c: &str) -> Option<Condition> {
     let c = end(c.trim());
-    let (color, rest, negated) = if let Some((a, b)) =
-        c.split_once(" isn't the most common color among ")
-    {
-        (a, b, true)
-    } else {
-        let (a, b) = c.split_once(" is the most common color among ")?;
-        (a, b, false)
-    };
+    let (color, rest, negated) =
+        if let Some((a, b)) = c.split_once(" isn't the most common color among ") {
+            (a, b, true)
+        } else {
+            let (a, b) = c.split_once(" is the most common color among ")?;
+            (a, b, false)
+        };
     let color = match color {
         "the chosen color" => None,
         w => Some(crate::types::Color::from_word(w)?),
@@ -48,9 +47,9 @@ fn most_common_chosen(c: &str) -> Option<Condition> {
         (false, "but isn't tied for most common") => {
             Some(Condition::Custom(mc::name(color, among, true).into()))
         }
-        (true, "or is tied for most common") => Some(Condition::Not(Box::new(
-            Condition::Custom(mc::name(color, among, true).into()),
-        ))),
+        (true, "or is tied for most common") => Some(Condition::Not(Box::new(Condition::Custom(
+            mc::name(color, among, true).into(),
+        )))),
         _ => None,
     }
 }
@@ -64,7 +63,11 @@ fn most_common_state_trigger(r: &str) -> Option<Parsed> {
     if !r.starts_with("the chosen color ") {
         return None;
     }
-    Some((TriggerCond::State(most_common_chosen(r)?), Sel::This, PlayerRef::You))
+    Some((
+        TriggerCond::State(most_common_chosen(r)?),
+        Sel::This,
+        PlayerRef::You,
+    ))
 }
 
 inventory::submit! { TriggerPattern { name: "paper triggers: when the chosen color isn't the most common color ...", priority: 100, parse: most_common_state_trigger } }
@@ -116,7 +119,9 @@ fn list_becomes_tapped(r: &str) -> Option<Parsed> {
     let r = end(r);
     let r = r.strip_prefix("whenever ").unwrap_or(r);
     let list = r.strip_suffix(" becomes tapped")?;
-    let list = list.strip_prefix("a ").or_else(|| list.strip_prefix("an "))?;
+    let list = list
+        .strip_prefix("a ")
+        .or_else(|| list.strip_prefix("an "))?;
     let (head, last) = list.rsplit_once(", or ")?;
     let mut items: Vec<&str> = head.split(", ").collect();
     items.push(last);

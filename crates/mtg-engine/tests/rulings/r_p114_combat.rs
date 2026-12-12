@@ -314,7 +314,11 @@ fn kediss_doesnt_trigger_for_damage_to_a_planeswalker() {
     t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
     t.advance_to(P0, Step::CombatDamage);
     t.settle();
-    assert_eq!(t.counters(jace, counters::LOYALTY), 2, "Ganax dealt 3 to Jace");
+    assert_eq!(
+        t.counters(jace, counters::LOYALTY),
+        2,
+        "Ganax dealt 3 to Jace"
+    );
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.life(P1), 40);
     assert_eq!(t.life(P2), 40);

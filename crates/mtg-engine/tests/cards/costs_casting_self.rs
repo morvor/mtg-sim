@@ -198,7 +198,10 @@ fn a_colored_reduction_reduces_generic_mana_beyond_that_color() {
         "Khalni Hydra",
         "the Hydra's ability will reduce it too. It'll reduce the amount of green mana you need to spend first"
     );
-    ruling!("Lodestone Golem", "effects that increase the cost are applied before effects that reduce the cost");
+    ruling!(
+        "Lodestone Golem",
+        "effects that increase the cost are applied before effects that reduce the cost"
+    );
     compiles("Khalni Hydra");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

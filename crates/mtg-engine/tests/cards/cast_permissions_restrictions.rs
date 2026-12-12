@@ -80,7 +80,8 @@ fn dosan_players_cast_spells_only_during_their_own_turns() {
     assert!(try_cast(&mut t, P0, mine, &[Entity::Player(P1)]));
     // Activated abilities aren't stopped: P1 sacrifices the Gnomes in P0's turn.
     t.g.turn.priority = Some(P1);
-    t.activate(P1, gnomes, 0, &[]).expect("an activated ability");
+    t.activate(P1, gnomes, 0, &[])
+        .expect("an activated ability");
     t.resolve_all();
     assert_eq!(t.life(P1), 20 - 3 + 3);
     t.advance_to(P1, Step::Upkeep);

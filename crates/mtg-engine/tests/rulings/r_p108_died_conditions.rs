@@ -271,7 +271,12 @@ fn ichor_shade_counts_a_card_that_left_the_graveyard() {
     let b = t.battlefield(P1, "Grizzly Bears");
     destroy(&mut t, b);
     let card = t.g.current(b);
-    t.g.move_object(card, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        card,
+        Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     let s = at_end_step(&mut t, "Ichor Shade");
     t.resolve_all();
     assert_eq!(t.counters(s, "+1/+1"), 1);

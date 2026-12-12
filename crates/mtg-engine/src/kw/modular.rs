@@ -41,10 +41,7 @@ impl KeywordRules for Modular {
         } else {
             let n = kw.n.unwrap_or(0);
             (
-                ReplacementAction::EnterWithCounters(
-                    SmolStr::new(counters::PLUS1),
-                    Value::c(n),
-                ),
+                ReplacementAction::EnterWithCounters(SmolStr::new(counters::PLUS1), Value::c(n)),
                 format!("Modular {n}"),
             )
         };

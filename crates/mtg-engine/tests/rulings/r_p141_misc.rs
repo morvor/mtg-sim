@@ -60,7 +60,10 @@ fn kirri_gives_a_plant_treefolk_plus_two_once() {
     crate::r_s26_common::modify_until_eot(
         &mut t,
         b,
-        vec![Modification::AddSubtypes(vec!["Plant".into(), "Treefolk".into()])],
+        vec![Modification::AddSubtypes(vec![
+            "Plant".into(),
+            "Treefolk".into(),
+        ])],
     );
     assert_eq!(t.pt(b), (4, 2));
 }
@@ -181,8 +184,19 @@ fn ethereal_forager_returned_card_can_be_cast_before_blocks() {
     assert!(t.in_hand(P0, "Opt"));
     assert_eq!(t.g.turn.step, Step::DeclareAttackers);
     t.lands(P0, "Island", 1);
-    let opt = t.g.player(P0).hand.iter().copied().find(|id| t.g.obj(*id).chars.name == "Opt").unwrap();
-    assert!(crate::r_s02_common::can_cast(&mut t, P0, opt, CastMethod::Normal));
+    let opt =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).chars.name == "Opt")
+            .unwrap();
+    assert!(crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        opt,
+        CastMethod::Normal
+    ));
     t.cast(P0, opt).go();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Opt"));
@@ -213,7 +227,12 @@ fn skull_of_orm_returns_any_enchantment_card() {
     cr!("205.2a", "303.4");
     ruling!("Skull of Orm", "Can bring back any enchantment.");
     supported("Skull of Orm");
-    for name in ["Holy Strength", "Dawn Evangel", "The Tale of Tamiyo", "Necropotence"] {
+    for name in [
+        "Holy Strength",
+        "Dawn Evangel",
+        "The Tale of Tamiyo",
+        "Necropotence",
+    ] {
         let mut t = TestGame::new(2);
         let s = t.battlefield(P0, "Skull of Orm");
         t.lands(P0, "Wastes", 5);
@@ -310,7 +329,11 @@ fn jaces_archivist_can_deck_everyone_for_a_draw() {
     }
     t.activate(P0, a, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(matches!(t.g.result, Some(GameResult::Draw)), "{:?}", t.g.result);
+    assert!(
+        matches!(t.g.result, Some(GameResult::Draw)),
+        "{:?}",
+        t.g.result
+    );
     // Positive control: only the player with the short library loses.
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Jace's Archivist");

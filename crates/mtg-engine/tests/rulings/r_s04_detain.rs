@@ -131,7 +131,11 @@ fn detaining_an_attacking_or_blocking_creature_doesnt_remove_it_from_combat() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, bears)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, bears)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     assert!(t.g.is_blocking(giant));
     detain_with_guildmage(&mut t, g, giant);

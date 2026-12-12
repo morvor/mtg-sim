@@ -40,7 +40,11 @@ fn warren_pilferers_checks_for_a_goblin_as_it_resolves() {
         let wp = t.enter(P0, "Warren Pilferers");
         t.resolve_all();
         assert_eq!(where_is(&t, c), "hand");
-        assert_eq!(t.obj_now(wp).has_keyword(KeywordKind::Haste), haste, "{card}");
+        assert_eq!(
+            t.obj_now(wp).has_keyword(KeywordKind::Haste),
+            haste,
+            "{card}"
+        );
     }
 }
 
@@ -194,7 +198,10 @@ fn iname_targets_on_trigger_and_exiles_on_resolution_even_with_no_targets() {
         assert_eq!(targets_of(&t, ab).len(), usize::from(target));
         t.answer_yes(P0, exile);
         t.resolve_all();
-        assert_eq!(where_is(&t, iname), if exile { "exile" } else { "graveyard" });
+        assert_eq!(
+            where_is(&t, iname),
+            if exile { "exile" } else { "graveyard" }
+        );
         let kami_back = target && exile;
         assert_eq!(
             where_is(&t, kami),
@@ -424,18 +431,18 @@ fn up_to_targets_can_be_zero_and_all_illegal_targets_fizzle() {
             move_to(&mut t, bears, Zone::Exile);
         }
         t.resolve_all();
-        assert_eq!(tokens(&t, P0).len(), usize::from(!target), "target {target}");
+        assert_eq!(
+            tokens(&t, P0).len(),
+            usize::from(!target),
+            "target {target}"
+        );
     }
     // Pull from the Grave: both targets illegal: no life; no targets: life.
     for target in [false, true] {
         let mut t = TestGame::new(2);
         let a = t.graveyard(P0, "Grizzly Bears");
         let b = t.graveyard(P0, "Hill Giant");
-        let targets: Vec<Entity> = if target {
-            vec![obj(a), obj(b)]
-        } else {
-            vec![]
-        };
+        let targets: Vec<Entity> = if target { vec![obj(a), obj(b)] } else { vec![] };
         t.answer_targets(P0, &targets);
         let c = t.hand(P0, "Pull from the Grave");
         crate::r_s25_common::lands_for_cost(&mut t, P0, "Pull from the Grave");

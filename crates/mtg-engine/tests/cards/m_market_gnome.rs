@@ -18,7 +18,10 @@ fn craft_uid(t: &mut TestGame, src: ObjectId) -> u64 {
 #[test]
 fn triggers_when_exiled_as_a_craft_material() {
     cr!("702.167a", "603.10a");
-    ruling!("Market Gnome", "you'll gain 1 life and draw a card before the transformed card returns");
+    ruling!(
+        "Market Gnome",
+        "you'll gain 1 life and draw a card before the transformed card returns"
+    );
     let mut t = TestGame::new(2);
     let landmark = t.battlefield(P0, "Oteclan Landmark");
     let gnome = t.battlefield(P0, "Market Gnome");

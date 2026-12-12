@@ -77,7 +77,8 @@ fn celestial_swords_creature_is_sacrificed_by_whoever_controls_it_then() {
         let sword = t.battlefield(P0, "Celestial Sword");
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.lands(P0, "Wastes", 3);
-        t.activate(P0, sword, 0, &[obj(bears)]).expect("Celestial Sword");
+        t.activate(P0, sword, 0, &[obj(bears)])
+            .expect("Celestial Sword");
         t.resolve_all();
         assert_eq!(t.pt(bears), (5, 5));
         if stolen {

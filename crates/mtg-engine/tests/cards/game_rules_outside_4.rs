@@ -66,7 +66,8 @@ fn wish_lets_you_play_a_land_from_outside_the_game() {
     interp!("outside-the-game-is-the-sideboard");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
-    let side = t.g.add_to_sideboard(P0, vec![card("Forest"), card("Island")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Forest"), card("Island")]);
     t.lands(P0, "Mountain", 3);
     let wish = t.hand(P0, "Wish");
     t.cast(P0, wish).go();

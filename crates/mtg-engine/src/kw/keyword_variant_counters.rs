@@ -21,7 +21,8 @@ use crate::keywords::KeywordKind;
 use crate::types::CounterKind;
 
 /// `Effect::Custom` prefix: then the keyword's name ("hexproof").
-pub const VARIANT_COUNTERS: &str = "a counter of each variant of the keyword on a creature you control:";
+pub const VARIANT_COUNTERS: &str =
+    "a counter of each variant of the keyword on a creature you control:";
 
 /// `Effect::Custom` prefix: then the keyword's name ("hexproof"). "It enters with a
 /// hexproof counter on it if a card discarded this way has hexproof" (Indominus Rex,

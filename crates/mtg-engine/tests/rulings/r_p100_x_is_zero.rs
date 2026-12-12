@@ -53,9 +53,17 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_hand() {
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(chalice)]);
     cast_x_resolve(&mut t, P0, "Mind into Matter", 0, &[]);
-    assert!(was_offered(&t, P0, from, chalice), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, chalice),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, bears));
-    assert!(t.on_battlefield(chalice) && t.obj_now(chalice).tapped, "{:?}", asked_of(&t, P0, from));
+    assert!(
+        t.on_battlefield(chalice) && t.obj_now(chalice).tapped,
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     // Anticausal Vestige leaves with no lands: mana value 0 or less, so the Chalice card.
     let mut t = TestGame::new(2);
     let vestige = t.battlefield(P0, "Anticausal Vestige");
@@ -66,7 +74,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_hand() {
     t.answer_choose(P0, &[obj(chalice)]);
     destroy(&mut t, vestige);
     t.resolve_all();
-    assert!(was_offered(&t, P0, from, chalice), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, chalice),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, bears));
     assert!(t.on_battlefield(chalice));
     // Broodcaller Scourge deals 5 combat damage: the Chalice card (0) and a Hill Giant
@@ -82,7 +94,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_hand() {
     t.attack(&[(scourge, pl(P1))], &[]);
     t.resolve_all();
     assert_eq!(t.life(P1), 15);
-    assert!(was_offered(&t, P0, from, chalice), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, chalice),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(was_offered(&t, P0, from, giant));
     assert!(!was_offered(&t, P0, from, wurm));
     assert!(t.on_battlefield(chalice));
@@ -97,7 +113,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_hand() {
     t.answer_choose_moved(P0, &[obj(spelunker)]);
     attack_with(&mut t, &[(sentry, pl(P1))]);
     t.resolve_all();
-    assert!(was_offered(&t, P0, from, spelunker), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, spelunker),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, bears));
     assert!(t.on_battlefield(spelunker) && t.obj_now(spelunker).tapped);
     // Atemsis: a hand of Endless One (0), Fireball ({X}{R}, 1), Grizzly Bears (2), Hill
@@ -106,7 +126,14 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_hand() {
     for (sixth, loses) in [("Fireball", true), ("Walking Ballista", false)] {
         let mut t = TestGame::new(2);
         let atemsis = t.battlefield(P0, "Atemsis, All-Seeing");
-        for c in ["Endless One", sixth, "Grizzly Bears", "Hill Giant", "Air Elemental", "Craw Wurm"] {
+        for c in [
+            "Endless One",
+            sixth,
+            "Grizzly Bears",
+            "Hill Giant",
+            "Air Elemental",
+            "Craw Wurm",
+        ] {
             t.hand(P0, c);
         }
         t.answer_yes(P0, true);
@@ -170,9 +197,20 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     let ballista = t.graveyard(P0, "Walking Ballista");
     let bears = t.graveyard(P0, "Grizzly Bears");
     let from = t.asked().len();
-    cast_x_resolve(&mut t, P0, "Agadeem's Awakening // Agadeem, the Undercrypt", 0, &[obj(endless)]);
+    cast_x_resolve(
+        &mut t,
+        P0,
+        "Agadeem's Awakening // Agadeem, the Undercrypt",
+        0,
+        &[obj(endless)],
+    );
     let names = target_candidate_names(&t, P0, from);
-    assert_eq!(names, ["Endless One", "Walking Ballista"], "{:?}", asked_of(&t, P0, from));
+    assert_eq!(
+        names,
+        ["Endless One", "Walking Ballista"],
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     // (It returned as a 0/0 and died: a new object in the graveyard.)
     assert_ne!(t.g.current(endless), endless, "returned to the battlefield");
     assert!(t.in_graveyard(P0, "Endless One"));
@@ -181,7 +219,13 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     // Sudden Insight: Fireball (1), Walking Ballista (0), Endless One (0), Grizzly Bears
     // (2) and a Forest in the graveyard: three different mana values, three cards.
     let mut t = TestGame::new(2);
-    for c in ["Fireball", "Walking Ballista", "Endless One", "Grizzly Bears", "Forest"] {
+    for c in [
+        "Fireball",
+        "Walking Ballista",
+        "Endless One",
+        "Grizzly Bears",
+        "Forest",
+    ] {
         t.graveyard(P0, c);
     }
     let hand = t.hand_size(P0);
@@ -198,7 +242,10 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     t.answer_targets(P0, &[obj(prodigy)]);
     end_step(&mut t, P0);
     t.resolve_all();
-    assert_eq!(target_candidate_names(&t, P0, from), ["Jadelight Spelunker"]);
+    assert_eq!(
+        target_candidate_names(&t, P0, from),
+        ["Jadelight Spelunker"]
+    );
     assert!(t.on_battlefield(prodigy));
     assert_eq!(t.zone(ballista), Zone::Graveyard(P0));
     // Jackdaw Savior (3) dies: a Jadelight Spelunker card with X in its cost (1) has
@@ -211,7 +258,10 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     t.answer_targets(P0, &[obj(spelunker)]);
     destroy(&mut t, jackdaw);
     t.resolve_all();
-    assert_eq!(target_candidate_names(&t, P0, from), ["Jadelight Spelunker"]);
+    assert_eq!(
+        target_candidate_names(&t, P0, from),
+        ["Jadelight Spelunker"]
+    );
     assert!(t.on_battlefield(spelunker));
     assert_eq!(t.zone(giant), Zone::Graveyard(P0));
     // Sidisi sacrifices an Endless One with three counters (0 on the battlefield): X is 0,
@@ -226,7 +276,10 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     act(&mut t, P0, sidisi, "Sacrifice a creature", &[obj(prodigy)]).expect("Sidisi");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Endless One"));
-    assert_eq!(target_candidate_names(&t, P0, from), ["Jadelight Spelunker"]);
+    assert_eq!(
+        target_candidate_names(&t, P0, from),
+        ["Jadelight Spelunker"]
+    );
     assert!(t.on_battlefield(prodigy));
     assert_eq!(t.zone(giant), Zone::Graveyard(P0));
     // Sphere of Annihilation with no void counters (X was 0): at the upkeep, an Endless One
@@ -251,7 +304,9 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     // returned, an Endless One card (even) may not.
     let mut t = TestGame::new(2);
     let sphere = with_counters(&mut t, P1, "Sphere of Annihilation", 0);
-    t.g.objects[sphere.0 as usize].counters.insert("void".into(), 1);
+    t.g.objects[sphere.0 as usize]
+        .counters
+        .insert("void".into(), 1);
     t.g.recompute();
     let endless = endless_one(&mut t, P1, 1);
     let sphere_card = t.graveyard(P0, "Sphere of Annihilation");
@@ -260,7 +315,12 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
     t.answer_targets(P0, &[obj(endless)]);
     t.answer_choose(P0, &[obj(sphere_card)]);
     cast_resolve(&mut t, P0, "Desecrate Reality", "7", &[]);
-    assert_eq!(target_candidate_names(&t, P0, from), ["Endless One"], "{:?}", asked_of(&t, P0, from));
+    assert_eq!(
+        target_candidate_names(&t, P0, from),
+        ["Endless One"],
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert_eq!(t.zone(endless), Zone::Exile);
     assert!(t.on_battlefield(sphere));
     assert!(was_offered(&t, P0, from, sphere_card));
@@ -271,7 +331,10 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_graveyard() {
 #[test]
 fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     cr!("202.3e", "107.3g");
-    ruling!("Anchor to Reality", "If a card in a player's library has {X} in its mana cost, X is 0.");
+    ruling!(
+        "Anchor to Reality",
+        "If a card in a player's library has {X} in its mana cost, X is 0."
+    );
     ruling!(
         "Neoform",
         "If a creature or a creature card in your library has {X} in its mana cost, X is considered to be 0."
@@ -318,7 +381,9 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     cast_resolve(&mut t, P0, "Anchor to Reality", "2UU", &[]);
     assert!(t.on_battlefield(sigil));
     assert!(
-        asked_of(&t, P0, from).iter().any(|d| matches!(d, Decision::Scry { .. })),
+        asked_of(&t, P0, from)
+            .iter()
+            .any(|d| matches!(d, Decision::Scry { .. })),
         "scry 2: {:?}",
         asked_of(&t, P0, from)
     );
@@ -332,10 +397,18 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     t.answer_choose(P0, &[obj(ballista)]);
     t.answer_choose(P0, &[obj(prodigy)]);
     cast_resolve(&mut t, P0, "Neoform", "GU", &[]);
-    assert!(was_offered(&t, P0, from, prodigy), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, prodigy),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, bears));
     assert!(t.on_battlefield(prodigy));
-    assert_eq!(t.counters(prodigy, counters::PLUS1), 1, "an additional counter");
+    assert_eq!(
+        t.counters(prodigy, counters::PLUS1),
+        1,
+        "an additional counter"
+    );
     // Prime Speaker Vannifar: the same through its ability.
     let mut t = TestGame::new(2);
     let vannifar = t.battlefield(P0, "Prime Speaker Vannifar");
@@ -347,7 +420,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     t.answer_choose(P0, &[obj(prodigy)]);
     act(&mut t, P0, vannifar, "Sacrifice another creature", &[]).expect("Vannifar");
     t.resolve_all();
-    assert!(was_offered(&t, P0, from, prodigy), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, prodigy),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, bears));
     assert!(t.on_battlefield(prodigy));
     // Pyre of Heroes sacrificing an Endless One (Eldrazi, 0) finds Blisterpod (Eldrazi
@@ -363,7 +440,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     t.answer_choose(P0, &[obj(pod)]);
     act(&mut t, P0, pyre, "Sacrifice a creature", &[]).expect("Pyre");
     t.resolve_all();
-    assert!(was_offered(&t, P0, from, pod), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, pod),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, mimic));
     assert!(t.on_battlefield(pod));
     // Lukka's −2 exiling an Endless One with five counters (0): a Walking Ballista card on
@@ -392,7 +473,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     end_step(&mut t, P0);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Nyxborn Hydra"));
-    assert!(was_offered(&t, P0, from, bears), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, bears),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, giant));
     assert!(t.on_battlefield(bears));
     // Repurposing Bay sacrificing a Walking Ballista with two counters (0) finds Sol Ring
@@ -408,7 +493,11 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_library() {
     t.answer_choose(P0, &[obj(ring)]);
     act(&mut t, P0, bay, "Sacrifice another artifact", &[]).expect("Bay");
     t.resolve_all();
-    assert!(was_offered(&t, P0, from, ring), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, ring),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, stone));
     assert!(t.on_battlefield(ring));
 }
@@ -551,7 +640,11 @@ fn kozilek_discards_with_x_as_0_and_counters_a_spell_with_its_chosen_x() {
     answer_x(&mut t, P0, 2);
     t.answer_choose(P0, &[obj(bears)]);
     act(&mut t, P0, kozilek, "Discard a card", &[obj(spell)]).expect("Kozilek");
-    assert!(was_offered(&t, P0, from, bears), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, bears),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, ballista));
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Endless One"), "countered");
@@ -568,7 +661,11 @@ fn kozilek_discards_with_x_as_0_and_counters_a_spell_with_its_chosen_x() {
     answer_x(&mut t, P0, 0);
     t.answer_choose(P0, &[obj(ballista)]);
     act(&mut t, P0, kozilek, "Discard a card", &[obj(spell)]).expect("Kozilek");
-    assert!(was_offered(&t, P0, from, ballista), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, ballista),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, bears));
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Ornithopter"), "countered");

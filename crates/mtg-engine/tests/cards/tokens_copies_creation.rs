@@ -6,9 +6,9 @@
 //! ~".
 
 use mtg_engine::object::{CastMethod, ObjKind};
-use mtg_engine::types::CardType;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 fn assert_compiles(names: &[&str]) {
@@ -89,15 +89,14 @@ fn activate_containing(t: &mut TestGame, p: PlayerId, source: ObjectId, needle: 
     use mtg_engine::ability::AbilityKind;
     t.g.recompute();
     let s = t.g.current(source);
-    let uid = t
-        .g
-        .obj(s)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(s)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, s, uid).expect("activation failed");
     t.g.flush_events();
@@ -119,7 +118,11 @@ fn the_final_days_cast_from_a_graveyard_creates_x_tokens_instead() {
         t.graveyard(P0, "Grizzly Bears");
     }
     let fd = t.graveyard(P0, "The Final Days");
-    t.cast(P0, fd).method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback)).go();
+    t.cast(P0, fd)
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
+        .go();
     t.resolve_all();
     let horrors = tokens(&t, P0, "Horror");
     assert_eq!(horrors.len(), 3, "{}", t.dump_log());
@@ -521,5 +524,9 @@ fn tombstone_stairwell_destroys_the_tokens_it_created() {
     assert_eq!(t.named_on_battlefield("Tombspawn").len(), 3);
     t.advance_to(P1, Step::End);
     t.resolve_all();
-    assert!(t.named_on_battlefield("Tombspawn").is_empty(), "{}", t.dump_log());
+    assert!(
+        t.named_on_battlefield("Tombspawn").is_empty(),
+        "{}",
+        t.dump_log()
+    );
 }

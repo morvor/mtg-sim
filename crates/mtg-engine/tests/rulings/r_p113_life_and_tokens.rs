@@ -34,7 +34,11 @@ fn removal_with_life_change_for_its_controller_needs_a_legal_target() {
         "If the creature is an illegal target when Sip of Hemlock tries to resolve, it won't resolve and none of its effects will occur. The creature's controller won't lose 2 life."
     );
     // (spell, P1's life after it resolves with a legal target)
-    for (spell, life) in [("Last Breath", 24), ("Hideous End", 18), ("Sip of Hemlock", 18)] {
+    for (spell, life) in [
+        ("Last Breath", 24),
+        ("Hideous End", 18),
+        ("Sip of Hemlock", 18),
+    ] {
         for illegal in [false, true] {
             let mut t = TestGame::new(2);
             let bears = t.battlefield(P1, "Grizzly Bears");
@@ -345,17 +349,30 @@ fn dunes_of_the_dead_token_comes_before_the_ability_it_paid_for() {
     let mut t = TestGame::new(2);
     let dunes = t.battlefield(P0, "Dunes of the Dead");
     // Dunes of the Dead has no ability that sacrifices it.
-    assert!(!crate::r_s02_common::can_activate(&mut t, P0, dunes)
-        || t.obj(dunes).chars.abilities.iter().all(|a| !a.text.contains("Sacrifice")));
+    assert!(
+        !crate::r_s02_common::can_activate(&mut t, P0, dunes)
+            || t.obj(dunes)
+                .chars
+                .abilities
+                .iter()
+                .all(|a| !a.text.contains("Sacrifice"))
+    );
     // Zuran Orb: "Sacrifice a land: You gain 2 life."
     let orb = t.battlefield(P0, "Zuran Orb");
     t.answer_choose(P0, &[ent(dunes)]);
     t.activate(P0, orb, 0, &[]).expect("Zuran Orb");
     assert!(t.in_graveyard(P0, "Dunes of the Dead"));
     t.settle();
-    assert_eq!(t.stack_len(), 2, "the Dunes trigger is above the Orb's ability");
+    assert_eq!(
+        t.stack_len(),
+        2,
+        "the Dunes trigger is above the Orb's ability"
+    );
     t.resolve();
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Zombie").len(), 1);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Zombie").len(),
+        1
+    );
     assert_eq!(t.life(P0), 20, "the Orb's ability hasn't resolved yet");
     t.resolve_all();
     assert_eq!(t.life(P0), 22);

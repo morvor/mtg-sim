@@ -55,7 +55,10 @@ fn the_mimeoplasm_copying_a_bear_gets_no_counter_from_a_mimic_naming_ooze() {
 /// toughness, whether the two cards were exiled) and the options P0 was offered.
 fn the_mimeoplasm_under_essence_of_the_wild(
     pick: usize,
-) -> ((String, u32, (i32, i32), bool), Vec<(PlayerId, Vec<String>)>) {
+) -> (
+    (String, u32, (i32, i32), bool),
+    Vec<(PlayerId, Vec<String>)>,
+) {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Essence of the Wild");
     let bears = t.graveyard(P1, "Grizzly Bears");

@@ -101,7 +101,11 @@ fn mythos(
     }
     let m = t.hand(P0, "Mythos of Illuna");
     let m = t.cast(P0, m).target(obj(target)).go();
-    assert_eq!(t.g.players[0].mana_pool.total(), 0, "all the mana was spent");
+    assert_eq!(
+        t.g.players[0].mana_pool.total(),
+        0,
+        "all the mana was spent"
+    );
     if copy {
         vengeance(t, P0, m);
     }
@@ -234,7 +238,10 @@ fn copies_keep_the_originals_modes() {
         let copies = spell_copies(&t);
         assert_eq!(copies.len(), 1, "{copier}");
         assert_eq!(modes_on_stack(&t, copies[0]), vec![0], "{copier}");
-        assert!(!asked_modes(&t, P0, from), "{copier}: modes are copied, not chosen");
+        assert!(
+            !asked_modes(&t, P0, from),
+            "{copier}: modes are copied, not chosen"
+        );
         t.resolve_all();
         assert_eq!(t.life(P1), 12, "{copier}");
     }

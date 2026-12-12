@@ -119,7 +119,11 @@ fn abandoned_sarcophagus_casts_typecycling_cards_and_exiles_them_unless_typecycl
     t.lands(P0, "Swamp", 2);
     t.activate(P0, ta, 1, &[]).unwrap();
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Twisted Abomination"), "{}", t.dump_log());
+    assert!(
+        t.in_graveyard(P0, "Twisted Abomination"),
+        "{}",
+        t.dump_log()
+    );
     assert!(t.in_hand(P0, "Swamp"));
     // Discarded otherwise (Mind Rot): exiled.
     let mut t = TestGame::new(2);
@@ -233,11 +237,7 @@ fn harness_the_storm_allows_alternative_and_additional_costs_and_requires_mandat
     harness(&mut t, "Coastal Discovery", &[]);
     mana(&mut t, P0, ManaType::U, 6);
     t.answer_yes(P0, true);
-    t.answer(
-        P0,
-        DecisionKind::Option,
-        Answer::Index(1),
-    );
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
     t.answer_targets(P0, &[o(land)]);
     t.resolve_all();
     assert_eq!(t.counters(land, "+1/+1"), 4, "{}", t.dump_log());
@@ -325,8 +325,9 @@ fn harness_the_storm_card_is_cast_on_resolution_or_not_at_all() {
     let from = t.asked().len();
     t.answer_yes(P0, false);
     t.resolve_all();
-    assert!(t.asked()[from..].iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::YesNo { .. })));
+    assert!(t.asked()[from..]
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::YesNo { .. })));
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.zone(gy), Zone::Graveyard(P0));
     mana(&mut t, P0, ManaType::R, 1);
@@ -384,9 +385,8 @@ fn kess_sorcery_resolving_in_your_main_phase_can_be_cast_again_before_anyone_act
     mana(&mut t, P0, ManaType::U, 3);
     t.cast(P0, div).go();
     // Both players pass; Divination resolves; the next player to get priority is P0.
-    let ok = t.g.run_until(1_000, |g| {
-        g.stack.is_empty() && g.turn.priority.is_some()
-    });
+    let ok =
+        t.g.run_until(1_000, |g| g.stack.is_empty() && g.turn.priority.is_some());
     assert!(ok);
     assert_eq!(t.g.turn.priority, Some(P0));
     assert_eq!(t.zone(div), Zone::Graveyard(P0));
@@ -648,7 +648,11 @@ fn dawning_archaic_casts_on_resolution_ignoring_type_timing_with_additional_cost
     let from = t.asked().len();
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert!(!crate::r_p068_common::asked_method(&t, from), "{}", t.dump_log());
+    assert!(
+        !crate::r_p068_common::asked_method(&t, from),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.life(P1), 20);
     assert!(t.in_exile("Invigorate"));
 }

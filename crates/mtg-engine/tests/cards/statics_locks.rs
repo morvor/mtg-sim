@@ -33,9 +33,7 @@ fn during_your_turn_opponents_cant_cast_or_activate() {
     t.g.turn.priority = Some(P1);
     assert!(t.cast(P1, bolt).target(P0).try_go().is_err());
     t.clear_answers();
-    assert!(t
-        .activate(P1, pinger, 0, &[Entity::Player(P0)])
-        .is_err());
+    assert!(t.activate(P1, pinger, 0, &[Entity::Player(P0)]).is_err());
     t.clear_answers();
     // Lands aren't artifacts, creatures, or enchantments.
     assert!(t.activate(P1, land, 0, &[]).is_ok());

@@ -56,11 +56,11 @@
 
 use crate::ability::*;
 use crate::kw::cast_history as ch;
-use crate::oracle::effects::Builder;
 use crate::kw::unspent_mana_value::{self, UNSPENT_MANA_YOU_HAVE};
 use crate::mana::{ManaRestriction, ManaType, SpendFilter};
-use crate::oracle::phrases::{end, parse_number, subtype_word};
+use crate::oracle::effects::Builder;
 use crate::oracle::phrases::parse_object_phrase;
+use crate::oracle::phrases::{end, parse_number, subtype_word};
 use crate::oracle::CompileContext;
 use crate::types::Color;
 
@@ -108,7 +108,9 @@ pub(crate) fn count_phrase(r: &str, b: &mut Builder) -> Option<(Value, String)> 
     // "the number of times it's been cast from the command zone this game" about the spell
     // the mana was spent on (CR 903.8).
     if let Some(rest) = r.strip_prefix("times it's been cast from the command zone this game") {
-        if matches!(b.it, Sel::TriggerSpell) && (rest.is_empty() || rest.starts_with([' ', ',', '.'])) {
+        if matches!(b.it, Sel::TriggerSpell)
+            && (rest.is_empty() || rest.starts_with([' ', ',', '.']))
+        {
             return Some((
                 Value::Custom(crate::kw::game_rules::TIMES_IT_WAS_CAST.into()),
                 rest.to_string(),
@@ -443,7 +445,14 @@ fn they_add(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let e = crate::oracle::effects::parse_clause(&format!("that player adds {r}"), b)?;
-    matches!(&e, Effect::AddMana { who: PlayerRef::TriggerPlayer, .. }).then_some(e)
+    matches!(
+        &e,
+        Effect::AddMana {
+            who: PlayerRef::TriggerPlayer,
+            ..
+        }
+    )
+    .then_some(e)
 }
 
 inventory::submit! { super::EffectPattern { name: "mana 4: they add [mana]", priority: 100, parse: they_add } }
@@ -457,10 +466,8 @@ fn for_each_add(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let saved = b.targets.len();
     let parsed = (|| {
-        let (v, tail) = crate::oracle::statics::parse_value_phrase(
-            &format!("the number of {counted}"),
-            b,
-        )?;
+        let (v, tail) =
+            crate::oracle::statics::parse_value_phrase(&format!("the number of {counted}"), b)?;
         if !tail.trim().is_empty() {
             return None;
         }
@@ -484,9 +491,7 @@ fn for_each_add(l: &str, b: &mut Builder) -> Option<Effect> {
                     ),
                     restriction,
                 },
-                e @ Effect::GainLife { .. } => {
-                    super::iteration_grammar::times_over(e, v.clone())
-                }
+                e @ Effect::GainLife { .. } => super::iteration_grammar::times_over(e, v.clone()),
                 _ => return None,
             });
         }
@@ -663,7 +668,8 @@ inventory::submit! { super::CostPattern { name: "mana 4: pay life equal to the c
 /// mana is spent.
 fn commander_mana_enters_with(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = block.to_lowercase();
-    let marker = ". if you spend this mana to cast your commander, it enters with a number of additional ";
+    let marker =
+        ". if you spend this mana to cast your commander, it enters with a number of additional ";
     let idx = lower.find(marker)?;
     let head = &block[..idx + 1];
     let tail = end(&lower[idx + marker.len()..]);

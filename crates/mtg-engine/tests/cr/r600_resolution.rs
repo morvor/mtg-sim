@@ -115,7 +115,10 @@ fn instructions_are_followed_in_order_and_later_text_can_modify_earlier_text() {
 #[test]
 fn choices_are_made_while_applying_the_effect_and_cant_be_impossible() {
     cr!("608.2d");
-    cr_example!("608.2d", "You may sacrifice a creature. If you don’t, you lose 4 life.");
+    cr_example!(
+        "608.2d",
+        "You may sacrifice a creature. If you don’t, you lose 4 life."
+    );
     // "You may sacrifice a creature. If you don't, you lose 4 life."
     let def = instant(
         "Grim Bargain",

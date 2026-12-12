@@ -57,7 +57,12 @@ fn ashlings_command_token_has_the_copied_enters_abilities() {
     );
     // "• Create a token that's a copy of target Elemental you control. • Target player
     // draws two cards."
-    kindred_copy("Ashling's Command", "Elemental", &[0, 1], &[Entity::Player(P0)]);
+    kindred_copy(
+        "Ashling's Command",
+        "Elemental",
+        &[0, 1],
+        &[Entity::Player(P0)],
+    );
 }
 
 #[test]
@@ -69,7 +74,12 @@ fn brigids_command_token_has_the_copied_enters_abilities() {
     );
     // "• Create a token that's a copy of target Kithkin you control. • Target player
     // creates a 1/1 green and white Kithkin creature token." — the opponent does.
-    kindred_copy("Brigid's Command", "Kithkin", &[0, 1], &[Entity::Player(P1)]);
+    kindred_copy(
+        "Brigid's Command",
+        "Kithkin",
+        &[0, 1],
+        &[Entity::Player(P1)],
+    );
 }
 
 #[test]

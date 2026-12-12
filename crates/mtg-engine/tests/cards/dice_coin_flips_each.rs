@@ -44,14 +44,13 @@ fn flip_a_coin_for_each_creature_destroy_those_whose_coin_came_up_tails() {
     assert_eq!(survivors, 1);
     assert!(t.g.dice.loaded_coins.is_empty());
     // The creatures were destroyed at the same time: one event batch.
-    let destroyed: Vec<usize> = t
-        .g
-        .turn_events
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| matches!(e, mtg_engine::events::Event::Destroyed { .. }))
-        .map(|(i, _)| i)
-        .collect();
+    let destroyed: Vec<usize> =
+        t.g.turn_events
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| matches!(e, mtg_engine::events::Event::Destroyed { .. }))
+            .map(|(i, _)| i)
+            .collect();
     assert_eq!(destroyed.len(), 2);
     let between = &t.g.turn_events[destroyed[0]..destroyed[1]];
     assert!(!between

@@ -22,8 +22,7 @@ pub fn spells_you_cast_value(r: &str) -> Option<(Value, String)> {
         "spell" | "spells" => Filter::Any,
         _ => {
             let (f, _, tail) = parse_object_phrase(kind)?;
-            if !tail.trim().is_empty() || !(kind.ends_with(" spell") || kind.ends_with(" spells"))
-            {
+            if !tail.trim().is_empty() || !(kind.ends_with(" spell") || kind.ends_with(" spells")) {
                 return None;
             }
             f
@@ -60,7 +59,10 @@ pub fn total_mana_value_of_spells_you_cast(s: &str) -> Option<(Value, String)> {
         return None;
     };
     let f = if other {
-        Filter::and(vec![f, Filter::Not(Box::new(Filter::In(Box::new(Sel::This))))])
+        Filter::and(vec![
+            f,
+            Filter::Not(Box::new(Filter::In(Box::new(Sel::This)))),
+        ])
     } else {
         f
     };

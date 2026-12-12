@@ -104,7 +104,10 @@ fn exile_face_down_and_look(l: &str, b: &mut Builder) -> Option<Effect> {
     ) {
         return None;
     }
-    Some(Effect::seq(vec![e, Effect::Custom(MAY_LOOK_AT_EXILED.into())]))
+    Some(Effect::seq(vec![
+        e,
+        Effect::Custom(MAY_LOOK_AT_EXILED.into()),
+    ]))
 }
 
 inventory::submit! { EffectPattern { name: "r406 exile face down and look at it", priority: 80, parse: exile_face_down_and_look } }

@@ -76,7 +76,10 @@ fn animate(t: &mut TestGame, id: ObjectId) {
         id,
         vec![
             Modification::AddTypes(vec![CardType::Creature]),
-            Modification::SetPT(Some(mtg_engine::ability::Value::c(2)), Some(mtg_engine::ability::Value::c(2))),
+            Modification::SetPT(
+                Some(mtg_engine::ability::Value::c(2)),
+                Some(mtg_engine::ability::Value::c(2)),
+            ),
         ],
     );
 }
@@ -292,12 +295,11 @@ fn murmuration_counts_spells_cast_before_it_and_countered_spells() {
     t.battlefield(P0, "Murmuration");
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    let crows: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.name == "Storm Crow")
-        .map(|o| o.id)
-        .collect();
+    let crows: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.name == "Storm Crow")
+            .map(|o| o.id)
+            .collect();
     assert_eq!(crows.len(), 2);
     // Birds: 1/2 +1/+1 from Murmuration.
     assert_eq!(t.pt(crows[0]), (2, 3));
@@ -412,9 +414,8 @@ fn undercity_upheaval_x_is_counted_as_it_is_cast() {
 /// Runs the game to the cleanup step of the opposing team's turn (the team takes its
 /// turns together, with P1 as the active player).
 fn to_team_cleanup(t: &mut TestGame) {
-    assert!(t
-        .g
-        .run_until(10_000, |g| g.turn.active == P1 && g.turn.step == Step::Cleanup));
+    assert!(t.g.run_until(10_000, |g| g.turn.active == P1
+        && g.turn.step == Step::Cleanup));
 }
 
 /// Cards to draw for every player.

@@ -62,9 +62,10 @@ fn reveal_until(l: &str, b: &mut Builder) -> Option<Effect> {
 pub fn implicit_comparison_with_source(desc: &str, b: &Builder) -> bool {
     // (A sacrificed creature the text names is what the comparison is with, see
     // `filters_relational::resolve_referent`.)
-    let sacrificed = b.named.iter().any(|(n, s)| {
-        n == "that creature" && matches!(s, Sel::Var(v) if *v == vars::SACRIFICED)
-    });
+    let sacrificed = b
+        .named
+        .iter()
+        .any(|(n, s)| n == "that creature" && matches!(s, Sel::Var(v) if *v == vars::SACRIFICED));
     !sacrificed
         && matches!(b.it, Sel::This)
         && [" with lesser ", " with greater "]

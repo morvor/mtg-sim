@@ -36,7 +36,10 @@ fn no_win_without_one_in_exile() {
 #[test]
 fn the_exiled_one_must_be_face_up() {
     cr!("104.2b");
-    ruling!("Hedron Alignment", "The Hedron Alignment in exile must be face up");
+    ruling!(
+        "Hedron Alignment",
+        "The Hedron Alignment in exile must be face up"
+    );
     let mut t = TestGame::new(2);
     let e = t.exile(P0, "Hedron Alignment");
     t.g.objects[e.0 as usize].face_down = true;

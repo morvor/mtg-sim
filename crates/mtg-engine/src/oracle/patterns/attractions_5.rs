@@ -90,8 +90,9 @@ fn for_as_long_as_visit_it(
     ctx: &crate::oracle::CompileContext,
 ) -> Option<Vec<Ability>> {
     let t = block.trim();
-    let (head, text) =
-        t.split_once(" For as long as that Attraction is on the battlefield, whenever you visit it, ")?;
+    let (head, text) = t.split_once(
+        " For as long as that Attraction is on the battlefield, whenever you visit it, ",
+    )?;
     let mut abilities = crate::oracle::parse_ability(head, ctx)?;
     let [a] = abilities.as_mut_slice() else {
         return None;
@@ -158,8 +159,9 @@ fn reveal_then_whenever_you_reveal(
     ctx: &crate::oracle::CompileContext,
 ) -> Option<Vec<Ability>> {
     let t = block.trim();
-    let (head, rest) =
-        t.split_once(" Whenever you reveal a card with mana value less than the result this way, ")?;
+    let (head, rest) = t.split_once(
+        " Whenever you reveal a card with mana value less than the result this way, ",
+    )?;
     let lower = head.to_lowercase();
     if !lower.starts_with("whenever you roll a die, you may reveal the top card of your library.") {
         return None;

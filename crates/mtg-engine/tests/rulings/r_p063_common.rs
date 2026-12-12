@@ -41,10 +41,7 @@ pub fn to_first_strike_damage(
     attackers: &[ObjectId],
     blocks: &[(ObjectId, ObjectId)],
 ) {
-    let at: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let at: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     crate::r_s03_common::to_blockers(t, &at, blocks);
     t.resolve_all();
     let turn = t.g.turn.number;

@@ -141,7 +141,8 @@ fn equipment_spells_or_equip_abilities() {
     assert!(t.activate(P0, stone, 1, &[]).is_err());
     assert_eq!(pool(&t, P0), vec![ManaType::R]);
     // It pays Bonesplitter's equip {1}.
-    t.activate(P0, splitter, 0, &[Entity::Object(bear)]).unwrap();
+    t.activate(P0, splitter, 0, &[Entity::Object(bear)])
+        .unwrap();
     assert!(pool(&t, P0).is_empty());
     t.resolve();
     assert_eq!(t.pt(bear), (4, 2));
@@ -157,7 +158,9 @@ fn power_up_abilities_only() {
     // Equip isn't power-up: Bonesplitter's equip {1} can't use it.
     let bear = t.battlefield(P0, "Grizzly Bears");
     let splitter = t.battlefield(P0, "Bonesplitter");
-    assert!(t.activate(P0, splitter, 0, &[Entity::Object(bear)]).is_err());
+    assert!(t
+        .activate(P0, splitter, 0, &[Entity::Object(bear)])
+        .is_err());
     assert_eq!(pool(&t, P0), vec![ManaType::R, ManaType::R]);
     // It pays Serpent Specialist's power-up {3}{G} (with two Forests).
     let serpent = t.battlefield(P0, "Serpent Specialist");
@@ -209,7 +212,8 @@ fn foretell_only_mana_pays_the_foretell_action() {
     // It pays {2} to foretell Doomskar.
     let card = t.hand(P0, "Doomskar");
     t.g.turn.priority = Some(P0);
-    let r = t.g.perform_action(P0, Action::Special(SpecialAction::Foretell { card }));
+    let r =
+        t.g.perform_action(P0, Action::Special(SpecialAction::Foretell { card }));
     assert!(r.is_ok(), "{r:?}");
     assert!(pool(&t, P0).is_empty());
     assert!(!t.in_hand(P0, "Doomskar"));
@@ -514,15 +518,14 @@ fn only_mana_from_basic_lands_or_creatures() {
     let guide = t.hand(P0, "Elvish Spirit Guide");
     t.battlefield(P0, "Llanowar Elves");
     t.g.turn.priority = Some(P0);
-    let ga = t
-        .g
-        .obj(guide)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
-        .unwrap()
-        .uid;
+    let ga =
+        t.g.obj(guide)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
+            .unwrap()
+            .uid;
     t.g.activate_ability(P0, guide, ga).unwrap();
     assert_eq!(pool(&t, P0), vec![ManaType::G]);
     assert!(t.cast(P0, myr).try_go().is_err());
@@ -760,13 +763,12 @@ fn misty_salon_counts_unlocked_doors() {
     t.g.recompute();
     t.settle();
     t.resolve_all();
-    let spirits: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Spirit"))
-        .collect();
+    let spirits: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Spirit"))
+            .collect();
     assert_eq!(spirits.len(), 1);
     assert_eq!(t.pt(spirits[0]), (2, 2));
 }
@@ -774,10 +776,7 @@ fn misty_salon_counts_unlocked_doors() {
 #[test]
 fn blood_sun_removes_enters_tapped_and_etb_trigger_abilities() {
     cr!("613.1f", "614.12");
-    ruling!(
-        "Blood Sun",
-        "it will lose that ability before it applies"
-    );
+    ruling!("Blood Sun", "it will lose that ability before it applies");
     ruling!("Blood Sun", "it will lose that ability before it triggers");
     ruling!("Blood Sun", "Land cards not on the battlefield");
     let mut t = TestGame::new(2);

@@ -1,14 +1,17 @@
 //! Opposition Agent (compiled; was hand-written: `GameRule::SearchFoundExiled`).
 
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::object::Zone;
 use mtg_engine::*;
 
 #[test]
 fn an_opponents_found_card_is_exiled_and_you_may_play_it() {
     cr!("701.23a");
-    ruling!("Opposition Agent", "The cards found in the search will be exiled rather than be put wherever");
+    ruling!(
+        "Opposition Agent",
+        "The cards found in the search will be exiled rather than be put wherever"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Opposition Agent");
     t.g.search_finds_by_default = true;
@@ -61,7 +64,10 @@ fn tutor_exiles(t: &mut TestGame, name: &str) -> ObjectId {
 #[test]
 fn mana_may_be_spent_as_though_it_were_any_color() {
     cr!("609.4b");
-    ruling!("Opposition Agent", "You'll still pay all costs for a spell cast this way");
+    ruling!(
+        "Opposition Agent",
+        "You'll still pay all costs for a spell cast this way"
+    );
     let mut t = TestGame::new(2);
     let bears = tutor_exiles(&mut t, "Grizzly Bears");
     t.lands(P0, "Mountain", 2);

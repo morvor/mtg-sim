@@ -245,19 +245,20 @@ fn perch_protection_tokens_and_entry_choices_phase_back_in() {
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
     cast_resolve(&mut t, P0, "Perch Protection", &[]);
     // (Phased-out permanents aren't among the permanents P0 controls: look at the zone.)
-    let birds: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).is_token())
-        .collect();
+    let birds: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).is_token())
+            .collect();
     assert_eq!(birds.len(), 4);
     assert!(birds.iter().all(|b| phased_out(&t, *b)));
     assert!(phased_out(&t, spirit));
     // P1 takes the extra turn (and its next turn), then P0's untap step phases them in.
     to_next_upkeep(&mut t);
-    assert!(birds.iter().all(|b| t.on_battlefield(*b) && !phased_out(&t, *b)));
+    assert!(birds
+        .iter()
+        .all(|b| t.on_battlefield(*b) && !phased_out(&t, *b)));
     assert!(!phased_out(&t, spirit));
     assert_eq!(t.obj_now(spirit).choices.color, Some(Color::Green));
     t.g.recompute();

@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn pay_4_life_or_put_back_two_cards_drawn_this_turn() {
     cr!("504.1", "603.2");
-    ruling!("Sylvan Library", "You always perform your normal draw before this ability");
+    ruling!(
+        "Sylvan Library",
+        "You always perform your normal draw before this ability"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Sylvan Library");
     t.set_step(P1, Step::End);

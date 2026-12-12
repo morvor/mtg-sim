@@ -78,8 +78,19 @@ fn becoming_an_artifact_creature_keeps_abilities_and_colors() {
         // Majestic Metamorphosis adds flying; nothing is lost.
         let gained = usize::from(name == "Majestic Metamorphosis");
         assert_eq!(ability_count(&t, elf), before + gained, "{name}");
-        assert!(t.obj_now(elf).chars.abilities.iter().any(|a| a.text.contains("{T}: Add {G}")), "{name}");
-        assert_eq!(t.obj(elf).chars.colors, ColorSet::single(Color::Green), "{name}");
+        assert!(
+            t.obj_now(elf)
+                .chars
+                .abilities
+                .iter()
+                .any(|a| a.text.contains("{T}: Add {G}")),
+            "{name}"
+        );
+        assert_eq!(
+            t.obj(elf).chars.colors,
+            ColorSet::single(Color::Green),
+            "{name}"
+        );
         // A noncreature artifact: Sol Ring keeps its mana ability and stays colorless.
         let mut t = TestGame::new(2);
         let ring = t.battlefield(P0, "Sol Ring");
@@ -135,7 +146,12 @@ fn zhalfirin_shapecraft_changes_only_power_and_toughness() {
     t.g.recompute();
     let types = t.obj(thopter).chars.card_types.clone();
     let subs = subtypes(&t, thopter);
-    cast_resolve(&mut t, P0, "Zhalfirin Shapecraft", &[Entity::Object(thopter)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Zhalfirin Shapecraft",
+        &[Entity::Object(thopter)],
+    );
     assert_eq!(t.pt(thopter), (4, 3));
     assert_eq!(t.obj(thopter).chars.card_types, types);
     assert_eq!(subtypes(&t, thopter), subs);
@@ -189,7 +205,12 @@ fn tricksters_elk_keeps_a_temporary_creature_a_creature() {
     // A Sol Ring that's a creature until end of turn.
     let mut t = TestGame::new(2);
     let ring = t.battlefield(P0, "Sol Ring");
-    cast_resolve(&mut t, P0, "Majestic Metamorphosis", &[Entity::Object(ring)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Majestic Metamorphosis",
+        &[Entity::Object(ring)],
+    );
     assert!(t.obj(ring).is(CardType::Creature));
     bestow_elk(&mut t, ring);
     let elk = t.named_on_battlefield("Trickster's Elk")[0];
@@ -256,7 +277,9 @@ fn jolrael_x_is_locked_in_as_the_ability_resolves() {
 
 fn cats(t: &TestGame) -> usize {
     t.g.permanents()
-        .filter(|o| o.controller == P0 && o.is_token() && o.chars.subtypes.iter().any(|s| s == "Cat"))
+        .filter(|o| {
+            o.controller == P0 && o.is_token() && o.chars.subtypes.iter().any(|s| s == "Cat")
+        })
         .count()
 }
 
@@ -405,15 +428,12 @@ fn master_of_winds_chooses_as_the_ability_resolves() {
     t.settle();
     // Opt and the trigger are on the stack; no choice has been made yet.
     assert_eq!(t.stack_len(), 2);
-    assert!(!t
-        .asked()
-        .iter()
-        .any(|(p, d)| *p == P0
-            && matches!(
-                d,
-                mtg_engine::decision::Decision::YesNo { .. }
-                    | mtg_engine::decision::Decision::ChooseOption { .. }
-            )));
+    assert!(!t.asked().iter().any(|(p, d)| *p == P0
+        && matches!(
+            d,
+            mtg_engine::decision::Decision::YesNo { .. }
+                | mtg_engine::decision::Decision::ChooseOption { .. }
+        )));
     // As it resolves: decline — no change.
     t.answer_yes(P0, false);
     t.resolve();

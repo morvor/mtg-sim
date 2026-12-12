@@ -63,7 +63,10 @@ fn when_you_do_after_a_roll_triggers_with_the_result() {
         let spell = t.hand(P0, "Slight Malfunction");
         t.cast(P0, spell).modes(&[1]).go();
         // Nothing is rolled (and nothing targeted) until the spell resolves.
-        assert!(t.asked().iter().all(|(_, d)| !matches!(d, Decision::ChooseTargets { .. })));
+        assert!(t
+            .asked()
+            .iter()
+            .all(|(_, d)| !matches!(d, Decision::ChooseTargets { .. })));
         t.resolve_all();
         // The reflexive trigger's targets were chosen after the roll: up to the result.
         let max = t
@@ -75,10 +78,7 @@ fn when_you_do_after_a_roll_triggers_with_the_result() {
             })
             .expect("targets chosen");
         assert_eq!(max, (0, natural.min(2)));
-        let hit = [a, b]
-            .iter()
-            .filter(|x| t.obj_now(**x).damage == 1)
-            .count();
+        let hit = [a, b].iter().filter(|x| t.obj_now(**x).damage == 1).count();
         assert_eq!(hit, chosen.len(), "a roll of {natural}");
     }
 }
@@ -109,9 +109,7 @@ fn a_flip_that_counts_heads_has_no_call_and_no_winner() {
         d,
         Decision::ChooseOption { prompt, .. } if prompt == "Call the coin flip"
     )));
-    assert!(t
-        .permanents()
-        .all(|o| !o.chars.has_subtype("Treasure")));
+    assert!(t.permanents().all(|o| !o.chars.has_subtype("Treasure")));
 }
 
 #[test]

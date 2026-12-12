@@ -155,9 +155,8 @@ fn the_last_player_controlling_effect_created_is_the_one_that_works() {
     // The overwritten effect doesn't wait for another turn.
     t.advance_to(P2, Step::End);
     let turn = t.g.turn.number;
-    let ok = t
-        .g
-        .run_until(500, |g| g.turn.number > turn + 2 && g.turn.active == P2);
+    let ok =
+        t.g.run_until(500, |g| g.turn.number > turn + 2 && g.turn.active == P2);
     assert!(ok);
     assert_eq!(decider(&t.g, P2), P2);
 }
@@ -387,7 +386,12 @@ fn secret_of_bloodbending_controls_the_opponent_during_their_next_combat_phase()
     // An additional combat phase follows this one: P0 controls only this one.
     t.g.add_extra_combat(false);
     let ok = t.g.run_until(200, |g| {
-        g.turn.step_log.iter().filter(|s| **s == Step::BeginningOfCombat).count() == 2
+        g.turn
+            .step_log
+            .iter()
+            .filter(|s| **s == Step::BeginningOfCombat)
+            .count()
+            == 2
     });
     assert!(ok);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);
@@ -550,7 +554,9 @@ fn secret_of_bloodbending_with_its_additional_cost_paid_controls_the_whole_turn(
     t.lands(P0, "Island", 4);
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
     t.cast(P0, secret)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .target(Entity::Player(P1))
         .go();
     t.resolve_all();

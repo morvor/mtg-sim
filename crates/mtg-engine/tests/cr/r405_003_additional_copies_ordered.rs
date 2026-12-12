@@ -91,7 +91,10 @@ fn demonstrate_copy_and_twinning_staffs_copy_are_ordered_by_their_controller() {
         t.resolve(); // P1's copy: the Bears
         assert!(!t.on_battlefield(a), "{order:?}");
         t.resolve();
-        assert!(!t.on_battlefield(second), "{order:?}: the upper copy resolves first");
+        assert!(
+            !t.on_battlefield(second),
+            "{order:?}: the upper copy resolves first"
+        );
         assert!(t.on_battlefield(first), "{order:?}");
         t.resolve();
         assert!(!t.on_battlefield(first), "{order:?}");
@@ -198,10 +201,18 @@ fn copies_for_each_creature_it_could_target_and_twinning_staffs_copy_are_ordered
         for (c, i) in copies.iter().zip(&order) {
             assert_eq!(t.obj(*c).controller, P0, "{order:?}");
             let target = format!("{:?}", targets_of(&t, *c)[0]);
-            assert!(items[*i].contains(&target), "{order:?}: {} vs {target}", items[*i]);
+            assert!(
+                items[*i].contains(&target),
+                "{order:?}: {} vs {target}",
+                items[*i]
+            );
         }
         let extra = order.iter().position(|i| *i == 2).unwrap();
-        assert_eq!(targets_of(&t, copies[extra]), vec![Entity::Object(ink)], "{order:?}");
+        assert_eq!(
+            targets_of(&t, copies[extra]),
+            vec![Entity::Object(ink)],
+            "{order:?}"
+        );
         // The top one resolves first.
         let top = targets_of(&t, copies[2])[0];
         t.resolve();

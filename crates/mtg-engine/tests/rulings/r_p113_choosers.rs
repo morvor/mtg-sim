@@ -124,6 +124,9 @@ fn bladegriff_prototype_another_opponent_chooses_if_that_player_left() {
     let asked = target_choices(&t, from);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].0, P3);
-    assert!(!asked[0].1.contains(&ent(theirs)), "P1's permanents left with P1");
+    assert!(
+        !asked[0].1.contains(&ent(theirs)),
+        "P1's permanents left with P1"
+    );
     assert!(!t.on_battlefield(other), "P3 chose P2's Hill Giant");
 }

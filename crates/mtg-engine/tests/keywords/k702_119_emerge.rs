@@ -58,7 +58,10 @@ fn only_generic_mana_is_reduced() {
         "Wretched Gryff",
         "You may sacrifice a creature with mana value greater than or equal to the emerge cost. If you do, you’ll pay only the colored mana component of the emerge cost."
     );
-    ruling!("Wretched Gryff", "Colored mana components of emerge costs can’t be reduced with emerge.");
+    ruling!(
+        "Wretched Gryff",
+        "Colored mana components of emerge costs can’t be reduced with emerge."
+    );
     let mut t = TestGame::new(2);
     // Craw Wurm: mana value 6.
     t.battlefield(P0, "Craw Wurm");
@@ -108,9 +111,11 @@ fn the_player_chooses_which_creature_to_sacrifice() {
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(!t.in_graveyard(P0, "Hill Giant"));
     assert_eq!(untapped_lands(&t, P0), 0);
-    let asked = asked_of(&t, P0, |d| {
-        matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.len() == 2)
-    });
+    let asked = asked_of(
+        &t,
+        P0,
+        |d| matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.len() == 2),
+    );
     assert_eq!(asked, 1);
 }
 
@@ -148,13 +153,19 @@ fn emerge_from_a_quality_sacrifices_a_permanent_with_that_quality() {
         .cloned()
         .collect();
     assert_eq!(kws.len(), 1);
-    assert!(matches!(kws[0].filter, Some(Filter::Type(CardType::Artifact))));
+    assert!(matches!(
+        kws[0].filter,
+        Some(Filter::Type(CardType::Artifact))
+    ));
     let mut t = TestGame::new(2);
     // Crabomination: emerge from artifact {5}{B}{B}.
     t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Swamp", 4);
     let crab = t.hand(P0, "Crabomination");
-    assert!(!castable(&mut t, P0, crab, EMERGE), "a creature isn't an artifact");
+    assert!(
+        !castable(&mut t, P0, crab, EMERGE),
+        "a creature isn't an artifact"
+    );
     // Sol Ring: a noncreature artifact with mana value 1; Darksteel Myr: mana value 3.
     t.battlefield(P0, "Sol Ring");
     let myr = t.battlefield(P0, "Darksteel Myr");

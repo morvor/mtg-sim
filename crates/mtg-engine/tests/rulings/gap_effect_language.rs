@@ -146,8 +146,8 @@ fn cultivator_colossus_repeats_until_you_decline() {
     t.cast(P0, colossus).go();
     t.resolve(); // the Colossus
     t.g.resolve_top(); // its trigger
-    // Two Forests put onto the battlefield tapped, a card drawn for each, and only then
-    // the two landfall triggers.
+                       // Two Forests put onto the battlefield tapped, a card drawn for each, and only then
+                       // the two landfall triggers.
     assert_eq!(t.library_size(P0), library - 2);
     assert_eq!(t.stack_len(), 0);
     t.settle();

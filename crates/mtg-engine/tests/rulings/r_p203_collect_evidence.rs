@@ -145,7 +145,10 @@ fn memory_vampire_needs_no_target_players_and_its_cast_is_a_reflexive_trigger() 
     assert_eq!(t.life(P1), 16);
     // No targets were chosen: no nonland card either.
     let si = t.obj(t.g.stack[0]).stack.as_ref().unwrap().clone();
-    assert!(si.chosen.iter().all(|cm| cm.targets.iter().all(|s| s.is_empty())));
+    assert!(si
+        .chosen
+        .iter()
+        .all(|cm| cm.targets.iter().all(|s| s.is_empty())));
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(dread), Entity::Object(giant)]);
     t.answer_targets(P0, &[Entity::Object(div)]);

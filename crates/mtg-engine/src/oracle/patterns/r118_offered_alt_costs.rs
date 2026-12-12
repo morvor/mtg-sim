@@ -196,7 +196,10 @@ fn offered_alternative_cost(l: &str, text: &str, ctx: &CompileContext) -> Option
         // One spell once each turn, or spells ("... rather than paying their mana costs").
         let (cost, singular) = match cost.strip_suffix(" rather than paying its mana cost") {
             Some(c) => (c, true),
-            None => (cost.strip_suffix(" rather than paying their mana costs")?, false),
+            None => (
+                cost.strip_suffix(" rather than paying their mana costs")?,
+                false,
+            ),
         };
         if singular != once.is_some() {
             return None;

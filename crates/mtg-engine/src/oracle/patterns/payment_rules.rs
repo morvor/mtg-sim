@@ -21,10 +21,11 @@ use crate::types::*;
 /// be spent this way" (lowercase, no final period).
 pub(crate) fn parse_x_spend(s: &str) -> Option<CostRule> {
     let s = end(s);
-    let (s, distinct) = match s.strip_suffix(". no more than one mana of each color may be spent this way") {
-        Some(r) => (r, true),
-        None => (s, false),
-    };
+    let (s, distinct) =
+        match s.strip_suffix(". no more than one mana of each color may be spent this way") {
+            Some(r) => (r, true),
+            None => (s, false),
+        };
     let words = s.strip_prefix("spend only ")?.strip_suffix(" mana on x")?;
     let colors = if words == "colored" {
         ColorSet::ALL
@@ -97,7 +98,11 @@ fn static_rules(text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
         "x can't be 0" => CostRule::XAtLeast(1),
         _ => parse_x_spend(l)?,
     };
-    Some(vec![this_spell_cost_ability(CostChange::Rule(rule), None, text)])
+    Some(vec![this_spell_cost_ability(
+        CostChange::Rule(rule),
+        None,
+        text,
+    )])
 }
 
 inventory::submit! { AbilityPattern { name: "payment rules: X can't be 0, spend only [color] mana on X, can't spend mana to cast ~", priority: 80, parse: static_rules } }
@@ -116,10 +121,8 @@ fn trailing_x_cant_be_zero(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     }
     let mut out = crate::oracle::parse_ability(head, ctx)?;
     // Only keyword abilities of the spell, or the spell's own effect.
-    let spell_effect = ctx.is_spell()
-        && out
-            .iter()
-            .all(|a| matches!(a.kind, AbilityKind::Spell(_)));
+    let spell_effect =
+        ctx.is_spell() && out.iter().all(|a| matches!(a.kind, AbilityKind::Spell(_)));
     let keywords = out.iter().all(|a| a.keyword().is_some());
     if out.is_empty() || !(spell_effect || keywords) {
         return None;

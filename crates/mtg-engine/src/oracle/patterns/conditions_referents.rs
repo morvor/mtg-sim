@@ -462,7 +462,10 @@ fn subject(c: &str, b: &mut Builder) -> Option<(Subject, String)> {
             // land" is another object: in a triggered ability, the one the trigger event
             // is about ("Whenever a land you control enters").
             Some(TargetKind::AnyTarget)
-                if !matches!(noun, "creature" | "planeswalker" | "battle" | "permanent" | "player") =>
+                if !matches!(
+                    noun,
+                    "creature" | "planeswalker" | "battle" | "permanent" | "player"
+                ) =>
             {
                 if !b.in_trigger {
                     return None;
@@ -500,7 +503,7 @@ fn trigger_names(noun: &str) -> bool {
         "when another ",
     ]
     .iter()
-        .any(|w| raw.contains(&format!("{w}{noun} ")))
+    .any(|w| raw.contains(&format!("{w}{noun} ")))
 }
 
 /// Whether an object matching a target filter can be what `noun` names ("land",
@@ -548,9 +551,10 @@ fn player_verb(s: &str) -> bool {
 /// hold several (the exiling ability copied or triggered twice).
 fn linked_exile_group(sel: &Sel) -> bool {
     match sel {
-        Sel::All(f) => super::statics::filter_mentions(f, &|x| {
-            matches!(x, Filter::In(s) if matches!(**s, Sel::Linked))
-        }),
+        Sel::All(f) => super::statics::filter_mentions(
+            f,
+            &|x| matches!(x, Filter::In(s) if matches!(**s, Sel::Linked)),
+        ),
         _ => false,
     }
 }
@@ -967,9 +971,7 @@ fn is_state(sel: &Sel, s: &str, neg: bool, b: &mut Builder) -> Option<Condition>
         let f = match p {
             "you" => Filter::AttackingPlayer(PlayerRel::You),
             // "if it's attacking one of your opponents" (Scriv's Contract token).
-            "an opponent" | "one of your opponents" => {
-                Filter::AttackingPlayer(PlayerRel::Opponent)
-            }
+            "an opponent" | "one of your opponents" => Filter::AttackingPlayer(PlayerRel::Opponent),
             "a battle" => Filter::AttackingObject(Box::new(Filter::Type(CardType::Battle))),
             "a planeswalker" => {
                 Filter::AttackingObject(Box::new(Filter::Type(CardType::Planeswalker)))
@@ -1363,7 +1365,9 @@ fn shares(sel: &Sel, x: &str, b: &mut Builder) -> Option<Condition> {
     ) {
         return Some(Condition::SelMatches(
             sel.clone(),
-            Filter::Custom(crate::kw::damage_shares_a_color::SHARES_COLOR_WITH_PRODUCED_MANA.into()),
+            Filter::Custom(
+                crate::kw::damage_shares_a_color::SHARES_COLOR_WITH_PRODUCED_MANA.into(),
+            ),
         ));
     }
     let (mk, r): (fn(Box<Sel>) -> Filter, &str) = if let Some(r) = x.strip_prefix("a color with ") {
@@ -1383,10 +1387,7 @@ fn shares(sel: &Sel, x: &str, b: &mut Builder) -> Option<Condition> {
         // shares a card type with that permanent, ...").
         if format!("{other:?}") == format!("{sel:?}") {
             let noun = end(r).strip_prefix("that ").filter(|n| !n.contains(' '));
-            if b.in_trigger
-                && matches!(sel, Sel::Var(_))
-                && noun.is_some_and(trigger_names)
-            {
+            if b.in_trigger && matches!(sel, Sel::Var(_)) && noun.is_some_and(trigger_names) {
                 return Some(Condition::SelMatches(
                     sel.clone(),
                     mk(Box::new(Sel::TriggerObject)),

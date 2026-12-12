@@ -71,7 +71,11 @@ fn wormfang_crab_an_opponent_chooses_what_is_exiled_until_it_leaves() {
     t.g.destroy(crab, None);
     t.settle();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Savannah Lions").len(), 1, "returned");
+    assert_eq!(
+        t.named_on_battlefield("Savannah Lions").len(),
+        1,
+        "returned"
+    );
 }
 
 #[test]
@@ -133,7 +137,11 @@ fn sculpted_sunburst_opponents_keep_a_creature_no_more_powerful_than_yours() {
         Decision::ChooseEntities { candidates, .. } if p == P1 => Some(candidates),
         _ => None,
     });
-    assert_eq!(p1_cands, Some(vec![Entity::Object(small)]), "power 3 or less");
+    assert_eq!(
+        p1_cands,
+        Some(vec![Entity::Object(small)]),
+        "power 3 or less"
+    );
 }
 
 #[test]
@@ -193,8 +201,20 @@ fn rite_of_ruin_sacrifices_one_two_three_in_the_chosen_order() {
     t.answer(P0, DecisionKind::Option, Answer::Index(1)); // land (of artifact, land)
     t.cast(P0, spell).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 2, "one creature");
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        2,
+        "one creature"
+    );
     assert_eq!(t.named_on_battlefield("Forest").len(), 1, "two lands");
-    assert_eq!(t.named_on_battlefield("Mind Stone").len(), 0, "three artifacts");
-    assert_eq!(t.named_on_battlefield("Mountain").len(), 5, "P0 sacrifices two lands too");
+    assert_eq!(
+        t.named_on_battlefield("Mind Stone").len(),
+        0,
+        "three artifacts"
+    );
+    assert_eq!(
+        t.named_on_battlefield("Mountain").len(),
+        5,
+        "P0 sacrifices two lands too"
+    );
 }

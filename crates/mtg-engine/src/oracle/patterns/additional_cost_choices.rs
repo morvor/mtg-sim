@@ -72,7 +72,10 @@ inventory::submit! { AbilityPattern { name: "additional cost choices: you may pa
 /// {1}{r} any number of times", alone or in an "and/or" pair).
 fn has_repeatable_cost(mana: &str) -> bool {
     let raw = crate::oracle::raw_text().to_lowercase();
-    let raw = raw.replace("as an additional cost to cast this spell,", "as an additional cost to cast ~,");
+    let raw = raw.replace(
+        "as an additional cost to cast this spell,",
+        "as an additional cost to cast ~,",
+    );
     raw.lines().any(|l| {
         let Some(r) = l
             .trim_end_matches('.')
@@ -318,7 +321,9 @@ fn found_card_condition(c: &str, b: &Builder) -> Option<Condition> {
     let mut parts = Vec::new();
     for p in c.split(" and ") {
         let cond = match p {
-            "the revealed card is the chosen type" | "it's the chosen type" | "that card is the chosen type" => {
+            "the revealed card is the chosen type"
+            | "it's the chosen type"
+            | "that card is the chosen type" => {
                 Condition::SelMatches(Sel::Var(vars::IT), Filter::ChosenType)
             }
             p => crate::oracle::statics::parse_condition(p, b.ctx)?,

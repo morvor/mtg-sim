@@ -144,7 +144,10 @@ fn angel_of_the_dire_hour_cast_outside_combat_triggers_but_does_nothing() {
 #[test]
 fn blessed_reversal_counts_attackers_as_it_resolves() {
     cr!("608.2h");
-    ruling!("Blessed Reversal", "The creatures are counted on resolution.");
+    ruling!(
+        "Blessed Reversal",
+        "The creatures are counted on resolution."
+    );
     supported("Blessed Reversal");
     // Two attack; one is removed from combat and another enters attacking: 2 × 3 life.
     let mut t = TestGame::new(2);
@@ -302,11 +305,10 @@ fn settle_the_wreckage_exiles_hexproof_attackers_and_counts_them() {
         t.resolve_all();
         assert!(t.in_exile("Gladecover Scout"));
         assert!(!t.on_battlefield(soldier));
-        let lands = t
-            .g
-            .permanents()
-            .filter(|o| o.controller == P0 && o.chars.name == "Plains")
-            .count();
+        let lands =
+            t.g.permanents()
+                .filter(|o| o.controller == P0 && o.chars.name == "Plains")
+                .count();
         assert_eq!(lands, if choose_one { 1 } else { 2 }, "one: {choose_one}");
     }
     // With a single basic land left, only one is found.
@@ -316,11 +318,10 @@ fn settle_the_wreckage_exiles_hexproof_attackers_and_counts_them() {
     p0_attacks(&mut t, &["Grizzly Bears", "Hill Giant"]);
     cast_card(&mut t, P1, "Settle the Wreckage", &[Entity::Player(P0)]).unwrap();
     t.resolve_all();
-    let lands = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.name == "Plains")
-        .count();
+    let lands =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.name == "Plains")
+            .count();
     assert_eq!(lands, 1);
     assert_eq!(t.library_size(P0), 0);
 }

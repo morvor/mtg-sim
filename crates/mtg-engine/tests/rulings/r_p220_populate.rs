@@ -82,7 +82,10 @@ fn arboreal_alliance_populates_once_however_many_elves_attack() {
     let e1 = t.battlefield(P0, "Llanowar Elves");
     let e2 = t.battlefield(P0, "Llanowar Elves");
     let before = tokens(&t, P0);
-    attack_with(&mut t, &[(e1, Entity::Player(P1)), (e2, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(e1, Entity::Player(P1)), (e2, Entity::Player(P1))],
+    );
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     let new = new_tokens(&t, P0, &before);
