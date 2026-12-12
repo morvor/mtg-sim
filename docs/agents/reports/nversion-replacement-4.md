@@ -164,63 +164,69 @@ What the reference can already say, now translated (`crates/mtg-replace-compare`
 
 "Compared": groups (a batch of simultaneous events with what followed from it) where at
 least one side applied an effect and both sides could be run; "trivial": no effect on
-either side; "skipped": the group couldn't be put to the reference, by reason. Both runs are
+either side; "skipped": the group couldn't be put to the reference, by reason. Every run is
 `scripts/replace_compare.sh 300` (the weekly job's configuration: `mtg-sim`'s default seed,
 300 games per game source). Before: this item's run on the untouched branch (f6246577,
 Dec 11; the same numbers as nversion-replacement-3's review within the suite's growth).
-After: the code as committed, merged with the branch (70fbea1; the final run, Dec 11, the
-same counts as the run before that merge; `cargo test --workspace` 36,071 passed, 0 failed;
-`cargo build --workspace --all-targets` without warnings; the script exits 0). Outputs kept in `target/replace-compare/*.txt`
-(after) and `target/before/*.txt` (before).
+Dec 11: the worker's harness without the new reference constructs (merged at 70fbea1).
+After: the final run, Dec 12, the code as committed with the clean-room agent's constructs,
+merged with the branch (383a1c1); `cargo build --workspace --all-targets` without
+warnings; `cargo test --workspace` 36,325 passed, 0 failed; the script exits 0. Outputs
+kept in `target/replace-compare/*.txt` (after) and `target/before/*.txt` (before); the
+log directories deleted.
 
-| Source | Before: compared / agree / disagree / trivial / skipped | After: compared / agree / disagree / trivial / skipped |
-|---|---|---|
-| Scenarios | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 |
-| Engine tests (`cargo test -p mtg-engine` with the log) | 7,175 / 7,142 / 33 / 54,643 / 5,291 | **8,612** / 8,564 / 48 / 55,392 / **3,719** |
-| Random decks (300 games, `--min-applied 2`; 21,768 groups with fewer) | 21 / 18 / 3 / 0 / 18 | 25 / 22 / 3 / 0 / 14 |
-| Corpus-biased random decks (`--random-pool`) | 3,299 / 3,248 / 51 / 24,400 / 1,913 | **3,710** / 3,655 / 55 / 24,400 / **1,470** |
-| Corpus decks (`--deck corpus.txt` ×2, `--cards compiled`) | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 |
+| Source | Before | Dec 11 (without the new constructs) | After (Dec 12) |
+|---|---|---|---|
+| Scenarios | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 |
+| Engine tests (`cargo test -p mtg-engine` with the log) | 7,175 / 7,142 / 33 / 54,643 / 5,291 | 8,612 / 8,564 / 48 / 55,392 / 3,719 | **9,066** / 9,013 / 53 / 55,405 / **3,273** |
+| Random decks (300 games, `--min-applied 2`) | 21 / 18 / 3 / 0 / 18 | 25 / 22 / 3 / 0 / 14 | 25 / 22 / 3 / 0 / 14 |
+| Corpus-biased random decks (`--random-pool`) | 3,299 / 3,248 / 51 / 24,400 / 1,913 | 3,710 / 3,655 / 55 / 24,400 / 1,470 | **3,837** / 3,774 / 63 / 24,400 / **1,343** |
+| Corpus decks (`--deck corpus.txt` ×2, `--cards compiled`) | 7,075 / 6,773 / 302 / 19,439 / 43 | unchanged | 7,075 / 6,773 / 302 / 19,439 / 43 |
 
-18,504 groups compared in all (before: 17,652). Every disagreement left is at a registered
-reading, 0 to triage in every source (before and after). (The trivial count of the engine
-tests grew with the suite's merge and with life gains, losses and counters now logged as
-batches.)
+(compared / agree / disagree / trivial / skipped.) 20,085 groups compared in all (before:
+17,652). Every disagreement left is at a registered reading, 0 to triage in every source
+(before, Dec 11 and after). The trivial count of the engine tests grew with the suite's
+merges and with life gains, losses and counters logged as batches.
 
 Disagreements by registered reading, after (before): engine tests
-`damage-life-loss-per-source` 19 (9), `replacing-instructions-run-as-the-effect-applies` 15
-(10; +2 Breeding Pool and Watery Grave, the rest newly translated groups of Kalitas-like
-instructions), `dig-chosen-then-rest-separate-moves` 8 (8),
-`life-floor-counts-life-gained-in-the-same-damage-event` 2 (2),
+`damage-life-loss-per-source` 19 (9), `replacing-instructions-run-as-the-effect-applies` 19
+(10: + Breeding Pool with Watery Grave and with Lakeside Shack, Kalitas with Grumgully,
+the umbra armor groups whose "destroy this Aura" the reference performs after the step,
+and newly translated groups of Kalitas-like instructions), `dig-chosen-then-rest-separate-moves`
+8 (8), `face-down-entry-checked-as-the-face-down-card` 1 (new: Yedora with Grafdigger's
+Cage), `life-floor-counts-life-gained-in-the-same-damage-event` 2 (2),
 `prevented-this-way-once-per-instance` 2 (2), `entering-counter-modifiers-after-enters-with`
 1 (1), `land-played-this-way-enters-tapped-is-ordered` 1 (1); corpus-biased decks
-`damage-life-loss-per-source` 50 (46), `replacing-instructions-run-as-the-effect-applies` 5
+`damage-life-loss-per-source` 58 (46), `replacing-instructions-run-as-the-effect-applies` 5
 (5); random decks `damage-life-loss-per-source` 2, `replacing-instructions-run-as-the-effect-applies`
 1 (unchanged); corpus decks unchanged (165, 124, 10, 3); scenarios unchanged (2, 2).
 
 Skipped, by reason, before → after:
-- Engine tests: untranslated effects 3,987 (949 sources) → 2,761 (670 sources): Aven
-  Riftwatcher 65, Kavu Titan 48, Meddling Mage 45, Fiery Temper 30 each below the 60 largest
-  the summary prints (fewer than 10 each; the iteration's last log, of the same suite before
-  the merge, had Aven Riftwatcher 5, Kavu Titan 2, Meddling Mage 0, Fiery Temper 0); the
-  largest
-  left: Dynamic Cloner 80, Vesuva 68, Wheel of Sun and Moon 42, Grumgully 39, Vorinclex 27,
-  Harm's Way 24, Dauthi Voidwalker 23, Infinite Reflection 23, Cover of Winter 22, Divine
-  Deflection 22, Parallel Thoughts 22, Master Biomancer 21; untranslated restrictions 410
-  (96 sources) → 79 (18; Grafdigger's Cage 22 → 0, Sigarda 21 → 0, Rhythm of the Wild 16 →
-  0, Vantress Gargoyle 15 → 0, Nils 14 → 0, Tamiyo 13 → 0; Grievous Wound 10 the largest
-  left); "an effect of a permanent that entered or became a copy during the event" 101 → 69
-  (copies of a permanent whose copied effect isn't translated, or has an amount evaluated
-  for the original); a permanent entering transformed 5 → 18 and "as enters" type choices
-  5 → 9 (groups that were skipped earlier as untranslated now reach these checks); the
-  others unchanged (shared team life 331, merged permanents 136, entering as a copy of a
-  nonpermanent 116, limited range 73, 400.7c 42, token copies of a nonpermanent 23,
-  keyword actions 30, game over 14, toxic 8, as though wither 6, 400.6 4, "(no source)" 16).
-- Corpus-biased decks: untranslated effects 1,565 (360 sources) → 1,142 (246); untranslated
-  restrictions 35 (Phyrexian Marauder 24, Delif's Cube 7, ...) → 0; entering transformed
-  0 → 15; the others unchanged ("as enters" type choices 272, 400.7c 34, keyword actions 7).
-- Random decks: untranslated effects 18 (10 sources) → 14 (8; Copy Land and Phantasmal Image no longer among them).
+- Engine tests: untranslated effects 3,987 (949 sources) → 2,314 (607 sources): Dynamic
+  Cloner 80, Vesuva 68, Aven Riftwatcher 65, Kavu Titan 48, Meddling Mage 45, Grumgully 33,
+  Fiery Temper 30, Vorinclex 27, Harm's Way 24, Dauthi Voidwalker 23, Hyena Umbra 18 all
+  leave the 60 largest the summary prints (so each is at most 9); the largest left: Wheel of Sun and Moon 42 (an enchanted player's
+  graveyard), Infinite Reflection 23, Cover of Winter 22, Divine Deflection 22, Parallel
+  Thoughts 22, Master Biomancer 21, Vesuvan Doppelganger 20, Spark Double 19, Vengeful Archon
+  19; untranslated restrictions 410 (96 sources) → 61 (12; Grafdigger's Cage, Sigarda,
+  Rhythm of the Wild, Vantress Gargoyle, Nils and Tamiyo all 0; Grievous Wound,
+  Leovold and Stigma Lasher 10 each the largest left); "an effect of a permanent that
+  entered or became a copy during the event" 101 → 70 (copies of a permanent whose copied
+  effect isn't translated or has an amount evaluated for the original); a prevention effect
+  following a permanent spell to its permanent 42 → 53, a permanent entering transformed
+  5 → 18 and "as enters" type choices 5 → 16 (groups skipped earlier as untranslated now
+  reach these checks); the others unchanged (shared team life 331, merged permanents 136,
+  entering as a copy of a nonpermanent 116, limited range 73, token copies of a
+  nonpermanent 23, keyword actions 30, game over 14, toxic 8, as though wither 6, 400.6 4,
+  "(no source)" 16).
+- Corpus-biased decks: untranslated effects 1,565 (360 sources) → 1,015 (224; Vorinclex 23 →
+  0; the largest left Zur's Weirding 71, Abundance 68, Ghosts of the Innocent 44, Parallel
+  Thoughts 41); untranslated restrictions 35 (Phyrexian Marauder 24, Delif's Cube 7, ...) →
+  0; entering transformed 0 → 15; the others unchanged ("as enters" type choices 272, 400.7c
+  34, keyword actions 7).
+- Random decks: untranslated effects 18 (10 sources) → 14 (8; Copy Land and Phantasmal
+  Image no longer among them).
 - Corpus decks and scenarios: unchanged (28 copies, 15 "(no source)"; 2 game over).
-
 
 ## Disagreements and triage
 
@@ -296,7 +302,7 @@ Checked against the readings' behaviour changes:
 
 - **Untranslated effects** are still the largest skip; `logs --shapes` lists them. The long
   tail is mostly "as enters" procedures our ability language expresses as instructions
-  (`AsEnters(Seq)` with reveals, behold, dice, "choose one of" modes with counters,
+  (`AsEnters(Seq)` with dice, "choose one of" modes with counters,
   `NoteLinked`, `EnterPrepared`, riot's "counter or haste", tribute) and amounts the
   reference can't say (`PowerOf`, custom amounts, "pay any amount of mana").
 - **Draws have no game afterwards**: the instructions a replacement leaves for after
@@ -309,4 +315,9 @@ Checked against the readings' behaviour changes:
   amount our log evaluates is the original's; an amount evaluated for the copy would need
   the log to evaluate the copied abilities on the entering copy.
 - `prevented-this-way-once-per-instance` still awaits the user (nversion-replacement-3).
-
+- **"Can't" effects left**: Grievous Wound ("enchanted player can't gain life"), Leovold
+  (draws per turn), Stigma Lasher (a "can't gain life" locked to a player): the
+  reference's restrictions have no "enchanted player" or per-turn count.
+- **Wheel of Sun and Moon** (an enchanted player's graveyard) and the copy cards whose
+  copied card isn't a permanent nor in a graveyard or exile (116 groups "entering as a copy
+  of an object that isn't a permanent"): the log doesn't give those cards' abilities.
