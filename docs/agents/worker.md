@@ -79,7 +79,8 @@ reviewer reported, and remaining gaps.
 >   the engine; never #[ignore], delete, or weaken existing tests. Keep tests fast.
 > - Iterate with targeted builds and tests (`cargo build -p mtg-engine --all-targets`;
 >   `cargo test -p mtg-engine --test <cr|keywords|actions|cards|rulings> <filter>`).
->   Before returning: `scripts/fmt.sh` (`cargo fmt` misses tests/ and the registry directories); `cargo build --workspace --all-targets` with no new
+>   Before returning: `scripts/fmt.sh` (`cargo fmt` misses the test and registry
+>   directories `build.rs` includes); `cargo build --workspace --all-targets` with no new
 >   warnings; `cargo test --workspace` passing; everything committed.
 >
 > REPORT: worktree, branch, commits, summary (engine changes, new files, tests),
