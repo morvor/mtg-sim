@@ -319,10 +319,18 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
     let from_events = t.g.turn_events.len();
     let from_asked = t.asked().len();
     t.cast(P0, winds)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Overload))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Overload,
+        ))
         .go();
     t.resolve();
-    assert_eq!(t.g.battlefield.iter().filter(|o| t.g.obj(**o).is_creature()).count(), 0);
+    assert_eq!(
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).is_creature())
+            .count(),
+        0
+    );
     // One search each, in APNAP order, each for as many cards as creatures they lost.
     let searches: Vec<(PlayerId, u32)> = t.asked()[from_asked..]
         .iter()
@@ -352,23 +360,37 @@ fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
     // P1 found both basic lands (neither twice); every card found entered tapped under its
     // owner's control.
     assert!(!t.g.is_live(forest) && !t.g.is_live(island));
-    let lands: Vec<(String, PlayerId, bool)> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller != P0)
-        .map(|o| (o.chars.name.to_string(), o.controller, o.tapped))
-        .collect();
+    let lands: Vec<(String, PlayerId, bool)> =
+        t.g.permanents()
+            .filter(|o| o.controller != P0)
+            .map(|o| (o.chars.name.to_string(), o.controller, o.tapped))
+            .collect();
     assert_eq!(lands.len(), 3, "{lands:?}");
     for (name, p, tapped) in &lands {
         assert!(tapped, "{name}");
-        assert_eq!(*p, if name == "Mountain" || name == "Plains" { P2 } else { P1 });
+        assert_eq!(
+            *p,
+            if name == "Mountain" || name == "Plains" {
+                P2
+            } else {
+                P1
+            }
+        );
     }
     assert_eq!(t.library_size(P1), 1);
     // The lands entered at the same time, before the libraries were shuffled.
     let entered: Vec<usize> = events
         .iter()
         .enumerate()
-        .filter(|(_, e)| matches!(e, Event::ZoneChange { to: Zone::Battlefield, .. }))
+        .filter(|(_, e)| {
+            matches!(
+                e,
+                Event::ZoneChange {
+                    to: Zone::Battlefield,
+                    ..
+                }
+            )
+        })
         .map(|(i, _)| i)
         .collect();
     let first_shuffle = events

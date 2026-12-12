@@ -499,8 +499,7 @@ fn those_players_put_found(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
     };
     // "its controller searches their library for a [card]".
     let v = *var;
-    let its_controller =
-        |r: &PlayerRef| matches!(r, PlayerRef::ControllerOf(s) if matches!(**s, Sel::Var(x) if x == v));
+    let its_controller = |r: &PlayerRef| matches!(r, PlayerRef::ControllerOf(s) if matches!(**s, Sel::Var(x) if x == v));
     let one = matches!(spec.parts.as_slice(), [p] if matches!(p.count, Value::Const(1)) && !p.all && !p.exactly);
     if !spec.dests.is_empty()
         || spec.shuffle != SearchShuffle::No

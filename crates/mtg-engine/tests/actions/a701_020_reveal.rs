@@ -168,7 +168,14 @@ fn library_zone_changes(t: &TestGame, from: usize) -> usize {
     t.g.turn_events[from..]
         .iter()
         .filter(|e| {
-            matches!(e, Event::ZoneChange { from: Zone::Library(_), to: Zone::Library(_), .. })
+            matches!(
+                e,
+                Event::ZoneChange {
+                    from: Zone::Library(_),
+                    to: Zone::Library(_),
+                    ..
+                }
+            )
         })
         .count()
 }
@@ -388,7 +395,11 @@ fn fatesealing_a_revealed_top_card_to_the_bottom_makes_it_a_new_object() {
     assert!(is_revealed(&t.g, top));
     t.lands(P0, "Island", 5);
     let spell = t.hand(P0, "Spin into Myth");
-    t.answer(P0, DecisionKind::Scry, Answer::Split(vec![second], vec![top]));
+    t.answer(
+        P0,
+        DecisionKind::Scry,
+        Answer::Split(vec![second], vec![top]),
+    );
     t.cast(P0, spell).target(mine).go();
     t.resolve_all();
     assert!(!t.g.is_live(top));
