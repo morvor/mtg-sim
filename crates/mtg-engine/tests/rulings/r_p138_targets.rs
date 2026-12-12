@@ -37,7 +37,10 @@ fn vaevictis_a_target_that_isnt_sacrificed_means_no_reveal_for_its_controller() 
     bounce(&mut t, bears);
     t.resolve_all();
     assert!(!t.on_battlefield(forest));
-    assert!(t.on_battlefield(mine), "P0 sacrificed: their Hill Giant enters");
+    assert!(
+        t.on_battlefield(mine),
+        "P0 sacrificed: their Hill Giant enters"
+    );
     assert_eq!(t.zone(theirs), Zone::Library(P1), "P1 didn't sacrifice");
 }
 
@@ -116,7 +119,11 @@ fn necrotic_plague_stays_in_the_graveyard_without_a_legal_target() {
             assert_eq!(t.stack_len(), 0);
         }
         t.resolve_all();
-        assert_eq!(t.zone(plague), Zone::Graveyard(P0), "with target {with_target}");
+        assert_eq!(
+            t.zone(plague),
+            Zone::Graveyard(P0),
+            "with target {with_target}"
+        );
     }
 }
 
@@ -135,7 +142,8 @@ fn arcum_dagsson_searches_if_the_target_is_legal_even_when_not_sacrificed() {
         let ring = t.library_top(P1, "Sol Ring");
         t.answer_yes(P1, true);
         t.answer_choose(P1, &[obj(ring)]);
-        t.activate(P0, arcum, 0, &[obj(thopter)]).expect("activated");
+        t.activate(P0, arcum, 0, &[obj(thopter)])
+            .expect("activated");
         if !legal {
             bounce(&mut t, thopter);
         }

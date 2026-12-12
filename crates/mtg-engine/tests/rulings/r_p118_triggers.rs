@@ -102,7 +102,9 @@ fn cast_triggers_resolve_even_if_the_spell_is_countered() {
     let hand = t.hand_size(P0);
     let s = t
         .cast(P0, tt)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .go();
     t.settle();
     assert_eq!(stack(&t), 2);

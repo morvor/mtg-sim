@@ -317,7 +317,11 @@ fn two_or_more_spells_this_turn_counts_every_spell_including_itself() {
     let m = t.named_on_battlefield("Effortless Master")[0];
     assert_eq!(t.counters(m, "+1/+1"), 0);
     // Loan Shark: a spell still on the stack and itself... (the Ritual resolves after).
-    for (how, draws) in [(Some(First::Resolved), 1), (Some(First::Countered), 1), (None, 0)] {
+    for (how, draws) in [
+        (Some(First::Resolved), 1),
+        (Some(First::Countered), 1),
+        (None, 0),
+    ] {
         let mut t = TestGame::new(2);
         if let Some(how) = how {
             first_spell(&mut t, P0, how);

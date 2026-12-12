@@ -6,7 +6,9 @@
 //! (CR 113.7a, 608.2h), and "can't gain life" against a life total being set (CR 119.7).
 
 use crate::r_p153_common::*;
-use crate::r_s01_common::{attack_with, stack_library, supported, tokens, triggers_on_stack, watch};
+use crate::r_s01_common::{
+    attack_with, stack_library, supported, tokens, triggers_on_stack, watch,
+};
 use crate::r_s02_common::{can_activate, can_play_land, destroy};
 use crate::r_s04_common::{next_upkeep, on_stack};
 use crate::r_s05_common::{enter, move_to};
@@ -298,7 +300,10 @@ fn megatron_attacks(t: &mut TestGame, artifact: ObjectId, target: ObjectId) -> O
     t.g.recompute();
     let mega = t.g.current(mega);
     assert_eq!(t.obj_now(mega).chars.name, "Megatron, Destructive Force");
-    assert!(t.obj_now(mega).is(CardType::Creature), "living metal on your turn");
+    assert!(
+        t.obj_now(mega).is(CardType::Creature),
+        "living metal on your turn"
+    );
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(artifact)]);
     t.answer_targets(P0, &[obj(target)]);
@@ -471,7 +476,12 @@ fn nylas_exiled_card_stays_exiled_if_nyla_leaves_or_returns_as_a_new_object() {
     assert!(t.on_battlefield(nyla2));
     t.advance_to(P0, Step::End);
     t.settle();
-    assert_eq!(triggers_on_stack(&t, "return target card"), 0, "{}", t.dump_log());
+    assert_eq!(
+        triggers_on_stack(&t, "return target card"),
+        0,
+        "{}",
+        t.dump_log()
+    );
     t.resolve_all();
     assert_eq!(t.zone(memnite), Zone::Exile);
     // Staying on the battlefield, Nyla returns it.
@@ -707,7 +717,9 @@ fn arni_metalbrow_uses_the_attackers_last_known_mana_value() {
     assert!(t.obj_now(memnite).tapped);
     let cands = entity_candidates(&t, P0, from);
     assert!(
-        cands.iter().any(|c| c.contains(&obj(memnite)) && !c.contains(&obj(giant))),
+        cands
+            .iter()
+            .any(|c| c.contains(&obj(memnite)) && !c.contains(&obj(giant))),
         "{cands:?}"
     );
 }

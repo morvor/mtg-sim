@@ -87,7 +87,9 @@ fn emrakul_discarded_goes_to_exile_then_cast_or_graveyard() {
         "If you discard a card with madness, you discard it into exile instead of into your graveyard. When you do, you can either cast it from exile for its madness cost or put it into your graveyard."
     );
     // Every ability compiles, madness included.
-    assert!(card("Emrakul, the World Anew").unsupported_text().is_empty());
+    assert!(card("Emrakul, the World Anew")
+        .unsupported_text()
+        .is_empty());
     // Declining: it goes to the graveyard.
     let mut t = TestGame::new(2);
     let emrakul = t.hand(P0, "Emrakul, the World Anew");

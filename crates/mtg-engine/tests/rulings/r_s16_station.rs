@@ -5,9 +5,9 @@ use crate::r_s01_common::*;
 use crate::r_s02_common::*;
 use crate::r_s16_common::*;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::types::counters;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -82,8 +82,7 @@ fn a_copy_of_a_station_permanent_uses_its_own_charge_counters() {
 }
 
 #[test]
-fn a_station_permanent_that_becomes_a_creature_can_attack_if_controlled_since_the_turn_began()
-{
+fn a_station_permanent_that_becomes_a_creature_can_attack_if_controlled_since_the_turn_began() {
     cr!("508.1a", "722.2b");
     ruling!(
         "Atmospheric Greenhouse",

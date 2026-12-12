@@ -64,6 +64,12 @@ pub struct Variant {
     pub archenemy: bool,
     /// CR 901: 704.6f.
     pub planechase: bool,
+    /// CR 809, Emperor: a team loses the game if its emperor loses (809.5b); uses limited
+    /// range of influence (give each player's `range`).
+    pub emperor: bool,
+    /// CR 807, Grand Melee: uses limited range of influence (807.2a, give `range`); planes
+    /// and phenomena aren't exempt from it (801.18). Several stacks (807.5) aren't modeled.
+    pub grand_melee: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -90,6 +96,93 @@ pub struct Player {
     pub protections: Vec<Protection>,
     /// The planar controller in a Planechase game (CR 901.6).
     pub planar_controller: bool,
+    /// The player's starting life total (CR 103.4: 20; 40 in Commander, 103.4c), for "your
+    /// life total becomes equal to your starting life total". In Two-Headed Giant the team's
+    /// is used instead: 30 (103.4a).
+    pub starting_life: i64,
+    /// The limited range of influence option (CR 801): the players within this player's
+    /// range of influence, as determined when the turn began (801.2c). `None`: no limit.
+    /// The player is always within their own range (801.2b), listed or not.
+    pub range: Option<Vec<PlayerId>>,
+    /// The emperor of their team in an Emperor game (CR 809.2, 809.5).
+    pub emperor: bool,
+    /// One-shot "the next time you would lose the game this turn, instead ..." effects
+    /// applying to this player (Stunning Reversal, Nira, Hellkite Duelist): each is used up
+    /// when it replaces a loss (the caller drops them when the turn ends).
+    pub loss_replacements: Vec<LossReplacementEffect>,
+}
+
+/// A one-shot loss replacement effect of a player (no source object).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct LossReplacementEffect {
+    pub label: String,
+    pub instructions: Vec<LossInstruction>,
+}
+
+/// One instruction of an "if you would lose the game, instead ..." replacement (CR 614,
+/// 104.3), done in order by the player whose loss it replaces ("you").
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LossInstruction {
+    /// "Exile [this]" (Exquisite Archangel, The Golden Throne): the source, if it is still
+    /// where it was (a source this check moved stays where it went, reading 31).
+    ExileSource,
+    /// "Exile [this], then return it to the battlefield transformed under your control"
+    /// (Liliana's Other Contract): a new object with its other face up (`other_face`); a card
+    /// with no other face stays in exile (712.14a).
+    ExileSourceReturnTransformed,
+    /// "You lose this emblem" (Puresteel Angel's emblem): the source ceases to exist.
+    RemoveSource,
+    /// "Shuffle your hand, your graveyard, and all permanents you own into your library"
+    /// (Lich's Mirror: all three; Puresteel Angel's emblem: the graveyard only).
+    ShuffleIntoLibrary {
+        #[serde(default)]
+        hand: bool,
+        #[serde(default)]
+        graveyard: bool,
+        #[serde(default)]
+        permanents: bool,
+    },
+    /// "Your life total becomes N" (in Two-Headed Giant, the team's, 810.9c).
+    LifeBecomes { life: i64 },
+    /// "Your life total becomes equal to your starting life total".
+    LifeBecomesStarting,
+    /// "You lose all poison counters" (in Two-Headed Giant, the team's, 810.10b).
+    LosePoisonCounters,
+    /// "Draw N cards": recorded (`cards_drawn` event), not performed.
+    Draw { cards: u32 },
+}
+
+/// Which loss replacement a player chose (CR 616.1), in a `loss_replacement` decision.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LossReplacementRef {
+    /// A static ability of `source` (`lose_replacement` or `loss_replacement`).
+    Static { source: ObjId },
+    /// `player`'s one-shot effect at `index` of `Player::loss_replacements`.
+    Effect { player: PlayerId, index: usize },
+}
+
+/// The characteristics of an object's other face, or of what a bestowed Aura becomes: the
+/// characteristics the model reads.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Face {
+    pub name: String,
+    pub card_types: Vec<CardType>,
+    pub supertypes: Vec<Supertype>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<Color>,
+    pub power: i64,
+    pub toughness: i64,
+    /// Printed loyalty: a planeswalker face put onto the battlefield gets this many loyalty
+    /// counters (306.5b).
+    pub loyalty: Option<u32>,
+    pub keywords: Vec<String>,
+    pub enchant: Option<Enchant>,
+    pub statics: Vec<StaticAbility>,
+    pub triggers: Vec<TriggeredAbility>,
 }
 
 impl Default for Player {
@@ -106,6 +199,10 @@ impl Default for Player {
             commander_damage: BTreeMap::new(),
             protections: Vec::new(),
             planar_controller: false,
+            starting_life: 20,
+            range: None,
+            emperor: false,
+            loss_replacements: Vec::new(),
         }
     }
 }
@@ -217,6 +314,14 @@ pub enum Enchant {
     Permanent(Filter),
     /// "Enchant player" / "Enchant opponent": relative to the Aura's controller.
     Player(Rel),
+    /// "Enchant creature card in a graveyard" (Animate Dead, Dance of the Dead): a card in
+    /// `zone` matching the filter. Protection and similar abilities of the card don't
+    /// function there (Animate Dead ruling).
+    CardInZone { zone: Zone, filter: Filter },
+    /// "Enchant creature put onto the battlefield with this Aura" (Animate Dead after its
+    /// trigger; Necromancy): only the permanent `object` (by id, CR 400.7), matching the
+    /// filter.
+    Specific { object: ObjId, filter: Filter },
 }
 
 /// A player relative to "you" (the controller of the ability or Aura in question).
@@ -260,6 +365,88 @@ pub struct Filter {
     /// `Some(true)`: only the ability's own source ("this"); `Some(false)`: excludes it
     /// ("another", "other").
     pub this: Option<bool>,
+    /// Power in this range ("with power 4 or greater"): the model's power, after counters
+    /// and `modify_pt` (see [`Object::power`]).
+    pub power: Option<Range>,
+    /// Toughness in this range, computed like `power`.
+    pub toughness: Option<Range>,
+    /// It has at least one counter of this kind ("with a phylactery counter on it").
+    pub with_counter: Option<String>,
+    /// The number of counters of a kind is in a range ("nine or more incarnation counters").
+    pub counter_count: Option<CounterCount>,
+    /// It has all of these keywords (as given in `Object::keywords`, e.g. "flying").
+    pub keywords: Vec<String>,
+    /// `Some(true)`: its controller is its owner; `Some(false)`: a player other than its
+    /// owner controls it (Bronze Bombshell).
+    pub controlled_by_owner: Option<bool>,
+    /// `Some(true)`: an attacking creature ("attacking creatures you control"); read from
+    /// last known information for leaves-the-battlefield abilities (603.10a).
+    pub attacking: Option<bool>,
+    /// `Some(true)`: a blocking creature.
+    pub blocking: Option<bool>,
+    /// If not empty, it also matches at least one of these ("a legendary permanent or an
+    /// artifact").
+    pub any_of: Vec<Filter>,
+    /// "A creature dealt damage by [this creature / equipped creature] this turn": the
+    /// object's `damaged_by_this_turn` lists that object (CR 400.7: the same object).
+    pub dealt_damage_by: Option<DamagedBy>,
+}
+
+/// Whose damage this turn a filter asks about (`Filter::dealt_damage_by`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DamagedBy {
+    /// The ability's source ("dealt damage by this creature this turn", Sengir Vampire).
+    This,
+    /// The object the ability's source is attached to ("dealt damage by equipped creature
+    /// / enchanted creature this turn", Scythe of the Wretched, Vampiric Embrace), as it is
+    /// when the ability triggers: only the currently equipped creature counts (Unscythe
+    /// ruling).
+    Attached,
+}
+
+/// An inclusive range of numbers; a missing bound is open. `{}` matches everything.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Range {
+    pub at_least: Option<i64>,
+    pub at_most: Option<i64>,
+}
+
+impl Range {
+    pub fn at_least(n: i64) -> Range {
+        Range {
+            at_least: Some(n),
+            at_most: None,
+        }
+    }
+    pub fn at_most(n: i64) -> Range {
+        Range {
+            at_least: None,
+            at_most: Some(n),
+        }
+    }
+    pub fn contains(&self, n: i64) -> bool {
+        self.at_least.map(|l| n >= l).unwrap_or(true)
+            && self.at_most.map(|h| n <= h).unwrap_or(true)
+    }
+    /// For counts of objects: with neither bound, "one or more" ("you control a Dwarf").
+    pub fn count_contains(&self, n: i64) -> bool {
+        if self.at_least.is_none() && self.at_most.is_none() {
+            n >= 1
+        } else {
+            self.contains(n)
+        }
+    }
+}
+
+/// "With N or more [kind] counters on it".
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct CounterCount {
+    pub kind: String,
+    pub at_least: Option<i64>,
+    pub at_most: Option<i64>,
 }
 
 /// A battle being attacked, a creature attacking or blocking: only the facts the model reads.
@@ -303,6 +490,10 @@ pub struct Object {
     pub counters: BTreeMap<String, u32>,
     /// Damage marked (CR 120.6).
     pub damage: u32,
+    /// The objects that dealt damage to this object this turn, by id (any damage, combat or
+    /// not). A source that has changed zones since is a different object (CR 400.7); an
+    /// object that changes zones starts with an empty list.
+    pub damaged_by_this_turn: Vec<ObjId>,
     /// Dealt damage by a source with deathtouch since state-based actions were last checked
     /// (CR 704.5h).
     pub deathtouch_damage: bool,
@@ -335,12 +526,26 @@ pub struct Object {
     pub sector: Option<Sector>,
     /// Start your engines! (CR 702.179).
     pub start_your_engines: bool,
+    /// Keyword abilities the object has, as the caller computes them (e.g. "flying"), read
+    /// only by filters (`Filter::keywords`).
+    pub keywords: Vec<String>,
     /// The commander identity, if this object is a commander (CR 903.3).
     pub commander: Option<String>,
     /// Put into its current zone since state-based actions were last checked (CR 704.6d).
     pub entered_zone_since_last_check: bool,
     /// A scheme card (CR 904): face up, ongoing via `supertypes`.
     pub face_up: bool,
+    /// A double-faced card's other face.
+    pub other_face: Option<Box<Face>>,
+    /// A bestowed Aura (CR 702.103b): the object's characteristics are the Aura's, and
+    /// `bestow_creature` (if given) what it is once it ceases to be bestowed.
+    pub bestowed: bool,
+    /// The characteristics of a bestowed Aura's card as the enchantment creature it is when
+    /// not bestowed (702.103e-g). Without it, ceasing to be bestowed removes the Aura
+    /// subtype and the enchant ability and adds the creature type.
+    pub bestow_creature: Option<Box<Face>>,
+    /// A double-faced permanent with its back face up (CR 701.27g).
+    pub transformed: bool,
     pub statics: Vec<StaticAbility>,
     pub triggers: Vec<TriggeredAbility>,
 }
@@ -383,16 +588,84 @@ pub enum StaticEffect {
     OpponentsCantWin,
     /// "You don't lose the game for having 0 or less life" (Lich, Phyrexian Unlife).
     DontLoseForZeroLife,
-    /// "If you would lose the game, instead ..." (Lich's Mirror). The model performs the
-    /// parts it can express: the owned permanents and the hand and graveyard cards go to the
-    /// library (if `shuffle_into_library`), then the life total becomes `life_becomes`.
+    /// "If you would lose the game, instead ..." (Lich's Mirror), first form: the owned
+    /// permanents and the hand and graveyard cards go to the library (if
+    /// `shuffle_into_library`), then the life total becomes `life_becomes`. Same as
+    /// `loss_replacement` with those two instructions.
     LoseReplacement {
         shuffle_into_library: bool,
         life_becomes: Option<i64>,
     },
+    /// "If you would lose the game, instead [instructions]" (Exquisite Archangel, The Golden
+    /// Throne, Liliana's Other Contract, Lich's Mirror, Puresteel Angel's emblem).
+    LossReplacement { instructions: Vec<LossInstruction> },
+    /// "If [affects] would be destroyed, regenerate it" (Clergy of the Holy Nimbus, Mossbridge
+    /// Troll: `affects` is "this"): a replacement effect that regenerates it each time it
+    /// would be destroyed (CR 701.19b), unless it can't be regenerated (701.19c).
+    Regenerate { affects: Filter },
     /// "If a creature dying causes a triggered ability of a permanent you control to trigger,
-    /// that ability triggers an additional time" (Teysa Karlov, CR 603.2d).
+    /// that ability triggers an additional time" (Teysa Karlov, CR 603.2d). Same as
+    /// `additional_trigger` with `cause: dying` (creatures) and `abilities_of: permanents`.
     DyingTriggersAdditionalTime,
+    /// "If [cause] causes a triggered ability of [abilities_of] to trigger, that ability
+    /// triggers an additional time" (CR 603.2d): Annie Joins Up, Harmonic Prodigy, Roaming
+    /// Throne, Delney, Jabs, Fractured Realm, Wizard's Staff, Drivnod, Gandalf the White,
+    /// The Masamune's granted ability. `as_long_as` is the caller's value of an "as long as"
+    /// condition (Bifur, Sanctum of All, Wizard from Beyond). Each such ability adds one.
+    AdditionalTrigger {
+        #[serde(default)]
+        cause: TriggerCause,
+        #[serde(default)]
+        abilities_of: AbilitiesOf,
+        #[serde(default = "yes")]
+        as_long_as: bool,
+    },
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// What must cause the triggering, for [`StaticEffect::AdditionalTrigger`]. Filters are
+/// relative to the static ability's controller and source, and read the objects as they
+/// last existed on the battlefield.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TriggerCause {
+    /// Any trigger event ("If a triggered ability of ... triggers").
+    #[default]
+    Any,
+    /// "A [filter] dying" (Drivnod: creatures; "a creature you control dying").
+    Dying { filter: Filter },
+    /// "A [filter] entering or leaving the battlefield" (Gandalf the White: `any_of`
+    /// legendary permanents and artifacts). Only leaving occurs in this model.
+    EnteringOrLeaving { filter: Filter },
+    /// A cause that never occurs while state-based actions and triggers are settled
+    /// (dealing damage, attacking, casting, drawing, gaining life, turning face up):
+    /// representable, never applies. `event` names it.
+    Inert { event: String },
+}
+
+/// Whose triggered abilities, for [`StaticEffect::AdditionalTrigger`].
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AbilitiesOf {
+    /// "A permanent you control" matching the filter (relative to the static ability's
+    /// controller and source: "another Wizard" is `this: false`, "you control but don't own"
+    /// is `owner: "not_you"`, "with power 2 or less" is `power`).
+    Permanents { filter: Filter },
+    /// "Equipped creature" / "enchanted creature": the permanent the source is attached to.
+    Attached,
+    /// "This creature or an emblem you own" (The Masamune's granted ability).
+    ThisOrYourEmblems,
+}
+
+impl Default for AbilitiesOf {
+    fn default() -> Self {
+        AbilitiesOf::Permanents {
+            filter: Filter::default(),
+        }
+    }
 }
 
 impl Default for StaticEffect {
@@ -421,6 +694,21 @@ pub struct TriggeredAbility {
     /// The value of an intervening "if" clause at the time of the trigger event, supplied by
     /// the caller (CR 603.4). `false`: the ability doesn't trigger.
     pub intervening_if: bool,
+    /// "This ability triggers only once each turn" (Xander's Wake, Vraan): it doesn't
+    /// trigger while `triggered_this_turn`, triggers at most once per detection, and the
+    /// loop sets `triggered_this_turn` when it triggers (reading 26).
+    pub once_each_turn: bool,
+    /// The caller's (and the loop's) record that the ability triggered this turn.
+    pub triggered_this_turn: bool,
+    /// "... during your turn" (Oni-Cult Anvil): triggers only while the source's controller
+    /// is the active player.
+    pub during_your_turn: bool,
+    /// The zones the ability functions from (CR 113.6b, 113.6m). Empty: the battlefield (for
+    /// emblems, schemes, planes and phenomena the command zone, 113.6p). `["graveyard"]`:
+    /// Bridge from Below, Nether Traitor; `["battlefield", "graveyard"]`: Soul Shredder ("also
+    /// triggers if Soul Shredder is in your graveyard"). Whether the source was there is read
+    /// from the look-back state for abilities that look back (reading 28).
+    pub zones: Vec<Zone>,
 }
 
 impl Default for TriggeredAbility {
@@ -431,6 +719,10 @@ impl Default for TriggeredAbility {
                 filter: Filter::default(),
             },
             intervening_if: true,
+            once_each_turn: false,
+            triggered_this_turn: false,
+            during_your_turn: false,
+            zones: Vec::new(),
         }
     }
 }
@@ -447,6 +739,14 @@ pub enum TriggerEvent {
     /// "When/Whenever [filter] leaves the battlefield" (CR 603.6c, 603.10a), including a
     /// phased-in permanent leaving the game with its owner.
     LeavesBattlefield { filter: Filter },
+    /// "Whenever [filter] leaves the battlefield without dying" (to any zone other than a
+    /// graveyard, or out of the game with its owner; Taeko): looks back in time (603.10a).
+    LeavesWithoutDying { filter: Filter },
+    /// "Whenever one or more [filter] die / are put into a graveyard from the battlefield /
+    /// leave the battlefield [without dying]": triggers once for each event in which at
+    /// least one matching object did so, however many (CR 603.2c; reading 25). Looks back in
+    /// time (603.10a).
+    OneOrMore { what: LeaveKind, filter: Filter },
     /// "Whenever a player sacrifices [filter]" (CR 603.10a; 701.21).
     Sacrificed { filter: Filter },
     /// "Whenever [rel] player loses the game" (CR 603.10f).
@@ -463,16 +763,90 @@ pub enum TriggerEvent {
     State { condition: StateCondition },
 }
 
-/// State-trigger conditions, relative to the ability's controller.
+/// How a permanent left the battlefield, for [`TriggerEvent::OneOrMore`].
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LeaveKind {
+    /// Put into a graveyard from the battlefield (CR 700.4).
+    Dies,
+    /// Same as `dies`, for "are put into a graveyard from the battlefield".
+    PutIntoGraveyard,
+    /// Any zone change from the battlefield, or leaving the game with its owner (603.6c).
+    LeavesBattlefield,
+    /// Leaving the battlefield other than to a graveyard.
+    LeavesWithoutDying,
+}
+
+/// State-trigger conditions, relative to the ability's controller ("you"). A state trigger
+/// triggers once when its condition becomes true, however many players or objects make it
+/// true (CR 603.8; reading 22).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StateCondition {
-    /// "When you control no [filter]" (Dandân).
+    /// "When you control no [filter]" (Dandân). Same as `player` with `players: "you"` and
+    /// `controls` at most 0.
     YouControlNo { filter: Filter },
     /// "Whenever you have no cards in hand" (CR 603.8 example).
     NoCardsInHand,
     /// "When you have N or less life".
     LifeAtMost { life: i64 },
+    /// A player quantifier and a predicate: "when an opponent has 10 or less life" (`players:
+    /// "opponent"`), "when a player has no cards in hand" (`"any"`), "when your opponents
+    /// control no creatures" (`"opponent"`, `all: true`). Only players still in the game are
+    /// counted; with `all`, no such player at all makes it true.
+    Player {
+        players: Rel,
+        #[serde(default)]
+        all: bool,
+        predicate: PlayerPredicate,
+    },
+    /// "When there are no creatures on the battlefield" (Drop of Honey): the number of
+    /// phased-in permanents matching the filter is in the range (neither bound: one or
+    /// more).
+    Battlefield {
+        filter: Filter,
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
+    /// The ability's own source matches the filter: "when this creature's power is 7 or
+    /// greater" (`power`), "when this enchantment has no +1/+1 counters on it"
+    /// (`without_counter`), "when this creature has flying" (`keywords`), "when a player
+    /// other than this creature's owner controls it" (`controlled_by_owner: false`).
+    This { filter: Filter },
+}
+
+/// What a player has, for [`StateCondition::Player`]. Ranges are inclusive; life in
+/// Two-Headed Giant is the team's (CR 810.9a).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayerPredicate {
+    /// "Has N or less life" (`at_most`), "has N or more life" (`at_least`).
+    Life {
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
+    /// The number of cards in their hand ("has no cards in hand": `at_most: 0`).
+    CardsInHand {
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
+    /// The number of permanents they control matching the filter (relative to the
+    /// ability's controller, so "other" is "other than this"); neither bound: one or more
+    /// ("controls a Dwarf"); "seven or more Thrulls": `at_least: 7`; "no other creatures":
+    /// `at_most: 0`.
+    Controls {
+        filter: Filter,
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
 }
 
 /// The kind of a triggered ability, as rules 704.5s, 704.5t, 704.6e and 603.3b read it.
@@ -548,6 +922,8 @@ pub enum LossReason {
     CommanderDamage,
     /// CR 810.8a: a teammate lost.
     Teammate,
+    /// CR 809.5b: the team's emperor lost.
+    Emperor,
 }
 
 /// Something that happened. The loop produces these (each tagged with the rule that did
@@ -566,8 +942,13 @@ pub enum Event {
         sacrificed: bool,
         lki: Box<Object>,
     },
-    /// A permanent was destroyed but regenerated instead (CR 701.19a).
-    Regenerated { object: ObjId },
+    /// A permanent was destroyed but regenerated instead: by a regeneration shield
+    /// (CR 701.19a), or by the static ability of `by_static` (701.19b), which isn't used up.
+    Regenerated {
+        object: ObjId,
+        #[serde(default)]
+        by_static: Option<ObjId>,
+    },
     /// A token or copy ceased to exist (CR 704.5d, 704.5e).
     CeasedToExist { object: ObjId },
     /// An object left the game with its owner (CR 800.4a). For a phased-in permanent this is
@@ -597,8 +978,21 @@ pub enum Event {
         player: PlayerId,
         reasons: Vec<LossReason>,
     },
-    /// A game loss was replaced (CR 704.7; Lich's Mirror).
-    LossReplaced { player: PlayerId, by: ObjId },
+    /// A game loss was replaced (CR 704.7; Lich's Mirror): by a static ability of `by`, or
+    /// (`effect`, with `by` 0) by `player`'s one-shot effect at that index.
+    LossReplaced {
+        player: PlayerId,
+        by: ObjId,
+        #[serde(default)]
+        effect: Option<usize>,
+    },
+    /// A bestowed Aura ceased to be bestowed (CR 702.103f) and is now an enchantment
+    /// creature.
+    CeasedToBeBestowed { object: ObjId },
+    /// A player's poison counters were removed (a loss replacement).
+    PoisonCountersLost { player: PlayerId },
+    /// A loss replacement told a player to draw cards (not performed by the model).
+    CardsDrawn { player: PlayerId, cards: u32 },
     /// A player left the game (CR 104.5, 800.4a).
     PlayerLeftGame { player: PlayerId },
     /// A player's life total became a value (as part of a replacement).

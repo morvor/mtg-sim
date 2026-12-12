@@ -327,7 +327,11 @@ fn gilgamesh_cant_attach_equipment_that_cant_legally_be_attached() {
             })
             .expect("a creature was chosen");
         assert!(offered.contains(&obj(gil)), "{equipment}");
-        assert_eq!(offered.contains(&obj(retainer)), onto_retainer, "{equipment}");
+        assert_eq!(
+            offered.contains(&obj(retainer)),
+            onto_retainer,
+            "{equipment}"
+        );
         assert_eq!(t.obj_now(eq).attached_to, Some(obj(onto)), "{equipment}");
     }
 }

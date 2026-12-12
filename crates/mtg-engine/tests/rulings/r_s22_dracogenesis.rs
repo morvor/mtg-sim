@@ -32,7 +32,11 @@ fn dracogenesis_free_dragons_pay_additional_costs_but_no_other_alternative_cost(
     t.lands(P0, "Mountain", 3);
     let verix = t.hand(P0, "Verix Bladewing");
     assert!(cast_methods(&mut t, P0, verix).contains(&FREE));
-    t.answer(P0, mtg_engine::testing::DecisionKind::OptionalCost, Answer::Bool(true));
+    t.answer(
+        P0,
+        mtg_engine::testing::DecisionKind::OptionalCost,
+        Answer::Bool(true),
+    );
     t.cast(P0, verix).method(FREE).go();
     assert_eq!(tapped_lands(&t, P0), 3);
     t.resolve_all();
@@ -42,7 +46,11 @@ fn dracogenesis_free_dragons_pay_additional_costs_but_no_other_alternative_cost(
     t.battlefield(P0, "Dracogenesis");
     t.lands(P0, "Mountain", 3);
     let verix = t.hand(P0, "Verix Bladewing");
-    t.answer(P0, mtg_engine::testing::DecisionKind::OptionalCost, Answer::Bool(false));
+    t.answer(
+        P0,
+        mtg_engine::testing::DecisionKind::OptionalCost,
+        Answer::Bool(false),
+    );
     t.cast(P0, verix).method(FREE).go();
     assert_eq!(tapped_lands(&t, P0), 0);
     t.resolve_all();
@@ -110,7 +118,11 @@ fn omniscience_spells_from_hand_are_free_with_x_zero_and_normal_timing() {
     let blaze = t.hand(P0, "Blaze");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.answer(P0, mtg_engine::testing::DecisionKind::X, Answer::Number(5));
-    let spell = t.cast(P0, blaze).method(FREE).target(Entity::Object(bears)).go();
+    let spell = t
+        .cast(P0, blaze)
+        .method(FREE)
+        .target(Entity::Object(bears))
+        .go();
     let si = t.obj(spell).stack.as_ref().expect("a spell");
     assert_eq!(si.cast.x.unwrap_or(0), 0);
     t.resolve_all();
@@ -134,16 +146,19 @@ fn dracogenesis_a_dragon_cards_adventure_isnt_a_dragon_spell() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Dracogenesis");
     let card = t.hand(P0, "Young Red Dragon // Bathe in Gold");
-    let free: Vec<FaceState> = t
-        .g
-        .cast_options(P0, card)
-        .into_iter()
-        .filter(|o| o.method == FREE)
-        .map(|o| o.face)
-        .collect();
+    let free: Vec<FaceState> =
+        t.g.cast_options(P0, card)
+            .into_iter()
+            .filter(|o| o.method == FREE)
+            .map(|o| o.face)
+            .collect();
     assert_eq!(free, vec![FaceState::Front]);
     // With no mana, the Adventure can't be cast; the Dragon is cast for free.
-    assert!(t.cast(P0, card).method(CastMethod::Half(1)).try_go().is_err());
+    assert!(t
+        .cast(P0, card)
+        .method(CastMethod::Half(1))
+        .try_go()
+        .is_err());
     assert_eq!(t.zone(card), Zone::Hand(P0));
     t.cast(P0, card).method(FREE).go();
     t.resolve_all();

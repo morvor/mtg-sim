@@ -2,9 +2,9 @@
 //! condition): the objects of a "one or more" trigger (CR 603.2c) as a group a choice is
 //! made from on resolution.
 
-use mtg_engine::testing::*;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 fn supported(name: &str) {
@@ -32,7 +32,10 @@ fn rinoa_returns_one_of_the_attackers_that_died_tapped_with_a_flying_counter() {
     let b = back[0];
     assert!(t.g.obj(b).tapped);
     assert_eq!(t.counters(b, "flying"), 1);
-    assert!(t.g.obj(b).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(t
+        .g
+        .obj(b)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
 }
 
 #[test]

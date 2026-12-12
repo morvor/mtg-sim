@@ -58,7 +58,11 @@ fn boreal_elemental_taxes_a_spell_only_once_however_many_times_it_targets_it() {
     t.answer_targets(P1, &[b]);
     assert_eq!(cost_to_cast(&mut t, P1, seeds, &[b]), Some(4));
     t.resolve_all();
-    assert_eq!(t.pt(boreal), (6, 7), "it targeted the Elemental three times");
+    assert_eq!(
+        t.pt(boreal),
+        (6, 7),
+        "it targeted the Elemental three times"
+    );
     // Control: aimed at another creature, it costs {G}{W}.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Boreal Elemental");
@@ -160,7 +164,10 @@ fn apex_of_power_doesnt_change_when_you_can_cast_the_exiled_cards() {
     t.lands(P0, "Mountain", 1);
     t.set_step(P0, Step::BeginningOfCombat);
     assert!(!crate::r_s21_common::castable(&mut t, P0, axe), "a sorcery");
-    assert!(crate::r_s21_common::castable(&mut t, P0, bolt), "an instant");
+    assert!(
+        crate::r_s21_common::castable(&mut t, P0, bolt),
+        "an instant"
+    );
     t.set_step(P0, Step::PostcombatMain);
     assert!(crate::r_s21_common::castable(&mut t, P0, axe));
     let axe = t.g.current(axe);
@@ -212,13 +219,16 @@ fn blood_pet_cant_be_sacrificed_between_assigning_and_dealing_combat_damage() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let pet = t.battlefield(P1, "Blood Pet");
     crate::r_s03_common::to_blockers(&mut t, &[(bears, Entity::Player(P1))], &[(pet, bears)]);
-    assert!(t.on_battlefield(pet), "it can still be sacrificed in this step");
+    assert!(
+        t.on_battlefield(pet),
+        "it can still be sacrificed in this step"
+    );
     let from = t.asked().len();
     t.advance_to(P0, Step::CombatDamage);
     t.settle();
-    let priority_in_damage_step = t.asked()[from..].iter().any(|(_, d)| {
-        matches!(d, mtg_engine::decision::Decision::Priority { .. })
-    });
+    let priority_in_damage_step = t.asked()[from..]
+        .iter()
+        .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::Priority { .. }));
     assert!(priority_in_damage_step);
     assert!(t.in_graveyard(P1, "Blood Pet"));
     assert_eq!(t.obj_now(bears).damage, 1, "the Pet dealt its damage");
@@ -302,7 +312,10 @@ fn rewind_targets_only_the_spell_and_chooses_lands_as_it_resolves() {
     // A land that entered (tapped) after Rewind was cast can be chosen.
     let late = t.battlefield(P0, "Forest");
     tap(&mut t, late);
-    t.answer_choose(P0, &[obj(late), obj(lands[0]), obj(lands[1]), obj(lands[2])]);
+    t.answer_choose(
+        P0,
+        &[obj(late), obj(lands[0]), obj(lands[1]), obj(lands[2])],
+    );
     t.resolve_all();
     assert_eq!(t.life(P0), 20, "the Shock was countered");
     assert!(!is_tapped(&t, late));
@@ -334,7 +347,10 @@ fn rewind_untaps_up_to_four_lands_anyone_controls_once_each() {
     tap(&mut t, theirs);
     t.answer_choose(P0, &[obj(theirs); 4]);
     t.resolve_all();
-    assert!(is_tapped(&t, theirs), "it didn't untap four times (or once)");
+    assert!(
+        is_tapped(&t, theirs),
+        "it didn't untap four times (or once)"
+    );
     // Choosing exactly the four of P0's: each untaps.
     let mut t = TestGame::new(2);
     let (_, _, lands) = rewind_a_shock(&mut t);
@@ -360,7 +376,11 @@ fn crystalline_crawler_colorless_mana_isnt_a_color() {
     t.cast(P0, crawler).go();
     t.resolve_all();
     assert_eq!(pool_size(&t, P0), 0);
-    assert_eq!(t.counters(crawler, PLUS1), 2, "white and blue; colorless isn't a color");
+    assert_eq!(
+        t.counters(crawler, PLUS1),
+        2,
+        "white and blue; colorless isn't a color"
+    );
 }
 
 #[test]
@@ -377,7 +397,11 @@ fn wild_cantor_sacrificed_for_mana_cant_also_convoke() {
     let cantor = t.battlefield(P0, "Wild Cantor");
     t.lands(P0, "Mountain", 2);
     let stoke = t.hand(P0, "Stoke the Flames");
-    assert!(t.cast(P0, stoke).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, stoke)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     assert_eq!(t.life(P1), 20);
     assert!(t.on_battlefield(cantor), "the failed cast was undone");
     // Control: three Mountains and the Cantor are enough.
@@ -404,7 +428,11 @@ fn an_artifact_sacrificed_for_mana_cant_also_improvise() {
             .map(|_| {
                 t.custom(
                     P0,
-                    compiled_card("Mana Shard", "Artifact", "Sacrifice this artifact: Add {C}."),
+                    compiled_card(
+                        "Mana Shard",
+                        "Artifact",
+                        "Sacrifice this artifact: Add {C}.",
+                    ),
                     Zone::Battlefield,
                 )
             })
@@ -415,7 +443,10 @@ fn an_artifact_sacrificed_for_mana_cant_also_improvise() {
     };
     let (mut t, arts, spell) = setup(2);
     assert!(t.cast(P0, spell).try_go().is_err());
-    assert!(arts.iter().all(|a| t.on_battlefield(*a)), "the failed cast was undone");
+    assert!(
+        arts.iter().all(|a| t.on_battlefield(*a)),
+        "the failed cast was undone"
+    );
     // Control: a third artifact is enough.
     let (mut t, _, spell) = setup(3);
     let hand = t.hand_size(P0);

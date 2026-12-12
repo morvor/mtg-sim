@@ -127,7 +127,9 @@ fn gwenom_spells_cost_life_and_may_be_kicked() {
     let snuff = t.library_top(P0, "Snuff Out");
     assert_eq!(
         methods(&mut t, snuff),
-        vec![CastMethod::Alternative(mtg_engine::casting::PERMISSION_COST)]
+        vec![CastMethod::Alternative(
+            mtg_engine::casting::PERMISSION_COST
+        )]
     );
     // Burst Lightning kicked: 1 life and {4}.
     let burst = t.library_top(P0, "Burst Lightning");
@@ -148,7 +150,10 @@ fn gwenom_spells_cost_life_and_may_be_kicked() {
     let splinters = t.library_top(P0, "Bone Splinters");
     let m = methods(&mut t, splinters);
     assert_eq!(m.len(), 1);
-    t.cast(P0, splinters).method(m[0].clone()).target(giant).go();
+    t.cast(P0, splinters)
+        .method(m[0].clone())
+        .target(giant)
+        .go();
     assert!(t.in_graveyard(P0, "Gwenom, Remorseless"));
 }
 
@@ -169,14 +174,20 @@ fn a_new_johann_grants_a_new_permission() {
     let b1 = t.library_top(P0, "Lightning Bolt");
     let m = methods(&mut t, b1);
     assert_eq!(m.len(), 1);
-    t.cast(P0, b1).method(m[0].clone()).target(Entity::Player(P1)).go();
+    t.cast(P0, b1)
+        .method(m[0].clone())
+        .target(Entity::Player(P1))
+        .go();
     t.resolve_all();
     assert!(methods(&mut t, b2).is_empty(), "used this turn");
     exile_now(&mut t, johann);
     t.enter(P0, "Johann, Apprentice Sorcerer");
     let m = methods(&mut t, b2);
     assert_eq!(m.len(), 1);
-    t.cast(P0, b2).method(m[0].clone()).target(Entity::Player(P1)).go();
+    t.cast(P0, b2)
+        .method(m[0].clone())
+        .target(Entity::Player(P1))
+        .go();
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
 }
@@ -277,7 +288,10 @@ fn one_with_the_multiverse_free_cast_takes_additional_costs_only() {
     t.lands(P0, "Swamp", 1);
     let giant = t.battlefield(P1, "Hill Giant");
     let snuff = t.hand(P0, "Snuff Out");
-    t.cast(P0, snuff).method(CastMethod::Free).target(giant).go();
+    t.cast(P0, snuff)
+        .method(CastMethod::Free)
+        .target(giant)
+        .go();
     assert_eq!(t.life(P0), 20);
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 0);
 }
@@ -323,14 +337,20 @@ fn spells_from_the_top_follow_timing_and_costs() {
         let div = t.library_top(P0, "Divination");
         assert!(methods(&mut t, div).contains(&CastMethod::Normal), "{perm}");
         t.set_step(P1, Step::PrecombatMain);
-        assert!(!methods(&mut t, div).contains(&CastMethod::Normal), "{perm}");
+        assert!(
+            !methods(&mut t, div).contains(&CastMethod::Normal),
+            "{perm}"
+        );
         // Costs: Divination can't be cast from the top without its mana; Bone Splinters
         // not without a creature to sacrifice.
         let mut t = TestGame::new(2);
         t.battlefield(P0, perm);
         t.lands(P0, "Swamp", 1);
         let div = t.library_top(P0, "Divination");
-        assert!(!methods(&mut t, div).contains(&CastMethod::Normal), "{perm}");
+        assert!(
+            !methods(&mut t, div).contains(&CastMethod::Normal),
+            "{perm}"
+        );
         let splinters = t.library_top(P0, "Bone Splinters");
         assert!(
             !methods(&mut t, splinters).contains(&CastMethod::Normal),
@@ -363,12 +383,11 @@ fn into_the_pit_casts_a_morph_face_down_from_the_top() {
     assert!(t.in_graveyard(P0, "Ornithopter"));
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3);
     t.resolve_all();
-    let fd = t
-        .g
-        .permanents()
-        .find(|o| o.face_down)
-        .map(|o| o.id)
-        .expect("a face-down creature");
+    let fd =
+        t.g.permanents()
+            .find(|o| o.face_down)
+            .map(|o| o.id)
+            .expect("a face-down creature");
     assert_eq!(t.pt(fd), (2, 2));
 }
 

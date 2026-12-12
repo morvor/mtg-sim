@@ -8,24 +8,128 @@ use crate::policy::{ask, Answer, Decision, DecisionRecord, Policy};
 use crate::query::*;
 use crate::sba::final_chapter;
 
-/// How many times a triggered ability of a permanent controlled by `controller` triggers for
-/// a creature dying: once, plus once per functioning "triggers an additional time" ability
-/// that player controls (CR 603.2d; read from the look-back state per the Teysa Karlov
-/// rulings).
-fn dying_multiplier(lookback: &State, controller: PlayerId) -> usize {
-    1 + active_statics(lookback)
+/// What caused an ability to trigger, for additional-trigger effects (CR 603.2d): the
+/// objects whose leaving the battlefield (with where they went; `None`: out of the game
+/// with their owner) is the trigger event, as they last existed. Empty for other events,
+/// and for "whenever a player sacrifices" abilities, whose trigger event is the sacrifice,
+/// not the dying (Teysa Karlov, Drivnod rulings; reading 30).
+pub type Causes<'a> = [(&'a Object, Option<Zone>)];
+
+/// How many times an ability of `src` triggers (CR 603.2d): once, plus once for each
+/// functioning additional-trigger static ability in `state` (the look-back state for
+/// abilities that look back, so a Teysa or Gandalf leaving at the same time counts) that
+/// applies to it.
+pub fn trigger_times(state: &State, src: &Object, causes: &Causes) -> usize {
+    1 + active_statics(state)
         .iter()
-        .filter(|(src, s)| {
-            matches!(s.effect, StaticEffect::DyingTriggersAdditionalTime)
-                && src.controller == controller
+        .filter(|(st, s)| match &s.effect {
+            StaticEffect::DyingTriggersAdditionalTime => {
+                on_battlefield(src)
+                    && src.controller == st.controller
+                    && causes.iter().any(|(o, to)| {
+                        *to == Some(Zone::Graveyard) && has_type(o, CardType::Creature)
+                    })
+            }
+            StaticEffect::AdditionalTrigger {
+                cause,
+                abilities_of,
+                as_long_as,
+            } => {
+                *as_long_as
+                    && abilities_of_match(state, st, src, abilities_of)
+                    && cause_matches(state, st, cause, causes)
+            }
+            _ => false,
         })
         .count()
+}
+
+fn abilities_of_match(state: &State, st: &Object, src: &Object, whose: &AbilitiesOf) -> bool {
+    match whose {
+        AbilitiesOf::Permanents { filter } => {
+            on_battlefield(src)
+                && src.controller == st.controller
+                && filter_matches(state, filter, src, st.controller, st.id)
+        }
+        AbilitiesOf::Attached => {
+            on_battlefield(src) && st.attached_to == Some(Attachment::Object(src.id))
+        }
+        AbilitiesOf::ThisOrYourEmblems => {
+            (src.id == st.id && on_battlefield(src))
+                || (src.zone == Zone::Command
+                    && has_type(src, CardType::Emblem)
+                    && src.owner == st.controller)
+        }
+    }
+}
+
+fn cause_matches(state: &State, st: &Object, cause: &TriggerCause, causes: &Causes) -> bool {
+    match cause {
+        TriggerCause::Any => true,
+        TriggerCause::Dying { filter } => causes.iter().any(|(o, to)| {
+            *to == Some(Zone::Graveyard) && filter_matches(state, filter, o, st.controller, st.id)
+        }),
+        TriggerCause::EnteringOrLeaving { filter } => causes
+            .iter()
+            .any(|(o, _)| filter_matches(state, filter, o, st.controller, st.id)),
+        TriggerCause::Inert { .. } => false,
+    }
+}
+
+/// Push `t` as many times as the ability triggers.
+fn push_times(out: &mut Vec<PendingTrigger>, t: PendingTrigger, times: usize) {
+    for _ in 0..times {
+        out.push(t.clone());
+    }
+}
+
+/// The triggered ability functions where its source is: with no `zones`, while the source
+/// is a phased-in permanent or (emblems, schemes, planes, phenomena) in the command zone
+/// (CR 113.6, 113.6p); otherwise only in the zones listed (113.6b, 113.6m: Bridge from
+/// Below's "if this card is in your graveyard", Furious Forebear's "while this card is in
+/// your graveyard"), the battlefield meaning a phased-in permanent.
+pub fn ability_functions(src: &Object, ab: &TriggeredAbility) -> bool {
+    if ab.zones.is_empty() {
+        return functioning(src);
+    }
+    ab.zones.iter().any(|z| match z {
+        Zone::Battlefield => on_battlefield(src),
+        z => src.zone == *z,
+    })
+}
+
+/// Plane and phenomenon cards are exempt from the limited range of influence option, except
+/// in Grand Melee (CR 801.18).
+fn range_exempt(state: &State, src: &Object) -> bool {
+    !state.variant.grand_melee
+        && src.zone == Zone::Command
+        && (has_type(src, CardType::Plane) || has_type(src, CardType::Phenomenon))
+}
+
+/// Object `o` (as it was involved in the trigger event) is within the range of influence of
+/// the controller of `src` (CR 801.7, 801.7a: the event must happen entirely within it).
+fn sees(state: &State, src: &Object, o: &Object) -> bool {
+    range_exempt(state, src) || object_in_range(state, controller_of(src), o)
+}
+
+fn sees_player(state: &State, src: &Object, p: PlayerId) -> bool {
+    range_exempt(state, src) || player_in_range(state, controller_of(src), p)
+}
+
+/// The ability can trigger now: its intervening "if" holds (603.4, as given), it hasn't
+/// already triggered this turn if it triggers only once each turn, and, for "during your
+/// turn", its controller is the active player.
+pub fn can_trigger(state: &State, src: &Object, ab: &TriggeredAbility) -> bool {
+    ability_functions(src, ab)
+        && ab.intervening_if
+        && !(ab.once_each_turn && ab.triggered_this_turn)
+        && (!ab.during_your_turn || controller_of(src) == state.active_player)
 }
 
 fn pending(src: &Object, ab: &TriggeredAbility) -> PendingTrigger {
     PendingTrigger {
         source: src.id,
-        controller: src.controller,
+        controller: controller_of(src),
         label: ab.label.clone(),
         kind: AbilityKind::Other,
         on_ability_triggering: false,
@@ -52,11 +156,12 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
             _ => None,
         })
         .collect();
-    let leaving_unattaches = |object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>| {
-        if !unattached.contains(&object) {
-            left_attached(lookback, object, lki, out);
-        }
-    };
+    let leaving_unattaches =
+        |object: ObjId, lki: &Object, to: Option<Zone>, out: &mut Vec<PendingTrigger>| {
+            if !unattached.contains(&object) {
+                left_attached(lookback, object, lki, to, out);
+            }
+        };
     for e in events {
         match e {
             Event::ZoneChange {
@@ -68,20 +173,26 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                 ..
             } => {
                 left_battlefield(lookback, *object, lki, Some(*to), *sacrificed, &mut out);
-                leaving_unattaches(*object, lki, &mut out);
+                leaving_unattaches(*object, lki, Some(*to), &mut out);
             }
             Event::LeftGameWithOwner { object, lki } if on_battlefield(lki) => {
                 left_battlefield(lookback, *object, lki, None, false, &mut out);
-                leaving_unattaches(*object, lki, &mut out);
+                leaving_unattaches(*object, lki, None, &mut out);
             }
             Event::PlayerLost { player, .. } => {
-                for src in lookback.objects.iter().filter(|o| functioning(o)) {
-                    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+                for src in lookback.objects.iter() {
+                    for ab in src
+                        .triggers
+                        .iter()
+                        .filter(|a| can_trigger(lookback, src, a))
+                    {
                         if let TriggerEvent::PlayerLosesGame { player: rel } = ab.event {
-                            if rel_matches(lookback, rel, src.controller, *player) {
+                            if rel_matches(lookback, rel, controller_of(src), *player)
+                                && sees_player(lookback, src, *player)
+                            {
                                 let mut t = pending(src, ab);
                                 t.about_player = Some(*player);
-                                out.push(t);
+                                push_times(&mut out, t, trigger_times(lookback, src, &[]));
                             }
                         }
                     }
@@ -93,11 +204,18 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                 ..
             } => {
                 if let Some(src) = obj(lookback, *object).filter(|o| functioning(o)) {
-                    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
-                        if matches!(ab.event, TriggerEvent::BecomesUnattached) {
+                    for ab in src
+                        .triggers
+                        .iter()
+                        .filter(|a| can_trigger(lookback, src, a))
+                    {
+                        let from_seen = obj(lookback, *from)
+                            .map(|o| sees(lookback, src, o))
+                            .unwrap_or(true);
+                        if matches!(ab.event, TriggerEvent::BecomesUnattached) && from_seen {
                             let mut t = pending(src, ab);
                             t.about_object = Some(*from);
-                            out.push(t);
+                            push_times(&mut out, t, trigger_times(lookback, src, &[]));
                         }
                     }
                 }
@@ -109,7 +227,7 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
             } => {
                 if let Some(src) = obj(current, *object).filter(|o| functioning(o)) {
                     let fin = final_chapter(src);
-                    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+                    for ab in src.triggers.iter().filter(|a| can_trigger(current, src, a)) {
                         if let TriggerEvent::Chapter { chapter } = ab.event {
                             if *before < chapter && chapter <= *after {
                                 let mut t = pending(src, ab);
@@ -117,7 +235,7 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                                     chapter,
                                     final_chapter: Some(chapter) == fin,
                                 };
-                                out.push(t);
+                                push_times(&mut out, t, trigger_times(current, src, &[]));
                             }
                         }
                     }
@@ -126,8 +244,120 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
             _ => {}
         }
     }
+    one_or_more(lookback, events, &mut out);
     let meta = on_triggering(current, &out);
     out.extend(meta);
+    out
+}
+
+/// The objects that left the battlefield in `events` (one event), with their last known
+/// information and where they went (`None`: out of the game with their owner).
+fn left_objects(events: &[Event]) -> Vec<(ObjId, &Object, Option<Zone>)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::ZoneChange {
+                object,
+                from: Zone::Battlefield,
+                to,
+                lki,
+                ..
+            } => Some((*object, &**lki, Some(*to))),
+            Event::LeftGameWithOwner { object, lki } if on_battlefield(lki) => {
+                Some((*object, &**lki, None))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// "Whenever one or more [filter] die / leave the battlefield": once per event (`events`
+/// are one event) in which at least one matching object did so (CR 603.2c). A creature
+/// dying among them makes abilities of permanents trigger additional times (603.2d).
+fn one_or_more(lookback: &State, events: &[Event], out: &mut Vec<PendingTrigger>) {
+    let left = left_objects(events);
+    if left.is_empty() {
+        return;
+    }
+    for src in lookback.objects.iter() {
+        for ab in src
+            .triggers
+            .iter()
+            .filter(|a| can_trigger(lookback, src, a))
+        {
+            let TriggerEvent::OneOrMore { what, filter } = &ab.event else {
+                continue;
+            };
+            let matching: Vec<&(ObjId, &Object, Option<Zone>)> = left
+                .iter()
+                .filter(|(_, lki, to)| {
+                    let dies = *to == Some(Zone::Graveyard);
+                    let how = match what {
+                        LeaveKind::Dies | LeaveKind::PutIntoGraveyard => dies,
+                        LeaveKind::LeavesBattlefield => true,
+                        LeaveKind::LeavesWithoutDying => !dies,
+                    };
+                    how && sees(lookback, src, lki)
+                        && filter_matches(lookback, filter, lki, controller_of(src), src.id)
+                })
+                .collect();
+            let Some((first, _, _)) = matching.first() else {
+                continue;
+            };
+            let causes: Vec<(&Object, Option<Zone>)> =
+                matching.iter().map(|(_, lki, to)| (*lki, *to)).collect();
+            let mut t = pending(src, ab);
+            t.about_object = Some(*first);
+            push_times(out, t, trigger_times(lookback, src, &causes));
+        }
+    }
+}
+
+/// Apply "this ability triggers only once each turn" to abilities that just triggered
+/// (`triggered`, detected against `lookback`): drop instances of an ability that already
+/// triggered this turn (as recorded in `lookback` or `current`) or earlier in the list, and
+/// record the triggering on the source in `current` if it is still the same object.
+pub fn once_each_turn(
+    lookback: &State,
+    current: &mut State,
+    triggered: Vec<PendingTrigger>,
+) -> Vec<PendingTrigger> {
+    let mut seen: Vec<(ObjId, String)> = Vec::new();
+    let mut out = Vec::new();
+    for t in triggered {
+        let ability = |s: &State| {
+            obj(s, t.source).and_then(|o| {
+                o.triggers
+                    .iter()
+                    .find(|a| a.label == t.label && a.once_each_turn)
+                    .cloned()
+            })
+        };
+        let Some(ab) = ability(lookback).or_else(|| ability(current)) else {
+            out.push(t);
+            continue;
+        };
+        let key = (t.source, t.label.clone());
+        let already = ab.triggered_this_turn
+            || ability(current)
+                .map(|a| a.triggered_this_turn)
+                .unwrap_or(false)
+            || seen.contains(&key);
+        if already {
+            continue;
+        }
+        seen.push(key);
+        if let Some(o) = obj_mut(current, t.source) {
+            for a in o
+                .triggers
+                .iter_mut()
+                .filter(|a| a.label == t.label && a.once_each_turn)
+            {
+                a.triggered_this_turn = true;
+            }
+        }
+        out.push(t);
+    }
     out
 }
 
@@ -140,47 +370,48 @@ fn left_battlefield(
     out: &mut Vec<PendingTrigger>,
 ) {
     // CR 700.4: "dies" means "is put into a graveyard from the battlefield", whatever the
-    // permanent is (a Rat Aura dies: "Whenever a Rat dies"). A creature dying is what
-    // additional triggers count (603.2d, Teysa Karlov).
+    // permanent is (a Rat Aura dies: "Whenever a Rat dies").
     let dies = to == Some(Zone::Graveyard);
-    let creature_dies = dies && has_type(lki, CardType::Creature);
-    for src in lookback.objects.iter().filter(|o| functioning(o)) {
-        for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+    for src in lookback.objects.iter() {
+        for ab in src
+            .triggers
+            .iter()
+            .filter(|a| can_trigger(lookback, src, a))
+        {
             let matched = match &ab.event {
                 TriggerEvent::Dies { filter } => {
-                    dies && filter_matches(lookback, filter, lki, src.controller, src.id)
+                    dies && filter_matches(lookback, filter, lki, controller_of(src), src.id)
                 }
                 TriggerEvent::PutIntoGraveyardFromBattlefield { filter } => {
                     to == Some(Zone::Graveyard)
-                        && filter_matches(lookback, filter, lki, src.controller, src.id)
+                        && filter_matches(lookback, filter, lki, controller_of(src), src.id)
                 }
                 TriggerEvent::LeavesBattlefield { filter } => {
-                    filter_matches(lookback, filter, lki, src.controller, src.id)
+                    filter_matches(lookback, filter, lki, controller_of(src), src.id)
+                }
+                TriggerEvent::LeavesWithoutDying { filter } => {
+                    !dies && filter_matches(lookback, filter, lki, controller_of(src), src.id)
                 }
                 TriggerEvent::Sacrificed { filter } => {
-                    sacrificed && filter_matches(lookback, filter, lki, src.controller, src.id)
+                    sacrificed && filter_matches(lookback, filter, lki, controller_of(src), src.id)
                 }
                 _ => false,
             };
-            if !matched {
+            // 801.7, 801.7a: the leaving permanent, as it last existed, must be within the
+            // range of influence of the ability's controller.
+            if !matched || !sees(lookback, src, lki) {
                 continue;
             }
-            // A creature dying is the trigger event of dies, put-into-a-graveyard and
+            // The permanent leaving is the trigger event of dies, put-into-a-graveyard and
             // leaves-the-battlefield abilities; a sacrifice ability triggers on the
             // sacrifice, not the dying (Teysa Karlov rulings). Only abilities of permanents
-            // trigger additional times ("a triggered ability of a permanent you control"),
+            // trigger additional times for "a triggered ability of a permanent you control",
             // not those of emblems or other command-zone objects.
-            let on_dying = !matches!(ab.event, TriggerEvent::Sacrificed { .. });
-            let times = if creature_dies && on_dying && on_battlefield(src) {
-                dying_multiplier(lookback, src.controller)
-            } else {
-                1
-            };
-            for _ in 0..times {
-                let mut t = pending(src, ab);
-                t.about_object = Some(object);
-                out.push(t);
-            }
+            let sacrifice = matches!(ab.event, TriggerEvent::Sacrificed { .. });
+            let causes: &Causes = if sacrifice { &[] } else { &[(lki, to)] };
+            let mut t = pending(src, ab);
+            t.about_object = Some(object);
+            push_times(out, t, trigger_times(lookback, src, causes));
         }
     }
 }
@@ -188,18 +419,33 @@ fn left_battlefield(
 /// A permanent that leaves the battlefield while attached to a permanent becomes unattached
 /// from it (Grafted Wargear ruling: "if Grafted Wargear leaves the battlefield"); its own
 /// "becomes unattached" abilities look back in time (CR 603.10c).
-fn left_attached(lookback: &State, object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>) {
+fn left_attached(
+    lookback: &State,
+    object: ObjId,
+    lki: &Object,
+    to: Option<Zone>,
+    out: &mut Vec<PendingTrigger>,
+) {
     let Some(Attachment::Object(from)) = lki.attached_to else {
         return;
     };
     let Some(src) = obj(lookback, object).filter(|o| functioning(o)) else {
         return;
     };
-    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+    if let Some(f) = obj(lookback, from) {
+        if !sees(lookback, src, f) {
+            return;
+        }
+    }
+    for ab in src
+        .triggers
+        .iter()
+        .filter(|a| can_trigger(lookback, src, a))
+    {
         if matches!(ab.event, TriggerEvent::BecomesUnattached) {
             let mut t = pending(src, ab);
             t.about_object = Some(from);
-            out.push(t);
+            push_times(out, t, trigger_times(lookback, src, &[(lki, to)]));
         }
     }
 }
@@ -216,14 +462,16 @@ pub fn on_triggering(current: &State, triggered: &[PendingTrigger]) -> Vec<Pendi
         else {
             continue;
         };
-        for src in current.objects.iter().filter(|o| functioning(o)) {
-            for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+        for src in current.objects.iter() {
+            for ab in src.triggers.iter().filter(|a| can_trigger(current, src, a)) {
                 if let TriggerEvent::FinalChapterTriggers { controller } = ab.event {
-                    if rel_matches(current, controller, src.controller, t.controller) {
+                    if rel_matches(current, controller, controller_of(src), t.controller)
+                        && sees_player(current, src, t.controller)
+                    {
                         let mut m = pending(src, ab);
                         m.on_ability_triggering = true;
                         m.about_object = Some(t.source);
-                        out.push(m);
+                        push_times(&mut out, m, trigger_times(current, src, &[]));
                     }
                 }
             }
@@ -236,33 +484,12 @@ pub fn on_triggering(current: &State, triggered: &[PendingTrigger]) -> Vec<Pendi
 /// the stack.
 pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
     let mut out = Vec::new();
-    for src in state.objects.iter().filter(|o| functioning(o)) {
-        for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+    for src in state.objects.iter() {
+        for ab in src.triggers.iter().filter(|a| can_trigger(state, src, a)) {
             let TriggerEvent::State { condition } = &ab.event else {
                 continue;
             };
-            let holds = match condition {
-                StateCondition::YouControlNo { filter } => !state.objects.iter().any(|o| {
-                    on_battlefield(o)
-                        && o.controller == src.controller
-                        && filter_matches(state, filter, o, src.controller, src.id)
-                }),
-                StateCondition::NoCardsInHand => !state
-                    .objects
-                    .iter()
-                    .any(|o| o.zone == Zone::Hand && o.owner == src.controller),
-                StateCondition::LifeAtMost { life } => {
-                    let l = if state.variant.two_headed_giant {
-                        player(state, src.controller)
-                            .and_then(|p| p.team)
-                            .and_then(|t| state.teams.iter().find(|x| x.team == t))
-                            .map(|t| t.life)
-                    } else {
-                        player(state, src.controller).map(|p| p.life)
-                    };
-                    l.map(|l| l <= *life).unwrap_or(false)
-                }
-            };
+            let holds = state_condition_holds(state, condition, src);
             if !holds {
                 continue;
             }
@@ -279,11 +506,97 @@ pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
             if !already {
                 let mut t = pending(src, ab);
                 t.state_trigger = true;
-                out.push(t);
+                push_times(&mut out, t, trigger_times(state, src, &[]));
             }
         }
     }
     out
+}
+
+/// Does a state-trigger condition hold for an ability of `src` (CR 603.8)?
+pub fn state_condition_holds(state: &State, condition: &StateCondition, src: &Object) -> bool {
+    let you = controller_of(src);
+    let count = |filter: &Filter, controller: Option<PlayerId>| {
+        state
+            .objects
+            .iter()
+            .filter(|o| {
+                on_battlefield(o)
+                    && controller.map(|c| o.controller == c).unwrap_or(true)
+                    && sees(state, src, o)
+                    && filter_matches(state, filter, o, you, src.id)
+            })
+            .count() as i64
+    };
+    let hand = |p: PlayerId| {
+        state
+            .objects
+            .iter()
+            .filter(|o| o.zone == Zone::Hand && o.owner == p)
+            .count() as i64
+    };
+    match condition {
+        StateCondition::YouControlNo { filter } => count(filter, Some(you)) == 0,
+        StateCondition::NoCardsInHand => hand(you) == 0,
+        StateCondition::LifeAtMost { life } => {
+            life_of(state, you).map(|l| l <= *life).unwrap_or(false)
+        }
+        StateCondition::Player {
+            players,
+            all,
+            predicate,
+        } => {
+            let ok = |p: PlayerId| match predicate {
+                PlayerPredicate::Life { at_least, at_most } => life_of(state, p)
+                    .map(|l| {
+                        Range {
+                            at_least: *at_least,
+                            at_most: *at_most,
+                        }
+                        .contains(l)
+                    })
+                    .unwrap_or(false),
+                PlayerPredicate::CardsInHand { at_least, at_most } => Range {
+                    at_least: *at_least,
+                    at_most: *at_most,
+                }
+                .contains(hand(p)),
+                PlayerPredicate::Controls {
+                    filter,
+                    at_least,
+                    at_most,
+                } => Range {
+                    at_least: *at_least,
+                    at_most: *at_most,
+                }
+                .count_contains(count(filter, Some(p))),
+            };
+            let mut who = state
+                .players
+                .iter()
+                .filter(|p| {
+                    !p.left_game
+                        && rel_matches(state, *players, you, p.id)
+                        && sees_player(state, src, p.id)
+                })
+                .map(|p| p.id);
+            if *all {
+                who.all(ok)
+            } else {
+                who.any(ok)
+            }
+        }
+        StateCondition::Battlefield {
+            filter,
+            at_least,
+            at_most,
+        } => Range {
+            at_least: *at_least,
+            at_most: *at_most,
+        }
+        .count_contains(count(filter, None)),
+        StateCondition::This { filter } => filter_matches(state, filter, src, you, src.id),
+    }
 }
 
 /// One step of putting triggered abilities on the stack, for the log.

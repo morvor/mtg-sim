@@ -106,10 +106,9 @@ fn harnessed_is_a_designation_of_the_permanent_until_it_leaves() {
     assert!(!has_end_step_trigger(&t, copy[0]));
     // A card that isn't a permanent can't be harnessed; one that leaves the battlefield
     // stops being harnessed.
-    let gy = t
-        .g
-        .move_object(stone, Zone::Graveyard(P0), MoveCause::Effect, None)
-        .unwrap();
+    let gy =
+        t.g.move_object(stone, Zone::Graveyard(P0), MoveCause::Effect, None)
+            .unwrap();
     assert!(!harnessed(&t, gy));
     run(
         &mut t,
@@ -119,10 +118,9 @@ fn harnessed_is_a_designation_of_the_permanent_until_it_leaves() {
         &[],
     );
     assert!(!harnessed(&t, gy));
-    let back = t
-        .g
-        .move_object(gy, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let back =
+        t.g.move_object(gy, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.g.recompute();
     assert!(!harnessed(&t, back));
 }

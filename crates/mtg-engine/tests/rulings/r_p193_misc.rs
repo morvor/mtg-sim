@@ -169,9 +169,7 @@ fn moraug_doesnt_count_a_creature_that_entered_attacking() {
     assert_eq!(t.pt(singer), (4, 3));
     // In a later combat this turn, it can't attack (summoning sick, no haste).
     crate::r_s21_common::go_to(&mut t, Step::EndOfCombat);
-    t.g.turn
-        .schedule
-        .insert(0, Step::BeginningOfCombat);
+    t.g.turn.schedule.insert(0, Step::BeginningOfCombat);
     t.g.turn.schedule.insert(1, Step::DeclareAttackers);
     crate::r_s21_common::go_to(&mut t, Step::BeginningOfCombat);
     t.g.untap(copy);
@@ -404,7 +402,10 @@ fn sengir_dies_with_creatures_dealt_lethal_damage_at_the_same_time() {
     let bears = old(&mut t, P1, "Grizzly Bears");
     let src = old(&mut t, P1, "Craw Wurm");
     t.g.deal_damage_batch(
-        vec![(src, Entity::Object(sengir), 4), (src, Entity::Object(bears), 2)],
+        vec![
+            (src, Entity::Object(sengir), 4),
+            (src, Entity::Object(bears), 2),
+        ],
         false,
     );
     t.g.flush_events();
@@ -639,7 +640,10 @@ fn brought_back_auras_choose_a_legal_existing_object_to_enchant() {
         .iter()
         .all(|e| matches!(e, Entity::Object(o) if t.obj(*o).chars.name != "Grizzly Bears")));
     let aura = t.named_on_battlefield("Pacifism")[0];
-    assert_eq!(crate::r_s06_common::attached_to(&t, aura), Some(Entity::Object(troll)));
+    assert_eq!(
+        crate::r_s06_common::attached_to(&t, aura),
+        Some(Entity::Object(troll))
+    );
     assert!(t.obj(aura).tapped);
 }
 

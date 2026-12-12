@@ -173,7 +173,10 @@ fn savvy_trader_card_stays_playable_by_you_after_it_leaves_or_changes_control() 
 #[test]
 fn siphon_insight_and_expensive_taste_cards_include_lands_on_normal_timing() {
     cr!("305.2", "305.3", "307.1");
-    ruling!("Siphon Insight", "You may play the card even if it is a land.");
+    ruling!(
+        "Siphon Insight",
+        "You may play the card even if it is a land."
+    );
     ruling!(
         "Siphon Insight",
         "You must still follow all normal timing rules to play a card exiled with Siphon Insight."

@@ -74,7 +74,10 @@ fn the_creation_of_avacyn_with_two_exiled_cards() {
             assert_eq!(count_named(&t, "Hill Giant"), 1, "put: {put}");
             assert_eq!(count_named(&t, "Mind Stone"), 1, "put: {put}");
         } else {
-            assert!(t.in_hand(P0, "Hill Giant") && t.in_hand(P0, "Mind Stone"), "put: {put}");
+            assert!(
+                t.in_hand(P0, "Hill Giant") && t.in_hand(P0, "Mind Stone"),
+                "put: {put}"
+            );
         }
     }
     // Two noncreature cards: no life lost, and both go to hand at chapter III.
@@ -186,13 +189,20 @@ fn narsets_minus_two_targets_only_with_its_reflexive_trigger() {
     let victim = t.battlefield(P1, "Indomitable Ancients");
     let from = t.asked().len();
     act(&mut t, P0, narset, "Draw a card", &[]).expect("-2");
-    assert!(target_candidates(&t, P0, from).is_empty(), "no target on activation");
+    assert!(
+        target_candidates(&t, P0, from).is_empty(),
+        "no target on activation"
+    );
     t.answer_yes(P0, true);
     t.answer_choose_moved(P0, &[obj(giant_card)]);
     t.answer_targets(P0, &[obj(victim)]);
     t.resolve();
     assert!(t.in_graveyard(P0, "Hill Giant"));
-    assert_eq!(t.stack_len(), 1, "the reflexive trigger, with its target chosen now");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "the reflexive trigger, with its target chosen now"
+    );
     let cands = target_candidates(&t, P0, from);
     assert!(cands.iter().any(|c| c.contains(&obj(victim))));
     assert!(t.on_battlefield(victim), "players could respond here");
@@ -358,7 +368,10 @@ fn nobody_can_respond_once_a_reveal_and_damage_spell_starts_resolving() {
     cast(&mut t, P0, "Cerebral Eruption", "2RR", &[pl(P1)]);
     let from = t.asked().len();
     t.resolve();
-    assert!(asked_of(&t, P1, from).is_empty(), "no decision of P1's during resolution");
+    assert!(
+        asked_of(&t, P1, from).is_empty(),
+        "no decision of P1's during resolution"
+    );
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     assert_eq!(t.life(P1), 16);
     // Explosive Revelation at P1's Grizzly Bears with a Craw Wurm (6) under a Forest.
@@ -432,7 +445,10 @@ fn orah_can_target_a_cleric_that_died_at_the_same_time() {
     t.answer_targets(P0, &[obj(guard)]);
     crate::r_p075_common::leave_together(&mut t, &[healer, guard]);
     t.resolve_all();
-    assert_eq!(target_candidate_names(&t, P0, from), vec!["Benevolent Bodyguard".to_string()]);
+    assert_eq!(
+        target_candidate_names(&t, P0, from),
+        vec!["Benevolent Bodyguard".to_string()]
+    );
     assert_eq!(count_named(&t, "Benevolent Bodyguard"), 1);
 }
 
@@ -530,7 +546,11 @@ fn rage_extractor_triggers_for_any_phyrexian_mana_symbol_however_paid() {
         b.go();
         t.resolve_all();
         assert_eq!(t.life(P1), 20 - dealt, "{card} for {cost:?}");
-        assert_eq!(t.life(P0), 20 - life_paid - if card == "Gut Shot" { 1 } else { 0 }, "{card} for {cost:?}");
+        assert_eq!(
+            t.life(P0),
+            20 - life_paid - if card == "Gut Shot" { 1 } else { 0 },
+            "{card} for {cost:?}"
+        );
     }
 }
 
@@ -550,7 +570,11 @@ fn the_lord_of_pain_lets_life_gain_spells_resolve_without_the_life() {
     t.answer_targets(P0, &[pl(P0)]);
     cast_resolve(&mut t, P1, "Revitalize", "1W", &[]);
     assert_eq!(t.life(P1), 20, "no life gained");
-    assert_eq!(t.life(P0), 18, "The Lord of Pain's trigger hits the other player");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "The Lord of Pain's trigger hits the other player"
+    );
     assert_eq!(t.hand_size(P1), hand + 1, "the card is still drawn");
 }
 

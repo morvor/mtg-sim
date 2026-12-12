@@ -74,7 +74,9 @@ fn steel_hellkite_uses_printed_mana_values_tokens_as_0_and_copies_as_the_copied(
         |t| {
             let token = create_token(t, P1, "Thopter");
             let chalice = with_counters(t, P1, "Chalice of the Void", 0);
-            t.g.objects[chalice.0 as usize].counters.insert("charge".into(), 2);
+            t.g.objects[chalice.0 as usize]
+                .counters
+                .insert("charge".into(), 2);
             let bears = t.battlefield(P1, "Grizzly Bears");
             let own = t.battlefield(P0, "Memnite");
             (token, bears, own)
@@ -116,7 +118,12 @@ fn steel_hellkite_uses_printed_mana_values_tokens_as_0_and_copies_as_the_copied(
             give_control(t, *stolen, P1);
         },
     );
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 0, "{:?}", battlefield_names(&t));
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        0,
+        "{:?}",
+        battlefield_names(&t)
+    );
     assert!(!t.on_battlefield(clone));
     assert!(!t.on_battlefield(colony));
     assert!(!t.on_battlefield(stolen));
@@ -124,7 +131,12 @@ fn steel_hellkite_uses_printed_mana_values_tokens_as_0_and_copies_as_the_copied(
     // X = 5: Air Elemental ({3}{U}{U}) is destroyed, Craw Wurm (6) isn't.
     let (t, (elemental, wurm)) = hellkite_hits_then_x(
         5,
-        |t| (t.battlefield(P1, "Air Elemental"), t.battlefield(P1, "Craw Wurm")),
+        |t| {
+            (
+                t.battlefield(P1, "Air Elemental"),
+                t.battlefield(P1, "Craw Wurm"),
+            )
+        },
         |_, _| {},
     );
     assert!(!t.on_battlefield(elemental));
@@ -138,7 +150,10 @@ fn culling_scales_sees_tokens_as_0_copies_as_the_copied_and_can_destroy_itself()
         "Culling Scales",
         "Most tokens have a mana value of 0. A token that's a copy of another permanent or card has a mana value equal to that permanent or card's mana value."
     );
-    ruling!("Culling Scales", "If the lowest mana value is 3, Culling Scales can destroy itself.");
+    ruling!(
+        "Culling Scales",
+        "If the lowest mana value is 3, Culling Scales can destroy itself."
+    );
     supported("Culling Scales");
     // A Thopter token (0) is the only legal target beside Grizzly Bears (2) and the Scales.
     let mut t = TestGame::new(2);
@@ -184,7 +199,10 @@ fn temporary_lockdown_exiles_tokens_for_good() {
     let lockdown = t.enter(P0, "Temporary Lockdown");
     t.resolve_all();
     assert!(!t.g.is_live(token) || t.zone(token) != Zone::Battlefield);
-    assert!(t.g.find_in_zone(Zone::Exile, "Thopter").is_empty(), "ceased to exist");
+    assert!(
+        t.g.find_in_zone(Zone::Exile, "Thopter").is_empty(),
+        "ceased to exist"
+    );
     assert_eq!(t.zone(bears), Zone::Exile);
     assert!(t.on_battlefield(giant));
     destroy(&mut t, lockdown);
@@ -212,10 +230,16 @@ fn azors_gateway_counts_a_land_card_as_mana_value_0_and_sanctum_has_a_mana_abili
     let mut t = TestGame::new(2);
     let gate = t.battlefield(P0, "Azor's Gateway // Sanctum of the Sun");
     // Forest (0), Shock (1), Grizzly Bears (2), Hill Giant (4), Air Elemental (5).
-    let cards: Vec<ObjectId> = ["Forest", "Shock", "Grizzly Bears", "Hill Giant", "Air Elemental"]
-        .iter()
-        .map(|c| t.hand(P0, c))
-        .collect();
+    let cards: Vec<ObjectId> = [
+        "Forest",
+        "Shock",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Air Elemental",
+    ]
+    .iter()
+    .map(|c| t.hand(P0, c))
+    .collect();
     for (i, c) in cards.iter().enumerate() {
         t.g.objects[gate.0 as usize].tapped = false;
         mana(&mut t, P0, "1");
@@ -225,7 +249,12 @@ fn azors_gateway_counts_a_land_card_as_mana_value_0_and_sanctum_has_a_mana_abili
         assert_eq!(t.zone(*c), Zone::Exile, "card {i}");
         assert!(!t.obj_now(*c).face_down, "card {i}: exiled face up");
         if i < 4 {
-            assert_eq!(t.obj_now(gate).face, FaceState::Front, "after {} cards", i + 1);
+            assert_eq!(
+                t.obj_now(gate).face,
+                FaceState::Front,
+                "after {} cards",
+                i + 1
+            );
         }
     }
     assert_eq!(t.life(P0), 25, "five different mana values, 0 among them");
@@ -242,7 +271,10 @@ fn azors_gateway_counts_a_land_card_as_mana_value_0_and_sanctum_has_a_mana_abili
 #[test]
 fn soul_search_exiling_a_card_with_no_mana_cost_makes_a_spirit() {
     cr!("202.3a");
-    ruling!("Soul Search", "If the exiled card doesn't have a mana cost, its mana value is 0.");
+    ruling!(
+        "Soul Search",
+        "If the exiled card doesn't have a mana cost, its mana value is 0."
+    );
     supported("Soul Search");
     let mut t = TestGame::new(2);
     let vision = t.hand(P1, "Ancestral Vision");
@@ -303,7 +335,11 @@ fn chalice_with_no_counters_counters_face_down_spells() {
     let spell = t.cast(P0, egotist).method(FACE_DOWN).go();
     t.resolve_all();
     assert!(!t.on_battlefield(spell));
-    assert!(t.in_graveyard(P0, "Scornful Egotist"), "countered: {}", t.dump_log());
+    assert!(
+        t.in_graveyard(P0, "Scornful Egotist"),
+        "countered: {}",
+        t.dump_log()
+    );
     // A Memnite (0) is countered too; Grizzly Bears (2) resolves.
     let memnite = t.hand(P0, "Memnite");
     t.cast(P0, memnite).go();
@@ -335,7 +371,11 @@ fn a_spells_mana_value_ignores_an_awaken_cost() {
     let land = t.battlefield(P1, "Plains");
     let drop = t.hand(P1, "Sheer Drop");
     mana(&mut t, P1, "5W");
-    let spell = t.cast(P1, drop).method(AWAKEN).targets(&[obj(bears), obj(land)]).go();
+    let spell = t
+        .cast(P1, drop)
+        .method(AWAKEN)
+        .targets(&[obj(bears), obj(land)])
+        .go();
     assert_eq!(pool(&t, P1), 0, "{{5}}{{W}} paid");
     assert_eq!(mana_value(&t, spell), 3);
     // X = 3: Gray Ogre ({2}{R}) may be discarded to counter it, not Hill Giant (4).
@@ -372,7 +412,12 @@ fn gaddock_teeg_lets_a_cheap_half_of_a_split_card_be_cast() {
     let hr = t.hand(P0, "Hit // Run");
     assert!(can_cast(&mut t, P0, hr, CastMethod::Half(0)));
     assert!(!can_cast(&mut t, P0, hr, CastMethod::Half(1)));
-    assert!(!can_cast(&mut t, P0, hr, CastMethod::Keyword(KeywordKind::Fuse)));
+    assert!(!can_cast(
+        &mut t,
+        P0,
+        hr,
+        CastMethod::Keyword(KeywordKind::Fuse)
+    ));
 }
 
 #[test]
@@ -394,7 +439,11 @@ fn counterbalance_compares_a_half_with_the_whole_split_card() {
         t.answer_yes(P0, true);
         // Hit: "Target player sacrifices an artifact or creature. You gain life equal to
         // its mana value."
-        let spell = t.cast(P1, hr).method(CastMethod::Half(0)).target(pl(P0)).go();
+        let spell = t
+            .cast(P1, hr)
+            .method(CastMethod::Half(0))
+            .target(pl(P0))
+            .go();
         assert_eq!(mana_value(&t, spell), 3);
         t.resolve_all();
         assert_eq!(t.on_battlefield(bears), countered, "{top}");
@@ -431,7 +480,10 @@ fn mizzix_reduces_only_generic_mana_without_changing_the_mana_value() {
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     let shock = t.hand(P0, "Shock");
-    assert!(!can_cast(&mut t, P0, shock, CastMethod::Normal), "no mana: Shock costs {{R}}");
+    assert!(
+        !can_cast(&mut t, P0, shock, CastMethod::Normal),
+        "no mana: Shock costs {{R}}"
+    );
     mana(&mut t, P0, "R");
     assert!(can_cast(&mut t, P0, shock, CastMethod::Normal));
     // One experience counter: Blaze with X = 5 costs {4}{R} and has mana value 6.
@@ -516,7 +568,11 @@ fn oswald_fiddlebender_uses_the_copied_mana_value_of_a_copy() {
     act(&mut t, P0, oswald, "Sacrifice an artifact", &[]).expect("Oswald");
     t.resolve_all();
     assert!(!t.on_battlefield(clone));
-    assert!(was_offered(&t, P0, from, ring), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, ring),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, stone));
     assert!(t.on_battlefield(ring));
 }

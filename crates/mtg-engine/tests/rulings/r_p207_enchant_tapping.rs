@@ -170,7 +170,11 @@ fn land_tapped_trigger(name: &str, land: &str, per: i32, check: fn(&TestGame) ->
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.cast(P1, gg).target(bears).go();
     t.resolve_all();
-    assert_eq!(check(&t) - start, 2 * per, "{name}: not when tapped for mana");
+    assert_eq!(
+        check(&t) - start,
+        2 * per,
+        "{name}: not when tapped for mana"
+    );
 }
 
 #[test]

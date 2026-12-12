@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn the_creature_phases_in_tapped_when_oubliette_leaves() {
     cr!("702.26b", "702.26c", "610.4");
-    ruling!("Oubliette", "it phases in immediately after Oubliette leaves the battlefield");
+    ruling!(
+        "Oubliette",
+        "it phases in immediately after Oubliette leaves the battlefield"
+    );
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.answer_targets(P0, &[Entity::Object(bear)]);
@@ -22,7 +25,10 @@ fn the_creature_phases_in_tapped_when_oubliette_leaves() {
 #[test]
 fn nothing_happens_if_it_left_before_the_ability_resolved() {
     cr!("610.4c");
-    ruling!("Oubliette", "the target creature won't be phased out or tapped");
+    ruling!(
+        "Oubliette",
+        "the target creature won't be phased out or tapped"
+    );
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.answer_targets(P0, &[Entity::Object(bear)]);

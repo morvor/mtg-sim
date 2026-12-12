@@ -29,9 +29,9 @@ fn castable(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     t.g.recompute();
     t.g.turn.priority = Some(p);
     let card = t.g.current(card);
-    t.g.legal_actions(p).iter().any(|a| {
-        matches!(a, Action::Cast { card: c, method: CastMethod::Normal } if *c == card)
-    })
+    t.g.legal_actions(p)
+        .iter()
+        .any(|a| matches!(a, Action::Cast { card: c, method: CastMethod::Normal } if *c == card))
 }
 
 fn pool(t: &TestGame, p: PlayerId) -> Vec<ManaType> {
@@ -481,7 +481,11 @@ fn jegantha_mana_pays_a_two_hybrid_symbol_only_with_its_colored_half() {
         vec![ManaType::U, ManaType::B, ManaType::R, ManaType::G]
     );
     t.resolve();
-    let tokens = t.g.battlefield.iter().filter(|o| t.obj_now(**o).is_token()).count();
+    let tokens =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.obj_now(**o).is_token())
+            .count();
     assert_eq!(tokens, 3);
 }
 
@@ -646,8 +650,11 @@ fn kicked_skydiver(t: &mut TestGame, artifact: ObjectId) -> ObjectId {
     t.answer_targets(P0, &[Entity::Object(artifact)]);
     t.cast(P0, diver).kicked(true).x(1).go();
     // Kicker {X}: X can't be 0.
-    assert!(t.asked().iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::ChooseX { min: 1, .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0
+            && matches!(d, mtg_engine::decision::Decision::ChooseX { min: 1, .. })));
     t.resolve();
     t.settle();
     assert_eq!(t.stack_len(), 1);

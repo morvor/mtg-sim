@@ -122,7 +122,10 @@ fn show_and_tell_a_player_may_decline() {
 #[test]
 fn blackmail_the_target_reveals_three_and_the_caster_chooses() {
     cr!("701.20a", "701.9b");
-    ruling!("Blackmail", "If the player has less than 3 cards, all of them are revealed.");
+    ruling!(
+        "Blackmail",
+        "If the player has less than 3 cards, all of them are revealed."
+    );
     assert_supported("Blackmail");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 1);
@@ -132,7 +135,10 @@ fn blackmail_the_target_reveals_three_and_the_caster_chooses() {
     let d = t.hand(P1, "Forest");
     let spell = t.hand(P0, "Blackmail");
     // The target player chooses which three cards to reveal...
-    t.answer_choose(P1, &[Entity::Object(a), Entity::Object(b), Entity::Object(c)]);
+    t.answer_choose(
+        P1,
+        &[Entity::Object(a), Entity::Object(b), Entity::Object(c)],
+    );
     // ...and the caster chooses one of those.
     t.answer_choose(P0, &[Entity::Object(c)]);
     t.cast(P0, spell).target(P1).go();
@@ -314,12 +320,11 @@ fn smothering_tithe_that_player_may_pay() {
         t.resolve_all();
         let treasures = t.named_on_battlefield("Treasure Token").len();
         assert_eq!(treasures, if pays { 0 } else { 1 }, "pays: {pays}");
-        let untapped = t
-            .g
-            .battlefield
-            .iter()
-            .filter(|o| t.obj_now(**o).controller == P1 && !t.obj_now(**o).tapped)
-            .count();
+        let untapped =
+            t.g.battlefield
+                .iter()
+                .filter(|o| t.obj_now(**o).controller == P1 && !t.obj_now(**o).tapped)
+                .count();
         assert_eq!(untapped, if pays { 0 } else { 2 }, "pays: {pays}");
     }
 }
@@ -558,7 +563,10 @@ fn horn_of_plenty_the_delayed_draw_is_controlled_by_horn_s_controller() {
     let (h0, h1) = (t.hand_size(P0), t.hand_size(P1));
     t.advance_to_step(Step::End);
     t.settle();
-    let top = *t.g.stack.last().expect("the delayed trigger is on the stack");
+    let top =
+        *t.g.stack
+            .last()
+            .expect("the delayed trigger is on the stack");
     assert_eq!(t.obj_now(top).controller, P0);
     t.resolve();
     assert_eq!(t.hand_size(P1), h1 + 1);
@@ -595,7 +603,11 @@ fn aether_barrier_the_caster_pays_or_sacrifices_their_own_permanent() {
             assert!(!offered.contains(&Entity::Object(mine)));
             assert!(choices_of(&t, P0).is_empty());
         }
-        assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 2, "pays: {pays}");
+        assert_eq!(
+            t.named_on_battlefield("Grizzly Bears").len(),
+            2,
+            "pays: {pays}"
+        );
     }
 }
 
@@ -609,7 +621,12 @@ fn wandering_archaic_the_opponent_pays_or_you_copy() {
         "the opponent chooses whether to pay {2} before their spell resolves"
     );
     // (Its back face, Explore the Vastlands, isn't supported yet; the front face is.)
-    assert_eq!(card("Wandering Archaic // Explore the Vastlands").faces[0].unsupported.len(), 0);
+    assert_eq!(
+        card("Wandering Archaic // Explore the Vastlands").faces[0]
+            .unsupported
+            .len(),
+        0
+    );
     for pays in [true, false] {
         let mut t = TestGame::new(2);
         library(&mut t, P0, 3);

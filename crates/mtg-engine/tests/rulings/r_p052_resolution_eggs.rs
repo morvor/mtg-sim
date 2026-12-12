@@ -164,7 +164,10 @@ fn dragonspark_reactor_damages_whichever_targets_are_still_legal() {
 fn sorcerers_strongbox_draws_on_a_won_flip_even_without_the_box() {
     cr!("705.2", "701.21a", "608.2c");
     supported("Sorcerer's Strongbox");
-    ruling!("Sorcerer's Strongbox", "If you lose the flip, nothing happens.");
+    ruling!(
+        "Sorcerer's Strongbox",
+        "If you lose the flip, nothing happens."
+    );
     let mut t = TestGame::new(2);
     let bx = t.battlefield(P0, "Sorcerer's Strongbox");
     crate::r_p017_common::load_coins(&mut t, &[false]);
@@ -328,7 +331,11 @@ fn vexing_bauble_counters_only_spells_no_mana_was_spent_on() {
         let hand = t.hand_size(P0);
         t.cast(P0, div).method(CastMethod::Free).go();
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand - 1 + if thorn { 2 } else { 0 }, "{thorn}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand - 1 + if thorn { 2 } else { 0 },
+            "{thorn}"
+        );
     }
 }
 

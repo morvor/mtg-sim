@@ -74,9 +74,9 @@ fn turn_face_up(t: &mut TestGame, p: PlayerId, c: ObjectId) {
 }
 
 fn revealed(t: &TestGame, c: ObjectId) -> bool {
-    t.g.turn_events.iter().any(|e| {
-        matches!(e, Event::Custom { name, obj: Some(o), .. } if name == REVEALED && *o == c)
-    })
+    t.g.turn_events.iter().any(
+        |e| matches!(e, Event::Custom { name, obj: Some(o), .. } if name == REVEALED && *o == c),
+    )
 }
 
 #[test]

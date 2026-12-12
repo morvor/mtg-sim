@@ -130,22 +130,27 @@ mod tests {
 
     #[test]
     fn qualifiers() {
-        let (f, _, rest) = parse_object_phrase("permanents except for artifacts and lands").unwrap();
+        let (f, _, rest) =
+            parse_object_phrase("permanents except for artifacts and lands").unwrap();
         assert_eq!(end(rest), "");
         assert!(format!("{f:?}").contains("Not(Or("), "{f:?}");
         let (f, _, rest) =
-            parse_object_phrase("other permanents except for artifacts, lands, and phyrexians").unwrap();
+            parse_object_phrase("other permanents except for artifacts, lands, and phyrexians")
+                .unwrap();
         assert_eq!(end(rest), "");
         assert!(format!("{f:?}").contains("Phyrexian"), "{f:?}");
-        let (_, _, rest) = parse_object_phrase("creature except for creatures you control with flying").unwrap();
+        let (_, _, rest) =
+            parse_object_phrase("creature except for creatures you control with flying").unwrap();
         assert_eq!(end(rest), "");
         let (f, _, rest) = parse_object_phrase("creatures except for ~").unwrap();
         assert_eq!(end(rest), "");
         assert!(format!("{f:?}").contains("Not(Source)"), "{f:?}");
         let (_, _, rest) = parse_object_phrase("creature that dealt damage this turn").unwrap();
         assert_eq!(end(rest), "");
-        let (_, _, rest) =
-            parse_object_phrase("creature that blocked or was blocked by a legendary creature this turn").unwrap();
+        let (_, _, rest) = parse_object_phrase(
+            "creature that blocked or was blocked by a legendary creature this turn",
+        )
+        .unwrap();
         assert_eq!(end(rest), "");
     }
 }
@@ -173,7 +178,10 @@ pub(crate) fn stat_in_list(s: &str) -> Option<(Filter, &str)> {
         let (n, d) = num(r)?;
         ns.push(n);
         let rest = &r[d..];
-        if let Some(x) = rest.strip_prefix(", or ").or_else(|| rest.strip_prefix(" or ")) {
+        if let Some(x) = rest
+            .strip_prefix(", or ")
+            .or_else(|| rest.strip_prefix(" or "))
+        {
             let (n, d) = num(x)?;
             ns.push(n);
             r = &x[d..];

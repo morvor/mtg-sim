@@ -36,7 +36,11 @@ fn hexproof_in_response_makes_the_only_target_illegal() {
         crate::r_p079_common::cast_card(&mut t, P0, response, &[]).unwrap();
         t.resolve_all();
         assert!(t.on_battlefield(bears), "{response}");
-        assert_eq!(t.obj_now(bears).damage, 0, "{response}: the Bolt didn't resolve");
+        assert_eq!(
+            t.obj_now(bears).damage,
+            0,
+            "{response}: the Bolt didn't resolve"
+        );
         assert!(kw(&t, bears, HEXPROOF));
         assert!(t.in_graveyard(P1, "Lightning Bolt"));
         if response == "Sheltering Word" {
@@ -162,7 +166,10 @@ fn slippery_bogbonder_moves_chosen_counters_on_resolution() {
         "Slippery Bogbonder",
         "You choose which counters to move as Slippery Bogbonder's triggered ability resolves."
     );
-    ruling!("Slippery Bogbonder", "You may choose to move zero counters.");
+    ruling!(
+        "Slippery Bogbonder",
+        "You may choose to move zero counters."
+    );
     supported("Slippery Bogbonder");
     // The target's own counters aren't offered; counters put on another creature after
     // the trigger was put on the stack are offered as it resolves.

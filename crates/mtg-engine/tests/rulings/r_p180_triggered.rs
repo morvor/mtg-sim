@@ -73,10 +73,20 @@ fn wolfkin_bond_needs_a_legal_target_and_doesnt_enter_without_one() {
     let mut t = TestGame::new(2);
     let bond = crate::r_s03_common::in_hand_with_mana(&mut t, P0, "Wolfkin Bond");
     t.set_step(P0, Step::PrecombatMain);
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, bond, CastMethod::Normal));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bond,
+        CastMethod::Normal
+    ));
     // With a creature: it enchants that creature, not the Wolf it creates.
     let bears = t.battlefield(P0, "Grizzly Bears");
-    assert!(crate::r_s02_common::can_cast(&mut t, P0, bond, CastMethod::Normal));
+    assert!(crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bond,
+        CastMethod::Normal
+    ));
     t.cast_with(P0, bond, &[obj(bears)]).unwrap();
     t.resolve_all();
     let bond = t.named_on_battlefield("Wolfkin Bond")[0];

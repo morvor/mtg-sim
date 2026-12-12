@@ -250,6 +250,10 @@ pub trait View {
     fn face_down(&self, g: &Game, id: ObjectId) -> bool {
         g.obj(id).face_down
     }
+    /// The zone the object is treated as being in.
+    fn zone(&self, g: &Game, id: ObjectId) -> Zone {
+        g.obj(id).zone
+    }
 }
 
 /// The normal view: an object's computed characteristics.
@@ -317,6 +321,15 @@ impl View for AsEntered<'_> {
             self.face_down
         } else {
             g.obj(id).face_down
+        }
+    }
+    /// As it entered, it was on the battlefield (even if it has since left the game with its
+    /// owner, CR 800.4a, which leaves no object behind on the battlefield).
+    fn zone(&self, g: &Game, id: ObjectId) -> Zone {
+        if id == self.id {
+            Zone::Battlefield
+        } else {
+            g.obj(id).zone
         }
     }
 }
@@ -763,7 +776,7 @@ impl Game {
             return p;
         }
         let o = self.obj(id);
-        match o.zone {
+        match view.zone(self, id) {
             // Objects in the command zone have controllers too (CR 109.4c–g).
             Zone::Battlefield | Zone::Stack | Zone::Command => view.controller(self, id),
             _ => o.owner,
@@ -818,7 +831,7 @@ impl Game {
             Filter::Colorless => c.colors.is_colorless(),
             Filter::Multicolored => c.colors.is_multicolored(),
             Filter::Monocolored => c.colors.is_monocolored(),
-            Filter::Permanent => o.zone == Zone::Battlefield,
+            Filter::Permanent => view.zone(self, id) == Zone::Battlefield,
             Filter::PermanentCard => c.card_types.has_permanent_type(),
             Filter::Spell | Filter::SpellOnStack => o.is_spell(),
             Filter::Token => o.kind == ObjKind::Token,
@@ -1065,9 +1078,16 @@ impl Game {
                         && o.zone == Zone::Battlefield
                         && self.current(*x) == id)
             }),
-            Filter::AttachedToSource => {
-                ctx.source.and_then(|s| self.obj(s).attached_to) == Some(Entity::Object(id))
-            }
+            Filter::AttachedToSource => ctx.source.is_some_and(|s| {
+                let src = self.obj(s);
+                src.attached_to == Some(Entity::Object(id))
+                    // A permanent that left the battlefield with the source attached to it:
+                    // the source became unattached as it left (CR 701.3d), but "whenever
+                    // equipped creature dies" looks back to it (603.10a).
+                    || (src.attached_to.is_none()
+                        && src.last_attached_to == Some(Entity::Object(id))
+                        && !self.is_live(id))
+            }),
             Filter::Attached => o.attached_to.is_some(),
             Filter::AttachedTo(sel) => o
                 .attached_to
@@ -1594,8 +1614,23 @@ impl Game {
                 } else {
                     None
                 };
+                // A source that has left the battlefield: what it was last attached to
+                // ("use the power of the creature it was last enchanting", Bind the
+                // Monster's ruling; it became unattached as that creature left, 701.3d).
+                // The same for the spell or ability whose earlier instruction moved that
+                // object ("destroy enchanted land and ~ deals 2 damage to that land's
+                // controller": that land as it last existed, 608.2c, 608.2h).
+                let attached = |s: ObjectId| {
+                    let o = self.obj(s);
+                    o.attached_to.or_else(|| {
+                        o.last_attached_to.filter(|_| {
+                            !self.is_live(s)
+                                || ctx.stack_obj.is_some() && o.unattached_while == ctx.stack_obj
+                        })
+                    })
+                };
                 recorded
-                    .or_else(|| ctx.source.and_then(|s| self.obj(s).attached_to))
+                    .or_else(|| ctx.source.and_then(attached))
                     .into_iter()
                     .collect()
             }

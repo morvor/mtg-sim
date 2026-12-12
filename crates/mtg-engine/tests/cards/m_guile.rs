@@ -27,7 +27,10 @@ fn counter_it(t: &mut TestGame, spell: ObjectId) {
 #[test]
 fn the_countered_spell_is_exiled_and_may_be_cast_for_free() {
     cr!("701.6a", "614.1a");
-    ruling!("Guile", "You have the option to cast it immediately upon its exile");
+    ruling!(
+        "Guile",
+        "You have the option to cast it immediately upon its exile"
+    );
     let (mut t, spell) = setup();
     t.answer_yes(P0, true);
     counter_it(&mut t, spell);
@@ -43,8 +46,14 @@ fn the_countered_spell_is_exiled_and_may_be_cast_for_free() {
 #[test]
 fn exiling_is_mandatory_casting_is_not() {
     cr!("614.1a");
-    ruling!("Guile", "Exiling the spell is mandatory. Casting it is not.");
-    ruling!("Guile", "A spell exiled this way was never actually countered.");
+    ruling!(
+        "Guile",
+        "Exiling the spell is mandatory. Casting it is not."
+    );
+    ruling!(
+        "Guile",
+        "A spell exiled this way was never actually countered."
+    );
     let (mut t, spell) = setup();
     t.answer_yes(P0, false);
     counter_it(&mut t, spell);

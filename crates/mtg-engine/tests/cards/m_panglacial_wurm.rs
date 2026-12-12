@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn may_be_cast_from_your_library_while_searching_it() {
     cr!("701.23a", "601.2");
-    ruling!("Panglacial Wurm", "you pick up the search effect where you left off");
+    ruling!(
+        "Panglacial Wurm",
+        "you pick up the search effect where you left off"
+    );
     let mut t = TestGame::new(2);
     t.library_top(P0, "Forest");
     t.library_top(P0, "Panglacial Wurm");

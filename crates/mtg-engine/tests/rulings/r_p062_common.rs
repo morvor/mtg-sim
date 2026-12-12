@@ -53,5 +53,8 @@ pub fn misses_one_untap(t: &mut TestGame, id: ObjectId, p: PlayerId) {
 /// The permanent untaps as normal during `p`'s next untap step.
 pub fn untaps_next(t: &mut TestGame, id: ObjectId, p: PlayerId) {
     through_untap_step(t, p);
-    assert!(!is_tapped(t, id), "it didn't untap during the next untap step");
+    assert!(
+        !is_tapped(t, id),
+        "it didn't untap during the next untap step"
+    );
 }

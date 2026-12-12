@@ -192,19 +192,25 @@ fn an_energy_payment_is_made_once_as_the_ability_resolves() {
         vec![(7, Step::BeginningOfCombat)]
     );
     assert_eq!(energy(&t, P0), 4);
-    let copies: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
-        .map(|o| o.id)
-        .collect();
+    let copies: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
+            .map(|o| o.id)
+            .collect();
     assert_eq!(copies.len(), 1);
     assert_eq!(t.pt(copies[0]), (5, 5));
     let copy = &t.obj_now(copies[0]).chars;
-    assert!(copy.card_types.contains(mtg_engine::types::CardType::Artifact));
-    assert!(copy.card_types.contains(mtg_engine::types::CardType::Creature));
+    assert!(copy
+        .card_types
+        .contains(mtg_engine::types::CardType::Artifact));
+    assert!(copy
+        .card_types
+        .contains(mtg_engine::types::CardType::Creature));
     assert!(copy.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
-    assert!(!t.obj_now(bears).chars.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(!t
+        .obj_now(bears)
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
     // It's sacrificed at the beginning of the next end step.
     t.advance_to(P0, Step::End);
     t.resolve_all();
@@ -225,12 +231,11 @@ fn a_reflexive_ability_continues_with_the_token_it_created() {
     t.answer_targets(P0, &[Entity::Object(bears)]);
     crate::r_s01_common::attack_with(&mut t, &[(crasher, Entity::Player(P1))]);
     t.resolve_all();
-    let token: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
-        .map(|o| o.id)
-        .collect();
+    let token: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
+            .map(|o| o.id)
+            .collect();
     assert_eq!(token.len(), 1);
     assert!(t.obj_now(token[0]).tapped);
     // The Bears stay; the token is sacrificed at the beginning of the end step.

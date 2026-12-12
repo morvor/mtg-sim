@@ -27,7 +27,11 @@ fn an_illegal_cast_is_reversed_without_cast_triggers_or_payments() {
     assert!(t.in_hand(P0, "Lightning Bolt"));
     assert_eq!(untapped_lands(&t, P0), 1);
     t.settle();
-    assert_eq!(t.pt(spear), (1, 2), "no prowess trigger from a reversed cast");
+    assert_eq!(
+        t.pt(spear),
+        (1, 2),
+        "no prowess trigger from a reversed cast"
+    );
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.life(P1), 20);
     t.lands(P0, "Mountain", 1);

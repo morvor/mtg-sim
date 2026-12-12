@@ -79,12 +79,11 @@ fn generator_servant_haste_lasts_until_end_of_turn_and_needs_a_creature_spell() 
     let alarm = t.hand(P0, "Raise the Alarm");
     t.cast(P0, alarm).go();
     t.resolve_all();
-    let soldiers: Vec<ObjectId> = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Soldier"))
-        .collect();
+    let soldiers: Vec<ObjectId> =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Soldier"))
+            .collect();
     assert_eq!(soldiers.len(), 2, "{}", t.dump_log());
     for s in soldiers {
         assert!(!has(&t, s, KeywordKind::Haste), "{}", t.dump_log());
@@ -137,7 +136,11 @@ fn arena_of_glory_mana_spent_on_two_creature_spells_hastes_both() {
     for name in ["Grizzly Bears", "Goblin Piker"] {
         let p = t.named_on_battlefield(name);
         assert_eq!(p.len(), 1, "{}", t.dump_log());
-        assert!(has(&t, p[0], KeywordKind::Haste), "{name}: {}", t.dump_log());
+        assert!(
+            has(&t, p[0], KeywordKind::Haste),
+            "{name}: {}",
+            t.dump_log()
+        );
     }
 }
 

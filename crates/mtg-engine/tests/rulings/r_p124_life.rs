@@ -12,7 +12,11 @@ use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 /// The three cards that make P0's life total unable to change.
-const PROTECTIONS: [&str; 3] = ["Teferi's Protection", "Perch Protection", "Flare of Fortitude"];
+const PROTECTIONS: [&str; 3] = [
+    "Teferi's Protection",
+    "Perch Protection",
+    "Flare of Fortitude",
+];
 
 /// P0 casts `name` (Perch Protection with the gift promised) and it resolves.
 fn protect(t: &mut TestGame, name: &str) {
@@ -35,9 +39,9 @@ fn draw(t: &mut TestGame, p: PlayerId) {
 fn alt_castable(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     let saved = t.g.turn.priority;
     t.g.turn.priority = Some(p);
-    let ok = t.g.legal_actions(p).iter().any(|a| {
-        matches!(a, Action::Cast { card: c, method: CastMethod::Alternative(_) } if *c == card)
-    });
+    let ok = t.g.legal_actions(p).iter().any(
+        |a| matches!(a, Action::Cast { card: c, method: CastMethod::Alternative(_) } if *c == card),
+    );
     t.g.turn.priority = saved;
     ok
 }
@@ -256,7 +260,9 @@ fn flare_of_fortitude_commander_damage_is_still_counted() {
     let mut t = crate::r_s13_common::commander_game();
     let giant = t.battlefield(P1, "Hill Giant");
     t.g.objects[giant.0 as usize].is_commander = true;
-    t.g.players[P1.idx()].commander_names.push("Hill Giant".into());
+    t.g.players[P1.idx()]
+        .commander_names
+        .push("Hill Giant".into());
     t.set_step(P1, Step::BeginningOfCombat);
     protect(&mut t, "Flare of Fortitude");
     let life_before = t.life(P0);

@@ -90,7 +90,10 @@ impl KeywordRules for Awaken {
             }
         }
         // The awaken ability needs a land its caster controls to target (CR 601.2c).
-        if !g.permanents().any(|o| o.controller == p && o.chars.is_land()) {
+        if !g
+            .permanents()
+            .any(|o| o.controller == p && o.chars.is_land())
+        {
             return vec![];
         }
         super::set_alternative_keyword_cost(g, p, KeywordKind::Awaken, &cost, &mut opt);

@@ -116,8 +116,7 @@ fn counted_in_revealed_hand(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
         return false;
     }
     let saved = std::mem::replace(&mut b.it_player, who);
-    let Some(e) = crate::oracle::effects::parse_clause(&format!("{head} in their hand"), b)
-    else {
+    let Some(e) = crate::oracle::effects::parse_clause(&format!("{head} in their hand"), b) else {
         b.it_player = saved;
         return false;
     };

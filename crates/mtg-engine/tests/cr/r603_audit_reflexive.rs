@@ -37,7 +37,11 @@ fn paying_a_cost_several_times_triggers_the_reflexive_ability_once() {
     let adv = t.hand(P0, "Intrepid Adversary");
     t.cast(P0, adv).go();
     t.resolve();
-    assert_eq!(triggers_of(&t, "Intrepid Adversary"), 1, "the enters ability");
+    assert_eq!(
+        triggers_of(&t, "Intrepid Adversary"),
+        1,
+        "the enters ability"
+    );
     pay_times(&mut t, P0, 3);
     t.resolve();
     let adv = t.g.current(adv);
@@ -142,7 +146,10 @@ fn a_reflexive_abilitys_targets_use_the_dead_creatures_last_power() {
         })
         .last()
         .expect("targets were chosen for the reflexive ability");
-    assert!(candidates.contains(&Entity::Object(bears)), "mana value 2 ≤ 3");
+    assert!(
+        candidates.contains(&Entity::Object(bears)),
+        "mana value 2 ≤ 3"
+    );
     assert!(
         !candidates.contains(&Entity::Object(giant)),
         "mana value 4 > 3"
@@ -173,7 +180,11 @@ fn an_additional_trigger_effect_doesnt_double_reflexive_abilities() {
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.resolve();
     t.settle();
-    assert_eq!(triggers_of(&t, "Sandbender Scavengers"), 2, "one dies + one reflexive");
+    assert_eq!(
+        triggers_of(&t, "Sandbender Scavengers"),
+        2,
+        "one dies + one reflexive"
+    );
     t.resolve();
     assert!(t.on_battlefield(t.g.current(bears)));
     t.answer_yes(P0, true);
@@ -232,7 +243,11 @@ fn a_reflexive_ability_of_an_enters_ability_isnt_caused_by_the_permanent_enterin
     t.answer_yes(P0, true);
     t.answer_yes(P0, false);
     t.resolve();
-    assert_eq!(triggers_of(&t, "Intrepid Adversary"), 1, "the reflexive ability");
+    assert_eq!(
+        triggers_of(&t, "Intrepid Adversary"),
+        1,
+        "the reflexive ability"
+    );
     assert_eq!(triggers_of(&t, "Strict Proctor"), 0);
     t.resolve();
     assert_eq!(t.counters(t.g.current(adv), "valor"), 1);

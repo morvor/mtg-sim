@@ -109,7 +109,10 @@ fn you_control_a_one_one_creature() {
 #[test]
 fn board_conditions() {
     cr!("508.1c", "509.1b");
-    ruling!("Glacial Crasher", "It doesn't matter who controls the Mountain.");
+    ruling!(
+        "Glacial Crasher",
+        "It doesn't matter who controls the Mountain."
+    );
     compiles("Glacial Crasher");
     compiles("Lupine Prototype");
     let mut t = TestGame::new(2);
@@ -141,7 +144,11 @@ fn cant_be_blocked_except_by_and_or_lists() {
     compiles("Elven Riders");
     compiles("Sacred Knight");
     // "except by Walls and/or creatures with flying"
-    for (blocker, damage) in [("Grizzly Bears", 3), ("Wall of Stone", 0), ("Suntail Hawk", 0)] {
+    for (blocker, damage) in [
+        ("Grizzly Bears", 3),
+        ("Wall of Stone", 0),
+        ("Suntail Hawk", 0),
+    ] {
         let mut t = TestGame::new(2);
         let riders = t.battlefield(P0, "Elven Riders");
         let b = t.battlefield(P1, blocker);

@@ -41,8 +41,10 @@ fn grammar_amount(s: &str, ctx: &CompileContext) -> Option<Value> {
 fn separate_cda(ctx: &CompileContext, stat: &str) -> bool {
     let raw = crate::oracle::raw_text().to_lowercase();
     let name = ctx.card_name.to_lowercase();
-    raw.lines()
-        .any(|l| l.starts_with(&format!("{name}'s {stat} is equal to ")) || l.starts_with(&format!("this creature's {stat} is equal to ")))
+    raw.lines().any(|l| {
+        l.starts_with(&format!("{name}'s {stat} is equal to "))
+            || l.starts_with(&format!("this creature's {stat} is equal to "))
+    })
 }
 
 fn parse_cda(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {

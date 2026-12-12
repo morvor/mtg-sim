@@ -33,7 +33,8 @@ inventory::submit! { EffectPattern { name: "game rules: it (your life total) bec
 /// player's own starting life total (CR 119.1).
 fn half_their_starting_life(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (subject, r) = l.split_once("'s life total becomes half their starting life total, rounded ")?;
+    let (subject, r) =
+        l.split_once("'s life total becomes half their starting life total, rounded ")?;
     let up = match r {
         "up" => true,
         "down" => false,

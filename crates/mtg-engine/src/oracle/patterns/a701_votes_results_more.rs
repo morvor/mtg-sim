@@ -15,7 +15,9 @@
 
 use super::EffectPattern;
 use crate::ability::*;
-use crate::kwa::vote::{word_var, word_voters_var, MOST_VOTES, VOTES_CAST, VOTES_RECEIVED, WINNERS};
+use crate::kwa::vote::{
+    word_var, word_voters_var, MOST_VOTES, VOTES_CAST, VOTES_RECEIVED, WINNERS,
+};
 use crate::oracle::effects::{parse_clause, parse_effect_text, Builder};
 use crate::oracle::phrases::*;
 use crate::types::Color;
@@ -30,7 +32,8 @@ fn received() -> Value {
 
 /// Parses `text` with `phrase` naming `who`.
 fn with_named(text: &str, phrase: &str, who: PlayerRef, b: &mut Builder) -> Option<Effect> {
-    b.named.push((phrase.to_string(), Sel::Players(who.clone())));
+    b.named
+        .push((phrase.to_string(), Sel::Players(who.clone())));
     let saved = std::mem::replace(&mut b.it_player, who);
     let targets = b.targets.len();
     let e = parse_effect_text(text, b);
@@ -128,7 +131,9 @@ fn vote_results_more(l: &str, b: &mut Builder) -> Option<Effect> {
         );
     }
     // "~ gains protection from each color with the most votes or tied for most votes"
-    if let Some(who) = l.strip_suffix(" gains protection from each color with the most votes or tied for most votes") {
+    if let Some(who) = l.strip_suffix(
+        " gains protection from each color with the most votes or tied for most votes",
+    ) {
         if who != "~" {
             return None;
         }
@@ -138,7 +143,11 @@ fn vote_results_more(l: &str, b: &mut Builder) -> Option<Effect> {
             v.push(Effect::If {
                 cond: Condition::And(vec![
                     Condition::Compare(Value::Var(MOST_VOTES), Cmp::Gt, Value::c(0)),
-                    Condition::Compare(Value::Var(word_var(c.word())), Cmp::Eq, Value::Var(MOST_VOTES)),
+                    Condition::Compare(
+                        Value::Var(word_var(c.word())),
+                        Cmp::Eq,
+                        Value::Var(MOST_VOTES),
+                    ),
                 ]),
                 then: Box::new(e),
                 otherwise: Box::new(Effect::Noop),
@@ -172,13 +181,15 @@ inventory::submit! { EffectPattern { name: "if no creature got votes", priority:
 /// (didn't) vote(d) for" (after "whenever players finish voting").
 fn x_is_opponents_who_voted(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (x, like) = if let Some(x) =
-        l.strip_suffix(", where x is the number of opponents who voted for a choice you didn't vote for")
-    {
+    let (x, like) = if let Some(x) = l.strip_suffix(
+        ", where x is the number of opponents who voted for a choice you didn't vote for",
+    ) {
         (x, false)
     } else {
         (
-            l.strip_suffix(", where x is the number of opponents who voted for a choice you voted for")?,
+            l.strip_suffix(
+                ", where x is the number of opponents who voted for a choice you voted for",
+            )?,
             true,
         )
     };
@@ -221,7 +232,10 @@ fn you_and_opponents_who_voted(l: &str, b: &mut Builder) -> Option<Effect> {
     Some(Effect::ForEachPlayer {
         who: PlayerRef::Each(PlayerFilter::Or(vec![
             PlayerFilter::You,
-            PlayerFilter::And(vec![PlayerFilter::Opponent, PlayerFilter::VotedLikeYou(like)]),
+            PlayerFilter::And(vec![
+                PlayerFilter::Opponent,
+                PlayerFilter::VotedLikeYou(like),
+            ]),
         ])),
         effect: Box::new(Effect::AsPlayer {
             who: PlayerRef::Iterated,
@@ -244,7 +258,11 @@ fn replace_json(
         return to.clone();
     }
     match v {
-        J::Array(a) => J::Array(a.into_iter().map(|x| replace_json(x, from, to, n)).collect()),
+        J::Array(a) => J::Array(
+            a.into_iter()
+                .map(|x| replace_json(x, from, to, n))
+                .collect(),
+        ),
         J::Object(m) => J::Object(
             m.into_iter()
                 .map(|(k, x)| (k, replace_json(x, from, to, n)))
@@ -258,12 +276,8 @@ fn replace_json(
 /// owned by the player who cast the vote the instruction is performed for.
 fn owned_by_the_voter<'a>(s: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
     let r = s.strip_prefix("owned by the voter")?;
-    (r.is_empty() || r.starts_with([' ', ',', '.'])).then(|| {
-        (
-            Filter::OwnedByPlayer(Box::new(PlayerRef::Var(THE_VOTE))),
-            r,
-        )
-    })
+    (r.is_empty() || r.starts_with([' ', ',', '.']))
+        .then(|| (Filter::OwnedByPlayer(Box::new(PlayerRef::Var(THE_VOTE))), r))
 }
 
 inventory::submit! { super::FilterSuffixPattern { name: "owned by the voter", priority: 120, parse: owned_by_the_voter } }

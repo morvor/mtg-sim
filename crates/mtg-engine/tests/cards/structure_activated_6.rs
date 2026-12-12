@@ -15,7 +15,10 @@ use mtg_engine::*;
 /// advances to the declare attackers step.
 pub fn attack(t: &mut TestGame, ap: PlayerId, defender: PlayerId, attackers: &[ObjectId]) {
     t.set_step(ap, Step::BeginningOfCombat);
-    let decl: Vec<_> = attackers.iter().map(|a| (*a, Entity::Player(defender))).collect();
+    let decl: Vec<_> = attackers
+        .iter()
+        .map(|a| (*a, Entity::Player(defender)))
+        .collect();
     declare(t, &decl);
     go_to(t, Step::DeclareAttackers);
 }
@@ -40,7 +43,10 @@ fn myr_matrix_creates_a_myr_token() {
     let mut t = TestGame::new(2);
     let m = t.battlefield(P0, "Myr Matrix");
     t.lands(P0, "Wastes", 4);
-    assert!(act(&mut t, P0, m, "create", &[]).is_err(), "{{5}} needs five mana");
+    assert!(
+        act(&mut t, P0, m, "create", &[]).is_err(),
+        "{{5}} needs five mana"
+    );
     t.clear_answers();
     t.lands(P0, "Wastes", 1);
     act(&mut t, P0, m, "create", &[]).unwrap();
@@ -131,14 +137,20 @@ fn loch_korrigan_pumps_itself_for_hybrid_mana() {
     let k = t.battlefield(P0, "Loch Korrigan");
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P0, "Mountain");
-    assert!(act(&mut t, P0, k, "gets", &[]).is_err(), "{{R}} can't pay {{U/B}}");
+    assert!(
+        act(&mut t, P0, k, "gets", &[]).is_err(),
+        "{{R}} can't pay {{U/B}}"
+    );
     let i = t.battlefield(P0, "Island");
     let s = t.battlefield(P0, "Swamp");
     act(&mut t, P0, k, "gets", &[]).unwrap();
     t.resolve_all();
     act(&mut t, P0, k, "gets", &[]).unwrap();
     t.resolve_all();
-    assert!(t.obj_now(i).tapped && t.obj_now(s).tapped, "paid with {{U}} and {{B}}");
+    assert!(
+        t.obj_now(i).tapped && t.obj_now(s).tapped,
+        "paid with {{U}} and {{B}}"
+    );
     assert_eq!(t.pt(k), (3, 3));
     assert_eq!(t.pt(bears), (2, 2));
     next_turn(&mut t);
@@ -360,7 +372,11 @@ fn sinister_starfish_surveils_one() {
     assert_eq!(t.hand_size(P0), 0);
     // Keeping it on top.
     t.g.untap(s);
-    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![under], vec![]));
+    t.answer(
+        P0,
+        DecisionKind::Surveil,
+        Answer::Split(vec![under], vec![]),
+    );
     act(&mut t, P0, s, "surveil", &[]).unwrap();
     t.resolve_all();
     assert_eq!(*t.g.player(P0).library.last().unwrap(), under);
@@ -623,7 +639,10 @@ fn boros_reckoner_gains_first_strike_for_hybrid_mana() {
         let r = t.battlefield(P0, "Boros Reckoner");
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.battlefield(P0, "Island");
-        assert!(act(&mut t, P0, r, "first strike", &[]).is_err(), "{{U}} can't pay");
+        assert!(
+            act(&mut t, P0, r, "first strike", &[]).is_err(),
+            "{{U}} can't pay"
+        );
         let l = t.battlefield(P0, land);
         act(&mut t, P0, r, "first strike", &[]).unwrap();
         assert!(t.obj_now(l).tapped);
@@ -687,7 +706,10 @@ fn commanders_sphere_sacrifices_itself_to_draw() {
     let s = t.battlefield(P0, "Commander's Sphere");
     t.g.tap(s);
     act(&mut t, P0, s, "draw", &[]).unwrap();
-    assert!(!t.on_battlefield(s), "no {{T}} needed: a tapped Sphere is sacrificed");
+    assert!(
+        !t.on_battlefield(s),
+        "no {{T}} needed: a tapped Sphere is sacrificed"
+    );
     assert!(t.in_graveyard(P0, "Commander's Sphere"));
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 1);
@@ -747,7 +769,10 @@ fn dawnray_archer_pings_an_attacking_or_blocking_creature() {
     block(&mut t, P1, &[(blocker, attacker)]);
     go_to(&mut t, Step::DeclareBlockers);
     act(&mut t, P1, a, "damage", &[Entity::Object(blocker)]).unwrap();
-    assert!(target_choices(&t, P1).pop().unwrap().contains(&Entity::Object(blocker)));
+    assert!(target_choices(&t, P1)
+        .pop()
+        .unwrap()
+        .contains(&Entity::Object(blocker)));
     t.resolve_all();
     assert!(!t.on_battlefield(blocker));
 }
@@ -819,7 +844,10 @@ fn dirty_wererat_discards_to_regenerate() {
     let mut t = TestGame::new(2);
     let w = t.battlefield(P0, "Dirty Wererat");
     t.lands(P0, "Swamp", 2);
-    assert!(act(&mut t, P0, w, "regenerate", &[]).is_err(), "no card to discard");
+    assert!(
+        act(&mut t, P0, w, "regenerate", &[]).is_err(),
+        "no card to discard"
+    );
     t.clear_answers();
     let card = t.hand(P0, "Grizzly Bears");
     t.answer_choose(P0, &[Entity::Object(card)]);
@@ -877,7 +905,10 @@ fn expendable_troops_sacrifice_to_damage_an_attacker() {
     act(&mut t, P1, tr, "damage", &[Entity::Object(blocker)]).unwrap();
     let c = target_choices(&t, P1).pop().unwrap();
     assert!(c.contains(&Entity::Object(blocker)) && c.contains(&Entity::Object(attacker)));
-    assert!(!c.contains(&Entity::Object(idle)), "neither attacking nor blocking");
+    assert!(
+        !c.contains(&Entity::Object(idle)),
+        "neither attacking nor blocking"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(blocker));
     assert!(t.on_battlefield(idle));

@@ -1558,7 +1558,8 @@ fn in_bolass_clutches_two_legend_rule_choices_at_once() {
         vec![Answer::Object { id: 2 }, Answer::Object { id: 3 }],
     );
     let c = checks(&r);
-    assert_eq!(rules(&c[0]), vec!["704.5j", "704.5j"]);
+    // The kept Clutches became unattached when its Bear Cub left (701.3d), in that check.
+    assert_eq!(rules(&c[0]), vec!["704.5j", "704.5j", "701.3d"]);
     assert_eq!(rules(&c[1]), vec!["704.5m"]);
     assert_eq!(
         zones_of(&s, "In Bolas's Clutches"),

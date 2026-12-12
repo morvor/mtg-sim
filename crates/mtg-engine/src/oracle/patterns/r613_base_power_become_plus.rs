@@ -16,7 +16,9 @@ fn have_base_power_become_plus(l: &str, _b: &mut Builder) -> Option<Effect> {
     if !matches!(n, Value::Const(_)) {
         return None;
     }
-    let r = r.trim_start().strip_prefix("plus the greatest power among ")?;
+    let r = r
+        .trim_start()
+        .strip_prefix("plus the greatest power among ")?;
     let (f, true, tail) = parse_object_phrase(r)? else {
         return None;
     };

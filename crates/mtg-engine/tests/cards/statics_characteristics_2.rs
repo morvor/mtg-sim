@@ -119,7 +119,10 @@ fn encroaching_mycosynth_nonland_cards_are_artifacts_lands_are_not() {
 #[test]
 fn celestial_dawn_cards_in_hand_are_white() {
     cr!("611.3a", "105.3");
-    ruling!("Celestial Dawn", "Land cards you own that aren't on the battlefield aren't changed to Plains");
+    ruling!(
+        "Celestial Dawn",
+        "Land cards you own that aren't on the battlefield aren't changed to Plains"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Celestial Dawn");
     let bolt = t.hand(P0, "Lightning Bolt");
@@ -132,7 +135,10 @@ fn celestial_dawn_cards_in_hand_are_white() {
 #[test]
 fn rootpath_purifier_lands_and_land_cards_in_library_are_basic() {
     cr!("611.3a", "205.4a");
-    ruling!("Rootpath Purifier", "becoming basic also doesn’t grant any of the basic land types");
+    ruling!(
+        "Rootpath Purifier",
+        "becoming basic also doesn’t grant any of the basic land types"
+    );
     assert_supported("Rootpath Purifier");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Rootpath Purifier");
@@ -205,7 +211,10 @@ fn scion_of_draco_gives_a_keyword_per_color() {
 #[test]
 fn magnigoth_treefolk_has_landwalk_for_each_basic_land_type_you_control() {
     cr!("702.14c");
-    ruling!("Magnigoth Treefolk", "count the number of basic land types among lands you control");
+    ruling!(
+        "Magnigoth Treefolk",
+        "count the number of basic land types among lands you control"
+    );
     assert_supported("Magnigoth Treefolk");
     let mut t = TestGame::new(2);
     let mt = t.battlefield(P0, "Magnigoth Treefolk");
@@ -258,13 +267,12 @@ fn princess_yue_returns_as_a_land_named_moon() {
     let y = t.battlefield(P0, "Princess Yue");
     t.g.destroy(y, None);
     t.resolve_all();
-    let moon: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .clone()
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.name == "Moon")
-        .collect();
+    let moon: Vec<ObjectId> =
+        t.g.battlefield
+            .clone()
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.name == "Moon")
+            .collect();
     assert_eq!(moon.len(), 1);
     assert!(is(&mut t, moon[0], CardType::Land));
     assert!(!is(&mut t, moon[0], CardType::Creature));
@@ -368,7 +376,10 @@ fn relic_axe_gives_warriors_more() {
 #[test]
 fn so_tiny_shrinks_more_with_seven_cards_in_the_controllers_graveyard() {
     cr!("613.4c");
-    ruling!("So Tiny", "continuously checks the enchanted creature's controller's graveyard");
+    ruling!(
+        "So Tiny",
+        "continuously checks the enchanted creature's controller's graveyard"
+    );
     assert_supported("So Tiny");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -391,7 +402,10 @@ fn so_tiny_shrinks_more_with_seven_cards_in_the_controllers_graveyard() {
 #[test]
 fn dog_umbra_has_umbra_armor_only_on_its_controllers_creature() {
     cr!("613.1f");
-    ruling!("Dog Umbra", "continuously checks to see whether the controller of the enchanted creature");
+    ruling!(
+        "Dog Umbra",
+        "continuously checks to see whether the controller of the enchanted creature"
+    );
     assert_supported("Dog Umbra");
     let mut t = TestGame::new(2);
     let umbra = t.battlefield(P0, "Dog Umbra");
@@ -475,7 +489,10 @@ fn fires_of_invention_limits_spells_to_two_on_your_turn() {
 #[test]
 fn tamiyo_opponents_cant_make_you_discard() {
     cr!("701.9a", "101.2");
-    ruling!("Tamiyo, Collector of Tales", "if it would force you to sacrifice a permanent or discard a card, you just don’t");
+    ruling!(
+        "Tamiyo, Collector of Tales",
+        "if it would force you to sacrifice a permanent or discard a card, you just don’t"
+    );
     assert_supported("Tamiyo, Collector of Tales");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Tamiyo, Collector of Tales");
@@ -502,7 +519,10 @@ fn tamiyo_opponents_cant_make_you_discard() {
 #[test]
 fn ashiok_opponents_spells_cant_make_them_search() {
     cr!("701.23a", "101.2");
-    ruling!("Ashiok, Dream Render", "your opponents shuffle their libraries even though they can’t search");
+    ruling!(
+        "Ashiok, Dream Render",
+        "your opponents shuffle their libraries even though they can’t search"
+    );
     assert_supported("Ashiok, Dream Render");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Ashiok, Dream Render");
@@ -518,7 +538,10 @@ fn ashiok_opponents_spells_cant_make_them_search() {
 #[test]
 fn nowhere_to_run_lets_you_target_hexproof_creatures_and_stops_ward() {
     cr!("702.11e", "609.4", "702.21a");
-    ruling!("Nowhere to Run", "It doesn't matter whether or not they have hexproof");
+    ruling!(
+        "Nowhere to Run",
+        "It doesn't matter whether or not they have hexproof"
+    );
     assert_supported("Nowhere to Run");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Nowhere to Run");
@@ -579,13 +602,18 @@ fn arcane_lighthouse_creatures_lose_and_cant_have_hexproof() {
 #[test]
 fn omo_lands_with_everything_counters_are_every_land_type() {
     cr!("205.3i");
-    ruling!("Omo, Queen of Vesuva", "grants every land type to lands with everything counters");
+    ruling!(
+        "Omo, Queen of Vesuva",
+        "grants every land type to lands with everything counters"
+    );
     assert_supported("Omo, Queen of Vesuva");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Omo, Queen of Vesuva");
     let land = t.battlefield(P0, "Wastes");
     let other = t.battlefield(P0, "Wastes");
-    t.g.objects[land.0 as usize].counters.insert("everything".into(), 1);
+    t.g.objects[land.0 as usize]
+        .counters
+        .insert("everything".into(), 1);
     t.g.dirty = true;
     for s in ["Plains", "Desert", "Cave", "Urza's", "Forest"] {
         assert!(has_subtype(&mut t, land, s), "{s}");
@@ -685,7 +713,10 @@ fn jumbo_cactuar_flavor_word_with_a_thousands_separator() {
 #[test]
 fn bronzehide_lion_returns_as_an_aura_on_a_creature_you_control() {
     cr!("303.4f", "303.4g", "611.3c");
-    ruling!("Bronzehide Lion", "If there's nothing it can legally enchant, it remains in its owner's graveyard");
+    ruling!(
+        "Bronzehide Lion",
+        "If there's nothing it can legally enchant, it remains in its owner's graveyard"
+    );
     assert_supported("Bronzehide Lion");
     let mut t = TestGame::new(2);
     let lion = t.battlefield(P0, "Bronzehide Lion");
@@ -714,7 +745,10 @@ fn bronzehide_lion_returns_as_an_aura_on_a_creature_you_control() {
 #[test]
 fn honest_work_makes_a_humble_merchant() {
     cr!("612.8", "613.1f", "613.4b");
-    ruling!("Honest Work", "It can still gain new abilities after it is enchanted");
+    ruling!(
+        "Honest Work",
+        "It can still gain new abilities after it is enchanted"
+    );
     assert_supported("Honest Work");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Serra Angel");
@@ -727,13 +761,19 @@ fn honest_work_makes_a_humble_merchant() {
     assert!(c.subtypes.iter().any(|s| s == "Citizen"));
     assert!(!c.subtypes.iter().any(|s| s == "Angel"));
     assert_eq!(t.pt(giant), (1, 1));
-    assert!(c.abilities.iter().any(|a| matches!(&a.kind, ability::AbilityKind::Activated(x) if x.is_mana_ability)));
+    assert!(c
+        .abilities
+        .iter()
+        .any(|a| matches!(&a.kind, ability::AbilityKind::Activated(x) if x.is_mana_ability)));
 }
 
 #[test]
 fn goddric_is_a_dragon_after_celebration() {
     cr!("613.1d", "613.4b");
-    ruling!("Goddric, Cloaked Reveler", "he's still a Dragon creature with base power and toughness 4/4");
+    ruling!(
+        "Goddric, Cloaked Reveler",
+        "he's still a Dragon creature with base power and toughness 4/4"
+    );
     assert_supported("Goddric, Cloaked Reveler");
     let mut t = TestGame::new(2);
     let g = t.battlefield(P0, "Goddric, Cloaked Reveler");
@@ -748,7 +788,10 @@ fn goddric_is_a_dragon_after_celebration() {
 #[test]
 fn tenth_district_hero_becomes_mileva() {
     cr!("612.8", "205.1a", "613.4b");
-    ruling!("Tenth District Hero", "5/5 legendary Human Detective named Mileva, the Stalwart");
+    ruling!(
+        "Tenth District Hero",
+        "5/5 legendary Human Detective named Mileva, the Stalwart"
+    );
     assert_supported("Tenth District Hero");
     let mut t = TestGame::new(2);
     let h = t.battlefield(P0, "Tenth District Hero");
@@ -787,7 +830,10 @@ fn wall_of_tombstones_base_toughness_counts_creature_cards() {
 #[test]
 fn wild_shape_mode_sets_power_toughness_type_and_ability() {
     cr!("700.2", "613.4b", "205.1a");
-    ruling!("Wild Shape", "The creature loses all other creature types, but it retains its abilities");
+    ruling!(
+        "Wild Shape",
+        "The creature loses all other creature types, but it retains its abilities"
+    );
     assert_supported("Wild Shape");
     assert_supported("Genku, Future Shaper");
     assert_supported("Outlaws' Merriment");
@@ -827,13 +873,19 @@ fn genku_creates_the_chosen_bundle_token() {
     assert_eq!(t.pt(toks[0]), (1, 2));
     assert!(has_kw(&mut t, toks[0], KeywordKind::Flying));
     t.g.recompute();
-    assert_eq!(t.obj_now(toks[0]).chars.colors, ColorSet::single(Color::Blue));
+    assert_eq!(
+        t.obj_now(toks[0]).chars.colors,
+        ColorSet::single(Color::Blue)
+    );
 }
 
 #[test]
 fn walking_bulwark_creature_assigns_damage_by_toughness() {
     cr!("510.1a", "702.3b");
-    ruling!("Walking Bulwark", "changes only the amount of combat damage it assigns");
+    ruling!(
+        "Walking Bulwark",
+        "changes only the amount of combat damage it assigns"
+    );
     assert_supported("Walking Bulwark");
     assert_supported("The Pride of Hull Clade");
     let mut t = TestGame::new(2);
@@ -853,7 +905,10 @@ fn walking_bulwark_creature_assigns_damage_by_toughness() {
 #[test]
 fn crown_of_convergence_pumps_creatures_sharing_a_color_with_the_top_card() {
     cr!("611.3a");
-    ruling!("Crown of Convergence", "A colorless creature on top of your library never gives a bonus");
+    ruling!(
+        "Crown of Convergence",
+        "A colorless creature on top of your library never gives a bonus"
+    );
     assert_supported("Crown of Convergence");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Crown of Convergence");
@@ -871,7 +926,10 @@ fn crown_of_convergence_pumps_creatures_sharing_a_color_with_the_top_card() {
 #[test]
 fn dance_of_the_manse_makes_four_four_creatures_only_with_x_six() {
     cr!("611.3c", "107.3a");
-    ruling!("Dance of the Manse", "enter the battlefield as 4/4 creatures");
+    ruling!(
+        "Dance of the Manse",
+        "enter the battlefield as 4/4 creatures"
+    );
     assert_supported("Dance of the Manse");
     for (x, creature) in [(3, false), (6, true)] {
         let mut t = TestGame::new(2);
@@ -895,7 +953,10 @@ fn dance_of_the_manse_makes_four_four_creatures_only_with_x_six() {
 #[test]
 fn new_blood_changes_a_creature_type_to_vampire() {
     cr!("612.2");
-    ruling!("New Blood", "The creature you gain control of won't be a Vampire if you don't choose");
+    ruling!(
+        "New Blood",
+        "The creature you gain control of won't be a Vampire if you don't choose"
+    );
     assert_supported("New Blood");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -916,19 +977,23 @@ fn new_blood_changes_a_creature_type_to_vampire() {
 #[test]
 fn teferi_emblem_untaps_and_draws_on_opponents_turns() {
     cr!("502.3", "504.1");
-    ruling!("Teferi, Who Slows the Sunset", "your permanents will untap at the same time as your opponent's permanents");
+    ruling!(
+        "Teferi, Who Slows the Sunset",
+        "your permanents will untap at the same time as your opponent's permanents"
+    );
     assert_supported("Teferi, Who Slows the Sunset");
     let mut t = TestGame::new(2);
     let teferi = t.battlefield(P0, "Teferi, Who Slows the Sunset");
-    t.g.objects[teferi.0 as usize].counters.insert("loyalty".into(), 7);
-    let n = t
-        .g
-        .obj(teferi)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
-        .count();
+    t.g.objects[teferi.0 as usize]
+        .counters
+        .insert("loyalty".into(), 7);
+    let n =
+        t.g.obj(teferi)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
+            .count();
     t.activate(P0, teferi, n - 1, &[]).unwrap();
     t.resolve_all();
     let land = t.battlefield(P0, "Forest");
@@ -1013,14 +1078,18 @@ fn captain_america_shield_counter_gives_hexproof() {
     let hero = t.battlefield(P0, "Ms. Marvel, Kamala Khan");
     let their_hero = t.battlefield(P1, "Ms. Marvel, Kamala Khan");
     let cap = t.battlefield(P0, "Captain America, Super-Soldier");
-    let player_hexproof =
-        |t: &TestGame| t.g.player(P0).has_mod(|m| matches!(m, ability::PlayerModification::Hexproof));
+    let player_hexproof = |t: &TestGame| {
+        t.g.player(P0)
+            .has_mod(|m| matches!(m, ability::PlayerModification::Hexproof))
+    };
     // Put onto the battlefield without entering through the replacement: no counter yet.
     t.g.objects[cap.0 as usize].counters.remove("shield");
     t.g.dirty = true;
     assert!(!has_kw(&mut t, hero, KeywordKind::Hexproof));
     assert!(!player_hexproof(&t));
-    t.g.objects[cap.0 as usize].counters.insert("shield".into(), 1);
+    t.g.objects[cap.0 as usize]
+        .counters
+        .insert("shield".into(), 1);
     t.g.dirty = true;
     assert!(has_kw(&mut t, hero, KeywordKind::Hexproof));
     assert!(player_hexproof(&t));

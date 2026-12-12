@@ -128,8 +128,16 @@ fn each_chooses_exiled(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
         return false;
     }
     let exiled_all = match prev {
-        Effect::Exile { what: Sel::All(_), .. } => true,
-        Effect::Seq(v) => matches!(v.last(), Some(Effect::Exile { what: Sel::All(_), .. })),
+        Effect::Exile {
+            what: Sel::All(_), ..
+        } => true,
+        Effect::Seq(v) => matches!(
+            v.last(),
+            Some(Effect::Exile {
+                what: Sel::All(_),
+                ..
+            })
+        ),
         _ => false,
     };
     if !exiled_all {
@@ -218,7 +226,9 @@ fn each_may_pay_mana(l: &str, _b: &mut Builder) -> Option<Effect> {
         who: PlayerRef::EachPlayer,
         effect: Box::new(Effect::AsPlayer {
             who: PlayerRef::Iterated,
-            effect: Box::new(Effect::Custom(crate::kw::join_forces::PAY_ANY_AMOUNT.into())),
+            effect: Box::new(Effect::Custom(
+                crate::kw::join_forces::PAY_ANY_AMOUNT.into(),
+            )),
         }),
     })
 }
@@ -233,33 +243,45 @@ fn each_creates_per_own_total(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let l = l.strip_prefix("then ").unwrap_or(l);
     let (head, count) = if let Some(h) = l.strip_suffix(" for each 1 life they paid this way") {
-        (h.to_string(), Value::PlayerTally {
-            var: LIFE_PAID,
-            who: Box::new(PlayerRef::Iterated),
-        })
+        (
+            h.to_string(),
+            Value::PlayerTally {
+                var: LIFE_PAID,
+                who: Box::new(PlayerRef::Iterated),
+            },
+        )
     } else if let Some(h) = l.strip_suffix(" for each card they revealed this way") {
         if !super::hand_graveyard_grammar::acted(b) {
             return None;
         }
-        (h.to_string(), Value::PlayerTally {
-            var: crate::tallies::CARDS_ACTED_ON,
-            who: Box::new(PlayerRef::Iterated),
-        })
+        (
+            h.to_string(),
+            Value::PlayerTally {
+                var: crate::tallies::CARDS_ACTED_ON,
+                who: Box::new(PlayerRef::Iterated),
+            },
+        )
     } else {
         let h = l.strip_suffix(" equal to the amount of mana they paid this way")?;
         let h = h.replacen("creates a number of ", "creates a ", 1);
         let h = h.replacen(" tokens", " token", 1);
-        (h, Value::PlayerTally {
-            var: MANA_PAID,
-            who: Box::new(PlayerRef::Iterated),
-        })
+        (
+            h,
+            Value::PlayerTally {
+                var: MANA_PAID,
+                who: Box::new(PlayerRef::Iterated),
+            },
+        )
     };
     if !head.starts_with("each player creates a") {
         return None;
     }
     let e = parse_clause(&head, b)?;
     let token = match e {
-        Effect::ForEachPlayer { who: PlayerRef::EachPlayer, effect } => match *effect {
+        Effect::ForEachPlayer {
+            who: PlayerRef::EachPlayer,
+            effect,
+        } => match *effect {
             t @ Effect::CreateToken {
                 controller: PlayerRef::Iterated,
                 ..

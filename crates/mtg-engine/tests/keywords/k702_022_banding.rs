@@ -185,7 +185,10 @@ fn losing_banding_removes_bands_with_other() {
     assert!(mtg_engine::kw::banding::bands_with_other(&t.g, ayula).is_empty());
     // Without its "bands with other legendary creatures", Ayula can't band with the
     // legendary Isamaru.
-    assert!(!mtg_engine::kw::banding::legal_band(&t.g, &[ayula, isamaru]));
+    assert!(!mtg_engine::kw::banding::legal_band(
+        &t.g,
+        &[ayula, isamaru]
+    ));
     attack_in_band(&mut t, ayula, &[isamaru], Entity::Player(P1), &[]);
     assert!(t.g.is_attacking(ayula) && t.g.is_attacking(isamaru));
     assert_eq!(band_of(&t, ayula), None);

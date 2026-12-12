@@ -41,7 +41,8 @@ pub const MAY_EACH_TURN: &str = "you may reveal the first card you draw each tur
 /// abilities above: the first card its controller draws is revealed by that ability of
 /// the same permanent. Also the name of the `Event::Custom` this module emits as it
 /// reveals such a card.
-pub const REVEALED_FIRST_DRAW: &str = "reveal first draw:you reveal the first card you draw this way";
+pub const REVEALED_FIRST_DRAW: &str =
+    "reveal first draw:you reveal the first card you draw this way";
 
 /// The permanents `p` controls with one of the abilities above, named by `names`.
 fn sources(g: &Game, p: PlayerId, names: &[&str]) -> Vec<ObjectId> {

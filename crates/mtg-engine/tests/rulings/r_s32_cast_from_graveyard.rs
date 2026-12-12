@@ -15,7 +15,10 @@ use mtg_engine::*;
 
 /// Whether a card named `name` is on the stack / in `P0`'s graveyard.
 fn where_is(g: &mtg_engine::game::Game, name: &str) -> (bool, bool) {
-    let on_stack = g.stack.iter().any(|s| g.obj(*s).chars.name.starts_with(name));
+    let on_stack = g
+        .stack
+        .iter()
+        .any(|s| g.obj(*s).chars.name.starts_with(name));
     let in_gy = g
         .player(P0)
         .graveyard
@@ -70,14 +73,20 @@ fn a_card_cast_from_the_graveyard_is_on_the_stack_while_its_costs_are_paid() {
     assert!(t.asked()[from..].iter().all(|(p, _)| *p == P0));
     assert_eq!(t.hand_size(P0), 0);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Rona, Sheoldred's Faithful").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Rona, Sheoldred's Faithful").len(),
+        1
+    );
     let mut gy = graveyard_names(&t, P0);
     gy.sort();
     assert_eq!(gy, vec!["Forest", "Shock"]);
     // Cast with its own permission, it didn't use Karador's.
     let bears = t.graveyard(P0, "Grizzly Bears");
     t.lands(P0, "Forest", 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, bears), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, bears),
+        vec![CastMethod::Normal]
+    );
 }
 
 #[test]

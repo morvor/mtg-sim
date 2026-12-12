@@ -47,7 +47,13 @@ impl KeywordRules for MoreThanMeetsTheEye {
                 return vec![];
             }
         }
-        super::set_alternative_keyword_cost(g, p, KeywordKind::MoreThanMeetsTheEye, &cost, &mut opt);
+        super::set_alternative_keyword_cost(
+            g,
+            p,
+            KeywordKind::MoreThanMeetsTheEye,
+            &cost,
+            &mut opt,
+        );
         opt.tag = Some(MORE_THAN_MEETS_THE_EYE);
         vec![opt]
     }

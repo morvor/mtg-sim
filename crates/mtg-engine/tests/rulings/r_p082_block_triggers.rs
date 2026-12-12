@@ -46,7 +46,9 @@ fn per_blocker_triggers_trigger_once_for_each_blocking_creature() {
     let (giant, bs) = block_with(&mut t, "Grasping Giant", &["Grizzly Bears", "Hill Giant"]);
     assert_eq!(triggers_from(&t, giant), 2);
     t.resolve_all();
-    assert!(bs.iter().all(|b| t.zone(*b) == mtg_engine::object::Zone::Exile));
+    assert!(bs
+        .iter()
+        .all(|b| t.zone(*b) == mtg_engine::object::Zone::Exile));
     // Somberwald Vigilante: 1 damage to each of two 1/1 blockers.
     let mut t = TestGame::new(2);
     let (v, bs) = block_with(
@@ -68,14 +70,22 @@ fn engulfing_slagwurm_triggers_for_each_creature_and_each_trigger_has_its_creatu
     );
     let mut t = TestGame::new(2);
     let from = t.asked().len();
-    let (w, bs) = block_with(&mut t, "Engulfing Slagwurm", &["Grizzly Bears", "Hill Giant"]);
+    let (w, bs) = block_with(
+        &mut t,
+        "Engulfing Slagwurm",
+        &["Grizzly Bears", "Hill Giant"],
+    );
     assert_eq!(triggers_from(&t, w), 2);
     // P0 was asked to order the two triggers.
     assert!(t.asked()[from..].iter().any(|(p, d)| *p == P0
         && matches!(d, mtg_engine::decision::Decision::Order { items, .. } if items.len() == 2)));
     // The top trigger destroys one creature and P0 gains that creature's toughness.
     t.resolve();
-    let gone: Vec<ObjectId> = bs.iter().copied().filter(|b| !t.on_battlefield(*b)).collect();
+    let gone: Vec<ObjectId> = bs
+        .iter()
+        .copied()
+        .filter(|b| !t.on_battlefield(*b))
+        .collect();
     assert_eq!(gone.len(), 1);
     let gained = t.life(P0) - 20;
     assert!(gained == 2 || gained == 3);
@@ -213,9 +223,10 @@ fn per_blocker_damage_triggers_resolve_before_combat_damage() {
     let (a, bs) = block_with(&mut t, "Kolaghan Aspirant", &["Llanowar Elves"]);
     t.resolve_all();
     assert!(!t.on_battlefield(bs[0]));
-    let combat_damage = t.g.turn_events.iter().any(|e| {
-        matches!(e, mtg_engine::events::Event::Damage { combat: true, .. })
-    });
+    let combat_damage =
+        t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, mtg_engine::events::Event::Damage { combat: true, .. }));
     assert!(!combat_damage, "the trigger's damage isn't combat damage");
     assert!(is_blocked(&t, a));
     finish_combat(&mut t);
@@ -255,7 +266,11 @@ fn somberwald_alpha_gives_one_bonus_however_many_blockers() {
     let b1 = t.battlefield(P1, "Llanowar Elves");
     let b2 = t.battlefield(P1, "Llanowar Elves");
     let b3 = t.battlefield(P1, "Llanowar Elves");
-    blocked(&mut t, &[giant, bears], &[(b1, giant), (b2, giant), (b3, bears)]);
+    blocked(
+        &mut t,
+        &[giant, bears],
+        &[(b1, giant), (b2, giant), (b3, bears)],
+    );
     assert_eq!(triggers_from(&t, alpha), 2);
     t.resolve_all();
     assert_eq!(t.pt(giant), (4, 4));
@@ -386,7 +401,10 @@ fn wooden_stake_destroys_the_vampire_before_combat_damage() {
     t.resolve_all();
     assert!(!t.on_battlefield(vamp));
     finish_combat(&mut t);
-    assert!(t.on_battlefield(bears), "the Vampire dealt no combat damage");
+    assert!(
+        t.on_battlefield(bears),
+        "the Vampire dealt no combat damage"
+    );
 }
 
 #[test]

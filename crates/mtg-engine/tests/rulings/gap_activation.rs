@@ -14,16 +14,15 @@ use mtg_engine::*;
 
 /// The `n`th activated ability of `src`.
 fn nth(t: &TestGame, src: ObjectId, n: usize) -> (Ability, ActivatedAbility) {
-    let a = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .nth(n)
-        .cloned()
-        .expect("no such ability");
+    let a =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .nth(n)
+            .cloned()
+            .expect("no such ability");
     let AbilityKind::Activated(act) = &a.kind else {
         unreachable!()
     };
@@ -215,7 +214,9 @@ fn kopala_taxes_abilities_that_target_a_merfolk_once_the_targets_are_chosen() {
         .activate(P1, sorcerer, 0, &[Entity::Object(kopala)])
         .is_err());
     // ... but can target a non-Merfolk.
-    assert!(t.activate(P1, sorcerer, 0, &[Entity::Object(bears)]).is_ok());
+    assert!(t
+        .activate(P1, sorcerer, 0, &[Entity::Object(bears)])
+        .is_ok());
     // With lands, it can target Kopala, paying {2} more.
     let mut t = TestGame::new(2);
     let kopala = t.battlefield(P0, "Kopala, Warden of Waves");
@@ -289,7 +290,10 @@ fn dwarven_mauler_reduces_equip_abilities_that_target_it() {
     t.g = before;
     assert!(t.activate(P0, sword, 0, &[Entity::Object(mauler)]).is_ok());
     t.resolve_all();
-    assert_eq!(t.obj_now(t.g.current(sword)).attached_to, Some(Entity::Object(mauler)));
+    assert_eq!(
+        t.obj_now(t.g.current(sword)).attached_to,
+        Some(Entity::Object(mauler))
+    );
 }
 
 #[test]
@@ -367,7 +371,10 @@ fn forge_anew_pays_zero_for_the_first_equip_each_of_your_turns_at_instant_speed(
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
     assert!(t.activate(P0, sword, 0, &[Entity::Object(bears)]).is_ok());
     t.resolve_all();
-    assert_eq!(t.obj_now(t.g.current(sword)).attached_to, Some(Entity::Object(bears)));
+    assert_eq!(
+        t.obj_now(t.g.current(sword)).attached_to,
+        Some(Entity::Object(bears))
+    );
     // The second equip ability this turn has no alternative cost: with no lands, it
     // can't be paid.
     let other = t.battlefield(P0, "Grizzly Bears");
@@ -395,9 +402,7 @@ fn forge_anew_covers_equip_variants_but_not_reconfigure() {
     let human = t.battlefield(P0, "Elite Vanguard");
     let blades = t.battlefield(P0, "Lizard Blades");
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
-    assert!(t
-        .activate(P0, blades, 0, &[Entity::Object(human)])
-        .is_err());
+    assert!(t.activate(P0, blades, 0, &[Entity::Object(human)]).is_err());
     // ... but "Equip Human {1}" is an equip ability.
     let blade = t.battlefield(P0, "Dúnedain Blade");
     t.clear_answers();
@@ -416,9 +421,7 @@ fn forge_anew_covers_equip_variants_but_not_reconfigure() {
     let blades = t.battlefield(P0, "Lizard Blades");
     t.lands(P0, "Mountain", 3);
     t.set_step(P0, Step::BeginningOfCombat);
-    assert!(t
-        .activate(P0, blades, 0, &[Entity::Object(human)])
-        .is_err());
+    assert!(t.activate(P0, blades, 0, &[Entity::Object(human)]).is_err());
     let blade = t.battlefield(P0, "Dúnedain Blade");
     t.clear_answers();
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
@@ -601,19 +604,17 @@ fn thousand_year_elixir_lets_summoning_sick_creatures_tap_but_not_attack() {
     let mut t = TestGame::new(2);
     let sorcerer = t.battlefield_sick(P0, "Prodigal Sorcerer");
     let before = t.g.clone();
-    assert!(t
-        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
-        .is_err());
+    assert!(t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).is_err());
     t.g = before;
     t.battlefield(P0, "Thousand-Year Elixir");
     let life = t.life(P1);
-    assert!(t
-        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
-        .is_ok());
+    assert!(t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).is_ok());
     t.resolve_all();
     assert_eq!(t.life(P1), life - 1);
     let s = t.g.current(sorcerer);
-    assert!(!t.obj_now(s).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(!t
+        .obj_now(s)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
     let bears = t.battlefield_sick(P0, "Grizzly Bears");
     t.set_step(P0, Step::DeclareAttackers);
     assert!(!t.g.can_attack(bears));

@@ -161,7 +161,10 @@ fn artifacts_animated_keep_their_types_and_abilities() {
             t.resolve_all();
         }
         let o = t.obj_now(jitte);
-        assert!(o.is(CardType::Creature) && o.is(CardType::Artifact), "{card}");
+        assert!(
+            o.is(CardType::Creature) && o.is(CardType::Artifact),
+            "{card}"
+        );
         assert!(o.chars.supertypes.contains(Supertype::Legendary));
         assert!(o.chars.has_subtype("Equipment"));
         assert_eq!(t.pt(jitte), (pt, pt));
@@ -205,11 +208,7 @@ fn animations_without_a_duration_last_indefinitely() {
     animate(&mut t, tendril, "seven", wastes, 5, &["Forest", "Forest"]);
     let waker = t.battlefield(P0, "Waker of the Wilds");
     let forest = t.battlefield(P0, "Forest");
-    t.answer(
-        P0,
-        DecisionKind::X,
-        mtg_engine::decision::Answer::Number(2),
-    );
+    t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(2));
     animate(&mut t, waker, "counters", forest, 2, &["Forest", "Forest"]);
     let stone = t.battlefield(P0, "Mind Stone");
     t.lands(P0, "Island", 1);
@@ -310,7 +309,14 @@ fn x_of_animations_is_fixed_as_the_ability_resolves() {
     supported("Sage of the Maze");
     // (card, ability text, Wastes, basics, extra permanent, value before, after)
     let cases: [(&str, &str, usize, &[&str], &str, i32); 4] = [
-        ("Destiny Spinner", "X/X", 3, &["Forest"], "Ghostly Prison", 1),
+        (
+            "Destiny Spinner",
+            "X/X",
+            3,
+            &["Forest"],
+            "Ghostly Prison",
+            1,
+        ),
         ("Vastwood Animist", "X/X", 0, &[], "Kazandu Blademaster", 1),
         ("Elvish Branchbender", "X/X", 0, &[], "Llanowar Elves", 1),
         ("Sage of the Maze", "Gates", 0, &[], "Azorius Guildgate", 2),
@@ -406,7 +412,11 @@ fn setting_base_power_and_toughness_of_an_artifact_creature() {
         let orn = t.battlefield(P0, "Ornithopter");
         let set = |v: i32| Modification::SetPT(Some(Value::c(v)), Some(Value::c(v)));
         modify_until_eot(&mut t, orn, vec![set(1)]);
-        modify_until_eot(&mut t, orn, vec![Modification::ModifyPT(Value::c(2), Value::c(2))]);
+        modify_until_eot(
+            &mut t,
+            orn,
+            vec![Modification::ModifyPT(Value::c(2), Value::c(2))],
+        );
         t.g.add_counters(Entity::Object(orn), counters::PLUS1, 1, None);
         t.answer_targets(P0, &[obj(orn)]);
         t.enter(P0, card);
@@ -430,13 +440,13 @@ fn waker_of_the_wilds_on_a_land_creature_sets_base_0_0() {
     // Dryad Arbor: a 1/1 land creature, with a +1/+1 counter and +1/+1 until end of turn.
     let arbor = t.battlefield(P0, "Dryad Arbor");
     t.g.add_counters(Entity::Object(arbor), counters::PLUS1, 1, None);
-    modify_until_eot(&mut t, arbor, vec![Modification::ModifyPT(Value::c(1), Value::c(1))]);
-    assert_eq!(t.pt(arbor), (3, 3));
-    t.answer(
-        P0,
-        DecisionKind::X,
-        mtg_engine::decision::Answer::Number(2),
+    modify_until_eot(
+        &mut t,
+        arbor,
+        vec![Modification::ModifyPT(Value::c(1), Value::c(1))],
     );
+    assert_eq!(t.pt(arbor), (3, 3));
+    t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(2));
     animate(&mut t, waker, "counters", arbor, 2, &["Forest", "Forest"]);
     // 0/0 base, three +1/+1 counters, +1/+1.
     assert_eq!(t.pt(arbor), (4, 4));

@@ -26,7 +26,11 @@ fn obj(id: ObjectId) -> Entity {
 
 fn pump_power(t: &mut TestGame, id: ObjectId, n: i32) {
     use mtg_engine::ability::Value;
-    modify(t, id, vec![Modification::ModifyPT(Value::c(n), Value::c(0))]);
+    modify(
+        t,
+        id,
+        vec![Modification::ModifyPT(Value::c(n), Value::c(0))],
+    );
 }
 
 #[test]
@@ -51,7 +55,11 @@ fn blocks_stay_after_evasion_or_power_changes() {
     let stomper = t.battlefield(P0, "Cavern Stomper");
     t.lands(P0, "Forest", 4);
     let bears = t.battlefield(P1, "Grizzly Bears");
-    to_blockers(&mut t, &[(stomper, Entity::Player(P1))], &[(bears, stomper)]);
+    to_blockers(
+        &mut t,
+        &[(stomper, Entity::Player(P1))],
+        &[(bears, stomper)],
+    );
     activate_containing(&mut t, P0, stomper, "can't be blocked").expect("activate");
     t.resolve_all();
     t.advance_to(P0, Step::EndOfCombat);
@@ -64,7 +72,11 @@ fn blocks_stay_after_evasion_or_power_changes() {
     let giant = t.battlefield(P1, "Hill Giant");
     activate_containing(&mut t, P0, stomper, "can't be blocked").expect("activate");
     t.resolve_all();
-    to_blockers(&mut t, &[(stomper, Entity::Player(P1))], &[(giant, stomper)]);
+    to_blockers(
+        &mut t,
+        &[(stomper, Entity::Player(P1))],
+        &[(giant, stomper)],
+    );
     pump_power(&mut t, giant, -2);
     assert_eq!(t.pt(giant).0, 1);
     t.advance_to(P0, Step::EndOfCombat);
@@ -302,7 +314,10 @@ fn multiple_choice_x_cost_changes_free_casting_and_no_targets() {
         "Multiple Choice",
         "If an effect allows you to cast Multiple Choice without paying its mana cost, you must choose 0 as the value of X. Cheating on tests is frowned upon."
     );
-    ruling!("Multiple Choice", "Multiple Choice doesn’t have any targets.");
+    ruling!(
+        "Multiple Choice",
+        "Multiple Choice doesn’t have any targets."
+    );
     ruling!(
         "Multiple Choice",
         "You can choose 0 as the value of X as you cast Multiple Choice, but it will have no effect when it resolves."
@@ -403,9 +418,9 @@ fn sudden_storm_untap_restriction_follows_the_creature_and_skips_illegal_targets
     modify(
         &mut t,
         giant,
-        vec![Modification::AddKeyword(mtg_engine::keywords::Keyword::new(
-            KeywordKind::Shroud,
-        ))],
+        vec![Modification::AddKeyword(
+            mtg_engine::keywords::Keyword::new(KeywordKind::Shroud),
+        )],
     );
     t.resolve_all();
     assert!(is_tapped(&t, bears));
@@ -480,7 +495,10 @@ fn condescend_needs_another_spell_to_target() {
     t.lands(P0, "Island", 1);
     let card = t.hand(P0, "Condescend");
     let spell = t.cast(P0, card).x(0).target(ritual).go();
-    assert_eq!(crate::r_s25_common::targets_of(&t, spell), vec![obj(ritual)]);
+    assert_eq!(
+        crate::r_s25_common::targets_of(&t, spell),
+        vec![obj(ritual)]
+    );
 }
 
 fn choose_creature_type(_g: &mtg_engine::game::Game, d: &Decision) -> Option<Answer> {

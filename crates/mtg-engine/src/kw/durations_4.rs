@@ -22,9 +22,7 @@ impl KeywordRules for Durations4 {
         if !crate::kw::power_up::is_power_up(a) {
             return true;
         }
-        let blocked = |r: &Restriction| {
-            matches!(r, Restriction::Custom(n) if n.as_str() == POWER_UP_CANT_BE_ACTIVATED)
-        };
+        let blocked = |r: &Restriction| matches!(r, Restriction::Custom(n) if n.as_str() == POWER_UP_CANT_BE_ACTIVATED);
         !(g.rule_effects.iter().any(|e| blocked(&e.restriction))
             || g.statics.restrictions.iter().any(|(_, _, r)| blocked(r)))
     }

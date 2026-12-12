@@ -28,14 +28,16 @@ fn exile_until(l: &str, b: &mut Builder) -> Option<Effect> {
         );
         b.it_player = PlayerRef::Target(slot);
         (PlayerRef::Target(slot), r)
-    } else if let Some(r) = l.strip_prefix(
-        "each opponent exiles cards from the top of their library until they exile ",
-    ) {
+    } else if let Some(r) =
+        l.strip_prefix("each opponent exiles cards from the top of their library until they exile ")
+    {
         (PlayerRef::EachOpponent, r)
     } else {
         return None;
     };
-    let desc = desc.strip_prefix("a ").or_else(|| desc.strip_prefix("an "))?;
+    let desc = desc
+        .strip_prefix("a ")
+        .or_else(|| desc.strip_prefix("an "))?;
     // "with lesser mana value" in a "whenever you cast a [kind of] spell" trigger (Jodah,
     // the Unifier): less than that spell's mana value (as it last existed, with its X).
     let (desc, lesser) = match desc.strip_suffix(" with lesser mana value") {

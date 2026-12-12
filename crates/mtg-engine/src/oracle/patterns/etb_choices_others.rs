@@ -495,8 +495,7 @@ fn copy_exceptions_ext(s: &str, ctx: &CompileContext) -> Option<(Vec<Modificatio
     while i < words.len() {
         let w = words[i];
         let next = words.get(i + 1).copied().unwrap_or("");
-        let starts =
-            |n: &str| n == "it" || n == "if" || n.starts_with("it's") || n == "its";
+        let starts = |n: &str| n == "it" || n == "if" || n.starts_with("it's") || n == "its";
         if (w == "and" || w == "and,") && starts(next) && !cur.is_empty() {
             clauses.push(cur.trim().trim_end_matches(',').to_string());
             cur.clear();

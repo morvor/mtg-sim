@@ -71,8 +71,7 @@ fn object_state(r: &str, sel: &Sel, contracted: bool) -> Option<Condition> {
     // Paladin): the number of Auras attached to it.
     if let Some(x) = state.strip_prefix("enchanted by ") {
         let x = x.strip_prefix("exactly ").unwrap_or(x);
-        let (cmp, n, noun) =
-            super::counters_resources_counters::amount_cmp(x)?;
+        let (cmp, n, noun) = super::counters_resources_counters::amount_cmp(x)?;
         if !matches!(end(noun), "aura" | "auras") {
             return None;
         }
@@ -119,7 +118,8 @@ pub(crate) fn pronoun_state(c: &str) -> Option<Filter> {
     } else {
         (
             false,
-            c.strip_prefix("it's ").or_else(|| c.strip_prefix("it is "))?,
+            c.strip_prefix("it's ")
+                .or_else(|| c.strip_prefix("it is "))?,
         )
     };
     let f = state_filter(state)?;
@@ -224,7 +224,10 @@ fn object_has(r: &str, sel: &Sel) -> Option<Condition> {
         }
         // Declared as an attacker this combat (Tolsimir, Midnight's Light).
         "attacked this combat" => {
-            return Some(Condition::SelMatches(sel.clone(), Filter::AttackedThisCombat))
+            return Some(Condition::SelMatches(
+                sel.clone(),
+                Filter::AttackedThisCombat,
+            ))
         }
         // CR 506.7 (Firkraag, Cunning Instigator).
         "had to attack this combat" => {
@@ -621,7 +624,10 @@ fn control_condition(c: &str) -> Option<Condition> {
         return Some(Condition::Compare(
             Value::Count(f.clone().you_control()),
             Cmp::Gt,
-            Value::Count(Filter::and(vec![f, Filter::ControlledBy(PlayerRel::Active)])),
+            Value::Count(Filter::and(vec![
+                f,
+                Filter::ControlledBy(PlayerRel::Active),
+            ])),
         ));
     }
     // Lieutenant: "as long as you control your commander" (CR 903.3).
@@ -635,7 +641,9 @@ fn control_condition(c: &str) -> Option<Condition> {
     // "no opponent controls a white or blue creature"
     if let Some(r) = c.strip_prefix("no opponent controls ") {
         let f = phrase(&article(r)?)?;
-        return Some(Condition::Not(Box::new(Condition::Exists(f.opp_controls()))));
+        return Some(Condition::Not(Box::new(Condition::Exists(
+            f.opp_controls(),
+        ))));
     }
     // "you control another Merfolk or an Island"
     if let Some(r) = c.strip_prefix("you control another ") {
@@ -662,7 +670,9 @@ fn control_condition(c: &str) -> Option<Condition> {
     }
     if let Some(r) = c.strip_prefix("your opponents control no ") {
         let f = phrase(r)?;
-        return Some(Condition::Not(Box::new(Condition::Exists(f.opp_controls()))));
+        return Some(Condition::Not(Box::new(Condition::Exists(
+            f.opp_controls(),
+        ))));
     }
     if let Some(r) = c.strip_prefix("you control ") {
         if let Some((cmp, n, rest)) = amount_cmp(r) {
@@ -706,9 +716,8 @@ pub(crate) fn player_predicate(r: &str) -> Option<PlayerFilter> {
         _ => {}
     }
     if let Some(x) = r.strip_prefix("controls ") {
-        let controls = |f: Filter, cmp: Cmp, n: Value| {
-            PlayerFilter::Controls(Box::new(f), cmp, Box::new(n))
-        };
+        let controls =
+            |f: Filter, cmp: Cmp, n: Value| PlayerFilter::Controls(Box::new(f), cmp, Box::new(n));
         if let Some(y) = x.strip_prefix("no ") {
             return Some(controls(color_or_phrase(y)?, Cmp::Eq, Value::c(0)));
         }
@@ -826,12 +835,12 @@ fn comparison_condition(c: &str) -> Option<Condition> {
             Cmp::Ge,
             Value::c(1),
         ),
-        "you have more cards in hand than each opponent" => Condition::Not(Box::new(
-            Condition::PlayerMatches(
+        "you have more cards in hand than each opponent" => {
+            Condition::Not(Box::new(Condition::PlayerMatches(
                 PlayerRef::EachOpponent,
                 PlayerFilter::HandSize(Cmp::Ge, Box::new(Value::HandSize(PlayerRef::You))),
-            ),
-        )),
+            )))
+        }
         _ => return None,
     })
 }
@@ -878,8 +887,9 @@ fn board_condition(c: &str) -> Option<Condition> {
 
 /// "white is the most common color among all permanents or is tied for most common".
 fn most_common_color_condition(c: &str) -> Option<Condition> {
-    let color = end(c)
-        .strip_suffix(" is the most common color among all permanents or is tied for most common")?;
+    let color = end(c).strip_suffix(
+        " is the most common color among all permanents or is tied for most common",
+    )?;
     let color = Color::from_word(color)?;
     Some(Condition::Custom(
         format!("most_common_color:{}", color.letter()).into(),
@@ -1052,7 +1062,10 @@ pub(crate) fn parse_static_condition(
         ("another player controls ", PlayerRel::NotYou),
     ] {
         if let Some(r) = c.strip_prefix(p) {
-            if matches!(r, "enchanted creature" | "equipped creature" | "enchanted permanent") {
+            if matches!(
+                r,
+                "enchanted creature" | "equipped creature" | "enchanted permanent"
+            ) {
                 let sel = Sel::AttachedTo;
                 let cond = Condition::SelMatches(sel.clone(), Filter::ControlledBy(rel));
                 return Some((cond, Some(sel)));

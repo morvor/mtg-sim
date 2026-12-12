@@ -189,9 +189,16 @@ pub(crate) fn spell_noun(s: &str, singular: bool) -> Option<Vec<Filter>> {
         return Some(parts);
     }
     // "Elemental permanent spells": an Elemental spell that's a permanent spell.
-    for (marker, alone) in [(" permanent spells", "permanent spells"), (" permanent spell", "permanent spell")] {
+    for (marker, alone) in [
+        (" permanent spells", "permanent spells"),
+        (" permanent spell", "permanent spell"),
+    ] {
         if let Some(head) = s.strip_suffix(marker).filter(|h| !h.contains(' ')) {
-            let suffix = if alone.ends_with('s') { "spells" } else { "spell" };
+            let suffix = if alone.ends_with('s') {
+                "spells"
+            } else {
+                "spell"
+            };
             let mut a = spell_noun(&format!("{head} {suffix}"), singular)?;
             a.extend(spell_noun(alone, singular)?);
             parts.extend(a);
@@ -547,7 +554,12 @@ pub(crate) fn parse_amount(
 /// Splits "[subject] cost(s) [amount]" at the verb.
 fn split_verb(l: &str) -> Option<(&str, &str)> {
     let mut best: Option<(usize, usize)> = None;
-    for v in [" costs {", " cost {", " costs an additional ", " cost an additional "] {
+    for v in [
+        " costs {",
+        " cost {",
+        " costs an additional ",
+        " cost an additional ",
+    ] {
         if let Some(i) = l.find(v) {
             // The verb and the space after it.
             let verb_len = v[1..].find(' ')? + 2;
@@ -693,11 +705,10 @@ fn spells_cost_for_a_while(l: &str, b: &mut Builder) -> Option<Effect> {
         PlayerRel::Any => PlayerRef::EachPlayer,
         _ => return None,
     };
-    if subj
-        .parts
-        .iter()
-        .any(|f| matches!(f, Filter::Custom(_)) || matches!(f, Filter::Not(x) if matches!(**x, Filter::OwnedBy(_))))
-    {
+    if subj.parts.iter().any(|f| {
+        matches!(f, Filter::Custom(_))
+            || matches!(f, Filter::Not(x) if matches!(**x, Filter::OwnedBy(_)))
+    }) {
         return None;
     }
     let mut parts = subj.parts;
@@ -733,7 +744,9 @@ mod tests {
         assert!(s.singular && s.who == PlayerRel::Any);
         let s = subject("the second spell you cast each turn");
         assert_eq!(s.ordinal, Some(Ordinal::Second));
-        let s = subject("the first non-lemur creature spell with flying you cast during each of your turns");
+        let s = subject(
+            "the first non-lemur creature spell with flying you cast during each of your turns",
+        );
         assert_eq!(s.ordinal, Some(Ordinal::First));
         assert_eq!(s.conds.len(), 1);
         subject("spells your opponents cast from graveyards or from exile");
@@ -756,8 +769,13 @@ mod tests {
             Some(("each spell", "{1} more to cast"))
         );
         assert_eq!(
-            split_verb("spells your opponents cast that target ~ cost an additional 3 life to cast"),
-            Some(("spells your opponents cast that target ~", "an additional 3 life to cast"))
+            split_verb(
+                "spells your opponents cast that target ~ cost an additional 3 life to cast"
+            ),
+            Some((
+                "spells your opponents cast that target ~",
+                "an additional 3 life to cast"
+            ))
         );
         assert_eq!(
             split_verb("the first spell you cast with {x} in its mana cost each turn costs {1} less to cast"),
@@ -777,7 +795,11 @@ pub(crate) fn cards_in_exile_and_graveyard(s: &str) -> Option<Value> {
         .strip_prefix("card you own in exile and in your graveyard that's ")
         .or_else(|| s.strip_prefix("cards you own in exile and in your graveyard that are "))?;
     let mut kinds = Vec::new();
-    for item in list.replace(", or ", ", ").replace(" or ", ", ").split(", ") {
+    for item in list
+        .replace(", or ", ", ")
+        .replace(" or ", ", ")
+        .split(", ")
+    {
         let item = item.trim();
         let item = item
             .strip_prefix("a ")
@@ -980,7 +1002,11 @@ fn any_number_additional_cost(text: &str, ctx: &CompileContext) -> Option<Vec<Ab
         let mut changes = Vec::new();
         for (i, piece) in s.split(" and ").enumerate() {
             let (mana, rest) = super::costs_casting_self::leading_mana(piece)?;
-            if !mana.symbols.iter().all(|s| matches!(s, ManaSymbol::Generic(_))) {
+            if !mana
+                .symbols
+                .iter()
+                .all(|s| matches!(s, ManaSymbol::Generic(_)))
+            {
                 return None;
             }
             let fe = rest.trim_start().strip_prefix("less to cast for each ")?;
@@ -1070,7 +1096,11 @@ inventory::submit! { AbilityPattern { name: "spell cost grammar: sacrifice half 
 /// "As an additional cost to cast ~, you may collect evidence 6. ~ costs {2} less to cast
 /// if evidence was collected.": two sentences, each a cost rule of the spell.
 fn additional_cost_then_own_change(text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    if text.contains('\n') || !text.to_lowercase().starts_with("as an additional cost to cast ~") {
+    if text.contains('\n')
+        || !text
+            .to_lowercase()
+            .starts_with("as an additional cost to cast ~")
+    {
         return None;
     }
     let (a, b) = text.split_once(". ~ costs ")?;
@@ -1130,7 +1160,9 @@ fn spelled_out_behold(text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
     let lower = text.to_lowercase();
     let r = end(&lower).strip_prefix("as an additional cost to cast ~, you may reveal ")?;
     let (card, rest) = r.split_once(" card from your hand or choose ")?;
-    let quality = card.strip_prefix("a ").or_else(|| card.strip_prefix("an "))?;
+    let quality = card
+        .strip_prefix("a ")
+        .or_else(|| card.strip_prefix("an "))?;
     let chosen = rest.strip_suffix(" you control")?;
     let chosen = chosen
         .strip_prefix("a ")
@@ -1221,7 +1253,11 @@ fn this_cost_is_reduced(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some(fe) = rest.trim_start().strip_prefix("for each ") else {
         return false;
     };
-    if !mana.symbols.iter().all(|s| matches!(s, ManaSymbol::Generic(_))) {
+    if !mana
+        .symbols
+        .iter()
+        .all(|s| matches!(s, ManaSymbol::Generic(_)))
+    {
         return false;
     }
     let Some(count) = super::statics::parse_for_each(fe, None) else {
@@ -1241,7 +1277,12 @@ fn this_cost_is_reduced(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some(m) = &cost.mana else {
         return false;
     };
-    if !cost.parts.is_empty() || !m.symbols.iter().all(|s| matches!(s, ManaSymbol::Generic(_))) {
+    if !cost.parts.is_empty()
+        || !m
+            .symbols
+            .iter()
+            .all(|s| matches!(s, ManaSymbol::Generic(_)))
+    {
         return false;
     }
     let total = m.generic_amount() as i32;
@@ -1395,10 +1436,12 @@ fn that_many_paid(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     // it": the life paid.
     fn life_paid(e: &Effect) -> Option<Value> {
         match e {
-            Effect::PayOptional { cost, .. } if cost.mana.is_none() => match cost.parts.as_slice() {
-                [CostPart::PayLife(v)] if !matches!(v, Value::Const(_)) => Some(v.clone()),
-                _ => None,
-            },
+            Effect::PayOptional { cost, .. } if cost.mana.is_none() => {
+                match cost.parts.as_slice() {
+                    [CostPart::PayLife(v)] if !matches!(v, Value::Const(_)) => Some(v.clone()),
+                    _ => None,
+                }
+            }
             Effect::Seq(v) => v.last().and_then(life_paid),
             Effect::AsPlayer { effect, .. } => life_paid(effect),
             _ => None,

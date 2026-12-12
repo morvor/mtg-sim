@@ -79,7 +79,9 @@ fn opening_hand(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
             // "If you do, when each opponent casts their first spell of the game, counter
             // that spell unless that player pays {1}." (Chancellor of the Annex): about
             // each opponent's first spell (`kw::first_spell_of_game`).
-            if let Some(e) = r.strip_prefix("when each opponent casts their first spell of the game, ") {
+            if let Some(e) =
+                r.strip_prefix("when each opponent casts their first spell of the game, ")
+            {
                 let body = crate::oracle::effects::parse_trigger_body(
                     e,
                     ctx,

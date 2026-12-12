@@ -30,7 +30,13 @@ pub fn next_main(t: &mut TestGame, p: PlayerId) {
 /// Gives `p` three mana of each color.
 pub fn mana(t: &mut TestGame, p: PlayerId) {
     use mtg_engine::mana::ManaType;
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         t.g.players[p.idx()].mana_pool.add_type(ty, 3);
     }
 }

@@ -104,9 +104,7 @@ fn battlefield_qualifier(l: &str, b: &mut Builder) -> Option<Effect> {
         " under an opponent's control",
         " attached to you",
     ];
-    let (at, phrase) = phrases
-        .iter()
-        .find_map(|p| l.find(p).map(|i| (i, *p)))?;
+    let (at, phrase) = phrases.iter().find_map(|p| l.find(p).map(|i| (i, *p)))?;
     let before = &l[..at];
     if !(before.ends_with(" the battlefield") || before.ends_with(" the battlefield tapped")) {
         return None;

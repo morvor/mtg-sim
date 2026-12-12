@@ -402,10 +402,7 @@ fn riddlekeeper_isnt_a_cost_to_attack() {
 #[test]
 fn mirror_mockery_token_isnt_attacking_and_is_exiled_anyway() {
     cr!("508.4", "603.7c", "111.7");
-    ruling!(
-        "Mirror Mockery",
-        "Notably, the token won’t be attacking."
-    );
+    ruling!("Mirror Mockery", "Notably, the token won’t be attacking.");
     ruling!(
         "Mirror Mockery",
         "The ability that exiles the token will trigger at end of combat no matter what happens to the original creature or to Mirror Mockery."

@@ -42,7 +42,10 @@ fn aang_airbends_another_creature_on_the_battlefield() {
     let aang = t.enter(P0, AANG);
     t.settle();
     let candidates = first_candidates(&t);
-    assert!(candidates.contains(&Entity::Object(bears)), "{candidates:?}");
+    assert!(
+        candidates.contains(&Entity::Object(bears)),
+        "{candidates:?}"
+    );
     assert!(!candidates.contains(&Entity::Object(t.g.current(aang))));
     assert!(!candidates.contains(&Entity::Object(forest)));
     assert_eq!(t.stack_len(), 1);

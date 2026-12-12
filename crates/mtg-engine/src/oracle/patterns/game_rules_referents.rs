@@ -136,8 +136,7 @@ fn if_that_spell_targets_instead(l: &str, prev: &mut Effect, b: &mut Builder) ->
     // A description that names no zone and doesn't say "card", "spell" or "source" means
     // a permanent (CR 109.2); "a commander you control" is a commander on the battlefield,
     // not a commander spell (CR 903.3d; Bane's Contingency's ruling).
-    let f = if f.zone().is_some() || ["card", "spell", "source"].iter().any(|w| obj.contains(w))
-    {
+    let f = if f.zone().is_some() || ["card", "spell", "source"].iter().any(|w| obj.contains(w)) {
         f
     } else {
         Filter::And(vec![Filter::Permanent, f])
@@ -179,7 +178,10 @@ fn player_shuffles_own_permanent(l: &str, b: &mut Builder) -> Option<Effect> {
     let (obj, owner) = if let Some(o) = r.strip_suffix(" they own") {
         (o, Filter::OwnedBy(PlayerRel::You))
     } else {
-        (r.strip_suffix(" they control")?, Filter::ControlledBy(PlayerRel::You))
+        (
+            r.strip_suffix(" they control")?,
+            Filter::ControlledBy(PlayerRel::You),
+        )
     };
     let (f, false, tail) = crate::oracle::phrases::parse_object_phrase(obj)? else {
         return None;

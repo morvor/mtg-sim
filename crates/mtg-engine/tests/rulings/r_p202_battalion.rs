@@ -16,7 +16,10 @@ fn battalion_attack(t: &mut TestGame, name: &str) -> (ObjectId, Vec<ObjectId>) {
     let b = t.battlefield(P0, "Grizzly Bears");
     let p1 = Entity::Player(P1);
     attack_with(t, &[(c, p1), (a, p1), (b, p1)]);
-    assert_eq!(triggers_on_stack(t, "at least two other creatures attack"), 1);
+    assert_eq!(
+        triggers_on_stack(t, "at least two other creatures attack"),
+        1
+    );
     (c, vec![a, b])
 }
 
@@ -41,7 +44,10 @@ fn makeshift_battalions_attackers_can_attack_different_defenders() {
             (b, Entity::Player(P2)),
         ],
     );
-    assert_eq!(triggers_on_stack(&t, "at least two other creatures attack"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "at least two other creatures attack"),
+        1
+    );
     t.resolve_all();
     assert_eq!(t.counters(mb, counters::PLUS1), 1);
 }
@@ -156,7 +162,10 @@ fn frontline_medic_doesnt_protect_creatures_arriving_later() {
     for id in [medic, bears[0], bears[1]] {
         assert!(t.obj_now(id).chars.has_keyword(KeywordKind::Indestructible));
     }
-    assert!(!t.obj_now(late).chars.has_keyword(KeywordKind::Indestructible));
+    assert!(!t
+        .obj_now(late)
+        .chars
+        .has_keyword(KeywordKind::Indestructible));
     destroy(&mut t, late);
     destroy(&mut t, medic);
     assert!(!t.on_battlefield(late));

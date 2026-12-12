@@ -157,7 +157,9 @@ fn anticausal_vestige_counts_lands_you_control() {
     assert_eq!(choices.len(), 1);
     assert!(choices[0].contains(&obj(bears)));
     assert!(
-        choices[0].iter().all(|e| t.g.obj(e.object().unwrap()).chars.name != "Hill Giant"),
+        choices[0]
+            .iter()
+            .all(|e| t.g.obj(e.object().unwrap()).chars.name != "Hill Giant"),
         "mana value 4 is more than two lands"
     );
     let bears_now = t.named_on_battlefield("Grizzly Bears");

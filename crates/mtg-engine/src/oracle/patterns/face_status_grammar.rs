@@ -63,7 +63,9 @@ fn exiled_face_down(e: Effect) -> Option<Effect> {
     let mut json = serde_json::to_value(&e).ok()?;
     let mut n = 0;
     walk(&mut json, &mut n);
-    (n == 1).then(|| serde_json::from_value(json).ok()).flatten()
+    (n == 1)
+        .then(|| serde_json::from_value(json).ok())
+        .flatten()
 }
 
 /// "[instruction exiling something] face down": the instruction, with the cards exiled
@@ -403,7 +405,9 @@ fn exiled_with_source() -> Filter {
 fn face_up_objects(s: &str, b: &mut Builder) -> Option<Sel> {
     let s = s.trim();
     match s {
-        "the exiled card" | "the exiled cards" | "all cards exiled with ~"
+        "the exiled card"
+        | "the exiled cards"
+        | "all cards exiled with ~"
         | "each card exiled with ~" => return Some(Sel::All(exiled_with_source())),
         _ => {}
     }
@@ -550,8 +554,7 @@ fn list_face_down_characteristics(e: &mut Effect, mods: &[Modification]) -> bool
             J::Object(m) => {
                 let face_down_entry = m.get("zone").and_then(|z| z.as_str()) == Some("Battlefield")
                     && m.get("face_down") == Some(&J::Bool(true))
-                    && m
-                        .get("with_mods")
+                    && m.get("with_mods")
                         .is_some_and(|w| w.as_array().is_some_and(|a| a.is_empty()));
                 if face_down_entry {
                     m.insert("with_mods".into(), mods.clone());
@@ -628,7 +631,7 @@ fn p_face_up_or_down(l: &str, b: &mut Builder) -> Option<Effect> {
             chosen_creature: b.chosen_creature.clone(),
             group: b.group.clone(),
             named: b.named.clone(),
-        its_is_it: b.its_is_it,
+            its_is_it: b.its_is_it,
             chose_one_or_more: b.chose_one_or_more,
             it_before_sacrifice: b.it_before_sacrifice.clone(),
             ctx: b.ctx,
@@ -675,17 +678,17 @@ fn p_manifest_cards(l: &str, b: &mut Builder) -> Option<Effect> {
     {
         (KeywordAction::Manifest, r)
     } else {
-        let r = l.strip_prefix("cloak ").or_else(|| l.strip_prefix("cloaks "))?;
+        let r = l
+            .strip_prefix("cloak ")
+            .or_else(|| l.strip_prefix("cloaks "))?;
         (KeywordAction::Cloak, r)
     };
     let (what, n) = if let Some(whose) = r.strip_prefix("the top card of ") {
         let who = match whose {
             "that player's library" | "their library" => b.it_player.clone(),
             "target player's library" | "target opponent's library" => {
-                let (who, rest) = crate::oracle::effects::player_ref(
-                    whose.strip_suffix("'s library")?,
-                    b,
-                )?;
+                let (who, rest) =
+                    crate::oracle::effects::player_ref(whose.strip_suffix("'s library")?, b)?;
                 if !end(&rest).is_empty() {
                     return None;
                 }
@@ -714,7 +717,8 @@ fn p_manifest_cards(l: &str, b: &mut Builder) -> Option<Effect> {
             },
             Value::c(1),
         )
-    } else if let Some(x) = r.strip_prefix("a number of cards from the top of your library equal to ")
+    } else if let Some(x) =
+        r.strip_prefix("a number of cards from the top of your library equal to ")
     {
         let (n, rest) = super::value_grammar::parse_value(x, b)?;
         if !end(&rest).is_empty() {
@@ -902,16 +906,24 @@ fn f_manifest_some(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
         return false;
     };
     let n = n.as_const();
-    let rest = [", then put the other ", ", and put the other ", " and put the other "]
+    let rest = [
+        ", then put the other ",
+        ", and put the other ",
+        " and put the other ",
+    ]
+    .iter()
+    .find_map(|p| r.strip_prefix(p))
+    .map(|x| (true, x))
+    .or_else(|| {
+        [
+            ", then put the rest ",
+            ", and put the rest ",
+            " and put the rest ",
+        ]
         .iter()
         .find_map(|p| r.strip_prefix(p))
-        .map(|x| (true, x))
-        .or_else(|| {
-            [", then put the rest ", ", and put the rest ", " and put the rest "]
-                .iter()
-                .find_map(|p| r.strip_prefix(p))
-                .map(|x| (false, x))
-        });
+        .map(|x| (false, x))
+    });
     let Some((single, x)) = rest else {
         return false;
     };
@@ -938,7 +950,10 @@ fn f_manifest_some(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
             who: PlayerRef::You,
             options: vec![
                 ("Top of library".into(), Effect::Noop),
-                ("Bottom of library".into(), rest_of(Destination::library_bottom())),
+                (
+                    "Bottom of library".into(),
+                    rest_of(Destination::library_bottom()),
+                ),
             ],
         }
     } else {

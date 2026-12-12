@@ -46,7 +46,11 @@ fn additional_cards_looked_at_are_among_the_cards_surveilled() {
     let b = t.library_top(P0, "Island");
     let a = t.library_top(P0, "Swamp");
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![c, a], vec![b]));
+    t.answer(
+        P0,
+        DecisionKind::Surveil,
+        Answer::Split(vec![c, a], vec![b]),
+    );
     surveil(&mut t, P0, 1);
     assert_eq!(surveilled_cards(&t), vec![vec![a, b, c]]);
     assert!(t.in_graveyard(P0, "Island"));
@@ -92,7 +96,10 @@ fn surveilling_zero_is_no_surveil_event() {
 #[test]
 fn surveilling_with_an_empty_library_still_triggers() {
     cr!("701.25d");
-    ruling!("Dimir Spybug", "It even triggers if you have no cards in your library.");
+    ruling!(
+        "Dimir Spybug",
+        "It even triggers if you have no cards in your library."
+    );
     let mut t = TestGame::new(2);
     let bug = t.battlefield(P0, "Dimir Spybug");
     clear_library(&mut t, P0);

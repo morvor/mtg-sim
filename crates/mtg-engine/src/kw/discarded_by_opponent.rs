@@ -20,7 +20,8 @@ use crate::types::*;
 
 /// `TriggerCond::Custom` name of "when a spell or ability an opponent controls causes you
 /// to discard ~".
-pub const DISCARDED_BY_OPPONENT: &str = "a spell or ability an opponent controls causes you to discard this";
+pub const DISCARDED_BY_OPPONENT: &str =
+    "a spell or ability an opponent controls causes you to discard this";
 
 pub struct DiscardedByOpponent;
 

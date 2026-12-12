@@ -109,7 +109,10 @@ fn kaitos_extra_activation_isnt_additive() {
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[obj(c)]);
     }
-    t.attack(&[(knight, Entity::Player(P1)), (bears, Entity::Player(P1))], &[]);
+    t.attack(
+        &[(knight, Entity::Player(P1)), (bears, Entity::Player(P1))],
+        &[],
+    );
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
     assert!(t.in_hand(P0, "Youthful Knight"));

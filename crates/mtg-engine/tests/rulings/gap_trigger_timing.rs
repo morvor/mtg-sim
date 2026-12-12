@@ -386,7 +386,10 @@ fn fumiko_bushido_bonus_is_calculated_as_the_trigger_resolves() {
     let fumiko = t.battlefield(P1, "Fumiko the Lowblood");
     let b1 = t.battlefield(P0, "Grizzly Bears");
     let b2 = t.battlefield(P0, "Grizzly Bears");
-    attack_with(&mut t, &[(b1, Entity::Player(P1)), (b2, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(b1, Entity::Player(P1)), (b2, Entity::Player(P1))],
+    );
     t.answer(
         P1,
         DecisionKind::Blockers,
@@ -615,7 +618,11 @@ fn kodama_soulshift_x_is_determined_as_it_dies_and_counts_itself() {
     t.resolve();
     assert!(t.in_graveyard(P0, "Kodama of the Center Tree"));
     t.settle();
-    assert_eq!(t.stack_len(), 1, "soulshift 5 triggered and targeted Kodama itself");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "soulshift 5 triggered and targeted Kodama itself"
+    );
     t.answer_yes(P0, true);
     t.resolve();
     assert!(t.in_hand(P0, "Kodama of the Center Tree"));

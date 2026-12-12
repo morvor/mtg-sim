@@ -126,12 +126,7 @@ fn overloaded_ability(a: &Ability) -> Ability {
         }),
         None => a.clone(),
     };
-    cache
-        .lock()
-        .unwrap()
-        .entry(a.uid)
-        .or_insert(result)
-        .clone()
+    cache.lock().unwrap().entry(a.uid).or_insert(result).clone()
 }
 
 /// What "each [description of target slot]" selects as the spell resolves.
@@ -153,9 +148,10 @@ fn each_of(spec: &TargetSpec) -> Sel {
             Sel::Players(PlayerRef::Each(pf.clone())),
         ]),
         TargetKind::Spell(f) => Sel::All(Filter::and(vec![f.clone(), Filter::Spell])),
-        TargetKind::Ability(f) | TargetKind::SpellOrAbility(f) => {
-            Sel::All(Filter::and(vec![f.clone(), Filter::InZone(ZoneKind::Stack)]))
-        }
+        TargetKind::Ability(f) | TargetKind::SpellOrAbility(f) => Sel::All(Filter::and(vec![
+            f.clone(),
+            Filter::InZone(ZoneKind::Stack),
+        ])),
     }
 }
 
@@ -229,7 +225,11 @@ fn unlock_restrictions(v: J, specs: &[TargetSpec]) -> J {
                 })
                 .collect(),
         ),
-        J::Array(a) => J::Array(a.into_iter().map(|x| unlock_restrictions(x, specs)).collect()),
+        J::Array(a) => J::Array(
+            a.into_iter()
+                .map(|x| unlock_restrictions(x, specs))
+                .collect(),
+        ),
         other => other,
     }
 }

@@ -26,7 +26,10 @@ const FOUND: Var = vars::USER + 2312;
 
 fn search_same_name_of(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let r = l.strip_prefix("then ").unwrap_or(l).strip_prefix("search ")?;
+    let r = l
+        .strip_prefix("then ")
+        .unwrap_or(l)
+        .strip_prefix("search ")?;
     let (all_zones, r) = [
         ("that player's graveyard, hand, and library for ", true),
         ("their graveyard, hand, and library for ", true),
@@ -151,9 +154,7 @@ const REVEALED_FOUND: Var = vars::USER + 2313;
 /// The search of `e` that leaves the cards it finds where they are, if `e` is one.
 fn search_in_place(e: &mut Effect) -> Option<&mut SearchSpec> {
     match e {
-        Effect::SearchCards(s) if s.dests.is_empty() && s.shuffle == SearchShuffle::No => {
-            Some(s)
-        }
+        Effect::SearchCards(s) if s.dests.is_empty() && s.shuffle == SearchShuffle::No => Some(s),
         Effect::Seq(v) if v.len() == 1 => search_in_place(&mut v[0]),
         Effect::May { effect, .. } => search_in_place(effect),
         _ => None,
@@ -205,7 +206,10 @@ const IF_YOU_SEARCHED: &str = "search_grammar_2: if you searched";
 /// cards ..." (Burning-Rune Demon): the cards found are revealed (only if the player
 /// searched) and stay where they are for what follows.
 fn if_you_do_reveal_those_cards(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    if !matches!(l, "if you do, reveal those cards" | "if you do, reveal them") {
+    if !matches!(
+        l,
+        "if you do, reveal those cards" | "if you do, reveal them"
+    ) {
         return false;
     }
     let may = matches!(prev, Effect::May { .. });
@@ -300,7 +304,10 @@ inventory::submit! {
 /// The cards an earlier instruction named ("the chosen cards", "the rest"), if `s` is
 /// one of those names exactly.
 fn named_cards(s: &str, b: &Builder) -> Option<Sel> {
-    b.named.iter().rev().find_map(|(n, sel)| (n == s).then(|| sel.clone()))
+    b.named
+        .iter()
+        .rev()
+        .find_map(|(n, sel)| (n == s).then(|| sel.clone()))
 }
 
 /// "Shuffle the chosen cards into your library", "put the rest onto the battlefield
@@ -397,16 +404,20 @@ fn for_each_search_same_name(l: &str, b: &mut Builder) -> Option<Effect> {
     if !matches!(noun, "creature" | "permanent") {
         return None;
     }
-    let desc = desc.strip_prefix("a ").or_else(|| desc.strip_prefix("an "))?;
+    let desc = desc
+        .strip_prefix("a ")
+        .or_else(|| desc.strip_prefix("an "))?;
     let f = super::card_flow_search::card_filter(desc, b)?;
-    let search = crate::kw::search_each_same_name::effect(&crate::kw::search_each_same_name::Spec {
-        objects: sel,
-        whose,
-        filter: f,
-        optional,
-    })?;
+    let search =
+        crate::kw::search_each_same_name::effect(&crate::kw::search_each_same_name::Spec {
+            objects: sel,
+            whose,
+            filter: f,
+            optional,
+        })?;
     b.it = Sel::Var(ALL_FOUND);
-    b.named.push(("those cards".to_string(), Sel::Var(ALL_FOUND)));
+    b.named
+        .push(("those cards".to_string(), Sel::Var(ALL_FOUND)));
     Some(Effect::seq(vec![
         search,
         Effect::Store {
@@ -427,7 +438,10 @@ fn shares_land_type<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str
     let (negate, r) = if let Some(r) = t.strip_prefix("that shares a land type with ") {
         (false, r)
     } else {
-        (true, t.strip_prefix("that doesn't share a land type with ")?)
+        (
+            true,
+            t.strip_prefix("that doesn't share a land type with ")?,
+        )
     };
     let (sel, rest) = super::filters_relational::object_in(r)?;
     let Sel::All(objs) = sel else {

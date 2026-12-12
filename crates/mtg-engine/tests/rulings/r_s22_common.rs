@@ -50,7 +50,11 @@ pub fn check_free_cast_costs(fc: &FreeCaster) {
         t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
         t.answer_targets(P0, &[Entity::Object(giant)]);
     });
-    assert_eq!(tapped_named(&t, P0, "Wastes"), 4, "the kicker cost was paid");
+    assert_eq!(
+        tapped_named(&t, P0, "Wastes"),
+        4,
+        "the kicker cost was paid"
+    );
     assert!(t.in_graveyard(P1, "Hill Giant"), "the spell was kicked");
     // Not kicked: 2 damage.
     let mut t = TestGame::new(2);
@@ -122,12 +126,12 @@ pub fn check_free_cast_costs(fc: &FreeCaster) {
     assert!(t.on_battlefield(bears));
     assert_eq!(tapped_named(&t, P0, "Island"), 0);
     let offered_overload = t.asked()[from..].iter().any(|(_, d)| match d {
-        Decision::ChooseOption { options, .. } => {
-            options.iter().any(|o| o.to_lowercase().contains("overload"))
-        }
-        Decision::ChooseCastingMethod { options, .. } => {
-            options.iter().any(|o| o.to_lowercase().contains("overload"))
-        }
+        Decision::ChooseOption { options, .. } => options
+            .iter()
+            .any(|o| o.to_lowercase().contains("overload")),
+        Decision::ChooseCastingMethod { options, .. } => options
+            .iter()
+            .any(|o| o.to_lowercase().contains("overload")),
         _ => false,
     });
     assert!(!offered_overload, "overload was offered");
@@ -174,9 +178,10 @@ pub fn choose_names_when_offered(t: &mut TestGame, p: PlayerId, names: &[&str]) 
                     let hits: Vec<Entity> = candidates
                         .iter()
                         .filter(|e| match e {
-                            Entity::Object(o) => {
-                                self.names.iter().any(|n| g.obj(*o).chars.name == n.as_str())
-                            }
+                            Entity::Object(o) => self
+                                .names
+                                .iter()
+                                .any(|n| g.obj(*o).chars.name == n.as_str()),
                             _ => false,
                         })
                         .copied()

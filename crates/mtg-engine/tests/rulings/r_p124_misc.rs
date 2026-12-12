@@ -147,7 +147,11 @@ fn dark_dabbling_doesnt_count_itself() {
         destroy(&mut t, bears);
         destroy(&mut t, giant);
         assert!(t.on_battlefield(bears));
-        assert_eq!(t.on_battlefield(giant), giant_survives, "{instants} instants");
+        assert_eq!(
+            t.on_battlefield(giant),
+            giant_survives,
+            "{instants} instants"
+        );
     }
 }
 
@@ -218,7 +222,10 @@ fn liliana_has_only_the_characteristics_of_its_face_up_face() {
     );
     supported("Liliana, Heretical Healer // Liliana, Defiant Necromancer");
     let mut t = TestGame::new(2);
-    let liliana = t.battlefield(P0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    let liliana = t.battlefield(
+        P0,
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    );
     assert!(is_creature(&mut t, liliana));
     let bears = t.battlefield(P0, "Grizzly Bears");
     destroy(&mut t, bears);
@@ -257,7 +264,9 @@ fn boromir_counters_only_spells_cast_with_no_mana() {
     t.lands(P1, "Island", 3);
     let tt = t.graveyard(P1, "Think Twice");
     let hand = t.hand_size(P1);
-    t.cast(P1, tt).method(CastMethod::Keyword(KeywordKind::Flashback)).go();
+    t.cast(P1, tt)
+        .method(CastMethod::Keyword(KeywordKind::Flashback))
+        .go();
     t.settle();
     assert_eq!(t.stack_len(), 1, "no trigger");
     t.resolve_all();

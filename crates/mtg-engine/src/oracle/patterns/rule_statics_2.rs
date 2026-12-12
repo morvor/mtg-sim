@@ -86,9 +86,9 @@ fn rule_statics(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability
     let rest = l.strip_prefix("as long as ~ is on the battlefield, ")?;
     let original = text.get(l.len() - rest.len()..).unwrap_or(rest);
     let v = crate::oracle::statics::parse_static(original, ctx)?;
-    let all_battlefield = v.iter().all(|a| {
-        matches!(&a.kind, AbilityKind::Static(s) if s.zone == FunctionZone::Battlefield)
-    });
+    let all_battlefield = v
+        .iter()
+        .all(|a| matches!(&a.kind, AbilityKind::Static(s) if s.zone == FunctionZone::Battlefield));
     all_battlefield.then(|| {
         v.into_iter()
             .map(|a| AbilityDef::new(a.kind.clone(), text))
@@ -181,7 +181,8 @@ fn tap_abilities_cant_be_activated(
         return None;
     }
     let l = end(l);
-    let (head, tail) = l.split_once(", and their activated abilities with {t} in their costs can't be activated")?;
+    let (head, tail) =
+        l.split_once(", and their activated abilities with {t} in their costs can't be activated")?;
     if !tail.is_empty() {
         return None;
     }
@@ -212,7 +213,10 @@ fn cast_self_from_exile(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec
     let condition = if r.is_empty() {
         None
     } else {
-        Some(crate::oracle::statics::parse_condition(r.strip_prefix(" as long as ")?, ctx)?)
+        Some(crate::oracle::statics::parse_condition(
+            r.strip_prefix(" as long as ")?,
+            ctx,
+        )?)
     };
     let mut s = StaticAbility::new(StaticEffect::PlayPermission(PlayPermission {
         who: PlayerRel::You,

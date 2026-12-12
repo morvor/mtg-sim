@@ -118,7 +118,13 @@ fn shuffle_zones_into_library(l: &str, _b: &mut Builder) -> Option<Effect> {
         (false, l.strip_prefix("shuffle your ")?)
     };
     let (zones, lib) = r.split_once(" into ")?;
-    if lib != if each { "their library" } else { "your library" } {
+    if lib
+        != if each {
+            "their library"
+        } else {
+            "your library"
+        }
+    {
         return None;
     }
     let who = if each {

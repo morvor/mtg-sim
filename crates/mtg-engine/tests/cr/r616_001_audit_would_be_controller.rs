@@ -42,7 +42,10 @@ fn the_new_would_be_controller_chooses_among_the_remaining_gather_specimens() {
     let (probe, _) = bears_under_three_gather_specimens(&[]);
     let choices = replacement_choices(&probe);
     assert_eq!(choices.len(), 2, "{choices:?}");
-    assert_eq!(choices[0].0, P2, "the controller of the creature spell chooses first");
+    assert_eq!(
+        choices[0].0, P2,
+        "the controller of the creature spell chooses first"
+    );
     assert_eq!(choices[0].1.len(), 3);
     // P2 applies P0's Gather Specimens first: P0, the new would-be controller, chooses
     // which of P1's and P3's applies next (the last one applied wins).
@@ -55,7 +58,11 @@ fn the_new_would_be_controller_chooses_among_the_remaining_gather_specimens() {
             "{choices:?}"
         );
         assert_eq!(choices[1].1.len(), 2);
-        assert_eq!(controller(&mut t, bears), winner, "P0 picked option {second}");
+        assert_eq!(
+            controller(&mut t, bears),
+            winner,
+            "P0 picked option {second}"
+        );
     }
 }
 
@@ -104,7 +111,11 @@ fn after_gather_specimens_its_caster_orders_the_copy_effects() {
         (essence, "Grizzly Bears"),
         (reflection, "Essence of the Wild"),
     ] {
-        let other = if first == essence { reflection } else { essence };
+        let other = if first == essence {
+            reflection
+        } else {
+            essence
+        };
         let (mut t, giant) =
             giant_under_specimens_and_two_copy_effects(&[(P0, first), (P1, other)]);
         assert_eq!(controller(&mut t, giant), P0);
@@ -140,7 +151,10 @@ fn a_card_reanimated_from_an_opponents_graveyard_has_its_entry_ordered_by_the_re
     let (probe, _) = run(&[]);
     let choices = replacement_choices(&probe);
     assert_eq!(choices.len(), 1, "{choices:?}");
-    assert_eq!(choices[0].0, P0, "the player it enters under, not its owner");
+    assert_eq!(
+        choices[0].0, P0,
+        "the player it enters under, not its owner"
+    );
     let essence = option_index(&choices[0].1, "Essence of the Wild");
     let reflection = option_index(&choices[0].1, "Infinite Reflection");
     for (first, other, copied) in [

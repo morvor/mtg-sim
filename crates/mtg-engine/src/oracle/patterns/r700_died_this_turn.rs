@@ -51,9 +51,9 @@ fn parse(c: &str) -> Option<Condition> {
     }
     // Whether a dies event of this turn matches, regardless of whether anything triggered
     // on it (CR 603.1b).
-    Some(Condition::AllTriggerConditionsThisTurn(vec![TriggerCond::Dies(
-        Filter::and(parts),
-    )]))
+    Some(Condition::AllTriggerConditionsThisTurn(vec![
+        TriggerCond::Dies(Filter::and(parts)),
+    ]))
 }
 
 inventory::submit! {

@@ -29,9 +29,8 @@ fn not_this_turn(l: &str, _b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "game rules: the legend rule doesn't apply to permanents you control this turn", priority: 100, parse: not_this_turn } }
 
 fn exactly_two_named(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let r = end(l).strip_prefix(
-        "if there are exactly two permanents named ~ on the battlefield, ",
-    )?;
+    let r =
+        end(l).strip_prefix("if there are exactly two permanents named ~ on the battlefield, ")?;
     if legend_rule(r)? != " to them" {
         return None;
     }

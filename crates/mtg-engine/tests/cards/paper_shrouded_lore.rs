@@ -8,7 +8,10 @@ use mtg_engine::*;
 #[test]
 fn you_get_the_last_card_chosen() {
     cr!("608.2c");
-    ruling!("Shrouded Lore", "As soon as you decline to pay {B}, the last card that was chosen");
+    ruling!(
+        "Shrouded Lore",
+        "As soon as you decline to pay {B}, the last card that was chosen"
+    );
     let mut t = TestGame::new(2);
     let a = t.graveyard(P0, "Grizzly Bears");
     let b = t.graveyard(P0, "Craw Wurm");

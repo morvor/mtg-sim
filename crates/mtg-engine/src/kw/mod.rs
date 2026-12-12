@@ -408,6 +408,10 @@ pub trait KeywordRules: Sync + Send {
     fn keeps_unattached_aura(&self, g: &Game, aura: ObjectId) -> bool {
         false
     }
+    /// Called when the permanent `obj` has become unattached ([`Game::unattach`]): rules
+    /// about what a permanent does once it's unattached ("If a bestowed Aura becomes
+    /// unattached, it ceases to be bestowed", CR 702.103f).
+    fn became_unattached(&self, g: &mut Game, obj: ObjectId) {}
     /// Replaces `p`'s paying `n` (> 0) life, which they can pay (CR 119.4), with something
     /// else ("If you would pay life ..., exile that many cards ... instead"); returns true
     /// if it did (the life counts as paid).
@@ -1232,6 +1236,13 @@ pub fn pay_life_instead(g: &mut Game, p: PlayerId, n: u32) -> bool {
 /// its owner's graveyard (see [`KeywordRules::keeps_unattached_aura`]).
 pub fn keeps_unattached_aura(g: &Game, aura: ObjectId) -> bool {
     registry().iter().any(|r| r.keeps_unattached_aura(g, aura))
+}
+
+/// See [`KeywordRules::became_unattached`].
+pub fn became_unattached(g: &mut Game, obj: ObjectId) {
+    for r in registry() {
+        r.became_unattached(g, obj);
+    }
 }
 
 /// See [`KeywordRules::extra_loyalty_activations`].

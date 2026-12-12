@@ -8,8 +8,8 @@
 use mtg_engine::casting::PERMISSION_COST;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn assert_supported(names: &[&str]) {
@@ -177,9 +177,9 @@ fn chiss_goria_artifact_cast_from_among_them_has_affinity() {
     t.g.turn.priority = Some(P0);
     t.g.recompute();
     assert!(
-        t.g.legal_actions(P0).iter().any(
-            |a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == wall)
-        ),
+        t.g.legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == wall)),
         "{}",
         t.dump_log()
     );
@@ -442,9 +442,18 @@ fn lukka_exiled_creature_cards_may_be_cast_while_you_control_a_lukka() {
     assert_eq!(t.zone(bears), Zone::Exile);
     t.lands(P0, "Forest", 2);
     // The noncreature card gained nothing.
-    let bolt = t.g.exile.iter().copied().find(|o| t.g.obj(*o).chars.name == "Lightning Bolt").unwrap();
+    let bolt =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name == "Lightning Bolt")
+            .unwrap();
     t.lands(P0, "Mountain", 1);
-    assert!(t.cast(P0, bolt).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     t.cast(P0, bears).go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);

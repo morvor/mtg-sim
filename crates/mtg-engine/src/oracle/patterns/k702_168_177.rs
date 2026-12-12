@@ -444,7 +444,8 @@ fn spells_you_cast_gain_cost_keyword(
     let (kw_text, as_cast) = match rest.strip_prefix("have ") {
         Some(k) => (k, false),
         None => (
-            rest.strip_prefix("gain ")?.strip_suffix(" as you cast them")?,
+            rest.strip_prefix("gain ")?
+                .strip_suffix(" as you cast them")?,
             true,
         ),
     };
@@ -462,11 +463,7 @@ fn spells_you_cast_gain_cost_keyword(
         Some(t) => Filter::Type(t),
         None => {
             let mut c = subject.chars();
-            let name: String = c
-                .next()?
-                .to_uppercase()
-                .chain(c)
-                .collect();
+            let name: String = c.next()?.to_uppercase().chain(c).collect();
             crate::types::subtype_kind(&name)?;
             Filter::Subtype(SmolStr::new(name))
         }

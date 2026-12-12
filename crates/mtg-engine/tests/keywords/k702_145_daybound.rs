@@ -32,7 +32,11 @@ fn daybound_and_nightbound_lines_compile() {
         "Hound Tamer // Untamed Pup",
     ] {
         let def = mtg_engine::card::card(c);
-        assert!(def.unsupported_text().is_empty(), "{c}: {:?}", def.unsupported_text());
+        assert!(
+            def.unsupported_text().is_empty(),
+            "{c}: {:?}",
+            def.unsupported_text()
+        );
         // Daybound on the front face, nightbound on the back face.
         let words = |face| -> Vec<String> {
             def.characteristics(face)

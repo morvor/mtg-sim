@@ -28,6 +28,9 @@ fn no_counter_moves_onto_a_creature_that_cant_have_counters_put_on_it() {
     let keepers = t.enter(P0, "Melira's Keepers");
     t.resolve_all();
     assert_eq!(t.counters(keepers, counters::PLUS1), 0);
-    assert!(t.on_battlefield(initiate), "the Initiate keeps its counter and lives");
+    assert!(
+        t.on_battlefield(initiate),
+        "the Initiate keeps its counter and lives"
+    );
     assert_eq!(t.counters(initiate, counters::PLUS1), 1);
 }

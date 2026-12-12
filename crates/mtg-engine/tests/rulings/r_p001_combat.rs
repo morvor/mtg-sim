@@ -141,7 +141,11 @@ fn blackcleave_cliffs_enters_tapped_with_three_other_lands() {
         let card = t.hand(P0, "Blackcleave Cliffs");
         t.play_land(P0, card).unwrap();
         let cliffs = t.g.current(card);
-        assert_eq!(t.obj_now(cliffs).tapped, others >= 3, "{others} other lands");
+        assert_eq!(
+            t.obj_now(cliffs).tapped,
+            others >= 3,
+            "{others} other lands"
+        );
     }
 }
 

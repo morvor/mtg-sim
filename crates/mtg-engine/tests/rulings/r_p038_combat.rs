@@ -242,7 +242,9 @@ fn king_haralds_revenge_must_be_blocked_by_at_least_one_creature() {
     supported("King Harald's Revenge");
     // Returns whether the blocks P1 tries are kept as declared, and whether the pumped
     // creature ends up blocked.
-    fn run(blocks: fn(ObjectId, ObjectId, ObjectId, ObjectId) -> Vec<(ObjectId, ObjectId)>) -> (bool, bool) {
+    fn run(
+        blocks: fn(ObjectId, ObjectId, ObjectId, ObjectId) -> Vec<(ObjectId, ObjectId)>,
+    ) -> (bool, bool) {
         let mut t = TestGame::new(2);
         let target = t.battlefield(P0, "Grizzly Bears");
         let other = t.battlefield(P0, "Hill Giant");
@@ -254,9 +256,7 @@ fn king_haralds_revenge_must_be_blocked_by_at_least_one_creature() {
         t.answer(P1, DecisionKind::Blockers, Answer::Blockers(wanted.clone()));
         t.advance_to(P0, Step::DeclareBlockers);
         let c = t.g.combat.as_ref().unwrap();
-        let kept = wanted
-            .iter()
-            .all(|(b, a)| c.blocking(*b).contains(a))
+        let kept = wanted.iter().all(|(b, a)| c.blocking(*b).contains(a))
             && c.blockers.len() == wanted.len();
         (kept, c.is_blocked(target))
     }

@@ -33,7 +33,10 @@ fn plainswalk_is_unblockable_while_the_defender_controls_a_plains() {
             t.battlefield(P0, l);
         }
         t.set_step(P0, Step::BeginningOfCombat);
-        declare(&mut t, &[(r, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+        declare(
+            &mut t,
+            &[(r, Entity::Player(P1)), (bears, Entity::Player(P1))],
+        );
         go_to(&mut t, Step::DeclareAttackers);
         assert_eq!(
             t.g.can_block(wall, r),
@@ -65,7 +68,11 @@ fn miracle_with_x_casts_for_the_miracle_cost() {
         t.g.obj(spell).stack.as_ref().unwrap().cast.method,
         CastMethod::Keyword(KeywordKind::Miracle)
     );
-    assert_eq!(untapped(&t), 0, "{{2}}{{W}}{{W}} paid, not {{4}}{{W}}{{W}}{{W}}");
+    assert_eq!(
+        untapped(&t),
+        0,
+        "{{2}}{{W}}{{W}} paid, not {{4}}{{W}}{{W}}{{W}}"
+    );
     t.resolve_all();
     let angels = subtype_ids(&t, P0, "Angel");
     assert_eq!(angels.len(), 2, "X = 2");
@@ -82,7 +89,10 @@ fn miracle_with_x_casts_for_the_miracle_cost() {
     t.answer_yes(P0, true);
     t.g.draw_cards(P0, 1);
     t.resolve_all();
-    assert_eq!(t.g.find_in_zone(Zone::Hand(P0), "Entreat the Angels").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Hand(P0), "Entreat the Angels").len(),
+        1
+    );
     assert_eq!(count_subtype(&t, P0, "Angel"), 0);
     // Declining to cast it ("may"): it stays in hand and nothing is paid.
     let mut t = TestGame::new(2);
@@ -92,7 +102,10 @@ fn miracle_with_x_casts_for_the_miracle_cost() {
     t.answer_yes(P0, false); // don't cast
     t.g.draw_cards(P0, 1);
     t.resolve_all();
-    assert_eq!(t.g.find_in_zone(Zone::Hand(P0), "Entreat the Angels").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Hand(P0), "Entreat the Angels").len(),
+        1
+    );
     assert_eq!(untapped(&t), 4);
     assert_eq!(count_subtype(&t, P0, "Angel"), 0);
 }
@@ -131,7 +144,9 @@ fn ward_with_mana_and_life_needs_both_paid() {
         if resolves {
             assert_eq!(t.life(P1), life - 2, "{case}");
             assert!(
-                t.named_on_battlefield("Swamp").iter().all(|s| t.obj_now(*s).tapped),
+                t.named_on_battlefield("Swamp")
+                    .iter()
+                    .all(|s| t.obj_now(*s).tapped),
                 "{case}: {{1}}{{B}} and {{2}} paid"
             );
         } else {

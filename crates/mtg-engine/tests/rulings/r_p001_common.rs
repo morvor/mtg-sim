@@ -41,15 +41,14 @@ pub fn can_activate_nth(t: &mut TestGame, p: PlayerId, source: ObjectId, index: 
     t.g.turn.priority = Some(p);
     t.g.recompute();
     let source = t.g.current(source);
-    let Some(uid) = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .nth(index)
-        .map(|a| a.uid)
+    let Some(uid) =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .nth(index)
+            .map(|a| a.uid)
     else {
         return false;
     };

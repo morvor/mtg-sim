@@ -23,11 +23,25 @@ impl Game {
     fn settle_loop(&mut self) -> bool {
         let mut did = false;
         let mut settled = false;
-        for _ in 0..1000 {
+        for i in 0..1000 {
             // CR 800.4c: objects whose default controller left the game are exiled once
             // the effects giving others control of them end.
             did |= crate::multiplayer::exile_orphaned_objects(self);
             self.flush_events();
+            if i == 0 && self.result.is_none() {
+                // CR 603.8: the state the loop starts from is a game state too, and what the
+                // first check changes doesn't undo a triggering (Emperor Crocodile, when a
+                // cost sacrificed Ambush Commander and a bestowed Aura on a Forest is about
+                // to become a creature). What was attached to an object moved since (a
+                // cost, a resolution's last instruction) became unattached as it left (CR
+                // 701.3d): the state triggers see it so.
+                if crate::attach::detach_orphans(self) {
+                    self.flush_events();
+                }
+                let before = crate::settle_export::pending_orders(self);
+                self.check_state_triggers();
+                crate::settle_export::after_state_triggers_start(self, &before);
+            }
             crate::settle_export::loop_top(self);
             if self.result.is_some() {
                 return did;
@@ -36,6 +50,14 @@ impl Game {
             crate::settle_export::after_check(self, performed);
             if performed {
                 did = true;
+                // CR 603.8: a state trigger triggers "as soon as the game state matches the
+                // condition" — also in the state between two checks (Emperor Crocodile, when
+                // the check that kills Ambush Commander leaves a bestowed Aura on a Forest
+                // that's no longer a creature, until the next check makes the Aura one).
+                if self.result.is_none() {
+                    self.check_state_triggers();
+                    crate::settle_export::after_state_triggers_between(self);
+                }
                 continue;
             }
             self.check_state_triggers();
@@ -63,13 +85,18 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
+        // CR 701.3d: what was attached to an object a spell, an ability or a cost moved (or
+        // to a player who left the game) became unattached then; the check sees it so. It
+        // isn't a state-based action, but it changed the game: the check is repeated (as
+        // for one, CR 704.3), which also processes the "becomes unattached" triggers.
+        let detached = crate::attach::detach_orphans(self);
         // Static abilities that make something happen any time the game is in some state
         // (e.g. ascend, CR 702.131b), before state-based actions change that state.
         crate::kw::static_state_checks(self);
         if self.dirty {
             self.recompute();
         }
-        let mut performed = false;
+        let mut performed = detached;
 
         // --- Player losses (704.5a–c, 704.6a–c) -----------------------------
         let two_headed = self.config.variant == Variant::TwoHeadedGiant;
@@ -626,6 +653,10 @@ impl Game {
         // Players who lose at the same time lose simultaneously (CR 104.4a, 704.3); "can't
         // lose" effects apply (CR 101.2).
         self.lose_game_simultaneously(&losers);
+        // What was attached to the permanents this check moved, to the objects that left
+        // the game with a player who lost, or to that player, became unattached as they left
+        // (CR 701.3d, 800.4a): in this check, not by a state-based action of the next one.
+        crate::attach::detach_orphans(self);
         // What the replacement effects applied to this event left for after it ("When it
         // regenerates this way, ..."), now that it's done (register `rider-order`), even
         // when no zone change ran them: a permanent regenerating alone, or along with one

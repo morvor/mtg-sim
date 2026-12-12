@@ -57,7 +57,9 @@ fn cloudform(t: &mut TestGame, top: Option<&str>) -> (ObjectId, Option<ObjectId>
 /// counter dies. Returns the manifested permanent.
 fn guardian_manifests(t: &mut TestGame, top: &str) -> ObjectId {
     supported("Guardian of the Forgotten");
-    if t.named_on_battlefield("Guardian of the Forgotten").is_empty() {
+    if t.named_on_battlefield("Guardian of the Forgotten")
+        .is_empty()
+    {
         t.battlefield(P0, "Guardian of the Forgotten");
     }
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -741,20 +743,19 @@ fn a_shuffled_face_down_pile_is_manifested_and_its_controller_can_look_at_them()
         assert!(!facedown::can_look_at(&t.g, P1, *m));
     }
     // Each went from the graveyard to exile face down, then onto the battlefield.
-    let from_exile: Vec<ObjectId> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            Event::ZoneChange {
-                old,
-                from: Zone::Exile,
-                to: Zone::Battlefield,
-                ..
-            } => Some(*old),
-            _ => None,
-        })
-        .collect();
+    let from_exile: Vec<ObjectId> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::ZoneChange {
+                    old,
+                    from: Zone::Exile,
+                    to: Zone::Battlefield,
+                    ..
+                } => Some(*old),
+                _ => None,
+            })
+            .collect();
     assert_eq!(from_exile.len(), 3);
     assert!(from_exile.iter().all(|o| t.obj(*o).face_down));
     // They're manifested creature cards: the Hill Giant turns face up for {3}{R}.
@@ -822,7 +823,10 @@ fn you_can_look_at_your_face_down_permanents_and_an_effect_may_turn_one_face_up(
     // Attacking with total power 4 (the face-down 2/2 and Grizzly Bears): no trigger.
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.objects[m.0 as usize].summoning_sick = false;
-    attack_with(&mut t, &[(m, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(m, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     t.resolve_all();
     assert_eq!(triggered_from(&t, mastery), 1);
     assert!(t.obj(m).face_down);
@@ -844,7 +848,10 @@ fn you_can_look_at_your_face_down_permanents_and_an_effect_may_turn_one_face_up(
     let g1 = t.battlefield(P0, "Hill Giant");
     let g2 = t.battlefield(P0, "Hill Giant");
     t.answer_yes(P0, true);
-    attack_with(&mut t, &[(g1, Entity::Player(P1)), (g2, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(g1, Entity::Player(P1)), (g2, Entity::Player(P1))],
+    );
     t.resolve_all();
     assert_eq!(triggered_from(&t, mastery), 2);
     assert!(!t.obj(m).face_down);

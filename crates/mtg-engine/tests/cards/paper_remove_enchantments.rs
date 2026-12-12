@@ -51,7 +51,11 @@ fn auras_on_attacking_creatures_of_opponents() {
     t.g.objects[mine.0 as usize].controller = P1;
     t.g.recompute();
     t.set_step(P1, Step::BeginningOfCombat);
-    t.answer(P1, DecisionKind::Attackers, Answer::Attackers(vec![(attacker, Entity::Player(P0))]));
+    t.answer(
+        P1,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(attacker, Entity::Player(P0))]),
+    );
     t.advance_to(P1, Step::DeclareAttackers);
     t.lands(P0, "Plains", 1);
     let s = t.hand(P0, "Remove Enchantments");

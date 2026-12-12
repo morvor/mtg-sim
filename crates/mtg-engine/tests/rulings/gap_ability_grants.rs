@@ -76,14 +76,20 @@ fn necrotic_ooze_regenerates_itself_with_a_graveyard_cards_ability() {
     t.resolve_all();
     t.g.destroy(ooze, None);
     t.settle();
-    assert!(t.on_battlefield(ooze), "Necrotic Ooze has the regeneration shield");
+    assert!(
+        t.on_battlefield(ooze),
+        "Necrotic Ooze has the regeneration shield"
+    );
     // Cudgel Troll's card isn't affected.
     assert_eq!(t.zone(troll), Zone::Graveyard(P1));
 }
 
 #[test]
 fn necrotic_ooze_gains_only_activated_abilities() {
-    ruling!("Necrotic Ooze", "Necrotic Ooze gains only activated abilities.");
+    ruling!(
+        "Necrotic Ooze",
+        "Necrotic Ooze gains only activated abilities."
+    );
     ruling!(
         "Necrotic Ooze",
         "Some keywords are activated abilities; they have colons in their reminder text."
@@ -200,7 +206,11 @@ fn quicksilver_elemental_gains_an_opponents_creatures_abilities_as_its_own() {
     let i = index_of(&mut t, qe, "Sacrifice a creature");
     t.activate(P0, qe, i, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.pt(qe), (base.0 + 2, base.1 + 2), "Quicksilver Elemental gets +2/+2");
+    assert_eq!(
+        t.pt(qe),
+        (base.0 + 2, base.1 + 2),
+        "Quicksilver Elemental gets +2/+2"
+    );
     assert_eq!(t.pt(husk), (2, 2), "not Nantuko Husk");
 }
 
@@ -270,7 +280,8 @@ fn quicksilver_elemental_turned_face_down_cant_be_turned_face_up() {
 /// Exiles `card` with the Cauldron, putting the reflexive +1/+1 counter on `creature`.
 fn cauldron_exiles(t: &mut TestGame, cauldron: ObjectId, card: ObjectId, creature: ObjectId) {
     t.g.untap(cauldron);
-    t.activate(P0, cauldron, 0, &[Entity::Object(card)]).unwrap();
+    t.activate(P0, cauldron, 0, &[Entity::Object(card)])
+        .unwrap();
     t.answer_targets(P0, &[Entity::Object(creature)]);
     t.resolve_all();
 }
@@ -531,7 +542,8 @@ fn manascape_refractor_keeps_linked_activated_abilities_linked() {
     let vault = t.custom(P1, land, Zone::Battlefield);
     let bolt = t.graveyard(P1, "Lightning Bolt");
     let i = index_of(&mut t, refractor, "Exile target card");
-    t.activate(P0, refractor, i, &[Entity::Object(bolt)]).unwrap();
+    t.activate(P0, refractor, i, &[Entity::Object(bolt)])
+        .unwrap();
     t.resolve_all();
     assert!(t.in_exile("Lightning Bolt"));
     t.g.untap(refractor);
@@ -593,7 +605,10 @@ fn skill_borrower_has_cycling_it_cant_use() {
     assert!(has_keyword(&mut t, borrower, KeywordKind::Cycling));
     t.lands(P0, "Forest", 3);
     let i = index_of(&mut t, borrower, "Cycling");
-    assert!(t.activate(P0, borrower, i, &[]).is_err(), "cycling works only from a hand");
+    assert!(
+        t.activate(P0, borrower, i, &[]).is_err(),
+        "cycling works only from a hand"
+    );
 }
 
 #[test]
@@ -612,7 +627,12 @@ fn skill_borrower_abilities_follow_the_top_card() {
     stack_library(
         &mut t,
         P0,
-        &["Prodigal Sorcerer", "Grizzly Bears", "Cudgel Troll", "Island"],
+        &[
+            "Prodigal Sorcerer",
+            "Grizzly Bears",
+            "Cudgel Troll",
+            "Island",
+        ],
     );
     let i = index_of(&mut t, borrower, "deals 1 damage");
     t.activate(P0, borrower, i, &[Entity::Player(P1)]).unwrap();

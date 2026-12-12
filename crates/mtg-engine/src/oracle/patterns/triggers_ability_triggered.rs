@@ -16,7 +16,10 @@ fn ability_triggered(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     {
         (c, true)
     } else {
-        (r.strip_suffix(" causes a triggered ability to trigger")?, false)
+        (
+            r.strip_suffix(" causes a triggered ability to trigger")?,
+            false,
+        )
     };
     let cause = cause
         .strip_prefix("a ")

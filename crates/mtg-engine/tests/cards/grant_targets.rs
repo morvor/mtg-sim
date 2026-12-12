@@ -90,8 +90,7 @@ fn viper_targets_a_creature_attacking_alone() {
         mtg_engine::decision::Answer::Attackers(vec![(a, Entity::Player(P0))]),
     );
     let ok = t.g.run_until(10_000, |g| {
-        g.turn.step == Step::DeclareAttackers
-            && g.turn.stage == mtg_engine::turn::Stage::Priority
+        g.turn.step == Step::DeclareAttackers && g.turn.stage == mtg_engine::turn::Stage::Priority
     });
     assert!(ok);
     let targets = ability_targets(&mut t, viper, 0);
@@ -322,7 +321,10 @@ fn public_execution_weakens_the_other_creatures_of_that_player() {
 #[test]
 fn any_player_may_have_damage_an_earlier_players_choice_counts() {
     cr!("101.4", "608.2e");
-    ruling!("Vexing Devil", "If any of them do, you sacrifice Vexing Devil.");
+    ruling!(
+        "Vexing Devil",
+        "If any of them do, you sacrifice Vexing Devil."
+    );
     assert_supported(&["Browbeat", "Vexing Devil"]);
     // Browbeat: P0 (first in turn order) takes the 5 damage, P1 declines: someone did, so
     // the target doesn't draw.

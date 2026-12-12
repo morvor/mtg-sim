@@ -280,10 +280,7 @@ fn run_seifer(t: &mut TestGame, card: ObjectId, answers: &dyn Fn(&mut TestGame))
     let elves = t.named_on_battlefield("Llanowar Elves")[0];
     t.answer_targets(P0, &[Entity::Object(card)]);
     answers(t);
-    attack_with(
-        t,
-        &[(s, Entity::Player(P1)), (elves, Entity::Player(P1))],
-    );
+    attack_with(t, &[(s, Entity::Player(P1)), (elves, Entity::Player(P1))]);
     block_and_finish(t, P1, &[]);
     t.resolve_all();
     t.clear_answers();
@@ -457,7 +454,8 @@ fn isochron_scepter(t: &mut TestGame, name: &str) -> ObjectId {
 fn run_isochron_scepter(t: &mut TestGame, _card: ObjectId, answers: &dyn Fn(&mut TestGame)) {
     let s = t.named_on_battlefield("Isochron Scepter")[0];
     pool(t, 2);
-    t.activate(P0, s, 0, &[]).expect("activate Isochron Scepter");
+    t.activate(P0, s, 0, &[])
+        .expect("activate Isochron Scepter");
     answers(t);
     t.resolve_all();
     t.clear_answers();

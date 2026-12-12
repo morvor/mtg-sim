@@ -14,7 +14,13 @@ use mtg_engine::*;
 
 fn mana_for_both(t: &mut TestGame) {
     for p in [P0, P1] {
-        for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+        for ty in [
+            ManaType::W,
+            ManaType::U,
+            ManaType::B,
+            ManaType::R,
+            ManaType::G,
+        ] {
             add_mana(t, p, ty, 2);
         }
         add_mana(t, p, ManaType::C, 4);
@@ -144,9 +150,17 @@ fn may_skip_attack(
 
 fn attack_requirement_cases(aura: &str, check_sick: bool) {
     // Able to attack: it must.
-    assert!(!may_skip_attack(aura, "Grizzly Bears", false, |_, _| {}), "{aura}");
+    assert!(
+        !may_skip_attack(aura, "Grizzly Bears", false, |_, _| {}),
+        "{aura}"
+    );
     // Tapped.
-    assert!(may_skip_attack(aura, "Grizzly Bears", false, |t, c| { t.g.tap(c); }), "{aura}");
+    assert!(
+        may_skip_attack(aura, "Grizzly Bears", false, |t, c| {
+            t.g.tap(c);
+        }),
+        "{aura}"
+    );
     // Can't attack.
     assert!(
         may_skip_attack(aura, "Grizzly Bears", false, |t, c| {
@@ -162,7 +176,10 @@ fn attack_requirement_cases(aura: &str, check_sick: bool) {
         "{aura}"
     );
     if check_sick {
-        assert!(may_skip_attack(aura, "Grizzly Bears", true, |_, _| {}), "{aura}");
+        assert!(
+            may_skip_attack(aura, "Grizzly Bears", true, |_, _| {}),
+            "{aura}"
+        );
     }
 }
 

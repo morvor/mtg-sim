@@ -45,7 +45,9 @@ fn shield_target(e: &Effect) -> Option<u8> {
 fn count_prevented(e: &mut Effect) -> usize {
     match e {
         Effect::Seq(v) => v.iter_mut().map(count_prevented).sum(),
-        Effect::If { then, otherwise, .. } => count_prevented(then) + count_prevented(otherwise),
+        Effect::If {
+            then, otherwise, ..
+        } => count_prevented(then) + count_prevented(otherwise),
         Effect::DelayedTrigger { body, .. } => count_prevented(&mut body.effect),
         Effect::AddCounters { n, .. } if matches!(n, Value::Const(1)) => {
             *n = Value::Custom(DAMAGE_PREVENTED_THIS_WAY.into());
@@ -92,8 +94,7 @@ fn delayed_counters_for_each_prevented(l: &str, prev: &mut Effect, b: &mut Build
     let Some(mut delayed) = parse_effect_text(&text, b) else {
         return false;
     };
-    if b.targets.len() != saved || !has_delayed(&delayed) || count_prevented(&mut delayed) != 1
-    {
+    if b.targets.len() != saved || !has_delayed(&delayed) || count_prevented(&mut delayed) != 1 {
         return false;
     }
     *prev = Effect::seq(vec![std::mem::take(prev), delayed]);

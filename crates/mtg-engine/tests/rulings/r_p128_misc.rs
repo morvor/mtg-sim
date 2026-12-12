@@ -598,7 +598,11 @@ fn jayas_phoenix_copy_resolves_first_even_if_the_ability_is_countered() {
         // "+1: You gain 2 life." The Phoenix's delayed ability triggers and copies it.
         activate_containing(&mut t, P0, ajani, "gain 2 life").unwrap();
         t.settle();
-        assert_eq!(t.stack_len(), 2, "the loyalty ability and the Phoenix's trigger");
+        assert_eq!(
+            t.stack_len(),
+            2,
+            "the loyalty ability and the Phoenix's trigger"
+        );
         t.resolve();
         t.settle();
         assert_eq!(t.stack_len(), 2, "the loyalty ability and its copy");

@@ -20,7 +20,13 @@ use mtg_engine::*;
 /// P0 with Rashmi casts the real card `spell` (its mana in the pool) with `top` on top of
 /// their library, answering yes to casting the revealed card; `then` queues the answers
 /// for that free cast. Everything resolves.
-fn rashmi_reveals(t: &mut TestGame, spell: &str, cost: &str, top: &str, then: impl FnOnce(&mut TestGame)) {
+fn rashmi_reveals(
+    t: &mut TestGame,
+    spell: &str,
+    cost: &str,
+    top: &str,
+    then: impl FnOnce(&mut TestGame),
+) {
     t.battlefield(P0, "Rashmi, Eternities Crafter");
     stack_library(t, P0, &[top, "Island"]);
     let card = t.hand(P0, spell);
@@ -47,7 +53,9 @@ fn rashmis_free_cast_pays_additional_costs_but_no_alternative_cost() {
     assert_eq!(count_named(&t, "Mulldrifter"), 1);
     assert_eq!(t.hand_size(P0), 2, "drew two");
     assert!(
-        asked_of(&t, P0, from).iter().all(|d| !matches!(d, Decision::ChooseCastingMethod { .. })),
+        asked_of(&t, P0, from)
+            .iter()
+            .all(|d| !matches!(d, Decision::ChooseCastingMethod { .. })),
         "no alternative cost offered: {:?}",
         asked_of(&t, P0, from)
     );
@@ -96,7 +104,9 @@ fn rashmis_free_cast_ignores_type_timing_but_not_other_restrictions() {
     cast_resolve(&mut t, P0, "Hill Giant", "3R", &[]);
     assert!(t.in_hand(P0, "Mandate of Peace"));
     assert!(
-        !asked_of(&t, P0, from).iter().any(|d| matches!(d, Decision::YesNo { .. })),
+        !asked_of(&t, P0, from)
+            .iter()
+            .any(|d| matches!(d, Decision::YesNo { .. })),
         "not offered: {:?}\n{}",
         asked_of(&t, P0, from),
         t.dump_log()
@@ -141,7 +151,11 @@ fn sunbirds_invocation_free_cast_rules() {
     t.answer_choose_moved(P0, &[obj(drifter)]);
     t.cast(P0, ae).go();
     t.resolve_all();
-    assert_eq!(count_named(&t, "Mulldrifter"), 1, "cast for free, not evoked");
+    assert_eq!(
+        count_named(&t, "Mulldrifter"),
+        1,
+        "cast for free, not evoked"
+    );
     assert_eq!(t.hand_size(P0), 2, "Mulldrifter's two cards");
     // Tormenting Voice revealed by Grizzly Bears (2): its discard must be paid.
     let mut t = TestGame::new(2);
@@ -204,9 +218,16 @@ fn vivien_lets_a_flash_creature_be_cast_from_the_library_at_instant_speed() {
         let card = t.library_top(P0, top);
         mana(&mut t, P0, "1G");
         t.set_step(P1, Step::PrecombatMain);
-        assert_eq!(can_cast(&mut t, P0, card, CastMethod::Normal), castable, "{top} on P1's turn");
+        assert_eq!(
+            can_cast(&mut t, P0, card, CastMethod::Normal),
+            castable,
+            "{top} on P1's turn"
+        );
         t.set_step(P0, Step::PrecombatMain);
-        assert!(can_cast(&mut t, P0, card, CastMethod::Normal), "{top} in P0's main phase");
+        assert!(
+            can_cast(&mut t, P0, card, CastMethod::Normal),
+            "{top} in P0's main phase"
+        );
     }
 }
 
@@ -225,13 +246,17 @@ fn spark_of_creativity_keeps_the_exiled_cards_own_timing() {
     cast_resolve(&mut t, P0, "Spark of Creativity", "R", &[obj(bears)]);
     assert!(t.in_exile("Hill Giant"));
     mana(&mut t, P0, "3R");
-    assert!(can_cast(&mut t, P0, giant, CastMethod::Normal), "main phase, empty stack");
+    assert!(
+        can_cast(&mut t, P0, giant, CastMethod::Normal),
+        "main phase, empty stack"
+    );
     // With a spell on the stack: not castable.
     let shock = t.hand(P1, "Shock");
     mana(&mut t, P1, "R");
     t.answer_targets(P1, &[pl(P0)]);
     t.g.turn.priority = Some(P1);
-    t.g.cast_spell(P1, shock, CastMethod::Normal).expect("Shock");
+    t.g.cast_spell(P1, shock, CastMethod::Normal)
+        .expect("Shock");
     t.g.flush_events();
     assert!(!can_cast(&mut t, P0, giant, CastMethod::Normal));
     t.resolve_all();
@@ -248,7 +273,9 @@ fn kellan_flashback(t: &mut TestGame, then: impl FnOnce(&mut TestGame)) {
     t.battlefield(P0, "Kellan, the Kid");
     let tt = t.graveyard(P0, "Think Twice");
     mana(t, P0, "2U");
-    t.cast(P0, tt).method(CastMethod::Keyword(KeywordKind::Flashback)).go();
+    t.cast(P0, tt)
+        .method(CastMethod::Keyword(KeywordKind::Flashback))
+        .go();
     then(t);
     t.resolve_all();
 }
@@ -271,7 +298,12 @@ fn kellans_free_permanent_spell_with_x_has_x_0() {
     });
     // X was 0 whatever was answered: a 0/0 that died.
     assert!(t.in_graveyard(P0, "Endless One"));
-    assert!(asked_of(&t, P0, from).iter().all(|d| !matches!(d, Decision::ChooseX { .. })), "no X to choose");
+    assert!(
+        asked_of(&t, P0, from)
+            .iter()
+            .all(|d| !matches!(d, Decision::ChooseX { .. })),
+        "no X to choose"
+    );
 }
 
 #[test]
@@ -295,7 +327,10 @@ fn kellans_land_isnt_a_land_play() {
     });
     assert_eq!(count_named(&t, "Mountain"), 1);
     let third = t.hand(P0, "Plains");
-    assert!(!crate::r_s02_common::can_play_land(&mut t, P0, third), "the land play is still used up");
+    assert!(
+        !crate::r_s02_common::can_play_land(&mut t, P0, third),
+        "the land play is still used up"
+    );
 }
 
 #[test]
@@ -319,7 +354,10 @@ fn kellan_uses_the_mana_value_of_the_split_half_cast() {
     let shock = cast(&mut t, P1, "Shock", "R", &[pl(P0)]);
     mana(&mut t, P0, "2U");
     t.answer_targets(P0, &[obj(shock)]);
-    let coop = t.cast(P0, rc).method(CastMethod::Keyword(KeywordKind::Aftermath)).go();
+    let coop = t
+        .cast(P0, rc)
+        .method(CastMethod::Keyword(KeywordKind::Aftermath))
+        .go();
     assert_eq!(mana_value(&t, coop), 3);
     let from = t.asked().len();
     t.answer_yes(P0, true);
@@ -336,7 +374,12 @@ fn kellan_uses_the_mana_value_of_the_split_half_cast() {
     let cd = t.hand(P0, "Cease // Desist");
     assert_eq!(mana_value(&t, cd), 8, "both halves off the stack");
     mana(&mut t, P0, "1B");
-    let cease = t.cast(P0, cd).method(CastMethod::Half(0)).targets(&[]).target(pl(P0)).go();
+    let cease = t
+        .cast(P0, cd)
+        .method(CastMethod::Half(0))
+        .targets(&[])
+        .target(pl(P0))
+        .go();
     assert_eq!(mana_value(&t, cease), 2);
     t.resolve_all();
     assert_eq!(t.life(P0), 22);

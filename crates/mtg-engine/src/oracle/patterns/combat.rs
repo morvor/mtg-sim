@@ -141,11 +141,7 @@ fn combat_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
             let filter = object_filter(rest).or_else(|| object_filter(singular))?;
             // "Them"/"those creatures": the attacking creatures with that quality.
             return Some((
-                TriggerCond::PlayerAttacksWith {
-                    who,
-                    filter,
-                    min,
-                },
+                TriggerCond::PlayerAttacksWith { who, filter, min },
                 Sel::TriggerObjects,
                 PlayerRef::TriggerPlayer,
             ));
@@ -211,8 +207,7 @@ fn combat_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     }
     // "[filter] attacks the player with the most life or tied for most life" (Undercover
     // Butler): part of the trigger event, as for dethrone (CR 702.105a).
-    if let Some(x) =
-        r.strip_suffix(" attacks the player with the most life or tied for most life")
+    if let Some(x) = r.strip_suffix(" attacks the player with the most life or tied for most life")
     {
         return Some((
             TriggerCond::Where {

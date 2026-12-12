@@ -102,11 +102,10 @@ fn primordial_ooze_pays_x_or_takes_x_damage() {
     assert_eq!(t.counters(ooze, "+1/+1"), 3);
     assert!(!t.obj_now(ooze).tapped);
     assert_eq!(t.life(P0), 18);
-    let untapped_forests = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Forest") && !o.tapped)
-        .count();
+    let untapped_forests =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Forest") && !o.tapped)
+            .count();
     assert_eq!(untapped_forests, 0);
     // Four counters, and only three Forests: P0 can't pay {4}; 4 damage.
     upkeep(&mut t, true);

@@ -86,7 +86,9 @@ fn protean_raider_cant_copy_a_creature_entering_with_it() {
     let c = choice_candidates(&t, from, COPY);
     assert_eq!(c.len(), 1);
     assert!(c[0].contains(&Entity::Object(giant)));
-    assert!(!c[0].iter().any(|e| matches!(e, Entity::Object(o) if t.g.current(*o) == t.g.current(wurm))));
+    assert!(!c[0]
+        .iter()
+        .any(|e| matches!(e, Entity::Object(o) if t.g.current(*o) == t.g.current(wurm))));
 }
 
 #[test]

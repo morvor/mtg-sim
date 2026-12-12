@@ -180,7 +180,8 @@ fn questing_beast_makes_only_combat_damage_unpreventable() {
     t.cast(P1, salve).modes(&[1]).go();
     t.resolve_all();
     // The Pyromancer's noncombat damage is prevented by the shield.
-    t.activate(P0, pyro, 0, &[Entity::Player(P1)]).expect("ping");
+    t.activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .expect("ping");
     t.resolve_all();
     assert_eq!(t.life(P1), 20);
     // The Bears' combat damage can't be prevented: neither Holy Day nor what's left of
@@ -188,7 +189,11 @@ fn questing_beast_makes_only_combat_damage_unpreventable() {
     t.attack(&[(bears, Entity::Player(P1))], &[]);
     assert_eq!(t.life(P1), 18);
     cast_resolve(&mut t, P0, "Shock", &[Entity::Player(P1)]);
-    assert_eq!(t.life(P1), 18, "2 of the shield's 2 remaining prevent the Shock");
+    assert_eq!(
+        t.life(P1),
+        18,
+        "2 of the shield's 2 remaining prevent the Shock"
+    );
 }
 
 #[test]
@@ -303,18 +308,21 @@ fn a_cop_shield_rechecks_its_source_is_red_and_isnt_used_up_when_it_isnt() {
     // creature."): its damage isn't a red source's, so it's dealt and the shield waits.
     cast_resolve(&mut t, P0, "Cerulean Wisps", &[obj(pyro)]);
     assert!(has_color(&t, pyro, Color::Blue) && !has_color(&t, pyro, Color::Red));
-    t.activate(P0, pyro, 0, &[Entity::Player(P1)]).expect("ping");
+    t.activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .expect("ping");
     t.resolve_all();
     assert_eq!(t.life(P1), 19);
     // Red again (Crimson Wisps, a later timestamp): the shield prevents its next damage.
     cast_resolve(&mut t, P0, "Crimson Wisps", &[obj(pyro)]);
     t.g.untap(pyro);
-    t.activate(P0, pyro, 0, &[Entity::Player(P1)]).expect("ping");
+    t.activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .expect("ping");
     t.resolve_all();
     assert_eq!(t.life(P1), 19);
     // Then it's used up.
     t.g.untap(pyro);
-    t.activate(P0, pyro, 0, &[Entity::Player(P1)]).expect("ping");
+    t.activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .expect("ping");
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
 }

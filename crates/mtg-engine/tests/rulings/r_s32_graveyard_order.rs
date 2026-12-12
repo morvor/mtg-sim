@@ -57,7 +57,10 @@ fn an_aura_goes_to_the_graveyard_after_the_permanent_it_enchanted() {
         assert_eq!(gy[2], "Akroma's Vengeance");
         orders.push(gy[..2].to_vec());
     }
-    assert_ne!(orders[0], orders[1], "the owner chose the order: {orders:?}");
+    assert_ne!(
+        orders[0], orders[1],
+        "the owner chose the order: {orders:?}"
+    );
 }
 
 #[test]
@@ -89,7 +92,10 @@ fn directly_above_means_put_there_next_with_nothing_in_between() {
         next_upkeep(&mut t, P0);
         t.resolve_all();
         assert_eq!(t.in_hand(P0, "Death Spark"), returns, "{above:?}");
-        assert_eq!(t.zone(spark) == mtg_engine::object::Zone::Graveyard(P0), !returns);
+        assert_eq!(
+            t.zone(spark) == mtg_engine::object::Zone::Graveyard(P0),
+            !returns
+        );
     }
     // Krovikan Horror: "At the beginning of the end step, if this card is in your
     // graveyard with a creature card directly above it, you may return this card to your
@@ -129,7 +135,12 @@ fn the_owner_arranges_cards_destroyed_together_and_the_wrath_goes_on_top() {
     // Shadow first (under them) or last (on top of them, under only Wrath of God).
     for (order, returns) in [(vec![0, 1, 2, 3], true), (vec![1, 2, 3, 0], false)] {
         let mut t = TestGame::new(2);
-        for name in ["Nether Shadow", "Grizzly Bears", "Hill Giant", "Llanowar Elves"] {
+        for name in [
+            "Nether Shadow",
+            "Grizzly Bears",
+            "Hill Giant",
+            "Llanowar Elves",
+        ] {
             t.battlefield(P0, name);
         }
         t.lands(P0, "Plains", 4);

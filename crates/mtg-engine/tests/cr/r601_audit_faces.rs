@@ -61,7 +61,11 @@ fn the_back_face_of_a_modal_double_faced_card_is_cast_for_its_own_cost() {
     assert!(!can_cast(&mut t, P0, card, CastMethod::Half(1)));
     t.lands(P0, "Island", 1);
     assert!(can_cast(&mut t, P0, card, CastMethod::Half(1)));
-    let spell = t.cast(P0, card).method(CastMethod::Half(1)).target(bears).go();
+    let spell = t
+        .cast(P0, card)
+        .method(CastMethod::Half(1))
+        .target(bears)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     let o = t.obj(spell);
     assert!(o.chars.is(CardType::Sorcery) && !o.chars.is(CardType::Creature));
@@ -119,10 +123,21 @@ fn a_split_half_is_cast_for_its_own_cost_and_has_its_own_mana_value() {
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 1);
     let card = t.hand(P0, "Far // Away");
-    assert_eq!(t.g.mana_value_of(card), 5, "both halves combined in the hand");
+    assert_eq!(
+        t.g.mana_value_of(card),
+        5,
+        "both halves combined in the hand"
+    );
     assert!(can_cast(&mut t, P0, card, CastMethod::Half(0)));
-    assert!(!can_cast(&mut t, P0, card, CastMethod::Half(1)), "Away needs {{2}}{{B}}");
-    let spell = t.cast(P0, card).method(CastMethod::Half(0)).target(bears).go();
+    assert!(
+        !can_cast(&mut t, P0, card, CastMethod::Half(1)),
+        "Away needs {{2}}{{B}}"
+    );
+    let spell = t
+        .cast(P0, card)
+        .method(CastMethod::Half(0))
+        .target(bears)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     assert_eq!(t.g.mana_value_of(spell), 2);
     assert_eq!(t.obj(spell).chars.name.as_str(), "Far");
@@ -144,7 +159,11 @@ fn an_adventure_is_judged_by_its_own_characteristics_for_cost_changes() {
     let giant = t.hand(P0, "Bonecrusher Giant // Stomp");
     assert!(can_cast(&mut t, P0, giant, CastMethod::Half(1)));
     assert!(!can_cast(&mut t, P0, giant, CastMethod::Normal));
-    let spell = t.cast(P0, giant).method(CastMethod::Half(1)).target(P1).go();
+    let spell = t
+        .cast(P0, giant)
+        .method(CastMethod::Half(1))
+        .target(P1)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     assert!(t.obj(spell).chars.is(CardType::Instant));
     t.resolve();

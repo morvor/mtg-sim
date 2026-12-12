@@ -316,7 +316,11 @@ fn blood_operative_surveiled_into_the_graveyard_triggers_after_surveil() {
     let ids = stack_library(&mut t, P0, &["Blood Operative", "Grizzly Bears"]);
     t.battlefield(P0, "Blood Operative");
     // Surveil 2: both cards into the graveyard.
-    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![], ids.clone()));
+    t.answer(
+        P0,
+        DecisionKind::Surveil,
+        Answer::Split(vec![], ids.clone()),
+    );
     mtg_engine::library::surveil(&mut t.g, P0, 2);
     t.g.flush_events();
     assert!(t.in_graveyard(P0, "Blood Operative"));

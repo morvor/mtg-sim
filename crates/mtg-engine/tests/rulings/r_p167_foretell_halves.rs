@@ -74,22 +74,38 @@ fn a_foretold_split_card_costs_its_cast_halfs_mana_cost_reduced_by_2() {
         add_mana(&mut t, P0, ManaType::G, 1);
         assert!(legal_cast_methods(&mut t, P0, card).is_empty(), "{grant:?}");
         add_mana(&mut t, P0, ManaType::C, 1);
-        assert_eq!(legal_cast_methods(&mut t, P0, card), vec![FORETELL], "{grant:?}");
+        assert_eq!(
+            legal_cast_methods(&mut t, P0, card),
+            vec![FORETELL],
+            "{grant:?}"
+        );
         t.answer(P0, DecisionKind::Option, Answer::Index(0));
         let spell = t.cast(P0, card).method(FORETELL).go();
         assert_eq!(t.obj(spell).chars.name, "Alive", "{grant:?}");
-        assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{grant:?}: paid all of it");
+        assert_eq!(
+            t.g.player(P0).mana_pool.total(),
+            0,
+            "{grant:?}: paid all of it"
+        );
         t.resolve_all();
         assert_eq!(tokens_with_subtype(&t, P0, "Centaur").len(), 1, "{grant:?}");
         // Well: {W}.
         let mut t = TestGame::new(2);
         let card = foretold(&mut t, grant, "Alive // Well");
         add_mana(&mut t, P0, ManaType::W, 1);
-        assert_eq!(legal_cast_methods(&mut t, P0, card), vec![FORETELL], "{grant:?}");
+        assert_eq!(
+            legal_cast_methods(&mut t, P0, card),
+            vec![FORETELL],
+            "{grant:?}"
+        );
         t.answer(P0, DecisionKind::Option, Answer::Index(1));
         let spell = t.cast(P0, card).method(FORETELL).go();
         assert_eq!(t.obj(spell).chars.name, "Well", "{grant:?}");
-        assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{grant:?}: paid all of it");
+        assert_eq!(
+            t.g.player(P0).mana_pool.total(),
+            0,
+            "{grant:?}: paid all of it"
+        );
         let life = t.life(P0);
         t.resolve_all();
         // Dream Devourer or Ethereal Valkyrie: one creature, 2 life.
@@ -111,11 +127,19 @@ fn a_foretold_adventurer_card_costs_its_adventures_mana_cost_reduced_by_2() {
         let mut t = TestGame::new(2);
         let card = foretold(&mut t, grant, "Beanstalk Giant // Fertile Footsteps");
         add_mana(&mut t, P0, ManaType::G, 1);
-        assert_eq!(legal_cast_methods(&mut t, P0, card), vec![FORETELL], "{grant:?}");
+        assert_eq!(
+            legal_cast_methods(&mut t, P0, card),
+            vec![FORETELL],
+            "{grant:?}"
+        );
         t.answer(P0, DecisionKind::Option, Answer::Index(1));
         let spell = t.cast(P0, card).method(FORETELL).go();
         assert_eq!(t.obj(spell).chars.name, "Fertile Footsteps", "{grant:?}");
-        assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{grant:?}: paid all of it");
+        assert_eq!(
+            t.g.player(P0).mana_pool.total(),
+            0,
+            "{grant:?}: paid all of it"
+        );
         t.resolve_all();
         // An Adventure that resolves is exiled, and the creature may be cast from there
         // (CR 716.3d).
@@ -130,10 +154,18 @@ fn a_foretold_adventurer_card_costs_its_adventures_mana_cost_reduced_by_2() {
         t.answer(P0, DecisionKind::Option, Answer::Index(0));
         let spell = t.cast(P0, card).method(FORETELL).go();
         assert_eq!(t.obj(spell).chars.name, "Beanstalk Giant", "{grant:?}");
-        assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{grant:?}: paid all of it");
+        assert_eq!(
+            t.g.player(P0).mana_pool.total(),
+            0,
+            "{grant:?}: paid all of it"
+        );
         // Its power and toughness are the number of lands P0 controls.
         t.lands(P0, "Forest", 1);
         t.resolve_all();
-        assert_eq!(t.named_on_battlefield("Beanstalk Giant").len(), 1, "{grant:?}");
+        assert_eq!(
+            t.named_on_battlefield("Beanstalk Giant").len(),
+            1,
+            "{grant:?}"
+        );
     }
 }

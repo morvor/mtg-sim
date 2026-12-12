@@ -29,7 +29,10 @@ fn veiled_sentry_uses_the_mana_value_of_a_spell_that_left_the_stack() {
         "Veiled Sentry",
         "If the spell is no longer on the stack when the triggered ability resolves, the mana value of the spell is still remembered."
     );
-    ruling!("Veiled Sentry", "When it turns into a creature, it is no longer an enchantment.");
+    ruling!(
+        "Veiled Sentry",
+        "When it turns into a creature, it is no longer an enchantment."
+    );
     supported("Veiled Sentry");
     // The Giant still on the stack: a 4/4.
     let mut t = TestGame::new(2);
@@ -165,8 +168,16 @@ fn skittering_cicada_gives_flash_to_colorless_spells_not_to_sorcery_speed_abilit
     // On P1's turn: Mind Stone (colorless) can be cast; Bonesplitter's equip can't be
     // activated.
     t.set_step(P1, Step::PrecombatMain);
-    assert!(!can_activate(&mut t, P0, splitter), "equip only as a sorcery");
-    assert!(can_cast(&mut t, P0, stone, mtg_engine::object::CastMethod::Normal));
+    assert!(
+        !can_activate(&mut t, P0, splitter),
+        "equip only as a sorcery"
+    );
+    assert!(can_cast(
+        &mut t,
+        P0,
+        stone,
+        mtg_engine::object::CastMethod::Normal
+    ));
     t.cast(P0, stone).go();
     t.resolve_all();
     assert_eq!(count_named(&t, "Mind Stone"), 1);
@@ -229,7 +240,10 @@ fn rashmi_must_be_on_the_battlefield_as_the_first_spell_is_cast() {
     assert!(asked_of(&t, P0, from)
         .iter()
         .all(|d| !matches!(d, mtg_engine::decision::Decision::YesNo { .. })));
-    assert!(!t.in_hand(P0, "Grizzly Bears"), "nothing revealed by Rashmi");
+    assert!(
+        !t.in_hand(P0, "Grizzly Bears"),
+        "nothing revealed by Rashmi"
+    );
     // On P1's turn: P0's first spell (Shock) triggers; the Ornithopter (0 < 1) is cast.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Rashmi, Eternities Crafter");
@@ -262,7 +276,11 @@ fn naya_soulbeasts_cast_trigger_resolves_while_it_is_on_the_stack() {
     t.resolve_all();
     let b = t.named_on_battlefield("Naya Soulbeast");
     assert_eq!(b.len(), 1);
-    assert_eq!(t.counters(b[0], counters::PLUS1), 4, "Hill Giant 4 + Forest 0");
+    assert_eq!(
+        t.counters(b[0], counters::PLUS1),
+        4,
+        "Hill Giant 4 + Forest 0"
+    );
 }
 
 #[test]
@@ -300,7 +318,9 @@ fn dovescape_creates_the_birds_even_if_the_spell_isnt_countered_by_it() {
     t.resolve_all();
     assert_eq!(tokens(&t, P0).len(), 1);
     assert_eq!(t.counters(whelk, counters::PLUS1), 1);
-    assert!(tokens(&t, P0).iter().all(|b| t.obj_now(*b).chars.has_subtype("Bird")));
+    assert!(tokens(&t, P0)
+        .iter()
+        .all(|b| t.obj_now(*b).chars.has_subtype("Bird")));
 }
 
 #[test]

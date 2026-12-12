@@ -61,7 +61,9 @@ inventory::submit! { EffectPattern { name: "damage_removal: prevent the next N d
 /// total divided depends on the condition, known as the division is chosen (CR 601.2b,
 /// 601.2d).
 fn f_divided_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    let Some((c, r)) = l.strip_prefix("if ").and_then(|r| r.split_once(", prevent the next "))
+    let Some((c, r)) = l
+        .strip_prefix("if ")
+        .and_then(|r| r.split_once(", prevent the next "))
     else {
         return false;
     };

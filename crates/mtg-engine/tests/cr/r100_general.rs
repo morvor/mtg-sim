@@ -3,8 +3,8 @@
 
 use crate::r100_common::*;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::deck::*;
 use mtg_engine::decision::{Action, Decision};
+use mtg_engine::deck::*;
 use mtg_engine::game::{Game, GameConfig, GameResult, Variant};
 use mtg_engine::match_play::Match;
 use mtg_engine::object::Zone;
@@ -61,7 +61,11 @@ fn constructed_decks_have_sixty_cards_and_at_most_four_of_a_card() {
 #[test]
 fn limited_decks_have_forty_cards_from_the_pool() {
     cr!("100.2b");
-    let pool = deck(&[("Grizzly Bears", 2), ("Hill Giant", 1), ("Lightning Bolt", 1)]);
+    let pool = deck(&[
+        ("Grizzly Bears", 2),
+        ("Hill Giant", 1),
+        ("Lightning Bolt", 1),
+    ]);
     // As many duplicates as the product had, plus any number of basic lands.
     let ok = deck(&[("Grizzly Bears", 2), ("Hill Giant", 1), ("Mountain", 37)]);
     assert!(check_limited(&ok, &pool).is_empty());
@@ -94,7 +98,10 @@ fn commander_decks_have_additional_restrictions() {
     big.push(card("Plains"));
     assert_eq!(
         check_commander(&big, &cmdr, &[], false),
-        vec![DeckProblem::TooManyCards { have: 101, max: 100 }]
+        vec![DeckProblem::TooManyCards {
+            have: 101,
+            max: 100
+        }]
     );
     let mut dup = vec![cmdr.clone()];
     dup.extend(deck(&[("Savannah Lions", 2), ("Plains", 97)]));
@@ -170,7 +177,11 @@ fn casual_variants_use_specialized_dice() {
         let f = planechase::roll_planar_die(&mut t.g, P0);
         faces.insert(format!("{f:?}"));
     }
-    for f in [PlanarFace::Blank, PlanarFace::Chaos, PlanarFace::Planeswalker] {
+    for f in [
+        PlanarFace::Blank,
+        PlanarFace::Chaos,
+        PlanarFace::Planeswalker,
+    ] {
         assert!(faces.contains(&format!("{f:?}")), "{f:?}");
     }
 }
@@ -204,7 +215,11 @@ fn constructed_sideboards_have_at_most_fifteen_cards_and_share_the_four_card_lim
 #[test]
 fn a_limited_players_unused_pool_cards_are_their_sideboard() {
     cr!("100.4b");
-    let pool = deck(&[("Grizzly Bears", 2), ("Hill Giant", 1), ("Lightning Bolt", 1)]);
+    let pool = deck(&[
+        ("Grizzly Bears", 2),
+        ("Hill Giant", 1),
+        ("Lightning Bolt", 1),
+    ]);
     let d = deck(&[("Grizzly Bears", 1), ("Hill Giant", 1), ("Mountain", 38)]);
     let side = limited_sideboard(&pool, &d);
     let mut names: Vec<String> = side.iter().map(|c| c.name.to_string()).collect();
@@ -215,7 +230,11 @@ fn a_limited_players_unused_pool_cards_are_their_sideboard() {
 #[test]
 fn a_two_headed_giant_teams_unused_pool_cards_are_the_teams_sideboard() {
     cr!("100.4c");
-    let pool = deck(&[("Grizzly Bears", 2), ("Hill Giant", 2), ("Lightning Bolt", 1)]);
+    let pool = deck(&[
+        ("Grizzly Bears", 2),
+        ("Hill Giant", 2),
+        ("Lightning Bolt", 1),
+    ]);
     let a = deck(&[("Grizzly Bears", 1), ("Plains", 39)]);
     let b = deck(&[("Hill Giant", 2), ("Mountain", 38)]);
     let side = team_sideboard(&pool, &[a, b]);
@@ -227,34 +246,42 @@ fn a_two_headed_giant_teams_unused_pool_cards_are_the_teams_sideboard() {
 #[test]
 fn other_team_variants_assign_each_unused_card_to_one_players_sideboard() {
     cr!("100.4d");
-    let pool = deck(&[("Grizzly Bears", 2), ("Hill Giant", 1), ("Lightning Bolt", 1)]);
+    let pool = deck(&[
+        ("Grizzly Bears", 2),
+        ("Hill Giant", 1),
+        ("Lightning Bolt", 1),
+    ]);
     let decks = vec![
         deck(&[("Grizzly Bears", 1), ("Forest", 39)]),
         deck(&[("Hill Giant", 1), ("Mountain", 39)]),
     ];
-    let sides = vec![deck(&[("Lightning Bolt", 1)]), deck(&[("Grizzly Bears", 1)])];
+    let sides = vec![
+        deck(&[("Lightning Bolt", 1)]),
+        deck(&[("Grizzly Bears", 1)]),
+    ];
     assert!(check_team_pool(&pool, &decks, &sides).is_empty());
     // The same card can't be in two sideboards, and every card must be assigned.
-    let both = vec![deck(&[("Lightning Bolt", 1)]), deck(&[("Lightning Bolt", 1)])];
-    assert!(check_team_pool(&pool, &decks, &both)
-        .contains(&DeckProblem::PoolMismatch {
+    let both = vec![
+        deck(&[("Lightning Bolt", 1)]),
+        deck(&[("Lightning Bolt", 1)]),
+    ];
+    assert!(
+        check_team_pool(&pool, &decks, &both).contains(&DeckProblem::PoolMismatch {
             name: "Lightning Bolt".into()
-        }));
-    assert!(check_team_pool(&pool, &decks, &both)
-        .contains(&DeckProblem::PoolMismatch {
+        })
+    );
+    assert!(
+        check_team_pool(&pool, &decks, &both).contains(&DeckProblem::PoolMismatch {
             name: "Grizzly Bears".into()
-        }));
+        })
+    );
 }
 
 #[test]
 fn there_is_no_maximum_size_for_non_commander_decks() {
     cr!("100.5");
     assert!(check_constructed(&deck(&[("Grizzly Bears", 4), ("Forest", 296)])).is_empty());
-    assert!(check_limited(
-        &deck(&[("Forest", 250)]),
-        &deck(&[("Grizzly Bears", 1)])
-    )
-    .is_empty());
+    assert!(check_limited(&deck(&[("Forest", 250)]), &deck(&[("Grizzly Bears", 1)])).is_empty());
 }
 
 #[test]
@@ -329,7 +356,10 @@ fn a_two_player_match_is_played_until_a_player_wins_two_games() {
     );
     assert_eq!(m.games_to_win, 2);
     // Game 1: P0 concedes. Game 2: P1 concedes. Game 3: P0 concedes.
-    for (i, losers) in [[true, false], [false, true], [true, false]].iter().enumerate() {
+    for (i, losers) in [[true, false], [false, true], [true, false]]
+        .iter()
+        .enumerate()
+    {
         assert!(!m.is_over());
         m.play_game(agents(losers), i as u64);
     }

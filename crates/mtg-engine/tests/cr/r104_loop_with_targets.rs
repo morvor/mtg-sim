@@ -377,5 +377,10 @@ fn a_loop_whose_sources_change_zones_each_time_around_is_still_a_loop() {
     let third = t.custom(P0, devourer(), Zone::Hand(P0));
     t.cast(P0, third).go();
     t.g.run_until(4000, |g| g.is_over());
-    assert_eq!(t.g.result, Some(GameResult::Draw), "{} effects", t.g.effects.len());
+    assert_eq!(
+        t.g.result,
+        Some(GameResult::Draw),
+        "{} effects",
+        t.g.effects.len()
+    );
 }

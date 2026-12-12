@@ -32,7 +32,10 @@ fn roar(dragons_in_hand: usize, reveal: bool, control_dragon: bool, dragon_dies:
     }
     let spell = t.cast(P0, roar).target(Entity::Object(giant)).go();
     let paid = &t.obj(spell).stack.as_ref().expect("a spell").cast.paid;
-    assert_eq!(paid.iter().filter(|p| p.as_str() == "reveal").count(), reveal as usize);
+    assert_eq!(
+        paid.iter().filter(|p| p.as_str() == "reveal").count(),
+        reveal as usize
+    );
     if let (Some(d), true) = (dragon, dragon_dies) {
         destroy(&mut t, d);
     }

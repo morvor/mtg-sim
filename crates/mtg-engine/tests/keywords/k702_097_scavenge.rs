@@ -144,7 +144,9 @@ fn varolz_gives_creature_cards_scavenge_for_their_mana_cost() {
     // The activation cost is that mana plus "Exile this card from your graveyard".
     assert!(t.in_exile("Hill Giant"));
     assert_eq!(
-        t.g.permanents().filter(|o| o.chars.is_land() && o.tapped).count(),
+        t.g.permanents()
+            .filter(|o| o.chars.is_land() && o.tapped)
+            .count(),
         4
     );
     t.resolve();

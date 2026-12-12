@@ -36,7 +36,10 @@ const PREFIX: &str = "mill until a card of a type or x cards:";
 /// The `Effect::Custom` name: the card type that stops the process and the target slot of
 /// the player who mills.
 pub fn effect_name(stop: CardType, slot: u8) -> String {
-    format!("{PREFIX}{}:target {slot}", format!("{stop:?}").to_lowercase())
+    format!(
+        "{PREFIX}{}:target {slot}",
+        format!("{stop:?}").to_lowercase()
+    )
 }
 
 fn parse(name: &str) -> Option<(CardType, u8)> {

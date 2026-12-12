@@ -34,12 +34,16 @@ impl KeywordRules for TypeCounts {
         if name != CREATURE_TYPES && name != ALL_TYPES {
             return None;
         }
-        let it = ctx.var_objects(vars::AFFECTED).first().copied().or_else(|| {
-            ctx.targets
-                .first()
-                .and_then(|t| t.first())
-                .and_then(|e| e.object())
-        });
+        let it = ctx
+            .var_objects(vars::AFFECTED)
+            .first()
+            .copied()
+            .or_else(|| {
+                ctx.targets
+                    .first()
+                    .and_then(|t| t.first())
+                    .and_then(|e| e.object())
+            });
         let Some(o) = it else {
             return Some(0);
         };

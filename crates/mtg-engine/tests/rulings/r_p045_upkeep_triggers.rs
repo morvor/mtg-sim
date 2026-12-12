@@ -25,7 +25,8 @@ fn to_p1_upkeep(t: &mut TestGame, hand: usize, inspiration: bool) {
 
 /// In response to the upkeep trigger, P1 casts Inspiration targeting themself.
 fn p1_draws_two_in_response(t: &mut TestGame) {
-    let insp = t.g.find_in_zone(mtg_engine::object::Zone::Hand(P1), "Inspiration")[0];
+    let insp =
+        t.g.find_in_zone(mtg_engine::object::Zone::Hand(P1), "Inspiration")[0];
     t.cast(P1, insp).target(Entity::Player(P1)).go();
     t.resolve();
 }

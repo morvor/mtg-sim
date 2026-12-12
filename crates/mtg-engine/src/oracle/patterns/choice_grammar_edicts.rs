@@ -254,11 +254,7 @@ fn edict_of_their_choice(l: &str, b: &mut Builder) -> Option<Effect> {
         {
             b.it_is_sacrificed();
         }
-        return Some(Effect::Sacrifice {
-            who,
-            filter,
-            count,
-        });
+        return Some(Effect::Sacrifice { who, filter, count });
     }
     edict_effect(who, items, optional)
 }

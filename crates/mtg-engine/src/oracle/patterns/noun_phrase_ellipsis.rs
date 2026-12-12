@@ -124,6 +124,7 @@ mod tests {
         let ast = compiled("Sorcery", "Destroy all lands or all creatures. Creatures destroyed this way can't be regenerated.").unwrap();
         assert_eq!(ast.matches("no_regen: true").count(), 2, "{ast}");
         // Not two groups.
-        assert!(compiled("Sorcery", "Destroy all lands or creatures.").is_none_or(|a| !a.contains("ChooseOne")));
+        assert!(compiled("Sorcery", "Destroy all lands or creatures.")
+            .is_none_or(|a| !a.contains("ChooseOne")));
     }
 }

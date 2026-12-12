@@ -16,7 +16,11 @@ pub use crate::r_s25_common::{cast_new, lands_for_cost};
 /// Replaces `p`'s library with the real cards `top_first` (the first one on top).
 pub fn set_library(t: &mut TestGame, p: PlayerId, top_first: &[&str]) -> Vec<ObjectId> {
     t.g.players[p.idx()].library.clear();
-    let ids: Vec<ObjectId> = top_first.iter().rev().map(|n| t.library_top(p, n)).collect();
+    let ids: Vec<ObjectId> = top_first
+        .iter()
+        .rev()
+        .map(|n| t.library_top(p, n))
+        .collect();
     ids.into_iter().rev().collect()
 }
 

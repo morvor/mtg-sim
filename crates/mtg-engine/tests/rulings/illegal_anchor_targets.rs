@@ -142,11 +142,10 @@ fn down_for_repairs(
     respond(&mut t, tower);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Down for Repairs"));
-    let resolved = t
-        .g
-        .turn_events
-        .iter()
-        .any(|e| matches!(e, events::Event::SpellResolved { .. }));
+    let resolved =
+        t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, events::Event::SpellResolved { .. }));
     (t, tower, bears, resolved)
 }
 

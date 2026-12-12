@@ -347,7 +347,7 @@ pub fn announce_phyrexian(g: &mut Game, p: PlayerId, stack_obj: ObjectId, cost: 
 }
 
 /// The announced way to pay the k-th Phyrexian symbol of the cost of `stack_obj`.
-fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<usize> {
+pub(crate) fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<usize> {
     let v = g
         .obj(stack_obj?)
         .stack

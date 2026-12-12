@@ -220,12 +220,11 @@ fn prismatic_bridge_finds_front_faces_and_otherwise_puts_the_library_back() {
     supported("Esika, God of the Tree // The Prismatic Bridge");
     // A transforming DFC whose front face is a creature enters front face up.
     let (t, ..) = prismatic_bridge(&["Shock", "Delver of Secrets"]);
-    let d = t
-        .g
-        .permanents()
-        .find(|o| o.controller == P0 && o.chars.name.starts_with("Delver"))
-        .map(|o| o.id)
-        .expect("Delver entered");
+    let d =
+        t.g.permanents()
+            .find(|o| o.controller == P0 && o.chars.name.starts_with("Delver"))
+            .map(|o| o.id)
+            .expect("Delver entered");
     assert_eq!(t.obj_now(d).chars.name.as_str(), "Delver of Secrets");
     assert!(t.obj_now(d).is(CardType::Creature));
     // The revealed Shock went to the bottom.
@@ -342,7 +341,10 @@ fn fireflux_squad_new_creature_can_attack_a_different_player() {
         let g = t.named_on_battlefield("Hill Giant")[0];
         assert!(t.g.is_attacking(g));
         t.advance_to(P0, Step::EndOfCombat);
-        assert_eq!(t.life(defender), 20 - if defender == P1 { 4 + 3 } else { 3 });
+        assert_eq!(
+            t.life(defender),
+            20 - if defender == P1 { 4 + 3 } else { 3 }
+        );
         if defender == P2 {
             assert_eq!(t.life(P1), 20 - 4);
         }

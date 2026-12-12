@@ -10,8 +10,9 @@ use smol_str::SmolStr;
 fn hands_revealed(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let who = match end(l) {
         "your opponents play with their hands revealed" => "opponents",
-        "players play with their hands revealed"
-        | "each player plays with their hand revealed" => "each",
+        "players play with their hands revealed" | "each player plays with their hand revealed" => {
+            "each"
+        }
         "you play with your hand revealed" | "play with your hand revealed" => "you",
         _ => return None,
     };

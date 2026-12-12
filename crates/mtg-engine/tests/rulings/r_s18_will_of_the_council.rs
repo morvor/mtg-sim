@@ -15,7 +15,9 @@ fn voters(g: &mtg_engine::game::Game) -> Vec<PlayerId> {
         .chain(g.events.iter())
         .filter_map(|e| match e {
             Event::Custom {
-                name, player: Some(p), ..
+                name,
+                player: Some(p),
+                ..
             } if name.as_str() == VOTED => Some(*p),
             _ => None,
         })
@@ -80,11 +82,16 @@ fn no_one_can_act_between_the_votes_and_the_end_of_the_resolution() {
     let is_priority = |d: &Decision| matches!(d, Decision::Priority { .. });
     let p0 = watch(&mut t, P0, is_priority, look);
     let p1 = watch(&mut t, P1, is_priority, look);
-    assert!(t.g.run_until(1000, |g| g.stack.is_empty() && voters(g).len() == 2));
+    assert!(t
+        .g
+        .run_until(1000, |g| g.stack.is_empty() && voters(g).len() == 2));
     t.settle();
     let mut seen = p0.lock().unwrap().clone();
     seen.extend(p1.lock().unwrap().iter().copied());
     assert!(seen.contains(&(1, 0)), "{seen:?}");
-    assert!(!seen.iter().any(|(stack, votes)| *stack > 0 && *votes > 0), "{seen:?}");
+    assert!(
+        !seen.iter().any(|(stack, votes)| *stack > 0 && *votes > 0),
+        "{seen:?}"
+    );
     assert!(!t.on_battlefield(bears));
 }

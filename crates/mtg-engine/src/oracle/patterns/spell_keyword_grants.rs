@@ -78,7 +78,10 @@ fn mods(kws: Vec<Keyword>, cost_sentence: Option<&str>) -> Option<Vec<Modificati
     match cost_sentence {
         None => {
             // A cost keyword needs its cost.
-            if kws.iter().any(|k| own_cost_kind(k.kind) && k.cost.is_none()) {
+            if kws
+                .iter()
+                .any(|k| own_cost_kind(k.kind) && k.cost.is_none())
+            {
                 return None;
             }
             Some(kws.into_iter().map(Modification::AddKeyword).collect())
@@ -187,7 +190,10 @@ fn s_spell_keyword_grant(l: &str, text: &str, ctx: &CompileContext) -> Option<Ve
     let subj = super::spell_cost_grammar::parse_subject(subject)?;
     if subj.who != PlayerRel::You
         || subj.this_turn
-        || !matches!(subj.ordinal, None | Some(super::spell_cost_grammar::Ordinal::First))
+        || !matches!(
+            subj.ordinal,
+            None | Some(super::spell_cost_grammar::Ordinal::First)
+        )
         || (verb == " has ") != subj.singular
     {
         return None;
@@ -232,7 +238,10 @@ mod tests {
     #[test]
     fn own_cost_sentences() {
         assert_eq!(
-            own_cost_sentence("the emerge cost is equal to its mana cost.", KeywordKind::Emerge),
+            own_cost_sentence(
+                "the emerge cost is equal to its mana cost.",
+                KeywordKind::Emerge
+            ),
             Some(0)
         );
         assert_eq!(
@@ -243,7 +252,10 @@ mod tests {
             Some(2)
         );
         assert_eq!(
-            own_cost_sentence("the blitz cost is equal to its mana cost.", KeywordKind::Emerge),
+            own_cost_sentence(
+                "the blitz cost is equal to its mana cost.",
+                KeywordKind::Emerge
+            ),
             None
         );
     }

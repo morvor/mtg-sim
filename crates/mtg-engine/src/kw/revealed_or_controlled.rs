@@ -51,12 +51,7 @@ fn permanent_quality(f: &Filter) -> Filter {
     match f {
         Filter::And(v) => Filter::and(
             v.iter()
-                .filter(|x| {
-                    !matches!(
-                        x,
-                        Filter::Card | Filter::InZone(_) | Filter::OwnedBy(_)
-                    )
-                })
+                .filter(|x| !matches!(x, Filter::Card | Filter::InZone(_) | Filter::OwnedBy(_)))
                 .cloned()
                 .collect(),
         ),

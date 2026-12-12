@@ -184,7 +184,10 @@ fn shadow_puppeteers_on_a_creature_that_stopped_being_a_creature() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Shadow Puppeteers");
     let crow = t.battlefield(P0, "Storm Crow");
-    let giants = [t.battlefield(P0, "Hill Giant"), t.battlefield(P0, "Hill Giant")];
+    let giants = [
+        t.battlefield(P0, "Hill Giant"),
+        t.battlefield(P0, "Hill Giant"),
+    ];
     puppeteers_attack(&mut t, crow);
     // Swift Reconfiguration (flash) makes the Crow a Vehicle artifact, not a creature.
     cast_new(&mut t, P0, "Swift Reconfiguration", &[obj(crow)]);

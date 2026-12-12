@@ -167,7 +167,10 @@ fn undiscovered_paradise_returns_at_the_next_untap_step() {
         &mut t, P0, paradise, "Add"
     ));
     t.advance_to(P1, Step::Upkeep);
-    assert!(t.on_battlefield(paradise), "not during the opponent's untap step");
+    assert!(
+        t.on_battlefield(paradise),
+        "not during the opponent's untap step"
+    );
     t.advance_to(P0, Step::Upkeep);
     assert!(in_hand(&t, paradise));
     // It left the battlefield before then: it stays where it is.
@@ -198,9 +201,7 @@ fn mana_bloom_checks_its_counters_as_the_upkeep_begins() {
     assert_eq!(t.g.turn.step, Step::Upkeep);
     assert_eq!(triggers_from(&t, bloom), 0);
     // The first chance to remove the counter is now, after the check.
-    assert!(crate::r_s20_common::tap_for_mana(
-        &mut t, P0, bloom, "Add"
-    ));
+    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, bloom, "Add"));
     assert_eq!(t.counters(bloom, counters::CHARGE), 0);
     t.settle();
     assert_eq!(triggers_from(&t, bloom), 0);

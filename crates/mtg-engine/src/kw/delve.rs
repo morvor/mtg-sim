@@ -137,12 +137,7 @@ impl KeywordRules for Delve {
             return;
         };
         // The card being cast leaves the graveyard first (CR 601.2a).
-        let n = g
-            .player(p)
-            .graveyard
-            .iter()
-            .filter(|c| **c != card)
-            .count() as u32;
+        let n = g.player(p).graveyard.iter().filter(|c| **c != card).count() as u32;
         m.reduce_generic(n);
     }
 

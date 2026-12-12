@@ -171,17 +171,27 @@ fn milled_cards_can_be_the_ones_exiled_or_returned() {
     enter(&mut t, P0, "Acolyte of Affliction");
     t.resolve_all();
     assert_eq!(t.zone(lib[0]), Zone::Hand(P0));
-    assert!(!asked_any(&t, from, |d| matches!(d, Decision::ChooseTargets { .. })));
+    assert!(!asked_any(&t, from, |d| matches!(
+        d,
+        Decision::ChooseTargets { .. }
+    )));
     // Sudden Reclamation: "Mill four cards, then return a creature card and a land card
     // from your graveyard to your hand."
     let mut t = TestGame::new(2);
-    let lib = stack_library(&mut t, P0, &["Grizzly Bears", "Island", "Hill Giant", "Forest"]);
+    let lib = stack_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Island", "Hill Giant", "Forest"],
+    );
     t.graveyard(P0, "Mountain");
     t.lands(P0, "Forest", 4);
     let sr = t.hand(P0, "Sudden Reclamation");
     let from = t.asked().len();
     t.cast(P0, sr).go();
-    assert!(!asked_any(&t, from, |d| matches!(d, Decision::ChooseTargets { .. })));
+    assert!(!asked_any(&t, from, |d| matches!(
+        d,
+        Decision::ChooseTargets { .. }
+    )));
     t.answer_choose_moved(P0, &[obj(lib[2])]);
     t.answer_choose_moved(P0, &[obj(lib[3])]);
     t.resolve_all();
@@ -368,10 +378,16 @@ fn rad_counter_mills_are_one_batch() {
     t.set_step(P1, Step::End);
     t.advance_to(P0, Step::PrecombatMain);
     t.settle();
-    assert_eq!(crate::r_s01_common::triggers_on_stack(&t, "nonland cards are milled"), 0);
+    assert_eq!(
+        crate::r_s01_common::triggers_on_stack(&t, "nonland cards are milled"),
+        0
+    );
     t.resolve(); // the rad counters' trigger: mill four
     assert_eq!(t.graveyard_size(P0), 4);
-    assert_eq!(crate::r_s01_common::triggers_on_stack(&t, "nonland cards are milled"), 1);
+    assert_eq!(
+        crate::r_s01_common::triggers_on_stack(&t, "nonland cards are milled"),
+        1
+    );
     t.resolve_all();
     assert_eq!(t.counters(a, counters::PLUS1), 1);
     assert_eq!(t.counters(b, counters::PLUS1), 1);
@@ -522,7 +538,10 @@ fn drown_in_filth_targets_on_cast_and_counts_on_resolution() {
     let from = t.asked().len();
     t.cast(P0, c).target(giant).go();
     // The target was chosen while casting, before any card was milled.
-    assert!(asked_any(&t, from, |d| matches!(d, Decision::ChooseTargets { .. })));
+    assert!(asked_any(&t, from, |d| matches!(
+        d,
+        Decision::ChooseTargets { .. }
+    )));
     assert_eq!(t.graveyard_size(P0), 0);
     t.resolve_all();
     // Three lands milled: -3/-3.
@@ -587,7 +606,11 @@ fn curator_beastie_gives_counters_to_its_manifested_dread() {
     let beastie = t.named_on_battlefield("Curator Beastie")[0];
     crate::r_s01_common::attack_with(&mut t, &[(beastie, pl(P1))]);
     t.resolve_all();
-    let fd: Vec<ObjectId> = t.g.permanents().filter(|o| o.face_down).map(|o| o.id).collect();
+    let fd: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.face_down)
+            .map(|o| o.id)
+            .collect();
     assert_eq!(fd.len(), 1);
     assert_eq!(t.counters(fd[0], counters::PLUS1), 2);
     assert_eq!(t.pt(fd[0]), (4, 4));
@@ -764,7 +787,11 @@ fn fortunes_favor_only_the_target_opponent_sees_the_cards_in_multiplayer() {
     // P0 targets P2 of three players: P2 is shown the four cards to separate them; P1 (the
     // other opponent) and P0 can't see them meanwhile, so what they learn is up to P2.
     let mut t = TestGame::new(3);
-    let lib = stack_library(&mut t, P0, &["Grizzly Bears", "Island", "Hill Giant", "Shock"]);
+    let lib = stack_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Island", "Hill Giant", "Shock"],
+    );
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 3);
     let seen = crate::r_s01_common::watch(
@@ -809,7 +836,11 @@ fn fortunes_favor_caster_chooses_the_pile_without_seeing_the_face_down_one() {
     );
     supported("Fortune's Favor");
     let mut t = TestGame::new(2);
-    let lib = stack_library(&mut t, P0, &["Grizzly Bears", "Island", "Hill Giant", "Shock"]);
+    let lib = stack_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Island", "Hill Giant", "Shock"],
+    );
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 3);
     let seen = crate::r_s01_common::watch(
@@ -892,14 +923,20 @@ fn reflexive_triggers_choose_targets_when_put_on_the_stack() {
     let from = t.asked().len();
     destroy(&mut t, pc);
     assert_eq!(t.stack_len(), 1);
-    assert!(!asked_any(&t, from, |d| matches!(d, Decision::ChooseTargets { .. })));
+    assert!(!asked_any(&t, from, |d| matches!(
+        d,
+        Decision::ChooseTargets { .. }
+    )));
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[obj(giant)]);
     t.resolve();
     // The reflexive trigger is on the stack, targeting the Hill Giant; P1 may respond.
     assert_eq!(t.stack_len(), 1);
     assert!(t.in_exile("Paramecia Coloniex"));
-    assert!(asked_any(&t, from, |d| matches!(d, Decision::ChooseTargets { .. })));
+    assert!(asked_any(&t, from, |d| matches!(
+        d,
+        Decision::ChooseTargets { .. }
+    )));
     move_to(&mut t, giant, Zone::Exile);
     t.resolve_all();
     assert_ne!(t.g.library_top(P0), Some(t.g.current(giant)));

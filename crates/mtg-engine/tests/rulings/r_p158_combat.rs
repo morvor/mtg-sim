@@ -51,7 +51,11 @@ fn first_strike_gained_after_first_strike_damage_still_deals_regular_damage() {
     t.cast(P0, b).kicked(true).go();
     t.resolve_all();
     assert_eq!(t.pt(giant), (5, 5));
-    assert!(crate::r_s06_common::has_kw(&t, giant, mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(crate::r_s06_common::has_kw(
+        &t,
+        giant,
+        mtg_engine::keywords::KeywordKind::FirstStrike
+    ));
     t.advance_to(P0, Step::EndOfCombat);
     assert!(!t.on_battlefield(knight), "the Giant dealt its damage");
     assert!(t.on_battlefield(giant));
@@ -164,7 +168,11 @@ fn dispense_justice_lets_the_target_player_choose_as_it_resolves() {
         cast_at(&mut t, P0, "Dispense Justice", &[pl(P1)]);
         let from = t.asked().len();
         // P1 keeps the Giant.
-        let keep: Vec<Entity> = if metalcraft { vec![obj(a), obj(c)] } else { vec![obj(a)] };
+        let keep: Vec<Entity> = if metalcraft {
+            vec![obj(a), obj(c)]
+        } else {
+            vec![obj(a)]
+        };
         t.answer_choose(P1, &keep);
         t.resolve();
         let chooser: Vec<PlayerId> = asked_since(&t, from)
@@ -174,7 +182,11 @@ fn dispense_justice_lets_the_target_player_choose_as_it_resolves() {
             .collect();
         assert_eq!(chooser, vec![P1], "metalcraft {metalcraft}");
         assert!(t.on_battlefield(b), "metalcraft {metalcraft}");
-        assert_eq!(creatures(&t, P1).len(), 3 - sacrificed, "metalcraft {metalcraft}");
+        assert_eq!(
+            creatures(&t, P1).len(),
+            3 - sacrificed,
+            "metalcraft {metalcraft}"
+        );
         assert!(!t.on_battlefield(a));
     }
 }
@@ -219,7 +231,12 @@ fn extract_a_confession_ties_are_broken_by_the_sacrificing_player() {
         })
         .collect();
     assert_eq!(offered.len(), 1);
-    assert!(offered[0].contains(&obj(a)) && offered[0].contains(&obj(b)) && !offered[0].contains(&obj(c)), "{offered:?}");
+    assert!(
+        offered[0].contains(&obj(a))
+            && offered[0].contains(&obj(b))
+            && !offered[0].contains(&obj(c)),
+        "{offered:?}"
+    );
 }
 
 #[test]
@@ -246,7 +263,12 @@ fn extract_a_confession_opponents_choose_in_turn_order_then_sacrifice_at_once() 
             &mut t,
             last,
             |d| matches!(d, Decision::ChooseEntities { .. }),
-            |g| g.battlefield.iter().filter(|o| g.obj(**o).is(CardType::Creature)).count(),
+            |g| {
+                g.battlefield
+                    .iter()
+                    .filter(|o| g.obj(**o).is(CardType::Creature))
+                    .count()
+            },
         );
         extract(&mut t, false);
         let from = t.asked().len();
@@ -256,9 +278,16 @@ fn extract_a_confession_opponents_choose_in_turn_order_then_sacrifice_at_once() 
             .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
             .map(|(p, _)| *p)
             .collect();
-        let expected = if active == P0 { vec![P1, P2] } else { vec![P2, P1] };
+        let expected = if active == P0 {
+            vec![P1, P2]
+        } else {
+            vec![P2, P1]
+        };
         assert_eq!(order, expected, "active {active:?}");
-        assert!(!t.on_battlefield(p1s) && !t.on_battlefield(p2s), "active {active:?}");
+        assert!(
+            !t.on_battlefield(p1s) && !t.on_battlefield(p2s),
+            "active {active:?}"
+        );
         // Both creatures were still there when the last opponent chose: nothing is
         // sacrificed until everyone has chosen.
         assert_eq!(*seen.lock().unwrap(), vec![2], "active {active:?}");

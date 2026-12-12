@@ -85,10 +85,7 @@ fn a_strive_spell_affects_only_its_legal_targets_and_doesnt_resolve_if_all_are_i
     let giant = t.battlefield(P1, "Hill Giant");
     t.lands(P0, "Mountain", 6);
     let h = t.hand(P0, "Harness by Force");
-    let spell = t
-        .cast(P0, h)
-        .targets(&[bears.into(), giant.into()])
-        .go();
+    let spell = t.cast(P0, h).targets(&[bears.into(), giant.into()]).go();
     // In response, P1 gives the Hill Giant hexproof with Blossoming Defense.
     t.lands(P1, "Forest", 1);
     let bd = t.hand(P1, "Blossoming Defense");

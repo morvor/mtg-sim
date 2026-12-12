@@ -129,12 +129,11 @@ fn grakmaw_uses_counters_from_before_the_minus_counters() {
     give_minus1(&mut t, grakmaw, 5);
     assert!(t.in_graveyard(P0, "Grakmaw, Skyclave Ravager"));
     t.resolve_all();
-    let hydra = t
-        .g
-        .permanents()
-        .find(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Hydra"))
-        .map(|o| o.id)
-        .expect("a Hydra token");
+    let hydra =
+        t.g.permanents()
+            .find(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Hydra"))
+            .map(|o| o.id)
+            .expect("a Hydra token");
     assert_eq!(t.pt(hydra), (4, 4));
 }
 
@@ -484,4 +483,3 @@ fn marchesa_doesnt_return_a_card_that_left_the_graveyard() {
         );
     }
 }
-

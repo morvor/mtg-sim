@@ -89,11 +89,17 @@ fn player_edicts_can_take_hexproof_and_protected_creatures() {
             "{card}"
         );
         t.resolve_all();
-        assert!(!t.on_battlefield(scout), "{card}: hexproof creature sacrificed");
+        assert!(
+            !t.on_battlefield(scout),
+            "{card}: hexproof creature sacrificed"
+        );
         assert_eq!(t.on_battlefield(knight), n == 1, "{card}");
         // The target player chose among their own creatures only.
         for offered in offered_to(&t, P1, from) {
-            assert!(offered.iter().all(|o| t.g.obj(*o).controller == P1), "{card}");
+            assert!(
+                offered.iter().all(|o| t.g.obj(*o).controller == P1),
+                "{card}"
+            );
         }
         if card == "Devour Flesh" {
             assert_eq!(t.life(P1), 21);

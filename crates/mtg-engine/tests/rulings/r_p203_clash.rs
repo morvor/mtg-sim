@@ -271,9 +271,8 @@ fn hoarders_greed_repeats_until_you_dont_win() {
     assert_eq!(t.hand_size(P0), hand + 6);
     assert_eq!(clashers(&t).len(), 6);
     // There was never a choice to stop.
-    assert!(!t.asked()[from..]
-        .iter()
-        .any(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { prompt, .. } if !prompt.contains("Clash"))));
+    assert!(!t.asked()[from..].iter().any(|(p, d)| *p == P0
+        && matches!(d, Decision::YesNo { prompt, .. } if !prompt.contains("Clash"))));
 }
 
 #[test]

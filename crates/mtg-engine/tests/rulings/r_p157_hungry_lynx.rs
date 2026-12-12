@@ -61,7 +61,10 @@ fn hungry_lynx_protection_from_rats_means_four_things() {
     damage(&mut t, rat, obj(bears), 1);
     assert_eq!(t.obj_now(lions).damage, 0);
     assert!(t.on_battlefield(lions));
-    assert!(!t.on_battlefield(bears), "the Rat's deathtouch damage was dealt");
+    assert!(
+        !t.on_battlefield(bears),
+        "the Rat's deathtouch damage was dealt"
+    );
     let bears = t.battlefield(P0, "Grizzly Bears");
     // 2) An Aura that's a Rat attached to the Lynx is put into the graveyard.
     let def = custom_card(
@@ -74,7 +77,10 @@ fn hungry_lynx_protection_from_rats_means_four_things() {
     let aura = t.custom(P1, def.clone(), Zone::Battlefield);
     t.g.attach(aura, obj(lynx));
     t.settle();
-    assert!(!t.on_battlefield(aura), "a Rat Aura can't be attached to the Lynx");
+    assert!(
+        !t.on_battlefield(aura),
+        "a Rat Aura can't be attached to the Lynx"
+    );
     // (The Rat Aura "died": the Lynx's last ability triggers.)
     t.resolve_all();
     let aura = t.custom(P1, def.clone(), Zone::Battlefield);
@@ -94,7 +100,11 @@ fn hungry_lynx_protection_from_rats_means_four_things() {
     t.g.attach(eq, obj(lynx));
     t.settle();
     assert!(t.on_battlefield(eq));
-    assert_eq!(t.obj_now(eq).attached_to, None, "a Rat Equipment can't equip the Lynx");
+    assert_eq!(
+        t.obj_now(eq).attached_to,
+        None,
+        "a Rat Equipment can't equip the Lynx"
+    );
     let eq = t.custom(P0, shiv, Zone::Battlefield);
     t.g.attach(eq, obj(bears));
     t.settle();
@@ -108,16 +118,23 @@ fn hungry_lynx_protection_from_rats_means_four_things() {
     t.cast(P1, spell).try_go().unwrap();
     let cands = target_choices(&t, P1, m, "");
     assert!(!cands.is_empty());
-    assert!(cands.iter().all(|c| !c.contains(&obj(lynx)) && !c.contains(&obj(lions))));
+    assert!(cands
+        .iter()
+        .all(|c| !c.contains(&obj(lynx)) && !c.contains(&obj(lions))));
     assert!(cands[0].contains(&obj(bears)));
     t.resolve_all();
     // 4) Abilities of Rats can't target it.
-    let pinger = custom_rat(&mut t, "{T}: This creature deals 1 damage to target creature.");
+    let pinger = custom_rat(
+        &mut t,
+        "{T}: This creature deals 1 damage to target creature.",
+    );
     let m = mark(&t);
     act(&mut t, P1, pinger, 0, &[obj(bears)]);
     let cands = target_choices(&t, P1, m, "");
     assert!(!cands.is_empty());
-    assert!(cands.iter().all(|c| !c.contains(&obj(lynx)) && !c.contains(&obj(lions))));
+    assert!(cands
+        .iter()
+        .all(|c| !c.contains(&obj(lynx)) && !c.contains(&obj(lions))));
     assert!(cands[0].contains(&obj(bears)));
     // 3) Rats can't block it (the Bears can be blocked).
     let mut t = TestGame::new(2);

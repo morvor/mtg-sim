@@ -46,13 +46,14 @@ impl KeywordRules for Riot {
             return true;
         };
         let p = ctx.controller;
-        let counter = !crate::counter_rules::counters_prevented_entering(g, this, p, counters::PLUS1)
-            && g.ask_yes_no(
-                p,
-                Some(this),
-                "Riot: enter with a +1/+1 counter? (Otherwise it gains haste.)",
-                true,
-            );
+        let counter =
+            !crate::counter_rules::counters_prevented_entering(g, this, p, counters::PLUS1)
+                && g.ask_yes_no(
+                    p,
+                    Some(this),
+                    "Riot: enter with a +1/+1 counter? (Otherwise it gains haste.)",
+                    true,
+                );
         let name = g.obj(this).chars.name.clone();
         if let Some(em) = ctx.entering.as_mut() {
             if counter {

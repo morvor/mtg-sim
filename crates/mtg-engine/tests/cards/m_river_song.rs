@@ -16,7 +16,10 @@ fn library_bottom(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
 #[test]
 fn you_draw_from_the_bottom_of_your_library() {
     cr!("121.1");
-    ruling!("River Song", "applies to all cards you draw while it is on the battlefield");
+    ruling!(
+        "River Song",
+        "applies to all cards you draw while it is on the battlefield"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "River Song");
     library_bottom(&mut t, P0, "Shock");

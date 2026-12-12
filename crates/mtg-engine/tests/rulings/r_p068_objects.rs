@@ -463,7 +463,11 @@ fn quintorius_illegal_target_no_spirit_token() {
     assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
     move_to(&mut t, bolt, Zone::Hand(P0));
     t.resolve_all();
-    assert!(t.named_on_battlefield("Spirit Token").is_empty(), "{}", t.dump_log());
+    assert!(
+        t.named_on_battlefield("Spirit Token").is_empty(),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.zone(bolt), Zone::Hand(P0));
 }
 

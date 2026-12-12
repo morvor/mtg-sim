@@ -12,8 +12,8 @@ use crate::r_s01_common::supported;
 use mtg_engine::ability::{AbilityKind, Effect, PlayerRef};
 use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -264,11 +264,7 @@ fn a_player_named_once_for_every_object_orders_each_players_group_in_apnap_order
     t.lands(P0, "Mountain", 5);
     let k = t.custom(P0, CardDef::custom(chars), Zone::Hand(P0));
     t.cast(P0, k)
-        .targets(&[
-            Entity::Player(P2),
-            Entity::Object(jace),
-            Entity::Player(P1),
-        ])
+        .targets(&[Entity::Player(P2), Entity::Object(jace), Entity::Player(P1)])
         .go();
     let before = t.asked().len();
     t.resolve();

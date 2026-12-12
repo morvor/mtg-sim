@@ -44,12 +44,11 @@ fn the_cards_are_returned_together() {
     t.resolve_all();
     assert!(t.in_hand(P0, "Sol Ring"));
     assert!(t.in_hand(P0, "Grizzly Bears"));
-    let tokens = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|&o| t.g.obj(o).is_token())
-        .count();
+    let tokens =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|&o| t.g.obj(o).is_token())
+            .count();
     assert_eq!(tokens, 1);
 }
 

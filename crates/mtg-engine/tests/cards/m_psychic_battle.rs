@@ -211,7 +211,11 @@ fn choosing_new_targets_for_a_copy_triggers_it() {
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.resolve();
-    assert_eq!(battles_on_stack(&t), 1, "a player chose a new target for the copy");
+    assert_eq!(
+        battles_on_stack(&t),
+        1,
+        "a player chose a new target for the copy"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.life(P1), 17);

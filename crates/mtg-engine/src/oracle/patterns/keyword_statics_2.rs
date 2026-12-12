@@ -14,9 +14,9 @@
 use super::AbilityPattern;
 use crate::ability::*;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::oracle::effects::Builder;
 use crate::oracle::phrases::*;
 use crate::oracle::CompileContext;
-use crate::oracle::effects::Builder;
 use crate::types::*;
 
 /// The keyword kinds of "flying" plus "first strike, double strike, ..., and trample".
@@ -81,9 +81,7 @@ fn same_is_true_for_exiled(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
         Some(r) => {
             let (cond, main) = r.split_once(", ")?;
             let (subject, kw) = main.split_once(" has ")?;
-            let holder = cond
-                .strip_suffix(&format!(" has {kw}"))
-                .unwrap_or(cond);
+            let holder = cond.strip_suffix(&format!(" has {kw}")).unwrap_or(cond);
             (subject, kw, holder)
         }
         None => {
@@ -367,10 +365,8 @@ fn conditional_predicates(l: &str, b: &mut Builder) -> Option<Effect> {
                 };
                 let cond = predicate_condition(c, &what, b)?;
                 b.it = what.clone();
-                let e = crate::oracle::effects::parse_clause(
-                    &format!("{lead}{it} {verb} {item}"),
-                    b,
-                )?;
+                let e =
+                    crate::oracle::effects::parse_clause(&format!("{lead}{it} {verb} {item}"), b)?;
                 if !matches!(e, Effect::Modify { .. }) {
                     return None;
                 }
@@ -422,7 +418,10 @@ fn otherwise_statics(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
         let first = &block[..i + 1];
         let second = &block[i + ". otherwise, ".len()..];
         // A pronoun refers to the first sentence's subject: left to `statics_sentences`.
-        if ["it ", "they ", "its "].iter().any(|p| second.to_lowercase().starts_with(p)) {
+        if ["it ", "they ", "its "]
+            .iter()
+            .any(|p| second.to_lowercase().starts_with(p))
+        {
             return None;
         }
         let a = single(first)?;
@@ -453,7 +452,9 @@ fn otherwise_statics(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
     let StaticEffect::Continuous { affected, mods } = &a.effect else {
         return None;
     };
-    if !matches!(mods.as_slice(), [Modification::ModifyPT(..)]) || !matches!(affected, Filter::AttachedToSource) {
+    if !matches!(mods.as_slice(), [Modification::ModifyPT(..)])
+        || !matches!(affected, Filter::AttachedToSource)
+    {
         return None;
     }
     let (p, t, rest) = crate::oracle::effects::parse_pt_mod(pt)?;
@@ -531,7 +532,9 @@ fn top_card_static(text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = text.to_lowercase();
     let r = end(&lower).strip_prefix("as long as the top card of your library is ")?;
     let (kind, rest) = r.split_once(", ")?;
-    let kind = kind.strip_prefix("a ").or_else(|| kind.strip_prefix("an "))?;
+    let kind = kind
+        .strip_prefix("a ")
+        .or_else(|| kind.strip_prefix("an "))?;
     let (kf, plural, tail) = parse_object_phrase(kind)?;
     if plural || !end(tail).trim().is_empty() {
         return None;
@@ -647,7 +650,9 @@ inventory::submit! { super::EffectPattern { name: "keyword statics: [subject] ga
 /// ability granted in quotes is that keyword (CR 702.24 for cumulative upkeep).
 fn gains_quoted_keyword(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (head, q) = l.split_once(" gains \"").or_else(|| l.split_once(" gain \""))?;
+    let (head, q) = l
+        .split_once(" gains \"")
+        .or_else(|| l.split_once(" gain \""))?;
     let (inner, tail) = q.split_once('"')?;
     let inner = inner.trim_end_matches('.');
     if inner.contains('"') || inner.contains(':') {
@@ -658,7 +663,11 @@ fn gains_quoted_keyword(l: &str, b: &mut Builder) -> Option<Effect> {
     if kws.is_empty() {
         return None;
     }
-    let verb = if l.contains(" gains \"") { "gains" } else { "gain" };
+    let verb = if l.contains(" gains \"") {
+        "gains"
+    } else {
+        "gain"
+    };
     crate::oracle::effects::parse_clause(&format!("{head} {verb} {inner}{tail}"), b)
 }
 

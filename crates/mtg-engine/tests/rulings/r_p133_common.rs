@@ -57,7 +57,12 @@ pub fn spell(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
 pub fn kill(t: &mut TestGame, id: ObjectId) {
     let id = t.g.current(id);
     let owner = t.obj(id).owner;
-    t.g.move_object(id, object::Zone::Graveyard(owner), events::MoveCause::Effect, None);
+    t.g.move_object(
+        id,
+        object::Zone::Graveyard(owner),
+        events::MoveCause::Effect,
+        None,
+    );
     t.settle();
 }
 

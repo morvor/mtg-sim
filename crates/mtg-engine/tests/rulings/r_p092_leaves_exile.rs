@@ -35,9 +35,17 @@ fn leaves_before_its_etb_resolves(
     let before = t.stack_len();
     let perm = t.enter(P0, name);
     t.settle();
-    assert_eq!(t.stack_len(), before + 1, "{name}: its enters ability is on the stack");
+    assert_eq!(
+        t.stack_len(),
+        before + 1,
+        "{name}: its enters ability is on the stack"
+    );
     destroy(t, perm);
-    assert_eq!(t.stack_len(), before + 2, "{name}: its leaves ability triggered");
+    assert_eq!(
+        t.stack_len(),
+        before + 2,
+        "{name}: its leaves ability triggered"
+    );
     t.resolve_all();
     perm
 }
@@ -179,7 +187,10 @@ fn ashioks_erasure_lets_opponents_cast_the_adventure_of_an_exiled_adventurer() {
     t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
     let other = t.hand(P1, "Bonecrusher Giant");
     t.lands(P1, "Mountain", 3);
-    assert!(!can_cast(&mut t, P1, other, CastMethod::Normal), "the creature");
+    assert!(
+        !can_cast(&mut t, P1, other, CastMethod::Normal),
+        "the creature"
+    );
     assert!(can_cast(&mut t, P1, other, CastMethod::Half(1)), "Stomp");
 }
 
@@ -270,7 +281,10 @@ fn exiled_tokens_dont_return() {
         "Faceless Butcher",
         "If Faceless Butcher exiles a token creature, the token will cease to exist after being exiled. It won’t return to the battlefield because of the second ability."
     );
-    ruling!("Fiend Hunter", "If a token is exiled this way, it won't return to the battlefield.");
+    ruling!(
+        "Fiend Hunter",
+        "If a token is exiled this way, it won't return to the battlefield."
+    );
     for (name, may) in [("Faceless Butcher", false), ("Fiend Hunter", true)] {
         let mut t = TestGame::new(2);
         let token = create_token(&mut t, P1, "Goblin");
@@ -481,7 +495,12 @@ fn thragtusk_leaves_trigger_works_for_any_zone() {
         "Thragtusk's second ability will trigger no matter what zone Thragtusk goes to."
     );
     supported("Thragtusk");
-    for to in [Zone::Hand(P0), Zone::Exile, Zone::Library(P0), Zone::Graveyard(P0)] {
+    for to in [
+        Zone::Hand(P0),
+        Zone::Exile,
+        Zone::Library(P0),
+        Zone::Graveyard(P0),
+    ] {
         let mut t = TestGame::new(2);
         let tusk = t.battlefield(P0, "Thragtusk");
         move_to(&mut t, tusk, to);
@@ -514,7 +533,10 @@ fn reveillark_targets_up_to_two_creature_cards_with_power_2_or_less() {
         assert!(cands.iter().all(|c| !c.contains(&obj(giant))), "power 3");
         assert!(cands[0].contains(&obj(bears)) && cands[0].contains(&obj(lions)));
         t.resolve_all();
-        let back = [bears, lions].iter().filter(|&&c| t.on_battlefield(c)).count();
+        let back = [bears, lions]
+            .iter()
+            .filter(|&&c| t.on_battlefield(c))
+            .count();
         assert_eq!(back, n);
         assert_eq!(t.zone(giant), Zone::Graveyard(P0));
     }

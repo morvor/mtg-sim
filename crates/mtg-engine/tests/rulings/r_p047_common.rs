@@ -14,7 +14,13 @@ pub fn obj(id: ObjectId) -> Entity {
 
 /// Puts `name` into `p`'s hand, gives `p` lands for its mana cost (plus `extra` Wastes
 /// for X), and casts it with one answer per target slot. Returns the spell.
-pub fn cast_x(t: &mut TestGame, p: PlayerId, name: &str, x: Option<i64>, targets: &[Entity]) -> ObjectId {
+pub fn cast_x(
+    t: &mut TestGame,
+    p: PlayerId,
+    name: &str,
+    x: Option<i64>,
+    targets: &[Entity],
+) -> ObjectId {
     supported(name);
     let c = t.hand(p, name);
     give_mana_for(t, p, name);

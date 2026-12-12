@@ -11,7 +11,8 @@ use mtg_engine::*;
 fn give_shadow(t: &mut TestGame, embrace: ObjectId, target: ObjectId) {
     let p = t.g.obj(embrace).controller;
     t.lands(p, "Swamp", 2);
-    t.activate(p, embrace, 0, &[Entity::Object(target)]).unwrap();
+    t.activate(p, embrace, 0, &[Entity::Object(target)])
+        .unwrap();
     t.resolve();
 }
 

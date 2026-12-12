@@ -288,7 +288,9 @@ fn a_creature_dying_in_the_check_isnt_given_a_sector() {
     let asked_for: Vec<Option<ObjectId>> = t.asked()[from..]
         .iter()
         .filter_map(|(_, d)| match d {
-            Decision::ChooseOption { prompt, source, .. } if prompt.starts_with("Choose a sector for") => {
+            Decision::ChooseOption { prompt, source, .. }
+                if prompt.starts_with("Choose a sector for") =>
+            {
                 Some(*source)
             }
             _ => None,

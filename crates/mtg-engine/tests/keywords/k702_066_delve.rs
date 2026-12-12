@@ -88,10 +88,7 @@ fn delve_pays_only_generic_mana_and_at_most_that_much() {
 #[test]
 fn delve_applies_after_the_total_cost_is_determined() {
     cr!("702.66b");
-    ruling!(
-        "Treasure Cruise",
-        "unless an effect has increased its cost"
-    );
+    ruling!("Treasure Cruise", "unless an effect has increased its cost");
     assert_supported("Thalia, Guardian of Thraben");
     let mut t = TestGame::new(2);
     // Thalia: noncreature spells cost {1} more, so Treasure Cruise costs {8}{U}: eight
@@ -170,10 +167,7 @@ fn several_instances_of_delve_are_redundant() {
     let cruise = t.hand(P0, "Treasure Cruise");
     t.answer_choose(P0, &objects(&cards[..7]));
     let spell = t.cast(P0, cruise).go();
-    assert_eq!(
-        t.obj_now(spell).chars.keyword_count(KeywordKind::Delve),
-        2
-    );
+    assert_eq!(t.obj_now(spell).chars.keyword_count(KeywordKind::Delve), 2);
     assert_eq!(delve_offers(&t, P0), vec![(9, 7)]);
     assert_eq!(t.graveyard_size(P0), 2);
     // A spell without delve of its own gets it from Teval.

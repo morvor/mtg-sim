@@ -123,9 +123,7 @@ inventory::submit! { EffectPattern { name: "r700 choose a pile", priority: 100, 
 /// "into your hand", "into your graveyard", "onto the battlefield".
 fn pile_destination(s: &str) -> Option<ZoneKind> {
     Some(match end(s) {
-        "into your hand" | "into its owner's hand" | "into their owners' hands" => {
-            ZoneKind::Hand
-        }
+        "into your hand" | "into its owner's hand" | "into their owners' hands" => ZoneKind::Hand,
         "into your graveyard" | "into its owner's graveyard" | "into their owners' graveyards" => {
             ZoneKind::Graveyard
         }
@@ -219,7 +217,8 @@ fn pile_of_choice(l: &str, b: &mut Builder) -> Option<Effect> {
         ]));
     }
     // "exile the pile of an opponent's choice and return the other to the battlefield"
-    if let Some(r) = l.strip_prefix("exile the pile of an opponent's choice and return the other ") {
+    if let Some(r) = l.strip_prefix("exile the pile of an opponent's choice and return the other ")
+    {
         let zone = pile_destination(r)?;
         return Some(Effect::seq(vec![
             choose(PlayerRef::EachOpponent),

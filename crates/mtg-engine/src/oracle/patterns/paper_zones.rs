@@ -38,7 +38,10 @@ fn top_of_graveyard(l: &str, b: &mut Builder) -> Option<Effect> {
     if !matches!(head, "put " | "exile " | "return ") {
         return None;
     }
-    let text = format!("{head}target card from your graveyard{}", &l[i + PHRASE.len()..]);
+    let text = format!(
+        "{head}target card from your graveyard{}",
+        &l[i + PHRASE.len()..]
+    );
     let first = b.targets.len();
     let e = parse_clause(&text, b)?;
     if b.targets.len() != first + 1 {
@@ -99,7 +102,12 @@ fn if_you_do_after_reveal(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     if !matches!(
         v.as_slice(),
-        [Effect::RevealHand { who: PlayerRef::You }, Effect::Move { .. }]
+        [
+            Effect::RevealHand {
+                who: PlayerRef::You
+            },
+            Effect::Move { .. }
+        ]
     ) {
         return false;
     }

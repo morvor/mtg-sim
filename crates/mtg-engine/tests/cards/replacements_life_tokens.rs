@@ -103,7 +103,10 @@ fn sustaining_spirit_doesnt_help_at_zero_life() {
 #[test]
 fn worship_needs_a_creature() {
     cr!("614.1a");
-    ruling!("Worship", "It reduces your life total to 1, not the damage to 1.");
+    ruling!(
+        "Worship",
+        "It reduces your life total to 1, not the damage to 1."
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Worship");
     set_life(&mut t, P0, 5);

@@ -67,7 +67,7 @@ tiers.
 | Game flow | `start.rs`, `opening_hand.rs`, `mulligan.rs` (103), `game_end.rs` (104), `restart.rs` (728), `turn_structure.rs` (500–505), `untap_choice.rs`, `untap_limits.rs` (502.3), `end_turn.rs` (725), `player_control.rs` (724), `subgame.rs` (730), `library.rs`, `choices.rs` |
 | Formats and variants | `deck.rs` (100.2), `match_play.rs` (100.6), `ante.rs` (407), `multiplayer/` (800–811), `teams.rs` (805), `casual.rs` (900–905), `planechase.rs` (901), `commander_rules.rs` (903), `draft.rs` (905), `variants.rs` |
 | Extension points | `custom.rs` (named custom behaviors), `oracle_ext.rs` (pattern registry dispatch) |
-| Tooling | `structure.rs`: structural fingerprints of abilities (AST with literal parameters abstracted) and the structure log written when `MTG_STRUCTURE_LOG=<dir>` is set (abilities exercised in games), read by `mtg-tools structure-coverage`; `layers_export.rs`: a game's layer-relevant state in the clean-room layer reference's JSON (`crates/mtg-layers-ref`) with what the engine computed, for `mtg-tools layers-diff`; `TestGame`s write their final boards with `MTG_LAYERS_SNAPSHOT=<dir>`; `combat_export.rs`: combat decision points (declarations, damage steps) in the clean-room combat reference's JSON (`crates/mtg-combat-ref`) with what the engine decided, for `mtg-tools combat-diff` (`MTG_COMBAT_SNAPSHOT=<dir>` records the engine's tests); `settle_export.rs`: the settle loop recorded step by step in the clean-room settle reference's JSON (`crates/mtg-settle-ref`), for `mtg-tools settle-diff`; every settle writes its record with `MTG_SETTLE_SNAPSHOT=<dir>` |
+| Tooling | `structure.rs`: structural fingerprints of abilities (AST with literal parameters abstracted) and the structure log written when `MTG_STRUCTURE_LOG=<dir>` is set (abilities exercised in games), read by `mtg-tools structure-coverage`; `layers_export.rs`: a game's layer-relevant state in the clean-room layer reference's JSON (`crates/mtg-layers-ref`) with what the engine computed, for `mtg-tools layers-diff`; `TestGame`s write their final boards with `MTG_LAYERS_SNAPSHOT=<dir>`; `combat_export.rs`: combat decision points (declarations, damage steps) in the clean-room combat reference's JSON (`crates/mtg-combat-ref`) with what the engine decided, for `mtg-tools combat-diff` (`MTG_COMBAT_SNAPSHOT=<dir>` records the engine's tests); `costs_export.rs`: each spell cast and ability activated, once its total cost is determined, in terms of the clean-room costs reference (`crates/mtg-costs-ref`) with the engine's total, payability and payment, for `mtg-tools costs-diff` (`MTG_COSTS_SNAPSHOT=<dir>` records the engine's tests); `settle_export.rs`: the settle loop recorded step by step in the clean-room settle reference's JSON (`crates/mtg-settle-ref`), for `mtg-tools settle-diff`; every settle writes its record with `MTG_SETTLE_SNAPSHOT=<dir>` |
 
 Key invariants:
 - Every zone change creates a new `ObjectId` (CR 400.7); the old object keeps its last
@@ -183,6 +183,8 @@ scripts/new-set.sh --offline
 cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md)
 cargo run --release -p mtg-tools -- layers-diff --stress --games 50 --jobs 2   # layer system vs the clean-room reference crates/mtg-layers-ref (its README: how to run)
 cargo run --release -p mtg-tools -- combat-diff --scenarios --games 50 --jobs 2   # combat vs the clean-room reference crates/mtg-combat-ref (its README: how to run)
+cargo run --release -p mtg-tools -- costs-diff --scenarios --games 200 --jobs 2   # casting/activation costs and payments vs crates/mtg-costs-ref (its README: how to run)
+MTG_COSTS_SNAPSHOT=$PWD/target/costsnap cargo test --workspace && cargo run --release -p mtg-tools -- costs-diff --snapshots target/costsnap && rm -rf target/costsnap
 cargo run --release -p mtg-tools -- settle-diff --stress --games 50 --jobs 2   # state-based actions and trigger stacking vs crates/mtg-settle-ref (its README: how to run)
 MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snap
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
@@ -210,7 +212,9 @@ at the same time in one worktree, and never build a second checkout just to comp
 before/after numbers (report the after number and the base from an earlier measurement).
 
 Before committing: `cargo build --workspace --all-targets` must be warning-free enough to
-read, and `cargo test --workspace` must pass. Run `cargo fmt` on files you touch.
-CI (`.github/workflows/`, docs/CI.md) runs the build, the tests and `cargo fmt --check` on every
-landing (through the development branch's pull request); its nightly properties and random-deck
-runs and weekly every-card sweep start only once their workflow files are on the default branch.
+read, and `cargo test --workspace` must pass. Run `scripts/fmt.sh` (rustfmt on every Rust
+file, since `cargo fmt` misses the test and registry directories `build.rs` includes;
+`scripts/land.sh` checks it). CI (`.github/workflows/`, docs/CI.md) runs the build, the tests
+and `scripts/fmt.sh --check` on every landing (through the development branch's pull
+request); its nightly properties and random-deck runs and weekly every-card sweep start only
+once their workflow files are on the default branch.

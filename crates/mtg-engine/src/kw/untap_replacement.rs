@@ -41,9 +41,7 @@ impl KeywordRules for UntapReplacement {
             // permanent would leave it tapped either way).
             let Some((s, c, _, e, uid)) = effects
                 .iter()
-                .find(|(s, c, f, _, _)| {
-                    g.is_live(id) && g.matches(id, f, &Ctx::new(Some(*s), *c))
-                })
+                .find(|(s, c, f, _, _)| g.is_live(id) && g.matches(id, f, &Ctx::new(Some(*s), *c)))
                 .cloned()
             else {
                 continue;

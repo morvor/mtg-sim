@@ -102,7 +102,12 @@ fn parse_free(c: &str) -> Option<Condition> {
 /// it entered).
 pub fn referent_rewording(c: &str) -> Option<String> {
     let c = end(c.trim());
-    for p in ["it was a ", "it was an ", "that spell was a ", "that spell was an "] {
+    for p in [
+        "it was a ",
+        "it was an ",
+        "that spell was a ",
+        "that spell was an ",
+    ] {
         if let Some(r) = c.strip_prefix(p) {
             let r = r.strip_suffix(" spell")?;
             return Some(format!("{p}{r}"));
@@ -440,7 +445,15 @@ fn there_are(r: &str, b: &mut Builder) -> Option<Condition> {
         return None;
     }
     let (v, tail) = parse_value(&format!("the number of {rest}"), b)?;
-    if !tail.trim().is_empty() || !matches!(v, Value::DistinctAmong(..) | Value::Domain | Value::CardTypesAmong(_) | Value::ColorsAmong(_)) {
+    if !tail.trim().is_empty()
+        || !matches!(
+            v,
+            Value::DistinctAmong(..)
+                | Value::Domain
+                | Value::CardTypesAmong(_)
+                | Value::ColorsAmong(_)
+        )
+    {
         return None;
     }
     Some(Condition::Compare(v, cmp, n))
@@ -488,9 +501,7 @@ fn you_control(r: &str) -> Option<Condition> {
     }
     // "the creature with the greatest toughness or tied for the greatest toughness"
     for (p, stat) in [("power", true), ("toughness", false)] {
-        let x = format!(
-            "the creature with the greatest {p} or tied for the greatest {p}"
-        );
+        let x = format!("the creature with the greatest {p} or tied for the greatest {p}");
         if r == x {
             let mine = Filter::creature().you_control();
             let val = |f: Filter| {
@@ -548,9 +559,7 @@ fn player_comparison(c: &str, b: &mut Builder) -> Option<Condition> {
 /// "they own three or more exiled cards with hit counters on them": how many objects
 /// matching the phrase the player owns.
 fn player_owns(c: &str, b: &mut Builder) -> Option<Condition> {
-    let (who, r) = c
-        .split_once(" own ")
-        .or_else(|| c.split_once(" owns "))?;
+    let (who, r) = c.split_once(" own ").or_else(|| c.split_once(" owns "))?;
     let (cmp, n, rest) = amount_cmp(r)?;
     // "exiled cards with hit counters on them": cards in exile.
     let (exiled, rest) = match rest.trim().strip_prefix("exiled ") {
@@ -692,13 +701,19 @@ fn chosen_player_controls(c: &str) -> Option<Condition> {
     let (neg, x) = if let Some(x) = r.strip_prefix("no ") {
         (true, x)
     } else {
-        (false, r.strip_prefix("a ").or_else(|| r.strip_prefix("an "))?)
+        (
+            false,
+            r.strip_prefix("a ").or_else(|| r.strip_prefix("an "))?,
+        )
     };
     let (f, _, tail) = parse_object_phrase(x)?;
     if !tail.trim().is_empty() {
         return None;
     }
-    let cond = Condition::Exists(Filter::and(vec![f, Filter::ControlledBy(PlayerRel::Chosen)]));
+    let cond = Condition::Exists(Filter::and(vec![
+        f,
+        Filter::ControlledBy(PlayerRel::Chosen),
+    ]));
     Some(if neg {
         Condition::Not(Box::new(cond))
     } else {
@@ -749,7 +764,6 @@ fn player_subject(who: &str, b: &mut Builder) -> Option<PlayerRef> {
     Some(p)
 }
 
-
 /// "a creature has a -1/-1 counter on it", "a creature is attacking", "another permanent
 /// with the same name is on the battlefield", "a card with the same name is in a
 /// graveyard", "a nontoken permanent with the same name is on the battlefield".
@@ -782,7 +796,11 @@ fn exists(c: &str, b: &mut Builder) -> Option<Condition> {
         .or_else(|| c.starts_with("another ").then_some(c))?;
     // "a card with the same name is in a graveyard": the same name as what the text
     // named ("it").
-    let r = r.replacen(" with the same name is ", " with the same name as it is ", 1);
+    let r = r.replacen(
+        " with the same name is ",
+        " with the same name as it is ",
+        1,
+    );
     let (f, plural, rest) = parse_object_phrase(&r)?;
     if plural {
         return None;

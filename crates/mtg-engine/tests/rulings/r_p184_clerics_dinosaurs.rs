@@ -242,4 +242,3 @@ fn palanis_hatcher_counts_any_egg() {
         .collect();
     assert_eq!(dinos.len(), 1);
 }
-

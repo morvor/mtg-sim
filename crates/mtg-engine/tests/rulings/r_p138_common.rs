@@ -53,10 +53,9 @@ pub fn sac(t: &mut TestGame, p: PlayerId, id: ObjectId) {
 /// Moves an object to a zone (as an effect would), without settling.
 pub fn move_to(t: &mut TestGame, id: ObjectId, zone: Zone) -> ObjectId {
     let id = t.g.current(id);
-    let new = t
-        .g
-        .move_object(id, zone, MoveCause::Effect, None)
-        .expect("moved");
+    let new =
+        t.g.move_object(id, zone, MoveCause::Effect, None)
+            .expect("moved");
     t.g.flush_events();
     new
 }

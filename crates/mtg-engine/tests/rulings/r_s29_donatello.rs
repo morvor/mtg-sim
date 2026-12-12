@@ -84,7 +84,12 @@ fn a_vehicle_stays_0_0_when_crewed() {
     // Crewing it (Hill Giant and Grizzly Bears, total power 5) doesn't restore its 8/6.
     let giant = t.battlefield(P0, "Hill Giant");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    assert!(crate::r_s04_common::crew(&mut t, P0, express, &[giant, bears]));
+    assert!(crate::r_s04_common::crew(
+        &mut t,
+        P0,
+        express,
+        &[giant, bears]
+    ));
     t.resolve_all();
     assert_eq!(t.pt(express), (3, 3));
 }
@@ -192,7 +197,11 @@ fn an_if_its_sentence_checks_the_returned_permanent_on_the_battlefield() {
         let card = t.graveyard(P0, "Grizzly Bears");
         crate::r_s29_common::cast_and_resolve(&mut t, P0, "Defy Death", &[Entity::Object(card)]);
         let bears = t.named_on_battlefield("Grizzly Bears")[0];
-        assert_eq!(t.counters(bears, counters::PLUS1), expected, "angel: {angel}");
+        assert_eq!(
+            t.counters(bears, counters::PLUS1),
+            expected,
+            "angel: {angel}"
+        );
     }
     // Return Upon the Tide: "... If it's an Elf, create two 1/1 green Elf Warrior creature
     // tokens."

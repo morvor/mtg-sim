@@ -115,7 +115,8 @@ fn equip_quality_restricts_targets_but_not_what_it_stays_attached_to() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Plains", 3);
     // "Equip legendary creature {3}": only the legendary creature.
-    t.activate(P0, blade, 0, &[Entity::Object(isamaru)]).unwrap();
+    t.activate(P0, blade, 0, &[Entity::Object(isamaru)])
+        .unwrap();
     assert_eq!(last_target_candidates(&t), vec![Entity::Object(isamaru)]);
     t.resolve_all();
     assert_eq!(attached_to(&t, blade), Some(Entity::Object(isamaru)));
@@ -163,7 +164,8 @@ fn equip_commander_can_target_only_a_commander() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Plains", 2);
     // "Equip commander {2}" is its first ability.
-    t.activate(P0, suit, 0, &[Entity::Object(commander)]).unwrap();
+    t.activate(P0, suit, 0, &[Entity::Object(commander)])
+        .unwrap();
     assert_eq!(last_target_candidates(&t), vec![Entity::Object(commander)]);
     t.resolve_all();
     assert_eq!(attached_to(&t, suit), Some(Entity::Object(commander)));
@@ -189,12 +191,11 @@ fn any_of_several_equip_abilities_may_be_activated() {
     t.activate(P0, robe, 1, &[Entity::Object(wizard)]).unwrap();
     t.resolve_all();
     assert_eq!(attached_to(&t, robe), Some(Entity::Object(wizard)));
-    let untapped = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|id| t.obj(**id).chars.is_land() && !t.obj(**id).tapped)
-        .count();
+    let untapped =
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.obj(**id).chars.is_land() && !t.obj(**id).tapped)
+            .count();
     assert_eq!(untapped, 0);
 }
 
@@ -300,6 +301,10 @@ fn equipping_the_creature_its_already_attached_to_does_nothing() {
     t.activate(P0, sword, 0, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
     assert_eq!(attached_to(&t, sword), Some(Entity::Object(bears)));
-    assert_eq!(t.obj_now(sword).timestamp, ts, "it didn't become attached again");
+    assert_eq!(
+        t.obj_now(sword).timestamp,
+        ts,
+        "it didn't become attached again"
+    );
     assert_eq!(t.pt(bears), (3, 3));
 }

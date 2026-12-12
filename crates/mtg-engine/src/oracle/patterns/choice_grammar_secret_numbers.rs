@@ -77,19 +77,48 @@ inventory::submit! { EffectPattern { name: "each player hides at least one item"
 
 /// The players a phrase about the chosen numbers names.
 const GROUPS: [(&str, Cmp, &str, bool); 5] = [
-    ("each player with the highest number", Cmp::Eq, HIGHEST_NUMBER, true),
-    ("each player who chose that number", Cmp::Eq, HIGHEST_NUMBER, true),
-    ("each player who didn't choose the lowest number", Cmp::Ne, LOWEST_NUMBER, true),
+    (
+        "each player with the highest number",
+        Cmp::Eq,
+        HIGHEST_NUMBER,
+        true,
+    ),
+    (
+        "each player who chose that number",
+        Cmp::Eq,
+        HIGHEST_NUMBER,
+        true,
+    ),
+    (
+        "each player who didn't choose the lowest number",
+        Cmp::Ne,
+        LOWEST_NUMBER,
+        true,
+    ),
     // "The player who revealed the fewest items ... If two or more players are tied for
     // fewest, each ...": each of them.
-    ("the player who revealed the fewest items then", Cmp::Eq, LOWEST_NUMBER, false),
-    ("the player who revealed the fewest items", Cmp::Eq, LOWEST_NUMBER, false),
+    (
+        "the player who revealed the fewest items then",
+        Cmp::Eq,
+        LOWEST_NUMBER,
+        false,
+    ),
+    (
+        "the player who revealed the fewest items",
+        Cmp::Eq,
+        LOWEST_NUMBER,
+        false,
+    ),
 ];
 
 /// Amounts that are chosen numbers, as worded, and the value.
 const AMOUNTS: [(&str, &str, &str); 4] = [
     ("loses that much life", "loses x life", HIGHEST_NUMBER),
-    ("damage equal to the highest number", "x damage", HIGHEST_NUMBER),
+    (
+        "damage equal to the highest number",
+        "x damage",
+        HIGHEST_NUMBER,
+    ),
     (
         "loses life equal to the number of items they revealed",
         "loses x life",
@@ -184,7 +213,11 @@ fn replace_json(
         return to.clone();
     }
     match v {
-        J::Array(a) => J::Array(a.into_iter().map(|x| replace_json(x, from, to, n)).collect()),
+        J::Array(a) => J::Array(
+            a.into_iter()
+                .map(|x| replace_json(x, from, to, n))
+                .collect(),
+        ),
         J::Object(m) => J::Object(
             m.into_iter()
                 .map(|(k, x)| (k, replace_json(x, from, to, n)))
@@ -197,7 +230,9 @@ fn replace_json(
 /// "If two or more players are tied for fewest, each loses half their life, rounded up.":
 /// what the instruction before already does for each of the tied players.
 fn tied_for_fewest(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
-    if end(l) != "if two or more players are tied for fewest, each loses half their life, rounded up" {
+    if end(l)
+        != "if two or more players are tied for fewest, each loses half their life, rounded up"
+    {
         return false;
     }
     matches!(prev, Effect::ForEachPlayer { who: PlayerRef::Each(PlayerFilter::ChoseNumber(Cmp::Eq, v)), .. }

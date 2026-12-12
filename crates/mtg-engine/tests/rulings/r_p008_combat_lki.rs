@@ -89,7 +89,8 @@ fn sacrificed_sources_deal_damage_equal_to_their_last_known_power() {
     assert_eq!(t.pt(h), (3, 3));
     t.lands(P0, "Mountain", 1);
     let from = t.asked().len();
-    t.activate(P0, h, 0, &[obj(wurm)]).expect("Heartfire Immolator");
+    t.activate(P0, h, 0, &[obj(wurm)])
+        .expect("Heartfire Immolator");
     assert!(!t.on_battlefield(h));
     assert!(
         !t.asked()[from..]

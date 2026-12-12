@@ -93,7 +93,11 @@ fn axe_equipped_after_combat(blocked: bool) -> bool {
     let axe = t.battlefield(P0, "Thirsting Axe");
     let bears = t.battlefield(P1, "Wall of Wood");
     attack_with(&mut t, &[(giant, pl(P1))]);
-    let blocks = if blocked { vec![(bears, giant)] } else { vec![] };
+    let blocks = if blocked {
+        vec![(bears, giant)]
+    } else {
+        vec![]
+    };
     block_and_finish(&mut t, P1, &blocks);
     assert_eq!(t.life(P1), if blocked { 20 } else { 17 });
     t.advance_to(P0, Step::PostcombatMain);
@@ -197,7 +201,9 @@ fn heaven_and_earth_each_choose_their_own_x() {
     let card = t.g.current(card);
     fill_pool(&mut t, P0, 6);
     t.cast(P0, card)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Aftermath))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Aftermath,
+        ))
         .x(3)
         .go();
     t.resolve_all();

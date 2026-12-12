@@ -314,7 +314,10 @@ fn tidal_flats_payment_on_resolution_per_activation() {
         "Tidal Flats",
         "First Strike is granted to your creatures currently blocking non-Flyers when this effect resolves."
     );
-    ruling!("Tidal Flats", "The payment is made when the Tidal Flats effect resolves.");
+    ruling!(
+        "Tidal Flats",
+        "The payment is made when the Tidal Flats effect resolves."
+    );
     supported("Tidal Flats");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -383,9 +386,9 @@ fn rowan_fearless_sparkmage_abilities() {
     t.answer_targets(P0, &[Entity::Object(giant), Entity::Object(giant)]);
     activate_containing(&mut t, P0, rowan, "1 damage").unwrap();
     t.resolve_all();
-    assert!(t.asked()[from..].iter().any(
-        |(p, d)| *p == P0 && matches!(d, Decision::ChooseTargets { max: 2, .. })
-    ));
+    assert!(t.asked()[from..]
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseTargets { max: 2, .. })));
     assert_eq!(t.obj_now(giant).damage, 0);
     assert_eq!(t.obj_now(wurm).damage, 0);
     // Control: two different creatures are each dealt 1 damage.

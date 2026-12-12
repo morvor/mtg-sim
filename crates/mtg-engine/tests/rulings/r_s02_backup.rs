@@ -31,7 +31,11 @@ fn has(t: &TestGame, id: ObjectId, k: KeywordKind) -> bool {
 
 /// How many instances of keyword `k` the object has.
 fn instances(t: &TestGame, id: ObjectId, k: KeywordKind) -> usize {
-    t.obj_now(id).chars.keywords().filter(|x| x.kind == k).count()
+    t.obj_now(id)
+        .chars
+        .keywords()
+        .filter(|x| x.kind == k)
+        .count()
 }
 
 /// How many of the object's abilities have text containing `text`.
@@ -90,14 +94,20 @@ fn backup_grants_only_the_abilities_printed_below_it() {
         .find(|id| t.obj(**id).is_token())
         .expect("token copy");
     assert!(has(&t, token, KeywordKind::Haste));
-    assert_eq!(abilities_with(&t, token, "At the beginning of the end step"), 1);
+    assert_eq!(
+        abilities_with(&t, token, "At the beginning of the end step"),
+        1
+    );
     assert_eq!(triggers_on_stack(&t, "Backup"), 1);
     t.resolve();
     assert_eq!(t.counters(bears, counters::PLUS1), 1);
     assert!(has(&t, bears, KeywordKind::Deathtouch));
     assert_eq!(abilities_with(&t, bears, RETURN), 1);
     assert!(!has(&t, bears, KeywordKind::Haste));
-    assert_eq!(abilities_with(&t, bears, "At the beginning of the end step"), 0);
+    assert_eq!(
+        abilities_with(&t, bears, "At the beginning of the end step"),
+        0
+    );
 }
 
 #[test]

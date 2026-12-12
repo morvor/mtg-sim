@@ -272,7 +272,10 @@ fn lavabrink_venturer_has_protection_as_soon_as_it_enters() {
             &mut t,
             P0,
             |d| matches!(d, Decision::ChooseOption { .. }),
-            |g| g.find_in_zone(Zone::Battlefield, "Lavabrink Venturer").len(),
+            |g| {
+                g.find_in_zone(Zone::Battlefield, "Lavabrink Venturer")
+                    .len()
+            },
         );
         crate::r_s35_common::pick_options(&mut t, P0, &[choice]);
         t.cast(P0, v).go();
@@ -282,8 +285,16 @@ fn lavabrink_venturer_has_protection_as_soon_as_it_enters() {
         assert_eq!(*seen.lock().unwrap(), vec![0], "{choice}");
         let v = t.g.current(v);
         assert!(t.on_battlefield(v));
-        assert_eq!(could_target(&mut t, P1, "Lightning Bolt", v), bolt_ok, "{choice}");
-        assert_eq!(could_target(&mut t, P1, "Searing Spear", v), spear_ok, "{choice}");
+        assert_eq!(
+            could_target(&mut t, P1, "Lightning Bolt", v),
+            bolt_ok,
+            "{choice}"
+        );
+        assert_eq!(
+            could_target(&mut t, P1, "Searing Spear", v),
+            spear_ok,
+            "{choice}"
+        );
     }
 }
 
@@ -328,7 +339,12 @@ fn baylens_first_ability_is_a_mana_ability() {
         &t.obj_now(b).chars.abilities.iter().find(|a| a.uid == uid).unwrap().kind,
         AbilityKind::Activated(x) if x.is_mana_ability
     ));
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, b, "Add one mana"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t,
+        P0,
+        b,
+        "Add one mana"
+    ));
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.g.player(P0).mana_pool.total(), 1);
     assert!(toks.iter().all(|x| tapped(&t, *x)));
@@ -465,12 +481,11 @@ fn lichenthrope_damage_is_replaced_so_its_side_effects_dont_happen() {
     assert!(t.on_battlefield(l));
     assert_eq!(t.life(P1), 20);
     // No damage event happened, so nothing that triggers on damage being dealt can.
-    let dealt = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, mtg_engine::events::Event::Damage { .. }))
-        .count();
+    let dealt =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, mtg_engine::events::Event::Damage { .. }))
+            .count();
     assert_eq!(dealt, 0);
 }
 
@@ -558,10 +573,15 @@ fn person_of_interest_creates_the_detective_even_if_it_left() {
 
 /// Dire Fleet Warmonger's trigger resolves with `others` other creatures; P0 answers the
 /// sacrifice choice with `answer`.
-fn warmonger(others: usize, answer: impl Fn(&[ObjectId]) -> Vec<Entity>) -> (TestGame, ObjectId, Vec<ObjectId>) {
+fn warmonger(
+    others: usize,
+    answer: impl Fn(&[ObjectId]) -> Vec<Entity>,
+) -> (TestGame, ObjectId, Vec<ObjectId>) {
     let mut t = TestGame::new(2);
     let w = t.battlefield(P0, "Dire Fleet Warmonger");
-    let os: Vec<ObjectId> = (0..others).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
+    let os: Vec<ObjectId> = (0..others)
+        .map(|_| t.battlefield(P0, "Grizzly Bears"))
+        .collect();
     t.answer_yes(P0, true);
     t.answer_choose(P0, &answer(&os));
     t.advance_to(P0, Step::BeginningOfCombat);

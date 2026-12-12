@@ -4,9 +4,9 @@
 
 use super::structure_seed_common::*;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::object::Zone;
 use mtg_engine::*;
 
 #[test]
@@ -204,7 +204,10 @@ fn black_scarab_cant_be_blocked_by_black_and_pumps_against_black() {
     t.set_step(P0, Step::BeginningOfCombat);
     declare(&mut t, &[(bears, Entity::Player(P1))]);
     go_to(&mut t, Step::DeclareAttackers);
-    assert!(!t.g.can_block(rats, bears), "a black creature can't block it");
+    assert!(
+        !t.g.can_block(rats, bears),
+        "a black creature can't block it"
+    );
     assert!(t.g.can_block(green, bears));
     // The black blocker's block is rejected; the attack connects.
     block(&mut t, P1, &[(rats, bears)]);
@@ -226,7 +229,11 @@ fn crabapple_cohort_gets_plus_one_with_another_green_creature() {
     let c = t.battlefield(P0, "Crabapple Cohort");
     assert_eq!(t.pt(c), (4, 4), "it doesn't count itself");
     t.battlefield(P1, "Grizzly Bears");
-    assert_eq!(t.pt(c), (4, 4), "an opponent's green creature doesn't count");
+    assert_eq!(
+        t.pt(c),
+        (4, 4),
+        "an opponent's green creature doesn't count"
+    );
     t.battlefield(P0, "Hill Giant");
     assert_eq!(t.pt(c), (4, 4), "a red creature doesn't count");
     let bears = t.battlefield(P0, "Grizzly Bears");

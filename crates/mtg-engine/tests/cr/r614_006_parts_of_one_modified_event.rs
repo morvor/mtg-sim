@@ -28,7 +28,10 @@ use mtg_engine::*;
 /// The scenario above, with Bruvac the Grandiloquent if `bruvac`; P0 answers the choice
 /// among the replacement effects with `pick` (the default if `None`). Returns the game and
 /// Sun Droplet.
-fn alchemist_attacks_into_eye_for_an_eye(bruvac: bool, pick: Option<usize>) -> (TestGame, ObjectId) {
+fn alchemist_attacks_into_eye_for_an_eye(
+    bruvac: bool,
+    pick: Option<usize>,
+) -> (TestGame, ObjectId) {
     supported("Undead Alchemist");
     supported("Sun Droplet");
     supported("Eye for an Eye");
@@ -73,7 +76,10 @@ fn a_riders_damage_and_the_mill_that_replaced_its_event_trigger_together_whateve
             t.g.permanents()
                 .filter(|o| o.controller == P1 && o.kind == mtg_engine::object::ObjKind::Token)
                 .count();
-        assert_eq!(tokens, milled, "{what}: one Zombie for each milled creature card");
+        assert_eq!(
+            tokens, milled,
+            "{what}: one Zombie for each milled creature card"
+        );
         // One ordering of P1's triggered abilities, the mill's first.
         let orders: Vec<Vec<String>> = t
             .asked()
@@ -89,9 +95,14 @@ fn a_riders_damage_and_the_mill_that_replaced_its_event_trigger_together_whateve
         let items = &orders[0];
         assert_eq!(items.len(), milled + 1, "{what}: {items:?}");
         assert!(
-            items[..milled].iter().all(|i| i.starts_with("Undead Alchemist")),
+            items[..milled]
+                .iter()
+                .all(|i| i.starts_with("Undead Alchemist")),
             "{what}: {items:?}"
         );
-        assert!(items[milled].starts_with("Sun Droplet"), "{what}: {items:?}");
+        assert!(
+            items[milled].starts_with("Sun Droplet"),
+            "{what}: {items:?}"
+        );
     }
 }

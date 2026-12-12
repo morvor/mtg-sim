@@ -45,7 +45,10 @@ fn triggers_from(t: &TestGame, src: ObjectId) -> usize {
 #[test]
 fn an_enchanted_creature_blocked_by_an_effect_is_it() {
     cr!("509.1h", "509.3c", "603.2");
-    ruling!("Curtain of Light", "Curtain of Light does trigger bushido abilities.");
+    ruling!(
+        "Curtain of Light",
+        "Curtain of Light does trigger bushido abilities."
+    );
     supported("Gift of the Woods");
     supported("Curtain of Light");
     // P0's Grizzly Bears with Gift of the Woods ("Whenever enchanted creature blocks or
@@ -79,14 +82,14 @@ fn deals_combat_damage_to_a_player_or_planeswalker_ignores_damage_to_a_creature(
         let bears = t.battlefield(P1, "Grizzly Bears");
         let hand = t.hand_size(P0);
         t.set_step(P0, Step::PrecombatMain);
-        let blocks: Vec<(ObjectId, ObjectId)> = if blocked {
-            vec![(bears, frog)]
-        } else {
-            vec![]
-        };
+        let blocks: Vec<(ObjectId, ObjectId)> = if blocked { vec![(bears, frog)] } else { vec![] };
         t.attack(&[(frog, Entity::Player(P1))], &blocks);
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand + usize::from(!blocked), "blocked: {blocked}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + usize::from(!blocked),
+            "blocked: {blocked}"
+        );
     }
 }
 
@@ -459,7 +462,11 @@ fn a_creature_a_counter_is_removed_from_is_it() {
 fn an_opponent_who_expends_is_that_player() {
     cr!("700.14", "603.2");
     let mut t = TestGame::new(2);
-    enchantment(&mut t, P0, "Whenever an opponent expends 4, they lose 2 life.");
+    enchantment(
+        &mut t,
+        P0,
+        "Whenever an opponent expends 4, they lose 2 life.",
+    );
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Mountain", 4);
     let giant = t.hand(P1, "Hill Giant");
@@ -604,8 +611,7 @@ fn that_many_creatures_become_blocked_counts_the_creatures_not_their_blockers() 
     cr!("509.3c", "603.2c");
     // One attacker blocked by two creatures is one creature becoming blocked; two
     // attackers each blocked by one are two.
-    let text =
-        "Whenever one or more creatures you control become blocked, draw that many cards.";
+    let text = "Whenever one or more creatures you control become blocked, draw that many cards.";
     for (attackers, expect) in [(1, 1), (2, 2)] {
         let mut t = TestGame::new(2);
         creature(&mut t, P0, text);

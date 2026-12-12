@@ -45,11 +45,20 @@ fn cards_brought_into_a_subgame_go_to_the_main_game_library() {
     }
     assert!(s.in_hand(P0, "Grizzly Bears"));
     assert!(s.in_hand(P0, "Hill Giant"));
-    subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
+    subgame::finish(
+        &mut t.g,
+        Subgame {
+            game: s.g.clone(),
+            outside,
+        },
+    );
     // Both are in P0's main-game library now, with the other cards from the subgame.
     assert!(!t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.g.player(P0).sideboard.is_empty());
-    assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").len(),
+        1
+    );
     assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Hill Giant").len(), 1);
     // (The two Living Wishes and four Forests created in the subgame for the test are
     // P0's cards there too.)

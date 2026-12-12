@@ -731,9 +731,7 @@ fn p_reveal(l: &str, b: &mut Builder) -> Option<Effect> {
             sel: selection(&any, who),
         });
         steps.push(Effect::SetX {
-            value: Value::CountSel(Box::new(Sel::Var(
-                crate::kw::reveal_from_hand::REVEALED,
-            ))),
+            value: Value::CountSel(Box::new(Sel::Var(crate::kw::reveal_from_hand::REVEALED))),
         });
     } else {
         steps.push(Effect::Store {

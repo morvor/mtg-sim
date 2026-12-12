@@ -38,15 +38,17 @@
 
 use super::FollowupPattern;
 use crate::ability::*;
-use crate::types::CounterKind;
 use crate::oracle::effects::{parse_effect_text, Builder};
 use crate::oracle::phrases::end;
+use crate::types::CounterKind;
 
 /// Whether the last instruction of `e` removes counters from the source.
 fn removes_own_counters(e: &Effect) -> bool {
     match e {
         Effect::Seq(v) => v.last().is_some_and(removes_own_counters),
-        Effect::RemoveCounters { what: Sel::This, .. } => true,
+        Effect::RemoveCounters {
+            what: Sel::This, ..
+        } => true,
         _ => false,
     }
 }
@@ -63,9 +65,9 @@ fn when_counters_removed_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -
     };
     // Any counters, or the kind the instruction removes ("+1/+1 counters").
     let kind_ok = what == "counters"
-        || what.strip_suffix(" counters").is_some_and(|k| {
-            matches!(prev_kind(prev), Some(Some(pk)) if pk.as_str() == k)
-        });
+        || what
+            .strip_suffix(" counters")
+            .is_some_and(|k| matches!(prev_kind(prev), Some(Some(pk)) if pk.as_str() == k));
     if !kind_ok || !removes_own_counters(prev) {
         return false;
     }
@@ -513,7 +515,8 @@ fn if_destroyed_this_way_later(l: &str, prev: &mut Effect, b: &mut Builder) -> b
     }
     let mut sub = Builder::new(b.ctx);
     sub.in_trigger = true;
-    sub.named.push(("the first creature".into(), Sel::Var(FIRST)));
+    sub.named
+        .push(("the first creature".into(), Sel::Var(FIRST)));
     let Some(e) = crate::oracle::effects::parse_sentence(instr, &mut sub) else {
         return false;
     };

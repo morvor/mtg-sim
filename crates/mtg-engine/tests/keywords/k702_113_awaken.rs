@@ -126,11 +126,7 @@ fn each_other_target_is_still_affected() {
     let land = t.battlefield(P0, "Forest");
     let bears = t.battlefield(P1, "Grizzly Bears");
     let c = t.hand(P0, "Ruinous Path");
-    t.cast(P0, c)
-        .method(AWAKEN)
-        .target(bears)
-        .target(land)
-        .go();
+    t.cast(P0, c).method(AWAKEN).target(bears).target(land).go();
     // The creature leaves the battlefield in response.
     let owner = t.g.obj(bears).owner;
     t.g.move_object(

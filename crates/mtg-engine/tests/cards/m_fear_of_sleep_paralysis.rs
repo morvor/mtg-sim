@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn opponents_stunned_permanents_stay_tapped_and_keep_the_counter() {
     cr!("122.1d");
-    ruling!("Fear of Sleep Paralysis", "it doesn't untap and the stun counter isn't removed");
+    ruling!(
+        "Fear of Sleep Paralysis",
+        "it doesn't untap and the stun counter isn't removed"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Fear of Sleep Paralysis");
     let bear = t.battlefield(P1, "Grizzly Bears");

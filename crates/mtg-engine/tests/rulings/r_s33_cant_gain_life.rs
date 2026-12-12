@@ -140,9 +140,9 @@ fn alternatives(t: &TestGame, p: PlayerId, card: ObjectId) -> Vec<CastMethod> {
 fn alt_castable(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     let saved = t.g.turn.priority;
     t.g.turn.priority = Some(p);
-    let ok = t.g.legal_actions(p).iter().any(|a| {
-        matches!(a, Action::Cast { card: c, method: CastMethod::Alternative(_) } if *c == card)
-    });
+    let ok = t.g.legal_actions(p).iter().any(
+        |a| matches!(a, Action::Cast { card: c, method: CastMethod::Alternative(_) } if *c == card),
+    );
     t.g.turn.priority = saved;
     ok
 }

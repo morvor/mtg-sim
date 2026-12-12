@@ -196,12 +196,19 @@ fn yore_tiller_nephilim_in_multiplayer() {
     let giant = t.graveyard(P0, "Hill Giant");
     t.answer_targets(P0, &[obj(giant)]);
     t.answer(P0, DecisionKind::Any, Answer::Default);
-    attack_with(&mut t, &[(yt, Entity::Player(P2)), (bears, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(yt, Entity::Player(P2)), (bears, Entity::Player(P1))],
+    );
     t.answer_choose(P0, &[Entity::Player(P1)]);
     t.resolve_all();
     let combat = t.g.combat.as_ref().unwrap();
     let g = t.g.current(giant);
-    let att = combat.attackers.iter().find(|a| a.id == g).expect("attacking");
+    let att = combat
+        .attackers
+        .iter()
+        .find(|a| a.id == g)
+        .expect("attacking");
     // P0 may attack several players: it chose P1, not the player Yore-Tiller attacks.
     assert_eq!(att.target, Some(Entity::Player(P1)));
 }
@@ -262,7 +269,10 @@ fn silent_sentinel_bestow_card_returns_as_a_creature() {
 #[test]
 fn gyruda_mana_value_zero_is_even() {
     cr!("202.3");
-    ruling!("Gyruda, Doom of Depths", "A card with mana value 0 has an even mana value.");
+    ruling!(
+        "Gyruda, Doom of Depths",
+        "A card with mana value 0 has an even mana value."
+    );
     supported("Gyruda, Doom of Depths");
     let mut t = TestGame::new(2);
     // P1's top four cards: three Islands above an Ornithopter (mana value 0).

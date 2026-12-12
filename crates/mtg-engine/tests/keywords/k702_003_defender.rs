@@ -9,7 +9,10 @@ use mtg_engine::*;
 #[test]
 fn creature_with_defender_cant_attack_but_can_block() {
     cr!("702.3a", "702.3b");
-    assert_eq!(printed_keywords("Wall of Stone", KeywordKind::Defender).len(), 1);
+    assert_eq!(
+        printed_keywords("Wall of Stone", KeywordKind::Defender).len(),
+        1
+    );
     let mut t = TestGame::new(2);
     let wall = t.battlefield(P0, "Wall of Stone");
     t.set_step(P0, Step::BeginningOfCombat);
@@ -129,7 +132,8 @@ fn targeted_permission_applies_only_to_the_target() {
     t.lands(P0, "Forest", 1);
     t.set_step(P0, Step::BeginningOfCombat);
     let formation = t.named_on_battlefield("Assault Formation")[0];
-    t.activate(P0, formation, 0, &[Entity::Object(wall)]).unwrap();
+    t.activate(P0, formation, 0, &[Entity::Object(wall)])
+        .unwrap();
     t.resolve_all();
     assert!(can_attack(&mut t, wall));
     assert!(!can_attack(&mut t, other));

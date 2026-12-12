@@ -100,7 +100,8 @@ fn cliffside_rescuer_protection_from_players() {
     let rescuer = t.battlefield(P0, "Cliffside Rescuer");
     let giant = t.battlefield(P0, "Hill Giant");
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
-    t.activate(P0, rescuer, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, rescuer, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
     // An object P1 controls can't target it.
     assert!(!offered(&mut t, P1, sorcerer, 0, giant));
@@ -122,7 +123,8 @@ fn cliffside_rescuer_opponents_fixed_on_resolution() {
     let giant = t.battlefield(P0, "Hill Giant");
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
     let mine = t.battlefield(P0, "Prodigal Sorcerer");
-    t.activate(P0, rescuer, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, rescuer, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
     give_control(&mut t, giant, P1);
     assert_eq!(t.obj_now(giant).controller, P1);
@@ -392,5 +394,8 @@ fn jailbreak_scheme_on_a_merged_permanent_moves_all_its_cards_together() {
         .map(|c| t.g.obj(*c).chars.name.to_string())
         .collect();
     bottom.sort();
-    assert_eq!(bottom, vec!["Gemrazer".to_string(), "Grizzly Bears".to_string()]);
+    assert_eq!(
+        bottom,
+        vec!["Gemrazer".to_string(), "Grizzly Bears".to_string()]
+    );
 }

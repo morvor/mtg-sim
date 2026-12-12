@@ -168,7 +168,10 @@ fn targets_with_different_controllers() {
         .modes(&[1])
         .targets(&[Entity::Object(a), Entity::Object(b), Entity::Object(c)])
         .go();
-    assert_eq!(targets_of(&t, id), vec![Entity::Object(a), Entity::Object(c)]);
+    assert_eq!(
+        targets_of(&t, id),
+        vec![Entity::Object(a), Entity::Object(c)]
+    );
     // P2 gains control of P1's creature: the targets no longer have different
     // controllers, so neither is destroyed.
     run(
@@ -270,7 +273,10 @@ fn targets_with_different_names() {
         .cast(P0, spell)
         .targets(&[Entity::Object(a), Entity::Object(b), Entity::Object(c)])
         .go();
-    assert_eq!(targets_of(&t, id), vec![Entity::Object(a), Entity::Object(c)]);
+    assert_eq!(
+        targets_of(&t, id),
+        vec![Entity::Object(a), Entity::Object(c)]
+    );
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert_eq!(t.named_on_battlefield("Llanowar Elves").len(), 1);
@@ -347,13 +353,8 @@ fn changing_a_target_keeps_the_player_it_was_chosen_for() {
     assert_eq!(targets_of(&t, id), vec![Entity::Object(bears)]);
     t.answer_targets(P1, &[Entity::Object(giant)]);
     let from = t.asked().len();
-    let changed = mtg_engine::target_rules::change_targets(
-        &mut t.g,
-        P1,
-        id,
-        TargetChange::One,
-        None,
-    );
+    let changed =
+        mtg_engine::target_rules::change_targets(&mut t.g, P1, id, TargetChange::One, None);
     assert!(changed);
     let offered = target_choices(&t, from);
     assert_eq!(offered[0].0, vec![Entity::Object(elves)]);
@@ -412,7 +413,11 @@ fn sorcery(name: &str, text: &str) -> mtg_engine::card::CardDef {
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: smol_str::SmolStr::new(name),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
@@ -426,9 +431,9 @@ fn sorcery(name: &str, text: &str) -> mtg_engine::card::CardDef {
 fn castable(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     t.g.turn.priority = Some(p);
     t.g.recompute();
-    t.g.legal_actions(p).iter().any(
-        |a| matches!(a, mtg_engine::decision::Action::Cast { card: c, .. } if *c == card),
-    )
+    t.g.legal_actions(p)
+        .iter()
+        .any(|a| matches!(a, mtg_engine::decision::Action::Cast { card: c, .. } if *c == card))
 }
 
 #[test]
@@ -457,7 +462,9 @@ fn another_target_must_be_a_different_object() {
     assert_eq!(chosen.len(), 3);
     assert_eq!(chosen[0], Entity::Object(b));
     assert!(!choices[2].0.contains(&chosen[0]) && !choices[2].0.contains(&chosen[1]));
-    assert!([a, b, c].iter().all(|x| chosen.contains(&Entity::Object(*x))));
+    assert!([a, b, c]
+        .iter()
+        .all(|x| chosen.contains(&Entity::Object(*x))));
     t.resolve();
     let n = |e: Entity| t.counters(e.object().unwrap(), "+1/+1");
     assert_eq!((n(chosen[0]), n(chosen[1]), n(chosen[2])), (1, 2, 3));
@@ -586,8 +593,10 @@ fn x_target_creatures_of_an_activated_ability_is_exactly_x() {
     assert_eq!(chosen.len(), 2);
     assert!(chosen.contains(&Entity::Object(a)));
     t.resolve();
-    let decayed =
-        |id: ObjectId| t.obj_now(id).has_keyword(mtg_engine::keywords::KeywordKind::Decayed);
+    let decayed = |id: ObjectId| {
+        t.obj_now(id)
+            .has_keyword(mtg_engine::keywords::KeywordKind::Decayed)
+    };
     assert!(decayed(a));
     let other = chosen.iter().find(|e| **e != Entity::Object(a)).unwrap();
     assert!(decayed(other.object().unwrap()));

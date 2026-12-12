@@ -7,8 +7,8 @@
 use crate::r_p164_common::*;
 use crate::r_s06_common::attach_new;
 use mtg_engine::decision::Answer;
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::events::MoveCause;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -139,15 +139,14 @@ fn heartstone_reduces_only_generic_mana_including_additional_costs() {
 fn waterbend_n(t: &mut TestGame, p: PlayerId, src: ObjectId) -> i32 {
     use mtg_engine::ability::*;
     t.g.recompute();
-    let a = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .cloned()
-        .unwrap();
+    let a =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .cloned()
+            .unwrap();
     let AbilityKind::Activated(act) = &a.kind else {
         unreachable!()
     };

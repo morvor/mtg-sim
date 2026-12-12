@@ -79,8 +79,10 @@ fn put_land_replacement(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec
     let (who, rest) = r.split_once(" would put ")?;
     let (what, result) = rest.split_once(" onto the battlefield, ")?;
     let pf = putting_player(who)?;
-    let (f, plural, tail) =
-        parse_object_phrase(what.strip_prefix("a ").or_else(|| what.strip_prefix("an "))?)?;
+    let (f, plural, tail) = parse_object_phrase(
+        what.strip_prefix("a ")
+            .or_else(|| what.strip_prefix("an "))?,
+    )?;
     if plural || !end(tail).is_empty() || !matches!(f, Filter::Type(CardType::Land)) {
         return None;
     }
@@ -135,11 +137,13 @@ fn draw_replacement(abilities: &mut [Ability]) -> Option<&mut ReplacementDef> {
         return None;
     };
     match &mut s.effect {
-        StaticEffect::Replacement(d @ ReplacementDef {
-            event: ReplacementEvent::Draw(_),
-            action: ReplacementAction::Instead(_),
-            ..
-        }) => Some(d),
+        StaticEffect::Replacement(
+            d @ ReplacementDef {
+                event: ReplacementEvent::Draw(_),
+                action: ReplacementAction::Instead(_),
+                ..
+            },
+        ) => Some(d),
         _ => None,
     }
 }
@@ -189,7 +193,8 @@ fn cycling_draw_instead(block: &str, ctx: &CompileContext) -> Option<Vec<Ability
         "of a nonland card" => (false, true),
         _ => return None,
     };
-    let mut abilities = crate::oracle::parse_ability(&format!("If you would draw a card, {rest}"), ctx)?;
+    let mut abilities =
+        crate::oracle::parse_ability(&format!("If you would draw a card, {rest}"), ctx)?;
     let def = draw_replacement(&mut abilities)?;
     if !matches!(def.event, ReplacementEvent::Draw(PlayerFilter::You)) {
         return None;

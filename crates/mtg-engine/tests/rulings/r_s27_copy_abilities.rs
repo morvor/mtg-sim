@@ -5,8 +5,8 @@
 
 use crate::r_s01_common::*;
 use crate::r_s06_common::{activate_containing, attach_new};
-use crate::r_s25_common::change_copy_targets;
 use crate::r_s20_common::tap_for_mana;
+use crate::r_s25_common::change_copy_targets;
 use mtg_engine::decision::Answer;
 use mtg_engine::testing::*;
 use mtg_engine::*;

@@ -31,14 +31,26 @@ fn fortify_attaches_the_fortification_to_target_land_you_control() {
     assert!(!offered.contains(&Entity::Object(theirs)));
     assert!(!offered.contains(&Entity::Object(garrison)));
     t.resolve();
-    assert_eq!(t.obj_now(garrison).attached_to, Some(Entity::Object(forest)));
-    assert!(t.obj_now(forest).chars.has_keyword(KeywordKind::Indestructible));
+    assert_eq!(
+        t.obj_now(garrison).attached_to,
+        Some(Entity::Object(forest))
+    );
+    assert!(t
+        .obj_now(forest)
+        .chars
+        .has_keyword(KeywordKind::Indestructible));
     // Fortifying another land moves it.
     t.answer_targets(P0, &[Entity::Object(island)]);
     activate_named(&mut t, P0, garrison, FORTIFY, 0).unwrap();
     t.resolve();
-    assert_eq!(t.obj_now(garrison).attached_to, Some(Entity::Object(island)));
-    assert!(!t.obj_now(forest).chars.has_keyword(KeywordKind::Indestructible));
+    assert_eq!(
+        t.obj_now(garrison).attached_to,
+        Some(Entity::Object(island))
+    );
+    assert!(!t
+        .obj_now(forest)
+        .chars
+        .has_keyword(KeywordKind::Indestructible));
 }
 
 #[test]
@@ -58,7 +70,10 @@ fn fortify_can_be_activated_only_as_a_sorcery() {
     t.answer_targets(P0, &[Entity::Object(forest)]);
     activate_named(&mut t, P0, garrison, FORTIFY, 0).unwrap();
     t.resolve();
-    assert_eq!(t.obj_now(garrison).attached_to, Some(Entity::Object(forest)));
+    assert_eq!(
+        t.obj_now(garrison).attached_to,
+        Some(Entity::Object(forest))
+    );
 }
 
 #[test]

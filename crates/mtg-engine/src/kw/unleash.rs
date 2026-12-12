@@ -27,8 +27,9 @@ impl KeywordRules for Unleash {
             self_replacement: false,
             optional: true,
         }));
-        let mut cant_block =
-            StaticAbility::new(StaticEffect::Restriction(Restriction::CantBlock(Filter::Source)));
+        let mut cant_block = StaticAbility::new(StaticEffect::Restriction(Restriction::CantBlock(
+            Filter::Source,
+        )));
         cant_block.condition = Some(Condition::Compare(
             Value::CountersOn(Box::new(Sel::This), Some(counters::PLUS1.into())),
             Cmp::Ge,

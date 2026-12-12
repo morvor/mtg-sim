@@ -43,8 +43,7 @@ fn continue_this_turn_trigger(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
     let Some(more) = parse_trigger_body(l, b.ctx, Sel::TriggerObject, player) else {
         return false;
     };
-    if more.modal.is_some() || !more.targets.is_empty() || !mentions_trigger_object(&more.effect)
-    {
+    if more.modal.is_some() || !more.targets.is_empty() || !mentions_trigger_object(&more.effect) {
         return false;
     }
     let first = std::mem::take(&mut body.effect);

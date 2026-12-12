@@ -8,9 +8,8 @@ use crate::oracle::phrases::end;
 use smol_str::SmolStr;
 
 fn chaos_ensues(l: &str, _b: &mut Builder) -> Option<Effect> {
-    (end(l) == "chaos ensues").then(|| {
-        Effect::Custom(SmolStr::new(crate::planechase::CHAOS_ENSUES_EFFECT))
-    })
+    (end(l) == "chaos ensues")
+        .then(|| Effect::Custom(SmolStr::new(crate::planechase::CHAOS_ENSUES_EFFECT)))
 }
 
 inventory::submit! { EffectPattern { name: "r311 chaos ensues", priority: 100, parse: chaos_ensues } }

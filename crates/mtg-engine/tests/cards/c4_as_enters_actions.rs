@@ -24,12 +24,11 @@ fn tibalt_gives_an_emblem_as_he_enters_for_the_cards_he_exiles() {
     t.cast(P0, tibalt).method(CastMethod::Half(1)).go();
     t.resolve();
     // The emblem exists as soon as Tibalt is on the battlefield: no trigger was used.
-    let emblems: Vec<_> = t
-        .g
-        .command
-        .iter()
-        .filter(|o| t.g.obj(**o).kind == ObjKind::Emblem && t.g.obj(**o).controller == P0)
-        .collect();
+    let emblems: Vec<_> =
+        t.g.command
+            .iter()
+            .filter(|o| t.g.obj(**o).kind == ObjKind::Emblem && t.g.obj(**o).controller == P0)
+            .collect();
     assert_eq!(emblems.len(), 1);
     assert_eq!(t.stack_len(), 0);
     let tib = t.named_on_battlefield("Tibalt, Cosmic Impostor")[0];
@@ -52,7 +51,10 @@ fn tibalt_gives_an_emblem_as_he_enters_for_the_cards_he_exiles() {
 #[test]
 fn grifters_blade_enters_attached_to_a_chosen_creature() {
     cr!("614.12", "301.5b");
-    ruling!("Grifter's Blade", "must enter attached to a creature you control, if possible");
+    ruling!(
+        "Grifter's Blade",
+        "must enter attached to a creature you control, if possible"
+    );
     assert_supported("Grifter's Blade");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Hill Giant");
@@ -91,7 +93,10 @@ fn grifters_blade_without_a_creature_enters_unattached() {
 #[test]
 fn frankensteins_monster_exiles_x_creature_cards_and_gets_chosen_counters() {
     cr!("614.12", "614.1c", "122.1");
-    ruling!("Frankenstein's Monster", "does not have to match the total contents");
+    ruling!(
+        "Frankenstein's Monster",
+        "does not have to match the total contents"
+    );
     assert_supported("Frankenstein's Monster");
     let mut t = TestGame::new(2);
     let a = t.graveyard(P0, "Grizzly Bears");

@@ -126,9 +126,9 @@ fn production(r: &str) -> Option<ManaProduction> {
     // "one mana of any type the sacrificed land could produce" (Squandered Resources):
     // the land sacrificed to pay the cost, as it last existed (CR 106.7).
     if r == "one mana of any type the sacrificed land could produce" {
-        return Some(ManaProduction::CouldProduce(Filter::In(Box::new(Sel::Var(
-            vars::SACRIFICED,
-        )))));
+        return Some(ManaProduction::CouldProduce(Filter::In(Box::new(
+            Sel::Var(vars::SACRIFICED),
+        ))));
     }
     // "one mana of any of this creature's colors" (granted by Katilda, Dawnhart Prime):
     // the object with the ability.
@@ -139,7 +139,8 @@ fn production(r: &str) -> Option<ManaProduction> {
     // exiled (CR 607.2a; CR 106.5: no mana if they're colorless).
     if matches!(
         r,
-        "one mana of any of the exiled card's colors" | "one mana of any of the exiled cards' colors"
+        "one mana of any of the exiled card's colors"
+            | "one mana of any of the exiled cards' colors"
     ) {
         return Some(ManaProduction::AnyColorAmong(Filter::and(vec![
             Filter::In(Box::new(Sel::Linked)),
@@ -197,7 +198,10 @@ fn players_add(l: &str, b: &mut Builder) -> Option<Effect> {
             restriction,
         }) if times > 1 => Some(Effect::AddMana {
             who,
-            mana: ManaProduction::Amount(t, Value::Mul(Box::new(Value::c(times as i32)), Box::new(v))),
+            mana: ManaProduction::Amount(
+                t,
+                Value::Mul(Box::new(Value::c(times as i32)), Box::new(v)),
+            ),
             restriction,
         }),
         Some(_) if times > 1 => None,
@@ -391,9 +395,9 @@ fn cast_trigger_mana_spent(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     let rest = rest.strip_prefix("mana was spent to cast it, ")?;
     let rewritten = format!("{head}, if {n} or more mana was spent to cast that spell, {rest}");
     let out = crate::oracle::parse_ability(&rewritten, ctx)?;
-    let ok = out.iter().all(|a| {
-        matches!(&a.kind, AbilityKind::Triggered(t) if t.intervening_if.is_some())
-    });
+    let ok = out
+        .iter()
+        .all(|a| matches!(&a.kind, AbilityKind::Triggered(t) if t.intervening_if.is_some()));
     ok.then(|| {
         out.into_iter()
             .map(|a| AbilityDef::new(a.kind.clone(), block))
@@ -458,7 +462,9 @@ mod grammar {
             toughness: None,
         };
         let r = compile(text, &ctx);
-        r.unsupported.is_empty().then(|| format!("{:?}", r.abilities))
+        r.unsupported
+            .is_empty()
+            .then(|| format!("{:?}", r.abilities))
     }
 
     #[test]
@@ -491,12 +497,12 @@ mod grammar {
             );
         }
         for (ty, t) in [
-            
+
             ("Artifact", "{T}: Add {C} for each opponent who lost life this turn."),
             ("Artifact", "Whenever a player casts a spell, any other player may pay that spell's mana cost."),
-            
+
             ("Artifact", "Whenever a player casts a spell, any player may pay {1}. If a player does, counter that spell."),
-            
+
             ("Artifact", "{T}: Add two mana of different colors."),
             ("Artifact", "{T}: Add one mana of any color among legendary permanents you control."),
             ("Artifact", "{T}: Add one mana of any color among legendary creatures and planeswalkers you control."),
@@ -513,17 +519,17 @@ mod grammar {
             ("Artifact", "{T}: Add four mana of the chosen color. Spend this mana only to cast monocolored spells of that color."),
             ("Artifact", "{3}, {T}: Draw two cards. Spend only mana of the chosen color to activate this ability."),
             ("Creature", "Mana of any type can be spent to activate ~'s abilities."),
-            
+
             ("Enchantment", "All lands lose all abilities except mana abilities."),
             ("Sorcery", "Destroy target land that is snow or could produce {C}."),
             ("Creature", "~'s power and toughness are each equal to the number of black mana symbols in the mana costs of cards in your graveyard."),
-            
+
             ("Enchantment", "Sacrifice a land: Add one mana of any type the sacrificed land could produce."),
             ("Creature", "Whenever you cast a spell, if at least seven mana was spent to cast it, untap target creature. It gets +7/+7 and gains trample until end of turn."),
             ("Artifact", "A player losing unspent mana causes that player to lose that much life."),
             ("Enchantment", "Cumulative upkeep {1}\nWhenever a player casts a spell, any other player may pay that spell's mana cost. If a player does, counter the spell."),
             ("Creature", "Whenever ~ deals combat damage to a player, look at the top card of that player's library, then exile it face down. You may play it for as long as it remains exiled. Mana of any type can be spent to cast a spell this way."),
-            
+
         ] {
             assert!(compiled(ty, t).is_some(), "{t}");
         }

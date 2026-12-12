@@ -28,7 +28,10 @@ fn gaining_control_of_humility_doesnt_give_its_effect_a_new_timestamp() {
     cast_resolve(&mut t, P0, "Steal Enchantment", &[Entity::Object(humility)]);
     t.g.recompute();
     assert_eq!(controller(&t, humility), P0);
-    assert!(has_kw(&t, bears, KeywordKind::Flying), "Humility keeps its timestamp");
+    assert!(
+        has_kw(&t, bears, KeywordKind::Flying),
+        "Humility keeps its timestamp"
+    );
     assert_eq!(t.pt(bears), (1, 1));
 }
 
@@ -119,7 +122,10 @@ fn rune_of_flight_on_colossus_hammer_with_real_cards() {
     assert!(t.g.attach(rune, Entity::Object(hammer)));
     t.g.recompute();
     assert!(has_ability_text(&t, hammer, "Equipped creature has flying"));
-    assert!(has_kw(&t, drake, KeywordKind::Flying), "the granted ability is later");
+    assert!(
+        has_kw(&t, drake, KeywordKind::Flying),
+        "the granted ability is later"
+    );
     assert!(t.g.attach(hammer, Entity::Object(bears)));
     t.g.recompute();
     assert!(t.obj_now(hammer).timestamp > t.obj_now(rune).timestamp);
@@ -146,19 +152,35 @@ fn control_changing_effects_apply_in_timestamp_order_and_the_earlier_one_resumes
     t.g.recompute();
     assert_eq!(controller(&t, bears), P0);
     let rubinia = t.battlefield(P1, "Rubinia Soulsinger");
-    activate_containing(&mut t, P1, rubinia, "Gain control", &[Entity::Object(bears)]);
+    activate_containing(
+        &mut t,
+        P1,
+        rubinia,
+        "Gain control",
+        &[Entity::Object(bears)],
+    );
     t.g.recompute();
     assert_eq!(controller(&t, bears), P1);
     assert!(t.obj_now(rubinia).tapped);
     assert!(t.g.untap(rubinia));
     t.g.recompute();
-    assert_eq!(controller(&t, bears), P0, "Rubinia's effect ended; Control Magic applies");
+    assert_eq!(
+        controller(&t, bears),
+        P0,
+        "Rubinia's effect ended; Control Magic applies"
+    );
     // Rubinia (P0) first, then P1's Control Magic: P1 controls, and keeps control when
     // Rubinia leaves the battlefield.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let rubinia = t.battlefield(P0, "Rubinia Soulsinger");
-    activate_containing(&mut t, P0, rubinia, "Gain control", &[Entity::Object(bears)]);
+    activate_containing(
+        &mut t,
+        P0,
+        rubinia,
+        "Gain control",
+        &[Entity::Object(bears)],
+    );
     t.g.recompute();
     assert_eq!(controller(&t, bears), P0);
     t.set_step(P1, Step::PrecombatMain);
@@ -192,11 +214,20 @@ fn keyword_counters_apply_in_layer_6_at_their_timestamp_against_humility() {
     assert!(has_kw(&t, elves, KeywordKind::Trample));
     t.battlefield(P1, "Humility");
     t.g.recompute();
-    assert!(!has_kw(&t, bears, KeywordKind::Flying), "the counter is older than Humility");
+    assert!(
+        !has_kw(&t, bears, KeywordKind::Flying),
+        "the counter is older than Humility"
+    );
     assert!(!has_kw(&t, elves, KeywordKind::Trample));
     put_counters(&mut t, elves, "flying", 1);
-    assert!(has_kw(&t, elves, KeywordKind::Flying), "put on after Humility");
-    assert!(!has_kw(&t, elves, KeywordKind::Trample), "the trample counter keeps its timestamp");
+    assert!(
+        has_kw(&t, elves, KeywordKind::Flying),
+        "put on after Humility"
+    );
+    assert!(
+        !has_kw(&t, elves, KeywordKind::Trample),
+        "the trample counter keeps its timestamp"
+    );
     // A second flying counter on the Bears: both flying counters get the new timestamp.
     put_counters(&mut t, bears, "flying", 1);
     assert!(has_kw(&t, bears, KeywordKind::Flying));
@@ -224,7 +255,10 @@ fn dress_down_and_an_animated_land_in_both_orders() {
     t.g.recompute();
     assert!(has_kw(&t, nexus, KeywordKind::Flying));
     assert!(has_kw(&t, nexus, KeywordKind::Infect));
-    assert!(!has_ability_text(&t, nexus, "Add {C}"), "its printed abilities are lost");
+    assert!(
+        !has_ability_text(&t, nexus, "Add {C}"),
+        "its printed abilities are lost"
+    );
     assert_eq!(t.pt(nexus), (1, 1));
     // Animated first, then Dress Down (flash) enters: the creature loses them too.
     let mut t = TestGame::new(2);
@@ -257,7 +291,10 @@ fn an_aura_moved_to_another_creature_gets_a_new_timestamp() {
     assert!(t.g.attach(flight, Entity::Object(bears)));
     t.battlefield(P1, "Humility");
     t.g.recompute();
-    assert!(!has_kw(&t, bears, KeywordKind::Flying), "Flight is older than Humility");
+    assert!(
+        !has_kw(&t, bears, KeywordKind::Flying),
+        "Flight is older than Humility"
+    );
     t.answer_choose(P0, &[Entity::Object(elves)]);
     cast_resolve(&mut t, P0, "Aura Graft", &[Entity::Object(flight)]);
     t.g.recompute();
@@ -286,7 +323,10 @@ fn a_room_door_unlocked_after_an_aura_attached_applies_after_the_auras_effect() 
     assert!(has_subtype(&t, bears, "Elk"));
     assert!(!has_subtype(&t, bears, "Bear"));
     assert!(!is_type(&t, bears, CardType::Enchantment));
-    assert!(!is_type(&t, giant, CardType::Enchantment), "the door is still locked");
+    assert!(
+        !is_type(&t, giant, CardType::Enchantment),
+        "the door is still locked"
+    );
     assert!(mtg_engine::rooms::unlock(&mut t.g, room, 0, P0));
     t.g.flush_events();
     t.resolve_all();

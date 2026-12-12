@@ -23,7 +23,9 @@ fn opp() -> Entity {
 }
 
 fn blocked(t: &TestGame, id: ObjectId) -> bool {
-    t.g.combat.as_ref().is_some_and(|c| c.is_blocked(t.g.current(id)))
+    t.g.combat
+        .as_ref()
+        .is_some_and(|c| c.is_blocked(t.g.current(id)))
 }
 
 fn attacking(t: &TestGame, id: ObjectId) -> bool {
@@ -332,16 +334,12 @@ fn krothuss_token_can_attack_a_different_player() {
     let from = t.asked().len();
     t.answer_targets(P0, &[obj(bears)]);
     let choose_p2 = |_: &mtg_engine::game::Game, d: &Decision| match d {
-        Decision::ChooseEntities { candidates, .. }
-            if candidates.contains(&Entity::Player(P2)) =>
-        {
+        Decision::ChooseEntities { candidates, .. } if candidates.contains(&Entity::Player(P2)) => {
             Some(Answer::Entities(vec![Entity::Player(P2)]))
         }
-        Decision::ChooseOption { options, .. } if options.iter().any(|o| o.contains("2")) => {
-            Some(Answer::Index(
-                options.iter().position(|o| o.contains("2")).unwrap(),
-            ))
-        }
+        Decision::ChooseOption { options, .. } if options.iter().any(|o| o.contains("2")) => Some(
+            Answer::Index(options.iter().position(|o| o.contains("2")).unwrap()),
+        ),
         _ => None,
     };
     crate::r_s03_common::respond(&mut t, P0, choose_p2);

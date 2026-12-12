@@ -53,7 +53,12 @@ fn chill(t: &mut TestGame, attackers: &[ObjectId]) {
     t.advance_to(P1, Step::DeclareAttackers);
     t.cast(P0, chill)
         .x(attackers.len() as i64)
-        .targets(&attackers.iter().map(|b| Entity::Object(*b)).collect::<Vec<_>>())
+        .targets(
+            &attackers
+                .iter()
+                .map(|b| Entity::Object(*b))
+                .collect::<Vec<_>>(),
+        )
         .go();
     t.resolve_all();
 }
@@ -67,7 +72,10 @@ fn by_default_no_one_pays_and_each_creature_is_destroyed() {
     let bear = t.battlefield(P1, "Grizzly Bears");
     chill(&mut t, &[bear]);
     t.advance_to(P1, Step::PostcombatMain);
-    assert!(lands.iter().all(|l| !t.obj_now(*l).tapped), "P1 paid nothing");
+    assert!(
+        lands.iter().all(|l| !t.obj_now(*l).tapped),
+        "P1 paid nothing"
+    );
     assert_eq!(t.life(P0), 18);
     assert!(!t.on_battlefield(bear));
 }
@@ -75,7 +83,10 @@ fn by_default_no_one_pays_and_each_creature_is_destroyed() {
 #[test]
 fn paying_only_one_prevents_damage_dealt_to_it_too_for_this_combat_only() {
     cr!("615.1a", "511.2");
-    ruling!("Winter's Chill", "pay {1} to have creature neither deal or receive damage");
+    ruling!(
+        "Winter's Chill",
+        "pay {1} to have creature neither deal or receive damage"
+    );
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P0, "Hill Giant");
     t.lands(P1, "Mountain", 5);
@@ -85,7 +96,11 @@ fn paying_only_one_prevents_damage_dealt_to_it_too_for_this_combat_only() {
     t.answer_yes(P1, true);
     chill(&mut t, &[bear]);
     // The Giant blocks the Bears: neither deals the other damage.
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(giant, bear)]));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, bear)]),
+    );
     t.advance_to(P1, Step::EndOfCombat);
     assert_eq!(t.obj_now(bear).damage, 0);
     assert_eq!(t.obj_now(giant).damage, 0);
@@ -102,7 +117,11 @@ fn paying_only_one_prevents_damage_dealt_to_it_too_for_this_combat_only() {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(bear, Entity::Player(P0))]),
     );
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(giant, bear)]));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, bear)]),
+    );
     t.advance_to(P1, Step::EndOfCombat);
     assert!(!t.on_battlefield(bear));
     assert_eq!(t.obj_now(giant).damage, 2);

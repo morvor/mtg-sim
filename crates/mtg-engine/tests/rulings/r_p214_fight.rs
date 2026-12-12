@@ -24,9 +24,9 @@ fn hexproof(t: &mut TestGame, id: ObjectId) {
         None,
         Effect::Modify {
             what: Sel::Target(0),
-            mods: vec![Modification::AddKeyword(mtg_engine::keywords::Keyword::new(
-                KeywordKind::Hexproof,
-            ))],
+            mods: vec![Modification::AddKeyword(
+                mtg_engine::keywords::Keyword::new(KeywordKind::Hexproof),
+            )],
             duration: Duration::EndOfTurn,
         },
         &[Entity::Object(t.g.current(id))],
@@ -51,15 +51,15 @@ fn dromokas_command_doesnt_prevent_fight_damage() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P1, "Forest", 1);
     let pu = t.hand(P1, "Prey Upon");
-    let prey = t
-        .cast(P1, pu)
-        .target(giant)
-        .target(bears)
-        .go();
+    let prey = t.cast(P1, pu).target(giant).target(bears).go();
     t.lands(P0, "Forest", 1);
     t.lands(P0, "Plains", 1);
     let dc = t.hand(P0, "Dromoka's Command");
-    t.cast(P0, dc).modes(&[0, 2]).target(prey).target(bears).go();
+    t.cast(P0, dc)
+        .modes(&[0, 2])
+        .target(prey)
+        .target(bears)
+        .go();
     t.resolve();
     assert_eq!(t.pt(bears), (3, 3));
     t.resolve_all();

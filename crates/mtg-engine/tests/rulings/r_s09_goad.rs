@@ -147,10 +147,7 @@ fn an_aura_goaded_creature_follows_the_same_exceptions() {
     assert!(declare(&mut t, P1, &[]).is_empty());
     // Without the cost, it attacks.
     move_to(&mut t, prop, mtg_engine::object::Zone::Graveyard(P0));
-    assert_eq!(
-        declare(&mut t, P1, &[]),
-        vec![(bears, Entity::Player(P0))]
-    );
+    assert_eq!(declare(&mut t, P1, &[]), vec![(bears, Entity::Player(P0))]);
 }
 
 // ---------------------------------------------------------------------------
@@ -322,10 +319,7 @@ fn goaded_by_several_opponents_it_attacks_one_who_didnt_goad_it_or_else_a_player
     assert!(legal_attack(&mut t, &[(bears, Entity::Player(P3))]));
     assert!(!legal_attack(&mut t, &[(bears, Entity::Player(P0))]));
     assert!(!legal_attack(&mut t, &[(bears, Entity::Object(jace))]));
-    assert_eq!(
-        declare(&mut t, P1, &[]),
-        vec![(bears, Entity::Player(P3))]
-    );
+    assert_eq!(declare(&mut t, P1, &[]), vec![(bears, Entity::Player(P3))]);
     // Goaded by each opponent: it must attack an opponent — any of them — rather than
     // Jace.
     let mut t = TestGame::new(4);

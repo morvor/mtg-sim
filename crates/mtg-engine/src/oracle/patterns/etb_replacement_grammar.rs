@@ -169,9 +169,7 @@ fn last_entry_effect(e: &mut Effect) -> Option<&mut Effect> {
 /// The name of the token the last instruction creates ("Ragavan").
 fn token_name(e: &mut Effect) -> Option<String> {
     match last_entry_effect(e)? {
-        Effect::CreateToken { spec, .. } if !spec.name.is_empty() => {
-            Some(spec.name.to_lowercase())
-        }
+        Effect::CreateToken { spec, .. } if !spec.name.is_empty() => Some(spec.name.to_lowercase()),
         _ => None,
     }
 }
@@ -189,7 +187,12 @@ fn modify_entry(e: &mut Effect, entry: &Entry) -> bool {
         if !matches!(entry, Entry::Tapped | Entry::TappedAndAttacking) {
             return false;
         }
-        let spec = crate::kwa::Spec::new(KeywordAction::Populate, who.clone(), what.clone(), n.clone());
+        let spec = crate::kwa::Spec::new(
+            KeywordAction::Populate,
+            who.clone(),
+            what.clone(),
+            n.clone(),
+        );
         *e = spec.effect();
     }
     match (e, entry) {
@@ -353,8 +356,8 @@ fn f_enters_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         (c, _) => (rest, c),
     };
     let named = token_name(prev).map(|n| format!("{n} enters "));
-    let Some(r) = entering_subject(rest)
-        .or_else(|| named.as_deref().and_then(|n| rest.strip_prefix(n)))
+    let Some(r) =
+        entering_subject(rest).or_else(|| named.as_deref().and_then(|n| rest.strip_prefix(n)))
     else {
         return false;
     };
@@ -455,7 +458,6 @@ fn f_enters_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 }
 
 inventory::submit! { FollowupPattern { name: "etb replacement grammar: it enters this way with counters / tapped and attacking", priority: 150, apply: f_enters_this_way } }
-
 
 /// "Lands you control enter untapped.", "Gates you control enter untapped.", "Other
 /// permanents enter untapped." (with "As long as ~ is untapped, " from the core "as long

@@ -1,8 +1,8 @@
 //! Celebr-8000 (formerly hand-written; compiled by `src/oracle/patterns/die_result_table.rs`).
 
+use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
-use mtg_engine::decision::Answer;
 use mtg_engine::turn::Step;
 use mtg_engine::types::counters;
 use mtg_engine::*;
@@ -38,7 +38,11 @@ fn keywords(t: &TestGame, id: ObjectId) -> Vec<KeywordKind> {
 #[test]
 fn celebr_8000_compiles() {
     let def = mtg_engine::card::card("Celebr-8000");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
 }
 
 #[test]
@@ -46,10 +50,7 @@ fn each_other_result_grants_its_ability_until_end_of_turn() {
     cr!("706.3a");
     let (mut t, id) = roll(&[2, 5]);
     assert_eq!(t.pt(id), (3, 3));
-    assert_eq!(
-        keywords(&t, id),
-        [KeywordKind::Menace, KeywordKind::Flying]
-    );
+    assert_eq!(keywords(&t, id), [KeywordKind::Menace, KeywordKind::Flying]);
     let (t2, id2) = roll(&[3, 6]);
     assert_eq!(
         keywords(&t2, id2),
@@ -108,5 +109,9 @@ fn a_result_above_six_grants_nothing_but_doubles_still_count() {
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
     assert_eq!(t.pt(id), (3, 3));
-    assert_eq!(keywords(&t, id), [KeywordKind::DoubleStrike], "7 and 7: doubles only");
+    assert_eq!(
+        keywords(&t, id),
+        [KeywordKind::DoubleStrike],
+        "7 and 7: doubles only"
+    );
 }

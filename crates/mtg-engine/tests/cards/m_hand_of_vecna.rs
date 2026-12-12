@@ -1,9 +1,9 @@
 //! Hand of Vecna (formerly hand-written; compiled by `src/oracle/patterns/either_subject.rs`).
 
 use mtg_engine::card::{card, CardDef};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::object::Zone;
 use mtg_engine::*;
 
 fn vecna(t: &mut TestGame) -> ObjectId {
@@ -15,7 +15,10 @@ fn vecna(t: &mut TestGame) -> ObjectId {
 #[test]
 fn equipped_creature_gets_the_bonus() {
     cr!("603.2");
-    ruling!("Hand of Vecna", "uses the number of cards in your hand as it resolves");
+    ruling!(
+        "Hand of Vecna",
+        "uses the number of cards in your hand as it resolves"
+    );
     let mut t = TestGame::new(2);
     let hand = t.battlefield(P0, "Hand of Vecna");
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -31,7 +34,10 @@ fn equipped_creature_gets_the_bonus() {
 #[test]
 fn may_choose_a_creature_named_vecna_instead() {
     cr!("603.2");
-    ruling!("Hand of Vecna", "you choose which creature to apply the bonus to");
+    ruling!(
+        "Hand of Vecna",
+        "you choose which creature to apply the bonus to"
+    );
     let mut t = TestGame::new(2);
     let hand = t.battlefield(P0, "Hand of Vecna");
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -91,7 +97,8 @@ fn equip_costs_a_life_for_each_card_in_hand() {
         t.hand(P0, "Island");
     }
     let equip = life_equip_index(&t, hand);
-    t.activate(P0, hand, equip, &[Entity::Object(bear)]).unwrap();
+    t.activate(P0, hand, equip, &[Entity::Object(bear)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.life(P0), 17);
     assert_eq!(t.obj_now(hand).attached_to, Some(Entity::Object(bear)));

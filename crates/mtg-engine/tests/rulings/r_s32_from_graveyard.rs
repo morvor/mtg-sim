@@ -169,7 +169,10 @@ fn after_a_spell_resolves_in_your_main_phase_you_get_priority_first() {
     let card = t.g.current(bears);
     assert_eq!(t.zone(card), Zone::Graveyard(P0));
     t.lands(P0, "Forest", 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, card), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, card),
+        vec![CastMethod::Normal]
+    );
     t.cast(P0, card).go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
@@ -265,5 +268,7 @@ fn several_opponents_with_eight_cards_in_their_graveyards_give_no_extra_bonus() 
     assert_eq!(t.pt(sneak), (4, 4));
     // ... and once for P1's Thought-Thief, whose opponents P0 and P2 both have eight.
     assert_eq!(t.pt(thief), (2, 3));
-    assert!(t.obj(sneak).has_keyword(mtg_engine::keywords::KeywordKind::Menace));
+    assert!(t
+        .obj(sneak)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Menace));
 }

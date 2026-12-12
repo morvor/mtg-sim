@@ -26,7 +26,11 @@ fn bosium_strip_casts_only_the_top_card_of_your_graveyard() {
     t.activate(P0, strip, 0, &[]).unwrap();
     t.resolve_all();
     // Shock isn't on top.
-    assert!(t.cast(P0, shock).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, shock)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert!(t.in_exile("Lightning Bolt"));
@@ -51,7 +55,11 @@ fn sorcery(name: &str, text: &str) -> mtg_engine::card::CardDef {
         toughness: None,
     };
     let compiled = mtg_engine::oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: name.into(),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
@@ -197,7 +205,11 @@ fn kaya_emblem_casts_a_legendary_card_headliner_scarlett_exiled_on_an_earlier_tu
         "Kaya the Inexorable",
         "If you own a face-down card in exile, Kaya’s emblem will let you cast it only if you can look at the card"
     );
-    assert_supported(&["Headliner Scarlett", "Kaya the Inexorable", "Isamaru, Hound of Konda"]);
+    assert_supported(&[
+        "Headliner Scarlett",
+        "Kaya the Inexorable",
+        "Isamaru, Hound of Konda",
+    ]);
     let mut t = TestGame::new(2);
     let (scarlett, isamaru) = scarlett_exiles(&mut t, "Isamaru, Hound of Konda");
     t.advance_to(P0, Step::PrecombatMain);
@@ -240,9 +252,15 @@ fn hildibrand_cast_from_graveyard_only_as_an_adventure() {
         .method(mtg_engine::object::CastMethod::Half(1))
         .go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(),
+        1
+    );
     // On an adventure: it may be cast as the creature from exile.
-    assert!(t.in_exile("Hildibrand Manderville // Gentleman's Rise") || t.in_exile("Hildibrand Manderville"));
+    assert!(
+        t.in_exile("Hildibrand Manderville // Gentleman's Rise")
+            || t.in_exile("Hildibrand Manderville")
+    );
 }
 
 #[test]

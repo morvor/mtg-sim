@@ -287,7 +287,10 @@ fn arboria_doesnt_stop_attacks_on_planeswalkers() {
         &mut t,
         &[(bears, Entity::Player(P0))]
     ));
-    assert!(crate::r_s09_common::legal_attack(&mut t, &[(bears, obj(pw))]));
+    assert!(crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(bears, obj(pw))]
+    ));
 }
 
 #[test]

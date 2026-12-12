@@ -156,7 +156,12 @@ fn masked_bandits_grant_stays_if_the_card_leaves_exile_otherwise() {
     t.activate(P0, mb, 0, &[Entity::Object(land)]).unwrap();
     t.resolve();
     let exiled = t.g.current(mb);
-    t.g.move_object(exiled, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        exiled,
+        Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.settle();
     assert_eq!(count_kind(&t, land, activated), 2);
 }

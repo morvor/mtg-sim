@@ -126,7 +126,10 @@ fn putting_a_loyalty_counter_on_jace_activates_nothing() {
     // ...and Jace can still activate one this turn.
     t.activate(P0, jace, 0, &[]).expect("Jace's +2");
     t.resolve_all();
-    assert_eq!((t.hand_size(P0), t.hand_size(P1)), (hands.0 + 1, hands.1 + 1));
+    assert_eq!(
+        (t.hand_size(P0), t.hand_size(P1)),
+        (hands.0 + 1, hands.1 + 1)
+    );
 }
 
 #[test]
@@ -176,7 +179,9 @@ fn nadir_kraken_pays_once_per_trigger_after_seeing_every_drawn_card() {
         |d| matches!(d, Decision::YesNo { .. }),
         |g| g.player(P0).hand.len(),
     );
-    t.answer_yes(P0, true).answer_yes(P0, false).answer_yes(P0, true);
+    t.answer_yes(P0, true)
+        .answer_yes(P0, false)
+        .answer_yes(P0, true);
     t.g.draw_cards(P0, 3);
     t.settle();
     assert_eq!(triggers_on_stack(&t, "pay {1}"), 3);
@@ -249,8 +254,7 @@ fn quantum_riddler_modifies_the_whole_draw_instruction_once() {
         assert_eq!(t.g.history.cards_drawn.get(&P0).copied(), Some(6));
         // Nobody was asked to order the two replacement effects.
         assert!(
-            who_was_asked(&t, m, |d| matches!(d, Decision::ChooseReplacement { .. }))
-                .is_empty()
+            who_was_asked(&t, m, |d| matches!(d, Decision::ChooseReplacement { .. })).is_empty()
         );
     }
 }
@@ -426,7 +430,8 @@ fn teferis_talent_grants_one_of_the_loyalty_abilities_activatable_each_turn() {
         t.g.recompute();
         // Jace's abilities: +2, -1, -10, and the granted -12.
         let (first, second) = if granted_first { (3, 0) } else { (0, 3) };
-        t.activate(P0, jace, first, &[pl(P0)]).expect("first loyalty ability");
+        t.activate(P0, jace, first, &[pl(P0)])
+            .expect("first loyalty ability");
         t.resolve_all();
         assert!(t.activate(P0, jace, second, &[]).is_err());
         assert_eq!(t.g.command.len(), granted_first as usize, "emblem");

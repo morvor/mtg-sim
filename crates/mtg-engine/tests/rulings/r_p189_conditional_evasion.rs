@@ -225,7 +225,9 @@ fn ghostly_pilferer_players_respond_after_the_draw() {
     mana(&mut t, P1, ManaType::U, 3);
     let spell = t
         .cast(P1, tt)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .go();
     t.settle();
     assert_eq!(*t.g.stack.last().unwrap(), stack_triggers_from(&t, gp)[0]);
@@ -238,7 +240,10 @@ fn ghostly_pilferer_players_respond_after_the_draw() {
     let cs = t.hand(P0, "Counterspell");
     t.cast(P0, cs).target(spell).go();
     t.resolve_all();
-    assert!(t.in_exile("Think Twice"), "countered, then exiled by flashback");
+    assert!(
+        t.in_exile("Think Twice"),
+        "countered, then exiled by flashback"
+    );
     // A spell cast from hand doesn't trigger it.
     let opt = t.hand(P1, "Opt");
     mana(&mut t, P1, ManaType::U, 1);

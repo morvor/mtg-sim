@@ -30,7 +30,11 @@ fn chapter_abilities_with_flavor_words_compile_without_them() {
         "Summon: Anima",
     ] {
         let def = mtg_engine::card::card(c);
-        assert!(def.unsupported_text().is_empty(), "{c}: {:?}", def.unsupported_text());
+        assert!(
+            def.unsupported_text().is_empty(),
+            "{c}: {:?}",
+            def.unsupported_text()
+        );
     }
     // A clause before a dash that isn't a flavor word stays part of the effect: chapter
     // IV of Genesis of the Daleks is a villainous choice.
@@ -232,7 +236,10 @@ fn a_cast_trigger_from_your_hand_means_the_spell_was_cast_from_there() {
     // on the stack as the ability triggers (CR 601.2a, 601.2i).
     cr!("601.2a", "601.2i", "702.88a");
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Ojer Pakpatiq, Deepest Epoch // Temple of Cyclical Time");
+    t.battlefield(
+        P0,
+        "Ojer Pakpatiq, Deepest Epoch // Temple of Cyclical Time",
+    );
     t.set_step(P0, Step::PrecombatMain);
     bolt(&mut t, P0, P1);
     assert_eq!(t.life(P1), 17);

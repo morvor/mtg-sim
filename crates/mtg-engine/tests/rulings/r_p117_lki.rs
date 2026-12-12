@@ -576,8 +576,14 @@ fn juri_uses_its_last_known_power() {
         "For Juri's second ability, use its power from when it was last on the battlefield to determine how much damage is dealt. If that power was 0 or less, Juri deals no damage."
     );
     supported("Juri, Master of the Revue");
-    assert_eq!(lost(&dies_targeting_p1("Juri, Master of the Revue", 2), P1), 3);
-    assert_eq!(lost(&dies_targeting_p1("Juri, Master of the Revue", -1), P1), 0);
+    assert_eq!(
+        lost(&dies_targeting_p1("Juri, Master of the Revue", 2), P1),
+        3
+    );
+    assert_eq!(
+        lost(&dies_targeting_p1("Juri, Master of the Revue", -1), P1),
+        0
+    );
 }
 
 #[test]

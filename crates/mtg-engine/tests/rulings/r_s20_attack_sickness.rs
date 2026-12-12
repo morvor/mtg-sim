@@ -38,8 +38,7 @@ fn attack_all(t: &mut TestGame, attackers: &[ObjectId]) -> Vec<ObjectId> {
         .copied()
         .filter(|a| legal_attack(t, &[(*a, Entity::Player(P1))]))
         .collect();
-    let all: Vec<(ObjectId, Entity)> =
-        attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
+    let all: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     assert_eq!(legal_attack(t, &all), able.len() == attackers.len());
     if able.is_empty() {
         return able;

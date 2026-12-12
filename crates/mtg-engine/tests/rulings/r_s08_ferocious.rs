@@ -38,10 +38,7 @@ fn an_instead_ferocious_spell_gives_only_the_upgraded_effect() {
     // Only Grizzly Bears (2/2): the normal effect.
     assert_eq!(feed_the_clan(false, |_, _| {}), 25);
     // The Wurm is gone as the spell resolves: the normal effect.
-    assert_eq!(
-        feed_the_clan(true, |t, wurm| destroy(t, wurm.unwrap())),
-        25
-    );
+    assert_eq!(feed_the_clan(true, |t, wurm| destroy(t, wurm.unwrap())), 25);
 }
 
 /// P1 casts Lightning Bolt at P0 (P1 has one more Mountain to pay with), and P0 responds

@@ -24,7 +24,10 @@ fn wings_on(t: &mut TestGame, owner: PlayerId, controller: PlayerId, host: Objec
 #[test]
 fn aura_swap_exchanges_the_aura_with_an_aura_card_in_hand() {
     cr!("702.65", "702.65a");
-    ruling!("Arcanum Wings", "The exchange is simultaneous, and happens on resolution.");
+    ruling!(
+        "Arcanum Wings",
+        "The exchange is simultaneous, and happens on resolution."
+    );
     assert_supported("Arcanum Wings");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");

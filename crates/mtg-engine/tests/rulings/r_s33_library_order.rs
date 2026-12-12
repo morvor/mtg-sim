@@ -4,7 +4,7 @@
 //! "then shuffle and put that card on top" is one action, so a revealed top card isn't
 //! the one the shuffle put there (CR 701.24b, 401.5).
 
-use crate::r_s01_common::{supported, stack_library};
+use crate::r_s01_common::{stack_library, supported};
 use crate::r_s11_common::empty_library;
 use crate::r_s25_common::cast_new;
 use crate::r_s33_common::*;
@@ -78,7 +78,11 @@ fn gravepurge_you_choose_the_order_of_the_cards_put_on_top() {
         t.answer(
             P0,
             DecisionKind::Order,
-            Answer::Indices(if top_first == 0 { vec![0, 1] } else { vec![1, 0] }),
+            Answer::Indices(if top_first == 0 {
+                vec![0, 1]
+            } else {
+                vec![1, 0]
+            }),
         );
         cast_one_slot(
             &mut t,

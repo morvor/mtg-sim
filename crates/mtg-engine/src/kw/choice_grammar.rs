@@ -83,7 +83,10 @@ pub fn random_player_effect(
 }
 
 /// "choose 1, 2, or 3 at random": the effect storing the number chosen in `var`.
-pub fn random_number_effect(var: crate::ability::Var, nums: &[i32]) -> Option<crate::ability::Effect> {
+pub fn random_number_effect(
+    var: crate::ability::Var,
+    nums: &[i32],
+) -> Option<crate::ability::Effect> {
     let json = serde_json::to_string(&(var, nums)).ok()?;
     Some(crate::ability::Effect::Custom(
         format!("{RANDOM_NUMBER}{json}").into(),
@@ -172,17 +175,17 @@ impl KeywordRules for ChoiceGrammar {
             let mut n = 0i64;
             for p in g.apnap() {
                 let i = g.ask_option(p, ctx.source, "Choose a creature type", list.clone());
-                ctx.nums.insert(var + 1 + n as crate::ability::Var, i as i64);
+                ctx.nums
+                    .insert(var + 1 + n as crate::ability::Var, i as i64);
                 n += 1;
             }
             ctx.nums.insert(var, n);
             return true;
         }
         if let Some(json) = name.strip_prefix(CHOOSE_PLAYER) {
-            let Ok((var, filter)) = serde_json::from_str::<(
-                crate::ability::Var,
-                crate::ability::PlayerFilter,
-            )>(json) else {
+            let Ok((var, filter)) =
+                serde_json::from_str::<(crate::ability::Var, crate::ability::PlayerFilter)>(json)
+            else {
                 return true;
             };
             let cands: Vec<Entity> = g
@@ -245,7 +248,9 @@ impl KeywordRules for ChoiceGrammar {
             let types = chosen_types(ctx, var);
             return Some(
                 super::changeling::every_creature_type(&o.chars)
-                    || types.iter().any(|t| o.chars.subtypes.iter().any(|s| s == t)),
+                    || types
+                        .iter()
+                        .any(|t| o.chars.subtypes.iter().any(|s| s == t)),
             );
         }
         if let Some(json) = name.strip_prefix(ONE_OF_EACH) {

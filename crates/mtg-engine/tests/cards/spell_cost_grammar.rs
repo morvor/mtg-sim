@@ -5,9 +5,9 @@
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::CastMethod;
 use mtg_engine::object::Zone;
-use mtg_engine::types::{CardType, Color};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
 
 fn assert_compiles(names: &[&str]) {
@@ -318,11 +318,10 @@ fn next_spell_reduction_counts_when_checking_whether_it_can_be_cast() {
     let div = t.hand(P0, "Divination");
     t.g.recompute();
     t.g.turn.priority = Some(P0);
-    let castable = t
-        .g
-        .cast_options(P0, div)
-        .into_iter()
-        .any(|o| o.method == CastMethod::Normal && t.g.can_begin_cast(P0, div, &o));
+    let castable =
+        t.g.cast_options(P0, div)
+            .into_iter()
+            .any(|o| o.method == CastMethod::Normal && t.g.can_begin_cast(P0, div, &o));
     assert!(castable);
 }
 
@@ -540,12 +539,14 @@ fn tectonic_split_sacrifices_half_the_lands_rounded_up() {
     let split = t.hand(P0, "Tectonic Split");
     t.g.turn.priority = Some(P0);
     t.g.cast_spell(P0, split, CastMethod::Normal).expect("cast");
-    let lands = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.obj_now(**o).controller == P0 && t.obj_now(**o).chars.card_types.contains(CardType::Land))
-        .count();
+    let lands =
+        t.g.battlefield
+            .iter()
+            .filter(|o| {
+                t.obj_now(**o).controller == P0
+                    && t.obj_now(**o).chars.card_types.contains(CardType::Land)
+            })
+            .count();
     assert_eq!(lands, 3);
 }
 
@@ -713,7 +714,12 @@ fn urzas_saga_finds_an_artifact_with_mana_cost_0_or_1() {
     t.g.add_counters(Entity::Object(saga), "lore", 1, None);
     t.g.flush_events();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Sol Ring").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Sol Ring").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(t.named_on_battlefield("Mind Stone").is_empty());
 }
 
@@ -848,9 +854,9 @@ fn inquisitive_glimmer_makes_unlock_costs_cheaper() {
     t.g.players[0].mana_pool.add_type(ManaType::R, 1);
     t.g.players[0].mana_pool.add_type(ManaType::C, 3);
     t.g.turn.priority = Some(P0);
-    let unlock = t.g.legal_actions(P0).into_iter().find(|a| {
-        matches!(a, Action::Special(SpecialAction::Other { obj: Some(o), .. }) if *o == room)
-    });
+    let unlock = t.g.legal_actions(P0).into_iter().find(
+        |a| matches!(a, Action::Special(SpecialAction::Other { obj: Some(o), .. }) if *o == room),
+    );
     let unlock = unlock.expect("the door can be unlocked for {3}{R}");
     t.g.perform_action(P0, unlock).unwrap();
     assert_eq!(t.player(P0).mana_pool.total(), 0);
@@ -885,7 +891,13 @@ fn isu_offers_one_of_three_mana_costs() {
     t.resolve_all();
     assert_eq!(t.counters(isu, "+1/+1"), 1);
     assert_eq!(tapped_lands(&t, P0), 1);
-    assert_eq!(t.asked().iter().filter(|(_, d)| format!("{d:?}").contains("Pay {")).count(), 1);
+    assert_eq!(
+        t.asked()
+            .iter()
+            .filter(|(_, d)| format!("{d:?}").contains("Pay {"))
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -985,7 +997,10 @@ fn reductions_from_announced_choices_count_when_checking_whether_it_can_be_cast(
     t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Mountain", 7);
     let es = t.hand(P0, "Explosive Singularity");
-    assert!(!can_begin(&mut t, P0, es), "one creature and seven lands aren't enough");
+    assert!(
+        !can_begin(&mut t, P0, es),
+        "one creature and seven lands aren't enough"
+    );
     t.battlefield(P0, "Hill Giant");
     t.lands(P0, "Mountain", 1);
     assert!(can_begin(&mut t, P0, es));

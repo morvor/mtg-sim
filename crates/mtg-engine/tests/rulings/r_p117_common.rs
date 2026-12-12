@@ -77,7 +77,11 @@ pub fn modify(t: &mut TestGame, id: ObjectId, mods: Vec<mtg_engine::ability::Mod
 /// Gives `id` -n/-0 until end of turn.
 pub fn minus_power(t: &mut TestGame, id: ObjectId, n: i32) {
     use mtg_engine::ability::{Modification, Value};
-    modify(t, id, vec![Modification::ModifyPT(Value::c(-n), Value::c(0))]);
+    modify(
+        t,
+        id,
+        vec![Modification::ModifyPT(Value::c(-n), Value::c(0))],
+    );
 }
 
 /// `p` gains control of the permanent until end of turn, then settles.

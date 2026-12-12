@@ -44,7 +44,11 @@ fn a_creature_dying_as_its_controllers_speed_starts_has_its_power_from_before() 
         toughness: Some("2"),
     };
     let compiled = mtg_engine::oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     let racer = mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: smol_str::SmolStr::new("Late Racer"),
         card_types: tl.card_types,

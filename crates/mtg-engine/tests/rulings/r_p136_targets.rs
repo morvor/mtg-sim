@@ -3,9 +3,9 @@
 //! (CR 115.3), what counts as a target (CR 115.1, 115.10), colors (CR 105.2), mana values
 //! of permanents with {X} (CR 202.3e, 107.3m) and cost reductions (CR 601.2f).
 
-use crate::r_s01_common::*;
 use crate::r_p136_common::*;
-use crate::r_s04_common::{add_mana, ability_targets, spell_targets};
+use crate::r_s01_common::*;
+use crate::r_s04_common::{ability_targets, add_mana, spell_targets};
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -24,8 +24,13 @@ fn decimate_one_permanent_can_be_the_artifact_and_the_creature() {
     let thopter = t.battlefield(P1, "Ornithopter");
     let ench = t.battlefield(P1, "Pacifism");
     let land = t.battlefield(P1, "Mountain");
-    try_cast(&mut t, P0, "Decimate", &[&[o(thopter)], &[o(thopter)], &[o(ench)], &[o(land)]])
-        .unwrap();
+    try_cast(
+        &mut t,
+        P0,
+        "Decimate",
+        &[&[o(thopter)], &[o(thopter)], &[o(ench)], &[o(land)]],
+    )
+    .unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Ornithopter"));
     assert!(t.in_graveyard(P1, "Pacifism"));
@@ -35,10 +40,13 @@ fn decimate_one_permanent_can_be_the_artifact_and_the_creature() {
     let mut t = TestGame::new(2);
     let thopter = t.battlefield(P1, "Ornithopter");
     let land = t.battlefield(P1, "Mountain");
-    assert!(
-        try_cast(&mut t, P0, "Decimate", &[&[o(thopter)], &[o(thopter)], &[], &[o(land)]])
-            .is_err()
-    );
+    assert!(try_cast(
+        &mut t,
+        P0,
+        "Decimate",
+        &[&[o(thopter)], &[o(thopter)], &[], &[o(land)]]
+    )
+    .is_err());
     assert!(t.on_battlefield(thopter));
 }
 
@@ -52,7 +60,13 @@ fn grip_of_desolation_a_land_creature_can_be_both_targets() {
     supported("Grip of Desolation");
     let mut t = TestGame::new(2);
     let arbor = t.battlefield(P1, "Dryad Arbor");
-    try_cast(&mut t, P0, "Grip of Desolation", &[&[o(arbor)], &[o(arbor)]]).unwrap();
+    try_cast(
+        &mut t,
+        P0,
+        "Grip of Desolation",
+        &[&[o(arbor)], &[o(arbor)]],
+    )
+    .unwrap();
     t.resolve_all();
     assert!(t.in_exile("Dryad Arbor"));
 
@@ -125,7 +139,10 @@ fn teferis_response_only_spells_that_target_a_land() {
     t.set_step(P1, Step::PrecombatMain);
     let island = t.battlefield(P0, "Island");
     let rain = try_cast(&mut t, P1, "Stone Rain", &[&[o(island)]]).unwrap();
-    assert_eq!(spell_targets(&mut t, P0, "Teferi's Response"), vec![o(rain)]);
+    assert_eq!(
+        spell_targets(&mut t, P0, "Teferi's Response"),
+        vec![o(rain)]
+    );
     let _ = geddon;
 }
 

@@ -60,7 +60,8 @@ fn cruel_ultimatum_acts_in_order_and_chooses_the_creature_card_on_resolution() {
 }
 
 #[test]
-fn vicious_rumors_damages_then_each_opponent_chooses_in_turn_order_then_discards_mills_and_you_gain() {
+fn vicious_rumors_damages_then_each_opponent_chooses_in_turn_order_then_discards_mills_and_you_gain(
+) {
     cr!("608.2c", "101.4", "701.9b");
     ruling!(
         "Vicious Rumors",
@@ -98,7 +99,10 @@ fn vicious_rumors_damages_then_each_opponent_chooses_in_turn_order_then_discards
     assert_eq!(seen2.lock().unwrap().first(), Some(&(1, 0, 1)));
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     assert!(t.in_graveyard(P2, "Hill Giant"));
-    assert_eq!((t.library_size(P1), t.library_size(P2)), (lib.0 - 1, lib.1 - 1));
+    assert_eq!(
+        (t.library_size(P1), t.library_size(P2)),
+        (lib.0 - 1, lib.1 - 1)
+    );
     assert_eq!((t.graveyard_size(P1), t.graveyard_size(P2)), (2, 2));
     assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (21, 19, 19));
 }
@@ -271,7 +275,8 @@ fn creeping_inn_phasing_out_while_attacking_is_removed_from_combat() {
 }
 
 #[test]
-fn creeping_inn_stolen_and_phased_out_phases_in_under_its_owners_control_in_the_thiefs_untap_step() {
+fn creeping_inn_stolen_and_phased_out_phases_in_under_its_owners_control_in_the_thiefs_untap_step()
+{
     cr!("702.26a", "702.26f", "702.26n");
     ruling!(
         "Hostile Hostel // Creeping Inn",
@@ -311,6 +316,9 @@ fn creeping_inn_stolen_and_phased_out_phases_in_under_its_owners_control_in_the_
     t.advance_to(P0, Step::Upkeep);
     assert!(t.obj_now(inn).phased_out, "P0's untap step");
     t.advance_to(P2, Step::Upkeep);
-    assert!(!t.obj_now(inn).phased_out, "the untap step after P1's turn would have begun");
+    assert!(
+        !t.obj_now(inn).phased_out,
+        "the untap step after P1's turn would have begun"
+    );
     assert_eq!(t.obj_now(inn).controller, P0);
 }

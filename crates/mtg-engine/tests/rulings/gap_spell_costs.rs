@@ -189,7 +189,13 @@ fn leyline_of_mutation_x_is_zero_and_no_other_alternative_cost() {
     t.battlefield(P0, "Leyline of Mutation");
     // Endless One {X}: a 0/0 for {W}{U}{B}{R}{G}.
     let one = t.hand(P0, "Endless One");
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         add_mana(&mut t, P0, ty, 1);
     }
     t.cast(P0, one).method(OFFERED).x(3).go();
@@ -323,7 +329,13 @@ fn an_adventure_may_be_cast_for_an_offered_cost() {
     let ways = offered(&mut t, P0, giant);
     assert_eq!(ways.len(), 2);
     assert!(ways.iter().any(|o| o.face == FaceState::Half(1)));
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         add_mana(&mut t, P0, ty, 1);
     }
     // The player chooses the Adventure.
@@ -485,7 +497,9 @@ fn conspiracy_unraveler_cost_keeps_mandatory_additional_costs_and_no_other_alter
     t.answer_choose(P0, &[Entity::Object(fodder)]);
     t.cast(P0, demand).method(OFFERED).go();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
-    assert!(dragons.iter().all(|d| t.zone(t.g.current(*d)) == Zone::Exile));
+    assert!(dragons
+        .iter()
+        .all(|d| t.zone(t.g.current(*d)) == Zone::Exile));
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 2);
     // Think Twice in the graveyard is cast with flashback (an alternative cost of its
@@ -563,7 +577,10 @@ fn aluren_casts_cheap_creatures_free_with_flash_for_any_player() {
         "Aluren",
         "The mana cost of the creatures being cast is still the stated cost on the card, even though you did not pay the cost."
     );
-    ruling!("Aluren", "If creature with X in its cost is cast this way, X can only be 0.");
+    ruling!(
+        "Aluren",
+        "If creature with X in its cost is cast this way, X can only be 0."
+    );
     ruling!(
         "Aluren",
         "Aluren checks the actual printed cost on the creature card, and is not affected by things which allow you to cast the spell for less."

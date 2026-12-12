@@ -66,7 +66,11 @@ inventory::submit! { FollowupPattern { name: "prevention 4: prevent X of that da
 
 /// "prevent all damage that would be dealt to a creature by another creature if they share
 /// a color".
-fn prevent_if_they_share_a_color(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn prevent_if_they_share_a_color(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     if end(l)
         != "prevent all damage that would be dealt to a creature by another creature if they share a color"
     {

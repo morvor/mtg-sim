@@ -493,7 +493,11 @@ fn lavamancers_skill_on_a_wizard_gives_both_abilities() {
         let target = t.battlefield(P1, "Hill Giant");
         attach_new(&mut t, P0, "Lavamancer's Skill", w);
         assert_eq!(activated_count(&t, w), 3);
-        let needle = if two { "deals 2 damage" } else { "deals 1 damage to target creature" };
+        let needle = if two {
+            "deals 2 damage"
+        } else {
+            "deals 1 damage to target creature"
+        };
         t.answer_targets(P0, &[Entity::Object(target)]);
         activate_containing(&mut t, P0, w, needle).unwrap();
         t.resolve_all();

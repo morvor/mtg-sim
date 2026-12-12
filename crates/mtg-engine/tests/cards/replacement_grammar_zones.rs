@@ -70,13 +70,12 @@ fn dauthi_voidwalker_exiles_opponents_cards_with_a_void_counter() {
     t.settle();
     assert!(t.in_graveyard(P0, "Hill Giant"));
     assert!(!t.in_graveyard(P1, "Grizzly Bears"));
-    let exiled = t
-        .g
-        .objects
-        .iter()
-        .find(|o| o.zone == Zone::Exile && o.chars.name == "Grizzly Bears")
-        .map(|o| o.id)
-        .expect("exiled");
+    let exiled =
+        t.g.objects
+            .iter()
+            .find(|o| o.zone == Zone::Exile && o.chars.name == "Grizzly Bears")
+            .map(|o| o.id)
+            .expect("exiled");
     assert_eq!(t.counters(exiled, "void"), 1);
 }
 
@@ -88,13 +87,12 @@ fn ravenloft_adventurer_puts_a_hit_counter_on_the_exiled_card() {
     let theirs = t.battlefield(P1, "Grizzly Bears");
     t.g.destroy(theirs, None);
     t.settle();
-    let exiled = t
-        .g
-        .objects
-        .iter()
-        .find(|o| o.zone == Zone::Exile && o.chars.name == "Grizzly Bears")
-        .map(|o| o.id)
-        .expect("exiled");
+    let exiled =
+        t.g.objects
+            .iter()
+            .find(|o| o.zone == Zone::Exile && o.chars.name == "Grizzly Bears")
+            .map(|o| o.id)
+            .expect("exiled");
     assert_eq!(t.counters(exiled, "hit"), 1);
 }
 
@@ -111,12 +109,11 @@ fn kalitas_exiles_nontoken_creatures_and_makes_zombies() {
     t.g.destroy(theirs, None);
     t.settle();
     assert!(t.in_exile("Grizzly Bears"));
-    let zombies = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.has_subtype("Zombie"))
-        .count();
+    let zombies =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.has_subtype("Zombie"))
+            .count();
     assert_eq!(zombies, 1);
 }
 
@@ -131,7 +128,12 @@ fn containment_priest_exiles_creatures_that_werent_cast() {
     t.battlefield(P0, "Containment Priest");
     // Put onto the battlefield without being cast: exiled.
     let bears = t.graveyard(P1, "Grizzly Bears");
-    t.g.move_object(bears, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    t.g.move_object(
+        bears,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     t.settle();
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
     assert!(t.in_exile("Grizzly Bears"));
@@ -150,13 +152,12 @@ fn darigaaz_is_exiled_with_three_egg_counters_instead_of_dying() {
     let d = t.battlefield(P0, "Darigaaz Reincarnated");
     t.g.destroy(d, None);
     t.settle();
-    let exiled = t
-        .g
-        .objects
-        .iter()
-        .find(|o| o.zone == Zone::Exile && o.chars.name == "Darigaaz Reincarnated")
-        .map(|o| o.id)
-        .expect("exiled");
+    let exiled =
+        t.g.objects
+            .iter()
+            .find(|o| o.zone == Zone::Exile && o.chars.name == "Darigaaz Reincarnated")
+            .map(|o| o.id)
+            .expect("exiled");
     assert_eq!(t.counters(exiled, "egg"), 3);
 }
 
@@ -210,7 +211,12 @@ fn nexus_of_fate_is_shuffled_into_its_library_as_it_resolves() {
 #[test]
 fn obstinate_baloth_enters_when_an_opponent_makes_you_discard_it() {
     cr!("701.9", "614.1a", "113.6");
-    compiles(&["Obstinate Baloth", "Loxodon Smiter", "Dodecapod", "Nephalia Academy"]);
+    compiles(&[
+        "Obstinate Baloth",
+        "Loxodon Smiter",
+        "Dodecapod",
+        "Nephalia Academy",
+    ]);
     let mut t = TestGame::new(2);
     t.hand(P0, "Obstinate Baloth");
     t.hand(P0, "Dodecapod");
@@ -219,7 +225,12 @@ fn obstinate_baloth_enters_when_an_opponent_makes_you_discard_it() {
     t.g.turn.active = P1;
     t.cast(P1, rot).target(P0).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Obstinate Baloth").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Obstinate Baloth").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     let pod = t.named_on_battlefield("Dodecapod");
     assert_eq!(pod.len(), 1);
     assert_eq!(t.counters(pod[0], "+1/+1"), 2);

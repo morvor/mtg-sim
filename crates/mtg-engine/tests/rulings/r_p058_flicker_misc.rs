@@ -347,7 +347,11 @@ fn deadeye_navigator_paired_abilities() {
     assert_ne!(t.g.current(nav), nav);
     t.answer_yes(P0, false);
     t.resolve_all();
-    assert_ne!(t.g.current(bears), bears, "the Bears' ability still resolved");
+    assert_ne!(
+        t.g.current(bears),
+        bears,
+        "the Bears' ability still resolved"
+    );
     assert!(!has_flicker(&t, bears), "no longer paired");
 }
 
@@ -365,11 +369,10 @@ fn pegasus_guardian_counts_permanents_you_controlled() {
     destroy(&mut t, bears);
     give_control(&mut t, guardian, P0);
     through_end_step(&mut t, P0);
-    let pegasi: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.controller == P0 && o.chars.has_subtype("Pegasus"))
-        .collect();
+    let pegasi: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.controller == P0 && o.chars.has_subtype("Pegasus"))
+            .collect();
     assert_eq!(pegasi.len(), 1, "{}", t.dump_log());
 }
 
@@ -486,7 +489,10 @@ fn gossips_talent_combat_damage_triggers() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let ogre = t.battlefield(P0, "Gray Ogre");
     t.answer_targets(P0, &[]);
-    attack_with(&mut t, &[(bears, Entity::Player(P1)), (ogre, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(bears, Entity::Player(P1)), (ogre, Entity::Player(P1))],
+    );
     t.resolve_all();
     t.advance_to(P0, Step::CombatDamage);
     t.settle();

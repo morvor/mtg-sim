@@ -10,9 +10,9 @@ use smol_str::SmolStr;
 
 fn search_portion(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let l = end(l);
-    let (who, r) = if let Some(r) = l.strip_prefix(
-        "if an opponent would search a library, that player searches the top ",
-    ) {
+    let (who, r) = if let Some(r) =
+        l.strip_prefix("if an opponent would search a library, that player searches the top ")
+    {
         ("opponents", r)
     } else if let Some(r) =
         l.strip_prefix("if a player would search a library, that player searches the top ")

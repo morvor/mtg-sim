@@ -34,11 +34,10 @@ fn doom_foretold_full_consequences_only_if_the_player_cant_sacrifice() {
     assert_eq!(t.life(P0), 22);
     assert_eq!(t.hand_size(P0), hand0 + 1);
     assert_eq!(t.hand_size(P1), hand1.saturating_sub(1));
-    let knights = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Knight"))
-        .count();
+    let knights =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Knight"))
+            .count();
     assert_eq!(knights, 1);
     assert!(!t.on_battlefield(doom));
     // P1 controls a creature: they sacrifice it and nothing else happens.

@@ -159,9 +159,7 @@ impl Agent for FlyingLooper {
                     Answer::Action(Action::Pass)
                 }
             }
-            Decision::ChooseTargets { .. } => {
-                Answer::Entities(vec![Entity::Object(self.creature)])
-            }
+            Decision::ChooseTargets { .. } => Answer::Entities(vec![Entity::Object(self.creature)]),
             Decision::DeclareAttackers { .. } => Answer::Attackers(vec![]),
             Decision::DeclareBlockers { .. } => Answer::Blockers(vec![]),
             _ => Answer::Default,
@@ -209,9 +207,8 @@ fn flying_loop(nap_loops: bool) -> TestGame {
             }),
         );
     }
-    let ok = t
-        .g
-        .run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+    let ok =
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
     assert!(ok);
     assert_eq!(t.g.result, None);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);
@@ -317,9 +314,7 @@ impl Agent for Pumper {
                 }
                 Answer::Action(Action::Pass)
             }
-            Decision::ChooseTargets { .. } => {
-                Answer::Entities(vec![Entity::Object(self.creature)])
-            }
+            Decision::ChooseTargets { .. } => Answer::Entities(vec![Entity::Object(self.creature)]),
             Decision::DeclareAttackers { .. } => Answer::Attackers(vec![]),
             Decision::DeclareBlockers { .. } => Answer::Blockers(vec![]),
             _ => Answer::Default,
@@ -360,9 +355,8 @@ fn a_repetition_that_grows_a_creature_never_returns_to_an_earlier_state() {
     };
     t.g.set_agent(P0, Box::new(agent()));
     t.g.set_agent(P1, Box::new(agent()));
-    let ok = t
-        .g
-        .run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+    let ok =
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
     assert!(ok);
     assert_eq!(t.g.result, None);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);

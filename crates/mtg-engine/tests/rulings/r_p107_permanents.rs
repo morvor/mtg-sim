@@ -83,10 +83,7 @@ fn thorough_investigation_triggers_once_per_attack() {
     t.battlefield(P0, "Thorough Investigation");
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Hill Giant");
-    attack_with(
-        &mut t,
-        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
-    );
+    attack_with(&mut t, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Clue").len(), 1);
 }

@@ -408,5 +408,8 @@ fn in_two_headed_giant_a_creature_entering_blocking_may_block_a_teammates_attack
         Some(a)
     );
     // P1, on the attacking team, has nothing to block.
-    assert_eq!(mtg_engine::combat::choose_attacker_to_block(&mut t.g, P1), None);
+    assert_eq!(
+        mtg_engine::combat::choose_attacker_to_block(&mut t.g, P1),
+        None
+    );
 }

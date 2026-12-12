@@ -70,8 +70,7 @@ impl KeywordRules for Mayhem {
             .iter()
             .copied()
             .filter(|c| {
-                mayhem(g.obj(*c)).is_some_and(|k| k.cost.is_none())
-                    && discarded_this_turn(g, p, *c)
+                mayhem(g.obj(*c)).is_some_and(|k| k.cost.is_none()) && discarded_this_turn(g, p, *c)
             })
             .collect()
     }

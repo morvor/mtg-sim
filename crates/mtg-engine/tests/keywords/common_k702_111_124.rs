@@ -143,10 +143,7 @@ pub fn tokens_of(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
 
 /// The decisions of the given kind asked of `p` so far.
 pub fn asked_of(t: &TestGame, p: PlayerId, pred: impl Fn(&Decision) -> bool) -> usize {
-    t.asked()
-        .iter()
-        .filter(|(q, d)| *q == p && pred(d))
-        .count()
+    t.asked().iter().filter(|(q, d)| *q == p && pred(d)).count()
 }
 
 /// Whether an object has the keyword.

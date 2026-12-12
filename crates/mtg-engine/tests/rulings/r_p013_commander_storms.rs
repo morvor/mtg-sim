@@ -74,13 +74,7 @@ fn storms() -> Vec<Storm> {
             // A Shock at P1 is on the stack: each Fury Storm copies it.
             name: "Fury Storm",
             setup: |t| {
-                let shock = cast_paying(
-                    t,
-                    P0,
-                    "Shock",
-                    &[("Mountain", 1)],
-                    &[Entity::Player(P1)],
-                );
+                let shock = cast_paying(t, P0, "Shock", &[("Mountain", 1)], &[Entity::Player(P1)]);
                 vec![obj(shock)]
             },
             count: |t| ((40 - t.life(P1)) / 2 - 1) as usize,
@@ -242,7 +236,13 @@ fn fury_storm_copies_may_target_fury_storm_without_more_copies() {
     let mut t = commander_game();
     let viper = commander(&mut t, P0, "Ambush Viper");
     set_casts(&mut t, P0, viper, 1);
-    let shock = cast_paying(&mut t, P0, "Shock", &[("Mountain", 1)], &[Entity::Player(P1)]);
+    let shock = cast_paying(
+        &mut t,
+        P0,
+        "Shock",
+        &[("Mountain", 1)],
+        &[Entity::Player(P1)],
+    );
     let fury = cast_paying(&mut t, P0, "Fury Storm", &[("Mountain", 4)], &[obj(shock)]);
     t.settle();
     // The trigger's copy of Fury Storm targets Fury Storm itself.
@@ -299,7 +299,13 @@ fn fury_storm_copy_keeps_its_targets_unless_new_ones_are_chosen() {
     );
     // Kept: both Shocks hit P1.
     let mut t = TestGame::new(2);
-    let shock = cast_paying(&mut t, P0, "Shock", &[("Mountain", 1)], &[Entity::Player(P1)]);
+    let shock = cast_paying(
+        &mut t,
+        P0,
+        "Shock",
+        &[("Mountain", 1)],
+        &[Entity::Player(P1)],
+    );
     cast_paying(&mut t, P0, "Fury Storm", &[("Mountain", 4)], &[obj(shock)]);
     t.answer_yes(P0, false);
     t.resolve_all();
@@ -307,7 +313,13 @@ fn fury_storm_copy_keeps_its_targets_unless_new_ones_are_chosen() {
     // Changed: the copy hits a creature.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
-    let shock = cast_paying(&mut t, P0, "Shock", &[("Mountain", 1)], &[Entity::Player(P1)]);
+    let shock = cast_paying(
+        &mut t,
+        P0,
+        "Shock",
+        &[("Mountain", 1)],
+        &[Entity::Player(P1)],
+    );
     cast_paying(&mut t, P0, "Fury Storm", &[("Mountain", 4)], &[obj(shock)]);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[obj(bears)]);
@@ -317,7 +329,13 @@ fn fury_storm_copy_keeps_its_targets_unless_new_ones_are_chosen() {
     // An illegal new target (a land) isn't accepted: the target stays P1.
     let mut t = TestGame::new(2);
     let forest = t.battlefield(P1, "Forest");
-    let shock = cast_paying(&mut t, P0, "Shock", &[("Mountain", 1)], &[Entity::Player(P1)]);
+    let shock = cast_paying(
+        &mut t,
+        P0,
+        "Shock",
+        &[("Mountain", 1)],
+        &[Entity::Player(P1)],
+    );
     cast_paying(&mut t, P0, "Fury Storm", &[("Mountain", 4)], &[obj(shock)]);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[obj(forest)]);

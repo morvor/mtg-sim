@@ -58,7 +58,13 @@ fn while_exiled_each_upkeep(l: &str, prev: &mut Effect, _b: &mut Builder) -> boo
     {
         return false;
     }
-    if !matches!(prev, Effect::Exile { face_down: false, .. }) {
+    if !matches!(
+        prev,
+        Effect::Exile {
+            face_down: false,
+            ..
+        }
+    ) {
         return false;
     }
     let old = std::mem::take(prev);

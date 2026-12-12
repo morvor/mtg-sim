@@ -11,9 +11,9 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::eval::Ctx;
+use crate::events::CounterOrigin;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::events::CounterOrigin;
 use crate::object::Zone;
 use crate::replacement::ReplEvent;
 use crate::types::*;

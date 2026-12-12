@@ -49,6 +49,28 @@ fn spell_matches(
     )
 }
 
+/// The greatest minimum total mana an active [`GameRule::MinimumSpellCost`] sets for `card`
+/// cast by `p` (0 if none).
+pub(crate) fn minimum_spell_cost(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    face_down: bool,
+) -> u32 {
+    crate::game_rules::active(g)
+        .filter_map(|r| match &r.rule {
+            GameRule::MinimumSpellCost { what, mana }
+                if spell_matches(g, r, p, card, chars, face_down, what) =>
+            {
+                Some(*mana)
+            }
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 /// Raises the mana in `cost`, the total cost of `card` cast by `p`, to the greatest
 /// minimum an active [`GameRule::MinimumSpellCost`] sets for it, with generic mana. Applied
 /// after every other increase and reduction (CR 601.2f; Trinisphere's ruling: "Finally,
@@ -61,17 +83,7 @@ pub fn raise_to_minimum(
     face_down: bool,
     cost: &mut Cost,
 ) {
-    let min = crate::game_rules::active(g)
-        .filter_map(|r| match &r.rule {
-            GameRule::MinimumSpellCost { what, mana }
-                if spell_matches(g, r, p, card, chars, face_down, what) =>
-            {
-                Some(*mana)
-            }
-            _ => None,
-        })
-        .max()
-        .unwrap_or(0);
+    let min = minimum_spell_cost(g, p, card, chars, face_down);
     let have = cost.mana.as_ref().map_or(0, |m| m.mana_value());
     if have < min {
         cost.mana

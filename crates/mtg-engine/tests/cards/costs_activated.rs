@@ -110,12 +110,11 @@ fn one_or_more_counters_is_the_amount_chosen() {
     t.activate(P0, flux, 0, &[]).unwrap();
     t.resolve();
     assert_eq!(t.counters(a, "+1/+1") + t.counters(b, "+1/+1"), 0);
-    let oozes: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token())
-        .map(|o| o.id)
-        .collect();
+    let oozes: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token())
+            .map(|o| o.id)
+            .collect();
     assert_eq!(oozes.len(), 1);
     assert_eq!(t.pt(oozes[0]), (3, 3));
     // "One or more": not zero.
@@ -135,7 +134,7 @@ fn simic_manipulator_steals_a_creature_no_bigger_than_the_counters_removed() {
     counters(&mut t, manip, "+1/+1", 3 - have);
     let bears = t.battlefield(P1, "Grizzly Bears"); // power 2
     let wurm = t.battlefield(P1, "Craw Wurm"); // power 6
-    // Removing two counters: the Wurm can't be targeted.
+                                               // Removing two counters: the Wurm can't be targeted.
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.activate(P0, manip, 0, &[Entity::Object(bears)]).unwrap();
     let offered = t
@@ -214,7 +213,9 @@ fn either_cost_sacrifice_an_artifact_or_discard_a_nonland_card() {
     let shock = t.hand(P0, "Shock");
     let sac = 0;
     let discard = 1;
-    assert!(t.activate(P0, bullseye, sac, &[Entity::Player(P1)]).is_err());
+    assert!(t
+        .activate(P0, bullseye, sac, &[Entity::Player(P1)])
+        .is_err());
     t.answer_choose(P0, &[Entity::Object(shock)]);
     t.activate(P0, bullseye, discard, &[Entity::Player(P1)])
         .unwrap();
@@ -224,7 +225,8 @@ fn either_cost_sacrifice_an_artifact_or_discard_a_nonland_card() {
     // With an artifact, sacrificing it pays the other version.
     t.g.obj_mut(bullseye).tapped = false;
     let bauble = t.battlefield(P0, "Mishra's Bauble");
-    t.activate(P0, bullseye, sac, &[Entity::Player(P1)]).unwrap();
+    t.activate(P0, bullseye, sac, &[Entity::Player(P1)])
+        .unwrap();
     assert_eq!(t.zone(bauble), Zone::Graveyard(P0));
     t.resolve();
     assert_eq!(t.life(P1), 16);
@@ -307,8 +309,14 @@ fn suppression_field_taxes_activated_abilities_but_not_mana_abilities() {
 #[test]
 fn thran_portal_mana_costs_a_life() {
     cr!("602.2b", "605.1a", "118.8", "118.3");
-    ruling!("Thran Portal", "You still have to pay that mana ability's other costs");
-    ruling!("Thran Portal", "the last ability of each of them applies only to itself");
+    ruling!(
+        "Thran Portal",
+        "You still have to pay that mana ability's other costs"
+    );
+    ruling!(
+        "Thran Portal",
+        "the last ability of each of them applies only to itself"
+    );
     compiles("Thran Portal");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -454,16 +462,16 @@ fn a_long_flavor_word_before_an_activated_ability() {
     t.lands(P0, "Island", 1);
     let ignis = t.battlefield(P0, "Ignis Scientia");
     let bears = t.graveyard(P1, "Grizzly Bears");
-    let idx = t
-        .g
-        .obj(ignis)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
-        .position(|a| a.text.contains("Exile target card"))
+    let idx =
+        t.g.obj(ignis)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+            .position(|a| a.text.contains("Exile target card"))
+            .unwrap();
+    t.activate(P0, ignis, idx, &[Entity::Object(bears)])
         .unwrap();
-    t.activate(P0, ignis, idx, &[Entity::Object(bears)]).unwrap();
     t.resolve();
     assert_eq!(t.zone(bears), Zone::Exile);
     assert_eq!(
@@ -472,7 +480,6 @@ fn a_long_flavor_word_before_an_activated_ability() {
         "a Food token"
     );
 }
-
 
 #[test]
 fn target_player_adds_mana_of_a_color_its_controller_chooses() {
@@ -507,9 +514,10 @@ fn x_counters_removed_is_bounded_by_the_counters_not_the_mana() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     counters(&mut t, bears, "+1/+1", 3);
     let wurm = t.battlefield(P1, "Craw Wurm"); // 6/4
-    // One mana, but three counters: X can be 3.
+                                               // One mana, but three counters: X can be 3.
     t.answer(P0, DecisionKind::X, Answer::Number(3));
-    t.activate(P0, retribution, 0, &[Entity::Object(wurm)]).unwrap();
+    t.activate(P0, retribution, 0, &[Entity::Object(wurm)])
+        .unwrap();
     let max = t
         .asked()
         .into_iter()
@@ -541,12 +549,11 @@ fn corpseweft_token_is_twice_the_cards_exiled() {
     assert_eq!(t.zone(a), Zone::Exile);
     assert_eq!(t.zone(b), Zone::Exile);
     t.resolve();
-    let tokens: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token())
-        .map(|o| o.id)
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token())
+            .map(|o| o.id)
+            .collect();
     assert_eq!(tokens.len(), 1);
     assert_eq!(t.pt(tokens[0]), (4, 4));
     assert!(t.obj_now(tokens[0]).tapped);

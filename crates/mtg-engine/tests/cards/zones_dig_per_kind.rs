@@ -172,11 +172,19 @@ fn selective_adaptation_one_card_for_each_keyword() {
     t.answer_choose(P0, &[Entity::Object(spider)]);
     t.cast(P0, spell).go();
     t.resolve();
-    assert_eq!(t.named_on_battlefield("Giant Spider").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Giant Spider").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     let hand = names(&t, &t.g.player(P0).hand.clone());
     assert_eq!(hand, ["Raging Goblin", "Serra Angel", "Wind Drake"]);
     let gy = names(&t, &t.g.player(P0).graveyard.clone());
-    assert_eq!(gy, ["Forest", "Grizzly Bears", "Selective Adaptation", "Shock"]);
+    assert_eq!(
+        gy,
+        ["Forest", "Grizzly Bears", "Selective Adaptation", "Shock"]
+    );
 }
 
 #[test]
@@ -185,7 +193,11 @@ fn abundant_harvest_reveals_until_a_card_of_the_chosen_kind() {
     assert_supported("Abundant Harvest");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 1);
-    library(&mut t, P0, &["Lightning Bolt", "Island", "Shock", "Grizzly Bears"]);
+    library(
+        &mut t,
+        P0,
+        &["Lightning Bolt", "Island", "Shock", "Grizzly Bears"],
+    );
     let spell = t.hand(P0, "Abundant Harvest");
     // Land.
     t.answer(P0, DecisionKind::Option, Answer::Index(0));

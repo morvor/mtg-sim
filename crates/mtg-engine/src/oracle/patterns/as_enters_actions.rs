@@ -124,8 +124,7 @@ fn as_enters_exile_or_graveyard(block: &str, ctx: &CompileContext) -> Option<Vec
     let [cards, cant, each] = sentences.as_slice() else {
         return None;
     };
-    if *cant != "if you can't, put ~ into its owner's graveyard instead of onto the battlefield"
-    {
+    if *cant != "if you can't, put ~ into its owner's graveyard instead of onto the battlefield" {
         return None;
     }
     let (n, r) = parse_number(cards)?;
@@ -173,11 +172,7 @@ fn as_enters_exile_or_graveyard(block: &str, ctx: &CompileContext) -> Option<Vec
         return None;
     }
     let body = Effect::If {
-        cond: Condition::Compare(
-            Value::Count(filter.clone()),
-            Cmp::Ge,
-            n.clone(),
-        ),
+        cond: Condition::Compare(Value::Count(filter.clone()), Cmp::Ge, n.clone()),
         then: Box::new(Effect::seq(vec![
             Effect::Exile {
                 what: Sel::Choose {

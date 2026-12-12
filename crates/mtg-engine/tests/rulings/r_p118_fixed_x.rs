@@ -89,19 +89,82 @@ fn x_is_its_power_as_the_ability_resolves_and_doesnt_change_later() {
     );
     // (card, trigger, target, "you may", counters in response, target's P/T after)
     let cases: [(&str, Trig, &str, bool, u32, (i32, i32)); 9] = [
-        ("Brambleguard Captain", Trig::Combat, "Grizzly Bears", false, 2, (6, 2)),
-        ("Hemosymbic Mite", Trig::Attack(false), "Grizzly Bears", false, 2, (5, 5)),
+        (
+            "Brambleguard Captain",
+            Trig::Combat,
+            "Grizzly Bears",
+            false,
+            2,
+            (6, 2),
+        ),
+        (
+            "Hemosymbic Mite",
+            Trig::Attack(false),
+            "Grizzly Bears",
+            false,
+            2,
+            (5, 5),
+        ),
         // X = 3 counters on each creature P0 controls.
-        ("Ouroboroid", Trig::Combat, "Grizzly Bears", false, 2, (5, 5)),
-        ("Gruul Beastmaster", Trig::Attack(false), "Grizzly Bears", false, 2, (6, 2)),
-        ("Syr Faren, the Hengehammer", Trig::Attack(true), "Grizzly Bears", false, 2, (6, 6)),
-        ("Ashroot Animist", Trig::Attack(false), "Grizzly Bears", false, 1, (7, 7)),
+        (
+            "Ouroboroid",
+            Trig::Combat,
+            "Grizzly Bears",
+            false,
+            2,
+            (5, 5),
+        ),
+        (
+            "Gruul Beastmaster",
+            Trig::Attack(false),
+            "Grizzly Bears",
+            false,
+            2,
+            (6, 2),
+        ),
+        (
+            "Syr Faren, the Hengehammer",
+            Trig::Attack(true),
+            "Grizzly Bears",
+            false,
+            2,
+            (6, 6),
+        ),
+        (
+            "Ashroot Animist",
+            Trig::Attack(false),
+            "Grizzly Bears",
+            false,
+            1,
+            (7, 7),
+        ),
         // X = 3 counters on the target.
-        ("Maester Seymour", Trig::Combat, "Grizzly Bears", false, 2, (5, 5)),
+        (
+            "Maester Seymour",
+            Trig::Combat,
+            "Grizzly Bears",
+            false,
+            2,
+            (5, 5),
+        ),
         // Base P/T 6/6.
-        ("Unruly Krasis", Trig::Attack(false), "Grizzly Bears", true, 2, (6, 6)),
+        (
+            "Unruly Krasis",
+            Trig::Attack(false),
+            "Grizzly Bears",
+            true,
+            2,
+            (6, 6),
+        ),
         // Dryad Arbor (1/1 land creature) gets +4/+4.
-        ("Jyoti, Moag Ancient", Trig::Combat, "Dryad Arbor", false, 2, (5, 5)),
+        (
+            "Jyoti, Moag Ancient",
+            Trig::Combat,
+            "Dryad Arbor",
+            false,
+            2,
+            (5, 5),
+        ),
     ];
     for (card, trig, target, yes, pump, expect) in cases {
         let (after, later) = fixed_x(card, trig, target, yes, pump);
@@ -223,7 +286,12 @@ fn famished_worldsire_x_is_its_power_as_it_resolves() {
     give_plus1(&mut t, w, 2);
     t.answer_choose(P0, &top.iter().map(|i| obj(*i)).collect::<Vec<_>>());
     t.resolve_all();
-    assert_eq!(lands(&t), 3, "{:?}", t.asked().iter().rev().take(4).collect::<Vec<_>>());
+    assert_eq!(
+        lands(&t),
+        3,
+        "{:?}",
+        t.asked().iter().rev().take(4).collect::<Vec<_>>()
+    );
 }
 
 #[test]

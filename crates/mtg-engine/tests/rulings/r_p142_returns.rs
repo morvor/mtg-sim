@@ -788,7 +788,11 @@ fn forbidden_crypt_replaces_graveyards_and_draws() {
     // Drawing with a card in the graveyard returns it (positive control) …
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Forbidden Crypt");
-    let g = t.custom(P0, (*mtg_engine::card::card("Hill Giant")).clone(), Zone::Graveyard(P0));
+    let g = t.custom(
+        P0,
+        (*mtg_engine::card::card("Hill Giant")).clone(),
+        Zone::Graveyard(P0),
+    );
     let lib = t.library_size(P0);
     t.answer_choose(P0, &[obj(g)]);
     t.g.draw_cards(P0, 1);

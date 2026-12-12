@@ -450,7 +450,13 @@ fn activating_unearth_isnt_casting_stifle_and_cancel() {
         "Activating a creature card's unearth ability isn't the same as casting the creature card. The unearth ability is put on the stack, but the creature card is not. Spells and abilities that interact with activated abilities (such as Stifle) will interact with unearth, but spells and abilities that interact with spells (such as Cancel) will not."
     );
     unearth_is_an_activated_ability("Royal Warden", "{3}{B}", "Cancel", "Stifle", None);
-    unearth_is_an_activated_ability("Priest of Fell Rites", "{3}{W}{B}", "Cancel", "Stifle", None);
+    unearth_is_an_activated_ability(
+        "Priest of Fell Rites",
+        "{3}{W}{B}",
+        "Cancel",
+        "Stifle",
+        None,
+    );
 }
 
 #[test]
@@ -470,7 +476,13 @@ fn activating_unearth_isnt_casting_flare_of_denial() {
         "Molten Gatekeeper",
         "Activating a card's unearth ability isn't the same as casting that card. The unearth ability is put on the stack, but the card is not. Spells and abilities that interact with activated abilities will interact with unearth, but spells and abilities that interact with spells (such as Flare of Denial) will not."
     );
-    unearth_is_an_activated_ability("Molten Gatekeeper", "{R}", "Flare of Denial", "Stifle", None);
+    unearth_is_an_activated_ability(
+        "Molten Gatekeeper",
+        "{R}",
+        "Flare of Denial",
+        "Stifle",
+        None,
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -520,7 +532,12 @@ fn the_delayed_trigger_can_be_countered_by_defabricate() {
         "Phyrexian Dragon Engine",
         "At the beginning of the next end step, a permanent returned to the battlefield with unearth is exiled. This is a delayed triggered ability, and it can be countered by effects such as Defabricate that counter triggered abilities. If the ability is countered, the permanent will stay on the battlefield and the delayed triggered ability won't trigger again. However, the replacement effect will still exile the permanent if it eventually leaves the battlefield."
     );
-    delayed_trigger_countered("Phyrexian Dragon Engine", "{3}{R}{R}", "Defabricate", Some(1));
+    delayed_trigger_countered(
+        "Phyrexian Dragon Engine",
+        "{3}{R}{R}",
+        "Defabricate",
+        Some(1),
+    );
 }
 
 #[test]

@@ -16,7 +16,10 @@ fn attach_self_to_chosen(l: &str, b: &mut Builder) -> Option<Effect> {
         Some(r) => (true, r),
         None => (false, l),
     };
-    let r = match (r.strip_prefix("attach it to "), r.strip_prefix("attach ~ to ")) {
+    let r = match (
+        r.strip_prefix("attach it to "),
+        r.strip_prefix("attach ~ to "),
+    ) {
         (Some(r), _) if matches!(b.it, Sel::This) => r,
         (_, Some(r)) => r,
         _ => return None,

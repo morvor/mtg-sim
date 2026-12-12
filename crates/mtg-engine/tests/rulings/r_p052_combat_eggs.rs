@@ -49,7 +49,12 @@ fn orb_of_dragonkind_finds_dragon_cards_not_cards_named_dragon() {
     let cards = stack_library(
         &mut t,
         P0,
-        &["Dragon Fodder", "Orb of Dragonkind", "Shivan Dragon", "Dragon's Approach"],
+        &[
+            "Dragon Fodder",
+            "Orb of Dragonkind",
+            "Shivan Dragon",
+            "Dragon's Approach",
+        ],
     );
     fill_pool(&mut t, P0, 1);
     let m = mark(&t);
@@ -89,7 +94,8 @@ fn wedding_invitation_doesnt_unblock_a_blocked_creature() {
     old(&mut t, giant);
     let wall = t.battlefield(P1, "Wall of Wood");
     blocked_by(&mut t, giant, &[wall]);
-    t.activate(P0, invitation, 0, &[obj(giant)]).expect("activate");
+    t.activate(P0, invitation, 0, &[obj(giant)])
+        .expect("activate");
     t.resolve_all();
     assert!(blocked(&t, giant));
     t.advance_to(P0, Step::EndOfCombat);
@@ -337,8 +343,20 @@ fn elsewhere_flask_sets_one_land_type_and_keeps_name_supertypes() {
         assert_eq!(subtypes, vec!["Swamp"], "{}", o.chars.name);
     }
     assert_eq!(t.obj_now(forest).chars.name, "Forest");
-    assert!(t.obj_now(forest).chars.supertypes.contains(Supertype::Basic));
-    assert!(t.obj_now(cradle).chars.supertypes.contains(Supertype::Legendary));
-    assert!(!t.obj_now(tundra).chars.supertypes.contains(Supertype::Basic));
+    assert!(t
+        .obj_now(forest)
+        .chars
+        .supertypes
+        .contains(Supertype::Basic));
+    assert!(t
+        .obj_now(cradle)
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary));
+    assert!(!t
+        .obj_now(tundra)
+        .chars
+        .supertypes
+        .contains(Supertype::Basic));
     assert!(tap_for_mana(&mut t, P0, tundra, "Add {B}"));
 }

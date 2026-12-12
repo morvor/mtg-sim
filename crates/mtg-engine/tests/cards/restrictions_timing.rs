@@ -66,9 +66,7 @@ fn activate_only_during_your_turn_before_attackers_are_declared() {
     t.advance_to(P0, Step::DeclareAttackers);
     assert!(!activatable(&mut t, P0, sorcerer));
     // CR 602.5: activating it anyway is refused.
-    assert!(t
-        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
-        .is_err());
+    assert!(t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).is_err());
     assert_eq!(t.stack_len(), 0);
     t.advance_to(P0, Step::PostcombatMain);
     assert!(!activatable(&mut t, P0, sorcerer));

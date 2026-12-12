@@ -105,7 +105,10 @@ fn simultaneous_shuffles_of_a_library_trigger_that_many_times() {
 #[test]
 fn an_object_put_into_a_position_as_its_library_is_shuffled_keeps_that_position() {
     cr!("701.24g");
-    ruling!("Progenitus", "can still be affected by effects that don't target it");
+    ruling!(
+        "Progenitus",
+        "can still be affected by effects that don't target it"
+    );
     supported("Gravebane Zombie");
     supported("Progenitus");
     for zombie_first in [true, false] {

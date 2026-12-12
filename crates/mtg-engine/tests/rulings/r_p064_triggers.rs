@@ -45,7 +45,11 @@ fn majestic_myriarch_triggers_each_combat_whatever_you_control() {
     let mut t = TestGame::new(2);
     let m = t.battlefield(P0, "Majestic Myriarch");
     crate::r_p057_common::into_beginning_of_combat(&mut t, P1);
-    assert_eq!(triggers_from(&t, m), 1, "on an opponent's turn, with no keywords");
+    assert_eq!(
+        triggers_from(&t, m),
+        1,
+        "on an opponent's turn, with no keywords"
+    );
     t.resolve_all();
     assert!(!flies(&mut t, m));
 }
@@ -84,7 +88,10 @@ fn majestic_myriarch_keeps_what_it_gained_after_the_flyer_leaves() {
     assert!(flies(&mut t, m));
     assert!(has(&mut t, m, KeywordKind::Vigilance));
     t.battlefield(P0, "Raging Goblin");
-    assert!(!has(&mut t, m, KeywordKind::Haste), "a later haste creature adds nothing");
+    assert!(
+        !has(&mut t, m, KeywordKind::Haste),
+        "a later haste creature adds nothing"
+    );
 }
 
 #[test]
@@ -424,7 +431,11 @@ fn bloodfeather_phoenix_must_already_be_in_the_graveyard() {
     t.resolve();
     assert!(!t.on_battlefield(p));
     assert_eq!(t.life(P1), 18);
-    assert_eq!(triggers_from(&t, t.g.current(p)), 0, "it died at the same time");
+    assert_eq!(
+        triggers_from(&t, t.g.current(p)),
+        0,
+        "it died at the same time"
+    );
     // Already in the graveyard: a Shock to the opponent triggers it.
     crate::r_s25_common::cast_new(&mut t, P0, "Shock", &[Entity::Player(P1)]);
     t.resolve();
@@ -551,7 +562,11 @@ fn bahamut_chapter_three_fizzles_and_the_saga_is_sacrificed() {
     );
     supported("Dion, Bahamut's Dominant // Bahamut, Warden of Light");
     let mut t = TestGame::new(2);
-    let b = crate::r_p079_common::back_face(&mut t, P0, "Dion, Bahamut's Dominant // Bahamut, Warden of Light");
+    let b = crate::r_p079_common::back_face(
+        &mut t,
+        P0,
+        "Dion, Bahamut's Dominant // Bahamut, Warden of Light",
+    );
     t.resolve_all();
     crate::r_s19_common::add_lore(&mut t, b, 1);
     t.resolve_all();

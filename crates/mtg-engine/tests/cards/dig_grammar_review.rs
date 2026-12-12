@@ -119,8 +119,17 @@ fn unexpected_results_returns_itself_only_with_the_land_put_onto_the_battlefield
         t.answer_yes(P0, put);
         t.cast(P0, s).go();
         t.resolve();
-        assert_eq!(t.named_on_battlefield("Plains").len(), usize::from(put), "{put}");
-        assert_eq!(t.in_hand(P0, "Unexpected Results"), put, "{put}: {}", t.dump_log());
+        assert_eq!(
+            t.named_on_battlefield("Plains").len(),
+            usize::from(put),
+            "{put}"
+        );
+        assert_eq!(
+            t.in_hand(P0, "Unexpected Results"),
+            put,
+            "{put}: {}",
+            t.dump_log()
+        );
         assert_eq!(t.in_graveyard(P0, "Unexpected Results"), !put, "{put}");
     }
     // A nonland card may be cast; the spell then goes to the graveyard.
@@ -132,7 +141,12 @@ fn unexpected_results_returns_itself_only_with_the_land_put_onto_the_battlefield
     t.answer_yes(P0, true);
     t.cast(P0, s).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(t.in_graveyard(P0, "Unexpected Results"));
 }
 

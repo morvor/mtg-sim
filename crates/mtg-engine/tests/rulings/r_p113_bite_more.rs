@@ -119,7 +119,11 @@ fn waltz_of_rage_damage_comes_from_the_creature_with_its_power_as_it_resolves() 
     cast_modes(&mut t, P0, "Waltz of Rage", &[], &[ent(hawk)]);
     t.resolve_all();
     assert!(!t.on_battlefield(wurm) && !t.on_battlefield(angel));
-    assert_eq!(t.life(P0), 24, "lifelink: 2 damage to each of two creatures");
+    assert_eq!(
+        t.life(P0),
+        24,
+        "lifelink: 2 damage to each of two creatures"
+    );
     assert!(t.on_battlefield(hawk));
     // The power as it resolves: Hill Giant pumped by +3/+3 in response deals 6.
     let mut t = TestGame::new(2);
@@ -171,7 +175,11 @@ fn waltz_of_rage_with_an_illegal_target_creates_no_delayed_trigger() {
     };
     let (t, bears, top) = run(false);
     assert!(!t.on_battlefield(bears));
-    assert_eq!(t.zone(top), Zone::Exile, "Llanowar Elves died: the top card is exiled");
+    assert_eq!(
+        t.zone(top),
+        Zone::Exile,
+        "Llanowar Elves died: the top card is exiled"
+    );
     let (t, bears, top) = run(true);
     assert!(t.on_battlefield(bears));
     assert_eq!(damage_on(&t, bears), 0);
@@ -339,7 +347,10 @@ fn feral_encounter_delayed_trigger_needs_a_later_combat_this_turn() {
     t.answer_targets(P0, &[ent(bears)]);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
-    assert!(!t.on_battlefield(bears), "the Giant deals 3 at the next combat");
+    assert!(
+        !t.on_battlefield(bears),
+        "the Giant deals 3 at the next combat"
+    );
 }
 
 /// "each Garruk you control" on Garruk, Cursed Huntsman's Wolves names the planeswalker
@@ -353,12 +364,11 @@ fn garruk_wolves_add_loyalty_to_each_garruk_you_control() {
     let huntsman = t.battlefield(P0, "Garruk, Cursed Huntsman");
     t.activate(P0, huntsman, 0, &[]).expect("0: wolves");
     t.resolve_all();
-    let wolves: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Wolf"))
-        .map(|o| o.id)
-        .collect();
+    let wolves: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Wolf"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(wolves.len(), 2);
     // Garruk, Cursed Huntsman is gone; another Garruk of P0's and one of P1's remain.
     crate::r_s02_common::destroy(&mut t, huntsman);
@@ -390,22 +400,16 @@ fn garruk_dies_before_his_wolf_trigger_can_save_him() {
         let garruk = t.battlefield(P0, "Garruk, Cursed Huntsman");
         t.activate(P0, garruk, 0, &[]).expect("0: wolves");
         t.resolve_all();
-        let wolves: Vec<ObjectId> = t
-            .g
-            .permanents()
-            .filter(|o| o.controller == P0 && o.chars.has_subtype("Wolf"))
-            .map(|o| o.id)
-            .collect();
+        let wolves: Vec<ObjectId> =
+            t.g.permanents()
+                .filter(|o| o.controller == P0 && o.chars.has_subtype("Wolf"))
+                .map(|o| o.id)
+                .collect();
         assert_eq!(wolves.len(), 2);
         let now = t.counters(garruk, counters::LOYALTY) as i32;
         assert!(loyalty >= now);
         let g_now = t.g.current(garruk);
-        t.g.add_counters(
-            ent(g_now),
-            counters::LOYALTY,
-            (loyalty - now) as u32,
-            None,
-        );
+        t.g.add_counters(ent(g_now), counters::LOYALTY, (loyalty - now) as u32, None);
         let wurm = t.battlefield(P1, "Craw Wurm");
         let giant = t.battlefield(P1, "Hill Giant");
         t.set_step(P1, Step::BeginningOfCombat);
@@ -435,7 +439,13 @@ fn radiating_lightning_damages_the_player_and_their_creatures() {
     let mine = t.battlefield(P0, "Llanowar Elves");
     let theirs = t.battlefield(P1, "Llanowar Elves");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    cast_modes(&mut t, P0, "Radiating Lightning", &[], &[Entity::Player(P1)]);
+    cast_modes(
+        &mut t,
+        P0,
+        "Radiating Lightning",
+        &[],
+        &[Entity::Player(P1)],
+    );
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert!(!t.on_battlefield(theirs));

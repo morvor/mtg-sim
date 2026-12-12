@@ -38,7 +38,8 @@ pub(crate) fn instruction_modes(b: &Body) -> Option<Modal> {
     if m.modes.is_empty() || !m.modes.iter().all(|x| is_gather_target(&x.effect)) {
         return None;
     }
-    let one = super::delayed_grammar::replace_sel(&b.effect, &Sel::Var(MODE_TARGETS), &Sel::Target(0))?;
+    let one =
+        super::delayed_grammar::replace_sel(&b.effect, &Sel::Var(MODE_TARGETS), &Sel::Target(0))?;
     let mut m = m.clone();
     for mode in &mut m.modes {
         mode.effect = one.clone();

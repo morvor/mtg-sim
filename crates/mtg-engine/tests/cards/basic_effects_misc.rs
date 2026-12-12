@@ -9,7 +9,13 @@ use mtg_engine::*;
 
 /// The library of `p`, top card first.
 fn top(t: &TestGame, p: PlayerId, n: usize) -> Vec<ObjectId> {
-    t.g.player(p).library.iter().rev().take(n).copied().collect()
+    t.g.player(p)
+        .library
+        .iter()
+        .rev()
+        .take(n)
+        .copied()
+        .collect()
 }
 
 #[test]
@@ -61,11 +67,15 @@ fn scarwood_hag_removes_only_forestwalk() {
     let hag = t.battlefield(P0, "Scarwood Hag");
     let walker = t.battlefield(P1, "Shanodin Dryads");
     t.recompute();
-    assert!(t.obj_now(walker).has_keyword(mtg_engine::keywords::KeywordKind::Landwalk));
+    assert!(t
+        .obj_now(walker)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Landwalk));
     t.activate(P0, hag, 1, &[Entity::Object(walker)]).unwrap();
     t.resolve();
     t.recompute();
-    assert!(!t.obj_now(walker).has_keyword(mtg_engine::keywords::KeywordKind::Landwalk));
+    assert!(!t
+        .obj_now(walker)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Landwalk));
 }
 
 #[test]
@@ -175,7 +185,14 @@ fn kaervek_and_cinder_cloud_damage_the_creatures_controller() {
 
     for white in [true, false] {
         let mut t = TestGame::new(2);
-        let c = t.battlefield(P1, if white { "Savannah Lions" } else { "Grizzly Bears" });
+        let c = t.battlefield(
+            P1,
+            if white {
+                "Savannah Lions"
+            } else {
+                "Grizzly Bears"
+            },
+        );
         t.lands(P0, "Mountain", 5);
         let cc = t.hand(P0, "Cinder Cloud");
         t.cast(P0, cc).target(c).go();
@@ -359,10 +376,16 @@ fn eye_of_singularity_enters_destroying_only_duplicated_names() {
     let f2 = t.battlefield(P1, "Forest");
     let eye = t.enter(P0, "Eye of Singularity");
     t.resolve_all();
-    assert!(t.on_battlefield(lone), "a permanent with a unique name stays");
+    assert!(
+        t.on_battlefield(lone),
+        "a permanent with a unique name stays"
+    );
     assert!(t.on_battlefield(eye));
     assert!(!t.on_battlefield(a) && !t.on_battlefield(b));
-    assert!(t.on_battlefield(f1) && t.on_battlefield(f2), "basic lands are excepted");
+    assert!(
+        t.on_battlefield(f1) && t.on_battlefield(f2),
+        "basic lands are excepted"
+    );
 }
 
 #[test]

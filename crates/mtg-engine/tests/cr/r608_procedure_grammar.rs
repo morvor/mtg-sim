@@ -112,7 +112,9 @@ fn choosing_one_at_a_time_with_another_bonus() {
         "Enchantment",
         "At the beginning of combat on your turn, choose creatures you control one at a time until each creature you control has been chosen. Each of those creatures gets +2/+0 until end of turn for each creature chosen before it.",
     );
-    assert!(rendered(&def).contains("gets +2/+0 until end of turn for each creature chosen before it"));
+    assert!(
+        rendered(&def).contains("gets +2/+0 until end of turn for each creature chosen before it")
+    );
     let mut t = TestGame::new(2);
     t.custom(P0, def, Zone::Battlefield);
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -133,7 +135,9 @@ fn tapping_creatures_to_save_one_permanent_each() {
         "Enchantment",
         "Sacrifice a Goblin: Each player may tap any number of untapped green creatures they control. For each creature tapped this way, that player chooses up to one Forest. Then destroy all Forests that weren't chosen this way by any player.",
     );
-    assert!(rendered(&def).contains("that player chooses up to one Forest. Then destroy all Forests"));
+    assert!(
+        rendered(&def).contains("that player chooses up to one Forest. Then destroy all Forests")
+    );
     let mut t = TestGame::new(2);
     let raid = t.custom(P0, def, Zone::Battlefield);
     let goblin = t.battlefield(P0, "Raging Goblin");
@@ -191,7 +195,13 @@ fn color_pairs_and_other_numbers() {
     assert!(ast(&def).contains("ColorPairPicks { n: 5 }"));
     // Of the top five, the one card that's exactly two colors goes to the hand.
     let mut t = TestGame::new(2);
-    for name in ["Lightning Helix", "Shock", "Grizzly Bears", "Savannah Lions", "Island"] {
+    for name in [
+        "Lightning Helix",
+        "Shock",
+        "Grizzly Bears",
+        "Savannah Lions",
+        "Island",
+    ] {
         t.library_top(P0, name);
     }
     t.lands(P0, "Island", 1);
@@ -218,8 +228,9 @@ fn two_different_players_get_two_gifts() {
         "Sorcery",
         "Choose a player. They draw a card. Choose a second player to create a Treasure token.",
     );
-    assert!(rendered(&def)
-        .contains("Choose a player. They draw a card. Choose a second player to create a Treasure token"));
+    assert!(rendered(&def).contains(
+        "Choose a player. They draw a card. Choose a second player to create a Treasure token"
+    ));
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 1);
     let s = t.custom(P0, def, Zone::Hand(P0));
@@ -228,12 +239,11 @@ fn two_different_players_get_two_gifts() {
     t.cast(P0, s).go();
     t.resolve();
     assert_eq!(t.hand_size(P1), 1);
-    let treasures = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|&o| t.g.obj(o).chars.subtypes.iter().any(|s| s == "Treasure"))
-        .count();
+    let treasures =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|&o| t.g.obj(o).chars.subtypes.iter().any(|s| s == "Treasure"))
+            .count();
     assert_eq!(treasures, 1);
 }
 

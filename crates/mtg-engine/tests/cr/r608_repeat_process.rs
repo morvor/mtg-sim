@@ -122,7 +122,11 @@ fn no_secret(lands: usize) -> (TestGame, [ObjectId; 4]) {
     let forest2 = t.library_top(P0, "Forest");
     let bears = t.library_top(P0, "Grizzly Bears");
     let forest1 = t.library_top(P0, "Forest");
-    add_scheme_deck(&mut t, P0, vec![(*card("No Secret Is Hidden from Me")).clone()]);
+    add_scheme_deck(
+        &mut t,
+        P0,
+        vec![(*card("No Secret Is Hidden from Me")).clone()],
+    );
     for _ in 0..2 {
         t.answer_yes(P0, true);
     }

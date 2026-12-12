@@ -135,7 +135,11 @@ fn hermit_druid_with_no_basic_land_mills_the_whole_library() {
     supported("Hermit Druid");
     let mut t = TestGame::new(2);
     let druid = t.battlefield(P0, "Hermit Druid");
-    set_library(&mut t, P0, &["Grizzly Bears", "Lightning Bolt", "Mutavault"]);
+    set_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Lightning Bolt", "Mutavault"],
+    );
     t.lands(P0, "Forest", 1);
     let hand = t.hand_size(P0);
     t.activate(P0, druid, 0, &[]).unwrap();

@@ -62,13 +62,17 @@ fn equipped_creature_cant_be_blocked_unless_attacking_its_owner() {
         })
         .collect();
     // The bonus is unconditional; only the restriction has the condition.
-    assert!(statics.iter().any(|s| s.condition.is_none()
-        && matches!(s.effect, StaticEffect::Continuous { .. })));
+    assert!(statics
+        .iter()
+        .any(|s| s.condition.is_none() && matches!(s.effect, StaticEffect::Continuous { .. })));
     assert!(statics.iter().any(|s| matches!(
         &s.condition,
         Some(Condition::Not(c)) if matches!(c.as_ref(),
             Condition::SelMatches(Sel::AttachedTo, Filter::AttackingOwner { permanents: false }))
-    ) && matches!(s.effect, StaticEffect::Restriction(Restriction::CantBeBlocked(_)))));
+    ) && matches!(
+        s.effect,
+        StaticEffect::Restriction(Restriction::CantBeBlocked(_))
+    )));
     // In a game: P0's own Bears wearing it can't be blocked attacking P1; P1's Bears, taken
     // by Act of Treason, can be blocked attacking their owner. Both get +1/+0.
     for (owner, blocked) in [(P0, false), (P1, true)] {
@@ -109,7 +113,10 @@ fn source_and_another_creature_attacking_different_players() {
         let bears = t.battlefield(P0, "Grizzly Bears");
         let other = if split { P2 } else { P1 };
         t.attack(
-            &[(courier, Entity::Player(P1)), (bears, Entity::Player(other))],
+            &[
+                (courier, Entity::Player(P1)),
+                (bears, Entity::Player(other)),
+            ],
             &[],
         );
         assert_eq!(t.life(P0), 20 + gained, "split: {split}");
@@ -200,8 +207,9 @@ fn objects_tapped_to_pay_for_its_abilities_of_another_type() {
         "Creature — Human",
         "Tap an untapped Soldier you control: This creature gets +1/+1 until end of turn.\nRemove two +1/+1 counters from a Soldier you control: This creature gets +1/+0 until end of turn.\nWhen this creature dies, destroy all Soldiers tapped this turn to pay for its abilities.",
     );
-    assert!(format!("{:?}", def.faces[0].chars.abilities)
-        .contains("TappedToPayForAbilitiesOf(This)"));
+    assert!(
+        format!("{:?}", def.faces[0].chars.abilities).contains("TappedToPayForAbilitiesOf(This)")
+    );
     let mut t = TestGame::new(2);
     let sergeant = t.custom(P0, with_pt(def, 1, 1), Zone::Battlefield);
     let tapped_for_it = t.battlefield(P0, "Eager Cadet");

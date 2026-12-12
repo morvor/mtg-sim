@@ -93,7 +93,7 @@ pub fn trigger(mut o: Object, label: &str, event: TriggerEvent) -> Object {
     o.triggers.push(TriggeredAbility {
         label: label.into(),
         event,
-        intervening_if: true,
+        ..TriggeredAbility::default()
     });
     o
 }

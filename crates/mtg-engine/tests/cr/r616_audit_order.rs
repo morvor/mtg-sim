@@ -378,7 +378,11 @@ fn a_discarded_wilt_leaf_liege_goes_where_its_owner_chooses_and_was_still_discar
     );
     let probe = mind_rot_liege_under_leyline(&[]);
     let choices = replacement_choices(&probe);
-    assert_eq!(choices.len(), 1, "only the Liege has two effects: {choices:?}");
+    assert_eq!(
+        choices.len(),
+        1,
+        "only the Liege has two effects: {choices:?}"
+    );
     assert_eq!(choices[0].0, P1);
     let opts = choices[0].1.clone();
     // The Liege's own effect: it's put onto the battlefield.

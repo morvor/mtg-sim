@@ -114,11 +114,23 @@ fn phased_out_under_departed() -> (TestGame, ObjectId) {
         }
     }
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let steal = card_from_text("Instant Theft", "{0}", "Instant", None, "Gain control of target creature.");
+    let steal = card_from_text(
+        "Instant Theft",
+        "{0}",
+        "Instant",
+        None,
+        "Gain control of target creature.",
+    );
     let spell = t.custom(P1, steal, Zone::Hand(P1));
     t.cast(P1, spell).target(bears).go();
     t.resolve();
-    let fade = card_from_text("Instant Fade", "{0}", "Instant", None, "Target creature phases out.");
+    let fade = card_from_text(
+        "Instant Fade",
+        "{0}",
+        "Instant",
+        None,
+        "Target creature phases out.",
+    );
     let spell = t.custom(P1, fade, Zone::Hand(P1));
     t.cast(P1, spell).target(bears).go();
     t.resolve();

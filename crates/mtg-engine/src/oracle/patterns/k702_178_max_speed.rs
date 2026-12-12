@@ -68,9 +68,16 @@ fn players_with_max_speed(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     for (who, all, base) in [
         ("each player", PlayerRef::EachPlayer, PlayerFilter::Any),
-        ("each opponent", PlayerRef::EachOpponent, PlayerFilter::Opponent),
+        (
+            "each opponent",
+            PlayerRef::EachOpponent,
+            PlayerFilter::Opponent,
+        ),
     ] {
-        for (has, negate) in [(" who has max speed", false), (" who doesn't have max speed", true)] {
+        for (has, negate) in [
+            (" who has max speed", false),
+            (" who doesn't have max speed", true),
+        ] {
             let phrase = format!("{who}{has}");
             let Some(i) = l.find(&phrase) else {
                 continue;

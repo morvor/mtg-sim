@@ -9,12 +9,11 @@ use mtg_engine::*;
 fn cast_free(t: &mut TestGame, card: ObjectId) -> Result<ObjectId, mtg_engine::casting::Illegal> {
     t.g.recompute();
     t.g.turn.priority = Some(P0);
-    let Some(m) = t
-        .g
-        .cast_options(P0, card)
-        .into_iter()
-        .find(|o| t.g.can_begin_cast(P0, card, o))
-        .map(|o| o.method)
+    let Some(m) =
+        t.g.cast_options(P0, card)
+            .into_iter()
+            .find(|o| t.g.can_begin_cast(P0, card, o))
+            .map(|o| o.method)
     else {
         return Err(mtg_engine::casting::Illegal("no way to cast it".into()));
     };

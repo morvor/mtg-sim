@@ -219,7 +219,10 @@ fn shanids_trigger_resolves_before_and_without_the_spell() {
     t.settle();
     assert_eq!(t.g.stack.len(), 2);
     assert_eq!(t.g.stack[0], isamaru);
-    assert_eq!(crate::r_s25_common::abilities_from(&t, shanid), vec![t.g.stack[1]]);
+    assert_eq!(
+        crate::r_s25_common::abilities_from(&t, shanid),
+        vec![t.g.stack[1]]
+    );
     cast_new(&mut t, P1, "Counterspell", &[obj(isamaru)]);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Isamaru, Hound of Konda"));
@@ -292,7 +295,10 @@ fn vanilles_meld_trigger_checks_on_trigger_and_on_resolution() {
     let from = t.asked().len();
     t.resolve_all();
     assert_eq!(yes_nos(&t, P0, from), 1);
-    assert_eq!(t.named_on_battlefield("Ragnarok, Divine Deliverance").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Ragnarok, Divine Deliverance").len(),
+        1
+    );
     assert_eq!(crate::r_s04_common::untapped_lands(&t, P0), 0);
     // Fang leaves with the trigger on the stack: no payment asked, no meld.
     let mut t = TestGame::new(2);
@@ -307,7 +313,9 @@ fn vanilles_meld_trigger_checks_on_trigger_and_on_resolution() {
     t.clear_answers();
     assert_eq!(yes_nos(&t, P0, from), 0);
     assert!(t.on_battlefield(vanille));
-    assert!(t.named_on_battlefield("Ragnarok, Divine Deliverance").is_empty());
+    assert!(t
+        .named_on_battlefield("Ragnarok, Divine Deliverance")
+        .is_empty());
     assert_eq!(crate::r_s04_common::untapped_lands(&t, P0), 5);
 }
 
@@ -368,7 +376,11 @@ fn treacherous_blessing_targeted_by_your_spell() {
         t.resolve();
         // Which one resolved first: the sacrifice, or the life loss.
         let sacrificed_first = !t.on_battlefield(blessing);
-        assert_eq!(t.life(P0), if sacrificed_first { 20 } else { 19 }, "{order:?}");
+        assert_eq!(
+            t.life(P0),
+            if sacrificed_first { 20 } else { 19 },
+            "{order:?}"
+        );
         firsts.push(sacrificed_first);
         t.resolve_all();
         assert!(t.in_graveyard(P0, "Treacherous Blessing"), "{order:?}");
@@ -413,7 +425,10 @@ fn barbed_servitor_controller_losing_first() {
             assert_eq!((t.life(P1), t.life(P2)), (19, 19));
         } else {
             assert!(!t.has_lost(P0));
-            assert!(put_on_stack && target_asked, "control: it went on the stack");
+            assert!(
+                put_on_stack && target_asked,
+                "control: it went on the stack"
+            );
             assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (19, 18, 19));
         }
     }
@@ -783,8 +798,7 @@ fn bloodletter_quill_remove_the_counter_in_response() {
     t.lands(P0, "Swamp", 1);
     crate::r_s06_common::activate_containing(&mut t, P0, quill, "Draw a card").unwrap();
     assert_eq!(t.counters(quill, "blood"), 1);
-    crate::r_s06_common::activate_containing(&mut t, P0, quill, "Remove a blood counter")
-        .unwrap();
+    crate::r_s06_common::activate_containing(&mut t, P0, quill, "Remove a blood counter").unwrap();
     t.resolve();
     assert_eq!(t.counters(quill, "blood"), 0);
     t.resolve_all();
@@ -860,7 +874,9 @@ fn discreet_retreat_outlaw_sources() {
     let swamp = t.battlefield(P0, "Swamp");
     crate::r_s06_common::attach_new(&mut t, P0, "Discreet Retreat", swamp);
     t.answer(P0, DecisionKind::Option, Answer::Index(3));
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, swamp, "two mana"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t, P0, swamp, "two mana"
+    ));
     let artillerist = t.hand(P0, "Magmakin Artillerist");
     crate::r_s06_common::activate_containing(&mut t, P0, artillerist, "ycling").unwrap();
     t.resolve_all();
@@ -899,12 +915,11 @@ fn nashi_cards_follow_normal_timing() {
     // Casting the sorcery costs life.
     t.g.turn.priority = Some(P0);
     let d = t.g.current(divination);
-    let cast = t
-        .g
-        .legal_actions(P0)
-        .into_iter()
-        .find(|a| matches!(a, Action::Cast { card, .. } if *card == d))
-        .unwrap();
+    let cast =
+        t.g.legal_actions(P0)
+            .into_iter()
+            .find(|a| matches!(a, Action::Cast { card, .. } if *card == d))
+            .unwrap();
     t.g.perform_action(P0, cast).unwrap();
     t.resolve_all();
     assert_eq!(t.life(P0), 17);
@@ -927,7 +942,10 @@ fn bat_whisperer_cares_about_life_lost() {
     crate::r_s05_common::enter(&mut t, P0, "Bat Whisperer");
     t.resolve_all();
     assert_eq!(t.life(P1), 21);
-    assert_eq!(crate::r_s05_common::tokens_with_subtype(&t, P0, "Bat").len(), 1);
+    assert_eq!(
+        crate::r_s05_common::tokens_with_subtype(&t, P0, "Bat").len(),
+        1
+    );
     // Nobody lost life: no Bat.
     let mut t = TestGame::new(2);
     crate::r_s05_common::enter(&mut t, P0, "Bat Whisperer");

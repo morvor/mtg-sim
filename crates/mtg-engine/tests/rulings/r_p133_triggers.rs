@@ -317,7 +317,11 @@ fn living_breakthrough_restriction_timing() {
     );
     supported("Inventive Iteration // Living Breakthrough");
     let mut t = TestGame::new(2);
-    crate::r_s17_common::enter_transformed(&mut t, P0, "Inventive Iteration // Living Breakthrough");
+    crate::r_s17_common::enter_transformed(
+        &mut t,
+        P0,
+        "Inventive Iteration // Living Breakthrough",
+    );
     // P1 has already cast a Shock (mana value 1) when P0 casts one.
     let p1_first = spell(&mut t, P1, "Shock");
     t.cast(P1, p1_first).target(Entity::Player(P0)).go();

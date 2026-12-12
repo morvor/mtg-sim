@@ -8,6 +8,7 @@
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
+pub use crate::r_p057_common::{into_upkeep, pump};
 pub use crate::r_p079_common::enter_attacking;
 pub use crate::r_p108_common::{end_step, resolved, two_headed_giant};
 pub use crate::r_p141_common::{hand_names, now, offered_target};
@@ -16,7 +17,6 @@ pub use crate::r_p146_common::{
 };
 pub use crate::r_p148_common::{at, declare_blocks, legal_team_blocks, mana, provoke};
 pub use crate::r_p160_common::{activate_resolve, cast_resolve, yes};
-pub use crate::r_p057_common::{into_upkeep, pump};
 pub use crate::r_s01_common::{
     attack_with, block_and_finish, creatures, place, stack_library, supported, tokens,
     triggers_on_stack,

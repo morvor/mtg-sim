@@ -406,7 +406,11 @@ fn see_double_both_modes_if_any_opponent_has_eight_cards_in_their_graveyard() {
             .target(obj(bears))
             .go();
         let modes = crate::r_s26_common::modes_on_stack(&t, id);
-        assert_eq!(modes.len(), if both { 2 } else { 1 }, "{cards} cards: {modes:?}");
+        assert_eq!(
+            modes.len(),
+            if both { 2 } else { 1 },
+            "{cards} cards: {modes:?}"
+        );
         keep_copy_targets(&mut t, P0);
         t.resolve_all();
         let new = tokens(&t, P0).len() - before.len();

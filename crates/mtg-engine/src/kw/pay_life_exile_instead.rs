@@ -9,10 +9,10 @@
 //! (CR 614.13b).
 
 use super::{KeywordRegistration, KeywordRules};
+use crate::ability::LibraryPosition;
 use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::ability::LibraryPosition;
 use crate::object::Zone;
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
@@ -52,7 +52,13 @@ impl KeywordRules for PayLifeExileInstead {
         if (cards.len() as u64) < n as u64 {
             return false;
         }
-        g.log(|g| format!("{} exiles {n} cards instead of paying life ({})", p, g.describe(source)));
+        g.log(|g| {
+            format!(
+                "{} exiles {n} cards instead of paying life ({})",
+                p,
+                g.describe(source)
+            )
+        });
         let moves = cards[..n as usize]
             .iter()
             .map(|c| MoveEv {

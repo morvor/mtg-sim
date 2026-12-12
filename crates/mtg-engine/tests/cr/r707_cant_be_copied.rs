@@ -46,7 +46,10 @@ fn other_spells_are_copied_as_usual() {
 #[test]
 fn display_of_power_copies_each_target_spell_once_and_cant_be_copied() {
     cr!("707.10", "113.6g");
-    ruling!("Display of Power", "you can, at most, make one copy of each instant and sorcery spell on the stack");
+    ruling!(
+        "Display of Power",
+        "you can, at most, make one copy of each instant and sorcery spell on the stack"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 2);
     let bolt = t.hand(P0, "Lightning Bolt");
@@ -72,13 +75,19 @@ fn display_of_power_copies_each_target_spell_once_and_cant_be_copied() {
 #[test]
 fn gogos_ability_copies_an_ability_x_times_and_cant_be_copied() {
     cr!("707.10", "107.3a");
-    ruling!("Gogo, Master of Mimicry", "creates one or more additional instances of that ability on the stack");
+    ruling!(
+        "Gogo, Master of Mimicry",
+        "creates one or more additional instances of that ability on the stack"
+    );
     let mut t = TestGame::new(2);
     let pyro = t.battlefield(P0, "Prodigal Pyromancer");
     let gogo_a = t.battlefield(P0, "Gogo, Master of Mimicry");
     let gogo_b = t.battlefield(P0, "Gogo, Master of Mimicry");
     t.lands(P0, "Island", 4);
-    let ping = t.activate(P0, pyro, 0, &[Entity::Player(P1)]).unwrap().unwrap();
+    let ping = t
+        .activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .unwrap()
+        .unwrap();
     // Gogo A copies the ping once (X = 1).
     t.answer(P0, DecisionKind::X, Answer::Number(1));
     t.answer_yes(P0, false);
@@ -101,7 +110,10 @@ fn x_copies_with_x_of_two() {
     let pyro = t.battlefield(P0, "Prodigal Pyromancer");
     let gogo = t.battlefield(P0, "Gogo, Master of Mimicry");
     t.lands(P0, "Island", 4);
-    let ping = t.activate(P0, pyro, 0, &[Entity::Player(P1)]).unwrap().unwrap();
+    let ping = t
+        .activate(P0, pyro, 0, &[Entity::Player(P1)])
+        .unwrap()
+        .unwrap();
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.answer_yes(P0, false);
     t.answer_yes(P0, false);
@@ -113,7 +125,10 @@ fn x_copies_with_x_of_two() {
 #[test]
 fn gogo_copies_abilities_without_targets_with_the_same_source() {
     cr!("707.10", "707.10b");
-    ruling!("Gogo, Master of Mimicry", "can copy any activated or triggered ability on the stack, not just one with targets");
+    ruling!(
+        "Gogo, Master of Mimicry",
+        "can copy any activated or triggered ability on the stack, not just one with targets"
+    );
     ruling!("Gogo, Master of Mimicry", "The source of the copy from Gogo's ability is the same as the source of the original ability");
     let mut t = TestGame::new(2);
     let warden = t.battlefield(P0, "Soul Warden");
@@ -139,7 +154,10 @@ fn gogo_copies_abilities_without_targets_with_the_same_source() {
 #[test]
 fn a_card_that_cant_be_copied_on_the_stack_can_be_copied_elsewhere() {
     cr!("113.6g", "707.12");
-    ruling!("Display of Power", "only functions on the stack. It can still be copied from your graveyard");
+    ruling!(
+        "Display of Power",
+        "only functions on the stack. It can still be copied from your graveyard"
+    );
     let mut t = TestGame::new(2);
     let dop = t.graveyard(P0, "Display of Power");
     t.lands(P0, "Mountain", 4);

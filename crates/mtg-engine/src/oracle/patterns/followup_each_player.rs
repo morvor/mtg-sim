@@ -331,8 +331,10 @@ fn independent_instructions(v: &[Effect]) -> bool {
     v.len() > 1
         && v.iter().all(|e| {
             let t = format!("{e:?}");
-            !matches!(e, Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Seq(_))
-                && !t.contains("Var(")
+            !matches!(
+                e,
+                Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Seq(_)
+            ) && !t.contains("Var(")
                 && !t.contains("Prev")
                 && !t.contains("EventAmount")
                 && matches!(
@@ -436,17 +438,22 @@ fn record_done(v: &mut Vec<Effect>, at: usize) -> Option<Var> {
         var: crate::draw_rules::DRAWN_THIS_WAY,
         sel: Sel::None,
     });
-    **effect = Effect::seq(reset.into_iter().chain([
-        old,
-        Effect::If {
-            cond,
-            then: Box::new(Effect::Store {
-                var: DID,
-                sel: Sel::Union(vec![Sel::Var(DID), Sel::Players(PlayerRef::Iterated)]),
-            }),
-            otherwise: Box::new(Effect::Noop),
-        },
-    ]).collect());
+    **effect = Effect::seq(
+        reset
+            .into_iter()
+            .chain([
+                old,
+                Effect::If {
+                    cond,
+                    then: Box::new(Effect::Store {
+                        var: DID,
+                        sel: Sel::Union(vec![Sel::Var(DID), Sel::Players(PlayerRef::Iterated)]),
+                    }),
+                    otherwise: Box::new(Effect::Noop),
+                },
+            ])
+            .collect(),
+    );
     v.insert(
         at,
         Effect::Store {
@@ -593,7 +600,9 @@ fn did_objects(phrase: &str, rec: &Record, b: &Builder) -> Option<(i32, Filter, 
     };
     let all = Filter::In(Box::new(Sel::Var(rec.var)));
     // "a card with the greatest mana value among cards discarded this way".
-    if let Some(head) = rest.strip_suffix(" with the greatest mana value among cards discarded this way") {
+    if let Some(head) =
+        rest.strip_suffix(" with the greatest mana value among cards discarded this way")
+    {
         if !rec.discard || head != "card" {
             return None;
         }

@@ -51,7 +51,11 @@ fn while_the_first_ability_is_on_the_stack_that_player_is_its_target() {
     t.settle();
     assert_eq!(t.stack_len(), 2);
     t.resolve();
-    assert_eq!(t.life(P1), 26, "that player is the pending ability's target");
+    assert_eq!(
+        t.life(P1),
+        26,
+        "that player is the pending ability's target"
+    );
     t.resolve_all();
     assert_eq!(t.life(P1), 20);
 }
@@ -79,17 +83,15 @@ fn a_new_object_has_no_notes() {
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
     // Flickered: the creature that returns is a new object; its enters trigger targets P0.
-    let gone = t
-        .g
-        .move_object(champion, Zone::Exile, MoveCause::Effect, None)
-        .unwrap();
+    let gone =
+        t.g.move_object(champion, Zone::Exile, MoveCause::Effect, None)
+            .unwrap();
     t.resolve_all(); // the old object's leaves trigger: P1 gains 6
     assert_eq!(t.life(P1), 20);
     t.answer_targets(P0, &[Entity::Player(P0)]);
-    let back = t
-        .g
-        .move_object(gone, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let back =
+        t.g.move_object(gone, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.resolve_all();
     assert_eq!(t.life(P0), 14);
     t.g.destroy(back, None);
@@ -129,7 +131,9 @@ fn the_last_chosen_card_replaces_earlier_choices() {
     t.answer_choose(P0, &[Entity::Object(s)]);
     t.activate(P0, koh, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(activated(&mut t).iter().any(|a| a.contains("deals 1 damage")));
+    assert!(activated(&mut t)
+        .iter()
+        .any(|a| a.contains("deals 1 damage")));
     // Choosing again replaces the choice.
     let h = exiled(&t, "Nantuko Husk");
     t.answer_choose(P0, &[Entity::Object(h)]);

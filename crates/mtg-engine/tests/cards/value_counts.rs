@@ -386,8 +386,8 @@ fn lichs_tomb_sacrifices_a_permanent_for_each_life_lost() {
     t.cast(P1, bolt).target(Entity::Player(P0)).go();
     t.resolve_all();
     // Lost 2 life: sacrificed two permanents.
-    let left = t.named_on_battlefield("Grizzly Bears").len()
-        + t.named_on_battlefield("Lich's Tomb").len();
+    let left =
+        t.named_on_battlefield("Grizzly Bears").len() + t.named_on_battlefield("Lich's Tomb").len();
     assert_eq!(left, 2);
 }
 

@@ -5,11 +5,11 @@
 use crate::r_s01_common::*;
 use crate::r_s02_common::{destroy, target_candidates};
 use crate::r_s03_common::choice_candidates;
+use crate::r_s04_common::crew;
+use crate::r_s06_common::activate_containing;
 use crate::r_s06_common::damage;
 use crate::r_s13_common::add;
 use crate::r_s21_common::castable;
-use crate::r_s04_common::crew;
-use crate::r_s06_common::activate_containing;
 use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -226,7 +226,10 @@ fn martyr_for_the_cause_cant_save_a_creature_dealt_lethal_damage_with_it() {
     let from = t.asked().len();
     t.answer_choose(P0, &[Entity::Object(survivor)]);
     t.resolve_all();
-    assert_eq!(proliferations(&t, from), vec![vec![Entity::Object(survivor)]]);
+    assert_eq!(
+        proliferations(&t, from),
+        vec![vec![Entity::Object(survivor)]]
+    );
     assert_eq!(t.counters(survivor, counters::PLUS1), 2);
 }
 
@@ -484,8 +487,11 @@ fn cacophony_scamp_sacrifices_and_proliferates_with_no_window_between() {
         |d| matches!(d, Decision::Priority { .. }),
         |g: &mtg_engine::game::Game| {
             (
-                g.find_in_zone(Zone::Battlefield, "Cacophony Scamp").is_empty(),
-                g.permanents().map(|o| o.counter(counters::PLUS1)).sum::<u32>(),
+                g.find_in_zone(Zone::Battlefield, "Cacophony Scamp")
+                    .is_empty(),
+                g.permanents()
+                    .map(|o| o.counter(counters::PLUS1))
+                    .sum::<u32>(),
             )
         },
     );

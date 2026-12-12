@@ -40,7 +40,8 @@ fn instance_index(g: &Game, source: ObjectId, uid: u64) -> Option<usize> {
     let position = |abilities: &mut dyn Iterator<Item = &Ability>| {
         abilities
             .filter(|a| {
-                matches!(a.kind, AbilityKind::Triggered(_)) && a.text == KeywordKind::Offspring.name()
+                matches!(a.kind, AbilityKind::Triggered(_))
+                    && a.text == KeywordKind::Offspring.name()
             })
             .position(|a| a.uid == uid)
     };
@@ -100,7 +101,10 @@ impl KeywordRules for Offspring {
         if name != PAID {
             return None;
         }
-        let Some(i) = ctx.source.and_then(|s| instance_index(g, s, ctx.ability_uid)) else {
+        let Some(i) = ctx
+            .source
+            .and_then(|s| instance_index(g, s, ctx.ability_uid))
+        else {
             return Some(false);
         };
         let paid = cost_name(i);

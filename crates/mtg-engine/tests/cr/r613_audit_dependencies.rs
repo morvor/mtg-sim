@@ -19,7 +19,10 @@ fn blood_moon_stops_urborg_making_swamps_in_either_timestamp_order() {
         "Urborg, Tomb of Yawgmoth",
         "no matter in what order those effects started to apply"
     );
-    ruling!("Blood Moon", "Nonbasic lands will lose any other land types and abilities they had");
+    ruling!(
+        "Blood Moon",
+        "Nonbasic lands will lose any other land types and abilities they had"
+    );
     for urborg_first in [true, false] {
         let mut t = TestGame::new(2);
         let urborg = if urborg_first {
@@ -34,8 +37,14 @@ fn blood_moon_stops_urborg_making_swamps_in_either_timestamp_order() {
         let mine = t.battlefield(P0, "Urza's Mine");
         t.g.recompute();
         // Urborg: a legendary Mountain with only the Mountain's mana ability.
-        assert!(has_subtype(&t, urborg, "Mountain"), "urborg_first={urborg_first}");
-        assert!(!has_subtype(&t, urborg, "Swamp"), "urborg_first={urborg_first}");
+        assert!(
+            has_subtype(&t, urborg, "Mountain"),
+            "urborg_first={urborg_first}"
+        );
+        assert!(
+            !has_subtype(&t, urborg, "Swamp"),
+            "urborg_first={urborg_first}"
+        );
         assert!(t.obj_now(urborg).chars.is_legendary());
         assert!(has_ability_text(&t, urborg, "Add {R}"));
         assert!(!has_ability_text(&t, urborg, "Swamp"));
@@ -46,7 +55,12 @@ fn blood_moon_stops_urborg_making_swamps_in_either_timestamp_order() {
         assert!(!has_ability_text(&t, plains, "Add {B}"));
         // Urza's Mine loses its land type and its own mana ability.
         assert!(has_subtype(&t, mine, "Mountain"));
-        assert!(!t.obj_now(mine).chars.subtypes.iter().any(|s| s.contains("Urza")));
+        assert!(!t
+            .obj_now(mine)
+            .chars
+            .subtypes
+            .iter()
+            .any(|s| s.contains("Urza")));
         assert!(!has_ability_text(&t, mine, "{C}"));
         assert!(has_ability_text(&t, mine, "Add {R}"));
     }
@@ -152,7 +166,10 @@ fn urzas_saga_under_blood_moon_is_a_mountain_that_keeps_granted_abilities_and_st
     // has final chapter number 0 (715.2d) but is neither sacrificed (715.4, 704.5s) nor
     // given lore counters (715.3c): both rules apply only to Sagas with chapter abilities.
     cr!("305.7", "613.1d", "613.1f", "715.2d", "715.3c", "715.4", "704.5s");
-    ruling!("Urza's Saga", "It keeps those abilities for as long as it's on the battlefield");
+    ruling!(
+        "Urza's Saga",
+        "It keeps those abilities for as long as it's on the battlefield"
+    );
     let mut t = TestGame::new(2);
     let saga = t.enter(P0, "Urza's Saga");
     t.resolve_all();
@@ -165,13 +182,27 @@ fn urzas_saga_under_blood_moon_is_a_mountain_that_keeps_granted_abilities_and_st
     t.g.recompute();
     assert!(t.on_battlefield(saga), "not sacrificed");
     assert!(has_subtype(&t, saga, "Mountain"));
-    assert!(!t.obj_now(saga).chars.subtypes.iter().any(|s| s.contains("Urza")));
-    assert!(has_subtype(&t, saga, "Saga"), "an enchantment subtype stays");
+    assert!(!t
+        .obj_now(saga)
+        .chars
+        .subtypes
+        .iter()
+        .any(|s| s.contains("Urza")));
+    assert!(
+        has_subtype(&t, saga, "Saga"),
+        "an enchantment subtype stays"
+    );
     assert!(is_type(&t, saga, CardType::Enchantment));
     assert!(is_type(&t, saga, CardType::Land));
     assert!(has_ability_text(&t, saga, "Add {R}"));
-    assert!(has_ability_text(&t, saga, "Add {C}"), "the granted ability stays (305.7)");
-    assert!(!has_ability_text(&t, saga, "Construct"), "chapter II is gone");
+    assert!(
+        has_ability_text(&t, saga, "Add {C}"),
+        "the granted ability stays (305.7)"
+    );
+    assert!(
+        !has_ability_text(&t, saga, "Construct"),
+        "chapter II is gone"
+    );
     // The next precombat main phase of its controller puts no lore counter on it, and it
     // isn't sacrificed.
     t.advance_to(P1, Step::PrecombatMain);
@@ -188,7 +219,10 @@ fn march_of_the_machines_waits_for_mycosynth_lattice_whatever_their_timestamps()
     // artifacts" (CR 613.8a: it changes what March applies to), so the Lattice applies
     // first even with the later timestamp, and lands become 0/0 artifact creatures.
     cr!("613.8", "613.8a", "613.8b", "613.6", "613.4b", "704.5f");
-    ruling!("March of the Machines", "Each artifact land has a mana value of 0");
+    ruling!(
+        "March of the Machines",
+        "Each artifact land has a mana value of 0"
+    );
     for march_first in [true, false] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
@@ -216,7 +250,11 @@ fn march_of_the_machines_waits_for_mycosynth_lattice_whatever_their_timestamps()
         // include it (it was a creature), so its power and toughness aren't set.
         assert!(is_type(&t, bears, CardType::Artifact));
         assert_eq!(t.pt(bears), (2, 2));
-        assert_eq!(colors(&t, bears), ColorSet::NONE, "the Lattice makes it colorless");
+        assert_eq!(
+            colors(&t, bears),
+            ColorSet::NONE,
+            "the Lattice makes it colorless"
+        );
     }
 }
 
@@ -268,8 +306,14 @@ fn humility_and_opalescence_animate_and_set_in_timestamp_order_across_layers() {
     // Humility's effect removed their abilities in layer 6 (Humility's own included, so
     // its 7b part continues the same way); the two settings apply in timestamp order.
     cr!("613.6", "613.1d", "613.1f", "613.4b", "613.7", "613.7a");
-    ruling!("Humility", "This is the current interaction between Humility and Opalescence");
-    ruling!("Opalescence", "This is the current interaction between Humility and Opalescence");
+    ruling!(
+        "Humility",
+        "This is the current interaction between Humility and Opalescence"
+    );
+    ruling!(
+        "Opalescence",
+        "This is the current interaction between Humility and Opalescence"
+    );
     for humility_first in [false, true] {
         let mut t = TestGame::new(2);
         let (humility, opal) = if humility_first {
@@ -284,13 +328,19 @@ fn humility_and_opalescence_animate_and_set_in_timestamp_order_across_layers() {
         t.g.recompute();
         let want = if humility_first { (4, 4) } else { (1, 1) };
         for id in [humility, worship] {
-            assert!(t.obj_now(id).is_creature(), "humility_first={humility_first}");
+            assert!(
+                t.obj_now(id).is_creature(),
+                "humility_first={humility_first}"
+            );
             assert!(is_type(&t, id, CardType::Enchantment));
             assert_eq!(ability_count(&t, id), 0, "humility_first={humility_first}");
             assert_eq!(t.pt(id), want, "humility_first={humility_first}");
         }
         assert!(!t.obj_now(opal).is_creature(), "\"each other\"");
-        assert!(has_ability_text(&t, opal, "non-Aura enchantment"), "keeps its ability");
+        assert!(
+            has_ability_text(&t, opal, "non-Aura enchantment"),
+            "keeps its ability"
+        );
     }
 }
 
@@ -315,7 +365,10 @@ fn humility_removes_a_creature_lords_ability_before_its_effect_applies() {
             t.battlefield(P0, "Archetype of Imagination")
         };
         t.g.recompute();
-        assert!(!has_kw(&t, bears, KeywordKind::Flying), "archetype_first={archetype_first}");
+        assert!(
+            !has_kw(&t, bears, KeywordKind::Flying),
+            "archetype_first={archetype_first}"
+        );
         assert!(!has_kw(&t, archetype, KeywordKind::Flying));
         assert!(!has_kw(&t, drake, KeywordKind::Flying));
         assert_eq!(ability_count(&t, archetype), 0);
@@ -338,7 +391,10 @@ fn arcane_adaptation_and_turn_to_frog_are_independent_and_apply_in_timestamp_ord
     // changes nor is changed by "becomes a blue Frog" in what it applies to or does
     // (CR 613.8a), so the later effect wins (CR 613.7).
     cr!("613.7", "613.7a", "613.7b", "613.8a", "613.1d");
-    ruling!("Turn to Frog", "The creature will lose all other colors and creature types");
+    ruling!(
+        "Turn to Frog",
+        "The creature will lose all other colors and creature types"
+    );
     // Arcane Adaptation first, then Turn to Frog: just a blue Frog.
     let mut t = TestGame::new(2);
     choose_creature_type(&mut t, P0, "Goblin");
@@ -436,6 +492,9 @@ fn humility_then_an_animated_land_keeps_the_abilities_its_animation_granted() {
     assert!(t.obj_now(nexus).is_creature());
     assert!(has_kw(&t, nexus, KeywordKind::Flying));
     assert!(has_kw(&t, nexus, KeywordKind::Infect));
-    assert!(!has_ability_text(&t, nexus, "Add {C}"), "its printed mana ability is lost");
+    assert!(
+        !has_ability_text(&t, nexus, "Add {C}"),
+        "its printed mana ability is lost"
+    );
     assert_eq!(t.pt(nexus), (2, 2));
 }

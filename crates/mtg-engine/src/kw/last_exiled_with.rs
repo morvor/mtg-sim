@@ -27,10 +27,9 @@ pub fn last_exiled_with(g: &Game, source: ObjectId) -> Option<ObjectId> {
         .flatten()
         .copied()
         .filter(|o| {
-            g.try_obj(*o)
-                .is_some_and(|x| {
-                    x.zone == Zone::Exile && matches!(x.kind, ObjKind::Card | ObjKind::CardCopy)
-                })
+            g.try_obj(*o).is_some_and(|x| {
+                x.zone == Zone::Exile && matches!(x.kind, ObjKind::Card | ObjKind::CardCopy)
+            })
         })
         .max_by_key(|o| o.0)
 }

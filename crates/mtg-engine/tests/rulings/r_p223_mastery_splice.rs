@@ -254,7 +254,10 @@ fn spliced_effects_happen_last() {
         Decision::ChooseEntities { candidates, .. } => Some(Answer::Entities(
             candidates
                 .iter()
-                .filter(|e| e.object().is_some_and(|o| g.obj(o).chars.name != "Everdream"))
+                .filter(|e| {
+                    e.object()
+                        .is_some_and(|o| g.obj(o).chars.name != "Everdream")
+                })
                 .copied()
                 .collect(),
         )),

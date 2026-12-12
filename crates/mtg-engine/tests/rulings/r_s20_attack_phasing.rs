@@ -192,8 +192,7 @@ fn creatures_phased_out_by_the_moment_dont_exist_until_it_leaves() {
         let moment = t.battlefield(P0, "The Moment");
         add_mana(t, P0, ManaType::C, 2);
         t.answer_targets(P0, &[Entity::Object(creature)]);
-        crate::r_s06_common::activate_containing(t, P0, moment, "phases out")
-            .expect("activate");
+        crate::r_s06_common::activate_containing(t, P0, moment, "phases out").expect("activate");
         t.resolve_all();
         assert!(phased_out(t, creature));
         moment

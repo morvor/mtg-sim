@@ -222,13 +222,11 @@ fn sewer_nemesis_mills_only_the_chosen_player() {
     for p in [P0, P1] {
         let libs = (t.library_size(P0), t.library_size(P1));
         let shock = t.hand(p, "Shock");
-        t.cast(p, shock).target(Entity::Player(if p == P0 { P1 } else { P0 })).go();
+        t.cast(p, shock)
+            .target(Entity::Player(if p == P0 { P1 } else { P0 }))
+            .go();
         t.resolve_all();
-        milled.push((
-            p,
-            libs.0 - t.library_size(P0),
-            libs.1 - t.library_size(P1),
-        ));
+        milled.push((p, libs.0 - t.library_size(P0), libs.1 - t.library_size(P1)));
     }
     // Exactly one of the two players is the chosen one, and only their spell makes them
     // mill.
@@ -249,14 +247,17 @@ fn rory_williams_triggers_on_being_cast_from_hand() {
     t.cast(P0, rory).go();
     t.resolve_all();
     assert!(t.in_exile("Rory Williams"));
-    let exiled = t.g.exile.iter().copied().find(|o| t.g.obj(*o).chars.name == "Rory Williams");
+    let exiled =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name == "Rory Williams");
     assert_eq!(t.counters(exiled.unwrap(), "time"), 3);
-    let clues = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Clue"))
-        .count();
+    let clues =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Clue"))
+            .count();
     assert_eq!(clues, 1);
 }
 
@@ -303,7 +304,11 @@ fn hidden_herd_checks_that_it_is_still_an_enchantment() {
     let land = t.hand(P1, "Ghost Quarter");
     t.play_land(P1, land).unwrap();
     t.settle();
-    assert_eq!(t.stack_len(), stack_before, "no trigger: it isn't an enchantment");
+    assert_eq!(
+        t.stack_len(),
+        stack_before,
+        "no trigger: it isn't an enchantment"
+    );
 }
 
 #[test]

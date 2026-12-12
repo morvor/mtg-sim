@@ -46,7 +46,11 @@ fn dragonsoul_knight_becomes_only_a_dragon_and_can_activate_again() {
     t.resolve_all();
     assert_eq!(subtypes(&t, knight), vec!["Dragon".to_string()]);
     assert_eq!(t.pt(knight), (7, 5));
-    for kw in [KeywordKind::FirstStrike, KeywordKind::Flying, KeywordKind::Trample] {
+    for kw in [
+        KeywordKind::FirstStrike,
+        KeywordKind::Flying,
+        KeywordKind::Trample,
+    ] {
         assert!(has_kw(&t, knight, kw), "{kw:?}");
     }
     t.activate(P0, knight, 0, &[]).unwrap();
@@ -56,7 +60,10 @@ fn dragonsoul_knight_becomes_only_a_dragon_and_can_activate_again() {
     // Until end of turn.
     t.advance_to(P1, mtg_engine::turn::Step::Upkeep);
     t.g.recompute();
-    assert_eq!(subtypes(&t, knight), vec!["Human".to_string(), "Knight".to_string()]);
+    assert_eq!(
+        subtypes(&t, knight),
+        vec!["Human".to_string(), "Knight".to_string()]
+    );
     assert_eq!(t.pt(knight), (2, 2));
     assert!(!has_kw(&t, knight, KeywordKind::Flying));
 }
@@ -270,7 +277,10 @@ fn reality_smasher_triggers_on_any_opponents_spell_including_an_aura() {
         t.resolve_all();
         assert_eq!(t.in_graveyard(P1, "Grizzly Bears"), discard);
         assert_eq!(t.in_graveyard(P1, "Pacifism"), !discard);
-        assert_eq!(t.named_on_battlefield("Pacifism").len(), usize::from(discard));
+        assert_eq!(
+            t.named_on_battlefield("Pacifism").len(),
+            usize::from(discard)
+        );
     }
     // P1's Lightning Bolt: also. P0's own Giant Growth: no trigger.
     let mut t = TestGame::new(2);

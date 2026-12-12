@@ -8,8 +8,8 @@ use crate::r900_common::*;
 use mtg_engine::ability::*;
 use mtg_engine::card::card;
 use mtg_engine::casual::check_planar_deck;
-use mtg_engine::deck::DeckProblem;
 use mtg_engine::decision::{Action, SpecialAction};
+use mtg_engine::deck::DeckProblem;
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::multiplayer::grand_melee;
 use mtg_engine::object::{StackKind, Zone};
@@ -171,16 +171,15 @@ fn the_planar_die_has_a_planeswalker_face_a_chaos_face_and_four_blanks() {
 fn planar_cards_stay_in_the_command_zone_in_the_deck_and_face_up() {
     cr!("901.4");
     let mut t = started(2, &[&["Krosa", "Goldmeadow", "Tazeem"]]);
-    let planar: Vec<ObjectId> = t
-        .g
-        .command
-        .iter()
-        .copied()
-        .filter(|id| {
-            let c = t.obj(*id).card.as_ref().unwrap().front().chars.clone();
-            c.is(CardType::Plane)
-        })
-        .collect();
+    let planar: Vec<ObjectId> =
+        t.g.command
+            .iter()
+            .copied()
+            .filter(|id| {
+                let c = t.obj(*id).card.as_ref().unwrap().front().chars.clone();
+                c.is(CardType::Plane)
+            })
+            .collect();
     assert_eq!(planar.len(), 3);
     // None of them was put into the library.
     assert!(t
@@ -218,7 +217,10 @@ fn the_starting_plane_is_the_first_plane_turned_face_up_without_triggering_anyth
     supported("Panopticon");
     // P0's planar deck: two phenomena and Panopticon ("When you planeswalk to Panopticon,
     // draw a card"), in a random order.
-    let t = started(2, &[&["Mutual Epiphany", "Planewide Disaster", "Panopticon"]]);
+    let t = started(
+        2,
+        &[&["Mutual Epiphany", "Planewide Disaster", "Panopticon"]],
+    );
     assert_eq!(face_up_names(&t), vec!["Panopticon"]);
     // The phenomena turned face up on the way went to the bottom face down; none of the
     // cards' abilities triggered: nobody drew cards, and nothing is waiting.
@@ -481,7 +483,11 @@ fn planeswalking_ends_effects_and_triggers_abilities() {
     let bolt = t.hand(P1, "Shock");
     t.lands(P1, "Mountain", 1);
     t.set_step(P1, Step::PrecombatMain);
-    assert!(t.cast(P1, bolt).target(Entity::Player(P0)).try_go().is_err());
+    assert!(t
+        .cast(P1, bolt)
+        .target(Entity::Player(P0))
+        .try_go()
+        .is_err());
     // A player planeswalks (to Panopticon, whose "When you planeswalk to Panopticon, draw
     // a card" triggers): the effect ends.
     let hand = t.hand_size(P1);
@@ -505,7 +511,11 @@ fn chaotic_aether_lasts_until_a_player_planeswalks_away_from_a_plane() {
         "While Chaotic Aether's effect applies, rolling any blank face of the planar die will cause chaos abilities to trigger."
     );
     let mut t = planechase_game(2, false);
-    add_planar_deck(&mut t, P0, &["Goldmeadow", "Chaotic Aether", "Krosa", "Tazeem"]);
+    add_planar_deck(
+        &mut t,
+        P0,
+        &["Goldmeadow", "Chaotic Aether", "Krosa", "Tazeem"],
+    );
     planechase::set_starting_plane(&mut t.g);
     // Planeswalk to Chaotic Aether; its ability resolves; the planar controller then
     // planeswalks away from the phenomenon (to Krosa).
@@ -534,7 +544,14 @@ fn the_ways_a_player_planeswalks() {
     add_planar_deck(
         &mut t,
         P0,
-        &["Goldmeadow", "Krosa", "Tazeem", "Mutual Epiphany", "Llanowar", "Lethe Lake"],
+        &[
+            "Goldmeadow",
+            "Krosa",
+            "Tazeem",
+            "Mutual Epiphany",
+            "Llanowar",
+            "Lethe Lake",
+        ],
     );
     let theirs = add_planar_deck(&mut t, P1, &["Naar Isle"]);
     planechase::set_starting_plane(&mut t.g);
@@ -586,7 +603,10 @@ fn planeswalking_to_and_away_from_planes() {
         "Farewell Realm",
         "When you planeswalk away from ~, you gain 5 life.",
     );
-    let to = plane("Welcome Realm", "When you planeswalk to ~, you gain 3 life.");
+    let to = plane(
+        "Welcome Realm",
+        "When you planeswalk to ~, you gain 3 life.",
+    );
     // P1 owns a face-up plane that says what happens when you planeswalk away from it.
     let fare = add_custom_planar(&mut t, P1, away);
     add_custom_planar(&mut t, P0, to);
@@ -615,7 +635,14 @@ fn planeswalking_away_from_several_face_up_planes() {
     let deck = add_planar_deck(
         &mut t,
         P0,
-        &["Goldmeadow", "Spatial Merging", "Krosa", "Mutual Epiphany", "Tazeem", "Naar Isle"],
+        &[
+            "Goldmeadow",
+            "Spatial Merging",
+            "Krosa",
+            "Mutual Epiphany",
+            "Tazeem",
+            "Naar Isle",
+        ],
     );
     planechase::set_starting_plane(&mut t.g);
     // Spatial Merging: reveal until two planes are revealed, planeswalk to both of them.
@@ -627,7 +654,10 @@ fn planeswalking_away_from_several_face_up_planes() {
     up.sort();
     assert_eq!(up, vec!["Krosa", "Tazeem"]);
     // The phenomenon revealed on the way went to the bottom.
-    assert_eq!(name_of(&t, *planechase::planar_deck(&t.g, P0).last().unwrap()), "Mutual Epiphany");
+    assert_eq!(
+        name_of(&t, *planechase::planar_deck(&t.g, P0).last().unwrap()),
+        "Mutual Epiphany"
+    );
     // Planeswalking now moves away from both planes.
     planechase::planeswalk(&mut t.g, P0);
     assert_eq!(face_up_names(&t), vec!["Naar Isle"]);

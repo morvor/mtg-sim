@@ -83,7 +83,10 @@ fn losing_all_abilities_removes_a_defining_ability_so_a_star_counts_as_zero() {
     assert_eq!(ability_count(&t, goyf), 0);
     assert_eq!(t.pt(goyf), (0, 1));
     assert!(t.on_battlefield(goyf));
-    assert!(!t.on_battlefield(nightmare), "a 0/0 without its defining ability");
+    assert!(
+        !t.on_battlefield(nightmare),
+        "a 0/0 without its defining ability"
+    );
 }
 
 #[test]
@@ -106,10 +109,17 @@ fn godhead_of_awe_against_counters_and_earlier_and_later_setting_effects() {
     assert_eq!(t.pt(bears), (6, 6));
     let godhead = t.battlefield(P1, "Godhead of Awe");
     t.g.recompute();
-    assert_eq!(t.pt(spider), (1, 1), "Godhead is later than the Queen's effect");
+    assert_eq!(
+        t.pt(spider),
+        (1, 1),
+        "Godhead is later than the Queen's effect"
+    );
     assert_eq!(t.pt(bears), (5, 5), "1/1 with the counter and Giant Growth");
     assert_eq!(t.pt(godhead), (4, 4), "\"other creatures\"");
-    assert!(has_kw(&t, spider, KeywordKind::Reach), "Godhead removes no abilities");
+    assert!(
+        has_kw(&t, spider, KeywordKind::Reach),
+        "Godhead removes no abilities"
+    );
     // A later setting effect overrides the Godhead.
     cast_resolve(&mut t, P1, "Ovinize", &[Entity::Object(bears)]);
     t.g.recompute();
@@ -152,7 +162,11 @@ fn darksteel_mutation_against_counters_a_pump_and_a_later_transformation() {
     assert!(is_type(&t, bears, CardType::Artifact));
     assert!(has_subtype(&t, bears, "Insect"));
     assert!(!has_subtype(&t, bears, "Bear"));
-    assert_eq!(colors(&t, bears), color_set(&[Color::Green]), "colors are untouched");
+    assert_eq!(
+        colors(&t, bears),
+        color_set(&[Color::Green]),
+        "colors are untouched"
+    );
     // A later Kenrith's Transformation: a green Elk creature with base 3/3, no abilities
     // (the indestructible granted earlier included), no longer an artifact or an Insect.
     let elk = t.battlefield(P1, "Kenrith's Transformation");
@@ -252,7 +266,11 @@ fn a_static_plus_x_follows_x_while_a_resolved_one_is_locked() {
     t.graveyard(P0, "Llanowar Elves");
     t.graveyard(P0, "Giant Growth");
     t.g.recompute();
-    assert_eq!(t.pt(howler), (2, 2), "two creature cards; the instant doesn't count");
+    assert_eq!(
+        t.pt(howler),
+        (2, 2),
+        "two creature cards; the instant doesn't count"
+    );
     let bears = t.battlefield(P0, "Grizzly Bears");
     cast_resolve(&mut t, P0, "Might of the Masses", &[Entity::Object(bears)]);
     t.g.recompute();
@@ -311,14 +329,25 @@ fn transguild_couriers_color_defining_ability_applies_first_in_layer_5() {
         "Painter's Servant",
         "an effect that changes an object's colors will overwrite Painter's Servant's effect"
     );
-    ruling!("Mycosynth Lattice", "makes everything, in every zone of the game, colorless");
+    ruling!(
+        "Mycosynth Lattice",
+        "makes everything, in every zone of the game, colorless"
+    );
     let mut t = TestGame::new(2);
     let lattice = t.battlefield(P1, "Mycosynth Lattice");
     let courier = t.battlefield(P0, "Transguild Courier");
     let in_hand = t.hand(P0, "Transguild Courier");
     t.g.recompute();
-    assert_eq!(colors(&t, courier), ColorSet::NONE, "the Lattice's older effect still wins");
-    assert_eq!(colors(&t, in_hand), ColorSet::NONE, "cards not on the battlefield too");
+    assert_eq!(
+        colors(&t, courier),
+        ColorSet::NONE,
+        "the Lattice's older effect still wins"
+    );
+    assert_eq!(
+        colors(&t, in_hand),
+        ColorSet::NONE,
+        "cards not on the battlefield too"
+    );
     t.g.destroy(lattice, None);
     t.settle();
     t.g.recompute();
@@ -359,7 +388,11 @@ fn muraganda_petroglyphs_counts_abilities_as_they_stand_after_layer_6() {
     assert_eq!(t.pt(bears), (4, 4));
     assert_eq!(t.pt(angel), (4, 4));
     assert!(t.obj_now(forest).is_creature());
-    assert_eq!(t.pt(forest), (1, 1), "its intrinsic mana ability is an ability");
+    assert_eq!(
+        t.pt(forest),
+        (1, 1),
+        "its intrinsic mana ability is an ability"
+    );
     // Turn to Frog: a 1/1 with no abilities gets +2/+2.
     cast_resolve(&mut t, P1, "Turn to Frog", &[Entity::Object(angel)]);
     t.g.recompute();
@@ -401,7 +434,11 @@ fn counters_stay_and_a_pump_resumes_when_an_artifact_stops_and_restarts_being_a_
     let ensoul2 = t.battlefield(P0, "Ensoul Artifact");
     assert!(t.g.attach(ensoul2, Entity::Object(citadel)));
     t.g.recompute();
-    assert_eq!(t.pt(citadel), (9, 9), "5/5, the counter, and Giant Growth again");
+    assert_eq!(
+        t.pt(citadel),
+        (9, 9),
+        "5/5, the counter, and Giant Growth again"
+    );
     end_turn(&mut t);
     assert_eq!(t.pt(citadel), (6, 6));
 }

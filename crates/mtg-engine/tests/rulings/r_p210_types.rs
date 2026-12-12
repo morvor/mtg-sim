@@ -79,7 +79,10 @@ fn darksteel_mutation_and_reprobation_keep_supertypes_and_replace_other_types() 
     let mut t = TestGame::new(2);
     let arbor = t.battlefield(P1, "Dryad Arbor");
     attach_new(&mut t, P0, "Darksteel Mutation", arbor);
-    assert_eq!(types(&t, arbor), vec![CardType::Artifact, CardType::Creature]);
+    assert_eq!(
+        types(&t, arbor),
+        vec![CardType::Artifact, CardType::Creature]
+    );
     assert_eq!(subtypes(&t, arbor), vec!["Insect".to_string()]);
     assert_eq!(mana_abilities(&t, arbor), "");
 }
@@ -165,7 +168,11 @@ fn song_of_the_dryads_keeps_supertypes_name_and_abilities_from_other_effects() {
     let defense = cast_spell(&mut t, P1, "Blossoming Defense", &[isamaru.into()]);
     t.resolve_all();
     assert!(!t.g.stack.contains(&defense));
-    assert!(has_kw(&t, isamaru, mtg_engine::keywords::KeywordKind::Hexproof));
+    assert!(has_kw(
+        &t,
+        isamaru,
+        mtg_engine::keywords::KeywordKind::Hexproof
+    ));
     attach_new(&mut t, P0, "Song of the Dryads", isamaru);
     let o = t.obj_now(isamaru);
     assert_eq!(o.chars.name, "Isamaru, Hound of Konda");
@@ -174,7 +181,11 @@ fn song_of_the_dryads_keeps_supertypes_name_and_abilities_from_other_effects() {
     assert_eq!(types(&t, isamaru), vec![CardType::Land]);
     assert_eq!(subtypes(&t, isamaru), vec!["Forest".to_string()]);
     assert!(mana_abilities(&t, isamaru).contains("{G}"));
-    assert!(has_kw(&t, isamaru, mtg_engine::keywords::KeywordKind::Hexproof));
+    assert!(has_kw(
+        &t,
+        isamaru,
+        mtg_engine::keywords::KeywordKind::Hexproof
+    ));
 }
 
 #[test]
@@ -392,8 +403,14 @@ fn suppression_bonds_can_enchant_any_nonland_permanent() {
     for target in ["Bonesplitter", "Jace Beleren", "Glorious Anthem"] {
         let mut t = TestGame::new(2);
         let x = t.battlefield(P1, target);
-        assert!(cast_aura(&mut t, P0, "Suppression Bonds", x).is_some(), "{target}");
-        assert_eq!(attached_to(&t, t.named_on_battlefield("Suppression Bonds")[0]), Some(x.into()));
+        assert!(
+            cast_aura(&mut t, P0, "Suppression Bonds", x).is_some(),
+            "{target}"
+        );
+        assert_eq!(
+            attached_to(&t, t.named_on_battlefield("Suppression Bonds")[0]),
+            Some(x.into())
+        );
     }
     let mut t = TestGame::new(2);
     let land = t.battlefield(P1, "Forest");
@@ -414,7 +431,11 @@ fn sky_tether_enchants_creatures_without_flying_which_can_gain_it_later() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     assert!(cast_aura(&mut t, P0, "Sky Tether", bears).is_some());
-    assert!(has_kw(&t, bears, mtg_engine::keywords::KeywordKind::Defender));
+    assert!(has_kw(
+        &t,
+        bears,
+        mtg_engine::keywords::KeywordKind::Defender
+    ));
     cast_spell(&mut t, P1, "Jump", &[bears.into()]);
     t.resolve_all();
     assert!(has_kw(&t, bears, mtg_engine::keywords::KeywordKind::Flying));

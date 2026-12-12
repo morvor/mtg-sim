@@ -60,8 +60,8 @@ impl KeywordRules for RevealFromHand {
         for (p, v) in by_owner {
             crate::reveal::reveal_in(g, p, &v, Some(ctx));
         }
-        ctx.prev_happened = name == REVEAL_CHOSEN_ANY
-            || ctx.vars.get(&REVEALED).is_some_and(|v| !v.is_empty());
+        ctx.prev_happened =
+            name == REVEAL_CHOSEN_ANY || ctx.vars.get(&REVEALED).is_some_and(|v| !v.is_empty());
         true
     }
 }

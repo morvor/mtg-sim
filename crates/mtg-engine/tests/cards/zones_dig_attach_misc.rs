@@ -38,12 +38,11 @@ fn library_names(t: &TestGame, p: PlayerId) -> Vec<String> {
 }
 
 fn exile_names(t: &TestGame) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .exile
-        .iter()
-        .map(|c| t.g.obj(*c).chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.exile
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -113,12 +112,19 @@ fn rohirrim_chargers_attaches_the_equipment_found_to_the_exerted_creature() {
     assert_supported("Rohirrim Chargers");
     let mut t = TestGame::new(2);
     let chargers = t.battlefield(P0, "Rohirrim Chargers");
-    library(&mut t, P0, &["Lightning Bolt", "Bonesplitter", "Forest", "Shock"]);
+    library(
+        &mut t,
+        P0,
+        &["Lightning Bolt", "Bonesplitter", "Forest", "Shock"],
+    );
     t.answer_yes(P0, true);
     t.attack(&[(chargers, Entity::Player(P1))], &[]);
     let split = t.named_on_battlefield("Bonesplitter");
     assert_eq!(split.len(), 1, "{}", t.dump_log());
-    assert_eq!(t.obj_now(split[0]).attached_to, Some(Entity::Object(chargers)));
+    assert_eq!(
+        t.obj_now(split[0]).attached_to,
+        Some(Entity::Object(chargers))
+    );
     let lib = library_names(&t, P0);
     assert_eq!(lib[0], "Lightning Bolt");
     let mut bottom = lib[1..].to_vec();
@@ -302,5 +308,9 @@ fn vendilion_clique_the_chosen_card_goes_to_the_bottom_and_they_draw() {
     assert_eq!(library_names(&t, P1), ["Island", "Lightning Bolt"]);
     assert!(t.in_hand(P1, "Shock"));
     assert!(t.in_hand(P1, "Forest"));
-    assert!(t.dump_log().contains("reveals Lightning Bolt"), "{}", t.dump_log());
+    assert!(
+        t.dump_log().contains("reveals Lightning Bolt"),
+        "{}",
+        t.dump_log()
+    );
 }

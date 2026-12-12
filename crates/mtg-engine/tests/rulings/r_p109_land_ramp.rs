@@ -84,7 +84,10 @@ fn summer_bloom_lets_you_play_three_more_lands_normally() {
     t.lands(P0, "Mountain", 1);
     let bolt = t.hand(P0, "Lightning Bolt");
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
-    assert!(!can_play_land(&mut t, P0, f), "not with a spell on the stack");
+    assert!(
+        !can_play_land(&mut t, P0, f),
+        "not with a spell on the stack"
+    );
 }
 
 #[test]
@@ -169,5 +172,8 @@ fn omenpath_journey_lands_with_different_names() {
         .iter()
         .filter(|id| t.zone(**id) == Zone::Exile)
         .count();
-    assert!(exiled <= 1, "two cards named Westvale Abbey can't both be found");
+    assert!(
+        exiled <= 1,
+        "two cards named Westvale Abbey can't both be found"
+    );
 }

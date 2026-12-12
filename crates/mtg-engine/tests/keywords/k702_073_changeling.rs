@@ -37,8 +37,18 @@ fn a_changeling_is_every_creature_type() {
     let mut t = TestGame::new(2);
     let wc = t.battlefield(P0, "Woodland Changeling");
     for ty in [
-        "Shapeshifter", "Elf", "Dwarf", "Sliver", "Goat", "Coward", "Zombie", "Time Lord",
-        "Kithkin", "Goblin", "Merfolk", "Brushwagg",
+        "Shapeshifter",
+        "Elf",
+        "Dwarf",
+        "Sliver",
+        "Goat",
+        "Coward",
+        "Zombie",
+        "Time Lord",
+        "Kithkin",
+        "Goblin",
+        "Merfolk",
+        "Brushwagg",
     ] {
         assert!(t.obj_now(wc).chars.has_subtype(ty), "{ty}");
         assert!(is_a(&t, wc, ty), "{ty}");
@@ -96,7 +106,11 @@ fn changeling_works_in_the_hand_even_on_a_kindred_card() {
     // this land enters tapped."
     let swap = t.hand(P0, "Crib Swap");
     assert!(is_a(&t, swap, "Kithkin"));
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(true));
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Bool(true),
+    );
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(swap)]);
     let clachan = t.enter(P0, "Rustic Clachan");
@@ -209,7 +223,11 @@ fn a_creature_given_changeling_by_an_effect_is_not_every_creature_type() {
     t.battlefield(P0, "Goblin King");
     let arch = t.battlefield(P0, "Archpriest of Iona");
     assert_eq!(t.pt(bears), (2, 2));
-    assert_eq!(t.pt(arch).0, 1, "only the Archpriest (a Cleric) is in the party");
+    assert_eq!(
+        t.pt(arch).0,
+        1,
+        "only the Archpriest (a Cleric) is in the party"
+    );
     grant(&mut t, bears, Keyword::new(KeywordKind::Changeling));
     assert!(t.obj_now(bears).has_keyword(KeywordKind::Changeling));
     // Not a Goblin: no creature-type filter matches it and the Goblin lord doesn't pump it.
@@ -265,11 +283,19 @@ fn a_changeling_spell_is_a_spell_of_every_creature_type_for_mana_restrictions() 
             .iter()
             .position(|s| s == "Elf")
             .expect("creature type");
-        t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+        t.answer(
+            P0,
+            DecisionKind::Option,
+            mtg_engine::decision::Answer::Index(i),
+        );
         let land = t.enter(P0, "Unclaimed Territory");
         let now = t.g.current(land);
         // Green.
-        t.answer(P0, DecisionKind::Any, mtg_engine::decision::Answer::Index(4));
+        t.answer(
+            P0,
+            DecisionKind::Any,
+            mtg_engine::decision::Answer::Index(4),
+        );
         t.activate(P0, now, 1, &[]).unwrap();
         t.lands(P0, "Forest", 1);
         t
@@ -301,13 +327,12 @@ fn changeling_acquired_through_token_creation_or_a_copy_effect_is_every_creature
     // changeling."
     t.enter(P0, "Irregular Cohort");
     t.resolve_all();
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| t.obj(*id).is_token())
-        .expect("the Shapeshifter token");
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| t.obj(*id).is_token())
+            .expect("the Shapeshifter token");
     assert!(is_a(&t, token, "Goblin"));
     assert_eq!(t.pt(token), (3, 3), "pumped by the Goblin King");
     // A Clone copying a printed changeling copies its characteristic-defining ability.
@@ -326,7 +351,11 @@ fn changeling_acquired_through_token_creation_or_a_copy_effect_is_every_creature
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[Entity::Object(bears)]);
         let copy = t.enter(P0, name);
-        assert_eq!(t.obj_now(copy).chars.name.as_str(), "Grizzly Bears", "{name}");
+        assert_eq!(
+            t.obj_now(copy).chars.name.as_str(),
+            "Grizzly Bears",
+            "{name}"
+        );
         assert!(is_a(&t, copy, "Goblin"), "{name}");
         assert!(is_a(&t, copy, "Bear"), "{name}");
     }

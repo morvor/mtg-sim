@@ -13,7 +13,9 @@ use mtg_engine::*;
 /// Puts the real creature card `name` into exile with a blood counter on it.
 fn exiled_with_blood(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     let id = t.exile(p, name);
-    t.g.objects[id.0 as usize].counters.insert("blood".into(), 1);
+    t.g.objects[id.0 as usize]
+        .counters
+        .insert("blood".into(), 1);
     t.g.recompute();
     id
 }
@@ -42,10 +44,7 @@ fn rayami_exiles_a_dying_vehicle_but_doesnt_gain_its_abilities() {
     assert!(crate::r_s20_common::creature_now(&mut t, copter));
     crate::r_s02_common::destroy(&mut t, copter);
     assert_eq!(blood_in_exile(&t, copter), Some(1));
-    assert!(
-        !flies(&mut t, r),
-        "the exiled Copter isn't a creature card"
-    );
+    assert!(!flies(&mut t, r), "the exiled Copter isn't a creature card");
 }
 
 #[test]
@@ -58,7 +57,10 @@ fn rayami_ignores_conditional_keywords_of_exiled_cards() {
     let mut t = TestGame::new(2);
     let r = t.battlefield(P0, "Rayami, First of the Fallen");
     exiled_with_blood(&mut t, P1, "Kitesail Corsair");
-    assert!(!flies(&mut t, r), "Kitesail Corsair has flying only while attacking");
+    assert!(
+        !flies(&mut t, r),
+        "Kitesail Corsair has flying only while attacking"
+    );
     exiled_with_blood(&mut t, P1, "Wind Drake");
     assert!(flies(&mut t, r));
 }

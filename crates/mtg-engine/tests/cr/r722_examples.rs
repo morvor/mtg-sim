@@ -25,13 +25,12 @@ fn a_frog_token_copy_of_encouraging_aviator_prepares_a_blue_jump() {
     let cc = t.hand(P0, "Croaking Counterpart");
     t.cast(P0, cc).target(aviator).go();
     t.resolve_all();
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| t.obj(*id).kind == ObjKind::Token)
-        .expect("token");
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| t.obj(*id).kind == ObjKind::Token)
+            .expect("token");
     assert_eq!(t.obj(token).chars.name, "Encouraging Aviator");
     assert_eq!(t.pt(token), (1, 1));
     assert!(t.obj(token).chars.has_subtype("Frog"));

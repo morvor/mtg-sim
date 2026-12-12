@@ -268,7 +268,6 @@ fn parcel_myr_sacrificed_for_its_own_ability_is_one_clue_sacrificed() {
     assert_eq!(crate::r_s01_common::triggers_on_stack(&t, "venture"), 1);
 }
 
-
 #[test]
 fn spectral_searchlight_may_choose_its_controller() {
     cr!("106.4", "605.1a");
@@ -281,10 +280,16 @@ fn spectral_searchlight_may_choose_its_controller() {
         let mut t = TestGame::new(2);
         let light = t.battlefield(P0, "Spectral Searchlight");
         t.answer_choose(P0, &[Entity::Player(who)]);
-        let ci = [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G]
-            .iter()
-            .position(|c| *c == color)
-            .unwrap();
+        let ci = [
+            ManaType::W,
+            ManaType::U,
+            ManaType::B,
+            ManaType::R,
+            ManaType::G,
+        ]
+        .iter()
+        .position(|c| *c == color)
+        .unwrap();
         t.answer(
             who,
             DecisionKind::Option,

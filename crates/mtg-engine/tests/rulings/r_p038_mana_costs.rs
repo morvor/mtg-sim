@@ -91,7 +91,11 @@ fn magnus_cost_is_locked_in_before_mana_abilities_sacrifice_a_token() {
         subtypes: vec!["Thrull".into()],
         power: Some(1),
         toughness: Some(1),
-        abilities: mtg_engine::card::card("Blood Pet").front().chars.abilities.clone(),
+        abilities: mtg_engine::card::card("Blood Pet")
+            .front()
+            .chars
+            .abilities
+            .clone(),
         scryfall_name: None,
         pt_values: None,
     };
@@ -157,7 +161,11 @@ fn officious_interrogation_free_still_pays_for_extra_targets() {
     supported("Officious Interrogation");
     supported("Omniscience");
     // (targets, W and U available, castable)
-    for (two, paid, ok) in [(false, false, true), (true, false, false), (true, true, true)] {
+    for (two, paid, ok) in [
+        (false, false, true),
+        (true, false, false),
+        (true, true, true),
+    ] {
         let mut t = TestGame::new(2);
         // "You may cast spells from your hand without paying their mana costs."
         t.battlefield(P0, "Omniscience");
@@ -167,7 +175,11 @@ fn officious_interrogation_free_still_pays_for_extra_targets() {
             t.g.players[0].mana_pool.add_type(ManaType::U, 1);
         }
         let s = t.hand(P0, "Officious Interrogation");
-        let targets = if two { vec![pl(P0), pl(P1)] } else { vec![pl(P1)] };
+        let targets = if two {
+            vec![pl(P0), pl(P1)]
+        } else {
+            vec![pl(P1)]
+        };
         t.answer_targets(P0, &targets);
         let free = crate::r_s08_common::legal_cast_methods(&mut t, P0, s)
             .into_iter()
@@ -262,7 +274,14 @@ fn single_use_choices_and_activations() {
     for yes in ["Lizard", "Wizard"] {
         assert!(o.iter().any(|x| x == yes), "{yes}");
     }
-    for no in ["Lizard Wizard", "Artifact", "artifact", "Jace", "Vehicle", "Treasure"] {
+    for no in [
+        "Lizard Wizard",
+        "Artifact",
+        "artifact",
+        "Jace",
+        "Vehicle",
+        "Treasure",
+    ] {
         assert!(!o.iter().any(|x| x == no), "{no}");
     }
 

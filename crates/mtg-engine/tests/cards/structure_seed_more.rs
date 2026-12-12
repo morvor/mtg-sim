@@ -182,7 +182,10 @@ fn theorix_annex_enters_untapped_with_a_planeswalker() {
     assert!(t.obj_now(a).tapped);
     t.battlefield(P1, "Jace Beleren");
     let b = t.enter(P0, "Theorix Annex");
-    assert!(t.obj_now(b).tapped, "an opponent's planeswalker doesn't count");
+    assert!(
+        t.obj_now(b).tapped,
+        "an opponent's planeswalker doesn't count"
+    );
     t.battlefield(P0, "Jace Beleren");
     let c = t.enter(P0, "Theorix Annex");
     assert!(!t.obj_now(c).tapped);

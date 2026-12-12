@@ -511,7 +511,10 @@ fn cogwork_spy_looks_at_the_next_card_drafted_from_the_pack() {
     )
     .unwrap();
     let seen = d.visible(P0);
-    assert_eq!(seen.iter().filter(|c| c.name == "Lightning Bolt").count(), 1);
+    assert_eq!(
+        seen.iter().filter(|c| c.name == "Lightning Bolt").count(),
+        1
+    );
 }
 
 #[test]

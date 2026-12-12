@@ -91,13 +91,15 @@ fn unfortunate_accident_spree_destroys_a_creature() {
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
     assert_eq!(subtype_ids(&t, P0, "Mercenary").len(), 0);
-    let untapped = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|id| t.obj_now(**id).chars.name == "Swamp" && !t.obj_now(**id).tapped)
-        .count();
-    assert_eq!(untapped, 0, "the spree cost was paid along with the mana cost");
+    let untapped =
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.obj_now(**id).chars.name == "Swamp" && !t.obj_now(**id).tapped)
+            .count();
+    assert_eq!(
+        untapped, 0,
+        "the spree cost was paid along with the mana cost"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -213,7 +215,9 @@ fn encrust_stops_activated_abilities_and_untapping() {
     t.resolve_all();
     assert!(t.named_on_battlefield("Encrust").len() == 1);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    assert!(t.activate(P1, officer, 0, &[Entity::Object(bears)]).is_err());
+    assert!(t
+        .activate(P1, officer, 0, &[Entity::Object(bears)])
+        .is_err());
     t.g.tap(officer);
     t.advance_to(P1, Step::Upkeep);
     assert!(t.obj_now(officer).tapped, "doesn't untap");
@@ -328,7 +332,10 @@ fn mountain_goat_cant_be_blocked_while_defender_controls_a_mountain() {
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(goat, Entity::Player(P1))], &[(wall, goat)]);
     assert_eq!(t.life(P1), 20, "blocked");
-    assert!(!t.on_battlefield(goat), "the 1/1 goat died to the 2/2 blocker");
+    assert!(
+        !t.on_battlefield(goat),
+        "the 1/1 goat died to the 2/2 blocker"
+    );
 
     let mut t = TestGame::new(2);
     let goat = t.battlefield(P0, "Mountain Goat");
@@ -344,7 +351,10 @@ fn mountain_goat_cant_be_blocked_while_defender_controls_a_mountain() {
 fn typecycling_searches_for_the_basic_land_type() {
     cr!("702.29a", "702.29e");
     // "Plainscycling {2}", "Forestcycling {2}"
-    for (card, land) in [("Eternal Dragon", "Plains"), ("Elvish Aberration", "Forest")] {
+    for (card, land) in [
+        ("Eternal Dragon", "Plains"),
+        ("Elvish Aberration", "Forest"),
+    ] {
         supported(card);
         let mut t = TestGame::new(2);
         let c = t.hand(P0, card);

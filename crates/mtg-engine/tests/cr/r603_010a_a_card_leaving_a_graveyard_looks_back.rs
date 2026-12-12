@@ -120,6 +120,11 @@ fn an_enters_from_a_graveyard_ability_still_sees_the_permanent() {
         t.cast(P0, zombify).target(Entity::Object(card)).go();
         t.resolve_all();
         assert!(t.on_battlefield(t.g.current(card)), "{name}");
-        assert_eq!(t.life(P0), 20 + 3 * i32::from(triggers), "{name}: {}", t.dump_log());
+        assert_eq!(
+            t.life(P0),
+            20 + 3 * i32::from(triggers),
+            "{name}: {}",
+            t.dump_log()
+        );
     }
 }

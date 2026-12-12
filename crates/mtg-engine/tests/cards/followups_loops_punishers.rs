@@ -57,7 +57,10 @@ fn firemind_s_foresight_finds_instants_with_mana_values_3_2_and_1() {
 #[test]
 fn torment_of_hailfire_repeats_x_times() {
     cr!("608.2c", "118.12a");
-    ruling!("Torment of Hailfire", "If X is 0, Torment of Hailfire resolves with no effect.");
+    ruling!(
+        "Torment of Hailfire",
+        "If X is 0, Torment of Hailfire resolves with no effect."
+    );
     supported("Torment of Hailfire");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 4);

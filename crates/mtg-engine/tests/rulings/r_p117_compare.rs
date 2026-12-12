@@ -452,7 +452,11 @@ fn triumph_of_cruelty_always_triggers_and_checks_on_resolution() {
         t.answer_targets(P0, &[Entity::Player(P1)]);
         t.advance_to(P0, Step::Upkeep);
         t.settle();
-        assert_eq!(stack(&t), 1, "it triggers although P1 has the greatest power");
+        assert_eq!(
+            stack(&t),
+            1,
+            "it triggers although P1 has the greatest power"
+        );
         if respond {
             giant_growth(&mut t, bears);
         }

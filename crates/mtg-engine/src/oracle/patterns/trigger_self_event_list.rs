@@ -28,7 +28,9 @@ fn self_event_list(r: &str) -> Option<Parsed> {
         // Skitterspike: the player who targeted it, or you), the effect may not use that
         // word: it has no antecedent, so an effect mentioning it doesn't compile.
         it = match it {
-            Some(prev) if dbg(&prev) != dbg(&i) => Some(super::oracle_hardening_referents::no_referent()),
+            Some(prev) if dbg(&prev) != dbg(&i) => {
+                Some(super::oracle_hardening_referents::no_referent())
+            }
             Some(prev) => Some(prev),
             None => Some(i),
         };

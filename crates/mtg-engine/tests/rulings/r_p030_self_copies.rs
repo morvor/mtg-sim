@@ -47,7 +47,11 @@ fn hit(t: &mut TestGame, c: ObjectId) {
 
 /// Whether the permanent has an ability whose text contains `text`.
 fn has_ability(t: &TestGame, id: ObjectId, text: &str) -> bool {
-    t.obj_now(id).chars.abilities.iter().any(|a| a.text.contains(text))
+    t.obj_now(id)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains(text))
 }
 
 /// Advances to the cleanup of this turn and into the next turn's upkeep (P1's).
@@ -82,7 +86,10 @@ fn biowaste_blob_s_token_after_it_left() {
 #[test]
 fn biowaste_blob_affects_itself() {
     cr!("611.3a", "613.4c");
-    ruling!("Biowaste Blob", "Biowaste Blob's first ability affects itself.");
+    ruling!(
+        "Biowaste Blob",
+        "Biowaste Blob's first ability affects itself."
+    );
     let mut t = TestGame::new(2);
     let blob = t.battlefield(P0, "Biowaste Blob");
     assert_eq!(t.pt(blob), (1, 1));
@@ -235,7 +242,12 @@ fn improvised_arsenal_s_token_after_it_left() {
     kill(&mut t, arsenal);
     t.resolve_all();
     let tok = one_token(&t, P0, "Improvised Arsenal");
-    assert!(t.obj_now(tok).chars.subtypes.iter().any(|s| s == "Equipment"));
+    assert!(t
+        .obj_now(tok)
+        .chars
+        .subtypes
+        .iter()
+        .any(|s| s == "Equipment"));
 }
 
 #[test]

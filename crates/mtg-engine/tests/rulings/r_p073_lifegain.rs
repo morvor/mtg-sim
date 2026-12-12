@@ -194,9 +194,16 @@ fn heliod_counter_cant_save_a_creature_dealt_lethal_damage_as_life_is_gained() {
     t.attack(&[(child, pl(P1))], &[(bears, child)]);
     t.resolve_all();
     assert_eq!(t.life(P0), 22);
-    assert!(!t.on_battlefield(child), "died before the trigger could target it");
+    assert!(
+        !t.on_battlefield(child),
+        "died before the trigger could target it"
+    );
     let cands = crate::r_s02_common::target_candidates(&t, P0, from);
-    assert_eq!(cands.len(), 1, "one trigger, its target chosen after the Child died");
+    assert_eq!(
+        cands.len(),
+        1,
+        "one trigger, its target chosen after the Child died"
+    );
     assert!(cands.iter().all(|c| !c.contains(&obj(child))));
 }
 
@@ -219,7 +226,10 @@ fn firesong_triggers_for_lifelink_damage_a_white_spell_causes() {
     t.resolve_all();
     assert!(!t.on_battlefield(child));
     assert_eq!(t.life(P0), 22);
-    assert!(!t.on_battlefield(bears), "Firesong's trigger dealt 3 damage");
+    assert!(
+        !t.on_battlefield(bears),
+        "Firesong's trigger dealt 3 damage"
+    );
 }
 
 #[test]
@@ -282,7 +292,10 @@ fn firesong_counts_each_instance_of_deals() {
     let spell = t.custom(P0, def, Zone::Hand(P0));
     t.lands(P0, "Plains", 1);
     t.lands(P0, "Mountain", 1);
-    t.cast(P0, spell).targets(&[obj(bears)]).targets(&[pl(P1)]).go();
+    t.cast(P0, spell)
+        .targets(&[obj(bears)])
+        .targets(&[pl(P1)])
+        .go();
     t.answer_targets(P0, &[pl(P1)]);
     t.answer_targets(P0, &[pl(P1)]);
     t.resolve();
@@ -343,7 +356,12 @@ fn deathtouch_and_lifelink_spells_must_deal_the_damage_themselves() {
     let elves = t.battlefield(P0, "Llanowar Elves");
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
-    cast_resolve(&mut t, P0, "Hard-Hitting Question", &[obj(elves), obj(wurm)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Hard-Hitting Question",
+        &[obj(elves), obj(wurm)],
+    );
     assert!(t.on_battlefield(wurm));
     assert_eq!(t.obj_now(wurm).damage, 1);
     assert_eq!(t.life(P0), 20);
@@ -384,7 +402,10 @@ fn deathtouch_and_lifelink_spells_must_deal_the_damage_themselves() {
     );
     let lesson = t.custom(P0, def, Zone::Hand(P0));
     t.lands(P0, "Forest", 1);
-    t.cast(P0, lesson).target(obj(elves)).target(obj(bears)).go();
+    t.cast(P0, lesson)
+        .target(obj(elves))
+        .target(obj(bears))
+        .go();
     t.resolve_all();
     assert_eq!(t.obj_now(bears).damage, 1);
     assert_eq!(t.life(P0), 21, "the Elves dealt the damage");
@@ -439,7 +460,9 @@ fn prepare_lifelink_applies_to_fight_damage() {
     assert_eq!(t.zone(card), Zone::Graveyard(P0));
     t.lands(P0, "Forest", 4);
     t.cast(P0, card)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Aftermath))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Aftermath,
+        ))
         .target(obj(bears))
         .target(obj(giant))
         .go();

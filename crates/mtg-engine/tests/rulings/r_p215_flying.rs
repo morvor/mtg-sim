@@ -266,7 +266,9 @@ fn soulcatcher_dealt_lethal_damage_with_another_flyer_dies_anyway() {
     t.set_step(P1, Step::PrecombatMain);
     let e = t.hand(P1, "Electrickery");
     t.cast(P1, e)
-        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Overload))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Overload,
+        ))
         .go();
     t.resolve_all();
     assert!(!t.on_battlefield(hawk));

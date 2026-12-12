@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn joins_the_opponents_attack_until_end_of_combat() {
     cr!("508.4", "506.4");
-    ruling!("Tahngarth, First Mate", "Tahngarth may end up attacking its owner this way");
+    ruling!(
+        "Tahngarth, First Mate",
+        "Tahngarth may end up attacking its owner this way"
+    );
     let mut t = TestGame::new(2);
     let tahn = t.battlefield(P0, "Tahngarth, First Mate");
     t.g.objects[tahn.0 as usize].tapped = true;

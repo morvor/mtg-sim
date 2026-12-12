@@ -195,12 +195,11 @@ fn a_warp_card_exiled_another_way_isnt_warped() {
     t.resolve_all();
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    let warped: Vec<ObjectId> = t
-        .g
-        .find_in_zone(Zone::Exile, COLOSSUS)
-        .into_iter()
-        .filter(|c| t.g.matches(*c, &f, &ctx))
-        .collect();
+    let warped: Vec<ObjectId> =
+        t.g.find_in_zone(Zone::Exile, COLOSSUS)
+            .into_iter()
+            .filter(|c| t.g.matches(*c, &f, &ctx))
+            .collect();
     assert_eq!(warped.len(), 1);
 }
 

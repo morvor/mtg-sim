@@ -21,8 +21,8 @@ use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 use crate::player_control::{
-    control_effect, control_effect_by, parse_control_effect, word_of_command, ControlSpan, ADDITIONAL_COST_PAID,
-    CONTROL_WHILE_SEARCHING, WORD_OF_COMMAND,
+    control_effect, control_effect_by, parse_control_effect, word_of_command, ControlSpan,
+    ADDITIONAL_COST_PAID, CONTROL_WHILE_SEARCHING, WORD_OF_COMMAND,
 };
 use smol_str::SmolStr;
 

@@ -16,11 +16,11 @@
 //! chooses as it enters (CR 303.4f; see `attach::entry_attachment`), and stays where it is
 //! if it can't legally enchant anything (CR 303.4g).
 
+use super::statics::Subject;
 use super::{EffectPattern, FollowupPattern};
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
-use super::statics::Subject;
 use crate::types::CardType;
 
 /// The subjects that name the object an earlier instruction put onto the battlefield.
@@ -151,7 +151,10 @@ fn bundle_with_quotes(sentence: &str, b: &mut Builder) -> Option<Vec<Modificatio
     let (masked, quotes) = super::statics::mask_quotes(sentence)?;
     let mut rest = masked.trim_end_matches(',').to_string();
     let mut lose = false;
-    for tail in [", and loses all other abilities", " and loses all other abilities"] {
+    for tail in [
+        ", and loses all other abilities",
+        " and loses all other abilities",
+    ] {
         if let Some(r) = rest.strip_suffix(tail) {
             rest = r.trim_end_matches(',').to_string();
             lose = true;
@@ -319,7 +322,10 @@ mod tests {
         let s = singular_types(&as_becomes(
             "is black zombies in addition to their other colors and types and they gain decayed",
         ));
-        assert_eq!(s, "becomes a black zombies in addition to its other colors and types and gains decayed");
+        assert_eq!(
+            s,
+            "becomes a black zombies in addition to its other colors and types and gains decayed"
+        );
         let subj = Subject {
             filter: Filter::Any,
             it: Some(Sel::This),
@@ -330,7 +336,10 @@ mod tests {
         let parts = super::super::becomes_grammar::split_predicates(&s);
         assert_eq!(parts.len(), 2, "{parts:?}");
         for p in parts {
-            assert!(super::super::becomes_grammar::predicate_mods(p, &subj, &mut b).is_some(), "{p}");
+            assert!(
+                super::super::becomes_grammar::predicate_mods(p, &subj, &mut b).is_some(),
+                "{p}"
+            );
         }
     }
 }
@@ -483,9 +492,12 @@ inventory::submit! { EffectPattern { name: "characteristic riders: [subject] bec
 /// the effect begins (CR 608.2h), lasting indefinitely.
 fn base_stat_becomes(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (obj, stat, value) = [("'s base power becomes equal to ", true), ("'s base toughness becomes equal to ", false)]
-        .iter()
-        .find_map(|(p, power)| l.split_once(p).map(|(o, v)| (o, *power, v)))?;
+    let (obj, stat, value) = [
+        ("'s base power becomes equal to ", true),
+        ("'s base toughness becomes equal to ", false),
+    ]
+    .iter()
+    .find_map(|(p, power)| l.split_once(p).map(|(o, v)| (o, *power, v)))?;
     let saved = (b.targets.len(), b.it.clone());
     let result = (|| {
         let (what, rest) = crate::oracle::effects::object_ref(obj, b)?;
@@ -519,7 +531,11 @@ inventory::submit! { EffectPattern { name: "characteristic riders: [object]'s ba
 /// "~'s base power is equal to the number of cards in your hand." granted in quotes (Ms.
 /// Marvel, Kamala Khan): a granted ability that sets power isn't characteristic-defining
 /// (CR 604.3a), so it's an ordinary static ability setting the base power (layer 7b).
-fn base_stat_is_equal(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn base_stat_is_equal(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let l = end(l);
     let (power, value) = if let Some(v) = l.strip_prefix("~'s base power is equal to ") {
         (true, v)
@@ -552,7 +568,11 @@ inventory::submit! { super::StaticPattern { name: "characteristic riders: ~'s ba
 /// haste", "2/2 white Fox with vigilance": its power and toughness, the words before
 /// "with" (colors and types) and the abilities after it.
 fn bundle_parts(mode: &str) -> Option<(&str, &str, &str)> {
-    let mode = mode.trim().trim_start_matches('•').trim().trim_end_matches('.');
+    let mode = mode
+        .trim()
+        .trim_start_matches('•')
+        .trim()
+        .trim_end_matches('.');
     let (pt, rest) = mode.split_once(' ')?;
     let (p, t) = pt.split_once('/')?;
     if p.parse::<i32>().is_err() || t.parse::<i32>().is_err() {
@@ -604,7 +624,10 @@ fn bundle_modes(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<
             // in "... ability ."), and starts where `instr` does.
             let subj = instr.get(lead.len()..instr_l.len() - " has that base power and toughness, becomes that creature type, and gains that ability".len())?;
             // The creature types only: a mode's words are its creature types.
-            if words.split(' ').any(|w| crate::types::Color::from_word(w).is_some()) {
+            if words
+                .split(' ')
+                .any(|w| crate::types::Color::from_word(w).is_some())
+            {
                 return None;
             }
             format!("{lead}{subj} has base power and toughness {pt}, becomes a {words}, and gains {abilities}.")
@@ -637,12 +660,10 @@ fn gains_and_loses_all_other(l: &str, b: &mut Builder) -> Option<Effect> {
     let Effect::Modify { mods, .. } = &mut e else {
         return None;
     };
-    if mods.iter().any(|m| {
-        !matches!(
-            m,
-            Modification::AddKeyword(_) | Modification::AddAbility(_)
-        )
-    }) {
+    if mods
+        .iter()
+        .any(|m| !matches!(m, Modification::AddKeyword(_) | Modification::AddAbility(_)))
+    {
         return None;
     }
     mods.insert(0, Modification::RemoveAllAbilities);
@@ -661,7 +682,10 @@ fn conditional_rider(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // A condition about the permanent itself ("If it's a creature, it's a Zombie ...") is
     // checked once it's on the battlefield (see `conditional_followups`).
-    if ["it ", "it's ", "that ", "they "].iter().any(|p| cond.starts_with(p)) {
+    if ["it ", "it's ", "that ", "they "]
+        .iter()
+        .any(|p| cond.starts_with(p))
+    {
         return false;
     }
     let rider = rider

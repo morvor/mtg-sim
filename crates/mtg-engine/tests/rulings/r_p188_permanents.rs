@@ -235,12 +235,7 @@ fn roaming_throne_extra_triggers_make_their_own_choices() {
     t.g.flush_events();
     t.settle();
     assert_eq!(t.stack_len(), 2);
-    let mut targets: Vec<Entity> = t
-        .g
-        .stack
-        .iter()
-        .flat_map(|s| targets_of(&t, *s))
-        .collect();
+    let mut targets: Vec<Entity> = t.g.stack.iter().flat_map(|s| targets_of(&t, *s)).collect();
     targets.sort();
     let mut want = vec![o(bears), o(elves)];
     want.sort();
@@ -441,7 +436,8 @@ fn rimefeather_owl_makes_every_permanent_with_an_ice_counter_snow() {
     let owl = t.battlefield(P0, "Rimefeather Owl");
     let forest = t.battlefield(P1, "Forest");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    let snow = |t: &TestGame, id: ObjectId| t.obj_now(id).chars.supertypes.contains(Supertype::Snow);
+    let snow =
+        |t: &TestGame, id: ObjectId| t.obj_now(id).chars.supertypes.contains(Supertype::Snow);
     assert!(!snow(&t, forest) && !snow(&t, bears));
     // An ice counter some other effect put on the Forest.
     t.g.add_counters(o(forest), "ice", 1, None);
@@ -600,12 +596,11 @@ fn applied_geometry_copies_only_the_printed_values() {
     // Hill Giant 3/3 + 2 counters + Holy Strength (+1/+2) + Giant Growth.
     assert_eq!(t.pt(giant), (9, 10));
     cast_at(&mut t, P0, "Applied Geometry", giant);
-    let tokens: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|x| x.is_token())
-        .map(|x| x.id)
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|x| x.is_token())
+            .map(|x| x.id)
+            .collect();
     assert_eq!(tokens.len(), 1);
     let tok = tokens[0];
     let o2 = t.obj_now(tok);

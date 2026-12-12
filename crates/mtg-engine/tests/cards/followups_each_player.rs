@@ -129,7 +129,11 @@ fn orzhov_advokist_each_player_who_puts_counters() {
     let theirs = t.battlefield(P1, "Grizzly Bears");
     t.answer_yes(P0, false);
     t.answer_yes(P1, true);
-    t.answer(P1, DecisionKind::Entities, Answer::Entities(vec![Entity::Object(theirs)]));
+    t.answer(
+        P1,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(theirs)]),
+    );
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.counters(theirs, "+1/+1"), 2);

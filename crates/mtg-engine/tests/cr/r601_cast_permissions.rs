@@ -217,7 +217,11 @@ fn a_phyrexian_symbol_is_paid_with_mana_of_any_type_or_2_life_under_such_a_permi
         grant(&mut t, "Mana Permission", terms);
         t.lands(P0, "Mountain", 1);
         t.g.players[P0.idx()].life = 1;
-        let ok = t.cast(P0, probe).target(Entity::Player(P1)).try_go().is_ok();
+        let ok = t
+            .cast(P0, probe)
+            .target(Entity::Player(P1))
+            .try_go()
+            .is_ok();
         assert_eq!(ok, any_type || any_color, "{any_type} {any_color}");
         assert_eq!(t.life(P0), 1);
     }

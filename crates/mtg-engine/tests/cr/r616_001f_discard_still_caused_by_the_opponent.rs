@@ -159,7 +159,11 @@ fn nephalia_academy_still_applies_to_a_discard_madness_exiles_and_then_it_cant_b
     cast_resolve(&mut t, P1, "Mind Rot", &[Entity::Player(P0)]);
     let choices = replacement_choices(&t);
     assert_eq!(choices.len(), 1, "{choices:?}");
-    assert_eq!(choices[0].1.len(), 2, "madness or Nephalia Academy: {choices:?}");
+    assert_eq!(
+        choices[0].1.len(),
+        2,
+        "madness or Nephalia Academy: {choices:?}"
+    );
     let asked = |what: &str| {
         t.asked()
             .into_iter()

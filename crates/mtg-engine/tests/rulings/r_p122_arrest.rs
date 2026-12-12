@@ -161,7 +161,10 @@ fn static_triggered_and_mana_abilities_work(aura: &str) {
     let mut t = TestGame::new(2);
     let elves = t.battlefield(P0, "Llanowar Elves");
     attach_new(&mut t, P1, aura, elves);
-    assert!(tap_for_mana(&mut t, P0, elves, "{G}"), "{aura}: mana ability");
+    assert!(
+        tap_for_mana(&mut t, P0, elves, "{G}"),
+        "{aura}: mana ability"
+    );
     let anthem = t.battlefield(P0, "Glorious Anthem");
     attach_new(&mut t, P1, aura, anthem);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -277,7 +280,8 @@ fn zirda_companion_basic_lands_have_activated_mana_abilities() {
     use mtg_engine::card::{card, CardDef};
     use mtg_engine::game::GameConfig;
     use std::sync::Arc;
-    let copies = |name: &str, n: usize| -> Vec<Arc<CardDef>> { (0..n).map(|_| card(name)).collect() };
+    let copies =
+        |name: &str, n: usize| -> Vec<Arc<CardDef>> { (0..n).map(|_| card(name)).collect() };
     let revealable = |deck: Vec<Arc<CardDef>>| -> bool {
         let config = GameConfig {
             starting_player: Some(P0),
@@ -414,15 +418,24 @@ fn only_controller_activates(aura_name: &str) {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let aura = attach_new(&mut t, P0, aura_name, bears);
     pool_all(&mut t, P1);
-    assert!(!can_activate_containing(&mut t, P1, aura, "Exile"), "{aura_name}");
+    assert!(
+        !can_activate_containing(&mut t, P1, aura, "Exile"),
+        "{aura_name}"
+    );
     pool_all(&mut t, P0);
-    assert!(can_activate_containing(&mut t, P0, aura, "Exile"), "{aura_name}");
+    assert!(
+        can_activate_containing(&mut t, P0, aura, "Exile"),
+        "{aura_name}"
+    );
 }
 
 #[test]
 fn cooped_up_only_its_controller_activates() {
     cr!("602.2");
-    ruling!("Cooped Up", "Only the controller of Cooped Up may activate its ability.");
+    ruling!(
+        "Cooped Up",
+        "Only the controller of Cooped Up may activate its ability."
+    );
     only_controller_activates("Cooped Up");
 }
 

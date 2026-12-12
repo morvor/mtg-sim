@@ -88,7 +88,8 @@ fn desolation_damages_the_player_who_sacrificed_a_stolen_plains() {
     let plains = t.battlefield(P1, "Plains");
     gain_control(&mut t, P0, plains);
     t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
-    t.activate(P0, t.g.current(plains), 0, &[]).expect("tap for mana");
+    t.activate(P0, t.g.current(plains), 0, &[])
+        .expect("tap for mana");
     t.advance_to(P0, mtg_engine::turn::Step::End);
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Plains"), "{}", t.dump_log());

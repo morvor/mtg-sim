@@ -94,7 +94,11 @@ pub(crate) fn multiply(e: Effect, count: Value) -> Option<Effect> {
         },
         // "Target opponent sacrifices a creature of their choice for each ...": that many
         // at once.
-        Effect::Sacrifice { who, filter, count: c } => Effect::Sacrifice {
+        Effect::Sacrifice {
+            who,
+            filter,
+            count: c,
+        } => Effect::Sacrifice {
             who,
             filter,
             count: times(&c)?,
@@ -219,12 +223,19 @@ fn p_for_each(l: &str, b: &mut Builder) -> Option<Effect> {
     // The instruction first: what it names is what a pronoun in the counted phrase
     // refers to ("Target creature gets +1/+1 until end of turn for each of its colors",
     // "Each opponent ... for each creature they control"), and its targets come first.
-    let (saved_targets, saved_it, saved_player) = (b.targets.len(), b.it.clone(), b.it_player.clone());
+    let (saved_targets, saved_it, saved_player) =
+        (b.targets.len(), b.it.clone(), b.it_player.clone());
     if let Some(e) = parse_clause(clause, b) {
         // "Each creature your opponents control gets -1/-1 ... for each poison counter its
         // controller has": "its" is each affected object in turn (CR 608.2h).
         let it = b.it.clone();
-        if matches!(&e, Effect::Modify { what: Sel::All(_), .. }) {
+        if matches!(
+            &e,
+            Effect::Modify {
+                what: Sel::All(_),
+                ..
+            }
+        ) {
             b.it = Sel::Var(vars::AFFECTED);
         }
         let count = count_of(thing, b);

@@ -99,14 +99,13 @@ fn voidslime_cant_target_a_mana_ability_but_a_loyalty_ability_that_adds_mana_isn
     cast_new(&mut t, P1, "Voidslime", &[Entity::Object(ab)]);
     t.resolve();
     assert!(t.g.stack.is_empty());
-    let reds = t
-        .g
-        .player(P0)
-        .mana_pool
-        .mana
-        .iter()
-        .filter(|m| m.ty == mtg_engine::mana::ManaType::R)
-        .count();
+    let reds =
+        t.g.player(P0)
+            .mana_pool
+            .mana
+            .iter()
+            .filter(|m| m.ty == mtg_engine::mana::ManaType::R)
+            .count();
     assert_eq!(reds, 0);
 }
 

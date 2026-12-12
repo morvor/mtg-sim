@@ -507,7 +507,10 @@ fn a_card_with_x_in_its_mana_cost_has_mana_value_0_in_a_graveyard() {
     let _ = t.activate(P0, sorin, 1, &[obj(serpent)]);
     t.clear_answers();
     let offered = target_candidates(&t, P0, from);
-    assert!(offered.iter().all(|c| !c.contains(&obj(serpent))), "{offered:?}");
+    assert!(
+        offered.iter().all(|c| !c.contains(&obj(serpent))),
+        "{offered:?}"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(serpent));
     let mut t = TestGame::new(2);
@@ -534,8 +537,16 @@ fn a_card_with_x_in_its_mana_cost_has_mana_value_0_in_a_graveyard() {
     let blood = t.hand(P0, "Blood on the Snow");
     t.cast(P0, blood).modes(&[0]).go();
     t.resolve_all();
-    assert_ne!(t.g.current(walker), walker, "the Walker was put onto the battlefield");
-    assert_eq!(t.g.current(serpent), serpent, "the Serpent stayed in the graveyard");
+    assert_ne!(
+        t.g.current(walker),
+        walker,
+        "the Walker was put onto the battlefield"
+    );
+    assert_eq!(
+        t.g.current(serpent),
+        serpent,
+        "the Serpent stayed in the graveyard"
+    );
     assert!(t.in_graveyard(P0, "Lightning Serpent"));
 }
 

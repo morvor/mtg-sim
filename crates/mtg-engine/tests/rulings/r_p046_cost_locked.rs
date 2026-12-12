@@ -16,7 +16,12 @@ use mtg_engine::*;
 /// P0 casts `spell` (targets `targets`) with only the mana sources set up: the cast
 /// succeeds, every one of `sacrificed` (counted by the reduction) is gone, and the spell
 /// is on the stack.
-fn cast_sacrificing(t: &mut TestGame, spell: ObjectId, targets: &[Entity], sacrificed: &[ObjectId]) {
+fn cast_sacrificing(
+    t: &mut TestGame,
+    spell: ObjectId,
+    targets: &[Entity],
+    sacrificed: &[ObjectId],
+) {
     let name = t.g.obj(spell).chars.name.to_string();
     let mut b = t.cast(P0, spell);
     for e in targets {
@@ -233,7 +238,11 @@ fn nobody_acts_while_casting(
     let targets = setup(&mut t);
     let s = t.hand(P0, name);
     let from = t.asked().len();
-    assert_eq!(cost_to_cast(&mut t, P0, s, &targets), Some(expected), "{name}");
+    assert_eq!(
+        cost_to_cast(&mut t, P0, s, &targets),
+        Some(expected),
+        "{name}"
+    );
     let others = others_asked_since(&t, from, P0);
     assert!(others.is_empty(), "{name}: {others:?}");
 }
@@ -384,7 +393,10 @@ fn bolt_bend_is_unaffected_after_its_cast() {
     let wurm = t.battlefield(P0, "Craw Wurm");
     let shock = p1_shocks(&mut t, Entity::Player(P0));
     let s = t.hand(P0, "Bolt Bend");
-    assert_eq!(cost_to_cast(&mut t, P0, s, &[Entity::Object(shock)]), Some(1));
+    assert_eq!(
+        cost_to_cast(&mut t, P0, s, &[Entity::Object(shock)]),
+        Some(1)
+    );
     let left = pool(&t, P0);
     bounce(&mut t, wurm);
     t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -404,7 +416,10 @@ fn tentative_connection_is_unaffected_after_its_cast() {
     let strangler = t.battlefield(P0, "Alley Strangler");
     let theirs = t.battlefield(P1, "Grizzly Bears");
     let s = t.hand(P0, "Tentative Connection");
-    assert_eq!(cost_to_cast(&mut t, P0, s, &[Entity::Object(theirs)]), Some(1));
+    assert_eq!(
+        cost_to_cast(&mut t, P0, s, &[Entity::Object(theirs)]),
+        Some(1)
+    );
     let left = pool(&t, P0);
     bounce(&mut t, strangler);
     t.resolve_all();

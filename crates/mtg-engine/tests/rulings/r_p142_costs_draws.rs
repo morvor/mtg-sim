@@ -117,12 +117,24 @@ fn unesh_reduces_other_sphinxes_after_increases_but_not_itself() {
     let spell = t.cast(P0, s).go();
     assert_eq!(t.g.mana_value_of(spell), 6);
     // Unesh itself, from the hand: the full {4}{U}{U}.
-    assert_total_cost(&|_: &mut TestGame| {}, P0, "Unesh, Criosphinx Sovereign", &[(U, 2)], 4);
+    assert_total_cost(
+        &|_: &mut TestGame| {},
+        P0,
+        "Unesh, Criosphinx Sovereign",
+        &[(U, 2)],
+        4,
+    );
 }
 
 /// A Myr with "Kicker {2}" or "Cycling {2}".
 fn test_myr(text: &str) -> mtg_engine::card::CardDef {
-    custom_card("Test Myr", "Artifact Creature — Myr", "{1}", Some((1, 1)), text)
+    custom_card(
+        "Test Myr",
+        "Artifact Creature — Myr",
+        "{1}",
+        Some((1, 1)),
+        text,
+    )
 }
 
 #[test]
@@ -199,7 +211,10 @@ fn heralds_horn_reduces_only_generic_mana_and_does_nothing_without_a_type() {
     none(&mut t);
     let c = t.custom(P0, typeless(), Zone::Hand(P0));
     lots_of(&mut t, G, 1);
-    assert!(t.cast(P0, c).try_go().is_err(), "no reduction for a typeless creature");
+    assert!(
+        t.cast(P0, c).try_go().is_err(),
+        "no reduction for a typeless creature"
+    );
     // The upkeep look can't take a typeless creature card.
     let mut t = TestGame::new(2);
     none(&mut t);
@@ -215,7 +230,11 @@ fn heralds_horn_reduces_only_generic_mana_and_does_nothing_without_a_type() {
 /// P0 controls Abundance; the answers to replace the next draw choosing `land`.
 fn abundance_replaces(t: &mut TestGame, land: bool) {
     yes(t, P0);
-    t.answer(P0, DecisionKind::Option, Answer::Index(if land { 0 } else { 1 }));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(if land { 0 } else { 1 }),
+    );
 }
 
 #[test]
@@ -379,7 +398,11 @@ fn jace_draws_and_puts_back_in_one_resolution() {
         .count();
     // Only the passes before the ability began resolving.
     assert!(priority_during <= 2, "{priority_during}");
-    assert_eq!(seen.lock().unwrap()[0], (3, 1), "drew three, still resolving");
+    assert_eq!(
+        seen.lock().unwrap()[0],
+        (3, 1),
+        "drew three, still resolving"
+    );
     assert_eq!(hand_names(&t, P0), vec!["Forest"]);
     let top: Vec<String> = library_names(&t, P0).into_iter().take(2).collect();
     assert!(top.contains(&"Shock".to_string()) && top.contains(&"Opt".to_string()));
@@ -405,9 +428,16 @@ fn balin_discard_decision_is_made_while_resolving() {
     yes(&mut t, P0);
     enter(&mut t, P0, "Balin, Loremaster");
     assert_eq!(stacked_triggers(&t), 1);
-    assert!(seen.lock().unwrap().is_empty(), "not asked when it triggers");
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "not asked when it triggers"
+    );
     t.resolve_all();
-    assert_eq!(seen.lock().unwrap()[0], (2, 1), "asked while the trigger resolves");
+    assert_eq!(
+        seen.lock().unwrap()[0],
+        (2, 1),
+        "asked while the trigger resolves"
+    );
     assert_eq!(t.hand_size(P0), 2);
     assert!(t.in_graveyard(P0, "Shock") && t.in_graveyard(P0, "Opt"));
 }

@@ -5,7 +5,7 @@
 
 use crate::r_p009_common::{kill, obj, pl};
 use crate::r_p189_common::{stack_triggers_from, triggers_of};
-use crate::r_s01_common::{attack_with, asked_since, block_and_finish, supported, tokens};
+use crate::r_s01_common::{asked_since, attack_with, block_and_finish, supported, tokens};
 use crate::r_s02_common::can_attack;
 use crate::r_s12_common::attack_target;
 use crate::r_s19_common::add_lore;

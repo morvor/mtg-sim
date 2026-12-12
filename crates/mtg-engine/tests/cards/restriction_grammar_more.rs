@@ -109,7 +109,8 @@ fn cant_be_blocked_this_turn_except_by_creatures_with_flying_or_reach() {
     let tatsunari = t.battlefield(P0, "Tatsunari, Toad Rider");
     let frog = t.battlefield(P0, "Spore Frog");
     t.lands(P0, "Forest", 2);
-    t.activate(P0, tatsunari, 0, &[Entity::Object(frog)]).unwrap();
+    t.activate(P0, tatsunari, 0, &[Entity::Object(frog)])
+        .unwrap();
     t.resolve();
     let bears = t.battlefield(P1, "Grizzly Bears");
     let spider = t.battlefield(P1, "Giant Spider");
@@ -134,7 +135,9 @@ fn gains_shroud_and_doesnt_untap_during_your_next_untap_step() {
     t.activate(P0, homarid, 0, &[]).unwrap();
     t.resolve();
     assert!(t.obj_now(homarid).tapped);
-    assert!(t.obj_now(homarid).has_keyword(mtg_engine::keywords::KeywordKind::Shroud));
+    assert!(t
+        .obj_now(homarid)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Shroud));
     t.advance_to(P0, Step::Upkeep);
     assert!(t.obj_now(homarid).tapped);
     t.advance_to(P1, Step::Upkeep);

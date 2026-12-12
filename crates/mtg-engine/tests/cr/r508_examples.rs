@@ -15,7 +15,11 @@ fn a_blue_attacker_later_turned_green_doesnt_trigger_whenever_a_green_creature_a
     cr!("508.2a", "603.2");
     cr_example!("508.2a", "Whenever a green creature attacks");
     let mut t = TestGame::new(2);
-    bf(&mut t, P1, custom_card("Green Watch", "Enchantment", None, TEXT));
+    bf(
+        &mut t,
+        P1,
+        custom_card("Green Watch", "Enchantment", None, TEXT),
+    );
     let blue = t.battlefield(P0, "Coral Merfolk");
     declare(&mut t, &[(blue, Entity::Player(P1))]);
     go_to(&mut t, Step::DeclareAttackers);
@@ -40,7 +44,11 @@ fn a_blue_attacker_later_turned_green_doesnt_trigger_whenever_a_green_creature_a
 
     // A green attacker does trigger it, and is destroyed at end of combat.
     let mut t = TestGame::new(2);
-    bf(&mut t, P1, custom_card("Green Watch", "Enchantment", None, TEXT));
+    bf(
+        &mut t,
+        P1,
+        custom_card("Green Watch", "Enchantment", None, TEXT),
+    );
     let bears = t.battlefield(P0, "Grizzly Bears");
     declare(&mut t, &[(bears, Entity::Player(P1))]);
     go_to(&mut t, Step::DeclareAttackers);

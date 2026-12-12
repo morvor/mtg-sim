@@ -164,7 +164,10 @@ fn villainous_wealth_cards_not_cast_remain_exiled() {
 #[test]
 fn fallen_shinobi_cards_not_played_remain_exiled() {
     cr!("611.2a");
-    ruling!("Fallen Shinobi", "Any cards you don't cast will remain in exile.");
+    ruling!(
+        "Fallen Shinobi",
+        "Any cards you don't cast will remain in exile."
+    );
     supported("Fallen Shinobi");
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Fallen Shinobi");
@@ -188,7 +191,10 @@ fn fallen_shinobi_cards_not_played_remain_exiled() {
 #[test]
 fn izzet_chemister_cards_not_cast_remain_exiled() {
     cr!("608.2g");
-    ruling!("Izzet Chemister", "Any of the cards you don't cast will remain exiled.");
+    ruling!(
+        "Izzet Chemister",
+        "Any of the cards you don't cast will remain exiled."
+    );
     supported("Izzet Chemister");
     let mut t = TestGame::new(2);
     let c = t.battlefield(P0, "Izzet Chemister");
@@ -291,7 +297,12 @@ fn codie_stops_only_permanent_spells() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Codie, Vociferous Codex");
     t.lands(P0, "Plains", 6);
-    for name in ["Grizzly Bears", "Bonesplitter", "Glorious Anthem", "Domri Rade"] {
+    for name in [
+        "Grizzly Bears",
+        "Bonesplitter",
+        "Glorious Anthem",
+        "Domri Rade",
+    ] {
         let c = t.hand(P0, name);
         mana(&mut t, P0, ManaType::R, 3);
         mana(&mut t, P0, ManaType::G, 3);
@@ -307,7 +318,10 @@ fn codie_stops_only_permanent_spells() {
     // An instant that creates tokens; a land put onto the battlefield.
     cast_new(&mut t, P0, "Raise the Alarm", &[]);
     t.resolve_all();
-    assert_eq!(crate::r_s01_common::with_subtype(&t, P0, "Soldier").len(), 2);
+    assert_eq!(
+        crate::r_s01_common::with_subtype(&t, P0, "Soldier").len(),
+        2
+    );
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[o(forest)]);
@@ -361,7 +375,11 @@ fn abigale_becomes_prepared_even_if_the_creature_spell_is_countered() {
     let spell = cast_new(&mut t, P0, "Grizzly Bears", &[]);
     t.settle();
     assert_eq!(t.stack_len(), 2);
-    assert_ne!(*t.g.stack.last().unwrap(), spell, "the trigger is above the spell");
+    assert_ne!(
+        *t.g.stack.last().unwrap(),
+        spell,
+        "the trigger is above the spell"
+    );
     t.g.counter(spell, None);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
@@ -455,7 +473,11 @@ fn bre_checks_life_gained_as_the_end_step_starts() {
     t.g.gain_life(P0, 3);
     t.g.flush_events();
     t.settle();
-    assert_eq!(t.stack_len(), 0, "gaining life in the end step triggered it");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "gaining life in the end step triggered it"
+    );
     t.advance_to(P1, Step::Upkeep);
     assert!(t.g.find_in_zone(Zone::Exile, "Grizzly Bears").is_empty());
     // Control: with life gained before the end step, it triggers.
@@ -531,9 +553,13 @@ fn snow_mana_spent_as_any_color_makes_the_spell_a_legal_action() {
 
 /// Puts `card` into exile as if `by` had exiled it, with a counter of `kind` on it.
 fn exile_by(t: &mut TestGame, card: ObjectId, by: PlayerId, kind: &str, n: u32) -> ObjectId {
-    let x = t
-        .g
-        .move_object(card, Zone::Exile, mtg_engine::events::MoveCause::Exile, Some(by))
+    let x =
+        t.g.move_object(
+            card,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Exile,
+            Some(by),
+        )
         .unwrap();
     if n > 0 {
         t.g.obj_mut(x).counters.insert(kind.into(), n);
@@ -710,7 +736,11 @@ fn crabomination_emerge_uses_the_artifacts_mana_value() {
     let cases: &[(&str, Setup, usize)] = &[
         ("Bonesplitter", |t| t.battlefield(P0, "Bonesplitter"), 1),
         // {X}{X}{X}: X is 0 on the battlefield.
-        ("Astral Cornucopia", |t| t.battlefield(P0, "Astral Cornucopia"), 0),
+        (
+            "Astral Cornucopia",
+            |t| t.battlefield(P0, "Astral Cornucopia"),
+            0,
+        ),
         // An artifact land: no mana cost. (Tapped, so it can't add mana for the spell.)
         (
             "Darksteel Citadel",
@@ -753,7 +783,11 @@ fn crabomination_emerge_uses_the_artifacts_mana_value() {
                 let r = t.hand(P0, "Skyclave Relic");
                 t.cast(P0, r).kicked(true).go();
                 t.resolve_all();
-                assert_eq!(t.named_on_battlefield("Skyclave Relic").len(), 3, "not kicked");
+                assert_eq!(
+                    t.named_on_battlefield("Skyclave Relic").len(),
+                    3,
+                    "not kicked"
+                );
                 // Tapped, so its mana ability can't help pay (the copies enter tapped).
                 let r = t.g.current(r);
                 t.g.tap(r);
@@ -963,9 +997,13 @@ fn arcane_savant_chooses_one_of_several_exiled_cards_to_copy() {
     );
     let mut exiled = vec![];
     for c in side {
-        let x = t
-            .g
-            .move_object(c, Zone::Exile, mtg_engine::events::MoveCause::Effect, Some(P0))
+        let x =
+            t.g.move_object(
+                c,
+                Zone::Exile,
+                mtg_engine::events::MoveCause::Effect,
+                Some(P0),
+            )
             .unwrap();
         t.g.named_exiles.push((P0, "Arcane Savant".into(), x));
         exiled.push(x);
@@ -1128,12 +1166,7 @@ fn awaken_the_maelstrom_targets_two_and_chooses_the_rest_on_resolution() {
     // Only targets were chosen as it was cast.
     let cast_choices: Vec<String> = t.asked()[from..]
         .iter()
-        .filter(|(_, d)| {
-            matches!(
-                d,
-                Decision::ChooseEntities { .. } | Decision::Divide { .. }
-            )
-        })
+        .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. } | Decision::Divide { .. }))
         .map(|(_, d)| format!("{d:?}"))
         .collect();
     assert!(cast_choices.is_empty(), "{cast_choices:?}");
@@ -1223,7 +1256,12 @@ fn awaken_the_maelstrom_token_copy_gets_enters_abilities() {
 /// Three players; P0's Plargg and Nassari's upkeep trigger exiles `tops` (P0's, P1's and
 /// P2's top cards); P1 is the opponent who chooses, and chooses `chosen`; P0 casts `cast`
 /// in that order. The trigger is resolved; returns the exiled cards.
-fn plargg(tops: [&str; 3], chosen: usize, cast: &[usize], targets: &[Entity]) -> (TestGame, Vec<ObjectId>) {
+fn plargg(
+    tops: [&str; 3],
+    chosen: usize,
+    cast: &[usize],
+    targets: &[Entity],
+) -> (TestGame, Vec<ObjectId>) {
     supported("Plargg and Nassari");
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Plargg and Nassari");
@@ -1277,12 +1315,20 @@ fn plargg_spells_cast_this_way_can_target_earlier_ones() {
     // A creature card and an Aura: the creature is still a spell as the Aura is cast, so
     // the Aura can't target it (here it can only enchant Plargg and Nassari).
     for order in [[0usize, 1], [1, 0]] {
-        let (mut t, c) = plargg(["Grizzly Bears", "Pacifism", "Lightning Bolt"], 2, &order, &[]);
+        let (mut t, c) = plargg(
+            ["Grizzly Bears", "Pacifism", "Lightning Bolt"],
+            2,
+            &order,
+            &[],
+        );
         let plargg = t.named_on_battlefield("Plargg and Nassari")[0];
         let pacifism = t.g.current(c[1]);
         let offered = crate::r_s02_common::target_candidates(&t, P0, 0);
         assert!(offered.iter().all(|x| !x.contains(&o(t.g.current(c[0])))));
-        assert_eq!(crate::r_s25_common::targets_of(&t, pacifism), vec![o(plargg)]);
+        assert_eq!(
+            crate::r_s25_common::targets_of(&t, pacifism),
+            vec![o(plargg)]
+        );
         t.resolve_all();
         let bears = t.g.current(c[0]);
         assert!(t.on_battlefield(bears));

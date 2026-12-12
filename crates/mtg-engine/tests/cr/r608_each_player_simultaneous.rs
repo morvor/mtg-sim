@@ -72,7 +72,9 @@ fn every_player_performs_an_instruction_before_anyone_performs_the_next() {
     for (i, e) in t.g.turn_events.iter().enumerate().skip(from) {
         match e {
             Event::Milled { .. } => milled.push(i),
-            Event::ZoneChange { to: Zone::Hand(_), .. } => returned.push(i),
+            Event::ZoneChange {
+                to: Zone::Hand(_), ..
+            } => returned.push(i),
             _ => {}
         }
     }
@@ -181,8 +183,14 @@ fn with_shared_team_turns_the_active_team_chooses_first() {
     t.resolve_all();
     let order = chooses_since(&t, from);
     assert_eq!(order.len(), 4, "{order:?}");
-    assert!(order[..2].contains(&P0) && order[..2].contains(&P1), "{order:?}");
-    assert!(order[2..].contains(&P2) && order[2..].contains(&P3), "{order:?}");
+    assert!(
+        order[..2].contains(&P0) && order[..2].contains(&P1),
+        "{order:?}"
+    );
+    assert!(
+        order[2..].contains(&P2) && order[2..].contains(&P3),
+        "{order:?}"
+    );
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 4);
 }
 

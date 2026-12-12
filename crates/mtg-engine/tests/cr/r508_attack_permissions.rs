@@ -43,8 +43,14 @@ fn enchanted_creature_can_attack_as_though_it_had_haste() {
     assert!(t.g.attach(energy, Entity::Object(sorcerer)));
     to_combat(&mut t, P0);
     t.g.recompute();
-    assert!(t.g.can_attack(sorcerer), "it can attack though summoning sick");
-    assert!(!t.g.can_attack(other), "other creatures are still summoning sick");
+    assert!(
+        t.g.can_attack(sorcerer),
+        "it can attack though summoning sick"
+    );
+    assert!(
+        !t.g.can_attack(other),
+        "other creatures are still summoning sick"
+    );
     // It doesn't have haste: its {T} ability still can't be activated (CR 302.6).
     assert!(!t.obj_now(sorcerer).has_keyword(KeywordKind::Haste));
     assert!(t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).is_err());
@@ -72,8 +78,12 @@ fn instill_energy_untaps_the_creature_only_as_its_ability_resolves() {
     assert!(t.g.attach(energy, Entity::Object(bears)));
     t.g.tap(bears);
     t.set_step(P0, Step::PrecombatMain);
-    t.activate(P0, energy, 0, &[]).expect("activated on its controller's turn");
-    assert!(t.obj_now(bears).tapped, "still tapped while the ability is on the stack");
+    t.activate(P0, energy, 0, &[])
+        .expect("activated on its controller's turn");
+    assert!(
+        t.obj_now(bears).tapped,
+        "still tapped while the ability is on the stack"
+    );
     t.resolve();
     assert!(!t.obj_now(bears).tapped, "the opponent's creature untaps");
     // Only once each turn.
@@ -275,7 +285,10 @@ fn master_warcraft_choices_must_follow_the_rules_for_attacking() {
     t.answer(
         P1,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(sick, Entity::Player(P1)), (giant, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (sick, Entity::Player(P1)),
+            (giant, Entity::Player(P1)),
+        ]),
     );
     // The active player's own choice is ignored.
     declare(&mut t, &[(giant, Entity::Player(P1))]);
@@ -404,7 +417,10 @@ fn master_warcraft_active_player_may_decline_attack_costs_chosen_for_them() {
         count_asked(&t, P1, |d| matches!(d, Decision::DeclareAttackers { .. })),
         2
     );
-    assert!(plains.iter().all(|l| !t.obj_now(*l).tapped), "nothing was paid");
+    assert!(
+        plains.iter().all(|l| !t.obj_now(*l).tapped),
+        "nothing was paid"
+    );
 }
 
 #[test]

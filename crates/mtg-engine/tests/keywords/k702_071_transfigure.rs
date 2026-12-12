@@ -29,10 +29,7 @@ fn search_candidates(t: &TestGame) -> Vec<Entity> {
 #[test]
 fn transfigure_sacrifices_it_to_put_a_creature_with_the_same_mana_value_onto_the_battlefield() {
     cr!("702.71", "702.71a");
-    ruling!(
-        "Fleshwrither",
-        "it can fetch only a creature"
-    );
+    ruling!("Fleshwrither", "it can fetch only a creature");
     assert_supported("Fleshwrither");
     let mut t = TestGame::new(2);
     // Mana value 4: Hill Giant (creature), Control Magic (enchantment); Serra Angel is 5.

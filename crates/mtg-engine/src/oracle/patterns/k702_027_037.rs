@@ -8,10 +8,10 @@
 //!   cost (CR 702.33f, 607.2i).
 
 use super::{ConditionPattern, EffectPattern, FollowupPattern, StaticPattern};
-use crate::oracle::effects::Builder;
 use crate::ability::*;
 use crate::keywords::KeywordKind;
 use crate::mana::ManaCost;
+use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 
@@ -66,9 +66,15 @@ pub fn kicker_cost_name(cost: &ManaCost) -> String {
 /// two kicker costs whose controller paid both, CR 702.33d).
 fn kicked_with(c: &str) -> Option<Condition> {
     let c = end(c);
-    let r = ["it ", "~ ", "this spell ", "this creature ", "this permanent "]
-        .iter()
-        .find_map(|p| c.strip_prefix(p))?;
+    let r = [
+        "it ",
+        "~ ",
+        "this spell ",
+        "this creature ",
+        "this permanent ",
+    ]
+    .iter()
+    .find_map(|p| c.strip_prefix(p))?;
     match r {
         "was kicked twice" => {
             return Some(Condition::Compare(Value::TimesKicked, Cmp::Ge, Value::c(2)))
@@ -231,11 +237,7 @@ inventory::submit! {
 /// "Each land card in your hand has cycling {R}.", "Each Sliver card in each player's hand
 /// has slivercycling {3}.": cycling granted to cards in hands, where it functions
 /// (CR 702.29a).
-fn cards_in_hand_have_cycling(
-    l: &str,
-    text: &str,
-    ctx: &CompileContext,
-) -> Option<Vec<Ability>> {
+fn cards_in_hand_have_cycling(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("each ")?;
     let (quality, rest) = r.split_once(" card in ")?;
     let (owner, granted) = if let Some(g) = rest.strip_prefix("your hand has ") {
@@ -275,13 +277,10 @@ fn cards_in_hand_have_cycling(
 
 /// "Each Vampire creature card you own that isn't on the battlefield has madness. The
 /// madness cost is equal to its mana cost." (see `kw/madness.rs`).
-fn cards_you_own_have_madness(
-    l: &str,
-    text: &str,
-    _ctx: &CompileContext,
-) -> Option<Vec<Ability>> {
+fn cards_you_own_have_madness(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("each ")?;
-    let (quality, rest) = r.split_once(" card you own that isn't on the battlefield has madness")?;
+    let (quality, rest) =
+        r.split_once(" card you own that isn't on the battlefield has madness")?;
     if end(rest) != ". the madness cost is equal to its mana cost" {
         return None;
     }

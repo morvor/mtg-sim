@@ -96,14 +96,12 @@ fn monstrous_is_a_designation_not_an_ability_or_copiable_value() {
     .var_objects(vars::CREATED)[0];
     assert!(!monstrous(&t, copy));
     // It stays monstrous until it leaves the battlefield: the new object isn't.
-    let back = t
-        .g
-        .move_object(lion, Zone::Exile, MoveCause::Effect, None)
-        .unwrap();
-    let back = t
-        .g
-        .move_object(back, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let back =
+        t.g.move_object(lion, Zone::Exile, MoveCause::Effect, None)
+            .unwrap();
+    let back =
+        t.g.move_object(back, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     t.g.recompute();
     assert!(!monstrous(&t, back));
     assert!(!t.obj(back).has_keyword(KeywordKind::Hexproof));

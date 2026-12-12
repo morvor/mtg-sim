@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn wolves_gang_up_and_take_damage_back() {
     cr!("120.3");
-    ruling!("Master of the Wild Hunt", "Only a Wolf creature tapped as part of the ability's effect can be dealt damage");
+    ruling!(
+        "Master of the Wild Hunt",
+        "Only a Wolf creature tapped as part of the ability's effect can be dealt damage"
+    );
     let mut t = TestGame::new(2);
     let master = t.battlefield(P0, "Master of the Wild Hunt");
     let w1 = t.battlefield(P0, "Grizzled Wolverine");
@@ -94,11 +97,10 @@ fn its_upkeep_trigger_creates_a_wolf() {
     t.set_step(P1, mtg_engine::turn::Step::End);
     t.advance_to(P0, mtg_engine::turn::Step::Draw);
     t.resolve_all();
-    let wolves = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|w| t.g.obj(**w).is_token() && t.g.obj(**w).chars.has_subtype("Wolf"))
-        .count();
+    let wolves =
+        t.g.battlefield
+            .iter()
+            .filter(|w| t.g.obj(**w).is_token() && t.g.obj(**w).chars.has_subtype("Wolf"))
+            .count();
     assert_eq!(wolves, 1);
 }

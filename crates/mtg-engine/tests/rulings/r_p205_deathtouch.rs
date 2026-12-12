@@ -31,7 +31,9 @@ fn a_deathtouch_trampler_dealt_lethal_damage_dies_before_avelines_trigger_resolv
     assert_eq!(
         t.g.turn_events
             .iter()
-            .filter(|e| matches!(e, Event::AbilityTriggeredOnStack { source, .. } if *source == aveline))
+            .filter(
+                |e| matches!(e, Event::AbilityTriggeredOnStack { source, .. } if *source == aveline)
+            )
             .count(),
         1
     );
@@ -55,12 +57,7 @@ fn ochran_assassin_destroys_only_as_many_blockers_as_it_deals_damage_to() {
         let mut t = TestGame::new(2);
         let assassin = t.battlefield(P0, "Ochran Assassin");
         if extra_power > 0 {
-            t.g.add_counters(
-                Entity::Object(assassin),
-                counters::PLUS1,
-                extra_power,
-                None,
-            );
+            t.g.add_counters(Entity::Object(assassin), counters::PLUS1, extra_power, None);
         }
         let bears: Vec<ObjectId> = (0..5).map(|_| t.battlefield(P1, "Grizzly Bears")).collect();
         to_beginning_of_combat(&mut t, P0);

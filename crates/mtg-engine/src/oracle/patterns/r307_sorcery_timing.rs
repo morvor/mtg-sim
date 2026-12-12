@@ -43,10 +43,7 @@ fn flash_then_sacrifice(block: &str, _ctx: &CompileContext) -> Option<Vec<Abilit
     });
     Some(vec![
         AbilityDef::new(AbilityKind::Static(flash), block),
-        AbilityDef::new(
-            AbilityKind::Static(StaticAbility::new(sacrifice)),
-            block,
-        ),
+        AbilityDef::new(AbilityKind::Static(StaticAbility::new(sacrifice)), block),
     ])
 }
 

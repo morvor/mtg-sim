@@ -73,7 +73,12 @@ fn ricochet_trap_needs_a_spell_with_exactly_one_target_instance() {
     // Seeds of Strength targeting the same creature three times.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
-    let seeds = cast_new(&mut t, P1, "Seeds of Strength", &[obj(bears), obj(bears), obj(bears)]);
+    let seeds = cast_new(
+        &mut t,
+        P1,
+        "Seeds of Strength",
+        &[obj(bears), obj(bears), obj(bears)],
+    );
     assert_eq!(
         t.obj(seeds).stack.as_ref().unwrap().chosen[0]
             .targets

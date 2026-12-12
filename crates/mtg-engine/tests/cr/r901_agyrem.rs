@@ -56,10 +56,11 @@ fn agyrem_returns_dead_creatures_at_the_next_end_step() {
     t.advance_to(P0, Step::End);
     t.resolve_all();
     // The white creature returns to the battlefield, the nonwhite one to its owner's hand.
-    assert!(t.g.permanents().any(|o| o.chars.name.as_str() == "Savannah Lions"));
     assert!(t
         .g
-        .players[P1.idx()]
+        .permanents()
+        .any(|o| o.chars.name.as_str() == "Savannah Lions"));
+    assert!(t.g.players[P1.idx()]
         .hand
         .iter()
         .any(|&c| t.g.obj(c).chars.name.as_str() == "Grizzly Bears"));

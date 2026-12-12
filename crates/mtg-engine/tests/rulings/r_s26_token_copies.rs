@@ -134,7 +134,10 @@ fn fated_infatuation_token_copies_only_the_printed_creature() {
     assert_eq!(toks.len(), 1);
     assert!(fresh(&t, toks[0]));
     assert_eq!(t.pt(toks[0]), (2, 2));
-    assert_eq!(t.obj_now(toks[0]).chars.colors, ColorSet::single(Color::Green));
+    assert_eq!(
+        t.obj_now(toks[0]).chars.colors,
+        ColorSet::single(Color::Green)
+    );
 }
 
 #[test]
@@ -192,7 +195,11 @@ fn helm_of_the_host_token_copies_only_the_printed_creature() {
     assert_eq!(t.pt(tok), (2, 2));
     assert_eq!(t.obj_now(tok).chars.colors, ColorSet::single(Color::Red));
     // The exception: the token isn't legendary (so both stay).
-    assert!(!t.obj_now(tok).chars.supertypes.contains(Supertype::Legendary));
+    assert!(!t
+        .obj_now(tok)
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary));
     assert!(t.on_battlefield(kiki));
 }
 
@@ -246,7 +253,10 @@ fn necroduality_token_copies_only_the_printed_zombie() {
     assert_eq!(t.obj_now(toks[0]).chars.name, "Scathe Zombies");
     assert!(fresh(&t, toks[0]));
     assert_eq!(t.pt(toks[0]), (2, 2));
-    assert_eq!(t.obj_now(toks[0]).chars.colors, ColorSet::single(Color::Black));
+    assert_eq!(
+        t.obj_now(toks[0]).chars.colors,
+        ColorSet::single(Color::Black)
+    );
 }
 
 #[test]

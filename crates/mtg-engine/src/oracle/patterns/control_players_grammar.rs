@@ -170,7 +170,8 @@ fn for_each_choose_player_at_random(l: &str, _b: &mut Builder) -> Option<Effect>
     if plural || !end(tail).is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
         return None;
     }
-    let random = crate::kw::choice_grammar::random_player_effect(SCRAMBLED_PLAYER, PlayerRef::EachPlayer)?;
+    let random =
+        crate::kw::choice_grammar::random_player_effect(SCRAMBLED_PLAYER, PlayerRef::EachPlayer)?;
     Some(Effect::Seq(vec![
         Effect::Store {
             var: SCRAMBLED,
@@ -239,11 +240,12 @@ fn choose_the_same_number(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let Effect::Store {
         var: first_var,
-        sel: Sel::Choose {
-            chooser: PlayerRef::You,
-            filter: first_filter,
-            ..
-        },
+        sel:
+            Sel::Choose {
+                chooser: PlayerRef::You,
+                filter: first_filter,
+                ..
+            },
     } = prev
     else {
         return false;
@@ -355,7 +357,10 @@ fn choose_new_targets_for_the_spell(l: &str, b: &mut Builder) -> Option<Effect> 
         Some(r) => (true, r),
         None => (false, r),
     };
-    if !matches!(r, "choose new targets for the spell" | "choose new targets for that spell") {
+    if !matches!(
+        r,
+        "choose new targets for the spell" | "choose new targets for that spell"
+    ) {
         return None;
     }
     if !b.in_trigger || !matches!(b.it, Sel::TriggerSpell) {

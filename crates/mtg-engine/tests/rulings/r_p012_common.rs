@@ -71,4 +71,3 @@ pub fn ral_emblem(t: &mut TestGame) {
     t.resolve_all();
     assert_eq!(t.g.command.len(), 1, "the emblem");
 }
-

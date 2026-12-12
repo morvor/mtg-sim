@@ -10,7 +10,10 @@ use mtg_engine::*;
 fn haste_is_a_static_ability_that_works_when_granted() {
     cr!("702.10a", "702.10b");
     let mut t = TestGame::new(2);
-    assert_eq!(printed_keywords("Raging Goblin", KeywordKind::Haste).len(), 1);
+    assert_eq!(
+        printed_keywords("Raging Goblin", KeywordKind::Haste).len(),
+        1
+    );
     // Fervor's static ability gives creatures its controller controls haste, including
     // ones that come under that player's control later.
     t.battlefield(P0, "Fervor");
@@ -82,9 +85,7 @@ fn haste_allows_untap_symbol_abilities_of_a_new_creature() {
     t.g.objects[order.0 as usize].tapped = true;
     t.lands(P0, "Plains", 3);
     let bears = t.graveyard(P0, "Grizzly Bears");
-    assert!(t
-        .activate(P0, order, 0, &[Entity::Object(bears)])
-        .is_err());
+    assert!(t.activate(P0, order, 0, &[Entity::Object(bears)]).is_err());
     t.clear_answers();
     t.battlefield(P0, "Fervor");
     assert!(t.activate(P0, order, 0, &[Entity::Object(bears)]).is_ok());
@@ -158,10 +159,12 @@ fn a_new_creature_that_loses_haste_before_attacking_cant_attack() {
     let bears = t.battlefield_sick(P0, "Grizzly Bears");
     let goblin = t.battlefield_sick(P0, "Goblin Piker");
     // Equip {0} to the Bears, then move it to the Goblin Piker.
-    t.activate(P0, greaves, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, greaves, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
     assert!(t.obj_now(bears).has_keyword(KeywordKind::Haste));
-    t.activate(P0, greaves, 0, &[Entity::Object(goblin)]).unwrap();
+    t.activate(P0, greaves, 0, &[Entity::Object(goblin)])
+        .unwrap();
     t.resolve_all();
     assert!(!t.obj_now(bears).has_keyword(KeywordKind::Haste));
     assert!(t.obj_now(goblin).has_keyword(KeywordKind::Haste));

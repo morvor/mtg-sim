@@ -108,15 +108,14 @@ fn a_regenerated_permanent_isnt_destroyed() {
     let troll = t.battlefield(P0, "Cudgel Troll");
     t.battlefield(P0, "Forest");
     let hand = t.hand_size(P0);
-    let regen = t
-        .g
-        .obj(troll)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| a.text.contains("Regenerate"))
-        .unwrap()
-        .uid;
+    let regen =
+        t.g.obj(troll)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| a.text.contains("Regenerate"))
+            .unwrap()
+            .uid;
     t.g.turn.priority = Some(P0);
     t.g.activate_ability(P0, troll, regen).unwrap();
     t.resolve_all();

@@ -718,10 +718,8 @@ fn damage_clause(l: &str, b: &mut Builder, verb: &str) -> Option<Effect> {
         // target creature" (Dragonspark Reactor): a later part's "that much" is the amount
         // the previous part states, dealt even if that part's recipient became illegal
         // (CR 608.2b).
-        if let (
-            Effect::DealDamage { amount, .. },
-            Some(Effect::DealDamage { amount: prev, .. }),
-        ) = (&mut e, effects.last())
+        if let (Effect::DealDamage { amount, .. }, Some(Effect::DealDamage { amount: prev, .. })) =
+            (&mut e, effects.last())
         {
             if matches!(amount, Value::EventAmount) {
                 *amount = prev.clone();

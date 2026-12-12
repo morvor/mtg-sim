@@ -219,9 +219,7 @@ fn if_it_has_counters(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let it = b.it.clone();
-    if matches!(it, Sel::None)
-        || super::oracle_hardening_referents::is_no_referent(&it)
-    {
+    if matches!(it, Sel::None) || super::oracle_hardening_referents::is_no_referent(&it) {
         return None;
     }
     let then = crate::oracle::effects::parse_clause(rest, b)?;

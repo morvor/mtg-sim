@@ -43,7 +43,16 @@ fn teams_of_four_seat_and_range_like_the_example() {
     assert_eq!(g.multiplayer.seats, (0..8).collect::<Vec<_>>());
     assert_eq!(setup::emperor_seats(&teams), vec![1, 5]);
     let t = TestGame::with_config(8, GameConfig::emperor(teams));
-    for (seat, range) in [(0, 1), (1, 3), (2, 2), (3, 1), (4, 1), (5, 3), (6, 2), (7, 1)] {
+    for (seat, range) in [
+        (0, 1),
+        (1, 3),
+        (2, 2),
+        (3, 1),
+        (4, 1),
+        (5, 3),
+        (6, 2),
+        (7, 1),
+    ] {
         assert_eq!(
             t.g.range_of_influence(PlayerId(seat)),
             Some(range),

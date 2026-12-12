@@ -4,9 +4,9 @@
 //! historic permanent, and casting historic spells as though they had flash.
 
 use crate::r_p039_common::*;
+use crate::r_p039_creatureland::activate_text;
 use crate::r_s01_common::{supported, triggers_on_stack};
 use crate::r_s02_common::{can_cast, target_candidates};
-use crate::r_p039_creatureland::activate_text;
 use mtg_engine::keywords::KeywordKind as Keyword;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;

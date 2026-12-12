@@ -16,7 +16,8 @@ use crate::oracle::phrases::end;
 /// "for as long as it remains exiled, it has "you may cast ~ from exile [condition].""
 fn exiled_card_has_cast_permission(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let r = l.strip_prefix("for as long as it remains exiled, it has \"you may cast ~ from exile")?;
+    let r =
+        l.strip_prefix("for as long as it remains exiled, it has \"you may cast ~ from exile")?;
     let cond = r.strip_suffix(".\"").or_else(|| r.strip_suffix('"'))?;
     if cond.contains('"') {
         return None;
@@ -68,8 +69,9 @@ fn those_tokens_have(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let mut sub = Builder::new(b.ctx);
     let probe = format!("create a 1/1 colorless ooze creature token with {q}");
-    let Some(Effect::CreateToken { spec: probe_spec, .. }) =
-        crate::oracle::effects::parse_clause(&probe, &mut sub)
+    let Some(Effect::CreateToken {
+        spec: probe_spec, ..
+    }) = crate::oracle::effects::parse_clause(&probe, &mut sub)
     else {
         return false;
     };
@@ -131,7 +133,10 @@ fn gains_this_cards_other_abilities(l: &str, b: &mut Builder) -> Option<Effect> 
     }
     Some(Effect::Modify {
         what,
-        mods: abilities.into_iter().map(Modification::AddAbility).collect(),
+        mods: abilities
+            .into_iter()
+            .map(Modification::AddAbility)
+            .collect(),
         duration: Duration::Permanent,
     })
 }
@@ -198,7 +203,8 @@ fn inside_quotes(l: &str) -> bool {
 fn the_exiled_card_in_granted(l: &str, b: &mut Builder) -> Option<Effect> {
     const P: &str = "the exiled card";
     let l = end(l);
-    if !l.contains(P) || l.contains('"') || b.named.iter().any(|(n, _)| n == P) || !inside_quotes(l) {
+    if !l.contains(P) || l.contains('"') || b.named.iter().any(|(n, _)| n == P) || !inside_quotes(l)
+    {
         return None;
     }
     let exiled = Sel::All(Filter::and(vec![
@@ -269,7 +275,10 @@ fn grants_ability_about_the_exiled_card(l: &str, prev: &mut Effect, b: &mut Buil
     };
     if !serde_json::to_string(&e)
         .unwrap_or_default()
-        .contains(&format!("{{\"Var\":{}}}", crate::granted_captures::CAPTURED_EXILED))
+        .contains(&format!(
+            "{{\"Var\":{}}}",
+            crate::granted_captures::CAPTURED_EXILED
+        ))
     {
         return false;
     }
@@ -327,7 +336,8 @@ fn granting_spell_caster(block: &str, ctx: &crate::oracle::CompileContext) -> Op
         return None;
     }
     let text = block.replace(&phrase, CASTER_PHRASE);
-    let raw = crate::oracle::raw_text().replace(&format!("the player who cast {name}"), CASTER_PHRASE);
+    let raw =
+        crate::oracle::raw_text().replace(&format!("the player who cast {name}"), CASTER_PHRASE);
     NAMING_CASTER.with(|n| n.set(true));
     let out = crate::oracle::with_raw_text(&raw, || crate::oracle::parse_ability(&text, ctx));
     NAMING_CASTER.with(|n| n.set(false));
@@ -363,7 +373,11 @@ fn each_other_card_in_exile(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     // The card filter of the instruction: "card you own in exile", without the referent.
     let card = serde_json::to_value(Filter::Card).unwrap_or_default();
     let not_it = serde_json::to_value(Filter::not(Filter::In(Box::new(it)))).unwrap_or_default();
-    fn add_after(v: &mut serde_json::Value, card: &serde_json::Value, add: &serde_json::Value) -> usize {
+    fn add_after(
+        v: &mut serde_json::Value,
+        card: &serde_json::Value,
+        add: &serde_json::Value,
+    ) -> usize {
         match v {
             serde_json::Value::Array(a) => {
                 let mut n = 0;

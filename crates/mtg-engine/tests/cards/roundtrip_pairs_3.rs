@@ -2,15 +2,18 @@
 //! mismatches from the long tail (the two-card clusters).
 
 use mtg_engine::events::Event;
-use mtg_engine::testing::*;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::testing::*;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 /// Puts the real Aura `name` onto the battlefield under `p`'s control attached to `to`.
 fn attach_new(t: &mut TestGame, p: PlayerId, name: &str, to: ObjectId) -> ObjectId {
     let id = t.battlefield(p, name);
-    assert!(t.g.attach(id, Entity::Object(to)), "{name} couldn't be attached");
+    assert!(
+        t.g.attach(id, Entity::Object(to)),
+        "{name} couldn't be attached"
+    );
     t.g.recompute();
     id
 }
@@ -90,12 +93,11 @@ fn abdel_adrian_makes_a_soldier_for_an_exiled_token_too() {
     t.enter(P0, "Abdel Adrian, Gorion's Ward");
     t.resolve_all();
     assert!(!t.on_battlefield(bears) && !t.on_battlefield(treasure));
-    let soldiers = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Soldier"))
-        .count();
+    let soldiers =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Soldier"))
+            .count();
     assert_eq!(soldiers, 2, "{}", t.dump_log());
 }
 
@@ -159,12 +161,11 @@ fn abdel_adrian_leaving_first_exiles_nothing_and_makes_no_soldiers() {
     t.settle();
     t.resolve_all();
     assert!(t.on_battlefield(bears), "{}", t.dump_log());
-    let soldiers = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Soldier"))
-        .count();
+    let soldiers =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Soldier"))
+            .count();
     assert_eq!(soldiers, 0, "{}", t.dump_log());
 }
 
@@ -267,7 +268,10 @@ fn discard_and_shuffle(t: &TestGame, p: PlayerId) -> (usize, usize) {
 #[test]
 fn gamble_shuffles_after_the_random_discard() {
     cr!("608.2c", "701.24a");
-    ruling!("Gamble", "You might end up discarding the card you searched for.");
+    ruling!(
+        "Gamble",
+        "You might end up discarding the card you searched for."
+    );
     ruling!(
         "Library of Leng",
         "The discard triggers anything else that triggers on discards."

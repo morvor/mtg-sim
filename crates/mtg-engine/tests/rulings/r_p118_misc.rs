@@ -206,12 +206,11 @@ fn free_casts_of_x_spells_choose_zero() {
     t.resolve();
     assert!(t.in_exile("Blaze"));
     // (Narset's prowess trigger for the copy is above it.)
-    let top = *t
-        .g
-        .stack
-        .iter()
-        .find(|id| t.g.obj(**id).chars.name == "Blaze")
-        .expect("the copy was cast");
+    let top =
+        *t.g.stack
+            .iter()
+            .find(|id| t.g.obj(**id).chars.name == "Blaze")
+            .expect("the copy was cast");
     assert_ne!(x_of(&t, top), Some(5));
     t.resolve_all();
     assert_eq!(lost(&t, P1), 0, "X = 0");
@@ -266,7 +265,11 @@ fn velomachus_casting_nothing_puts_all_seven_on_the_bottom() {
     assert!(lib[..3].iter().all(|n| n == "Forest"), "{lib:?}");
     let bottom = &lib[n - 7..];
     assert!(bottom.contains(&"Shock".to_string()), "{lib:?}");
-    assert_eq!(bottom.iter().filter(|n| *n == "Island").count(), 6, "{lib:?}");
+    assert_eq!(
+        bottom.iter().filter(|n| *n == "Island").count(),
+        6,
+        "{lib:?}"
+    );
 }
 
 // --- sets of creatures, base power and toughness ---------------------------------------------------
@@ -306,7 +309,11 @@ fn obuun_overwrites_earlier_pt_setting_and_keeps_abilities() {
     );
     supported("Obuun, Mul Daya Ancestor");
     let set = |t: &mut TestGame, id: ObjectId, n: i32| {
-        modify(t, id, vec![Modification::SetPT(Some(Value::c(n)), Some(Value::c(n)))]);
+        modify(
+            t,
+            id,
+            vec![Modification::SetPT(Some(Value::c(n)), Some(Value::c(n)))],
+        );
     };
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Obuun, Mul Daya Ancestor");
@@ -376,14 +383,18 @@ fn aurelia_bonuses_by_color_and_kept_after_color_changes() {
         t.resolve_all();
         assert_eq!(t.pt(c), pt, "{name}");
         assert_eq!(has_kw(&mut t, c, KeywordKind::Trample), trample, "{name}");
-        assert_eq!(has_kw(&mut t, c, KeywordKind::Vigilance), vigilance, "{name}");
+        assert_eq!(
+            has_kw(&mut t, c, KeywordKind::Vigilance),
+            vigilance,
+            "{name}"
+        );
         if trample && vigilance {
             modify(
                 &mut t,
                 c,
-                vec![Modification::SetColors(mtg_engine::types::ColorSet::single(
-                    mtg_engine::types::Color::Blue,
-                ))],
+                vec![Modification::SetColors(
+                    mtg_engine::types::ColorSet::single(mtg_engine::types::Color::Blue),
+                )],
             );
             assert!(has_kw(&mut t, c, KeywordKind::Trample), "{name}");
             assert!(has_kw(&mut t, c, KeywordKind::Vigilance), "{name}");
@@ -464,7 +475,10 @@ fn szarel_lets_you_play_lands_from_the_graveyard_only_normally() {
     let steppe = t.graveyard(P0, "Secluded Steppe");
     let in_hand = t.hand(P0, "Secluded Steppe");
     assert!(can_activate(&mut t, P0, in_hand), "cycling from hand");
-    assert!(!can_activate(&mut t, P0, steppe), "no cycling from the graveyard");
+    assert!(
+        !can_activate(&mut t, P0, steppe),
+        "no cycling from the graveyard"
+    );
     assert!(can_play_land(&mut t, P0, steppe));
     // Not with something on the stack, nor outside a main phase.
     let szarel = t.named_on_battlefield("Szarel, Genesis Shepherd")[0];
@@ -488,7 +502,13 @@ fn temple_of_power_adds_up_noncombat_damage_from_several_red_sources() {
     );
     supported("Ojer Axonil, Deepest Might // Temple of Power");
     let mut t = TestGame::new(2);
-    let temple = enter_with(&mut t, P0, "Ojer Axonil, Deepest Might // Temple of Power", 0, true);
+    let temple = enter_with(
+        &mut t,
+        P0,
+        "Ojer Axonil, Deepest Might // Temple of Power",
+        0,
+        true,
+    );
     assert_eq!(t.obj_now(temple).chars.name, "Temple of Power");
     let wurm = t.battlefield(P1, "Craw Wurm");
     let giant = t.battlefield(P1, "Hill Giant");
@@ -497,7 +517,10 @@ fn temple_of_power_adds_up_noncombat_damage_from_several_red_sources() {
     // (The Temple may have been tapped for the Shock's mana.)
     t.g.objects[temple.0 as usize].tapped = false;
     t.lands(P0, "Mountain", 3);
-    assert!(t.activate(P0, temple, 1, &[]).is_err(), "only 2 damage so far");
+    assert!(
+        t.activate(P0, temple, 1, &[]).is_err(),
+        "only 2 damage so far"
+    );
     t.g.players[0].mana_pool = Default::default();
     cast_new(&mut t, P0, "Shock", &[obj(giant)]);
     t.resolve_all();
@@ -641,7 +664,14 @@ fn grenzo_puts_the_creature_onto_the_battlefield_from_the_graveyard() {
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert!(!t.in_graveyard(P0, "Grizzly Bears"));
     let came_from_graveyard = t.g.turn_events.iter().any(|e| {
-        matches!(e, mtg_engine::events::Event::ZoneChange { from: Zone::Graveyard(_), to: Zone::Battlefield, .. })
+        matches!(
+            e,
+            mtg_engine::events::Event::ZoneChange {
+                from: Zone::Graveyard(_),
+                to: Zone::Battlefield,
+                ..
+            }
+        )
     });
     assert!(came_from_graveyard, "{}", t.dump_log());
 }
@@ -656,7 +686,12 @@ fn grenzo_puts_the_creature_onto_the_battlefield_from_exile_under_leyline() {
     supported("Leyline of the Void");
     let mut t = grenzo(true);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(!t.in_exile("Grizzly Bears"));
 }
 

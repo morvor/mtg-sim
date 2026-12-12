@@ -197,7 +197,11 @@ fn ending_the_turn_during_combat_removes_creatures_from_combat() {
         Answer::Attackers(vec![(bear, Entity::Player(P1))]),
     );
     t.advance_to(P0, Step::DeclareBlockers);
-    assert!(t.g.combat.as_ref().is_some_and(|c| c.attacker(bear).is_some()));
+    assert!(t
+        .g
+        .combat
+        .as_ref()
+        .is_some_and(|c| c.attacker(bear).is_some()));
     t.activate(P0, sundial, 0, &[]).unwrap();
     both_pass(&mut t, P0);
     assert!(t.g.combat.is_none());

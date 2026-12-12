@@ -170,7 +170,14 @@ fn x_in_a_mana_cost_counts_as_zero_for_pyromancy_and_wand_of_ith() {
     let pyro = t.battlefield(P0, "Pyromancy");
     t.hand(P0, "Fireball");
     pool(&mut t, P0, &[ManaType::C], 3);
-    act(&mut t, P0, pyro, "Discard a card at random", &[Entity::Player(P1)]).expect("Pyromancy");
+    act(
+        &mut t,
+        P0,
+        pyro,
+        "Discard a card at random",
+        &[Entity::Player(P1)],
+    )
+    .expect("Pyromancy");
     t.resolve_all();
     assert_eq!(t.life(P1), 19, "Fireball's mana value is 1");
     // Wand of Ith: P1 pays life equal to Fireball's mana value (1) to keep it.
@@ -179,7 +186,14 @@ fn x_in_a_mana_cost_counts_as_zero_for_pyromancy_and_wand_of_ith() {
     t.hand(P1, "Fireball");
     pool(&mut t, P0, &[ManaType::C], 3);
     t.answer_yes(P1, true);
-    act(&mut t, P0, wand, "reveals a card at random", &[Entity::Player(P1)]).expect("Wand");
+    act(
+        &mut t,
+        P0,
+        wand,
+        "reveals a card at random",
+        &[Entity::Player(P1)],
+    )
+    .expect("Wand");
     t.resolve_all();
     assert!(t.in_hand(P1, "Fireball"));
     assert_eq!(t.life(P1), 19);
@@ -252,15 +266,23 @@ fn kindle_the_carnage_damage_iterations_are_separate_and_deaths_wait() {
     let hits = |id: ObjectId| {
         t.g.turn_events
             .iter()
-            .filter(|e| matches!(e, Event::Damage { target: Entity::Object(o), source, .. }
-                if *o == id && *source == kindle))
+            .filter(|e| {
+                matches!(e, Event::Damage { target: Entity::Object(o), source, .. }
+                if *o == id && *source == kindle)
+            })
             .count()
     };
     assert_eq!(hits(bears), 2, "dealt damage again after lethal damage");
     assert_eq!(hits(wurm), 2);
-    assert!(!t.on_battlefield(bears) && !t.on_battlefield(wurm), "4 damage each");
+    assert!(
+        !t.on_battlefield(bears) && !t.on_battlefield(wurm),
+        "4 damage each"
+    );
     assert!(t.in_graveyard(P1, "Grizzly Bears") && t.in_graveyard(P1, "Craw Wurm"));
-    assert!(t.on_battlefield(skel), "one shield saved it from both instances");
+    assert!(
+        t.on_battlefield(skel),
+        "one shield saved it from both instances"
+    );
     assert!(t.obj_now(skel).tapped);
 }
 
@@ -318,7 +340,14 @@ fn eldritch_evolution_uses_the_sacrificed_creatures_mana_value() {
     let giant = t.battlefield(P0, "Hill Giant");
     let mp = t.battlefield(P0, "Mirrorpool");
     pool(&mut t, P0, &[ManaType::C], 5);
-    act(&mut t, P0, mp, "Create a token that's a copy", &[obj(giant)]).expect("Mirrorpool");
+    act(
+        &mut t,
+        P0,
+        mp,
+        "Create a token that's a copy",
+        &[obj(giant)],
+    )
+    .expect("Mirrorpool");
     t.resolve_all();
     let copy = tokens(&t, P0)[0];
     assert_eq!(
@@ -401,7 +430,11 @@ fn karn_stops_activated_but_not_triggered_abilities_of_opponents_artifacts() {
     t.advance_to(P1, Step::Upkeep);
     t.settle();
     t.resolve_all();
-    assert_eq!(t.counters(boiler, "plague"), 1, "the upkeep trigger still works");
+    assert_eq!(
+        t.counters(boiler, "plague"),
+        1,
+        "the upkeep trigger still works"
+    );
 }
 
 #[test]
@@ -442,7 +475,9 @@ fn viviens_delayed_trigger_resolves_before_the_creature_spell() {
     supported("Vivien, Monsters' Advocate");
     let mut t = TestGame::new(2);
     let vivien = t.battlefield(P0, "Vivien, Monsters' Advocate");
-    t.g.objects[vivien.0 as usize].counters.insert("loyalty".into(), 5);
+    t.g.objects[vivien.0 as usize]
+        .counters
+        .insert("loyalty".into(), 5);
     let bears = t.library_top(P0, "Grizzly Bears");
     act(&mut t, P0, vivien, "When you next cast", &[]).expect("-2");
     t.resolve_all();

@@ -19,7 +19,8 @@ fn full_text_of(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability
     let mut mods = vec![Modification::FullTextOf(Box::new(card.clone()))];
     if !rest.is_empty() {
         // " and has the text "{2}: Discard a card."": quoted in the original text.
-        rest.strip_prefix(" and has the text \"")?.strip_suffix('"')?;
+        rest.strip_prefix(" and has the text \"")?
+            .strip_suffix('"')?;
         let (_, quoted) = text.split_once(" and has the text \"")?;
         let quoted = quoted.trim_end().trim_end_matches('.').trim_end();
         let quoted = quoted.strip_suffix('"')?;
@@ -54,7 +55,10 @@ fn top_of_graveyard(c: &str) -> Option<Condition> {
     if plural || !rest.trim().is_empty() || !d.ends_with(" card") {
         return None;
     }
-    Some(Condition::SelMatches(Sel::TopOfGraveyard(PlayerRef::You), f))
+    Some(Condition::SelMatches(
+        Sel::TopOfGraveyard(PlayerRef::You),
+        f,
+    ))
 }
 
 inventory::submit! { ConditionPattern { name: "the top card of your graveyard is a [quality] card", priority: 100, parse: top_of_graveyard } }

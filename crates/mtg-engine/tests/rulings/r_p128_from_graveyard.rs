@@ -269,7 +269,11 @@ fn evershrike_is_returned_then_exiled_without_an_aura() {
         // Aura, was exiled while the ability was still resolving: by the time anyone
         // could act, it's gone.
         t.settle();
-        assert_eq!(triggers_on_stack(&t, "gain 1 life"), 1, "{what}: it entered");
+        assert_eq!(
+            triggers_on_stack(&t, "gain 1 life"),
+            1,
+            "{what}: it entered"
+        );
         assert_eq!(t.on_battlefield(es), stays, "{what}");
         if !stays {
             assert!(is_in(&t, es, Zone::Exile), "{what}");

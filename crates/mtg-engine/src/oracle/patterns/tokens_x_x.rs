@@ -65,8 +65,8 @@ inventory::submit! { EffectPattern { name: "tokens: create an X/X token", priori
 /// "[clause], where X is the difference between those players' life totals": the two
 /// players are the last two player targets.
 fn where_x_is_life_difference(l: &str, b: &mut Builder) -> Option<Effect> {
-    let clause = end(l)
-        .strip_suffix(", where x is the difference between those players' life totals")?;
+    let clause =
+        end(l).strip_suffix(", where x is the difference between those players' life totals")?;
     let players: Vec<u8> = b
         .targets
         .iter()

@@ -30,7 +30,9 @@ fn cast_exiled_with_total(l: &str, _b: &mut Builder) -> Option<Effect> {
     // "You may cast": casting none is choosing to cast no spell.
     let l = l.strip_prefix("you may ").unwrap_or(l);
     let r = l
-        .strip_prefix("cast any number of spells from among cards exiled with ~ with total mana value ")?
+        .strip_prefix(
+            "cast any number of spells from among cards exiled with ~ with total mana value ",
+        )?
         .strip_suffix(" or less without paying their mana costs")?;
     let total = match r {
         "x" => None,

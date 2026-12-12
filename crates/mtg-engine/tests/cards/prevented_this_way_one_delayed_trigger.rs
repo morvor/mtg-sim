@@ -26,7 +26,11 @@ fn sacred_boon_one_delayed_trigger_puts_every_counter_at_once() {
     mana(&mut t, P0);
     t.cast_with(P0, boon, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
-    assert_eq!(t.g.delayed_triggers.len(), 1, "created as the spell resolves");
+    assert_eq!(
+        t.g.delayed_triggers.len(),
+        1,
+        "created as the spell resolves"
+    );
     // The shield prevents 1, then 2 (two damage events).
     t.g.deal_damage(giant, Entity::Object(bears), 1, false);
     t.g.flush_events();

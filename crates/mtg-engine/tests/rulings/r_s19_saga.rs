@@ -170,19 +170,18 @@ fn chapters_that_trigger_together_are_ordered_and_targeted_as_they_go_on_the_sta
         // Both are on the stack, chapter I with its target chosen, neither resolved.
         let on_stack = chapters_on_stack(&t, s);
         assert_eq!(on_stack.len(), 2);
-        let chapter_1 = t
-            .g
-            .stack
-            .iter()
-            .copied()
-            .find(|id| {
-                t.g.obj(*id)
-                    .stack
-                    .as_ref()
-                    .and_then(|si| si.event.as_ref())
-                    .is_some_and(|e| e.amount == 1)
-            })
-            .unwrap();
+        let chapter_1 =
+            t.g.stack
+                .iter()
+                .copied()
+                .find(|id| {
+                    t.g.obj(*id)
+                        .stack
+                        .as_ref()
+                        .and_then(|si| si.event.as_ref())
+                        .is_some_and(|e| e.amount == 1)
+                })
+                .unwrap();
         let si = t.g.obj(chapter_1).stack.as_ref().unwrap();
         assert_eq!(si.chosen[0].targets, vec![vec![Entity::Object(anthem)]]);
         assert!(t.on_battlefield(anthem));
@@ -238,7 +237,12 @@ fn a_chapter_ability_on_the_stack_is_independent_of_the_saga_curly_quotes() {
     let s = blank_saga(&mut t, "Kiora Bests the Sea God");
     add_lore(&mut t, s, 1);
     assert_eq!(chapters_on_stack(&t, s), vec![1]);
-    t.g.move_object(s, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        s,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Kraken").len(), 1);
 }

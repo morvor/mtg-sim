@@ -191,12 +191,11 @@ fn kalastria_highborn_triggers_per_vampire_and_does_nothing_with_an_illegal_targ
 
 /// Deals 3 damage to each creature on the battlefield at once.
 fn damage_at_once_all(t: &mut TestGame) {
-    let hits: Vec<(Entity, u32)> = t
-        .g
-        .permanents()
-        .filter(|o| o.is(mtg_engine::types::CardType::Creature))
-        .map(|o| (Entity::Object(o.id), 3))
-        .collect();
+    let hits: Vec<(Entity, u32)> =
+        t.g.permanents()
+            .filter(|o| o.is(mtg_engine::types::CardType::Creature))
+            .map(|o| (Entity::Object(o.id), 3))
+            .collect();
     damage_at_once(t, &hits);
 }
 
@@ -295,7 +294,7 @@ fn blood_age_general_pumps_only_spirits_attacking_as_it_resolves_until_end_of_tu
         &mut t,
         mass,
         vec![mtg_engine::ability::Modification::RemoveSubtypes(vec![
-            "Spirit".into()
+            "Spirit".into(),
         ])],
     );
     assert_eq!(t.pt(mass), (4, 3));
@@ -385,7 +384,10 @@ fn hikari_may_exile_itself_leaving_before_the_spell_resolves() {
         "Hikari, Twilight Guardian",
         "If you exile Hikari, it leaves the battlefield before the spell that triggered it resolves its ability, so it will be unaffected by that spell."
     );
-    ruling!("Hikari, Twilight Guardian", "You may choose not to exile Hikari.");
+    ruling!(
+        "Hikari, Twilight Guardian",
+        "You may choose not to exile Hikari."
+    );
     supported("Hikari, Twilight Guardian");
     for exile in [true, false] {
         let mut t = TestGame::new(2);
@@ -463,7 +465,11 @@ fn long_forgotten_gohei_reduces_the_total_cost_with_splice_once() {
         }
         let dealt = 20 - t.life(P1);
         let alone = if main == "Lava Spike" { 3 } else { 2 };
-        assert_eq!(dealt == alone + 2, spliced, "{main} with {mountains}: {r:?} {dealt}");
+        assert_eq!(
+            dealt == alone + 2,
+            spliced,
+            "{main} with {mountains}: {r:?} {dealt}"
+        );
         if spliced {
             assert_eq!(tapped_lands(&t, P0), mountains);
         }
@@ -490,7 +496,10 @@ fn teller_of_tales_chooses_tap_or_untap_on_resolution() {
         cast_new(&mut t, P0, "Gnarled Mass", &[]);
         t.settle();
         assert_eq!(t.stack_len(), 2);
-        assert!(seen.lock().unwrap().is_empty(), "no choice before resolution");
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "no choice before resolution"
+        );
         t.resolve();
         assert_eq!(seen.lock().unwrap().len(), 1, "{word}");
         assert_eq!(t.obj_now(bears).tapped, tapped_after, "{word}");
@@ -509,7 +518,10 @@ fn faces_of_the_past_taps_or_untaps_all_sharing_a_type_chosen_on_resolution() {
         "You either tap all of them or untap all of them. You can’t tap some and untap others."
     );
     supported("Faces of the Past");
-    for (word, after) in [("tap", [true, true, false]), ("untap", [false, false, false])] {
+    for (word, after) in [
+        ("tap", [true, true, false]),
+        ("untap", [false, false, false]),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Faces of the Past");
         let dying = t.battlefield(P1, "Grizzly Bears");
@@ -608,8 +620,18 @@ fn splice_is_offered_by_the_total_cost_with_increases_and_alternative_costs() {
         assert!(r.is_ok(), "{permanent} {mountains}: {r:?}");
         t.resolve_all();
         let dealt = 20 - t.life(P1);
-        assert_eq!(dealt, if spliced { 5 } else { 3 }, "{permanent} {mountains}");
-        let paid = if free { 2 } else if spliced { 4 } else { 2 };
+        assert_eq!(
+            dealt,
+            if spliced { 5 } else { 3 },
+            "{permanent} {mountains}"
+        );
+        let paid = if free {
+            2
+        } else if spliced {
+            4
+        } else {
+            2
+        };
         assert_eq!(tapped_lands(&t, P0), paid, "{permanent} {mountains}");
     }
 }

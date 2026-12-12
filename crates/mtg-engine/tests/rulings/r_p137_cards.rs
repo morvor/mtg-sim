@@ -5,11 +5,11 @@
 //! spell to finish, play permissions following the normal timing rules, a punisher trigger
 //! that triggers twice, and "each player who can't" after a sacrifice.
 
-use crate::r_p137_common::*;
 use crate::r_p108_common::put_counters;
+use crate::r_p137_common::*;
+use crate::r_s01_common::{tapped_lands, with_subtype};
 use crate::r_s02_common::can_play_land;
 use crate::r_s07_common::cast_methods;
-use crate::r_s01_common::{tapped_lands, with_subtype};
 use crate::r_s08_common::mana_value;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType;
@@ -331,7 +331,10 @@ fn awaken_the_blood_avatar_sacrifices_more_creatures_than_reduce_its_cost() {
     let card = t.hand(P0, "Extus, Oriq Overlord // Awaken the Blood Avatar");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Number(5));
     t.cast(P0, card).method(CastMethod::Half(1)).go();
-    assert!(mine.iter().all(|c| !t.on_battlefield(*c)), "all five sacrificed");
+    assert!(
+        mine.iter().all(|c| !t.on_battlefield(*c)),
+        "all five sacrificed"
+    );
     assert_eq!(tapped_lands(&t, P0), 2, "{{B}}{{R}} still paid");
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Avatar").len(), 1);
@@ -351,7 +354,9 @@ fn kayas_guile_modes_in_order_and_triggers_wait() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     // P1 chooses its creature before the Spirit exists.
     let seen = watch(&mut t, P1, is_choose, |g| {
-        g.permanents().filter(|o| o.chars.has_subtype("Spirit")).count()
+        g.permanents()
+            .filter(|o| o.chars.has_subtype("Spirit"))
+            .count()
     });
     give_mana_for(&mut t, P0, "Kaya's Guile");
     let spell = t.hand(P0, "Kaya's Guile");
@@ -528,9 +533,7 @@ fn single_combat_players_choose_in_turn_order_then_sacrifice_the_rest() {
     }
     let seen = [P0, P1, P2].map(|p| {
         watch(&mut t, p, is_choose, |g| {
-            g.permanents()
-                .filter(|o| o.is(CardType::Creature))
-                .count()
+            g.permanents().filter(|o| o.is(CardType::Creature)).count()
         })
     });
     give_mana_for(&mut t, P0, "Single Combat");
@@ -540,7 +543,11 @@ fn single_combat_players_choose_in_turn_order_then_sacrifice_the_rest() {
     t.resolve_all();
     assert_eq!(choosers_since(&t, from), vec![P1, P2, P0]);
     for s in &seen {
-        assert_eq!(*s.lock().unwrap(), vec![3], "nothing sacrificed while choosing");
+        assert_eq!(
+            *s.lock().unwrap(),
+            vec![3],
+            "nothing sacrificed while choosing"
+        );
     }
     assert!(kept.iter().all(|k| t.on_battlefield(*k)));
     assert!(lost.iter().all(|l| !t.on_battlefield(*l)));

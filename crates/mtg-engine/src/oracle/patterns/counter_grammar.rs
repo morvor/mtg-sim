@@ -211,9 +211,12 @@ pub fn holder(s: &str, b: &mut Builder) -> Option<Sel> {
     if !s.contains(' ') && !s.is_empty() {
         let name = b.ctx.card_name.to_lowercase();
         let first = b.ctx.card_name.split(' ').next().unwrap_or_default();
-        let pw_type = crate::types::subtype_kinds(first)
-            .contains(&crate::types::SubtypeKind::Planeswalker);
-        if b.ctx.type_line.supertypes.contains(crate::types::Supertype::Legendary)
+        let pw_type =
+            crate::types::subtype_kinds(first).contains(&crate::types::SubtypeKind::Planeswalker);
+        if b.ctx
+            .type_line
+            .supertypes
+            .contains(crate::types::Supertype::Legendary)
             && pw_type
             && name.strip_prefix(s).is_some_and(|r| r.starts_with(' '))
         {
@@ -419,7 +422,6 @@ fn remove_effect(q: Qty, what: Sel, kind: Option<CounterKind>) -> Effect {
 
 inventory::submit! { EffectPattern { name: "counter grammar: remove [quantity] counters from [holder]", priority: 400, parse: remove_counters } }
 
-
 /// The variable a chosen holder is stored in ("Put a +1/+1 counter on a creature you
 /// control. It gains double strike until end of turn.").
 pub const CHOSEN: Var = vars::USER + 4123;
@@ -544,7 +546,10 @@ fn amount_value(a: &str, b: &mut Builder) -> Option<Value> {
 /// object had as it last existed (CR 603.10, 608.2h).
 fn counters_it_had(b: &Builder) -> Option<Value> {
     let raw = crate::oracle::raw_text().to_lowercase();
-    let lki = if b.in_trigger && (raw.contains(", if it had one or more counters on it,") || raw.contains(", if it had counters on it,")) {
+    let lki = if b.in_trigger
+        && (raw.contains(", if it had one or more counters on it,")
+            || raw.contains(", if it had counters on it,"))
+    {
         Sel::TriggerLki
     } else if raw.contains("if that artifact had counters on it")
         || raw.contains("if that creature had counters on it")
@@ -1054,7 +1059,11 @@ inventory::submit! { EffectPattern { name: "counter grammar: [effect] for as lon
 /// "As long as there is exactly one tide counter on ~, it gets -1/-1." (Homarid), "As
 /// long as ~ has seven or more loyalty counters on him, he's ...": after a condition on
 /// the counters on ~, the pronoun is ~.
-fn as_long_as_counters_it(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn as_long_as_counters_it(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("as long as ")?;
     let (c, rest) = r.split_once(", ")?;
     if !c.contains(" counter") || !(c.ends_with(" on ~") || c.starts_with("~ has ")) {
@@ -1186,7 +1195,11 @@ inventory::submit! { EffectPattern { name: "counter grammar: A, B, and C with a 
 /// counter on ~." (Ironscale Hydra), "If a source would deal damage to you, prevent that
 /// damage and put an incarnation counter on ~." (Nine Lives): a prevention effect whose
 /// instruction is performed for each damage event it prevents (CR 615.5).
-fn prevent_and_put_counter(l: &str, text: &str, _ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn prevent_and_put_counter(
+    l: &str,
+    text: &str,
+    _ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("if ")?;
     let (source, r) = if let Some(r) = r.strip_prefix("a creature would deal ") {
         (Filter::creature(), r)
@@ -1277,7 +1290,13 @@ fn exile_with_counters(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let exile = crate::oracle::effects::parse_clause(head, b)?;
-    if !matches!(exile, Effect::Exile { face_down: false, .. }) {
+    if !matches!(
+        exile,
+        Effect::Exile {
+            face_down: false,
+            ..
+        }
+    ) {
         return None;
     }
     let exiled = Sel::Var(vars::IT);
@@ -1353,8 +1372,14 @@ fn with_that_kind(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let k = CHOSEN_COUNTER_KIND;
     let mut t = end(l).to_string();
     for (from, to) in [
-        ("an additional counter of that kind", format!("an additional {k} counter")),
-        ("another counter of that kind", format!("another {k} counter")),
+        (
+            "an additional counter of that kind",
+            format!("an additional {k} counter"),
+        ),
+        (
+            "another counter of that kind",
+            format!("another {k} counter"),
+        ),
         ("a counter of that kind", format!("a {k} counter")),
         ("another of those counters", format!("another {k} counter")),
         ("that counter", format!("a {k} counter")),
@@ -1365,7 +1390,8 @@ fn with_that_kind(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         t = format!("put {r} on it");
     }
     // "... if it doesn't have a counter of that kind on it": only then.
-    let (t, unless_has) = match t.strip_suffix(&format!(" if it doesn't have a {k} counter on it")) {
+    let (t, unless_has) = match t.strip_suffix(&format!(" if it doesn't have a {k} counter on it"))
+    {
         Some(head) => (head.to_string(), true),
         None => (t, false),
     };
@@ -1508,7 +1534,11 @@ inventory::submit! { FollowupPattern { name: "counter grammar: then [instruction
 /// "~ has trample as long as it has two or fewer oil counters on it. Otherwise, it has
 /// hexproof." (Evolved Spinoderm): one static ability while the counters say so, another
 /// otherwise.
-fn has_x_otherwise_y(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn has_x_otherwise_y(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let l = end(l);
     let (first, second) = l.split_once(". otherwise, it has ")?;
     let (grant, cond) = first.split_once(" as long as it has ")?;

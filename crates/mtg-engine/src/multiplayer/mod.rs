@@ -272,9 +272,17 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     // ... and effects that give them control of players (CR 800.4a, 800.4b).
     g.player_control.active.retain(|e| e.controller != p);
     g.player_control.pending.retain(|e| e.controller != p);
-    // Triggered abilities they would control are never put on the stack (CR 800.4d).
+    // Triggered abilities they would control are never put on the stack (CR 800.4d). Those
+    // that have triggered did trigger (CR 603.2): abilities that trigger on an ability
+    // triggering see them (an opponent's Aboleth Spawn copies one).
     g.delayed_triggers.retain(|d| d.controller != p);
-    g.pending_triggers.retain(|t| t.controller != p);
+    let (gone, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut g.pending_triggers)
+        .into_iter()
+        .partition(|t| t.controller == p);
+    g.pending_triggers = waiting;
+    for t in gone {
+        g.trigger_not_put_on_stack(t);
+    }
     // With those control effects gone, control reverts to each object's default
     // controller (CR 110.2b) before checking what the player still controls.
     g.recompute();

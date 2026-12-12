@@ -36,7 +36,13 @@ fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
 /// The default choice: no artifacts if the mana can be paid otherwise; else artifacts
 /// (preferring ones without mana abilities, which can't pay for the spell another way)
 /// until the rest can be paid.
-fn default_choice(g: &Game, p: PlayerId, spell: ObjectId, cost: &Cost, cands: &[ObjectId]) -> Vec<ObjectId> {
+fn default_choice(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    cands: &[ObjectId],
+) -> Vec<ObjectId> {
     let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
     let mut order = cands.to_vec();
     order.sort_by_key(|c| has_mana_ability(g, *c));
@@ -110,7 +116,12 @@ impl KeywordRules for Improvise {
         if let Some(m) = cost.mana.as_mut() {
             m.reduce_generic(tapped);
         }
-        g.log(|g| format!("{p} taps {tapped} artifact(s) to improvise {}", g.describe(spell)));
+        g.log(|g| {
+            format!(
+                "{p} taps {tapped} artifact(s) to improvise {}",
+                g.describe(spell)
+            )
+        });
         Ok(())
     }
 

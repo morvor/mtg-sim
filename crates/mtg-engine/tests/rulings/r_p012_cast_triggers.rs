@@ -145,7 +145,11 @@ fn cast_triggers_resolve_before_the_spell_even_if_it_is_countered() {
             t.answer_targets(P0, &[pl(P1)]);
             let spell = (c.cast)(&mut t);
             let caster = t.obj(spell).controller;
-            assert!(trigger_on_top(&t), "{}: the trigger is above the spell", c.what);
+            assert!(
+                trigger_on_top(&t),
+                "{}: the trigger is above the spell",
+                c.what
+            );
             if countered {
                 assert!(t.g.counter(spell, None));
             }
@@ -156,7 +160,11 @@ fn cast_triggers_resolve_before_the_spell_even_if_it_is_countered() {
                 assert_eq!(t.zone(spell), Zone::Stack, "{}", c.what);
                 let lib = t.library_size(caster);
                 t.resolve_all();
-                assert!(t.library_size(caster) < lib, "{}: the spell resolved", c.what);
+                assert!(
+                    t.library_size(caster) < lib,
+                    "{}: the spell resolved",
+                    c.what
+                );
             }
         }
     }
@@ -182,7 +190,10 @@ fn a_player_casts_a_spell_includes_you() {
         "Ebon Drake",
         "This ability triggers off anyone casting a spell, including you, not just Ebon Drake’s controller or an opponent."
     );
-    ruling!("Curse of Wizardry", "Curse of Wizardry affects all players, including you.");
+    ruling!(
+        "Curse of Wizardry",
+        "Curse of Wizardry affects all players, including you."
+    );
     ruling!("Spellshock", "It affects all players, including you.");
     type Check = fn(&TestGame, &[ObjectId]);
     let cases: [(&str, Check); 5] = [
@@ -217,13 +228,19 @@ fn a_player_casts_a_spell_includes_you() {
 #[test]
 fn sphere_of_resistance_makes_your_own_spells_cost_more_too() {
     cr!("601.2f");
-    ruling!("Sphere of Resistance", "It affects all players, including you.");
+    ruling!(
+        "Sphere of Resistance",
+        "It affects all players, including you."
+    );
     supported("Sphere of Resistance");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Sphere of Resistance");
     t.lands(P0, "Island", 3);
     let div = t.hand(P0, "Divination");
-    assert!(t.cast(P0, div).try_go().is_err(), "{{2}}{{U}} + {{1}} > 3 lands");
+    assert!(
+        t.cast(P0, div).try_go().is_err(),
+        "{{2}}{{U}} + {{1}} > 3 lands"
+    );
     t.lands(P0, "Island", 1);
     t.cast(P0, div).go();
     assert_eq!(crate::r_s04_common::untapped_lands(&t, P0), 0);
@@ -264,7 +281,11 @@ fn presence_of_the_master_triggers_on_casting_and_counters_the_enchantment() {
     t.resolve_all();
     assert_eq!(t.zone(pac), Zone::Graveyard(P1));
     assert!(t.on_battlefield(bears));
-    assert!(t.g.battlefield.iter().all(|a| t.g.obj(*a).attached_to.is_none()));
+    assert!(t
+        .g
+        .battlefield
+        .iter()
+        .all(|a| t.g.obj(*a).attached_to.is_none()));
 }
 
 #[test]
@@ -348,7 +369,10 @@ fn ash_zealot_only_counts_spells_cast_from_a_graveyard() {
 #[test]
 fn norin_the_wary_is_exiled_if_it_attacks() {
     cr!("603.2", "506.4", "603.7");
-    ruling!("Norin the Wary", "Norin the Wary will be exiled if it attacks.");
+    ruling!(
+        "Norin the Wary",
+        "Norin the Wary will be exiled if it attacks."
+    );
     supported("Norin the Wary");
     let mut t = TestGame::new(2);
     let norin = t.battlefield(P0, "Norin the Wary");

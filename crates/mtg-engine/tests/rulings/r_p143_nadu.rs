@@ -127,7 +127,9 @@ fn case_file_auditor_triggers_when_a_case_is_solved() {
         let lib = set_library(
             &mut t,
             P0,
-            &["Island", "Swamp", "Plains", "Forest", "Wastes", "Mountain", "Memnite"],
+            &[
+                "Island", "Swamp", "Plains", "Forest", "Wastes", "Mountain", "Memnite",
+            ],
         );
         t.advance_to(P0, Step::End);
         t.resolve_all();

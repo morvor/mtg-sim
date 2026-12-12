@@ -81,15 +81,13 @@ fn arashin_war_beast_triggers_once_for_two_blockers() {
     t.attack(&[(beast, Entity::Player(P1))], &[(a, beast), (b, beast)]);
     t.resolve_all();
     // One manifested card (a face-down 2/2).
-    let face_down = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.obj_now(**o).face_down)
-        .count();
+    let face_down =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.obj_now(**o).face_down)
+            .count();
     assert_eq!(face_down, 1, "{}", t.dump_log());
 }
-
 
 /// Whether a card named `name` was revealed this turn.
 fn revealed(t: &TestGame, name: &str) -> bool {
@@ -171,12 +169,11 @@ fn animal_magnetism_puts_the_card_the_opponent_chose_onto_the_battlefield() {
     t.answer_choose(P1, &[Entity::Object(elves)]);
     t.cast(P0, spell).go();
     t.resolve_all();
-    let on_bf: Vec<_> = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.obj_now(**o).name() == "Llanowar Elves")
-        .collect();
+    let on_bf: Vec<_> =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.obj_now(**o).name() == "Llanowar Elves")
+            .collect();
     assert_eq!(on_bf.len(), 1, "{}", t.dump_log());
     assert_eq!(t.obj_now(*on_bf[0]).controller, P0);
     assert!(t.in_graveyard(P0, "Grizzly Bears"));

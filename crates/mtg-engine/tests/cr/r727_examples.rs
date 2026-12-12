@@ -64,15 +64,14 @@ fn a_card_brought_in_with_living_wish_is_in_the_restarted_games_library() {
     );
     assert!(t.g.player(P0).sideboard.is_empty());
     // Living Wish itself (exiled) is in the new game too.
-    let wishes = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| {
-            o.next.is_none()
-                && matches!(o.zone, Zone::Library(P0) | Zone::Hand(P0))
-                && o.card.as_ref().is_some_and(|c| c.name == "Living Wish")
-        })
-        .count();
+    let wishes =
+        t.g.objects
+            .iter()
+            .filter(|o| {
+                o.next.is_none()
+                    && matches!(o.zone, Zone::Library(P0) | Zone::Hand(P0))
+                    && o.card.as_ref().is_some_and(|c| c.name == "Living Wish")
+            })
+            .count();
     assert_eq!(wishes, 1);
 }

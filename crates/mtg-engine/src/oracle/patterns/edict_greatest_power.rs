@@ -13,7 +13,9 @@ fn edict_greatest_power(l: &str, b: &mut Builder) -> Option<Effect> {
     let rest = rest.trim();
     let what = rest
         .strip_prefix("sacrifices a creature with the greatest power among creatures ")
-        .or_else(|| rest.strip_prefix("sacrifice a creature with the greatest power among creatures "))?;
+        .or_else(|| {
+            rest.strip_prefix("sacrifice a creature with the greatest power among creatures ")
+        })?;
     if !matches!(
         what,
         "they control" | "that player controls" | "you control" | "they controls"

@@ -23,7 +23,8 @@ use crate::types::*;
 use smol_str::SmolStr;
 
 /// "Put that card into your hand instead of into your graveyard as it resolves."
-pub const TO_HAND: &str = "put this spell into its owner's hand instead of into a graveyard as it resolves";
+pub const TO_HAND: &str =
+    "put this spell into its owner's hand instead of into a graveyard as it resolves";
 /// "Exile that card instead of putting it into your graveyard as it resolves. If you do,
 /// return it to your hand at the beginning of the next end step."
 pub const EXILE_THEN_HAND: &str =

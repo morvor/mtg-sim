@@ -213,7 +213,14 @@ fn wolfkin_outcast_costs_less_even_at_night() {
     assert_eq!(cost_of(name, 2, night_with(None)), Some(6));
     assert_eq!(cost_of(name, 2, night_with(Some("Watchwolf"))), Some(4));
     // Lambholt Elder: a Human Werewolf.
-    assert_eq!(cost_of(name, 2, night_with(Some("Lambholt Elder // Silverpelt Werewolf"))), Some(4));
+    assert_eq!(
+        cost_of(
+            name,
+            2,
+            night_with(Some("Lambholt Elder // Silverpelt Werewolf"))
+        ),
+        Some(4)
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -226,13 +233,23 @@ fn needs_colored(t: &mut TestGame, name: &str, ty: ManaType, n: u32) {
     // With plenty of mana but none of `ty`, it can't be cast.
     let s = t.hand(P0, name);
     tap_lands(t, P0);
-    for other in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G, ManaType::C] {
+    for other in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+        ManaType::C,
+    ] {
         if other != ty {
             t.g.players[0].mana_pool.add_type(other, 10);
         }
     }
     t.g.players[0].mana_pool.add_type(ty, n - 1);
-    assert!(t.cast(P0, s).try_go().is_err(), "{name}: cast without its colored mana");
+    assert!(
+        t.cast(P0, s).try_go().is_err(),
+        "{name}: cast without its colored mana"
+    );
     // With exactly `n` of it and nothing else, it can be.
     t.g.players[0].mana_pool = Default::default();
     t.g.players[0].mana_pool.add_type(ty, n);
@@ -243,7 +260,10 @@ fn needs_colored(t: &mut TestGame, name: &str, ty: ManaType, n: u32) {
 #[test]
 fn ghalta_cant_cost_less_than_gg() {
     cr!("601.2f", "118.7a");
-    ruling!("Ghalta, Primal Hunger", "Ghalta's first ability can't reduce its cost below {G}{G}.");
+    ruling!(
+        "Ghalta, Primal Hunger",
+        "Ghalta's first ability can't reduce its cost below {G}{G}."
+    );
     supported("Ghalta, Primal Hunger");
     let mut t = TestGame::new(2);
     // Total power 24.
@@ -256,7 +276,10 @@ fn ghalta_cant_cost_less_than_gg() {
 #[test]
 fn primeval_protector_cant_cost_less_than_g() {
     cr!("601.2f", "118.7a");
-    ruling!("Primeval Protector", "Primeval Protector's ability can't reduce its cost below {G}.");
+    ruling!(
+        "Primeval Protector",
+        "Primeval Protector's ability can't reduce its cost below {G}."
+    );
     supported("Primeval Protector");
     let mut t = TestGame::new(2);
     bears(&mut t, P1, 13);
@@ -311,7 +334,10 @@ fn ghalta_counts_negative_power() {
         wall_minus_four(t);
         vec![]
     };
-    assert_eq!(cost_of("Ghalta, Primal Hunger", 2, total_negative), Some(12));
+    assert_eq!(
+        cost_of("Ghalta, Primal Hunger", 2, total_negative),
+        Some(12)
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -331,7 +357,11 @@ fn torgaar_can_sacrifice_more_creatures_than_reduce_its_cost() {
     let mine = bears(&mut t, P0, 5);
     let torgaar = t.hand(P0, "Torgaar, Famine Incarnate");
     // Five creatures sacrificed: {10} of reduction for a {6} generic part.
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Number(5));
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Number(5),
+    );
     // No target for its enters trigger ("up to one").
     t.g.players[0].mana_pool.add_type(ManaType::B, 2);
     t.cast(P0, torgaar).go();
@@ -358,7 +388,11 @@ fn mana_value_unchanged(
     let targets = setup(&mut t);
     let s = t.hand(P0, name);
     let mv = printed_mana_value(name);
-    assert_eq!(cost_to_cast(&mut t, P0, s, &targets), Some(expected), "{name}");
+    assert_eq!(
+        cost_to_cast(&mut t, P0, s, &targets),
+        Some(expected),
+        "{name}"
+    );
     assert!((expected as u32) < mv, "{name}: not reduced");
     let spell = t.g.current(s);
     assert_eq!(t.g.mana_value_of(spell), mv, "{name} on the stack");
@@ -389,19 +423,28 @@ fn reduced_spells_keep_their_mana_value() {
         }
         vec![]
     });
-    ruling!("Avatar of Woe", "The mana value of this card is still 8, even if you only pay {B}{B} to cast it.");
+    ruling!(
+        "Avatar of Woe",
+        "The mana value of this card is still 8, even if you only pay {B}{B} to cast it."
+    );
     mana_value_unchanged("Avatar of Woe", 2, |t| {
         for i in 0..10 {
             t.graveyard(if i % 2 == 0 { P0 } else { P1 }, "Grizzly Bears");
         }
         vec![]
     });
-    ruling!("Avatar of Might", "The mana value of this card is still 8, even if you only pay {G}{G} to cast it.");
+    ruling!(
+        "Avatar of Might",
+        "The mana value of this card is still 8, even if you only pay {G}{G} to cast it."
+    );
     mana_value_unchanged("Avatar of Might", 2, |t| {
         bears(t, P1, 4);
         vec![]
     });
-    ruling!("Avatar of Will", "The mana value of this card is still 8, even if you only pay {U}{U} to cast it.");
+    ruling!(
+        "Avatar of Will",
+        "The mana value of this card is still 8, even if you only pay {U}{U} to cast it."
+    );
     mana_value_unchanged("Avatar of Will", 2, |_| vec![]);
     ruling!(
         "Ghalta, Primal Hunger",

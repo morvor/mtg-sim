@@ -48,7 +48,10 @@ fn skipping_the_draw_step() {
 #[test]
 fn a_combat_phase_added_later_is_skipped_too() {
     cr!("614.1b", "614.10", "500.8");
-    ruling!("Fatespinner", "even if a new step or phase is added to the turn after the ability resolves");
+    ruling!(
+        "Fatespinner",
+        "even if a new step or phase is added to the turn after the ability resolves"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Fatespinner");
     t.set_step(P0, Step::End);

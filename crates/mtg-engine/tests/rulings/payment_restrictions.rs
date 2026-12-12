@@ -9,7 +9,10 @@ use mtg_engine::*;
 fn sylex_stops_life_payments_for_spells_and_non_mana_abilities() {
     cr!("118.3", "119.4", "107.4f");
     ruling!("Karn's Sylex", "has a cost that requires a player to pay life, that spell or ability can’t be cast or activated");
-    ruling!("Karn's Sylex", "An activated mana ability is one that produces mana as it resolves");
+    ruling!(
+        "Karn's Sylex",
+        "An activated mana ability is one that produces mana as it resolves"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Karn's Sylex");
     // "Pay 7 life: Draw seven cards."
@@ -32,7 +35,10 @@ fn sylex_stops_life_payments_for_spells_and_non_mana_abilities() {
 #[test]
 fn life_paid_as_a_spell_or_ability_resolves_is_still_paid() {
     cr!("118.3", "702.21a");
-    ruling!("Karn's Sylex", "Other things may still cause players to pay life, such as a resolving spell or ability");
+    ruling!(
+        "Karn's Sylex",
+        "Other things may still cause players to pay life, such as a resolving spell or ability"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Karn's Sylex");
     let witch = t.battlefield(P1, "Sedgemoor Witch");
@@ -52,22 +58,21 @@ fn players_may_always_pay_zero_life() {
     ruling!("Karn's Sylex", "Players may always pay 0 life");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Karn's Sylex");
-    assert!(t.g.may_pay_life_for_cost(
-        P0,
-        0,
-        &{
-            let mut c = eval::Ctx::new(None, P0);
-            c.cost_of = Some(rule_statics::payment::CostOf::Spell);
-            c
-        }
-    ));
+    assert!(t.g.may_pay_life_for_cost(P0, 0, &{
+        let mut c = eval::Ctx::new(None, P0);
+        c.cost_of = Some(rule_statics::payment::CostOf::Spell);
+        c
+    }));
 }
 
 #[test]
 fn angel_of_jubilation_stops_sacrificing_creatures_to_pay_costs() {
     cr!("118.3");
     ruling!("Angel of Jubilation", "by sacrificing an artifact creature");
-    ruling!("Angel of Jubilation", "or sacrifice a creature (as Fling does), that spell or ability can’t be cast or activated");
+    ruling!(
+        "Angel of Jubilation",
+        "or sacrifice a creature (as Fling does), that spell or ability can’t be cast or activated"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Angel of Jubilation");
     let atog = t.battlefield(P0, "Atog");
@@ -118,7 +123,10 @@ fn a_resolving_spell_still_makes_players_sacrifice_creatures() {
 #[test]
 fn yasharn_stops_sacrificing_nonland_permanents_even_for_mana() {
     cr!("118.3", "605.3a");
-    ruling!("Yasharn, Implacable Earth", "that spell or ability can’t be cast or activated");
+    ruling!(
+        "Yasharn, Implacable Earth",
+        "that spell or ability can’t be cast or activated"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Yasharn, Implacable Earth");
     let petal = t.battlefield(P0, "Lotus Petal");

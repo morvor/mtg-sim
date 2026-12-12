@@ -51,7 +51,8 @@ fn havengul_lich_gains_the_abilities_when_the_card_is_cast_this_way() {
     let sorcerer = t.graveyard(P1, "Prodigal Sorcerer");
     t.lands(P0, "Island", 4);
     let before = activated(&mut t, lich).len();
-    t.activate(P0, lich, 0, &[Entity::Object(sorcerer)]).unwrap();
+    t.activate(P0, lich, 0, &[Entity::Object(sorcerer)])
+        .unwrap();
     t.resolve_all();
     let spell = t.cast(P0, sorcerer).go();
     t.settle();
@@ -68,7 +69,8 @@ fn havengul_lich_gains_the_abilities_when_the_card_is_cast_this_way() {
     let sorcerer = t.graveyard(P1, "Prodigal Sorcerer");
     t.lands(P0, "Island", 1);
     let before = activated(&mut t, lich).len();
-    t.activate(P0, lich, 0, &[Entity::Object(sorcerer)]).unwrap();
+    t.activate(P0, lich, 0, &[Entity::Object(sorcerer)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(activated(&mut t, lich).len(), before);
 }

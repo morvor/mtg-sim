@@ -238,7 +238,11 @@ fn the_simultaneous_events_offered_are_named_by_their_object_or_player() {
         P0,
         sorcery(
             "Watch the Fallen",
-            Body::effect(delayed(TriggerCond::Dies(Filter::creature()), gain(1), true)),
+            Body::effect(delayed(
+                TriggerCond::Dies(Filter::creature()),
+                gain(1),
+                true,
+            )),
         ),
         Zone::Hand(P0),
     );
@@ -308,14 +312,21 @@ fn the_simultaneous_events_offered_are_named_by_their_object_or_player() {
     sorted.sort();
     assert_eq!(sorted, ["P0", "P1"], "{options:?}");
     // The event chosen (the second option) is the one that triggered it.
-    let (chosen, other) = if options[1] == "P1" { (P1, P0) } else { (P0, P1) };
+    let (chosen, other) = if options[1] == "P1" {
+        (P1, P0)
+    } else {
+        (P0, P1)
+    };
     assert_eq!((t.life(chosen), t.life(other)), (22, 19));
 }
 
 #[test]
 fn a_delayed_trigger_affects_its_object_despite_changes_but_not_a_new_object() {
     cr!("603.7c");
-    cr_example!("603.7c", "Exile this creature at the beginning of the next end step");
+    cr_example!(
+        "603.7c",
+        "Exile this creature at the beginning of the next end step"
+    );
     // "{0}: Exile this creature at the beginning of the next end step."
     let doomed = || {
         CB::new("Doomed")

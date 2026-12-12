@@ -150,7 +150,13 @@ fn add_on_cast(terms: &mut PlayTerms, f: Filter, e: Effect) {
 
 /// A rider sentence (lowercase) after a permission that lets `spells` be cast and `lands`
 /// be played: adds it to `terms`. False if it isn't one (the terms are then unchanged).
-pub(crate) fn apply(s: &str, terms: &mut PlayTerms, spells: bool, lands: bool, b: &Builder) -> bool {
+pub(crate) fn apply(
+    s: &str,
+    terms: &mut PlayTerms,
+    spells: bool,
+    lands: bool,
+    b: &Builder,
+) -> bool {
     let l = end(s.trim()).trim();
     let mut t = terms.clone();
     if !apply_inner(l, &mut t, spells, lands, b) {
@@ -180,8 +186,7 @@ fn apply_inner(l: &str, terms: &mut PlayTerms, spells: bool, lands: bool, b: &Bu
         let Some((f, _, rest)) = crate::oracle::phrases::parse_object_phrase(what) else {
             return false;
         };
-        if !end(rest).trim().is_empty() || !spells || terms.cost_increase_unless_targets.is_some()
-        {
+        if !end(rest).trim().is_empty() || !spells || terms.cost_increase_unless_targets.is_some() {
             return false;
         }
         terms.cost_increase_unless_targets = Some((n, f));
@@ -218,8 +223,7 @@ fn apply_inner(l: &str, terms: &mut PlayTerms, spells: bool, lands: bool, b: &Bu
                 return false;
             };
             let phrase = format!("{card} cards");
-            let Some((f, true, rest)) = crate::oracle::phrases::parse_object_phrase(&phrase)
-            else {
+            let Some((f, true, rest)) = crate::oracle::phrases::parse_object_phrase(&phrase) else {
                 return false;
             };
             if !end(rest).trim().is_empty() {
@@ -554,7 +558,10 @@ fn p_exiled_cards_gain(l: &str, b: &mut Builder) -> Option<Effect> {
             false,
             b,
         )?;
-        abilities.into_iter().map(Modification::AddAbility).collect()
+        abilities
+            .into_iter()
+            .map(Modification::AddAbility)
+            .collect()
     } else {
         crate::oracle::effects::keyword_mods(granted)?
     };

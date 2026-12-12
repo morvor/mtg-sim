@@ -31,10 +31,9 @@ fn history_condition(c: &str) -> Option<Condition> {
             Cmp::Ge,
             Value::c(1),
         ),
-        "it wasn't sacrificed" => Condition::SelMatches(
-            Sel::TriggerObject,
-            Filter::Custom(h::NOT_SACRIFICED.into()),
-        ),
+        "it wasn't sacrificed" => {
+            Condition::SelMatches(Sel::TriggerObject, Filter::Custom(h::NOT_SACRIFICED.into()))
+        }
         _ => return None,
     })
 }
@@ -54,10 +53,7 @@ fn for_each_time_regenerated(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
     let e = crate::oracle::effects::parse_clause(head, b).and_then(|e| {
-        super::damage_removal_foreach::multiply(
-            e,
-            Value::Custom(h::REGENERATIONS_THIS_TURN.into()),
-        )
+        super::damage_removal_foreach::multiply(e, Value::Custom(h::REGENERATIONS_THIS_TURN.into()))
     });
     if e.is_none() {
         b.targets.truncate(saved.0);

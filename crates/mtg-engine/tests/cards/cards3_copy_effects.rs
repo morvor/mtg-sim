@@ -3,8 +3,8 @@
 //! Metamorph, printed or prototype values).
 
 use crate::combat2_common::supported;
-use mtg_engine::object::CastMethod;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;

@@ -21,8 +21,15 @@ fn activate(t: &mut TestGame, named: &str) -> ObjectId {
 fn a_wrong_guess_puts_the_card_into_the_graveyard_and_deals_2_damage_to_the_player() {
     cr!("201.4", "120.3a");
     let c = card("Vexing Arcanix");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
-    ruling!("Vexing Arcanix", "The target player names a card on resolution.");
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
+    ruling!(
+        "Vexing Arcanix",
+        "The target player names a card on resolution."
+    );
     let mut t = TestGame::new(2);
     let bears = t.library_top(P1, "Grizzly Bears");
     activate(&mut t, "Lightning Bolt");

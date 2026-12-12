@@ -9,7 +9,9 @@ use crate::oracle::phrases::end;
 
 /// The condition `c` (lowercase, after "if ") about the trigger's player `who`.
 pub fn that_player_condition(c: &str, who: &PlayerRef) -> Option<Condition> {
-    if matches!(who, PlayerRef::You) || crate::oracle::patterns::oracle_hardening_referents::is_no_player_referent(who) {
+    if matches!(who, PlayerRef::You)
+        || crate::oracle::patterns::oracle_hardening_referents::is_no_player_referent(who)
+    {
         return None;
     }
     // "if they were attacked this turn by an Assassin you controlled" (Ramses).
@@ -44,9 +46,7 @@ pub fn that_player_condition(c: &str, who: &PlayerRef) -> Option<Condition> {
             if !matches!(noun, "land" | "creature" | "artifact" | "permanent") {
                 return None;
             }
-            super::history_filters_4::player_history(&format!(
-                "had two or more {noun}s {rest}"
-            ))?
+            super::history_filters_4::player_history(&format!("had two or more {noun}s {rest}"))?
         }
     };
     Some(Condition::PlayerMatches(who.clone(), filter))

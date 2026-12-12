@@ -176,7 +176,10 @@ fn a_copy_of_an_adventure_isnt_exiled_to_be_cast_later() {
     t.battlefield(P0, "Lucky Clover");
     t.lands(P0, "Mountain", 2);
     let giant = t.hand(P0, "Bonecrusher Giant // Stomp");
-    t.cast(P0, giant).method(ADVENTURE).target(Entity::Player(P1)).go();
+    t.cast(P0, giant)
+        .method(ADVENTURE)
+        .target(Entity::Player(P1))
+        .go();
     keep_copy_targets(&mut t, P0);
     t.resolve_all();
     assert_eq!(t.life(P1), 16);

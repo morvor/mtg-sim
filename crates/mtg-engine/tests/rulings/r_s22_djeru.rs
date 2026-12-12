@@ -56,7 +56,10 @@ fn djeru_and_hazoret_casts_without_paying_but_additional_costs_are_paid() {
     let zurgo = t.library_top(P0, "Zurgo Bellstriker");
     let zurgo = djeru_attacks(&mut t, zurgo);
     t.lands(P0, "Mountain", 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, zurgo), vec![CastMethod::Free]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, zurgo),
+        vec![CastMethod::Free]
+    );
     // A legendary creature card with a mandatory additional cost ("discard a card"): it
     // must be paid.
     let legend = custom_card(
@@ -71,11 +74,7 @@ fn djeru_and_hazoret_casts_without_paying_but_additional_costs_are_paid() {
     let card = djeru_attacks(&mut t, card);
     // With no card in hand to discard, it can't be cast.
     assert_eq!(t.hand_size(P0), 0);
-    assert!(t
-        .cast(P0, card)
-        .method(CastMethod::Free)
-        .try_go()
-        .is_err());
+    assert!(t.cast(P0, card).method(CastMethod::Free).try_go().is_err());
     t.hand(P0, "Forest");
     t.cast(P0, card).method(CastMethod::Free).go();
     t.resolve_all();

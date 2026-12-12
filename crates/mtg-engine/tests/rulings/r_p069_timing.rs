@@ -6,11 +6,11 @@
 
 use crate::r_p069_common::*;
 use crate::r_s01_common::{attack_with, block_and_finish, stack_library, supported};
-use mtg_engine::types::counters;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 /// P0's creature `attacker` deals combat damage to P1 (unblocked); its triggers resolve.
@@ -163,7 +163,11 @@ fn fiend_nightveil_and_praetors_grasp_follow_the_normal_rules() {
         "Praetor's Grasp",
         "Playing a card exiled with Praetor’s Grasp follows all the normal rules for playing that card. You must pay its costs, and you must follow all timing restrictions, for example."
     );
-    for name in ["Fiend of the Shadows", "Nightveil Specter", "Praetor's Grasp"] {
+    for name in [
+        "Fiend of the Shadows",
+        "Nightveil Specter",
+        "Praetor's Grasp",
+    ] {
         supported(name);
         let mut t = TestGame::new(2);
         let bears = match name {

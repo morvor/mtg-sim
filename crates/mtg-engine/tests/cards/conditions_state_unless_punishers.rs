@@ -551,7 +551,11 @@ fn repulsive_mutation_zero_mana_may_still_be_declined() {
         t.answer_yes(P1, pays);
         let from = t.asked().len();
         t.resolve_all();
-        assert_eq!(yes_no_askers(&t, from), vec![P1], "P1 chooses whether to pay 0");
+        assert_eq!(
+            yes_no_askers(&t, from),
+            vec![P1],
+            "P1 chooses whether to pay 0"
+        );
         assert_eq!(t.life(P0), if pays { 17 } else { 20 }, "paid: {pays}");
     }
     // The Bears still there: {2}, which P1 (no mana left) can't pay.
@@ -566,7 +570,11 @@ fn repulsive_mutation_zero_mana_may_still_be_declined() {
     t.answer_yes(P1, true);
     t.cast(P0, mutation).x(0).target(bears).target(bolt).go();
     t.resolve_all();
-    assert_eq!(t.life(P0), 20, "the Bolt was countered: P1 couldn't pay {{2}}");
+    assert_eq!(
+        t.life(P0),
+        20,
+        "the Bolt was countered: P1 couldn't pay {{2}}"
+    );
 }
 
 #[test]
@@ -602,7 +610,10 @@ fn mundungu_needs_both_mana_and_life() {
 #[test]
 fn soul_strings_each_player_gets_the_option_to_pay() {
     cr!("118.12a", "107.3");
-    ruling!("Soul Strings", "Each player gets the option to pay when this spell resolves.");
+    ruling!(
+        "Soul Strings",
+        "Each player gets the option to pay when this spell resolves."
+    );
     assert_supported(&["Soul Strings", "Rhystic Tutor", "Nakaya Shade"]);
     let mut t = TestGame::new(3);
     t.lands(P0, "Swamp", 5);
@@ -643,7 +654,10 @@ fn soul_strings_each_player_gets_the_option_to_pay() {
 #[test]
 fn nakaya_shade_any_player_may_pay_to_stop_the_pump() {
     cr!("118.12a");
-    ruling!("Nakaya Shade", "Each player gets the option to pay when the ability resolves.");
+    ruling!(
+        "Nakaya Shade",
+        "Each player gets the option to pay when the ability resolves."
+    );
     let mut t = TestGame::new(2);
     let shade = t.battlefield(P0, "Nakaya Shade");
     t.lands(P0, "Swamp", 1);

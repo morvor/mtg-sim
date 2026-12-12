@@ -3,8 +3,8 @@
 //! legal target the triggered ability is removed from the stack (CR 603.3d); with one
 //! target illegal among several, the others are still affected (CR 608.2b).
 
-use crate::r_p060_common::*;
 use crate::r_p007_common::loyalty;
+use crate::r_p060_common::*;
 use mtg_engine::decision::Answer;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -220,7 +220,11 @@ fn nin_draws_x_even_if_the_damage_is_prevented_or_redirected() {
     let before = libraries(&t);
     t.resolve_all();
     assert_eq!(t.obj_now(giant).damage, 0, "redirected away");
-    assert_eq!(t.obj_now(palisade).damage, 3, "redirected to Palisade Giant");
+    assert_eq!(
+        t.obj_now(palisade).damage,
+        3,
+        "redirected to Palisade Giant"
+    );
     assert_eq!(drawn_since(&t, &before), vec![0, 3]);
 }
 

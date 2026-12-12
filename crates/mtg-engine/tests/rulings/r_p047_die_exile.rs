@@ -6,9 +6,9 @@
 
 use crate::r_p047_common::*;
 use crate::r_s01_common::*;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
@@ -451,7 +451,11 @@ fn static_exilers_need_their_source_on_the_battlefield() {
                 murder(&mut t, P0, src);
             }
             murder(&mut t, P0, big);
-            let want = if gone { Zone::Graveyard(P1) } else { Zone::Exile };
+            let want = if gone {
+                Zone::Graveyard(P1)
+            } else {
+                Zone::Exile
+            };
             assert_eq!(t.zone(big), want, "{name} gone={gone}");
         }
     }
@@ -517,7 +521,13 @@ fn red_sun_s_zenith_that_doesnt_resolve_goes_to_the_graveyard() {
     );
     // Countered.
     let mut t = TestGame::new(2);
-    let rsz = cast_x(&mut t, P0, "Red Sun's Zenith", Some(2), &[Entity::Player(P1)]);
+    let rsz = cast_x(
+        &mut t,
+        P0,
+        "Red Sun's Zenith",
+        Some(2),
+        &[Entity::Player(P1)],
+    );
     spell(&mut t, P1, "Counterspell", &[obj(rsz)]);
     assert_eq!(t.zone(rsz), Zone::Graveyard(P0));
     assert_eq!(t.life(P1), 20);

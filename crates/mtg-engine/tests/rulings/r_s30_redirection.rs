@@ -42,8 +42,14 @@ fn each_en_kor_redirects_the_next_1_damage_to_a_creature_you_control() {
         t.resolve_all();
         let events = damage_events(&t);
         assert_eq!(events.len(), 2, "{name}: {events:?}");
-        assert!(events.contains(&(shock, Entity::Object(giant), 1, false)), "{name}");
-        assert!(events.contains(&(shock, Entity::Object(kor), 1, false)), "{name}");
+        assert!(
+            events.contains(&(shock, Entity::Object(giant), 1, false)),
+            "{name}"
+        );
+        assert!(
+            events.contains(&(shock, Entity::Object(kor), 1, false)),
+            "{name}"
+        );
     }
 }
 

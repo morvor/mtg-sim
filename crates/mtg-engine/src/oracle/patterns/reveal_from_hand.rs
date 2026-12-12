@@ -35,7 +35,8 @@ fn reveal_from_hand(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         n
     };
-    b.named.push((REVEALED_NAME.to_string(), Sel::Var(REVEALED)));
+    b.named
+        .push((REVEALED_NAME.to_string(), Sel::Var(REVEALED)));
     Some(Effect::seq(vec![
         Effect::Store {
             var: REVEALED,

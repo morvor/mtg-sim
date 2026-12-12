@@ -3,9 +3,9 @@
 //! creature token with lifelink." The every-card sweep found two players' Conquerors
 //! feeding each other's tokens without end when the opponents always declined to tap.
 
-use mtg_engine::testing::*;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 fn vampires(t: &TestGame, p: PlayerId) -> usize {
@@ -110,4 +110,3 @@ fn two_players_conquerors_trigger_on_each_others_tokens() {
     let v = t.named_on_battlefield("Vampire Token")[0];
     assert!(t.obj_now(v).tapped);
 }
-

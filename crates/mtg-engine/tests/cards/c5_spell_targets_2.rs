@@ -26,9 +26,12 @@ fn goblin_artisans_cant_target_a_spell_another_artisans_targets() {
     let targeted_orni = r.is_ok() && t.stack_len() > on_stack && {
         let top = *t.g.stack.last().expect("on the stack");
         t.g.obj(top).stack.as_ref().is_some_and(|s| {
-            s.chosen
-                .first()
-                .is_some_and(|c| c.targets.iter().flatten().any(|e| *e == Entity::Object(orni)))
+            s.chosen.first().is_some_and(|c| {
+                c.targets
+                    .iter()
+                    .flatten()
+                    .any(|e| *e == Entity::Object(orni))
+            })
         })
     };
     assert!(!targeted_orni);

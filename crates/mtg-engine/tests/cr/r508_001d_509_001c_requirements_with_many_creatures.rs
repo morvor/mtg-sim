@@ -42,12 +42,11 @@ fn seventeen_creatures_that_block_if_able_all_block() {
     block(&mut t, P1, &[]);
     go_to(&mut t, Step::DeclareBlockers);
     assert_eq!(attacking(&t), vec![giant]);
-    let blocking: Vec<ObjectId> = t
-        .g
-        .combat
-        .as_ref()
-        .map(|c| c.blockers.iter().map(|b| b.id).collect())
-        .unwrap_or_default();
+    let blocking: Vec<ObjectId> =
+        t.g.combat
+            .as_ref()
+            .map(|c| c.blockers.iter().map(|b| b.id).collect())
+            .unwrap_or_default();
     assert_eq!(blocking.len(), 17);
     assert!(bears.iter().all(|b| blocking.contains(b)));
 }

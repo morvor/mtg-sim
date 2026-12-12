@@ -12,8 +12,14 @@ use mtg_engine::*;
 #[test]
 fn absolute_grace_and_law_affect_all_creatures() {
     cr!("702.16b", "611.3a");
-    ruling!("Absolute Grace", "This affects all creatures, not just your own.");
-    ruling!("Absolute Law", "This affects all creatures, not just your own.");
+    ruling!(
+        "Absolute Grace",
+        "This affects all creatures, not just your own."
+    );
+    ruling!(
+        "Absolute Law",
+        "This affects all creatures, not just your own."
+    );
     supported("Absolute Grace");
     supported("Absolute Law");
     for (ench, spell) in [("Absolute Grace", "Doom Blade"), ("Absolute Law", "Shock")] {
@@ -31,7 +37,10 @@ fn absolute_grace_and_law_affect_all_creatures() {
 #[test]
 fn skyshroud_blessing_affects_every_land() {
     cr!("702.18a", "611.2c");
-    ruling!("Skyshroud Blessing", "This affects your lands and your opponent’s.");
+    ruling!(
+        "Skyshroud Blessing",
+        "This affects your lands and your opponent’s."
+    );
     supported("Skyshroud Blessing");
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Island");
@@ -69,7 +78,10 @@ fn eladamri_forestwalk_for_elf_creatures_shroud_for_all_elves() {
 #[test]
 fn crystalline_sliver_works_only_on_the_battlefield() {
     cr!("611.3a", "113.6");
-    ruling!("Crystalline Sliver", "The ability only applies while this card is on the battlefield.");
+    ruling!(
+        "Crystalline Sliver",
+        "The ability only applies while this card is on the battlefield."
+    );
     supported("Crystalline Sliver");
     supported("Metallic Sliver");
     let mut t = TestGame::new(2);
@@ -150,5 +162,9 @@ fn bronze_guardians_power_is_defined_in_every_zone() {
     assert_eq!(t.obj_now(in_yard).power(), 2);
     let on_bf = t.battlefield(P0, "Bronze Guardian");
     t.g.recompute();
-    assert_eq!(t.obj_now(on_bf).power(), 3, "it counts itself on the battlefield");
+    assert_eq!(
+        t.obj_now(on_bf).power(),
+        3,
+        "it counts itself on the battlefield"
+    );
 }

@@ -39,5 +39,8 @@ fn a_creature_stays_tapped_through_its_controllers_next_three_untap_steps() {
     assert!(tapped_after_untap_step(&mut t, P1, giant), "first");
     assert!(tapped_after_untap_step(&mut t, P1, giant), "second");
     assert!(tapped_after_untap_step(&mut t, P1, giant), "third");
-    assert!(!tapped_after_untap_step(&mut t, P1, giant), "fourth: it untaps");
+    assert!(
+        !tapped_after_untap_step(&mut t, P1, giant),
+        "fourth: it untaps"
+    );
 }

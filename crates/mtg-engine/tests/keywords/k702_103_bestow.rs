@@ -300,7 +300,10 @@ fn only_the_bestowed_characteristics_are_checked_when_casting_it_bestowed() {
 #[test]
 fn a_permission_to_cast_creature_spells_doesnt_allow_casting_it_bestowed() {
     cr!("702.103d");
-    cr_example!("702.103d", "cast creature spells from the top of your library");
+    cr_example!(
+        "702.103d",
+        "cast creature spells from the top of your library"
+    );
     let mut t = TestGame::new(2);
     // Garruk's Horde: "You may cast creature spells from the top of your library."
     t.battlefield(P0, "Garruk's Horde");
@@ -347,13 +350,12 @@ fn a_copy_of_a_bestowed_aura_spell_is_bestowed() {
     t.resolve_all();
     // Two bestowed Auras (one a token) on the Bears.
     assert_eq!(t.pt(bears), (4, 4));
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).is_token())
-        .unwrap();
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).is_token())
+            .unwrap();
     assert!(is_bestowed(&t.g, token));
     assert_eq!(t.obj(token).attached_to, Some(Entity::Object(bears)));
 }

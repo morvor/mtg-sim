@@ -58,7 +58,8 @@ fn putrid_goblin_removed_from_the_graveyard_isnt_returned() {
     t.g.destroy(g, None);
     t.settle();
     assert_eq!(t.stack_len(), 1);
-    let card = t.g.find_in_zone(mtg_engine::object::Zone::Graveyard(P0), "Putrid Goblin")[0];
+    let card =
+        t.g.find_in_zone(mtg_engine::object::Zone::Graveyard(P0), "Putrid Goblin")[0];
     t.g.exile_object(card, None);
     t.resolve_all();
     assert!(t.in_exile("Putrid Goblin"));

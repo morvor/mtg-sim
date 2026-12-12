@@ -82,7 +82,14 @@ fn mind_funeral_target_opponent_reveals_until_four_land_cards() {
     t.resolve();
     assert_eq!(
         graveyard_names(&t, P1),
-        ["Forest", "Grizzly Bears", "Island", "Mountain", "Shock", "Swamp"]
+        [
+            "Forest",
+            "Grizzly Bears",
+            "Island",
+            "Mountain",
+            "Shock",
+            "Swamp"
+        ]
     );
     // The card below the fourth land wasn't revealed.
     assert_eq!(library_names(&t, P1), ["Lightning Bolt"]);
@@ -302,7 +309,11 @@ fn smeagol_steals_the_land_found_and_mills_the_rest() {
     assert_supported("Sméagol, Helpful Guide");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Sméagol, Helpful Guide");
-    library(&mut t, P1, &["Shock", "Island", "Grizzly Bears", "Lightning Bolt"]);
+    library(
+        &mut t,
+        P1,
+        &["Shock", "Island", "Grizzly Bears", "Lightning Bolt"],
+    );
     t.answer_targets(P0, &[Entity::Player(P1)]);
     mtg_engine::kwa::ring::tempt(&mut t.g, P0, None);
     t.g.flush_events();
@@ -461,10 +472,26 @@ fn tunnel_vision_without_the_named_card_shuffles() {
     t.lands(P0, "Island", 6);
     // Twenty different cards, in a known order.
     let names = [
-        "Lightning Bolt", "Shock", "Forest", "Island", "Swamp", "Mountain", "Plains",
-        "Grizzly Bears", "Llanowar Elves", "Divination", "Sol Ring", "Ornithopter",
-        "Hill Giant", "Raging Goblin", "Runeclaw Bear", "Giant Growth", "Counterspell",
-        "Duress", "Opt", "Disenchant",
+        "Lightning Bolt",
+        "Shock",
+        "Forest",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Plains",
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Divination",
+        "Sol Ring",
+        "Ornithopter",
+        "Hill Giant",
+        "Raging Goblin",
+        "Runeclaw Bear",
+        "Giant Growth",
+        "Counterspell",
+        "Duress",
+        "Opt",
+        "Disenchant",
     ];
     library(&mut t, P1, &names);
     let before = library_names(&t, P1);
@@ -577,7 +604,11 @@ fn muse_vortex_uncast_instants_and_sorceries_go_to_hand() {
     assert_supported("Muse Vortex");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 5);
-    library(&mut t, P0, &["Forest", "Shock", "Grizzly Bears", "Divination"]);
+    library(
+        &mut t,
+        P0,
+        &["Forest", "Shock", "Grizzly Bears", "Divination"],
+    );
     let spell = t.hand(P0, "Muse Vortex");
     t.answer(P0, DecisionKind::X, Answer::Number(3));
     t.answer_yes(P0, false);

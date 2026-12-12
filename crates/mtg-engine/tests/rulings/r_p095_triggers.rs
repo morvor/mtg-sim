@@ -258,9 +258,11 @@ fn servo_schematic_cant_be_sacrificed_at_will() {
     let mut t = TestGame::new(2);
     let schematic = t.battlefield(P0, "Servo Schematic");
     t.g.turn.priority = Some(P0);
-    assert!(!t.g.legal_actions(P0).iter().any(
-        |a| matches!(a, Action::Activate { source, .. } if *source == schematic)
-    ));
+    assert!(!t
+        .g
+        .legal_actions(P0)
+        .iter()
+        .any(|a| matches!(a, Action::Activate { source, .. } if *source == schematic)));
     t.g.destroy(schematic, None);
     t.g.flush_events();
     t.resolve_all();
@@ -449,11 +451,7 @@ fn cursed_recording_copy_keeps_or_changes_targets_and_isnt_cast() {
         cast_new(&mut t, P0, "Shock", &[Entity::Player(P1)]);
         // (The answers for the copy, queued after the Shock's target.)
         if change {
-            crate::r_s25_common::change_copy_targets(
-                &mut t,
-                P0,
-                &[Some(Entity::Object(bears))],
-            );
+            crate::r_s25_common::change_copy_targets(&mut t, P0, &[Some(Entity::Object(bears))]);
         } else {
             crate::r_s25_common::keep_copy_targets(&mut t, P0);
         }

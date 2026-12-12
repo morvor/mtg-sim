@@ -93,11 +93,17 @@ fn a_stolen_creature_phased_out_by_divine_smite_phases_in_under_its_owners_contr
     crate::r_p053_common::concede(&mut t, P1);
     assert!(t.has_lost(P1));
     t.advance_to(P2, Step::Upkeep);
-    assert!(t.obj_now(bears).phased_out, "P2's untap step right after P1 left");
+    assert!(
+        t.obj_now(bears).phased_out,
+        "P2's untap step right after P1 left"
+    );
     t.advance_to(P0, Step::Upkeep);
     assert!(t.obj_now(bears).phased_out, "P0's untap step");
     t.advance_to(P2, Step::Upkeep);
-    assert!(!t.obj_now(bears).phased_out, "the untap step after P1's turn would have begun");
+    assert!(
+        !t.obj_now(bears).phased_out,
+        "the untap step after P1's turn would have begun"
+    );
     assert_eq!(ctl(&t, bears), P0);
     // A black creature is exiled instead.
     let mut t = TestGame::new(2);
@@ -150,7 +156,15 @@ fn talent_of_the_telepath_casts_from_the_revealed_cards_and_the_rest_go_to_their
     let seven = stack_library(
         &mut t,
         P1,
-        &["Grizzly Bears", "Shock", "Hill Giant", "Gray Ogre", "Forest", "Island", "Plains"],
+        &[
+            "Grizzly Bears",
+            "Shock",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+            "Island",
+            "Plains",
+        ],
     );
     let shock = seven[1];
     t.answer_choose(P0, &[obj(shock)]);
@@ -158,7 +172,10 @@ fn talent_of_the_telepath_casts_from_the_revealed_cards_and_the_rest_go_to_their
     cast_at(&mut t, P0, "Talent of the Telepath", &[pl(P1)]);
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
-    assert!(seven.iter().all(|c| t.zone(*c) == Zone::Graveyard(P1)), "all in P1's graveyard");
+    assert!(
+        seven.iter().all(|c| t.zone(*c) == Zone::Graveyard(P1)),
+        "all in P1's graveyard"
+    );
     assert_eq!(t.graveyard_size(P0), 1, "only the Talent");
     // P0 chooses not to cast the Shock: the Talent finishes resolving, all seven go to
     // P1's graveyard.
@@ -166,11 +183,23 @@ fn talent_of_the_telepath_casts_from_the_revealed_cards_and_the_rest_go_to_their
     let seven = stack_library(
         &mut t,
         P1,
-        &["Grizzly Bears", "Shock", "Hill Giant", "Gray Ogre", "Forest", "Island", "Plains"],
+        &[
+            "Grizzly Bears",
+            "Shock",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+            "Island",
+            "Plains",
+        ],
     );
     let shock = seven[1];
     let from = t.asked().len();
-    t.answer(P0, DecisionKind::Entities, mtg_engine::decision::Answer::Entities(vec![]));
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        mtg_engine::decision::Answer::Entities(vec![]),
+    );
     cast_at(&mut t, P0, "Talent of the Telepath", &[pl(P1)]);
     t.resolve_all();
     assert!(
@@ -180,22 +209,32 @@ fn talent_of_the_telepath_casts_from_the_revealed_cards_and_the_rest_go_to_their
         asked_since(&t, from)
     );
     assert_eq!(t.life(P1), 20, "the Shock wasn't cast");
-    assert!(seven.iter().all(|c| t.zone(*c) == Zone::Graveyard(P1)), "all in P1's graveyard");
+    assert!(
+        seven.iter().all(|c| t.zone(*c) == Zone::Graveyard(P1)),
+        "all in P1's graveyard"
+    );
     // No instant or sorcery among them: nothing is cast, all seven go to the graveyard.
     let mut t = TestGame::new(2);
     let seven = stack_library(
         &mut t,
         P1,
-        &["Grizzly Bears", "Hill Giant", "Gray Ogre", "Forest", "Island", "Plains", "Swamp"],
+        &[
+            "Grizzly Bears",
+            "Hill Giant",
+            "Gray Ogre",
+            "Forest",
+            "Island",
+            "Plains",
+            "Swamp",
+        ],
     );
     let from = t.asked().len();
     cast_at(&mut t, P0, "Talent of the Telepath", &[pl(P1)]);
     t.resolve_all();
     assert!(seven.iter().all(|c| t.zone(*c) == Zone::Graveyard(P1)));
     assert!(
-        !asked_since(&t, from)
-            .iter()
-            .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { .. } | Decision::YesNo { .. })),
+        !asked_since(&t, from).iter().any(|(p, d)| *p == P0
+            && matches!(d, Decision::ChooseEntities { .. } | Decision::YesNo { .. })),
         "{:?}",
         asked_since(&t, from)
     );
@@ -234,11 +273,19 @@ fn shepherds_returning_an_aura_choose_what_it_enchants_without_targeting() {
         let from = t.asked().len();
         t.enter(P0, "Shepherd of the Clouds");
         t.resolve_all();
-        assert_eq!(t.on_battlefield(aura), attached, "Shepherd of the Clouds, {creature:?}: {:?}", asked_since(&t, from));
+        assert_eq!(
+            t.on_battlefield(aura),
+            attached,
+            "Shepherd of the Clouds, {creature:?}: {:?}",
+            asked_since(&t, from)
+        );
         if attached {
             assert_eq!(crate::r_s06_common::attached_to(&t, aura), target.map(obj));
         } else {
-            assert!(t.in_graveyard(P0, "Betrayal"), "Shepherd of the Clouds, {creature:?}");
+            assert!(
+                t.in_graveyard(P0, "Betrayal"),
+                "Shepherd of the Clouds, {creature:?}"
+            );
         }
         // Emeria Shepherd with a Plains entering.
         let mut t = TestGame::new(2);
@@ -252,11 +299,18 @@ fn shepherds_returning_an_aura_choose_what_it_enchants_without_targeting() {
         let plains = t.hand(P0, "Plains");
         t.play_land(P0, plains).expect("land");
         t.resolve_all();
-        assert_eq!(t.on_battlefield(aura), attached, "Emeria Shepherd, {creature:?}");
+        assert_eq!(
+            t.on_battlefield(aura),
+            attached,
+            "Emeria Shepherd, {creature:?}"
+        );
         if attached {
             assert_eq!(crate::r_s06_common::attached_to(&t, aura), target.map(obj));
         } else {
-            assert!(t.in_graveyard(P0, "Betrayal"), "Emeria Shepherd, {creature:?}");
+            assert!(
+                t.in_graveyard(P0, "Betrayal"),
+                "Emeria Shepherd, {creature:?}"
+            );
         }
     }
 }
@@ -278,7 +332,11 @@ fn ilysian_caryatids_ability_is_a_mana_ability() {
         crate::r_p198_common::choose_words(&mut t, P0, &["Green", "{G}", "G"]);
         assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, c, "Add"));
         assert_eq!(t.stack_len(), 0, "big {big}");
-        assert_eq!(t.g.players[0].mana_pool.total(), if big { 2 } else { 1 }, "big {big}");
+        assert_eq!(
+            t.g.players[0].mana_pool.total(),
+            if big { 2 } else { 1 },
+            "big {big}"
+        );
     }
 }
 
@@ -306,7 +364,12 @@ fn incubation_druids_mana_has_no_restrictions_of_the_land() {
     assert_eq!(t.life(P1), 18);
     // The Territory's own mana can't.
     crate::r_p198_common::choose_words(&mut t, P0, &["R"]);
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, territory, "any color"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t,
+        P0,
+        territory,
+        "any color"
+    ));
     assert_eq!(t.g.players[0].mana_pool.count(ManaType::R), 1);
     let shock = t.hand(P0, "Shock");
     assert!(t.cast(P0, shock).target(pl(P1)).try_go().is_err());
@@ -335,7 +398,10 @@ fn memory_lapse_puts_the_spell_on_top_unless_flashback_exiles_it() {
         if flashback {
             assert!(t.in_exile("Think Twice"));
         } else {
-            assert_eq!(crate::r_s33_common::library_top_first(&t, P1)[0], t.g.current(tt));
+            assert_eq!(
+                crate::r_s33_common::library_top_first(&t, P1)[0],
+                t.g.current(tt)
+            );
         }
     }
 }
@@ -355,7 +421,11 @@ fn witchs_oven_sacrifices_before_anyone_can_act() {
         &mut t,
         P1,
         |_| true,
-        |g| g.battlefield.iter().any(|o| g.obj(*o).chars.name == "Serra Angel"),
+        |g| {
+            g.battlefield
+                .iter()
+                .any(|o| g.obj(*o).chars.name == "Serra Angel")
+        },
     );
     t.answer_choose(P0, &[obj(giant)]);
     let from = t.asked().len();
@@ -483,7 +553,10 @@ fn the_five_doctors_finds_cards_with_the_doctor_type_not_the_word() {
     assert!(!t.in_hand(P0, "Doctor Spectrum"));
     for (p, d) in asked_since(&t, from) {
         if let Decision::ChooseEntities { candidates, .. } = d {
-            assert!(p == P0 && candidates.contains(&obj(typed)) && !candidates.contains(&obj(named)), "{candidates:?}");
+            assert!(
+                p == P0 && candidates.contains(&obj(typed)) && !candidates.contains(&obj(named)),
+                "{candidates:?}"
+            );
         }
     }
 }
@@ -516,14 +589,26 @@ fn traverse_the_ulvenwald_counts_card_types_only() {
             })
             .collect();
         assert_eq!(cands.len(), 1, "{graveyard:?}: {cands:?}");
-        (cands[0].contains(&obj(forest)), cands[0].contains(&obj(bears)))
+        (
+            cands[0].contains(&obj(forest)),
+            cands[0].contains(&obj(bears)),
+        )
     };
     // Legendary enchantment creature, basic land, Human creature: three types.
-    assert_eq!(offered(&["Sythis, Harvest's Hand", "Forest", "Cabal Evangel"]), (true, false));
+    assert_eq!(
+        offered(&["Sythis, Harvest's Hand", "Forest", "Cabal Evangel"]),
+        (true, false)
+    );
     // Kindred instant (two types), artifact creature (two types): four types.
-    assert_eq!(offered(&["Eyeblight's Ending", "Ornithopter"]), (true, true));
+    assert_eq!(
+        offered(&["Eyeblight's Ending", "Ornithopter"]),
+        (true, true)
+    );
     // Legendary enchantment creature, basic land, instant: four types.
-    assert_eq!(offered(&["Sythis, Harvest's Hand", "Forest", "Shock"]), (true, true));
+    assert_eq!(
+        offered(&["Sythis, Harvest's Hand", "Forest", "Shock"]),
+        (true, true)
+    );
 }
 
 #[test]
