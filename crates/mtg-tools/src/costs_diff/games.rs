@@ -40,6 +40,26 @@ const MARKERS: [&str; 18] = [
     "\"MinimumSpellCost\"",
 ];
 
+/// The unit tests' pool: these cards, those of them the filter of [`pool`] keeps (the whole
+/// pool takes minutes to build in a debug build).
+#[cfg(test)]
+const TEST_CARDS: [&str; 14] = [
+    "Llanowar Elves",
+    "Birds of Paradise",
+    "Frogmite",
+    "Myr Enforcer",
+    "Thoughtcast",
+    "Treasure Cruise",
+    "Stoke the Flames",
+    "Gitaxian Probe",
+    "Kitchen Finks",
+    "Fireball",
+    "Mind Spring",
+    "Gut Shot",
+    "Dismember",
+    "Ghostfire Blade",
+];
+
 /// Cost-heavy cards (name, WUBRG color identity mask).
 pub fn pool() -> &'static [(String, u8)] {
     static POOL: OnceLock<Vec<(String, u8)>> = OnceLock::new();
@@ -48,6 +68,10 @@ pub fn pool() -> &'static [(String, u8)] {
         let mut v = Vec::new();
         for c in mtg_data::cards().iter() {
             if !c.is_playable_card() || !c.is_legal_somewhere() || !c.is_paper() {
+                continue;
+            }
+            #[cfg(test)]
+            if !TEST_CARDS.contains(&c.name.as_str()) {
                 continue;
             }
             let tl = c.type_line.as_deref().unwrap_or("");
@@ -221,10 +245,12 @@ mod tests {
     /// `costs-diff --games` plays each game under the wall-clock guard: a game that makes no
     /// progress (the test switch makes it sleep at its first decision) is a HANG, an error of
     /// the run with a dump naming the command that replays it, and the other games are
-    /// still played and compared.
+    /// still played and compared. (The unit tests' pool is `TEST_CARDS`; a game of a debug
+    /// build takes well under the 10 s limit.)
     #[test]
     fn a_hung_costs_game_is_reported_and_the_run_goes_on() {
         const SEED: u64 = 8_100_000;
+        assert!(pool().len() >= 10, "the test pool: {:?}", pool());
         crate::game_guard::hang_for_test(SEED + 1);
         let dump =
             std::env::temp_dir().join(format!("mtg-tools-costs-hang-{}", std::process::id()));
@@ -235,7 +261,7 @@ mod tests {
             quiet: true,
             show_known: false,
         };
-        let t = run(3, SEED, 2, 4, Duration::from_secs(2), &opts);
+        let t = run(3, SEED, 2, 4, Duration::from_secs(10), &opts);
         let hangs: Vec<(&String, &usize)> = t
             .errors
             .iter()

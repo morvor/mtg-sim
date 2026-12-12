@@ -7,9 +7,9 @@ Four GitHub Actions workflows, in `.github/workflows/`:
 | `ci.yml` (CI) | every landing on the development branch (through its pull request), every pull request, every push to `main`; by hand once on the default branch | `fmt`, `test` | ~16 | ~4,000 at ~250 runs |
 | `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `combat-diff`, `settle-diff`, `costs-diff`, `fuzz` | ~219 | ~6,600 |
 | `every-card.yml` (Every-card sweep) | Sundays 04:23 UTC, by hand: **only once the file is on the default branch** | `sweep` ×4, `structlog`, `tiers` | ~230 | ~1,000 |
-| `weekly.yml` (Weekly comparisons) | Saturdays 05:41 UTC, by hand: **only once the file is on the default branch** | `references` | ~50 | ~220 |
+| `weekly.yml` (Weekly comparisons) | Saturdays 05:41 UTC, by hand: **only once the file is on the default branch** | `references` | ~60 | ~260 |
 
-About **11,800 runner minutes a month** in all, once all four run. The repository is
+About **11,900 runner minutes a month** in all, once all four run. The repository is
 public, and GitHub-hosted runners are free for public repositories, so this costs
 nothing. (A private repository on the Free plan has 2,000 minutes a month: CI alone would
 use them up. It would then need `ci.yml` limited to pull requests that are ready for
@@ -108,6 +108,22 @@ their times above stand):
 | the suite with the four variables, built | 546 s, 35,748 tests passing; replacement log 1.7 GB, combat 41 MB, settle 484 MB, layers 105 MB; `target/` 10.7 GB at its end (the release build 1.6 GB here, the test build 6.8 GB) |
 | `REPLACE_COMPARE_TESTS_LOG=… scripts/replace_compare.sh 300` | 587 s, exit 0: scenarios 82 compared, the tests' log 7,192, random-deck games 21, corpus-biased games 3,299, corpus-deck games 7,075, every disagreement at a registered reading (0 to triage); `target/replace-compare` at most 1.3 GB (the script deletes each game source's log once compared) |
 | `combat-diff --snapshots` / `settle-diff --snapshots` / `layers-diff --snapshots` | 12 / 11 / 4 s: 22,736 records, 46,879 settle loops, 18,546 boards, all agreeing |
+
+The rows of ci-5 (the nightly `costs-diff` and combat configurations, the weekly job with
+the five recorders), at commit `a9a725cdc` (same machine, `CARGO_BUILD_JOBS=2`,
+`CARGO_INCREMENTAL=0`; the weekly builds from an empty `target/`, the rest of the job resumed
+after a machine restart with the builds kept):
+
+| Step | Measured |
+|---|---:|
+| `mtg-tools costs-diff --games 1000 --seed 1000000 --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff` (the first night's seed) | 88–108 s over five runs (the same 88–98 s without the guard, before ci-5: the same report): 17,751 records, 99,208 checks, slowest game 1.0 s; exit 1 on 2 disagreements (game 1,000,674, below) |
+| the six `combat-diff` configurations, 200 games each, seed 1,000,000 | 368 s: 31,390 records, all agreeing, slowest game 5.7 s (above) |
+| `cargo build --release -p mtg-replace-compare -p mtg-sim -p mtg-tools`, from scratch | 607 s |
+| `cargo test --workspace --no-run`, from scratch | 448 s |
+| the suite with the five variables, built | 656 s, 36,077 tests passing; replacement log 1.7 GB, combat 43 MB, settle 486 MB, layers 106 MB, costs 134 MB (16 files); `target/` peak 11.0 GB (the test build 7.4 GB); memory in use on the machine at most 1.5 GB (5 s samples) |
+| `REPLACE_COMPARE_TESTS_LOG=… scripts/replace_compare.sh 300` | 484 s, exit 0, every disagreement at a registered reading (0 to triage); memory in use at most 7.5 GB, in this step |
+| `combat-diff --snapshots` / `settle-diff --snapshots` / `layers-diff --snapshots` | 16 / 10 / 4 s: 23,602 records, 47,079 settle loops, 18,714 boards, all agreeing |
+| `costs-diff --snapshots … --quiet` | 529 s: 49,548 records (284,649 checks), all agreeing (2 at registered readings); memory at most 0.8 GB |
 
 GitHub's `ubuntu-latest` runner for a public repository has 4 vCPUs and 16 GB; its cores
 are assumed as fast as this machine's, give or take 30%. `Swatinem/rust-cache` restores
@@ -344,14 +360,14 @@ memory), so the variables are set on the test step only.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
-| `references` | release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `cargo test --workspace --no-run`; the suite with the five variables; `rm -rf target/debug` (~7 GB, before the games' logs); `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots`, `costs-diff --snapshots` | 180 min | ~50 min: release build ~8–11, test build ~6–10, the suite with the logs ~9–10, the script ~10 (three game sources since nversion-replacement-3), the three snapshot comparisons ~0.5, setup ~1 (measured here, see above: 507 + 375 s of builds from an empty `target/`, then 546 + 587 + 12 + 11 + 4 s at commit `1ec6e0b` ≈ 34 min; at `05bfe35`, before the third game source, 28.5 min; ci-3's run with two recorders took 37 min, the difference being the builds: release 666 s, and its test build with incremental compilation on, 577 s) |
+| `references` | release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `cargo test --workspace --no-run`; the suite with the five variables; `rm -rf target/debug` (~7 GB, before the games' logs); `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots`, `costs-diff --snapshots` | 180 min | ~60 min: release build ~8–11, test build ~6–10, the suite with the logs ~10–12, the script ~8–10, the costs comparison ~9, the other three ~0.5, setup ~1 (measured here, ci-5, see above: 607 + 448 s of builds from an empty `target/`, then 656 + 484 + 16 + 10 + 4 + 529 s ≈ 46 min; ci-4's four recorders at `1ec6e0b` ≈ 34 min; ci-3's two ≈ 37 min, with slower builds) |
 
-Disk: at most ~10.7 GB under `target/`, at the end of the suite (measured with all four
-recorders: the release build 1.3–1.6 GB, the test build 6.8 GB without incremental
-compilation, the replacement log 1.7 GB, the settle records 484 MB, the layers boards 105
-MB, the combat records 41 MB); the test build is deleted before the script's games write
-their logs (at most 1.3 GB at a time), within the 14 GB of SSD
-storage GitHub lists for the runner. Per month: ~50 minutes a week, ~220.
+Disk: at most ~11.0 GB under `target/`, at the end of the suite (measured with the five
+recorders, ci-5: the release build 1.4 GB, the test build 7.4 GB without incremental
+compilation, the replacement log 1.7 GB, the settle records 486 MB, the costs records 134 MB,
+the layers boards 106 MB, the combat records 43 MB); the test build is deleted before the
+script's games write their logs (at most 1.3 GB at a time), within the 14 GB of SSD
+storage GitHub lists for the runner. Per month: ~60 minutes a week, ~260.
 
 **First run here (commit `c13d39a`): the job fails.** The combat snapshots agree (22,624
 records), and so do the replacement scenarios (82 compared, 4 at registered readings), the
@@ -378,7 +394,10 @@ still failed on the same 8,** before nversion-replacement-3's fixes landed; the 
 (46,878), the final boards (18,546) and the combat records (22,733) agreed. **Third run
 (commit `1ec6e0b`, after nversion-replacement-3): the job passes.** Every replacement source
 has 0 disagreements to triage, the settle loops (46,879), final boards (18,546) and combat
-records (22,736) agree, and the 35,748 tests pass (the measurements above).
+records (22,736) agree, and the 35,748 tests pass (the measurements above). **Fourth run
+(ci-5, with the costs records): the job passes.** Every replacement source has 0 disagreements
+to triage; the costs records (49,548), settle loops (47,079), final boards (18,714) and combat
+records (23,602) agree; the 36,077 tests pass.
 
 ## Not in CI
 
