@@ -91,7 +91,7 @@ fn burning_rune_demon_finds_exactly_two_cards_never_one() {
 
 #[test]
 fn burning_rune_demon_finds_nothing_when_it_cant_find_two_names() {
-    cr!("701.23a", "701.23g", "118.12b", "201.2b", "712.8a");
+    cr!("701.23a", "701.23g", "118.12b", "201.2b", "712.6a");
     interp!("exactly-n-cards-are-n-or-none");
     ruling!(
         "Burning-Rune Demon",

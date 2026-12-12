@@ -738,11 +738,11 @@ fn copy_exceptions(s: &str, ctx: &CompileContext) -> Option<Vec<Modification>> {
 }
 
 // ---------------------------------------------------------------------------
-// Day and night (CR 731)
+// Day and night (CR 732)
 // ---------------------------------------------------------------------------
 
 /// "If it's neither day nor night, it becomes day as ~ enters." — a replacement effect
-/// applied as the permanent enters (CR 614.1c, 731.1).
+/// applied as the permanent enters (CR 614.1c, 732.1).
 fn day_as_enters(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if !ctx.is_permanent() {
         return None;
@@ -792,7 +792,7 @@ fn day_night_condition(c: &str) -> Option<Condition> {
     }
 }
 
-/// "Whenever day becomes night or night becomes day" (CR 731.1a).
+/// "Whenever day becomes night or night becomes day" (CR 732.1a).
 fn day_night_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     (end(r) == "day becomes night or night becomes day").then_some((
         TriggerCond::DayNightChanges,

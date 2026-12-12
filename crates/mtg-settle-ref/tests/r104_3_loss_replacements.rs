@@ -224,7 +224,7 @@ fn contract(id: ObjId, c: PlayerId, with_back: bool) -> Object {
 
 #[test]
 fn lilianas_other_contract_returns_transformed() {
-    cr!("712.14a", "701.27g", "306.5b", "400.7", "104.3b");
+    cr!("712.11a", "701.27h", "306.5b", "400.7", "104.3b");
     ruling!(
         "Liliana's Other Contract",
         "nothing can cause you to lose the game"
@@ -256,7 +256,7 @@ fn lilianas_other_contract_returns_transformed() {
             (Zone::Exile, Zone::Battlefield)
         ]
     );
-    // A single-faced card stays in exile (712.14a); P1 then loses in the next check.
+    // A single-faced card stays in exile (712.11a); P1 then loses in the next check.
     let mut s = game(3);
     s.players[0].life = -3;
     s.objects.push(contract(1, P1, false));
@@ -270,7 +270,7 @@ fn lilianas_other_contract_returns_transformed() {
 
 #[test]
 fn a_transformed_permanent_leaving_is_its_front_face() {
-    cr!("712.8a");
+    cr!("712.6a");
     // Liliana's Undead Minion with 0 loyalty: put into the graveyard (704.5i) as Liliana's
     // Other Contract.
     let mut s = game(2);

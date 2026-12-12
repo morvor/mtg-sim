@@ -1,4 +1,4 @@
-//! Rulings batch S18 — adventurer cards (CR 715), casting: the Adventure's alternative
+//! Rulings batch S18 — adventurer cards (CR 716), casting: the Adventure's alternative
 //! characteristics decide whether and how it can be cast, "has an Adventure", copies of
 //! Adventure spells, and effects that let a spell be cast without paying its mana cost.
 
@@ -53,7 +53,7 @@ fn cascade_into_adventure(t: &mut TestGame, name: &str, targets: &[Entity]) {
 
 #[test]
 fn an_adventure_can_be_cast_without_paying_its_mana_cost() {
-    cr!("715.3", "715.3a", "702.85a", "118.9a");
+    cr!("716.3", "716.3a", "702.85a", "118.9a");
     ruling!(
         "Bonecrusher Giant // Stomp",
         "Casting a card as an Adventure isn't casting it for an alternative cost. Effects that allow you to cast a spell for an alternative cost or without paying its mana cost may allow you to apply those to the Adventure."
@@ -98,7 +98,7 @@ fn an_adventure_can_be_cast_without_paying_its_mana_cost() {
 
 #[test]
 fn a_card_has_an_adventure_even_if_it_was_never_cast_as_one() {
-    cr!("715.2a");
+    cr!("716.2a");
     ruling!(
         "Edgewall Innkeeper",
         "An effect may refer to a card, spell, or permanent that \"has an Adventure.\" This refers to a card, spell, or permanent that has an adventurer card's set of alternative characteristics, even if they're not being used and even if that card was never cast as an Adventure."
@@ -138,7 +138,7 @@ fn a_card_has_an_adventure_even_if_it_was_never_cast_as_one() {
 
 #[test]
 fn an_adventure_spell_doesnt_have_an_adventure() {
-    cr!("715.2a", "715.3b");
+    cr!("716.2a", "716.3b");
     ruling!(
         "Edgewall Innkeeper",
         "If an effect refers to a card, spell, or permanent that has an Adventure, it won't find an instant or sorcery spell on the stack that's been cast as an Adventure."
@@ -182,7 +182,7 @@ fn an_adventure_spell_doesnt_have_an_adventure() {
 
 #[test]
 fn an_adventure_spell_has_only_the_adventures_characteristics() {
-    cr!("715.3b", "715.4", "202.3");
+    cr!("716.3b", "716.4", "202.3");
     ruling!(
         "Two-Headed Hunter // Twice the Rage",
         "When casting a spell as an Adventure, use the alternative characteristics and ignore all of the card’s normal characteristics. The spell’s color, mana cost, mana value, and so on are determined by only those alternative characteristics. If the spell leaves the stack, it immediately resumes using its normal characteristics."
@@ -273,7 +273,7 @@ fn copy_of_an_adventure(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
 
 #[test]
 fn a_copy_of_an_adventure_spell_ceases_to_exist() {
-    cr!("715.3c", "715.3d", "704.5e", "707.10");
+    cr!("716.3c", "716.3d", "704.5e", "707.10");
     ruling!(
         "Two-Headed Hunter // Twice the Rage",
         "If an effect copies an Adventure spell, that copy is exiled as it resolves. It ceases to exist as a state-based action; it’s not possible to cast the copy as a permanent."
@@ -338,7 +338,7 @@ fn legality_by_the_adventure(name: &str) {
 
 #[test]
 fn only_the_adventures_characteristics_decide_if_it_can_be_cast() {
-    cr!("715.3a", "601.3e", "304.1", "307.1");
+    cr!("716.3a", "601.3e", "304.1", "307.1");
     ruling!(
         "Two-Headed Hunter // Twice the Rage",
         "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it’s legal to cast that spell. For example, if you control Johann, Apprentice Sorcerer (“Once each turn, you may cast an instant or sorcery spell from the top of your library.”) and Questing Druid is on top of your library, you can cast Seek the Beast, but not Questing Druid."
@@ -377,7 +377,7 @@ fn only_the_adventures_characteristics_decide_if_it_can_be_cast() {
 
 #[test]
 fn a_cascade_hit_can_be_cast_as_its_adventure_only_if_that_costs_less() {
-    cr!("715.3a", "702.85a");
+    cr!("716.3a", "702.85a");
     ruling!(
         "Giant Killer // Chop Down",
         "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell. For example, if Giant Killer is exiled with the last ability of Vivien, Champion of the Wilds, you can't cast it as Chop Down."

@@ -565,7 +565,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         if let Some(cp) = eng["can_pay"].as_bool() {
             // The engine's check is optimistic by design (it may count a permanent both
             // for mana and for improvise, and a casting it can't complete is reversed,
-            // CR 733.1): only a payable cost it calls unpayable disagrees.
+            // CR 734.1): only a payable cost it calls unpayable disagrees.
             out.check("payable");
             if !cp && payable && widened {
                 out.partial
@@ -612,7 +612,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             } else if !engine_paid && payable {
                 // The player's own choices (convoke, improvise, delve: what to tap or
                 // exile) may have left the rest unpayable: the engine then reverses the
-                // casting (CR 733.1). With those choices kept, is the rest payable?
+                // casting (CR 734.1). With those choices kept, is the rest payable?
                 let mut rest = false;
                 for (_, t) in &common {
                     if payable_with_choices(&subj.game, t, pay) {

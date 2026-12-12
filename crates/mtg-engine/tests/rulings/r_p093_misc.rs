@@ -669,7 +669,7 @@ fn shessra_end_step_trigger_once_and_only_if_something_died_before() {
 
 #[test]
 fn bloodsky_massacre_chapter_three_uses_the_stack() {
-    cr!("605.1b", "714.2b", "608.2h");
+    cr!("605.1b", "715.2b", "608.2h");
     ruling!(
         "The Bloodsky Massacre",
         "The chapter III ability isn’t a mana ability. It uses the stack and can be responded to. Use the number of Berserkers you control as the ability resolves to determine how much {R} to add."

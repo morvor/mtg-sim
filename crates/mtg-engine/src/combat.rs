@@ -1785,7 +1785,7 @@ pub fn declare_attackers_step(g: &mut Game) {
     let snapshot = may_cost.then(|| g.clone());
     if !perform_attack_declaration(g, ap, declared, &had_to, true) {
         if let Some(snapshot) = snapshot {
-            // CR 508.1j / 733: the costs couldn't be paid; return to the moment before the
+            // CR 508.1j / 734: the costs couldn't be paid; return to the moment before the
             // declaration and declare a legal attack that needs no payment.
             g.roll_back(snapshot);
             perform_attack_declaration(g, ap, best, &had_to, false);

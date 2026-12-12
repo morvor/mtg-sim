@@ -460,7 +460,7 @@ fn vonas_hunger_choices_go_in_turn_order_then_sacrifice_together() {
 
 #[test]
 fn secret_of_bloodbending_makes_the_opponents_combat_decisions() {
-    cr!("723.1", "723.5");
+    cr!("724.1", "724.5");
     ruling!(
         "Secret of Bloodbending",
         "While controlling another player, you make all choices and decisions that player is allowed to make or is told to make."

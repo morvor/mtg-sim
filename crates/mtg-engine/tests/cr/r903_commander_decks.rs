@@ -435,8 +435,138 @@ fn a_card_with_basic_land_types_must_make_only_the_commanders_colors() {
 }
 
 #[test]
-fn commander_games_do_not_use_sideboards() {
+fn a_deck_construction_ability_of_the_commander() {
+    // CR 903.5e (the CR of 2026-11-06) and its example: Seluma, Light of Aysen (white):
+    // "Rulebreaker — A deck with this commander can have Angel cards of any color identity
+    // and any basic land cards." (Seluma is a playtest card legal in no format,
+    // docs/DEFERRED.md.)
     cr!("903.5e");
+    cr_example!("903.5e", "Seluma, Light of Aysen");
+    let seluma = card("Seluma, Light of Aysen");
+    assert!(
+        seluma.is_fully_supported(),
+        "{:?}",
+        seluma.unsupported_text()
+    );
+    // Angels of any color identity (Fallen Angel and Crypt Angel are black, Gisela, Blade
+    // of Goldnight red and white), and any basic land cards.
+    let angels = vec![card("Baneslayer Angel"), card("Fallen Angel")];
+    let mut d = deck(&seluma, angels, "Plains");
+    for (i, land) in ["Island", "Swamp", "Mountain", "Forest"].iter().enumerate() {
+        d[10 + i] = card(land);
+    }
+    d[20] = card("Crypt Angel");
+    d[21] = card("Gisela, Blade of Goldnight");
+    assert!(
+        check_commander(&d, &seluma, &[], false).is_empty(),
+        "{:?}",
+        check_commander(&d, &seluma, &[], false)
+    );
+    // Other cards still follow the color identity rules, and nonbasic lands with basic
+    // land types still follow CR 903.5d.
+    let mut d = deck(&seluma, vec![card("Lightning Bolt")], "Plains");
+    d[10] = typed_land("Test Bayou", "Swamp Forest");
+    let problems = check_commander(&d, &seluma, &[], false);
+    assert!(outside_identity(&problems, "Lightning Bolt"));
+    assert!(has(&problems, |p| matches!(
+        p,
+        DeckProblem::ManaOutsideColorIdentity { name } if name == "Test Bayou"
+    )));
+    // The ability applies only to the deck's commander: with another white commander, a
+    // Seluma in the deck lets nothing in.
+    let isamaru = card("Isamaru, Hound of Konda");
+    let d = deck(
+        &isamaru,
+        vec![seluma.clone(), card("Gisela, Blade of Goldnight")],
+        "Plains",
+    );
+    let problems = check_commander(&d, &isamaru, &[], false);
+    assert!(outside_identity(&problems, "Gisela, Blade of Goldnight"));
+    // "artifact creature and Equipment cards" (The Everforger): either group, but not a
+    // card that's only an artifact (Executioner's Capsule, black) or of another type.
+    let everforger = card("The Everforger");
+    assert!(
+        everforger.is_fully_supported(),
+        "{:?}",
+        everforger.unsupported_text()
+    );
+    let d = deck(
+        &everforger,
+        vec![
+            card("Embercleave"),
+            card("Esper Sentinel"),
+            card("Mind Stone"),
+            card("Executioner's Capsule"),
+            card("Darksteel Mutation"),
+        ],
+        "Wastes",
+    );
+    let problems = check_commander(&d, &everforger, &[], false);
+    assert!(!outside_identity(&problems, "Embercleave"));
+    assert!(!outside_identity(&problems, "Esper Sentinel"));
+    assert!(outside_identity(&problems, "Executioner's Capsule"));
+    assert!(outside_identity(&problems, "Darksteel Mutation"));
+}
+
+#[test]
+fn either_commanders_deck_construction_ability_applies() {
+    // CR 903.5e with two commanders (CR 702.124c) and in Commander Draft (CR 903.13f): an
+    // ability of the deck's commander that modifies the deck construction rules applies
+    // whichever of the two commanders has it.
+    cr!("903.5e", "903.13f");
+    let seluma = card("Seluma, Light of Aysen");
+    let isamaru = card("Isamaru, Hound of Konda");
+    for pair in [
+        vec![isamaru.clone(), seluma.clone()],
+        vec![seluma.clone(), isamaru.clone()],
+    ] {
+        let mut d = vec![pair[1].clone()];
+        d.extend(deck(
+            &pair[0],
+            vec![card("Fallen Angel"), card("Lightning Bolt")],
+            "Plains",
+        ));
+        d.pop();
+        d[20] = card("Island");
+        let problems = mtg_engine::kw::partner::check_commander_deck(&d, &pair, &[], false);
+        assert!(!outside_identity(&problems, "Fallen Angel"), "{problems:?}");
+        assert!(
+            outside_identity(&problems, "Lightning Bolt"),
+            "{problems:?}"
+        );
+        assert!(
+            !has(&problems, |p| matches!(
+                p,
+                DeckProblem::ManaOutsideColorIdentity { .. }
+            )),
+            "{problems:?}"
+        );
+    }
+    // Commander Draft: the deck check honours it for color identity as it does for basic
+    // land types.
+    let mut d = vec![seluma.clone(), card("Fallen Angel"), card("Lightning Bolt")];
+    d.extend((0..56).map(|_| card("Plains")));
+    d.push(card("Island"));
+    let pool: Vec<Arc<CardDef>> = d.clone();
+    let problems =
+        mtg_engine::commander_rules::check_commander_draft_deck(&d, &[seluma.clone()], &pool, &[]);
+    assert!(!outside_identity(&problems, "Fallen Angel"), "{problems:?}");
+    assert!(
+        outside_identity(&problems, "Lightning Bolt"),
+        "{problems:?}"
+    );
+    assert!(
+        !has(&problems, |p| matches!(
+            p,
+            DeckProblem::ManaOutsideColorIdentity { .. }
+        )),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn commander_games_do_not_use_sideboards() {
+    cr!("903.5f");
     let isamaru = card("Isamaru, Hound of Konda");
     let d = deck(&isamaru, vec![], "Plains");
     assert!(check_commander(&d, &isamaru, &[], false).is_empty());

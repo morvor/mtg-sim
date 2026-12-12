@@ -138,7 +138,7 @@ fn howl_of_the_horde_s_two_delayed_triggers_copy_a_spell_without_targets() {
 
 #[test]
 fn lucky_clover_copies_an_adventure_without_targets() {
-    cr!("707.10", "715.3", "115.1");
+    cr!("707.10", "716.3", "115.1");
     ruling!(
         "Lucky Clover",
         "Lucky Clover can copy any Adventure spell, not just one with targets."

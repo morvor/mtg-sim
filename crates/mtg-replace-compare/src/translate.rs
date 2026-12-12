@@ -602,7 +602,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         return Err("limited range of influence (CR 801; not in the reference)".into());
     }
     if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
-        return Err("a merged permanent (CR 730; not in the reference)".into());
+        return Err("a merged permanent (CR 731; not in the reference)".into());
     }
     // Copies (CR 707): what the copy enters with comes from the copied object's abilities,
     // which are translated when it's a permanent (its "this permanent ..." effects apply to
@@ -1354,14 +1354,14 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         );
     }
     // - a permanent entering transformed: the abilities it has then are its back face's,
-    //   which the input doesn't give (614.12), and whether it can is the card's (712.14a);
+    //   which the input doesn't give (614.12), and whether it can is the card's (712.11a);
     if effects
         .iter()
         .any(|e| matches!(e.action, Action::EnterBackFaceUp))
         && g.primary.iter().any(|r| r.entering.is_some())
     {
         return Err(
-            "a permanent entering transformed (CR 614.12, 712.14a: its back face isn't in the reference's input)"
+            "a permanent entering transformed (CR 614.12, 712.11a: its back face isn't in the reference's input)"
                 .into(),
         );
     }

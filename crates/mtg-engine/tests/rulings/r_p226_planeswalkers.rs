@@ -1,4 +1,4 @@
-//! Rulings batch P226 — planeswalkers that transform (CR 606.3, 712.18): the loyalty
+//! Rulings batch P226 — planeswalkers that transform (CR 606.3, 712.15): the loyalty
 //! ability limit is per permanent, so a planeswalker that transforms after activating
 //! a loyalty ability can't activate one of its other face's that turn.
 
@@ -16,7 +16,7 @@ const ARLINN: &str = "Arlinn Kord // Arlinn, Embraced by the Moon";
 
 #[test]
 fn arlinn_keeps_her_loyalty_and_cant_activate_again_after_transforming() {
-    cr!("606.3", "712.18", "701.27a");
+    cr!("606.3", "712.15", "701.27a");
     ruling!(
         "Arlinn Kord // Arlinn, Embraced by the Moon",
         "When the ability that transforms Arlinn Kord into Arlinn, Embraced by the Moon (or vice versa) resolves, the number of loyalty counters on her doesn’t change."
@@ -53,7 +53,7 @@ fn arlinn_keeps_her_loyalty_and_cant_activate_again_after_transforming() {
 
 #[test]
 fn oath_of_teferi_allows_one_more_activation_across_the_transformation() {
-    cr!("606.3", "712.18");
+    cr!("606.3", "712.15");
     // "You may activate the loyalty abilities of planeswalkers you control twice each
     // turn rather than only once." The count includes the activation made before Arlinn
     // transformed: one more on the other face, not two.

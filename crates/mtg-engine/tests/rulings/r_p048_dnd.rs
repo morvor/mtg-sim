@@ -1,5 +1,5 @@
 //! Rulings batch P048 — D&D monsters and mechanics: Berserker's Frenzy (ignored rolls,
-//! CR 706.6; choosing blocks for another player, CR 509.1), Ranger Class (CR 401.5, 716),
+//! CR 706.6; choosing blocks for another player, CR 509.1), Ranger Class (CR 401.5, 717),
 //! Radiant Solar, Dissonant Wave (countering abilities, CR 113, 605, 614, 603.7), Green
 //! Dragon (CR 603.7, 702.19b), Explosive Crystal (divided damage, CR 601.2d, 608.2b),
 //! Zariel's emblem (additional combat phases, CR 500.8) and Sculpted Sunburst.
@@ -169,7 +169,7 @@ fn ranger_class(t: &mut TestGame, level: u32) -> ObjectId {
 
 #[test]
 fn ranger_class_level_3_lets_you_look_at_the_top_card_any_time() {
-    cr!("401.5", "716.2");
+    cr!("401.5", "717.2");
     ruling!(
         "Ranger Class",
         "If Ranger Class is level 3, you can look at the top card of your library whenever you want"

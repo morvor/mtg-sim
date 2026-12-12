@@ -1,22 +1,22 @@
-//! Subgames (CR 729): Shahrazad's "Players play a Magic subgame, using their libraries as
+//! Subgames (CR 730): Shahrazad's "Players play a Magic subgame, using their libraries as
 //! their decks."
 //!
-//! A subgame is a completely separate [`Game`] (CR 729.1a): the main game is discontinued
-//! while it's played and nothing of either game has any meaning in the other (CR 729.1b).
+//! A subgame is a completely separate [`Game`] (CR 730.1a): the main game is discontinued
+//! while it's played and nothing of either game has any meaning in the other (CR 730.1b).
 //!
 //! * As it starts, each player's main-game library becomes their subgame deck, with their
 //!   supplementary decks (planar, scheme, attraction decks), vanguard, and a commander in
-//!   the main-game command zone (CR 729.2, 729.2a–c); a randomly selected player chooses
-//!   who takes the first turn (CR 729.2, 103.1). The main-game objects and cards outside
-//!   the main game are outside the subgame (CR 729.4): each player's cards there can be
+//!   the main-game command zone (CR 730.2, 730.2a–c); a randomly selected player chooses
+//!   who takes the first turn (CR 730.2, 103.1). The main-game objects and cards outside
+//!   the main game are outside the subgame (CR 730.4): each player's cards there can be
 //!   brought in (e.g. by a wish).
 //! * As it ends, each player's traditional cards in the subgame (other than in its command
-//!   zone) are shuffled into their main-game library (CR 729.5), supplementary decks,
-//!   vanguards and commanders return to the main-game command zone (CR 729.5a–c), and
+//!   zone) are shuffled into their main-game library (CR 730.5), supplementary decks,
+//!   vanguards and commanders return to the main-game command zone (CR 730.5a–c), and
 //!   everything else ceases to exist. Cards brought in from the main game left their
 //!   main-game zones: main-game abilities that trigger on that wait for the main game to
-//!   resume (CR 729.4a).
-//! * A subgame can be created within a subgame (CR 729.6), and restarted (CR 727.6).
+//!   resume (CR 730.4a).
+//! * A subgame can be created within a subgame (CR 730.6), and restarted (CR 728.6).
 
 use crate::ability::*;
 use crate::card::CardDef;
@@ -43,19 +43,19 @@ pub const WINNERS: Var = vars::USER + 729;
 /// Subgame bookkeeping, in `Game::subgames`.
 #[derive(Clone, Debug, Default)]
 pub struct SubgameState {
-    /// How deeply nested this game is: 0 for the main game (CR 729.6).
+    /// How deeply nested this game is: 0 for the main game (CR 730.6).
     pub depth: u32,
     /// Subgames played from this game.
     pub played: u32,
     /// The last subgame played from this game, as it ended.
     pub last: Option<Box<Game>>,
     /// In a subgame: the main-game cards outside it, as (object in this game's
-    /// outside-the-game zone, main-game object) (CR 729.4). Kept up to date when the
-    /// subgame restarts (CR 727.6).
+    /// outside-the-game zone, main-game object) (CR 730.4). Kept up to date when the
+    /// subgame restarts (CR 728.6).
     pub main_links: Vec<(ObjectId, ObjectId)>,
     /// In a restarted subgame: the main-game objects whose cards had been brought into
     /// the subgame before it restarted; those cards are now cards of the restarted
-    /// subgame (CR 727.2, 729.4a).
+    /// subgame (CR 728.2, 730.4a).
     pub brought_before_restart: Vec<ObjectId>,
 }
 
@@ -63,7 +63,7 @@ pub struct SubgameState {
 pub struct Subgame {
     pub game: Game,
     /// Cards outside the subgame that are main-game cards, as the subgame began:
-    /// (object in the subgame's outside-the-game zone, main-game object) (CR 729.4).
+    /// (object in the subgame's outside-the-game zone, main-game object) (CR 730.4).
     /// [`finish`] uses the subgame's own `subgames.main_links`, which follow a restart.
     pub outside: Vec<(ObjectId, ObjectId)>,
 }
@@ -77,7 +77,7 @@ fn is_supplementary(card: &CardDef) -> bool {
         && !c.card_types.contains(CardType::Dungeon)
 }
 
-/// Starts a subgame (CR 729.2): each player's main-game library, face-down supplementary
+/// Starts a subgame (CR 730.2): each player's main-game library, face-down supplementary
 /// decks, vanguard, and a commander in the main-game command zone move into it. The
 /// subgame's pregame procedure hasn't begun yet (see [`Game::start`]).
 pub fn begin(g: &mut Game) -> Subgame {
@@ -91,7 +91,7 @@ pub fn begin(g: &mut Game) -> Subgame {
             continue;
         }
         let p = PlayerId(i as u8);
-        // CR 729.2: the whole library.
+        // CR 730.2: the whole library.
         for id in std::mem::take(&mut g.players[i].library) {
             if let Some(card) = g.obj(id).card.clone() {
                 decks[i].push(card);
@@ -108,14 +108,14 @@ pub fn begin(g: &mut Game) -> Subgame {
             };
             let c = &card.front().chars;
             let take = if o.is_commander {
-                // CR 729.2c: a commander in the main-game command zone.
+                // CR 730.2c: a commander in the main-game command zone.
                 commanders.push((p, card.name.clone()));
                 true
             } else if c.card_types.contains(CardType::Vanguard) {
-                // CR 729.2b.
+                // CR 730.2b.
                 true
             } else {
-                // CR 729.2a: supplementary decks; face-up nontraditional cards stay.
+                // CR 730.2a: supplementary decks; face-up nontraditional cards stay.
                 o.face_down && is_supplementary(&card)
             };
             if take {
@@ -128,7 +128,7 @@ pub fn begin(g: &mut Game) -> Subgame {
     for id in moved {
         g.objects[id.0 as usize].zone = Zone::Nowhere;
     }
-    // CR 729.2: randomly determine which player goes first: a randomly selected player
+    // CR 730.2: randomly determine which player goes first: a randomly selected player
     // chooses who does (the Shahrazad ruling, CR 103.1; register
     // `subgame-random-player-chooses-first`). The players are taken in APNAP order
     // (CR 101.4), so the chance doesn't depend on seats.
@@ -164,7 +164,7 @@ pub fn begin(g: &mut Game) -> Subgame {
     // 809.4; provisional register entry `subgame-variants-dont-decide-who-goes-first`).
     let first = choose_first(&mut sub, chooser);
     sub.config.starting_player = Some(first);
-    // CR 729.4: every main-game card a player owns, and their cards outside the main
+    // CR 730.4: every main-game card a player owns, and their cards outside the main
     // game, are outside the subgame.
     let mut outside = Vec::new();
     let main_cards: Vec<ObjectId> = g
@@ -195,7 +195,7 @@ pub fn begin(g: &mut Game) -> Subgame {
 }
 
 /// The subgame's randomly selected player `chooser` chooses who takes its first turn
-/// (CR 729.2, 103.1), as in the main game ([`crate::start::ask_who_takes_the_first_turn`]).
+/// (CR 730.2, 103.1), as in the main game ([`crate::start::ask_who_takes_the_first_turn`]).
 /// The options are the players in the subgame (with shared team turns, a representative of
 /// each team, CR 103.1a) in turn order from the chooser, so that the question doesn't
 /// depend on the seats.
@@ -216,10 +216,10 @@ fn choose_first(sub: &mut Game, chooser: PlayerId) -> PlayerId {
 }
 
 /// A game restarted (hook in `restart::restart_game`): a restarted subgame is still the
-/// subgame (CR 727.6). `outside` maps each card outside the old game to its object in the
+/// subgame (CR 728.6). `outside` maps each card outside the old game to its object in the
 /// new game. Main-game cards still outside the subgame stay linked to their main-game
 /// objects; those that had been brought into it are now cards of the new game
-/// (CR 727.2).
+/// (CR 728.2).
 pub fn restarted(old: &Game, new: &mut Game, outside: &[(ObjectId, ObjectId)]) {
     new.subgames.depth = old.subgames.depth;
     let mut brought = old.subgames.brought_before_restart.clone();
@@ -234,7 +234,7 @@ pub fn restarted(old: &Game, new: &mut Game, outside: &[(ObjectId, ObjectId)]) {
 }
 
 /// The cards represented by an object in the subgame: a merged or melded permanent's
-/// components (CR 730.3), or the object itself.
+/// components (CR 731.3), or the object itself.
 fn represented_cards(sub: &Game, id: ObjectId) -> Vec<(PlayerId, Arc<CardDef>)> {
     let comps = crate::merge::physical_components(sub, id);
     let ids = if comps.is_empty() { vec![id] } else { comps };
@@ -248,14 +248,14 @@ fn represented_cards(sub: &Game, id: ObjectId) -> Vec<(PlayerId, Arc<CardDef>)> 
         .collect()
 }
 
-/// Ends a subgame (CR 729.5): the cards return to the main game and the main game
+/// Ends a subgame (CR 730.5): the cards return to the main game and the main game
 /// continues. Returns the subgame's result.
 pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
     let sub = sub.game;
     let result = sub.result.clone();
     let n = g.players.len();
     let in_game: Vec<bool> = g.players.iter().map(|p| p.in_game()).collect();
-    // Cards brought into the subgame from the main game (CR 729.4a): their main-game
+    // Cards brought into the subgame from the main game (CR 730.4a): their main-game
     // objects left their zones; they go to their owners' libraries with the rest (the
     // main-game object moves there, standing for the card in the subgame).
     let mut brought: Vec<ObjectId> = Vec::new();
@@ -275,7 +275,7 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
         }
     }
     // Cards brought in before the subgame restarted are cards of the restarted subgame
-    // (CR 727.2): one of their owner's cards with that name there stands for each.
+    // (CR 728.2): one of their owner's cards with that name there stands for each.
     for m in &sub.subgames.brought_before_restart {
         if !g.is_live(*m) {
             continue;
@@ -313,20 +313,20 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
             let c = &card.front().chars;
             let vanguard = c.card_types.contains(CardType::Vanguard);
             if crate::variants::is_nontraditional(&card) && !vanguard {
-                // CR 729.5a: back into its supplementary deck (dungeons aren't part of
+                // CR 730.5a: back into its supplementary deck (dungeons aren't part of
                 // one and cease to exist).
                 if is_supplementary(&card) {
                     to_decks.push((owner, card));
                 }
             } else if o.zone == Zone::Command {
-                // CR 729.5b, 729.5c: a vanguard or commander in the subgame command zone.
+                // CR 730.5b, 730.5c: a vanguard or commander in the subgame command zone.
                 if vanguard || o.is_commander {
                     to_command.push((owner, card, o.is_commander));
                 }
             } else if o.is_commander {
                 commanders_elsewhere.push((owner, card));
             } else {
-                // CR 729.5: traditional cards anywhere else, exile and phased-out
+                // CR 730.5: traditional cards anywhere else, exile and phased-out
                 // permanents included.
                 to_library.push((owner, card));
             }
@@ -380,7 +380,7 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
 }
 
 /// Shuffles each player's face-down supplementary-deck cards in the command zone
-/// (CR 729.5a).
+/// (CR 730.5a).
 fn shuffle_supplementary_decks(g: &mut Game) {
     use rand::seq::SliceRandom;
     for p in g.player_ids() {
@@ -402,7 +402,7 @@ fn shuffle_supplementary_decks(g: &mut Game) {
     }
 }
 
-/// Plays a subgame to its end (CR 729). Returns its result.
+/// Plays a subgame to its end (CR 730). Returns its result.
 pub fn play(g: &mut Game) -> Option<GameResult> {
     let mut sub = begin(g);
     sub.game.run();

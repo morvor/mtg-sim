@@ -86,10 +86,10 @@ fn the_comparison_notices_different_games() {
 
 #[test]
 fn a_subgame_is_seat_symmetric() {
-    // CR 729.2: who goes first in a subgame is determined at random (a randomly selected
+    // CR 730.2: who goes first in a subgame is determined at random (a randomly selected
     // player chooses); found by this property, the engine drew among the players in seat
     // order.
-    cr!("729.2", "101.4");
+    cr!("730.2", "101.4");
     let shahrazad = || deck("16 Plains, 4 Shahrazad, 10 Savannah Lions, 10 Serra Angel");
     let mut s = setup(vec![shahrazad(), shahrazad(), shahrazad()], 21);
     s.max_actions = 3000;
@@ -143,14 +143,14 @@ fn with_supplementary_decks() -> Vec<std::sync::Arc<CardDef>> {
 #[test]
 fn supplementary_decks_are_shuffled_and_renumbered_whatever_the_seats() {
     // CR 103.3a: "each supplementary deck’s owner shuffles it so the cards are in a random
-    // order"; CR 717.2: "Each Attraction deck is shuffled before the game begins"; while
+    // order"; CR 718.2: "Each Attraction deck is shuffled before the game begins"; while
     // the game starts, the players act in APNAP order with the starting player as the
     // active player (CR 101.4, 101.4e). The shuffled cards become new objects
     // (`zones::renumber_shuffled_deck`, register `deck-order-ids-before-shuffle`). Found by
     // this property (game 175 of `--properties --seed 1`, 4 players): the Attraction and
     // scheme decks were shuffled with the game's randomness and renumbered in seat order, so
     // the face-down cards in the command zone had other owners in the rotated game.
-    cr!("103.3a", "717.2", "101.4e");
+    cr!("103.3a", "718.2", "101.4e");
     interp!("seeded-randomness");
     let s = setup(
         vec![

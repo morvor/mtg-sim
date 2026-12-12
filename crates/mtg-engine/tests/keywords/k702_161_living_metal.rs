@@ -74,7 +74,7 @@ fn effects_on_noncreature_permanents_apply_only_during_opponents_turns() {
 
 #[test]
 fn optimus_prime_returns_converted_with_living_metal() {
-    cr!("712.14a", "702.161a");
+    cr!("712.11a", "702.161a");
     ruling!(
         "Optimus Prime, Hero // Optimus Prime, Autobot Leader",
         "The mana value of a converted permanent on the battlefield is equal to the mana value of the card's front face"

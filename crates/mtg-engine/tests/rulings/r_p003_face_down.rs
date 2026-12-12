@@ -116,7 +116,7 @@ fn a_copy_of_a_tezzeret_face_down_creature_is_a_face_up_5_5_artifact_creature() 
 
 #[test]
 fn a_double_faced_card_put_face_down_isnt_revealed_and_has_no_back_face() {
-    cr!("708.2", "712.15");
+    cr!("708.2", "712.12");
     ruling!(
         "Tezzeret, Cruel Machinist",
         "If a double-faced card (such as Nicol Bolas, the Ravager) is put onto the battlefield face down, you don't reveal it as you do so. The characteristics of its back face don't apply."
@@ -171,7 +171,7 @@ fn a_returned_face_down_card_returns_face_up_and_an_instant_stays_in_exile() {
 fn turning_a_tezzeret_card_face_up_ends_the_5_5_effect_but_an_instant_stays_face_down() {
     cr!("708.2", "708.8", "110.4");
     // The CR says this only for manifested, cloaked and merged permanents (701.40g,
-    // 701.58g, 730.2g); Tezzeret's face-down cards follow the same rule.
+    // 701.58g, 731.2g); Tezzeret's face-down cards follow the same rule.
     interp!("face-down-instant-or-sorcery-stays-face-down");
     ruling!(
         "Tezzeret, Cruel Machinist",
@@ -223,7 +223,7 @@ fn you_may_look_at_face_down_permanents_you_control() {
 
 #[test]
 fn depthshaker_titan_doesnt_crew_and_its_3_3_survives_crew_and_station() {
-    cr!("702.122a", "702.122e", "721.2b", "613.4b", "613.7a", "613.7b");
+    cr!("702.122a", "702.122e", "722.2b", "613.4b", "613.7a", "613.7b");
     ruling!(
         "Depthshaker Titan",
         "If Depthshaker Titan’s first ability causes a Vehicle to become an artifact creature, it doesn’t count as “crewing” that Vehicle for any ability that would trigger due to a Vehicle becoming crewed."

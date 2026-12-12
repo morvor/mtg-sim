@@ -385,7 +385,7 @@ fn march_of_wretched_sorrow_mana_value_ignores_the_reduction() {
 
 #[test]
 fn invasion_of_the_giants_reduction_applies_after_increases() {
-    cr!("601.2f", "202.3", "714.2b");
+    cr!("601.2f", "202.3", "715.2b");
     ruling!(
         "Invasion of the Giants",
         "To determine the total cost of a spell, start with the mana cost or alternative cost you're paying, add any cost increases, then apply any cost reductions (such as that of the effect of the chapter III ability). The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was."

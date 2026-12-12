@@ -68,7 +68,7 @@ fn can_play_land(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
 
 #[test]
 fn a_permission_to_cast_a_card_doesnt_let_it_be_played_as_a_land() {
-    cr!("305.9", "601.3", "712.11b");
+    cr!("305.9", "601.3", "712.8b");
     let cast_only = PlayTerms {
         spells_only: true,
         ..Default::default()

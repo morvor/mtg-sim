@@ -2,7 +2,7 @@
 //! animated permanents (CR 613.6, 704.5m, 704.5n), delayed triggers (CR 603.7), "you
 //! gained life this turn" (CR 603.4), counting while on the stack (CR 608.2h), countering
 //! a spell that targets you, granted unearth (CR 113.7, 702.84), double-faced cards'
-//! characteristics (CR 712.8), mana spent to cast (CR 601.2h), illegal targets (CR
+//! characteristics (CR 712.6), mana spent to cast (CR 601.2h), illegal targets (CR
 //! 608.2b), naming split cards (CR 709.3a), and cards that restate their own text.
 
 use crate::r_p124_common::*;
@@ -215,7 +215,7 @@ fn mishras_unearth_is_an_ability_of_the_artifact_card() {
 
 #[test]
 fn liliana_has_only_the_characteristics_of_its_face_up_face() {
-    cr!("712.8a", "712.8d", "712.8e");
+    cr!("712.6a", "712.6c", "712.6d");
     ruling!(
         "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
         "While a double-faced card is on the battlefield, consider only the characteristics of the face that’s currently up."

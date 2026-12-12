@@ -313,7 +313,7 @@ pub fn paid_name(name: &str, src: ObjectId) -> SmolStr {
 /// life." Each object's cost is offered once; what's chosen is added to `extra` and
 /// recorded in `paid` under [`paid_name`]. A cost that can't be paid can't be chosen.
 /// "Any amount of mana" is announced as a number and paid with the total cost (CR 601.2f–h):
-/// an amount the player can't pay reverses the casting (733.1) like an X they can't pay,
+/// an amount the player can't pay reverses the casting (734.1) like an X they can't pay,
 /// and one greater than any game could pay (`mana::MAX_X`) is reversed at once (register
 /// entry `x-announced-beyond-a-million-is-unpayable`).
 pub fn announce(

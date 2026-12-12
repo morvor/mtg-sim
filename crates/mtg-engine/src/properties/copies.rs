@@ -190,7 +190,7 @@ fn values(c: &Characteristics, names: &[&str]) -> Values {
 }
 
 /// The card's printed copiable values with `face` up (the card they come from is part of
-/// them, CR 709.5b, 715.2b).
+/// them, CR 709.5b, 716.2b).
 fn printed_values(def: &Arc<CardDef>, face: FaceState, names: &[&str]) -> Values {
     let mut c = def.characteristics(face);
     c.printed = Some(crate::card::PrintedCard(def.clone()));
@@ -1033,8 +1033,9 @@ pub fn check_dynamic(def: &Arc<CardDef>) -> Result<usize, String> {
     let (mut b, exiled) = dynamic_fixture(def);
     // A card entering as a copy of it; for a double-faced card, a token that's a copy of
     // it, which is double-faced too and can transform (CR 707.8a; a copy that isn't
-    // double-faced can't, CR 701.27c).
-    let copy = if def.layout.is_double_faced() {
+    // double-faced can't, CR 701.27d). (A meld card, no longer a double-faced card (CR
+    // 713.1), is still checked with a token copy, as it was before.)
+    let copy = if def.layout.is_double_faced_or_meld() {
         let before = b.g.objects.len();
         let mut ctx = crate::eval::Ctx::new(None, P0);
         ctx.set_var(ORIG, vec![Entity::Object(exiled)]);

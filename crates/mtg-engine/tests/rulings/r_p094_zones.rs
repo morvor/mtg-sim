@@ -358,7 +358,7 @@ fn lorcan_exiles_every_warlock_you_control() {
 
 #[test]
 fn lorcan_looks_at_the_card_type_in_the_graveyard() {
-    cr!("400.7", "603.6a", "715.4");
+    cr!("400.7", "603.6a", "716.4");
     ruling!(
         "Lorcan, Warlock Collector",
         "Lorcan, Warlock Collector's second ability looks only at the type the card has in the graveyard, not the type it had in any other zone. For example, animated lands dying won't cause the ability to trigger. The opposite is also true. For example, if a creature that was cast as an Adventure is countered, it's a creature card in the graveyard and the triggered ability will trigger."

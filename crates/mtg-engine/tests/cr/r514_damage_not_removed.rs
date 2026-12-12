@@ -73,7 +73,7 @@ fn regeneration_still_removes_the_damage() {
 
 #[test]
 fn case_is_solved_with_three_damaged_creatures() {
-    cr!("719.3a", "120.3e");
+    cr!("720.3a", "120.3e");
     let mut t = TestGame::new(2);
     let case = t.battlefield(P0, "Case of the Market Melee");
     let wurms: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P1, "Craw Wurm")).collect();

@@ -78,7 +78,7 @@ fn a_player_and_a_creature_share_the_damage() {
 
 #[test]
 fn an_amount_smaller_than_the_number_of_targets_cant_be_divided() {
-    cr!("601.2d", "601.2", "733.1");
+    cr!("601.2d", "601.2", "734.1");
     interp!("division-after-cost-amount");
     let mut t = TestGame::new(2);
     // Bonesplitter's mana value is 1: two targets can't each be dealt at least 1, so the

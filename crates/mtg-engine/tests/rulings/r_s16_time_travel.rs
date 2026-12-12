@@ -8,7 +8,7 @@ use mtg_engine::*;
 
 #[test]
 fn time_travel_doesnt_move_a_sagas_lore_counters() {
-    cr!("701.56a", "714.3");
+    cr!("701.56a", "715.3");
     ruling!(
         "Wibbly-wobbly, Timey-wimey",
         "Time counters are usually found on cards with suspend and vanishing, but may be found on other cards as well. Notably, Sagas use lore counters to track their progress, not time counters. You can't move a Saga's chapters forward and backward this way."

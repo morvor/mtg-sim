@@ -657,7 +657,7 @@ fn rushwood_elemental_may_put_a_counter_on_itself_each_upkeep() {
 
 #[test]
 fn the_night_of_the_doctor_chapter_i_destroys_all_creatures() {
-    cr!("714.2b", "714.3a", "714.4", "701.8a");
+    cr!("715.2b", "715.3a", "715.4", "701.8a");
     // "I — Destroy all creatures."
     supported("The Night of the Doctor");
     let mut t = TestGame::new(2);
@@ -683,7 +683,7 @@ fn the_night_of_the_doctor_chapter_i_destroys_all_creatures() {
 
 #[test]
 fn origin_of_spider_man_chapter_iii_gives_double_strike_until_end_of_turn() {
-    cr!("714.2b", "611.2a", "514.2");
+    cr!("715.2b", "611.2a", "514.2");
     // "III — Target creature you control gains double strike until end of turn."
     supported("Origin of Spider-Man");
     let mut t = TestGame::new(2);
@@ -723,7 +723,7 @@ const MUTATE: CastMethod = CastMethod::Keyword(KeywordKind::Mutate);
 
 #[test]
 fn vulpikeet_gets_a_counter_when_it_mutates() {
-    cr!("702.140d", "730.2a");
+    cr!("702.140d", "731.2a");
     // "Mutate {2}{W} / Flying / Whenever this creature mutates, put a +1/+1 counter on it."
     supported("Vulpikeet");
     for on_top in [true, false] {

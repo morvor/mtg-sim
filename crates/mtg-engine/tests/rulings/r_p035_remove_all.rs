@@ -408,7 +408,7 @@ fn perfect_intimidation_both_modes() {
 
 #[test]
 fn purging_stormbrood_removes_counters_and_absorb_essence() {
-    cr!("720.3");
+    cr!("721.3");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
     put(&mut t, giant, counters::PLUS1, 2);

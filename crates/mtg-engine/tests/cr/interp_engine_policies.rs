@@ -42,7 +42,7 @@ fn mana_is_paid_from_the_cheapest_least_flexible_sources() {
 
 #[test]
 fn a_spell_whose_reduction_depends_on_its_targets_is_listed_as_castable() {
-    cr!("601.2f", "733.1");
+    cr!("601.2f", "734.1");
     interp!("castability-is-optimistic");
     // Roadside Blowout ({2}{U}) "costs {2} less to cast if it targets a permanent with
     // mana value 1". With one Island it's listed even though no permanent with mana value
@@ -102,7 +102,7 @@ fn a_game_past_the_turn_or_action_limit_is_a_draw() {
 
 #[test]
 fn a_loop_that_grows_the_game_state_runs_until_the_action_limit() {
-    cr!("104.4b", "732.6");
+    cr!("104.4b", "733.6");
     interp!("growing-loops-run-to-the-limit");
     // Two Charismatic Conquerors on each side ("Whenever an artifact or creature an
     // opponent controls enters untapped, they may tap that permanent. If they don't, you

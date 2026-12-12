@@ -290,7 +290,7 @@ fn a_phased_out_permanent_isnt_turned_face_down() {
 
 #[test]
 fn a_phased_out_class_doesnt_gain_a_level() {
-    cr!("702.26b", "716.2a");
+    cr!("702.26b", "717.2a");
     supported("Druid Class");
     supported("Clever Concealment");
     let mut t = TestGame::new(2);

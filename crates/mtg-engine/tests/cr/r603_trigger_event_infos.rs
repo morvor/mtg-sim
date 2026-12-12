@@ -142,7 +142,7 @@ fn mage_hunter_makes_an_opponent_who_copies_a_spell_lose_life() {
 
 #[test]
 fn taking_the_initiative_isnt_shuffling_a_library() {
-    cr!("726.2", "603.2");
+    cr!("727.2", "603.2");
     ruling!("Cosi's Trickster", "that specifically contains the word");
     supported("Cosi's Trickster");
     // Cosi's Trickster: "Whenever an opponent shuffles their library, you may put a +1/+1

@@ -1,7 +1,7 @@
 //! Rulings batch P225 — copies of transforming double-faced permanents: a card that isn't
 //! a double-faced card can't be put onto the battlefield transformed and stays where it
-//! is (CR 712.14a, 701.27c), and becoming a copy of a back face isn't transforming
-//! (CR 701.27e, 707.2).
+//! is (CR 712.11a, 701.27d), and becoming a copy of a back face isn't transforming
+//! (CR 701.27f, 707.2).
 
 use crate::r_s01_common::*;
 use crate::r_s06_common::activate_containing;
@@ -29,7 +29,7 @@ fn bears_copying(t: &mut TestGame, name: &str) -> ObjectId {
 
 #[test]
 fn a_single_faced_copy_of_an_ojer_god_isnt_returned_when_it_dies() {
-    cr!("712.14a", "707.2");
+    cr!("712.11a", "707.2");
     ruling!(
         "Aclazotz, Deepest Betrayal // Temple of the Dead",
         "If a card that isn't a transforming double-faced card is a copy of Aclazotz, Deepest Betrayal, it won't return to the battlefield when it dies."
@@ -76,7 +76,7 @@ fn a_single_faced_copy_of_an_ojer_god_isnt_returned_when_it_dies() {
 
 #[test]
 fn a_single_faced_copy_of_biolume_egg_stays_in_the_graveyard() {
-    cr!("712.14a", "603.7");
+    cr!("712.11a", "603.7");
     ruling!(
         "Biolume Egg // Biolume Serpent",
         "that card can't be returned to the battlefield transformed. It will remain in the graveyard."
@@ -96,7 +96,7 @@ fn a_single_faced_copy_of_biolume_egg_stays_in_the_graveyard() {
 
 #[test]
 fn a_single_faced_copy_of_nicol_bolas_is_only_exiled() {
-    cr!("712.14a");
+    cr!("712.11a");
     ruling!(
         "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
         "activating the ability to exile it and return it transformed will only exile it"
@@ -116,7 +116,7 @@ fn a_single_faced_copy_of_nicol_bolas_is_only_exiled() {
 
 #[test]
 fn a_single_faced_copy_of_an_avatar_legend_saga_stays_in_exile() {
-    cr!("712.14a", "714.2b");
+    cr!("712.11a", "715.2b");
     ruling!(
         "The Legend of Kuruk // Avatar Kuruk",
         "if a single-faced card is a copy of The Legend of Kuruk, the chapter III ability will cause it to be exiled and then remain in exile"
@@ -156,7 +156,7 @@ fn a_single_faced_copy_of_an_avatar_legend_saga_stays_in_exile() {
 
 #[test]
 fn becoming_a_copy_of_werewolf_ransacker_isnt_transforming_into_it() {
-    cr!("701.27e", "707.2");
+    cr!("701.27f", "707.2");
     ruling!(
         "Afflicted Deserter // Werewolf Ransacker",
         "If something becomes a copy of Werewolf Ransacker, that doesn't count as \"transforming into Werewolf Ransacker.\""

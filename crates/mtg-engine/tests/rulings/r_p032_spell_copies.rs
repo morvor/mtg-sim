@@ -148,7 +148,7 @@ fn treats_with_chancellor(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn chancellor_of_tales_copies_an_adventure_without_targets() {
-    cr!("707.10", "715.3c", "715.3d");
+    cr!("707.10", "716.3c", "716.3d");
     ruling!(
         "Chancellor of Tales",
         "Chancellor of Tales can copy any Adventure spell, not just one with targets."

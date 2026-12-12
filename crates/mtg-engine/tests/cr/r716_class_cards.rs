@@ -1,4 +1,4 @@
-//! CR 716: Class cards.
+//! CR 717: Class cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -39,7 +39,7 @@ fn gain_level(t: &mut TestGame, class: ObjectId, n: u32) -> Result<(), casting::
 
 #[test]
 fn a_class_has_two_class_level_bars() {
-    cr!("716.1", "716.2");
+    cr!("717.1", "717.2");
     supported(WIZARD);
     let def = card(WIZARD);
     assert_eq!(def.layout, Layout::Class);
@@ -65,7 +65,7 @@ fn a_class_has_two_class_level_bars() {
 
 #[test]
 fn a_class_level_bar_sets_the_level_as_a_sorcery_from_the_previous_level() {
-    cr!("716.2a");
+    cr!("717.2a");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let class = t.battlefield(P0, WIZARD);
@@ -101,7 +101,7 @@ fn a_class_level_bar_sets_the_level_as_a_sorcery_from_the_previous_level() {
 
 #[test]
 fn a_level_is_a_designation_that_isnt_copiable() {
-    cr!("716.2b");
+    cr!("717.2b");
     let mut t = TestGame::new(2);
     let class = t.battlefield(P0, WIZARD);
     classes::set_level(&mut t.g, class, 3);
@@ -155,7 +155,7 @@ fn a_level_is_a_designation_that_isnt_copiable() {
 
 #[test]
 fn mana_to_gain_a_class_level_pays_only_for_class_level_bars() {
-    cr!("716.2c");
+    cr!("717.2c");
     // Sorcerer Class level 2: "Creatures you control have '{T}: Add {U} or {R}. Spend
     // this mana only to cast an instant or sorcery spell or to gain a Class level.'"
     let mut t = TestGame::new(2);
@@ -180,7 +180,7 @@ fn mana_to_gain_a_class_level_pays_only_for_class_level_bars() {
 
 #[test]
 fn a_permanent_without_a_level_is_level_1() {
-    cr!("716.2d");
+    cr!("717.2d");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let class = t.battlefield(P0, WIZARD);
@@ -196,7 +196,7 @@ fn a_permanent_without_a_level_is_level_1() {
 
 #[test]
 fn abilities_not_preceded_by_a_class_level_bar_work_normally() {
-    cr!("716.3");
+    cr!("717.3");
     // "You have no maximum hand size": at level 1 already.
     let mut t = TestGame::new(2);
     assert_eq!(t.g.player(P0).max_hand_size, Some(7));
@@ -211,7 +211,7 @@ fn abilities_not_preceded_by_a_class_level_bar_work_normally() {
 
 #[test]
 fn class_levels_and_level_counters_dont_interact() {
-    cr!("716.4");
+    cr!("717.4");
     let mut t = TestGame::new(2);
     let class = t.battlefield(P0, WIZARD);
     t.g.add_counters(Entity::Object(class), counters::LEVEL, 2, None);

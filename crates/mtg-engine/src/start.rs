@@ -210,7 +210,7 @@ fn choose_starting_player_inner(g: &mut Game) -> PlayerId {
 /// turns, a representative of each team, CR 103.1a), and is recorded as the player who
 /// chose. Their own seat (or team) is listed first and is the default for an invalid or
 /// default answer; the other options follow in the order given. A subgame's randomly
-/// selected player chooses the same way (CR 729.2, see [`crate::subgame::begin`]).
+/// selected player chooses the same way (CR 730.2, see [`crate::subgame::begin`]).
 pub fn ask_who_takes_the_first_turn(
     g: &mut Game,
     chooser: PlayerId,

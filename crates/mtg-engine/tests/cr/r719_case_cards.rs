@@ -1,4 +1,4 @@
-//! CR 719: Case cards.
+//! CR 720: Case cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -31,7 +31,7 @@ fn through_end_step(t: &mut TestGame) {
 
 #[test]
 fn a_case_has_to_solve_and_solved_abilities() {
-    cr!("719.3");
+    cr!("720.3");
     ruling!(
         "Case of the Crimson Pulse",
         "Each Case has two special keyword abilities: to solve and solved"
@@ -51,7 +51,7 @@ fn a_case_has_to_solve_and_solved_abilities() {
 
 #[test]
 fn to_solve_at_the_beginning_of_your_end_step() {
-    cr!("719.3a");
+    cr!("720.3a");
     ruling!(
         "Case of the Crimson Pulse",
         "If the condition isn't true when the ability resolves, the Case won't become solved"
@@ -91,7 +91,7 @@ fn to_solve_at_the_beginning_of_your_end_step() {
 
 #[test]
 fn solved_is_a_designation_that_stays_until_it_leaves_and_isnt_copiable() {
-    cr!("719.3b");
+    cr!("720.3b");
     ruling!(
         "Case of the Crimson Pulse",
         "A permanent that becomes a copy of a solved Case is not solved"
@@ -123,7 +123,7 @@ fn solved_is_a_designation_that_stays_until_it_leaves_and_isnt_copiable() {
 
 #[test]
 fn a_solved_ability_functions_only_while_the_case_is_solved() {
-    cr!("719.3c");
+    cr!("720.3c");
     ruling!(
         "Case of the Crimson Pulse",
         "This ability triggers only if this Case is solved"

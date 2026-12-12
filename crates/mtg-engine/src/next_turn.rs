@@ -207,7 +207,7 @@ fn start(g: &mut Game, due: impl Fn(&Game, &Scheduled) -> bool) {
 /// step, you lose the game.") — as an effect of this turn: the delayed triggered
 /// abilities it creates for the beginning of a step trigger only at that step of this
 /// turn (CR 603.7b, "this turn"). If the turn ends without that step (it's ended early,
-/// CR 724.1d–e), they never trigger, rather than waiting for that step of a later turn
+/// CR 725.1d–e), they never trigger, rather than waiting for that step of a later turn
 /// (Chance for Glory's ruling).
 pub fn exec_for_this_turn(g: &mut Game, effect: &Effect, ctx: &mut Ctx) {
     let before: Vec<u32> = g.delayed_triggers.iter().map(|d| d.id).collect();

@@ -352,7 +352,7 @@ fn search_one(
         }
     }
     let cards = if library_searched && p == owner {
-        // "While they're searching their libraries" (CR 723.2).
+        // "While they're searching their libraries" (CR 724.2).
         crate::player_control::while_searching(g, p, |g| choose(g, spec, p, &cands, ctx))
     } else {
         choose(g, spec, p, &cands, ctx)

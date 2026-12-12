@@ -1,7 +1,7 @@
 //! Rulings batch P055 — ending the turn and losing the game: Ultima and Glorious End
-//! (CR 724.1), Time Stop exiling what can't be countered, Stunning Reversal's replacement
+//! (CR 725.1), Time Stop exiling what can't be countered, Stunning Reversal's replacement
 //! of the next loss (CR 104.3, 614, 810.8a), and Worst Fears controlling a player
-//! (CR 723).
+//! (CR 724).
 
 use crate::r_p054_common::{o, pool};
 use crate::r_p055_common::*;
@@ -16,7 +16,7 @@ use mtg_engine::*;
 
 #[test]
 fn ultima_destroys_then_ends_the_turn_and_its_death_triggers_never_go_on_the_stack() {
-    cr!("724.1a", "724.1b", "724.1c", "724.1d", "514.1", "514.2");
+    cr!("725.1a", "725.1b", "725.1c", "725.1d", "514.1", "514.2");
     ruling!(
         "Ultima",
         "Ending the turn this way means the following things happen in order: (1) All spells and abilities on the stack are exiled. This includes any abilities that triggered as a result of destroying all artifacts and creatures as well as Ultima, though it will continue to resolve."
@@ -62,7 +62,7 @@ fn ultima_destroys_then_ends_the_turn_and_its_death_triggers_never_go_on_the_sta
 
 #[test]
 fn ultima_puts_abilities_that_trigger_while_the_turn_ends_on_the_stack_in_the_cleanup_step() {
-    cr!("724.1c", "724.1f", "514.3a", "704.5m");
+    cr!("725.1c", "725.1f", "514.3a", "704.5m");
     ruling!(
         "Ultima",
         "If any triggered abilities do trigger during the process of ending the turn, they're put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn finally ends."
@@ -71,7 +71,7 @@ fn ultima_puts_abilities_that_trigger_while_the_turn_ends_on_the_stack_in_the_cl
     let bear = t.battlefield(P0, "Grizzly Bears");
     // "When Rancor is put into a graveyard from the battlefield, return Rancor to its
     // owner's hand." Ultima destroys the creature; Rancor is put into the graveyard by the
-    // state-based action check during the process (CR 724.1c).
+    // state-based action check during the process (CR 725.1c).
     t.lands(P0, "Forest", 1);
     let rancor = t.hand(P0, "Rancor");
     t.cast(P0, rancor).target(bear).go();
@@ -107,7 +107,7 @@ fn ultima_puts_abilities_that_trigger_while_the_turn_ends_on_the_stack_in_the_cl
 
 #[test]
 fn glorious_end_puts_abilities_that_trigger_while_the_turn_ends_on_the_stack_in_the_cleanup_step() {
-    cr!("724.1b", "724.1f");
+    cr!("725.1b", "725.1f");
     ruling!(
         "Glorious End",
         "If any triggered abilities do trigger during this process, they’re put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn is over."
@@ -115,7 +115,7 @@ fn glorious_end_puts_abilities_that_trigger_while_the_turn_ends_on_the_stack_in_
     supported("Stonebinder's Familiar");
     let mut t = TestGame::new(2);
     // "Whenever one or more cards are put into exile during your turn, put a +1/+1 counter
-    // on this creature." Glorious End is exiled as the turn ends (CR 724.1b).
+    // on this creature." Glorious End is exiled as the turn ends (CR 725.1b).
     let familiar = t.battlefield(P0, "Stonebinder's Familiar");
     t.lands(P0, "Mountain", 3);
     let end = t.hand(P0, "Glorious End");
@@ -136,7 +136,7 @@ fn glorious_end_puts_abilities_that_trigger_while_the_turn_ends_on_the_stack_in_
 
 #[test]
 fn next_end_step_triggers_wait_for_the_next_turns_end_step_after_glorious_end() {
-    cr!("724.1e", "603.7b");
+    cr!("725.1e", "603.7b");
     ruling!(
         "Glorious End",
         "Any “at the beginning of the next end step” triggered abilities won’t get the chance to trigger that turn because the end step is skipped. Those abilities will trigger at the beginning of the end step of the next turn."
@@ -196,7 +196,7 @@ fn glorious_end_then_next_end_step(t: &mut TestGame) {
 
 #[test]
 fn glorious_ends_delayed_ability_triggers_only_once() {
-    cr!("603.7c", "724.1b", "701.6b");
+    cr!("603.7c", "725.1b", "701.6b");
     ruling!(
         "Glorious End",
         "If Glorious End’s delayed triggered ability is countered, it won’t trigger again. The same is true if it’s removed from the stack in any other way (such as by a second even more Glorious End) or if it resolves and you don’t lose the game (perhaps because of the emblem of Gideon of the Trials)."
@@ -261,7 +261,7 @@ fn glorious_ends_delayed_ability_triggers_only_once() {
 
 #[test]
 fn time_stop_exiles_spells_that_cant_be_countered_without_countering_them() {
-    cr!("724.1b", "701.6a");
+    cr!("725.1b", "701.6a");
     ruling!(
         "Time Stop",
         "Exiling a spell or ability prevents that spell or ability from resolving, but it doesn't technically \"counter\" anything. This means that Time Stop can exile spells and abilities that \"can't be countered.\""
@@ -537,7 +537,7 @@ fn worst_fears(t: &mut TestGame, target: PlayerId) {
 
 #[test]
 fn worst_fears_controls_the_next_turn_the_player_actually_takes() {
-    cr!("723.1b");
+    cr!("724.1b");
     ruling!(
         "Worst Fears",
         "If the target player skips their next turn, you'll control the next turn the affected player actually takes."
@@ -559,7 +559,7 @@ fn worst_fears_controls_the_next_turn_the_player_actually_takes() {
 
 #[test]
 fn worst_fears_controls_only_the_player() {
-    cr!("723.3", "723.5", "723.6");
+    cr!("724.3", "724.5", "724.6");
     ruling!(
         "Worst Fears",
         "You only control the player. You don't control any of their permanents, spells, or abilities."
@@ -597,7 +597,7 @@ fn worst_fears_controls_only_the_player() {
 
 #[test]
 fn worst_fears_controller_makes_only_legal_choices_and_master_warcraft_takes_precedence() {
-    cr!("723.5", "508.1c");
+    cr!("724.5", "508.1c");
     ruling!(
         "Worst Fears",
         "You can't make any illegal decisions or illegal choices—you can't do anything that player couldn't do. You can't make choices or decisions for that player that aren't called for by the game rules or by any cards, permanents, spells, abilities, and so on. If an effect causes another player to make decisions that the affected player would normally make (such as Master Warcraft does), that effect takes precedence. In other words, if the affected player wouldn't make a decision, you wouldn't make that decision on their behalf."

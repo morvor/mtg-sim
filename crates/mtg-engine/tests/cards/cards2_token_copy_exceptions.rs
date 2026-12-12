@@ -107,7 +107,7 @@ fn jace_mirror_mage_token_is_not_legendary_with_starting_loyalty_1() {
 
 #[test]
 fn the_eleventh_hour_makes_prisoner_zero() {
-    cr!("707.9b", "714.2b");
+    cr!("707.9b", "715.2b");
     ruling!(
         "The Eleventh Hour",
         "The token will still have any card types it normally has, such as creature or artifact, but it will lose any non-Alien subtypes it has"

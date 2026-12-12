@@ -1,4 +1,4 @@
-//! Prototype cards (CR 718, 702.160): "Prototype [mana cost] — [power]/[toughness]".
+//! Prototype cards (CR 719, 702.160): "Prototype [mana cost] — [power]/[toughness]".
 
 use super::AbilityPattern;
 use crate::ability::*;

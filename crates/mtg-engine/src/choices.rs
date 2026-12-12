@@ -523,11 +523,12 @@ pub fn pick_at_random(
 ) -> Vec<ObjectId> {
     use rand::seq::SliceRandom;
     let n = g.eval_value(count, ctx).max(0) as usize;
-    // CR 614.13a: objects entering the battlefield right now can't be chosen.
+    // CR 614.13a: objects entering the battlefield right now, or leaving a zone as they do,
+    // can't be chosen.
     let mut cands: Vec<ObjectId> = g
         .objects_matching(filter, ctx)
         .into_iter()
-        .filter(|o| !g.entering.contains(o))
+        .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
         .collect();
     g.sort_objects_apnap(&mut cands);
     cands.shuffle(&mut g.rng);

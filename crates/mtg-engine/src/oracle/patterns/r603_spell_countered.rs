@@ -2,7 +2,7 @@
 //! when a spell its controller cast is countered (CR 701.6a) — a copy of a card cast by
 //! an effect was cast (CR 707.12), a copy of a spell put onto the stack wasn't; the ability
 //! looks back in time (CR 603.10e). A spell removed from the stack another way (exiled as
-//! the turn ends, CR 724.1a) or that doesn't resolve because its targets are illegal
+//! the turn ends, CR 725.1a) or that doesn't resolve because its targets are illegal
 //! (CR 608.2b) isn't countered.
 
 use super::TriggerPattern;

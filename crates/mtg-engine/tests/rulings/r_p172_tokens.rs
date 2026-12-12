@@ -339,7 +339,7 @@ fn phantom_general_pumps_a_token_copy_but_not_the_original() {
 
 #[test]
 fn an_adventurer_card_is_a_permanent_card_outside_the_stack() {
-    cr!("715.4", "715.3");
+    cr!("716.4", "716.3");
     ruling!(
         "Promise of Aclazotz // Foul Rebirth",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure."
@@ -359,7 +359,7 @@ fn an_adventurer_card_is_a_permanent_card_outside_the_stack() {
 
 #[test]
 fn an_adventure_cast_from_the_library_uses_its_alternative_characteristics() {
-    cr!("715.3a", "715.3b");
+    cr!("716.3a", "716.3b");
     ruling!(
         "Promise of Aclazotz // Foul Rebirth",
         "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell."
@@ -496,7 +496,7 @@ fn twilight_drover_cant_make_tokens_leave_itself() {
 
 #[test]
 fn caretakers_talent_copies_the_tokens_original_characteristics() {
-    cr!("707.2", "716.2a");
+    cr!("707.2", "717.2a");
     ruling!(
         "Caretaker's Talent",
         "The new token created by the second class ability copies the characteristics of the original token as stated by the effect that created the original token."

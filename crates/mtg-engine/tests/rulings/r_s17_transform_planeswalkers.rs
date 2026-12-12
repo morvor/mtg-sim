@@ -40,7 +40,7 @@ fn nissa_transformed_by_a_land(t: &mut TestGame, p: PlayerId) -> ObjectId {
 
 #[test]
 fn each_face_has_its_own_power_toughness_and_loyalty() {
-    cr!("712.8", "712.8a", "712.8d", "712.8e", "306.5b");
+    cr!("712.6", "712.6a", "712.6c", "712.6d", "306.5b");
     ruling!(
         "Nissa, Vastwood Seer // Nissa, Sage Animist",
         "Each face of a double-faced card has its own set of characteristics: name, types, subtypes, power and toughness, loyalty, abilities, and so on."
@@ -83,7 +83,7 @@ fn each_face_has_its_own_power_toughness_and_loyalty() {
 
 #[test]
 fn the_back_face_has_no_mana_cost_and_a_color_indicator() {
-    cr!("202.3b", "204.1", "712.8e");
+    cr!("202.3b", "204.1", "712.6d");
     ruling!(
         "Nissa, Vastwood Seer // Nissa, Sage Animist",
         "The back face of a double-faced card doesn't have a mana cost. A double-faced permanent with its back face up has a mana value equal to the mana value of its front face. Each back face has a color indicator that defines its color."
@@ -102,7 +102,7 @@ fn the_back_face_has_no_mana_cost_and_a_color_indicator() {
 
 #[test]
 fn a_creature_that_transforms_into_a_planeswalker_without_entering_has_no_loyalty() {
-    cr!("701.27a", "704.5i", "712.18");
+    cr!("701.27a", "704.5i", "712.15");
     ruling!(
         "Nissa, Vastwood Seer // Nissa, Sage Animist",
         "the resulting planeswalker won't have any loyalty counters on it and will subsequently be put into its owner's graveyard"
@@ -123,7 +123,7 @@ fn a_creature_that_transforms_into_a_planeswalker_without_entering_has_no_loyalt
 
 #[test]
 fn a_manifested_double_faced_card_is_a_face_down_2_2_that_cant_transform() {
-    cr!("701.40a", "712.15", "712.15a", "712.16", "701.40b");
+    cr!("701.40a", "712.12", "712.12a", "712.13", "701.40b");
     ruling!(
         "Nissa, Vastwood Seer // Nissa, Sage Animist",
         "If a double-faced card is manifested, it will be put onto the battlefield face down"
@@ -161,7 +161,7 @@ fn a_manifested_double_faced_card_is_a_face_down_2_2_that_cant_transform() {
 
 #[test]
 fn the_back_face_cant_be_cast() {
-    cr!("712.11", "712.11c");
+    cr!("712.8", "712.8c");
     ruling!(
         "Nissa, Vastwood Seer // Nissa, Sage Animist",
         "The back face of a double-faced card (in the case of Magic Origins, the planeswalker face) can't be cast."
@@ -224,7 +224,7 @@ fn loyalty_abilities_may_be_activated_the_turn_it_enters_in_a_main_phase_with_an
 
 #[test]
 fn you_can_control_one_front_face_up_and_one_back_face_up() {
-    cr!("704.5j", "712.8d", "712.8e");
+    cr!("704.5j", "712.6c", "712.6d");
     ruling!(
         "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
         "You can control two of this permanent, one front-face up and the other back-face up, at the same time."
@@ -269,7 +269,7 @@ fn ajani_transformed(t: &mut TestGame) -> (ObjectId, ObjectId) {
 
 #[test]
 fn ajani_is_cast_front_face_up_and_only_the_face_up_counts() {
-    cr!("712.8a", "712.8d", "712.8e", "712.11");
+    cr!("712.6a", "712.6c", "712.6d", "712.8");
     ruling!(
         "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
         "Each transforming double-faced card in this set is cast with its front face up. In every zone other than the battlefield, consider only the characteristics of its front face."
@@ -312,7 +312,7 @@ fn ajani_is_cast_front_face_up_and_only_the_face_up_counts() {
 
 #[test]
 fn a_back_face_is_the_color_of_its_indicator_but_a_colorless_land_face_has_none() {
-    cr!("204.1", "105.2", "105.2c", "712.8e");
+    cr!("204.1", "105.2", "105.2c", "712.6d");
     ruling!(
         "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
         "The back face of a transforming double-faced card usually has a color indicator that defines its color. Colorless back faces, such as lands, do not."
@@ -334,7 +334,7 @@ fn a_back_face_is_the_color_of_its_indicator_but_a_colorless_land_face_has_none(
 
 #[test]
 fn a_single_faced_copy_of_ajani_is_exiled_and_stays_in_exile() {
-    cr!("712.14a", "701.27c");
+    cr!("712.11a", "701.27d");
     ruling!(
         "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
         "If you are instructed to put a card that isn't a double-faced card onto the battlefield transformed, it will not enter the battlefield at all. In that case, it stays in the zone it was previously in."

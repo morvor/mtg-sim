@@ -2,7 +2,7 @@
 //! long as it remains exiled, for a price (Elite Spellbinder, Invasion of Gobakhan,
 //! Lightstall Inquisitor): the owner plays it with the normal timing rules (CR 305.1,
 //! 305.2, 307.1), pays its costs plus the increase that comes with the permission (CR
-//! 601.2f), and may play a modal double-faced card's land face (CR 712.11b).
+//! 601.2f), and may play a modal double-faced card's land face (CR 712.8b).
 
 use crate::r_s01_common::supported;
 use crate::r_s02_common::can_play_land;
@@ -112,7 +112,7 @@ fn spellbinders_cost_increase_makes_the_card_unaffordable_with_its_own_cost() {
 
 #[test]
 fn spellbinders_exiled_mdfc_may_be_played_as_its_land_face() {
-    cr!("712.11b", "305.1", "305.2");
+    cr!("712.8b", "305.1", "305.2");
     ruling!(
         "Elite Spellbinder",
         "If the exiled card is a modal double-faced card and its back face is a land, its owner may play it as a land."

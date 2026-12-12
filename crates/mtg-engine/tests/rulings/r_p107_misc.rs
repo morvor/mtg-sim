@@ -217,7 +217,7 @@ fn harnfel_lands_need_land_plays_and_survive_harnfel_leaving() {
 
 #[test]
 fn the_grand_evolution_divides_counters_with_at_least_one_per_target() {
-    cr!("601.2d", "115.1", "714.3b");
+    cr!("601.2d", "115.1", "715.3b");
     ruling!(
         "Vorinclex // The Grand Evolution",
         "You choose how many targets the chapter II ability of The Grand Evolution has and how the counters are distributed as you put the ability onto the stack. Each target must receive at least one counter."

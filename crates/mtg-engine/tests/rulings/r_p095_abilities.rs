@@ -508,7 +508,7 @@ fn grim_tutor_doesnt_reveal_the_card() {
 
 #[test]
 fn the_cruelty_of_gix_chapter_ii_searches_and_loses_life() {
-    cr!("714.2b", "701.23a");
+    cr!("715.2b", "701.23a");
     ruling!(
         "The Cruelty of Gix",
         "You must search your library as the chapter II ability resolves, and you will lose 3 life."

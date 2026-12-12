@@ -3,7 +3,7 @@
 //! CR 602.2; repeatedly in response to themselves, CR 602.2b), choices made on resolution
 //! (CR 608.2d), Aetherplasm putting a creature onto the battlefield blocking (CR 509.1,
 //! 509.4), Zurgo and Ojutai's combat damage trigger (CR 510.4), Jadzi's reveal-and-cast
-//! trigger (CR 608.2g, 305.4, 712.12), Cryptic Coat and face-down instants (CR 701.58g).
+//! trigger (CR 608.2g, 305.4, 712.9), Cryptic Coat and face-down instants (CR 701.58g).
 
 use crate::r_p006_common::*;
 use crate::r_s01_common::{attack_with, block_and_finish, supported, watch};
@@ -679,7 +679,7 @@ fn jadzi_puts_a_land_onto_the_battlefield_without_playing_it() {
 
 #[test]
 fn jadzi_with_a_modal_double_faced_card() {
-    cr!("712.11", "712.14", "608.2g");
+    cr!("712.8", "712.11", "608.2g");
     ruling!(
         "Jadzi, Oracle of Arcavios // Journey to the Oracle",
         "If you reveal a modal double-faced card with Jadzi’s triggered ability, and both faces are nonland, you may cast either face by paying {1} rather than its mana cost. If only the back face is a land, you may cast the front face. If both faces are lands, you will put onto the battlefield front face up."

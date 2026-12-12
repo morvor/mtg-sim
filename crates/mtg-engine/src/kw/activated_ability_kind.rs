@@ -28,7 +28,7 @@ pub const NINJUTSU: &str = "activated ability: ninjutsu";
 /// `Condition::Custom`: it's the turn's first combat phase (CR 505.1a, 506.1): "at the end of
 /// the first combat phase on your turn" (Zariel, Archduke of Avernus).
 pub const FIRST_COMBAT_PHASE: &str = "turn: first combat phase";
-/// `Condition::Custom`: the trigger event's player has the initiative (CR 725): "whenever you
+/// `Condition::Custom`: the trigger event's player has the initiative (CR 726): "whenever you
 /// attack the player who has the initiative" (Loot Dispute).
 pub const EVENT_PLAYER_HAS_INITIATIVE: &str = "event player: has the initiative";
 /// `Condition::Custom`: the activated ability is a power-up ability (CR 702.191a).

@@ -1,5 +1,5 @@
 //! Rulings batch P223 — scry from cast triggers and counterspells, and Case of the
-//! Shifting Visage's solved abilities (CR 603.3, 701.22, 702.169, 719).
+//! Shifting Visage's solved abilities (CR 603.3, 701.22, 702.169, 720).
 
 use crate::r_p223_common::*;
 use crate::r_s01_common::*;
@@ -198,7 +198,7 @@ fn fill_graveyard(t: &mut TestGame, n: usize) -> Vec<ObjectId> {
 
 #[test]
 fn to_solve_checks_its_condition_at_the_end_step_and_on_resolution() {
-    cr!("719.3a", "603.4");
+    cr!("720.3a", "603.4");
     ruling!("Case of the Shifting Visage", "“To Solve — [condition]” means “At the beginning of your end step, if [condition] and this Case is not solved, it becomes solved.”");
     ruling!("Case of the Shifting Visage", "“To solve” abilities will check for their condition twice: once when the ability would trigger, and once when it resolves. If the condition isn’t true at the beginning of your end step, the ability won’t trigger at all. If the condition isn’t true when the ability resolves, the Case won’t become solved.");
     // Fifteen cards: solved at the beginning of the end step.
@@ -285,7 +285,7 @@ fn a_solved_triggered_ability_triggers_only_while_solved_and_resolves_first() {
 
 #[test]
 fn cases_keep_their_other_abilities_when_solved() {
-    cr!("719.3c");
+    cr!("720.3c");
     ruling!(
         "Case of the Shifting Visage",
         "Cases don’t lose their other abilities when they become solved."
@@ -307,7 +307,7 @@ fn cases_keep_their_other_abilities_when_solved() {
 
 #[test]
 fn being_solved_isnt_copiable() {
-    cr!("719.3b", "707.2");
+    cr!("720.3b", "707.2");
     ruling!("Case of the Shifting Visage", "Being solved is not part of a permanent’s copiable values. A permanent that becomes a copy of a solved Case is not solved. A solved Case that somehow becomes a copy of a different Case stays solved.");
     let mut t = TestGame::new(2);
     let case = visage(&mut t);

@@ -310,10 +310,147 @@ fn objects_entering_at_the_same_time_cant_be_chosen() {
 }
 
 #[test]
+fn objects_leaving_a_zone_at_the_same_time_cant_be_chosen() {
+    // CR 614.13a (since the CR of 2026-11-06): nor can an object leaving any zone at the
+    // same time. Sutured Ghoul ("As this creature enters, exile any number of creature
+    // cards from your graveyard.") enters from the graveyard as Runeclaw Bear leaves it for
+    // its owner's hand, or for exile: the Ghoul can't choose the Bear.
+    cr!("614.13a");
+    for bear_to in [Zone::Hand(P0), Zone::Exile] {
+        let mut t = TestGame::new(2);
+        let ghoul = t.graveyard(P0, "Sutured Ghoul");
+        let bear = t.graveyard(P0, "Runeclaw Bear");
+        let other = t.graveyard(P0, "Grizzly Bears");
+        t.answer_choose(P0, &[Entity::Object(other)]);
+        let leave = MoveEv {
+            to: bear_to,
+            etb: EtbInfo::default(),
+            ..to_battlefield(bear, P0)
+        };
+        t.g.move_objects(vec![to_battlefield(ghoul, P0), leave]);
+        let asked = t.asked();
+        let cands = asked
+            .iter()
+            .find_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(cands, vec![Entity::Object(other)], "{bear_to:?}");
+        let ghoul = t.named_on_battlefield("Sutured Ghoul")[0];
+        assert!(t.in_exile("Grizzly Bears"));
+        // Only the Grizzly Bears' power counts.
+        assert_eq!(t.pt(ghoul), (2, 2));
+        let moved = t.g.current(bear);
+        assert_eq!(t.zone(moved), bear_to, "{bear_to:?}");
+    }
+}
+
+/// The candidates of the first choice of objects `t`'s players were asked to make.
+fn first_choice_candidates(t: &TestGame) -> Vec<Entity> {
+    t.asked()
+        .iter()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn an_as_enters_choice_that_moves_nothing_may_choose_a_leaving_object() {
+    // CR 614.13a restricts the choice of "objects that will also change zones": Phylactery
+    // Lich ("As this creature enters, put a phylactery counter on an artifact you control.")
+    // moves nothing it chooses, so an artifact leaving the battlefield as it enters can get
+    // the counter. An artifact entering with it can't (its ruling).
+    cr!("614.13a");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    ruling!(
+        "Phylactery Lich",
+        "If Phylactery Lich and an artifact are entering the battlefield under your control at the same time, you can’t put a phylactery counter on that artifact."
+    );
+    let mut t = TestGame::new(2);
+    let lich = t.hand(P0, "Phylactery Lich");
+    let staying = t.battlefield(P0, "Ornithopter");
+    let leaving = t.battlefield(P0, "Memnite");
+    let entering = t.hand(P0, "Bottle Gnomes");
+    t.answer_choose(P0, &[Entity::Object(staying)]);
+    let leave = MoveEv {
+        to: Zone::Hand(P0),
+        etb: EtbInfo::default(),
+        ..to_battlefield(leaving, P0)
+    };
+    t.g.move_objects(vec![
+        to_battlefield(lich, P0),
+        leave,
+        to_battlefield(entering, P0),
+    ]);
+    let cands = first_choice_candidates(&t);
+    assert_eq!(cands.len(), 2, "{cands:?}");
+    assert!(cands.contains(&Entity::Object(staying)));
+    assert!(cands.contains(&Entity::Object(leaving)));
+    assert_eq!(t.counters(staying, "phylactery"), 1);
+}
+
+#[test]
+fn a_creature_another_entering_permanent_devours_cant_be_chosen_to_change_zones() {
+    // CR 614.13a: a creature Thunder-Thrash Elder (devour 3) devours as it enters is leaving
+    // the battlefield at the same time as the permanents entering with it: another one's
+    // "as this enters, sacrifice any number of creatures" can't choose it.
+    cr!("614.13a");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    let mut t = TestGame::new(2);
+    let devoured = t.battlefield(P0, "Runeclaw Bear");
+    let other = t.battlefield(P0, "Grizzly Bears");
+    let elder = t.hand(P0, "Thunder-Thrash Elder");
+    let sacrificer = creature_with(
+        "Sacrificer",
+        1,
+        1,
+        &[Color::Red],
+        vec![replacement(
+            ReplacementEvent::EntersBattlefield(Filter::Source),
+            ReplacementAction::AsEnters(Box::new(Effect::seq(vec![
+                Effect::Store {
+                    var: 20,
+                    sel: Sel::Choose {
+                        chooser: PlayerRef::You,
+                        filter: Filter::creature().you_control().other(),
+                        count: Value::c(99),
+                        up_to: true,
+                        store: None,
+                    },
+                },
+                Effect::SacrificeObjects { what: Sel::Var(20) },
+            ]))),
+        )],
+    );
+    let sac = t.custom(P0, sacrificer, Zone::Hand(P0));
+    t.answer_choose(P0, &[Entity::Object(devoured)]);
+    t.answer_choose(P0, &[Entity::Object(other)]);
+    t.g.move_objects(vec![to_battlefield(elder, P0), to_battlefield(sac, P0)]);
+    let asked: Vec<Vec<Entity>> = t
+        .asked()
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[0].contains(&Entity::Object(devoured)));
+    assert_eq!(asked[1], vec![Entity::Object(other)]);
+    assert!(!t.on_battlefield(devoured));
+    assert!(!t.on_battlefield(other));
+    let elder = t.named_on_battlefield("Thunder-Thrash Elder")[0];
+    assert_eq!(t.counters(elder, counters::PLUS1), 3);
+}
+
+#[test]
 fn the_same_object_cant_be_chosen_twice() {
-    // CR 614.13b: when applying two effects that each have a player sacrifice creatures as
+    // CR 614.13a: when applying two effects that each have a player sacrifice creatures as
     // a permanent enters (devour-like), the same creature can't be chosen for both.
-    cr!("614.13b");
+    cr!("614.13a");
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P0, "Runeclaw Bear");
     let devour = |n: i32| {
@@ -354,10 +491,10 @@ fn the_same_object_cant_be_chosen_twice() {
 
 #[test]
 fn cards_entering_from_a_library_arent_milled_by_their_own_entry() {
-    // CR 614.13c: while applying an effect that modifies how a permanent enters, another
+    // CR 614.13b: while applying an effect that modifies how a permanent enters, another
     // effect mills cards; cards entering the battlefield from that library at the same
     // time aren't milled.
-    cr!("614.13c");
+    cr!("614.13b");
     let mut t = TestGame::new(2);
     let miller = creature_with(
         "Mill Beast",

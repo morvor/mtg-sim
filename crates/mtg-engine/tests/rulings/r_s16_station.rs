@@ -1,4 +1,4 @@
-//! Rulings on station (CR 702.184) and station cards (CR 721): what a station symbol
+//! Rulings on station (CR 702.184) and station cards (CR 722): what a station symbol
 //! means, copies of station permanents, and attacking once it becomes a creature.
 
 use crate::r_s01_common::*;
@@ -26,7 +26,7 @@ fn has(t: &TestGame, id: ObjectId, kw: KeywordKind) -> bool {
 
 #[test]
 fn a_station_symbol_grants_its_striation_at_n_or_more_charge_counters() {
-    cr!("721.2", "721.2a", "721.2b");
+    cr!("722.2", "722.2a", "722.2b");
     ruling!(
         "Atmospheric Greenhouse",
         "Each station symbol represents an ability. A station symbol means “As long as this permanent has N or more charge counters on it, it has [abilities],” where N is the number inside the symbol and [abilities] are all the abilities found inside the same striation as that symbol."
@@ -48,7 +48,7 @@ fn a_station_symbol_grants_its_striation_at_n_or_more_charge_counters() {
 
 #[test]
 fn a_copy_of_a_station_permanent_uses_its_own_charge_counters() {
-    cr!("707.2", "721.2a");
+    cr!("707.2", "722.2a");
     ruling!(
         "Atmospheric Greenhouse",
         "If another permanent becomes a copy of a permanent represented by a station card, all of its printed abilities, including the ones represented by station symbols, are copied. Its current characteristics and the number of charge counters on it are not copied."
@@ -83,7 +83,7 @@ fn a_copy_of_a_station_permanent_uses_its_own_charge_counters() {
 
 #[test]
 fn a_station_permanent_that_becomes_a_creature_can_attack_if_controlled_since_the_turn_began() {
-    cr!("508.1a", "721.2b");
+    cr!("508.1a", "722.2b");
     ruling!(
         "Atmospheric Greenhouse",
         "If a permanent with station becomes a creature, it will be able to attack if it’s been under your control continuously since the turn began. That is, it doesn’t matter how long it’s been a creature, just how long it’s been on the battlefield."

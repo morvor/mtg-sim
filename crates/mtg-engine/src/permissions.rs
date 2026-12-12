@@ -559,7 +559,7 @@ pub fn attach(
         }
         let chars = crate::spell_preview::spell_characteristics(g, p, card, &opt);
         for perm in allowing(g, p, card, &chars, false) {
-            // "as an Adventure": only that way (CR 715.3).
+            // "as an Adventure": only that way (CR 716.3).
             if perm.terms.cast_face.is_some_and(|f| f != opt.face) {
                 continue;
             }

@@ -226,7 +226,7 @@ fn a_copy_of_a_spell_returned_to_a_hand_ceases_to_exist() {
 
 #[test]
 fn a_copy_of_an_adventure_isnt_exiled_on_an_adventure() {
-    cr!("715.3c", "715.3d", "704.5e");
+    cr!("716.3c", "716.3d", "704.5e");
     ruling!(
         "Bonecrusher Giant // Stomp",
         "If an effect copies an Adventure spell, that copy is exiled as it resolves. It ceases to exist as a state-based action; it's not possible to cast the copy as a permanent."

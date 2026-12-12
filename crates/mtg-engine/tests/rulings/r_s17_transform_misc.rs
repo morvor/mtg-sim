@@ -1,5 +1,5 @@
 //! Rulings batch S17 — transform: Werewolves (CR 701.27, 603.4), disturb (CR 702.146),
-//! a transform ability that already transformed (CR 701.27f), and copying spells with
+//! a transform ability that already transformed (CR 701.27g), and copying spells with
 //! Overloaded Mage-Ring (CR 707.10).
 
 use crate::r_s01_common::*;
@@ -166,7 +166,7 @@ fn a_copy_of_a_disturbed_spell_is_a_token_copy_of_the_back_face() {
 
 #[test]
 fn a_permanent_that_transformed_while_its_pay_to_transform_trigger_waited_doesnt_transform_again() {
-    cr!("701.27f");
+    cr!("701.27g");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
         "In some rare cases, this permanent might transform while its triggered ability that allows you to pay mana to transform it is still on the stack."

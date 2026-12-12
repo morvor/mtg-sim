@@ -92,7 +92,7 @@ fn it_can_be_cast_during_another_players_early_turn() {
 
 #[test]
 fn a_restarted_game_counts_turns_afresh() {
-    cr!("727.1", "601.3");
+    cr!("728.1", "601.3");
     ruling!(
         "Serra Avenger",
         "If the game is restarted (by Karn Liberated)"

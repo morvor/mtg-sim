@@ -1,7 +1,7 @@
 //! Item `rulings-residue-keywords` — transform and Treasure interactions: transforming
-//! permanents stay the same object (CR 712.18, 400.7), checks made as an ability resolves
+//! permanents stay the same object (CR 712.15, 400.7), checks made as an ability resolves
 //! (608.2h), loyalty abilities once per turn per permanent (606.3), copies chosen as a
-//! permanent transforms (712.14), choices made by opponents in turn order (101.4), triggers
+//! permanent transforms (701.27i), choices made by opponents in turn order (101.4), triggers
 //! resolving before the spell that caused them (603.3), destroy-or-not (701.8), illegal
 //! targets (608.2b), comparisons on resolution, and tripled combat damage with trample.
 
@@ -52,7 +52,7 @@ fn chandra_checks_her_damage_only_as_her_ability_resolves() {
 
 #[test]
 fn gwen_stacy_exiled_card_stays_playable_after_she_transforms() {
-    cr!("712.18", "611.2b", "400.7");
+    cr!("712.15", "611.2b", "400.7");
     ruling!(
         "Gwen Stacy // Ghost-Spider",
         "Transforming Gwen Stacy doesn't cause her to leave the battlefield, which means that the card you exiled when she entered can still be played after she transforms."
@@ -138,7 +138,7 @@ fn innocent_traveler_opponents_choose_in_turn_order_and_sacrifice_together() {
 
 #[test]
 fn voltaic_visionary_transforms_before_the_spell_resolves() {
-    cr!("603.3", "405.5", "712.18");
+    cr!("603.3", "405.5", "712.15");
     ruling!(
         "Voltaic Visionary // Volt-Charged Berserker",
         "When you play a spell exiled this way, Voltaic Visionary will transform before that spell resolves."
@@ -162,7 +162,7 @@ fn voltaic_visionary_transforms_before_the_spell_resolves() {
 
 #[test]
 fn garruk_keeps_his_loyalty_and_cant_activate_again_after_transforming() {
-    cr!("606.3", "712.18", "306.5d");
+    cr!("606.3", "712.15", "306.5d");
     ruling!(
         "Garruk Relentless // Garruk, the Veil-Cursed",
         "You can't activate a loyalty ability of Garruk Relentless and later that turn after he transforms activate a loyalty ability of Garruk, the Veil-Cursed."
@@ -190,7 +190,7 @@ fn garruk_keeps_his_loyalty_and_cant_activate_again_after_transforming() {
 
 #[test]
 fn olag_chooses_its_copy_as_it_transforms() {
-    cr!("712.20", "707.9b", "607.2a");
+    cr!("701.27i", "707.9b", "607.2a");
     ruling!(
         "Ludevic, Necrogenius // Olag, Ludevic's Hubris",
         "You choose which exiled creature card Olag is copying as it transforms. It doesn't transform and then become a copy."
@@ -227,7 +227,7 @@ fn olag_chooses_its_copy_as_it_transforms() {
 
 #[test]
 fn hauken_s_insight_plays_cards_jacob_exiled() {
-    cr!("607.2a", "712.18", "601.3");
+    cr!("607.2a", "712.15", "601.3");
     ruling!(
         "Jacob Hauken, Inspector // Hauken's Insight",
         "You may play cards this way that were exiled with Jacob Hauken, Inspector before it transformed into Hauken's Insight."

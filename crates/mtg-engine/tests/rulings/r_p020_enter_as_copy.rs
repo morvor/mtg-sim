@@ -271,7 +271,7 @@ fn deceptive_frostkite_has_the_copied_enters_abilities() {
 
 #[test]
 fn lazotep_convert_has_the_copied_creature_cards_enters_abilities() {
-    cr!("707.2", "707.9b", "614.1c", "603.6a", "712.14a");
+    cr!("707.2", "707.9b", "614.1c", "603.6a", "712.11a");
     ruling!(
         "Invasion of Amonkhet // Lazotep Convert",
         "Any enters-the-battlefield abilities of the copied creature card will trigger when Lazotep Convert enters the battlefield. Any “as [this creature] enters the battlefield” or “[this creature] enters the battlefield with” abilities of the chosen creature card will also work."

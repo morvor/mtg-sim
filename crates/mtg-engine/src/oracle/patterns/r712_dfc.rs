@@ -1,5 +1,5 @@
 //! Double-faced cards (CR 712): "As this permanent transforms into [this face], [effect]"
-//! is applied while it transforms into that face (CR 712.20).
+//! is applied while it transforms into that face (CR 701.27i).
 
 use super::StaticPattern;
 use crate::ability::*;

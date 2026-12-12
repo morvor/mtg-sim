@@ -41,7 +41,7 @@ fn own_choices(chars: &Characteristics) -> Vec<CostChange> {
 /// Announces the spell's own optional additional costs and choices between additional
 /// costs (CR 601.2b), adding what was chosen to `extra` and recording its name in `paid`.
 /// A cost that can't be paid can't be chosen. An amount announced that no game could pay
-/// is an illegal announcement: the casting is reversed (CR 601.2h, 733.1).
+/// is an illegal announcement: the casting is reversed (CR 601.2h, 734.1).
 pub fn announce(
     g: &mut Game,
     p: PlayerId,

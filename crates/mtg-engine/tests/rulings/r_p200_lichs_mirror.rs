@@ -39,7 +39,7 @@ fn mirrored(t: &TestGame, p: PlayerId) -> bool {
 
 #[test]
 fn lichs_mirror_isnt_a_restart_no_mulligan() {
-    cr!("614.1a", "103.5", "727.1");
+    cr!("614.1a", "103.5", "728.1");
     ruling!(
         "Lich's Mirror",
         "Although Lich's Mirror has you draw a hand of seven cards and sets your life total to 20, this isn't a game restart. You can't take a mulligan if you don't like your new hand of cards."

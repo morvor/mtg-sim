@@ -1117,13 +1117,13 @@ fn planar_top_two(g: &mut Game, ctx: &Ctx) {
 fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKind, ctx: &mut Ctx) {
     let you = ctx.controller;
     // CR 614.13a: the card that will become the permanent, and the other objects entering
-    // with it, can't be chosen (The Mimeoplasm put onto the battlefield from a graveyard
-    // can't exile itself).
+    // or leaving a zone with it, can't be chosen (The Mimeoplasm put onto the battlefield
+    // from a graveyard can't exile itself).
     let cands: Vec<ObjectId> = g
         .players
         .iter()
         .flat_map(|p| p.graveyard.iter().copied())
-        .filter(|c| !g.entering.contains(c) && g.matches(*c, what, ctx))
+        .filter(|c| !crate::zones::changing_zones_with_entering(g, *c) && g.matches(*c, what, ctx))
         .collect();
     // Exactly two (The Mimeoplasm's rulings): with fewer, none.
     if cands.len() < 2 || !g.ask_yes_no(you, ctx.source, "Exile two cards from graveyards?", true) {

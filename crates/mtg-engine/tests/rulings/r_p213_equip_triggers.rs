@@ -551,7 +551,7 @@ fn enter_creature(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
 
 #[test]
 fn neglected_heirloom_transforms_with_the_creature() {
-    cr!("712.8", "301.5c", "704.5n");
+    cr!("712.6", "301.5c", "704.5n");
     ruling!(
         "Neglected Heirloom // Ashmouth Blade",
         "When Neglected Heirloom transforms, it remains attached to the creature it's attached to. If the equipped creature transforms into a noncreature permanent, Neglected Heirloom will become unattached before it transforms into Ashmouth Blade."

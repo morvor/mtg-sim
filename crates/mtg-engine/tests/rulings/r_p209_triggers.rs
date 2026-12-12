@@ -471,7 +471,7 @@ fn invocation_of_saint_traft_token_is_exiled_even_without_the_aura() {
 
 #[test]
 fn fealty_to_the_realm_new_monarch_gains_control() {
-    cr!("725.4", "800.4a");
+    cr!("726.4", "800.4a");
     ruling!(
         "Fealty to the Realm",
         "If the monarch leaves the game, and that player is not the owner of Fealty to the Realm, the active player or the next player in turn order becomes the monarch and thus gains control of the enchanted creature."
@@ -494,7 +494,7 @@ fn fealty_to_the_realm_new_monarch_gains_control() {
 
 #[test]
 fn fealty_to_the_realm_owner_monarch_leaving_returns_control_to_the_owner() {
-    cr!("725.4", "800.4a");
+    cr!("726.4", "800.4a");
     ruling!(
         "Fealty to the Realm",
         "If the monarch leaves the game, and that player is the owner of Fealty to the Realm, the active player or the next player in turn order becomes the monarch."

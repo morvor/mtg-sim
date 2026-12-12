@@ -1,4 +1,4 @@
-//! Conditions about who the monarch is (CR 725): "if an opponent is the monarch" (Queen
+//! Conditions about who the monarch is (CR 726): "if an opponent is the monarch" (Queen
 //! Marchesa). ("If you're the monarch" is a core condition.)
 
 use crate::ability::*;

@@ -1,5 +1,5 @@
 //! Replacement effects that modify how other permanents enter (CR 614.1d, 614.12), and
-//! "it becomes day as this enters" (CR 731).
+//! "it becomes day as this enters" (CR 732).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -87,7 +87,7 @@ fn general_enter_tapped_effect_doesnt_affect_itself() {
 
 #[test]
 fn it_becomes_day_as_it_enters() {
-    cr!("731.1", "731.1a", "614.1c");
+    cr!("732.1", "732.1a", "614.1c");
     assert_supported("Firmament Sage");
     let mut t = TestGame::new(2);
     assert_eq!(t.g.day, None);
@@ -105,7 +105,7 @@ fn it_becomes_day_as_it_enters() {
 
 #[test]
 fn it_doesnt_become_day_if_it_is_night() {
-    cr!("731.1");
+    cr!("732.1");
     let mut t = TestGame::new(2);
     t.g.set_day(false);
     t.enter(P0, "Firmament Sage");

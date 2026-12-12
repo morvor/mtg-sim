@@ -131,7 +131,7 @@ fn lazav_familiar_stranger_copies_only_the_printed_card() {
 
 #[test]
 fn lazotep_convert_copies_the_printed_card_and_keeps_its_other_colors_and_types() {
-    cr!("707.2", "707.9b", "400.7", "712.14a");
+    cr!("707.2", "707.9b", "400.7", "712.11a");
     ruling!(
         "Invasion of Amonkhet // Lazotep Convert",
         "Lazotep Convert copies exactly what was printed on the original creature card, with the noted exceptions."

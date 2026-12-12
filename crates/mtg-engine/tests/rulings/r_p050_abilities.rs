@@ -3,7 +3,7 @@
 //! haven't been chosen (CR 700.2), activation restrictions checked only on activation
 //! (CR 602.5), dice-roll triggers (CR 706), power/toughness-setting effects (CR 613.4b),
 //! redundant lifelink and deathtouch (CR 702.2f, 702.15f) and controlling a player
-//! (CR 723).
+//! (CR 724).
 
 use crate::r_p057_common::into_upkeep;
 use crate::r_s01_common::{attack_with, supported, triggers_on_stack};
@@ -471,7 +471,7 @@ fn dee_kay_and_visit_abilities_go_on_the_stack_in_any_order() {
 
 #[test]
 fn sorin_markov_controls_the_next_turn_the_player_actually_takes() {
-    cr!("723.1");
+    cr!("724.1");
     ruling!(
         "Sorin Markov",
         "Sorin’s third ability allows you to control another player. This effect applies to the next turn that the affected player actually takes."

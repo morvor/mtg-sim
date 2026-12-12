@@ -988,7 +988,7 @@ fn synthetic_destiny_counts_the_exiled_tokens() {
 
 #[test]
 fn okoye_gives_double_strike_only_when_attacking_the_monarch() {
-    cr!("603.7b", "725.1");
+    cr!("603.7b", "726.1");
     assert_supported("Okoye, Mighty and Adored");
     for (monarch, life) in [(P1, 20 - 8), (P0, 20 - 4)] {
         let mut t = TestGame::new(2);

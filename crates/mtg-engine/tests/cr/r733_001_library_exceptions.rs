@@ -1,4 +1,4 @@
-//! CR 733.1's exceptions: "Players may not reverse actions that moved cards to a library,
+//! CR 734.1's exceptions: "Players may not reverse actions that moved cards to a library,
 //! moved cards from a library to any zone other than the stack, caused a library to be
 //! shuffled, or caused cards from a library to be revealed." The engine reverses an
 //! illegal action by restoring the whole game, then performs those library actions again
@@ -46,7 +46,7 @@ fn library_costs_are_paid_after_every_other_cost() {
 
 #[test]
 fn a_reversed_action_keeps_a_draw_made_while_attempting_it() {
-    cr!("605.1b", "733.1");
+    cr!("605.1b", "734.1");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-undoes-mana-abilities");
     let mut t = TestGame::new(2);
@@ -83,7 +83,7 @@ fn a_reversed_action_keeps_a_draw_made_while_attempting_it() {
         .method(CastMethod::Normal)
         .try_go();
     assert!(r.is_err());
-    // CR 733.1: the draw can't be reversed. The card stays in the hand; the mana
+    // CR 734.1: the draw can't be reversed. The card stays in the hand; the mana
     // abilities (the Pilgrim's tap, both mana) and the cast are reversed.
     let drawn = t.g.current(top);
     assert_eq!(t.g.obj(drawn).zone, Zone::Hand(P0));
@@ -107,7 +107,7 @@ fn a_reversed_action_keeps_a_draw_made_while_attempting_it() {
 
 #[test]
 fn a_reversed_cast_reverses_its_mana_abilities() {
-    cr!("733.1", "601.2g");
+    cr!("734.1", "601.2g");
     interp!("reversal-undoes-mana-abilities");
     use mtg_engine::game::EventObserver;
     use std::sync::{Arc, Mutex};

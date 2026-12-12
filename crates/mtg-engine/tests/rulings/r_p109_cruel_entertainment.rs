@@ -1,7 +1,7 @@
 //! Rulings batch P109 — Cruel Entertainment: "Choose target player and another target
 //! player. The first player controls the second player during the second player's next
 //! turn, and the second player controls the first player during the first player's next
-//! turn." Controlling another player (CR 723).
+//! turn." Controlling another player (CR 724).
 
 use crate::r_p009_common::pl;
 use crate::r_s01_common::supported;
@@ -83,7 +83,7 @@ fn entertain(t: &mut TestGame, first: PlayerId, second: PlayerId) {
 
 #[test]
 fn each_player_controls_the_other_during_the_others_next_turn() {
-    cr!("723.1", "723.3", "723.8", "115.3");
+    cr!("724.1", "724.3", "724.8", "115.3");
     ruling!(
         "Cruel Entertainment",
         "Cruel Entertainment’s controller may be one of its targets, even if it’s less entertaining this way."
@@ -132,7 +132,7 @@ fn each_player_controls_the_other_during_the_others_next_turn() {
 
 #[test]
 fn a_skipped_turn_waits_for_the_next_turn_taken() {
-    cr!("723.1b");
+    cr!("724.1b");
     ruling!(
         "Cruel Entertainment",
         "If a player who would be controlled skips their next turn, the other player will control the next turn the affected player actually takes."
@@ -152,7 +152,7 @@ fn a_skipped_turn_waits_for_the_next_turn_taken() {
 
 #[test]
 fn a_player_who_left_the_game_controls_nobody() {
-    cr!("723.1", "800.4a");
+    cr!("724.1", "800.4a");
     ruling!(
         "Cruel Entertainment",
         "If one player loses the game before controlling the other player, the other player takes their turn normally."
@@ -171,7 +171,7 @@ fn a_player_who_left_the_game_controls_nobody() {
 
 #[test]
 fn the_controlled_players_resources_and_legal_choices_only() {
-    cr!("723.5", "723.5a", "723.6");
+    cr!("724.5", "724.5a", "724.6");
     ruling!(
         "Cruel Entertainment",
         "The controlling player can use only the resources of the player being controlled (cards, mana, and so on) to pay costs for that player; the controlling player can’t use their own resources to pay costs for the player being controlled."
@@ -223,7 +223,7 @@ fn the_controlled_players_resources_and_legal_choices_only() {
 
 #[test]
 fn the_controller_cant_concede_for_the_player() {
-    cr!("723.6");
+    cr!("724.6");
     ruling!(
         "Cruel Entertainment",
         "The controlling player can’t make the player being controlled concede. A player may choose to concede at any time, even while under another player’s control."
@@ -241,7 +241,7 @@ fn the_controller_cant_concede_for_the_player() {
 
 #[test]
 fn the_controller_sees_what_the_player_sees_but_not_their_sideboard() {
-    cr!("723.4");
+    cr!("724.4");
     ruling!(
         "Cruel Entertainment",
         "While controlling another player, the controlling player can see all cards in the game that the player being controlled can see. This includes cards in that player’s hand, face-down cards that player controls, and any cards in that player’s library that they may look at."
@@ -321,7 +321,7 @@ fn an_illegal_target_controls_nobody_and_is_controlled_by_nobody() {
 
 #[test]
 fn the_last_effect_on_a_player_is_the_one_that_works() {
-    cr!("723.1a");
+    cr!("724.1a");
     ruling!(
         "Cruel Entertainment",
         "Multiple player-controlling effects that affect the same player overwrite each other. The last one to be created is the one that works."

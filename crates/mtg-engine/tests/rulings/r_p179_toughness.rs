@@ -396,7 +396,7 @@ fn cleric_class_creature_dealt_lethal_damage_dies_before_the_counter() {
 
 #[test]
 fn cleric_class_level_3_uses_toughness_on_the_battlefield() {
-    cr!("716.2a", "608.2h");
+    cr!("717.2a", "608.2h");
     interp!("returned-card-values-by-wording");
     ruling!(
         "Cleric Class",

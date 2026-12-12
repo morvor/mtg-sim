@@ -587,7 +587,7 @@ fn burn_together_with_one_illegal_target() {
         } else {
             assert!(t.in_graveyard(P0, "Centaur Courser"));
         }
-        // It resolved: an Adventure that resolves is exiled (CR 715.4).
+        // It resolved: an Adventure that resolves is exiled (CR 716.4).
         assert_eq!(t.zone(t.g.current(card)), Zone::Exile);
     }
 }

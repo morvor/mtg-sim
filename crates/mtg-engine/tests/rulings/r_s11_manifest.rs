@@ -108,7 +108,7 @@ fn effect_turns_face_up(t: &mut TestGame, p: PlayerId, id: ObjectId) {
 
 #[test]
 fn a_manifested_double_faced_card_cant_transform_and_turns_up_front_face_up() {
-    cr!("701.40a", "701.40b", "712.15", "712.15a");
+    cr!("701.40a", "701.40b", "712.12", "712.12a");
     ruling!(
         "Reality Shift",
         "If a double-faced card is manifested, it will be put onto the battlefield face down. While face down, it can't transform. If the front face of the card is a creature card, you can turn it face up by paying its mana cost. If you do, its front face will be up."
@@ -135,7 +135,7 @@ fn a_manifested_double_faced_card_cant_transform_and_turns_up_front_face_up() {
 
 #[test]
 fn a_manifested_double_faced_card_on_the_battlefield_cant_be_turned_face_down_again() {
-    cr!("712.15a", "712.16");
+    cr!("712.12a", "712.13");
     ruling!(
         "Cloudform",
         "Some previous Magic sets feature double-faced cards, which have a Magic card face on each side rather than a Magic card face on one side and a Magic card back on the other. If a double-faced card is manifested, it will be put onto the battlefield face down. While face down, it can't transform. If the front face of the card is a creature card, you can turn it face up by paying its mana cost. If you do, its front face will be up. Although a double-faced card can enter the battlefield face down, one already on the battlefield can't be turned face down."

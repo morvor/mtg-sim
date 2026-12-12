@@ -91,7 +91,7 @@ fn shock_land_cant_pay_more_life_than_you_have() {
 
 #[test]
 fn modal_dfc_land_face_has_its_own_etb_replacement() {
-    cr!("614.12", "712.12");
+    cr!("614.12", "712.9");
     assert_supported("Emeria's Call // Emeria, Shattered Skyclave");
     // Played as its back face, the land "As this land enters, you may pay 3 life. If you
     // don't, it enters tapped."

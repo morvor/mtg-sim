@@ -87,7 +87,7 @@ impl Renderer<'_> {
     }
 
     fn triggered_plain_inner(&mut self, t: &TriggeredAbility) -> String {
-        // Saga chapters (CR 714.2b): "I — effect".
+        // Saga chapters (CR 715.2b): "I — effect".
         if let TriggerCond::Custom(name) = &t.trigger {
             if let Some(nums) = chapter_numbers(name) {
                 let body = self.body(&t.body);
@@ -95,7 +95,7 @@ impl Renderer<'_> {
                 return format!("{} — {body}", romans.join(", "));
             }
         }
-        // A Case's "To solve — [condition]" (CR 719.3a): at your end step, if the
+        // A Case's "To solve — [condition]" (CR 720.3a): at your end step, if the
         // condition is met and it isn't solved, it becomes solved.
         if matches!(&t.body.effect, Effect::Custom(n) if n == "case: becomes solved") {
             let cond = match &t.intervening_if {
@@ -119,7 +119,7 @@ impl Renderer<'_> {
             };
             return format!("To solve — {}", capitalize(&c));
         }
-        // "Solved — [ability]" (CR 719.3b).
+        // "Solved — [ability]" (CR 720.3b).
         if t.intervening_if.as_ref().is_some_and(is_solved) {
             let mut t2 = t.clone();
             t2.intervening_if = None;
@@ -1181,7 +1181,7 @@ impl Renderer<'_> {
             TriggerCond::TurnedFaceUp(f) => Ev::new(obj(self, f), "is turned face up"),
             // "When ~ transforms into [this face]": an ability of a face triggers only
             // when the permanent has that face up after it transforms (it has the ability
-            // only then; CR 701.27e), so cards say either.
+            // only then; CR 701.27f), so cards say either.
             TriggerCond::Transforms(Filter::Source) => {
                 Ev::new(obj(self, &Filter::Source), "transforms {opt:into ~}")
             }
@@ -1978,9 +1978,16 @@ impl Renderer<'_> {
             TriggerCond::PlayerAction { name, who } => {
                 let w = self.rel_subject(*who);
                 // The player action named "monarch" is becoming the monarch
-                // (`Event::BecameMonarch`, CR 725.1).
+                // (`Event::BecameMonarch`, CR 726.1).
                 let vp = if name == "monarch" {
                     "become the monarch".to_string()
+                } else if name == crate::kw::dilemma::FACED_DILEMMA {
+                    // CR 700.17 (`kw/dilemma.rs`).
+                    if *who == PlayerRel::You {
+                        "face a dilemma".to_string()
+                    } else {
+                        "faces a dilemma".to_string()
+                    }
                 } else if name == crate::scry_rules::SCRIED_TO_BOTTOM {
                     // CR 701.22a (`oracle/patterns/scry_bottom.rs`).
                     let lib = if *who == PlayerRel::You { "your" } else { "their" };

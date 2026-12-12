@@ -6,7 +6,7 @@ use mtg_engine::*;
 
 #[test]
 fn opponent_becomes_monarch_and_you_cant_this_turn() {
-    cr!("725.1");
+    cr!("726.1");
     ruling!(
         "Jared Carthalion, True Heir",
         "the current monarch stays the monarch"

@@ -168,7 +168,7 @@ fn time_reaper_targets_face_up_exiled_cards_only() {
 
 #[test]
 fn memory_theft_any_face_up_exiled_adventurer_card() {
-    cr!("715.1", "406.3");
+    cr!("716.1", "406.3");
     ruling!(
         "Memory Theft",
         "Memory Theft allows you to put any face-up exiled card with an Adventure that player owns into their graveyard, not just one that was cast as an Adventure and exiled."

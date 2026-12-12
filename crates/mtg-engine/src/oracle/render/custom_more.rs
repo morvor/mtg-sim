@@ -177,7 +177,7 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn custom_static_more(&mut self, name: &str) -> Option<String> {
-        // `player_control.rs` (CR 723).
+        // `player_control.rs` (CR 724).
         if name == crate::player_control::CONTROL_WHILE_SEARCHING {
             return Some(
                 "you control your opponents while they're searching their libraries".into(),

@@ -3,7 +3,7 @@
 //! ([`crate::game::Player::turns_taken`], [`Value::TurnsTaken`]), counted as each turn
 //! begins (CR 500.1). It counts the player's own turns, extra turns included, not the
 //! turns the game has had (Serra Avenger ruling), and starts afresh when the game is
-//! restarted (CR 727).
+//! restarted (CR 728).
 //!
 //! "It's your first, second, or third turn of the game" is "it's your turn and you've
 //! taken at most three turns" (the current one included): [`early_turns`].

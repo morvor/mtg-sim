@@ -610,7 +610,7 @@ fn giants_grasp_control_lasts_until_the_aura_leaves() {
 
 #[test]
 fn fealty_to_the_realm_control_effect_keeps_its_timestamp() {
-    cr!("613.7a", "613.2", "725.1");
+    cr!("613.7a", "613.2", "726.1");
     ruling!(
         "Fealty to the Realm",
         "The timestamp of Fealty to the Realm's control-changing effect is the time at which it entered the battlefield and won't change when another player becomes the monarch."

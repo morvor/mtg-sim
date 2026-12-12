@@ -417,7 +417,7 @@ fn belligerent_attacks(t: &mut TestGame) {
 
 #[test]
 fn the_belligerent_can_cast_an_adventure_from_the_top_of_the_library() {
-    cr!("715.3", "715.3a", "601.3e", "611.2a");
+    cr!("716.3", "716.3a", "601.3e", "611.2a");
     ruling!(
         "The Belligerent",
         "If the top card of your library has an Adventure, you can cast the Adventure spell this way."

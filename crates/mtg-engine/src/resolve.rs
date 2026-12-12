@@ -81,14 +81,14 @@ impl Game {
                 }
                 // Several kinds of tokens are one creation (`for_each_events`).
                 let created = crate::for_each_events::create_kinds_together(self, v, ctx);
-                // CR 732.6: whether declining a payment an instruction offers is declining
+                // CR 733.6: whether declining a payment an instruction offers is declining
                 // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
                 // may pay {3}. If you don't, ...": `shortcuts::unless_follows`).
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
                 for (i, x) in v.iter().enumerate().filter(|_| !created) {
                     crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
                     self.exec(x, ctx);
-                    // CR 727.4: the rest of an effect that restarted the game happens as the
+                    // CR 728.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
                     if let Some(r) = self.end.restart.as_mut() {
                         r.then.extend(v[i + 1..].iter().cloned());
@@ -284,7 +284,7 @@ impl Game {
                 // "[cost] for each ...": the total is determined now (CR 702.24a).
                 let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
                 let players = self.eval_players(who, ctx);
-                // CR 732.6: declining it is declining the [B] of "[A] unless [B]" when
+                // CR 733.6: declining it is declining the [B] of "[A] unless [B]" when
                 // paying does nothing more and not paying does something ("[A] unless you
                 // pay {1}", "you may pay {1}. If you don't, [A]"); "you may pay {1}. If you
                 // do, [C]" offers an optional action (CR 104.4b).
@@ -318,7 +318,7 @@ impl Game {
                         continue;
                     }
                     if !pays && unless {
-                        // CR 732.6: declining the [B] of "[A] unless [B]".
+                        // CR 733.6: declining the [B] of "[A] unless [B]".
                         crate::shortcuts::declined_unless(self);
                     }
                 }
@@ -449,14 +449,18 @@ impl Game {
                 // change zones; Arsenal Thresher's and Game Trail's rulings). Amplify says
                 // otherwise for its own reveal (CR 702.38a, `kw/amplify.rs`).
                 let entering = if *var == crate::kw::reveal_from_hand::REVEALED {
-                    Some(std::mem::take(&mut self.entering))
+                    Some((
+                        std::mem::take(&mut self.entering),
+                        std::mem::take(&mut self.zones.leaving_together),
+                    ))
                 } else {
                     None
                 };
                 let narrowed = crate::kw::each_player_collect::narrow_pick(self, *var, sel, ctx);
                 let mut v = self.resolve_sel(narrowed.as_ref().unwrap_or(sel), ctx);
-                if let Some(e) = entering {
+                if let Some((e, l)) = entering {
                     self.entering = e;
+                    self.zones.leaving_together = l;
                 }
                 // "~" after its cost moved it (CR 400.7j).
                 if matches!(sel, Sel::This) {
@@ -565,7 +569,7 @@ impl Game {
                     .collect();
                 let _ = link;
                 let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
-                // CR 712.21c, 730.3c: a melded or merged permanent became several cards.
+                // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
                 let res = crate::merge::found_all(self, res);
                 // "Look at the top two cards of target opponent's library and exile those
                 // cards face down": the player who looked at them may go on looking at them
@@ -716,7 +720,7 @@ impl Game {
                     self.move_objects(moves).into_iter().flatten().collect();
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
-                // CR 712.21c, 730.3c: a melded or merged permanent became several cards.
+                // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
                 let mut res = crate::merge::found_all(self, res);
                 if to.zone == ZoneKind::Battlefield {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
@@ -727,7 +731,7 @@ impl Game {
                 }
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "... return it to the battlefield. If you do, ...": whether it moved
-                // (it may not, CR 400.7, 712.14a).
+                // (it may not, CR 400.7, 712.11a).
                 ctx.prev_happened = !res.is_empty();
                 ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
             }
@@ -1777,7 +1781,7 @@ impl Game {
             Effect::Transform { what } => {
                 let mut done = Vec::new();
                 for o in self.resolve_objects(what, ctx) {
-                    // CR 701.27f: not if it transformed since its ability was put onto the
+                    // CR 701.27g: not if it transformed since its ability was put onto the
                     // stack (or, for a delayed triggered ability, created).
                     if crate::transform_rules::ability_may_transform(self, o, ctx)
                         && crate::dfc::transform(self, o)
@@ -2862,8 +2866,8 @@ impl Game {
                         only.as_deref(),
                     );
                     // The player chose to activate no mana abilities for it: the casting was
-                    // reversed (CR 733.1), and they cast it again, as they must if able,
-                    // with the mana in their pool alone (CR 733.2), choosing only costs it
+                    // reversed (CR 734.1), and they cast it again, as they must if able,
+                    // with the mana in their pool alone (CR 734.2), choosing only costs it
                     // pays (an unkicked spell rather than a kicked one).
                     if r.as_ref()
                         .is_err_and(|e| e.0 == crate::cost_rules::DECLINED_MANA_ABILITIES)
@@ -3145,13 +3149,14 @@ impl Game {
                 }
                 let p = self.eval_player(chooser, ctx).unwrap_or(ctx.controller);
                 let n = self.eval_value(count, ctx).max(0) as u32;
-                // CR 614.13a: objects entering the battlefield right now can't be chosen.
+                // CR 614.13a: objects entering the battlefield right now, or leaving a zone
+                // as they do, can't be chosen.
                 let mut cands: Vec<ObjectId> = self
                     .objects_matching(filter, ctx)
                     .into_iter()
-                    .filter(|o| !self.entering.contains(o))
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
-                // CR 723.4: a controlled player can't be made to choose cards from
+                // CR 724.4: a controlled player can't be made to choose cards from
                 // outside the game.
                 crate::player_control::visible_choices(self, p, &mut cands);
                 crate::target_groups::order_together_candidates(self, filter, &mut cands);
@@ -3223,7 +3228,7 @@ impl Game {
                 let mut out = Vec::new();
                 for e in v {
                     let followed = self.follow_zone_change_trigger_object(e, ctx);
-                    // CR 712.21c, 730.3c: the new object a melded or merged permanent
+                    // CR 713.8c, 731.3c: the new object a melded or merged permanent
                     // became as it left the battlefield is each of its cards.
                     let found = match followed {
                         Entity::Object(o) if followed != e => crate::merge::found_objects(self, o)

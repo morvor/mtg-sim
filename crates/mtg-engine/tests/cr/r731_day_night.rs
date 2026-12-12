@@ -1,4 +1,4 @@
-//! CR 731.2: the untap step's check of the day/night designation.
+//! CR 732.2: the untap step's check of the day/night designation.
 
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::testing::*;
@@ -33,7 +33,7 @@ fn through_next_untap_step(t: &mut TestGame) -> (Option<bool>, Option<bool>) {
 
 #[test]
 fn day_becomes_night_if_the_previous_active_player_cast_no_spells() {
-    cr!("731.2", "731.2a");
+    cr!("732.2", "732.2a");
     ruling!(
         "Sunrise Cavalier",
         "If it is day, and the active player of the previous turn cast no spells during their turn, it becomes night."
@@ -51,7 +51,7 @@ fn day_becomes_night_if_the_previous_active_player_cast_no_spells() {
 
 #[test]
 fn a_spell_cast_by_the_active_player_keeps_it_day() {
-    cr!("731.2a");
+    cr!("732.2a");
     let mut t = TestGame::new(2);
     t.g.set_day(true);
     cast_bolts(&mut t, P0, P1, 1);
@@ -60,7 +60,7 @@ fn a_spell_cast_by_the_active_player_keeps_it_day() {
 
 #[test]
 fn night_becomes_day_if_the_previous_active_player_cast_two_spells() {
-    cr!("731.2", "731.2b");
+    cr!("732.2", "732.2b");
     ruling!(
         "Sunrise Cavalier",
         "If it is night, and the active player of the previous turn cast two or more spells during their turn, it becomes day."
@@ -78,7 +78,7 @@ fn night_becomes_day_if_the_previous_active_player_cast_two_spells() {
 
 #[test]
 fn if_its_neither_day_nor_night_it_remains_neither() {
-    cr!("731.2c");
+    cr!("732.2c");
     ruling!("Sunrise Cavalier", "The game starts as neither.");
     let mut t = TestGame::new(2);
     assert_eq!(through_next_untap_step(&mut t), (None, None));
@@ -100,7 +100,7 @@ fn two_headed_giant() -> TestGame {
 
 #[test]
 fn with_shared_team_turns_any_spell_by_the_active_team_keeps_it_day() {
-    cr!("731.2a");
+    cr!("732.2a");
     let mut t = two_headed_giant();
     t.g.set_day(true);
     // P1 is on the active team: its spell counts.
@@ -113,7 +113,7 @@ fn with_shared_team_turns_any_spell_by_the_active_team_keeps_it_day() {
 
 #[test]
 fn with_shared_team_turns_one_player_must_cast_two_spells_to_make_it_day() {
-    cr!("731.2b");
+    cr!("732.2b");
     let mut t = two_headed_giant();
     t.g.set_day(false);
     // Each player on the active team casts one spell: it stays night.

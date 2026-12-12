@@ -375,7 +375,7 @@ fn copies_of_a_face_down_creature_stay_2_2s_when_it_is_turned_face_up() {
 
 #[test]
 fn a_clone_of_a_transformed_permanent_copies_the_back_face_and_cant_transform() {
-    cr!("707.8", "712.9", "707.2b", "613.2a");
+    cr!("707.8", "712.7", "707.2b", "613.2a");
     let mut t = TestGame::new(2);
     let delver = t.battlefield(P1, "Delver of Secrets // Insectile Aberration");
     assert!(mtg_engine::dfc::transform(&mut t.g, delver));

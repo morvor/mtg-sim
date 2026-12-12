@@ -1,7 +1,7 @@
 //! Rulings batch P225 — more transform rulings: an Aura that transforms into a creature
 //! becomes unattached (CR 704.5p), a daybound Aura cast at night still targets and enters
 //! transformed (CR 702.145b, 303.4a), counters stay on a transforming permanent
-//! (CR 712.18), and the Incubator to transform is chosen on resolution (CR 608.2c,
+//! (CR 712.15), and the Incubator to transform is chosen on resolution (CR 608.2c,
 //! 701.53a).
 
 use crate::r_s01_common::*;
@@ -62,7 +62,7 @@ fn curse_of_leeches_cast_at_night_targets_a_player_and_enters_unattached() {
 
 #[test]
 fn grasping_shadows_keeps_its_dread_counters_as_it_transforms() {
-    cr!("712.18");
+    cr!("712.15");
     ruling!(
         "Grasping Shadows // Shadows' Lair",
         "Grasping Shadows keeps its dread counters as it transforms into Shadows' Lair."

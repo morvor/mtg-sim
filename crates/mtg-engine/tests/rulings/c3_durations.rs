@@ -225,7 +225,7 @@ fn suncleanser_opponent_cant_get_counters_while_it_remains() {
 
 #[test]
 fn garland_keeps_the_creature_for_as_long_as_they_are_the_monarch() {
-    cr!("611.2b", "725.1");
+    cr!("611.2b", "726.1");
     ruling!(
         "Garland, Royal Kidnapper",
         "As a player becomes the monarch, the current monarch (if any) ceases being the monarch."

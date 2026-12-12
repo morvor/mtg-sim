@@ -205,7 +205,7 @@ fn unpredictable_cyclone_shares_a_card_type_not_a_supertype() {
 
 #[test]
 fn summon_esper_valigarmanda_casts_as_the_chapter_resolves() {
-    cr!("608.2g", "714.2b");
+    cr!("608.2g", "715.2b");
     ruling!(
         "Summon: Esper Valigarmanda",
         "You cast the spell while the ability is resolving and still on the stack. You can't wait to cast it later in the turn."

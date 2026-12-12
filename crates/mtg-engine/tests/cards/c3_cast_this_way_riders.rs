@@ -563,7 +563,7 @@ fn thought_prison_does_nothing_if_you_dont() {
 
 #[test]
 fn vault_13_returns_two_exiled_cards_and_puts_the_rest_on_the_bottom() {
-    cr!("607.2a", "714.2b");
+    cr!("607.2a", "715.2b");
     assert_supported("Vault 13: Dweller's Journey");
     let mut t = TestGame::new(3);
     t.advance_to(P0, Step::PrecombatMain);

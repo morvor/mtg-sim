@@ -266,7 +266,7 @@ fn rally_the_forces_affects_attackers_as_it_resolves_and_lasts_the_turn() {
 
 #[test]
 fn firjas_retribution_chapters_affect_only_angels_you_control_as_they_resolve() {
-    cr!("611.2c", "714.2b");
+    cr!("611.2c", "715.2b");
     ruling!(
         "Firja's Retribution",
         "Only Angels you control as the chapter II ability resolves will gain the activated ability. Similarly, only Angels you control as the chapter III ability resolves will gain double strike. In both cases, Angels that come under your control later in the turn won't gain the ability."
@@ -422,7 +422,7 @@ fn ajani_inspiring_leader_targets_and_life_gain() {
 
 #[test]
 fn triumph_of_gerrard_target_must_still_have_the_greatest_power() {
-    cr!("608.2b", "714.2b");
+    cr!("608.2b", "715.2b");
     ruling!(
         "Triumph of Gerrard",
         "Triumph of Gerrard’s chapter abilities each target any creature you control with the greatest power among creatures you control. If the power of another creature you control becomes greater before that ability resolves, the target is illegal."

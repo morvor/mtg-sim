@@ -6,7 +6,7 @@
 //! change as it flips, and effects that applied to it keep applying (CR 710.1c): flipping
 //! doesn't make it a new object. Flipping is one-way; a permanent that leaves the
 //! battlefield forgets it was flipped (CR 710.4, 110.5). A merged permanent flips its
-//! flip-card components (CR 730.2h, [`crate::merge::flip`]).
+//! flip-card components (CR 731.2h, [`crate::merge::flip`]).
 //!
 //! "Flip [this permanent]" is the custom effect [`crate::merge::FLIP`], compiled in
 //! `oracle/patterns/r730_flip.rs`.
@@ -87,7 +87,7 @@ pub fn unflipped_copy_values(values: &Characteristics) -> Option<Characteristics
 /// ([`flipped_copy_values`]), and it keeps it as it copies other objects (CR 110.5c).
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     if crate::merge::is_merged(g, id) {
-        // CR 730.2h: a merged permanent flips its flip-card components.
+        // CR 731.2h: a merged permanent flips its flip-card components.
         if g.obj(id).flipped || !crate::merge::flip(g, id) {
             return false;
         }

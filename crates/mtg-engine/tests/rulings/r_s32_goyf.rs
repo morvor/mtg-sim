@@ -8,7 +8,7 @@ use mtg_engine::*;
 
 #[test]
 fn only_card_types_count_not_supertypes_or_subtypes() {
-    cr!("205.2a", "205.3a", "205.4a", "604.3", "712.8a");
+    cr!("205.2a", "205.3a", "205.4a", "604.3", "712.6a");
     ruling!(
         "Pyrogoyf",
         "Card types that can appear on cards in a graveyard are artifact, battle, creature, enchantment, instant, kindred, land, planeswalker, and sorcery. Legendary, basic, and snow are supertypes, not card types; Lhurgoyf, Forest, and Siege are subtypes, not card types."

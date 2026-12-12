@@ -545,7 +545,7 @@ fn jeskai_infiltrator_manifested_cards_keep_their_owners() {
 
 #[test]
 fn becoming_the_monarch_again_doesnt_trigger_become_the_monarch() {
-    cr!("725.1", "603.2");
+    cr!("726.1", "603.2");
     ruling!(
         "Canal Courier",
         "Abilities that trigger whenever you “become the monarch” trigger only if you aren’t already the monarch."
@@ -576,7 +576,7 @@ fn becoming_the_monarch_again_doesnt_trigger_become_the_monarch() {
 
 #[test]
 fn the_monarch_draws_at_end_step_and_loses_it_to_combat_damage() {
-    cr!("725.2");
+    cr!("726.2");
     ruling!(
         "Canal Courier",
         "Being the monarch carries two inherent triggered abilities. “At the beginning of the monarch’s end step, that player draws a card” and “Whenever a creature deals combat damage to the monarch, its controller becomes the monarch.”"

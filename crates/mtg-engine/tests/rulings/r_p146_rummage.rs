@@ -522,7 +522,7 @@ fn drowned_rusalka_discards_before_drawing() {
 
 #[test]
 fn merchant_of_the_vale_cost_versus_haggle_choice() {
-    cr!("118.3", "118.12", "608.2c", "715.3");
+    cr!("118.3", "118.12", "608.2c", "716.3");
     ruling!(
         "Merchant of the Vale // Haggle",
         "You choose which card, if any, to discard while Haggle is resolving. In contrast, you must discard a card to activate the ability of Merchant of the Vale."

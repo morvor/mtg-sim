@@ -1,5 +1,5 @@
 //! CR 702.145 Daybound and Nightbound, on opposite faces of some double-faced cards
-//! (CR 702.145a); see CR 731 for day and night.
+//! (CR 702.145a); see CR 732 for day and night.
 //!
 //! * Daybound means "If it is night and this permanent is represented by a double-faced
 //!   card, it enters transformed," "As it becomes night, if this permanent is front face
@@ -98,7 +98,7 @@ impl KeywordRules for Daybound {
             return None;
         }
         // An effect modifying how the permanent enters (CR 614.12): a permanent entering
-        // as a copy of a permanent with daybound has it too (CR 707.9; the CR 712.13a
+        // as a copy of a permanent with daybound has it too (CR 707.9; the CR 701.27j
         // example).
         let mut s = StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
             event: ReplacementEvent::EntersBattlefield(Filter::Source),

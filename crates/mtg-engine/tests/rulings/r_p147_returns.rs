@@ -767,7 +767,7 @@ fn rescuer_sphinx_returns_only_what_was_already_there_and_its_choice_is_immediat
 
 #[test]
 fn paradoxical_outcome_draws_for_each_card_of_a_merged_permanent() {
-    cr!("730.3c", "608.2c", "702.140e");
+    cr!("731.3c", "608.2c", "702.140e");
     ruling!(
         "Paradoxical Outcome",
         "If a melded or merged permanent is returned to your hand this way, you'll draw a card for each of its components that are cards."

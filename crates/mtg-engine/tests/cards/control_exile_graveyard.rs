@@ -95,7 +95,7 @@ fn shuffled_into_its_owners_library_from_anywhere() {
 
 #[test]
 fn disturb_back_face_is_exiled_instead() {
-    cr!("614.1a", "712.8d", "712.8e");
+    cr!("614.1a", "712.6c", "712.6d");
     let mut t = TestGame::new(2);
     t.lands(P1, "Mountain", 1);
     let veteran = t.battlefield(P0, "Lunarch Veteran // Luminous Phantom");

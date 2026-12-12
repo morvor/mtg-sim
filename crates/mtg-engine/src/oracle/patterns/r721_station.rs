@@ -1,4 +1,4 @@
-//! Station cards (CR 721): station symbols "{N+} [abilities] [P/T]" — printed "N+ |
+//! Station cards (CR 722): station symbols "{N+} [abilities] [P/T]" — printed "N+ |
 //! [abilities]", with the card's power/toughness box in its highest striation.
 
 use super::{AbilityPattern, BlockGroupPattern};
@@ -23,7 +23,7 @@ fn symbol_line(line: &str) -> Option<(u32, &str)> {
 }
 
 /// Groups each station symbol's striation: the symbol's line and the lines after it, up
-/// to the next symbol (CR 721.2, 721.3). The highest symbol's striation holds the card's
+/// to the next symbol (CR 722.2, 722.3). The highest symbol's striation holds the card's
 /// power/toughness box.
 fn group_striations(blocks: Vec<String>, ctx: &CompileContext) -> Vec<String> {
     if !is_station_card(ctx) {
@@ -56,7 +56,7 @@ inventory::submit! { BlockGroupPattern { name: "r721 station striations", priori
 
 /// "{N+}[abilities]" / "{N+}[abilities][P/T]": "As long as this permanent has N or more
 /// charge counters on it, it has [abilities] [and is a creature with base power and
-/// toughness [P/T] in addition to its other types]" (CR 721.2a, 721.2b).
+/// toughness [P/T] in addition to its other types]" (CR 722.2a, 722.2b).
 fn station_striation(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = block.strip_prefix(MARK)?;
     let (head, text) = r.split_once("} ")?;

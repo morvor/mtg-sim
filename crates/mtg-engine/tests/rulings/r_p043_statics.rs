@@ -120,7 +120,7 @@ fn two_palisade_giants_take_all_of_one_sources_damage_on_one_of_them() {
 
 #[test]
 fn protector_of_the_crown_redirects_combat_damage_as_combat_damage_whoever_is_monarch() {
-    cr!("614.9", "616.1", "725.1");
+    cr!("614.9", "616.1", "726.1");
     ruling!(
         "Protector of the Crown",
         "Applying this redirection effect doesn't change whether the damage is combat damage."

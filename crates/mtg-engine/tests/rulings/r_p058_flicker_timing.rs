@@ -1,6 +1,6 @@
 //! Rulings batch P058 — flicker effects: tokens that leave the battlefield cease to exist
-//! (CR 111.7, 111.8), double-faced and melded cards return front face up (CR 712.14,
-//! 712.21), "at the beginning of the next end step" when it's already the end step (CR
+//! (CR 111.7, 111.8), double-faced and melded cards return front face up (CR 712.11,
+//! 713.8), "at the beginning of the next end step" when it's already the end step (CR
 //! 603.7, 513.1), sources that leave before their abilities resolve (CR 610.3c,
 //! 113.7a), and exile effects that last until a permanent leaves (CR 610.3).
 
@@ -169,7 +169,7 @@ fn a_token_copy_of_flickering_spirit_doesnt_return() {
 
 #[test]
 fn double_faced_and_melded_cards_return_front_face_up() {
-    cr!("712.14", "712.21", "400.7");
+    cr!("712.11", "713.8", "400.7");
     ruling!(
         "Eerie Interlude",
         "If a double-faced card is exiled, it will return with its front face up."
@@ -626,7 +626,7 @@ fn roons_target_commander_may_go_to_the_command_zone() {
 
 #[test]
 fn the_princess_takes_flight_returns_every_exiled_card() {
-    cr!("714.2b", "707.10", "607.2a");
+    cr!("715.2b", "707.10", "607.2a");
     ruling!(
         "The Princess Takes Flight",
         "If The Princess Takes Flight's first chapter ability exiled more than one creature (usually because the ability was copied), its third chapter ability will return all of the exiled cards"

@@ -508,7 +508,7 @@ fn temporal_cleansings_owner_chooses_and_everyone_knows() {
 
 #[test]
 fn temporal_cleansing_puts_all_cards_of_a_melded_permanent_together() {
-    cr!("401.4", "712.4c");
+    cr!("401.4", "713.8");
     ruling!(
         "Temporal Cleansing",
         "In some unusual cases—though getting less unusual all the time—a permanent will be comprised of multiple cards, such as a melded permanent or a mutated creature. In those cases, the owner of the permanent puts all those cards second from the top (that is, just under the top card) or on the bottom in any order."

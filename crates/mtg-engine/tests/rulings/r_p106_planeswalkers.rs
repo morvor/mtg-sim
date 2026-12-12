@@ -536,7 +536,7 @@ const ROWAN: &str = "Rowan, Scholar of Sparks // Will, Scholar of Frost";
 
 #[test]
 fn chandras_middle_ability_checks_the_exiled_card_so_either_face_may_be_cast() {
-    cr!("712.8a", "712.11b", "601.3e");
+    cr!("712.6a", "712.8b", "601.3e");
     ruling!(
         "Chandra, Dressed to Kill",
         "Chandra’s second ability checks the characteristics of the card you exiled to see if it’s red. If the card is red, but the spell that card becomes somehow isn’t red, you may still cast it. For example, Rowan, Scholar of Sparks, the front face of a modal double-faced card, is red. Will, Scholar of Frost, the back face of the same card, is blue. In exile, that card is red, so you may cast either face if you exile it with this ability."
@@ -559,7 +559,7 @@ fn chandras_middle_ability_checks_the_exiled_card_so_either_face_may_be_cast() {
 
 #[test]
 fn chandras_ultimate_casts_only_spells_that_are_red() {
-    cr!("712.8a", "601.3e");
+    cr!("712.6a", "601.3e");
     ruling!(
         "Chandra, Dressed to Kill",
         "Chandra’s last ability, by contrast, only allows you to cast spells that are red when you cast them, no matter what the card in exile is. If Rowan, Scholar of Sparks (a modal double-faced card) is exiled by this ability, you won’t be able to cast its back face, Will, Scholar of Frost, this way because it would be a blue spell."

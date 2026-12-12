@@ -558,7 +558,7 @@ fn eye_of_the_storm_and_torrential_gearhulk_casts_keep_cast_only_restrictions() 
 
 #[test]
 fn legend_of_yangchen_targets_on_the_stack_and_asks_on_resolution() {
-    cr!("601.2c", "603.3d", "608.2d", "714.2b");
+    cr!("601.2c", "603.3d", "608.2d", "715.2b");
     ruling!(
         "The Legend of Yangchen // Avatar Yangchen",
         "You must choose a target opponent for The Legend of Yangchen's second chapter ability when it is put on the stack. You will not choose whether or not that opponent will draw cards until the ability resolves."

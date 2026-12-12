@@ -1,4 +1,4 @@
-//! Rulings batch P022 — more effects that copy creatures: melded cards (CR 712.4, 701.42),
+//! Rulings batch P022 — more effects that copy creatures: melded cards (CR 713.1, 701.42),
 //! copied permanent spells (CR 707.10, 608.3f), costs and additional costs of a copy (CR
 //! 707.10, 702.33d), copied "enters with" abilities that count mana spent (CR 601.2h,
 //! 707.2), several copy effects on one entering permanent (CR 616.1), targets that become
@@ -14,7 +14,7 @@ use mtg_engine::*;
 
 #[test]
 fn mimic_vat_exiles_both_halves_of_a_melded_creature_and_copies_one() {
-    cr!("712.21", "712.21c", "607.2a");
+    cr!("713.8", "713.8c", "607.2a");
     ruling!("Mimic Vat", "If a melded permanent dies and triggers Mimic Vat's triggered ability, both of its component cards are exiled. As Mimic Vat's second ability resolves, its controller chooses one of those cards to make a token copy of.");
     supported("Mimic Vat");
     let mut t = TestGame::new(2);

@@ -72,7 +72,7 @@ fn monstrous_vortex_casts_a_discovered_x_spell_with_x_0() {
 
 #[test]
 fn discovering_an_adventurer_card_depends_on_the_discover_value() {
-    cr!("701.57a", "715.3", "715.4");
+    cr!("701.57a", "716.3", "716.4");
     ruling!(
         "Long-Range Sensor",
         "If you discover an adventurer card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect’s discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."

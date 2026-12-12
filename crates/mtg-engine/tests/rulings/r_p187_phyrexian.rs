@@ -856,7 +856,7 @@ fn gift_of_tusks_doesnt_stop_an_ability_that_already_triggered() {
 
 #[test]
 fn vault_87_leaving_before_chapter_one_resolves_takes_no_control() {
-    cr!("611.2b", "714.2b");
+    cr!("611.2b", "715.2b");
     ruling!(
         "Vault 87: Forced Evolution",
         "If Vault 87 leaves the battlefield before its first chapter ability resolves, you won't gain control of the target creature at all."

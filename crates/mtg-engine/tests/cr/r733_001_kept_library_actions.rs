@@ -1,4 +1,4 @@
-//! What a reversal keeps (CR 733.1): "Players may not reverse actions that moved cards to a
+//! What a reversal keeps (CR 734.1): "Players may not reverse actions that moved cards to a
 //! library, moved cards from a library to any zone other than the stack, caused a library
 //! to be shuffled, or caused cards from a library to be revealed." The engine restores the
 //! game from before the attempt and performs those library actions again
@@ -31,7 +31,7 @@ fn creature_toll(t: &mut TestGame, cost: &str) -> ObjectId {
 
 #[test]
 fn a_draw_a_replacement_effect_makes_of_life_gained_for_mana_stays() {
-    cr!("733.1", "605.1a", "121.1");
+    cr!("734.1", "605.1a", "121.1");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-kept-library-actions-trigger");
     let mut t = TestGame::new(2);
@@ -128,7 +128,7 @@ fn colossus_shuffled_with(others: &[&str]) -> (Vec<String>, Vec<String>, TestGam
 
 #[test]
 fn a_shuffle_stays_with_the_order_it_gave_the_library() {
-    cr!("733.1", "701.24a");
+    cr!("734.1", "701.24a");
     interp!("illegal-action-reversal-restores-libraries");
     let (during, after, t) = colossus_shuffled();
     // The library is in the order the attempt's shuffle gave it, the Colossus among it.
@@ -165,7 +165,7 @@ fn a_kept_shuffle_puts_a_reordered_revealed_card_where_the_attempt_put_it() {
 
 #[test]
 fn a_kept_move_triggers_as_a_zone_change_but_not_as_the_sacrifice_it_was_paid_as() {
-    cr!("733.1", "603.2", "603.10a");
+    cr!("734.1", "603.2", "603.10a");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-kept-library-actions-trigger");
     let mut t = TestGame::new(2);
@@ -195,7 +195,7 @@ fn a_kept_move_triggers_as_a_zone_change_but_not_as_the_sacrifice_it_was_paid_as
     assert!(r.is_err());
     assert_eq!(t.zone(t.g.current(colossus)), Zone::Library(P0));
     // The Colossus left the battlefield, which stays; its being sacrificed was the
-    // payment, which is canceled (CR 733.1: no abilities trigger from an undone action).
+    // payment, which is canceled (CR 734.1: no abilities trigger from an undone action).
     let sources: Vec<ObjectId> = t.g.pending_triggers.iter().map(|p| p.source).collect();
     assert_eq!(sources, vec![leaves]);
     assert!(!sources.contains(&sacrificed));
@@ -206,7 +206,7 @@ fn a_kept_move_triggers_as_a_zone_change_but_not_as_the_sacrifice_it_was_paid_as
 
 #[test]
 fn a_library_card_revealed_while_attempting_an_action_stays_known() {
-    cr!("733.1", "701.20a", "605.1b");
+    cr!("734.1", "701.20a", "605.1b");
     interp!("illegal-action-reversal-restores-libraries");
     let mut t = TestGame::new(2);
     t.g.event_feed.enable();
@@ -268,7 +268,7 @@ fn a_library_card_revealed_while_attempting_an_action_stays_known() {
 
 #[test]
 fn the_rollback_property_accepts_a_reversal_that_kept_library_actions() {
-    cr!("733.1");
+    cr!("734.1");
     interp!("illegal-action-reversal-restores-libraries");
     use mtg_engine::properties::agent::{rollback_view, undone_difference};
     let mut t = TestGame::new(2);
@@ -299,7 +299,7 @@ fn the_rollback_property_accepts_a_reversal_that_kept_library_actions() {
 
 #[test]
 fn a_reversal_without_library_actions_restores_the_game_exactly() {
-    cr!("733.1");
+    cr!("734.1");
     interp!("reversal-undoes-mana-abilities");
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 1);

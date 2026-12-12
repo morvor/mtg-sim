@@ -47,7 +47,7 @@ fn traverse(buried: &[&str]) -> (bool, bool) {
 
 #[test]
 fn traverse_the_ulvenwald_doesnt_count_back_faces_in_the_graveyard() {
-    cr!("712.8a", "207.2c");
+    cr!("712.6a", "207.2c");
     ruling!(
         "Traverse the Ulvenwald",
         "Because you consider only the characteristics of a double-faced card’s front face while it’s not on the battlefield, the types of its back face won’t be counted for delirium."

@@ -526,7 +526,7 @@ fn two_planeswalkers_with_the_same_subtype_both_stay() {
 
 #[test]
 fn lier_flashback_for_an_adventure_only() {
-    cr!("601.3e", "715.3a", "702.34a", "715.4");
+    cr!("601.3e", "716.3a", "702.34a", "716.4");
     ruling!(
         "Lier, Disciple of the Drowned",
         "if you control Lier and you have Bonecrusher Giant in your graveyard, you can cast Stomp with flashback, but not Bonecrusher Giant."
@@ -534,7 +534,7 @@ fn lier_flashback_for_an_adventure_only() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Lier, Disciple of the Drowned");
     let giant = t.graveyard(P0, "Bonecrusher Giant // Stomp");
-    // In the graveyard it's a creature card, with no flashback (CR 715.4).
+    // In the graveyard it's a creature card, with no flashback (CR 716.4).
     assert!(!t.obj_now(giant).chars.has_keyword(KeywordKind::Flashback));
     fill_pool(&mut t, P0, 3);
     t.g.turn.priority = Some(P0);
@@ -566,7 +566,7 @@ fn lier_flashback_for_an_adventure_only() {
 
 #[test]
 fn lier_flashback_for_an_omen() {
-    cr!("601.3e", "720.3a", "720.3d", "702.34a", "400.7g", "616.1");
+    cr!("601.3e", "721.3a", "721.3d", "702.34a", "400.7g", "616.1");
     ruling!(
         "Lier, Disciple of the Drowned",
         "Lier's last ability allows you to cast adventurer cards in your graveyard as Adventures and omen cards in your graveyard as Omens using the flashback it grants."
@@ -592,7 +592,7 @@ fn lier_flashback_for_an_omen() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
     assert!(t.obj_now(bears).tapped);
-    // Exiled, not shuffled into the library as an Omen otherwise is (CR 720.3d): flashback
+    // Exiled, not shuffled into the library as an Omen otherwise is (CR 721.3d): flashback
     // exiles it "instead of putting it anywhere else" (CR 702.34a), whichever of the two
     // replacements is applied first (CR 616.1).
     assert_eq!(t.zone(t.g.current(card)), Zone::Exile);

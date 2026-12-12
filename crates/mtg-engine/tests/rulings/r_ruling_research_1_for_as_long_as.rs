@@ -534,7 +534,7 @@ fn old_man_of_the_sea_untapped_or_outpowered_while_its_ability_waits_gains_nothi
 
 #[test]
 fn garland_opponent_stops_and_becomes_the_monarch_again_while_its_trigger_waits() {
-    cr!("611.2b", "725.3");
+    cr!("611.2b", "726.3");
     interp!("duration-about-another-object-ends-while-the-ability-waits");
     supported("Garland, Royal Kidnapper");
     // "Whenever an opponent becomes the monarch, gain control of target creature that

@@ -371,7 +371,7 @@ fn megatrons_excess_damage_is_what_exceeds_lethal_ignoring_indestructible() {
 
 #[test]
 fn each_creation_of_avacyn_refers_to_its_own_exiled_card() {
-    cr!("607.2a", "714.2b");
+    cr!("607.2a", "715.2b");
     ruling!(
         "The Creation of Avacyn",
         "Each The Creation of Avacyn you control has its own set of face-down exiled cards."

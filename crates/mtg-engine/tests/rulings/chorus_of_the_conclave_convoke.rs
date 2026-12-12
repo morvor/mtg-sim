@@ -50,7 +50,7 @@ fn creatures_tapped_for_convoke_pay_for_chorus_counters() {
     assert_eq!(t.pt(wurm), (8, 8));
 
     // Four counters would cost eleven: one more than the two lands and eight creatures can
-    // pay, so the casting is reversed (CR 733.1) and nothing is tapped.
+    // pay, so the casting is reversed (CR 734.1) and nothing is tapped.
     let mut t = TestGame::new(2);
     let mut creatures = vec![t.battlefield(P0, "Chorus of the Conclave")];
     creatures.extend((0..7).map(|_| t.battlefield(P0, "Grizzly Bears")));

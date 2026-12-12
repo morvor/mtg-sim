@@ -30,7 +30,7 @@ fn next_turn(t: &mut TestGame, from: PlayerId, to: PlayerId, step: Step) {
 
 #[test]
 fn knights_of_the_black_rose_drains_when_you_were_the_monarch_as_the_turn_began() {
-    cr!("725.1", "603.4");
+    cr!("726.1", "603.4");
     assert_supported("Knights of the Black Rose");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Knights of the Black Rose");
@@ -46,7 +46,7 @@ fn knights_of_the_black_rose_drains_when_you_were_the_monarch_as_the_turn_began(
 
 #[test]
 fn knights_of_the_black_rose_does_nothing_if_you_became_the_monarch_this_turn() {
-    cr!("725.1", "603.4");
+    cr!("726.1", "603.4");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Knights of the Black Rose");
     next_turn(&mut t, P0, P1, Step::PrecombatMain);
@@ -381,7 +381,7 @@ fn this_game_queries_compile_only_for_events_kept_for_the_game() {
 
 #[test]
 fn knights_of_the_black_rose_drains_each_new_monarch_this_turn() {
-    cr!("725.1", "603.4");
+    cr!("726.1", "603.4");
     ruling!(
         "Knights of the Black Rose",
         "even if the most recent monarch was another player"

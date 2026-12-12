@@ -1,7 +1,7 @@
 //! Rulings batch P009 — other burn rulings: total cost and mana value (CR 601.2f, 202.3),
 //! loyalty abilities and X (CR 606, 107.3), abilities that work only from the graveyard
 //! (CR 602.1, 113.6), playing exiled cards under normal timing rules (CR 305.2, 307.1,
-//! 601.3), double-faced cards (CR 712.8a), choices made while resolving (CR 608.2d),
+//! 601.3), double-faced cards (CR 712.6a), choices made while resolving (CR 608.2d),
 //! copies and kicker (CR 707.10), multiple kickers (CR 702.33c), a single damage event
 //! (CR 120.1), effects with no duration (CR 611.2a), lifelink and simultaneous life
 //! changes (CR 119.9, 104.4a), and Two-Headed Giant (CR 810.9).
@@ -106,7 +106,7 @@ fn chandra_nalaar_x_is_at_most_her_loyalty() {
 
 #[test]
 fn nicol_bolas_transformed_can_activate_and_is_a_creature_card_elsewhere() {
-    cr!("712.8a", "606.3", "712.4");
+    cr!("712.6a", "606.3", "712.11a");
     ruling!(
         "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
         "You can activate one of the planeswalker's loyalty abilities the turn it enters the battlefield."

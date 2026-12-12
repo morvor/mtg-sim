@@ -369,7 +369,7 @@ fn vesuvan_drifter_copies_the_revealed_card_plus_flying() {
 
 #[test]
 fn broodmoth_returns_each_card_of_a_merged_creature_without_flying() {
-    cr!("730.2", "730.3", "111.7");
+    cr!("731.2", "731.3", "111.7");
     ruling!(
         "Luminous Broodmoth",
         "If a merged creature dies and that creature didn't have flying, each card that was part of that merged creature is returned to the battlefield. Each one has a flying counter on it."

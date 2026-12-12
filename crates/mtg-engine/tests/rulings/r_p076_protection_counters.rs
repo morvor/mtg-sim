@@ -355,7 +355,7 @@ fn rhythm_of_the_wild_a_permanent_that_becomes_a_creature_later() {
 
 #[test]
 fn jailbreak_scheme_on_a_merged_permanent_moves_all_its_cards_together() {
-    cr!("730.3", "730.3a", "401.4");
+    cr!("731.3", "731.3a", "401.4");
     ruling!(
         "Jailbreak Scheme",
         "If multiple cards are put into the library this way (such as when the spell targets a melded permanent), that permanent’s owner puts all the cards on top or all the cards on the bottom. They put them in whatever order they wish, and do not need to reveal the order."

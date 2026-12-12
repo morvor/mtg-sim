@@ -2,7 +2,7 @@
 //! (CR 608.2n): wishes and cards outside the game (CR 400.11), returning cards from a
 //! graveyard chosen as targets, at random or on resolution (CR 608.2b), the spell going
 //! to the graveyard instead when it doesn't resolve (CR 608.2b, 701.6a), Adventures
-//! (CR 715.4), extra turns (CR 500.7), life totals that become a number (CR 119.5) and a
+//! (CR 716.4), extra turns (CR 500.7), life totals that become a number (CR 119.5) and a
 //! token's power fixed as it's created (CR 608.2h).
 
 use crate::r_p054_common::{cast_how, o, pool};
@@ -699,7 +699,7 @@ fn doctors() -> (TestGame, ObjectId) {
 
 #[test]
 fn twice_upon_a_time_adventure_exile_and_casting_it_later() {
-    cr!("715.3d", "307.1", "117.1a");
+    cr!("716.3d", "307.1", "117.1a");
     ruling!(
         "Twice Upon a Time // Unlikely Meeting",
         "If a spell is cast as an Adventure, its controller exiles it instead of putting it into its owner's graveyard as it resolves. For as long as it remains exiled, that player may cast it as a non-Adventure spell. If an Adventure spell leaves the stack in any way other than resolving (most likely by being countered or by failing to resolve because its targets have all become illegal), that card won't be exiled and the spell's controller won't be able to cast it as a permanent later."
@@ -749,7 +749,7 @@ fn twice_upon_a_time_adventure_exile_and_casting_it_later() {
 
 #[test]
 fn twice_upon_a_time_exiled_some_other_way_cant_be_cast() {
-    cr!("715.3d");
+    cr!("716.3d");
     ruling!(
         "Twice Upon a Time // Unlikely Meeting",
         "If an adventurer card ends up in exile for any other reason than by exiling itself while resolving, it won't give you permission to cast it as a non-Adventure spell."
@@ -768,7 +768,7 @@ fn twice_upon_a_time_exiled_some_other_way_cant_be_cast() {
 
 #[test]
 fn twice_upon_a_time_uses_only_its_main_characteristics_outside_the_stack() {
-    cr!("715.4", "715.3b", "202.3");
+    cr!("716.4", "716.3b", "202.3");
     ruling!(
         "Twice Upon a Time // Unlikely Meeting",
         "In every zone other than the stack, Twice Upon a Time uses only its non-Adventure characteristics, and you ignore its alternative characteristics in those cases. For example, while it's in your graveyard, its mana value is 6."

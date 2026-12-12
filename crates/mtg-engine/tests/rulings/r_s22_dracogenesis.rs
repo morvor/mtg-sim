@@ -137,7 +137,7 @@ fn omniscience_spells_from_hand_are_free_with_x_zero_and_normal_timing() {
 
 #[test]
 fn dracogenesis_a_dragon_cards_adventure_isnt_a_dragon_spell() {
-    cr!("118.9", "601.3e", "715.3a", "715.3b");
+    cr!("118.9", "601.3e", "716.3a", "716.3b");
     supported("Dracogenesis");
     supported("Young Red Dragon // Bathe in Gold");
     // Young Red Dragon ({3}{R}, Creature — Dragon) // Bathe in Gold ({1}{R}, Instant —

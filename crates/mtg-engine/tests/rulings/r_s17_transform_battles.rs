@@ -294,6 +294,9 @@ fn a_permanent_entering_as_a_copy_of_a_battle_gets_its_defense_counters() {
     assert_eq!(tok.len(), 1);
     assert_eq!(t.counters(tok[0], counters::DEFENSE), 4);
     assert!(t.obj(tok[0]).is(CardType::Battle));
+    // Defense is one of the copiable values (CR 707.2, since the CR of 2026-11-06).
+    assert_eq!(t.obj(tok[0]).chars.defense, t.obj(siege).chars.defense);
+    assert_eq!(t.obj(tok[0]).copiable.defense, Some(4));
     assert_eq!(battle::protector(&t.g, tok[0]), Some(P1));
 }
 
@@ -318,7 +321,7 @@ fn only_the_protectors_creatures_can_block_attackers_of_a_battle() {
 
 #[test]
 fn a_defeated_siege_is_exiled_and_may_be_cast_transformed() {
-    cr!("310.12b", "712.11a");
+    cr!("310.12b", "712.8a");
     ruling!(
         "Invasion of Theros // Ephara, Ever-Sheltering",
         "Sieges each have an intrinsic triggered ability. That ability is “When the last defense counter is removed from this permanent, exile it, then you may cast it transformed without paying its mana cost.”"
@@ -383,7 +386,7 @@ fn a_copy_of_a_siege_thats_not_a_transforming_double_faced_card_stays_in_exile()
     // (The ruling's "a card that isn't represented by a transforming double-faced card"
     // predates the Marvel's Spider-Man CR update effective 2025-09-19: a modal
     // double-faced card that becomes a copy of a Siege is now cast transformed too, CR
-    // 712.11a, 712.11d — see
+    // 712.8a, 712.8d — see
     // `a_modal_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transformed` and
     // docs/rulings-exemptions/rulings-P225.tsv. The cards tested here are still right.)
     // A single-faced card (Grizzly Bears) and a meld card (Graf Rats) that became copies of
@@ -442,7 +445,7 @@ fn a_copy_of_a_siege_thats_not_a_transforming_double_faced_card_stays_in_exile()
 
 #[test]
 fn a_transforming_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transformed() {
-    cr!("310.12b", "712.11a", "707.2");
+    cr!("310.12b", "712.8a", "707.2");
     ruling!(
         "Invasion of Theros // Ephara, Ever-Sheltering",
         "If a permanent that is represented by a transforming double-faced card becomes a copy of a Siege, it will be exiled as that Siege’s triggered ability resolves, then it will be cast transformed."
@@ -481,11 +484,11 @@ fn a_transforming_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transf
 
 #[test]
 fn a_modal_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transformed() {
-    // CR 712.11a has applied to any double-faced card since the Marvel's Spider-Man CR
+    // CR 712.8a has applied to any double-faced card since the Marvel's Spider-Man CR
     // update effective 2025-09-19 (before, only to transforming double-faced cards, as the
     // 2023-04-14 Siege rulings say); the copy's Siege ability on its front face lets it be
-    // cast transformed (CR 712.11d).
-    cr!("310.12b", "712.11a", "712.11d", "707.2");
+    // cast transformed (CR 712.8d).
+    cr!("310.12b", "712.8a", "712.8d", "707.2");
     // P0's Eddie Brock (a modal double-faced card) becomes a copy of Invasion of Theros,
     // with a defense counter. Defeated, it's exiled and cast transformed: as Venom, Lethal
     // Protector (its own back face), not as Ephara.

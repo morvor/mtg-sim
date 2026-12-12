@@ -214,7 +214,7 @@ pub fn basic_land_type_problems(
     let mut problems = Vec::new();
     let mut brawl_types: Vec<String> = Vec::new();
     for c in cards {
-        if basic_land_types(c).is_empty() {
+        if basic_land_types(c).is_empty() || commander_allows_any_identity(commander, c) {
             continue;
         }
         if brawl_basic_exception(c, &identity, brawl) {
@@ -240,6 +240,98 @@ pub fn basic_land_type_problems(
         problems.push(DeckProblem::BasicLandTypes { types: brawl_types });
     }
     problems
+}
+
+// --- Deck construction abilities of the commander (CR 903.5e) -------------------------
+
+/// `StaticEffect::Custom` prefix of a commander's deck-construction ability that lets the
+/// deck have certain cards of any color identity (rulebreaker: "A deck with this commander
+/// can have Angel cards of any color identity and any basic land cards.", Seluma, Light of
+/// Aysen). The rest is the groups of card types and subtypes, lowercase words separated by
+/// spaces, the groups by `|` ("artifact creature|equipment"): a card with every word of
+/// one group may be in the deck. [`ANY_BASIC_LANDS`] follows when basic land cards may be
+/// too.
+pub const ANY_IDENTITY: &str = "commander deck:any color identity:";
+/// The suffix of an [`ANY_IDENTITY`] ability for "and any basic land cards".
+pub const ANY_BASIC_LANDS: &str = ";any basic land cards";
+
+/// Whether `card` has every card type or subtype word of `group` (a creature type also
+/// matches a card with every creature type, changeling).
+fn has_type_words(card: &CardDef, group: &str) -> bool {
+    let c = &card.front().chars;
+    group.split(' ').filter(|w| !w.is_empty()).all(|w| {
+        CardType::from_word(w).is_some_and(|t| c.card_types.contains(t))
+            || c.subtypes.iter().any(|s| s.eq_ignore_ascii_case(w))
+            || (c.all_creature_types && is_creature_type(&capitalized(w)))
+    })
+}
+
+fn capitalized(w: &str) -> String {
+    let mut cs = w.chars();
+    cs.next()
+        .map(|f| f.to_uppercase().collect::<String>() + cs.as_str())
+        .unwrap_or_default()
+}
+
+/// The rest of an [`ANY_IDENTITY`] ability's name, if `a` is one.
+fn any_identity_ability(a: &Ability) -> Option<&str> {
+    match &a.kind {
+        AbilityKind::Static(s) => match &s.effect {
+            StaticEffect::Custom(n) => n.strip_prefix(ANY_IDENTITY),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The deck's commanders as one card for the deck checks: the first commander with the
+/// combined color identity of all of them (CR 702.124c, 903.5c) and the deck-construction
+/// abilities of each of them (CR 903.5e: an ability of either commander applies).
+pub fn combined_commander(commanders: &[Arc<CardDef>]) -> Option<CardDef> {
+    let first = commanders.first()?;
+    let mut combined = (**first).clone();
+    for c in commanders.iter().skip(1) {
+        combined.color_identity = combined.color_identity.union(color_identity(c));
+        let extra: Vec<Ability> = c
+            .front()
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| any_identity_ability(a).is_some())
+            .cloned()
+            .collect();
+        combined.faces[0].chars.abilities.extend(extra);
+    }
+    Some(combined)
+}
+
+/// The [`ANY_IDENTITY`] abilities of `commander`: (groups, basic lands too).
+fn any_identity_abilities(commander: &CardDef) -> Vec<(Vec<String>, bool)> {
+    commander
+        .front()
+        .chars
+        .abilities
+        .iter()
+        .filter_map(any_identity_ability)
+        .map(|rest| {
+            let (groups, basics) = match rest.strip_suffix(ANY_BASIC_LANDS) {
+                Some(g) => (g, true),
+                None => (rest, false),
+            };
+            (groups.split('|').map(str::to_string).collect(), basics)
+        })
+        .collect()
+}
+
+/// CR 903.5e: whether an ability of `commander` that applies because it's the deck's
+/// commander lets `card` be in the deck whatever its color identity (and, for a basic
+/// land card, whatever mana its basic land types produce, CR 903.5d).
+pub fn commander_allows_any_identity(commander: &CardDef, card: &CardDef) -> bool {
+    any_identity_abilities(commander)
+        .into_iter()
+        .any(|(groups, basics)| {
+            (basics && is_basic_land(card)) || groups.iter().any(|g| has_type_words(card, g))
+        })
 }
 
 // --- Cards from outside the game (CR 903.11) ----------------------------------------
@@ -497,17 +589,16 @@ pub fn check_commander_draft_deck(
             });
         }
     }
-    // Color identity (CR 903.5c, 903.5d).
-    let Some(first) = commanders.first() else {
+    // Color identity (CR 903.5c, 903.5d), unless a commander's ability lets a card be in
+    // the deck whatever its color identity (CR 903.5e).
+    let Some(combined) = combined_commander(commanders) else {
         return problems;
     };
-    let mut combined = (**first).clone();
-    for c in commanders {
-        combined.color_identity = combined.color_identity.union(color_identity(c));
-    }
     let identity = color_identity(&combined);
     for c in &cards {
-        if color_identity(c).union(identity) != identity {
+        if color_identity(c).union(identity) != identity
+            && !commander_allows_any_identity(&combined, c)
+        {
             problems.push(DeckProblem::OutsideColorIdentity {
                 name: c.name.to_string(),
             });

@@ -2,7 +2,7 @@
 //!
 //! The engine's own [`Game::legal_actions`] is optimistic: it checks timing, targets and
 //! (optimistically) costs, but an action it lists can still turn out to be impossible once
-//! the player starts it (CR 733: such an action is reversed). This module tries each
+//! the player starts it (CR 734: such an action is reversed). This module tries each
 //! listed action on a copy of the game, so that every action offered to an external agent
 //! can really be taken, and adds the actions the engine accepts at any time with priority
 //! but doesn't list: activating mana abilities (CR 117.1d, 605.3a) and conceding

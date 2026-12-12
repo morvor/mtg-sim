@@ -1,4 +1,4 @@
-//! The loop watch's game states (CR 732.3, 104.4b) depend only on the game: two runs of
+//! The loop watch's game states (CR 733.3, 104.4b) depend only on the game: two runs of
 //! one game in one process see the same states, though the ids of the abilities created
 //! during a game (a mana rider, an ability compiled or granted anew) come from a counter
 //! shared by the whole process.
@@ -29,7 +29,7 @@ fn first_activated(t: &TestGame, src: ObjectId) -> u64 {
 }
 
 /// P0 taps the Bears with its rod whenever they're untapped and the stack is empty; P1
-/// untaps them with its rod whenever they're tapped: a fragmented loop (CR 732.3).
+/// untaps them with its rod whenever they're tapped: a fragmented loop (CR 733.3).
 struct Looper {
     rod: ObjectId,
     uid: u64,
@@ -123,7 +123,7 @@ fn loop_watch(grant: bool, rider: bool) -> String {
             tap: false,
         }),
     );
-    // Until P0, made to choose differently (CR 732.3), passed with the Bears untapped and
+    // Until P0, made to choose differently (CR 733.3), passed with the Bears untapped and
     // the stack empty, the mana still in its pool.
     let ok = t.g.run_until(3000, |g| {
         g.turn.priority == Some(P1) && g.stack.is_empty() && !g.obj(bears).tapped
@@ -138,14 +138,14 @@ fn loop_watch(grant: bool, rider: bool) -> String {
 
 #[test]
 fn the_loop_watch_sees_the_same_states_with_a_granted_ability_in_two_runs_of_a_game() {
-    cr!("732.3");
+    cr!("733.3");
     interp!("mandatory-loop-detection");
     assert_eq!(loop_watch(true, false), loop_watch(true, false));
 }
 
 #[test]
 fn the_loop_watch_sees_the_same_states_with_a_mana_rider_in_two_runs_of_a_game() {
-    cr!("732.3");
+    cr!("733.3");
     interp!("mandatory-loop-detection");
     assert_eq!(loop_watch(false, true), loop_watch(false, true));
 }

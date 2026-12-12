@@ -89,7 +89,7 @@ const ANGEL: &str = "Enduring Angel // Angelic Enforcer";
 
 #[test]
 fn enduring_angel_a_single_faced_copy_cant_transform_and_loses_the_game() {
-    cr!("701.27a", "701.27c", "614.1a", "707.2");
+    cr!("701.27a", "701.27d", "614.1a", "707.2");
     ruling!(
         "Enduring Angel // Angelic Enforcer",
         "if a single-faced permanent has become a copy of it. In that situation, you will lose the game."

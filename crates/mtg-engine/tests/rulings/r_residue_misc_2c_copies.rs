@@ -163,7 +163,7 @@ fn olag(t: &mut TestGame, exiled: &[&str], remove: bool) -> ObjectId {
 
 #[test]
 fn olag_with_no_exiled_creature_cards_is_a_plain_4_4() {
-    cr!("712.20", "609.3");
+    cr!("701.27i", "609.3");
     ruling!(
         "Ludevic, Necrogenius // Olag, Ludevic's Hubris",
         "If there are no creature cards exiled with Ludevic as it transforms, perhaps because those cards were removed from exile in response to its activated ability or it transformed another way, Olag won't be a copy of anything. Olag will simply be its 4/4 self with no +1/+1 counters."
@@ -177,7 +177,7 @@ fn olag_with_no_exiled_creature_cards_is_a_plain_4_4() {
 
 #[test]
 fn olag_copying_a_daybound_card_doesnt_transform_at_night() {
-    cr!("702.145b", "702.145c", "712.20");
+    cr!("702.145b", "702.145c", "701.27i");
     ruling!(
         "Ludevic, Necrogenius // Olag, Ludevic's Hubris",
         "It's possible for Olag to become a copy of a card with the daybound keyword ability as it transforms. If this happens, it doesn't transform as it becomes night."
@@ -195,7 +195,7 @@ fn olag_copying_a_daybound_card_doesnt_transform_at_night() {
 
 #[test]
 fn olag_copying_a_transforming_card_transforms_and_stays_the_copy() {
-    cr!("712.20", "701.27a", "707.2");
+    cr!("701.27i", "701.27a", "707.2");
     ruling!(
         "Ludevic, Necrogenius // Olag, Ludevic's Hubris",
         "If Olag becomes a copy of another transforming double-faced card that doesn't have nightbound, such as Delver of Secrets, abilities of it gains or other effects may cause it to transform. If it transforms this way, it does not become Ludevic again. The copy effect continues to apply and its characteristics don't change. If the creature it is a copy of has a triggered ability that occurs when it transforms, that ability will trigger."

@@ -61,6 +61,11 @@ pub struct ZoneState {
     /// [`Game::move_objects`]).
     #[serde(default)]
     pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
+    /// The objects of the move being performed that leave their zone without entering the
+    /// battlefield, while others of its objects enter it: effects modifying how those enter
+    /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
+    #[serde(default)]
+    pub leaving_together: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -167,6 +172,56 @@ pub const TOP_REVEALED: &str = "top card revealed";
 pub const PUT_ON_TOP: &str = "put on top of a library";
 pub const PUT_ON_BOTTOM: &str = "put on the bottom of a library";
 pub const PUT_FROM_TOP: &str = "put into a library from the top";
+
+/// Whether `id` is entering the battlefield, or leaving a zone, in the move whose entering
+/// permanents' replacement effects are being applied, or was chosen to be sacrificed as one
+/// of them enters (devour, [`ZoneState::entry_sacrifices`]): such an effect can't choose it
+/// among the objects that will also change zones (CR 614.13a: "While applying an effect
+/// that modifies how a permanent enters the battlefield, you may have to choose a number of
+/// objects that will also change zones. You can’t choose the object that will become that
+/// permanent or any other object entering or leaving any zone at the same time that object
+/// is entering."). An "as enters" effect that moves nothing it chooses (a counter put on a
+/// permanent, a host to enter attached to) runs with the leaving objects cleared (see
+/// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
+pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
+    g.entering.contains(&id)
+        || g.zones.leaving_together.contains(&id)
+        || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id)
+}
+
+/// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
+/// 614.13a restricts only choices of "objects that will also change zones"). Unknown
+/// effects may: only effects known to move nothing (choosing and remembering, counters,
+/// what it enters with or as, the host it enters attached to) don't.
+pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
+    use crate::ability::Effect;
+    match e {
+        Effect::Noop
+        | Effect::EnterTapped
+        | Effect::EnterPrepared
+        | Effect::EnterCopyExceptions(_)
+        | Effect::EnterAs(_)
+        | Effect::EnterWithCounters { .. }
+        | Effect::AddCounters { .. }
+        | Effect::Choose { .. }
+        | Effect::ChooseSource { .. }
+        | Effect::Store { .. }
+        | Effect::StoreValue { .. }
+        | Effect::Note { .. }
+        | Effect::NoteLinked { .. }
+        | Effect::NoteManaSpent { .. }
+        | Effect::SetX { .. } => false,
+        Effect::Custom(name) => name != crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN,
+        Effect::ChooseCounterKind { then, .. } => as_enters_moves_objects(then),
+        Effect::OnEntry(e) => as_enters_moves_objects(e),
+        Effect::Seq(v) => v.iter().any(as_enters_moves_objects),
+        Effect::If {
+            then, otherwise, ..
+        } => as_enters_moves_objects(then) || as_enters_moves_objects(otherwise),
+        Effect::May { effect, .. } => as_enters_moves_objects(effect),
+        _ => true,
+    }
+}
 
 /// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
 pub fn library_position_event(p: PlayerId, obj: ObjectId, pos: LibraryPosition) -> Option<Event> {

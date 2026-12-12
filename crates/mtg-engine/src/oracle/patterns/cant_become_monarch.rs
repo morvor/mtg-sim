@@ -1,4 +1,4 @@
-//! "You can't become the monarch this turn." (Jared Carthalion, True Heir; CR 725): a
+//! "You can't become the monarch this turn." (Jared Carthalion, True Heir; CR 726): a
 //! player effect until end of turn. While it applies, an instruction to make that player
 //! the monarch does nothing and the current monarch, if any, stays the monarch (Jared's
 //! ruling).

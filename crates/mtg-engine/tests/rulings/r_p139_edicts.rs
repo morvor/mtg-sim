@@ -273,7 +273,7 @@ fn liliana_of_the_veil_discards_start_with_the_active_player_and_happen_together
 
 #[test]
 fn eldest_reborn_chapter_two_discards_in_turn_order_at_the_same_time() {
-    cr!("101.4", "714.2b");
+    cr!("101.4", "715.2b");
     ruling!(
         "The Eldest Reborn",
         "When the second chapter ability of The Eldest Reborn resolves, the next opponent in turn order (or, if it's an opponent's turn, that opponent) chooses a card in hand without revealing it, then each other opponent in turn order (if any) does the same. All chosen cards are then discarded at the same time."

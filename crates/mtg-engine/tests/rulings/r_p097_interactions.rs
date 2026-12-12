@@ -4,7 +4,7 @@
 //! look-back (CR 603.10a), copies of spells and "mana spent to cast" (CR 707.10, 601.2h),
 //! replacement effects entering the battlefield (CR 614.12), partial target legality
 //! (CR 608.2b), emblems that animate Vehicles (CR 613.4b, 702.122), and the turns a player
-//! has taken in a restarted game (CR 727).
+//! has taken in a restarted game (CR 728).
 
 use crate::r_p097_common::*;
 use crate::r_s01_common::attack_with;
@@ -461,7 +461,7 @@ fn starting_town_enters_tapped_on_other_players_turns() {
 
 #[test]
 fn starting_town_counts_the_turns_of_a_restarted_game() {
-    cr!("727.1", "614.1c");
+    cr!("728.1", "614.1c");
     ruling!(
         "Squall, SeeD Mercenary",
         "If an effect restarts the game, Starting Town will enter tapped in the new game unless it's your first, second, or third turn of that game."

@@ -732,7 +732,7 @@ fn royal_scions_ultimate_targets_after_you_draw() {
 
 #[test]
 fn kardurs_vicious_return_chapter_one_targets_when_you_sacrifice() {
-    cr!("603.12", "714.2b");
+    cr!("603.12", "715.2b");
     ruling!(
         "Kardur's Vicious Return",
         "The chapter I ability goes on the stack without a target."
@@ -799,7 +799,7 @@ fn slight_malfunction_rolls_then_targets() {
 
 #[test]
 fn restoration_of_eiganjo_may_return_the_discarded_card() {
-    cr!("603.12", "714.2b");
+    cr!("603.12", "715.2b");
     ruling!(
         "The Restoration of Eiganjo // Architect of Restoration",
         "Notably, this means you may target the card you discarded"
