@@ -131,6 +131,7 @@ fn merge(a: &mut ObjFilter, b: ObjFilter) -> Option<()> {
     }
     one(&mut a.types, b.types)?;
     a.not_types.extend(b.not_types);
+    a.not_subtypes.extend(b.not_subtypes);
     one(&mut a.colors, b.colors)?;
     one(&mut a.subtypes, b.subtypes)?;
     opt(&mut a.name, b.name)?;
@@ -199,6 +200,8 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
             Filter::Token => o.token = Some(false),
             Filter::Card => o.token = Some(true),
             Filter::Source => o.other = true,
+            // "non-Human" (reference: `not_subtypes`).
+            Filter::Subtype(t) => o.not_subtypes.push(t.to_string()),
             _ => return None,
         },
         Filter::Type(t) => o.types.push(card_type(*t)?),
@@ -226,6 +229,8 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
             _ => return None,
         },
         Filter::Objects(ids) if ids.len() == 1 => o.is = Some(ids[0].0),
+        // "Enchanted creature" (as `In(AttachedTo)`).
+        Filter::AttachedToSource => o.is = Some(cx.attached?),
         _ => return None,
     }
     Some(o)
@@ -382,14 +387,28 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             on_objects,
             on_players,
             kind,
-            by: None,
+            by,
             effect_only,
         } => (
             Pattern::PutCounters {
-                by: None,
+                // (Who puts them, CR 122.6a: Vorinclex's ruling.)
+                by: match by {
+                    Some(p) => Some(player_rel(p)?),
+                    None => None,
+                },
                 on: recipient(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: *effect_only,
+            },
+            false,
+        ),
+        // "If you would put one or more counters on a permanent or player" (Vorinclex).
+        ReplacementEvent::PutCountersBy { by, kind } => (
+            Pattern::PutCounters {
+                by: Some(player_rel(by)?),
+                on: RecipientFilter::any(),
+                counter: kind.as_ref().map(|k| k.to_string()),
+                effect_only: false,
             },
             false,
         ),
@@ -552,6 +571,19 @@ impl Env {
                 counter: kind.to_string(),
                 amount: self.amount(n)?,
             }],
+            // Umbra armor (CR 702.89a): "instead remove all damage marked on it and destroy
+            // this Aura".
+            AEffect::Custom(c) if c.as_str() == mtg_engine::kw::umbra_armor::REMOVE_DAMAGE => {
+                vec![Template::RemoveAllDamage {
+                    object: ObjExpr::EventObject,
+                }]
+            }
+            AEffect::Destroy {
+                what: Sel::This,
+                no_regen: false,
+            } => vec![Template::Destroy {
+                object: ObjExpr::Source,
+            }],
             // "Sacrifice a creature" (the player chooses).
             AEffect::Sacrifice {
                 who,
@@ -649,14 +681,25 @@ fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
     })
 }
 
-/// A destination the reference can say: a zone (its position in a library, face up).
+/// A destination the reference can say: a zone (its position in a library, face up), with
+/// counters of fixed numbers on the card there (`with_counters`).
 fn simple(d: &Destination) -> bool {
     d.zone != ZoneKind::Battlefield
         && !d.face_down
-        && d.with_counters.is_empty()
+        && with_counters(d).is_some()
         && !d.noted_counters
         && d.attached_to.is_none()
         && d.with_mods.is_empty()
+}
+
+/// "Exile it with a void counter on it" (Dauthi Voidwalker): the counters the card has in
+/// its new zone, `None` when a number isn't a constant.
+fn with_counters(d: &Destination) -> Option<std::collections::BTreeMap<String, u32>> {
+    let mut m = std::collections::BTreeMap::new();
+    for (k, v) in &d.with_counters {
+        *m.entry(k.to_string()).or_insert(0) += fixed(v)?;
+    }
+    Some(m)
 }
 
 /// What the effect does to an event of `pat`.
@@ -690,15 +733,16 @@ pub fn action(
             Action::EnterUnderYourControl
         }
         ReplacementAction::EnterTransformed if entering(pat) => Action::EnterBackFaceUp,
+        // ("... enter tapped as a copy ...", Vesuva: tapped only if a copy is chosen; the
+        // candidates on the battlefield, or in another zone, "any creature card in a
+        // graveyard", Body Double, or one given card, "that card", Dynamic Cloner: the
+        // reference's `of.zone` and `of.is`.)
         ReplacementAction::EnterAsCopy {
             filter: f,
             optional,
-            tapped: false,
+            tapped,
         } if entering(pat) => Action::EnterAsCopy {
-            tapped: false,
-            // (The reference's candidates are permanents: not "a creature card in a
-            // graveyard", Body Double, nor "that card", a card linked to it, Dynamic
-            // Cloner.)
+            tapped: *tapped,
             of: filter(
                 f,
                 &Cx {
@@ -706,8 +750,7 @@ pub fn action(
                     attached: None,
                 },
                 false,
-            )
-            .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield) && o.is.is_none())?,
+            )?,
             optional: *optional,
             add_types: vec![],
         },
@@ -717,7 +760,7 @@ pub fn action(
             if simple(d) =>
         {
             Action::ChangeDestination {
-                counters: Default::default(),
+                counters: with_counters(d)?,
                 to: zone(d.zone)?,
             }
         }
@@ -744,6 +787,36 @@ pub fn action(
                 _ => return None,
             },
         },
+        // "The next N damage ... is dealt to [target] instead" (Harm's Way, CR 614.9): a
+        // redirection with a remaining amount.
+        ReplacementAction::RedirectNext(sel, v) if damage => {
+            let From::Instance { remaining, .. } = from else {
+                return None;
+            };
+            shield = Some(remaining.or(fixed(v))?);
+            Action::RedirectNext {
+                to: match sel {
+                    Sel::This => mtg_replace_ref::Target::Object(cx.src),
+                    Sel::All(Filter::Objects(v)) if v.len() == 1 => {
+                        mtg_replace_ref::Target::Object(v[0].0)
+                    }
+                    Sel::Players(PlayerRef::Player(p)) => {
+                        mtg_replace_ref::Target::Player(p.0 as u32)
+                    }
+                    _ => return None,
+                },
+            }
+        }
+        // "Half that many ..., rounded down" (Vorinclex): that many minus half, rounded up.
+        ReplacementAction::Subtract(Value::Div(n, 2, true))
+            if counting && matches!(n.as_ref(), Value::EventAmount) =>
+        {
+            Action::ModifyCount {
+                multiply: 1,
+                divide: 2,
+                add: 0,
+            }
+        }
         ReplacementAction::Prevent => match pat {
             // (A "can't" effect: `cant_of`.)
             Pattern::PutCounters { .. } => return None,
@@ -892,6 +965,10 @@ fn optional_cost(v: &[AEffect]) -> Option<Vec<Template>> {
     {
         return None;
     }
+    let cx = Cx {
+        src: 0,
+        attached: None,
+    };
     cost.parts
         .iter()
         .map(|p| match p {
@@ -899,6 +976,29 @@ fn optional_cost(v: &[AEffect]) -> Option<Vec<Template>> {
                 player: PlayerExpr::You,
                 amount: AmountExpr::Fixed(fixed(n)?),
             }),
+            // "You may reveal a Plains or Island card from your hand" (CR 701.20).
+            ab::CostPart::RevealFromHand { filter: f, count } if fixed(count) == Some(1) => {
+                Some(Template::Reveal {
+                    player: PlayerExpr::You,
+                    filter: filter(f, &cx, false)?,
+                    behold: false,
+                })
+            }
+            // "You may behold a [quality]" (CR 701.4a: reveal it from your hand or choose
+            // it among the permanents you control).
+            ab::CostPart::Effect(e) => match e.as_ref() {
+                AEffect::KeywordAction {
+                    action: ab::KeywordAction::Behold,
+                    who: PlayerRef::You,
+                    what: Sel::All(f),
+                    n,
+                } if fixed(n) == Some(1) => Some(Template::Reveal {
+                    player: PlayerExpr::You,
+                    filter: filter(f, &cx, false)?,
+                    behold: true,
+                }),
+                _ => None,
+            },
             _ => None,
         })
         .collect()
@@ -1294,6 +1394,26 @@ pub fn restriction(r: &ab::Restriction, cx: &Cx, locked: Option<&[u32]>) -> Opti
             to: vec![],
             causes: vec![mtg_replace_ref::Cause::Sacrifice],
             by: None,
+        },
+        // "Creature cards in graveyards and libraries can't enter the battlefield" (CR
+        // 614.17d; Grafdigger's Cage's ruling: the card as it is in that zone).
+        R::CantEnterFrom { what, zones } => Pattern::ZoneChange {
+            object: filter(what, cx, false)?,
+            from: zones.iter().map(|z| zone(*z)).collect::<Option<_>>()?,
+            to: vec![Zone::Battlefield],
+            causes: vec![],
+            by: None,
+            object_in_from_zone: true,
+        },
+        // "[Permanents] can't enter the battlefield": checked against the permanent as it
+        // would exist there (CR 614.17d).
+        R::CantEnter(f) | R::CantEnterBattlefield(f) => Pattern::ZoneChange {
+            object: filter(f, cx, true)?,
+            from: vec![],
+            to: vec![Zone::Battlefield],
+            causes: vec![],
+            by: None,
+            object_in_from_zone: false,
         },
         R::DamageCantBePrevented
         | R::SourceDamageCantBePrevented(_)

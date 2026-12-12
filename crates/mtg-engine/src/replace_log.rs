@@ -134,8 +134,8 @@ pub struct ObjSnap {
     pub copy: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
-    /// Its static replacement abilities (only for an entering permanent as it would
-    /// exist).
+    /// Its static replacement abilities (for an entering permanent as it would exist, and
+    /// for a card in a graveyard or in exile it may enter as a copy of).
     pub repls: Vec<ReplSnap>,
 }
 
@@ -175,6 +175,29 @@ fn enter_amount(
         }
         _ => None,
     }
+}
+
+/// An object's static replacement abilities (for a card a permanent may enter as a copy of).
+fn own_repls(g: &Game, id: ObjectId) -> Vec<ReplSnap> {
+    g.obj(id)
+        .chars
+        .abilities
+        .iter()
+        .filter_map(|a| match &a.kind {
+            crate::ability::AbilityKind::Static(s) => match &s.effect {
+                crate::ability::StaticEffect::Replacement(d) => Some(ReplSnap {
+                    uid: a.uid,
+                    text: a.text.clone(),
+                    def: serde_json::to_value(d).unwrap_or_default(),
+                    conditional: s.condition.is_some(),
+                    amount: None,
+                    cond: None,
+                }),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether the condition of an "as this enters, if [condition], [do something]" definition
@@ -908,6 +931,32 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         entering,
         ..Default::default()
     };
+    // A permanent that may enter as a copy of a card in a graveyard or in exile (Body
+    // Double, Echoing Deeps): those cards, with their own replacement abilities (what a copy
+    // of one has, CR 707.2, 614.12).
+    let copies = rec.entering.as_ref().is_some_and(|e| {
+        e.repls.iter().any(|r| {
+            r.def
+                .get("action")
+                .is_some_and(|a| a.get("EnterAsCopy").is_some())
+        })
+    });
+    if copies {
+        let cards: Vec<ObjectId> = g
+            .players
+            .iter()
+            .flat_map(|p| p.graveyard.iter().copied())
+            .chain(g.exile.iter().copied())
+            .collect();
+        for c in cards {
+            if rec.state.objects.iter().any(|o| o.id == c.0) {
+                continue;
+            }
+            let mut o = obj_snap(g, c);
+            o.repls = own_repls(g, c);
+            rec.state.objects.push(o);
+        }
+    }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         rec.seq = s.next_seq;

@@ -327,9 +327,9 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             kind,
             n,
             origin,
-            ..
+            by,
         } => Event::PutCounters {
-            by: None,
+            by: by.map(u32::from),
             target: target(*t),
             counter: kind.clone(),
             amount: *n,
@@ -918,10 +918,14 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                             kind,
                             n,
                             origin,
-                            ..
+                            by,
                         } if origin == "Effect"
                             && back.get(t).copied().unwrap_or(*t) == z.object =>
                         {
+                            // Who puts them (CR 122.6a: Vorinclex's ruling).
+                            if let Some(p) = by {
+                                z.enter.counters_by.insert(kind.clone(), u32::from(*p));
+                            }
                             Some((kind.clone(), *n))
                         }
                         _ => None,
@@ -1238,6 +1242,64 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             );
         }
     }
+    // Cards in a graveyard or in exile a permanent may enter as a copy of (Body Double,
+    // Echoing Deeps, the log gives them with their replacement abilities): their "this
+    // permanent ..." effects, which a copy of one has as it enters (CR 707.2, 614.12).
+    let mut copy_keys: Vec<KeyMap> = Vec::new();
+    for o in first
+        .state
+        .objects
+        .iter()
+        .filter(|o| o.zone != "battlefield" && !o.repls.is_empty())
+    {
+        let mut abilities: Vec<(&str, Vec<&ReplSnap>)> = Vec::new();
+        for x in o.repls.iter().filter(|x| !x.conditional) {
+            match abilities.iter_mut().find(|(t, _)| *t == x.text) {
+                Some(a) => a.1.push(x),
+                None => abilities.push((&x.text, vec![x])),
+            }
+        }
+        for (_, parts) in &abilities {
+            let Some(defs) = parts
+                .iter()
+                .map(|x| crate::ast::def_with_logged(&x.def, x.amount, x.cond))
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            next += 1;
+            let Some(mut eff) = crate::ast::effect_of_parts(
+                &defs,
+                next,
+                o.owner as u32,
+                o.timestamp,
+                &crate::ast::Cx {
+                    src: o.id,
+                    attached: None,
+                },
+                crate::ast::From::Static,
+            ) else {
+                continue;
+            };
+            let Origin::Static {
+                self_only: true,
+                zones,
+            } = &mut eff.origin
+            else {
+                continue;
+            };
+            *zones = vec![zone(&o.zone)];
+            for x in parts {
+                copy_keys.push(KeyMap {
+                    key: format!("static:{}:{}", o.id, x.uid),
+                    name: String::new(),
+                    hint: String::new(),
+                    effect: next,
+                });
+            }
+            effects.push(eff.named(&o.name));
+        }
+    }
     // The entering objects' own abilities ("as this enters ...", "if this would enter").
     for rec in &g.primary {
         if let (
@@ -1545,7 +1607,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 |a| matches!(a, Action::EnterChoose { label, .. } if label.contains("Type"))))
     }) && effects.iter().any(|e| {
         matches!(&e.pattern, Pattern::ZoneChange { object, to, .. }
-            if to.contains(&Zone::Battlefield) && !object.subtypes.is_empty())
+            if to.contains(&Zone::Battlefield)
+                && !(object.subtypes.is_empty() && object.not_subtypes.is_empty()))
     }) {
         return Err(
             "an \"as enters\" choice of a type other effects on the entering look at (CR 614.12; layers aren't in the reference)"
@@ -1600,6 +1663,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     // permanent ..." abilities are the copied permanent's, which the reference applies to
     // it as it enters (CR 614.12, 707.2); our candidates name the entering object: they map
     // to the copied permanent's effects.
+    keymap.extend(copy_keys);
     let mut aliases: Vec<KeyMap> = Vec::new();
     let copies: Vec<(u32, u32)> = g
         .all()
@@ -1610,7 +1674,16 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 to,
                 copy_of: Some(x),
                 ..
-            } if to == "battlefield" && on_bf(*x) => Some((*obj, *x)),
+            } if to == "battlefield"
+                && (on_bf(*x)
+                    || first
+                        .state
+                        .objects
+                        .iter()
+                        .any(|o| o.id == *x && !o.repls.is_empty())) =>
+            {
+                Some((*obj, *x))
+            }
             _ => None,
         })
         .collect();
@@ -1632,17 +1705,26 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         for k in keymap.iter().filter(|k| k.key.starts_with(&prefix)) {
             let (name, hint) = match k.key[prefix.len()..].parse::<u64>() {
                 Ok(uid) => {
-                    let Some(st) = first
+                    // (A permanent's static, or a card's ability the log gives with it.)
+                    let text = match first
                         .statics
                         .iter()
                         .find(|st| st.source == x && st.uid == uid)
-                    else {
-                        continue;
+                    {
+                        Some(st) if st.amount.is_some() => continue,
+                        Some(st) => st.text.clone(),
+                        None => match first
+                            .state
+                            .objects
+                            .iter()
+                            .find(|o| o.id == x)
+                            .and_then(|o| o.repls.iter().find(|r| r.uid == uid))
+                        {
+                            Some(r) => r.text.clone(),
+                            None => continue,
+                        },
                     };
-                    if st.amount.is_some() {
-                        continue;
-                    }
-                    (x_name(x), format!(": {}", st.text.to_lowercase()))
+                    (x_name(x), format!(": {}", text.to_lowercase()))
                 }
                 Err(_) => (k.name.clone(), k.hint.clone()),
             };
