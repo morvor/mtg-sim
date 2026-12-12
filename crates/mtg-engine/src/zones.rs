@@ -204,7 +204,6 @@ pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
         | Effect::EnterWithCounters { .. }
         | Effect::AddCounters { .. }
         | Effect::Choose { .. }
-        | Effect::ChooseCounterKind { .. }
         | Effect::ChooseSource { .. }
         | Effect::Store { .. }
         | Effect::StoreValue { .. }
@@ -213,6 +212,7 @@ pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
         | Effect::NoteManaSpent { .. }
         | Effect::SetX { .. } => false,
         Effect::Custom(name) => name != crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN,
+        Effect::ChooseCounterKind { then, .. } => as_enters_moves_objects(then),
         Effect::OnEntry(e) => as_enters_moves_objects(e),
         Effect::Seq(v) => v.iter().any(as_enters_moves_objects),
         Effect::If {

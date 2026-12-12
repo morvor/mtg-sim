@@ -411,8 +411,10 @@ fn a_copy_of_a_spell_entering_converted_with_a_sorcery_back_face_ceases_to_exist
     // double-faced card created with an instant or sorcery back face, it doesn't enter the
     // battlefield and is instead put into its owner's graveyard." A copy of Invasion of
     // Kylem (a Siege whose back face is a sorcery) entering converted is put into the
-    // graveyard, where it ceases to exist (CR 704.5d); the card goes there too (CR 712.11b).
-    cr!("701.28h", "701.27j", "712.11b", "704.5d");
+    // graveyard, where the spell copy ceases to exist (CR 704.5e); the card goes there too
+    // (CR 712.11b). The engine has one "enters with its back face up" for both words, so the
+    // two effects below run the same path; Invasion of Kylem stands in for a convert card.
+    cr!("701.28h", "701.27j", "712.11b", "704.5e");
     for effect in [enters_converted(), enters_transformed()] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);

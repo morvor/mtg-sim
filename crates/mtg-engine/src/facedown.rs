@@ -76,7 +76,8 @@ pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
     }
     // CR 712.13, 713.7: double-faced permanents and meld cards on the battlefield (melded
     // or not) can't be turned face down; nothing happens. CR 731.2j: nor can a face-up
-    // merged permanent with a double-faced component.
+    // merged permanent with a double-faced component, nor (register
+    // `meld-component-of-a-merged-permanent-is-on-the-battlefield`) one with a meld card component.
     if crate::transform_rules::is_double_faced_permanent(g, id)
         || crate::merge::cant_turn_face_down(g, id)
     {

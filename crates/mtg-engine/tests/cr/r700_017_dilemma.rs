@@ -131,10 +131,6 @@ fn the_player_who_chooses_the_modes_faces_the_dilemma() {
 fn modes_chosen_at_random_and_modal_activated_abilities() {
     cr!("700.17", "700.2a");
     interp!("who-faces-a-dilemma");
-    ruling!(
-        "Umaro, Raging Yeti",
-        "As you put Umaro's triggered ability on the stack, you choose a mode at random."
-    );
     // A modal activated ability counts like a modal spell, and so does one whose mode its
     // controller chooses at random.
     let chooser = oracle_card(

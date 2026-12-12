@@ -364,7 +364,7 @@ fn an_as_enters_choice_that_moves_nothing_may_choose_a_leaving_object() {
     // moves nothing it chooses, so an artifact leaving the battlefield as it enters can get
     // the counter. An artifact entering with it can't (its ruling).
     cr!("614.13a");
-    interp!("entering-cards-may-be-revealed");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
     ruling!(
         "Phylactery Lich",
         "If Phylactery Lich and an artifact are entering the battlefield under your control at the same time, you can’t put a phylactery counter on that artifact."
@@ -398,7 +398,7 @@ fn a_creature_another_entering_permanent_devours_cant_be_chosen_to_change_zones(
     // the battlefield at the same time as the permanents entering with it: another one's
     // "as this enters, sacrifice any number of creatures" can't choose it.
     cr!("614.13a");
-    interp!("entering-cards-may-be-revealed");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
     let mut t = TestGame::new(2);
     let devoured = t.battlefield(P0, "Runeclaw Bear");
     let other = t.battlefield(P0, "Grizzly Bears");

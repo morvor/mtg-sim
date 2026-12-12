@@ -2729,6 +2729,15 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   the "if you've faced a dilemma this turn" condition (`kw::dilemma::faced_this_turn`) render as gaps. The cards
   are legal in no format (docs/DEFERRED.md), so it doesn't cost a verified card today. ("Whenever you face a
   dilemma" now renders.)
+- **Dilemmas: untested paths** (S). `kw::dilemma::retract` (a triggered ability removed after its modes were
+  chosen, when its targets then fail) and "nobody faces a dilemma for a copy" (700.2g) have no test (register
+  `who-faces-a-dilemma`); `modal_history::record` ("choose one that hasn't been chosen") isn't undone either when
+  such a trigger is removed (pre-existing).
+- **A merged permanent with a double-faced token component** (S, pre-existing). `merge.rs` `new_component` rebuilds a
+  token component without its card and `has_double_faced_component` counts only cards, so a mutating creature over a
+  double-faced token (a copy of a transforming DFC) can be turned face down, against 731.2j and 712.13.
+- **`zones::as_enters_moves_objects` duplicates `entry_replacement_order::effect_reach`'s list** (S): the two
+  lists of effects that move nothing can drift apart; the `ENTER_ATTACHED_TO_CHOSEN` exception has no test.
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.

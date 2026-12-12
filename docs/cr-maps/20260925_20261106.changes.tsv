@@ -27,7 +27,7 @@
 502.2	changed	old 502.2 -> 502.2 (refs); new 502.2 <- 502.2 (refs)	references	
 505.4	changed	old 505.4 -> 505.4 (refs); new 505.4 <- 505.4 (refs)	references	
 508.1	changed	old 508.1 -> 508.1 (refs); new 508.1 <- 508.1 (refs)	references	
-508.4e	added	new 508.4e <- (none)	behavior	already so, vacuously: an entering object has one attack specification (EtbInfo::attacking), set by the one effect that moves it (destinations, token creation) or by sneak for a resolving spell; no replacement effect makes an entering creature attack, so no two effects can both put one creature onto the battlefield attacking; left uncited
+508.4e	added	new 508.4e <- (none)	behavior	already so, vacuously: an entering object has one attack specification (EtbInfo::attacking), set by the one effect that moves it (destinations, token creation) or by sneak for a resolving spell; no replacement effect makes an entering creature attack, so no two effects can both put one creature onto the battlefield attacking; exempted in docs/cr-exemptions/r506-511.tsv (revisit when an effect can make an entering creature attack)
 509.1	changed	old 509.1 -> 509.1 (refs); new 509.1 <- 509.1 (refs)	references	
 510.1e	changed	old 510.1e -> 510.1e (refs); new 510.1e <- 510.1e (refs)	references	
 601.2	changed	old 601.2 -> 601.2 (refs); new 601.2 <- 601.2 (refs)	references	
