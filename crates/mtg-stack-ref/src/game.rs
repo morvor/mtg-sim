@@ -474,7 +474,7 @@ impl Game {
     }
 
     /// Undoes `push_item` of the most recent object (an illegal announcement is reversed,
-    /// CR 601.2, 733).
+    /// CR 601.2, 734).
     fn pop_item(&mut self, id: ObjId) {
         assert_eq!(id.0 + 1, self.objects.len());
         self.objects.pop();

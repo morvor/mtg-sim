@@ -56,11 +56,57 @@ cards; it now points to Meld Cards, which is what it meant.
 
 ## 2. Behavior changes
 
-FIXES_PLACEHOLDER
+Every added, removed or changed rule is classified in `docs/cr-maps/20260925_20261106.changes.tsv` with a note.
+Wording-only (58), for example: the 603.7d–g reference fixes (109.4b, 109.5, 113.7, 113.8, 405.4, 603.3a), 122.1g
+(the split SBA already in 704.5v/w), 202.3b/c, 614.13b (old 614.13c), the 712 → 701.27/701.28/713 moves, 707.8,
+714.2a/c, 714.4; 201.4f, 208.3 and 701.28h restate rules the CR already had elsewhere (old 720.5/722.5, 721.2c,
+712.13a). The behavior changes (20 numbers), each with a test citing the new rule:
+
+| Rule | Change | Engine |
+|---|---|---|
+| 712.1, 713.1 | Meld cards aren't double-faced cards | **Fixed.** `Layout::is_double_faced` excludes meld; `is_double_faced_or_meld` where both count (can't be turned face down: a meld *card*, not a token copy of one, 713.7/707.8a; the arena placement check; the copy fixture). The Oracle "double-faced card" filter excludes meld cards (Tetzin, Gnome Champion doesn't trigger for The Mightstone and Weakstone). A merged permanent with a meld-card component can't be turned face down (register `meld-component-of-a-merged-permanent-is-on-the-battlefield`, new, provisional). |
+| 614.13a | An entering permanent's zone-change choices can't take objects *leaving* any zone at the same time (was: entering the battlefield only); old 614.13b merged | **Fixed.** `Game::move_objects` records `ZoneState::leaving_together`; `zones::changing_zones_with_entering` (with devour's picks, `entry_sacrifices`) is excluded from choices of objects that will change zones (`Sel::Choose`, random picks, devour, The Mimeoplasm); "as enters" effects that move nothing (counters, choices) may still choose them (`zones::as_enters_moves_objects`, Phylactery Lich's ruling). Two cases left as follow-ups (§6). |
+| 700.17 | New: facing a dilemma | **Implemented.** The player who chooses a spell's or ability's modes faces a dilemma (`kw/dilemma.rs`, from `stack.rs choose_modes_and_targets`), per-turn counts, "whenever you face a dilemma" and "if you've faced a dilemma this turn" patterns; Seven of Nine compiles. Register `who-faces-a-dilemma` (new, provisional). |
+| 701.72, a–c | New keyword action: assimilate | **Implemented.** `KeywordAction::Assimilate` (`kwa/assimilate.rs`): gain control, a +1/+1 counter, a Borg artifact creature in addition to its other types (205.1b), linked to the source; a permanent card elsewhere enters that way. Borg Queen, Perfection Manifest compiles. |
+| 702.196, a–b | New keyword: beam me up | **Implemented.** `kw/beam_me_up.rs`: cast an instant or sorcery from the graveyard for its cost plus returning a creature you control (not one that "can't be beamed up"), exiled however it leaves the stack. Open Communications and Marooned compile. |
+| 712.11b, 701.27j, 701.28h | A double-faced card with an instant or sorcery face that would be put onto the battlefield with that face up stays where it is (from the stack: graveyard); a copy of such a card ceases to exist | Cards: already so. **Fixed** for a copy of a spell entering transformed or converted (it had entered with its sorcery face up). |
+| 903.5e | New: deck-construction abilities that apply only to the commander (rulebreaker) | **Implemented** for "A deck with this commander can have [types] cards of any color identity[ and any basic land cards]" (Seluma, The Everforger), either partner's included, in Commander and Commander Draft. Other wordings: follow-up. |
+| 205.3g/j/m, 207.2c | New subtypes and ability words | Already so (read from the CR); **fixed** the curly apostrophe of Jem’Hadar, Na’kuhl and Vau-N’Akat. |
+| 608.2g | New sentence: several spells cast during a resolution in the order of the player's choice | Already so (register `cast-order-as-chosen`). |
+| 707.2 | Defense is a copiable value | Already so; asserted. |
+| 508.4e | New: several effects putting a creature onto the battlefield attacking each keep their specification | Exempt: the engine gives an entering creature one attack specification, set by the single effect that moves it; no effect or card makes an entering creature attack otherwise. Revisit when one does. |
+
+Found along the way, not CR changes: 712.11a's second sentence now applies to meld cards (a meld card put onto the
+battlefield "transformed" by an effect stays where it is; a resolving meld spell under "enters transformed" enters
+front face up, 713.1c); 903.4d no longer counts a meld card's back face for color identity, which agrees with the
+meld ruling and Scryfall's data; a token copy of a meld card is a plain token (707.8a). The engine already did each.
+
+The new CR's cards (Seven of Nine, Borg Queen, Open Communications, Marooned, Seluma, The Everforger) are legal in
+no format and stay out of the pool (docs/DEFERRED.md); the rules are implemented and tested with them.
 
 ## 3. Register entries touched
 
-REGISTER_PLACEHOLDER
+- `entering-cards-may-be-revealed` (replacement-prevention.md, decided, unchanged decision): 614.13a quote updated;
+  Decision, Code and Tests now describe the leaving objects and the moves-nothing exception.
+- `cast-order-as-chosen` (stack-casting-costs.md, decided): the 608.2g quote gains the new sentence, which states
+  the policy; the Question notes it.
+- `copy-effect-doesnt-see-an-original-out-of-range` (players-multiplayer.md) and the copy.md entries: the 707.2 quote
+  ("loyalty, and/or defense"; "when copying a spell, choices made…"). Readings untouched.
+- `delayed-abilities-arent-abilities-of-permanents` (triggers-durations.md, provisional): 113.7 quote ends "603.7d–g".
+- `attach-as-it-transforms-to-a-legal-player` (zones-objects.md): 701.27i quote ("double-faced permanent").
+- `hidden-information` (decisions-policies.md): 713.3 added beside 712.4.
+- `mdfc-back-face-up-enters-transformed` (zones-objects.md): the 712.2 and 712.10 quotes marked as cut ("...").
+- `flash-permission-conditions-judged-as-casting-begins`: a quote of an archived CR's 601.3 had been renumbered by
+  the script; restored ("rule 721").
+- New, provisional: `meld-component-of-a-merged-permanent-is-on-the-battlefield` (zones-objects.md) and
+  `who-faces-a-dilemma` (stack-casting-costs.md; it replaces this item's first `random-modes-arent-a-dilemma`,
+  which the review overturned with the "you choose a mode at random" rulings).
+- Every rule number in the register renumbered by the map (no double renumbering; checked by the review); every
+  quote re-checked against the new CR: no new mismatch. The current CR's date updated where entries name it.
+- No decided entry reopened: the changed rules confirm or don't touch their readings.
+- `docs/RULING_DISCREPANCIES.md`: current-rule references renumbered (712.11a, 701.27h, 734.1, ...), the current
+  CR's date; no ruling is newly outdated by this CR (the meld rulings already treat meld cards apart from
+  double-faced cards; the copied-battle rulings agree with 707.2).
 
 ## 4. Coverage
 

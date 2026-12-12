@@ -130,7 +130,7 @@ pub enum LossInstruction {
     ExileSource,
     /// "Exile [this], then return it to the battlefield transformed under your control"
     /// (Liliana's Other Contract): a new object with its other face up (`other_face`); a card
-    /// with no other face stays in exile (712.14a).
+    /// with no other face stays in exile (712.11a).
     ExileSourceReturnTransformed,
     /// "You lose this emblem" (Puresteel Angel's emblem): the source ceases to exist.
     RemoveSource,
@@ -544,7 +544,7 @@ pub struct Object {
     /// not bestowed (702.103e-g). Without it, ceasing to be bestowed removes the Aura
     /// subtype and the enchant ability and adds the creature type.
     pub bestow_creature: Option<Box<Face>>,
-    /// A double-faced permanent with its back face up (CR 701.27g).
+    /// A double-faced permanent with its back face up (CR 701.27h).
     pub transformed: bool,
     pub statics: Vec<StaticAbility>,
     pub triggers: Vec<TriggeredAbility>,
