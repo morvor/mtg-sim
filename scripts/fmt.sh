@@ -38,7 +38,8 @@ if printf '%s\0' "${files[@]}" | xargs -0 rustfmt --edition 2021 "${mode[@]}"; t
   exit 0
 fi
 if [[ ${#mode[@]} -gt 0 ]]; then
-  echo "ERROR: Rust files not formatted (diffs above): run scripts/fmt.sh and commit." >&2
+  echo "ERROR: Rust files not formatted (diffs above: run scripts/fmt.sh and commit), or rustfmt" \
+    "errors (above: fix those by hand, e.g. trailing whitespace in code rustfmt leaves as it is)." >&2
 else
   echo "ERROR: rustfmt failed (above)." >&2
 fi

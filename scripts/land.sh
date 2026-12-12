@@ -10,7 +10,7 @@
 # 3. pushes this branch to origin as the PR branch, fast-forward only. If another landing
 #    got there first, loops back to step 1.
 # 4. fast-forwards a clean local checkout of the PR branch, if there is one.
-# Exit codes: 0 landed, 2 usage, 3 merge conflict, 4 build or test failure,
+# Exit codes: 0 landed, 2 usage, 3 merge conflict, 4 formatting, build or test failure,
 # 5 push refused (the server rejected the push for a reason retrying can't fix, e.g. a
 #   workflow file without the token's `workflow` scope or a protected-branch rule: the
 #   error is printed; fix it or land without the refused commits), 6 gave up.
@@ -38,9 +38,16 @@ main() {
     fi
     echo "== scripts/fmt.sh --check"
     if ! "$(git rev-parse --show-toplevel)/scripts/fmt.sh" --check >"$LOG" 2>&1; then
-      # rustfmt colors its own errors: strip the escapes before matching.
-      sed -E 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E "^Diff in |ERROR|error" \
-        | sed -E 's/^Diff in (.*):[0-9]+:$/not formatted: \1/' | sort -u | head -40
+      # rustfmt colors its output, even into a file: strip the escapes before matching. The
+      # files to format, and each error with where it is (" --> FILE:LINE:..."), in order
+      # (a file rustfmt reaches twice, through a `mod` and by name, is listed once).
+      sed -E 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E "^Diff in |^ *--> |^(ERROR|Error|error)" \
+        | sed -E 's/^Diff in (.*):[0-9]+:$/not formatted: \1/; s/^ *--> ([^:]*):([0-9]+).*$/  at \1:\2/' \
+        | awk '!seen[$0]++' | head -40
+      if grep -q "left behind trailing whitespace" "$LOG"; then
+        echo "rustfmt leaves code it can't format (a line too long to break, a macro's body) as"
+        echo "it is: delete the trailing whitespace at the lines named by hand."
+      fi
       echo "FORMATTING: run scripts/fmt.sh, commit, re-run."
       exit 4
     fi

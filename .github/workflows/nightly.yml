@@ -135,7 +135,10 @@ jobs:
     # or a game still running after --game-timeout seconds, a HANG); the disagreeing records
     # are uploaded as `combat-diff`.
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # ~18 minutes normally. Seven runs: a bug that hangs games in all of them costs each up
+    # to ~15 minutes (3 HANGs of --game-timeout 300, then no more games start), so 60 would
+    # cancel the job before its summaries and artifacts.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal && rustup default stable
