@@ -18,22 +18,40 @@ stays quick (about a minute).
 
 ## Baseline
 
-Machine: a 4-core cloud VM (`nproc` 4, Intel Xeon @ 2.10 GHz, 15 GB), rustc 1.97.0
-(2026-07-07), commit `9c57242` (branch `wip/ci-1`; the engine as of `4855ad9`), the
-bench profile (release), other builds idle. Median of the samples, the 95% confidence interval of the median, and the
-median absolute deviation of the samples, as criterion reports them
-(`target/criterion/<group>/<bench>/ci1/estimates.json`).
+Machine: a 4-core cloud VM (`nproc` 4, 15 GB), rustc 1.97.0 (2026-07-07), the bench profile
+(release), other builds idle. Item layers-perf-1 (Dec 12): its engine without the
+development branch merged in (`f066e060` with its last commit `92f72fc3` applied; the layer system's candidate effects gathered again
+only for the objects an effect was applied to, dependency footprints memoized, keyword keys
+memoized; the payment planner's triggered-mana changes). Median of the samples, the 95%
+confidence interval of the median, and the median absolute deviation of the samples, as
+criterion reports them (`target/criterion/<group>/<bench>/new/estimates.json`); the base
+column is the engine before the item (`39ce7dbb`), its bench binary run just before on the same
+machine (`--save-baseline`), since this VM's speed drifts by 20–30% between restarts: compare
+runs made back to back only.
 
-| Benchmark | Median | 95% CI of the median | MAD | Samples |
-|---|---:|---:|---:|---:|
-| `game/random_game_seed_7` | 143.6 ms | 142.3 – 146.0 ms | 3.51 ms | 20 |
-| `recompute/layered_board_43_permanents` | 1.41 ms | 1.28 – 1.53 ms | 221 µs | 100 |
-| `mana/can_pay_hybrid_cost_24_sources` | 418 µs | 411 – 422 µs | 45 µs | 100 |
-| `mana/can_pay_unpayable_cost_24_sources` | 379 µs | 378 – 381 µs | 6.7 µs | 100 |
-| `mana/pay_hybrid_cost_24_sources` | 1.87 ms | 1.86 – 1.89 ms | 65 µs | 100 |
-| `combat/damage_10_attackers_16_blockers` | 1.70 ms | 1.68 – 1.72 ms | 118 µs | 100 |
-| `card_pool/load_oracle_cards` | 746 ms | 723 – 749 ms | 5.7 ms | 10 |
-| `card_pool/compile_32159_cards` | 26.6 s | 26.4 – 26.7 s | 150 ms | 10 |
+| Benchmark | Median | 95% CI of the median | MAD | Samples | Base (`39ce7dbb`), median |
+|---|---:|---:|---:|---:|---:|
+| `game/random_game_seed_7` | 162.9 ms | 159.3 – 164.1 ms | 5.00 ms | 20 | 161.1 ms |
+| `recompute/layered_board_43_permanents` | 1.48 ms | 1.46 – 1.49 ms | 46.7 µs | 100 | 1.76 ms |
+| `mana/can_pay_hybrid_cost_24_sources` | 434 µs | 431 – 437 µs | 17.3 µs | 100 | 471 µs |
+| `mana/can_pay_unpayable_cost_24_sources` | 427 µs | 425 – 429 µs | 11.0 µs | 100 | 412 µs |
+| `mana/pay_hybrid_cost_24_sources` | 2.07 ms | 2.04 – 2.09 ms | 107 µs | 100 | 1.98 ms |
+| `combat/damage_10_attackers_16_blockers` | 2.00 ms | 1.98 – 2.02 ms | 107 µs | 100 | 1.81 ms |
+| `card_pool/load_oracle_cards` | 746 ms | 723 – 749 ms | 5.7 ms | 10 | (not rerun: commit `9c57242`) |
+| `card_pool/compile_32159_cards` | 26.6 s | 26.4 – 26.7 s | 150 ms | 10 | (not rerun: commit `9c57242`) |
+
+`recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
+noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,
+−1.5 to +2.8% and −1.5 to +2.3% for the base against the item's engine, and instruction counts
+(`valgrind --tool=callgrind`, deterministic) agree: the item's engine runs `combat`'s characteristic
+computations in 16% fewer instructions (2.20 billion against 2.62 for the same 3,599
+computations), and 20 default-deck games (`mtg-sim --games 20 --seed 9`) in 19.16 billion
+instructions against 19.17. The gains are on boards with many continuous effects, which these
+benchmarks hardly have: the item's two slow games are 8.3 times faster (`mtg-sim --properties
+--property replay --seed 1 --only 83 --players 4 --max-turns 40`: 604 s to 73 s) and 8% fewer
+instructions (a rare-mechanics random-deck game); see docs/agents/items/layers-perf-1.md.
+Before the item, the table was measured at commit `9c57242` (`game` 143.6 ms, `recompute` 1.41 ms,
+`mana` 418 / 379 µs and 1.87 ms, `combat` 1.70 ms) on a faster day of the VM.
 
 The machine is shared cloud hardware: expect a few percent of noise between runs, more
 for the sub-millisecond benchmarks. The random game is the game the current engine plays
