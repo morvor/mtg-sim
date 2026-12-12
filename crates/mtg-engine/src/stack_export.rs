@@ -1106,9 +1106,9 @@ fn announce_inner(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, ok: bool) -> R
     });
     // Whether the engine's own check finds a legal choice of targets (what casting and
     // activating ask before the targets are chosen).
-    let possible = body
-        .modal
-        .is_none()
+    // (A slot required only if a cost is paid counts as optional there: the check is made
+    // before that is announced, so it isn't compared.)
+    let possible = (body.modal.is_none() && body.targets.iter().all(|s| s.condition.is_none()))
         .then(|| g.targets_possible(&body.targets, &c, id));
     let mut engine = json!({
         "candidates": candidates,
