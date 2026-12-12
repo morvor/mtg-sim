@@ -8,7 +8,7 @@
 //!   face up: a permission for each exiled card (a new object, CR 400.7) given to its
 //!   owner, which ends when the card leaves exile. The owner plays it with the normal
 //!   timing rules (CR 305.1, 307.1) and costs (CR 601.2f); the back face of a modal
-//!   double-faced card may be played as a land (CR 712.11b).
+//!   double-faced card may be played as a land (CR 712.8b).
 //! * "Each opponent exiles a card from their hand and may play that card for as long as it
 //!   remains exiled." (Lightstall Inquisitor): each opponent's own permission for the card
 //!   they exiled.
@@ -157,7 +157,13 @@ fn each_exiles_and_may_play(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     };
-    if !matches!(*effect, Effect::Exile { face_down: false, .. }) {
+    if !matches!(
+        *effect,
+        Effect::Exile {
+            face_down: false,
+            ..
+        }
+    ) {
         b.targets.truncate(saved.0);
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
@@ -215,8 +221,7 @@ fn permission_terms(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
 fn add_after_grant(e: &mut Effect, t: Terms) -> bool {
     match e {
         Effect::GrantPlayPermission {
-            what: Sel::Var(v),
-            ..
+            what: Sel::Var(v), ..
         } => {
             let terms = terms_effect(*v, t);
             *e = Effect::Seq(vec![std::mem::take(e), terms]);

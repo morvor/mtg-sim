@@ -59,7 +59,7 @@ fn venerable_knight_cant_save_a_knight_dealt_lethal_damage_with_it() {
 
 #[test]
 fn history_of_benalia_chapter_three_affects_only_knights_there_as_it_resolves() {
-    cr!("611.2c", "714.2b");
+    cr!("611.2c", "715.2b");
     ruling!(
         "History of Benalia",
         "The final chapter ability of History of Benalia affects only Knights you control at the time it resolves. Creatures you begin to control later in the turn or that become Knights later in the turn won’t get +2/+1."
@@ -112,7 +112,11 @@ fn knight_and_merfolk_cast_triggers_resolve_first_even_if_the_spell_is_countered
     t.g.counter(spell, None);
     t.g.flush_events();
     t.resolve_all();
-    assert_eq!(with_subtype(&t, P0, "Human").len(), 2, "Worthy Knight and a token");
+    assert_eq!(
+        with_subtype(&t, P0, "Human").len(),
+        2,
+        "Worthy Knight and a token"
+    );
     assert!(t.in_graveyard(P0, "Craven Knight"));
     // Deeproot Waters: the token exists while the Merfolk spell is still on the stack.
     let mut t = TestGame::new(2);
@@ -131,7 +135,10 @@ fn merfolk_enters_triggers_can_target_themselves_or_the_entering_merfolk() {
         "Deeproot Elite",
         "Deeproot Elite's ability can target the Merfolk that caused it to trigger. It can also target Deeproot Elite itself."
     );
-    ruling!("Jade Guardian", "Jade Guardian can be the target of its own ability.");
+    ruling!(
+        "Jade Guardian",
+        "Jade Guardian can be the target of its own ability."
+    );
     ruling!(
         "Vineshaper Mystic",
         "Vineshaper Mystic can be the target of its own ability."
@@ -405,7 +412,8 @@ fn griffin_canyon_can_target_an_untapped_griffin() {
     let mut t = TestGame::new(2);
     let canyon = t.battlefield(P0, "Griffin Canyon");
     let griffin = t.battlefield(P0, "Sunspire Griffin");
-    t.activate(P0, canyon, 1, &[Entity::Object(griffin)]).unwrap();
+    t.activate(P0, canyon, 1, &[Entity::Object(griffin)])
+        .unwrap();
     t.resolve_all();
     assert!(!t.obj_now(griffin).tapped);
     assert_eq!(t.pt(griffin), (3, 4));

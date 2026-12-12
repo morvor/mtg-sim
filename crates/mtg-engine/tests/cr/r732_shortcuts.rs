@@ -1,4 +1,4 @@
-//! CR 732: taking shortcuts, and loops.
+//! CR 733: taking shortcuts, and loops.
 
 use crate::r506_common::custom_card;
 use crate::r601_audit_common::supported;
@@ -35,7 +35,7 @@ fn life_pump(t: &mut TestGame, p: PlayerId) -> (ObjectId, Action) {
 
 #[test]
 fn a_loop_repeated_by_a_shortcut() {
-    cr!("732.1", "732.1b", "732.2", "732.2a", "732.2c");
+    cr!("733.1", "733.1b", "733.2", "733.2a", "733.2c");
     let mut t = TestGame::new(2);
     let (_, pump) = life_pump(&mut t, P0);
     // "I activate the Pump and we both pass, five times."
@@ -57,7 +57,7 @@ fn a_loop_repeated_by_a_shortcut() {
 
 #[test]
 fn a_shortcut_must_be_a_legal_sequence_of_choices() {
-    cr!("732.2a");
+    cr!("733.2a");
     let mut t = TestGame::new(2);
     let (_, pump) = life_pump(&mut t, P0);
     // Only the player with priority may propose one.
@@ -75,7 +75,7 @@ fn a_shortcut_must_be_a_legal_sequence_of_choices() {
 
 #[test]
 fn another_player_may_shorten_the_shortcut() {
-    cr!("732.2b", "732.2c");
+    cr!("733.2b", "733.2c");
     let mut t = TestGame::new(2);
     let (_, pump) = life_pump(&mut t, P0);
     t.lands(P1, "Mountain", 1);
@@ -156,7 +156,7 @@ impl Agent for Looper {
 
 #[test]
 fn a_fragmented_loop_is_broken_by_the_active_player() {
-    cr!("732.3");
+    cr!("733.3");
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(2);
     let tapper = custom_card("Tapping Rod", "Artifact", None, "{0}: Tap target creature.");
@@ -215,7 +215,7 @@ fn loop_game(t: &mut TestGame, text: &str) {
 
 #[test]
 fn a_loop_of_only_mandatory_actions_is_a_draw() {
-    cr!("732.4");
+    cr!("733.4");
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(2);
     loop_game(
@@ -228,7 +228,7 @@ fn a_loop_of_only_mandatory_actions_is_a_draw() {
 
 #[test]
 fn no_player_is_forced_to_end_a_loop() {
-    cr!("732.5");
+    cr!("733.5");
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(2);
     loop_game(
@@ -245,7 +245,7 @@ fn no_player_is_forced_to_end_a_loop() {
 
 #[test]
 fn a_loop_with_a_declined_unless_payment_continues_as_though_mandatory() {
-    cr!("732.6");
+    cr!("733.6");
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(2);
     loop_game(
@@ -261,7 +261,7 @@ fn a_loop_with_a_declined_unless_payment_continues_as_though_mandatory() {
 
 #[test]
 fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it() {
-    cr!("732.3", "732.5");
+    cr!("733.3", "733.5");
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(3);
     let tapper = custom_card("Tapping Rod", "Artifact", None, "{0}: Tap target creature.");
@@ -317,7 +317,7 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
 
 /// Declining "you may pay 2 life. If you do, draw a card" (Erebos, Bleak-Hearted, which
 /// compiles to a payment that does nothing either way followed by "if you do") isn't
-/// declining the [B] of "[A] unless [B]" (732.6): paying is an optional action, and a loop
+/// declining the [B] of "[A] unless [B]" (733.6): paying is an optional action, and a loop
 /// in which it's declined each time around isn't a draw. (Erebos isn't a creature here,
 /// its devotion being 1; its ability triggers all the same, or the loop would be one of
 /// mandatory actions and a draw.)
@@ -364,13 +364,13 @@ fn a_loop_with_a_declined_if_you_do_payment_isnt_a_draw() {
     );
 }
 
-/// "You may pay {1}. If you don't, [A]" is read as "[A] unless you pay {1}" (732.6): a
+/// "You may pay {1}. If you don't, [A]" is read as "[A] unless you pay {1}" (733.6): a
 /// loop in which the payment is declined each time around continues as though [A] were
 /// mandatory, and the game is a draw. Also when the text names who may pay ("its owner
 /// may pay {1}. If that player doesn't, ...", the form of Mind Whip and Tidal Flats).
 #[test]
 fn a_loop_with_a_declined_if_you_dont_payment_is_a_draw() {
-    cr!("732.6");
+    cr!("733.6");
     interp!("if-you-dont-pay-as-unless-in-loops");
     for text in [
         "Whenever a creature dies, you may pay {1}. If you don't, return that card to the battlefield under its owner's control.",
@@ -388,10 +388,10 @@ fn a_loop_with_a_declined_if_you_dont_payment_is_a_draw() {
 
 #[test]
 fn a_loop_with_a_declined_payment_that_isnt_an_unless_isnt_a_draw() {
-    // Unlike the [B] of "[A] unless [B]" (732.6), the payment of "if any player pays {1},
+    // Unlike the [B] of "[A] unless [B]" (733.6), the payment of "if any player pays {1},
     // [A]" is an optional action: both players declining it each time around keeps the
     // loop from being one of mandatory actions only.
-    cr!("104.4b", "732.4");
+    cr!("104.4b", "733.4");
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(2);
     loop_game(

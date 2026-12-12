@@ -8,7 +8,10 @@ use mtg_engine::*;
 #[test]
 fn skipping_a_turn_untaps_it_and_the_next_player_takes_a_turn() {
     cr!("614.10", "614.10a");
-    ruling!("Time Vault", "Time Vault untaps before anything else happens in the next turn");
+    ruling!(
+        "Time Vault",
+        "Time Vault untaps before anything else happens in the next turn"
+    );
     let mut t = TestGame::new(2);
     let vault = t.battlefield(P0, "Time Vault");
     t.g.tap(vault);
@@ -24,7 +27,10 @@ fn skipping_a_turn_untaps_it_and_the_next_player_takes_a_turn() {
 #[test]
 fn declining_takes_the_turn_and_it_stays_tapped() {
     cr!("614.10");
-    ruling!("Time Vault", "The choice of whether or not to skip a turn is made as that turn would begin");
+    ruling!(
+        "Time Vault",
+        "The choice of whether or not to skip a turn is made as that turn would begin"
+    );
     let mut t = TestGame::new(2);
     let vault = t.battlefield(P0, "Time Vault");
     t.g.tap(vault);
@@ -90,7 +96,10 @@ fn skipping_skips_one_turn_however_many_extra_turns_it_made() {
 #[test]
 fn the_vault_untaps_as_the_next_turn_that_actually_occurs_begins() {
     cr!("614.10b");
-    ruling!("Time Vault", "Time Vault untaps before anything else happens in the next turn");
+    ruling!(
+        "Time Vault",
+        "Time Vault untaps before anything else happens in the next turn"
+    );
     let mut t = TestGame::new(2);
     let vault = t.battlefield(P0, "Time Vault");
     t.set_step(P0, Step::PrecombatMain);

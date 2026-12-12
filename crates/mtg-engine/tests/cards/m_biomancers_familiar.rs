@@ -2,13 +2,16 @@
 //! (`GameRule::AdaptsAsThoughNoCounters`, once).
 
 use mtg_engine::testing::*;
-use mtg_engine::*;
 use mtg_engine::turn::Step;
+use mtg_engine::*;
 
 #[test]
 fn the_next_adapt_ignores_counters() {
     cr!("701.46a");
-    ruling!("Biomancer's Familiar", "It just lets the creature adapt despite already having +1/+1 counters");
+    ruling!(
+        "Biomancer's Familiar",
+        "It just lets the creature adapt despite already having +1/+1 counters"
+    );
     let mut t = TestGame::new(2);
     let fam = t.battlefield(P0, "Biomancer's Familiar");
     // Growth-Chamber Guardian: "{2}{G}: Adapt 2."

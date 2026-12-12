@@ -501,7 +501,7 @@ fn rendmaw_card_with_two_or_more_card_types() {
 
 #[test]
 fn historians_boon_final_chapter_triggers() {
-    cr!("714.2c", "603.3b");
+    cr!("715.2c", "603.3b");
     ruling!(
         "Historian's Boon",
         "The final chapter ability of a Saga is the ability with the greatest chapter number among chapter abilities that Saga has."

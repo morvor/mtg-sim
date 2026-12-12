@@ -198,10 +198,16 @@ fn radiant_destiny_gives_vigilance_with_the_citys_blessing() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.recompute();
     assert_eq!(t.pt(bears), (3, 3));
-    assert!(!t.obj_now(bears).chars.has_keyword(keywords::KeywordKind::Vigilance));
+    assert!(!t
+        .obj_now(bears)
+        .chars
+        .has_keyword(keywords::KeywordKind::Vigilance));
     t.g.players[0].has_citys_blessing = true;
     t.g.recompute();
-    assert!(t.obj_now(bears).chars.has_keyword(keywords::KeywordKind::Vigilance));
+    assert!(t
+        .obj_now(bears)
+        .chars
+        .has_keyword(keywords::KeywordKind::Vigilance));
 }
 
 #[test]

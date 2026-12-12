@@ -150,21 +150,22 @@ fn second_winds_abilities_are_the_auras_own() {
     t.g.attach(aura, obj(bears));
     t.g.recompute();
     // The enchanted creature has no activated abilities.
-    assert!(!t.obj_now(bears).chars.abilities.iter().any(|a| matches!(
-        a.kind,
-        mtg_engine::ability::AbilityKind::Activated(_)
-    )));
-    // The creature's controller can't activate the Aura's abilities.
-    t.g.turn.priority = Some(P1);
-    let uid = t
-        .g
-        .obj(aura)
+    assert!(!t
+        .obj_now(bears)
         .chars
         .abilities
         .iter()
-        .find(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
-        .unwrap()
-        .uid;
+        .any(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_))));
+    // The creature's controller can't activate the Aura's abilities.
+    t.g.turn.priority = Some(P1);
+    let uid =
+        t.g.obj(aura)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+            .unwrap()
+            .uid;
     assert!(t.g.activate_ability(P1, aura, uid).is_err());
     // The Aura's controller can: tapping the Aura (not the creature) to tap the creature.
     t.activate(P0, aura, 0, &[]).unwrap();
@@ -189,7 +190,10 @@ fn hyperion_blacksmith_chooses_tap_or_untap_on_resolution() {
         let rock = t.battlefield(P1, "Mind Stone");
         t.g.objects[rock.0 as usize].tapped = tapped;
         t.activate(P0, smith, 0, &[obj(rock)]).unwrap();
-        assert!(seen.lock().unwrap().is_empty(), "nothing chosen on activation");
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "nothing chosen on activation"
+        );
         t.answer_yes(P0, true);
         t.answer(P0, DecisionKind::Option, Answer::Index(choice));
         t.resolve_all();

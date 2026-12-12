@@ -2127,7 +2127,11 @@ fn parse_damage_verb<'a>(s: &'a str, subj: &Subject) -> Option<(Parsed, &'a str)
             (
                 TriggerCond::Batched {
                     trigger: Box::new(cond),
-                    per: if by_opponent { BatchPer::OtherController } else { BatchPer::Player },
+                    per: if by_opponent {
+                        BatchPer::OtherController
+                    } else {
+                        BatchPer::Player
+                    },
                 },
                 // "put a +1/+1 counter on each of those creatures": the sources.
                 Sel::TriggerObjects,
@@ -2178,11 +2182,15 @@ fn parse_damage_verb<'a>(s: &'a str, subj: &Subject) -> Option<(Parsed, &'a str)
         // opponent, the source's controller, not you (as for "one or more creatures an
         // opponent controls" above), as it dealt the damage
         // (`that_player_named_controller`).
-        (DamageRecipient::Player(PlayerRel::You), false) if controlled_by_opponent(&subj.filter) => (
-            cond,
-            Sel::TriggerOtherObject,
-            PlayerRef::ControllerOf(Box::new(Sel::TriggerOtherObject)),
-        ),
+        (DamageRecipient::Player(PlayerRel::You), false)
+            if controlled_by_opponent(&subj.filter) =>
+        {
+            (
+                cond,
+                Sel::TriggerOtherObject,
+                PlayerRef::ControllerOf(Box::new(Sel::TriggerOtherObject)),
+            )
+        }
         (_, true) => (cond, Sel::This, PlayerRef::TriggerPlayer),
         (_, false) => (cond, Sel::TriggerOtherObject, PlayerRef::TriggerPlayer),
     };

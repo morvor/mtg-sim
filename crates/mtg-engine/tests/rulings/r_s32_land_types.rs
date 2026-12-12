@@ -5,13 +5,13 @@
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::destroy;
-use crate::r_s27_common::can_activate_containing;
 use crate::r_s04_common::add_mana;
 use crate::r_s06_common::attach_new;
 use crate::r_s20_common::tap_for_mana;
 use crate::r_s21_common::legal_blocks;
 use crate::r_s24_common::pool;
 use crate::r_s25_common::cast_new;
+use crate::r_s27_common::can_activate_containing;
 use crate::r_s32_common::*;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType;
@@ -36,7 +36,10 @@ fn all_candidates(t: &TestGame, from: usize) -> Vec<Entity> {
 /// The mana `p` gets by tapping `land` with its ability whose text contains `needle`.
 fn mana_from(t: &mut TestGame, p: PlayerId, land: ObjectId, needle: &str) -> Vec<ManaType> {
     t.g.players[p.idx()].mana_pool = Default::default();
-    assert!(tap_for_mana(t, p, land, needle), "couldn't tap for {needle}");
+    assert!(
+        tap_for_mana(t, p, land, needle),
+        "couldn't tap for {needle}"
+    );
     ManaType::ALL
         .iter()
         .flat_map(|ty| std::iter::repeat_n(*ty, pool(t, p, *ty) as usize))
@@ -118,7 +121,10 @@ fn desert_is_a_land_type_with_no_intrinsic_mana_ability() {
     t.answer_yes(P0, true);
     t.enter(P0, "Sand Strangler");
     t.resolve_all();
-    assert!(t.in_graveyard(P1, "Hill Giant"), "Sunscorched Desert is a Desert");
+    assert!(
+        t.in_graveyard(P1, "Hill Giant"),
+        "Sunscorched Desert is a Desert"
+    );
 }
 
 #[test]
@@ -343,7 +349,8 @@ fn a_land_creature_is_both_a_land_and_a_creature() {
     assert_eq!(t.pt(kamahl), (4, 3), "not a land");
     let target = forests[4];
     add_mana(&mut t, P0, ManaType::G, 1);
-    t.activate(P0, kamahl, 0, &[Entity::Object(target)]).unwrap();
+    t.activate(P0, kamahl, 0, &[Entity::Object(target)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.pt(target), (3, 3));
 }
@@ -370,9 +377,7 @@ fn a_creature_card_is_any_card_with_the_type_creature() {
     let offered: Vec<Entity> = t.asked()[from..]
         .iter()
         .flat_map(|(_, d)| match d {
-            Decision::ChooseTargets { candidates, .. } => {
-                candidates.clone()
-            }
+            Decision::ChooseTargets { candidates, .. } => candidates.clone(),
             _ => vec![],
         })
         .collect();
@@ -491,7 +496,9 @@ fn a_chosen_land_type_may_be_any_existing_land_type() {
     assert_eq!(offered.len(), 1);
     let offered = &offered[0];
     // Basic and nonbasic land types; nothing else.
-    for ty in ["Forest", "Island", "Desert", "Gate", "Lair", "Town", "Urza's"] {
+    for ty in [
+        "Forest", "Island", "Desert", "Gate", "Lair", "Town", "Urza's",
+    ] {
         assert!(offered.iter().any(|o| o == ty), "{ty} in {offered:?}");
     }
     for not in ["Wastes", "Snow", "Basic", "Snarl", "Elf", "Aura"] {
@@ -514,6 +521,10 @@ fn a_chosen_land_type_may_be_any_existing_land_type() {
     t.answer(P0, DecisionKind::Option, Answer::Index(gate));
     t.enter(P0, "Shimmer");
     t.g.recompute();
-    assert!(t.obj(guildgate).has_keyword(mtg_engine::keywords::KeywordKind::Phasing));
-    assert!(!t.obj(forest).has_keyword(mtg_engine::keywords::KeywordKind::Phasing));
+    assert!(t
+        .obj(guildgate)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Phasing));
+    assert!(!t
+        .obj(forest)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Phasing));
 }

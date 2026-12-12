@@ -217,7 +217,10 @@ fn chandras_flame_wave_targets_the_player_not_the_creatures() {
             assert!(!t.in_hand(P0, "Chandra, Flame's Fury"));
         } else {
             assert_eq!(t.life(P1), 18);
-            assert!(!t.on_battlefield(bogle), "the hexproof creature is dealt damage");
+            assert!(
+                !t.on_battlefield(bogle),
+                "the hexproof creature is dealt damage"
+            );
             assert!(t.in_hand(P0, "Chandra, Flame's Fury"));
         }
     }
@@ -247,7 +250,11 @@ fn gravitic_punch_needs_both_targets() {
             _ => {}
         }
         t.resolve_all();
-        assert_eq!(t.life(P1), if illegal == "none" { 17 } else { 20 }, "{illegal}");
+        assert_eq!(
+            t.life(P1),
+            if illegal == "none" { 17 } else { 20 },
+            "{illegal}"
+        );
     }
 }
 
@@ -263,7 +270,11 @@ fn souls_fire_deals_no_damage_if_either_target_is_illegal() {
         let mut t = TestGame::new(2);
         let giant = t.battlefield(P0, "Hill Giant");
         let wurm = t.battlefield(P1, "Craw Wurm");
-        let to = if illegal == "recipient" { pl(P1) } else { obj(wurm) };
+        let to = if illegal == "recipient" {
+            pl(P1)
+        } else {
+            obj(wurm)
+        };
         cast_new(&mut t, P0, "Soul's Fire", &[obj(giant), to]);
         match illegal {
             // No longer a creature P0 controls.
@@ -373,10 +384,7 @@ fn divided_damage_to_an_illegal_target_is_lost() {
     t.lands(P0, "Wastes", 7);
     let fwf = t.hand(P0, "Fight with Fire");
     divide(&mut t, P0, &[4, 6]);
-    t.cast(P0, fwf)
-        .kicked(true)
-        .targets(&[obj(a), pl(P1)])
-        .go();
+    t.cast(P0, fwf).kicked(true).targets(&[obj(a), pl(P1)]).go();
     kill(&mut t, a);
     t.resolve_all();
     assert_eq!(t.life(P1), 14);

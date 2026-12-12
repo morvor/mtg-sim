@@ -107,7 +107,11 @@ impl KeywordRules for GameRules {
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
         if name == ANY_RING_BEARER {
-            return Some(crate::kwa::ring::is_ring_bearer(g, g.obj(id).controller, id));
+            return Some(crate::kwa::ring::is_ring_bearer(
+                g,
+                g.obj(id).controller,
+                id,
+            ));
         }
         if name != LOYALTY_ABILITY {
             return None;
@@ -124,10 +128,14 @@ impl KeywordRules for GameRules {
         let AbilityKind::Activated(act) = &a.kind else {
             return true;
         };
-        let statics = g.statics.restrictions.iter().filter_map(|(s, c, r)| match r {
-            Restriction::Custom(n) => Some((n.as_str(), Some(*s), *c)),
-            _ => None,
-        });
+        let statics = g
+            .statics
+            .restrictions
+            .iter()
+            .filter_map(|(s, c, r)| match r {
+                Restriction::Custom(n) => Some((n.as_str(), Some(*s), *c)),
+                _ => None,
+            });
         let effects = g.rule_effects.iter().filter_map(|e| match &e.restriction {
             Restriction::Custom(n) => Some((n.as_str(), e.source, e.controller)),
             _ => None,

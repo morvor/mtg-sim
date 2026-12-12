@@ -58,7 +58,10 @@ fn two_blood_scriveners_add_a_card_and_a_life_each() {
     assert_eq!(seq, ["draw", "draw", "lose"]);
     assert_eq!((t.hand_size(P0), t.life(P0)), (2, 19));
     let (t, seq) = draw_with(3);
-    assert_eq!(seq, ["draw", "draw", "lose", "draw", "lose", "draw", "lose"]);
+    assert_eq!(
+        seq,
+        ["draw", "draw", "lose", "draw", "lose", "draw", "lose"]
+    );
     assert_eq!((t.hand_size(P0), t.life(P0)), (4, 17));
 }
 
@@ -159,7 +162,10 @@ fn to_draw_step(t: &mut TestGame) {
 #[test]
 fn sylvan_library_put_back_zero_one_or_two() {
     cr!("119.4", "603.5");
-    ruling!("Sylvan Library", "You can put back zero, one, or two cards.");
+    ruling!(
+        "Sylvan Library",
+        "You can put back zero, one, or two cards."
+    );
     for (choices, hand, life) in [
         ([PAY, PAY], 3, 12),
         ([PUT_BACK, PAY], 2, 16),
@@ -240,7 +246,10 @@ fn sylvan_library_and_other_draw_step_triggers() {
     to_draw_step(&mut t);
     assert_eq!(t.stack_len(), 2);
     assert_eq!(from_source(&t, mine), 1);
-    assert_eq!(*t.g.stack.last().unwrap(), crate::r_s25_common::abilities_from(&t, mine)[0]);
+    assert_eq!(
+        *t.g.stack.last().unwrap(),
+        crate::r_s25_common::abilities_from(&t, mine)[0]
+    );
     t.resolve();
     assert_eq!(t.hand_size(P0), 2);
     // Sylvan Library then chooses among three cards drawn this turn... and more.
@@ -281,9 +290,9 @@ fn sylvan_library_draws_replaced() {
     let choices: Vec<Vec<Entity>> = t.asked()[from..]
         .iter()
         .filter_map(|(_, d)| match d {
-            Decision::ChooseEntities { candidates, prompt, .. } if prompt.contains("drawn") => {
-                Some(candidates.clone())
-            }
+            Decision::ChooseEntities {
+                candidates, prompt, ..
+            } if prompt.contains("drawn") => Some(candidates.clone()),
             _ => None,
         })
         .collect();

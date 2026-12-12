@@ -35,15 +35,14 @@ fn changer(change: CostChange) -> CardDef {
 
 fn total(t: &mut TestGame, src: ObjectId) -> String {
     t.g.recompute();
-    let a = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .cloned()
-        .unwrap();
+    let a =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .cloned()
+            .unwrap();
     let AbilityKind::Activated(act) = &a.kind else {
         unreachable!()
     };
@@ -56,8 +55,16 @@ fn reductions_apply_after_increases_whatever_the_order_of_their_sources() {
     cr!("601.2f", "602.2b");
     let mut t = TestGame::new(2);
     // The reduction comes first in timestamp order.
-    t.custom(P0, changer(CostChange::ReduceGeneric(Value::c(2))), Zone::Battlefield);
-    t.custom(P0, changer(CostChange::IncreaseGeneric(Value::c(2))), Zone::Battlefield);
+    t.custom(
+        P0,
+        changer(CostChange::ReduceGeneric(Value::c(2))),
+        Zone::Battlefield,
+    );
+    t.custom(
+        P0,
+        changer(CostChange::IncreaseGeneric(Value::c(2))),
+        Zone::Battlefield,
+    );
     let p = t.custom(P0, pinger("{R}"), Zone::Battlefield);
     assert_eq!(total(&mut t, p), "{R}");
 }
@@ -90,7 +97,12 @@ fn a_reduction_that_keeps_one_mana_never_adds_mana() {
         changer(CostChange::ReduceGenericMinOne(Value::c(3))),
         Zone::Battlefield,
     );
-    for (cost, want) in [("{4}", "{1}"), ("{1}", "{1}"), ("{2}{G}", "{G}"), ("{G}{G}", "{G}{G}")] {
+    for (cost, want) in [
+        ("{4}", "{1}"),
+        ("{1}", "{1}"),
+        ("{2}{G}", "{G}"),
+        ("{G}{G}", "{G}{G}"),
+    ] {
         let p = t.custom(P0, pinger(cost), Zone::Battlefield);
         assert_eq!(total(&mut t, p), want, "{cost}");
     }
@@ -98,7 +110,10 @@ fn a_reduction_that_keeps_one_mana_never_adds_mana() {
         P0,
         CB::new("Tapper")
             .artifact()
-            .ability(act(Cost::default().with(CostPart::Tap), Body::effect(gain(1))))
+            .ability(act(
+                Cost::default().with(CostPart::Tap),
+                Body::effect(gain(1)),
+            ))
             .build(),
         Zone::Battlefield,
     );

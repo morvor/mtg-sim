@@ -3,8 +3,8 @@
 //! ("controlled by the same player", "controlled by different players", CR 115.3). Later
 //! sentences refer to them; "one of them" choices leave "the other".
 
-use mtg_engine::testing::*;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 fn compiles(name: &str) {

@@ -391,9 +391,11 @@ fn name_chosen(b: &mut Builder, word: &str, several_players: bool) {
 fn choose_two_kinds(l: &str, b: &mut Builder) -> Option<Effect> {
     let c = chooser(l, b)?;
     let who = c.each.clone().filter(|_| !c.single)?;
-    let (first, second) = ["and a ", "and an "]
-        .iter()
-        .find_map(|sep| c.rest.split_once(&format!(" {sep}")).map(|(a, b2)| (a, format!("a {b2}"))))?;
+    let (first, second) = ["and a ", "and an "].iter().find_map(|sep| {
+        c.rest
+            .split_once(&format!(" {sep}"))
+            .map(|(a, b2)| (a, format!("a {b2}")))
+    })?;
     let mut chooses = Vec::new();
     let mut words = Vec::new();
     for part in [first.to_string(), second] {
@@ -420,7 +422,11 @@ fn choose_two_kinds(l: &str, b: &mut Builder) -> Option<Effect> {
             ]),
         });
     }
-    let word = if words[0] == words[1] { words[0] } else { "permanent" };
+    let word = if words[0] == words[1] {
+        words[0]
+    } else {
+        "permanent"
+    };
     name_chosen(b, word, true);
     Some(Effect::seq(vec![
         Effect::Store {

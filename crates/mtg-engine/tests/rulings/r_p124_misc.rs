@@ -2,7 +2,7 @@
 //! animated permanents (CR 613.6, 704.5m, 704.5n), delayed triggers (CR 603.7), "you
 //! gained life this turn" (CR 603.4), counting while on the stack (CR 608.2h), countering
 //! a spell that targets you, granted unearth (CR 113.7, 702.84), double-faced cards'
-//! characteristics (CR 712.8), mana spent to cast (CR 601.2h), illegal targets (CR
+//! characteristics (CR 712.6), mana spent to cast (CR 601.2h), illegal targets (CR
 //! 608.2b), naming split cards (CR 709.3a), and cards that restate their own text.
 
 use crate::r_p124_common::*;
@@ -147,7 +147,11 @@ fn dark_dabbling_doesnt_count_itself() {
         destroy(&mut t, bears);
         destroy(&mut t, giant);
         assert!(t.on_battlefield(bears));
-        assert_eq!(t.on_battlefield(giant), giant_survives, "{instants} instants");
+        assert_eq!(
+            t.on_battlefield(giant),
+            giant_survives,
+            "{instants} instants"
+        );
     }
 }
 
@@ -211,14 +215,17 @@ fn mishras_unearth_is_an_ability_of_the_artifact_card() {
 
 #[test]
 fn liliana_has_only_the_characteristics_of_its_face_up_face() {
-    cr!("712.8a", "712.8d", "712.8e");
+    cr!("712.6a", "712.6c", "712.6d");
     ruling!(
         "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
         "While a double-faced card is on the battlefield, consider only the characteristics of the face that’s currently up."
     );
     supported("Liliana, Heretical Healer // Liliana, Defiant Necromancer");
     let mut t = TestGame::new(2);
-    let liliana = t.battlefield(P0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    let liliana = t.battlefield(
+        P0,
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    );
     assert!(is_creature(&mut t, liliana));
     let bears = t.battlefield(P0, "Grizzly Bears");
     destroy(&mut t, bears);
@@ -257,7 +264,9 @@ fn boromir_counters_only_spells_cast_with_no_mana() {
     t.lands(P1, "Island", 3);
     let tt = t.graveyard(P1, "Think Twice");
     let hand = t.hand_size(P1);
-    t.cast(P1, tt).method(CastMethod::Keyword(KeywordKind::Flashback)).go();
+    t.cast(P1, tt)
+        .method(CastMethod::Keyword(KeywordKind::Flashback))
+        .go();
     t.settle();
     assert_eq!(t.stack_len(), 1, "no trigger");
     t.resolve_all();

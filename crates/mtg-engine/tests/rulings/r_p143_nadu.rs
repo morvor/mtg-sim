@@ -108,7 +108,7 @@ fn two_nadus_grant_two_independent_abilities() {
 
 #[test]
 fn case_file_auditor_triggers_when_a_case_is_solved() {
-    cr!("719.3a", "719.3b");
+    cr!("720.3a", "720.3b");
     supported("Case File Auditor");
     supported("Case of the Filched Falcon");
     ruling!(
@@ -127,7 +127,9 @@ fn case_file_auditor_triggers_when_a_case_is_solved() {
         let lib = set_library(
             &mut t,
             P0,
-            &["Island", "Swamp", "Plains", "Forest", "Wastes", "Mountain", "Memnite"],
+            &[
+                "Island", "Swamp", "Plains", "Forest", "Wastes", "Mountain", "Memnite",
+            ],
         );
         t.advance_to(P0, Step::End);
         t.resolve_all();

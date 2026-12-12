@@ -432,7 +432,7 @@ impl KeywordRules for Craft {
         let card = g.current(src);
         let o = g.obj(card);
         // Only the card exiled by the cost, still in exile; only a double-faced card can
-        // be put onto the battlefield transformed (CR 712.14a).
+        // be put onto the battlefield transformed (CR 712.11a).
         if o.zone != Zone::Exile || o.card.as_ref().and_then(|d| d.back()).is_none() {
             return true;
         }

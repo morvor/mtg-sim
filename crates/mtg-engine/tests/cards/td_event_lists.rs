@@ -37,7 +37,11 @@ fn trouble_in_pairs_triggers_on_each_listed_event() {
         assert_eq!(t.hand_size(P0), hand + 1 + i);
     }
     // Attacking P0 with two creatures.
-    declare(&mut t, P1, &[(a, Entity::Player(P0)), (b, Entity::Player(P0))]);
+    declare(
+        &mut t,
+        P1,
+        &[(a, Entity::Player(P0)), (b, Entity::Player(P0))],
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 3);
 }
@@ -123,7 +127,6 @@ fn tergrid_takes_sacrificed_and_discarded_permanent_cards() {
     assert!(t.in_graveyard(P1, "Lightning Bolt"));
 }
 
-
 #[test]
 fn tergrid_takes_a_permanent_its_owner_isnt_the_sacrificing_opponent() {
     cr!("603.2");
@@ -168,9 +171,13 @@ fn tergrid_card_that_left_the_graveyard_and_returned_is_a_new_object() {
     let card = t.g.current(bears);
     assert_eq!(t.zone(card), mtg_engine::object::Zone::Graveyard(P1));
     // The card leaves the graveyard and returns to it.
-    let exiled = t
-        .g
-        .move_object(card, mtg_engine::object::Zone::Exile, events::MoveCause::Effect, Some(P1))
+    let exiled =
+        t.g.move_object(
+            card,
+            mtg_engine::object::Zone::Exile,
+            events::MoveCause::Effect,
+            Some(P1),
+        )
         .unwrap();
     t.g.move_object(
         exiled,

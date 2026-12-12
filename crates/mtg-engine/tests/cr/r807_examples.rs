@@ -28,7 +28,10 @@ fn sixteen_players_have_four_turn_markers_and_fifteen_have_three() {
     cr!("807.4a", "807.4b");
     cr_example!("807.4a", "sixteen players has four turn markers");
     let t = gm(16);
-    let holders: Vec<PlayerId> = grand_melee::markers(&t.g).iter().map(|m| m.holder).collect();
+    let holders: Vec<PlayerId> = grand_melee::markers(&t.g)
+        .iter()
+        .map(|m| m.holder)
+        .collect();
     assert_eq!(holders, vec![P0, P4, P8, PlayerId(12)]);
     let t = gm(15);
     assert_eq!(grand_melee::markers(&t.g).len(), 3);

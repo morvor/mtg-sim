@@ -300,7 +300,12 @@ fn remorseless_punishment_triggers_wait_until_it_finishes() {
     t.answer_yes(P1, true);
     t.answer_choose(P1, &[o(traveler)]);
     t.answer_yes(P1, true);
-    cast(&mut t, P0, "Remorseless Punishment", &[&[Entity::Player(P1)]]);
+    cast(
+        &mut t,
+        P0,
+        "Remorseless Punishment",
+        &[&[Entity::Player(P1)]],
+    );
     t.resolve();
     assert!(t.in_graveyard(P1, "Doomed Traveler"));
     assert_eq!(t.life(P1), 15);

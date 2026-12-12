@@ -13,7 +13,10 @@ use mtg_engine::*;
 fn two_or_more_teams_of_any_size() {
     cr!("808.1");
     // Teams of different sizes, and three teams.
-    assert_eq!(GameConfig::team_vs_team(vec![0, 0, 0, 1, 1]).validate(5), Ok(()));
+    assert_eq!(
+        GameConfig::team_vs_team(vec![0, 0, 0, 1, 1]).validate(5),
+        Ok(())
+    );
     assert_eq!(
         GameConfig::team_vs_team(vec![0, 0, 1, 1, 2, 2]).validate(6),
         Ok(())

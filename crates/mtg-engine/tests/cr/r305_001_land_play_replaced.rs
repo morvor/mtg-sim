@@ -69,8 +69,14 @@ fn a_land_its_own_replacement_puts_onto_the_battlefield_was_played() {
     // each other permanent named Sheltered Valley you control, then put this land onto the
     // battlefield."
     let (t, valley) = play_with_city("Sheltered Valley", &["Sheltered Valley"]);
-    assert!(t.on_battlefield(t.g.current(valley)), "Sheltered Valley entered");
-    assert!(t.in_graveyard(P0, "Sheltered Valley"), "the other one was sacrificed");
+    assert!(
+        t.on_battlefield(t.g.current(valley)),
+        "Sheltered Valley entered"
+    );
+    assert!(
+        t.in_graveyard(P0, "Sheltered Valley"),
+        "the other one was sacrificed"
+    );
     assert!(
         t.in_graveyard(P0, "City of Traitors"),
         "Sheltered Valley was played: City of Traitors's trigger sacrificed it"
@@ -188,8 +194,14 @@ fn a_land_its_own_replacement_puts_onto_the_battlefield_was_played_though_it_lef
                 .collect();
             assert_eq!(orders.len(), 1, "{orders:?}");
             assert_eq!(orders[0].0, P1, "the player who will control Heart chooses");
-            assert!(orders[0].1[1].starts_with("Heart of Yavimaya"), "{orders:?}");
-            assert!(t.in_graveyard(P1, "Forest"), "the Forest was sacrificed for Heart");
+            assert!(
+                orders[0].1[1].starts_with("Heart of Yavimaya"),
+                "{orders:?}"
+            );
+            assert!(
+                t.in_graveyard(P1, "Forest"),
+                "the Forest was sacrificed for Heart"
+            );
         }
         assert_eq!(t.zone(t.g.current(card)), Zone::Graveyard(P1), "{land}");
         assert!(

@@ -272,6 +272,20 @@ impl Game {
             // CR 700.2: modes are performed in the order printed.
             picks.sort_unstable();
             crate::modal_history::record(self, id, &modal.chooser, &picks);
+            // CR 700.17: the player who chose the modes faced a dilemma, the controller
+            // choosing at random included (register `who-faces-a-dilemma`).
+            if !picks.is_empty() {
+                let chose = match modal.chooser {
+                    ModeChooser::Opponent => self.objects[id.0 as usize]
+                        .stack
+                        .as_ref()
+                        .and_then(|s| s.chosen_values.get(&CHOOSER_KEY))
+                        .map(|p| PlayerId(*p as u8))
+                        .unwrap_or(controller),
+                    _ => controller,
+                };
+                crate::kw::dilemma::faced(self, chose, id);
+            }
             // "Each mode must target a different player": the players each mode may
             // target, given those the earlier modes target.
             let player_sets = if modal.different_players {
@@ -1292,7 +1306,7 @@ impl Game {
     /// known (CR 601.2d, 601.2h; interpretation `division-after-cost-amount`). Each target
     /// must receive at least one (CR 601.2d): with an amount smaller than the number of
     /// targets, the division can't be announced, so casting or activating the spell or
-    /// ability this way is illegal, and it's reversed (CR 601.2, 733).
+    /// ability this way is illegal, and it's reversed (CR 601.2, 734).
     pub(crate) fn divide_after_costs(
         &mut self,
         id: ObjectId,
@@ -1387,7 +1401,7 @@ impl Game {
         self.turn.priority = priority;
         self.flush_events();
         self.resolving = outer;
-        // CR 104.6, 727: the resolved effect restarted the game.
+        // CR 104.6, 728: the resolved effect restarted the game.
         crate::restart::restart_if_requested(self);
     }
 

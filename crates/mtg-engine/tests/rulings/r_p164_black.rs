@@ -85,7 +85,10 @@ fn hybrid_objects_of_a_color_arent_non_that_color() {
         "Soot Imp",
         "A hybrid spell that’s black and another color is *not* a nonblack spell. Since it’s black, it can’t be nonblack!"
     );
-    ruling!("Soot Imp", "This ability affects all players, including you.");
+    ruling!(
+        "Soot Imp",
+        "This ability affects all players, including you."
+    );
     supported("Soul Reap");
     supported("Soot Imp");
     supported("Kitchen Finks");
@@ -551,17 +554,20 @@ fn stain_the_mind_may_leave_cards_with_that_name() {
     t.library_top(P1, "Lightning Bolt");
     t.lands(P0, "Swamp", 5);
     let stain = t.hand(P0, "Stain the Mind");
-    t.answer(P0, DecisionKind::Name, Answer::Text("Lightning Bolt".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Lightning Bolt".into()),
+    );
     // P0 exiles only the one in the graveyard.
     t.answer_choose(P0, &[o(in_yard)]);
     t.cast(P0, stain).target(pl(P1)).go();
     t.resolve_all();
-    let bolts_exiled = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.zone == Zone::Exile && o.chars.name == "Lightning Bolt")
-        .count();
+    let bolts_exiled =
+        t.g.objects
+            .iter()
+            .filter(|o| o.zone == Zone::Exile && o.chars.name == "Lightning Bolt")
+            .count();
     assert_eq!(bolts_exiled, 1);
     // The ones in hand and library stay where they are.
     assert_eq!(t.zone(in_hand), Zone::Hand(P1));
@@ -595,7 +601,10 @@ fn bloodline_bidding_chooses_the_type_as_it_resolves() {
     t.resolve();
     // The choice is made during resolution, and the spell finishes resolving with it:
     // nothing is put on the stack in between.
-    assert_eq!(crate::r_s35_common::creature_type_options(&t, P0, from).len(), 1);
+    assert_eq!(
+        crate::r_s35_common::creature_type_options(&t, P0, from).len(),
+        1
+    );
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert!(t.in_graveyard(P0, "Hill Giant"));
@@ -615,7 +624,14 @@ fn lilianas_spoils_targets_an_opponent_with_an_empty_hand() {
     let duress = set_library(
         &mut t,
         P0,
-        &["Grizzly Bears", "Duress", "Hill Giant", "Forest", "Island", "Swamp"],
+        &[
+            "Grizzly Bears",
+            "Duress",
+            "Hill Giant",
+            "Forest",
+            "Island",
+            "Swamp",
+        ],
     )[1];
     t.lands(P0, "Swamp", 4);
     let spoils = t.hand(P0, "Liliana's Spoils");

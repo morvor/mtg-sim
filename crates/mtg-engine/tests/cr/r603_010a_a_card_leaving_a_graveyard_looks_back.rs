@@ -65,7 +65,7 @@ fn a_god_returned_as_a_noncreature_left_the_graveyard_as_a_creature_card() {
 
 #[test]
 fn ojer_taq_returning_transformed_left_the_graveyard_as_a_creature_card() {
-    cr!("603.10a", "712.8a");
+    cr!("603.10a", "712.6a");
     supported("Desecrated Tomb");
     supported("Ojer Taq, Deepest Foundation");
     // Ojer Taq, Deepest Foundation ("When Ojer Taq dies, return it to the battlefield tapped
@@ -120,6 +120,11 @@ fn an_enters_from_a_graveyard_ability_still_sees_the_permanent() {
         t.cast(P0, zombify).target(Entity::Object(card)).go();
         t.resolve_all();
         assert!(t.on_battlefield(t.g.current(card)), "{name}");
-        assert_eq!(t.life(P0), 20 + 3 * i32::from(triggers), "{name}: {}", t.dump_log());
+        assert_eq!(
+            t.life(P0),
+            20 + 3 * i32::from(triggers),
+            "{name}: {}",
+            t.dump_log()
+        );
     }
 }

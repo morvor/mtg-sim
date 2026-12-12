@@ -9,7 +9,9 @@ use mtg_engine::*;
 fn clues(t: &TestGame, p: PlayerId) -> usize {
     t.g.battlefield
         .iter()
-        .filter(|o| t.g.obj(**o).controller == p && t.g.obj(**o).chars.name.as_str().starts_with("Clue"))
+        .filter(|o| {
+            t.g.obj(**o).controller == p && t.g.obj(**o).chars.name.as_str().starts_with("Clue")
+        })
         .count()
 }
 

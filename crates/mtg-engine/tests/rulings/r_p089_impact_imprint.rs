@@ -282,7 +282,9 @@ fn exclusion_ritual_and_a_commander() {
     );
     let cmd = t.battlefield(P1, "Isamaru, Hound of Konda");
     t.g.objects[cmd.0 as usize].is_commander = true;
-    t.g.players[1].commander_names.push("Isamaru, Hound of Konda".into());
+    t.g.players[1]
+        .commander_names
+        .push("Isamaru, Hound of Konda".into());
     t.answer_targets(P0, &[obj(cmd)]);
     t.answer_yes(P1, true);
     enter(&mut t, P0, "Exclusion Ritual");
@@ -449,7 +451,10 @@ fn arcane_bombardment_triggering_spell_is_still_on_the_stack() {
     assert_eq!(t.stack_len(), 2);
     assert!(t.g.obj(shock).zone == Zone::Stack);
     assert!(matches!(
-        t.g.obj(*t.g.stack.last().unwrap()).stack.as_ref().map(|s| &s.kind),
+        t.g.obj(*t.g.stack.last().unwrap())
+            .stack
+            .as_ref()
+            .map(|s| &s.kind),
         Some(StackKind::Triggered { .. })
     ));
     t.resolve_all();

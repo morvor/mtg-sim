@@ -273,7 +273,7 @@ fn metamorph_copying_nothing(proto: bool) -> (TestGame, ObjectId) {
 
 #[test]
 fn hulking_metamorph_copying_nothing_is_a_7_7_or_3_3_artifact_creature() {
-    cr!("707.9", "718.3", "718.3b");
+    cr!("707.9", "719.3", "719.3b");
     ruling!("Hulking Metamorph", "You can choose not to copy anything. In that case, Hulking Metamorph simply enters the battlefield as a 7/7 (or 3/3) artifact creature.");
     for (proto, pt) in [(false, (7, 7)), (true, (3, 3))] {
         let (t, m) = metamorph_copying_nothing(proto);

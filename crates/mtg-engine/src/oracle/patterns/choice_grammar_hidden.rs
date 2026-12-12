@@ -47,7 +47,10 @@ inventory::submit! { EffectPattern { name: "secretly choose", priority: 60, pars
 /// Whether a selection (as JSON) has a player choose objects: `Sel::Choose`, alone or
 /// added to objects chosen before (`Sel::Union`).
 fn chooses_objects(sel: &serde_json::Value) -> bool {
-    if sel.get("Choose").is_some_and(|c| c.get("chooser").is_some()) {
+    if sel
+        .get("Choose")
+        .is_some_and(|c| c.get("chooser").is_some())
+    {
         return true;
     }
     sel.get("Union")
@@ -66,8 +69,7 @@ fn mark_secret(v: serde_json::Value, n: &mut usize) -> serde_json::Value {
                 && (m
                     .get("Choose")
                     .is_some_and(|x| x.get("kind").is_some() && x.get("who").is_some())
-                    || m
-                        .get("Store")
+                    || m.get("Store")
                         .and_then(|x| x.get("sel"))
                         .is_some_and(chooses_objects));
             let m: serde_json::Map<String, J> =
@@ -271,7 +273,10 @@ fn guesses_whether(l: &str, b: &mut Builder) -> Option<Effect> {
     let mut right = Value::If(
         Box::new(cond),
         Box::new(Value::Var(GUESS)),
-        Box::new(Value::Diff(Box::new(Value::c(1)), Box::new(Value::Var(GUESS)))),
+        Box::new(Value::Diff(
+            Box::new(Value::c(1)),
+            Box::new(Value::Var(GUESS)),
+        )),
     );
     if let Some(d) = defined {
         right = Value::If(Box::new(d), Box::new(right), Box::new(Value::c(0)));
@@ -369,7 +374,9 @@ fn record_casts(e: &mut Effect) -> usize {
             1
         }
         Effect::Seq(v) => v.iter_mut().map(record_casts).sum(),
-        Effect::If { then, otherwise, .. } => record_casts(then) + record_casts(otherwise),
+        Effect::If {
+            then, otherwise, ..
+        } => record_casts(then) + record_casts(otherwise),
         _ => 0,
     }
 }

@@ -62,7 +62,11 @@ fn a_static_copy_effect_and_a_resolved_one_apply_in_timestamp_order_in_layer_1()
     assert_eq!(name(&t, bears), "Serra Angel");
     assert_eq!(t.pt(bears), (4, 4));
     assert!(has_kw(&t, bears, KeywordKind::Flying));
-    assert_eq!(name(&t, elves), "Hill Giant", "Mirrorweave's copy still applies to the Elves");
+    assert_eq!(
+        name(&t, elves),
+        "Hill Giant",
+        "Mirrorweave's copy still applies to the Elves"
+    );
     end_turn(&mut t);
     assert_eq!(name(&t, bears), "Serra Angel");
     assert_eq!(name(&t, elves), "Llanowar Elves");
@@ -104,10 +108,19 @@ fn a_text_change_in_layer_3_feeds_type_changes_in_layer_4() {
     // The displayed plural: "Plains" is its own plural, so "Islands" becomes "Plains"; a
     // word the basic land type only starts isn't changed; landwalk is.
     use mtg_engine::text_change::replace_words;
-    assert_eq!(replace_words("Islands you control", "Island", "Plains"), "Plains you control");
+    assert_eq!(
+        replace_words("Islands you control", "Island", "Plains"),
+        "Plains you control"
+    );
     assert_eq!(replace_words("Mountains", "Mountain", "Forest"), "Forests");
-    assert_eq!(replace_words("Mountainside", "Mountain", "Forest"), "Mountainside");
-    assert_eq!(replace_words("Forestwalk", "Forest", "Plains"), "Plainswalk");
+    assert_eq!(
+        replace_words("Mountainside", "Mountain", "Forest"),
+        "Mountainside"
+    );
+    assert_eq!(
+        replace_words("Forestwalk", "Forest", "Plains"),
+        "Plainswalk"
+    );
     // Island Fish Jasconius's "When you control no Islands, sacrifice this creature" reads
     // "no Plains" and its state trigger watches Plains: losing the Plains sacrifices it.
     let mut t = TestGame::new(2);
@@ -230,7 +243,12 @@ fn a_creature_turned_into_a_land_loses_its_creature_types_until_the_effect_ends(
     put_counters(&mut t, isamaru, counters::PLUS1, 1);
     t.g.recompute();
     assert!(has_subtype(&t, isamaru, "Goblin") && has_subtype(&t, isamaru, "Dog"));
-    let moon = cast_resolve(&mut t, P0, "Imprisoned in the Moon", &[Entity::Object(isamaru)]);
+    let moon = cast_resolve(
+        &mut t,
+        P0,
+        "Imprisoned in the Moon",
+        &[Entity::Object(isamaru)],
+    );
     t.g.recompute();
     assert!(is_type(&t, isamaru, CardType::Land));
     assert!(!is_type(&t, isamaru, CardType::Creature));

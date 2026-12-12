@@ -46,7 +46,11 @@ fn maze_of_ith_and_ith_on_an_untapped_attacker_still_prevent_its_damage() {
         t.resolve_all();
         go_to(&mut t, Step::EndOfCombat);
         assert!(t.on_battlefield(angel), "{name}");
-        assert_eq!((damage_on(&t, angel), damage_on(&t, wurm)), (0, 0), "{name}");
+        assert_eq!(
+            (damage_on(&t, angel), damage_on(&t, wurm)),
+            (0, 0),
+            "{name}"
+        );
     }
 }
 
@@ -164,7 +168,11 @@ fn spires_of_orazca_removed_attacker_still_attacked_for_raid() {
     assert_eq!(t.life(P1), 20);
     cast_card(&mut t, P0, "Wingmate Roc", &[]).unwrap();
     t.resolve_all();
-    assert_eq!(crate::r_s01_common::tokens(&t, P0).len(), 1, "raid satisfied");
+    assert_eq!(
+        crate::r_s01_common::tokens(&t, P0).len(),
+        1,
+        "raid satisfied"
+    );
 }
 
 #[test]
@@ -272,7 +280,10 @@ fn soul_snare_is_sacrificed_as_the_ability_is_activated() {
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     t.answer_targets(P1, &[obj(bears)]);
     activate_containing(&mut t, P1, snare, "Exile target").expect("activated");
-    assert!(t.in_graveyard(P1, "Soul Snare"), "sacrificed while activating");
+    assert!(
+        t.in_graveyard(P1, "Soul Snare"),
+        "sacrificed while activating"
+    );
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));

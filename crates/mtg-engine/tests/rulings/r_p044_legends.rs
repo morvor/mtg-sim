@@ -64,7 +64,11 @@ fn walk_exceptions_apply_to_every_blocker() {
         t.lands(P1, land, 1);
         let bears = t.battlefield(P1, "Grizzly Bears");
         attack_with(&mut t, &[(w, Entity::Player(P1))]);
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, w)]));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(bears, w)]),
+        );
         t.advance_to(P0, Step::DeclareBlockers);
         assert!(blocked_by(&t, w), "{lord} / {walker}");
         // Without the lord, the walker can't be blocked.
@@ -73,7 +77,11 @@ fn walk_exceptions_apply_to_every_blocker() {
         t.lands(P1, land, 1);
         let bears = t.battlefield(P1, "Grizzly Bears");
         attack_with(&mut t, &[(w, Entity::Player(P1))]);
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, w)]));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(bears, w)]),
+        );
         t.advance_to(P0, Step::DeclareBlockers);
         assert!(!blocked_by(&t, w), "{walker} alone");
     }
@@ -250,7 +258,10 @@ fn blind_seer_color_change_carries_over_to_the_permanent() {
     assert!(t.on_battlefield(bears));
     assert_eq!(t.obj_now(bears).chars.colors, ColorSet::single(Color::Blue));
     t.advance_to(P1, Step::Upkeep);
-    assert_eq!(t.obj_now(bears).chars.colors, ColorSet::single(Color::Green));
+    assert_eq!(
+        t.obj_now(bears).chars.colors,
+        ColorSet::single(Color::Green)
+    );
 }
 
 /// P0's upkeep with Hakim on the battlefield and Islands for its ability.
@@ -368,8 +379,14 @@ fn jolrael_animates_the_lands_the_player_controls_on_resolution() {
         "Jolrael, Empress of Beasts",
         "Only affects lands the target player controls when the ability resolves."
     );
-    ruling!("Jolrael, Empress of Beasts", "The lands do not get a creature type.");
-    ruling!("Jolrael, Empress of Beasts", "The lands retain their abilities.");
+    ruling!(
+        "Jolrael, Empress of Beasts",
+        "The lands do not get a creature type."
+    );
+    ruling!(
+        "Jolrael, Empress of Beasts",
+        "The lands retain their abilities."
+    );
     supported("Jolrael, Empress of Beasts");
     let mut t = TestGame::new(2);
     let j = t.battlefield(P0, "Jolrael, Empress of Beasts");
@@ -382,7 +399,11 @@ fn jolrael_animates_the_lands_the_player_controls_on_resolution() {
     assert!(o.is(CardType::Creature) && o.is(CardType::Land));
     assert_eq!(t.pt(forest), (3, 3));
     assert_eq!(
-        o.chars.subtypes.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+        o.chars
+            .subtypes
+            .iter()
+            .map(|s| s.as_str())
+            .collect::<Vec<_>>(),
         vec!["Forest"]
     );
     assert!(!o.chars.abilities.is_empty(), "it can still tap for {{G}}");
@@ -399,7 +420,10 @@ fn raksha_and_sun_quan_affect_themselves() {
         "Raksha Golden Cub",
         "Raksha Golden Cub is a Cat, so it also gets +2/+2 and double strike if it’s equipped."
     );
-    ruling!("Sun Quan, Lord of Wu", "Sun Quan’s ability affects Sun Quan itself.");
+    ruling!(
+        "Sun Quan, Lord of Wu",
+        "Sun Quan’s ability affects Sun Quan itself."
+    );
     supported("Raksha Golden Cub");
     supported("Sun Quan, Lord of Wu");
     supported("Bonesplitter");
@@ -444,7 +468,11 @@ fn the_legend_rule_needs_identical_names() {
         let x = t.battlefield(P0, a);
         let y = t.battlefield(P0, b);
         t.settle();
-        assert_eq!(t.on_battlefield(x) && t.on_battlefield(y), both, "{a} / {b}");
+        assert_eq!(
+            t.on_battlefield(x) && t.on_battlefield(y),
+            both,
+            "{a} / {b}"
+        );
     }
 }
 
@@ -480,7 +508,10 @@ fn ixidor_turns_face_up_without_the_morph_cost() {
 #[test]
 fn solkanar_doesnt_trigger_on_its_own_casting() {
     cr!("603.2", "113.6");
-    ruling!("Sol'kanar the Swamp King", "Will not trigger off itself being cast.");
+    ruling!(
+        "Sol'kanar the Swamp King",
+        "Will not trigger off itself being cast."
+    );
     supported("Sol'kanar the Swamp King");
     let mut t = TestGame::new(2);
     cast_spell(&mut t, P0, "Sol'kanar the Swamp King", &[]);

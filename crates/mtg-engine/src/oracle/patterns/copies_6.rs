@@ -94,7 +94,10 @@ inventory::submit! { FollowupPattern { name: "copies 6: that copy costs {N} less
 /// "{X}, [cost]: [effect choosing one card]. X is the mana value of that card." The card
 /// is chosen among those with mana value X (interpretation `x-defined-by-target`), as X is
 /// announced (CR 601.2b, `kw::choice_defining_x`).
-fn x_is_mana_value_of_chosen(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn x_is_mana_value_of_chosen(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let text = block.trim();
     let (cost, _) = text.split_once(": ")?;
     if !cost.contains("{X}") || cost.contains('"') {
@@ -196,7 +199,9 @@ fn copy_the_other(l: &str, b: &mut Builder) -> Option<Effect> {
     if !raw.contains("the same name as one of the cards exiled with ") {
         return None;
     }
-    Some(Effect::Custom(crate::kw::copy_the_other::COPY_THE_OTHER.into()))
+    Some(Effect::Custom(
+        crate::kw::copy_the_other::COPY_THE_OTHER.into(),
+    ))
 }
 
 inventory::submit! { EffectPattern { name: "copies 6: copy the other (exiled card)", priority: 50, parse: copy_the_other } }

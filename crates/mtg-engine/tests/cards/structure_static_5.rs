@@ -40,8 +40,14 @@ fn mass_hysteria_gives_all_creatures_haste() {
     assert!(!t.g.can_attack(mine));
     let mh = t.battlefield(P0, "Mass Hysteria");
     assert!(t.g.can_attack(mine));
-    assert!(t.obj_now(theirs).has_keyword(KeywordKind::Haste), "every player's");
-    assert!(!t.obj_now(land).has_keyword(KeywordKind::Haste), "creatures only");
+    assert!(
+        t.obj_now(theirs).has_keyword(KeywordKind::Haste),
+        "every player's"
+    );
+    assert!(
+        !t.obj_now(land).has_keyword(KeywordKind::Haste),
+        "creatures only"
+    );
     // A summoning-sick creature with haste attacks.
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(mine, Entity::Player(P1))], &[]);
@@ -64,7 +70,11 @@ fn possessed_centaur_threshold_pumps_turns_black_and_grants_an_ability() {
     let red = t.battlefield(P1, "Raging Goblin");
     mill(&mut t, P1, 7);
     mill(&mut t, P0, 6);
-    assert_eq!(t.pt(c), (3, 3), "six cards, and the opponent's graveyard doesn't count");
+    assert_eq!(
+        t.pt(c),
+        (3, 3),
+        "six cards, and the opponent's graveyard doesn't count"
+    );
     assert!(!t.obj_now(c).chars.colors.contains(Color::Black));
     let n_abilities = t.obj_now(c).chars.abilities.len();
     mill(&mut t, P0, 1);
@@ -92,7 +102,10 @@ fn pterodon_knight_has_flying_while_you_control_a_dinosaur() {
     let k = t.battlefield(P0, "Pterodon Knight");
     t.battlefield(P1, "Colossal Dreadmaw");
     t.g.recompute();
-    assert!(!t.obj_now(k).has_keyword(KeywordKind::Flying), "an opponent's Dinosaur");
+    assert!(
+        !t.obj_now(k).has_keyword(KeywordKind::Flying),
+        "an opponent's Dinosaur"
+    );
     let dino = t.battlefield(P0, "Colossal Dreadmaw");
     assert!(t.obj_now(k).has_keyword(KeywordKind::Flying));
     t.g.move_object(dino, Zone::Graveyard(P0), MoveCause::Destroy, None);
@@ -108,7 +121,10 @@ fn bone_picker_costs_3_less_if_a_creature_died_this_turn() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 1);
     let bp = t.hand(P0, "Bone Picker");
-    assert!(t.cast(P0, bp).try_go().is_err(), "{{3}}{{B}} with one Swamp");
+    assert!(
+        t.cast(P0, bp).try_go().is_err(),
+        "{{3}}{{B}} with one Swamp"
+    );
     assert!(t.in_hand(P0, "Bone Picker"));
     // An opponent's creature dying counts too.
     let theirs = t.battlefield(P1, "Grizzly Bears");
@@ -151,7 +167,10 @@ fn privileged_position_gives_your_other_permanents_hexproof() {
     let theirs = t.battlefield(P1, "Grizzly Bears");
     assert!(t.obj_now(bears).has_keyword(KeywordKind::Hexproof));
     assert!(t.obj_now(land).has_keyword(KeywordKind::Hexproof));
-    assert!(!t.obj_now(pp).has_keyword(KeywordKind::Hexproof), "other permanents");
+    assert!(
+        !t.obj_now(pp).has_keyword(KeywordKind::Hexproof),
+        "other permanents"
+    );
     assert!(!t.obj_now(theirs).has_keyword(KeywordKind::Hexproof));
     // An opponent can't target them, but can target the enchantment itself.
     t.set_step(P1, Step::PrecombatMain);
@@ -203,7 +222,10 @@ fn singer_of_swift_rivers_lets_you_cast_merfolk_as_though_they_had_flash() {
     assert!(t.cast(P0, bears).try_go().is_err(), "not a Merfolk");
     t.cast(P0, merfolk).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Merfolk of the Pearl Trident").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Merfolk of the Pearl Trident").len(),
+        1
+    );
     // The opponent's Merfolk don't get flash.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Singer of Swift Rivers");
@@ -249,7 +271,10 @@ fn expedition_healer_has_lifelink_with_another_cleric() {
     let h = t.battlefield(P0, "Expedition Healer");
     t.battlefield(P1, "Expedition Healer");
     t.g.recompute();
-    assert!(!t.obj_now(h).has_keyword(KeywordKind::Lifelink), "itself and an opponent's");
+    assert!(
+        !t.obj_now(h).has_keyword(KeywordKind::Lifelink),
+        "itself and an opponent's"
+    );
     t.battlefield(P0, "Expedition Healer");
     assert!(t.obj_now(h).has_keyword(KeywordKind::Lifelink));
     t.set_step(P0, Step::BeginningOfCombat);
@@ -294,7 +319,10 @@ fn out_of_the_way_costs_2_less_targeting_a_green_permanent() {
     let red = t.battlefield(P1, "Raging Goblin");
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Out of the Way");
-    assert!(t.cast(P0, s).target(red).try_go().is_err(), "full cost for a red one");
+    assert!(
+        t.cast(P0, s).target(red).try_go().is_err(),
+        "full cost for a red one"
+    );
     t.clear_answers();
     t.cast(P0, s).target(elf).go();
     t.resolve_all();
@@ -321,7 +349,10 @@ fn neurok_spy_cant_be_blocked_while_the_defender_controls_an_artifact() {
     let blocker = t.battlefield(P1, "Grizzly Bears");
     t.battlefield(P0, "Ornithopter");
     attack_with(&mut t, &[spy]);
-    assert!(t.g.can_block(blocker, spy), "only the attacker controls an artifact");
+    assert!(
+        t.g.can_block(blocker, spy),
+        "only the attacker controls an artifact"
+    );
     let mut t = TestGame::new(2);
     let spy = t.battlefield(P0, "Neurok Spy");
     let blocker = t.battlefield(P1, "Grizzly Bears");
@@ -378,7 +409,11 @@ fn divinity_of_pride_gets_plus_4_at_25_life() {
     t.g.gain_life(P1, 10);
     t.g.gain_life(P0, 4);
     t.g.recompute();
-    assert_eq!(t.pt(d), (4, 4), "24 life, and the opponent's life doesn't count");
+    assert_eq!(
+        t.pt(d),
+        (4, 4),
+        "24 life, and the opponent's life doesn't count"
+    );
     t.g.gain_life(P0, 1);
     t.g.recompute();
     assert_eq!(t.pt(d), (8, 8));
@@ -444,7 +479,10 @@ fn earthbending_student_gives_land_creatures_you_control_vigilance() {
     assert!(t.obj_now(arbor).has_keyword(KeywordKind::Vigilance));
     assert!(!t.obj_now(bears).has_keyword(KeywordKind::Vigilance));
     assert!(!t.obj_now(s).has_keyword(KeywordKind::Vigilance));
-    assert!(!t.obj_now(land).has_keyword(KeywordKind::Vigilance), "not a creature");
+    assert!(
+        !t.obj_now(land).has_keyword(KeywordKind::Vigilance),
+        "not a creature"
+    );
     assert!(!t.obj_now(theirs).has_keyword(KeywordKind::Vigilance));
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(

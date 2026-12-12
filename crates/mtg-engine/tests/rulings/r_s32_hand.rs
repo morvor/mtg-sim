@@ -5,8 +5,8 @@
 
 use crate::r_s01_common::*;
 use crate::r_s04_common::{ability_targets, add_mana, hand_names, spell_targets};
-use crate::r_s06_common::has_kw;
 use crate::r_s05_common::move_to;
+use crate::r_s06_common::has_kw;
 use crate::r_s13_common::pregame;
 use crate::r_s25_common::cast_new;
 use crate::r_s29_common::put_counters;
@@ -94,7 +94,11 @@ fn you_may_discard_your_hand_even_with_no_cards_in_it() {
     t.answer_yes(P0, true);
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), 2, "discarded the empty hand, then drew two");
+    assert_eq!(
+        t.hand_size(P0),
+        2,
+        "discarded the empty hand, then drew two"
+    );
 }
 
 #[test]
@@ -139,10 +143,7 @@ fn x_doesnt_change_when_a_revealed_card_leaves_the_hand() {
     let growth = t.hand(P0, "Giant Growth");
     add_mana(&mut t, P0, ManaType::C, 1);
     t.answer(P0, DecisionKind::X, Answer::Number(2));
-    t.answer_choose(
-        P0,
-        &[Entity::Object(elves), Entity::Object(growth)],
-    );
+    t.answer_choose(P0, &[Entity::Object(elves), Entity::Object(growth)]);
     t.activate(P0, martyr, 0, &[Entity::Object(bears)])
         .expect("activate Martyr of Spores");
     assert!(t.in_graveyard(P0, "Martyr of Spores"));
@@ -265,7 +266,11 @@ fn a_hand_over_the_maximum_is_fine_until_its_players_cleanup_step() {
     }
     t.set_step(P0, Step::End);
     t.settle();
-    assert_eq!(t.hand_size(P0), 4, "more than the maximum until the cleanup step");
+    assert_eq!(
+        t.hand_size(P0),
+        4,
+        "more than the maximum until the cleanup step"
+    );
     t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.hand_size(P0), 1);
     assert_eq!(t.life(P0), 17, "three discards");
@@ -387,14 +392,21 @@ fn the_face_down_pile_put_into_your_hand_isnt_revealed() {
     assert!(!log.contains("reveals Grizzly Bears"), "{log}");
     let offered = crate::r_s32_common::options_offered(&t, from);
     assert!(
-        offered.iter().flatten().any(|o| o.contains("face-down pile of 1")),
+        offered
+            .iter()
+            .flatten()
+            .any(|o| o.contains("face-down pile of 1")),
         "{offered:?}"
     );
     // Riddles in the Dark: "Look at the top four cards of your library and separate them
     // into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put
     // that pile into your hand and the other into your graveyard."
     let mut t = TestGame::new(2);
-    let top = stack_library(&mut t, P0, &["Grizzly Bears", "Shock", "Hill Giant", "Forest"]);
+    let top = stack_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Shock", "Hill Giant", "Forest"],
+    );
     t.answer_choose(P0, &[Entity::Object(top[0]), Entity::Object(top[1])]);
     t.answer(P1, DecisionKind::Option, Answer::Index(0));
     cast_new(&mut t, P0, "Riddles in the Dark", &[]);

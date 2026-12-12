@@ -431,7 +431,7 @@ fn orochi_soul_reaver_owner_cant_look_at_the_manifested_card() {
 
 #[test]
 fn a_manifested_double_faced_card_cant_transform_and_turns_up_front_face() {
-    cr!("712.15", "712.15a", "701.40b");
+    cr!("712.12", "712.12a", "701.40b");
     ruling!(
         "Omarthis, Ghostfire Initiate",
         "If a double-faced card is manifested, it will be put onto the battlefield face down. While face down, a transforming double-faced card can't transform or convert."

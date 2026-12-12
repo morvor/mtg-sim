@@ -22,7 +22,8 @@ fn untap_tapped_cost(p: &str) -> Option<CostPart> {
         return None;
     };
     let (f, _, tail) = parse_object_phrase(r)?;
-    if !end(tail).is_empty() || !format!("{f:?}").contains(&format!("ControlledBy({controller:?})")) {
+    if !end(tail).is_empty() || !format!("{f:?}").contains(&format!("ControlledBy({controller:?})"))
+    {
         return None;
     }
     Some(CostPart::UntapTapped {

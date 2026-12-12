@@ -18,7 +18,6 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-
 /// The original spell: Blaze ("Blaze deals X damage to any target.") with X = 2 at P1, or
 /// Izzet Charm choosing its second mode ("Izzet Charm deals 2 damage to target creature.")
 /// at P1's Hill Giant (3/3).

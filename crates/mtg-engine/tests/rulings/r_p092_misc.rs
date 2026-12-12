@@ -285,6 +285,14 @@ fn bolass_citadel_lets_you_look_at_the_top_card_without_priority() {
     t.advance_to(P1, Step::Upkeep);
     // P1 has priority in P1's turn; P0 still may look; P1 may not.
     assert_eq!(t.zone(top), Zone::Library(P0));
-    assert!(mtg_engine::zones::can_see_in_library(&t.g, P0, t.g.current(top)));
-    assert!(!mtg_engine::zones::can_see_in_library(&t.g, P1, t.g.current(top)));
+    assert!(mtg_engine::zones::can_see_in_library(
+        &t.g,
+        P0,
+        t.g.current(top)
+    ));
+    assert!(!mtg_engine::zones::can_see_in_library(
+        &t.g,
+        P1,
+        t.g.current(top)
+    ));
 }

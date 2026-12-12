@@ -225,9 +225,8 @@ fn dragonkin_berserkers_reduced_boast_cost_is_locked_in_once_paid() {
         }),
     );
     let from = t.asked().len();
-    let ok = t.g.run_until(1_000, |g| {
-        g.stack.len() == 1 && g.turn.priority == Some(P1)
-    });
+    let ok =
+        t.g.run_until(1_000, |g| g.stack.len() == 1 && g.turn.priority == Some(P1));
     assert!(ok);
     // P1 couldn't act before the ability was on the stack and paid for: {4}{R} less {2}.
     assert!(!asked_since(&t, from)

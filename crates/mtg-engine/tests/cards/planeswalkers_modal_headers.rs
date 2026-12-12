@@ -148,7 +148,11 @@ fn a_random_mode_is_chosen_as_the_trigger_is_put_on_the_stack() {
         "Umaro, Raging Yeti",
         "As you put Umaro's triggered ability on the stack, you choose a mode at random."
     );
-    assert_supported(&["Umaro, Raging Yeti", "Cult of Skaro", "Summon: Magus Sisters"]);
+    assert_supported(&[
+        "Umaro, Raging Yeti",
+        "Cult of Skaro",
+        "Summon: Magus Sisters",
+    ]);
     let mut seen = std::collections::BTreeSet::new();
     for seed in 0..8 {
         let mut t = TestGame::with_config(
@@ -231,10 +235,7 @@ fn demonic_pact_modes_are_used_up_until_only_losing_remains() {
 #[test]
 fn each_demonic_pact_tracks_its_own_modes() {
     cr!("700.2b");
-    ruling!(
-        "Demonic Pact",
-        "refers only to that specific Demonic Pact"
-    );
+    ruling!("Demonic Pact", "refers only to that specific Demonic Pact");
     let mut t = TestGame::new(2);
     let first = t.battlefield(P0, "Demonic Pact");
     choose_modes(&mut t, P0, &[2]);

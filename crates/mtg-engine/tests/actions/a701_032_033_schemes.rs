@@ -46,7 +46,13 @@ fn scheme_deck(t: &mut TestGame, p: PlayerId, names: &[&str]) -> Vec<ObjectId> {
 }
 
 fn set_in_motion(t: &mut TestGame, p: PlayerId, n: i32) {
-    run(t, p, None, ka(KeywordAction::SetInMotion, Sel::None, n), &[]);
+    run(
+        t,
+        p,
+        None,
+        ka(KeywordAction::SetInMotion, Sel::None, n),
+        &[],
+    );
     t.resolve_all();
 }
 
@@ -115,7 +121,10 @@ fn setting_a_scheme_in_motion_moves_it_off_the_deck_face_up() {
     let mut t = archenemy_game();
     let ids = scheme_deck(&mut t, P0, &[ROOTS, SKYWARD]);
     set_in_motion(&mut t, P0, 1);
-    assert_eq!(custom_events(&t, SET_IN_MOTION), vec![(Some(P0), Some(ids[0]), 0)]);
+    assert_eq!(
+        custom_events(&t, SET_IN_MOTION),
+        vec![(Some(P0), Some(ids[0]), 0)]
+    );
     // "When you set this scheme in motion, create five 1/1 green Saproling creature
     // tokens." Then, not ongoing, it goes to the bottom of the scheme deck.
     assert_eq!(tokens(&t, "Saproling"), 5);
@@ -188,7 +197,13 @@ fn only_a_face_up_ongoing_scheme_can_be_abandoned() {
     abandon(&mut t, ids[1]);
     assert!(custom_events(&t, ABANDONED).is_empty());
     // A face-up non-ongoing scheme (its trigger is waiting, so it's still face up).
-    run(&mut t, P0, None, ka(KeywordAction::SetInMotion, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::SetInMotion, Sel::None, 1),
+        &[],
+    );
     assert_eq!(face_up(&t), vec![ROOTS]);
     abandon(&mut t, ids[0]);
     assert!(custom_events(&t, ABANDONED).is_empty());

@@ -242,6 +242,10 @@ fn rhuk_moves_all_or_none_of_the_equipment_when_it_attacks_or_dies() {
         } else {
             Some(obj(bears))
         };
-        assert_eq!((on(&t, a), on(&t, b)), (want, want), "dies {dies}, yes {yes}");
+        assert_eq!(
+            (on(&t, a), on(&t, b)),
+            (want, want),
+            "dies {dies}, yes {yes}"
+        );
     }
 }

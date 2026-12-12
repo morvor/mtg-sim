@@ -1,7 +1,7 @@
 //! CR 104.4a, 800.4a: players who lose at the same time leave the game together, whatever
 //! their seats. Found by the seat symmetry property (docs/PROPERTIES.md): when several
 //! players lost at once, only the first one in seat order had their objects leave the
-//! game (the next ones found the game already over); in a subgame (CR 729) that sent the
+//! game (the next ones found the game already over); in a subgame (CR 730) that sent the
 //! main-game hand and permanents of the player in the lowest seat into their library.
 
 use mtg_engine::testing::*;
@@ -33,7 +33,7 @@ fn players_losing_at_once_in_a_game_that_goes_on_both_leave() {
 
 #[test]
 fn a_player_leaving_a_subgame_keeps_their_main_game_cards() {
-    cr!("729.4", "729.5", "800.4a");
+    cr!("730.4", "730.5", "800.4a");
     let mut t = TestGame::new(3);
     let bears = t.hand(P2, "Grizzly Bears");
     let wurm = t.battlefield(P2, "Craw Wurm");
@@ -48,7 +48,7 @@ fn a_player_leaving_a_subgame_keeps_their_main_game_cards() {
 
 #[test]
 fn players_losing_a_subgame_together_keep_their_main_game_cards() {
-    cr!("729.5", "104.4a");
+    cr!("730.5", "104.4a");
     let mut t = TestGame::new(3);
     let cards: Vec<ObjectId> = [P0, P1, P2]
         .iter()

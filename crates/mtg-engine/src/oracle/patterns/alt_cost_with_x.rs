@@ -30,7 +30,13 @@ fn alternative_cost_with_x(text: &str, _ctx: &CompileContext) -> Option<Vec<Abil
     };
     if cost.mana.is_some()
         || !crate::x_cost_filters::part_has_x_filter(part)
-        || !matches!(part, CostPart::Exile { count: Value::Const(1), .. })
+        || !matches!(
+            part,
+            CostPart::Exile {
+                count: Value::Const(1),
+                ..
+            }
+        )
     {
         return None;
     }

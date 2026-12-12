@@ -80,7 +80,9 @@ fn a_wish_reveals_the_card_it_puts_into_your_hand() {
     t.resolve();
     assert!(t.in_hand(P0, "Ornithopter"));
     assert!(
-        t.g.log.iter().any(|e| e.text.contains("reveals") && e.text.contains("Ornithopter")),
+        t.g.log
+            .iter()
+            .any(|e| e.text.contains("reveals") && e.text.contains("Ornithopter")),
         "{:?}",
         t.g.log.iter().map(|e| &e.text).collect::<Vec<_>>()
     );
@@ -112,10 +114,7 @@ fn the_attacking_player_creates_the_treasure_once_per_attack() {
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Grizzly Bears");
     t.set_step(P0, mtg_engine::turn::Step::BeginningOfCombat);
-    t.attack(
-        &[(a, Entity::Player(P1)), (b, Entity::Player(P2))],
-        &[],
-    );
+    t.attack(&[(a, Entity::Player(P1)), (b, Entity::Player(P2))], &[]);
     t.resolve_all();
     // Jolene doubles nothing here: "one or more Treasure tokens ... plus an additional
     // Treasure token" makes the one Treasure two.
@@ -179,7 +178,11 @@ fn a_batched_attack_trigger_refers_to_all_the_attacking_creatures() {
         "triggered",
     ));
     let mut t = TestGame::new(3);
-    t.custom(P0, mtg_engine::card::CardDef::custom(chars), Zone::Battlefield);
+    t.custom(
+        P0,
+        mtg_engine::card::CardDef::custom(chars),
+        Zone::Battlefield,
+    );
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Grizzly Bears");
     let c = t.battlefield(P0, "Grizzly Bears");
@@ -218,8 +221,10 @@ fn a_conditional_trigger_effect_isnt_an_intervening_if_clause() {
             otherwise: Box::new(Effect::Noop),
         }),
     );
-    let mut intervening =
-        TriggeredAbility::new(TriggerCond::EntersBattlefield(Filter::Source), Body::effect(draw));
+    let mut intervening = TriggeredAbility::new(
+        TriggerCond::EntersBattlefield(Filter::Source),
+        Body::effect(draw),
+    );
     intervening.intervening_if = Some(cond);
     let render = |t: TriggeredAbility| {
         let a = AbilityDef::new(AbilityKind::Triggered(t), "");

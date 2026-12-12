@@ -1,4 +1,4 @@
-//! Oracle patterns for flip cards (CR 710) and flipped merged permanents (CR 730.2h):
+//! Oracle patterns for flip cards (CR 710) and flipped merged permanents (CR 731.2h):
 //! "flip ~", "flip this creature", "flip it".
 
 use super::EffectPattern;

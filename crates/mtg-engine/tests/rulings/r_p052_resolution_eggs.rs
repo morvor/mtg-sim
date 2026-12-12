@@ -1,7 +1,7 @@
 //! Rulings batch P052 — sacrificial artifacts and how their abilities resolve: illegal
 //! targets (CR 608.2b), coin flips and a sacrifice the controller can't perform
 //! (CR 705, 701.21a), revealing (CR 701.20b), searching without revealing (CR 701.23),
-//! controlling a player's next turn (CR 723.1b), a counterspell that checks the mana spent
+//! controlling a player's next turn (CR 724.1b), a counterspell that checks the mana spent
 //! (CR 601.2h, 603.4), and Foods that aren't tokens (CR 205.3g).
 
 use crate::r_p046_common::*;
@@ -164,7 +164,10 @@ fn dragonspark_reactor_damages_whichever_targets_are_still_legal() {
 fn sorcerers_strongbox_draws_on_a_won_flip_even_without_the_box() {
     cr!("705.2", "701.21a", "608.2c");
     supported("Sorcerer's Strongbox");
-    ruling!("Sorcerer's Strongbox", "If you lose the flip, nothing happens.");
+    ruling!(
+        "Sorcerer's Strongbox",
+        "If you lose the flip, nothing happens."
+    );
     let mut t = TestGame::new(2);
     let bx = t.battlefield(P0, "Sorcerer's Strongbox");
     crate::r_p017_common::load_coins(&mut t, &[false]);
@@ -266,7 +269,7 @@ fn treasure_chest_puts_the_found_card_into_hand_unrevealed() {
 
 #[test]
 fn the_dominion_bracelet_controls_the_next_turn_actually_taken() {
-    cr!("723.1b", "500.11");
+    cr!("724.1b", "500.11");
     ruling!(
         "The Dominion Bracelet",
         "If the targeted player skips their next turn, you’ll control the next turn the affected player actually takes."
@@ -328,7 +331,11 @@ fn vexing_bauble_counters_only_spells_no_mana_was_spent_on() {
         let hand = t.hand_size(P0);
         t.cast(P0, div).method(CastMethod::Free).go();
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand - 1 + if thorn { 2 } else { 0 }, "{thorn}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand - 1 + if thorn { 2 } else { 0 },
+            "{thorn}"
+        );
     }
 }
 

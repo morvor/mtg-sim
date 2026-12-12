@@ -58,7 +58,7 @@ fn eat_to_extinction_illegal_target_means_no_surveil_and_kept_card_stays_on_top(
 
 #[test]
 fn celestus_sanctifier_the_other_card_stays_on_top() {
-    cr!("701.25a", "731.1");
+    cr!("701.25a", "732.1");
     ruling!(
         "Celestus Sanctifier",
         "The card you don't put into your graveyard stays on top of your library."
@@ -364,14 +364,15 @@ fn glowcap_lantern_needs_to_be_on_a_creature_you_control() {
 
 #[test]
 fn esper_maduins_mana_chapter_uses_the_stack() {
-    cr!("714.2b", "605.5a");
+    cr!("715.2b", "605.5a");
     ruling!(
         "Esper Origins // Summon: Esper Maduin",
         "Summon: Esper Maduin's second chapter ability isn't a mana ability. It uses the stack and can be responded to."
     );
     supported("Esper Origins // Summon: Esper Maduin");
     let mut t = TestGame::new(2);
-    let saga = crate::r_s17_common::enter_transformed(&mut t, P0, "Esper Origins // Summon: Esper Maduin");
+    let saga =
+        crate::r_s17_common::enter_transformed(&mut t, P0, "Esper Origins // Summon: Esper Maduin");
     t.resolve_all();
     crate::r_s19_common::add_lore(&mut t, saga, 1);
     assert_eq!(crate::r_s19_common::chapters_on_stack(&t, saga), vec![2]);
@@ -432,7 +433,9 @@ fn ponder_and_natural_selection() {
     let shuffles = |t: &TestGame| {
         t.g.turn_events
             .iter()
-            .filter(|e| matches!(e, mtg_engine::events::Event::Shuffled { player } if *player == P0))
+            .filter(
+                |e| matches!(e, mtg_engine::events::Event::Shuffled { player } if *player == P0),
+            )
             .count()
     };
     assert_eq!(shuffles(&t), 1);
@@ -442,7 +445,13 @@ fn ponder_and_natural_selection() {
     t.answer_yes(P0, false);
     cast_resolve(&mut t, P0, "Ponder", &[]);
     assert_eq!(shuffles(&t), 0);
-    assert_eq!(cards.iter().filter(|c| t.zone(**c) == Zone::Hand(P0)).count(), 1);
+    assert_eq!(
+        cards
+            .iter()
+            .filter(|c| t.zone(**c) == Zone::Hand(P0))
+            .count(),
+        1
+    );
     // Natural Selection targets a player: it can't target one with hexproof.
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Leyline of Sanctity");

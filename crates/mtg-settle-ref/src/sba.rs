@@ -617,7 +617,7 @@ fn chapters(o: &Object) -> Vec<u32> {
         .collect()
 }
 
-/// A Saga's final chapter number (CR 714.2d), if it has chapter abilities.
+/// A Saga's final chapter number (CR 715.2d), if it has chapter abilities.
 pub fn final_chapter(o: &Object) -> Option<u32> {
     chapters(o).into_iter().max()
 }
@@ -994,7 +994,7 @@ pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> 
     let o = obj_mut(state, id)?;
     let lki = Box::new(o.clone());
     let from = o.zone;
-    // A transformed permanent leaving the battlefield has its front face elsewhere (712.8a);
+    // A transformed permanent leaving the battlefield has its front face elsewhere (712.6a);
     // a bestowed Aura that changes zones is a new object, not bestowed (702.103b, 400.7).
     if o.transformed {
         turn_over(o);
@@ -1083,7 +1083,7 @@ fn perform_loss_instruction(
                 _ => return,
             };
             push(out, e);
-            // 712.14a: a card with no other face stays in exile.
+            // 712.11a: a card with no other face stays in exile.
             if obj(state, exiled)
                 .and_then(|o| o.other_face.as_ref())
                 .is_none()
@@ -1247,7 +1247,7 @@ pub fn cease_to_be_bestowed(o: &mut Object) {
     }
 }
 
-/// Turn a double-faced object over (CR 701.27a, 712.14a): its other face becomes its
+/// Turn a double-faced object over (CR 701.27a, 712.11a): its other face becomes its
 /// characteristics, and its current ones the other face. A planeswalker face gets its
 /// printed loyalty in loyalty counters (306.5b) — it is entering the battlefield.
 pub fn turn_over(o: &mut Object) {

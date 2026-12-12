@@ -109,9 +109,8 @@ fn a_spell_affects_and_checks_only_the_battlefield_unless_it_says_otherwise() {
     assert!(t.is_live(in_gy) && t.zone(in_gy) == Zone::Graveyard(P0));
     // Checking "creatures" counts only those on the battlefield.
     t.battlefield(P1, "Grizzly Bears");
-    let n = t
-        .g
-        .eval_value(&Value::Count(Filter::creature()), &Ctx::new(None, P0));
+    let n =
+        t.g.eval_value(&Value::Count(Filter::creature()), &Ctx::new(None, P0));
     assert_eq!(n, 1);
 }
 
@@ -212,7 +211,10 @@ fn the_owner_arranges_cards_put_into_their_graveyard_at_the_same_time() {
             ["Hill Giant", "Grizzly Bears", "Wrath of God"]
         };
         assert_eq!(gy, expected);
-        assert_eq!(names_of(&t, &t.g.player(P1).graveyard.clone()), ["Craw Wurm"]);
+        assert_eq!(
+            names_of(&t, &t.g.player(P1).graveyard.clone()),
+            ["Craw Wurm"]
+        );
     }
 }
 

@@ -4,7 +4,7 @@
 //!   is the controller of the spell or ability putting them, the player paying a cost
 //!   that puts them, the controller of the source of damage that results in counters
 //!   (wither, infect, toxic: CR 702.80a, 702.90b–c, 702.164c), the player a turn-based
-//!   action has put them (a Saga's lore counter, CR 714.3c), or, for counters a permanent
+//!   action has put them (a Saga's lore counter, CR 715.3c), or, for counters a permanent
 //!   enters with, the player the effect names (tribute's chosen opponent, CR 702.104a) or
 //!   else the permanent's controller. Only counters put by the effect of a spell or
 //!   ability are put "by an effect" (CR 609.1): not counters put as a cost ("those
@@ -143,7 +143,7 @@ impl CounterPut {
         }
     }
 
-    /// Counters `p` puts as a turn-based or special action (CR 714.3c, 116.2f).
+    /// Counters `p` puts as a turn-based or special action (CR 715.3c, 116.2f).
     pub fn rule(p: PlayerId) -> CounterPut {
         CounterPut {
             source: None,

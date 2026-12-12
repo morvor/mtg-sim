@@ -11,7 +11,10 @@ use mtg_engine::*;
 #[test]
 fn preventing_damage_in_response_works_but_not_after_the_spell_resolves() {
     cr!("615.1a");
-    cr_example!("615.4", "activate an ability that prevents damage in response");
+    cr_example!(
+        "615.4",
+        "activate an ability that prevents damage in response"
+    );
     supported("Samite Healer");
     let mut t = TestGame::new(2);
     let healer = t.battlefield(P0, "Samite Healer");

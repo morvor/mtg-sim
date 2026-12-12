@@ -100,7 +100,8 @@ fn another_effect_putting_an_exiled_card_onto_the_battlefield_doesnt_trigger_it(
     t.answer_targets(P0, &[Entity::Object(mine), Entity::Object(stolen)]);
     let lag = t.enter(P0, "Lagrella, the Magpie");
     t.resolve_all();
-    let exiled = t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
+    let exiled =
+        t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
     t.g.move_object(
         exiled,
         mtg_engine::object::Zone::Battlefield,

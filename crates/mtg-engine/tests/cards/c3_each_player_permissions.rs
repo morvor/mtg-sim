@@ -47,13 +47,15 @@ fn rocco_each_player_plays_their_own_card_until_your_next_end_step() {
     // During P1's turn, P1 may cast the card P1 exiled (not P0's, which is P0's).
     t.advance_to(P1, Step::PrecombatMain);
     assert!(t.play_land(P1, p0_x).is_err(), "P1 can't play P0's card");
-    t.cast_with(P1, p1_x, &[]).expect("P1 casts the card they exiled");
+    t.cast_with(P1, p1_x, &[])
+        .expect("P1 casts the card they exiled");
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     // P0 plays theirs in P0's next turn, before P0's next end step.
     t.advance_to(P0, Step::PrecombatMain);
     let p0_x = t.g.current(p0_card);
-    t.play_land(P0, p0_x).expect("P0 plays the card they exiled");
+    t.play_land(P0, p0_x)
+        .expect("P0 plays the card they exiled");
     assert_eq!(t.zone(t.g.current(p0_card)), Zone::Battlefield);
 }
 
@@ -116,7 +118,8 @@ fn memory_vessel_players_play_exiled_cards_but_not_from_their_hands() {
     let p1_shock = t.library_top(P1, "Shock");
     let p0_hand = t.hand(P0, "Lightning Bolt");
     let p1_hand = t.hand(P1, "Shock");
-    t.activate(P0, vessel, 0, &[]).expect("activate Memory Vessel");
+    t.activate(P0, vessel, 0, &[])
+        .expect("activate Memory Vessel");
     t.resolve_all();
     let p0_x = t.g.current(p0_bolt);
     let p1_x = t.g.current(p1_shock);
@@ -124,7 +127,8 @@ fn memory_vessel_players_play_exiled_cards_but_not_from_their_hands() {
     // P0 can't cast the Bolt in hand, but can cast the exiled one.
     assert!(t.cast_with(P0, p0_hand, &[Entity::Player(P1)]).is_err());
     t.clear_answers();
-    t.cast_with(P0, p0_x, &[Entity::Player(P1)]).expect("cast the exiled Bolt");
+    t.cast_with(P0, p0_x, &[Entity::Player(P1)])
+        .expect("cast the exiled Bolt");
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     // P0 can't play P1's card.
@@ -134,12 +138,14 @@ fn memory_vessel_players_play_exiled_cards_but_not_from_their_hands() {
     t.advance_to(P1, Step::PrecombatMain);
     assert!(t.cast_with(P1, p1_hand, &[Entity::Player(P0)]).is_err());
     t.clear_answers();
-    t.cast_with(P1, p1_x, &[Entity::Player(P0)]).expect("cast the exiled Shock");
+    t.cast_with(P1, p1_x, &[Entity::Player(P0)])
+        .expect("cast the exiled Shock");
     t.resolve_all();
     assert_eq!(t.life(P0), 18);
     // Until P0's next turn: then hands are usable again.
     t.advance_to(P0, Step::PrecombatMain);
-    t.cast_with(P0, p0_hand, &[Entity::Player(P1)]).expect("cast from hand again");
+    t.cast_with(P0, p0_hand, &[Entity::Player(P1)])
+        .expect("cast from hand again");
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
 }
@@ -221,7 +227,8 @@ fn expedited_inheritance_until_the_end_of_their_next_turn() {
     assert_eq!(t.zone(forest_x), Zone::Exile, "{}", t.dump_log());
     // P0's next turn isn't "their next turn": P1 plays the Forest in P1's turn.
     t.advance_to(P1, Step::PrecombatMain);
-    t.play_land(P1, forest_x).expect("P1 plays the exiled Forest");
+    t.play_land(P1, forest_x)
+        .expect("P1 plays the exiled Forest");
     assert_eq!(t.zone(t.g.current(forest)), Zone::Battlefield);
 }
 
@@ -309,7 +316,8 @@ fn ian_malcolm_only_the_active_player_casts_them() {
     assert!(t.cast_with(P1, shock_x, &[Entity::Player(P0)]).is_err());
     t.clear_answers();
     // P0 casts P1's Bolt.
-    t.cast_with(P0, bolt_x, &[Entity::Player(P1)]).expect("P0 casts it");
+    t.cast_with(P0, bolt_x, &[Entity::Player(P1)])
+        .expect("P0 casts it");
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
 }
@@ -346,7 +354,8 @@ fn suspend_aggression_each_owner_plays_their_card_until_the_end_of_their_next_tu
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     // P0's Bolt: still in P0's next turn.
     t.advance_to(P0, Step::PrecombatMain);
-    t.cast_with(P0, bolt_x, &[Entity::Player(P1)]).expect("P0 casts the Bolt");
+    t.cast_with(P0, bolt_x, &[Entity::Player(P1)])
+        .expect("P0 casts the Bolt");
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
 }
@@ -373,7 +382,8 @@ fn apple_of_eden_plays_the_opponents_exiled_hand_and_returns_the_rest() {
     assert_eq!(t.hand_size(P1), 0);
     assert_eq!(t.life(P0), 16);
     // A Plains pays for the Bolt; its owner draws a card.
-    t.cast_with(P0, bolt_x, &[Entity::Player(P1)]).expect("cast the Bolt");
+    t.cast_with(P0, bolt_x, &[Entity::Player(P1)])
+        .expect("cast the Bolt");
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.hand_size(P1), 1);

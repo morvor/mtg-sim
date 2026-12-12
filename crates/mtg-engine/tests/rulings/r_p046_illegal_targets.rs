@@ -89,7 +89,10 @@ fn rime_chill_with_every_target_illegal_doesnt_draw() {
     // P0's Rime Chill targets P1's Bears and Hill Giant (one target slot, "up to two").
     let rime_chill = |gone: &[usize]| {
         let mut t = TestGame::new(2);
-        let both = [t.battlefield(P1, "Grizzly Bears"), t.battlefield(P1, "Hill Giant")];
+        let both = [
+            t.battlefield(P1, "Grizzly Bears"),
+            t.battlefield(P1, "Hill Giant"),
+        ];
         let s = t.hand(P0, "Rime Chill");
         fill_pool(&mut t, P0, 7);
         t.cast(P0, s)
@@ -125,7 +128,10 @@ fn pest_infestation_with_every_target_illegal_creates_no_pests() {
     let b = t.battlefield(P1, "Glorious Anthem");
     let s = t.hand(P0, "Pest Infestation");
     fill_pool(&mut t, P0, 5);
-    t.cast(P0, s).x(2).targets(&[Entity::Object(a), Entity::Object(b)]).go();
+    t.cast(P0, s)
+        .x(2)
+        .targets(&[Entity::Object(a), Entity::Object(b)])
+        .go();
     bounce(&mut t, a);
     bounce(&mut t, b);
     t.resolve_all();
@@ -136,7 +142,10 @@ fn pest_infestation_with_every_target_illegal_creates_no_pests() {
     let b = t.battlefield(P1, "Glorious Anthem");
     let s = t.hand(P0, "Pest Infestation");
     fill_pool(&mut t, P0, 5);
-    t.cast(P0, s).x(2).targets(&[Entity::Object(a), Entity::Object(b)]).go();
+    t.cast(P0, s)
+        .x(2)
+        .targets(&[Entity::Object(a), Entity::Object(b)])
+        .go();
     bounce(&mut t, a);
     t.resolve_all();
     assert_eq!(pests(&t), 4);

@@ -146,7 +146,10 @@ fn a_land_with_two_basic_land_types_produces_either_color_but_all_the_same() {
     assert_eq!(tap_for_mana(&mut t, tundra, Some(0)), vec![ManaType::G]);
     assert_eq!(tap_for_mana(&mut t, tundra, Some(1)), vec![ManaType::R]);
     // Paying costs, it makes whichever color is needed.
-    for (spell, target) in [("Lightning Bolt", Entity::Player(P1)), ("Giant Growth", Entity::Object(island))] {
+    for (spell, target) in [
+        ("Lightning Bolt", Entity::Player(P1)),
+        ("Giant Growth", Entity::Object(island)),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Naked Singularity");
         t.battlefield(P0, "Tundra");
@@ -175,7 +178,8 @@ fn a_land_with_two_basic_land_types_produces_either_color_but_all_the_same() {
         let produced = tap_for_mana(&mut t, tundra, Some(first));
         assert_eq!(produced.len(), 2);
         assert!(
-            produced == vec![ManaType::R, ManaType::R] || produced == vec![ManaType::G, ManaType::G],
+            produced == vec![ManaType::R, ManaType::R]
+                || produced == vec![ManaType::G, ManaType::G],
             "{produced:?}"
         );
     }

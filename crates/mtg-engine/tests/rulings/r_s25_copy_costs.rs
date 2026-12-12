@@ -32,7 +32,11 @@ fn kicked_burst_lightning_copy(
     t.lands(P0, "Mountain", 1);
     t.lands(P0, "Wastes", 4);
     let card = t.hand(P0, "Burst Lightning");
-    let burst = t.cast(P0, card).kicked(true).target(Entity::Player(P1)).go();
+    let burst = t
+        .cast(P0, card)
+        .kicked(true)
+        .target(Entity::Player(P1))
+        .go();
     start(&mut t, burst);
     let from = t.asked().len();
     keep_copy_targets(&mut t, P0);

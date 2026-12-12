@@ -55,7 +55,7 @@ fn cloak_with_ransom_note(t: &mut TestGame, top: &str) -> ObjectId {
 
 #[test]
 fn a_cloaked_double_faced_card_cant_transform_and_turns_face_up_front_face_up() {
-    cr!("701.58a", "701.58b", "712.15", "712.15a", "701.27a");
+    cr!("701.58a", "701.58b", "712.12", "712.12a", "701.27a");
     ruling!(
         "Cryptic Coat",
         "If a double-faced card is cloaked, it will be put onto the battlefield face down. While face down, it can't transform. If the front face of the card is a creature card, you can turn it face up by paying its mana cost. If you do, its front face will be up."

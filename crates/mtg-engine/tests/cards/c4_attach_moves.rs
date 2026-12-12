@@ -13,8 +13,14 @@ use mtg_engine::*;
 #[test]
 fn infectious_rage_returns_to_a_creature_it_can_enchant() {
     cr!("303.4f", "702.16c");
-    ruling!("Infectious Rage", "you can't place this card on a permanent with protection from red");
-    ruling!("Infectious Rage", "so it can be placed on a creature with Shroud");
+    ruling!(
+        "Infectious Rage",
+        "you can't place this card on a permanent with protection from red"
+    );
+    ruling!(
+        "Infectious Rage",
+        "so it can be placed on a creature with Shroud"
+    );
     assert_supported("Infectious Rage");
     for with_giant in [true, false] {
         let mut t = TestGame::new(2);
@@ -35,7 +41,11 @@ fn infectious_rage_returns_to_a_creature_it_can_enchant() {
         let r = t.named_on_battlefield("Infectious Rage");
         if with_giant {
             assert_eq!(r.len(), 1);
-            let host = t.obj_now(r[0]).attached_to.and_then(|e| e.object()).unwrap();
+            let host = t
+                .obj_now(r[0])
+                .attached_to
+                .and_then(|e| e.object())
+                .unwrap();
             assert_eq!(t.obj_now(host).name(), "Simic Sky Swallower");
         } else {
             assert!(r.is_empty());
@@ -47,7 +57,10 @@ fn infectious_rage_returns_to_a_creature_it_can_enchant() {
 #[test]
 fn maddening_hex_moves_to_another_opponent_at_random() {
     cr!("701.3a", "706.2");
-    ruling!("Maddening Hex", "If Maddening Hex is attached to your only opponent, it stays attached");
+    ruling!(
+        "Maddening Hex",
+        "If Maddening Hex is attached to your only opponent, it stays attached"
+    );
     assert_supported("Maddening Hex");
     let mut t = TestGame::new(3);
     let hex = t.battlefield(P0, "Maddening Hex");
@@ -119,7 +132,9 @@ fn enchantment_alteration_moves_an_aura_on_a_land_to_another_land() {
     let offered = offered.expect("a land was chosen");
     assert!(offered.contains(&Entity::Object(island)));
     assert!(!offered.contains(&Entity::Object(forest)));
-    assert!(offered.iter().all(|e| t.obj_now(e.object().unwrap()).is(types::CardType::Land)));
+    assert!(offered
+        .iter()
+        .all(|e| t.obj_now(e.object().unwrap()).is(types::CardType::Land)));
 }
 
 #[test]
@@ -149,7 +164,10 @@ fn enchantment_alteration_treats_a_land_creature_host_as_a_creature() {
 #[test]
 fn auratouched_mage_attaches_the_aura_if_still_on_the_battlefield() {
     cr!("701.23a", "303.4f");
-    ruling!("Auratouched Mage", "or as it most recently existed on the battlefield");
+    ruling!(
+        "Auratouched Mage",
+        "or as it most recently existed on the battlefield"
+    );
     assert_supported("Auratouched Mage");
     let mut t = TestGame::new(2);
     let hs = t.library_top(P0, "Holy Strength");
@@ -209,7 +227,9 @@ fn flickerform_returns_the_creature_and_its_auras_attached_to_it() {
     t.lands(P0, "Plains", 4);
     t.activate(P0, ff, 0, &[]).unwrap();
     t.resolve();
-    assert!(t.in_exile("Grizzly Bears") && t.in_exile("Flickerform") && t.in_exile("Holy Strength"));
+    assert!(
+        t.in_exile("Grizzly Bears") && t.in_exile("Flickerform") && t.in_exile("Holy Strength")
+    );
     t.advance_to_step(mtg_engine::turn::Step::End);
     t.resolve_all();
     let b = t.named_on_battlefield("Grizzly Bears");
@@ -217,7 +237,11 @@ fn flickerform_returns_the_creature_and_its_auras_attached_to_it() {
     for n in ["Flickerform", "Holy Strength"] {
         let a = t.named_on_battlefield(n);
         assert_eq!(a.len(), 1, "{n}");
-        assert_eq!(t.obj_now(a[0]).attached_to, Some(Entity::Object(b[0])), "{n}");
+        assert_eq!(
+            t.obj_now(a[0]).attached_to,
+            Some(Entity::Object(b[0])),
+            "{n}"
+        );
     }
     assert_eq!(t.pt(b[0]), (3, 4));
 }
@@ -299,10 +323,17 @@ fn storm_herald_returns_auras_attached_to_creatures_you_control_then_exiles_them
     assert_eq!(t.pt(bears), (3, 4));
     assert_eq!(t.pt(giant), (5, 4));
     // The host choices were only creatures P0 controls.
-    let offered = t.asked().into_iter().filter_map(|(_, d)| match d {
-        decision::Decision::ChooseEntities { candidates, max: 1, .. } => Some(candidates),
-        _ => None,
-    }).next().unwrap();
+    let offered = t
+        .asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            decision::Decision::ChooseEntities {
+                candidates, max: 1, ..
+            } => Some(candidates),
+            _ => None,
+        })
+        .next()
+        .unwrap();
     assert_eq!(offered.len(), 3);
     // Storm Herald itself is one of them.
     let herald = t.named_on_battlefield("Storm Herald")[0];
@@ -357,7 +388,9 @@ fn springheart_nantuko_copies_the_enchanted_creature_or_makes_an_insect() {
     t.lands(P0, "Forest", 4);
     let n = t.hand(P0, "Springheart Nantuko");
     t.cast(P0, n)
-        .method(mtg_engine::object::CastMethod::Keyword(keywords::KeywordKind::Bestow))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            keywords::KeywordKind::Bestow,
+        ))
         .target(Entity::Object(bears))
         .go();
     t.resolve();
@@ -375,11 +408,10 @@ fn springheart_nantuko_copies_the_enchanted_creature_or_makes_an_insect() {
     let land = t.hand(P0, "Forest");
     t.play_land(P0, land).unwrap();
     t.resolve_all();
-    let insects: Vec<_> = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.has_subtype("Insect") && t.g.obj(**o).is_token())
-        .collect();
+    let insects: Vec<_> =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.has_subtype("Insect") && t.g.obj(**o).is_token())
+            .collect();
     assert_eq!(insects.len(), 1);
 }

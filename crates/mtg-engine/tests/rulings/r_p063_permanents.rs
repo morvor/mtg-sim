@@ -53,7 +53,13 @@ fn skyshroud_falcon_is_a_bird_scion_of_ugin_is_colorless() {
     supported("Scion of Ugin");
     let mut t = TestGame::new(2);
     let falcon = t.battlefield(P0, "Skyshroud Falcon");
-    let subs: Vec<String> = t.obj_now(falcon).chars.subtypes.iter().map(|s| s.to_string()).collect();
+    let subs: Vec<String> = t
+        .obj_now(falcon)
+        .chars
+        .subtypes
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     assert_eq!(subs, ["Bird"]);
     let scion = t.battlefield(P0, "Scion of Ugin");
     let o = t.obj_now(scion);
@@ -79,7 +85,11 @@ fn alexis_cloak_leaves_auras_already_on_the_creature() {
     let strength = attach_new(&mut t, P1, "Holy Strength", bears);
     crate::r_s29_common::cast_and_resolve(&mut t, P0, "Alexi's Cloak", &[obj(bears)]);
     assert!(has(&mut t, bears, KeywordKind::Shroud));
-    assert_eq!(attached_to(&t, strength), Some(obj(bears)), "Holy Strength stays");
+    assert_eq!(
+        attached_to(&t, strength),
+        Some(obj(bears)),
+        "Holy Strength stays"
+    );
     assert_eq!(t.pt(bears), (3, 4));
 }
 
@@ -97,11 +107,7 @@ fn dryads_favor_forestwalk_cares_about_the_forest_land_type() {
         attach_new(&mut t, P0, "Dryad's Favor", bears);
         t.battlefield(P1, land);
         let wall = t.battlefield(P1, "Wall of Wood");
-        crate::r_s03_common::to_blockers(
-            &mut t,
-            &[(bears, Entity::Player(P1))],
-            &[(wall, bears)],
-        );
+        crate::r_s03_common::to_blockers(&mut t, &[(bears, Entity::Player(P1))], &[(wall, bears)]);
         let blocked = crate::r_p076_common::is_blocked(&t, bears);
         assert_eq!(blocked, !walks, "{land}");
         finish_combat(&mut t);
@@ -134,7 +140,10 @@ fn haste_equipment_moved_away_before_attacking_leaves_the_creature_unable_to_att
         t.resolve_all();
         assert_eq!(attached_to(&t, e), Some(obj(b)));
         t.set_step(P0, Step::BeginningOfCombat);
-        assert!(!can_attack(&mut t, a), "{eq}: the first creature lost haste");
+        assert!(
+            !can_attack(&mut t, a),
+            "{eq}: the first creature lost haste"
+        );
         assert!(can_attack(&mut t, b), "{eq}");
     }
 }
@@ -167,7 +176,11 @@ fn obsidian_fireheart_activated_twice_in_response_the_second_fizzles() {
     t.resolve();
     assert_eq!(t.counters(land, "blaze"), 1);
     t.resolve();
-    assert_eq!(t.counters(land, "blaze"), 1, "the second one didn't resolve");
+    assert_eq!(
+        t.counters(land, "blaze"),
+        1,
+        "the second one didn't resolve"
+    );
     // Now the land can't be targeted.
     pool(&mut t, P0, ManaType::R, 3);
     assert!(t.activate(P0, fh, 0, &[obj(land)]).is_err());

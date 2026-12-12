@@ -83,7 +83,11 @@ fn carmen_target_becomes_illegal_if_its_power_drops() {
             minus_power(&mut t, c, 1);
         }
         t.resolve_all();
-        assert_eq!(t.in_graveyard(P0, "Grizzly Bears"), shrink, "shrink {shrink}");
+        assert_eq!(
+            t.in_graveyard(P0, "Grizzly Bears"),
+            shrink,
+            "shrink {shrink}"
+        );
     }
 }
 
@@ -137,12 +141,11 @@ fn dreadhorde_arcanist_target_is_chosen_before_other_attack_triggers_resolve() {
     let strike = t.graveyard(P0, "Lightning Strike");
     t.answer_targets(P0, &[obj(strike)]);
     attack_with(&mut t, &at(P1, &[arc]));
-    let targeted: Vec<Entity> = t
-        .g
-        .stack
-        .iter()
-        .flat_map(|id| crate::r_s25_common::targets_of(&t, *id))
-        .collect();
+    let targeted: Vec<Entity> =
+        t.g.stack
+            .iter()
+            .flat_map(|id| crate::r_s25_common::targets_of(&t, *id))
+            .collect();
     assert!(!targeted.contains(&obj(strike)));
     // Shock was a legal target (positive control).
     let mut t = TestGame::new(2);
@@ -151,12 +154,11 @@ fn dreadhorde_arcanist_target_is_chosen_before_other_attack_triggers_resolve() {
     let shock2 = t.graveyard(P0, "Shock");
     t.answer_targets(P0, &[obj(shock2)]);
     attack_with(&mut t, &at(P1, &[arc]));
-    let targeted: Vec<Entity> = t
-        .g
-        .stack
-        .iter()
-        .flat_map(|id| crate::r_s25_common::targets_of(&t, *id))
-        .collect();
+    let targeted: Vec<Entity> =
+        t.g.stack
+            .iter()
+            .flat_map(|id| crate::r_s25_common::targets_of(&t, *id))
+            .collect();
     assert!(targeted.contains(&obj(shock2)));
 }
 
@@ -303,8 +305,18 @@ fn old_man_of_the_sea_doesnt_care_about_targetability_after_resolving() {
     t.resolve_all();
     assert_eq!(t.obj_now(bears).controller, P0);
     // It gains shroud and stops being a creature: still controlled.
-    modify(&mut t, bears, vec![Modification::AddKeyword(Keyword::new(mtg_engine::keywords::KeywordKind::Shroud))]);
-    modify(&mut t, bears, vec![Modification::RemoveTypes(vec![CardType::Creature])]);
+    modify(
+        &mut t,
+        bears,
+        vec![Modification::AddKeyword(Keyword::new(
+            mtg_engine::keywords::KeywordKind::Shroud,
+        ))],
+    );
+    modify(
+        &mut t,
+        bears,
+        vec![Modification::RemoveTypes(vec![CardType::Creature])],
+    );
     assert!(!t.obj_now(bears).is(CardType::Creature));
     assert_eq!(t.obj_now(bears).controller, P0);
     // Positive control: a creature whose power grows past Old Man's is returned.

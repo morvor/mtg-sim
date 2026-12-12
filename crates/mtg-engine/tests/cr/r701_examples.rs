@@ -16,11 +16,17 @@ fn count_events(t: &TestGame, f: impl Fn(&Event) -> bool) -> usize {
 }
 
 fn shuffles(t: &TestGame, p: PlayerId) -> usize {
-    count_events(t, |e| matches!(e, Event::Shuffled { player } if *player == p))
+    count_events(
+        t,
+        |e| matches!(e, Event::Shuffled { player } if *player == p),
+    )
 }
 
 fn searches(t: &TestGame, p: PlayerId) -> usize {
-    count_events(t, |e| matches!(e, Event::Searched { player, .. } if *player == p))
+    count_events(
+        t,
+        |e| matches!(e, Event::Searched { player, .. } if *player == p),
+    )
 }
 
 /// The candidates of every "choose entities" decision `p` was asked.
@@ -84,7 +90,10 @@ fn splinter_must_find_the_graveyard_howling_mine_but_may_leave_library_ones() {
         // The targeted Mine and the one in the graveyard (a public zone) are exiled.
         assert!(!t.g.is_live(mine));
         assert!(!t.g.is_live(in_gy));
-        assert_eq!(t.g.find_in_zone(Zone::Exile, "Howling Mine").len(), 2 + found);
+        assert_eq!(
+            t.g.find_in_zone(Zone::Exile, "Howling Mine").len(),
+            2 + found
+        );
         assert_eq!(
             t.g.find_in_zone(Zone::Library(P1), "Howling Mine").len(),
             2 - found
@@ -176,8 +185,12 @@ fn aven_mindcensor_limits_the_search_but_the_whole_library_is_shuffled() {
     t.resolve_all();
     // P1 searched only the top four cards: the Forest was found, the Plains couldn't be.
     let p1_choices = entity_choices(&t, P1);
-    assert!(p1_choices.iter().all(|c| !c.contains(&Entity::Object(deep))));
-    assert!(p1_choices.iter().any(|c| c.contains(&Entity::Object(forest))));
+    assert!(p1_choices
+        .iter()
+        .all(|c| !c.contains(&Entity::Object(deep))));
+    assert!(p1_choices
+        .iter()
+        .any(|c| c.contains(&Entity::Object(forest))));
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);
     assert!(t.g.is_live(deep));
     // P1 shuffles the entire library, not just the top four cards.
@@ -258,7 +271,11 @@ fn darksteel_colossus_is_shuffled_in_and_gravebane_zombie_goes_on_top() {
         t.g.obj(*library.last().unwrap()).chars.name,
         "Gravebane Zombie"
     );
-    assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Darksteel Colossus").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Library(P0), "Darksteel Colossus")
+            .len(),
+        1
+    );
     assert_eq!(shuffles(&t, P0), 1);
     assert_eq!(t.graveyard_size(P0), 0);
 }

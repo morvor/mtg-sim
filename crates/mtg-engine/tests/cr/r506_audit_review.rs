@@ -288,7 +288,11 @@ fn an_attacker_that_must_be_blocked_is_blocked_by_the_only_creature_able_to_bloc
         );
         block(&mut t, P1, &[]);
         go_to(&mut t, Step::DeclareBlockers);
-        assert_eq!(blockers_of(&t, angel), vec![spider], "different: {different}");
+        assert_eq!(
+            blockers_of(&t, angel),
+            vec![spider],
+            "different: {different}"
+        );
     }
 }
 
@@ -338,10 +342,18 @@ fn trove_of_temptation_binds_the_only_creature_able_to_attack_its_controller() {
         // different creatures the illegal attack was accepted (found reviewing mutation-2's
         // combat.rs sample).
         let (t, angel) = trove_board(different, None);
-        assert_eq!(attacks(&t, angel), Some(Entity::Player(P1)), "different: {different}");
+        assert_eq!(
+            attacks(&t, angel),
+            Some(Entity::Player(P1)),
+            "different: {different}"
+        );
         // The Angel attacking P1 is enough: the others are free to attack P2.
         let (t, angel) = trove_board(different, Some(Entity::Player(P1)));
-        assert_eq!(attacks(&t, angel), Some(Entity::Player(P1)), "different: {different}");
+        assert_eq!(
+            attacks(&t, angel),
+            Some(Entity::Player(P1)),
+            "different: {different}"
+        );
         assert_eq!(attackers(&t).len(), 18, "different: {different}");
     }
 }
@@ -457,7 +469,7 @@ fn trample_over_planeswalkers_reaches_the_defending_player_past_a_blocker_once_t
 
 #[test]
 fn an_attack_whose_cost_cant_be_paid_the_way_chosen_is_undone_and_its_attackers_untap() {
-    cr!("508.1", "508.1f", "508.1j", "733.1", "107.4f");
+    cr!("508.1", "508.1f", "508.1j", "734.1", "107.4f");
     supported("Norn's Annex");
     // Norn's Annex: attacking P1 needs {W/P}. P0 has no white mana but 20 life, so the
     // attack can be paid for; P0 chooses to pay {W} rather than 2 life, and can't. The

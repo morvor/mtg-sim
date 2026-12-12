@@ -26,7 +26,8 @@ pub const TAP_ABILITY: &str = "has an activated ability with {T} in its cost";
 /// `Filter::Custom`: an object that has a color that's the most common color among all
 /// permanents or tied for most common (each permanent counts once for each of its
 /// colors, CR 105.2).
-pub const MOST_COMMON_COLOR: &str = "shares a color with the most common color among all permanents";
+pub const MOST_COMMON_COLOR: &str =
+    "shares a color with the most common color among all permanents";
 /// `Filter::Custom` prefix: "that you've put one or more [kind] counters on this turn"
 /// (CR 122.6: the player who put them), followed by the kind.
 pub const COUNTERS_PUT_BY_YOU_THIS_TURN: &str = "you put counters on it this turn:";
@@ -125,7 +126,10 @@ fn qualities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         if !r.trim().is_empty() {
             return None;
         }
-        return Some((Filter::SharesColor(Box::new(sel)), &x[i + "'s colors".len()..]));
+        return Some((
+            Filter::SharesColor(Box::new(sel)),
+            &x[i + "'s colors".len()..],
+        ));
     }
     // "with doctor's companion" (CR 702.124m).
     if let Some(r) = t.strip_prefix("with doctor's companion") {
@@ -139,7 +143,9 @@ fn qualities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         return Some((Filter::not(Filter::ManaValueOfChosenQuality), r));
     }
     // "with mana value, power, or toughness equal to the chosen number": any of them.
-    if let Some(r) = t.strip_prefix("with mana value, power, or toughness equal to the chosen number") {
+    if let Some(r) =
+        t.strip_prefix("with mana value, power, or toughness equal to the chosen number")
+    {
         let v = || Box::new(Value::Chosen);
         return Some((
             Filter::Or(vec![
@@ -205,7 +211,10 @@ fn qualities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         return Some((if neg { Filter::not(f) } else { f }, r));
     }
     // "with a legendary Equipment attached to it"
-    if let Some(x) = t.strip_prefix("with a ").or_else(|| t.strip_prefix("with an ")) {
+    if let Some(x) = t
+        .strip_prefix("with a ")
+        .or_else(|| t.strip_prefix("with an "))
+    {
         if let Some(i) = x.find(" attached to it") {
             let (f, plural, rest) = parse_object_phrase(&x[..i])?;
             if plural || !rest.trim().is_empty() {
@@ -217,9 +226,7 @@ fn qualities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
     }
     // "whose controller controls an Island"
     if let Some(x) = t.strip_prefix("whose controller controls ") {
-        let x = x
-            .strip_prefix("a ")
-            .or_else(|| x.strip_prefix("an "))?;
+        let x = x.strip_prefix("a ").or_else(|| x.strip_prefix("an "))?;
         let (f, plural, rest) = parse_object_phrase(x)?;
         if plural {
             return None;
@@ -242,7 +249,10 @@ fn qualities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         let Some(x) = t.strip_prefix(p) else {
             continue;
         };
-        let x = x.strip_prefix("a ").or_else(|| x.strip_prefix("an ")).unwrap_or(x);
+        let x = x
+            .strip_prefix("a ")
+            .or_else(|| x.strip_prefix("an "))
+            .unwrap_or(x);
         let (f, plural, rest) = parse_object_phrase(x)?;
         if plural {
             return None;
@@ -331,7 +341,10 @@ fn named_list<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         return None;
     }
     let (list, rest) = name_list(x)?;
-    Some((Filter::Or(list.into_iter().map(Filter::Named).collect()), rest))
+    Some((
+        Filter::Or(list.into_iter().map(Filter::Named).collect()),
+        rest,
+    ))
 }
 
 inventory::submit! { FilterSuffixPattern { name: "filter qualities: named A, B, and C", priority: 1, parse: named_list } }
@@ -356,7 +369,9 @@ fn if_you_control_named_list(l: &str, b: &mut crate::oracle::effects::Builder) -
             .map(|n| Condition::Exists(mine(Filter::Named(n.clone()))))
             .collect(),
     );
-    let all = Sel::All(mine(Filter::Or(names.into_iter().map(Filter::Named).collect())));
+    let all = Sel::All(mine(Filter::Or(
+        names.into_iter().map(Filter::Named).collect(),
+    )));
     b.named.push((format!("those {noun}"), all));
     let then = crate::oracle::effects::parse_clause(rest, b)?;
     Some(Effect::If {
@@ -400,18 +415,22 @@ fn each_enters_tapped(
     text: &str,
     _ctx: &crate::oracle::CompileContext,
 ) -> Option<Vec<Ability>> {
-    let r = end(l).strip_prefix("each ")?.strip_suffix(" enters tapped")?;
+    let r = end(l)
+        .strip_prefix("each ")?
+        .strip_suffix(" enters tapped")?;
     let (f, plural, rest) = parse_object_phrase(r)?;
     if plural || !rest.trim().is_empty() || super::filters_relational::mentions_referent(&f) {
         return None;
     }
     Some(vec![AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
-            event: ReplacementEvent::EntersBattlefield(f),
-            action: ReplacementAction::EnterTapped,
-            self_replacement: false,
-            optional: false,
-        }))),
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
+            ReplacementDef {
+                event: ReplacementEvent::EntersBattlefield(f),
+                action: ReplacementAction::EnterTapped,
+                self_replacement: false,
+                optional: false,
+            },
+        ))),
         text,
     )])
 }
@@ -447,7 +466,9 @@ pub fn they_as_tested_controller(f: Filter) -> Filter {
                     inner.clone()
                 }
             }
-            Filter::And(v) => Filter::and(v.into_iter().map(|x| walk(x, top, they, inner)).collect()),
+            Filter::And(v) => {
+                Filter::and(v.into_iter().map(|x| walk(x, top, they, inner)).collect())
+            }
             Filter::ValueCmp(a, c, b) => {
                 let fix = |v: Value| -> Value {
                     let Ok(j) = serde_json::to_string(&v) else {
@@ -585,7 +606,10 @@ pub fn listed_kinds(s: &str) -> Option<(Filter, bool, &str)> {
     let key = |f: &Filter| serde_json::to_string(f).unwrap_or_default();
     let common: Vec<Filter> = parts(&alts[0])
         .into_iter()
-        .filter(|c| alts.iter().all(|a| parts(a).iter().any(|x| key(x) == key(c))))
+        .filter(|c| {
+            alts.iter()
+                .all(|a| parts(a).iter().any(|x| key(x) == key(c)))
+        })
         .collect();
     let own: Vec<Filter> = alts
         .iter()
@@ -720,7 +744,11 @@ fn their_hand<'a>(t: &'a str, so_far: &Filter) -> Option<(Filter, &'a str)> {
     if !one_player {
         return None;
     }
-    let reworded = format!("{} its controller's hand{}", &t[..i], &t[i + " their hand".len()..]);
+    let reworded = format!(
+        "{} its controller's hand{}",
+        &t[..i],
+        &t[i + " their hand".len()..]
+    );
     let (f, rest) = qualifier_after_card(&reworded)?;
     if matches!(f, Filter::Any) {
         return None;

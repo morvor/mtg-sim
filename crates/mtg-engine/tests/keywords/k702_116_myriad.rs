@@ -44,7 +44,11 @@ fn myriad_creates_attacking_token_copies_for_each_other_opponent() {
     assert_eq!(attackers_at(&t, Entity::Player(P3)).len(), 1);
     assert_eq!(attackers_at(&t, Entity::Player(P1)), vec![giant]);
     // Combat damage to each player; the tokens are exiled at end of combat.
-    t.answer(P1, DecisionKind::Blockers, decision::Answer::Blockers(vec![]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        decision::Answer::Blockers(vec![]),
+    );
     to_step(&mut t, Step::EndOfCombat);
     assert_eq!((t.life(P1), t.life(P2), t.life(P3)), (15, 15, 15));
     t.resolve_all();

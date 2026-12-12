@@ -151,7 +151,7 @@ fn assimilation_aegis_cant_copy_an_exiled_noncreature_card() {
 
 #[test]
 fn olag_stays_a_copy_after_the_card_leaves_exile() {
-    cr!("707.2b", "712.20", "607.2a");
+    cr!("707.2b", "701.27i", "607.2a");
     ruling!(
         "Ludevic, Necrogenius // Olag, Ludevic's Hubris",
         "Olag remains a copy of the creature card you choose even if that card later leaves exile."
@@ -377,7 +377,8 @@ fn each_caller_of_the_untamed_in_the_deck_exiles_a_card_before_the_game() {
     let mut t = TestGame::new(2);
     t.library_top(P0, "Caller of the Untamed");
     t.library_top(P0, "Caller of the Untamed");
-    let side = t.g.add_to_sideboard(P0, vec![card("Hill Giant"), card("Grizzly Bears")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Hill Giant"), card("Grizzly Bears")]);
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(side[0])]);
     t.answer_yes(P0, false);
@@ -412,7 +413,11 @@ fn caller_of_the_untamed_chooses_the_card_to_copy_as_x_is_announced() {
         exiled_before_the_game(&mut t, P0, "Caller of the Untamed", "Hill Giant");
         t.lands(P0, "Forest", 2);
         t.answer(P0, DecisionKind::X, Answer::Number(2));
-        let chosen = if pick == "Grizzly Bears" { bears } else { runeclaw };
+        let chosen = if pick == "Grizzly Bears" {
+            bears
+        } else {
+            runeclaw
+        };
         t.answer_choose(P0, &[obj(chosen)]);
         // If P0 were asked again as the ability resolves, it would pick the other one.
         let other = if chosen == bears { runeclaw } else { bears };
@@ -468,7 +473,11 @@ fn a_copy_of_caller_of_the_untamed_s_ability_copies_the_card_chosen_with_x() {
         let runeclaw = exiled_before_the_game(&mut t, P0, "Caller of the Untamed", "Runeclaw Bear");
         t.lands(P0, "Forest", 2);
         t.answer(P0, DecisionKind::X, Answer::Number(2));
-        let chosen = if pick == "Grizzly Bears" { bears } else { runeclaw };
+        let chosen = if pick == "Grizzly Bears" {
+            bears
+        } else {
+            runeclaw
+        };
         let other = if chosen == bears { runeclaw } else { bears };
         t.answer_choose(P0, &[obj(chosen)]);
         // Were P0 asked again (for the copy or the original), it would pick the other one.

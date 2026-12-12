@@ -7,10 +7,10 @@
 use crate::r_p108_common::*;
 use crate::r_s02_common::can_cast;
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -292,7 +292,8 @@ fn nesting_grounds_moves_nothing_if_a_target_is_illegal() {
         let from = t.battlefield(P0, "Hill Giant");
         put_counters(&mut t, from, PLUS1, 1);
         let to = t.battlefield(P0, "Grizzly Bears");
-        t.activate(P0, g, 1, &[obj(from), obj(to)]).expect("activate");
+        t.activate(P0, g, 1, &[obj(from), obj(to)])
+            .expect("activate");
         destroy(&mut t, if gone_from { from } else { to });
         t.resolve_all();
         if gone_from {
@@ -315,7 +316,8 @@ fn nesting_grounds_targets_need_not_share_a_type() {
     let from = t.battlefield(P0, "Hill Giant");
     put_counters(&mut t, from, "trample", 1);
     let ench = t.battlefield(P0, "Flourishing Defenses");
-    t.activate(P0, g, 1, &[obj(from), obj(ench)]).expect("activate");
+    t.activate(P0, g, 1, &[obj(from), obj(ench)])
+        .expect("activate");
     t.resolve_all();
     // A keyword counter grants its keyword even to an enchantment.
     assert_eq!(t.counters(ench, "trample"), 1);
@@ -326,7 +328,8 @@ fn nesting_grounds_targets_need_not_share_a_type() {
     let from = t.battlefield(P0, "Hill Giant");
     put_counters(&mut t, from, PLUS1, 1);
     let land = t.battlefield(P0, "Forest");
-    t.activate(P0, g, 1, &[obj(from), obj(land)]).expect("activate");
+    t.activate(P0, g, 1, &[obj(from), obj(land)])
+        .expect("activate");
     t.resolve_all();
     assert_eq!(t.counters(land, PLUS1), 1);
     assert!(!t.obj_now(land).is(CardType::Creature));
@@ -347,7 +350,8 @@ fn nesting_grounds_removes_and_puts_the_counter() {
     put_counters(&mut t, from, PLUS1, 1);
     t.battlefield(P0, "Hardened Scales");
     let to = t.battlefield(P0, "Grizzly Bears");
-    t.activate(P0, g, 1, &[obj(from), obj(to)]).expect("activate");
+    t.activate(P0, g, 1, &[obj(from), obj(to)])
+        .expect("activate");
     t.resolve_all();
     assert_eq!(t.counters(from, PLUS1), 0);
     assert_eq!(t.counters(to, PLUS1), 2, "Hardened Scales adds one");
@@ -365,7 +369,8 @@ fn nesting_grounds_chooses_the_kind_as_it_resolves() {
     let from = t.battlefield(P0, "Hill Giant");
     put_counters(&mut t, from, PLUS1, 1);
     let to = t.battlefield(P0, "Grizzly Bears");
-    t.activate(P0, g, 1, &[obj(from), obj(to)]).expect("activate");
+    t.activate(P0, g, 1, &[obj(from), obj(to)])
+        .expect("activate");
     // A flying counter is put on it in response; it can be the one moved.
     put_counters(&mut t, from, "flying", 1);
     let from_asked = t.asked().len();
@@ -624,4 +629,3 @@ fn a_counter_is_put_on_triggers_for_each_counter() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 3);
 }
-

@@ -315,7 +315,10 @@ fn teneb_targets_on_the_stack_and_pays_on_resolution() {
 #[test]
 fn sepulchral_primordial_creatures_enter_simultaneously() {
     cr!("603.6a", "608.2c");
-    ruling!("Sepulchral Primordial", "The creature cards enter simultaneously.");
+    ruling!(
+        "Sepulchral Primordial",
+        "The creature cards enter simultaneously."
+    );
     supported("Sepulchral Primordial");
     // Two Soul Wardens entering at once each see the other enter.
     let mut t = TestGame::new(3);
@@ -439,7 +442,12 @@ fn obzedats_aid_targets_any_permanent_card() {
             assert!(t.on_battlefield(c), "{name}");
         } else {
             assert!(
-                r.is_err() || !t.g.stack.iter().any(|s| crate::r_s25_common::targets_of(&t, *s).contains(&obj(c))),
+                r.is_err()
+                    || !t
+                        .g
+                        .stack
+                        .iter()
+                        .any(|s| crate::r_s25_common::targets_of(&t, *s).contains(&obj(c))),
                 "{name} shouldn't be a legal target"
             );
         }
@@ -531,7 +539,7 @@ fn rise_of_the_witch_king_sacrifices_in_apnap_order_simultaneously() {
     let from = t.asked().len();
     cast_new(&mut t, P0, "Rise of the Witch-king", &[]);
     t.resolve(); // the spell
-    // The choices: P0 first, then P1.
+                 // The choices: P0 first, then P1.
     let order: Vec<PlayerId> = t.asked()[from..]
         .iter()
         .filter(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. }))

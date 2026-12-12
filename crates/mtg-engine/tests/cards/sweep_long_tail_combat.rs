@@ -157,7 +157,11 @@ fn thorn_elemental_still_blocked_with_no_blockers_left_may_hit_the_player() {
             DecisionKind::Attackers,
             Answer::Attackers(vec![(thorn, Entity::Player(P1))]),
         );
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, thorn)]));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(bears, thorn)]),
+        );
         t.advance_to(P0, Step::DeclareBlockers);
         // Kill the blocker: Thorn Elemental remains blocked (CR 509.1h).
         let bolt = t.hand(P0, "Lightning Bolt");
@@ -222,7 +226,11 @@ fn hollowhenge_spirit_removing_a_blocker_leaves_the_attacker_blocked() {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(bears, Entity::Player(P0))]),
     );
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(wall, bears)]));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, bears)]),
+    );
     t.advance_to(P1, Step::DeclareBlockers);
     assert!(t.g.is_blocking(wall), "{}", t.dump_log());
     let spirit = t.hand(P0, "Hollowhenge Spirit");

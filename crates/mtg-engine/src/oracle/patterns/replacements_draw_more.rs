@@ -24,9 +24,10 @@ fn draw_more_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<A
         None => (None, r),
     };
     let r = r.strip_prefix(", ")?;
-    let count = r
-        .strip_prefix("instead draw ")
-        .or_else(|| r.strip_prefix("draw ").and_then(|x| x.strip_suffix(" instead")))?;
+    let count = r.strip_prefix("instead draw ").or_else(|| {
+        r.strip_prefix("draw ")
+            .and_then(|x| x.strip_suffix(" instead"))
+    })?;
     let (n, tail) = parse_card_count(count)?;
     if !end(tail).is_empty() {
         return None;

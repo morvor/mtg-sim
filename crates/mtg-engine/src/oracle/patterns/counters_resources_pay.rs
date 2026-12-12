@@ -22,7 +22,8 @@ pub fn resolution_cost(s: &str) -> Option<Cost> {
     // alternative cost, CR 118.9, not a payment during resolution).
     let only_symbols = s.starts_with('{')
         && s.ends_with('}')
-        && s.split('}').all(|p| p.is_empty() || (p.starts_with('{') && !p[1..].contains('{')));
+        && s.split('}')
+            .all(|p| p.is_empty() || (p.starts_with('{') && !p[1..].contains('{')));
     let only_life = parse_number(s).is_some_and(|(_, r)| end(r) == "life");
     if !only_symbols && !only_life {
         return None;

@@ -6,11 +6,11 @@
 
 use crate::r_p142_common::*;
 use crate::r_s01_common::watch;
+use mtg_engine::ability::ZoneKind;
 use mtg_engine::decision::Decision;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::ability::ZoneKind;
 use mtg_engine::*;
 
 fn can_cast(t: &mut TestGame, p: PlayerId, card: ObjectId, m: CastMethod) -> bool {
@@ -184,8 +184,7 @@ fn maelstrom_nexus_counts_spells_cast_before_it_entered() {
 }
 
 #[test]
-fn smoldering_stagecoach_cascade_exiles_even_if_nothing_is_cast_and_its_power_counts_everywhere(
-) {
+fn smoldering_stagecoach_cascade_exiles_even_if_nothing_is_cast_and_its_power_counts_everywhere() {
     cr!("702.85a", "604.3");
     ruling!(
         "Smoldering Stagecoach",
@@ -298,10 +297,16 @@ fn a_new_kagha_or_coram_has_a_new_permission() {
         lots(&mut t, P0);
         t.cast(P0, cards[0]).go();
         t.resolve_all();
-        assert!(!can_cast(&mut t, P0, cards[1], CastMethod::Normal), "{engine}");
+        assert!(
+            !can_cast(&mut t, P0, cards[1], CastMethod::Normal),
+            "{engine}"
+        );
         destroy(&mut t, e[0]);
         t.battlefield(P0, engine);
-        assert!(can_cast(&mut t, P0, cards[1], CastMethod::Normal), "{engine}");
+        assert!(
+            can_cast(&mut t, P0, cards[1], CastMethod::Normal),
+            "{engine}"
+        );
         t.cast(P0, cards[1]).go();
         t.resolve_all();
         assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1, "{engine}");
@@ -366,7 +371,12 @@ fn intet_card_played_leaves_exile_for_good() {
     yes(&mut t, P0);
     t.attack(&[(i, Entity::Player(P1))], &[]);
     t.resolve_all();
-    let card = t.g.exile.iter().copied().find(|id| t.g.obj(*id).face_down).expect("exiled");
+    let card =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).face_down)
+            .expect("exiled");
     t.advance_to(P0, Step::PostcombatMain);
     let spell = t.cast(P0, card).method(CastMethod::Free).go();
     assert_eq!(t.zone(spell), Zone::Stack);
@@ -414,7 +424,11 @@ fn spells_cast_from_among_looked_at_cards_are_cast_from_the_library() {
     let s = t.battlefield(P0, "Svella, Ice Shaper");
     t.lands(P0, "Mountain", 4);
     t.lands(P0, "Forest", 4);
-    let cards = stack_library(&mut t, P0, &["Shock", "Forest", "Island", "Swamp", "Plains"]);
+    let cards = stack_library(
+        &mut t,
+        P0,
+        &["Shock", "Forest", "Island", "Swamp", "Plains"],
+    );
     let seen = watch(
         &mut t,
         P0,
@@ -465,7 +479,7 @@ fn aetherworks_marvel_gets_energy_for_dying_tokens() {
 
 #[test]
 fn tale_of_tamiyo_copies_are_cast_during_the_chapter_or_cease_to_exist() {
-    cr!("707.12", "704.5d", "714.2b");
+    cr!("707.12", "704.5d", "715.2b");
     ruling!(
         "The Tale of Tamiyo",
         "If you don't want to cast some (or all) of the copies, you may choose not to. Any copies that you didn't cast cease to exist the next time state-based actions are checked."
@@ -506,18 +520,17 @@ fn tale_of_tamiyo_copies_are_cast_during_the_chapter_or_cease_to_exist() {
     assert!(t.in_exile("Shock") && t.in_exile("Opt"));
     // No copy remains anywhere, and nothing can be cast later.
     assert!(t.g.stack.is_empty());
-    let copies = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| {
-            o.kind == mtg_engine::object::ObjKind::SpellCopy
-                && matches!(
-                    o.zone,
-                    Zone::Stack | Zone::Exile | Zone::Graveyard(_) | Zone::Hand(_)
-                )
-        })
-        .count();
+    let copies =
+        t.g.objects
+            .iter()
+            .filter(|o| {
+                o.kind == mtg_engine::object::ObjKind::SpellCopy
+                    && matches!(
+                        o.zone,
+                        Zone::Stack | Zone::Exile | Zone::Graveyard(_) | Zone::Hand(_)
+                    )
+            })
+            .count();
     assert_eq!(copies, 0);
 }
 
@@ -544,7 +557,13 @@ fn possibility_storm_triggers_on_a_miracle_cast_from_the_hand() {
     // resolved.
     assert!(t.dump_log().contains("Resolving Possibility Storm ability"));
     assert!(!t.in_graveyard(P0, "Temporal Mastery"));
-    assert_eq!(library_names(&t, P0).iter().filter(|n| *n == "Temporal Mastery").count(), 1);
+    assert_eq!(
+        library_names(&t, P0)
+            .iter()
+            .filter(|n| *n == "Temporal Mastery")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -585,7 +604,11 @@ fn teferis_puzzle_box_after_the_draw_and_each_separately() {
     t.battlefield(P0, "Teferi's Puzzle Box");
     t.hand(P0, "Shock");
     t.set_step(P1, Step::End);
-    stack_library(&mut t, P0, &["Opt", "Island", "Forest", "Mountain", "Plains"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Opt", "Island", "Forest", "Mountain", "Plains"],
+    );
     t.advance_to(P0, Step::Draw);
     t.settle();
     assert_eq!(stacked_triggers(&t), 2);

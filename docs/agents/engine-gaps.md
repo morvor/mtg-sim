@@ -2703,3 +2703,41 @@ ruling-conflicts-2.
   1e5a15c7, 2024-07-29, not). The cost rules didn't change (CR 601.2f "minus all cost reductions"). Exempt in
   `docs/rulings-exemptions/rulings-P033.tsv` and logged as outdated; the engine always applies the reduction
   (`stone_calendar_reduces_what_you_pay_not_the_mana_cost` in `tests/rulings/r_p033_generic_only.rs`).
+
+## CR 2026-11-06 follow-ups (cr-update-2026-11)
+
+Left by the review fixes of work item cr-update-2026-11 (Dec 12).
+
+- **Clean-room replacement reference, 614.13a** (S). `crates/mtg-replace-ref` still models the old 614.13a: an
+  effect modifying how a permanent enters can't choose objects *entering* at the same time
+  (`engine.rs`, the `cands` filter on `self.entering` / `self.chosen_for_enter`, ~l.1335-1342), but not objects
+  *leaving* a zone at the same time, nor does it narrow the restriction to choices of objects that will change
+  zones. The engine follows the CR of 2026-11-06 (`zones::changing_zones_with_entering`,
+  `zones::as_enters_moves_objects`; register `entering-cards-may-be-revealed`). A separate clean-room update (from
+  the CR text only) so that `mtg-replace-compare` agrees with the engine on leaving objects.
+- **614.13a for "as enters" costs** (S-M). An "as this enters, you may [cost]. If you do, ..." cost paid through
+  `entry_costs::pay` → `Game::pay_cost` (sacrifice, discard, exile from a graveyard, return to hand) chooses its
+  objects in `casting.rs` `pay_cost_part` / `cost_part_payable`, which don't exclude the objects entering or
+  leaving a zone at the same time (`zones::changing_zones_with_entering`). Each object-choosing cost part (and
+  its payability check) needs the filter while `ctx.entering` is set.
+- **614.13a for a batch whose only battlefield entry comes from a replacement redirect** (S). `Game::move_objects`
+  (`actions.rs`) records `ZoneState::leaving_together` only when one of the proposed moves goes to the
+  battlefield; a move a replacement effect redirects to the battlefield ("put it onto the battlefield instead")
+  enters while the batch's other objects leave, but they aren't recorded, so its "as enters" choices can take them.
+- **Round-trip rendering** (S): assimilate (`KeywordAction::Assimilate`, Borg Queen, Perfection Manifest), the
+  903.5e deck-construction static (`commander_rules::ANY_IDENTITY`, Seluma, Light of Aysen and The Everforger) and
+  the "if you've faced a dilemma this turn" condition (`kw::dilemma::faced_this_turn`) render as gaps. The cards
+  are legal in no format (docs/DEFERRED.md), so it doesn't cost a verified card today. ("Whenever you face a
+  dilemma" now renders.)
+- **Dilemmas: untested paths** (S). `kw::dilemma::retract` (a triggered ability removed after its modes were
+  chosen, when its targets then fail) and "nobody faces a dilemma for a copy" (700.2g) have no test (register
+  `who-faces-a-dilemma`); `modal_history::record` ("choose one that hasn't been chosen") isn't undone either when
+  such a trigger is removed (pre-existing).
+- **A merged permanent with a double-faced token component** (S, pre-existing). `merge.rs` `new_component` rebuilds a
+  token component without its card and `has_double_faced_component` counts only cards, so a mutating creature over a
+  double-faced token (a copy of a transforming DFC) can be turned face down, against 731.2j and 712.13.
+- **`zones::as_enters_moves_objects` duplicates `entry_replacement_order::effect_reach`'s list** (S): the two
+  lists of effects that move nothing can drift apart; the `ENTER_ATTACHED_TO_CHOSEN` exception has no test.
+- **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
+  identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
+  rulebreaker abilities (legal nowhere) stay unsupported.

@@ -113,7 +113,13 @@ fn gauntlet_of_power_adds_mana_of_the_chosen_color_for_each_basic_land() {
     tap(&mut t, P0, tomb);
     assert_eq!(
         pool(&t, P0),
-        vec![ManaType::W, ManaType::G, ManaType::G, ManaType::C, ManaType::C]
+        vec![
+            ManaType::W,
+            ManaType::G,
+            ManaType::G,
+            ManaType::C,
+            ManaType::C
+        ]
     );
 }
 
@@ -175,10 +181,14 @@ fn primeval_spawn_is_exiled_unless_cast_with_mana() {
     assert_supported("Primeval Spawn");
     // Put onto the battlefield: exiled instead.
     let mut t = TestGame::new(2);
-    let id = t.g.create_card_object(card("Primeval Spawn"), P0, Zone::Hand(P0));
-    let moved = t
-        .g
-        .move_object(id, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    let id =
+        t.g.create_card_object(card("Primeval Spawn"), P0, Zone::Hand(P0));
+    let moved = t.g.move_object(
+        id,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     let now = t.g.current(moved.unwrap_or(id));
     assert_eq!(t.zone(now), Zone::Exile);
     // Cast with mana: it enters.
@@ -215,9 +225,7 @@ fn unnatural_aggression_exiles_the_opponents_creature_if_it_would_die() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Forest", 3);
     let spell = t.hand(P0, "Unnatural Aggression");
-    t.cast(P0, spell)
-        .target(giant).target(bears)
-        .go();
+    t.cast(P0, spell).target(giant).target(bears).go();
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(bears)), Zone::Exile);
     assert!(!t.in_graveyard(P1, "Grizzly Bears"));
@@ -227,9 +235,7 @@ fn unnatural_aggression_exiles_the_opponents_creature_if_it_would_die() {
     let giant = t.battlefield(P1, "Hill Giant");
     t.lands(P0, "Forest", 3);
     let spell = t.hand(P0, "Unnatural Aggression");
-    t.cast(P0, spell)
-        .target(bears).target(giant)
-        .go();
+    t.cast(P0, spell).target(bears).target(giant).go();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.on_battlefield(giant));
@@ -301,12 +307,11 @@ fn camp_makes_junk_if_the_creature_shares_a_color_with_the_mana() {
         tap(&mut t, P0, l);
         t.resolve_all();
         assert_eq!(t.counters(bears, "+1/+1"), 1, "{land}");
-        let n = t
-            .g
-            .permanents_controlled_by(P0)
-            .into_iter()
-            .filter(|o| t.g.obj(*o).chars.has_subtype("Junk"))
-            .count();
+        let n =
+            t.g.permanents_controlled_by(P0)
+                .into_iter()
+                .filter(|o| t.g.obj(*o).chars.has_subtype("Junk"))
+                .count();
         assert_eq!(n, junk, "{land}");
     }
 }

@@ -87,7 +87,8 @@ pub fn drop_ungrantable_keywords(g: &mut Game, from: usize) {
             g.effects[i].affected = Affected::Objects(keep);
             i += 1;
         }
-        g.effects.extend(split.into_iter().filter(|p| !p.mods.is_empty()));
+        g.effects
+            .extend(split.into_iter().filter(|p| !p.mods.is_empty()));
     }
     g.dirty = true;
 }

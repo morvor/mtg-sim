@@ -32,7 +32,10 @@ fn prevents_all_combat_damage() {
 #[test]
 fn red_creatures_deal_damage_if_its_additional_cost_was_paid() {
     cr!("615.1a", "601.2b");
-    ruling!("Undergrowth", "red creatures still deal damage if you pay the additional cost");
+    ruling!(
+        "Undergrowth",
+        "red creatures still deal damage if you pay the additional cost"
+    );
     let t = fight(true);
     // Gray Ogre (red) deals its 2; Grizzly Bears (green) is still prevented.
     assert_eq!(t.life(P0), 18);

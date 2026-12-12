@@ -57,6 +57,7 @@ fn object_action(x: &str) -> Option<ObjectAction> {
         // enchanted").
         "be enchanted" => ObjectAction::Enchanted,
         "become suspected" => ObjectAction::Suspected,
+        "be beamed up" => ObjectAction::BeamedUp,
         _ => return None,
     })
 }

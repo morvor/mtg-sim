@@ -212,12 +212,11 @@ fn syr_konrad_deals_one_damage_twice_in_two_headed_giant() {
     t.resolve_all();
     assert_eq!(t.life(P2), before - 2);
     assert_eq!(t.life(P3), t.life(P2));
-    let n = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, mtg_engine::events::Event::Damage { .. }))
-        .count();
+    let n =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, mtg_engine::events::Event::Damage { .. }))
+            .count();
     assert_eq!(n, 2, "1 damage to each of the two opponents");
 }
 

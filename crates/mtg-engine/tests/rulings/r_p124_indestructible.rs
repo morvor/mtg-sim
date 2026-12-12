@@ -4,9 +4,9 @@
 //! what indestructible doesn't stop.
 
 use crate::r_p124_common::*;
+use mtg_engine::ability::Modification;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
-use mtg_engine::ability::Modification;
 use mtg_engine::*;
 
 /// How the protection is taken away.
@@ -82,10 +82,25 @@ fn lethal_damage_stays_marked_until_the_indestructible_is_lost() {
     );
     use Removal::*;
     let cases = [
-        case("Call the Spirit Dragons", "Shivan Dragon", 5, LeavesTheBattlefield),
+        case(
+            "Call the Spirit Dragons",
+            "Shivan Dragon",
+            5,
+            LeavesTheBattlefield,
+        ),
         case("Darksteel Splicer", "Stone Golem", 4, LeavesTheBattlefield),
-        case("Avacyn, Angel of Hope", "Grizzly Bears", 2, LeavesTheBattlefield),
-        case("The Walls of Ba Sing Se", "Grizzly Bears", 2, LeavesTheBattlefield),
+        case(
+            "Avacyn, Angel of Hope",
+            "Grizzly Bears",
+            2,
+            LeavesTheBattlefield,
+        ),
+        case(
+            "The Walls of Ba Sing Se",
+            "Grizzly Bears",
+            2,
+            LeavesTheBattlefield,
+        ),
         case(
             "General's Enforcer",
             "Thalia, Guardian of Thraben",
@@ -93,12 +108,32 @@ fn lethal_damage_stays_marked_until_the_indestructible_is_lost() {
             LeavesTheBattlefield,
         ),
         case("Darksteel Forge", "Ornithopter", 2, LeavesTheBattlefield),
-        case("Adept Watershaper", "Grizzly Bears", 2, LeavesTheBattlefield),
+        case(
+            "Adept Watershaper",
+            "Grizzly Bears",
+            2,
+            LeavesTheBattlefield,
+        ),
         case("Adept Watershaper", "Grizzly Bears", 2, VictimUntaps),
-        case("Sliver Hivelord", "Metallic Sliver", 1, LeavesTheBattlefield),
-        case("Crested Sunmare", "Armored Warhorse", 3, LeavesTheBattlefield),
+        case(
+            "Sliver Hivelord",
+            "Metallic Sliver",
+            1,
+            LeavesTheBattlefield,
+        ),
+        case(
+            "Crested Sunmare",
+            "Armored Warhorse",
+            3,
+            LeavesTheBattlefield,
+        ),
         // Knight Exemplar's Knights are 3/3.
-        case("Knight Exemplar", "Benalish Knight", 3, LeavesTheBattlefield),
+        case(
+            "Knight Exemplar",
+            "Benalish Knight",
+            3,
+            LeavesTheBattlefield,
+        ),
         case("Knight Exemplar", "Benalish Knight", 3, LosesAbilities),
     ];
     for c in cases {

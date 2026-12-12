@@ -33,7 +33,8 @@ pub fn untap_step(g: &mut Game, active: PlayerId) {
             let o = g.obj(*id);
             o.phased_out
                 && (o.phased_out_under.unwrap_or(o.controller) == active
-                    || o.phased_out_under.is_some_and(|q| departed_turn_begun(g, q)))
+                    || o.phased_out_under
+                        .is_some_and(|q| departed_turn_begun(g, q)))
                 && !o.phased_out_indirectly
                 && !crate::until::held_phased_out(g, *id)
         })
@@ -55,8 +56,7 @@ pub fn untap_step(g: &mut Game, active: PlayerId) {
 /// another marker's turn may begin first (`multiplayer::grand_melee`).
 fn departed_turn_begun(g: &Game, q: PlayerId) -> bool {
     !g.player(q).in_game()
-        && g
-            .multiplayer
+        && g.multiplayer
             .departed
             .get(&q)
             .is_some_and(|d| d.next_turn_would_have_begun)
@@ -181,7 +181,7 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
         ob.phased_out_indirectly = false;
         ob.phased_out_under = None;
     }
-    // A permanent that phases in prepared gets a new copy of its prepare spell (CR 722.3c).
+    // A permanent that phases in prepared gets a new copy of its prepare spell (CR 723.3c).
     for o in &all {
         crate::designations::phased_in(g, *o);
     }

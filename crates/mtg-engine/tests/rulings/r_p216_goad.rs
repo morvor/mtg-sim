@@ -202,7 +202,11 @@ fn goading_a_blocker_or_attackers_doesnt_remove_them_from_combat() {
     let giant = t.battlefield(P0, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(giant, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, giant)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, giant)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     assert!(blocking(&t, bears));
     cast_new(&mut t, P0, "Giant Growth", &[obj(giant)]);

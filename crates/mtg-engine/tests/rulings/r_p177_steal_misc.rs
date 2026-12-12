@@ -18,7 +18,15 @@ fn steal_with(t: &mut TestGame, name: &str, target: ObjectId) {
     match name {
         "Smelt-Ward Ignus" | "Captivating Crew" => {
             let src = t.battlefield(P0, name);
-            give_mana_for(t, P0, if name == "Smelt-Ward Ignus" { "Act of Treason" } else { "Captivating Crew" });
+            give_mana_for(
+                t,
+                P0,
+                if name == "Smelt-Ward Ignus" {
+                    "Act of Treason"
+                } else {
+                    "Captivating Crew"
+                },
+            );
             t.activate(P0, src, 0, &[obj(target)]).unwrap();
             t.resolve_all();
         }
@@ -79,10 +87,7 @@ fn threaten_effects_can_target_untapped_creatures_and_your_own() {
         steal_with(&mut t, name, bears);
         assert_eq!(controller(&mut t, bears), P0, "{name}");
         assert!(!tapped(&t, bears), "{name}");
-        assert!(
-            t.obj_now(bears).has_keyword(KeywordKind::Haste),
-            "{name}"
-        );
+        assert!(t.obj_now(bears).has_keyword(KeywordKind::Haste), "{name}");
         if own {
             // A tapped, summoning-sick creature P0 already controls: untapped, with haste.
             let mut t = TestGame::new(2);
@@ -128,7 +133,10 @@ fn treachery_untaps_zero_to_five_lands() {
 #[test]
 fn threads_of_disloyalty_can_take_a_token() {
     cr!("111.6", "202.3");
-    ruling!("Threads of Disloyalty", "Tokens usually have a mana value of 0.");
+    ruling!(
+        "Threads of Disloyalty",
+        "Tokens usually have a mana value of 0."
+    );
     supported("Threads of Disloyalty");
     let mut t = TestGame::new(2);
     let token = crate::r_s02_common::create_token(&mut t, P1, "Dragon");
@@ -275,12 +283,11 @@ fn the_nipton_lottery_steals_one_creature_and_destroys_the_rest_at_once() {
     t.battlefield(P1, "Serra Angel");
     cast_targeting(&mut t, P0, "The Nipton Lottery", &[]);
     t.g.resolve_top();
-    let left: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.is(CardType::Creature))
-        .map(|o| (o.id, o.controller))
-        .collect();
+    let left: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is(CardType::Creature))
+            .map(|o| (o.id, o.controller))
+            .collect();
     assert_eq!(left.len(), 1, "{left:?}");
     assert_eq!(left[0].1, P0);
     assert!(t.obj_now(left[0].0).has_keyword(KeywordKind::Haste));

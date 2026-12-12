@@ -60,7 +60,7 @@ fn soul_separators_spirit_has_the_cards_mana_cost_and_enters_first() {
 
 #[test]
 fn soul_separators_spirit_copy_of_a_double_faced_card_is_double_faced() {
-    cr!("707.8a", "701.27a", "701.27c");
+    cr!("707.8a", "701.27a", "701.27d");
     ruling!(
         "Soul Separator",
         "If you copy a double-faced creature card with Soul Separator’s ability, the resulting Spirit token will be a double-faced token. The listed exceptions will apply to both the front and back faces of the Spirit token. The Zombie token will not be a double-faced token."
@@ -83,7 +83,7 @@ fn soul_separators_spirit_copy_of_a_double_faced_card_is_double_faced() {
 
 #[test]
 fn altered_ego_copies_the_face_thats_up_and_cant_transform() {
-    cr!("707.8", "712.14a", "701.27c");
+    cr!("707.8", "712.11a", "701.27d");
     ruling!(
         "Altered Ego",
         "If you copy a double-faced creature, Altered Ego will be a copy of the face that's up when Altered Ego enters. Because Altered Ego is not a double-faced card, it won't be able to transform. If an effect instructs you to return it to the battlefield transformed when it leaves the battlefield, it won't return and will remain in its new zone."

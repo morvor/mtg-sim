@@ -91,7 +91,7 @@ fn global_shrinks_affect_only_creatures_there_as_they_resolve() {
 
 #[test]
 fn feast_of_succession_with_no_creatures_still_makes_you_the_monarch() {
-    cr!("725.1");
+    cr!("726.1");
     ruling!(
         "Feast of Succession",
         "You can cast Feast of Succession to become the monarch while no creatures are on the battlefield."

@@ -330,8 +330,16 @@ fn motherlode_cant_block_keeps_applying_to_that_player_this_turn() {
         Answer::Blockers(vec![(wall, bears)]),
     );
     t.advance_to(P0, Step::End);
-    assert_eq!(t.life(P2), 15, "The Motherlode attacked P2 in the second combat");
-    assert_eq!(t.life(P1), 20 - 5 - 4 - 2, "the Wall couldn't block the Bears");
+    assert_eq!(
+        t.life(P2),
+        15,
+        "The Motherlode attacked P2 in the second combat"
+    );
+    assert_eq!(
+        t.life(P1),
+        20 - 5 - 4 - 2,
+        "the Wall couldn't block the Bears"
+    );
 }
 
 /// The index (in `t.asked()`, from `from` on) of the first decision `p` was asked of the

@@ -2,8 +2,8 @@
 //! attacking alone, exalted from Clues, intervening "if" clauses, and "you may pay"
 //! triggers paid once.
 
-use crate::r_p143_common::*;
 use crate::r_p108_common::put_counters;
+use crate::r_p143_common::*;
 use crate::r_s01_common::{block_and_finish, tokens, with_subtype};
 use crate::r_s02_common::create_token;
 use crate::r_s09_common::{attacks_now, declare};
@@ -29,7 +29,10 @@ fn attack_watcher(t: &mut TestGame) {
 
 fn attacking(t: &TestGame, id: ObjectId) -> Option<Entity> {
     let id = t.g.current(id);
-    attacks_now(t).into_iter().find(|(a, _)| *a == id).map(|x| x.1)
+    attacks_now(t)
+        .into_iter()
+        .find(|(a, _)| *a == id)
+        .map(|x| x.1)
 }
 
 /// The tokens (other than Clues) `p` controls that are attacking, with what they attack.
@@ -42,7 +45,11 @@ fn attacking_tokens(t: &TestGame, p: PlayerId) -> Vec<Entity> {
 
 /// The three cards whose attack trigger creates a token that's tapped and attacking (the
 /// Swinemaster's needs {1}{G}).
-const TOKEN_ATTACKERS: &[&str] = &["Falconer Adept", "Carefree Swinemaster", "Skyknight Vanguard"];
+const TOKEN_ATTACKERS: &[&str] = &[
+    "Falconer Adept",
+    "Carefree Swinemaster",
+    "Skyknight Vanguard",
+];
 
 fn attack_with_token_maker(t: &mut TestGame, name: &str, at: PlayerId) -> ObjectId {
     let c = t.battlefield(P0, name);
@@ -89,11 +96,20 @@ fn cant_attack_effects_dont_stop_a_token_entering_attacking() {
     );
     // "Creature tokens can't attack." would stop the Bird from being declared.
     let mut t = TestGame::new(2);
-    let c = custom_card("Token Ban", "Enchantment", "{1}", None, "Creature tokens can't attack.");
+    let c = custom_card(
+        "Token Ban",
+        "Enchantment",
+        "{1}",
+        None,
+        "Creature tokens can't attack.",
+    );
     t.custom(P1, c, Zone::Battlefield);
     let soldier = create_token(&mut t, P0, "Soldier");
     t.set_step(P0, Step::BeginningOfCombat);
-    assert!(!crate::r_s09_common::legal_attack(&mut t, &[(soldier, Entity::Player(P1))]));
+    assert!(!crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(soldier, Entity::Player(P1))]
+    ));
     attack_with_token_maker(&mut t, "Falconer Adept", P1);
     let bird = with_subtype(&t, P0, "Bird");
     assert_eq!(bird.len(), 1);
@@ -119,7 +135,11 @@ fn the_token_may_attack_a_different_player() {
         for to_walker in [false, true] {
             let mut t = TestGame::new(3);
             let walker = t.battlefield(P2, "Narset, Parter of Veils");
-            let want = if to_walker { obj(walker) } else { Entity::Player(P2) };
+            let want = if to_walker {
+                obj(walker)
+            } else {
+                Entity::Player(P2)
+            };
             t.answer_choose(P0, &[want]);
             let c = attack_with_token_maker(&mut t, name, P1);
             assert_eq!(attacking(&t, c), Some(Entity::Player(P1)));
@@ -167,7 +187,11 @@ fn attacking_alone_means_declared_alone() {
     t.battlefield(P0, "Tempered in Solitude");
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Hill Giant");
-    declare(&mut t, P0, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        P0,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
+    );
     let b_now = t.g.current(b);
     remove_from_combat(&mut t.g, b_now);
     t.settle();
@@ -192,7 +216,11 @@ fn attacking_alone_means_declared_alone() {
     create_token(&mut t, P0, "Clue");
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Hill Giant");
-    declare(&mut t, P0, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        P0,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
+    );
     let b_now = t.g.current(b);
     remove_from_combat(&mut t.g, b_now);
     t.settle();
@@ -296,9 +324,17 @@ fn nick_valentine_stays_blocked() {
     let nick = t.battlefield(P0, "Nick Valentine, Private Eye");
     let wall = t.battlefield(P1, "Memnite");
     declare(&mut t, P0, &[(nick, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(wall, nick)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, nick)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
-    crate::r_p117_common::modify(&mut t, wall, vec![Modification::RemoveTypes(vec![CardType::Artifact])]);
+    crate::r_p117_common::modify(
+        &mut t,
+        wall,
+        vec![Modification::RemoveTypes(vec![CardType::Artifact])],
+    );
     assert!(!t.obj_now(wall).is(CardType::Artifact));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 20);
@@ -350,7 +386,11 @@ fn maestros_diabolist_checks_for_a_devil_on_resolution() {
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Maestros Diabolist");
     let b = t.battlefield(P0, "Maestros Diabolist");
-    declare(&mut t, P0, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        P0,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
+    );
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Devil").len(), 1);
 }
@@ -500,7 +540,11 @@ fn attacking_a_player_doesnt_include_their_planeswalkers() {
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Hill Giant");
     let lib = set_library(&mut t, P0, &["Island"; 6]);
-    declare(&mut t, P0, &[(a, Entity::Player(P1)), (b, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        P0,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
+    );
     t.resolve_all();
     assert_eq!(library_top_first(&t, P0)[0], lib[5]);
 }

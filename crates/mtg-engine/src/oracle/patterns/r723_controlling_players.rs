@@ -1,4 +1,4 @@
-//! Oracle patterns for controlling another player (CR 723):
+//! Oracle patterns for controlling another player (CR 724):
 //!
 //! * "You control target player during that player's next turn." (Mindslaver, Worst
 //!   Fears, Sorin Markov) and "you gain control of target opponent during that player's
@@ -13,7 +13,7 @@
 //!   and the second player controls the first player during the first player's next
 //!   turn." (Cruel Entertainment, after "Choose target player and another target
 //!   player.");
-//! * Word of Command's instructions (CR 723.7).
+//! * Word of Command's instructions (CR 724.7).
 
 use super::{EffectPattern, FollowupPattern, StaticPattern};
 use crate::ability::*;
@@ -21,8 +21,8 @@ use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 use crate::player_control::{
-    control_effect, control_effect_by, parse_control_effect, word_of_command, ControlSpan, ADDITIONAL_COST_PAID,
-    CONTROL_WHILE_SEARCHING, WORD_OF_COMMAND,
+    control_effect, control_effect_by, parse_control_effect, word_of_command, ControlSpan,
+    ADDITIONAL_COST_PAID, CONTROL_WHILE_SEARCHING, WORD_OF_COMMAND,
 };
 use smol_str::SmolStr;
 

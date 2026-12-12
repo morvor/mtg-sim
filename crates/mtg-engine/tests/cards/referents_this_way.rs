@@ -156,12 +156,11 @@ fn spiteful_repossession_deals_each_opponent_the_difference() {
     t.resolve_all();
     assert_eq!(t.life(P1), 16, "seven lands against three");
     assert_eq!(t.life(p2), 20, "fewer lands than you");
-    let treasures = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|id| t.g.obj(**id).chars.has_subtype("Treasure"))
-        .count();
+    let treasures =
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.g.obj(**id).chars.has_subtype("Treasure"))
+            .count();
     assert_eq!(treasures, 4, "one for each damage dealt");
 }
 
@@ -183,12 +182,11 @@ fn spiteful_repossession_counts_each_opponents_damage_once() {
     t.cast(P0, spell).go();
     t.resolve_all();
     assert_eq!((t.life(P1), t.life(p2)), (16, 18));
-    let treasures = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|id| t.g.obj(**id).chars.has_subtype("Treasure"))
-        .count();
+    let treasures =
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.g.obj(**id).chars.has_subtype("Treasure"))
+            .count();
     assert_eq!(treasures, 6, "4 + 2, each opponent's damage once");
 }
 
@@ -282,7 +280,9 @@ fn increasing_confusion_mills_twice_x_from_a_graveyard() {
     t.advance_to(P0, Step::PrecombatMain);
     t.cast(P0, spell)
         .x(2)
-        .method(object::CastMethod::Keyword(keywords::KeywordKind::Flashback))
+        .method(object::CastMethod::Keyword(
+            keywords::KeywordKind::Flashback,
+        ))
         .target(Entity::Player(P1))
         .go();
     t.resolve_all();
@@ -311,12 +311,11 @@ fn kylox_exiles_cards_equal_to_the_sacrificed_creatures_total_power() {
     t.resolve_all();
     assert!(!t.on_battlefield(bear) && !t.on_battlefield(giant));
     // 3 (the Bears with its counter) + 3.
-    let exiled = t
-        .g
-        .exile
-        .iter()
-        .filter(|id| t.g.obj(**id).chars.name.as_str() == "Island")
-        .count();
+    let exiled =
+        t.g.exile
+            .iter()
+            .filter(|id| t.g.obj(**id).chars.name.as_str() == "Island")
+            .count();
     assert_eq!(exiled, 6);
 }
 
@@ -637,11 +636,17 @@ fn sinister_waltz_returns_two_at_random_and_bottoms_the_other() {
     t.resolve_all();
     let zones: Vec<object::Zone> = cards.iter().map(|c| t.zone(t.g.current(*c))).collect();
     assert_eq!(
-        zones.iter().filter(|z| **z == object::Zone::Battlefield).count(),
+        zones
+            .iter()
+            .filter(|z| **z == object::Zone::Battlefield)
+            .count(),
         2
     );
     assert_eq!(
-        zones.iter().filter(|z| **z == object::Zone::Library(P0)).count(),
+        zones
+            .iter()
+            .filter(|z| **z == object::Zone::Library(P0))
+            .count(),
         1
     );
 }
@@ -668,7 +673,12 @@ fn sinister_waltz_with_two_legal_targets_returns_both() {
     );
     t.cast(P0, spell).go();
     // One target leaves the graveyard before it resolves.
-    t.g.move_object(cards[2], object::Zone::Exile, events::MoveCause::Effect, None);
+    t.g.move_object(
+        cards[2],
+        object::Zone::Exile,
+        events::MoveCause::Effect,
+        None,
+    );
     let library = t.library_size(P0);
     t.resolve_all();
     assert!(t.on_battlefield(t.g.current(cards[0])));
@@ -694,7 +704,12 @@ fn grim_contest_with_an_illegal_target_deals_no_damage() {
         .targets(&[Entity::Object(wall), Entity::Object(giant)])
         .go();
     // The opponent's creature leaves before it resolves.
-    t.g.move_object(giant, object::Zone::Hand(P1), events::MoveCause::Effect, None);
+    t.g.move_object(
+        giant,
+        object::Zone::Hand(P1),
+        events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     assert_eq!(t.g.obj(wall).damage, 0);
 }

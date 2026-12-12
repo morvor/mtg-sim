@@ -157,7 +157,7 @@ fn oskars_cast_happens_as_the_trigger_resolves_and_is_paid_for() {
 
 #[test]
 fn lukkas_exiled_creature_cards_may_be_cast_as_adventures_or_for_alternative_costs() {
-    cr!("715.3", "601.3", "118.9", "601.2b");
+    cr!("716.3", "601.3", "118.9", "601.2b");
     ruling!(
         "Lukka, Coppercoat Outcast",
         "You may cast creature cards exiled with Lukka's first ability as noncreature spells if a rule or effect allows you to do so. For example, adventurer cards from the Throne of Eldraine set may be cast as Adventures."

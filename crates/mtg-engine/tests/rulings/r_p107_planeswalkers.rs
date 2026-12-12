@@ -67,13 +67,12 @@ fn kiora_minus_two_may_take_nothing_one_or_both() {
     t.answer_choose(P0, &[obj(lib[0]), obj(lib[2])]);
     act(&mut t, P0, kiora, "Reveal the top four", &[]).unwrap();
     t.resolve_all();
-    let creatures_in_hand = t
-        .g
-        .player(P0)
-        .hand
-        .iter()
-        .filter(|c| t.obj(**c).is(CardType::Creature))
-        .count();
+    let creatures_in_hand =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .filter(|c| t.obj(**c).is(CardType::Creature))
+            .count();
     assert!(creatures_in_hand <= 1);
 }
 

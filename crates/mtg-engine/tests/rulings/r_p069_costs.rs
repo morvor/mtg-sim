@@ -260,15 +260,12 @@ fn crabomination_sacrificed_artifact_can_make_mana_but_misses_cast_triggers() {
     t.settle();
     assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
     t.resolve_all();
-    assert!(t
-        .g
-        .permanents()
-        .all(|p| !p.chars.has_subtype("Warrior")));
+    assert!(t.g.permanents().all(|p| !p.chars.has_subtype("Warrior")));
 }
 
 #[test]
 fn crabomination_mana_value_of_back_faces_melded_permanents_and_copies() {
-    cr!("712.8g", "712.8e", "202.3", "707.2");
+    cr!("713.5c", "712.6d", "202.3", "707.2");
     ruling!(
         "Crabomination",
         "The mana value of the back face of a double-faced card is the mana value of its front face. The mana value of a melded permanent is the sum of the mana values of its front faces. An artifact that's a copy of either has a mana value of 0."
@@ -281,7 +278,11 @@ fn crabomination_mana_value_of_back_faces_melded_permanents_and_copies() {
         "Edgar, Charmed Groom // Edgar Markov's Coffin",
     );
     assert_eq!(t.g.mana_value_of(coffin), 4);
-    assert!(emerge(&mut t, coffin, &[(ManaType::B, 2), (ManaType::C, 1)]));
+    assert!(emerge(
+        &mut t,
+        coffin,
+        &[(ManaType::B, 2), (ManaType::C, 1)]
+    ));
     // A Sol Ring that's a copy of it: 0 ({5}{B}{B} left).
     let mut t = TestGame::new(2);
     let coffin = crate::r_s17_common::enter_transformed(
@@ -342,7 +343,11 @@ fn urianger_reduces_only_generic_mana() {
         t.activate(P0, u, 0, &[]).unwrap();
         t.resolve_all();
     }
-    assert!(exiled(&t, cards[0]) && exiled(&t, cards[1]), "{}", t.dump_log());
+    assert!(
+        exiled(&t, cards[0]) && exiled(&t, cards[1]),
+        "{}",
+        t.dump_log()
+    );
     t.g.obj_mut(u).tapped = false;
     t.activate(P0, u, 1, &[]).unwrap();
     t.resolve_all();
@@ -363,7 +368,10 @@ fn uvilda_reduction_doesnt_reduce_colored_mana() {
     // Divination ({2}{U}) costs {U}: not castable with no mana, castable with an Island.
     for islands in [0, 1] {
         let mut t = TestGame::new(2);
-        let u = t.battlefield(P0, "Uvilda, Dean of Perfection // Nassari, Dean of Expression");
+        let u = t.battlefield(
+            P0,
+            "Uvilda, Dean of Perfection // Nassari, Dean of Expression",
+        );
         let div = t.hand(P0, "Divination");
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[o(div)]);
@@ -459,7 +467,7 @@ fn ice_cauldron_mana_pays_additional_costs() {
 
 #[test]
 fn reanimate_life_loss_uses_the_card_in_the_graveyard() {
-    cr!("608.2h", "722.3a");
+    cr!("608.2h", "723.3a");
     interp!("returned-card-values-by-wording");
     ruling!(
         "Grave Researcher // Reanimate",

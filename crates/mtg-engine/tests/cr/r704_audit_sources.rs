@@ -1,7 +1,7 @@
 //! CR 704.5s / 704.5v audit: which triggered abilities on the stack keep a Saga or a
 //! Siege on the battlefield. A Saga waits only for its chapter abilities (704.5s); a Siege
 //! waits for any ability it's the source of (704.5v). A Saga with no chapter abilities
-//! isn't sacrificed at all (714.2d, 714.4).
+//! isn't sacrificed at all (715.2d, 715.4).
 
 use crate::r603_audit_common::*;
 use crate::r703_common::oracle_card;
@@ -11,7 +11,7 @@ use mtg_engine::types::*;
 use mtg_engine::*;
 
 /// A two-chapter Saga creature that also has a triggered ability that isn't a chapter
-/// ability (in the text box below its type line, CR 714.1a).
+/// ability (in the text box below its type line, CR 715.1a).
 fn saga_with_another_trigger() -> mtg_engine::card::CardDef {
     oracle_card(
         "Lifewatch Saga",
@@ -24,7 +24,7 @@ fn saga_with_another_trigger() -> mtg_engine::card::CardDef {
 
 #[test]
 fn a_saga_waits_only_for_its_chapter_abilities() {
-    cr!("704.5s", "714.4", "714.1a");
+    cr!("704.5s", "715.4", "715.1a");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let saga = t.custom(P0, saga_with_another_trigger(), Zone::Battlefield);
@@ -52,7 +52,7 @@ fn a_saga_waits_only_for_its_chapter_abilities() {
 
 #[test]
 fn a_saga_creature_that_lost_its_chapter_abilities_isnt_sacrificed() {
-    cr!("704.5s", "714.2d");
+    cr!("704.5s", "715.2d");
     supported("Humility");
     let mut t = TestGame::new(2);
     let saga = t.custom(

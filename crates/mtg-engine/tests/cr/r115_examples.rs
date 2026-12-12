@@ -19,7 +19,10 @@ fn cycling_sorcery() -> CardDef {
 #[test]
 fn a_targeted_triggered_ability_doesnt_make_its_card_targeted() {
     cr!("115.1a", "115.1b");
-    cr_example!("115.1a", "When you cycle this card, target creature gets -1/-1");
+    cr_example!(
+        "115.1a",
+        "When you cycle this card, target creature gets -1/-1"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -58,7 +61,10 @@ fn a_targeted_triggered_ability_doesnt_make_its_card_targeted() {
 #[test]
 fn arc_trails_two_targets_can_be_swapped_by_redirect() {
     cr!("115.7", "115.7e");
-    cr_example!("115.7e", "You can change the first target to Llanowar Elves");
+    cr_example!(
+        "115.7e",
+        "You can change the first target to Llanowar Elves"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bear = t.battlefield(P1, "Runeclaw Bear");

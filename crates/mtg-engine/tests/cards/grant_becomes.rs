@@ -151,7 +151,11 @@ fn myth_realized_and_svogthos_get_their_pt_from_the_granted_ability() {
     t.activate(P0, mr, 1, &[]).unwrap();
     t.resolve();
     assert!(is_creature(&t, mr));
-    assert!(t.obj_now(mr).chars.card_types.contains(CardType::Enchantment));
+    assert!(t
+        .obj_now(mr)
+        .chars
+        .card_types
+        .contains(CardType::Enchantment));
     assert!(t.obj_now(mr).chars.has_subtype("Monk"));
     assert_eq!(t.pt(mr), (2, 2));
     let mut t = TestGame::new(2);
@@ -252,7 +256,11 @@ fn veiled_serpent_becomes_a_creature_with_an_attack_restriction() {
     t.cast(P1, b).target(P0).go();
     t.resolve_all();
     assert!(is_creature(&t, vs));
-    assert!(!t.obj_now(vs).chars.card_types.contains(CardType::Enchantment));
+    assert!(!t
+        .obj_now(vs)
+        .chars
+        .card_types
+        .contains(CardType::Enchantment));
     assert_eq!(t.pt(vs), (4, 4));
     // It can't attack a player who controls no Island.
     t.set_step(P0, Step::BeginningOfCombat);
@@ -265,8 +273,14 @@ fn veiled_serpent_becomes_a_creature_with_an_attack_restriction() {
 #[test]
 fn kellan_becomes_a_detective_only_if_its_a_scout() {
     cr!("611.2a", "205.1a", "113.7");
-    ruling!("Kellan, Planar Trailblazer", "Kellan's abilities overwrite its existing creature types");
-    ruling!("Kellan, Planar Trailblazer", "Neither of these abilities have durations");
+    ruling!(
+        "Kellan, Planar Trailblazer",
+        "Kellan's abilities overwrite its existing creature types"
+    );
+    ruling!(
+        "Kellan, Planar Trailblazer",
+        "Neither of these abilities have durations"
+    );
     assert_supported(&["Kellan, Planar Trailblazer"]);
     let mut t = TestGame::new(2);
     let k = t.battlefield(P0, "Kellan, Planar Trailblazer");
@@ -313,13 +327,12 @@ fn song_of_totentanz_rats_cant_block_and_creatures_gain_haste() {
     let s = t.hand(P0, "Song of Totentanz");
     t.cast(P0, s).x(2).go();
     t.resolve();
-    let rats: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| t.obj_now(*id).chars.has_subtype("Rat"))
-        .collect();
+    let rats: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| t.obj_now(*id).chars.has_subtype("Rat"))
+            .collect();
     assert_eq!(rats.len(), 2);
     for r in &rats {
         assert!(t.obj_now(*r).has_keyword(KeywordKind::Haste));

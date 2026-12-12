@@ -388,7 +388,11 @@ fn mana_triggers_on_a_mana_abilitys_cost_use_the_stack() {
             crate::r_s20_common::tap_for_mana(&mut t, P0, mana_source, needle),
             "{card}"
         );
-        assert_eq!(pool_total(&t, P0), first, "{card}: only the mana ability's mana");
+        assert_eq!(
+            pool_total(&t, P0),
+            first,
+            "{card}: only the mana ability's mana"
+        );
         t.settle();
         assert!(ability_on_stack(&t, src), "{card}: on the stack");
         // P1 responds: Shock resolves before the trigger adds its mana.

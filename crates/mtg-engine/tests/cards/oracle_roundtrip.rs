@@ -41,11 +41,11 @@ fn rendered(name: &str) -> Vec<String> {
 #[test]
 fn keyword_abilities_render_with_their_parameters() {
     for name in [
-        "Serra Angel",          // Flying, vigilance
-        "Bonesplitter",         // Equip {1}
-        "Black Knight",         // First strike, protection from white
-        "Kor Skyfisher",        // a trigger after a keyword
-        "Baneslayer Angel",     // protection from Demons and from Dragons
+        "Serra Angel",      // Flying, vigilance
+        "Bonesplitter",     // Equip {1}
+        "Black Knight",     // First strike, protection from white
+        "Kor Skyfisher",    // a trigger after a keyword
+        "Baneslayer Angel", // protection from Demons and from Dragons
     ] {
         assert_round_trips(name);
     }
@@ -70,24 +70,30 @@ fn spell_effects_targets_and_values_render() {
     ] {
         assert_round_trips(name);
     }
-    assert_eq!(rendered("Lightning Bolt"), ["~ deals 3 damage to any target."]);
-    assert_eq!(rendered("Doom Blade"), ["Destroy target nonblack creature."]);
+    assert_eq!(
+        rendered("Lightning Bolt"),
+        ["~ deals 3 damage to any target."]
+    );
+    assert_eq!(
+        rendered("Doom Blade"),
+        ["Destroy target nonblack creature."]
+    );
 }
 
 #[test]
 fn activated_triggered_and_static_abilities_render() {
     for name in [
-        "Llanowar Elves",       // mana ability
-        "Prodigal Sorcerer",    // {T}: damage
-        "Shivan Dragon",        // pump
-        "Gravedigger",          // ETB "you may" with a graveyard target
-        "Ajani's Pridemate",    // "whenever you gain life"
-        "Glorious Anthem",      // anthem
-        "Elvish Archdruid",     // "other Elf creatures", "for each Elf"
+        "Llanowar Elves",              // mana ability
+        "Prodigal Sorcerer",           // {T}: damage
+        "Shivan Dragon",               // pump
+        "Gravedigger",                 // ETB "you may" with a graveyard target
+        "Ajani's Pridemate",           // "whenever you gain life"
+        "Glorious Anthem",             // anthem
+        "Elvish Archdruid",            // "other Elf creatures", "for each Elf"
         "Thalia, Guardian of Thraben", // cost increase
-        "Grim Lavamancer",      // cost with exile from graveyard
-        "Rhystic Study",        // "unless that player pays"
-        "Exploration",          // additional land play
+        "Grim Lavamancer",             // cost with exile from graveyard
+        "Rhystic Study",               // "unless that player pays"
+        "Exploration",                 // additional land play
     ] {
         assert_round_trips(name);
     }
@@ -195,15 +201,27 @@ fn every_equivalence_pattern_compiles() {
 
 #[test]
 fn different_meanings_compare_different() {
-    assert!(!same("Destroy target creature.", "Destroy target nonblack creature."));
-    assert!(!same("Exile another target creature.", "Exile target creature."));
+    assert!(!same(
+        "Destroy target creature.",
+        "Destroy target nonblack creature."
+    ));
+    assert!(!same(
+        "Exile another target creature.",
+        "Exile target creature."
+    ));
     assert!(!same(
         "Creatures you control get +1/+1.",
         "Creatures your opponents control get +1/+1."
     ));
     assert!(!same("Draw a card.", "Target player draws a card."));
-    assert!(!same("Return it to its owner's hand.", "Return ~ to its owner's hand."));
-    assert!(!same("Tap up to two target creatures.", "Tap two target creatures."));
+    assert!(!same(
+        "Return it to its owner's hand.",
+        "Return ~ to its owner's hand."
+    ));
+    assert!(!same(
+        "Tap up to two target creatures.",
+        "Tap two target creatures."
+    ));
     // "a" and "each"/"all" are never the same quantifier.
     assert!(!same("Sacrifice a creature.", "Sacrifice all creatures."));
     assert!(!same(
@@ -234,7 +252,8 @@ fn a_misread_ability_mismatches() {
     let face = &mut def.faces[0];
     let mut a = (*face.chars.abilities[0]).clone();
     if let AbilityKind::Spell(s) = &mut a.kind {
-        s.body.targets[0].what = TargetKind::Object(Filter::Type(mtg_engine::types::CardType::Creature));
+        s.body.targets[0].what =
+            TargetKind::Object(Filter::Type(mtg_engine::types::CardType::Creature));
     }
     face.chars.abilities[0] = Arc::new(a);
     let r = check_card(&def);
@@ -246,7 +265,10 @@ fn a_misread_ability_mismatches() {
 
 #[test]
 fn cards_that_round_trip_keep_round_tripping() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/roundtrip-passing.txt");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/roundtrip-passing.txt"
+    );
     let list = std::fs::read_to_string(path).expect("docs/roundtrip-passing.txt");
     let names: Vec<&str> = list
         .lines()
@@ -284,7 +306,11 @@ fn cards_that_round_trip_keep_round_tripping() {
             .flat_map(|h| h.join().expect("round trip thread"))
             .collect()
     });
-    assert!(failed.is_empty(), "no longer round-trip:\n{}", failed.join("\n"));
+    assert!(
+        failed.is_empty(),
+        "no longer round-trip:\n{}",
+        failed.join("\n")
+    );
 }
 
 // --- Parser bugs the round trip found ----------------------------------------------
@@ -310,7 +336,10 @@ fn creatures_your_opponents_control_includes_their_tokens() {
         .collect();
     assert_eq!(soldiers.len(), 2);
     for s in soldiers {
-        assert!(t.g.obj(s).tapped, "an opponent's creature token enters tapped");
+        assert!(
+            t.g.obj(s).tapped,
+            "an opponent's creature token enters tapped"
+        );
     }
 }
 
@@ -421,7 +450,10 @@ fn divert_changes_the_target_unless_its_controller_pays() {
         t.answer_targets(P0, &[Entity::Object(giant)]);
         t.resolve_all();
         if pays {
-            assert!(!t.on_battlefield(bears), "paid: the Bolt still hits the Bears");
+            assert!(
+                !t.on_battlefield(bears),
+                "paid: the Bolt still hits the Bears"
+            );
             assert!(t.on_battlefield(giant));
         } else {
             assert!(t.on_battlefield(bears), "not paid: the target changed");
@@ -479,8 +511,15 @@ fn another_target_after_a_target_object_can_be_the_source() {
             _ => None,
         })
         .collect();
-    assert_eq!(offered.len(), 2, "the Dinosaur, then the creature: {offered:?}");
-    assert!(!offered[1].contains(&Entity::Object(dreadmaw)), "another target");
+    assert_eq!(
+        offered.len(),
+        2,
+        "the Dinosaur, then the creature: {offered:?}"
+    );
+    assert!(
+        !offered[1].contains(&Entity::Object(dreadmaw)),
+        "another target"
+    );
     let names: Vec<String> = offered[1]
         .iter()
         .filter_map(|e| match e {
@@ -548,7 +587,11 @@ fn it_after_the_card_names_itself_is_itself() {
     t.resolve_all();
     assert!(!t.on_battlefield(bombers), "sacrificed");
     assert_eq!(t.life(P1), 17);
-    assert_eq!(t.life(P0), 20, "Mogg Bombers dealt the damage, not the Nighthawk");
+    assert_eq!(
+        t.life(P0),
+        20,
+        "Mogg Bombers dealt the damage, not the Nighthawk"
+    );
 }
 
 /// "Whenever you cast a noncreature spell, put a +1/+1 counter on Machine Man. It gains

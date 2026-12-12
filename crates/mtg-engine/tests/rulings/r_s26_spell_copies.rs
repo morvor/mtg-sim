@@ -48,10 +48,7 @@ fn doublecast_copy_keeps_its_targets_unless_new_legal_ones_are_chosen() {
     // No new targets: the copy has the same ones.
     let (mut t, bears, _, elves) = setup();
     let trail = t.hand(P0, "Arc Trail");
-    t.cast(P0, trail)
-        .target(P1)
-        .target(elves)
-        .go();
+    t.cast(P0, trail).target(P1).target(elves).go();
     t.answer_yes(P0, false);
     t.resolve();
     let copy = spell_copies(&t)[0];
@@ -65,10 +62,7 @@ fn doublecast_copy_keeps_its_targets_unless_new_legal_ones_are_chosen() {
     // One of the two changed, the other left alone.
     let (mut t, bears, _, elves) = setup();
     let trail = t.hand(P0, "Arc Trail");
-    t.cast(P0, trail)
-        .target(P1)
-        .target(elves)
-        .go();
+    t.cast(P0, trail).target(P1).target(elves).go();
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.answer_targets(P0, &[]);
@@ -84,10 +78,7 @@ fn doublecast_copy_keeps_its_targets_unless_new_legal_ones_are_chosen() {
     // An illegal new target (the hexproof Scout) can't be chosen: the target stays.
     let (mut t, _, scout, elves) = setup();
     let trail = t.hand(P0, "Arc Trail");
-    t.cast(P0, trail)
-        .target(P1)
-        .target(elves)
-        .go();
+    t.cast(P0, trail).target(P1).target(elves).go();
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Object(scout)]);
     t.answer_targets(P0, &[]);
@@ -286,7 +277,9 @@ fn reflections_of_littjara_trigger_and_copy_resolve_before_the_spell() {
     assert_eq!(spell_copies(&t).len(), 1);
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
-    assert!(t.obj_now(t.named_on_battlefield("Grizzly Bears")[0]).is_token());
+    assert!(t
+        .obj_now(t.named_on_battlefield("Grizzly Bears")[0])
+        .is_token());
     assert!(t.g.stack.contains(&spell));
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 2);
@@ -336,7 +329,11 @@ fn double_stroke_naming_skeletal_scrying(t: &mut TestGame) {
     supported("Double Stroke");
     supported("Skeletal Scrying");
     let c = t.custom(P0, (*card::card("Double Stroke")).clone(), Zone::Command);
-    t.answer(P0, DecisionKind::Name, Answer::Text("Skeletal Scrying".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Skeletal Scrying".into()),
+    );
     mtg_engine::kw::hidden_agenda::as_put_into_command_zone(&mut t.g, P0, c);
     t.g.recompute();
     t.g.turn.priority = Some(P0);
@@ -536,7 +533,9 @@ fn a_clone_cast_from_hand_as_a_copy_of_scion_gets_its_cast_trigger() {
     // A Bird, then a copy of it (populate).
     let toks = new_tokens(&t, P0, &before);
     assert_eq!(toks.len(), 2);
-    assert!(toks.iter().all(|x| t.obj_now(*x).chars.name == "Bird Token"));
+    assert!(toks
+        .iter()
+        .all(|x| t.obj_now(*x).chars.name == "Bird Token"));
     // A Clone put onto the battlefield without being cast doesn't get it.
     t.answer_choose(P0, &[Entity::Object(scion)]);
     let before = t.g.battlefield.clone();

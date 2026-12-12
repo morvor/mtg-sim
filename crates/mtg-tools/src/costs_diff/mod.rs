@@ -32,13 +32,19 @@
 //!
 //! ```text
 //! mtg-tools costs-diff --snapshots DIR   # records of the engine's tests (MTG_COSTS_SNAPSHOT=DIR cargo test --workspace)
-//! mtg-tools costs-diff --games N [--seed S] [--jobs J] [--turns T]   # random games of cost-heavy decks
+//! mtg-tools costs-diff --games N [--seed S] [--jobs J] [--turns T] [--game-timeout SECS]   # random games of cost-heavy decks
 //! mtg-tools costs-diff --scenarios       # the reference's own test inputs, rebuilt with real cards
 //! mtg-tools costs-diff --state FILE      # one record (as dumped)
 //! ```
 //! Options: `--show N` disagreements printed in full (default 20), `--dump DIR` writes every
 //! disagreeing record there, `--show-known` prints every disagreement a registered reading
 //! explains (`known.rs`), `--quiet`.
+//! `--game-timeout SECS` (`--games`, default 300): a game still running after that long is
+//! reported as a HANG with its seed (and `hang_seed_N.json` in the `--dump` directory) and
+//! left behind while the run goes on (after 3 HANGs no more games start); the run then
+//! exits 1 (`crate::game_guard`, work item ci-5). With `--snapshots`, a record whose
+//! comparison panics is counted as an error (and dumped as `panic_*.json`), and the run goes
+//! on to the other records.
 
 pub mod games;
 pub mod known;
@@ -559,7 +565,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         if let Some(cp) = eng["can_pay"].as_bool() {
             // The engine's check is optimistic by design (it may count a permanent both
             // for mana and for improvise, and a casting it can't complete is reversed,
-            // CR 733.1): only a payable cost it calls unpayable disagrees.
+            // CR 734.1): only a payable cost it calls unpayable disagrees.
             out.check("payable");
             if !cp && payable && widened {
                 out.partial
@@ -606,7 +612,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             } else if !engine_paid && payable {
                 // The player's own choices (convoke, improvise, delve: what to tap or
                 // exile) may have left the rest unpayable: the engine then reverses the
-                // casting (CR 733.1). With those choices kept, is the rest payable?
+                // casting (CR 734.1). With those choices kept, is the rest payable?
                 let mut rest = false;
                 for (_, t) in &common {
                     if payable_with_choices(&subj.game, t, pay) {
@@ -1496,6 +1502,7 @@ fn dump(dir: &str, label: &str, rec: &J) {
     );
 }
 
+#[derive(Clone)]
 pub struct Opts {
     pub show: usize,
     pub dump: Option<String>,
@@ -1586,8 +1593,9 @@ pub fn run(args: &[String]) {
         let turns = arg(args, "--turns")
             .and_then(|s| s.parse().ok())
             .unwrap_or(14);
+        let limit = crate::game_guard::limit_from_args(args);
         let start = std::time::Instant::now();
-        let t = games::run(n, seed, jobs, turns, &opts);
+        let t = games::run(n, seed, jobs, turns, limit, &opts);
         report(t, "(c) random games");
         println!("time: {:.1} s", start.elapsed().as_secs_f64());
     }
@@ -1615,7 +1623,7 @@ pub fn run(args: &[String]) {
         std::process::exit(1);
     }
     if !any {
-        eprintln!("usage: mtg-tools costs-diff [--snapshots DIR] [--scenarios] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--show-known] [--quiet]");
+        eprintln!("usage: mtg-tools costs-diff [--snapshots DIR] [--scenarios] [--games N [--seed S] [--jobs J] [--turns T] [--game-timeout SECS]] [--state FILE] [--show N] [--dump DIR] [--show-known] [--quiet]");
         std::process::exit(2);
     }
 }

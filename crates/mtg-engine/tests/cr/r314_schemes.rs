@@ -93,18 +93,16 @@ fn a_face_up_schemes_abilities_function_from_the_command_zone() {
         None,
         "{1}: You gain 1 life.",
     );
-    let deck = add_scheme_deck(
-        &mut t,
-        P0,
-        vec![real("The Very Soil Shall Shake"), tapper],
-    );
+    let deck = add_scheme_deck(&mut t, P0, vec![real("The Very Soil Shall Shake"), tapper]);
     // In the scheme deck, face down: no effect.
     assert_eq!(t.pt(bears), (2, 2));
     // Face up: its static ability applies.
     set_in_motion(&mut t);
     t.g.recompute();
     assert_eq!(t.pt(bears), (4, 4));
-    assert!(t.obj(bears).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(t
+        .obj(bears)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
     // Its activated abilities can be activated (and a face-down one's can't).
     t.lands(P0, "Wastes", 2);
     t.g.turn.priority = Some(P0);
@@ -199,11 +197,7 @@ fn this_scheme_means_the_scheme_card_that_is_the_abilitys_source() {
         None,
         "Creatures you control have vigilance.",
     );
-    let deck = add_scheme_deck(
-        &mut t,
-        P0,
-        vec![real("The Very Soil Shall Shake"), other],
-    );
+    let deck = add_scheme_deck(&mut t, P0, vec![real("The Very Soil Shall Shake"), other]);
     keyword_action(&mut t, P0, KeywordAction::SetInMotion, 2);
     t.resolve_all();
     assert_eq!(variants::face_up_schemes(&t.g).len(), 2);

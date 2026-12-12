@@ -99,9 +99,17 @@ fn there_theyre_their_naming_one_name() {
     mana(&mut t, P0, ManaType::U, 2);
     let card = t.hand(P0, THERE);
     t.answer_targets(P0, &[Entity::Object(bears)]);
-    assert!(t.cast(P0, card).method(CastMethod::Half(1)).try_go().is_err());
+    assert!(t
+        .cast(P0, card)
+        .method(CastMethod::Half(1))
+        .try_go()
+        .is_err());
     t.answer_targets(P0, &[Entity::Object(bears)]);
-    assert!(t.cast(P0, card).method(CastMethod::Half(0)).try_go().is_ok());
+    assert!(t
+        .cast(P0, card)
+        .method(CastMethod::Half(0))
+        .try_go()
+        .is_ok());
 }
 
 /// P0's Grizzly Bears enchanted with Soul-Strike Technique dies: the top card of P0's
@@ -400,7 +408,10 @@ fn esper_reduces_the_cost_not_the_mana_value() {
     let stone = t.hand(P0, "Mind Stone");
     let spell = t.cast(P0, stone).go();
     assert_eq!(crate::r_s26_common::mv(&mut t, spell), 2);
-    assert_eq!(format!("{}", t.obj(spell).chars.mana_cost.clone().unwrap()), "{2}");
+    assert_eq!(
+        format!("{}", t.obj(spell).chars.mana_cost.clone().unwrap()),
+        "{2}"
+    );
 }
 
 #[test]
@@ -471,9 +482,17 @@ fn gavony_indestructible_stays_after_a_control_change() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     crate::r_s19_common::chaos(&mut t, P0);
     t.resolve_all();
-    assert!(crate::r_s06_common::has_kw(&t, bears, KeywordKind::Indestructible));
+    assert!(crate::r_s06_common::has_kw(
+        &t,
+        bears,
+        KeywordKind::Indestructible
+    ));
     crate::r_s06_common::give_control(&mut t, bears, P1);
-    assert!(crate::r_s06_common::has_kw(&t, bears, KeywordKind::Indestructible));
+    assert!(crate::r_s06_common::has_kw(
+        &t,
+        bears,
+        KeywordKind::Indestructible
+    ));
 }
 
 #[test]
@@ -489,7 +508,9 @@ fn higure_first_strike_search_then_ninjutsu() {
     crate::r_s26_common::modify_until_eot(
         &mut t,
         higure,
-        vec![Modification::AddKeyword(Keyword::new(KeywordKind::FirstStrike))],
+        vec![Modification::AddKeyword(Keyword::new(
+            KeywordKind::FirstStrike,
+        ))],
     );
     let giant = t.battlefield(P0, "Hill Giant");
     t.library_top(P0, "Ninja of the Deep Hours");
@@ -504,7 +525,13 @@ fn higure_first_strike_search_then_ninjutsu() {
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert!(t.in_hand(P0, "Ninja of the Deep Hours"));
-    let ninja = t.g.player(P0).hand.iter().copied().find(|c| t.obj(*c).chars.name == "Ninja of the Deep Hours").unwrap();
+    let ninja =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .copied()
+            .find(|c| t.obj(*c).chars.name == "Ninja of the Deep Hours")
+            .unwrap();
     mana(&mut t, P0, ManaType::U, 1);
     mana(&mut t, P0, ManaType::C, 1);
     t.answer_choose(P0, &[Entity::Object(giant)]);

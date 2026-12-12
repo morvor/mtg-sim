@@ -268,9 +268,9 @@ fn realmwalker_the_top_card_isnt_in_your_hand() {
     t.set_step(P0, Step::PrecombatMain);
     assert!(castable(&mut t, P0, raven));
     let actions = crate::r_s08_common::actions_of(&mut t, P0);
-    assert!(!actions.iter().any(
-        |a| matches!(a, Action::Special(SpecialAction::Foretell { card }) if *card == raven)
-    ));
+    assert!(!actions
+        .iter()
+        .any(|a| matches!(a, Action::Special(SpecialAction::Foretell { card }) if *card == raven)));
     // The same card in hand could be foretold.
     let in_hand = t.hand(P0, "Augury Raven");
     let actions = crate::r_s08_common::actions_of(&mut t, P0);

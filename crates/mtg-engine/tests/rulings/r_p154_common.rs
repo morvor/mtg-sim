@@ -11,7 +11,9 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-pub use crate::r_p003_common::{activate_resolve, cast, cast_resolve, damage, dmg, kill, mana, obj, pl, put};
+pub use crate::r_p003_common::{
+    activate_resolve, cast, cast_resolve, damage, dmg, kill, mana, obj, pl, put,
+};
 pub use crate::r_p046_common::{cost_to_cast, others_asked_since, pool, tap_lands};
 pub use crate::r_p048_common::controller;
 pub use crate::r_p108_common::{end_step, resolved, two_headed_giant};
@@ -19,13 +21,15 @@ pub use crate::r_p117_common::{exile, gain_control, modify};
 pub use crate::r_p151_common::act;
 pub use crate::r_p152_common::{bounce, count_named, sacrifice, set_life};
 pub use crate::r_s01_common::{
-    attack_with, block_and_finish, give_mana_for, stack_library, supported, tokens, triggers_on_stack,
+    attack_with, block_and_finish, give_mana_for, stack_library, supported, tokens,
+    triggers_on_stack,
 };
 pub use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 pub use crate::r_s06_common::give_control;
 pub use crate::r_s13_common::{commander, commander_game};
 pub use crate::r_s25_common::{
-    change_copy_targets, keep_copy_targets, lands_for_cost, cast_new, spell_copies, targets_of, x_of,
+    cast_new, change_copy_targets, keep_copy_targets, lands_for_cost, spell_copies, targets_of,
+    x_of,
 };
 
 /// The mana value of the object (followed across zone changes) now (CR 202.3).

@@ -241,7 +241,7 @@ fn blood_aspirant_illegal_target_or_damage_prevented() {
 
 #[test]
 fn beat_a_path_with_one_or_both_targets_illegal() {
-    cr!("608.2b", "715.3d");
+    cr!("608.2b", "716.3d");
     ruling!(
         "Bellowing Bruiser // Beat a Path",
         "If two targets are chosen for Beat a Path and one of them becomes an illegal target but not the other, the legal target will be unable to block and Beat a Path will be exiled. If both targets are illegal, Beat a Path will be put into its owner's graveyard."
@@ -282,7 +282,11 @@ fn malfunction_modes(t: &mut TestGame) -> Vec<usize> {
     crate::r_s25_common::lands_for_cost(t, P0, "Untimely Malfunction");
     let from = t.asked().len();
     let first = t.g.battlefield[0];
-    let _ = t.cast(P0, malfunction).modes(&[2]).target(obj(first)).try_go();
+    let _ = t
+        .cast(P0, malfunction)
+        .modes(&[2])
+        .target(obj(first))
+        .try_go();
     t.asked()[from..]
         .iter()
         .find_map(|(_, d)| match d {

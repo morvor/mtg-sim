@@ -33,14 +33,12 @@ const TOKENS: Var = vars::USER + 116;
 /// removed from combat.
 fn defending_player(g: &Game, id: ObjectId) -> Option<PlayerId> {
     let c = g.combat.as_ref()?;
-    c.attacker(id)
-        .and_then(|a| a.defending_player)
-        .or_else(|| {
-            c.removed_attackers
-                .iter()
-                .find(|(x, _)| *x == id)
-                .map(|(_, p)| *p)
-        })
+    c.attacker(id).and_then(|a| a.defending_player).or_else(|| {
+        c.removed_attackers
+            .iter()
+            .find(|(x, _)| *x == id)
+            .map(|(_, p)| *p)
+    })
 }
 
 fn myriad(g: &mut Game, ctx: &mut Ctx) {

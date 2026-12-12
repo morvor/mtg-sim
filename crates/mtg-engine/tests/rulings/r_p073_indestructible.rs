@@ -133,7 +133,10 @@ fn accursed_horde_can_target_itself_and_it_lasts_after_combat() {
     // Another Zombie that isn't attacking can't be targeted.
     t.battlefield(P0, "Walking Corpse");
     t.lands(P0, "Swamp", 2);
-    assert!(ability_targets(&mut t, horde, 0).is_empty(), "not attacking yet");
+    assert!(
+        ability_targets(&mut t, horde, 0).is_empty(),
+        "not attacking yet"
+    );
     attack_with(&mut t, &[(horde, pl(P1))]);
     let cands = ability_targets(&mut t, horde, 0);
     assert_eq!(cands, vec![obj(horde)], "only attacking Zombies");
@@ -373,7 +376,10 @@ fn resolute_watchdog_can_target_itself_and_does_nothing() {
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert_eq!(t.stack_len(), 0);
-    assert!(!ability_resolved(&t), "its only target is gone: it doesn't resolve");
+    assert!(
+        !ability_resolved(&t),
+        "its only target is gone: it doesn't resolve"
+    );
     // Targeting another creature, it resolves.
     let mut t = TestGame::new(2);
     let dog = t.battlefield(P0, "Resolute Watchdog");
@@ -589,14 +595,24 @@ fn that_which_was_taken_counters_and_indestructible() {
     assert!(kw(&t, b2, INDESTRUCTIBLE));
     // A Myojin that has lost its counter gets one back and can use it.
     let myojin = t.battlefield(P0, "Myojin of Cleansing Fire");
-    assert!(!can_activate_containing(&mut t, P0, myojin, "Remove a divinity counter"));
+    assert!(!can_activate_containing(
+        &mut t,
+        P0,
+        myojin,
+        "Remove a divinity counter"
+    ));
     t.g.untap(a);
     t.lands(P0, "Wastes", 4);
     t.answer_targets(P0, &[obj(myojin)]);
     activate_containing(&mut t, P0, a, "divinity").unwrap();
     t.resolve_all();
     assert!(kw(&t, myojin, INDESTRUCTIBLE));
-    assert!(can_activate_containing(&mut t, P0, myojin, "Remove a divinity counter"));
+    assert!(can_activate_containing(
+        &mut t,
+        P0,
+        myojin,
+        "Remove a divinity counter"
+    ));
     // Only while a That Which Was Taken is on the battlefield.
     let bears = t.battlefield(P0, "Grizzly Bears");
     add(&mut t, bears, "divinity", 1);

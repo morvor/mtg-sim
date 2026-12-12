@@ -10,15 +10,23 @@ fn discard_abilities(t: &TestGame, id: ObjectId) -> usize {
         .chars
         .abilities
         .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains("Discard a card"))
+        .filter(|a| {
+            matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains("Discard a card")
+        })
         .count()
 }
 
 #[test]
 fn it_has_the_full_text_of_the_top_creature_card_and_keeps_discarding() {
     cr!("612.6");
-    ruling!("Volrath's Shapeshifter", "this card keeps the granted ability in addition to those from the card being copied");
-    ruling!("Volrath's Shapeshifter", "then it's just a 0/1 blue creature");
+    ruling!(
+        "Volrath's Shapeshifter",
+        "this card keeps the granted ability in addition to those from the card being copied"
+    );
+    ruling!(
+        "Volrath's Shapeshifter",
+        "then it's just a 0/1 blue creature"
+    );
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Volrath's Shapeshifter");
     t.g.recompute();
@@ -56,8 +64,14 @@ fn only_its_controllers_graveyard_counts() {
 #[test]
 fn a_copy_has_the_shapeshifting_ability_not_the_text_it_took() {
     cr!("707.2", "613.1a", "613.1c");
-    ruling!("Volrath's Shapeshifter", "A copy of a Volrath's Shapeshifter will have the shapeshifting ability.");
-    ruling!("Volrath's Shapeshifter", "The ability that sets its characteristics is a text-changing effect.");
+    ruling!(
+        "Volrath's Shapeshifter",
+        "A copy of a Volrath's Shapeshifter will have the shapeshifting ability."
+    );
+    ruling!(
+        "Volrath's Shapeshifter",
+        "The ability that sets its characteristics is a text-changing effect."
+    );
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Volrath's Shapeshifter");
     t.graveyard(P0, "Serra Angel");
@@ -87,7 +101,10 @@ fn a_copy_has_the_shapeshifting_ability_not_the_text_it_took() {
 #[test]
 fn changing_form_doesnt_trigger_enters_abilities() {
     cr!("603.6a");
-    ruling!("Volrath's Shapeshifter", "When it changes forms, any \"enters\" abilities of the card it \"copies\" do not trigger.");
+    ruling!(
+        "Volrath's Shapeshifter",
+        "When it changes forms, any \"enters\" abilities of the card it \"copies\" do not trigger."
+    );
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Volrath's Shapeshifter");
     t.settle();

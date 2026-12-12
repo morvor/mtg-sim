@@ -253,7 +253,7 @@ fn darksteel_juggernaut_attacks_if_able_but_not_when_unable_or_for_a_cost() {
 
 #[test]
 fn westvale_cult_leader_counts_itself() {
-    cr!("604.3", "712.8e");
+    cr!("604.3", "712.6d");
     ruling!(
         "Hanweir Militia Captain // Westvale Cult Leader",
         "Westvale Cult Leader's first ability counts itself, so it will normally be at least 1/1."
@@ -468,8 +468,16 @@ fn ixidron_turns_creatures_face_down_as_it_enters() {
     assert!(t.obj_now(warden).face_down && t.obj_now(giant).face_down);
     assert_eq!(t.pt(giant), (2, 2));
     assert_eq!(t.pt(x1), (2, 2));
-    assert!(mtg_engine::facedown::can_look_at(&t.g, P1, t.g.current(giant)));
-    assert!(!mtg_engine::facedown::can_look_at(&t.g, P0, t.g.current(giant)));
+    assert!(mtg_engine::facedown::can_look_at(
+        &t.g,
+        P1,
+        t.g.current(giant)
+    ));
+    assert!(!mtg_engine::facedown::can_look_at(
+        &t.g,
+        P0,
+        t.g.current(giant)
+    ));
     // A second Ixidron: the face-down ones stay face down (same objects); the first
     // Ixidron is turned face down too.
     let giant_now = t.g.current(giant);

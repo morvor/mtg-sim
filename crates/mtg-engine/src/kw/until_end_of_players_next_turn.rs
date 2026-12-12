@@ -61,7 +61,9 @@ impl KeywordRules for UntilEndOfPlayersNextTurn {
             let k = ctx.nums.get(&kv).copied().unwrap_or(0) as u32;
             return Some(lasts(g, ctx.controller, k));
         }
-        let (pv, kv) = name.strip_prefix(UNTIL_END_OF_NEXT_TURN_OF)?.split_once(':')?;
+        let (pv, kv) = name
+            .strip_prefix(UNTIL_END_OF_NEXT_TURN_OF)?
+            .split_once(':')?;
         let pv: Var = pv.parse().ok()?;
         let kv: Var = kv.parse().ok()?;
         let Some(p) = player_in(ctx, pv) else {

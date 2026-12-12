@@ -65,10 +65,7 @@ fn subject(s: &str, b: &mut OneShot) -> Option<(Filter, Sel)> {
         " permanent, spell, or card not on the battlefield",
         " permanent, spell, or card",
     ] {
-        if let Some(q) = s
-            .strip_prefix("a ")
-            .and_then(|x| x.strip_suffix(tail))
-        {
+        if let Some(q) = s.strip_prefix("a ").and_then(|x| x.strip_suffix(tail)) {
             let mut alts = Vec::new();
             for w in q.split(" or ") {
                 match adjective(w.trim())? {
@@ -282,10 +279,7 @@ fn zone_action(s: &str, ev: &ZoneEvent, ctx: &CompileContext) -> Option<(Replace
     }
     // "exile it instead of putting it anywhere else" (leaving the battlefield).
     if let Some(r) = s.strip_suffix(" instead of putting it anywhere else") {
-        if !matches!(
-            ev.event,
-            ReplacementEvent::ZoneChange { to: None, .. }
-        ) {
+        if !matches!(ev.event, ReplacementEvent::ZoneChange { to: None, .. }) {
             return None;
         }
         return Some((move_instead(r)?, false));
@@ -434,9 +428,8 @@ fn not_cast_entry(l: &str, b: &mut OneShot) -> Option<(ReplacementDef, bool)> {
     let (subj, act, no_mana) = match r.split_once(" would enter and it wasn't cast, ") {
         Some((s, a)) => (s, a, false),
         None => {
-            let (s, a) = r.split_once(
-                " would enter and it wasn't cast or no mana was spent to cast it, ",
-            )?;
+            let (s, a) =
+                r.split_once(" would enter and it wasn't cast or no mana was spent to cast it, ")?;
             (s, a, true)
         }
     };
@@ -534,7 +527,8 @@ inventory::submit! { super::AbilityPattern { name: "replacement grammar: spell p
 /// | you may reveal that card and put it on top of your library instead of putting it
 /// anywhere else]." (CR 701.9, 614.1a, 614.6)
 fn s_discard_caused_by(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let r = end(l.trim()).strip_prefix("if a spell or ability an opponent controls causes you to discard ")?;
+    let r = end(l.trim())
+        .strip_prefix("if a spell or ability an opponent controls causes you to discard ")?;
     let (what, act) = r.split_once(", ")?;
     let filter = match what {
         "~" => Filter::Source,
@@ -552,7 +546,10 @@ fn s_discard_caused_by(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec
     {
         let mut d = Destination::battlefield();
         let x = x.trim();
-        if let Some(c) = x.strip_prefix("with ").and_then(|c| c.strip_suffix(" on it")) {
+        if let Some(c) = x
+            .strip_prefix("with ")
+            .and_then(|c| c.strip_suffix(" on it"))
+        {
             let (n, rest) = parse_number(c)?;
             let (kind, rest) = crate::oracle::costs::counter_kind(rest)?;
             if !matches!(rest.trim(), "counter" | "counters") {

@@ -190,9 +190,9 @@ struct Engine<'a> {
     policy: &'a Policy,
     next_answer: usize,
     out: Outcome,
-    /// Objects in the middle of entering the battlefield (CR 614.13a, 614.13c).
+    /// Objects in the middle of entering the battlefield (CR 614.13a, 614.13b).
     entering: Vec<ObjectId>,
-    /// Objects already chosen to change zones by an "as enters" effect (614.13b).
+    /// Objects already chosen to change zones by an "as enters" effect (614.13a).
     chosen_for_enter: BTreeSet<ObjectId>,
     /// Life committed to "as enters" payments not yet made (614.12b).
     life_committed: BTreeMap<PlayerId, i64>,
@@ -2252,7 +2252,7 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------------ expansion
 
     fn library_top(&self, p: PlayerId, n: usize) -> Vec<ObjectId> {
-        // Cards entering the battlefield from the library aren't included (CR 614.13c).
+        // Cards entering the battlefield from the library aren't included (CR 614.13b).
         self.state
             .player(p)
             .map(|pl| {

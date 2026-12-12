@@ -6,8 +6,14 @@ use mtg_engine::*;
 #[test]
 fn color_words_become_the_chosen_word() {
     cr!("612.2");
-    ruling!("Swirl the Mists", "also affects spells that are cast and permanents that enter after");
-    ruling!("Swirl the Mists", "It ends as soon as Swirl the Mists leaves the battlefield");
+    ruling!(
+        "Swirl the Mists",
+        "also affects spells that are cast and permanents that enter after"
+    );
+    ruling!(
+        "Swirl the Mists",
+        "It ends as soon as Swirl the Mists leaves the battlefield"
+    );
     let mut t = TestGame::new(2);
     // "White creatures get +1/+1."
     t.battlefield(P0, "Crusade");

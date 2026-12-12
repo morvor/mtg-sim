@@ -279,7 +279,9 @@ fn mindleecher_3p(t: &mut TestGame) -> (ObjectId, ObjectId) {
     let m = t.hand(P0, "Mindleecher");
     mana(t, P0, ManaType::B, 5);
     t.cast(P0, m)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Mutate))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Mutate,
+        ))
         .target(bears)
         .go();
     t.answer(P0, DecisionKind::Option, Answer::Index(0));

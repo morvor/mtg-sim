@@ -248,7 +248,10 @@ fn dralnus_sacrificed_permanents_deal_their_combat_damage_but_dont_trigger() {
     let swamp = t.battlefield(P0, "Swamp");
     attack_with(
         &mut t,
-        &[(bears, Entity::Player(P0)), (their_unicorn, Entity::Player(P0))],
+        &[
+            (bears, Entity::Player(P0)),
+            (their_unicorn, Entity::Player(P0)),
+        ],
     );
     t.answer(
         P0,
@@ -337,7 +340,11 @@ fn drinker_of_sorrow_sacrifices_one_permanent() {
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
     assert!(!t.on_battlefield(e1) && !t.on_battlefield(e2));
-    assert_eq!(permanents_of(&t, P0), 3, "one of four permanents sacrificed");
+    assert_eq!(
+        permanents_of(&t, P0),
+        3,
+        "one of four permanents sacrificed"
+    );
 }
 
 #[test]

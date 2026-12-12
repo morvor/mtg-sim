@@ -180,12 +180,7 @@ fn casualty_is_an_optional_cost_sacrificing_a_creature_with_enough_power() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let wurm = t.battlefield(P1, "Craw Wurm");
-    cast_with_casualty(
-        &mut t,
-        "Light 'Em Up",
-        Some(bears),
-        &[Entity::Object(wurm)],
-    );
+    cast_with_casualty(&mut t, "Light 'Em Up", Some(bears), &[Entity::Object(wurm)]);
     t.answer_yes(P0, false);
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Craw Wurm"));
@@ -204,12 +199,7 @@ fn spells_given_casualty_by_silverquill_can_be_copied() {
     t.battlefield(P0, "Silverquill, the Disputant");
     let elves = t.battlefield(P0, "Llanowar Elves");
     let from = t.asked().len();
-    cast_with_casualty(
-        &mut t,
-        "Shock",
-        Some(elves),
-        &[Entity::Player(P1)],
-    );
+    cast_with_casualty(&mut t, "Shock", Some(elves), &[Entity::Player(P1)]);
     assert_eq!(offered_costs(&t, from), vec!["casualty#1".to_string()]);
     assert!(t.in_graveyard(P0, "Llanowar Elves"));
     t.answer_yes(P0, false);

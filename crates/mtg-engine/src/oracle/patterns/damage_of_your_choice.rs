@@ -62,8 +62,7 @@ fn ability_damage_cant_be_prevented(l: &str, prev: &mut Effect, b: &mut Builder)
     fn deals_from_this(e: &Effect) -> bool {
         match e {
             Effect::DealDamage {
-                source: Sel::This,
-                ..
+                source: Sel::This, ..
             } => true,
             Effect::Seq(v) => v.iter().any(deals_from_this),
             _ => false,
@@ -75,9 +74,7 @@ fn ability_damage_cant_be_prevented(l: &str, prev: &mut Effect, b: &mut Builder)
     let old = std::mem::replace(prev, Effect::Noop);
     *prev = Effect::seq(vec![
         Effect::AddRestriction {
-            restriction: Restriction::SourceDamageCantBePrevented(Filter::In(Box::new(
-                Sel::This,
-            ))),
+            restriction: Restriction::SourceDamageCantBePrevented(Filter::In(Box::new(Sel::This))),
             duration: Duration::WhileCondition(Condition::Custom(
                 crate::kw::resolving_object::SOURCE_ABILITY_RESOLVING.into(),
             )),

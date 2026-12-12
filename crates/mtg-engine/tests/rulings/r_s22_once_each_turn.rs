@@ -28,7 +28,10 @@ fn karador_the_spell_is_cast_paying_its_costs_or_an_alternative_cost() {
     let bears = t.graveyard(P0, "Grizzly Bears");
     assert!(legal_cast_methods(&mut t, P0, bears).is_empty(), "no mana");
     t.lands(P0, "Forest", 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, bears), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, bears),
+        vec![CastMethod::Normal]
+    );
     t.cast(P0, bears).go();
     t.resolve_all();
     assert_eq!(tapped_lands(&t, P0), 2);
@@ -45,7 +48,11 @@ fn karador_the_spell_is_cast_paying_its_costs_or_an_alternative_cost() {
         .method(CastMethod::Keyword(KeywordKind::Evoke))
         .go();
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand + 2, "Mulldrifter's enters trigger drew two");
+    assert_eq!(
+        t.hand_size(P0),
+        hand + 2,
+        "Mulldrifter's enters trigger drew two"
+    );
     assert!(t.in_graveyard(P0, "Mulldrifter"), "evoked: sacrificed");
     // Cast for its evoke cost, it was still cast with Karador's permission: no other
     // creature spell from the graveyard this turn.
@@ -117,7 +124,10 @@ fn karador_a_card_cast_with_an_effects_permission_doesnt_use_it() {
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Ornithopter").len(), 1);
     t.lands(P0, "Forest", 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, bears), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, bears),
+        vec![CastMethod::Normal]
+    );
     t.cast(P0, bears).go();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);

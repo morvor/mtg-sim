@@ -121,7 +121,7 @@ pub enum ManaSymbol {
 /// (CR 107.3a, 601.2b): the engine's ceiling for a number a player chooses
 /// (`choices::MAX_CHOSEN_NUMBER`, register entry `unbounded-number-ceiling`), which is
 /// also the mana value it gives {∞}. A greater announcement is treated as one that can't
-/// be paid: the casting or activation is reversed (CR 601.2h, 733.1; register entry
+/// be paid: the casting or activation is reversed (CR 601.2h, 734.1; register entry
 /// `x-announced-beyond-a-million-is-unpayable`).
 pub const MAX_X: i64 = crate::choices::MAX_CHOSEN_NUMBER as i64;
 
@@ -479,7 +479,7 @@ pub enum ManaRestriction {
     /// ability's, [`SpendContext::cost_of`]) of a source matching the filter.
     ActivateManaAbilityOf(SpendFilter),
     /// "... or to gain a Class level": to activate a class level bar's ability
-    /// (CR 716.2c).
+    /// (CR 717.2c).
     ClassLevel,
     /// "This mana can't be spent to pay generic mana costs." (Jegantha, the Wellspring):
     /// it can be spent on anything, but only to pay a colored or colorless mana symbol (or
@@ -570,7 +570,7 @@ pub struct SpendContext {
     /// sets it, so restricted mana isn't planned for a purpose it can't pay.
     pub check_only: bool,
     /// The ability being activated is a class level bar's: activating it is gaining a
-    /// Class level (CR 716.2c).
+    /// Class level (CR 717.2c).
     pub class_level: bool,
     /// What the costs being paid are for: casting a spell or activating an ability, or
     /// `None` for a cost a resolving spell or ability asks for (CR 118.3; see

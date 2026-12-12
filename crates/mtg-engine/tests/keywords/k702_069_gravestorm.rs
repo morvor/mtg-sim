@@ -89,12 +89,11 @@ fn tokens_put_into_a_graveyard_count() {
         },
         &[Entity::Object(src)],
     );
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.is_token())
-        .map(|o| o.id)
-        .expect("token");
+    let token =
+        t.g.permanents()
+            .find(|o| o.is_token())
+            .map(|o| o.id)
+            .expect("token");
     destroy(&mut t, token);
     t.resolve_all();
     t.lands(P0, "Swamp", 3);

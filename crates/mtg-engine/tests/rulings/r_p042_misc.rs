@@ -759,7 +759,7 @@ fn rakalite_returns_only_if_it_is_still_on_the_battlefield() {
 
 #[test]
 fn magus_sisters_chapter_mode_is_chosen_at_random_as_it_goes_on_the_stack() {
-    cr!("714.2b", "700.2", "603.3c");
+    cr!("715.2b", "700.2", "603.3c");
     ruling!(
         "Summon: Magus Sisters",
         "As you put one of Summon: Magus Sisters's chapter abilities on the stack, you choose a mode at random. Players can respond to the ability knowing which mode was chosen."

@@ -54,7 +54,9 @@ fn gain_for_each_additional_paid(l: &str, _b: &mut Builder) -> Option<Effect> {
     let name = format!("pay {mana} any number of times");
     let raw = crate::oracle::raw_text().to_lowercase();
     if !raw.contains(&format!("as an additional cost to cast ~, you may {name}."))
-        && !raw.contains(&format!("as an additional cost to cast this spell, you may {name}."))
+        && !raw.contains(&format!(
+            "as an additional cost to cast this spell, you may {name}."
+        ))
     {
         return None;
     }

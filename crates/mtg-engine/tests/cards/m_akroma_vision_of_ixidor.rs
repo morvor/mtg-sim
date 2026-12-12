@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn each_listed_keyword_gives_plus_one() {
     cr!("608.2h", "611.2c");
-    ruling!("Akroma, Vision of Ixidor", "A creature with more than one of the listed keyword gets +1/+1 for each");
+    ruling!(
+        "Akroma, Vision of Ixidor",
+        "A creature with more than one of the listed keyword gets +1/+1 for each"
+    );
     let mut t = TestGame::new(2);
     let akroma = t.battlefield(P0, "Akroma, Vision of Ixidor");
     // Flying and vigilance.
@@ -25,7 +28,10 @@ fn each_listed_keyword_gives_plus_one() {
 #[test]
 fn bonus_is_locked_in_on_resolution() {
     cr!("608.2h");
-    ruling!("Akroma, Vision of Ixidor", "Gaining or losing keywords after that time won't cause a creature to grow or shrink");
+    ruling!(
+        "Akroma, Vision of Ixidor",
+        "Gaining or losing keywords after that time won't cause a creature to grow or shrink"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Akroma, Vision of Ixidor");
     let bears = t.battlefield(P0, "Grizzly Bears");

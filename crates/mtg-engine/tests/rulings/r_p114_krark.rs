@@ -166,11 +166,10 @@ fn krark_and_cascade_trigger_together_in_either_order() {
             // The top trigger resolves: cascade casts Grizzly Bears, or Krark's lost flip
             // returns Violent Outburst to hand (if it's still on the stack).
             t.resolve();
-            let bears_cast = t
-                .g
-                .stack
-                .iter()
-                .any(|s| t.obj(*s).chars.name == "Grizzly Bears");
+            let bears_cast =
+                t.g.stack
+                    .iter()
+                    .any(|s| t.obj(*s).chars.name == "Grizzly Bears");
             if !bears_cast && !countered {
                 assert!(t.in_hand(P0, "Violent Outburst"), "{order:?}");
                 assert_eq!(t.stack_len(), 1, "cascade still waits");

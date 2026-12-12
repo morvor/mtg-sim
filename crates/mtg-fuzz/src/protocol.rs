@@ -98,7 +98,7 @@ pub fn check_request(req: &Request) -> Result<(), String> {
         if kind(0).as_deref() != Some("pass") {
             return Err(format!("priority option 0 is {:?}, not pass", kind(0)));
         }
-        // Conceding is offered for the seat's own decisions only (CR 723.6).
+        // Conceding is offered for the seat's own decisions only (CR 724.6).
         let last = kind(req.options.len() - 1);
         if req.seat == req.player && last.as_deref() != Some("concede") {
             return Err(format!("the last priority option is {last:?}, not concede"));

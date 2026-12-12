@@ -4,7 +4,9 @@
 use crate::r100_common::pregame;
 use crate::r900_common::*;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::commander_rules::{check_commander_draft_deck, COMMANDER_LEGENDS, COMMANDER_MASTERS};
+use mtg_engine::commander_rules::{
+    check_commander_draft_deck, COMMANDER_LEGENDS, COMMANDER_MASTERS,
+};
 use mtg_engine::deck::DeckProblem;
 use mtg_engine::draft::{Draft, DraftError, DraftStyle, PassDirection};
 use mtg_engine::game::GameConfig;
@@ -61,7 +63,11 @@ fn commander_draft_is_a_draft_then_a_multiplayer_commander_game() {
     let mut t = pregame(config, decks);
     assert!(t.g.designate_commander(P0, "Isamaru, Hound of Konda"));
     t.g.start();
-    assert_eq!(t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda")
+            .len(),
+        1
+    );
     assert!(t.g.players_in_game().len() == 4);
 }
 
@@ -164,7 +170,9 @@ fn the_pool_may_include_prismatic_pipers_as_commanders() {
     // Not with other boosters.
     assert!(check_commander_draft_deck(&deck, &two, &pool, &["dom"])
         .iter()
-        .any(|p| matches!(p, DeckProblem::NotInCardPool { name } if name == "The Prismatic Piper")));
+        .any(
+            |p| matches!(p, DeckProblem::NotInCardPool { name } if name == "The Prismatic Piper")
+        ));
     // Not as a card in the deck that isn't a commander.
     let isamaru = card("Isamaru, Hound of Konda");
     let mut pool2 = pool.clone();
@@ -194,13 +202,17 @@ fn commander_draft_deck_construction() {
     // pool.
     assert!(check_commander_draft_deck(&build(3, 56), &cmdrs, &pool, &[]).is_empty());
     assert!(check_commander_draft_deck(&build(3, 96), &cmdrs, &pool, &[]).is_empty());
-    assert!(check_commander_draft_deck(&build(3, 55), &cmdrs, &pool, &[])
-        .iter()
-        .any(|p| matches!(p, DeckProblem::TooFewCards { min: 60, .. })));
+    assert!(
+        check_commander_draft_deck(&build(3, 55), &cmdrs, &pool, &[])
+            .iter()
+            .any(|p| matches!(p, DeckProblem::TooFewCards { min: 60, .. }))
+    );
     // But only as many as the pool has.
-    assert!(check_commander_draft_deck(&build(4, 56), &cmdrs, &pool, &[])
-        .iter()
-        .any(|p| matches!(p, DeckProblem::NotInCardPool { name } if name == "Savannah Lions")));
+    assert!(
+        check_commander_draft_deck(&build(4, 56), &cmdrs, &pool, &[])
+            .iter()
+            .any(|p| matches!(p, DeckProblem::NotInCardPool { name } if name == "Savannah Lions"))
+    );
     // The other Commander rules apply: color identity.
     let mut pool_b = pool.clone();
     pool_b.push(card("Lightning Bolt"));
@@ -218,9 +230,11 @@ fn commander_draft_deck_construction() {
     let mut d = build(3, 55);
     d.push(krenko.clone());
     assert!(check_commander_draft_deck(&d, &two, &pool_k, &[COMMANDER_MASTERS]).is_empty());
-    assert!(check_commander_draft_deck(&d, &two, &pool_k, &[COMMANDER_LEGENDS])
-        .iter()
-        .any(|p| matches!(p, DeckProblem::InvalidCommanders { .. })));
+    assert!(
+        check_commander_draft_deck(&d, &two, &pool_k, &[COMMANDER_LEGENDS])
+            .iter()
+            .any(|p| matches!(p, DeckProblem::InvalidCommanders { .. }))
+    );
     // It can partner with a two-color card that has partner itself (Akiri, Line-Slinger:
     // red and white): Krenko is considered to have partner.
     let akiri = card("Akiri, Line-Slinger");
@@ -230,9 +244,11 @@ fn commander_draft_deck_construction() {
     let mut d = vec![krenko.clone(), akiri.clone()];
     d.extend((0..58).map(|_| card("Plains")));
     assert!(check_commander_draft_deck(&d, &two, &pool_a, &[COMMANDER_MASTERS]).is_empty());
-    assert!(check_commander_draft_deck(&d, &two, &pool_a, &[COMMANDER_LEGENDS])
-        .iter()
-        .any(|p| matches!(p, DeckProblem::InvalidCommanders { .. })));
+    assert!(
+        check_commander_draft_deck(&d, &two, &pool_a, &[COMMANDER_LEGENDS])
+            .iter()
+            .any(|p| matches!(p, DeckProblem::InvalidCommanders { .. }))
+    );
     // Not a two-color card.
     let niv = card("Niv-Mizzet, Parun");
     let two = [isamaru.clone(), niv.clone()];
@@ -240,9 +256,11 @@ fn commander_draft_deck_construction() {
     pool_n.push(niv.clone());
     let mut d = build(3, 55);
     d.push(niv);
-    assert!(check_commander_draft_deck(&d, &two, &pool_n, &[COMMANDER_MASTERS])
-        .iter()
-        .any(|p| matches!(p, DeckProblem::InvalidCommanders { .. })));
+    assert!(
+        check_commander_draft_deck(&d, &two, &pool_n, &[COMMANDER_MASTERS])
+            .iter()
+            .any(|p| matches!(p, DeckProblem::InvalidCommanders { .. }))
+    );
 }
 
 #[test]
@@ -267,7 +285,10 @@ fn commander_draft_games_follow_the_commander_rules() {
     // CR 903.6, 903.7: commanders start in the command zone; 40 life, seven cards.
     let isamaru = t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda");
     assert_eq!(isamaru.len(), 1);
-    assert_eq!((t.life(P0), t.hand_size(P0), t.library_size(P0)), (40, 7, 52));
+    assert_eq!(
+        (t.life(P0), t.hand_size(P0), t.library_size(P0)),
+        (40, 7, 52)
+    );
     // CR 903.8: cast from the command zone.
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
     t.lands(P0, "Plains", 1);

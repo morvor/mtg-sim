@@ -1,4 +1,4 @@
-//! Rulings batch P221 — prepared (CR 722.3): effects that make a creature become prepared
+//! Rulings batch P221 — prepared (CR 723.3): effects that make a creature become prepared
 //! or unprepared, and a prepared creature becoming prepared again after its copy is cast.
 
 use crate::r_s01_common::*;
@@ -28,7 +28,7 @@ fn waypoint(t: &mut TestGame, target: ObjectId) {
 
 #[test]
 fn skycoach_waypoint_does_nothing_to_a_creature_without_a_prepare_spell_or_already_prepared() {
-    cr!("722.3a", "722.3c");
+    cr!("723.3a", "723.3c");
     ruling!(
         "Skycoach Waypoint",
         "Skycoach Waypoint's last ability won't have any effect on a creature that has no prepare spell or is already prepared."
@@ -61,7 +61,7 @@ fn skycoach_waypoint_does_nothing_to_a_creature_without_a_prepare_spell_or_alrea
 
 #[test]
 fn biblioplex_tomekeeper_modes_only_affect_creatures_they_can_change() {
-    cr!("722.3a", "722.3b", "700.2");
+    cr!("723.3a", "723.3b", "700.2");
     ruling!(
         "Biblioplex Tomekeeper",
         "The first mode of Biblioplex Tomekeeper's last ability won't have any effect on a creature that has no prepare spell or is already prepared. Similarly, the second mode won't have any effect on a creature that isn't already prepared."
@@ -118,7 +118,7 @@ fn biblioplex_tomekeeper_modes_only_affect_creatures_they_can_change() {
 
 #[test]
 fn casting_the_prepared_copy_as_the_third_spell_prepares_it_again() {
-    cr!("722.3a", "722.3c", "601.2i", "603.2");
+    cr!("723.3a", "723.3c", "601.2i", "603.2");
     ruling!(
         "Emeritus of Conflict // Lightning Bolt",
         "casting that copy of Lightning Bolt as your third spell in a turn will result in Emeritus of Conflict becoming prepared again when its last ability resolves."

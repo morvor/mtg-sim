@@ -28,8 +28,7 @@ pub const REVEALED_NOTHING: i32 = -1;
 pub fn explore(g: &mut Game, obj: ObjectId, source: Option<ObjectId>) {
     let p = controller_or_last(g, obj);
     // "If a creature you control would explore, instead ..." (CR 614.1a)
-    if g
-        .replace_action(crate::ability::ReplaceableAction::Explore, p, Some(obj), 1)
+    if g.replace_action(crate::ability::ReplaceableAction::Explore, p, Some(obj), 1)
         .is_none()
     {
         return;

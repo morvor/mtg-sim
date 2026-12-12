@@ -86,9 +86,9 @@ pub fn trigger_sources(t: &TestGame, text: &str) -> Vec<ObjectId> {
         .filter_map(|id| {
             let si = t.g.obj(*id).stack.as_ref()?;
             match &si.kind {
-                StackKind::Triggered { ability, source, .. } if ability.text.contains(text) => {
-                    Some(*source)
-                }
+                StackKind::Triggered {
+                    ability, source, ..
+                } if ability.text.contains(text) => Some(*source),
                 _ => None,
             }
         })

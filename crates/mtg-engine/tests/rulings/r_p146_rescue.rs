@@ -48,7 +48,7 @@ fn drafna_copy_of_a_permanent_spell_isnt_created() {
 
 #[test]
 fn drafna_copy_of_a_prototyped_spell_is_prototyped() {
-    cr!("718.3c", "707.10");
+    cr!("719.3c", "707.10");
     ruling!(
         "Drafna, Founder of Lat-Nam",
         "If an effect copies a prototyped spell, that copy (as well as the token it becomes on the battlefield) will have the same characteristics as the prototyped spell."

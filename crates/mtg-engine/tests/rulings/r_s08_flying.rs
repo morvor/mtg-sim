@@ -480,7 +480,7 @@ fn in_multiplayer_you_choose_the_opponent_who_separates_without_targeting() {
 
 #[test]
 fn casting_an_adventurer_card_as_a_creature_isnt_casting_an_adventure_spell() {
-    cr!("715.3", "715.3b");
+    cr!("716.3", "716.3b");
     ruling!(
         "Storyteller Pixie",
         "An Adventure spell means an instant or sorcery spell with the Adventure spell type. Permanent spells that you cast which have an Adventure won't cause this ability to trigger."

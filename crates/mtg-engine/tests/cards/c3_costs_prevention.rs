@@ -143,18 +143,14 @@ fn well_laid_plans_prevents_damage_between_creatures_that_share_a_color() {
     // Green and green: prevented.
     t.lands(P0, "Forest", 1);
     let fight = t.hand(P0, "Prey Upon");
-    t.cast(P0, fight)
-        .target(bears).target(elves)
-        .go();
+    t.cast(P0, fight).target(bears).target(elves).go();
     t.resolve_all();
     assert!(t.on_battlefield(elves));
     assert_eq!(t.g.obj(bears).damage, 0);
     // Green and red: dealt.
     t.lands(P0, "Forest", 1);
     let fight = t.hand(P0, "Prey Upon");
-    t.cast(P0, fight)
-        .target(bears).target(giant)
-        .go();
+    t.cast(P0, fight).target(bears).target(giant).go();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert_eq!(t.g.obj(giant).damage, 2);

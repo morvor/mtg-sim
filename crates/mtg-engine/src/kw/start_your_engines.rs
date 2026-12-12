@@ -72,7 +72,11 @@ impl KeywordRules for StartYourEngines {
     /// speed is less than 4, your speed increases by 1. This ability triggers only once
     /// each turn." Controlled by the player; it has no source.
     fn on_event(&self, g: &mut Game, ev: &Event) {
-        let Event::LifeLost { player: loser, amount } = ev else {
+        let Event::LifeLost {
+            player: loser,
+            amount,
+        } = ev
+        else {
             return;
         };
         if *amount == 0 {

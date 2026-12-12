@@ -1,4 +1,4 @@
-//! The worked examples of CR 727 (restarting the game), played out as tests.
+//! The worked examples of CR 728 (restarting the game), played out as tests.
 
 use mtg_engine::card::card;
 use mtg_engine::game::GameConfig;
@@ -10,8 +10,8 @@ use mtg_engine::*;
 
 #[test]
 fn a_card_brought_in_with_living_wish_is_in_the_restarted_games_library() {
-    cr!("727.1", "104.6");
-    cr_example!("727.2", "Living Wish");
+    cr!("728.1", "104.6");
+    cr_example!("728.2", "Living Wish");
     let d = card("Living Wish");
     assert!(d.is_fully_supported(), "{:?}", d.unsupported_text());
     let mut t = TestGame::with_config(
@@ -64,15 +64,14 @@ fn a_card_brought_in_with_living_wish_is_in_the_restarted_games_library() {
     );
     assert!(t.g.player(P0).sideboard.is_empty());
     // Living Wish itself (exiled) is in the new game too.
-    let wishes = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| {
-            o.next.is_none()
-                && matches!(o.zone, Zone::Library(P0) | Zone::Hand(P0))
-                && o.card.as_ref().is_some_and(|c| c.name == "Living Wish")
-        })
-        .count();
+    let wishes =
+        t.g.objects
+            .iter()
+            .filter(|o| {
+                o.next.is_none()
+                    && matches!(o.zone, Zone::Library(P0) | Zone::Hand(P0))
+                    && o.card.as_ref().is_some_and(|c| c.name == "Living Wish")
+            })
+            .count();
     assert_eq!(wishes, 1);
 }

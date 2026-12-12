@@ -718,7 +718,11 @@ fn tutor_a_card_of_a_type_to_hand() {
             t.library_top(P0, "Grizzly Bears");
             t.answer_choose(P0, &[obj(r)]);
             cast_resolve(&mut t, P0, name, &[]);
-            assert_eq!(last_offered(&t), vec![obj(r)], "only the {right} can be found");
+            assert_eq!(
+                last_offered(&t),
+                vec![obj(r)],
+                "only the {right} can be found"
+            );
             assert!(t.in_hand(P0, right));
             assert_eq!(t.hand_size(P0), 1);
             assert!(shuffled(&t, P0));
@@ -936,7 +940,10 @@ fn target_land_becomes_the_basic_land_type_of_your_choice() {
     assert_eq!(last_options(&t)[1], "Island", "P0 chose Island");
     let o = t.obj_now(land);
     assert!(o.chars.has_subtype("Island"), "the chosen type");
-    assert!(!o.chars.has_subtype("Forest"), "instead of its old land type (CR 305.7)");
+    assert!(
+        !o.chars.has_subtype("Forest"),
+        "instead of its old land type (CR 305.7)"
+    );
     assert!(o.is(CardType::Land));
     // CR 305.7: it has the chosen type's mana ability instead of its own.
     t.activate(P1, land, 0, &[]).unwrap();
@@ -944,6 +951,9 @@ fn target_land_becomes_the_basic_land_type_of_your_choice() {
     assert_eq!(t.g.player(P1).mana_pool.count(ManaType::G), 0);
     assert_eq!(t.hand_size(P0), 1, "P0 drew a card");
     next_turn(&mut t);
-    assert!(t.obj_now(land).chars.has_subtype("Forest"), "until end of turn");
+    assert!(
+        t.obj_now(land).chars.has_subtype("Forest"),
+        "until end of turn"
+    );
     assert!(!t.obj_now(land).chars.has_subtype("Island"));
 }

@@ -379,7 +379,7 @@ fn upkeep_sacrifice_unless_two_graveyard_cards_go_to_the_bottom() {
 
 #[test]
 fn saga_chapters_draw_then_discard() {
-    cr!("714.2b", "714.3a", "121.1", "701.9a");
+    cr!("715.2b", "715.3a", "121.1", "701.9a");
     // The Bath Song: "I, II — Draw two cards, then discard a card."
     supported("The Bath Song");
     let mut t = TestGame::new(2);

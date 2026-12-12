@@ -44,7 +44,10 @@ fn a_clone_of_an_animated_land_is_just_the_land() {
     assert!(!has_kw(&t, clone, KeywordKind::Flying));
     assert!(t.obj_now(clone).chars.power.is_none());
     assert!(has_ability_text(&t, clone, "Add {C}"));
-    assert!(t.on_battlefield(clone), "a noncreature isn't a 0/0 that dies");
+    assert!(
+        t.on_battlefield(clone),
+        "a noncreature isn't a 0/0 that dies"
+    );
     // Its copied animation ability works on the copy itself.
     t.lands(P0, "Wastes", 1);
     activate_containing(&mut t, P0, clone, "becomes", &[]);
@@ -61,7 +64,10 @@ fn mirrorweave_on_an_animated_land_turns_the_other_creatures_into_unanimated_lan
     // Inkmoth Nexus stands in for the ruling's Mutavault (the card data has Mutavault only
     // as a token printing).
     cr!("707.2", "613.1a", "613.2c", "613.1d", "208.3");
-    ruling!("Mirrorweave", "Each other creature will become an unanimated Mutavault");
+    ruling!(
+        "Mirrorweave",
+        "Each other creature will become an unanimated Mutavault"
+    );
     let mut t = TestGame::new(2);
     let nexus = t.battlefield(P1, "Inkmoth Nexus");
     t.lands(P1, "Wastes", 1);
@@ -113,7 +119,11 @@ fn a_clone_copies_the_printed_values_of_an_ovinized_creature_and_humility_applie
     t.g.recompute();
     assert_eq!(t.pt(clone), (1, 1));
     assert_eq!(ability_count(&t, clone), 0);
-    assert_eq!(t.pt(angel), (1, 1), "Humility's later base 1/1 overrides Ovinize's 0/1");
+    assert_eq!(
+        t.pt(angel),
+        (1, 1),
+        "Humility's later base 1/1 overrides Ovinize's 0/1"
+    );
     // Humility leaves: the copy is a 4/4 with flying and vigilance again; the original
     // is still Ovinized (0/1) this turn.
     t.g.destroy(humility, None);
@@ -140,12 +150,17 @@ fn a_clone_entering_under_humility_has_no_copy_ability_and_is_a_1_1_clone() {
     t.settle();
     let asked: Vec<_> = t.asked()[asked_before..].to_vec();
     assert!(
-        !asked.iter().any(|(_, d)| matches!(d, Decision::YesNo { .. })),
+        !asked
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::YesNo { .. })),
         "no copy choice was offered: {asked:?}"
     );
     t.g.recompute();
     assert_eq!(name(&t, clone), "Clone");
-    assert!(t.on_battlefield(clone), "Humility's base 1/1 keeps the 0/0 alive");
+    assert!(
+        t.on_battlefield(clone),
+        "Humility's base 1/1 keeps the 0/0 alive"
+    );
     assert_eq!(t.pt(clone), (1, 1));
     assert_eq!(ability_count(&t, clone), 0);
     assert!(has_subtype(&t, clone, "Shapeshifter"));
@@ -173,7 +188,10 @@ fn copies_dont_copy_type_changes_or_pumps_on_the_original() {
     let clone = enter_as_copy_of(&mut t, P0, "Clone", bears);
     assert_eq!(name(&t, clone), "Grizzly Bears");
     assert!(!is_type(&t, clone, CardType::Artifact));
-    assert!(!has_subtype(&t, clone, "Goblin"), "P1's Arcane Adaptation affects P1's creatures");
+    assert!(
+        !has_subtype(&t, clone, "Goblin"),
+        "P1's Arcane Adaptation affects P1's creatures"
+    );
     assert!(has_subtype(&t, clone, "Bear"));
     assert_eq!(t.pt(clone), (2, 2));
 }
@@ -203,11 +221,19 @@ fn vesuvan_doppelganger_keeps_its_own_color_and_doesnt_copy_a_color_defining_abi
     let dopp = enter_as_copy_of(&mut t, P0, "Vesuvan Doppelganger", courier);
     assert_eq!(name(&t, dopp), "Transguild Courier");
     assert_eq!(
-        t.obj_now(dopp).chars.mana_cost.as_ref().unwrap().to_string(),
+        t.obj_now(dopp)
+            .chars
+            .mana_cost
+            .as_ref()
+            .unwrap()
+            .to_string(),
         "{4}"
     );
     assert_eq!(colors(&t, dopp), color_set(&[Color::Blue]));
-    assert!(!has_ability_text(&t, dopp, "all colors"), "the color-defining ability isn't copied");
+    assert!(
+        !has_ability_text(&t, dopp, "all colors"),
+        "the color-defining ability isn't copied"
+    );
     assert!(has_ability_text(&t, dopp, "upkeep"));
     assert_eq!(t.pt(dopp), (3, 3));
     assert!(is_type(&t, dopp, CardType::Artifact));
@@ -257,7 +283,10 @@ fn spark_double_isnt_legendary_and_neither_is_a_clone_of_it() {
     assert!(!t.obj_now(double).chars.is_legendary());
     assert_eq!(t.counters(double, counters::PLUS1), 1);
     assert_eq!(t.pt(double), (3, 3));
-    assert!(t.on_battlefield(isamaru) && t.on_battlefield(double), "no legend rule");
+    assert!(
+        t.on_battlefield(isamaru) && t.on_battlefield(double),
+        "no legend rule"
+    );
     let clone = enter_as_copy_of(&mut t, P0, "Clone", double);
     assert_eq!(name(&t, clone), "Isamaru, Hound of Konda");
     assert!(!t.obj_now(clone).chars.is_legendary());
@@ -270,7 +299,10 @@ fn spark_double_isnt_legendary_and_neither_is_a_clone_of_it() {
 fn mirrorweave_copies_only_copiable_values_and_keeps_noncopy_effects_and_counters() {
     cr!("707.2", "707.4", "613.1a", "613.2a", "613.4c");
     ruling!("Mirrorweave", "it will be a 5/5 Grizzly Bears");
-    ruling!("Mirrorweave", "they’ll each just retain the counters they already have");
+    ruling!(
+        "Mirrorweave",
+        "they’ll each just retain the counters they already have"
+    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let elves = t.battlefield(P0, "Llanowar Elves");
@@ -285,7 +317,11 @@ fn mirrorweave_copies_only_copiable_values_and_keeps_noncopy_effects_and_counter
     assert_eq!(t.pt(elves), (6, 6), "2/2, +1/+1 counter, Giant Growth");
     assert!(!has_ability_text(&t, elves, "Add {G}"));
     assert_eq!(name(&t, giant), "Grizzly Bears");
-    assert_eq!(t.pt(giant), (4, 4), "2/2 and its own two counters, not the target's");
+    assert_eq!(
+        t.pt(giant),
+        (4, 4),
+        "2/2 and its own two counters, not the target's"
+    );
     assert_eq!(colors(&t, giant), color_set(&[Color::Green]));
     end_turn(&mut t);
     assert_eq!(name(&t, elves), "Llanowar Elves");
@@ -339,7 +375,7 @@ fn copies_of_a_face_down_creature_stay_2_2s_when_it_is_turned_face_up() {
 
 #[test]
 fn a_clone_of_a_transformed_permanent_copies_the_back_face_and_cant_transform() {
-    cr!("707.8", "712.9", "707.2b", "613.2a");
+    cr!("707.8", "712.7", "707.2b", "613.2a");
     let mut t = TestGame::new(2);
     let delver = t.battlefield(P1, "Delver of Secrets // Insectile Aberration");
     assert!(mtg_engine::dfc::transform(&mut t.g, delver));

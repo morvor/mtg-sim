@@ -194,7 +194,10 @@ fn protomatter_powder_cannot_return_itself() {
     // No artifact card in the graveyard: no legal target, so it can't be activated.
     assert!(!can_activate(&mut t, P0, powder));
     let thopter = t.graveyard(P0, "Ornithopter");
-    assert_eq!(ability_targets(&mut t, powder, 0), vec![Entity::Object(thopter)]);
+    assert_eq!(
+        ability_targets(&mut t, powder, 0),
+        vec![Entity::Object(thopter)]
+    );
     t.activate(P0, powder, 0, &[thopter.into()]).unwrap();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Ornithopter").len(), 1);

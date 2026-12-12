@@ -52,7 +52,9 @@ fn face_down_exile_cards_compile() {
     // less": a card exiled face down has no characteristics (CR 406.3a); the quality is
     // that of the spell it would become (CR 601.3e, `spell_choice::matching_faces`; see
     // `tests/cards/resolution_casts.rs`).
-    assert!(card("Discover the Impossible").unsupported_text().is_empty());
+    assert!(card("Discover the Impossible")
+        .unsupported_text()
+        .is_empty());
 }
 
 #[test]
@@ -200,7 +202,11 @@ fn clone_shell_must_exile_one_of_the_cards_even_if_none_is_a_creature() {
         "As Clone Shell's first ability resolves, you must exile one of the cards you look at, even if none of them is a creature card."
     );
     let mut t = TestGame::new(2);
-    stack(&mut t, P0, &["Shock", "Lightning Bolt", "Counterspell", "Island"]);
+    stack(
+        &mut t,
+        P0,
+        &["Shock", "Lightning Bolt", "Counterspell", "Island"],
+    );
     let size = t.library_size(P0);
     t.enter(P0, "Clone Shell");
     t.resolve_all();
@@ -364,7 +370,7 @@ fn clone_shell_leaves_a_noncreature_card_face_up_in_exile() {
 
 #[test]
 fn creation_of_avacyn_turns_the_exiled_card_face_up_and_you_lose_life() {
-    cr!("406.3", "714.2b", "607.2a");
+    cr!("406.3", "715.2b", "607.2a");
     let mut t = TestGame::new(2);
     let angel = t.library_top(P0, "Serra Angel");
     t.answer_choose(P0, &[Entity::Object(angel)]);
@@ -393,7 +399,7 @@ fn creation_of_avacyn_turns_the_exiled_card_face_up_and_you_lose_life() {
 
 #[test]
 fn creation_of_avacyn_puts_the_card_into_hand_if_its_not_put_onto_the_battlefield() {
-    cr!("714.2b", "607.2a");
+    cr!("715.2b", "607.2a");
     // A noncreature card can't be put onto the battlefield; a creature card P0 declines
     // to put there. Either way it's put into its owner's hand.
     for (name, creature) in [("Lightning Bolt", false), ("Serra Angel", true)] {
@@ -494,14 +500,13 @@ fn ashcloud_phoenix_returns_face_down_and_can_be_turned_up_for_its_morph_cost() 
     t.lands(P0, "Mountain", 6);
     t.set_step(P0, Step::PrecombatMain);
     t.g.turn.priority = Some(P0);
-    t.g
-        .perform_action(
-            P0,
-            mtg_engine::decision::Action::Special(mtg_engine::decision::SpecialAction::TurnFaceUp {
-                obj: now,
-            }),
-        )
-        .expect("turned face up");
+    t.g.perform_action(
+        P0,
+        mtg_engine::decision::Action::Special(mtg_engine::decision::SpecialAction::TurnFaceUp {
+            obj: now,
+        }),
+    )
+    .expect("turned face up");
     t.g.flush_events();
     t.resolve_all();
     assert!(!t.g.obj(now).face_down);
@@ -727,7 +732,8 @@ fn smoke_teller_looks_at_target_face_down_creature() {
     t.g.recompute();
     assert!(!mtg_engine::facedown::can_look_at(&t.g, P0, theirs));
     t.lands(P0, "Island", 2);
-    t.activate(P0, teller, 0, &[Entity::Object(theirs)]).unwrap();
+    t.activate(P0, teller, 0, &[Entity::Object(theirs)])
+        .unwrap();
     t.resolve_all();
     assert!(mtg_engine::facedown::can_look_at(&t.g, P0, theirs));
     // Nothing else changes: it's still a face-down 2/2.
@@ -764,9 +770,7 @@ fn more_face_cards_compile() {
 fn duplicity_swaps_your_hand_for_the_other_exiled_cards() {
     cr!("406.3", "607.2a");
     let mut t = TestGame::new(2);
-    let top: Vec<ObjectId> = (0..5)
-        .map(|_| t.library_top(P0, "Grizzly Bears"))
-        .collect();
+    let top: Vec<ObjectId> = (0..5).map(|_| t.library_top(P0, "Grizzly Bears")).collect();
     t.enter(P0, "Duplicity");
     t.resolve_all();
     assert_eq!(exiled_face_down(&t).len(), 5);
@@ -904,13 +908,12 @@ fn unidentified_hovership_the_exiled_cards_owner_manifests_dread() {
     assert!(t.in_exile("Grizzly Bears"));
     destroy(&mut t, ship);
     t.resolve_all();
-    let manifested: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).face_down)
-        .collect();
+    let manifested: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).face_down)
+            .collect();
     assert_eq!(manifested.len(), 1);
     assert_eq!(t.g.obj(manifested[0]).controller, P1);
 

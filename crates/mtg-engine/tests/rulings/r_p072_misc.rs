@@ -352,7 +352,10 @@ fn rally_maneuver_and_abandon_reason_target_different_creatures() {
         "Rally Maneuver",
         "The first target will always get +2/+0 and first strike. If you target only one creature, you cannot choose to give it +0/+2 and lifelink."
     );
-    ruling!("Rally Maneuver", "You cannot target the same creature twice.");
+    ruling!(
+        "Rally Maneuver",
+        "You cannot target the same creature twice."
+    );
     ruling!(
         "Abandon Reason",
         "You can't target the same creature twice to have it get +2/+0."

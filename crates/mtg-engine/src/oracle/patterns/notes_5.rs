@@ -100,7 +100,9 @@ inventory::submit! { FollowupPattern { name: "notes 5: of that type (the noted c
 /// Journal."
 fn draw_for_each_noted_type(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let r = l.strip_prefix("draw a card for each creature type noted for target permanent you control named ")?;
+    let r = l.strip_prefix(
+        "draw a card for each creature type noted for target permanent you control named ",
+    )?;
     let suffix = r.strip_prefix("~'s ")?;
     // The token's name as printed ("Volo's Journal").
     let name = token_name(suffix)?;

@@ -247,14 +247,14 @@ pub enum ReplKey {
     Player(PlayerId, u64),
 }
 
-/// The key of the rules replacement for Attraction cards (CR 717.6).
+/// The key of the rules replacement for Attraction cards (CR 718.6).
 const JUNKYARD_KEY: u64 = u64::MAX - 717;
 
 /// The most steps (effects applied or declined) [`Game::replace_rec`] takes for one event
 /// and the events it becomes: a safety net against a loop, which no real chain reaches.
 /// Each effect gets one opportunity to modify an event (CR 614.5, `applied`), so a chain
 /// is as long as the effects that apply to it; the only effect that may apply again, the
-/// Attraction junkyard rule (CR 717.6), ends in the command zone, where it no longer does.
+/// Attraction junkyard rule (CR 718.6), ends in the command zone, where it no longer does.
 const MAX_REPLACEMENT_STEPS: u32 = 4096;
 
 #[derive(Clone, Debug)]
@@ -1333,7 +1333,7 @@ impl Game {
         }
         // Built-in rules replacement: a card with an Astrotorium card back that would be
         // put into a zone other than the battlefield, exile or the command zone is put
-        // into the command zone instead (CR 717.6). It may apply more than once to the
+        // into the command zone instead (CR 718.6). It may apply more than once to the
         // same event (an exception to CR 614.5).
         if let ReplEvent::Move(m) = ev {
             if scope != CandScope::EntryOnly && crate::attraction_cards::goes_to_junkyard(self, m) {
@@ -2407,7 +2407,7 @@ impl Game {
             }
             (ReplacementAction::EnterTransformed, ReplEvent::Move(mut m)) => {
                 // Only a permanent represented by a double-faced card or token can enter
-                // transformed (CR 712.9, 712.13a); any other permanent just enters.
+                // transformed (CR 712.7, 701.27j); any other permanent just enters.
                 if crate::transform_rules::can_enter_transformed(self, m.obj) {
                     m.etb.transformed = true;
                 }
@@ -2468,9 +2468,24 @@ impl Game {
                     std::mem::replace(&mut self.objects[m.obj.0 as usize].chars, hyp)
                 });
                 let effects_before: Vec<u32> = self.effects.iter().map(|x| x.id).collect();
+                // CR 614.13a restricts only choices of objects that will also change
+                // zones: an effect that moves nothing it chooses ("put a counter on an
+                // artifact you control") may choose an object leaving a zone at the same
+                // time, or one another entering permanent devours.
+                let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
+                    (
+                        std::mem::take(&mut self.zones.leaving_together),
+                        std::mem::take(&mut self.zones.entry_sacrifices),
+                    )
+                });
                 // What it does happens as the permanent enters, before the instructions
                 // other effects left for after its entering (CR 614.6).
                 self.rider_scope(|g| g.exec(&e, &mut c));
+                if let Some((leaving, sacrifices)) = unmoved {
+                    self.zones.leaving_together = leaving;
+                    let added = std::mem::replace(&mut self.zones.entry_sacrifices, sacrifices);
+                    self.zones.entry_sacrifices.extend(added);
+                }
                 let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.effects)
                     .into_iter()
                     .partition(|x| {
@@ -2525,7 +2540,7 @@ impl Game {
                         m.etb.as_enters.push((c.clone(), e));
                     }
                     if em.prepared {
-                        // CR 722.3a/c: it gains the designation (and its prepare-spell
+                        // CR 723.3a/c: it gains the designation (and its prepare-spell
                         // copy is created) as it's put onto the battlefield.
                         m.etb.as_enters.push((
                             c.clone(),

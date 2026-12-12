@@ -5,8 +5,8 @@
 
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn assert_supported(names: &[&str]) {
@@ -112,7 +112,10 @@ fn personal_incarnation_only_its_owner_activates_and_damage_goes_to_its_owner() 
 #[test]
 fn flash_keeps_the_creature_for_its_mana_cost_reduced_by_two() {
     cr!("118.7d", "118.12a");
-    ruling!("Flash", "Only the generic mana in that creature's mana cost is reduced");
+    ruling!(
+        "Flash",
+        "Only the generic mana in that creature's mana cost is reduced"
+    );
     assert_supported(&["Flash"]);
     // Hill Giant {3}{R}: {1}{R} keeps it.
     let mut t = TestGame::new(2);
@@ -126,11 +129,12 @@ fn flash_keeps_the_creature_for_its_mana_cost_reduced_by_two() {
     t.cast(P0, flash).go();
     t.resolve();
     assert!(t.on_battlefield(t.g.current(giant)));
-    assert!(t
+    assert!(t.g.permanents_controlled_by(P0).into_iter().all(|o| !t
         .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .all(|o| !t.g.obj(o).chars.is(mtg_engine::types::CardType::Land) || t.g.obj(o).tapped));
+        .obj(o)
+        .chars
+        .is(mtg_engine::types::CardType::Land)
+        || t.g.obj(o).tapped));
     // Without the mana for {1}{R}: sacrificed.
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
@@ -181,7 +185,7 @@ fn convergence_of_dominion_reduces_graveyard_abilities_with_your_commander() {
 
 #[test]
 fn vault_112_exiles_as_many_cards_as_the_energy_paid() {
-    cr!("107.14", "714.2b");
+    cr!("107.14", "715.2b");
     assert_supported(&["Vault 112: Sadistic Simulation"]);
     for paid in [2i64, 0] {
         let mut t = TestGame::new(2);
@@ -199,7 +203,11 @@ fn vault_112_exiles_as_many_cards_as_the_energy_paid() {
                 .count()
         };
         let before = exiled(&t);
-        t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(paid));
+        t.answer(
+            P0,
+            DecisionKind::X,
+            mtg_engine::decision::Answer::Number(paid),
+        );
         t.g.add_counters(Entity::Object(t.g.current(saga)), "lore", 1, None);
         t.g.flush_events();
         t.settle();
@@ -238,7 +246,10 @@ fn phyrexian_dreadnought_stays_if_creatures_with_total_power_12_are_sacrificed()
 #[test]
 fn plumb_the_forbidden_copies_itself_for_each_creature_sacrificed() {
     cr!("601.2b", "603.12", "707.10");
-    ruling!("Plumb the Forbidden", "If you copy Plumb the Forbidden multiple times");
+    ruling!(
+        "Plumb the Forbidden",
+        "If you copy Plumb the Forbidden multiple times"
+    );
     assert_supported(&["Plumb the Forbidden"]);
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -246,7 +257,11 @@ fn plumb_the_forbidden_copies_itself_for_each_creature_sacrificed() {
     t.lands(P0, "Swamp", 2);
     let hand = t.hand_size(P0);
     let spell = t.hand(P0, "Plumb the Forbidden");
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Number(2));
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Number(2),
+    );
     t.answer_choose(P0, &[Entity::Object(a)]);
     t.answer_choose(P0, &[Entity::Object(b)]);
     t.cast(P0, spell).go();
@@ -261,7 +276,11 @@ fn plumb_the_forbidden_copies_itself_for_each_creature_sacrificed() {
     t.lands(P0, "Swamp", 2);
     let hand = t.hand_size(P0);
     let spell = t.hand(P0, "Plumb the Forbidden");
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Number(0));
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Number(0),
+    );
     t.cast(P0, spell).go();
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
@@ -389,7 +408,10 @@ fn sokrates_prevents_combat_damage_and_both_players_draw_half_of_it() {
 #[test]
 fn urgent_necropsy_collects_evidence_equal_to_its_targets_total_mana_value() {
     cr!("701.59a", "601.2c", "601.2f");
-    ruling!("Urgent Necropsy", "The value of X is locked in after you choose targets");
+    ruling!(
+        "Urgent Necropsy",
+        "The value of X is locked in after you choose targets"
+    );
     assert_supported(&["Urgent Necropsy"]);
     // Targets of total mana value 6 (Mind Stone 2, Hill Giant 4): cards with a total mana
     // value of 6 or more exiled from the graveyard.
@@ -425,7 +447,10 @@ fn urgent_necropsy_collects_evidence_equal_to_its_targets_total_mana_value() {
 #[test]
 fn araumi_exiles_a_card_per_opponent_and_grants_encore_for_the_cards_mana_cost() {
     cr!("702.141a", "601.2f");
-    ruling!("Araumi of the Dead Tide", "Exiling the card with encore is a cost");
+    ruling!(
+        "Araumi of the Dead Tide",
+        "Exiling the card with encore is a cost"
+    );
     assert_supported(&["Araumi of the Dead Tide"]);
     let mut t = TestGame::new(2);
     let araumi = t.battlefield(P0, "Araumi of the Dead Tide");
@@ -454,5 +479,9 @@ fn araumi_exiles_a_card_per_opponent_and_grants_encore_for_the_cards_mana_cost()
     t.g.activate_ability(P0, bears, uid).expect("encore");
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "a token copy");
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "a token copy"
+    );
 }

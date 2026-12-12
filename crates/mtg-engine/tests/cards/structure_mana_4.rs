@@ -27,7 +27,7 @@ fn gathering_place_adds_two_colors_only_with_a_basic_or_this_turn() {
     let g = t.enter(P0, "Gathering Place");
     t.battlefield(P0, "Taiga"); // not basic
     t.battlefield(P1, "Forest"); // not yours
-    // It entered this turn: no basic land needed. Index 0 is green.
+                                 // It entered this turn: no basic land needed. Index 0 is green.
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
     act(&mut t, P0, g, "add {g} or {w}", &[]).unwrap();
     assert_eq!(t.stack_len(), 0, "a mana ability doesn't use the stack");
@@ -58,7 +58,10 @@ fn depletion_land_removes_a_counter_for_two_mana_then_is_sacrificed() {
     supported("Hickory Woodlot");
     let mut t = TestGame::new(2);
     let h = t.battlefield(P0, "Hickory Woodlot");
-    assert!(act(&mut t, P0, h, "add", &[]).is_err(), "no depletion counter");
+    assert!(
+        act(&mut t, P0, h, "add", &[]).is_err(),
+        "no depletion counter"
+    );
     t.g.add_counters(Entity::Object(h), "depletion", 2, None);
     act(&mut t, P0, h, "add", &[]).unwrap();
     assert_eq!(pool(&t, P0, ManaType::G), 2);
@@ -109,7 +112,10 @@ fn devotee_filters_into_three_colors_once_each_turn() {
     assert_eq!(pool_size(&t, P0), 1);
     assert_eq!(untapped(&t, P0, "Wastes"), 1, "{{1}} was paid");
     assert!(!t.obj_now(d).tapped);
-    assert!(act(&mut t, P0, d, "add", &[]).is_err(), "only once each turn");
+    assert!(
+        act(&mut t, P0, d, "add", &[]).is_err(),
+        "only once each turn"
+    );
     t.g.player_mut(P0).mana_pool.mana.clear();
     t.advance_to(P1, Step::PrecombatMain);
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
@@ -163,7 +169,10 @@ fn catalyst_elemental_sacrifices_for_two_red() {
     let mut t = TestGame::new(2);
     let c = t.battlefield_sick(P0, "Catalyst Elemental");
     act(&mut t, P0, c, "add", &[]).unwrap();
-    assert!(!t.on_battlefield(c), "no {{T}}: summoning sickness doesn't matter");
+    assert!(
+        !t.on_battlefield(c),
+        "no {{T}}: summoning sickness doesn't matter"
+    );
     assert!(t.in_graveyard(P0, "Catalyst Elemental"));
     assert_eq!(pool(&t, P0, ManaType::R), 2);
     assert_eq!(pool_size(&t, P0), 2);

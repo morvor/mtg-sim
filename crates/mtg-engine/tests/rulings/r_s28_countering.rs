@@ -3,7 +3,7 @@
 //! (CR 603.7b), returning a spell to hand or exiling it isn't countering it, "can't be
 //! countered" spells can still be targeted (CR 101.2), countered Beacons go to the
 //! graveyard, a modal spell's mode stays when its target changes (CR 115.7), ending the
-//! turn (CR 724.1), and cycling abilities and their triggers are separate (CR 702.29c).
+//! turn (CR 725.1), and cycling abilities and their triggers are separate (CR 702.29c).
 
 use crate::r_s01_common::supported;
 use crate::r_s02_common::target_candidates;
@@ -285,7 +285,7 @@ fn blue_elemental_blasts_mode_stays_when_its_target_changes() {
 
 #[test]
 fn spells_exiled_by_ending_the_combat_phase_arent_countered() {
-    cr!("724.2", "701.6a");
+    cr!("725.2", "701.6a");
     ruling!(
         "Mandate of Peace",
         "Though other spells and abilities that are exiled won’t get a chance to resolve, they don’t count as being countered."
@@ -309,7 +309,7 @@ fn spells_exiled_by_ending_the_combat_phase_arent_countered() {
 
 #[test]
 fn ending_the_turn_exiles_the_stack_removes_attackers_and_goes_to_cleanup() {
-    cr!("724.1b", "724.1d", "514.1");
+    cr!("725.1b", "725.1d", "514.1");
     ruling!(
         "Discontinuity",
         "Ending the turn this way means the following things happen in order: 1) All spells and abilities on the stack are exiled. This includes spells and abilities that can't be countered. 2) If there are any attacking and blocking creatures, they're removed from combat. 3) State-based actions are checked. No player gets priority, and no triggered abilities are put onto the stack. 4) The current phase and/or step ends. The game skips straight to the cleanup step. 5) The cleanup step happens in its entirety."

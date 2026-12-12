@@ -4,8 +4,8 @@
 
 use super::structure_activated_2::{next_turn, shuffled, target_choices};
 use super::structure_activated_6::entity_choices;
-use super::structure_spell_6::hand_names;
 use super::structure_seed_common::*;
+use super::structure_spell_6::hand_names;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
@@ -98,7 +98,9 @@ fn romantic_rendezvous_discards_then_draws_two() {
     let offered = entity_choices(&t, P0);
     assert_eq!(offered.len(), 1, "the caster chooses the discard");
     assert_eq!(offered[0].len(), 2);
-    assert!(offered[0].contains(&Entity::Object(keep)) && offered[0].contains(&Entity::Object(toss)));
+    assert!(
+        offered[0].contains(&Entity::Object(keep)) && offered[0].contains(&Entity::Object(toss))
+    );
     assert!(t.in_graveyard(P0, "Hill Giant"));
     assert_eq!(t.zone(keep), Zone::Hand(P0));
     let mut h = hand_names(&t, P0);
@@ -140,7 +142,7 @@ fn reclaim_puts_a_card_from_your_graveyard_on_top_of_your_library() {
 
 #[test]
 fn peer_review_creates_a_named_cadet_and_surveils() {
-    cr!("608.2", "111.1", "111.4", "701.25a", "722.3c");
+    cr!("608.2", "111.1", "111.4", "701.25a", "723.3c");
     // Prudent Fateseer // Peer Review: "Create a 2/2 colorless Wizard Soldier creature
     // token named Cadet. Surveil 1."
     const CARD: &str = "Prudent Fateseer // Peer Review";
@@ -168,7 +170,10 @@ fn peer_review_creates_a_named_cadet_and_surveils() {
     next_turn(&mut t);
     assert_eq!(t.pt(cadets[0]), (2, 2));
     assert_eq!(surveils(&t), vec![1]);
-    assert!(t.in_graveyard(P0, "Forest"), "surveilled into the graveyard");
+    assert!(
+        t.in_graveyard(P0, "Forest"),
+        "surveilled into the graveyard"
+    );
 }
 
 #[test]
@@ -287,7 +292,11 @@ fn infinite_obliteration_exiles_the_chosen_cards_with_the_named_creature_name() 
         // Any number: leave one in the graveyard and one in the library.
         t.answer_choose(
             P0,
-            &[Entity::Object(yard), Entity::Object(hand), Entity::Object(lib)],
+            &[
+                Entity::Object(yard),
+                Entity::Object(hand),
+                Entity::Object(lib),
+            ],
         );
         t.cast(P0, s).target(Entity::Player(P1)).go();
         let c = target_choices(&t, P0).pop().unwrap();
@@ -300,9 +309,7 @@ fn infinite_obliteration_exiles_the_chosen_cards_with_the_named_creature_name() 
         let offered = asked
             .iter()
             .find_map(|(p, d)| match d {
-                Decision::ChooseEntities { candidates, .. } if *p == P0 => {
-                    Some(candidates.clone())
-                }
+                Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),
                 _ => None,
             })
             .unwrap();
@@ -315,7 +322,11 @@ fn infinite_obliteration_exiles_the_chosen_cards_with_the_named_creature_name() 
         assert_eq!(t.zone(yard2), Zone::Graveyard(P1), "{spell}: left behind");
         assert_eq!(t.zone(lib2), Zone::Library(P1), "{spell}: left behind");
         assert_eq!(t.zone(other), Zone::Hand(P1));
-        assert_eq!(t.zone(mine), Zone::Graveyard(P0), "only the opponent's cards");
+        assert_eq!(
+            t.zone(mine),
+            Zone::Graveyard(P0),
+            "only the opponent's cards"
+        );
         assert!(shuffled(&t, P1));
         assert!(!shuffled(&t, P0));
     }
@@ -358,9 +369,7 @@ fn into_the_core_exiles_two_target_artifacts() {
         .targets(&[Entity::Object(a), Entity::Object(b)])
         .go();
     let offered = target_choices(&t, P0);
-    assert!(offered
-        .iter()
-        .all(|c| !c.contains(&Entity::Object(bears))));
+    assert!(offered.iter().all(|c| !c.contains(&Entity::Object(bears))));
     assert!(offered.iter().any(|x| x.contains(&Entity::Object(c))));
     t.resolve_all();
     assert_eq!(t.zone(a), Zone::Exile);
@@ -451,7 +460,10 @@ fn magic_damper_pumps_hexproofs_and_untaps_your_creature() {
     let growth = t.hand(P0, "Giant Growth");
     t.cast(P0, growth).target(bears).go();
     let c = target_choices(&t, P0).pop().unwrap();
-    assert!(c.contains(&Entity::Object(bears)), "hexproof doesn't stop its controller");
+    assert!(
+        c.contains(&Entity::Object(bears)),
+        "hexproof doesn't stop its controller"
+    );
     t.resolve_all();
     assert_eq!(t.pt(bears), (6, 6));
     t.lands(P1, "Mountain", 1);
@@ -572,7 +584,11 @@ fn chandras_outburst_finds_chandra_in_the_graveyard_or_library() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(offered, vec![Entity::Object(c)], "only the named card, only the graveyard");
+    assert_eq!(
+        offered,
+        vec![Entity::Object(c)],
+        "only the named card, only the graveyard"
+    );
     assert_eq!(t.zone(in_lib), Zone::Library(P0));
     assert!(!shuffled(&t, P0), "the library wasn't searched");
     assert!(t.in_graveyard(P0, "Lightning Bolt"));
@@ -635,7 +651,10 @@ fn roiling_regrowth_sacrifices_a_land_for_two_tapped_basics() {
     t.answer_choose(P0, &[Entity::Object(spare)]);
     t.answer_choose(P0, &[Entity::Object(i), Entity::Object(p)]);
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Taiga"), "the chosen land was sacrificed");
+    assert!(
+        t.in_graveyard(P0, "Taiga"),
+        "the chosen land was sacrificed"
+    );
     assert!(t.on_battlefield(theirs));
     let offered: Vec<Vec<Entity>> = t
         .asked()

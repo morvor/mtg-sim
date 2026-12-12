@@ -287,7 +287,7 @@ fn kishla_skimmer_once_each_turn_on_your_turn() {
 
 #[test]
 fn prosper_pact_boon_triggers_for_any_card_played_from_exile() {
-    cr!("603.2", "601.2i", "305.1", "715.3d");
+    cr!("603.2", "601.2i", "305.1", "716.3d");
     ruling!(
         "Prosper, Tome-Bound",
         "The Pact Boon ability triggers whenever you play any cards from exile, not just those exiled with the Mystic Arcanum ability."
@@ -416,7 +416,7 @@ fn sidequest_hunt_the_mark_checks_as_the_end_step_begins() {
 
 #[test]
 fn sidequest_hunt_the_mark_enters_destroys_and_transforms_into_yiazmat() {
-    cr!("701.27a", "712.8e", "608.2c");
+    cr!("701.27a", "712.6d", "608.2c");
     // "When this enchantment enters, destroy up to one target creature."
     let mut t = TestGame::new(2);
     let theirs = t.battlefield(P1, "Grizzly Bears");

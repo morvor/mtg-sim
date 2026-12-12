@@ -263,7 +263,10 @@ fn dripping_dead_destroys_the_creature_it_damages_without_regeneration() {
     }
     go_to(&mut t, Step::CombatDamage);
     t.resolve_all();
-    assert!(!t.on_battlefield(sk), "regenerated from lethal damage, then destroyed");
+    assert!(
+        !t.on_battlefield(sk),
+        "regenerated from lethal damage, then destroyed"
+    );
     assert_eq!(t.zone(sk), Zone::Graveyard(P1));
 }
 
@@ -284,7 +287,10 @@ fn pegasus_courser_gives_another_attacker_flying() {
     let theirs = t.battlefield(P1, "Hill Giant");
     t.answer_targets(P0, &[obj(bears)]);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(p, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        &[(p, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     go_to(&mut t, Step::DeclareBlockers);
     assert!(t.obj_now(bears).has_keyword(KeywordKind::Flying));
     assert!(!t.obj_now(home).has_keyword(KeywordKind::Flying));

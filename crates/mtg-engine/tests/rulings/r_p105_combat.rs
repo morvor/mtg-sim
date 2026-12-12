@@ -140,7 +140,11 @@ fn stinkweed_imp_is_a_combat_damage_trigger_not_deathtouch() {
     assert!(!has_kw(&t, imp, KeywordKind::Deathtouch));
     let giant = t.battlefield(P1, "Giant Spider");
     attack_with(&mut t, &[(imp, pl(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, imp)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, imp)]),
+    );
     t.advance_to(P0, Step::CombatDamage);
     // State-based actions see 1 damage on a 3/3: no deathtouch, so it survives them; the
     // trigger goes on the stack and destroys it when it resolves.
@@ -179,7 +183,11 @@ fn devourer_of_memory_cant_be_blocked_after_blocks_doesnt_unblock_it() {
     t.lands(P0, "Wastes", 1);
     let wall = t.battlefield(P1, "Hill Giant");
     attack_with(&mut t, &[(dev, pl(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(wall, dev)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, dev)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     // "{1}{U}{B}: Mill a card." The mill triggers its first ability.
     t.activate(P0, dev, 0, &[]).unwrap();
@@ -240,7 +248,11 @@ fn attackers_stay_in_combat_when_the_graveyard_changes() {
         .collect();
     let giant = t.battlefield(P0, "Hill Giant");
     attack_with(&mut t, &[(giant, pl(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(beastie, giant)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(beastie, giant)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     for card in cards {
         move_to(&mut t, card, Zone::Exile);
@@ -304,7 +316,11 @@ fn harald_chapter_three_trigger_resolves_before_blockers() {
     let lions = t.battlefield(P1, "Savannah Lions");
     t.answer_targets(P0, &[obj(lions)]);
     // P1 would block with the Lions if it could.
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(lions, elf)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(lions, elf)]),
+    );
     attack_with(&mut t, &[(elf, pl(P1))]);
     t.resolve_all();
     assert_eq!(t.g.turn.step, Step::DeclareAttackers);
@@ -315,7 +331,7 @@ fn harald_chapter_three_trigger_resolves_before_blockers() {
 
 #[test]
 fn harald_chapter_two_counts_elves_as_it_resolves() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "Harald Unites the Elves",
         "Only Elves you control as the chapter II ability resolves will get a +1/+1 counter. Elves that come under your control later in the turn will not."

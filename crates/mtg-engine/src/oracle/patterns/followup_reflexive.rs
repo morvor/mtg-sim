@@ -82,7 +82,12 @@ fn discards(e: &Effect) -> bool {
         Effect::Seq(v) => v
             .iter()
             .rev()
-            .find(|x| !matches!(x, Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Custom(_)))
+            .find(|x| {
+                !matches!(
+                    x,
+                    Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Custom(_)
+                )
+            })
             .is_some_and(discards),
         Effect::May { effect, .. } => discards(effect),
         Effect::Discard {

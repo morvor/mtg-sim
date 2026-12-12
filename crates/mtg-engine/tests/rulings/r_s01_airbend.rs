@@ -38,7 +38,10 @@ fn x_is_zero_when_casting_an_airbent_card() {
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Wastes", 5);
     let spell = t.cast(P1, exiled).method(AIRBEND).x(3).go();
-    assert_eq!(t.g.obj(spell).stack.as_ref().unwrap().cast.x.unwrap_or(0), 0);
+    assert_eq!(
+        t.g.obj(spell).stack.as_ref().unwrap().cast.x.unwrap_or(0),
+        0
+    );
     assert_eq!(tapped_lands(&t, P1), 2);
     t.resolve_all();
     // It entered with no counters and died as a 0/0.

@@ -41,7 +41,10 @@ fn sin_puts_the_counters_it_had_on_the_target() {
     t.resolve_all();
     assert_eq!(t.counters(giant, counters::PLUS1), 3);
     assert_eq!(t.counters(giant, "charge"), 2);
-    assert!(!t.in_graveyard(P0, "Sin, Unending Cataclysm"), "shuffled away");
+    assert!(
+        !t.in_graveyard(P0, "Sin, Unending Cataclysm"),
+        "shuffled away"
+    );
 }
 
 #[test]
@@ -419,7 +422,10 @@ fn mutiny_with_either_target_illegal_deals_no_damage() {
         let giant = add(&mut t, P1, "Hill Giant");
         let wurm = add(&mut t, P1, "Craw Wurm");
         let spell = cast(&mut t, P0, "Mutiny", "R", &[obj(giant), obj(wurm)]);
-        assert_eq!(crate::r_s25_common::targets_of(&t, spell), vec![obj(giant), obj(wurm)]);
+        assert_eq!(
+            crate::r_s25_common::targets_of(&t, spell),
+            vec![obj(giant), obj(wurm)]
+        );
         match case {
             1 => kill(&mut t, giant),
             2 => kill(&mut t, wurm),

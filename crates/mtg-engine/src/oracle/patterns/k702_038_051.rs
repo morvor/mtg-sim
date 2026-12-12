@@ -3,11 +3,11 @@
 
 use crate::ability::*;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::oracle::keywords::compile_keyword;
 use crate::oracle::effects::Builder;
+use crate::oracle::keywords::compile_keyword;
 use crate::oracle::patterns::{AbilityPattern, EffectPattern, StaticPattern, TriggerPattern};
-use crate::types::CardType;
 use crate::oracle::CompileContext;
+use crate::types::CardType;
 use smol_str::SmolStr;
 
 fn keyword_line(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
@@ -15,9 +15,8 @@ fn keyword_line(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = t.to_lowercase();
     // CR 702.44c: "Modular—Sunburst".
     if lower == "modular—sunburst" {
-        let kw = Keyword::new(KeywordKind::Modular).text(SmolStr::new(
-            crate::kw::modular::SUNBURST_TEXT,
-        ));
+        let kw = Keyword::new(KeywordKind::Modular)
+            .text(SmolStr::new(crate::kw::modular::SUNBURST_TEXT));
         return Some(compile_keyword(kw, t));
     }
     // CR 702.49d: "Commander ninjutsu [cost]".
@@ -105,7 +104,11 @@ inventory::submit! { AbilityPattern { name: "ninjutsu abilities cost less", prio
 fn spells_you_cast_have(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     // "Spells you cast from exile have convoke." (Hoarding Broodlord, Party Thrasher).
     let from_exile = l.contains("spells you cast from exile have ");
-    let l = &l.replacen("spells you cast from exile have ", "spells you cast have ", 1);
+    let l = &l.replacen(
+        "spells you cast from exile have ",
+        "spells you cast have ",
+        1,
+    );
     let (subject, kw_text) = if let Some(r) = l.strip_prefix("spells you cast have ") {
         ("", r)
     } else {
@@ -389,7 +392,9 @@ fn convoked_it() -> Filter {
 /// "put a +1/+1 counter on each creature that convoked it", "put a flying counter on each
 /// creature that convoked it" (CR 702.51c).
 fn counters_on_convokers(l: &str, _b: &mut Builder) -> Option<Effect> {
-    let r = l.strip_prefix("put a ").or_else(|| l.strip_prefix("put an "))?;
+    let r = l
+        .strip_prefix("put a ")
+        .or_else(|| l.strip_prefix("put an "))?;
     let kind = r
         .strip_suffix(" counter on each creature that convoked it")
         .or_else(|| r.strip_suffix(" counter on each creature that convoked ~"))?

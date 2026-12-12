@@ -30,9 +30,8 @@ fn put_onto_battlefield_attacking(t: &mut TestGame, name: &str) -> ObjectId {
     let bears = t.battlefield(P0, "Grizzly Bears");
     attack_with(t, &[(bears, Entity::Player(P1))]);
     let card = t.exile(P0, name);
-    let new = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let new =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,
@@ -282,7 +281,12 @@ fn hydra_trainer_is_exerted_as_it_is_declared_as_an_attacker() {
     // Hydra Trainer (1/1) with a +1/+1 counter targets itself: +1/+1 (X = 1) before
     // blockers.
     fn setup(t: &mut TestGame, c: ObjectId) {
-        t.g.add_counters(Entity::Object(c), mtg_engine::types::counters::PLUS1, 1, None);
+        t.g.add_counters(
+            Entity::Object(c),
+            mtg_engine::types::counters::PLUS1,
+            1,
+            None,
+        );
         t.answer_targets(P0, &[Entity::Object(c)]);
     }
     fn trainer_pt(g: &Game) -> (i32, i32) {
@@ -377,7 +381,12 @@ fn hydra_trainers_target_is_chosen_as_the_reflexive_trigger_goes_on_the_stack() 
     let mut t = TestGame::new(2);
     let trainer = t.battlefield(P0, "Hydra Trainer");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    t.g.add_counters(Entity::Object(trainer), mtg_engine::types::counters::PLUS1, 2, None);
+    t.g.add_counters(
+        Entity::Object(trainer),
+        mtg_engine::types::counters::PLUS1,
+        2,
+        None,
+    );
     let seen = watch(&mut t, P0, is_targets, trainer_exerted);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Object(bears)]);
@@ -411,11 +420,21 @@ fn anep_follows_the_timing_rules_for_the_exiled_cards() {
     // In combat: the land can't be played, and the creature spell can't be cast.
     assert!(!can_play_land(&mut t, P0, forest));
     t.lands(P0, "Mountain", 4);
-    assert!(!can_cast(&mut t, P0, giant, mtg_engine::object::CastMethod::Normal));
+    assert!(!can_cast(
+        &mut t,
+        P0,
+        giant,
+        mtg_engine::object::CastMethod::Normal
+    ));
     // In the postcombat main phase with the stack empty, both can be played.
     t.advance_to(P0, Step::PostcombatMain);
     assert!(can_play_land(&mut t, P0, forest));
-    assert!(can_cast(&mut t, P0, giant, mtg_engine::object::CastMethod::Normal));
+    assert!(can_cast(
+        &mut t,
+        P0,
+        giant,
+        mtg_engine::object::CastMethod::Normal
+    ));
     // With something on the stack, the land can't be played.
     let bears = t.battlefield(P0, "Grizzly Bears");
     let _ = bears;

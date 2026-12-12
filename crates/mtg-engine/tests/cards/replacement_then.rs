@@ -24,7 +24,10 @@ fn with_subtype(t: &TestGame, s: &str) -> usize {
 #[test]
 fn head_of_the_hunt_exiles_dying_opposing_creatures_and_makes_wolves() {
     cr!("614.6", "603.12", "700.4");
-    ruling!("Head of the Hunt", "abilities that would trigger when those creatures die won’t trigger");
+    ruling!(
+        "Head of the Hunt",
+        "abilities that would trigger when those creatures die won’t trigger"
+    );
     assert_supported("Head of the Hunt");
     let mut t = TestGame::new(2);
     let hoh = t.battlefield(P0, "Head of the Hunt");
@@ -48,7 +51,10 @@ fn head_of_the_hunt_exiles_dying_opposing_creatures_and_makes_wolves() {
 #[test]
 fn nemata_doesnt_trigger_if_another_exile_effect_is_applied() {
     cr!("616.1", "603.12");
-    ruling!("Nemata, Primeval Warden", "the triggered ability that creates a Saproling token won’t trigger");
+    ruling!(
+        "Nemata, Primeval Warden",
+        "the triggered ability that creates a Saproling token won’t trigger"
+    );
     assert_supported("Nemata, Primeval Warden");
     // P1 chooses which effect applies to their creature: Nemata's (a Saproling) or Rest in
     // Peace's (none). Try both choices.
@@ -78,7 +84,10 @@ fn valentin_exiles_nontoken_creatures_and_may_pay_for_a_pest() {
     cr!("614.6", "603.12", "118.12");
     assert_supported("Valentin, Dean of the Vein // Lisette, Dean of the Root");
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Valentin, Dean of the Vein // Lisette, Dean of the Root");
+    t.battlefield(
+        P0,
+        "Valentin, Dean of the Vein // Lisette, Dean of the Root",
+    );
     t.lands(P0, "Swamp", 2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.answer_yes(P0, true);
@@ -91,9 +100,18 @@ fn valentin_exiles_nontoken_creatures_and_may_pay_for_a_pest() {
 #[test]
 fn cosmic_intervention_returns_each_exiled_permanent_at_the_next_end_step() {
     cr!("614.6", "603.7a", "111.7");
-    ruling!("Cosmic Intervention", "creates its own triggered ability to return itself");
-    ruling!("Cosmic Intervention", "it’s exiled and then ceases to exist");
-    ruling!("Cosmic Intervention", "won’t trigger for the rest of the turn");
+    ruling!(
+        "Cosmic Intervention",
+        "creates its own triggered ability to return itself"
+    );
+    ruling!(
+        "Cosmic Intervention",
+        "it’s exiled and then ceases to exist"
+    );
+    ruling!(
+        "Cosmic Intervention",
+        "won’t trigger for the rest of the turn"
+    );
     assert_supported("Cosmic Intervention");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Grizzly Bears");

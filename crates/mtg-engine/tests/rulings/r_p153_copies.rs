@@ -68,10 +68,7 @@ fn adagias_copy_has_working_enters_abilities() {
     supported("Tumble Magnet");
     // Ichor Wellspring: "When this artifact enters or is put into a graveyard from the
     // battlefield, draw a card."
-    for (artifact, check) in [
-        ("Ichor Wellspring", 0usize),
-        ("Tumble Magnet", 1usize),
-    ] {
+    for (artifact, check) in [("Ichor Wellspring", 0usize), ("Tumble Magnet", 1usize)] {
         let mut t = TestGame::new(2);
         let adagia = t.battlefield(P0, "Adagia, Windswept Bastion");
         t.g.objects[adagia.0 as usize]
@@ -88,7 +85,11 @@ fn adagias_copy_has_working_enters_abilities() {
         let toks = tokens(&t, P0);
         assert_eq!(toks.len(), 1, "{artifact}: {}", t.dump_log());
         let tok = toks[0];
-        assert!(t.obj_now(tok).chars.supertypes.contains(Supertype::Legendary));
+        assert!(t
+            .obj_now(tok)
+            .chars
+            .supertypes
+            .contains(Supertype::Legendary));
         if check == 0 {
             assert_eq!(t.hand_size(P0), 1, "{artifact}");
         } else {

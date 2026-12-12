@@ -46,7 +46,10 @@ fn untapped_islands(t: &TestGame, p: PlayerId) -> usize {
 #[test]
 fn opponents_cant_turn_morphs_face_up_during_your_turn() {
     cr!("708.7", "702.37e");
-    ruling!("Karlov Watchdog", "opponents can't attempt to turn face-down creatures face up");
+    ruling!(
+        "Karlov Watchdog",
+        "opponents can't attempt to turn face-down creatures face up"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Karlov Watchdog");
     let id = face_down_egotist(&mut t, P1);
@@ -73,7 +76,10 @@ fn opponents_cant_turn_morphs_face_up_during_your_turn() {
 #[test]
 fn manifested_creatures_cant_be_turned_face_up_for_their_mana_cost_either() {
     cr!("708.7", "701.40b");
-    ruling!("Karlov Watchdog", "by paying the mana cost of a cloaked or manifested creature");
+    ruling!(
+        "Karlov Watchdog",
+        "by paying the mana cost of a cloaked or manifested creature"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
     let bears = t.library_top(P1, "Grizzly Bears");

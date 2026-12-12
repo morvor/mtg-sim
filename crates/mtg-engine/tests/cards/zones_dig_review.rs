@@ -126,8 +126,9 @@ fn smelting_vat_cant_exceed_the_sacrificed_artifacts_mana_value() {
     assert!(total <= 2, "{}", t.dump_log());
     assert!(controlled(&t, P0, "Thran Dynamo").is_empty());
     assert!(controlled(&t, P0, "Ornithopter").is_empty());
-    assert!(!(controlled(&t, P0, "Mind Stone").len() == 1
-        && controlled(&t, P0, "Sol Ring").len() == 1));
+    assert!(
+        !(controlled(&t, P0, "Mind Stone").len() == 1 && controlled(&t, P0, "Sol Ring").len() == 1)
+    );
 }
 
 #[test]
@@ -278,14 +279,11 @@ fn dream_harvest_exiles_until_total_mana_value_five_and_casts_free() {
     t.resolve();
     assert_eq!(t.life(P1), 18);
     // The permission lasts until end of turn only.
-    let bears = t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
+    let bears =
+        t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
-    assert!(t
-        .cast(P0, bears)
-        .method(CastMethod::Free)
-        .try_go()
-        .is_err());
+    assert!(t.cast(P0, bears).method(CastMethod::Free).try_go().is_err());
 }
 
 #[test]
@@ -298,7 +296,11 @@ fn clarion_ultimatum_searches_for_a_card_named_like_each_chosen_permanent() {
     t.lands(P0, "Island", 2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let elves = t.battlefield(P0, "Llanowar Elves");
-    library(&mut t, P0, &["Shock", "Grizzly Bears", "Llanowar Elves", "Serra Angel"]);
+    library(
+        &mut t,
+        P0,
+        &["Shock", "Grizzly Bears", "Llanowar Elves", "Serra Angel"],
+    );
     let chosen: Vec<Entity> = vec![Entity::Object(bears), Entity::Object(elves)]
         .into_iter()
         .chain(
@@ -354,7 +356,12 @@ fn call_to_the_kindred_puts_a_creature_sharing_a_type_with_the_enchanted_one() {
     t.answer_choose(P0, &[Entity::Object(ids[4])]);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
-    assert_eq!(controlled(&t, P0, "Elvish Mystic").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        controlled(&t, P0, "Elvish Mystic").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(controlled(&t, P0, "Grizzly Bears").is_empty());
     let lib = library_names(&t, P0);
     assert_eq!(lib[0], "Plains");
@@ -452,13 +459,22 @@ fn defense_of_the_heart_sacrifices_and_puts_two_creatures_onto_the_battlefield()
     for _ in 0..3 {
         t.battlefield(P1, "Grizzly Bears");
     }
-    let ids = library(&mut t, P0, &["Shock", "Serra Angel", "Llanowar Elves", "Forest"]);
+    let ids = library(
+        &mut t,
+        P0,
+        &["Shock", "Serra Angel", "Llanowar Elves", "Forest"],
+    );
     t.answer_choose(P0, &[Entity::Object(ids[1]), Entity::Object(ids[2])]);
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Defense of the Heart"));
-    assert_eq!(controlled(&t, P0, "Serra Angel").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        controlled(&t, P0, "Serra Angel").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(controlled(&t, P0, "Llanowar Elves").len(), 1);
 
     // Two creatures: no trigger (intervening if, CR 603.4).
@@ -479,7 +495,11 @@ fn aethermages_touch_creature_returns_to_hand_at_end_step() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 2);
     t.lands(P0, "Island", 2);
-    let ids = library(&mut t, P0, &["Plains", "Island", "Shock", "Serra Angel", "Forest"]);
+    let ids = library(
+        &mut t,
+        P0,
+        &["Plains", "Island", "Shock", "Serra Angel", "Forest"],
+    );
     t.answer_choose(P0, &[Entity::Object(ids[3])]);
     let spell = t.hand(P0, "Aethermage's Touch");
     t.cast(P0, spell).go();

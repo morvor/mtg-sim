@@ -27,7 +27,7 @@ fn venom_mana(t: &mut TestGame, p: PlayerId) {
 
 #[test]
 fn a_modal_double_faced_cards_mana_value_is_the_face_up_on_the_stack_or_battlefield() {
-    cr!("202.3", "712.8a", "712.8f", "712.11b");
+    cr!("202.3", "712.6a", "712.6e", "712.8b");
     ruling!(
         "Eddie Brock // Venom, Lethal Protector",
         "The mana value of a modal double-faced card is based on the characteristics of the face that's being considered. On the stack or the battlefield, consider whichever face is up. In all other zones, consider only the front face."
@@ -62,7 +62,7 @@ fn a_modal_double_faced_cards_mana_value_is_the_face_up_on_the_stack_or_battlefi
 
 #[test]
 fn a_modal_double_faced_card_has_only_the_characteristics_of_the_face_up() {
-    cr!("712.8a", "712.8f");
+    cr!("712.6a", "712.6e");
     ruling!(
         "Eddie Brock // Venom, Lethal Protector",
         "Each face of a double-faced card has its own set of characteristics: name, types, subtypes, abilities, and so on. While a double-faced card is on the stack or battlefield, consider only the characteristics of the face that's currently up."
@@ -73,7 +73,11 @@ fn a_modal_double_faced_card_has_only_the_characteristics_of_the_face_up() {
     );
     let mut t = TestGame::new(2);
     // Off the stack and battlefield: a black 3/3 Human Hero Villain named Eddie Brock.
-    for id in [t.graveyard(P0, EDDIE), t.exile(P0, EDDIE), t.hand(P1, EDDIE)] {
+    for id in [
+        t.graveyard(P0, EDDIE),
+        t.exile(P0, EDDIE),
+        t.hand(P1, EDDIE),
+    ] {
         let o = t.obj(id);
         assert_eq!(o.chars.name, "Eddie Brock");
         assert_eq!(o.chars.colors, color_set(&[Color::Black]));
@@ -94,7 +98,9 @@ fn a_modal_double_faced_card_has_only_the_characteristics_of_the_face_up() {
     t.resolve_all();
     let venom = t.g.current(spell);
     assert_eq!(t.pt(venom), (5, 5));
-    assert!(t.obj(venom).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(t
+        .obj(venom)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
     // Eddie Brock on the battlefield: no haste, no trample.
     let eddie = t.battlefield(P1, EDDIE);
     assert_eq!(t.pt(eddie), (3, 3));
@@ -108,7 +114,7 @@ fn a_modal_double_faced_card_has_only_the_characteristics_of_the_face_up() {
 
 #[test]
 fn a_modal_double_faced_card_transforms_only_into_a_permanent_face() {
-    cr!("712.3", "712.10", "701.27d", "712.14a");
+    cr!("712.3", "701.27e", "712.11a", "712.11b");
     ruling!(
         "Eddie Brock // Venom, Lethal Protector",
         "A modal double-faced card can be transformed or be put onto the battlefield transformed."
@@ -137,7 +143,7 @@ fn a_modal_double_faced_card_transforms_only_into_a_permanent_face() {
 
 #[test]
 fn a_card_put_onto_the_battlefield_qualifies_by_its_front_face_and_enters_front_face_up() {
-    cr!("712.8a", "712.14", "712.14b");
+    cr!("712.6a", "712.11", "712.11b");
     ruling!(
         "Eddie Brock // Venom, Lethal Protector",
         "If an effect allows you to put a card with particular characteristics onto the battlefield without instructing you to play or cast it, you consider only the characteristics of a modal double-faced card's front face to see if that card qualifies."
@@ -192,5 +198,7 @@ fn a_card_put_onto_the_battlefield_qualifies_by_its_front_face_and_enters_front_
     let call = t.graveyard(P0, "Emeria's Call // Emeria, Shattered Skyclave");
     assert!(put_onto_battlefield(&mut t, P0, call, false).is_none());
     assert_eq!(t.zone(call), Zone::Graveyard(P0));
-    assert!(t.named_on_battlefield("Emeria, Shattered Skyclave").is_empty());
+    assert!(t
+        .named_on_battlefield("Emeria, Shattered Skyclave")
+        .is_empty());
 }

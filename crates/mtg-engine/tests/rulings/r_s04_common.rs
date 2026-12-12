@@ -41,16 +41,15 @@ pub fn activate_named(
 ) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
     t.g.recompute();
     let source = t.g.current(source);
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text == text)
-        .nth(nth)
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text == text)
+            .nth(nth)
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     let r = t.g.activate_ability(p, source, uid);
     t.g.flush_events();
@@ -163,13 +162,12 @@ pub fn graveyard_names(t: &TestGame, p: PlayerId) -> Vec<String> {
 pub fn spell_targets(t: &mut TestGame, p: PlayerId, name: &str) -> Vec<Entity> {
     let spell = t.hand(p, name);
     t.g.recompute();
-    let spec = t
-        .g
-        .spell_body(spell)
-        .targets
-        .first()
-        .cloned()
-        .expect("spell without targets");
+    let spec =
+        t.g.spell_body(spell)
+            .targets
+            .first()
+            .cloned()
+            .expect("spell without targets");
     let ctx = mtg_engine::eval::Ctx::new(Some(spell), p);
     t.g.legal_target_candidates(&spec, &ctx, spell)
 }

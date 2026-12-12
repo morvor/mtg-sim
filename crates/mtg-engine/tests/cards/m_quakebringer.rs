@@ -13,7 +13,10 @@ fn upkeep(t: &mut TestGame) {
 #[test]
 fn triggers_on_the_battlefield() {
     cr!("603.2");
-    ruling!("Quakebringer", "its ability will trigger even if it’s no longer a Giant");
+    ruling!(
+        "Quakebringer",
+        "its ability will trigger even if it’s no longer a Giant"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Quakebringer");
     upkeep(&mut t);

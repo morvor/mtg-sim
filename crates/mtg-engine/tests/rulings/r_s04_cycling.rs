@@ -17,11 +17,13 @@ use mtg_engine::*;
 pub(crate) fn kinds_on_stack(t: &TestGame) -> String {
     t.g.stack
         .iter()
-        .map(|id| match t.g.obj(*id).stack.as_deref().map(|si| &si.kind) {
-            Some(StackKind::Activated { .. }) => 'A',
-            Some(StackKind::Triggered { .. }) => 'T',
-            _ => 'S',
-        })
+        .map(
+            |id| match t.g.obj(*id).stack.as_deref().map(|si| &si.kind) {
+                Some(StackKind::Activated { .. }) => 'A',
+                Some(StackKind::Triggered { .. }) => 'T',
+                _ => 'S',
+            },
+        )
         .collect()
 }
 
@@ -630,7 +632,10 @@ pub(crate) fn typecycle(t: &mut TestGame, name: &str, pick: Option<ObjectId>) ->
     let hand = t.hand_size(P0);
     cycle(t, P0, card, 0).unwrap();
     let from = t.asked().len();
-    t.answer_choose(P0, &pick.map(Entity::Object).into_iter().collect::<Vec<_>>());
+    t.answer_choose(
+        P0,
+        &pick.map(Entity::Object).into_iter().collect::<Vec<_>>(),
+    );
     t.resolve();
     let offered = search_candidates(t, P0, from);
     // Nothing was drawn: the top card is still in the library.
@@ -896,7 +901,10 @@ fn a_cycle_trigger_uses_the_x_of_the_cycling_cost() {
         t.lands(P0, "Mountain", 5);
         let card = t.hand(P0, "Rampaging War Mammoth");
         t.answer(P0, DecisionKind::X, Answer::Number(x));
-        t.answer_targets(P0, &[Entity::Object(artifacts[0]), Entity::Object(artifacts[1])]);
+        t.answer_targets(
+            P0,
+            &[Entity::Object(artifacts[0]), Entity::Object(artifacts[1])],
+        );
         cycle(&mut t, P0, card, 0).unwrap();
         assert_eq!(untapped_lands(&t, P0), 5 - 3 - x as usize);
         t.settle();

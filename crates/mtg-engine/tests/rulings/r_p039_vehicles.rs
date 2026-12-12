@@ -27,7 +27,12 @@ fn crewed(t: &mut TestGame, vehicle: ObjectId, by: &[ObjectId]) {
 fn bounce(t: &mut TestGame, id: ObjectId) {
     let id = t.g.current(id);
     let owner = t.g.obj(id).owner;
-    t.g.move_object(id, Zone::Hand(owner), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        id,
+        Zone::Hand(owner),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.recompute();
     t.g.flush_events();
     t.settle();
@@ -63,7 +68,10 @@ fn mobile_garrison_untapping_a_creature_doesnt_let_it_attack() {
 
 /// "Whenever a creature you control attacks" triggers (Hellrider) on the stack.
 fn hellrider_triggers(t: &TestGame) -> usize {
-    triggers_on_stack(t, "deals 1 damage to the player or planeswalker it's attacking")
+    triggers_on_stack(
+        t,
+        "deals 1 damage to the player or planeswalker it's attacking",
+    )
 }
 
 #[test]
@@ -80,7 +88,9 @@ fn leonin_warleader_tokens_were_never_declared_as_attackers() {
     assert_eq!(hellrider_triggers(&t), 1);
     t.resolve_all();
     assert_eq!(named(&t, P0, "Cat Token").len(), 2);
-    assert!(named(&t, P0, "Cat Token").iter().all(|c| t.g.is_attacking(*c)));
+    assert!(named(&t, P0, "Cat Token")
+        .iter()
+        .all(|c| t.g.is_attacking(*c)));
     assert_eq!(t.life(P1), 19);
     assert_eq!(hellrider_triggers(&t), 0);
 }
@@ -378,7 +388,10 @@ fn recon_craft_theta_proliferates_permanents_and_players_only() {
     assert!(cands[0].contains(&o(foe)) && cands[0].contains(&pl(P1)));
     assert!(!cands[0].contains(&o(susp)) && !cands[0].contains(&o(dead)));
     assert_eq!(t.counters(foe, counters::PLUS1), 2);
-    assert_eq!(t.g.player(P1).counters.get(counters::POISON).copied(), Some(2));
+    assert_eq!(
+        t.g.player(P1).counters.get(counters::POISON).copied(),
+        Some(2)
+    );
     assert_eq!(t.counters(susp, counters::TIME), 2);
 }
 
@@ -432,7 +445,10 @@ fn foreboding_steamboat_choices_in_turn_order_then_exiled_at_once() {
     let seen: crate::r_s01_common::Seen<usize> = Default::default();
     let s2 = seen.clone();
     t.g.observer = Some(mtg_engine::game::EventObserver::new(move |g, ev| {
-        if let mtg_engine::events::Event::ZoneChange { to: Zone::Exile, .. } = ev {
+        if let mtg_engine::events::Event::ZoneChange {
+            to: Zone::Exile, ..
+        } = ev
+        {
             s2.lock()
                 .unwrap()
                 .push(g.permanents().filter(|o| o.is_creature()).count());
@@ -563,7 +579,10 @@ fn unidentified_hovership_each_owner_of_an_exiled_card_manifests_dread() {
     assert_eq!((t.zone(a), t.zone(b)), (Zone::Exile, Zone::Exile));
     destroy(&mut t, h);
     t.resolve_all();
-    assert_eq!((face_down(&t, P0), face_down(&t, P1), face_down(&t, P2)), (0, 1, 1));
+    assert_eq!(
+        (face_down(&t, P0), face_down(&t, P1), face_down(&t, P2)),
+        (0, 1, 1)
+    );
 }
 
 #[test]

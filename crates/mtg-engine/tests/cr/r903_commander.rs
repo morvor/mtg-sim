@@ -96,8 +96,8 @@ fn a_melded_commander_is_the_players_commander() {
     let gisela = t.battlefield(P0, "Gisela, the Broken Blade");
     let a = t.g.exile_object(bruna, None).unwrap();
     let b = t.g.exile_object(gisela, None).unwrap();
-    let brisela = merge::meld(&mut t.g, a, b, card("Brisela, Voice of Nightmares"), P0)
-        .expect("melded");
+    let brisela =
+        merge::meld(&mut t.g, a, b, card("Brisela, Voice of Nightmares"), P0).expect("melded");
     t.g.recompute();
     assert_eq!(t.obj(brisela).chars.name, "Brisela, Voice of Nightmares");
     assert!(t.obj(brisela).is_commander);
@@ -197,7 +197,11 @@ fn your_commanders_characteristics_are_seen_in_any_zone() {
     let dreadmaw = t.battlefield(P2, "Colossal Dreadmaw");
     let their_cmdr = t.battlefield(P1, "Isamaru, Hound of Konda");
     make_commander(&mut t, their_cmdr);
-    let scheme = t.custom(P0, (*card("You Will Know True Suffering")).clone(), Zone::Command);
+    let scheme = t.custom(
+        P0,
+        (*card("You Will Know True Suffering")).clone(),
+        Zone::Command,
+    );
     t.g.objects[scheme.0 as usize].face_down = true;
     t.g.recompute();
     // "When you set this scheme in motion, it deals damage equal to your commander's mana
@@ -225,7 +229,14 @@ fn a_commander_may_return_to_the_command_zone() {
     let now = t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda");
     assert_eq!(now.len(), 1);
     // ... and instead of going to a hand (a replacement effect).
-    let again = t.g.move_object(now[0], Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0)).unwrap();
+    let again =
+        t.g.move_object(
+            now[0],
+            Zone::Battlefield,
+            mtg_engine::events::MoveCause::Effect,
+            Some(P0),
+        )
+        .unwrap();
     t.answer_yes(P0, true);
     run_effect(
         &mut t,
@@ -237,7 +248,11 @@ fn a_commander_may_return_to_the_command_zone() {
         },
         &[Entity::Object(again)],
     );
-    assert_eq!(t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda")
+            .len(),
+        1
+    );
     assert!(!t.in_hand(P0, "Isamaru, Hound of Konda"));
 }
 
@@ -253,7 +268,11 @@ fn a_commander_newly_in_a_graveyard_or_exile_may_go_to_the_command_zone() {
     assert!(t.in_exile("Isamaru, Hound of Konda"));
     t.settle();
     assert!(!t.in_exile("Isamaru, Hound of Konda"));
-    assert_eq!(t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda")
+            .len(),
+        1
+    );
     // A commander that was already in the graveyard when state-based actions were last
     // checked stays there.
     let b = t.graveyard(P1, "Niv-Mizzet, Parun");
@@ -280,7 +299,11 @@ fn a_commander_going_to_a_hand_or_library_may_go_to_the_command_zone_instead() {
     t.set_step(P1, Step::PrecombatMain);
     t.cast(P1, unsummon).target(cmdr).go();
     t.resolve();
-    assert_eq!(t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda")
+            .len(),
+        1
+    );
     assert!(!t.in_hand(P0, "Isamaru, Hound of Konda"));
     // Into its owner's library (Chaos Warp shuffles it in): the owner may choose not to.
     let mut t = commander_game(2);
@@ -356,7 +379,9 @@ fn the_commander_variant_adds_a_way_to_lose_to_the_normal_ones() {
     // And so does 21 combat damage from one commander.
     let cmdr = t.battlefield(P0, "Hill Giant");
     make_commander(&mut t, cmdr);
-    t.g.players[2].commander_damage.insert("Hill Giant".into(), 21);
+    t.g.players[2]
+        .commander_damage
+        .insert("Hill Giant".into(), 21);
     t.settle();
     assert!(t.has_lost(P2));
 }
@@ -372,15 +397,22 @@ fn twenty_one_combat_damage_from_the_same_commander() {
     let giant = t.battlefield(P2, "Hill Giant");
     make_commander(&mut t, giant);
     // 18 from P0's commander, 12 from P2's: 30 in all, but not 21 from the same one.
-    t.g.players[1].commander_damage.insert("Colossal Dreadmaw".into(), 18);
-    t.g.players[1].commander_damage.insert("Hill Giant".into(), 12);
+    t.g.players[1]
+        .commander_damage
+        .insert("Colossal Dreadmaw".into(), 18);
+    t.g.players[1]
+        .commander_damage
+        .insert("Hill Giant".into(), 12);
     t.settle();
     assert!(!t.has_lost(P1));
     // Noncombat damage from the commander doesn't count.
     t.g.deal_damage(a, Entity::Player(P1), 6, false);
     t.settle();
     assert!(!t.has_lost(P1));
-    assert_eq!(t.player(P1).commander_damage.get("Colossal Dreadmaw"), Some(&18));
+    assert_eq!(
+        t.player(P1).commander_damage.get("Colossal Dreadmaw"),
+        Some(&18)
+    );
     // Three more combat damage from it: 21 or more.
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(a, Entity::Player(P1))], &[]);
@@ -435,7 +467,9 @@ fn a_card_brought_in_from_outside_must_fit_the_deck() {
             let id = t.library_top(P0, n);
             t.g.start.starting_decks.insert(P0, vec![id]);
         }
-        assert!(mtg_engine::kw::companion::choose_companion(&mut t.g, P0, side[0]));
+        assert!(mtg_engine::kw::companion::choose_companion(
+            &mut t.g, P0, side[0]
+        ));
         t.lands(P0, "Wastes", 3);
         t.set_step(P0, Step::PrecombatMain);
         (t, side[0])
@@ -444,8 +478,11 @@ fn a_card_brought_in_from_outside_must_fit_the_deck() {
     // identity): yes.
     let (mut t, k) = setup("Wilt-Leaf Liege", "Kaheera, the Orphanguard", None);
     assert!(companion_action(&mut t, P0, k));
-    t.g.perform_action(P0, Action::Special(SpecialAction::CompanionToHand { card: k }))
-        .unwrap();
+    t.g.perform_action(
+        P0,
+        Action::Special(SpecialAction::CompanionToHand { card: k }),
+    )
+    .unwrap();
     assert!(t.in_hand(P0, "Kaheera, the Orphanguard"));
     // With a mono-white commander: green isn't in its color identity.
     let (mut t, k) = setup("Isamaru, Hound of Konda", "Kaheera, the Orphanguard", None);

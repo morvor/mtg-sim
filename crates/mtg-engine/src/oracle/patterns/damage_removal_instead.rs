@@ -34,8 +34,12 @@ fn pronoun_free(c: &str) -> bool {
     if crate::oracle::patterns::opus::refers_to_the_trigger_spell(c) {
         return true;
     }
-    !c.split(' ')
-        .any(|w| matches!(w, "it" | "its" | "it's" | "that" | "they" | "their" | "them" | "those"))
+    !c.split(' ').any(|w| {
+        matches!(
+            w,
+            "it" | "its" | "it's" | "that" | "they" | "their" | "them" | "those"
+        )
+    })
 }
 
 /// "[source] deals N damage" with the recipients of the previous damage effect.
@@ -49,10 +53,16 @@ fn damage_amount(x: &str, prev: &Effect) -> Option<Effect> {
         .split_once(" deals ")
         .filter(|(subject, _)| subject.starts_with("the ") && matches!(source, Sel::Target(_)))
         .map(|(_, r)| r);
-    let r = ["it deals ", "~ deals ", "this creature deals ", "he deals ", "she deals "]
-        .iter()
-        .find_map(|p| x.strip_prefix(p))
-        .or(named_again)?;
+    let r = [
+        "it deals ",
+        "~ deals ",
+        "this creature deals ",
+        "he deals ",
+        "she deals ",
+    ]
+    .iter()
+    .find_map(|p| x.strip_prefix(p))
+    .or(named_again)?;
     // "twice that much damage": twice the amount it would have dealt ("to itself" when it
     // deals the damage to itself, Cut Propulsion).
     let r = match r.trim().strip_suffix(" to itself") {

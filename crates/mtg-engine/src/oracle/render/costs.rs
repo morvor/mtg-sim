@@ -598,7 +598,7 @@ impl Renderer<'_> {
         {
             cost = "−X".to_string();
         }
-        // CR 716.2a: "[Cost]: Level N" is "[Cost]: This Class's level becomes N. Activate
+        // CR 717.2a: "[Cost]: Level N" is "[Cost]: This Class's level becomes N. Activate
         // only if this Class is level N-1 and only as a sorcery."
         if let Effect::SetClassLevel { level } = &a.body.effect {
             if matches!(a.timing, ActivationTiming::Sorcery)

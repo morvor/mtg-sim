@@ -40,6 +40,7 @@ fn suppression_field_doesnt_increase_the_cost_of_a_mana_ability() {
     let mut t = TestGame::new(2);
     let elves = t.battlefield(P0, "Llanowar Elves");
     t.battlefield(P1, "Suppression Field");
-    t.activate(P0, elves, 0, &[]).expect("activate Llanowar Elves");
+    t.activate(P0, elves, 0, &[])
+        .expect("activate Llanowar Elves");
     assert_eq!(t.g.players[0].mana_pool.count(ManaType::G), 1);
 }

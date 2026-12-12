@@ -257,7 +257,8 @@ fn in_commander_the_commander_is_part_of_the_starting_deck() {
     deck.push(card("Ayli, Eternal Pilgrim"));
     let mut t = pregame(commander(), vec![deck, copies("Forest", 100)]);
     assert!(t.g.designate_commander(P0, "Ayli, Eternal Pilgrim"));
-    let side = t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     t.g.start();
     assert_eq!(t.g.companion_of(P0), Some(side[0]));
@@ -274,7 +275,8 @@ fn in_commander_the_commander_is_part_of_the_starting_deck() {
     deck.push(card("Tymna the Weaver"));
     let mut t = pregame(commander(), vec![deck, copies("Forest", 100)]);
     assert!(t.g.designate_commander(P0, "Tymna the Weaver"));
-    let side = t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     t.g.start();
     assert_eq!(t.g.companion_of(P0), None);
@@ -297,7 +299,8 @@ fn in_commander_a_companion_outside_the_color_identity_cant_be_put_into_hand() {
         vec![deck, copies("Forest", 100)],
     );
     assert!(t.g.designate_commander(P0, "Isamaru, Hound of Konda"));
-    let side = t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     t.g.start();
     assert_eq!(t.g.companion_of(P0), Some(side[0]));
@@ -361,7 +364,12 @@ fn a_minimum_deck_size_condition_depends_on_the_format() {
         starting_player: Some(P0),
         ..Default::default()
     };
-    let (t, side) = start_with(limited.clone(), deck(60), vec![card("Yorion, Sky Nomad")], Some(0));
+    let (t, side) = start_with(
+        limited.clone(),
+        deck(60),
+        vec![card("Yorion, Sky Nomad")],
+        Some(0),
+    );
     assert_eq!(t.g.companion_of(P0), Some(side[0]));
     let (t, _) = start_with(limited, deck(59), vec![card("Yorion, Sky Nomad")], Some(0));
     assert_eq!(t.g.companion_of(P0), None);

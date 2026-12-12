@@ -60,7 +60,13 @@ fn noun(spec: &TargetSpec, text: &str) -> &'static str {
 /// The items of a list of target phrases: "up to one target artifact, up to one target
 /// creature, and up to one target land" (each item starts a new instance of "target").
 fn target_items(s: &str) -> Vec<&str> {
-    let starts = ["target ", "up to ", "another target ", "two target ", "three target "];
+    let starts = [
+        "target ",
+        "up to ",
+        "another target ",
+        "two target ",
+        "three target ",
+    ];
     let mut out = Vec::new();
     let mut rest = s;
     loop {
@@ -84,7 +90,12 @@ fn target_items(s: &str) -> Vec<&str> {
 
 fn choose_targets(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("choose ")?;
-    let saved = (b.targets.len(), b.it.clone(), b.it_player.clone(), b.named.len());
+    let saved = (
+        b.targets.len(),
+        b.it.clone(),
+        b.it_player.clone(),
+        b.named.len(),
+    );
     let restore = |b: &mut Builder| {
         b.targets.truncate(saved.0);
         (b.it, b.it_player) = (saved.1.clone(), saved.2.clone());
@@ -171,8 +182,8 @@ fn choose_targets(l: &str, b: &mut Builder) -> Option<Effect> {
     if same_noun {
         let n = slots[0].1;
         names.extend([format!("the chosen {n}s"), format!("those {n}s")]);
-        let single = slots.len() == 1
-            && matches!(b.targets[slots[0].0 as usize].max, Value::Const(1));
+        let single =
+            slots.len() == 1 && matches!(b.targets[slots[0].0 as usize].max, Value::Const(1));
         if single {
             names.extend([format!("the chosen {n}"), format!("that {n}")]);
         }

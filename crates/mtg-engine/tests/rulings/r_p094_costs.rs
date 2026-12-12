@@ -62,7 +62,11 @@ fn emet_selch_increases_then_reductions_mana_value_unchanged() {
     assert!(!can_cast(&mut t, P0, fb, FLASHBACK));
     t.lands(P0, "Mountain", 1);
     assert!(can_cast(&mut t, P0, fb, FLASHBACK));
-    let spell = t.cast(P0, fb).method(FLASHBACK).target(Entity::Player(P1)).go();
+    let spell = t
+        .cast(P0, fb)
+        .method(FLASHBACK)
+        .target(Entity::Player(P1))
+        .go();
     assert_eq!(t.g.mana_value_of(spell), 1);
 }
 
@@ -278,7 +282,10 @@ fn demonic_embrace_graveyard_casting_keeps_its_timing() {
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     assert!(crate::r_s08_common::legal_cast_methods(&mut t, P0, e).is_empty());
     t.resolve_all();
-    assert_eq!(crate::r_s08_common::legal_cast_methods(&mut t, P0, e), methods);
+    assert_eq!(
+        crate::r_s08_common::legal_cast_methods(&mut t, P0, e),
+        methods
+    );
 }
 
 #[test]

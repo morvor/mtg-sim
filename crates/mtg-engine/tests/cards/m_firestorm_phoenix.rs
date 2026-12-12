@@ -28,8 +28,14 @@ fn kill_phoenix(t: &mut TestGame) -> ObjectId {
 #[test]
 fn it_returns_to_hand_revealed_and_cant_be_cast_until_its_owners_next_turn() {
     cr!("614.1a");
-    ruling!("Firestorm Phoenix", "The “rebirth” is a replacement effect.");
-    ruling!("Firestorm Phoenix", "It may not be cast again until your next turn");
+    ruling!(
+        "Firestorm Phoenix",
+        "The “rebirth” is a replacement effect."
+    );
+    ruling!(
+        "Firestorm Phoenix",
+        "It may not be cast again until your next turn"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let card = kill_phoenix(&mut t);
@@ -51,7 +57,10 @@ fn it_returns_to_hand_revealed_and_cant_be_cast_until_its_owners_next_turn() {
 #[test]
 fn another_phoenix_in_hand_can_be_cast() {
     cr!("614.1a");
-    ruling!("Firestorm Phoenix", "a different Firestorm Phoenix in your hand can");
+    ruling!(
+        "Firestorm Phoenix",
+        "a different Firestorm Phoenix in your hand can"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let returned = kill_phoenix(&mut t);

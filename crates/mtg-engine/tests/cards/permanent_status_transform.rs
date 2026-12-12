@@ -28,7 +28,7 @@ fn transform_cards_compile() {
 
 #[test]
 fn waxing_moon_transforms_up_to_one_target_werewolf() {
-    cr!("701.27a", "712.8");
+    cr!("701.27a", "712.6");
     let mut t = TestGame::new(2);
     let shepherd = t.battlefield(P0, "Gatstaf Shepherd // Gatstaf Howler");
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -74,7 +74,10 @@ fn tovolar_transforms_any_number_of_human_werewolves() {
     // P1's turn, in which a spell is cast: it stays day, and the Shepherds' own "if no
     // spells were cast last turn" abilities don't transform them at P0's upkeep.
     t.set_step(P1, Step::PrecombatMain);
-    t.battlefield(P0, "Tovolar, Dire Overlord // Tovolar, the Midnight Scourge");
+    t.battlefield(
+        P0,
+        "Tovolar, Dire Overlord // Tovolar, the Midnight Scourge",
+    );
     let a = t.battlefield(P0, "Gatstaf Shepherd // Gatstaf Howler");
     let b = t.battlefield(P0, "Gatstaf Shepherd // Gatstaf Howler");
     t.lands(P1, "Mountain", 1);
@@ -202,7 +205,7 @@ fn profane_procession_tokens_dont_count() {
 
 #[test]
 fn profane_procession_later_activations_dont_transform_it_back() {
-    cr!("701.27f");
+    cr!("701.27g");
     ruling!(
         "Profane Procession // Tomb of the Dusk Rose",
         "Further activations waiting to resolve won't cause Tomb of the Dusk Rose to transform back into Profane Procession"

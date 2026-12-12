@@ -1,0 +1,1 @@
+508.4e	Not engine-testable yet: the engine can't put one creature onto the battlefield attacking through two effects (a creature enters attacking only through the one EtbInfo::attacking that the effect moving it, or sneak, sets; no replacement or static effect makes an entering creature attack, and no card has one); revisit when an effect can make an entering creature attack

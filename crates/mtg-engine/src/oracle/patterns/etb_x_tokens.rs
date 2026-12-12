@@ -25,9 +25,8 @@ fn etb_x_x_token(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     {
         return None;
     }
-    let mut abilities = super::value_grammar::with_x_defined(true, || {
-        crate::oracle::parse_ability(&text, ctx)
-    })?;
+    let mut abilities =
+        super::value_grammar::with_x_defined(true, || crate::oracle::parse_ability(&text, ctx))?;
     for a in &mut abilities {
         std::sync::Arc::make_mut(a).text = block.to_string();
     }

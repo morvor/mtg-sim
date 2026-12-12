@@ -1,4 +1,4 @@
-//! Attractions (CR 701.51, 701.52, 702.159, 717) beyond the visit ability itself:
+//! Attractions (CR 701.51, 701.52, 702.159, 718) beyond the visit ability itself:
 //!
 //! - "Open two Attractions." (CR 701.51)
 //! - "the number of Attractions you've visited this turn", "for each Attraction you've
@@ -23,7 +23,10 @@ pub fn count(r: &str) -> Option<(Value, String)> {
     if !(rest.is_empty() || rest.starts_with([' ', ',', '.'])) {
         return None;
     }
-    Some((Value::Custom(SmolStr::new(VISITED_THIS_TURN)), rest.to_string()))
+    Some((
+        Value::Custom(SmolStr::new(VISITED_THIS_TURN)),
+        rest.to_string(),
+    ))
 }
 
 /// "Open two Attractions." (CR 701.51)

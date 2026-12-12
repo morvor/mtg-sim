@@ -26,7 +26,9 @@ fn terror_of_towashi_makes_a_lasting_phyrexian_only_while_a_creature() {
     t.lands(P0, "Swamp", 4);
     let terror = t.battlefield(P0, "Terror of Towashi");
     // Devotion to white five once Heliod is back: a creature as the effect begins.
-    let knights: Vec<_> = (0..4).map(|_| t.battlefield(P0, "Benalish Knight")).collect();
+    let knights: Vec<_> = (0..4)
+        .map(|_| t.battlefield(P0, "Benalish Knight"))
+        .collect();
     let god = t.graveyard(P0, "Heliod, God of the Sun");
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[obj(god)]);
@@ -116,9 +118,19 @@ fn slinza_reduces_generic_mana_and_its_abilities() {
     t.battlefield(P0, "Slinza, the Spiked Stampede");
     t.lands(P0, "Forest", 1);
     let baloth = t.hand(P0, "Ravenous Baloth");
-    assert!(!can_cast(&mut t, P0, baloth, mtg_engine::object::CastMethod::Normal));
+    assert!(!can_cast(
+        &mut t,
+        P0,
+        baloth,
+        mtg_engine::object::CastMethod::Normal
+    ));
     t.lands(P0, "Forest", 1);
-    assert!(can_cast(&mut t, P0, baloth, mtg_engine::object::CastMethod::Normal));
+    assert!(can_cast(
+        &mut t,
+        P0,
+        baloth,
+        mtg_engine::object::CastMethod::Normal
+    ));
     t.answer_yes(P0, false);
     let spell = t.cast(P0, baloth).go();
     assert_eq!(t.g.mana_value_of(spell), 4);
@@ -198,12 +210,14 @@ fn yes_man_control_and_ownership_when_players_leave() {
     t.resolve_all();
     t.g.lose_game(P0);
     t.settle();
-    assert!(t.named_on_battlefield("Yes Man, Personal Securitron").is_empty());
+    assert!(t
+        .named_on_battlefield("Yes Man, Personal Securitron")
+        .is_empty());
 }
 
 #[test]
 fn rise_of_sozin_ignores_permanents_with_the_name() {
-    cr!("714.2b", "701.23a");
+    cr!("715.2b", "701.23a");
     ruling!(
         "The Rise of Sozin // Fire Lord Sozin",
         "This ability has no effect on permanents with the chosen name that are on the battlefield."

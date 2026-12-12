@@ -43,10 +43,7 @@ fn s_life_floor(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability
     let (cond, rest) = match l.strip_prefix("if ") {
         Some(r) => {
             let (c, rest) = r.split_once(", ")?;
-            (
-                Some(crate::oracle::statics::parse_condition(c, ctx)?),
-                rest,
-            )
+            (Some(crate::oracle::statics::parse_condition(c, ctx)?), rest)
         }
         None => (None, l),
     };

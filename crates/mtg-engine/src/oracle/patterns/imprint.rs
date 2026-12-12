@@ -75,7 +75,8 @@ inventory::submit! { EffectPattern { name: "imprint: token copy of the exiled ca
 /// "return each other card exiled with ~ to its owner's graveyard": the cards exiled with
 /// the source other than the one just exiled ("it").
 fn return_other_exiled_cards(l: &str, b: &mut Builder) -> Option<Effect> {
-    if b.ctx.is_spell() || end(l) != "return each other card exiled with ~ to its owner's graveyard" {
+    if b.ctx.is_spell() || end(l) != "return each other card exiled with ~ to its owner's graveyard"
+    {
         return None;
     }
     const V: Var = vars::USER + 81;

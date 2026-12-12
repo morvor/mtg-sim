@@ -115,7 +115,13 @@ impl KeywordRules for Offering {
         if let Some(m) = cost.mana.as_mut() {
             reduce(m, &by);
         }
-        g.log(|g| format!("{p} offers {} for {}", g.describe(chosen), g.describe(spell)));
+        g.log(|g| {
+            format!(
+                "{p} offers {} for {}",
+                g.describe(chosen),
+                g.describe(spell)
+            )
+        });
         Ok(())
     }
 

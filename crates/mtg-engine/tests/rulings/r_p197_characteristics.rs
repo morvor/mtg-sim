@@ -774,7 +774,7 @@ fn losing_all_abilities_lasts_indefinitely() {
 
 #[test]
 fn phyrexian_scriptures_artifact_outlasts_the_saga() {
-    cr!("611.2a", "714.2b");
+    cr!("611.2a", "715.2b");
     ruling!(
         "Phyrexian Scriptures",
         "The effect of Phyrexian Scriptures's first chapter ability lasts indefinitely. It doesn't expire when Phyrexian Scriptures leaves the battlefield."
@@ -875,7 +875,7 @@ fn gaeas_liege_makes_a_land_only_a_forest_but_still_basic() {
 
 #[test]
 fn kyoshis_island_keeps_its_land_types_and_abilities() {
-    cr!("611.2a", "205.1b", "305.6", "714.2b");
+    cr!("611.2a", "205.1b", "305.6", "715.2b");
     ruling!(
         "The Legend of Kyoshi // Avatar Kyoshi",
         "The effect making the land an Island doesn't have a duration and will last indefinitely while that land is on the battlefield. The land retains any land types and abilities it already had. An Island has the ability \"{T}: Add {U}.\""
@@ -899,7 +899,7 @@ fn kyoshis_island_keeps_its_land_types_and_abilities() {
 
 #[test]
 fn ascent_of_the_worthy_returns_a_flying_angel_warrior() {
-    cr!("714.2b", "122.1b", "205.1b");
+    cr!("715.2b", "122.1b", "205.1b");
     ruling!(
         "Ascent of the Worthy",
         "The creature card put onto the battlefield by the chapter III ability will enter the battlefield as a flying Angel Warrior (in addition to whatever other creature types it has)."

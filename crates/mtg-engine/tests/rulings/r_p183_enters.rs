@@ -91,7 +91,11 @@ fn a_permanent_entering_with_others_triggers_for_each_of_them() {
     let mut t = TestGame::new(2);
     let ids = together(
         &mut t,
-        &["Valley Mightcaller", "Woodland Changeling", "Woodland Changeling"],
+        &[
+            "Valley Mightcaller",
+            "Woodland Changeling",
+            "Woodland Changeling",
+        ],
     );
     t.resolve_all();
     assert_eq!(t.counters(ids[0], counters::PLUS1), 2);
@@ -112,10 +116,7 @@ fn a_permanent_entering_with_others_triggers_for_each_of_them() {
     assert_eq!(tokens(&t, P0).len(), 3);
     // Earth King's Lieutenant with another Ally: a counter on each.
     let mut t = TestGame::new(2);
-    let ids = together(
-        &mut t,
-        &["Earth King's Lieutenant", "Kyoshi Warrior Guard"],
-    );
+    let ids = together(&mut t, &["Earth King's Lieutenant", "Kyoshi Warrior Guard"]);
     assert_eq!(triggers_of(&t, ids[0]), 2);
     t.resolve_all();
     assert_eq!(t.counters(ids[0], counters::PLUS1), 1);
@@ -164,9 +165,7 @@ fn ephara_keeps_marked_damage_while_indestructible_but_deathtouch_is_checked_onc
             ],
         );
         t.resolve_all();
-        assert!(t
-            .obj_now(ids[0])
-            .has_keyword(KeywordKind::Indestructible));
+        assert!(t.obj_now(ids[0]).has_keyword(KeywordKind::Indestructible));
         ids
     };
     // Lethal damage while indestructible: destroyed once it loses indestructible.

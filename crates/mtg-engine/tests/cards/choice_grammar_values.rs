@@ -39,7 +39,11 @@ fn tribal_unity_creatures_of_the_creature_type_of_your_choice() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let their_bears = t.battlefield(P1, "Grizzly Bears");
     let elves = t.battlefield(P0, "Llanowar Elves");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Bear")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Bear")),
+    );
     let spell = t.hand(P0, "Tribal Unity");
     t.cast(P0, spell).x(2).go();
     t.resolve();
@@ -59,7 +63,11 @@ fn blind_seer_target_spell_becomes_the_color_of_your_choice() {
     let bolt = t.hand(P1, "Lightning Bolt");
     t.set_step(P1, Step::PrecombatMain);
     let spell = t.cast(P1, bolt).target(P0).go();
-    t.answer(P0, DecisionKind::Option, Answer::Index(color_index(Color::Blue)));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(color_index(Color::Blue)),
+    );
     t.activate(P0, seer, 0, &[Entity::Object(spell)])
         .expect("activates");
     t.resolve();
@@ -75,7 +83,11 @@ fn wild_mongrel_gets_bigger_and_becomes_the_color_of_your_choice() {
     let mut t = TestGame::new(2);
     let mongrel = t.battlefield(P0, "Wild Mongrel");
     t.hand(P0, "Forest");
-    t.answer(P0, DecisionKind::Option, Answer::Index(color_index(Color::Red)));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(color_index(Color::Red)),
+    );
     t.activate(P0, mongrel, 0, &[]).expect("activates");
     t.resolve();
     assert_eq!(t.pt(mongrel), (3, 3));
@@ -84,7 +96,11 @@ fn wild_mongrel_gets_bigger_and_becomes_the_color_of_your_choice() {
     // A second activation with another color: the later effect wins; the first color
     // was locked in, not changed (CR 608.2h).
     t.hand(P0, "Forest");
-    t.answer(P0, DecisionKind::Option, Answer::Index(color_index(Color::Blue)));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(color_index(Color::Blue)),
+    );
     t.activate(P0, mongrel, 0, &[]).expect("activates");
     t.resolve();
     assert_eq!(t.pt(mongrel), (4, 4));
@@ -101,7 +117,8 @@ fn giver_of_runes_protection_from_colorless_or_a_color() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     // Option 0 is colorless.
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
-    t.activate(P0, giver, 0, &[Entity::Object(bears)]).expect("activates");
+    t.activate(P0, giver, 0, &[Entity::Object(bears)])
+        .expect("activates");
     t.resolve();
     let o = t.obj_now(bears);
     assert!(o.has_keyword(KeywordKind::Protection));
@@ -111,8 +128,13 @@ fn giver_of_runes_protection_from_colorless_or_a_color() {
     let mut t = TestGame::new(2);
     let giver = t.battlefield(P0, "Giver of Runes");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    t.answer(P0, DecisionKind::Option, Answer::Index(1 + color_index(Color::Red)));
-    t.activate(P0, giver, 0, &[Entity::Object(bears)]).expect("activates");
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(1 + color_index(Color::Red)),
+    );
+    t.activate(P0, giver, 0, &[Entity::Object(bears)])
+        .expect("activates");
     t.resolve();
     let goblin = t.battlefield(P1, "Raging Goblin");
     let thopter = t.battlefield(P1, "Ornithopter");
@@ -129,7 +151,8 @@ fn navigators_compass_basic_land_type_of_your_choice_in_addition() {
     let forest = t.battlefield(P0, "Forest");
     // Plains, Island, Swamp, Mountain, Forest.
     t.answer(P0, DecisionKind::Option, Answer::Index(2));
-    t.activate(P0, compass, 0, &[Entity::Object(forest)]).expect("activates");
+    t.activate(P0, compass, 0, &[Entity::Object(forest)])
+        .expect("activates");
     t.resolve();
     let subs = &t.obj_now(forest).chars.subtypes;
     assert!(subs.iter().any(|s| s == "Swamp"));
@@ -168,8 +191,16 @@ fn harsh_mercy_destroys_creatures_not_of_a_type_any_player_chose() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let elves = t.battlefield(P1, "Llanowar Elves");
     let goblin = t.battlefield(P1, "Raging Goblin");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Bear")));
-    t.answer(P1, DecisionKind::Option, Answer::Index(creature_type("Elf")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Bear")),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Elf")),
+    );
     let spell = t.hand(P0, "Harsh Mercy");
     t.cast(P0, spell).go();
     t.resolve();
@@ -188,8 +219,16 @@ fn patriarchs_bidding_returns_creatures_of_every_chosen_type() {
     t.graveyard(P0, "Raging Goblin");
     t.graveyard(P1, "Llanowar Elves");
     t.graveyard(P1, "Gray Ogre");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Bear")));
-    t.answer(P1, DecisionKind::Option, Answer::Index(creature_type("Elf")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Bear")),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Elf")),
+    );
     let spell = t.hand(P0, "Patriarch's Bidding");
     t.cast(P0, spell).go();
     t.resolve();

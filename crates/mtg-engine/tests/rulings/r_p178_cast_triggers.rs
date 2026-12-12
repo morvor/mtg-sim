@@ -267,7 +267,10 @@ fn soldier_of_the_pantheon_protection_from_multicolored() {
     let _ = t.cast_with(P1, helix, &[]);
     let candidates = crate::r_s02_common::target_candidates(&t, P1, from);
     assert!(
-        candidates.iter().flatten().any(|e| *e == Entity::Player(P0)),
+        candidates
+            .iter()
+            .flatten()
+            .any(|e| *e == Entity::Player(P0)),
         "P1 was asked for the Helix's target"
     );
     assert!(!candidates.iter().flatten().any(|e| *e == obj(soldier)));

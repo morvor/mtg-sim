@@ -128,7 +128,7 @@ pub struct ObjSnap {
     pub cast: bool,
     /// The object an Aura or Equipment is attached to.
     pub attached_to: Option<u32>,
-    /// A merged permanent (CR 730).
+    /// A merged permanent (CR 731).
     pub merged: bool,
     /// A copy of a card or of a spell (CR 707.10, 707.12): neither a card nor a token.
     pub copy: bool,

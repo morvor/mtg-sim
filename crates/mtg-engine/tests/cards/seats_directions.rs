@@ -28,7 +28,10 @@ fn grenzos_rebuttal_choices_go_left_in_turn_order_and_all_are_destroyed() {
         "Grenzo's Rebuttal",
         "The choices are made in turn order starting with you. However, all chosen permanents are destroyed simultaneously."
     );
-    ruling!("Grenzo's Rebuttal", "The player on your right can choose the Ogre");
+    ruling!(
+        "Grenzo's Rebuttal",
+        "The player on your right can choose the Ogre"
+    );
     assert_supported("Grenzo's Rebuttal");
     let mut t = TestGame::new(4);
     t.set_step(P0, Step::PrecombatMain);
@@ -62,7 +65,10 @@ fn grenzos_rebuttal_choices_go_left_in_turn_order_and_all_are_destroyed() {
 #[test]
 fn hithlain_rope_in_a_two_player_game_goes_to_the_other_player() {
     cr!("101.4");
-    ruling!("Hithlain Rope", "the other player is the player to your right");
+    ruling!(
+        "Hithlain Rope",
+        "the other player is the player to your right"
+    );
     let mut t = TestGame::new(2);
     let rope = t.battlefield(P0, "Hithlain Rope");
     t.lands(P0, "Wastes", 2);
@@ -96,7 +102,10 @@ fn hithlain_rope_may_go_to_a_teammate() {
 #[test]
 fn barroom_brawl_fights_a_creature_of_the_opponent_to_your_left() {
     cr!("115.1", "707.10");
-    ruling!("Barroom Brawl", "the other player is the opponent to your left");
+    ruling!(
+        "Barroom Brawl",
+        "the other player is the opponent to your left"
+    );
     assert_supported("Barroom Brawl");
     // Two players: the opponent sits on both sides.
     let mut t = TestGame::new(2);
@@ -135,11 +144,9 @@ fn barroom_brawl_in_multiplayer_targets_only_the_left_opponent_who_may_copy_it()
     let candidates: Vec<Entity> = t.asked()[from..]
         .iter()
         .filter_map(|(_, d)| match d {
-            Decision::ChooseTargets { candidates, text, .. }
-                if text.contains("opponent to your left") =>
-            {
-                Some(candidates.clone())
-            }
+            Decision::ChooseTargets {
+                candidates, text, ..
+            } if text.contains("opponent to your left") => Some(candidates.clone()),
             _ => None,
         })
         .flatten()

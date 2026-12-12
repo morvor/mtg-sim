@@ -48,10 +48,7 @@ fn enrage_triggers_on_lethal_damage_but_the_creature_is_gone_when_it_resolves() 
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Siegehorn Ceratops"));
     assert_eq!(t.counters(ceratops, "+1/+1"), 0);
-    assert!(t
-        .g
-        .permanents()
-        .all(|o| o.counter("+1/+1") == 0));
+    assert!(t.g.permanents().all(|o| o.counter("+1/+1") == 0));
     // Nonlethal damage: it survives and gets the counters.
     let mut t = TestGame::new(2);
     let ceratops = t.battlefield(P0, "Siegehorn Ceratops");

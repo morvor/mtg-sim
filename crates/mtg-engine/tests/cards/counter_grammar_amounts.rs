@@ -108,12 +108,11 @@ fn dyadrine_draws_only_if_two_creatures_each_had_a_counter_removed() {
         if with_two {
             assert_eq!(t.hand_size(P0), hand + 1);
             assert_eq!(t.counters(bear, "+1/+1"), 0);
-            let robots = t
-                .g
-                .battlefield
-                .iter()
-                .filter(|o| t.obj_now(**o).chars.has_subtype("Robot"))
-                .count();
+            let robots =
+                t.g.battlefield
+                    .iter()
+                    .filter(|o| t.obj_now(**o).chars.has_subtype("Robot"))
+                    .count();
             assert_eq!(robots, 1);
         } else {
             assert_eq!(t.hand_size(P0), hand);

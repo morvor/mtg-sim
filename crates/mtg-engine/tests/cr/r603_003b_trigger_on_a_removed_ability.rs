@@ -16,7 +16,7 @@ use mtg_engine::*;
 
 #[test]
 fn historians_boon_triggers_on_a_final_chapter_ability_removed_for_lack_of_a_target() {
-    cr!("603.2", "603.3b", "603.3d", "714.2e", "714.4");
+    cr!("603.2", "603.3b", "603.3d", "715.2e", "715.4");
     // The chapter ability triggers as the lore counter is put on, before it's put on the
     // stack (and found to have no legal target).
     ruling!(
@@ -61,7 +61,7 @@ fn historians_boon_triggers_on_a_final_chapter_ability_removed_for_lack_of_a_tar
         let angel = t.named_on_battlefield("Angel Token")[0];
         assert_eq!(t.pt(angel), (4, 4));
         // The Saga's final chapter ability has left the stack either way: it's sacrificed
-        // (714.4).
+        // (715.4).
         assert!(
             t.in_graveyard(P0, "The Eldest Reborn"),
             "{graveyard_creature}"

@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn enters_as_a_copy_of_one_with_counters_for_the_others_power() {
     cr!("707.9", "614.1c");
-    ruling!("The Mimeoplasm", "You choose which one The Mimeoplasm is copying");
+    ruling!(
+        "The Mimeoplasm",
+        "You choose which one The Mimeoplasm is copying"
+    );
     let mut t = TestGame::new(2);
     let wurm = t.graveyard(P1, "Craw Wurm");
     let giant = t.graveyard(P0, "Hill Giant");
@@ -26,7 +29,10 @@ fn enters_as_a_copy_of_one_with_counters_for_the_others_power() {
 #[test]
 fn without_two_creature_cards_it_enters_as_itself() {
     cr!("614.1c");
-    ruling!("The Mimeoplasm", "You can't choose to exile just one creature card");
+    ruling!(
+        "The Mimeoplasm",
+        "You can't choose to exile just one creature card"
+    );
     let mut t = TestGame::new(2);
     t.graveyard(P1, "Craw Wurm");
     let m = t.enter(P0, "The Mimeoplasm");

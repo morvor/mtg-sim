@@ -38,12 +38,11 @@ fn library_names(t: &TestGame, p: PlayerId) -> Vec<String> {
 }
 
 fn exile_names(t: &TestGame) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .exile
-        .iter()
-        .map(|c| t.g.obj(*c).chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.exile
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -62,13 +61,12 @@ fn scroll_rack_exchanges_cards_from_hand_with_the_top_of_the_library() {
     t.activate(P0, rack, 0, &[]).unwrap();
     t.resolve();
     // The top two cards (Swamp, Island) are in hand; Shock and Bolt are on top.
-    let mut hand: Vec<String> = t
-        .g
-        .player(P0)
-        .hand
-        .iter()
-        .map(|c| t.g.obj(*c).chars.name.to_string())
-        .collect();
+    let mut hand: Vec<String> =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
     hand.sort();
     assert_eq!(hand, ["Island", "Swamp"]);
     let lib = library_names(&t, P0);
@@ -82,7 +80,10 @@ fn scroll_rack_exchanges_cards_from_hand_with_the_top_of_the_library() {
 #[test]
 fn scroll_rack_with_too_few_cards_in_the_library() {
     cr!("701.13a");
-    ruling!("Scroll Rack", "If there are not enough cards in the library, you do not lose.");
+    ruling!(
+        "Scroll Rack",
+        "If there are not enough cards in the library, you do not lose."
+    );
     let mut t = TestGame::new(2);
     let rack = t.battlefield(P0, "Scroll Rack");
     t.lands(P0, "Island", 1);
@@ -106,7 +107,11 @@ fn dream_cache_puts_two_cards_both_on_the_bottom() {
     t.lands(P0, "Island", 3);
     let shock = t.hand(P0, "Shock");
     let bolt = t.hand(P0, "Lightning Bolt");
-    library(&mut t, P0, &["Forest", "Island", "Swamp", "Mountain", "Plains"]);
+    library(
+        &mut t,
+        P0,
+        &["Forest", "Island", "Swamp", "Mountain", "Plains"],
+    );
     let spell = t.hand(P0, "Dream Cache");
     t.answer_choose(P0, &[Entity::Object(shock), Entity::Object(bolt)]);
     // The bottom.
@@ -169,7 +174,12 @@ fn eladamri_reveals_a_creature_from_the_top_and_puts_it_onto_the_battlefield() {
     t.answer_choose(P0, &[Entity::Object(ids[1])]);
     t.activate(P0, eladamri, 0, &[]).unwrap();
     t.resolve();
-    assert_eq!(t.named_on_battlefield("Serra Angel").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Serra Angel").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(library_names(&t, P0), ["Forest"]);
 }
 
@@ -319,13 +329,31 @@ fn gomazoa_puts_itself_and_the_creature_it_blocks_into_their_libraries() {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(bears, Entity::Player(P0))]),
     );
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(goma, bears)]));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(goma, bears)]),
+    );
     t.advance_to(P1, Step::DeclareBlockers);
     t.activate(P0, goma, 0, &[]).unwrap();
     t.resolve();
-    assert!(t.named_on_battlefield("Grizzly Bears").is_empty(), "{}", t.dump_log());
-    assert!(t.g.player(P1).library.iter().any(|c| t.g.obj(*c).chars.name == "Grizzly Bears"));
-    assert!(t.g.player(P0).library.iter().any(|c| t.g.obj(*c).chars.name == "Gomazoa"));
+    assert!(
+        t.named_on_battlefield("Grizzly Bears").is_empty(),
+        "{}",
+        t.dump_log()
+    );
+    assert!(t
+        .g
+        .player(P1)
+        .library
+        .iter()
+        .any(|c| t.g.obj(*c).chars.name == "Grizzly Bears"));
+    assert!(t
+        .g
+        .player(P0)
+        .library
+        .iter()
+        .any(|c| t.g.obj(*c).chars.name == "Gomazoa"));
 
     // Not blocking: only Gomazoa.
     let mut t = TestGame::new(2);
@@ -334,5 +362,10 @@ fn gomazoa_puts_itself_and_the_creature_it_blocks_into_their_libraries() {
     t.activate(P0, goma, 0, &[]).unwrap();
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
-    assert!(t.g.player(P0).library.iter().any(|c| t.g.obj(*c).chars.name == "Gomazoa"));
+    assert!(t
+        .g
+        .player(P0)
+        .library
+        .iter()
+        .any(|c| t.g.obj(*c).chars.name == "Gomazoa"));
 }

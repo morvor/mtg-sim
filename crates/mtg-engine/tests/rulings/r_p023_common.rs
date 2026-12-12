@@ -154,4 +154,3 @@ pub fn hydra_cast_with_x3(t: &mut TestGame, p: PlayerId) -> ObjectId {
     assert_eq!(t.counters(h, counters::PLUS1), 3);
     h
 }
-

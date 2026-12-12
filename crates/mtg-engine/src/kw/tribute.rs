@@ -38,9 +38,9 @@ impl KeywordRules for Tribute {
         let n = kw.n.unwrap_or(0).max(0);
         let s = StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
             event: ReplacementEvent::EntersBattlefield(Filter::Source),
-            action: ReplacementAction::AsEnters(Box::new(Effect::Custom(SmolStr::new(
-                format!("{TRIBUTE}{n}"),
-            )))),
+            action: ReplacementAction::AsEnters(Box::new(Effect::Custom(SmolStr::new(format!(
+                "{TRIBUTE}{n}"
+            ))))),
             self_replacement: false,
             optional: false,
         }));
@@ -95,17 +95,16 @@ fn tribute(g: &mut Game, ctx: &mut Ctx, this: ObjectId, n: u32) {
     let name = g.obj(this).chars.name.clone();
     // Counters that can't be put on it (Solemnity): tribute can't be paid even if the
     // opponent wants to (CR 614.17b; Solemnity ruling).
-    let payable =
-        !crate::counter_rules::counters_prevented_entering(g, this, p, counters::PLUS1);
+    let payable = !crate::counter_rules::counters_prevented_entering(g, this, p, counters::PLUS1);
     let paid = payable
         && chosen.is_some_and(|q| {
-        g.ask_yes_no(
-            q,
-            Some(this),
-            &format!("Pay tribute: put {n} +1/+1 counters on {name}?"),
-            false,
-        )
-    });
+            g.ask_yes_no(
+                q,
+                Some(this),
+                &format!("Pay tribute: put {n} +1/+1 counters on {name}?"),
+                false,
+            )
+        });
     if paid {
         // CR 122.6a: the effect specifies who puts them: the player chosen to pay tribute
         // ("For effects that check which player put counters on the entering creature").
@@ -119,12 +118,7 @@ fn tribute(g: &mut Game, ctx: &mut Ctx, this: ObjectId, n: u32) {
         .or_default();
     rec.player = chosen;
     rec.text = Some(SmolStr::new(if paid { PAID } else { NOT_PAID }));
-    g.log(|_| {
-        format!(
-            "{name}: tribute {}",
-            if paid { "paid" } else { "not paid" }
-        )
-    });
+    g.log(|_| format!("{name}: tribute {}", if paid { "paid" } else { "not paid" }));
 }
 
 inventory::submit! { KeywordRegistration(&Tribute) }

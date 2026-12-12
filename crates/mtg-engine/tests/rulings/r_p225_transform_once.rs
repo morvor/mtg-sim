@@ -1,8 +1,8 @@
 //! Rulings batch P225 — abilities of a permanent that transform it do so only if it hasn't
 //! transformed since the ability was put on the stack (or a delayed ability was created)
-//! (CR 701.27f); another permanent's ability may transform it any number of times; and
+//! (CR 701.27g); another permanent's ability may transform it any number of times; and
 //! "activate only once each turn" follows the object across transformations (CR 602.5b,
-//! 712.18).
+//! 712.15).
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::{can_activate, create_token};
@@ -31,7 +31,7 @@ fn two_bears_die(t: &mut TestGame, p: PlayerId) {
 
 #[test]
 fn aangs_second_delayed_trigger_doesnt_transform_him_back() {
-    cr!("701.27f", "603.7");
+    cr!("701.27g", "603.7");
     ruling!(
         "Aang, at the Crossroads // Aang, Destined Savior",
         "Aang, at the Crossroads's delayed triggered ability won't cause it to transform back"
@@ -52,7 +52,7 @@ fn aangs_second_delayed_trigger_doesnt_transform_him_back() {
 
 #[test]
 fn self_transforming_abilities_only_transform_once() {
-    cr!("701.27f");
+    cr!("701.27g");
     ruling!(
         "Kindly Stranger // Demon-Possessed Witch",
         "Activating Kindly Stranger's ability twice won't cause it to transform back"
@@ -113,7 +113,7 @@ fn self_transforming_abilities_only_transform_once() {
 
 #[test]
 fn three_vildin_pack_alphas_can_transform_a_werewolf_three_times() {
-    cr!("701.27f", "701.27a");
+    cr!("701.27g", "701.27a");
     ruling!(
         "Geier Reach Bandit // Vildin-Pack Alpha",
         "you may transform it, transform it again, and transform it a third time"
@@ -139,7 +139,7 @@ fn three_vildin_pack_alphas_can_transform_a_werewolf_three_times() {
 
 #[test]
 fn wolfbitten_captives_once_each_turn_ability_survives_two_transformations() {
-    cr!("602.5b", "712.18");
+    cr!("602.5b", "712.15");
     ruling!(
         "Wolfbitten Captive // Krallenhorde Killer",
         "you won't be able to activate that face's ability again that turn"

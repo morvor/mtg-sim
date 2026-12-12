@@ -137,7 +137,10 @@ fn tidal_flats_blockers_of_an_unpaid_attacker_gain_first_strike() {
     t.answer_yes(P1, false);
     t.activate(P0, flats, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(t.g.obj(lions).has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(t
+        .g
+        .obj(lions)
+        .has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
     t.advance_to(P1, Step::EndOfCombat);
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     assert!(t.on_battlefield(lions));
@@ -157,7 +160,10 @@ fn tidal_flats_paying_keeps_the_blockers_as_they_are() {
     t.answer_yes(P1, true);
     t.activate(P0, flats, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(!t.g.obj(lions).has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
+    assert!(!t
+        .g
+        .obj(lions)
+        .has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike));
 }
 
 #[test]
@@ -338,7 +344,9 @@ fn mishra_doesnt_meld_when_the_engine_isnt_attacking() {
     let engine = t.battlefield(P0, "Phyrexian Dragon Engine");
     declare(&mut t, P0, &[(mishra, Entity::Player(P1))]);
     t.resolve_all();
-    assert!(t.named_on_battlefield("Mishra, Lost to Phyrexia").is_empty());
+    assert!(t
+        .named_on_battlefield("Mishra, Lost to Phyrexia")
+        .is_empty());
     assert!(t.on_battlefield(engine));
     assert_eq!(t.life(P1), 19);
 }

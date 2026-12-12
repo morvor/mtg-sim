@@ -158,7 +158,10 @@ fn trait_doctoring_words_are_chosen_on_resolution() {
     t.answer(P0, DecisionKind::Option, Answer::Index(BLACK));
     t.answer(P0, DecisionKind::Option, Answer::Index(2));
     cast_new(&mut t, P0, "Trait Doctoring", &[obj(knight)]);
-    assert!(seen.lock().unwrap().is_empty(), "words chosen while casting");
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "words chosen while casting"
+    );
     t.resolve_all();
     // Both words were chosen while Trait Doctoring was on the stack, resolving.
     assert_eq!(*seen.lock().unwrap(), vec![1, 1]);
@@ -229,7 +232,11 @@ fn arcane_heist_casts_the_card_during_its_resolution_or_never() {
     t.answer_yes(P0, false);
     cast_new(&mut t, P0, "Arcane Heist", &[obj(div)]);
     t.resolve_all();
-    assert_eq!(seen.lock().unwrap()[0], 1, "asked while Arcane Heist resolves");
+    assert_eq!(
+        seen.lock().unwrap()[0],
+        1,
+        "asked while Arcane Heist resolves"
+    );
     assert_eq!(t.hand_size(P0), hand + 2);
     assert_eq!(t.zone(div), Zone::Exile);
     // Declined: it stays in P1's graveyard and can't be cast later.
@@ -342,12 +349,11 @@ fn junk(t: &mut TestGame) -> ObjectId {
     let d = t.battlefield(P0, "Thrill-Kill Disciple");
     crate::r_s02_common::destroy(t, d);
     t.resolve_all();
-    let j: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Junk"))
-        .map(|o| o.id)
-        .collect();
+    let j: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Junk"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(j.len(), 1);
     j[0]
 }

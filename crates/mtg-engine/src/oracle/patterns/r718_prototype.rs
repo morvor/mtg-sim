@@ -1,4 +1,4 @@
-//! Prototype cards (CR 718, 702.160): "Prototype [mana cost] — [power]/[toughness]".
+//! Prototype cards (CR 719, 702.160): "Prototype [mana cost] — [power]/[toughness]".
 
 use super::AbilityPattern;
 use crate::ability::*;
@@ -16,7 +16,10 @@ fn prototype(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let mut kw = Keyword::new(KeywordKind::Prototype);
     kw.cost = Some(Cost::mana(mana));
     kw.text = Some(SmolStr::new(format!("{p}/{t}")));
-    Some(vec![AbilityDef::new(AbilityKind::Keyword(kw), block.trim())])
+    Some(vec![AbilityDef::new(
+        AbilityKind::Keyword(kw),
+        block.trim(),
+    )])
 }
 
 inventory::submit! { AbilityPattern { name: "r718 prototype", priority: 70, parse: prototype } }

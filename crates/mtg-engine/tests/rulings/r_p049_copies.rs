@@ -93,10 +93,7 @@ fn kayas_token_copies_only_the_copiable_values() {
     assert_eq!(name_now(&t, tok), "Grizzly Bears");
     // Pacifism went to the graveyard; nothing is attached to the token.
     assert!(!t.on_battlefield(pacifism));
-    assert!(t
-        .g
-        .permanents()
-        .all(|p| p.attached_to != Some(obj(tok))));
+    assert!(t.g.permanents().all(|p| p.attached_to != Some(obj(tok))));
 }
 
 #[test]

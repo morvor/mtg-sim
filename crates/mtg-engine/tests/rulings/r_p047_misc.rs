@@ -97,7 +97,10 @@ fn umaro_last_mode_without_a_legal_target_is_never_chosen() {
         picked[usize::from(wheeled)] = true;
         assert_eq!((t.life(P0), t.life(P1)), (20, 20));
     }
-    assert!(picked[0] && picked[1], "both eligible modes are chosen sometimes");
+    assert!(
+        picked[0] && picked[1],
+        "both eligible modes are chosen sometimes"
+    );
 }
 
 #[test]
@@ -131,17 +134,19 @@ fn book_of_vile_darkness_vecna_gets_the_exiled_cards_abilities() {
     let vecna = t.named_on_battlefield("Vecna");
     assert_eq!(vecna.len(), 1);
     assert!(t.on_battlefield(eye), "the opponent's Eye stays");
-    let texts: Vec<String> = t
-        .g
-        .obj(vecna[0])
-        .chars
-        .abilities
-        .iter()
-        .map(|a| a.text.to_string())
-        .collect();
+    let texts: Vec<String> =
+        t.g.obj(vecna[0])
+            .chars
+            .abilities
+            .iter()
+            .map(|a| a.text.to_string())
+            .collect();
     // The Book's and the Hand's triggered abilities; nothing from the Eye (the exiled
     // card is a Phyrexian Metamorph, which has none).
     assert!(texts.iter().any(|x| x.contains("end step")), "{texts:?}");
-    assert!(texts.iter().any(|x| x.contains("beginning of combat")), "{texts:?}");
+    assert!(
+        texts.iter().any(|x| x.contains("beginning of combat")),
+        "{texts:?}"
+    );
     assert!(!texts.iter().any(|x| x.contains("upkeep")), "{texts:?}");
 }

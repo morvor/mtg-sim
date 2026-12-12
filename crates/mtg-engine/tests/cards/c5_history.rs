@@ -38,7 +38,11 @@ fn krovikan_vampire_returns_the_creatures_it_damaged_that_died() {
     t.settle();
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    for (name, back) in [("Hill Giant", true), ("Grizzly Bears", true), ("Llanowar Elves", false)] {
+    for (name, back) in [
+        ("Hill Giant", true),
+        ("Grizzly Bears", true),
+        ("Llanowar Elves", false),
+    ] {
         let on: Vec<ObjectId> = t.named_on_battlefield(name);
         assert_eq!(on.len(), usize::from(back), "{name}");
         if back {
@@ -79,11 +83,10 @@ fn hellkite_combat(t: &mut TestGame, hk: ObjectId) -> (Option<Entity>, bool) {
     let tapped = t.obj_now(hk).tapped;
     t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![]));
     t.advance_to(P0, Step::DeclareAttackers);
-    let at = t
-        .g
-        .combat
-        .as_ref()
-        .and_then(|c| c.attack_target(t.g.current(hk)));
+    let at =
+        t.g.combat
+            .as_ref()
+            .and_then(|c| c.attack_target(t.g.current(hk)));
     t.advance_to(P0, Step::EndOfCombat);
     (at, tapped)
 }

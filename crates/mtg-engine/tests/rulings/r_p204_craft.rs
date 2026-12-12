@@ -27,9 +27,9 @@ fn craft_uid(t: &mut TestGame, src: ObjectId) -> u64 {
 fn can_craft(t: &mut TestGame, src: ObjectId) -> bool {
     let uid = craft_uid(t, src);
     t.g.turn.priority = Some(P0);
-    t.g.legal_actions(P0)
-        .iter()
-        .any(|a| matches!(a, Action::Activate { source, ability } if *source == src && *ability == uid))
+    t.g.legal_actions(P0).iter().any(
+        |a| matches!(a, Action::Activate { source, ability } if *source == src && *ability == uid),
+    )
 }
 
 /// P0 activates the craft ability of `src` exiling `materials`, and it resolves.

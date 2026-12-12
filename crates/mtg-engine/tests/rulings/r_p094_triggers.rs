@@ -47,7 +47,7 @@ fn elenda_and_azor_pays_4_life_only_once() {
 
 #[test]
 fn day_of_the_doctor_no_doctors_chosen_exiles_all_creatures() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     ruling!(
         "The Day of the Doctor",
         "As the last chapter ability resolves, you may choose to exile all other creatures even if you didn't choose any Doctors. In that case, all creatures are exiled."
@@ -153,7 +153,11 @@ fn grim_servant_devotion_counted_on_resolution_x_is_0_in_library() {
         assert!(names.contains(&"Endless One".to_string()), "{names:?}");
         assert!(!names.contains(&"Hill Giant".to_string()), "{names:?}");
         // Dark Ritual ({B}): only with Grim Servant itself counted.
-        assert_eq!(names.contains(&"Dark Ritual".to_string()), stays, "{names:?}");
+        assert_eq!(
+            names.contains(&"Dark Ritual".to_string()),
+            stays,
+            "{names:?}"
+        );
         assert_eq!(t.life(P0), 17);
     }
 }
@@ -202,7 +206,11 @@ fn cryptolith_fragment_transform_checks_life_on_trigger_and_resolution() {
         assert_eq!(triggers_on_stack(&t, "transform"), 1);
         t.g.gain_life(P1, gain);
         t.resolve_all();
-        assert_eq!((t.obj_now(frag2).face == FaceState::Back), gain == 0, "gain {gain}");
+        assert_eq!(
+            (t.obj_now(frag2).face == FaceState::Back),
+            gain == 0,
+            "gain {gain}"
+        );
     }
     assert!(!(t.obj_now(frag).face == FaceState::Back));
 }
@@ -237,7 +245,11 @@ fn cryptolith_fragment_in_two_headed_giant() {
         }
         t.advance_to(P0, Step::Upkeep);
         t.resolve_all();
-        assert_eq!((t.obj_now(frag).face == FaceState::Back), transforms, "{team1}");
+        assert_eq!(
+            (t.obj_now(frag).face == FaceState::Back),
+            transforms,
+            "{team1}"
+        );
     }
     // Aurora of Emrakul attacking: each opponent loses 3, the opposing team 6.
     let mut t = two_headed_giant();

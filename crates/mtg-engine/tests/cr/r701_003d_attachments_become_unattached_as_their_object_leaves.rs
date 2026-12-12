@@ -151,8 +151,7 @@ fn an_equipment_on_a_creature_that_leaves_the_game_with_its_owner_is_unattached_
 /// unattached before the spell's next instruction, and what the game looks at in between
 /// (state triggers, CR 603.8) sees it so.
 #[test]
-fn an_equipment_is_unattached_before_the_next_instruction_of_the_spell_that_moved_its_creature()
-{
+fn an_equipment_is_unattached_before_the_next_instruction_of_the_spell_that_moved_its_creature() {
     cr!("701.3d", "702.151b", "603.8");
     ruling!(
         "Lizard Blades",
@@ -179,12 +178,7 @@ fn an_equipment_is_unattached_before_the_next_instruction_of_the_spell_that_move
     // As the Bears left, the Blades became unattached, a creature: P0 never controlled no
     // other creatures, not even between Vendetta's instructions.
     assert!(t.obj_now(blades).is(CardType::Creature));
-    assert_eq!(
-        triggers_of(&t, "Emperor Crocodile"),
-        0,
-        "{}",
-        t.dump_log()
-    );
+    assert_eq!(triggers_of(&t, "Emperor Crocodile"), 0, "{}", t.dump_log());
     t.resolve_all();
     assert!(t.on_battlefield(crocodile));
 }
@@ -213,12 +207,7 @@ fn an_equipment_is_unattached_before_the_next_instruction_each_player_performs()
     assert!(t.in_graveyard(P0, "Swamp"));
     // The Blades became unattached as the Bears left, before the lands were sacrificed.
     assert!(t.obj_now(blades).is(CardType::Creature));
-    assert_eq!(
-        triggers_of(&t, "Emperor Crocodile"),
-        0,
-        "{}",
-        t.dump_log()
-    );
+    assert_eq!(triggers_of(&t, "Emperor Crocodile"), 0, "{}", t.dump_log());
     t.resolve_all();
     assert!(t.on_battlefield(crocodile));
 }
@@ -244,11 +233,6 @@ fn an_equipment_whose_creature_was_sacrificed_as_a_cost_is_unattached_before_any
     assert_eq!(t.zone(bears), Zone::Graveyard(P0));
     t.settle();
     assert!(t.obj_now(blades).is(CardType::Creature));
-    assert_eq!(
-        triggers_of(&t, "Emperor Crocodile"),
-        0,
-        "{}",
-        t.dump_log()
-    );
+    assert_eq!(triggers_of(&t, "Emperor Crocodile"), 0, "{}", t.dump_log());
     assert!(t.on_battlefield(crocodile));
 }

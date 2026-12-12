@@ -19,11 +19,15 @@ fn exiled_with_source(f: Filter) -> Filter {
 }
 
 fn turn_face_up_exiled(l: &str, b: &mut Builder) -> Option<Effect> {
-    let r = end(l).strip_prefix("each player turns face up all cards they own exiled with ~, then puts all ")?;
+    let r = end(l).strip_prefix(
+        "each player turns face up all cards they own exiled with ~, then puts all ",
+    )?;
     let kind = r.strip_suffix(" cards among them onto the battlefield")?;
     let before = b.targets.len();
     let put = crate::oracle::effects::parse_clause(
-        &format!("put all {kind} cards exiled with ~ onto the battlefield under their owners' control"),
+        &format!(
+            "put all {kind} cards exiled with ~ onto the battlefield under their owners' control"
+        ),
         b,
     );
     let put = match put {

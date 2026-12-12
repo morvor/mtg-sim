@@ -71,7 +71,7 @@ impl Game {
         let moves = crate::zones::contradictory_moves(self, moves);
         // Apply replacement effects to each move individually.
         let mut finals: Vec<(usize, ReplEvent)> = Vec::new();
-        // CR 614.13a, 614.13c: while effects that modify how these objects enter are
+        // CR 614.13a, 614.13b: while effects that modify how these objects enter are
         // applied, the objects entering simultaneously can't be chosen or moved by them.
         let prev_entering = std::mem::replace(
             &mut self.entering,
@@ -81,6 +81,18 @@ impl Game {
                 .map(|m| m.obj)
                 .collect(),
         );
+        // CR 614.13a: so can't the objects leaving their zones at the same time.
+        let leaving_together: Vec<ObjectId> = if self.entering.is_empty() {
+            vec![]
+        } else {
+            moves
+                .iter()
+                .filter(|m| m.to != Zone::Battlefield)
+                .map(|m| m.obj)
+                .collect()
+        };
+        let prev_leaving_together =
+            std::mem::replace(&mut self.zones.leaving_together, leaving_together);
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
@@ -146,6 +158,7 @@ impl Game {
         }
         self.zones.entry_batch_uses = prev_batch_uses;
         self.zones.batch_statics = prev_batch_statics;
+        self.zones.leaving_together = prev_leaving_together;
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
@@ -327,7 +340,7 @@ impl Game {
     /// the dungeon (CR 309.2a, 309.2d).
     pub fn move_forbidden(&self, mv: &MoveEv) -> bool {
         let o = self.obj(mv.obj);
-        // CR 712.14a: a card that isn't a double-faced card put onto the battlefield
+        // CR 712.11a: a card that isn't a double-faced card put onto the battlefield
         // transformed stays in its current zone.
         if mv.to == Zone::Battlefield
             && mv.etb.transformed
@@ -345,6 +358,18 @@ impl Game {
             let types = match (face, &o.card) {
                 (Some(f), Some(card)) if o.kind == ObjKind::Card => {
                     card.characteristics(f).card_types
+                }
+                // CR 701.27j, 701.28h: nor does a copy of a double-faced spell (the engine
+                // has made it a token already; for the rules it's still a spell copy, CR
+                // 608.3f) entering transformed or converted when the card it copies has an
+                // instant or sorcery back face; it's put into its owner's graveyard instead,
+                // where it ceases to exist (CR 704.5e).
+                (Some(FaceState::Back), Some(card))
+                    if mv.etb.transformed
+                        && card.layout.is_double_faced()
+                        && card.faces.len() > 1 =>
+                {
+                    card.characteristics(FaceState::Back).card_types
                 }
                 _ => o.chars.card_types,
             };
@@ -885,7 +910,7 @@ impl Game {
                 }
                 self.recompute();
                 // Counters it enters with (CR 122.6): planeswalker loyalty (CR 306.5b),
-                // battle defense (CR 310.4), Saga lore (CR 714.3a), plus effects.
+                // battle defense (CR 310.4), Saga lore (CR 715.3a), plus effects.
                 let mut counters_to_add = m.etb.counters.clone();
                 // Copy exceptions that are additional effects or conditional
                 // (CR 707.9e–707.9g).
@@ -920,7 +945,7 @@ impl Game {
                         }
                     }
                 }
-                // CR 714.3a, 714.3b: a Saga enters with lore counters.
+                // CR 715.3a, 715.3b: a Saga enters with lore counters.
                 let lore = crate::saga::entering_lore_counters(self, new_id);
                 if lore > 0 {
                     counters_to_add.push((counters::LORE.into(), lore));
@@ -992,7 +1017,7 @@ impl Game {
                                 // Its characteristics can depend on its counters.
                                 self.dirty = true;
                                 // Counters it's given as it enters are "put" on it (CR 122.6),
-                                // e.g. a Saga's first lore counter triggers chapter I (714.3a).
+                                // e.g. a Saga's first lore counter triggers chapter I (715.3a).
                                 if n > 0 {
                                     self.history.counters_put += n;
                                     self.emit(Event::CountersAdded {
@@ -1168,7 +1193,7 @@ impl Game {
             });
         }
         if from == Zone::Battlefield {
-            // CR 730.3: the other components of a merged or melded permanent.
+            // CR 731.3: the other components of a merged or melded permanent.
             crate::merge::after_leaving(self, old_id, new_id, &m);
         }
         Some(new_id)
@@ -1318,7 +1343,7 @@ impl Game {
     /// Draws without replacement effects (used for opening hands, CR 103.4). A player
     /// with fewer cards in their library than their opening hand attempted to draw from an
     /// empty library, and loses the next time state-based actions are checked (CR 704.5b,
-    /// 727.3, 729.3).
+    /// 728.3, 730.3).
     pub fn draw_card_raw(&mut self, p: PlayerId) -> Option<ObjectId> {
         let Some(top) = self.players[p.idx()].library.pop() else {
             self.players[p.idx()].drew_from_empty_library = true;
@@ -1487,7 +1512,7 @@ impl Game {
         else {
             return vec![];
         };
-        // CR 614.13c: cards entering the battlefield from the library aren't milled.
+        // CR 614.13b: cards entering the battlefield from the library aren't milled.
         let lib: Vec<ObjectId> = self.players[p.idx()]
             .library
             .iter()
@@ -2873,7 +2898,7 @@ impl Game {
 
 /// The player who shuffles `library` as `m` shuffles an object into it: a resolving spell
 /// shuffled into its owner's library is shuffled in by its controller, who performs its
-/// move (CR 720.3d: "As an Omen spell resolves, its controller shuffles it into its owner's
+/// move (CR 721.3d: "As an Omen spell resolves, its controller shuffles it into its owner's
 /// library instead of putting it into its owner's graveyard as it resolves."; register
 /// `shuffle-into-owners-library-by-the-instructions-player`), so another player's library
 /// is then not shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's

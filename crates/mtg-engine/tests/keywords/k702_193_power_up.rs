@@ -129,7 +129,8 @@ fn colored_mana_reduces_the_same_color_and_any_excess_reduces_generic() {
     );
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 5);
-    let id = t.g.create_card_object(std::sync::Arc::new(def), P0, Zone::Nowhere);
+    let id =
+        t.g.create_card_object(std::sync::Arc::new(def), P0, Zone::Nowhere);
     let moved = t.g.move_object_ev(mtg_engine::replacement::MoveEv {
         obj: id,
         to: Zone::Battlefield,
@@ -220,7 +221,9 @@ fn power_up_abilities_of_named_characters() {
     assert_eq!(power_up(&mut t, b, 0), Some(6));
     assert_eq!(t.pt(b), (3, 5));
     let o = t.obj(b);
-    assert!(o.chars.has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(o
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
     assert!(o.chars.has_subtype("God") && o.chars.has_subtype("Hero"));
     assert!(!o.chars.has_subtype("Human") && !o.chars.has_subtype("Doctor"));
     let mut t = TestGame::new(2);

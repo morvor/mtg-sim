@@ -27,7 +27,13 @@ fn curious_herd_the_number_of_artifacts_that_player_controls() {
     let spell = t.hand(P0, "Curious Herd");
     t.cast(P0, spell).target(P1).go();
     t.resolve();
-    assert_eq!(t.g.battlefield.iter().filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Beast")).count(), 2);
+    assert_eq!(
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Beast"))
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -57,7 +63,9 @@ fn the_fall_of_kroog_that_player_and_creatures_they_control() {
     let elves = t.battlefield(P1, "Llanowar Elves");
     let mine = t.battlefield(P0, "Llanowar Elves");
     let spell = t.hand(P0, "The Fall of Kroog");
-    t.cast(P0, spell).targets(&[Entity::Player(P1), Entity::Object(land)]).go();
+    t.cast(P0, spell)
+        .targets(&[Entity::Player(P1), Entity::Object(land)])
+        .go();
     t.resolve();
     assert!(!t.on_battlefield(land));
     assert_eq!(t.life(P1), 17);
@@ -125,7 +133,8 @@ fn keeper_of_the_flame_condition_only_as_you_activate() {
     t.g.player_mut(P0).life = 15;
     t.g.player_mut(P2).life = 10;
     // P2 has less life than P0: not a legal target; P1 is.
-    t.activate(P0, keeper, 0, &[Entity::Player(P2)]).expect("activates");
+    t.activate(P0, keeper, 0, &[Entity::Player(P2)])
+        .expect("activates");
     // The life totals change before it resolves: it still resolves.
     t.g.player_mut(P0).life = 30;
     t.resolve_all();
@@ -156,14 +165,14 @@ fn keepers_of_the_beasts_and_mind_compare_with_you() {
     assert!(t.activate(P0, keeper, 0, &[Entity::Player(P1)]).is_err());
     t.battlefield(P1, "Grizzly Bears");
     t.battlefield(P1, "Grizzly Bears");
-    t.activate(P0, keeper, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, keeper, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve_all();
-    let beasts = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Beast"))
-        .count();
+    let beasts =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Beast"))
+            .count();
     assert_eq!(beasts, 1, "{}", t.dump_log());
     // Keeper of the Mind: at least two more cards in hand than you.
     let mut t = TestGame::new(2);
@@ -173,7 +182,8 @@ fn keepers_of_the_beasts_and_mind_compare_with_you() {
     assert!(t.activate(P0, keeper, 0, &[Entity::Player(P1)]).is_err());
     t.hand(P1, "Forest");
     let before = t.hand_size(P0);
-    t.activate(P0, keeper, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, keeper, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve_all();
     assert_eq!(t.hand_size(P0), before + 1);
 }
@@ -271,7 +281,8 @@ fn discerning_financier_another_player_gains_control_of_the_treasure() {
     let treasure = t.g.create_tokens(P0, tc, 1, None)[0];
     let hand = t.hand_size(P0);
     t.answer_choose(P0, &[Entity::Player(P2)]);
-    t.activate(P0, fin, 0, &[Entity::Object(treasure)]).expect("activates");
+    t.activate(P0, fin, 0, &[Entity::Object(treasure)])
+        .expect("activates");
     t.resolve_all();
     assert_eq!(t.obj_now(treasure).controller, P2, "{}", t.dump_log());
     assert_eq!(t.hand_size(P0), hand + 1);
@@ -290,7 +301,8 @@ fn the_black_gate_a_player_with_the_most_life() {
     // P2 doesn't have the most life: P1 is chosen.
     t.answer_choose(P0, &[Entity::Player(P2)]);
     let idx = 1;
-    t.activate(P0, gate, idx, &[Entity::Object(bears)]).expect("activates");
+    t.activate(P0, gate, idx, &[Entity::Object(bears)])
+        .expect("activates");
     t.resolve_all();
     let giant = t.named_on_battlefield("Hill Giant")[0];
     t.attack(&[(bears, Entity::Player(P1))], &[(giant, bears)]);
@@ -308,7 +320,8 @@ fn priest_of_forgotten_gods_you_add_mana_and_draw() {
     t.battlefield(P1, "Hill Giant");
     let hand = t.hand_size(P0);
     t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b)]);
-    t.activate(P0, priest, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, priest, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve();
     assert_eq!(t.life(P1), 18);
     assert!(t.named_on_battlefield("Hill Giant").is_empty());
@@ -354,7 +367,11 @@ fn choice_of_damnations_lose_that_much_life() {
     compiles("Choice of Damnations");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 6);
-    t.answer(P1, DecisionKind::Number, mtg_engine::decision::Answer::Number(7));
+    t.answer(
+        P1,
+        DecisionKind::Number,
+        mtg_engine::decision::Answer::Number(7),
+    );
     t.answer_yes(P0, true);
     let spell = t.hand(P0, "Choice of Damnations");
     t.cast(P0, spell).target(P1).go();
@@ -374,7 +391,11 @@ fn choice_of_damnations_sacrifice_all_but_that_many() {
     let keep = t.battlefield(P1, "Grizzly Bears");
     let a = t.battlefield(P1, "Hill Giant");
     let b = t.battlefield(P1, "Forest");
-    t.answer(P1, DecisionKind::Number, mtg_engine::decision::Answer::Number(1));
+    t.answer(
+        P1,
+        DecisionKind::Number,
+        mtg_engine::decision::Answer::Number(1),
+    );
     t.answer_yes(P0, false);
     t.answer_choose(P1, &[Entity::Object(keep)]);
     let spell = t.hand(P0, "Choice of Damnations");

@@ -25,7 +25,13 @@ fn champion_of_the_path_triggers_for_a_noncreature_elemental_that_deals_nothing(
     the_card_compiles();
     let mut t = TestGame::new(2);
     let champion = t.battlefield(P0, "Champion of the Path");
-    let def = custom_card("Elemental Totem", "Kindred Enchantment — Elemental", "{2}", None, "");
+    let def = custom_card(
+        "Elemental Totem",
+        "Kindred Enchantment — Elemental",
+        "{2}",
+        None,
+        "",
+    );
     let totem = t.custom(P0, def, Zone::Hand(P0));
     crate::r_s05_common::move_to(&mut t, totem, Zone::Battlefield);
     t.settle();

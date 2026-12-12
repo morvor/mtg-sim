@@ -44,7 +44,10 @@ fn combat_damage_divided_by_numbers_adding_up_only_by_overflowing_is_assigned_by
         assert_eq!(play(Answer::Numbers(v.clone())), by_default, "{v:?}");
     }
     // A division that adds up is taken as given: 2 each to the Hunter and the Bears.
-    assert_eq!(play(Answer::Numbers(vec![0, 2, 2])), (true, false, false, 0));
+    assert_eq!(
+        play(Answer::Numbers(vec![0, 2, 2])),
+        (true, false, false, 0)
+    );
 }
 
 #[test]

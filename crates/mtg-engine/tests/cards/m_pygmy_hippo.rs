@@ -102,7 +102,7 @@ fn with_nothing_to_lose_it_still_assigns_no_combat_damage() {
 
 #[test]
 fn if_the_turn_ends_before_another_main_phase_no_mana_comes() {
-    cr!("724.1d", "514.2");
+    cr!("725.1d", "514.2");
     let mut t = TestGame::new(2);
     let hippo = t.battlefield(P0, "Pygmy Hippo");
     t.lands(P1, "Forest", 3);

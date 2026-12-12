@@ -33,7 +33,10 @@ fn other_counters_are_unchanged() {
 #[test]
 fn its_own_modular_isnt_affected() {
     cr!("702.43a");
-    ruling!("Zabaz, the Glimmerwasp", "it won't increase the counters given by its own modular ability");
+    ruling!(
+        "Zabaz, the Glimmerwasp",
+        "it won't increase the counters given by its own modular ability"
+    );
     let mut t = TestGame::new(2);
     let z = t.battlefield(P0, "Zabaz, the Glimmerwasp");
     t.g.add_counters(Entity::Object(z), "+1/+1", 1, None);

@@ -125,7 +125,10 @@ fn an_aura_flash_permission_lets_a_bestow_card_be_cast_bestowed() {
     // At instant speed it may be begun bestowed (an Aura spell), but not as a creature.
     assert!(can_cast(&mut t, P0, rollicker, &bestow));
     assert!(!can_cast(&mut t, P0, rollicker, &CastMethod::Normal));
-    t.cast(P0, rollicker).method(bestow.clone()).target(bears).go();
+    t.cast(P0, rollicker)
+        .method(bestow.clone())
+        .target(bears)
+        .go();
     t.resolve();
     assert_eq!(t.pt(bears), (3, 3));
 }
@@ -156,7 +159,7 @@ fn garruks_horde_allows_casting_a_noncreature_morph_card_face_down_from_the_libr
 
 #[test]
 fn melek_allows_chop_down_and_garruks_horde_allows_giant_killer() {
-    cr!("601.3e", "715.3a");
+    cr!("601.3e", "716.3a");
     cr_example!("601.3e", "Melek, Izzet Paragon");
     supported("Melek, Izzet Paragon");
     supported("Garruk's Horde");
@@ -170,7 +173,10 @@ fn melek_allows_chop_down_and_garruks_horde_allows_giant_killer() {
     let killer = t.library_top(P0, "Giant Killer");
     assert!(!can_cast(&mut t, P0, killer, &CastMethod::Normal));
     assert!(can_cast(&mut t, P0, killer, &chop_down));
-    t.cast(P0, killer).method(chop_down.clone()).target(big).go();
+    t.cast(P0, killer)
+        .method(chop_down.clone())
+        .target(big)
+        .go();
     t.resolve_all();
     assert!(!t.on_battlefield(big));
 

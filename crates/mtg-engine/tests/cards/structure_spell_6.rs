@@ -73,7 +73,10 @@ fn psychic_strike_counters_and_mills_the_spells_controller() {
     assert_eq!(t.life(P0), 20, "the Bolt was countered");
     assert_eq!(t.library_size(P0), l0 - 2, "its controller milled two");
     assert_eq!(t.library_size(P1), l1, "its owner mills nothing");
-    assert!(t.in_graveyard(P1, "Lightning Bolt"), "to its owner's graveyard");
+    assert!(
+        t.in_graveyard(P1, "Lightning Bolt"),
+        "to its owner's graveyard"
+    );
 }
 
 #[test]
@@ -112,7 +115,10 @@ fn sandstorm_damages_each_attacking_creature() {
     let defender = t.battlefield(P1, "Llanowar Elves");
     t.lands(P1, "Forest", 1);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(elves, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        &[(elves, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     let s = t.hand(P1, "Sandstorm");
     t.cast(P1, s).go();
@@ -138,7 +144,10 @@ fn true_ancestry_returns_a_permanent_card_and_creates_a_clue() {
     let s = t.hand(P0, "True Ancestry");
     t.cast(P0, s).target(Entity::Object(bears)).go();
     let c = target_choices(&t, P0).pop().unwrap();
-    assert!(c.contains(&Entity::Object(land)), "a land is a permanent card");
+    assert!(
+        c.contains(&Entity::Object(land)),
+        "a land is a permanent card"
+    );
     assert!(!c.contains(&Entity::Object(bolt)));
     t.resolve_all();
     assert!(t.in_hand(P0, "Grizzly Bears"));
@@ -148,7 +157,11 @@ fn true_ancestry_returns_a_permanent_card_and_creates_a_clue() {
     assert!(t.obj_now(clues[0]).chars.is(CardType::Artifact));
     assert!(t.obj_now(clues[0]).chars.colors.is_colorless());
     assert!(
-        t.obj_now(clues[0]).chars.abilities.iter().any(|a| a.text.contains("Draw a card")),
+        t.obj_now(clues[0])
+            .chars
+            .abilities
+            .iter()
+            .any(|a| a.text.contains("Draw a card")),
         "the predefined Clue ability"
     );
     assert_eq!(count_subtype(&t, P1, "Clue"), 0);
@@ -390,8 +403,9 @@ fn desperate_ravings_draws_two_then_discards_at_random() {
     let other = if kept == "Island" { "Swamp" } else { "Island" };
     assert!(t.in_graveyard(P0, other));
     assert!(
-        !t.asked().iter().any(|(p, d)| *p == P0
-            && matches!(d, Decision::ChooseEntities { .. })),
+        !t.asked()
+            .iter()
+            .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { .. })),
         "a random discard: nobody chooses"
     );
 }

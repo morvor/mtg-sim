@@ -20,7 +20,11 @@ pub const ONLY_BY_VENTURING_INTO_IT: &str = "dungeon: enter only by venturing in
 
 /// Whether the dungeon card `o` can be entered only by venturing into it by name.
 pub fn only_by_venturing_into_it(o: &crate::object::GameObject) -> bool {
-    let chars = o.card.as_ref().map(|c| &c.front().chars).unwrap_or(&o.chars);
+    let chars = o
+        .card
+        .as_ref()
+        .map(|c| &c.front().chars)
+        .unwrap_or(&o.chars);
     chars.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Static(s)
             if matches!(&s.effect, StaticEffect::Custom(n) if n.as_str() == ONLY_BY_VENTURING_INTO_IT))

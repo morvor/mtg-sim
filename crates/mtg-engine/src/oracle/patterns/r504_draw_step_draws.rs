@@ -130,11 +130,8 @@ fn would_draw_instead(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<A
         [] => {}
         [yes, no] => {
             let then = discarded_this_way(yes, "if the player discards a card this way, ", ctx)?;
-            let otherwise = discarded_this_way(
-                no,
-                "if the player doesn't discard a card this way, ",
-                ctx,
-            )?;
+            let otherwise =
+                discarded_this_way(no, "if the player doesn't discard a card this way, ", ctx)?;
             if !matches!(effect, Effect::Discard { .. }) {
                 return None;
             }

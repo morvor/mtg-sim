@@ -12,7 +12,7 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-/// The uid of the Class `class`'s level bar that advances it to level `n` (CR 716.2a).
+/// The uid of the Class `class`'s level bar that advances it to level `n` (CR 717.2a).
 pub fn level_bar(t: &mut TestGame, class: ObjectId, n: u32) -> u64 {
     t.g.recompute();
     t.obj_now(class)
@@ -37,7 +37,7 @@ pub fn gain_level(t: &mut TestGame, p: PlayerId, class: ObjectId, n: u32) -> Res
     r
 }
 
-/// The level of the permanent `id` (CR 716.2d: one without a level is level 1).
+/// The level of the permanent `id` (CR 717.2d: one without a level is level 1).
 pub fn level(t: &TestGame, id: ObjectId) -> u32 {
     classes::level(&t.g, t.g.current(id))
 }
@@ -66,7 +66,7 @@ pub fn lore(t: &TestGame, id: ObjectId) -> u32 {
 
 /// The chapter numbers of the chapter abilities on the stack whose source is `saga`
 /// (bottom of the stack first). A chapter symbol list ("I, II —") is one ability that
-/// triggers once for each of its chapter numbers (CR 714.2c).
+/// triggers once for each of its chapter numbers (CR 715.2c).
 pub fn chapters_on_stack(t: &TestGame, saga: ObjectId) -> Vec<u32> {
     t.g.stack
         .iter()

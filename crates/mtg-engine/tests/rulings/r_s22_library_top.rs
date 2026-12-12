@@ -143,7 +143,10 @@ fn precognition_field_the_next_card_cant_be_looked_at_until_the_spell_is_cast() 
         "If the top card of your library changes while you’re casting a spell, playing a land, or activating an ability, you can’t look at the new top card until you finish doing so. This means that if you cast the top card of your library, you can’t look at the next one until you’re done paying for that spell."
     );
     supported("Precognition Field");
-    assert_eq!(cast_bolt_from_top("Precognition Field"), (vec![false], true));
+    assert_eq!(
+        cast_bolt_from_top("Precognition Field"),
+        (vec![false], true)
+    );
 }
 
 #[test]

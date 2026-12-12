@@ -4,13 +4,13 @@
 
 use super::structure_activated_2::{act, next_turn, target_choices, untapped};
 use super::structure_seed_common::*;
+use mtg_engine::combat;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::{CardType, Color, ColorSet};
-use mtg_engine::combat;
 use mtg_engine::*;
 
 #[test]
@@ -124,7 +124,10 @@ fn gravel_slinger_pings_an_attacking_creature() {
     act(&mut t, P1, s, "damage", &[Entity::Object(blocker)]).unwrap();
     let c = target_choices(&t, P1).pop().unwrap();
     assert!(c.contains(&Entity::Object(blocker)) && c.contains(&Entity::Object(attacker)));
-    assert!(!c.contains(&Entity::Object(idle)), "neither attacking nor blocking");
+    assert!(
+        !c.contains(&Entity::Object(idle)),
+        "neither attacking nor blocking"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(blocker));
 }
@@ -278,7 +281,10 @@ fn caller_of_gales_grants_flying() {
     assert!(t.obj_now(bears).has_keyword(KeywordKind::Flying));
     assert!(!t.obj_now(other).has_keyword(KeywordKind::Flying));
     attack_with(&mut t, &[bears, other]);
-    assert!(!t.g.can_block(blocker, bears), "a wall without reach can't block it");
+    assert!(
+        !t.g.can_block(blocker, bears),
+        "a wall without reach can't block it"
+    );
     assert!(t.g.can_block(blocker, other));
     next_turn(&mut t);
     assert!(!t.obj_now(bears).has_keyword(KeywordKind::Flying));
@@ -295,7 +301,10 @@ fn wild_roads_makes_a_pilot_as_a_sorcery() {
     let r = t.battlefield(P0, "Wild Roads");
     t.lands(P0, "Forest", 2);
     t.set_step(P0, Step::BeginningOfCombat);
-    assert!(act(&mut t, P0, r, "pilot", &[]).is_err(), "only as a sorcery");
+    assert!(
+        act(&mut t, P0, r, "pilot", &[]).is_err(),
+        "only as a sorcery"
+    );
     t.set_step(P0, Step::PrecombatMain);
     act(&mut t, P0, r, "pilot", &[]).unwrap();
     assert!(!t.on_battlefield(r));
@@ -336,7 +345,10 @@ fn felidar_cub_sacrifices_to_destroy_an_enchantment() {
     assert!(!t.on_battlefield(cub));
     let c = target_choices(&t, P0).pop().unwrap();
     assert!(c.contains(&Entity::Object(other)));
-    assert!(!c.contains(&Entity::Object(art)), "an artifact isn't an enchantment");
+    assert!(
+        !c.contains(&Entity::Object(art)),
+        "an artifact isn't an enchantment"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(ench));
     assert!(t.on_battlefield(other));
@@ -466,7 +478,10 @@ fn self_pump_by_discarding_a_card() {
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Stalking Bloodsucker");
     t.lands(P0, "Swamp", 2);
-    assert!(act(&mut t, P0, s, "discard", &[]).is_err(), "no card to discard");
+    assert!(
+        act(&mut t, P0, s, "discard", &[]).is_err(),
+        "no card to discard"
+    );
     t.hand(P0, "Grizzly Bears");
     act(&mut t, P0, s, "discard", &[]).unwrap();
     assert_eq!(t.hand_size(P0), 0);
@@ -489,7 +504,10 @@ fn azami_taps_an_untapped_wizard_to_draw() {
     t.battlefield(P1, "Caller of Gales");
     t.answer_choose(P0, &[Entity::Object(wiz)]);
     act(&mut t, P0, azami, "draw", &[]).unwrap();
-    assert!(t.obj_now(wiz).tapped, "a summoning-sick Wizard can be tapped for the cost");
+    assert!(
+        t.obj_now(wiz).tapped,
+        "a summoning-sick Wizard can be tapped for the cost"
+    );
     assert!(!t.obj_now(azami).tapped && !t.obj_now(bears).tapped);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 1);
@@ -512,7 +530,10 @@ fn escape_artist_discards_to_return_to_hand() {
     let mut t = TestGame::new(2);
     let e = t.battlefield(P0, "Escape Artist");
     t.lands(P0, "Island", 1);
-    assert!(act(&mut t, P0, e, "return", &[]).is_err(), "no card to discard");
+    assert!(
+        act(&mut t, P0, e, "return", &[]).is_err(),
+        "no card to discard"
+    );
     t.hand(P0, "Grizzly Bears");
     act(&mut t, P0, e, "return", &[]).unwrap();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
@@ -620,7 +641,10 @@ fn dion_exiles_and_returns_transformed() {
     let d = t.battlefield(P0, name);
     t.lands(P0, "Plains", 6);
     t.set_step(P0, Step::EndOfCombat);
-    assert!(act(&mut t, P0, d, "exile", &[]).is_err(), "only as a sorcery");
+    assert!(
+        act(&mut t, P0, d, "exile", &[]).is_err(),
+        "only as a sorcery"
+    );
     t.set_step(P0, Step::PrecombatMain);
     act(&mut t, P0, d, "exile", &[]).unwrap();
     assert!(t.obj_now(d).tapped);
@@ -630,7 +654,9 @@ fn dion_exiles_and_returns_transformed() {
     assert_eq!(b.len(), 1);
     assert_eq!(t.obj_now(b[0]).controller, P0);
     assert!(t.obj_now(b[0]).chars.has_subtype("Saga"));
-    assert!(t.named_on_battlefield("Dion, Bahamut's Dominant").is_empty());
+    assert!(t
+        .named_on_battlefield("Dion, Bahamut's Dominant")
+        .is_empty());
 }
 
 #[test]
@@ -717,7 +743,10 @@ fn goldmeadow_nomad_exiles_itself_from_the_graveyard_for_a_token() {
         "only from the graveyard"
     );
     t.set_step(P0, Step::Upkeep);
-    assert!(act(&mut t, P0, n, "kithkin", &[]).is_err(), "only as a sorcery");
+    assert!(
+        act(&mut t, P0, n, "kithkin", &[]).is_err(),
+        "only as a sorcery"
+    );
     t.set_step(P0, Step::PrecombatMain);
     act(&mut t, P0, n, "kithkin", &[]).unwrap();
     assert_eq!(t.zone(n), Zone::Exile);

@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn you_may_flash_back_an_opponents_card() {
     cr!("609.4", "702.34a");
-    ruling!("Shaman's Trance", "You can use Flashback on cards to cast them.");
+    ruling!(
+        "Shaman's Trance",
+        "You can use Flashback on cards to cast them."
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 3);
     let trance = t.hand(P0, "Shaman's Trance");
@@ -17,7 +20,10 @@ fn you_may_flash_back_an_opponents_card() {
     let firebolt = t.graveyard(P1, "Firebolt");
     let options = t.g.cast_options(P0, firebolt);
     assert!(!options.is_empty());
-    t.cast(P0, firebolt).method(options[0].method.clone()).target(Entity::Player(P1)).go();
+    t.cast(P0, firebolt)
+        .method(options[0].method.clone())
+        .target(Entity::Player(P1))
+        .go();
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
     assert!(t.in_exile("Firebolt"));

@@ -83,7 +83,8 @@ fn a_creature_that_left_cant_be_sacrificed_as_a_cost_its_ability_asks_for() {
         t.settle();
         assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
         if leaves {
-            let back = t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
+            let back =
+                t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
             assert!(back.is_some());
         }
         t.answer_yes(P0, true);
@@ -140,13 +141,17 @@ fn a_source_sacrificed_for_mana_cant_have_counters_removed_as_its_cost() {
     t.resolve_all();
     assert!(t.on_battlefield(squadron));
     assert_eq!(t.counters(squadron, "+1/+1"), 2);
-    let tokens = t.g.battlefield.iter().filter(|o| !t.obj(**o).is_card()).count();
+    let tokens =
+        t.g.battlefield
+            .iter()
+            .filter(|o| !t.obj(**o).is_card())
+            .count();
     assert_eq!(tokens, 1, "{}", t.dump_log());
 }
 
 #[test]
 fn a_face_down_permanent_sacrificed_for_mana_isnt_turned_face_up() {
-    cr!("400.7", "702.37e", "116.2b", "733.1");
+    cr!("400.7", "702.37e", "116.2b", "734.1");
     interp!("automatic-mana-payment");
     use mtg_engine::keywords::KeywordKind;
     use mtg_engine::object::CastMethod;
@@ -188,13 +193,13 @@ fn a_face_down_permanent_sacrificed_for_mana_isnt_turned_face_up() {
 
 #[test]
 fn a_face_down_permanent_returned_for_its_own_morph_cost_isnt_turned_face_up() {
-    cr!("400.7", "702.37e", "733.1");
+    cr!("400.7", "702.37e", "734.1");
     use mtg_engine::keywords::KeywordKind;
     use mtg_engine::object::CastMethod;
     // Raven Guild Initiate: "Morph—Return a Bird you control to its owner's hand." Arcane
     // Adaptation naming Bird makes the face-down Initiate a Bird, so it can be the Bird
     // returned for its own cost: then it's a new object in its owner's hand, which can't
-    // be turned face up, and the action is reversed (CR 733.1: "starts to take an action
+    // be turned face up, and the action is reversed (CR 734.1: "starts to take an action
     // but can't legally complete it").
     let setup = |return_itself: bool| {
         let mut t = TestGame::new(2);
@@ -212,7 +217,12 @@ fn a_face_down_permanent_returned_for_its_own_morph_cost_isnt_turned_face_up() {
         assert!(t.obj(initiate).face_down && t.on_battlefield(initiate));
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.g.recompute();
-        assert!(t.obj(initiate).chars.subtypes.iter().any(|s| s.as_str() == "Bird"));
+        assert!(t
+            .obj(initiate)
+            .chars
+            .subtypes
+            .iter()
+            .any(|s| s.as_str() == "Bird"));
         let returned = if return_itself { initiate } else { bears };
         t.answer_choose(P0, &[Entity::Object(returned)]);
         t.g.turn.priority = Some(P0);
@@ -241,7 +251,7 @@ fn a_special_action_that_doesnt_act_on_its_source_may_sacrifice_it() {
     // choice for that player to ignore this effect until end of turn." P1 controls the
     // Curse on its own Bears and sacrifices the Curse itself: nothing in the action needs
     // the Curse once the cost is paid, so the action stands (unlike turning a permanent
-    // face up, which needs the permanent, CR 733.1).
+    // face up, which needs the permanent, CR 734.1).
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
     let bears = t.battlefield(P1, "Grizzly Bears");

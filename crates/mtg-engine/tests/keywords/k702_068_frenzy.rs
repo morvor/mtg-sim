@@ -16,7 +16,10 @@ fn frenzy_pumps_an_attacker_that_isnt_blocked() {
     let mut t = TestGame::new(2);
     // Frenzy Sliver: 1/1, "All Sliver creatures have frenzy 1."
     let sliver = t.battlefield(P0, "Frenzy Sliver");
-    assert_eq!(t.obj_now(sliver).chars.keyword_count(KeywordKind::Frenzy), 1);
+    assert_eq!(
+        t.obj_now(sliver).chars.keyword_count(KeywordKind::Frenzy),
+        1
+    );
     t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(sliver, Entity::Player(P1))]);
     // Nothing has triggered yet: it triggers once blockers are declared.

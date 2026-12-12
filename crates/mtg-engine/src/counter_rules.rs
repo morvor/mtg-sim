@@ -1,5 +1,5 @@
 //! Counters (CR 122): the effects that shield, stun, and finality counters create
-//! (CR 122.1c, 122.1d, 122.1h), the rad counter triggered ability (CR 122.1i, 728),
+//! (CR 122.1c, 122.1d, 122.1h), the rad counter triggered ability (CR 122.1i, 729),
 //! counter limits (CR 122.4), moving counters (CR 122.5), counters an object enters with
 //! (CR 122.6), and putting an object's counters on another object (CR 122.8, 122.9).
 
@@ -224,7 +224,7 @@ pub fn hone_bonus(g: &Game, creature: ObjectId) -> i32 {
         .sum()
 }
 
-/// CR 122.1i, 728.1: the inherent triggered ability associated with rad counters. It has
+/// CR 122.1i, 729.1: the inherent triggered ability associated with rad counters. It has
 /// no source and is controlled by the active player: "At the beginning of each player's
 /// precombat main phase, if that player has one or more rad counters, that player mills a
 /// number of cards equal to the number of rad counters they have. For each nonland card
@@ -261,7 +261,7 @@ fn rad_trigger_for(g: &mut Game, p: PlayerId) {
                     Filter::not(Filter::Type(CardType::Land)),
                 ),
                 then: Box::new(Effect::seq(vec![
-                    // Life lost "from radiation" (CR 728.1a).
+                    // Life lost "from radiation" (CR 729.1a).
                     crate::radiation::lose_life_from_radiation(),
                     Effect::RemoveCounters {
                         what: Sel::Players(PlayerRef::TriggerPlayer),
@@ -283,9 +283,9 @@ fn rad_trigger_for(g: &mut Game, p: PlayerId) {
     tr.intervening_if = Some(has_rad);
     let ability = AbilityDef::new(
         AbilityKind::Triggered(tr),
-        "Radiation (rad counters, CR 728.1)",
+        "Radiation (rad counters, CR 729.1)",
     );
-    // The ability has no source (CR 728.1); a placeholder object that is in no zone stands
+    // The ability has no source (CR 729.1); a placeholder object that is in no zone stands
     // in for it.
     let chars = Characteristics {
         name: SmolStr::new("Radiation"),

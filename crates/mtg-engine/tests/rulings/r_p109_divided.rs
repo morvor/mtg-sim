@@ -247,7 +247,13 @@ fn electrolyze_with_all_targets_illegal_does_nothing() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
-    cast_divided(&mut t, "Electrolyze", None, &[obj(bears), obj(giant)], &[1, 1]);
+    cast_divided(
+        &mut t,
+        "Electrolyze",
+        None,
+        &[obj(bears), obj(giant)],
+        &[1, 1],
+    );
     kill(&mut t, bears);
     kill(&mut t, giant);
     t.resolve_all();
@@ -364,8 +370,18 @@ fn copy_keeps_division(d: &Divided) {
     change_copy_targets(&mut t, P0, &[Some(obj(b)), None]);
     let copies = resolve_until_copies(&mut t);
     assert_eq!(copies.len(), 1, "{}", d.name);
-    assert_eq!(division_of(&t, copies[0]), vec![2, rest as u32], "{}", d.name);
-    assert_eq!(targets_of(&t, copies[0]), vec![obj(b), pl(P1)], "{}", d.name);
+    assert_eq!(
+        division_of(&t, copies[0]),
+        vec![2, rest as u32],
+        "{}",
+        d.name
+    );
+    assert_eq!(
+        targets_of(&t, copies[0]),
+        vec![obj(b), pl(P1)],
+        "{}",
+        d.name
+    );
     t.resolve_all();
     assert_eq!((dmg(&t, a), dmg(&t, b)), (2, 2), "{}", d.name);
     assert_eq!(t.life(P1), 20 - 2 * rest as i32, "{}", d.name);

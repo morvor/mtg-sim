@@ -3,9 +3,11 @@
 use crate::r200_common::with_interchangeable_names;
 use crate::r703_common::oracle_card;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::commander_rules::{computed_color_identity, object_color_identity, with_chosen_color};
-use mtg_engine::deck::{check_commander, DeckProblem};
+use mtg_engine::commander_rules::{
+    computed_color_identity, object_color_identity, with_chosen_color,
+};
 use mtg_engine::decision::Decision;
+use mtg_engine::deck::{check_commander, DeckProblem};
 use mtg_engine::game::GameConfig;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
@@ -36,7 +38,10 @@ fn has<F: Fn(&DeckProblem) -> bool>(problems: &[DeckProblem], f: F) -> bool {
 }
 
 fn outside_identity(problems: &[DeckProblem], name: &str) -> bool {
-    has(problems, |p| matches!(p, DeckProblem::OutsideColorIdentity { name: n } if n == name))
+    has(
+        problems,
+        |p| matches!(p, DeckProblem::OutsideColorIdentity { name: n } if n == name),
+    )
 }
 
 /// The options Command Tower offers `p` when activated.
@@ -86,7 +91,10 @@ fn color_identity_comes_from_mana_symbols_and_defined_colors() {
         "Devoid doesn't affect the color identity of the card"
     );
     // Mana symbols in its rules text: {T}: Add {W}, {U}, {B}, {R}, or {G}.
-    assert_eq!(computed_color_identity(&card("Surgeon General Commander")), ColorSet::ALL);
+    assert_eq!(
+        computed_color_identity(&card("Surgeon General Commander")),
+        ColorSet::ALL
+    );
     // A color word isn't a mana symbol.
     assert_eq!(
         computed_color_identity(&card("God-Eternal Oketra")),
@@ -153,7 +161,12 @@ fn color_identity_is_established_before_the_game_begins() {
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
     assert_eq!(tower_options(&mut t, P0), vec!["U", "R"]);
     assert_eq!(
-        t.g.player(P0).mana_pool.mana.iter().map(|m| m.ty).collect::<Vec<_>>(),
+        t.g.player(P0)
+            .mana_pool
+            .mana
+            .iter()
+            .map(|m| m.ty)
+            .collect::<Vec<_>>(),
         vec![ManaType::R]
     );
 }
@@ -168,7 +181,11 @@ fn a_color_chosen_before_the_game_is_part_of_the_commanders_color_identity() {
     let blue_piper = with_chosen_color(&piper, Color::Blue).expect("choose a color");
     let d = deck(&blue_piper.clone().into(), vec![card("Unsummon")], "Island");
     assert!(check_commander(&d, &blue_piper, &[], false).is_empty());
-    let d = deck(&blue_piper.clone().into(), vec![card("Lightning Bolt")], "Island");
+    let d = deck(
+        &blue_piper.clone().into(),
+        vec![card("Lightning Bolt")],
+        "Island",
+    );
     assert!(outside_identity(
         &check_commander(&d, &blue_piper, &[], false),
         "Lightning Bolt"
@@ -215,7 +232,10 @@ fn reminder_text_is_ignored_for_color_identity() {
     let d = deck(&isamaru, vec![card("Syndic of Tithes")], "Plains");
     assert!(check_commander(&d, &isamaru, &[], false).is_empty());
     let d = deck(&isamaru, vec![Arc::new(with_text)], "Plains");
-    assert!(outside_identity(&check_commander(&d, &isamaru, &[], false), "Pay Black"));
+    assert!(outside_identity(
+        &check_commander(&d, &isamaru, &[], false),
+        "Pay Black"
+    ));
 }
 
 #[test]
@@ -241,7 +261,10 @@ fn the_back_face_counts_for_color_identity() {
     // So Ral can't be in a mono-red deck.
     let cmdr = card("Krenko, Mob Boss");
     let d = deck(&cmdr, vec![ral.clone()], "Mountain");
-    assert!(outside_identity(&check_commander(&d, &cmdr, &[], false), &ral.name));
+    assert!(outside_identity(
+        &check_commander(&d, &cmdr, &[], false),
+        &ral.name
+    ));
 }
 
 #[test]
@@ -255,7 +278,10 @@ fn an_adventurers_adventure_counts_for_color_identity() {
     );
     let cmdr = card("Titania, Protector of Argoth");
     let d = deck(&cmdr, vec![knight.clone()], "Forest");
-    assert!(outside_identity(&check_commander(&d, &cmdr, &[], false), &knight.name));
+    assert!(outside_identity(
+        &check_commander(&d, &cmdr, &[], false),
+        &knight.name
+    ));
 }
 
 #[test]
@@ -266,13 +292,26 @@ fn a_commander_deck_follows_the_deck_construction_rules() {
     assert!(check_commander(&ok, &isamaru, &[], false).is_empty());
     // Each rule is checked: too many cards, a duplicate, a color outside the identity,
     // a sideboard.
-    let mut bad = deck(&isamaru, vec![card("Savannah Lions"), card("Savannah Lions")], "Plains");
+    let mut bad = deck(
+        &isamaru,
+        vec![card("Savannah Lions"), card("Savannah Lions")],
+        "Plains",
+    );
     bad.push(card("Lightning Bolt"));
     let problems = check_commander(&bad, &isamaru, &[card("Plains")], false);
-    assert!(has(&problems, |p| matches!(p, DeckProblem::TooManyCards { .. })));
-    assert!(has(&problems, |p| matches!(p, DeckProblem::TooManyCopies { .. })));
+    assert!(has(&problems, |p| matches!(
+        p,
+        DeckProblem::TooManyCards { .. }
+    )));
+    assert!(has(&problems, |p| matches!(
+        p,
+        DeckProblem::TooManyCopies { .. }
+    )));
     assert!(outside_identity(&problems, "Lightning Bolt"));
-    assert!(has(&problems, |p| matches!(p, DeckProblem::SideboardNotAllowed)));
+    assert!(has(&problems, |p| matches!(
+        p,
+        DeckProblem::SideboardNotAllowed
+    )));
 }
 
 #[test]
@@ -283,16 +322,22 @@ fn a_commander_deck_has_exactly_one_hundred_cards() {
     assert_eq!(d.len(), 100);
     assert!(check_commander(&d, &isamaru, &[], false).is_empty());
     d.pop();
-    assert!(has(&check_commander(&d, &isamaru, &[], false), |p| matches!(
-        p,
-        DeckProblem::TooFewCards { have: 99, min: 100 }
-    )));
+    assert!(has(
+        &check_commander(&d, &isamaru, &[], false),
+        |p| matches!(p, DeckProblem::TooFewCards { have: 99, min: 100 })
+    ));
     d.push(card("Plains"));
     d.push(card("Plains"));
-    assert!(has(&check_commander(&d, &isamaru, &[], false), |p| matches!(
-        p,
-        DeckProblem::TooManyCards { have: 101, max: 100 }
-    )));
+    assert!(has(
+        &check_commander(&d, &isamaru, &[], false),
+        |p| matches!(
+            p,
+            DeckProblem::TooManyCards {
+                have: 101,
+                max: 100
+            }
+        )
+    ));
 }
 
 #[test]
@@ -302,18 +347,28 @@ fn a_commander_deck_has_one_of_each_card_other_than_basic_lands() {
     // 98 Plains are fine.
     assert!(check_commander(&deck(&isamaru, vec![], "Plains"), &isamaru, &[], false).is_empty());
     // Two Savannah Lions aren't.
-    let d = deck(&isamaru, vec![card("Savannah Lions"), card("Savannah Lions")], "Plains");
-    assert!(has(&check_commander(&d, &isamaru, &[], false), |p| matches!(
-        p,
-        DeckProblem::TooManyCopies { name, have: 2, max: 1 } if name == "Savannah Lions"
-    )));
+    let d = deck(
+        &isamaru,
+        vec![card("Savannah Lions"), card("Savannah Lions")],
+        "Plains",
+    );
+    assert!(has(
+        &check_commander(&d, &isamaru, &[], false),
+        |p| matches!(
+            p,
+            DeckProblem::TooManyCopies { name, have: 2, max: 1 } if name == "Savannah Lions"
+        )
+    ));
     // Cards with interchangeable names have the same English name.
-    let twin = Arc::new(with_interchangeable_names("Silvercoat Lion", &["Savannah Lions"]));
+    let twin = Arc::new(with_interchangeable_names(
+        "Silvercoat Lion",
+        &["Savannah Lions"],
+    ));
     let d = deck(&isamaru, vec![card("Savannah Lions"), twin], "Plains");
-    assert!(has(&check_commander(&d, &isamaru, &[], false), |p| matches!(
-        p,
-        DeckProblem::TooManyCopies { have: 2, .. }
-    )));
+    assert!(has(
+        &check_commander(&d, &isamaru, &[], false),
+        |p| matches!(p, DeckProblem::TooManyCopies { have: 2, .. })
+    ));
 }
 
 #[test]
@@ -323,12 +378,21 @@ fn every_card_must_be_within_the_commanders_color_identity() {
     // Blue, red, blue-red and colorless cards: yes.
     let d = deck(
         &niv,
-        vec![card("Unsummon"), card("Lightning Bolt"), card("Sol Ring"), card("Izzet Charm")],
+        vec![
+            card("Unsummon"),
+            card("Lightning Bolt"),
+            card("Sol Ring"),
+            card("Izzet Charm"),
+        ],
         "Island",
     );
     assert!(check_commander(&d, &niv, &[], false).is_empty());
     // A card with any other color: no, even a hybrid card with blue in it.
-    let d = deck(&niv, vec![card("Wilt-Leaf Liege"), card("Kitchen Finks")], "Island");
+    let d = deck(
+        &niv,
+        vec![card("Wilt-Leaf Liege"), card("Kitchen Finks")],
+        "Island",
+    );
     let problems = check_commander(&d, &niv, &[], false);
     assert!(outside_identity(&problems, "Wilt-Leaf Liege"));
     assert!(outside_identity(&problems, "Kitchen Finks"));
@@ -348,25 +412,161 @@ fn a_card_with_basic_land_types_must_make_only_the_commanders_colors() {
     let dual = typed_land("Test Tundra", "Plains Island");
     assert_eq!(computed_color_identity(&dual), ColorSet::NONE);
     let d = deck(&isamaru, vec![dual.clone()], "Plains");
-    assert!(has(&check_commander(&d, &isamaru, &[], false), |p| matches!(
-        p,
-        DeckProblem::ManaOutsideColorIdentity { name } if name == "Test Tundra"
-    )));
+    assert!(has(
+        &check_commander(&d, &isamaru, &[], false),
+        |p| matches!(
+            p,
+            DeckProblem::ManaOutsideColorIdentity { name } if name == "Test Tundra"
+        )
+    ));
     // With a white-blue commander it's fine.
     let cmdr = card("Brago, King Eternal");
     let d = deck(&cmdr, vec![dual], "Plains");
     assert!(check_commander(&d, &cmdr, &[], false).is_empty());
     // Dryad Arbor (a Forest) can't be in a mono-white deck.
     let d = deck(&isamaru, vec![card("Dryad Arbor")], "Plains");
-    assert!(has(&check_commander(&d, &isamaru, &[], false), |p| matches!(
+    assert!(has(
+        &check_commander(&d, &isamaru, &[], false),
+        |p| matches!(
+            p,
+            DeckProblem::ManaOutsideColorIdentity { name } if name == "Dryad Arbor"
+        )
+    ));
+}
+
+#[test]
+fn a_deck_construction_ability_of_the_commander() {
+    // CR 903.5e (the CR of 2026-11-06) and its example: Seluma, Light of Aysen (white):
+    // "Rulebreaker — A deck with this commander can have Angel cards of any color identity
+    // and any basic land cards." (Seluma is a playtest card legal in no format,
+    // docs/DEFERRED.md.)
+    cr!("903.5e");
+    cr_example!("903.5e", "Seluma, Light of Aysen");
+    let seluma = card("Seluma, Light of Aysen");
+    assert!(
+        seluma.is_fully_supported(),
+        "{:?}",
+        seluma.unsupported_text()
+    );
+    // Angels of any color identity (Fallen Angel and Crypt Angel are black, Gisela, Blade
+    // of Goldnight red and white), and any basic land cards.
+    let angels = vec![card("Baneslayer Angel"), card("Fallen Angel")];
+    let mut d = deck(&seluma, angels, "Plains");
+    for (i, land) in ["Island", "Swamp", "Mountain", "Forest"].iter().enumerate() {
+        d[10 + i] = card(land);
+    }
+    d[20] = card("Crypt Angel");
+    d[21] = card("Gisela, Blade of Goldnight");
+    assert!(
+        check_commander(&d, &seluma, &[], false).is_empty(),
+        "{:?}",
+        check_commander(&d, &seluma, &[], false)
+    );
+    // Other cards still follow the color identity rules, and nonbasic lands with basic
+    // land types still follow CR 903.5d.
+    let mut d = deck(&seluma, vec![card("Lightning Bolt")], "Plains");
+    d[10] = typed_land("Test Bayou", "Swamp Forest");
+    let problems = check_commander(&d, &seluma, &[], false);
+    assert!(outside_identity(&problems, "Lightning Bolt"));
+    assert!(has(&problems, |p| matches!(
         p,
-        DeckProblem::ManaOutsideColorIdentity { name } if name == "Dryad Arbor"
+        DeckProblem::ManaOutsideColorIdentity { name } if name == "Test Bayou"
     )));
+    // The ability applies only to the deck's commander: with another white commander, a
+    // Seluma in the deck lets nothing in.
+    let isamaru = card("Isamaru, Hound of Konda");
+    let d = deck(
+        &isamaru,
+        vec![seluma.clone(), card("Gisela, Blade of Goldnight")],
+        "Plains",
+    );
+    let problems = check_commander(&d, &isamaru, &[], false);
+    assert!(outside_identity(&problems, "Gisela, Blade of Goldnight"));
+    // "artifact creature and Equipment cards" (The Everforger): either group, but not a
+    // card that's only an artifact (Executioner's Capsule, black) or of another type.
+    let everforger = card("The Everforger");
+    assert!(
+        everforger.is_fully_supported(),
+        "{:?}",
+        everforger.unsupported_text()
+    );
+    let d = deck(
+        &everforger,
+        vec![
+            card("Embercleave"),
+            card("Esper Sentinel"),
+            card("Mind Stone"),
+            card("Executioner's Capsule"),
+            card("Darksteel Mutation"),
+        ],
+        "Wastes",
+    );
+    let problems = check_commander(&d, &everforger, &[], false);
+    assert!(!outside_identity(&problems, "Embercleave"));
+    assert!(!outside_identity(&problems, "Esper Sentinel"));
+    assert!(outside_identity(&problems, "Executioner's Capsule"));
+    assert!(outside_identity(&problems, "Darksteel Mutation"));
+}
+
+#[test]
+fn either_commanders_deck_construction_ability_applies() {
+    // CR 903.5e with two commanders (CR 702.124c) and in Commander Draft (CR 903.13f): an
+    // ability of the deck's commander that modifies the deck construction rules applies
+    // whichever of the two commanders has it.
+    cr!("903.5e", "903.13f");
+    let seluma = card("Seluma, Light of Aysen");
+    let isamaru = card("Isamaru, Hound of Konda");
+    for pair in [
+        vec![isamaru.clone(), seluma.clone()],
+        vec![seluma.clone(), isamaru.clone()],
+    ] {
+        let mut d = vec![pair[1].clone()];
+        d.extend(deck(
+            &pair[0],
+            vec![card("Fallen Angel"), card("Lightning Bolt")],
+            "Plains",
+        ));
+        d.pop();
+        d[20] = card("Island");
+        let problems = mtg_engine::kw::partner::check_commander_deck(&d, &pair, &[], false);
+        assert!(!outside_identity(&problems, "Fallen Angel"), "{problems:?}");
+        assert!(
+            outside_identity(&problems, "Lightning Bolt"),
+            "{problems:?}"
+        );
+        assert!(
+            !has(&problems, |p| matches!(
+                p,
+                DeckProblem::ManaOutsideColorIdentity { .. }
+            )),
+            "{problems:?}"
+        );
+    }
+    // Commander Draft: the deck check honours it for color identity as it does for basic
+    // land types.
+    let mut d = vec![seluma.clone(), card("Fallen Angel"), card("Lightning Bolt")];
+    d.extend((0..56).map(|_| card("Plains")));
+    d.push(card("Island"));
+    let pool: Vec<Arc<CardDef>> = d.clone();
+    let problems =
+        mtg_engine::commander_rules::check_commander_draft_deck(&d, &[seluma.clone()], &pool, &[]);
+    assert!(!outside_identity(&problems, "Fallen Angel"), "{problems:?}");
+    assert!(
+        outside_identity(&problems, "Lightning Bolt"),
+        "{problems:?}"
+    );
+    assert!(
+        !has(&problems, |p| matches!(
+            p,
+            DeckProblem::ManaOutsideColorIdentity { .. }
+        )),
+        "{problems:?}"
+    );
 }
 
 #[test]
 fn commander_games_do_not_use_sideboards() {
-    cr!("903.5e");
+    cr!("903.5f");
     let isamaru = card("Isamaru, Hound of Konda");
     let d = deck(&isamaru, vec![], "Plains");
     assert!(check_commander(&d, &isamaru, &[], false).is_empty());

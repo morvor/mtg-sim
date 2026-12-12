@@ -46,10 +46,7 @@ fn each_exalted_ability_pumps_a_creature_that_attacks_alone() {
 #[test]
 fn exalted_bonuses_last_until_end_of_turn() {
     cr!("702.83a");
-    ruling!(
-        "Akrasan Squire",
-        "Exalted bonuses last until end of turn."
-    );
+    ruling!("Akrasan Squire", "Exalted bonuses last until end of turn.");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Akrasan Squire");
     let bears = t.battlefield(P0, "Grizzly Bears");

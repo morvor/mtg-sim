@@ -205,7 +205,11 @@ fn ride_down_attackers_stay_blocked_and_trample_over() {
     assert!(t.obj_now(giant).chars.has_keyword(KeywordKind::Trample));
     assert!(!t.obj_now(other).chars.has_keyword(KeywordKind::Trample));
     finish_combat(&mut t);
-    assert_eq!(t.life(P1), 15, "3 trample damage plus the unblocked Bears' 2");
+    assert_eq!(
+        t.life(P1),
+        15,
+        "3 trample damage plus the unblocked Bears' 2"
+    );
 }
 
 #[test]
@@ -252,7 +256,11 @@ fn outmaneuver_damage_goes_to_the_attacked_planeswalker() {
     assert_eq!(t.life(P1), 20);
     assert_eq!(t.obj_now(bears).damage, 0);
     assert_eq!(loyalty, 4);
-    assert_eq!(t.counters(pw, "loyalty"), 1, "the planeswalker was dealt 3 damage");
+    assert_eq!(
+        t.counters(pw, "loyalty"),
+        1,
+        "the planeswalker was dealt 3 damage"
+    );
 }
 
 #[test]

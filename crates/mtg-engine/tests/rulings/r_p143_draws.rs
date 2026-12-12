@@ -18,13 +18,12 @@ const LIB: &[&str] = &[
 ];
 
 fn names_in_hand(t: &TestGame, p: PlayerId) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .player(p)
-        .hand
-        .iter()
-        .map(|id| t.g.obj(*id).chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.player(p)
+            .hand
+            .iter()
+            .map(|id| t.g.obj(*id).chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -96,9 +95,10 @@ fn sages_of_the_anima_reveals_what_there_is_and_is_mandatory() {
     draw(&mut t, P0, 1);
     assert_eq!(t.hand_size(P0), 0);
     // Nothing optional was offered, and the three revealed lands went to the bottom.
-    assert!(!asked_of(&t, P0, from)
-        .iter()
-        .any(|d| matches!(d, Decision::YesNo { .. } | Decision::ChooseReplacement { .. })));
+    assert!(!asked_of(&t, P0, from).iter().any(|d| matches!(
+        d,
+        Decision::YesNo { .. } | Decision::ChooseReplacement { .. }
+    )));
     assert_eq!(library_top_first(&t, P0)[0], lib[3]);
 }
 
@@ -115,7 +115,10 @@ fn two_sages_apply_only_once_to_a_draw() {
     set_library(&mut t, P0, LIB);
     draw(&mut t, P0, 1);
     // Only the top three were revealed once: Memnite (fifth) stays in the library.
-    assert_eq!(names_in_hand(&t, P0), vec!["Grizzly Bears", "Llanowar Elves"]);
+    assert_eq!(
+        names_in_hand(&t, P0),
+        vec!["Grizzly Bears", "Llanowar Elves"]
+    );
     assert_eq!(t.library_size(P0), 5);
 }
 
@@ -254,7 +257,13 @@ fn narset_lets_each_opponent_draw_one_card_each_turn() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Narset, Parter of Veils");
     t.g.turn.active = P1;
-    let may = custom_card("Optional Insight", "Sorcery", "{U}", None, "You may draw two cards.");
+    let may = custom_card(
+        "Optional Insight",
+        "Sorcery",
+        "{U}",
+        None,
+        "You may draw two cards.",
+    );
     let spell = t.custom(P1, may, Zone::Hand(P1));
     t.lands(P1, "Island", 1);
     t.answer_yes(P1, true);

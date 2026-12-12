@@ -2,7 +2,7 @@
 //! or are activated for value. Choices made in turn order (CR 101.4), checks made as an
 //! ability resolves (CR 608.2), costs (CR 118, 602.2), targets chosen before costs are
 //! paid (CR 601.2c, 602.2b), reflexive triggers (CR 603.12), effects that create
-//! triggered abilities (CR 603.7) and controlling another player (CR 723).
+//! triggered abilities (CR 603.7) and controlling another player (CR 724).
 
 use crate::r_p053_common::*;
 use mtg_engine::decision::{Answer, Decision};
@@ -350,7 +350,10 @@ fn bag_of_holding_and_conch_horn_finish_before_draw_triggers() {
     t.activate(P0, horn, 0, &[]).unwrap();
     t.resolve();
     assert_eq!(t.hand_size(P0), 1);
-    assert_eq!(crate::r_s33_common::library_top_first(&t, P0)[0], t.g.current(ids[0]));
+    assert_eq!(
+        crate::r_s33_common::library_top_first(&t, P0)[0],
+        t.g.current(ids[0])
+    );
     assert_eq!(t.stack_len(), 2);
     assert_eq!(t.life(P0), 20);
     t.resolve_all();
@@ -395,7 +398,11 @@ fn activating_sacrifice_abilities_in_response_to_themselves() {
     assert_eq!(t.zone(card), Zone::Exile);
     assert!(t.obj_now(card).face_down);
     // Not even its controller may look at it (CR 406.3).
-    assert!(!mtg_engine::player_control::can_see(&t.g, P0, t.g.current(card)));
+    assert!(!mtg_engine::player_control::can_see(
+        &t.g,
+        P0,
+        t.g.current(card)
+    ));
     t.hand(P0, "Gray Ogre");
     activate_containing(&mut t, P0, vault, "Sacrifice ~.").unwrap();
     activate_containing(&mut t, P0, vault, "Sacrifice ~.").unwrap();
@@ -455,7 +462,10 @@ fn food_sacrificed_for_one_cost_cant_pay_another() {
         "Dubious Delicacy",
         "You can’t sacrifice a Food to pay multiple costs."
     );
-    ruling!("Nutrient Block", "You can’t sacrifice a Food to pay multiple costs.");
+    ruling!(
+        "Nutrient Block",
+        "You can’t sacrifice a Food to pay multiple costs."
+    );
     supported("Ragost, Deft Gastronaut");
     for food in ["Dubious Delicacy", "Nutrient Block"] {
         supported(food);
@@ -463,10 +473,16 @@ fn food_sacrificed_for_one_cost_cant_pay_another() {
         let ragost = t.battlefield(P0, "Ragost, Deft Gastronaut");
         let f = t.battlefield(P0, food);
         t.lands(P0, "Wastes", 3);
-        assert!(can_activate_text(&mut t, P0, ragost, "Sacrifice a Food"), "{food}");
+        assert!(
+            can_activate_text(&mut t, P0, ragost, "Sacrifice a Food"),
+            "{food}"
+        );
         activate_containing(&mut t, P0, f, "gain 3 life").unwrap();
         assert!(!t.on_battlefield(f), "{food}");
-        assert!(!can_activate_text(&mut t, P0, ragost, "Sacrifice a Food"), "{food}");
+        assert!(
+            !can_activate_text(&mut t, P0, ragost, "Sacrifice a Food"),
+            "{food}"
+        );
         t.resolve_all();
         assert_eq!(t.life(P0), 23, "{food}");
     }
@@ -521,7 +537,10 @@ fn any_number_of_target_players_or_none() {
     t.activate(P0, bomb, 0, &[]).unwrap();
     let offered = crate::r_s02_common::target_candidates(&t, P0, from);
     assert!(offered[0].contains(&Entity::Player(P1)));
-    assert_eq!(crate::r_s25_common::targets_of(&t, top(&t)), vec![Entity::Player(P1)]);
+    assert_eq!(
+        crate::r_s25_common::targets_of(&t, top(&t)),
+        vec![Entity::Player(P1)]
+    );
     // Boom Box with no targets at all.
     let mut t = TestGame::new(2);
     let bb = t.battlefield(P0, "Boom Box");
@@ -617,7 +636,10 @@ fn searching_for_lands() {
         "Gem of Becoming",
         "You don’t have to find all three cards, even if they’re present in your library."
     );
-    ruling!("Expedition Map", "You may find any land card, not just a basic land card.");
+    ruling!(
+        "Expedition Map",
+        "You may find any land card, not just a basic land card."
+    );
     supported("Gem of Becoming");
     supported("Expedition Map");
     let mut t = TestGame::new(2);
@@ -694,8 +716,7 @@ fn controlled_turn_with_master_warcraft(take_control: fn(&mut TestGame)) {
     );
     let turn = t.g.turn.number;
     assert!(t.g.run_until(10_000, |g| {
-        (g.turn.step == Step::DeclareAttackers
-            && g.turn.stage == mtg_engine::turn::Stage::Priority)
+        (g.turn.step == Step::DeclareAttackers && g.turn.stage == mtg_engine::turn::Stage::Priority)
             || g.turn.number != turn
     }));
     t.settle();
@@ -704,7 +725,7 @@ fn controlled_turn_with_master_warcraft(take_control: fn(&mut TestGame)) {
 
 #[test]
 fn controlling_a_player_another_players_decision_effect_takes_precedence() {
-    cr!("723.5", "508.1");
+    cr!("724.5", "508.1");
     ruling!(
         "Mindslaver",
         "If an effect causes another player to make decisions that the affected player would normally make (such as Master Warcraft does), that effect takes precedence."
@@ -741,7 +762,7 @@ fn controlling_a_player_another_players_decision_effect_takes_precedence() {
 
 #[test]
 fn mindslaver_on_yourself_does_nothing() {
-    cr!("723.1");
+    cr!("724.1");
     ruling!(
         "Mindslaver",
         "You could gain control of yourself using Mindslaver, but gaining control of yourself doesn't really do anything."
@@ -775,7 +796,11 @@ fn memory_jar_exiles_face_down_until_they_return() {
     t.resolve_all();
     assert_eq!(t.zone(kept), Zone::Exile);
     assert!(t.obj_now(kept).face_down);
-    assert!(!mtg_engine::player_control::can_see(&t.g, P0, t.g.current(kept)));
+    assert!(!mtg_engine::player_control::can_see(
+        &t.g,
+        P0,
+        t.g.current(kept)
+    ));
     assert_eq!(t.hand_size(P0), 7);
     t.advance_to(P0, Step::End);
     t.resolve_all();

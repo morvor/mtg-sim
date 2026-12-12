@@ -55,7 +55,10 @@ fn two_or_three_bruvacs_double_the_milling_again() {
             t.battlefield(P0, "Bruvac the Grandiloquent");
         }
         petition(&mut t, P1);
-        assert_eq!(t.named_on_battlefield("Bruvac the Grandiloquent").len(), bruvacs);
+        assert_eq!(
+            t.named_on_battlefield("Bruvac the Grandiloquent").len(),
+            bruvacs
+        );
         assert_eq!(t.graveyard_size(P1), milled, "{bruvacs} Bruvacs");
     }
 }
@@ -206,14 +209,26 @@ fn bruvac_lets_you_play_each_card_milled_by_ark_or_tablet() {
         }
         t.resolve_all();
         let cards: Vec<ObjectId> = cards.iter().map(|c| t.g.current(*c)).collect();
-        assert!(cards.iter().all(|c| t.zone(*c) == Zone::Graveyard(P0)), "{source}");
+        assert!(
+            cards.iter().all(|c| t.zone(*c) == Zone::Graveyard(P0)),
+            "{source}"
+        );
         t.lands(P0, "Forest", 2);
         t.lands(P0, "Mountain", 1);
-        assert!(can_cast(&mut t, P0, cards[0], CastMethod::Normal), "{source}");
-        assert!(can_cast(&mut t, P0, cards[1], CastMethod::Normal), "{source}");
+        assert!(
+            can_cast(&mut t, P0, cards[0], CastMethod::Normal),
+            "{source}"
+        );
+        assert!(
+            can_cast(&mut t, P0, cards[1], CastMethod::Normal),
+            "{source}"
+        );
         t.cast(P0, cards[1]).target(Entity::Player(P1)).go();
         t.resolve_all();
-        assert!(can_cast(&mut t, P0, cards[0], CastMethod::Normal), "{source}");
+        assert!(
+            can_cast(&mut t, P0, cards[0], CastMethod::Normal),
+            "{source}"
+        );
     }
 }
 
@@ -225,9 +240,10 @@ pub fn choose_hill_giant(
     let mtg_engine::decision::Decision::ChooseEntities { candidates, .. } = d else {
         return None;
     };
-    let giant = candidates
-        .iter()
-        .find(|e| e.object().is_some_and(|o| g.obj(o).chars.name == "Hill Giant"))?;
+    let giant = candidates.iter().find(|e| {
+        e.object()
+            .is_some_and(|o| g.obj(o).chars.name == "Hill Giant")
+    })?;
     Some(mtg_engine::decision::Answer::Entities(vec![*giant]))
 }
 

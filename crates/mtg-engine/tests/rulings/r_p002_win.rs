@@ -98,13 +98,12 @@ fn vraska_s_assassins_make_any_player_they_damage_lose_and_copies_do_too() {
     cast_resolve(&mut t, P1, "Clone", "3U", &[]);
     let clone = t.named_on_battlefield("Clone");
     assert!(clone.is_empty());
-    let copy = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).controller == P1 && t.g.obj(*o).chars.has_subtype("Assassin"))
-        .expect("the Clone is an Assassin");
+    let copy =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).controller == P1 && t.g.obj(*o).chars.has_subtype("Assassin"))
+            .expect("the Clone is an Assassin");
     t.g.objects[copy.0 as usize].summoning_sick = false;
     t.set_step(P1, Step::BeginningOfCombat);
     attack_until_over(&mut t, copy, P0);
@@ -132,7 +131,10 @@ fn biovisionary_checks_four_on_trigger_and_resolution_and_token_copies_count() {
         "Biovisionary",
         "If you don’t control four or more creatures named Biovisionary at the beginning of the end step, the ability won’t trigger."
     );
-    ruling!("Biovisionary", "Token creatures that are a copy of Biovisionary will count.");
+    ruling!(
+        "Biovisionary",
+        "Token creatures that are a copy of Biovisionary will count."
+    );
     supported("Biovisionary");
     supported("Cackling Counterpart");
     // Three Biovisionaries and a token copy: four triggers; win.
@@ -180,7 +182,10 @@ fn hellkite_tyrant_checks_twenty_artifacts_on_trigger_and_resolution() {
         t.set_step(P1, Step::PrecombatMain);
         t.advance_to(P0, Step::Upkeep);
         t.settle();
-        assert_eq!(triggers_from(&t, "twenty or more artifacts"), usize::from(n >= 20));
+        assert_eq!(
+            triggers_from(&t, "twenty or more artifacts"),
+            usize::from(n >= 20)
+        );
         if lose_one {
             kill(&mut t, arts[0]);
         }
@@ -269,7 +274,10 @@ fn bayou_groff_and_lash_of_the_balrog_sacrifice_as_a_cost_no_response_possible()
     );
     supported("Bayou Groff");
     supported("Lash of the Balrog");
-    for (name, cost, target) in [("Bayou Groff", "1G", false), ("Lash of the Balrog", "B", true)] {
+    for (name, cost, target) in [
+        ("Bayou Groff", "1G", false),
+        ("Lash of the Balrog", "B", true),
+    ] {
         let mut t = TestGame::new(2);
         let bears = add(&mut t, P0, "Grizzly Bears");
         let giant = add(&mut t, P1, "Hill Giant");

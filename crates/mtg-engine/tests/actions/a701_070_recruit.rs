@@ -7,9 +7,7 @@ use mtg_engine::*;
 
 fn soldiers(t: &TestGame) -> Vec<ObjectId> {
     t.g.permanents()
-        .filter(|o| {
-            o.is_token() && o.chars.has_subtype("Human") && o.chars.has_subtype("Soldier")
-        })
+        .filter(|o| o.is_token() && o.chars.has_subtype("Human") && o.chars.has_subtype("Soldier"))
         .map(|o| o.id)
         .collect()
 }

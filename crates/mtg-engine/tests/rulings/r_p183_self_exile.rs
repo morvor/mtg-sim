@@ -49,10 +49,18 @@ fn a_card_that_exiles_itself_isnt_returned_as_its_own_target() {
     // (the card, other targets, where the others go)
     let cases: &[(&str, &[&str], Option<Zone>)] = &[
         ("Iname as One", &[], None),
-        ("Iname, Life Aspect", &["Spectral Sailor"], Some(Zone::Hand(P0))),
+        (
+            "Iname, Life Aspect",
+            &["Spectral Sailor"],
+            Some(Zone::Hand(P0)),
+        ),
         ("Body Snatcher", &[], None),
         ("Greenwarden of Murasa", &[], None),
-        ("Celestial Gatekeeper", &["Bishop of Wings"], Some(Zone::Battlefield)),
+        (
+            "Celestial Gatekeeper",
+            &["Bishop of Wings"],
+            Some(Zone::Battlefield),
+        ),
     ];
     for (name, others, to) in cases {
         let (t, card, others) = dies_targeting_itself(name, others);

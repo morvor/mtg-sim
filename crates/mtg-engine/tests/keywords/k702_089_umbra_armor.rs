@@ -268,12 +268,9 @@ fn totem_armor_is_umbra_armor() {
         None,
         "Enchant creature\nTotem armor",
     );
-    assert!(def
-        .front()
-        .chars
-        .abilities
-        .iter()
-        .any(|a| a.keyword().is_some_and(|k| k.kind == KeywordKind::UmbraArmor)));
+    assert!(def.front().chars.abilities.iter().any(|a| a
+        .keyword()
+        .is_some_and(|k| k.kind == KeywordKind::UmbraArmor)));
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let aura = t.custom(P0, def, mtg_engine::object::Zone::Battlefield);

@@ -109,13 +109,12 @@ fn two_headed_giant_cavalier_and_chandra_emblems() {
     let c = pw(&mut t, P0, "Chandra, Awakened Inferno", 6);
     loyalty(&mut t, P0, c, 0, &[]);
     t.resolve_all();
-    let mut owners: Vec<PlayerId> = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.kind == ObjKind::Emblem && o.zone == Zone::Command)
-        .map(|o| o.owner)
-        .collect();
+    let mut owners: Vec<PlayerId> =
+        t.g.objects
+            .iter()
+            .filter(|o| o.kind == ObjKind::Emblem && o.zone == Zone::Command)
+            .map(|o| o.owner)
+            .collect();
     owners.sort();
     assert_eq!(owners, vec![P2, P3]);
     let before = t.life(P2);
@@ -230,7 +229,10 @@ fn theater_of_horrors_works_after_the_opponent_who_lost_life_leaves() {
     assert_eq!(t.zone(bears), Zone::Exile);
     t.advance_to(P0, Step::PrecombatMain);
     t.lands(P0, "Forest", 2);
-    assert!(!can_cast(&mut t, P0, bears, NORMAL), "no opponent lost life");
+    assert!(
+        !can_cast(&mut t, P0, bears, NORMAL),
+        "no opponent lost life"
+    );
     let src = t.battlefield(P0, "Raging Goblin");
     hit_player(&mut t, src, P1, 1);
     t.g.lose_game(P1);

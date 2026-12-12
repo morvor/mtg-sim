@@ -51,7 +51,10 @@ fn target_with_a_counter_keeps_the_abilities_after_losing_it() {
         let from = t.asked().len();
         t.activate(P0, src, index, &[obj(with)]).expect("activate");
         let cands = &target_candidates(&t, P0, from)[0];
-        assert!(cands.contains(&obj(with)) && !cands.contains(&obj(plain)), "{name}");
+        assert!(
+            cands.contains(&obj(with)) && !cands.contains(&obj(plain)),
+            "{name}"
+        );
         t.resolve_all();
         remove_plus1(&mut t, with, 1);
         for k in kws {
@@ -147,9 +150,17 @@ fn solidarity_of_heroes_targets_any_creature_and_heroic_resolves_first() {
     // Strive: {1}{G} more for the second target.
     t.lands(P0, "Forest", 1);
     t.lands(P0, "Wastes", 1);
-    let spell = cast_slots(&mut t, P0, "Solidarity of Heroes", &[&[obj(rider), obj(bears)]]);
+    let spell = cast_slots(
+        &mut t,
+        P0,
+        "Solidarity of Heroes",
+        &[&[obj(rider), obj(bears)]],
+    );
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 4);
-    assert_eq!(t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets[0].len(), 2);
+    assert_eq!(
+        t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets[0].len(),
+        2
+    );
     t.resolve_all();
     assert_eq!((plus1(&t, rider), plus1(&t, bears)), (2, 0));
 }
@@ -223,13 +234,9 @@ fn cenns_tacticians_are_cumulative() {
     t.battlefield(P1, "Cenn's Tactician");
     let wall = with_counters(&mut t, P1, "Hill Giant", 3);
     let plain = t.battlefield(P1, "Hill Giant");
-    let attackers: Vec<ObjectId> = (0..3)
-        .map(|_| t.battlefield(P0, "Grizzly Bears"))
-        .collect();
-    let decl: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let attackers: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
+    let decl: Vec<(ObjectId, Entity)> =
+        attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     attack_with(&mut t, &decl);
     let two: Vec<(ObjectId, ObjectId)> = attackers[..2].iter().map(|a| (wall, *a)).collect();
     let three: Vec<(ObjectId, ObjectId)> = attackers.iter().map(|a| (wall, *a)).collect();
@@ -289,7 +296,14 @@ fn furnace_blessed_conqueror_token_copies_only_copiable_values() {
     // 3/3 with the two counters the ability puts on it; no Giant Growth bonus.
     assert_eq!(t.pt(tok), (5, 5));
     assert!(t.obj_now(tok).tapped);
-    assert!(t.g.combat.as_ref().unwrap().attackers.iter().any(|a| a.id == tok));
+    assert!(t
+        .g
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers
+        .iter()
+        .any(|a| a.id == tok));
 }
 
 #[test]

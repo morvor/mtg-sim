@@ -161,7 +161,11 @@ fn it_can_attack_or_block_with_no_counters() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.set_step(P0, Step::BeginningOfCombat);
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
-    assert!(crate::r_s21_common::legal_blocks(&mut t, P1, &[(swarm, bears)]));
+    assert!(crate::r_s21_common::legal_blocks(
+        &mut t,
+        P1,
+        &[(swarm, bears)]
+    ));
     block_and_finish(&mut t, P1, &[(swarm, bears)]);
     assert_eq!(t.life(P1), 20);
 }

@@ -72,7 +72,10 @@ fn disdainful_stroke_cant_target_a_face_down_spell() {
     // Hystrodon ({4}{G}, mana value 5) cast face down with morph for {3}.
     t.lands(P1, "Wastes", 3);
     let hystrodon = t.hand(P1, "Hystrodon");
-    let fd = t.cast(P1, hystrodon).method(crate::r_s12_common::MORPH).go();
+    let fd = t
+        .cast(P1, hystrodon)
+        .method(crate::r_s12_common::MORPH)
+        .go();
     assert!(t.obj(fd).face_down);
     // In response, P1's Volcanic Geyser with X = 2 (mana value 4).
     let g = geyser(&mut t, 2);
@@ -355,7 +358,12 @@ fn spells_targeting_only_opponents_things_arent_legal() {
         "Hindering Light",
         "Hindering Light can target a spell that has multiple targets, as long as at least one of those targets is you or a permanent you control."
     );
-    for name in ["Hindering Light", "Keep Safe", "Rebuff the Wicked", "Turn Aside"] {
+    for name in [
+        "Hindering Light",
+        "Keep Safe",
+        "Rebuff the Wicked",
+        "Turn Aside",
+    ] {
         let mut t = TestGame::new(2);
         let theirs = t.battlefield(P1, "Grizzly Bears");
         let theirs2 = t.battlefield(P1, "Hill Giant");
@@ -475,7 +483,11 @@ fn siren_stormtamer_targets_a_spell_with_several_targets() {
         let mine = t.battlefield(P0, "Grizzly Bears");
         let theirs = t.battlefield(P1, "Grizzly Bears");
         // Electrolyze at (P0 or P0's Bears) and P1's Bears; or P1's two things.
-        let first = if at_me { Entity::Player(P0) } else { obj(theirs) };
+        let first = if at_me {
+            Entity::Player(P0)
+        } else {
+            obj(theirs)
+        };
         let e = electrolyze(&mut t, first, Entity::Player(P1));
         let e2 = electrolyze(&mut t, obj(mine), obj(theirs));
         let st = t.battlefield(P0, "Siren Stormtamer");
@@ -570,8 +582,7 @@ fn second_guess_counts_cast_copies_but_not_other_copies() {
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Player(P1)]);
-    crate::r_s06_common::activate_containing(&mut t, P0, scepter, "copy the exiled card")
-        .unwrap();
+    crate::r_s06_common::activate_containing(&mut t, P0, scepter, "copy the exiled card").unwrap();
     t.resolve();
     // The copy of Lightning Bolt was cast: it's the second spell cast this turn.
     assert_eq!(t.stack_len(), 1);
@@ -646,7 +657,10 @@ fn nix_checks_whether_the_caster_spent_mana_not_the_controller() {
 #[test]
 fn jaded_response_checks_colors_on_resolution() {
     cr!("115.1", "608.2c");
-    ruling!("Jaded Response", "It does not check colors until it resolves.");
+    ruling!(
+        "Jaded Response",
+        "It does not check colors until it resolves."
+    );
     supported("Jaded Response");
     // P0 controls no red creature when it casts Jaded Response at a red spell, and one
     // arrives before it resolves: countered. The reverse: not countered.
@@ -788,7 +802,8 @@ fn double_negative_holding_priority_versus_passing() {
     turn_of(&mut t, P1);
     let bolt = cast_new(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
     let life = t.life(P0);
-    let ok = t.g.run_until(1_000, |g| g.stack.is_empty() && g.turn.priority == Some(P1));
+    let ok =
+        t.g.run_until(1_000, |g| g.stack.is_empty() && g.turn.priority == Some(P1));
     assert!(ok);
     assert!(!on_stack(&t, bolt));
     assert_eq!(t.life(P0), life - 3);
@@ -814,7 +829,11 @@ fn double_negative_takes_zero_one_or_two_targets() {
     let mut t = TestGame::new(2);
     let bolt = cast_new(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
     let shock = cast_new(&mut t, P1, "Shock", &[Entity::Player(P0)]);
-    t.answer(P0, DecisionKind::Targets, Answer::Entities(vec![obj(shock)]));
+    t.answer(
+        P0,
+        DecisionKind::Targets,
+        Answer::Entities(vec![obj(shock)]),
+    );
     lands_for_cost(&mut t, P0, "Double Negative");
     let dn = t.hand(P0, "Double Negative");
     t.cast_with(P0, dn, &[]).unwrap();
@@ -842,7 +861,11 @@ fn trap_essence_needs_a_creature_spell_but_not_a_creature() {
     // A creature spell and no creatures: castable, and it counters the spell.
     let mut t = TestGame::new(2);
     let bears = bears_spell(&mut t, P1);
-    t.answer(P0, DecisionKind::Targets, Answer::Entities(vec![obj(bears)]));
+    t.answer(
+        P0,
+        DecisionKind::Targets,
+        Answer::Entities(vec![obj(bears)]),
+    );
     t.answer(P0, DecisionKind::Targets, Answer::Entities(vec![]));
     lands_for_cost(&mut t, P0, "Trap Essence");
     let te = t.hand(P0, "Trap Essence");

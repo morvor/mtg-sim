@@ -233,11 +233,10 @@ fn demilich_copy_must_be_cast_now_and_the_card_stays_exiled() {
         assert_eq!(t.life(P1), if cast { 17 } else { 20 });
         assert_eq!(t.stack_len(), 0);
         // No copy lingers anywhere.
-        assert!(!t
-            .g
-            .objects
-            .iter()
-            .any(|o| t.g.is_live(o.id) && o.zone != Zone::Exile && o.chars.name == "Lightning Bolt" && o.zone != Zone::Graveyard(P0)));
+        assert!(!t.g.objects.iter().any(|o| t.g.is_live(o.id)
+            && o.zone != Zone::Exile
+            && o.chars.name == "Lightning Bolt"
+            && o.zone != Zone::Graveyard(P0)));
     }
 }
 
@@ -414,7 +413,10 @@ fn brokkos_uses_another_permission_with_its_cost() {
     activate_containing(&mut t, P0, adept, "Until end of turn").unwrap();
     t.resolve_all();
     let with = legal_cast_methods(&mut t, P0, br);
-    assert!(with.len() > without.len(), "{before:?} {without:?} {with:?}");
+    assert!(
+        with.len() > without.len(),
+        "{before:?} {without:?} {with:?}"
+    );
     let m = with.iter().find(|m| !without.contains(m)).unwrap().clone();
     let spell = t.cast(P0, br).method(m).go();
     t.resolve_all();
@@ -447,11 +449,10 @@ fn feasting_troll_king_trigger_needs_a_cast_from_hand() {
     t.answer_choose(P0, &[obj(king)]);
     cast_new(&mut t, P0, "Clone", &[]);
     t.resolve_all();
-    let foods = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Food"))
-        .count();
+    let foods =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Food"))
+            .count();
     assert_eq!(foods, 3);
 }
 
@@ -543,5 +544,8 @@ fn ashcloud_phoenix_returns_as_a_known_face_down_permanent() {
     assert!(t.on_battlefield(now));
     assert!(t.obj_now(now).face_down);
     assert_eq!(t.g.obj(now).owner, P0);
-    assert_eq!(t.g.obj(now).card.as_ref().map(|c| c.name.as_str()), Some("Ashcloud Phoenix"));
+    assert_eq!(
+        t.g.obj(now).card.as_ref().map(|c| c.name.as_str()),
+        Some("Ashcloud Phoenix")
+    );
 }

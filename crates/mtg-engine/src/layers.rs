@@ -338,9 +338,9 @@ impl Game {
         // Face-up planes and phenomena are controlled by the planar controller (CR 901.6).
         crate::planechase::apply_planar_control(self);
         // The card's halves, faces and alternative characteristics are part of the
-        // copiable values (CR 709.5b, 715.2b, 720.2b, 722.2b).
+        // copiable values (CR 709.5b, 716.2b, 721.2b, 723.2b).
         crate::card::mark_printed(self, &live);
-        // Prototyped spells and permanents (CR 718.3b).
+        // Prototyped spells and permanents (CR 719.3b).
         crate::kw::prototype::prototyped_characteristics(self, &live);
 
         // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells

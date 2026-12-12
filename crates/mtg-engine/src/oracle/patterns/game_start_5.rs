@@ -38,12 +38,16 @@ fn begin_the_game_with_it(block: &str, ctx: &CompileContext) -> Option<Vec<Abili
         Some(r) => (true, r),
         None => (false, r),
     };
-    let r = ["~", "it"]
-        .iter()
-        .find_map(|it| r.strip_prefix(&format!(", you may begin the game with {it} on the battlefield")))?;
+    let r = ["~", "it"].iter().find_map(|it| {
+        r.strip_prefix(&format!(
+            ", you may begin the game with {it} on the battlefield"
+        ))
+    })?;
     let counters = match r {
         "" => vec![],
-        r => vec![counters_on_it(r.strip_prefix(" with ")?.strip_suffix(" on it")?)?],
+        r => vec![counters_on_it(
+            r.strip_prefix(" with ")?.strip_suffix(" on it")?,
+        )?],
     };
     // (The plain form is `r600_opening_hand`'s.)
     if !not_starting_player && counters.is_empty() && then.is_none() {
@@ -162,8 +166,7 @@ inventory::submit! { EffectPattern { name: "game start 5: an opponent chooses on
 fn you_put_that_card_into_hand(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let l = l.strip_prefix("you ").unwrap_or(l);
-    if l != "put that card into your hand" || !matches!(b.it, Sel::Var(v) if v == OPPONENT_CHOSE)
-    {
+    if l != "put that card into your hand" || !matches!(b.it, Sel::Var(v) if v == OPPONENT_CHOSE) {
         return None;
     }
     Some(Effect::Move {
@@ -189,6 +192,10 @@ mod tests {
             assert!(compiled(ty, text).is_some(), "{text}");
         }
         // "One of them" without the reveal before it.
-        assert!(compiled("Sorcery", "An opponent chooses one of them. You put that card into your hand.").is_none());
+        assert!(compiled(
+            "Sorcery",
+            "An opponent chooses one of them. You put that card into your hand."
+        )
+        .is_none());
     }
 }

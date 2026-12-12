@@ -30,10 +30,7 @@ fn uphill_battle_taps_its_controllers_dryad_arbor_an_opponent_plays_from_their_g
     assert!(t.on_battlefield(a));
     assert_eq!(t.obj_now(a).owner, P1);
     assert_eq!(t.obj_now(a).controller, P0);
-    assert!(
-        t.obj_now(a).tapped,
-        "a creature P1's opponent played"
-    );
+    assert!(t.obj_now(a).tapped, "a creature P1's opponent played");
 }
 
 #[test]

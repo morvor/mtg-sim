@@ -1,10 +1,10 @@
-//! Case cards (CR 719).
+//! Case cards (CR 720).
 //!
 //! * "To solve — [Condition]" means "At the beginning of your end step, if [condition]
-//!   and this Case is not solved, this Case becomes solved" (CR 719.3a).
+//!   and this Case is not solved, this Case becomes solved" (CR 720.3a).
 //! * Solved is a designation (`GameObject::solved`): it stays until the permanent leaves
-//!   the battlefield, and it's neither an ability nor copiable (CR 719.3b).
-//! * "Solved — [Ability]" functions only while the Case is solved (CR 719.3c, 702.169): a
+//!   the battlefield, and it's neither an ability nor copiable (CR 720.3b).
+//! * "Solved — [Ability]" functions only while the Case is solved (CR 720.3c, 702.169): a
 //!   static ability granting it to the Case with the condition [`SOLVED`].
 //!
 //! The oracle patterns are in `oracle/patterns/r719_cases.rs`.
@@ -31,7 +31,7 @@ pub fn is_solved(g: &Game, id: ObjectId) -> bool {
     g.is_live(id) && o.zone == Zone::Battlefield && o.solved
 }
 
-/// The permanent `id` becomes solved (CR 719.3a, 719.3b). Returns false if it already
+/// The permanent `id` becomes solved (CR 720.3a, 720.3b). Returns false if it already
 /// was, or isn't a permanent.
 pub fn solve(g: &mut Game, id: ObjectId) -> bool {
     if !g.is_live(id) || g.obj(id).zone != Zone::Battlefield || g.obj(id).solved {
@@ -50,8 +50,8 @@ pub fn solve(g: &mut Game, id: ObjectId) -> bool {
     true
 }
 
-/// Hooks for Case cards in the keyword registry: solving (CR 719.3a) and the solved
-/// condition of "Solved —" abilities (CR 702.169, 719.3c).
+/// Hooks for Case cards in the keyword registry: solving (CR 720.3a) and the solved
+/// condition of "Solved —" abilities (CR 702.169, 720.3c).
 pub struct CaseRules;
 
 impl KeywordRules for CaseRules {

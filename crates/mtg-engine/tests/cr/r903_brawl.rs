@@ -4,8 +4,8 @@ use crate::r100_common::{fillers, pregame};
 use crate::r703_common::run_effect;
 use mtg_engine::ability::*;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::deck::{check_commander, check_format_legality, DeckProblem};
 use mtg_engine::decision::Decision;
+use mtg_engine::deck::{check_commander, check_format_legality, DeckProblem};
 use mtg_engine::game::GameConfig;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -53,7 +53,11 @@ fn brawl_is_a_style_of_commander_game() {
     assert!(t.g.is_brawl());
     t.g.start();
     // A Commander game: the commander starts in the command zone.
-    assert_eq!(t.g.find_in_zone(Zone::Command, "Beza, the Bounding Spring").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "Beza, the Bounding Spring")
+            .len(),
+        1
+    );
     // A non-Brawl Commander game isn't a Brawl game.
     let t = TestGame::with_config(2, GameConfig::commander_game());
     assert!(!t.g.is_brawl());
@@ -88,7 +92,9 @@ fn brawl_uses_the_commander_rules_as_modified() {
     assert_eq!(mtg_engine::kw::partner::commander_tax(&t.g, P0, back[0]), 2);
     // But not the commander damage rule (CR 903.12h): 21 combat damage from a commander
     // doesn't make a player lose.
-    t.g.players[1].commander_damage.insert("Beza, the Bounding Spring".into(), 25);
+    t.g.players[1]
+        .commander_damage
+        .insert("Beza, the Bounding Spring".into(), 25);
     t.settle();
     assert!(!t.has_lost(P1));
 }

@@ -211,7 +211,7 @@ fn only_printed_mana_symbols_count_toward_the_sacrificed_creatures_mana_value() 
 
 #[test]
 fn a_transformed_permanent_has_its_front_faces_mana_value_and_a_copy_of_it_has_0() {
-    cr!("202.3b", "202.3c", "712.8e", "702.119a");
+    cr!("202.3b", "202.3c", "712.6d", "702.119a");
     ruling!(
         "Wretched Gryff",
         "The mana value of the back face of a double-faced card is the mana value of its front face. The mana value of a melded permanent is the sum of the mana values of its front faces. A creature that’s a copy of either has a mana value of 0."

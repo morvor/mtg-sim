@@ -140,7 +140,10 @@ fn bolt_bend_must_change_the_target_to_a_legal_one_if_possible() {
     t.g.players[1].mana_pool.add_type(ManaType::U, 1);
     t.cast(P1, unsummon).target(bears).go();
     let bb = t.hand(P0, "Bolt Bend");
-    assert_eq!(cost_to_cast(&mut t, P0, bb, &[Entity::Object(unsummon)]), Some(4));
+    assert_eq!(
+        cost_to_cast(&mut t, P0, bb, &[Entity::Object(unsummon)]),
+        Some(4)
+    );
     t.answer_targets(P0, &[Entity::Object(scout)]);
     t.resolve_all();
     assert_eq!(t.zone(bears), Zone::Hand(P0));
@@ -352,12 +355,20 @@ fn fight_spells_need_both_targets() {
         let mut t = TestGame::new(2);
         let mine = t.battlefield(P0, "Grizzly Bears");
         let s = t.hand(P0, name);
-        assert_eq!(cost_to_cast(&mut t, P0, s, &[Entity::Object(mine)]), None, "{name}");
+        assert_eq!(
+            cost_to_cast(&mut t, P0, s, &[Entity::Object(mine)]),
+            None,
+            "{name}"
+        );
         // Only one P0 doesn't control.
         let mut t = TestGame::new(2);
         let theirs = t.battlefield(P1, "Grizzly Bears");
         let s = t.hand(P0, name);
-        assert_eq!(cost_to_cast(&mut t, P0, s, &[Entity::Object(theirs)]), None, "{name}");
+        assert_eq!(
+            cost_to_cast(&mut t, P0, s, &[Entity::Object(theirs)]),
+            None,
+            "{name}"
+        );
         // Both.
         let mut t = TestGame::new(2);
         let mine = t.battlefield(P0, "Grizzly Bears");
@@ -370,12 +381,20 @@ fn fight_spells_need_both_targets() {
 
 /// P0's Savage Stomp targets P0's Craw Wurm and P1's Hill Giant; `gone` leaves in
 /// response. Returns (wurm, giant).
-fn savage_stomp_with(gone: impl FnOnce(ObjectId, ObjectId) -> ObjectId) -> (TestGame, ObjectId, ObjectId) {
+fn savage_stomp_with(
+    gone: impl FnOnce(ObjectId, ObjectId) -> ObjectId,
+) -> (TestGame, ObjectId, ObjectId) {
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P0, "Craw Wurm");
     let giant = t.battlefield(P1, "Hill Giant");
     let s = t.hand(P0, "Savage Stomp");
-    cost_to_cast(&mut t, P0, s, &[Entity::Object(wurm), Entity::Object(giant)]).unwrap();
+    cost_to_cast(
+        &mut t,
+        P0,
+        s,
+        &[Entity::Object(wurm), Entity::Object(giant)],
+    )
+    .unwrap();
     let g = gone(wurm, giant);
     bounce(&mut t, g);
     t.resolve_all();

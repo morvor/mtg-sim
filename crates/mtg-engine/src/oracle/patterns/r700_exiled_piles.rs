@@ -423,7 +423,10 @@ inventory::submit! { FollowupPattern { name: "r700 if you cast a spell this way,
 
 /// "[objects] they control" → the objects the separating player controls.
 fn they_control(s: &str) -> Option<Filter> {
-    let s = s.strip_prefix("all ").or_else(|| s.strip_prefix("the ")).unwrap_or(s);
+    let s = s
+        .strip_prefix("all ")
+        .or_else(|| s.strip_prefix("the "))
+        .unwrap_or(s);
     let head = s.strip_suffix(" they control")?;
     let (f, _, tail) = parse_object_phrase(head)?;
     if !end(tail).is_empty() {
@@ -527,7 +530,10 @@ inventory::submit! { EffectPattern { name: "r700 for each player, one of their p
 fn sacrifice_their_chosen_pile(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("each opponent sacrifices ")?;
     let objs = r.strip_suffix(" in their chosen pile")?;
-    let objs = objs.strip_prefix("the ").or_else(|| objs.strip_prefix("all ")).unwrap_or(objs);
+    let objs = objs
+        .strip_prefix("the ")
+        .or_else(|| objs.strip_prefix("all "))
+        .unwrap_or(objs);
     let (f, _, tail) = parse_object_phrase(objs)?;
     if !end(tail).is_empty() {
         return None;
@@ -571,10 +577,7 @@ fn sacrifice_random_pile(l: &str, _b: &mut Builder) -> Option<Effect> {
                 }),
                 piles(PileAction::Recall { of: PlayerRef::You }),
                 Effect::SacrificeObjects {
-                    what: Sel::All(in_pile(
-                        CHOSEN,
-                        vec![Filter::ControlledBy(PlayerRel::You)],
-                    )),
+                    what: Sel::All(in_pile(CHOSEN, vec![Filter::ControlledBy(PlayerRel::You)])),
                 },
             ])),
         }),

@@ -15,7 +15,10 @@ use mtg_engine::*;
 /// What the blocker (followed across zone changes) is blocking now.
 fn blocking(t: &TestGame, b: ObjectId) -> Vec<ObjectId> {
     let b = t.g.current(b);
-    t.g.combat.as_ref().map(|c| c.blocking(b)).unwrap_or_default()
+    t.g.combat
+        .as_ref()
+        .map(|c| c.blocking(b))
+        .unwrap_or_default()
 }
 
 #[test]
@@ -288,7 +291,10 @@ fn dwarven_sea_clan_needs_the_island_on_activation_and_resolution() {
     let clan = t.battlefield(P0, "Dwarven Sea Clan");
     let a = t.battlefield(P1, "Hill Giant");
     blocked_by_p0(&mut t, &[a], &[]);
-    assert!(!ability_targets(&mut t, clan, 0).contains(&obj(a)), "no Island");
+    assert!(
+        !ability_targets(&mut t, clan, 0).contains(&obj(a)),
+        "no Island"
+    );
     let island = t.battlefield(P1, "Island");
     assert!(ability_targets(&mut t, clan, 0).contains(&obj(a)));
     t.activate(P0, clan, 0, &[obj(a)]).unwrap();
@@ -370,7 +376,10 @@ fn plasma_caster_resolves_after_leaving_or_coming_unattached() {
     t.resolve();
     assert!(t.in_hand(P1, "Hill Giant"));
     t.resolve_all();
-    assert!(crate::r_p017_common::flip_results(&t).is_empty(), "no coin was flipped");
+    assert!(
+        crate::r_p017_common::flip_results(&t).is_empty(),
+        "no coin was flipped"
+    );
     assert_eq!(t.stack_len(), 0);
 }
 
@@ -394,7 +403,11 @@ fn maze_of_ith_and_ith_untap_an_attacker_after_damage_without_undoing_it() {
         let mut t = TestGame::new(2);
         let src = t.battlefield(P0, name);
         let a = t.battlefield(P0, "Hill Giant");
-        t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(a, pl(P1))]));
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(a, pl(P1))]),
+        );
         t.advance_to(P0, Step::BeginningOfCombat);
         t.advance_to(P0, step);
         assert_eq!(t.life(P1), 17, "{name}");
@@ -461,7 +474,10 @@ fn forcefield_cant_stop_trample_damage_from_a_blocked_creature() {
     t.activate(P0, ff, 0, &[]).unwrap();
     t.resolve_all();
     for cands in crate::r_p017_common::choice_candidates(&t, from) {
-        assert!(!cands.contains(&obj(a)), "a blocked creature isn't a choice");
+        assert!(
+            !cands.contains(&obj(a)),
+            "a blocked creature isn't a choice"
+        );
     }
     t.advance_to(P1, Step::EndOfCombat);
     assert_eq!(t.life(P0), 17);

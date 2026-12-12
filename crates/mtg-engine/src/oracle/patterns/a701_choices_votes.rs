@@ -122,8 +122,13 @@ fn vote(l: &str, b: &mut Builder) -> Option<Effect> {
                     Filter::and(vec![f, Filter::InZone(ZoneKind::Battlefield)])
                 };
                 return Some(
-                    Spec::new(KeywordAction::Vote, PlayerRef::You, Sel::All(f), Value::c(1))
-                        .effect(),
+                    Spec::new(
+                        KeywordAction::Vote,
+                        PlayerRef::You,
+                        Sel::All(f),
+                        Value::c(1),
+                    )
+                    .effect(),
                 );
             }
         }

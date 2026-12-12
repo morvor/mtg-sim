@@ -28,18 +28,18 @@ pub fn pool(t: &TestGame, p: PlayerId) -> usize {
 pub fn castable(t: &mut TestGame, p: PlayerId, card: ObjectId, method: CastMethod) -> bool {
     t.g.turn.priority = Some(p);
     let card = t.g.current(card);
-    t.g.legal_actions(p).iter().any(
-        |a| matches!(a, Action::Cast { card: c, method: m } if *c == card && *m == method),
-    )
+    t.g.legal_actions(p)
+        .iter()
+        .any(|a| matches!(a, Action::Cast { card: c, method: m } if *c == card && *m == method))
 }
 
 /// Whether activating the ability `uid` of `source` is currently a legal action for `p`.
 pub fn activatable(t: &mut TestGame, p: PlayerId, source: ObjectId, uid: u64) -> bool {
     t.g.turn.priority = Some(p);
     let source = t.g.current(source);
-    t.g.legal_actions(p).iter().any(|a| {
-        matches!(a, Action::Activate { source: s, ability } if *s == source && *ability == uid)
-    })
+    t.g.legal_actions(p).iter().any(
+        |a| matches!(a, Action::Activate { source: s, ability } if *s == source && *ability == uid),
+    )
 }
 
 /// The uid of the first activated ability of `source` whose text starts with `prefix`.

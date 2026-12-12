@@ -424,7 +424,10 @@ fn copy_of_a_dressed_up_clone(t: &mut TestGame) -> ObjectId {
     t.answer_choose(P0, &[Entity::Object(giant)]);
     let clone = t.enter(P0, "Clone");
     t.settle();
-    assert!(t.stack_len() >= 1, "nothing triggered on the Clone entering");
+    assert!(
+        t.stack_len() >= 1,
+        "nothing triggered on the Clone entering"
+    );
     dress_up(t, clone);
     t.resolve_all();
     let new = tokens(t, P0);

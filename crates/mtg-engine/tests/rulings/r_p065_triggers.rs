@@ -452,7 +452,7 @@ fn trench_stalker_counts_cards_drawn_before_it_entered() {
 
 #[test]
 fn case_of_the_gorgons_kiss_looks_at_the_card_types_in_the_graveyard() {
-    cr!("719.3a", "400.7");
+    cr!("720.3a", "400.7");
     ruling!(
         "Case of the Gorgon's Kiss",
         "looks at what type the cards are after they move to the graveyard to determine whether the ability should trigger"

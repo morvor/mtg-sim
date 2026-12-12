@@ -1,6 +1,6 @@
 //! Rulings batch P027 — a copy gets the copiable values of what it copies: its printed
 //! values plus copy effects (and a merged permanent's characteristics), not its status,
-//! counters, attachments or other effects (CR 707.2, 707.3, 613.2a, 721.2); a face-down
+//! counters, attachments or other effects (CR 707.2, 707.3, 613.2a, 722.2); a face-down
 //! permanent's copiable values are those of a nameless 2/2 (CR 708.2, 707.2). Also Valki
 //! and Tibalt, whose copy and play permissions use cards exiled with them (CR 607.2a).
 
@@ -63,7 +63,7 @@ fn tilonallis_skinshifter_copies_only_the_printed_values() {
 
 #[test]
 fn true_polymorph_copies_printed_values_copy_and_mutate_effects() {
-    cr!("707.2", "707.3", "730.2a", "702.140e", "613.1a");
+    cr!("707.2", "707.3", "731.2a", "702.140e", "613.1a");
     ruling!("True Polymorph", "True Polymorph causes the first target permanent to copy the printed values of the second target permanent, including any copy and mutate effects that have been applied to it. It won't copy counters on that permanent or effects that have changed its power, toughness, types, color, and so on.");
     supported("True Polymorph");
     // A dressed-up Hill Giant: just a Hill Giant.

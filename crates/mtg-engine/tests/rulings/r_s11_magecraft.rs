@@ -111,7 +111,11 @@ fn copying_a_card_in_another_zone_doesnt_trigger_magecraft_but_casting_the_copy_
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     // Only the cast copy triggered: one more trigger each, not two.
-    assert_eq!(spells_copied(&t), 0, "a copy of a card isn't a copied spell");
+    assert_eq!(
+        spells_copied(&t),
+        0,
+        "a copy of a card isn't a copied spell"
+    );
     assert_eq!(triggered_from(&t, emeritus), 2);
     assert_eq!(triggered_from(&t, octavia), 2);
     // Archmage Emeritus drew a card, and the copy drew one.

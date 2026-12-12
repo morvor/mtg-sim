@@ -27,7 +27,10 @@ fn life_events(t: &TestGame, from: usize) -> Vec<Event> {
 #[test]
 fn two_teams_of_two_players() {
     cr!("810.1");
-    assert_eq!(GameConfig::two_headed_giant(vec![0, 0, 1, 1]).validate(4), Ok(()));
+    assert_eq!(
+        GameConfig::two_headed_giant(vec![0, 0, 1, 1]).validate(4),
+        Ok(())
+    );
     for bad in [vec![0, 0, 1, 1, 2, 2], vec![0, 0, 0, 1]] {
         let n = bad.len();
         assert!(GameConfig::two_headed_giant(bad)
@@ -128,7 +131,10 @@ fn two_headed_giant_uses_the_shared_team_turns_combat_rules() {
     let b3 = t.battlefield(P3, "Hill Giant");
     t.set_step(P0, Step::BeginningOfCombat);
     // P0's and P1's creatures attack together; P3's creature blocks one attacking P2.
-    declare(&mut t, &[(a0, Entity::Player(P2)), (a1, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(a0, Entity::Player(P2)), (a1, Entity::Player(P2))],
+    );
     block(&mut t, P2, &[(b3, a0)]);
     go_to(&mut t, Step::EndOfCombat);
     assert!(!on_bf(&t, a0), "blocked and destroyed by P3's creature");
@@ -300,15 +306,18 @@ fn setting_each_players_life_total_affects_one_chosen_member_per_team() {
     assert_eq!((t.life(P0), t.life(P2)), (10, 10));
     let evs = life_events(&t, from);
     assert_eq!(evs.len(), 2);
-    assert!(evs
-        .iter()
-        .all(|e| matches!(e, Event::LifeLost { player, amount: 20 } if *player == P1 || *player == P3)));
+    assert!(evs.iter().all(
+        |e| matches!(e, Event::LifeLost { player, amount: 20 } if *player == P1 || *player == P3)
+    ));
 }
 
 #[test]
 fn teammates_cant_exchange_life_totals() {
     cr!("810.9e");
-    ruling!("Soul Conduit", "If the two targeted players are teammates, nothing will happen.");
+    ruling!(
+        "Soul Conduit",
+        "If the two targeted players are teammates, nothing will happen."
+    );
     let mut t = thg();
     t.g.lose_life(P2, 10);
     let conduit = t.battlefield(P0, "Soul Conduit");
@@ -421,7 +430,10 @@ fn a_player_losing_poison_counters_means_the_team_loses_them() {
     let mut t = thg();
     t.g.add_counters(Entity::Player(P2), counters::POISON, 4, None);
     // P3 loses two poison counters: the team does, from P2.
-    assert_eq!(t.g.remove_counters(Entity::Player(P3), counters::POISON, 2), 2);
+    assert_eq!(
+        t.g.remove_counters(Entity::Player(P3), counters::POISON, 2),
+        2
+    );
     assert_eq!(t.g.player(P2).poison(), 2);
 }
 
@@ -439,9 +451,18 @@ fn a_player_who_cant_get_poison_counters_protects_the_team() {
             "You can't get poison counters.",
         ),
     );
-    assert_eq!(t.g.add_counters(Entity::Player(P3), counters::POISON, 2, None), 0);
-    assert_eq!(t.g.add_counters(Entity::Player(P2), counters::POISON, 2, None), 0);
-    assert_eq!(t.g.add_counters(Entity::Player(P0), counters::POISON, 2, None), 2);
+    assert_eq!(
+        t.g.add_counters(Entity::Player(P3), counters::POISON, 2, None),
+        0
+    );
+    assert_eq!(
+        t.g.add_counters(Entity::Player(P2), counters::POISON, 2, None),
+        0
+    );
+    assert_eq!(
+        t.g.add_counters(Entity::Player(P0), counters::POISON, 2, None),
+        2
+    );
 }
 
 #[test]
@@ -460,12 +481,12 @@ fn a_player_is_poisoned_if_their_team_has_poison_counters() {
 #[test]
 fn larger_teams_have_more_life_and_need_more_poison() {
     cr!("810.11");
-    let mut t = TestGame::with_config(
-        6,
-        GameConfig::two_headed_giant(vec![0, 0, 0, 1, 1, 1]),
-    );
+    let mut t = TestGame::with_config(6, GameConfig::two_headed_giant(vec![0, 0, 0, 1, 1, 1]));
     assert_eq!(t.life(P0), 45);
-    assert_eq!(GameConfig::two_headed_giant(vec![0, 0, 0, 1, 1, 1]).validate(6), Ok(()));
+    assert_eq!(
+        GameConfig::two_headed_giant(vec![0, 0, 0, 1, 1, 1]).validate(6),
+        Ok(())
+    );
     t.g.add_counters(Entity::Player(P3), counters::POISON, 19, None);
     t.settle();
     assert_eq!(t.g.result, None, "Three-Headed Giant teams lose at 20");

@@ -80,7 +80,8 @@ fn foundry_screecher_gets_plus_1_while_you_control_an_artifact() {
     assert_eq!(t.pt(s), (3, 1), "not per artifact");
     kill(&mut t, stone);
     assert_eq!(t.pt(s), (3, 1));
-    let o = t.named_on_battlefield("Ornithopter")
+    let o = t
+        .named_on_battlefield("Ornithopter")
         .into_iter()
         .find(|o| t.obj_now(*o).controller == P0)
         .unwrap();
@@ -219,7 +220,10 @@ fn mobilization_gives_soldiers_vigilance() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.recompute();
     assert!(t.obj_now(s).has_keyword(KeywordKind::Vigilance));
-    assert!(t.obj_now(theirs).has_keyword(KeywordKind::Vigilance), "all Soldiers");
+    assert!(
+        t.obj_now(theirs).has_keyword(KeywordKind::Vigilance),
+        "all Soldiers"
+    );
     assert!(!t.obj_now(bears).has_keyword(KeywordKind::Vigilance));
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(s, Entity::Player(P1)), (bears, Entity::Player(P1))], &[]);

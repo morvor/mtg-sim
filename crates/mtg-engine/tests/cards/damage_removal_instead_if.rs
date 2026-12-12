@@ -130,8 +130,10 @@ fn precognitive_perception_scries_first_during_the_main_phase() {
     t.cast(P0, pp).go();
     t.resolve();
     // Cast in the main phase: scry 3 (a decision), then draw three cards.
-    assert!(t.asked().iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::Scry { .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::Scry { .. })));
     assert_eq!(t.hand_size(P0), hand + 3);
     // Cast during the opponent's turn: just draw three.
     let mut t = TestGame::new(2);

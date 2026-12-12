@@ -16,7 +16,11 @@ fn block(t: &mut TestGame, attacker: ObjectId, blocker: ObjectId) {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(attacker, Entity::Player(P1))]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(blocker, attacker)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(blocker, attacker)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
 }
 
@@ -72,7 +76,8 @@ fn wall_of_corpses_destroys_the_creature_it_blocks() {
     let wall = t.battlefield(P1, "Wall of Corpses");
     block(&mut t, attacker, wall);
     t.lands(P1, "Swamp", 1);
-    t.activate(P1, wall, 0, &[Entity::Object(attacker)]).unwrap();
+    t.activate(P1, wall, 0, &[Entity::Object(attacker)])
+        .unwrap();
     t.resolve_all();
     assert!(!t.on_battlefield(attacker));
 }

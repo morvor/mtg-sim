@@ -177,7 +177,11 @@ fn where_x_their(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec
     let start = lower[..w].rfind(['.', '"', ':']).map_or(0, |i| i + 1);
     let main = &lower[start..w];
     const PLAYERS: [&str; 3] = ["defending player", "that player", "that opponent"];
-    let named: Vec<&str> = PLAYERS.iter().copied().filter(|p| main.contains(p)).collect();
+    let named: Vec<&str> = PLAYERS
+        .iter()
+        .copied()
+        .filter(|p| main.contains(p))
+        .collect();
     let [p] = named.as_slice() else {
         return None;
     };
@@ -329,7 +333,9 @@ fn choose_at_random_then_the_rest(l: &str, _b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("choose ")?;
     let (what, verb) = r.split_once(" at random, then ")?;
-    let what = what.strip_prefix("a ").or_else(|| what.strip_prefix("an "))?;
+    let what = what
+        .strip_prefix("a ")
+        .or_else(|| what.strip_prefix("an "))?;
     let verb = verb.strip_suffix(" the rest")?;
     let (f, plural, tail) = crate::oracle::phrases::parse_object_phrase(what)?;
     if plural || !tail.trim().is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
@@ -424,10 +430,14 @@ fn that_player_the_controller_named(l: &str, b: &mut Builder) -> Option<Effect> 
     let l = end(l);
     let i = l.find(" that player's ")?;
     let before = &l[..i];
-    let named: Vec<&str> = ["that land's controller", "that creature's controller", "its controller"]
-        .into_iter()
-        .filter(|p| before.contains(p))
-        .collect();
+    let named: Vec<&str> = [
+        "that land's controller",
+        "that creature's controller",
+        "its controller",
+    ]
+    .into_iter()
+    .filter(|p| before.contains(p))
+    .collect();
     let [p] = named.as_slice() else {
         return None;
     };
@@ -467,16 +477,17 @@ fn had_counters_put_on_it(l: &str, b: &mut Builder) -> Option<Effect> {
     let before = &raw[..raw.find("put on it this way")?];
     let last = before.rfind(['.', '\n']).map_or(before, |x| &before[..x]);
     let recent = before[last.len()..].contains(" counter") && before[last.len()..].contains("put ")
-        || last.rsplit(['.', '\n']).next().is_some_and(|s| s.contains("put ") && s.contains(" counter"));
+        || last
+            .rsplit(['.', '\n'])
+            .next()
+            .is_some_and(|s| s.contains("put ") && s.contains(" counter"));
     if !recent {
         return None;
     }
     let key = "the objects that got counters this way".to_string();
     let rewritten = format!("{}{key}{}", &l[..k], &l[j + " put on it this way".len()..]);
-    b.named.push((
-        key.clone(),
-        Sel::Matching(Box::new(Sel::Var(vars::IT)), f),
-    ));
+    b.named
+        .push((key.clone(), Sel::Matching(Box::new(Sel::Var(vars::IT)), f)));
     let e = crate::oracle::effects::parse_clause(&rewritten, b);
     b.named.retain(|(p, _)| *p != key);
     e
@@ -605,9 +616,9 @@ fn return_n_of_them_at_random(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("return ")?;
     let (n, r) = crate::oracle::phrases::parse_number(r)?;
-    let r = r
-        .trim_start()
-        .strip_prefix("of them at random to the battlefield and put the other on the bottom of your library")?;
+    let r = r.trim_start().strip_prefix(
+        "of them at random to the battlefield and put the other on the bottom of your library",
+    )?;
     if !r.is_empty() {
         return None;
     }

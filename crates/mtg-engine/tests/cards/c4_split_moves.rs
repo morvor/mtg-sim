@@ -78,7 +78,10 @@ fn magus_of_the_jar_returns_each_players_exiled_hand_at_end_step() {
 #[test]
 fn sword_of_hearth_and_home_puts_both_cards_onto_the_battlefield() {
     cr!("608.2c", "701.23a");
-    ruling!("Sword of Hearth and Home", "the land and the creature will enter the battlefield at the same time");
+    ruling!(
+        "Sword of Hearth and Home",
+        "the land and the creature will enter the battlefield at the same time"
+    );
     assert_supported("Sword of Hearth and Home");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -110,8 +113,26 @@ fn explore_the_vastlands_each_player_digs_their_own_library() {
     let mut t = TestGame::new(2);
     let mut ids = Vec::new();
     for (p, cards) in [
-        (P0, ["Island", "Lightning Bolt", "Grizzly Bears", "Forest", "Hill Giant"]),
-        (P1, ["Hill Giant", "Craw Wurm", "Shock", "Mountain", "Grizzly Bears"]),
+        (
+            P0,
+            [
+                "Island",
+                "Lightning Bolt",
+                "Grizzly Bears",
+                "Forest",
+                "Hill Giant",
+            ],
+        ),
+        (
+            P1,
+            [
+                "Hill Giant",
+                "Craw Wurm",
+                "Shock",
+                "Mountain",
+                "Grizzly Bears",
+            ],
+        ),
     ] {
         for c in cards {
             ids.push(t.library_top(p, c));
@@ -153,7 +174,12 @@ fn boreas_charger_finds_as_many_plains_as_the_land_difference() {
         t.library_top(P0, "Plains");
     }
     let hand = t.hand_size(P0);
-    t.g.move_object(charger, Zone::Graveyard(P0), events::MoveCause::Effect, None);
+    t.g.move_object(
+        charger,
+        Zone::Graveyard(P0),
+        events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     // 4 - 1 = 3 Plains: one onto the battlefield tapped, two into the hand.
     let plains = t.named_on_battlefield("Plains");
@@ -186,7 +212,11 @@ fn verdant_mastery_gives_an_opponent_a_land_only_for_the_alternative_cost() {
     let hand = t.hand_size(P0) - 1;
     t.cast(P0, v).method(alt).go();
     t.resolve_all();
-    let theirs = t.g.battlefield.iter().filter(|o| t.g.obj(**o).controller == P1).count();
+    let theirs =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).controller == P1)
+            .count();
     assert_eq!(theirs, 1);
     assert_eq!(t.hand_size(P0), hand + 1);
     // Without it: two onto the battlefield, the rest into the hand.
@@ -194,7 +224,11 @@ fn verdant_mastery_gives_an_opponent_a_land_only_for_the_alternative_cost() {
     let hand = t.hand_size(P0) - 1;
     t.cast(P0, v).go();
     t.resolve_all();
-    let theirs = t.g.battlefield.iter().filter(|o| t.g.obj(**o).controller == P1).count();
+    let theirs =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).controller == P1)
+            .count();
     assert_eq!(theirs, 0);
     assert_eq!(t.hand_size(P0), hand + 2);
 }

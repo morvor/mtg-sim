@@ -88,7 +88,10 @@ fn out_cold_isnt_countered_by_ward() {
     t.answer_yes(P0, false);
     let spell = crate::r_s25_common::cast_new(&mut t, P0, "Out Cold", &[obj(guard)]);
     t.settle();
-    assert_eq!(triggers_on_stack(&t, "Ward") + triggers_on_stack(&t, "counter"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "Ward") + triggers_on_stack(&t, "counter"),
+        1
+    );
     t.resolve_all();
     assert!(!t.g.is_live(spell));
     assert!(t.in_graveyard(P0, "Out Cold"));
@@ -478,7 +481,8 @@ fn thalias_geistcaller_trigger_resolves_first_even_if_the_spell_is_countered() {
     t.lands(P1, "Island", 2);
     let cs = t.hand(P1, "Counterspell");
     let spell = t.g.stack[0];
-    t.cast_with(P1, cs, &[obj(spell)]).expect("cast Counterspell");
+    t.cast_with(P1, cs, &[obj(spell)])
+        .expect("cast Counterspell");
     let hand = t.hand_size(P0);
     t.resolve_all();
     assert!(t.in_exile("Think Twice"));

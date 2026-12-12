@@ -2,9 +2,9 @@
 //! new renderer gap clusters (history conditions, cast history, opt-in choices, one-use
 //! replacement effects).
 
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -105,7 +105,12 @@ fn prized_amalgam_returns_for_a_creature_from_your_graveyard() {
     t.set_step(P1, Step::PrecombatMain);
     reanimate(&mut t, P1, bears);
     t.advance_to(P0, Step::Upkeep);
-    assert_eq!(t.named_on_battlefield("Prized Amalgam").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Prized Amalgam").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -205,7 +210,12 @@ fn wave_of_rats_returns_after_dealing_combat_damage_to_a_player() {
     let now = t.g.current(rats);
     t.g.destroy(now, None);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Wave of Rats").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Wave of Rats").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -259,7 +269,12 @@ fn rock_jockey_checks_the_land_plays_of_the_player_casting_it() {
         t.enter(P1, "Hostage Taker");
         t.resolve_all();
         let exiled = t.g.current(rj);
-        assert_eq!(t.zone(exiled), mtg_engine::object::Zone::Exile, "{}", t.dump_log());
+        assert_eq!(
+            t.zone(exiled),
+            mtg_engine::object::Zone::Exile,
+            "{}",
+            t.dump_log()
+        );
         t.lands(P1, "Swamp", 3);
         if played {
             let land = t.hand(P1, "Swamp");
@@ -288,7 +303,12 @@ fn rakdos_checks_the_opponents_of_the_player_casting_it() {
         t.enter(P1, "Hostage Taker");
         t.resolve_all();
         let exiled = t.g.current(rakdos);
-        assert_eq!(t.zone(exiled), mtg_engine::object::Zone::Exile, "{}", t.dump_log());
+        assert_eq!(
+            t.zone(exiled),
+            mtg_engine::object::Zone::Exile,
+            "{}",
+            t.dump_log()
+        );
         if lost {
             t.g.lose_life(P0, 2);
         }

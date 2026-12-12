@@ -326,7 +326,7 @@ fn death_in_the_family_exiles_a_big_endless_one() {
 
 #[test]
 fn summon_kujata_deals_damage_for_a_discarded_card_with_x_0() {
-    cr!("202.3e", "107.3g", "714.2b", "603.12");
+    cr!("202.3e", "107.3g", "715.2b", "603.12");
     ruling!(
         "Summon: Kujata",
         "If the discarded card has {X} in its mana cost, X is 0 for the purpose of determining its mana value."

@@ -246,7 +246,12 @@ fn multiform_wonder_chooses_the_keyword_as_the_ability_resolves() {
     t.activate(P0, mw, 0, &[]).unwrap();
     let options_now = t.asked()[from..]
         .iter()
-        .filter(|(_, d)| matches!(d, Decision::ChooseOption { .. } | Decision::ChooseModes { .. }))
+        .filter(|(_, d)| {
+            matches!(
+                d,
+                Decision::ChooseOption { .. } | Decision::ChooseModes { .. }
+            )
+        })
         .count();
     assert_eq!(options_now, 0, "no choice yet");
     assert_eq!(t.stack_len(), 1);
@@ -438,7 +443,10 @@ fn blinkmoth_nexus_pumps_itself_while_blocking_and_stays_in_combat() {
     assert_eq!(t.pt(nexus), (2, 2));
     t.advance_to(P1, Step::EndOfCombat);
     assert!(t.in_graveyard(P1, "Grizzly Bears"), "it dealt its 2 damage");
-    assert!(t.in_graveyard(P0, "Blinkmoth Nexus"), "and was dealt lethal damage");
+    assert!(
+        t.in_graveyard(P0, "Blinkmoth Nexus"),
+        "and was dealt lethal damage"
+    );
     assert_eq!(t.life(P0), 20);
 }
 
@@ -474,18 +482,28 @@ fn bogardan_dragonheart_keeps_its_abilities_and_layers_its_base_pt() {
     put(&mut t, dh, PLUS1, 1);
     assert_eq!(t.pt(dh), (5, 5));
     dragonheart(&mut t, dh);
-    assert_eq!(t.pt(dh), (8, 8), "base 4/4 overwrites Diminish; the rest still applies");
+    assert_eq!(
+        t.pt(dh),
+        (8, 8),
+        "base 4/4 overwrites Diminish; the rest still applies"
+    );
     assert!(crate::r_p064_common::is_a(&mut t, dh, "Dragon"));
     assert!(flies(&mut t, dh) && has(&mut t, dh, KeywordKind::Haste));
     // Its ability is still there: it can be activated again.
-    let a = t.obj_now(dh).chars.abilities.iter().any(|a| {
-        matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_))
-    });
+    let a = t
+        .obj_now(dh)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)));
     assert!(a, "it kept its ability");
     // A later Diminish overwrites the base 4/4.
     cast_and_resolve(&mut t, P0, "Diminish", &[obj(dh)]);
     assert_eq!(t.pt(dh), (5, 5));
-    assert!(crate::r_p064_common::is_a(&mut t, dh, "Dragon"), "still a Dragon");
+    assert!(
+        crate::r_p064_common::is_a(&mut t, dh, "Dragon"),
+        "still a Dragon"
+    );
 }
 
 #[test]
@@ -561,11 +579,7 @@ fn essence_channeler_one_trigger_per_life_gain_event() {
     put(&mut t, n, PLUS1, 2);
     let x = t.battlefield(P1, "Llanowar Elves");
     let y = t.battlefield(P1, "Llanowar Elves");
-    t.answer(
-        P0,
-        DecisionKind::Damage,
-        Answer::Numbers(vec![2, 2]),
-    );
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 2]));
     to_first_strike_damage(&mut t, &[n], &[(x, n), (y, n)]);
     assert!(t.life(P0) > 20);
     assert_eq!(t.counters(ec, PLUS1), 1);
@@ -674,7 +688,10 @@ fn goblin_ski_patrol_once_per_game_and_its_new_controller_sacrifices_it() {
     assert!(t.activate(P1, gsp, 0, &[]).is_err());
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Goblin Ski Patrol"), "sacrificed (its owner's graveyard)");
+    assert!(
+        t.in_graveyard(P0, "Goblin Ski Patrol"),
+        "sacrificed (its owner's graveyard)"
+    );
     // Control (fresh game): once is once, even for the same controller next turn.
     let mut t = TestGame::new(2);
     let gsp = t.battlefield(P0, "Goblin Ski Patrol");
@@ -701,8 +718,7 @@ fn goddrics_ability_affects_only_the_dragons_there_as_it_resolves() {
     assert!(crate::r_p064_common::is_a(&mut t, g, "Dragon"));
     assert_eq!(t.pt(g), (4, 4));
     pool(&mut t, P0, ManaType::R, 1);
-    crate::r_s06_common::activate_containing(&mut t, P0, g, "Dragons you control")
-        .unwrap();
+    crate::r_s06_common::activate_containing(&mut t, P0, g, "Dragons you control").unwrap();
     t.resolve_all();
     assert_eq!(t.pt(g), (5, 4));
     let scion = enter(&mut t, P0, "Scion of Ugin");
@@ -712,7 +728,10 @@ fn goddrics_ability_affects_only_the_dragons_there_as_it_resolves() {
 #[test]
 fn golem_artisan_can_target_itself() {
     cr!("115.1", "602.2b");
-    ruling!("Golem Artisan", "Golem Artisan can be the target of its own abilities.");
+    ruling!(
+        "Golem Artisan",
+        "Golem Artisan can be the target of its own abilities."
+    );
     supported("Golem Artisan");
     let mut t = TestGame::new(2);
     let ga = t.battlefield(P0, "Golem Artisan");

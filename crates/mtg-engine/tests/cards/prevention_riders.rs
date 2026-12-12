@@ -36,7 +36,10 @@ fn ravenous_tyrannosaurus_deals_excess_damage_to_the_controller() {
 fn kharn_prevents_damage_and_an_opponent_gains_control_of_it() {
     cr!("615.5", "615.1a");
     ruling!("Khârn the Betrayer", "happens immediately");
-    ruling!("Khârn the Betrayer", "won't go onto the stack until after the spell or ability");
+    ruling!(
+        "Khârn the Betrayer",
+        "won't go onto the stack until after the spell or ability"
+    );
     assert_supported("Khârn the Betrayer");
     let mut t = TestGame::new(2);
     let kharn = t.battlefield(P0, "Khârn the Betrayer");
@@ -83,7 +86,10 @@ fn samite_ministration_gains_life_for_black_or_red_damage_prevented() {
 #[test]
 fn new_way_forward_redirects_the_prevented_amount_and_draws() {
     cr!("615.5", "609.7a", "603.12");
-    ruling!("New Way Forward", "You choose a source as New Way Forward resolves");
+    ruling!(
+        "New Way Forward",
+        "You choose a source as New Way Forward resolves"
+    );
     assert_supported("New Way Forward");
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P1, "Craw Wurm");

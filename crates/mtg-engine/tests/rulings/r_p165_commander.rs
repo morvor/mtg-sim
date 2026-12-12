@@ -60,9 +60,7 @@ fn commander_on_battlefield(t: &mut TestGame, p: PlayerId, name: &str) -> Object
 
 /// Records that `p` has cast the commander `name` from the command zone `n` times.
 fn set_casts(t: &mut TestGame, p: PlayerId, name: &str, n: u32) {
-    t.g.players[p.idx()]
-        .commander_casts
-        .insert(name.into(), n);
+    t.g.players[p.idx()].commander_casts.insert(name.into(), n);
     t.g.dirty = true;
     t.g.recompute();
 }
@@ -154,7 +152,10 @@ fn will_cycle_your_commander_is_not_required_and_choices_are_locked_at_announcem
     t.resolve_all();
     // Both modes: one Warrior (P1 controls one creature), then 1 damage (P0 controls
     // just the Warrior) to the Bears.
-    assert_eq!(crate::r_s01_common::with_subtype(&t, P0, "Warrior").len(), 1);
+    assert_eq!(
+        crate::r_s01_common::with_subtype(&t, P0, "Warrior").len(),
+        1
+    );
     assert_eq!(t.obj_now(bears).damage, 1);
 }
 
@@ -225,7 +226,11 @@ fn vexilus_praetor_protection_from_everything_on_commanders() {
     // Not blockable.
     let bears = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(cmdr, pl(P1))]);
-    assert!(!crate::r_s21_common::legal_blocks(&mut t, P1, &[(bears, cmdr)]));
+    assert!(!crate::r_s21_common::legal_blocks(
+        &mut t,
+        P1,
+        &[(bears, cmdr)]
+    ));
     // Damage is prevented: Pyroclasm.
     t.g.combat = None;
     t.set_step(P1, Step::PrecombatMain);
@@ -347,7 +352,13 @@ fn road_of_return_returns_one_chosen_commander_or_does_nothing() {
     let from = t.asked().len();
     cast_new(&mut t, P0, "Road of Return", &[]);
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), 1, "{:?}\n{}", asked_since(&t, from), t.dump_log());
+    assert_eq!(
+        t.hand_size(P0),
+        1,
+        "{:?}\n{}",
+        asked_since(&t, from),
+        t.dump_log()
+    );
     assert_eq!(t.g.command.len(), 1);
     // A commander on the battlefield: nothing.
     let mut t = commander_game(2);
@@ -414,7 +425,12 @@ fn crimson_honor_guard_triggers_every_end_step_and_checks_on_resolution() {
         if commander_in_response {
             lands_for_cost(&mut t, P1, "Hill Giant");
             // Put onto the battlefield in response (as an effect would).
-            t.g.move_object(c, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None);
+            t.g.move_object(
+                c,
+                Zone::Battlefield,
+                mtg_engine::events::MoveCause::Effect,
+                None,
+            );
             t.g.flush_events();
             t.g.recompute();
         }
@@ -770,7 +786,11 @@ fn chain_assassination_draws_if_the_target_survives_but_not_if_it_fizzles() {
         }
         let hand = t.hand_size(P0);
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand + usize::from(!fizzle), "fizzle: {fizzle}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + usize::from(!fizzle),
+            "fizzle: {fizzle}"
+        );
     }
 }
 

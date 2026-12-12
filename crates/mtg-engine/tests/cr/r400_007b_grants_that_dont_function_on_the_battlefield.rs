@@ -65,7 +65,8 @@ fn memnite_cast_with_archway_of_innovations_improvise_keeps_it_on_the_battlefiel
     let archway = t.battlefield(P0, "Archway of Innovation");
     t.lands(P0, "Island", 1);
     t.battlefield(P0, "Muraganda Petroglyphs");
-    t.activate(P0, archway, 1, &[]).expect("Archway's {U}, {T} ability");
+    t.activate(P0, archway, 1, &[])
+        .expect("Archway's {U}, {T} ability");
     t.resolve_all();
     let card = t.hand(P0, "Memnite");
     let spell = t.cast(P0, card).go();

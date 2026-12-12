@@ -40,6 +40,10 @@ fn an_opponent_scrying_doesnt_trigger_it() {
     t.answer(P1, DecisionKind::Scry, Answer::Split(vec![], vec![a]));
     mtg_engine::library::scry(&mut t.g, P1, 1);
     t.resolve_all();
-    assert_eq!(t.library_size(P1), 31, "the Island is on the bottom, not exiled");
+    assert_eq!(
+        t.library_size(P1),
+        31,
+        "the Island is on the bottom, not exiled"
+    );
     assert_eq!(t.library_size(P0), 30);
 }

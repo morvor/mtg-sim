@@ -144,7 +144,7 @@ fn felidar_retreat_second_mode_affects_creatures_as_it_resolves() {
 
 #[test]
 fn keeper_of_keys_checks_the_monarch_at_upkeep_and_on_resolution() {
-    cr!("603.4", "725.1");
+    cr!("603.4", "726.1");
     ruling!(
         "Keeper of Keys",
         "The last ability of Keeper of Keys checks to see if you're the monarch as your upkeep begins. If you're not, the ability won't trigger at all. You won't be able to do anything that would make you the monarch during your upkeep in time to have that ability trigger. The ability will also check to see if you're the monarch as it tries to resolve. If you're not the monarch at that time, the ability will have no effect."
@@ -344,10 +344,12 @@ fn kamahl_animated_land_keeps_its_types_and_abilities() {
     let cradle = t.battlefield(P0, "Gaea's Cradle");
     let forest = t.battlefield(P0, "Forest");
     mana(&mut t, P0, ManaType::G, 2);
-    t.activate(P0, kamahl, 0, &[Entity::Object(cradle)]).unwrap();
+    t.activate(P0, kamahl, 0, &[Entity::Object(cradle)])
+        .unwrap();
     t.resolve_all();
     mana(&mut t, P0, ManaType::G, 2);
-    t.activate(P0, kamahl, 0, &[Entity::Object(forest)]).unwrap();
+    t.activate(P0, kamahl, 0, &[Entity::Object(forest)])
+        .unwrap();
     t.resolve_all();
     let c = &t.obj_now(cradle).chars;
     assert!(c.card_types.contains(CardType::Land) && c.card_types.contains(CardType::Creature));
@@ -416,11 +418,36 @@ fn couriers_check_the_creature_type_only_until_the_effect_applies() {
         "Pearlspear Courier",
         "It checks the creature type when the ability is announced and resolved, but once the effect is placed on the creature, if its creature type changes the effect still continues."
     );
-    courier("Everglove Courier", "Llanowar Elves", ManaType::G, KeywordKind::Trample);
-    courier("Flamestick Courier", "Raging Goblin", ManaType::R, KeywordKind::Haste);
-    courier("Frightshroud Courier", "Scathe Zombies", ManaType::B, KeywordKind::Fear);
-    courier("Ghosthelm Courier", "Prodigal Sorcerer", ManaType::U, KeywordKind::Shroud);
-    courier("Pearlspear Courier", "Elite Vanguard", ManaType::W, KeywordKind::Vigilance);
+    courier(
+        "Everglove Courier",
+        "Llanowar Elves",
+        ManaType::G,
+        KeywordKind::Trample,
+    );
+    courier(
+        "Flamestick Courier",
+        "Raging Goblin",
+        ManaType::R,
+        KeywordKind::Haste,
+    );
+    courier(
+        "Frightshroud Courier",
+        "Scathe Zombies",
+        ManaType::B,
+        KeywordKind::Fear,
+    );
+    courier(
+        "Ghosthelm Courier",
+        "Prodigal Sorcerer",
+        ManaType::U,
+        KeywordKind::Shroud,
+    );
+    courier(
+        "Pearlspear Courier",
+        "Elite Vanguard",
+        ManaType::W,
+        KeywordKind::Vigilance,
+    );
 }
 
 #[test]

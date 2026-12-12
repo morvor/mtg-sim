@@ -28,7 +28,10 @@ fn remake(t: &mut TestGame, manifested: &str, other: &str) -> ObjectId {
     t.resolve_all();
     let m = t.g.current(cards[1]);
     assert!(t.obj(m).face_down && t.on_battlefield(m) && t.obj(m).controller == P1);
-    assert_eq!(t.zone(t.g.current(cards[0])), mtg_engine::object::Zone::Graveyard(P1));
+    assert_eq!(
+        t.zone(t.g.current(cards[0])),
+        mtg_engine::object::Zone::Graveyard(P1)
+    );
     m
 }
 

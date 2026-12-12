@@ -1,5 +1,5 @@
-//! CR 601.2 / 733 audit: a casting that can't be completed is reversed as a whole, with
-//! nothing paid and nothing triggered (CR 601.2, 733.1), and a spell can begin to be cast
+//! CR 601.2 / 734 audit: a casting that can't be completed is reversed as a whole, with
+//! nothing paid and nothing triggered (CR 601.2, 734.1), and a spell can begin to be cast
 //! only when a rule or effect allows it (CR 601.3), alternative costs included.
 
 use crate::r601_audit_common::*;
@@ -14,7 +14,7 @@ const DASH: CastMethod = CastMethod::Keyword(KeywordKind::Dash);
 
 #[test]
 fn an_illegal_cast_is_reversed_without_cast_triggers_or_payments() {
-    cr!("733.1", "601.2i", "601.2h");
+    cr!("734.1", "601.2i", "601.2h");
     supported("Monastery Swiftspear");
     // Lightning Bolt with no red mana can't be paid: the Forest stays untapped and the
     // Swiftspear's prowess doesn't trigger. With a Mountain, the Bolt is cast and prowess
@@ -27,7 +27,11 @@ fn an_illegal_cast_is_reversed_without_cast_triggers_or_payments() {
     assert!(t.in_hand(P0, "Lightning Bolt"));
     assert_eq!(untapped_lands(&t, P0), 1);
     t.settle();
-    assert_eq!(t.pt(spear), (1, 2), "no prowess trigger from a reversed cast");
+    assert_eq!(
+        t.pt(spear),
+        (1, 2),
+        "no prowess trigger from a reversed cast"
+    );
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.life(P1), 20);
     t.lands(P0, "Mountain", 1);
@@ -40,7 +44,7 @@ fn an_illegal_cast_is_reversed_without_cast_triggers_or_payments() {
 
 #[test]
 fn a_spell_without_a_legal_target_cant_be_cast_and_nothing_is_paid() {
-    cr!("601.2", "601.2c", "733.1");
+    cr!("601.2", "601.2c", "734.1");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 1);
     let growth = t.hand(P0, "Giant Growth");

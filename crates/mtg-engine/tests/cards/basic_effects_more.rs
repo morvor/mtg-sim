@@ -288,7 +288,11 @@ fn dose_of_dawnglow_blights_only_outside_your_main_phase() {
         t.resolve_all();
         let back = t.named_on_battlefield("Hill Giant");
         assert_eq!(back.len(), 1);
-        assert_eq!(t.counters(back[0], "-1/-1"), if main { 0 } else { 2 }, "main: {main}");
+        assert_eq!(
+            t.counters(back[0], "-1/-1"),
+            if main { 0 } else { 2 },
+            "main: {main}"
+        );
     }
 }
 
@@ -305,7 +309,10 @@ fn mausoleum_turnkey_an_opponent_chooses_a_card_from_your_graveyard() {
     t.resolve_all();
     let cands = last_target_candidates(&t, P1);
     assert!(cands.contains(&Entity::Object(giant)));
-    assert!(!cands.contains(&Entity::Object(wurm)), "only your graveyard");
+    assert!(
+        !cands.contains(&Entity::Object(wurm)),
+        "only your graveyard"
+    );
     assert!(t.in_hand(P0, "Grizzly Bears"));
     assert!(!t.in_hand(P0, "Hill Giant"));
 }
@@ -352,7 +359,10 @@ fn sorin_the_mirthless_takes_the_top_card_and_loses_its_mana_value() {
 fn nissas_defeat_draws_only_for_a_destroyed_nissa() {
     cr!("608.2h");
     assert_supported("Nissa's Defeat");
-    for (name, draws) in [("Nissa, Voice of Zendikar", true), ("Garruk Wildspeaker", false)] {
+    for (name, draws) in [
+        ("Nissa, Voice of Zendikar", true),
+        ("Garruk Wildspeaker", false),
+    ] {
         let mut t = TestGame::new(2);
         let pw = t.battlefield(P1, name);
         t.lands(P0, "Forest", 3);

@@ -1,4 +1,4 @@
-//! Double-faced cards put onto the battlefield transformed (CR 712.14a): "When ~ dies,
+//! Double-faced cards put onto the battlefield transformed (CR 712.11a): "When ~ dies,
 //! return it to the battlefield transformed", delayed returns, returns from the
 //! graveyard, and "exile ~, then return her to the battlefield transformed".
 
@@ -22,7 +22,7 @@ fn one_named(t: &TestGame, name: &str) -> ObjectId {
 
 #[test]
 fn dies_trigger_returns_the_card_transformed_under_your_control() {
-    cr!("712.14a", "400.7e");
+    cr!("712.11a", "400.7e");
     let mut t = TestGame::new(2);
     let hand = t.battlefield(P0, "Harvest Hand // Scrounged Scythe");
     murder(&mut t, P1, hand);
@@ -37,7 +37,7 @@ fn dies_trigger_returns_the_card_transformed_under_your_control() {
 
 #[test]
 fn tapped_and_transformed_with_counters() {
-    cr!("712.14a", "122.6");
+    cr!("712.11a", "122.6");
     let mut t = TestGame::new(2);
     let taq = t.battlefield(P0, "Ojer Taq, Deepest Foundation // Temple of Civilization");
     murder(&mut t, P1, taq);
@@ -46,7 +46,10 @@ fn tapped_and_transformed_with_counters() {
     assert_eq!(t.obj_now(temple).controller, P0);
 
     let mut t = TestGame::new(2);
-    let god = t.battlefield(P0, "Ojer Pakpatiq, Deepest Epoch // Temple of Cyclical Time");
+    let god = t.battlefield(
+        P0,
+        "Ojer Pakpatiq, Deepest Epoch // Temple of Cyclical Time",
+    );
     murder(&mut t, P1, god);
     let temple = one_named(&t, "Temple of Cyclical Time");
     assert!(t.obj_now(temple).tapped);
@@ -55,7 +58,7 @@ fn tapped_and_transformed_with_counters() {
 
 #[test]
 fn delayed_return_at_the_beginning_of_the_next_end_step() {
-    cr!("603.7a", "712.14a");
+    cr!("603.7a", "712.11a");
     let mut t = TestGame::new(2);
     let cathar = t.battlefield(P0, "Loyal Cathar");
     murder(&mut t, P1, cathar);
@@ -78,16 +81,10 @@ fn delayed_return_does_nothing_if_the_card_left_the_graveyard() {
     murder(&mut t, P1, cathar);
     let card = t.g.find_in_zone(Zone::Graveyard(P0), "Loyal Cathar")[0];
     // The card leaves the graveyard and comes back: it's a new object.
-    let exiled = t
-        .g
-        .move_object(card, Zone::Exile, events::MoveCause::Effect, None)
-        .unwrap();
-    t.g.move_object(
-        exiled,
-        Zone::Graveyard(P0),
-        events::MoveCause::Effect,
-        None,
-    );
+    let exiled =
+        t.g.move_object(card, Zone::Exile, events::MoveCause::Effect, None)
+            .unwrap();
+    t.g.move_object(exiled, Zone::Graveyard(P0), events::MoveCause::Effect, None);
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert!(t.named_on_battlefield("Unhallowed Cathar").is_empty());
@@ -97,7 +94,7 @@ fn delayed_return_does_nothing_if_the_card_left_the_graveyard() {
 #[test]
 fn when_you_sacrifice_it_returns_transformed_under_its_owners_control() {
     // The sacrificed permanent's own "when you sacrifice ~" ability looks back in time.
-    cr!("712.14a", "603.7a", "603.10a");
+    cr!("712.11a", "603.7a", "603.10a");
     let mut t = TestGame::new(2);
     let seer = t.battlefield(P0, "Viscera Seer");
     let egg = t.battlefield(P0, "Biolume Egg // Biolume Serpent");
@@ -114,7 +111,7 @@ fn when_you_sacrifice_it_returns_transformed_under_its_owners_control() {
 
 #[test]
 fn return_this_card_from_your_graveyard_transformed() {
-    cr!("712.14a", "602.5d");
+    cr!("712.11a", "602.5d");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 3);
     t.lands(P0, "Mountain", 4);
@@ -140,7 +137,7 @@ fn return_this_card_from_your_graveyard_transformed() {
 
 #[test]
 fn exile_her_then_return_her_transformed() {
-    cr!("712.14a", "400.7j", "306.5b");
+    cr!("712.11a", "400.7j", "306.5b");
     ruling!(
         "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
         "will enter with loyalty counters as normal"
@@ -150,19 +147,21 @@ fn exile_her_then_return_her_transformed() {
         "unless a spell or ability instructs you to put it onto the battlefield transformed, in which case it enters with its back face up"
     );
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    t.battlefield(
+        P0,
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    );
     let bears = t.battlefield(P0, "Grizzly Bears");
     murder(&mut t, P1, bears);
     let walker = one_named(&t, "Liliana, Defiant Necromancer");
     assert_eq!(t.obj_now(walker).face, FaceState::Back);
     assert_eq!(t.counters(walker, "loyalty"), 3);
     // "If you do": a 2/2 Zombie.
-    let zombies: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.has_subtype("Zombie") && o.controller == P0)
-        .map(|o| o.id)
-        .collect();
+    let zombies: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Zombie") && o.controller == P0)
+            .map(|o| o.id)
+            .collect();
     assert_eq!(zombies.len(), 1);
     assert_eq!(t.pt(zombies[0]), (2, 2));
 }
@@ -175,7 +174,10 @@ fn only_the_first_of_several_liliana_triggers_makes_a_zombie() {
         "only the first ability to resolve will create a Zombie token"
     );
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    t.battlefield(
+        P0,
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    );
     t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P1, "Grizzly Bears");
@@ -187,11 +189,10 @@ fn only_the_first_of_several_liliana_triggers_makes_a_zombie() {
     // Liliana (2/3) survives Pyroclasm; both Bears die: two triggers, one Zombie.
     let walker = one_named(&t, "Liliana, Defiant Necromancer");
     assert_eq!(t.counters(walker, "loyalty"), 3);
-    let zombies = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.has_subtype("Zombie"))
-        .count();
+    let zombies =
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Zombie"))
+            .count();
     assert_eq!(zombies, 1);
 }
 
@@ -199,14 +200,19 @@ fn only_the_first_of_several_liliana_triggers_makes_a_zombie() {
 fn liliana_dying_with_the_other_creature_makes_no_zombie() {
     cr!("400.7", "603.10a");
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    t.battlefield(
+        P0,
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    );
     t.battlefield(P0, "Grizzly Bears");
     t.lands(P1, "Swamp", 4);
     t.set_step(P1, Step::PrecombatMain);
     let wipe = t.hand(P1, "Damnation");
     t.cast(P1, wipe).go();
     t.resolve_all();
-    assert!(t.named_on_battlefield("Liliana, Defiant Necromancer").is_empty());
+    assert!(t
+        .named_on_battlefield("Liliana, Defiant Necromancer")
+        .is_empty());
     assert_eq!(
         t.g.permanents()
             .filter(|o| o.chars.has_subtype("Zombie"))
@@ -218,7 +224,7 @@ fn liliana_dying_with_the_other_creature_makes_no_zombie() {
 
 #[test]
 fn nissa_transforms_with_her_seventh_land() {
-    cr!("712.14a");
+    cr!("712.11a");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Nissa, Vastwood Seer // Nissa, Sage Animist");
     t.lands(P0, "Forest", 5);
@@ -237,7 +243,7 @@ fn nissa_transforms_with_her_seventh_land() {
 
 #[test]
 fn aura_returns_itself_transformed_when_the_enchanted_creature_dies() {
-    cr!("400.7f", "712.14a", "704.5m");
+    cr!("400.7f", "712.11a", "704.5m");
     ruling!(
         "Skin Invasion // Skin Shedder",
         "The controller of Skin Invasion, not the controller of the enchanted creature, returns Skin Invasion to the battlefield transformed."
@@ -258,7 +264,7 @@ fn aura_returns_itself_transformed_when_the_enchanted_creature_dies() {
 
 #[test]
 fn journey_to_eternity_returns_the_creature_then_itself() {
-    cr!("400.7f", "712.14a");
+    cr!("400.7f", "712.11a");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Swamp", 1);
@@ -298,7 +304,7 @@ fn journey_to_eternity_and_its_creature_destroyed_together_both_return() {
 
 #[test]
 fn aura_back_face_returns_attached_to_target_opponent() {
-    cr!("712.14a", "303.4");
+    cr!("712.11a", "303.4");
     let mut t = TestGame::new(2);
     let witch = t.battlefield(P0, "Accursed Witch // Infectious Curse");
     t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -311,7 +317,7 @@ fn aura_back_face_returns_attached_to_target_opponent() {
 
 #[test]
 fn aura_back_face_returns_attached_to_target_creature() {
-    cr!("712.14a", "303.4");
+    cr!("712.11a", "303.4");
     let mut t = TestGame::new(2);
     let strangler = t.battlefield(P0, "Vengeful Strangler // Strangling Grasp");
     let victim = t.battlefield(P1, "Grizzly Bears");
@@ -324,7 +330,7 @@ fn aura_back_face_returns_attached_to_target_creature() {
 
 #[test]
 fn a_stolen_loyal_cathar_returns_under_your_control() {
-    cr!("603.7a", "712.14a");
+    cr!("603.7a", "712.11a");
     ruling!(
         "Loyal Cathar // Unhallowed Cathar",
         "If you gain control of a Loyal Cathar owned by another player and it dies, it will be put into to its owner's graveyard and then return to the battlefield under your control."
@@ -379,7 +385,7 @@ fn galleon_attacks(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn exiled_at_end_of_combat_then_returned_transformed() {
-    cr!("603.7a", "712.14a", "400.7");
+    cr!("603.7a", "712.11a", "400.7");
     ruling!(
         "Conqueror's Galleon // Conqueror's Foothold",
         "Conqueror's Galleon is exiled and then returned to battlefield transformed. It will be considered a new object entering the battlefield. Notably, it will return to the battlefield untapped."
@@ -401,7 +407,10 @@ fn exiled_at_end_of_combat_then_returned_transformed() {
     assert_eq!(o.controller, P0);
     assert!(!o.tapped);
     assert!(o.is(types::CardType::Land));
-    assert!(t.g.find_in_zone(Zone::Exile, "Conqueror's Galleon").is_empty());
+    assert!(t
+        .g
+        .find_in_zone(Zone::Exile, "Conqueror's Galleon")
+        .is_empty());
 }
 
 #[test]
@@ -419,5 +428,8 @@ fn a_galleon_that_dies_in_combat_isnt_exiled_or_returned() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Conqueror's Galleon"));
     assert!(t.named_on_battlefield("Conqueror's Foothold").is_empty());
-    assert!(t.g.find_in_zone(Zone::Exile, "Conqueror's Galleon").is_empty());
+    assert!(t
+        .g
+        .find_in_zone(Zone::Exile, "Conqueror's Galleon")
+        .is_empty());
 }

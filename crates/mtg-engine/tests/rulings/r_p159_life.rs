@@ -294,7 +294,10 @@ fn exquisite_archangel_dealt_lethal_damage_with_you_still_applies() {
         let src = t.battlefield(P1, "Mountain");
         t.answer_yes(P0, exile);
         t.g.deal_damage_batch(
-            vec![(src, Entity::Player(P0), 3), (src, Entity::Object(angel), 5)],
+            vec![
+                (src, Entity::Player(P0), 3),
+                (src, Entity::Object(angel), 5),
+            ],
             false,
         );
         t.settle();

@@ -37,8 +37,7 @@ fn each_player_may_search(l: &str, b: &mut Builder) -> Option<Effect> {
         b.targets.truncate(saved);
         return None;
     };
-    b.named
-        .push((SEARCHED_NAME.to_string(), Sel::Var(OPTED)));
+    b.named.push((SEARCHED_NAME.to_string(), Sel::Var(OPTED)));
     Some(Effect::seq(vec![
         Effect::Store {
             var: OPTED,

@@ -56,7 +56,7 @@ fn both_pass(t: &mut TestGame, first: PlayerId) {
 
 #[test]
 fn sundial_ends_the_turn_in_order_exiling_even_uncounterable_spells() {
-    cr!("724.1", "724.1b", "724.1c", "724.1d", "724.1f", "514.1");
+    cr!("725.1", "725.1b", "725.1c", "725.1d", "725.1f", "514.1");
     ruling!(
         "Sundial of the Infinite",
         "Ending the turn this way means the following things happen in order: 1) All spells and abilities on the stack are exiled."
@@ -124,7 +124,7 @@ fn sundial_ends_the_turn_in_order_exiling_even_uncounterable_spells() {
 
 #[test]
 fn ending_the_turn_early_delays_beginning_of_step_triggers_to_the_next_turn() {
-    cr!("724.1e", "603.7b", "504.1");
+    cr!("725.1e", "603.7b", "504.1");
     ruling!(
         "Sundial of the Infinite",
         "If Sundial of the Infinite's ability is activated before the end step, any \"at the beginning of the end step\"-triggered abilities won't get the chance to trigger that turn because the end step is skipped."
@@ -178,7 +178,7 @@ fn ending_the_turn_early_delays_beginning_of_step_triggers_to_the_next_turn() {
 
 #[test]
 fn obeka_ending_the_turn_after_next_end_step_triggers_doesnt_retrigger_them() {
-    cr!("724.1b", "603.7b");
+    cr!("725.1b", "603.7b");
     ruling!(
         "Obeka, Brute Chronologist",
         "If the turn ends during the end step after \"At the beginning of the next end step\" abilities have triggered but before they've resolved, those abilities won't trigger again next turn."
@@ -250,7 +250,7 @@ fn record_priority(t: &mut TestGame) -> Arc<Mutex<Vec<PrioritySeen>>> {
 
 #[test]
 fn sundial_earliest_in_your_upkeep_after_upkeep_triggers() {
-    cr!("502.4", "503.1", "724.1b");
+    cr!("502.4", "503.1", "725.1b");
     ruling!(
         "Sundial of the Infinite",
         "The earliest that you can activate Sundial of the Infinite's ability is during your upkeep step, after abilities that trigger \"at the beginning of your upkeep\" have been put onto the stack but before they resolve."

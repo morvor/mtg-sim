@@ -63,7 +63,7 @@ fn schema_thief_copies_what_the_artifact_is_copying() {
 
 #[test]
 fn city_of_death_copies_what_the_token_is_copying() {
-    cr!("707.3", "714.2b");
+    cr!("707.3", "715.2b");
     ruling!(
         "City of Death",
         "If the copied token is copying something else (for example, if the copied token is one previously created by this ability), then the token enters the battlefield as whatever that token copied."
@@ -336,13 +336,12 @@ fn a_token_copy_of_a_face_down_creature_is_a_face_up_2_2_with_no_abilities() {
     t.resolve_all();
     crate::r_s02_common::destroy(&mut t, bears);
     t.resolve_all();
-    let manifested: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.obj(*o).face_down)
-        .collect();
+    let manifested: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.obj(*o).face_down)
+            .collect();
     assert_eq!(manifested.len(), 1);
     let fd = manifested[0];
     // A token copy of it: a face-up colorless 2/2 with no name or abilities.

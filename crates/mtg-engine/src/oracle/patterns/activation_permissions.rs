@@ -58,9 +58,7 @@ fn permission(r: &str) -> Option<ActivationPermission> {
         perm.loyalty_per_turn = Some(2);
         return Some(perm);
     }
-    let (group, those) = r
-        .strip_prefix("abilities of ")?
-        .split_once(" as though ")?;
+    let (group, those) = r.strip_prefix("abilities of ")?.split_once(" as though ")?;
     if those != "those creatures had haste" && those != "it had haste" {
         return None;
     }

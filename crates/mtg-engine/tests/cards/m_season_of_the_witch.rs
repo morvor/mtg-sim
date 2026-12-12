@@ -8,7 +8,10 @@ use mtg_engine::*;
 fn destroys_creatures_that_could_have_attacked_but_didnt() {
     interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     cr!("508.1a", "603.2");
-    ruling!("Season of the Witch", "could have been declared as an attacker during that turn");
+    ruling!(
+        "Season of the Witch",
+        "could have been declared as an attacker during that turn"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Season of the Witch");
     let idle = t.battlefield(P0, "Grizzly Bears");
@@ -25,7 +28,10 @@ fn destroys_creatures_that_could_have_attacked_but_didnt() {
     assert!(t.on_battlefield(attacker), "attacked");
     assert!(t.on_battlefield(sick), "summoning sick: couldn't attack");
     assert!(t.on_battlefield(wall), "defender: couldn't attack");
-    assert!(t.on_battlefield(theirs), "not its controller's turn: couldn't attack");
+    assert!(
+        t.on_battlefield(theirs),
+        "not its controller's turn: couldn't attack"
+    );
 }
 
 #[test]
@@ -45,7 +51,10 @@ fn tapped_creatures_survive() {
 fn creatures_that_arrived_after_attackers_were_declared_survive() {
     interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     cr!("508.1a");
-    ruling!("Season of the Witch", "A creature won’t be destroyed if it was unable to attack that turn");
+    ruling!(
+        "Season of the Witch",
+        "A creature won’t be destroyed if it was unable to attack that turn"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Season of the Witch");
     let idle = t.battlefield(P0, "Grizzly Bears");
@@ -72,7 +81,10 @@ fn it_triggers_at_each_end_step_for_the_active_players_creatures() {
     t.set_step(P0, Step::End);
     t.advance_to(P1, Step::End);
     t.resolve_all();
-    assert!(!t.on_battlefield(theirs), "could attack during P1's turn and didn't");
+    assert!(
+        !t.on_battlefield(theirs),
+        "could attack during P1's turn and didn't"
+    );
     assert!(t.on_battlefield(mine), "couldn't attack during P1's turn");
 }
 
@@ -102,7 +114,10 @@ fn a_creature_whose_cost_to_attack_could_be_paid_could_attack() {
     t.lands(P0, "Plains", 2);
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert!(!t.on_battlefield(bears), "P0 could have paid {{2}} to attack with it");
+    assert!(
+        !t.on_battlefield(bears),
+        "P0 could have paid {{2}} to attack with it"
+    );
 }
 
 #[test]

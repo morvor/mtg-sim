@@ -14,7 +14,13 @@ const CYCLONUS: &str = "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter
 
 /// Converts `id` with an effect of no source.
 fn convert(t: &mut TestGame, id: ObjectId) {
-    run(t, P0, None, ka(KeywordAction::Convert, Sel::Target(0), 1), &[Entity::Object(id)]);
+    run(
+        t,
+        P0,
+        None,
+        ka(KeywordAction::Convert, Sel::Target(0), 1),
+        &[Entity::Object(id)],
+    );
     t.resolve_all();
 }
 
@@ -34,7 +40,7 @@ fn wolves(t: &TestGame) -> usize {
 
 #[test]
 fn converting_turns_a_permanent_so_its_other_face_is_up() {
-    cr!("701.28a");
+    cr!("701.28a", "701.28c");
     ruling!(
         "Goldbug, Humanity's Ally // Goldbug, Scrappy Scout",
         "Converting a permanent doesn't affect any Auras or Equipment that are attached to it. Similarly, any counters on the permanent will remain on that permanent after it converts."
@@ -122,15 +128,15 @@ fn converting_isnt_turning_face_up_or_face_down() {
     assert!(!t.obj_now(goldbug).face_down);
     assert_eq!(transformed_events(&t), 2);
     assert_eq!(t.counters(farseer, counters::PLUS1), 0);
-    assert!(!t.turn_events.iter().any(|e| matches!(
-        e,
-        Event::TurnedFaceUp { .. } | Event::TurnedFaceDown { .. }
-    )));
+    assert!(!t
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::TurnedFaceUp { .. } | Event::TurnedFaceDown { .. })));
 }
 
 #[test]
 fn a_permanent_that_isnt_double_faced_doesnt_convert() {
-    cr!("701.28c");
+    cr!("701.28d");
     ruling!(
         "Ugin's Mastery",
         "While face down, a transforming double-faced card can't transform or convert."
@@ -156,7 +162,13 @@ fn a_permanent_that_isnt_double_faced_doesnt_convert() {
     // A face-down double-faced permanent doesn't either.
     let mut t = TestGame::new(2);
     let card = t.library_top(P0, GOLDBUG);
-    run(&mut t, P0, None, ka(KeywordAction::Manifest, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::Manifest, Sel::None, 1),
+        &[],
+    );
     let manifested = t.g.current(card);
     assert!(t.obj_now(manifested).face_down);
     convert(&mut t, manifested);
@@ -168,7 +180,7 @@ fn a_permanent_that_isnt_double_faced_doesnt_convert() {
 
 #[test]
 fn a_permanent_doesnt_convert_into_an_instant_or_sorcery_face() {
-    cr!("701.28d");
+    cr!("701.28e");
     let mut t = TestGame::new(2);
     // Invasion of Alara's back face is Awaken the Maelstrom, a sorcery.
     let siege = t.battlefield(P0, "Invasion of Alara");
@@ -186,7 +198,7 @@ fn a_permanent_doesnt_convert_into_an_instant_or_sorcery_face() {
 
 #[test]
 fn an_ability_of_a_permanent_doesnt_convert_it_if_it_converted_since_it_was_put_on_the_stack() {
-    cr!("701.28e");
+    cr!("701.28f");
     // Jetfire, Air Guardian: "{U}{U}{U}: Convert Jetfire, then adapt 3."
     let mut t = TestGame::new(2);
     let jetfire = t.battlefield(P0, JETFIRE);
@@ -197,11 +209,17 @@ fn an_ability_of_a_permanent_doesnt_convert_it_if_it_converted_since_it_was_put_
     t.activate(P0, jetfire, 0, &[]).expect("activate again");
     assert_eq!(t.stack_len(), 2);
     t.resolve();
-    assert_eq!(t.obj_now(jetfire).chars.name, "Jetfire, Ingenious Scientist");
+    assert_eq!(
+        t.obj_now(jetfire).chars.name,
+        "Jetfire, Ingenious Scientist"
+    );
     assert_eq!(t.counters(jetfire, counters::PLUS1), 3);
     // The other activation doesn't convert it back (and adapt does nothing).
     t.resolve();
-    assert_eq!(t.obj_now(jetfire).chars.name, "Jetfire, Ingenious Scientist");
+    assert_eq!(
+        t.obj_now(jetfire).chars.name,
+        "Jetfire, Ingenious Scientist"
+    );
     assert_eq!(t.counters(jetfire, counters::PLUS1), 3);
     assert_eq!(transformed_events(&t), 2);
     // Transforming counts too: an activation put on the stack before it transformed
@@ -220,15 +238,21 @@ fn an_ability_of_a_permanent_doesnt_convert_it_if_it_converted_since_it_was_put_
         },
         &[],
     );
-    assert_eq!(t.obj_now(jetfire).chars.name, "Jetfire, Ingenious Scientist");
+    assert_eq!(
+        t.obj_now(jetfire).chars.name,
+        "Jetfire, Ingenious Scientist"
+    );
     t.resolve();
-    assert_eq!(t.obj_now(jetfire).chars.name, "Jetfire, Ingenious Scientist");
+    assert_eq!(
+        t.obj_now(jetfire).chars.name,
+        "Jetfire, Ingenious Scientist"
+    );
     assert_eq!(t.counters(jetfire, counters::PLUS1), 3);
 }
 
 #[test]
 fn a_permanent_that_cant_transform_cant_convert() {
-    cr!("701.28f");
+    cr!("701.28g");
     let mut t = TestGame::new(2);
     t.custom(
         P0,
@@ -270,7 +294,7 @@ fn a_permanent_that_cant_transform_cant_convert() {
 
 #[test]
 fn if_you_do_after_convert_is_whether_it_converted() {
-    cr!("701.28a", "701.28f");
+    cr!("701.28a", "701.28g");
     supported(CYCLONUS);
     // Cyclonus, Cybertronian Fighter: "Whenever Cyclonus deals combat damage to a player,
     // convert it. If you do, there is an additional beginning phase after this phase."
@@ -309,17 +333,10 @@ fn if_you_do_after_convert_is_whether_it_converted() {
         t.set_step(P0, mtg_engine::turn::Step::BeginningOfCombat);
         t.attack(&[(c, Entity::Player(P1))], &[]);
         assert_eq!(t.life(P1), 15);
-        let extra = t
-            .g
-            .turn
-            .schedule
-            .contains(&mtg_engine::turn::Step::Untap);
+        let extra = t.g.turn.schedule.contains(&mtg_engine::turn::Step::Untap);
         (t.obj_now(c).chars.name.to_string(), extra)
     };
-    assert_eq!(
-        fighter(false),
-        ("Cyclonus, the Saboteur".to_string(), true)
-    );
+    assert_eq!(fighter(false), ("Cyclonus, the Saboteur".to_string(), true));
     // It can't convert: no additional beginning phase.
     assert_eq!(
         fighter(true),

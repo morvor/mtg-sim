@@ -116,7 +116,7 @@ fn skyclave_cast(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn awakened_skyclave_is_a_creature_spell_and_a_land_once_on_the_battlefield() {
-    cr!("310.12b", "712.11a");
+    cr!("310.12b", "712.8a");
     ruling!(
         "Invasion of Zendikar // Awakened Skyclave",
         "Awakened Skyclave is cast as a creature spell. It can be countered and otherwise responded to. It won't be a land in addition to its other types until it enters the battlefield."
@@ -324,9 +324,9 @@ fn borderland_explorer_discards_in_turn_order_then_all_at_once() {
         P1,
         |d| matches!(d, Decision::ChooseEntities { .. } | Decision::YesNo { .. }),
         |g| {
-            let shown = g.turn_events.iter().filter(|e| {
-                matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED)
-            });
+            let shown = g.turn_events.iter().filter(
+                |e| matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED),
+            );
             (g.player(PlayerId(0)).graveyard.len(), shown.count())
         },
     );
@@ -368,7 +368,7 @@ fn taps_for_red(t: &TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn roar_of_the_fifth_people_chapter_two_has_no_duration() {
-    cr!("714.2b", "611.2a");
+    cr!("715.2b", "611.2a");
     ruling!(
         "Huatli, Poet of Unity // Roar of the Fifth People",
         "Roar of the Fifth People's second chapter ability doesn't have a duration. It will continue to apply as long as Roar of the Fifth People remains on the battlefield."

@@ -40,7 +40,14 @@ fn cast_on(t: &mut TestGame, p: PlayerId, name: &str, land: &str, n: usize, targ
 /// Growth. Returns the Giant.
 fn stolen_6_6_giant(t: &mut TestGame) -> ObjectId {
     let giant = t.battlefield(P1, "Hill Giant");
-    cast_on(t, P0, "Act of Treason", "Mountain", 3, Entity::Object(giant));
+    cast_on(
+        t,
+        P0,
+        "Act of Treason",
+        "Mountain",
+        3,
+        Entity::Object(giant),
+    );
     cast_on(t, P0, "Giant Growth", "Forest", 1, Entity::Object(giant));
     assert_eq!(t.obj_now(giant).controller, P0);
     assert_eq!(pt(t, giant), (6, 6));
@@ -59,7 +66,14 @@ fn swords_to_plowshares_gives_the_last_controller_life_equal_to_the_last_known_p
     // "Exile target creature. Its controller gains life equal to its power." Its controller
     // and its power are as it last existed on the battlefield: P0, 6 (the card in exile is
     // P1's 3/3 Hill Giant).
-    cast_on(&mut t, P1, "Swords to Plowshares", "Plains", 1, Entity::Object(giant));
+    cast_on(
+        &mut t,
+        P1,
+        "Swords to Plowshares",
+        "Plains",
+        1,
+        Entity::Object(giant),
+    );
     assert!(t.in_exile("Hill Giant"));
     assert_eq!(t.life(P0), 26);
     assert_eq!(t.life(P1), 20);
@@ -72,7 +86,14 @@ fn condemn_uses_the_last_known_toughness_and_controller_of_what_it_put_into_a_li
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
     // Act of Treason gives it haste: P0 attacks P1 with it, then makes it 6/6.
-    cast_on(&mut t, P0, "Act of Treason", "Mountain", 3, Entity::Object(giant));
+    cast_on(
+        &mut t,
+        P0,
+        "Act of Treason",
+        "Mountain",
+        3,
+        Entity::Object(giant),
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     t.answer(
         P0,
@@ -82,7 +103,14 @@ fn condemn_uses_the_last_known_toughness_and_controller_of_what_it_put_into_a_li
     t.advance_to(P0, Step::DeclareAttackers);
     t.settle();
     assert!(t.g.is_attacking(giant));
-    cast_on(&mut t, P0, "Giant Growth", "Forest", 1, Entity::Object(giant));
+    cast_on(
+        &mut t,
+        P0,
+        "Giant Growth",
+        "Forest",
+        1,
+        Entity::Object(giant),
+    );
     // "Put target attacking creature on the bottom of its owner's library. Its controller
     // gains life equal to its toughness." The effect moved it to a hidden zone: its last
     // known information is used, so P0 (its controller) gains 6.
@@ -131,7 +159,14 @@ fn an_ability_of_a_source_that_left_and_returned_uses_the_source_as_it_last_exis
     t.activate(P0, elder, 0, &[Entity::Player(P1)])
         .expect("ability");
     // In response it becomes 4/4, then is exiled and returned (a new 1/1 object).
-    cast_on(&mut t, P0, "Giant Growth", "Forest", 1, Entity::Object(elder));
+    cast_on(
+        &mut t,
+        P0,
+        "Giant Growth",
+        "Forest",
+        1,
+        Entity::Object(elder),
+    );
     cast_on(&mut t, P0, "Cloudshift", "Plains", 1, Entity::Object(elder));
     let new_elder = t.g.current(elder);
     assert_ne!(new_elder, elder);

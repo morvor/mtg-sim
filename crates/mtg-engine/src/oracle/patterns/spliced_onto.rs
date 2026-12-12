@@ -21,16 +21,17 @@ fn set_discard_filter(e: &mut Effect, f: &Filter) -> bool {
             };
             true
         }
-        Effect::Seq(v) => v.iter_mut().fold(false, |a, x| set_discard_filter(x, f) || a),
+        Effect::Seq(v) => v
+            .iter_mut()
+            .fold(false, |a, x| set_discard_filter(x, f) || a),
         Effect::AsPlayer { effect, .. } => set_discard_filter(effect, f),
         _ => false,
     }
 }
 
 fn discard_spliced_names(l: &str, b: &mut Builder) -> Option<Effect> {
-    let head = end(l).strip_suffix(
-        " discards each card with the same name as a card spliced onto that spell",
-    )?;
+    let head = end(l)
+        .strip_suffix(" discards each card with the same name as a card spliced onto that spell")?;
     let spell = b.it.clone();
     if !matches!(spell, Sel::Target(_)) {
         return None;

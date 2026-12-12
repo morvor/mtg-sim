@@ -33,9 +33,16 @@ fn note_name_and_put_face_down(text: &str, ctx: &CompileContext) -> Option<Vec<A
         .or_else(|| quoted.strip_suffix('"'))?;
     let mut granted = Vec::new();
     for q in quoted.split("\" and \"") {
-        let q = if q.ends_with('.') { q.to_string() } else { format!("{q}.") };
+        let q = if q.ends_with('.') {
+            q.to_string()
+        } else {
+            format!("{q}.")
+        };
         let parsed = crate::oracle::parse_ability(&q, ctx)?;
-        if parsed.iter().any(|a| matches!(a.kind, AbilityKind::Unsupported(_))) {
+        if parsed
+            .iter()
+            .any(|a| matches!(a.kind, AbilityKind::Unsupported(_)))
+        {
             return None;
         }
         granted.extend(parsed);
@@ -60,7 +67,10 @@ fn note_name_and_put_face_down(text: &str, ctx: &CompileContext) -> Option<Vec<A
     }
     to.with_mods
         .extend(granted.into_iter().map(Modification::AddAbility));
-    act.body.effect = Effect::Seq(vec![Effect::Custom(NOTE_NAME.into()), Effect::Move { what, to }]);
+    act.body.effect = Effect::Seq(vec![
+        Effect::Custom(NOTE_NAME.into()),
+        Effect::Move { what, to },
+    ]);
     Some(vec![AbilityDef::with_link(kind, text, a.link)])
 }
 

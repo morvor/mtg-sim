@@ -26,7 +26,7 @@
 //! 2026 mutation run of `permissions.rs`, docs/MUTATION.md). The same fix lets the card's
 //! other own ways that aren't alternative costs combine with Omniscience too: fused
 //! (CR 702.102a), "as though it had flash if it's cast using teamwork" (Quantum Reduction),
-//! offering (CR 702.48a) and prototyped (CR 718.3); never its own alternative costs (evoke,
+//! offering (CR 702.48a) and prototyped (CR 719.3); never its own alternative costs (evoke,
 //! bestow, overload, casting it face down: 118.9a).
 
 use mtg_engine::decision::{Answer, Decision};
@@ -141,7 +141,11 @@ fn omniscience_and_the_other_wordings_of_flash_for_an_additional_cost() {
         let bears = t.battlefield(P1, "Grizzly Bears");
         let scouring = t.hand(P0, "Tegwyll's Scouring");
         opponents_upkeep(&mut t);
-        assert!(t.cast(P0, scouring).method(CastMethod::Free).try_go().is_err());
+        assert!(t
+            .cast(P0, scouring)
+            .method(CastMethod::Free)
+            .try_go()
+            .is_err());
         let flash = flash_way(&t, scouring);
         let cast = t.cast(P0, scouring).method(flash).try_go();
         if flyers == 2 {
@@ -304,7 +308,12 @@ fn omniscience_and_flash_if_cast_using_teamwork() {
     let c = t.hand(P0, "Quantum Reduction");
     t.set_step(P1, Step::BeginningOfCombat);
     let teamwork = CastMethod::Keyword(KeywordKind::Teamwork);
-    assert!(t.cast(P0, c).method(CastMethod::Free).target(wurm).try_go().is_err());
+    assert!(t
+        .cast(P0, c)
+        .method(CastMethod::Free)
+        .target(wurm)
+        .try_go()
+        .is_err());
     t.clear_answers();
     t.cast(P0, c).method(teamwork).target(wurm).go();
     assert!(t.obj(bears).tapped);
@@ -326,7 +335,11 @@ fn omniscience_and_offering() {
     let patron = t.hand(P0, "Patron of the Kitsune");
     t.set_step(P1, Step::Upkeep);
     t.g.turn.priority = Some(P0);
-    assert!(t.cast(P0, patron).method(CastMethod::Free).try_go().is_err());
+    assert!(t
+        .cast(P0, patron)
+        .method(CastMethod::Free)
+        .try_go()
+        .is_err());
     t.cast(P0, patron)
         .method(CastMethod::Keyword(KeywordKind::Offering))
         .go();
@@ -340,7 +353,7 @@ fn omniscience_and_offering() {
 /// prototyped without paying its mana cost, it's a 3/2.
 #[test]
 fn omniscience_casts_a_prototype_card_prototyped_without_paying_its_mana_cost() {
-    cr!("718.3", "702.160a", "118.9");
+    cr!("719.3", "702.160a", "118.9");
     ruling!(
         "Blitz Automaton",
         "if an effect allows you to cast an artifact card without paying its mana cost, you could either cast Blitz Automaton normally, or as a prototyped spell."
@@ -402,7 +415,12 @@ fn omniscience_doesnt_combine_with_the_cards_own_alternative_costs() {
     let kestia = t.hand(P0, "Kestia, the Cultivator");
     let bestow = CastMethod::Keyword(KeywordKind::Bestow);
     assert!(!free_with(&t, kestia, bestow.clone()));
-    assert!(t.cast(P0, kestia).method(bestow).target(bears).try_go().is_err());
+    assert!(t
+        .cast(P0, kestia)
+        .method(bestow)
+        .target(bears)
+        .try_go()
+        .is_err());
     t.clear_answers();
     t.cast(P0, kestia).method(CastMethod::Free).go();
     t.resolve_all();
@@ -418,7 +436,10 @@ fn omniscience_doesnt_combine_with_the_cards_own_alternative_costs() {
     let overload = CastMethod::Keyword(KeywordKind::Overload);
     assert!(!free_with(&t, rift, overload.clone()));
     assert!(t.cast(P0, rift).method(overload).try_go().is_err());
-    t.cast(P0, rift).method(CastMethod::Free).target(theirs).go();
+    t.cast(P0, rift)
+        .method(CastMethod::Free)
+        .target(theirs)
+        .go();
     t.resolve_all();
     assert!(!t.on_battlefield(theirs));
     assert!(t.on_battlefield(other));

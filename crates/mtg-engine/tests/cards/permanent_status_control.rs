@@ -699,12 +699,11 @@ fn kain_the_damaged_player_gains_control_and_you_draw_that_many() {
     assert_eq!(controller(&t, kain), P1);
     assert_eq!(t.hand_size(P0), hand + 2);
     assert_eq!(t.life(P0), life - 2);
-    let treasures: Vec<ObjectId> = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.obj_now(*o).chars.has_subtype("Treasure"))
-        .collect();
+    let treasures: Vec<ObjectId> =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.obj_now(*o).chars.has_subtype("Treasure"))
+            .collect();
     assert_eq!(treasures.len(), 2);
     assert!(treasures
         .iter()

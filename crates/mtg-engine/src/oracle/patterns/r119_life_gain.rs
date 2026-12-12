@@ -33,12 +33,13 @@ fn gain_life_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<A
     // In a replacement effect, the event's player is the trigger player and "that much"
     // is the event's amount.
     let effect = match (r, &who) {
-        ("that player loses that much life instead", PlayerFilter::Opponent | PlayerFilter::Any) => {
-            Effect::LoseLife {
-                who: PlayerRef::TriggerPlayer,
-                n: Value::EventAmount,
-            }
-        }
+        (
+            "that player loses that much life instead",
+            PlayerFilter::Opponent | PlayerFilter::Any,
+        ) => Effect::LoseLife {
+            who: PlayerRef::TriggerPlayer,
+            n: Value::EventAmount,
+        },
         (
             "draw that many cards instead" | "you draw that many cards instead",
             PlayerFilter::You,

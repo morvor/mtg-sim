@@ -91,7 +91,11 @@ fn vito_life_gained_by_a_teammate_doesnt_trigger_it() {
     let mut t = two_headed_giant();
     t.answer_targets(P0, &[Entity::Player(P2)]);
     assert_eq!(
-        teammate_then_you_gain(&mut t, "Vito, Thorn of the Dusk Rose", "loses that much life"),
+        teammate_then_you_gain(
+            &mut t,
+            "Vito, Thorn of the Dusk Rose",
+            "loses that much life"
+        ),
         (0, 1)
     );
     assert_eq!(t.life(P2), 26);

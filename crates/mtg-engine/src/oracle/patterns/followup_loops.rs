@@ -41,7 +41,10 @@ enum Param {
 }
 
 fn card_type_word(w: &str) -> Option<&'static str> {
-    let w = w.strip_prefix("a ").or_else(|| w.strip_prefix("an ")).unwrap_or(w);
+    let w = w
+        .strip_prefix("a ")
+        .or_else(|| w.strip_prefix("an "))
+        .unwrap_or(w);
     Some(match w {
         "artifact" | "artifacts" => "Artifact",
         "creature" | "creatures" => "Creature",
@@ -114,10 +117,9 @@ fn mentioned(j: &J, p: &Param, out: &mut Vec<Param>) {
                         }
                     }
                     (Param::ManaValue(_), "ManaValue", J::Array(a)) if a.len() == 2 => {
-                        if let (Some("Eq"), Some(n)) = (
-                            a[0].as_str(),
-                            a[1].get("Const").and_then(J::as_i64),
-                        ) {
+                        if let (Some("Eq"), Some(n)) =
+                            (a[0].as_str(), a[1].get("Const").and_then(J::as_i64))
+                        {
                             let x = Param::ManaValue(n);
                             if !out.contains(&x) {
                                 out.push(x);
@@ -384,7 +386,9 @@ pub(crate) fn and_if_or_whenever(s: &str, b: &mut Builder) -> Option<Effect> {
         }
         let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
         let ea = crate::oracle::effects::parse_sentence(a, b);
-        let ec = ea.as_ref().and_then(|_| crate::oracle::effects::parse_sentence(c, b));
+        let ec = ea
+            .as_ref()
+            .and_then(|_| crate::oracle::effects::parse_sentence(c, b));
         if let (Some(ea), Some(ec)) = (ea, ec) {
             return Some(Effect::seq(vec![ea, ec]));
         }
@@ -393,7 +397,6 @@ pub(crate) fn and_if_or_whenever(s: &str, b: &mut Builder) -> Option<Effect> {
     }
     None
 }
-
 
 fn is_header(e: &Effect) -> bool {
     matches!(e, Effect::Repeat { effect, .. } | Effect::InTurnOrder { effect, .. } if matches!(**effect, Effect::Noop))
@@ -439,6 +442,10 @@ mod tests {
             assert!(compiled(ty, text).is_some(), "{text}");
         }
         // Nothing the process is about to replace.
-        assert!(compiled("Sorcery", "Draw a card. Then repeat this process for an enchantment.").is_none());
+        assert!(compiled(
+            "Sorcery",
+            "Draw a card. Then repeat this process for an enchantment."
+        )
+        .is_none());
     }
 }

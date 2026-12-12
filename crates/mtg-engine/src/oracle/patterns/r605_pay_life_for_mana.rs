@@ -19,8 +19,8 @@ fn pay_life_for_mana(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
         return None;
     }
     let lower = block.trim().to_lowercase();
-    let rest =
-        lower.strip_prefix("until end of turn, any time you could activate a mana ability, you may ")?;
+    let rest = lower
+        .strip_prefix("until end of turn, any time you could activate a mana ability, you may ")?;
     let (cost, then) = rest.split_once(". if you do, ")?;
     let (cost, loyalty) = crate::oracle::costs::parse_cost(cost)?;
     if loyalty

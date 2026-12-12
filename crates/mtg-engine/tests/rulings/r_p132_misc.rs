@@ -152,7 +152,13 @@ fn creeping_renaissance_offers_the_permanent_types() {
         })
         .collect();
     let opts = &options[0];
-    for ty in ["artifact", "creature", "enchantment", "land", "planeswalker"] {
+    for ty in [
+        "artifact",
+        "creature",
+        "enchantment",
+        "land",
+        "planeswalker",
+    ] {
         assert!(opts.iter().any(|o| o == ty), "{ty} in {opts:?}");
     }
     for ty in ["instant", "sorcery", "kindred"] {
@@ -214,8 +220,9 @@ fn mystic_retrieval_cant_target_itself() {
         ))
         .go();
     let cands = target_candidates(&t, P0, from);
-    assert!(cands.iter().all(|c| !c.contains(&obj(spell))
-        && !c.contains(&obj(mr))));
+    assert!(cands
+        .iter()
+        .all(|c| !c.contains(&obj(spell)) && !c.contains(&obj(mr))));
     assert!(cands[0].contains(&obj(bolt)));
 }
 
@@ -285,7 +292,10 @@ fn street_sweeper_may_target_a_land_with_no_auras() {
     t.answer_targets(P0, &[obj(forest)]);
     attack_with(&mut t, &[(sweeper, pl(P1))]);
     assert_eq!(t.stack_len(), 1);
-    assert_eq!(targets_of(&t, *t.g.stack.last().unwrap()), vec![obj(forest)]);
+    assert_eq!(
+        targets_of(&t, *t.g.stack.last().unwrap()),
+        vec![obj(forest)]
+    );
     t.resolve_all();
     assert!(t.on_battlefield(forest));
 }
@@ -446,7 +456,7 @@ fn synthesis_at_chapter_three(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn great_synthesis_casts_during_resolution_then_returns_before_they_resolve() {
-    cr!("714.2b", "608.2g", "601.2");
+    cr!("715.2b", "608.2g", "601.2");
     ruling!(
         "Jin-Gitaxias // The Great Synthesis",
         "All the spells you cast due to chapter III are cast during the resolution of that ability. You can cast them in any order, and timing restrictions based on the cards’ types are ignored. Once you’re done casting spells, before any of them resolve, The Great Synthesis will be exiled and return as Jin-Gitaxias."
@@ -459,22 +469,25 @@ fn great_synthesis_casts_during_resolution_then_returns_before_they_resolve() {
     let saga = synthesis_at_chapter_three(&mut t);
     t.answer_choose(P0, &[obj(div), obj(bears)]);
     t.resolve();
-    let names: Vec<String> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| t.g.obj(*s).chars.name.to_string())
-        .collect();
+    let names: Vec<String> =
+        t.g.stack
+            .iter()
+            .map(|s| t.g.obj(*s).chars.name.to_string())
+            .collect();
     assert!(names.contains(&"Grizzly Bears".to_string()), "{names:?}");
     assert!(names.contains(&"Divination".to_string()), "{names:?}");
     let jin = t.named_on_battlefield("Jin-Gitaxias");
-    assert_eq!(jin.len(), 1, "back as Jin-Gitaxias before the spells resolve");
+    assert_eq!(
+        jin.len(),
+        1,
+        "back as Jin-Gitaxias before the spells resolve"
+    );
     assert_ne!(t.g.current(saga), saga);
 }
 
 #[test]
 fn great_synthesis_spells_can_target_earlier_spells_but_not_their_permanents() {
-    cr!("714.2b", "115.1", "303.4a");
+    cr!("715.2b", "115.1", "303.4a");
     ruling!(
         "Jin-Gitaxias // The Great Synthesis",
         "A spell you cast this way can be the target of a later spell you cast this way. However, permanent spells cast this way won’t resolve until you’re done casting spells, so the permanents they become can’t be the target of spells cast this way."
@@ -485,14 +498,15 @@ fn great_synthesis_spells_can_target_earlier_spells_but_not_their_permanents() {
     let bears = t.hand(P0, "Grizzly Bears");
     let pacifism = t.hand(P0, "Pacifism");
     synthesis_at_chapter_three(&mut t);
-    t.answer_choose(
-        P0,
-        &[obj(strike), obj(twincast), obj(bears), obj(pacifism)],
-    );
+    t.answer_choose(P0, &[obj(strike), obj(twincast), obj(bears), obj(pacifism)]);
     t.answer_targets(P0, &[pl(P1)]);
     t.resolve();
     t.resolve_all();
     assert_eq!(t.life(P1), 14, "Lightning Strike and its copy");
     assert_eq!(where_is(&t, bears), "battlefield");
-    assert_eq!(where_is(&t, pacifism), "hand", "no creature to enchant while casting");
+    assert_eq!(
+        where_is(&t, pacifism),
+        "hand",
+        "no creature to enchant while casting"
+    );
 }

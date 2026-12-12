@@ -59,7 +59,10 @@ fn oaths_are_legendary_with_different_names() {
     t.resolve();
     let second = t.g.current(spell);
     assert_eq!(
-        [first, second].iter().filter(|o| t.on_battlefield(**o)).count(),
+        [first, second]
+            .iter()
+            .filter(|o| t.on_battlefield(**o))
+            .count(),
         1
     );
     assert!(t.on_battlefield(chandra));
@@ -132,7 +135,12 @@ fn desert_condition_can_be_met_differently_on_resolution() {
         "Gilded Cerodon",
         "For abilities that trigger only if you control a Desert or there is a Desert card in your graveyard, one condition must be true as the ability triggers and one must be true as the ability resolves. They don’t have to be the same condition, though."
     );
-    for n in ["Sand Strangler", "Wretched Camel", "Gilded Cerodon", "Desert"] {
+    for n in [
+        "Sand Strangler",
+        "Wretched Camel",
+        "Gilded Cerodon",
+        "Desert",
+    ] {
         supported(n);
     }
     // Sand Strangler: P0 controls a Desert as it triggers; it's in the graveyard as the
@@ -158,7 +166,12 @@ fn desert_condition_can_be_met_differently_on_resolution() {
     t.settle();
     kill(&mut t, desert);
     let card = t.g.current(desert);
-    t.g.move_object(card, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        card,
+        Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     assert_eq!(dmg(&t, wurm), 0);
 
@@ -171,7 +184,12 @@ fn desert_condition_can_be_met_differently_on_resolution() {
     t.answer_targets(P0, &[pl(P1)]);
     kill(&mut t, camel);
     assert_eq!(t.stack_len(), 1);
-    t.g.move_object(desert, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        desert,
+        Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.battlefield(P0, "Desert");
     t.resolve_all();
     assert_eq!(t.hand_size(P1), 0);
@@ -189,7 +207,12 @@ fn desert_condition_can_be_met_differently_on_resolution() {
         kill(&mut t, desert);
         if exiled {
             let card = t.g.current(desert);
-            t.g.move_object(card, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+            t.g.move_object(
+                card,
+                Zone::Exile,
+                mtg_engine::events::MoveCause::Effect,
+                None,
+            );
         }
         t.resolve_all();
         crate::r_s01_common::block_and_finish(&mut t, P1, &[(bears, cerodon)]);

@@ -216,7 +216,12 @@ fn padeem_needs_the_greatest_artifact_as_the_upkeep_begins_and_as_the_trigger_re
     let hand = t.hand_size(P0);
     t.advance_to(P0, Step::Upkeep);
     t.settle();
-    assert_eq!(triggers_on_stack(&t, "draw a card"), 1, "{:?}", stack_items(&t));
+    assert_eq!(
+        triggers_on_stack(&t, "draw a card"),
+        1,
+        "{:?}",
+        stack_items(&t)
+    );
     destroy(&mut t, stone);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand);
@@ -229,7 +234,10 @@ fn two_instances_of_cascade_trigger_separately() {
         "Bigger on the Inside",
         "If a spell has multiple instances of cascade, each one triggers separately."
     );
-    ruling!("TARDIS Bay", "If a spell has multiple instances of cascade, each one triggers separately.");
+    ruling!(
+        "TARDIS Bay",
+        "If a spell has multiple instances of cascade, each one triggers separately."
+    );
     supported("Bigger on the Inside");
     supported("TARDIS Bay");
     supported("Bloodbraid Elf");
@@ -252,7 +260,10 @@ fn two_instances_of_cascade_trigger_separately() {
     let spell = t.cast(P0, giant).go();
     t.g.recompute();
     assert_eq!(
-        t.g.obj(spell).chars.keywords_of(mtg_engine::keywords::KeywordKind::Cascade).count(),
+        t.g.obj(spell)
+            .chars
+            .keywords_of(mtg_engine::keywords::KeywordKind::Cascade)
+            .count(),
         2,
         "two instances"
     );
@@ -260,7 +271,12 @@ fn two_instances_of_cascade_trigger_separately() {
     assert_eq!(triggers_on_stack(&t, "Cascade"), 2, "{:?}", stack_items(&t));
     t.resolve_all();
     assert!(t.on_battlefield(spell));
-    assert_eq!(count_named(&t, "Grizzly Bears"), 1, "{:?}", battlefield_names(&t));
+    assert_eq!(
+        count_named(&t, "Grizzly Bears"),
+        1,
+        "{:?}",
+        battlefield_names(&t)
+    );
     assert_eq!(count_named(&t, "Memnite"), 1, "{:?}", battlefield_names(&t));
     // TARDIS Bay (a plane): "The first spell you cast during each of your turns with mana
     // value 2 or greater has cascade." Bloodbraid Elf ({2}{R}{G}) has cascade printed on
@@ -274,7 +290,10 @@ fn two_instances_of_cascade_trigger_separately() {
     let spell = t.cast(P0, elf).go();
     t.g.recompute();
     assert_eq!(
-        t.g.obj(spell).chars.keywords_of(mtg_engine::keywords::KeywordKind::Cascade).count(),
+        t.g.obj(spell)
+            .chars
+            .keywords_of(mtg_engine::keywords::KeywordKind::Cascade)
+            .count(),
         2,
         "its own and the plane's"
     );
@@ -282,7 +301,12 @@ fn two_instances_of_cascade_trigger_separately() {
     assert_eq!(triggers_on_stack(&t, "Cascade"), 2, "{:?}", stack_items(&t));
     t.resolve_all();
     assert!(t.on_battlefield(spell));
-    assert_eq!(count_named(&t, "Grizzly Bears"), 1, "{:?}", battlefield_names(&t));
+    assert_eq!(
+        count_named(&t, "Grizzly Bears"),
+        1,
+        "{:?}",
+        battlefield_names(&t)
+    );
     assert_eq!(count_named(&t, "Memnite"), 1, "{:?}", battlefield_names(&t));
 }
 
@@ -306,7 +330,11 @@ fn epistolary_librarian_counts_a_teammates_attackers_in_two_headed_giant() {
     t.answer_choose(P0, &[obj(bears)]);
     attack_with(&mut t, &[(lib, pl(P2)), (mate, pl(P2))]);
     t.resolve_all();
-    assert!(was_offered(&t, P0, from, bears), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        was_offered(&t, P0, from, bears),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
     assert!(!was_offered(&t, P0, from, ogre));
     assert!(t.on_battlefield(bears));
     // Alone in a two-player game: X is 1, so the Bears card isn't offered.
@@ -316,7 +344,11 @@ fn epistolary_librarian_counts_a_teammates_attackers_in_two_headed_giant() {
     let from = t.asked().len();
     attack_with(&mut t, &[(lib, pl(P1))]);
     t.resolve_all();
-    assert!(!was_offered(&t, P0, from, bears), "{:?}", asked_of(&t, P0, from));
+    assert!(
+        !was_offered(&t, P0, from, bears),
+        "{:?}",
+        asked_of(&t, P0, from)
+    );
 }
 
 #[test]
@@ -338,7 +370,12 @@ fn vitu_ghazi_inspectors_trigger_with_an_illegal_target_gains_no_life() {
     assert_eq!(t.zone(wurm), Zone::Exile, "evidence collected");
     t.resolve();
     assert!(t.on_battlefield(inspector));
-    assert_eq!(triggers_on_stack(&t, "+1/+1 counter"), 1, "{:?}", stack_items(&t));
+    assert_eq!(
+        triggers_on_stack(&t, "+1/+1 counter"),
+        1,
+        "{:?}",
+        stack_items(&t)
+    );
     kill(&mut t, bears);
     t.resolve_all();
     assert_eq!(t.life(P0), 20);
@@ -415,7 +452,11 @@ fn simulacrum_synthesizers_construct_counts_itself() {
     t.enter(P0, "Juggernaut");
     t.resolve_all();
     let construct = tokens(&t, P0)[0];
-    assert_eq!(t.pt(construct), (3, 3), "Synthesizer, Juggernaut and itself");
+    assert_eq!(
+        t.pt(construct),
+        (3, 3),
+        "Synthesizer, Juggernaut and itself"
+    );
     // Alone with the Synthesizer, it's 2/2; with nothing else at all, 1/1.
     for o in t.g.battlefield.clone() {
         if o != construct && t.g.obj(o).chars.name != "Simulacrum Synthesizer" {

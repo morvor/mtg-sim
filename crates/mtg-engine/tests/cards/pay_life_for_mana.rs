@@ -32,9 +32,9 @@ fn cast_channel(t: &mut TestGame) {
 /// Whether P0 may cast `card` now.
 fn castable(t: &mut TestGame, card: ObjectId) -> bool {
     t.g.turn.priority = Some(P0);
-    t.g.legal_actions(P0).iter().any(|a| {
-        matches!(a, Action::Cast { card: c, method: CastMethod::Normal } if *c == card)
-    })
+    t.g.legal_actions(P0)
+        .iter()
+        .any(|a| matches!(a, Action::Cast { card: c, method: CastMethod::Normal } if *c == card))
 }
 
 #[test]

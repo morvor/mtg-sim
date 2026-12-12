@@ -3,10 +3,10 @@
 //! Guild Enforcer, Umbris, Dimensional Infiltrator, Teferi's Tutelage, Foreshadow, ...
 
 use crate::r_p104_common::*;
+use crate::r_p189_common::set_library;
 use crate::r_s01_common::*;
 use crate::r_s02_common::{can_cast, destroy};
 use crate::r_s06_common::attach_new;
-use crate::r_p189_common::set_library;
 use mtg_engine::decision::Decision;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -251,7 +251,12 @@ fn water_crystal_reduces_flashback_cost_but_not_mana_value() {
     t.lands(P0, "Wastes", 1);
     let tt = t.graveyard(P0, "Think Twice");
     // Flashback {2}{U} - {1} = {1}{U}.
-    let spell = t.cast(P0, tt).method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback)).go();
+    let spell = t
+        .cast(P0, tt)
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
+        .go();
     assert_eq!(tapped_lands(&t, P0), 2);
     assert_eq!(t.g.mana_value_of(spell), 2);
 }

@@ -1,4 +1,4 @@
-//! CR 723: controlling another player.
+//! CR 724: controlling another player.
 
 use mtg_engine::ability::StepKind;
 use mtg_engine::decision::Decision;
@@ -75,7 +75,7 @@ fn mindslaver(t: &mut TestGame, p: PlayerId, target: PlayerId) {
 
 #[test]
 fn mindslaver_controls_the_player_during_their_next_turn() {
-    cr!("723.1", "723.3", "723.5", "723.5a", "723.8");
+    cr!("724.1", "724.3", "724.5", "724.5a", "724.8");
     ruling!(
         "Mindslaver",
         "The player you're controlling is still the active player during that turn."
@@ -139,7 +139,7 @@ fn mindslaver_controls_the_player_during_their_next_turn() {
 
 #[test]
 fn the_last_player_controlling_effect_created_is_the_one_that_works() {
-    cr!("723.1a");
+    cr!("724.1a");
     ruling!(
         "Mindslaver",
         "Multiple player-controlling effects that affect the same player overwrite each other. The last one to be created is the one that works."
@@ -155,16 +155,15 @@ fn the_last_player_controlling_effect_created_is_the_one_that_works() {
     // The overwritten effect doesn't wait for another turn.
     t.advance_to(P2, Step::End);
     let turn = t.g.turn.number;
-    let ok = t
-        .g
-        .run_until(500, |g| g.turn.number > turn + 2 && g.turn.active == P2);
+    let ok =
+        t.g.run_until(500, |g| g.turn.number > turn + 2 && g.turn.active == P2);
     assert!(ok);
     assert_eq!(decider(&t.g, P2), P2);
 }
 
 #[test]
 fn an_effect_may_give_a_player_control_of_themselves() {
-    cr!("723.9", "723.1a");
+    cr!("724.9", "724.1a");
     ruling!(
         "Worst Fears",
         "You could gain control of yourself using Worst Fears, but unless you do so to overwrite someone else's player-controlling effect, this doesn't do anything."
@@ -179,7 +178,7 @@ fn an_effect_may_give_a_player_control_of_themselves() {
 
 #[test]
 fn a_skipped_turn_doesnt_use_up_the_effect() {
-    cr!("723.1b");
+    cr!("724.1b");
     ruling!(
         "Mindslaver",
         "If the targeted player skips their next turn, you'll control the next turn the affected player actually takes."
@@ -199,7 +198,7 @@ fn a_skipped_turn_doesnt_use_up_the_effect() {
 
 #[test]
 fn the_controller_cant_make_the_player_concede() {
-    cr!("723.6", "723.5b");
+    cr!("724.6", "724.5b");
     ruling!(
         "Mindslaver",
         "You can't make the affected player concede. That player may choose to concede at any time, even while you're controlling that player."
@@ -230,7 +229,7 @@ fn the_controller_cant_make_the_player_concede() {
 
 #[test]
 fn tournament_decisions_arent_made_by_the_controller() {
-    cr!("723.5b");
+    cr!("724.5b");
     ruling!(
         "Mindslaver",
         "You also can't make any choices or decisions for the player that would be called for by the tournament rules (such as whether to take an intentional draw or whether to call a judge)."
@@ -257,7 +256,7 @@ fn tournament_decisions_arent_made_by_the_controller() {
 
 #[test]
 fn the_controller_sees_what_the_player_sees_but_not_cards_outside_the_game() {
-    cr!("723.4");
+    cr!("724.4");
     ruling!(
         "Mindslaver",
         "While controlling another player, you can see all cards in the game that player can see. This includes cards in that player's hand, face-down cards that player controls, and any cards in that player's library the player may look at."
@@ -296,7 +295,7 @@ fn the_controller_sees_what_the_player_sees_but_not_cards_outside_the_game() {
 
 #[test]
 fn opposition_agent_controls_opponents_while_they_search_their_libraries() {
-    cr!("723.2", "723.5");
+    cr!("724.2", "724.5");
     ruling!(
         "Opposition Agent",
         "While controlling an opponent, you make all choices and decisions for that player. However, because the control effect is limited to while they're searching their libraries, it's unlikely the player will be allowed to make any decisions other than what to find with the search."
@@ -331,7 +330,7 @@ fn opposition_agent_controls_opponents_while_they_search_their_libraries() {
 
 #[test]
 fn emrakul_controls_the_opponents_next_turn_then_they_take_an_extra_turn() {
-    cr!("723.1");
+    cr!("724.1");
     ruling!(
         "Emrakul, the Promised End",
         "If the targeted player skips their next turn, you’ll control the next turn the affected player actually takes, and the extra turn the player takes will be after that turn."
@@ -355,7 +354,7 @@ fn emrakul_controls_the_opponents_next_turn_then_they_take_an_extra_turn() {
 
 #[test]
 fn secret_of_bloodbending_controls_the_opponent_during_their_next_combat_phase() {
-    cr!("723.5");
+    cr!("724.5");
     ruling!(
         "Secret of Bloodbending",
         "If the targeted player skips their next combat phase or turn, you'll control the next combat phase or turn the affected player actually takes."
@@ -387,7 +386,12 @@ fn secret_of_bloodbending_controls_the_opponent_during_their_next_combat_phase()
     // An additional combat phase follows this one: P0 controls only this one.
     t.g.add_extra_combat(false);
     let ok = t.g.run_until(200, |g| {
-        g.turn.step_log.iter().filter(|s| **s == Step::BeginningOfCombat).count() == 2
+        g.turn
+            .step_log
+            .iter()
+            .filter(|s| **s == Step::BeginningOfCombat)
+            .count()
+            == 2
     });
     assert!(ok);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);
@@ -418,7 +422,7 @@ fn word_of_command(t: &mut TestGame, chosen: ObjectId) {
 
 #[test]
 fn word_of_command_makes_the_player_play_the_card_with_lands_mana_only() {
-    cr!("723.7", "723.2");
+    cr!("724.7", "724.2");
     ruling!(
         "Word of Command",
         "You must order your opponent to play the chosen card if it is possible to do so."
@@ -477,7 +481,7 @@ impl Agent for LastPicker {
 
 #[test]
 fn word_of_command_controls_the_player_while_the_chosen_spell_resolves() {
-    cr!("723.2", "723.7");
+    cr!("724.2", "724.7");
     ruling!(
         "Word of Command",
         "During the resolution of this spell, that player plays the chosen card."
@@ -523,7 +527,7 @@ fn word_of_command_controls_the_player_while_the_chosen_spell_resolves() {
 
 #[test]
 fn secret_of_bloodbending_with_its_additional_cost_paid_controls_the_whole_turn() {
-    cr!("723.1");
+    cr!("724.1");
     ruling!(
         "Secret of Bloodbending",
         "The player you're controlling is still the active player during that turn."
@@ -550,7 +554,9 @@ fn secret_of_bloodbending_with_its_additional_cost_paid_controls_the_whole_turn(
     t.lands(P0, "Island", 4);
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
     t.cast(P0, secret)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .target(Entity::Player(P1))
         .go();
     t.resolve_all();

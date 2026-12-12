@@ -107,7 +107,11 @@ fn a_noncreature_card_that_would_enter_from_exile_as_a_creature_is_shuffled_in()
             usize::from(!march),
             "march {march}"
         );
-        assert_eq!(t.library_size(P0), lib + usize::from(march), "march {march}");
+        assert_eq!(
+            t.library_size(P0),
+            lib + usize::from(march),
+            "march {march}"
+        );
     }
 }
 

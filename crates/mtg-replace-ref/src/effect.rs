@@ -180,7 +180,7 @@ pub enum Condition {
     /// The effect's controller's library has no cards in it.
     YourLibraryEmpty,
     /// The effect's controller's library has at least as many cards as the event's
-    /// amount (Ashiok). Cards that are entering the battlefield don't count (CR 614.13c).
+    /// amount (Ashiok). Cards that are entering the battlefield don't count (CR 614.13b).
     YourLibraryAtLeastEventAmount,
     /// The player putting the object somewhere controls at least as many permanents
     /// matching `filter` as the effect's controller (Land Equilibrium).

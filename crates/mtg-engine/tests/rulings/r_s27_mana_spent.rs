@@ -3,8 +3,8 @@
 //! that color was spent (CR 601.2f, 601.2h).
 
 use crate::r_s01_common::*;
-use mtg_engine::testing::*;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 /// P0 casts Torrent of Souls ({4}{B/R}: "Return up to one target creature card from your

@@ -1,24 +1,24 @@
-//! Controlling another player (CR 723): Mindslaver, Worst Fears, Sorin Markov, Emrakul,
+//! Controlling another player (CR 724): Mindslaver, Worst Fears, Sorin Markov, Emrakul,
 //! the Promised End ("control target player during that player's next turn"), Secret of
 //! Bloodbending ("during their next combat phase") and Opposition Agent ("while they're
 //! searching their libraries").
 //!
 //! * Decisions of a controlled player are made by the agent of the player controlling
-//!   them ([`decider`], used by `Game::ask`, CR 723.5); only control of the player
+//!   them ([`decider`], used by `Game::ask`, CR 724.5); only control of the player
 //!   changes: objects keep their controllers and the controlled player stays the active
-//!   player (CR 723.3). The controller keeps making their own decisions (CR 723.8).
-//! * The controller can't make the controlled player concede (CR 723.6) or make
-//!   decisions called for by the tournament rules ([`own_decisions`], CR 723.5b), and
-//!   can't see or choose cards outside the game (CR 723.4).
+//!   player (CR 724.3). The controller keeps making their own decisions (CR 724.8).
+//! * The controller can't make the controlled player concede (CR 724.6) or make
+//!   decisions called for by the tournament rules ([`own_decisions`], CR 724.5b), and
+//!   can't see or choose cards outside the game (CR 724.4).
 //! * "During that player's next turn" applies to the next turn the player actually takes
-//!   and lasts until the beginning of the following turn (CR 723.1, 723.1b); effects
-//!   affecting the same player overwrite each other (CR 723.1a). An effect may give a
-//!   player control of themselves (CR 723.9).
+//!   and lasts until the beginning of the following turn (CR 724.1, 724.1b); effects
+//!   affecting the same player overwrite each other (CR 724.1a). An effect may give a
+//!   player control of themselves (CR 724.9).
 //! * "The first player controls the second player during the second player's next turn"
 //!   (Cruel Entertainment): the controlling player is a target too.
-//! * Word of Command controls a player for a limited duration (CR 723.2), specifies an
+//! * Word of Command controls a player for a limited duration (CR 724.2), specifies an
 //!   action they must take and restricts the mana abilities they may activate meanwhile
-//!   (CR 723.7).
+//!   (CR 724.7).
 
 use crate::ability::*;
 use crate::decision::{Action, Answer, Decision};
@@ -34,7 +34,7 @@ use smol_str::SmolStr;
 /// For how long a player-controlling effect gives control of the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlSpan {
-    /// "During that player's next turn" (CR 723.1).
+    /// "During that player's next turn" (CR 724.1).
     NextTurn,
     /// "During their next combat phase".
     NextCombatPhase,
@@ -51,7 +51,7 @@ pub struct ControlEffect {
     pub controller: PlayerId,
     /// The controlled player.
     pub player: PlayerId,
-    /// When the effect was created (the last one created wins, CR 723.1a).
+    /// When the effect was created (the last one created wins, CR 724.1a).
     pub timestamp: Timestamp,
     pub span: ControlSpan,
     /// "After that turn, that player takes an extra turn" (Emrakul, the Promised End).
@@ -61,18 +61,18 @@ pub struct ControlEffect {
 /// Player-controlling state, in `Game::player_control`.
 #[derive(Clone, Debug, Default)]
 pub struct PlayerControlState {
-    /// Effects waiting for the affected player's next turn or combat phase (CR 723.1b).
+    /// Effects waiting for the affected player's next turn or combat phase (CR 724.1b).
     pub pending: Vec<ControlEffect>,
     /// Effects currently giving control of a player.
     pub active: Vec<ControlEffect>,
     /// While positive, each player makes their own decisions: decisions called for by the
-    /// tournament rules (CR 723.5b).
+    /// tournament rules (CR 724.5b).
     pub own_decisions: u32,
     /// The player searching their own library right now (for "while they're searching
     /// their libraries").
     pub searching: Vec<PlayerId>,
     /// A player who may activate only mana abilities of lands they control right now
-    /// (Word of Command, CR 723.7).
+    /// (Word of Command, CR 724.7).
     pub lands_only_mana: Option<PlayerId>,
     /// The card that player is playing then: the mana those abilities produce may be
     /// spent only to play it or to activate other mana abilities of lands they control.
@@ -80,7 +80,7 @@ pub struct PlayerControlState {
 }
 
 /// `StaticEffect::Custom` name: "You control your opponents while they're searching
-/// their libraries." (Opposition Agent, CR 723.2).
+/// their libraries." (Opposition Agent, CR 724.2).
 pub const CONTROL_WHILE_SEARCHING: &str = "control opponents while searching";
 /// `Effect::Custom` prefix: "player control:<turn|combat>:<target slot>[:extra|:by<slot>]".
 pub const CONTROL_EFFECT: &str = "player control:";
@@ -171,7 +171,7 @@ pub fn gain_control(
 
 /// Starts the waiting effects of `span` for the players in `players`: of several
 /// effects affecting the same player, the last one created is the one that works
-/// (CR 723.1a); the others are overwritten.
+/// (CR 724.1a); the others are overwritten.
 fn start(g: &mut Game, players: &[PlayerId], span: ControlSpan) {
     for &p in players {
         let mine: Vec<ControlEffect> = g
@@ -202,9 +202,9 @@ fn start(g: &mut Game, players: &[PlayerId], span: ControlSpan) {
 }
 
 /// A turn began (hook in `Game::begin_turn`): control effects for the previous turn end
-/// ("the effect doesn't end until the beginning of the next turn", CR 723.1), and the
+/// ("the effect doesn't end until the beginning of the next turn", CR 724.1), and the
 /// waiting effects for the players taking this turn start (a skipped turn never begins,
-/// so they keep waiting, CR 723.1b).
+/// so they keep waiting, CR 724.1b).
 pub fn turn_began(g: &mut Game) {
     g.player_control.active.clear();
     let actives = g.active_players();
@@ -256,7 +256,7 @@ fn applies(g: &Game, e: &ControlEffect) -> bool {
     }
 }
 
-/// The player who makes `p`'s decisions: the player controlling `p` (CR 723.5), or `p`.
+/// The player who makes `p`'s decisions: the player controlling `p` (CR 724.5), or `p`.
 pub fn decider(g: &Game, p: PlayerId) -> PlayerId {
     if g.player_control.own_decisions > 0 {
         return p;
@@ -275,7 +275,7 @@ pub fn decider(g: &Game, p: PlayerId) -> PlayerId {
 }
 
 /// Whether `p` may activate the mana abilities of `source` now: while a player is
-/// restricted to mana abilities of lands they control (Word of Command, CR 723.7), other
+/// restricted to mana abilities of lands they control (Word of Command, CR 724.7), other
 /// sources can't be used.
 pub fn mana_source_allowed(g: &Game, p: PlayerId, source: ObjectId) -> bool {
     match g.player_control.lands_only_mana {
@@ -288,7 +288,7 @@ pub fn mana_source_allowed(g: &Game, p: PlayerId, source: ObjectId) -> bool {
 }
 
 /// The spending restriction (CR 106.6) on mana `p` adds with a mana ability of `src` while
-/// they're restricted to the mana abilities of their lands (Word of Command, CR 723.7):
+/// they're restricted to the mana abilities of their lands (Word of Command, CR 724.7):
 /// that mana "is spent to activate other mana abilities of lands the player controls
 /// and/or to play that card", so it can pay only for casting that card (the spell it is
 /// now) or for a mana ability of a land they control.
@@ -334,7 +334,7 @@ fn control_now(g: &mut Game, controller: PlayerId, player: PlayerId, span: Contr
     });
 }
 
-/// Word of Command's instructions (CR 723.2, 723.7): "Look at target opponent's hand and
+/// Word of Command's instructions (CR 724.2, 724.7): "Look at target opponent's hand and
 /// choose a card from it. You control that player until Word of Command finishes
 /// resolving. The player plays that card if able. While doing so, the player can activate
 /// mana abilities only if they're from lands that player controls [...]. If the chosen
@@ -389,7 +389,7 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
             g.exec(&play, ctx);
             // "The player plays that card if able": mana abilities the controller had them
             // activate that leave the card unable to be cast are, like those activated while
-            // casting a spell that can't be completed, reversed with it (CR 601.2, 733.1:
+            // casting a spell that can't be completed, reversed with it (CR 601.2, 734.1:
             // "Each player may also reverse any legal mana abilities that player activated
             // while making the illegal play"), and the card is played with its cost paid
             // automatically.
@@ -434,7 +434,7 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
 /// ability of the land that they tap, such as making them tap and sacrifice the land
 /// instead of just tap it."). The player has a chance to activate mana abilities as the
 /// card is cast (CR 601.2g, 605.3a), and their decisions are made by the player who
-/// controls them (CR 723.5): before the card is played, the controller picks lands one at
+/// controls them (CR 724.5): before the card is played, the controller picks lands one at
 /// a time (none: the rest is paid automatically, as for any spell, register
 /// `automatic-mana-payment`), each activation restricted as Word of Command says
 /// (`lands_only_mana_restriction`). A land is played without mana: nothing is asked.
@@ -519,8 +519,8 @@ pub fn is_controlled(g: &Game, p: PlayerId) -> bool {
 }
 
 /// The decision as it's presented to the player controlling the player it's for: that
-/// player can't be made to concede (CR 723.6), and cards outside the game aren't visible
-/// to the controller (CR 723.4).
+/// player can't be made to concede (CR 724.6), and cards outside the game aren't visible
+/// to the controller (CR 724.4).
 pub fn for_controller(g: &Game, decision: Decision) -> Decision {
     match decision {
         Decision::Priority { actions } => Decision::Priority {
@@ -554,7 +554,7 @@ pub fn for_controller(g: &Game, decision: Decision) -> Decision {
 }
 
 /// Checks the controller's answer for the controlled player: making them concede isn't
-/// allowed (CR 723.6), so such an answer is ignored.
+/// allowed (CR 724.6), so such an answer is ignored.
 pub fn check_answer(answer: Answer) -> Answer {
     match answer {
         Answer::Action(Action::Concede) => Answer::Default,
@@ -568,7 +568,7 @@ fn is_outside_the_game(g: &Game, e: Entity) -> bool {
 
 /// Removes the cards outside the game from what `p` may choose while `p` is controlled
 /// by another player: "If an effect instructs that player to choose a card from outside
-/// the game, you can't have that player choose any card" (CR 723.4).
+/// the game, you can't have that player choose any card" (CR 724.4).
 pub fn visible_choices(g: &Game, p: PlayerId, candidates: &mut Vec<ObjectId>) {
     if is_controlled(g, p) {
         candidates.retain(|o| !matches!(g.obj(*o).zone, Zone::Outside(_)));
@@ -576,7 +576,7 @@ pub fn visible_choices(g: &Game, p: PlayerId, candidates: &mut Vec<ObjectId>) {
 }
 
 /// Whether `viewer` may see the object `id`: what a player may look at is also visible
-/// to the player controlling them, except cards outside the game (CR 723.4).
+/// to the player controlling them, except cards outside the game (CR 724.4).
 pub fn can_see(g: &Game, viewer: PlayerId, id: ObjectId) -> bool {
     if crate::facedown::can_look_at(g, viewer, id) {
         return true;
@@ -590,7 +590,7 @@ pub fn can_see(g: &Game, viewer: PlayerId, id: ObjectId) -> bool {
 }
 
 /// Runs `f` with each player making their own decisions: for decisions called for by the
-/// tournament rules, which the controller of a player can't make (CR 723.5b).
+/// tournament rules, which the controller of a player can't make (CR 724.5b).
 pub fn own_decisions<T>(g: &mut Game, f: impl FnOnce(&mut Game) -> T) -> T {
     g.player_control.own_decisions += 1;
     let r = f(g);

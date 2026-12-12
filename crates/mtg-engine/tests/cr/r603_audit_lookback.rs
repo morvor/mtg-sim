@@ -129,7 +129,10 @@ fn an_ability_lost_because_of_the_event_still_triggers_on_it() {
     t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P1, "Grizzly Bears");
     wrath(&mut t);
-    assert!(t.on_battlefield(vial), "Wrath of God doesn't destroy artifacts");
+    assert!(
+        t.on_battlefield(vial),
+        "Wrath of God doesn't destroy artifacts"
+    );
     // It no longer has the ability, but it had it immediately before the creatures died.
     assert_eq!(
         triggers_of(&t, "Relic Vial"),
@@ -329,7 +332,10 @@ fn an_unattach_trigger_cant_sacrifice_a_permanent_its_controller_no_longer_contr
 #[test]
 fn a_permanent_sacrificed_sees_its_own_sacrifice_but_the_legend_rule_isnt_one() {
     cr!("603.10a", "704.5j");
-    ruling!("Mayhem Devil", "If you sacrifice Mayhem Devil, its ability triggers.");
+    ruling!(
+        "Mayhem Devil",
+        "If you sacrifice Mayhem Devil, its ability triggers."
+    );
     ruling!(
         "Mayhem Devil",
         "A legendary permanent that is put into a graveyard because of the \"legend rule\" isn't sacrificed."
@@ -370,7 +376,8 @@ fn cards_leaving_a_graveyard_together_trigger_a_one_or_more_ability_once() {
     t.graveyard(P0, "Lightning Bolt");
     let relic = t.battlefield(P0, "Relic of Progenitus");
     t.lands(P0, "Wastes", 1);
-    t.activate(P0, relic, 1, &[]).expect("activate Relic of Progenitus");
+    t.activate(P0, relic, 1, &[])
+        .expect("activate Relic of Progenitus");
     t.resolve_all();
     assert_eq!(t.graveyard_size(P0), 0, "the Relic was exiled as a cost");
     assert_eq!(tokens_named(&t, P0, "Bat"), 1);
@@ -404,7 +411,11 @@ fn losing_control_triggers_for_the_player_who_lost_it_each_way() {
     assert_eq!(t.obj_now(kharn).controller, P0);
     assert_eq!(trigger_controllers(&t, "Khârn the Betrayer"), vec![P1]);
     t.resolve_all();
-    assert_eq!(t.hand_size(P1), h1 + 2, "P1 lost control of Khârn and draws");
+    assert_eq!(
+        t.hand_size(P1),
+        h1 + 2,
+        "P1 lost control of Khârn and draws"
+    );
     assert_eq!(t.hand_size(P0), h0);
     // At the end of the turn the control effect ends: now P0 loses control of it.
     t.advance_to(P1, Step::Upkeep);
@@ -440,7 +451,11 @@ fn a_creature_dying_as_the_watcher_is_destroyed_still_triggers_it() {
     t.battlefield(P1, "Grizzly Bears");
     t.battlefield(P0, "Grizzly Bears");
     vengeance(&mut t);
-    assert_eq!(triggers_of(&t, "Revel in Riches"), 1, "only the opponent's creature");
+    assert_eq!(
+        triggers_of(&t, "Revel in Riches"),
+        1,
+        "only the opponent's creature"
+    );
     t.resolve_all();
     assert_eq!(tokens_named(&t, P0, "Treasure"), 1);
 }
@@ -559,7 +574,10 @@ fn several_permanents_taken_at_once_trigger_it_for_each() {
     let ins = t.hand(P0, "Insurrection");
     t.cast(P0, ins).go();
     t.resolve();
-    assert_eq!(trigger_controllers(&t, "Zidane, Tantalus Thief"), vec![P1, P1]);
+    assert_eq!(
+        trigger_controllers(&t, "Zidane, Tantalus Thief"),
+        vec![P1, P1]
+    );
     t.resolve_all();
     assert_eq!(tokens_named(&t, P1, "Treasure"), 2);
 }
@@ -601,7 +619,11 @@ fn a_permanent_phasing_out_sees_itself_while_another_with_its_ability_stays() {
     assert!(!t.obj_now(b).phased_out);
     assert_eq!(triggers_of(&t, "Teferi's Imp"), 1);
     t.resolve_all();
-    assert_eq!(t.zone(bolt), Zone::Graveyard(P0), "the phased-out Imp's discard");
+    assert_eq!(
+        t.zone(bolt),
+        Zone::Graveyard(P0),
+        "the phased-out Imp's discard"
+    );
 }
 
 #[test]
@@ -620,7 +642,8 @@ fn creature_cards_leaving_a_graveyard_together_trigger_a_per_card_ability_for_ea
     t.graveyard(P1, "Craw Wurm");
     let relic = t.battlefield(P0, "Relic of Progenitus");
     t.lands(P0, "Wastes", 1);
-    t.activate(P0, relic, 1, &[]).expect("activate Relic of Progenitus");
+    t.activate(P0, relic, 1, &[])
+        .expect("activate Relic of Progenitus");
     t.resolve();
     // Two creature cards left P0's graveyard (P1's isn't "your graveyard").
     assert_eq!(triggers_of(&t, "Syr Konrad, the Grim"), 2);

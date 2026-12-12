@@ -1,5 +1,5 @@
 //! Rulings batch P225 — transforming permanents and zone changes: a permanent that
-//! transforms stays the same object (CR 712.18), so "until this leaves the battlefield"
+//! transforms stays the same object (CR 712.15), so "until this leaves the battlefield"
 //! effects keep going (CR 610.3); a permanent that left the battlefield is a new object
 //! that abilities can't find (CR 400.7), so they don't exile, return or transform it; and
 //! a transformed Aura that isn't attached goes to the graveyard (CR 704.5m) without dying.
@@ -37,7 +37,7 @@ fn make_night(t: &mut TestGame) {
 
 #[test]
 fn brutal_cathars_exile_survives_transforming_but_not_leaving_first() {
-    cr!("712.18", "610.3c");
+    cr!("712.15", "610.3c");
     ruling!(
         "Brutal Cathar // Moonrage Brute",
         "If it transforms with its triggered ability on the stack, that ability will still exile the target creature."
@@ -82,7 +82,7 @@ fn brutal_cathars_exile_survives_transforming_but_not_leaving_first() {
 
 #[test]
 fn lunarch_inquisitors_exile_lasts_through_transforming_back() {
-    cr!("712.18", "610.3c");
+    cr!("712.15", "610.3c");
     ruling!(
         "Avacynian Missionaries // Lunarch Inquisitors",
         "If Lunarch Inquisitors somehow transforms into Avacynian Missionaries, the creature will remain exiled."

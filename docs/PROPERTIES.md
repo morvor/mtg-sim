@@ -95,7 +95,7 @@ game.
 ## 2. Snapshot equivalence
 
 **The property.** The engine reverses illegal actions by restoring a clone of the whole
-`Game` (`Game::roll_back`, which then keeps CR 733.1's library actions). At a random point
+`Game` (`Game::roll_back`, which then keeps CR 734.1's library actions). At a random point
 of a random game (after `seed mod 1200` units of play), the game and its agents are cloned; the original and the copy are played
 to the end with identical agents, and their transcripts after the copy, a hash of the
 whole game's debug output at the beginning of every turn, and the final game must be
@@ -105,9 +105,9 @@ trackers).
 
 ## 3. Rollback identity
 
-**Rules basis.** CR 733.1: if a player starts an action that can't legally be completed,
+**Rules basis.** CR 734.1: if a player starts an action that can't legally be completed,
 the entire action is reversed and payments are canceled; no abilities trigger and no
-effects apply as a result. CR 733.2: the player who had priority retains it.
+effects apply as a result. CR 734.2: the player who had priority retains it.
 
 **The property.** Whenever the engine reverses an action a player began at priority
 (casting a spell, activating an ability, playing a land, a special action), the game when
@@ -116,13 +116,13 @@ actions that aren't legal (at least one priority decision in five): casting any 
 hand, activating any activated ability of any permanent, playing any land card in their
 hand.
 
-**What may differ.** CR 733.1 lets these stay: moving cards to a library, moving cards from
+**What may differ.** CR 734.1 lets these stay: moving cards to a library, moving cards from
 a library to a zone other than the stack, shuffling a library, revealing cards from a
 library. The engine keeps them: it restores the game from before the action, then performs
 those library actions again (`reversal::keep_library_actions`, register entry
 `illegal-action-reversal-restores-libraries`), and abilities may trigger on them
 (`reversal-kept-library-actions-trigger`). So the property is "exactly, except the library
-actions 733.1 keeps": a reversal that kept none (`Game::reversals` counts the kept ones)
+actions 734.1 keeps": a reversal that kept none (`Game::reversals` counts the kept ones)
 must leave the game exactly as it was; one that kept some is checked for what it must
 still undo (`properties::agent::undone_difference`): each player's life total, counters and
 mana pool, each permanent still on the battlefield as it was (tapped, counters, damage,
@@ -131,7 +131,7 @@ command line reports how many reversals kept library actions. Besides, the compa
 ignores the simulation's bookkeeping, which isn't game state: the decision counter, the
 count of reversed attempts at this priority, the log, the count of state-based-action
 checks, the events recorded for observers (whose positions don't go back on a reversal,
-`EventFeed::skip_to`), the count of kept library actions, and the loop watch (CR 732.3,
+`EventFeed::skip_to`), the count of kept library actions, and the loop watch (CR 733.3,
 104.4b), which records the choices players made at priority, attempts included.
 
 ## 4. Determinism and replay
@@ -191,7 +191,7 @@ double-faced card, a flip card flipped):
 
 Copiable values are compared field by field: name, mana cost, color indicator, colors,
 supertypes, card types, subtypes, "every creature type", power, toughness, loyalty, defense,
-the card the values come from (its other faces and halves, CR 709.5b, 715.2b), and the
+the card the values come from (its other faces and halves, CR 709.5b, 716.2b), and the
 abilities by their structural fingerprints (`structure::fingerprint`), in order — with
 which abilities share a link compared as a partition, since a copy's links are its own.
 
@@ -208,7 +208,7 @@ with nothing they could enchant).
 **The dynamic check** (`properties::copies::check_dynamic`): the same script with the
 card and with a copy of it must give the same outcome. The copy is a card entering as a
 copy of the card (a custom Clone for any permanent), or for a double-faced card a token
-copy (only double-faced permanents transform, CR 701.27c). The script: it enters (its
+copy (only double-faced permanents transform, CR 701.27d). The script: it enters (its
 triggered abilities resolve with the default choices), each of its first four activated
 abilities is activated with plenty of mana and resolves, it attacks if it's a creature,
 and the game goes on to its controller's next turn. After each step the two games'
@@ -226,7 +226,7 @@ checks the whole pool, both ways.
 
 **Rules basis.** CR 400.2 (libraries and hands are hidden zones), 401.2 (library order),
 402.3 (a player may look at only their own hand), 406.3 (face-down exiled cards), 708.5
-(face-down spells and permanents), 103.3a and 717.2 (face-down supplementary decks),
+(face-down spells and permanents), 103.3a and 718.2 (face-down supplementary decks),
 702.106a (hidden agenda); the visibility rules of `mtg_api::visibility`.
 
 **The property.** What a player is shown — the observation, every legal option of the
@@ -332,10 +332,10 @@ Each was fixed, with a regression test citing the rules:
 | seat | A choice of objects that must go together and isn't a target (Jötun Grunt's cumulative upkeep: "two cards from a single graveyard"; Night Soil's activation cost) answered with objects that don't was replaced, when the objects that went together were too few, by the first group among the candidates in seat order | 702.24a, 601.2h, 101.4 | the chosen objects that can be part of a group are kept and the player chooses the rest among those that complete it (`target_groups::fit_together`; register `together-choice-completed-by-the-player`) | `tests/cr/r702_024a_cards_from_a_single_graveyard_completed_by_the_player.rs`; `tests/properties/seat_symmetry.rs` (`cards_from_a_single_graveyard_are_completed_whatever_the_seats`) |
 | seat | When several players lost at once, only the first in seat order had their objects leave the game (for the next ones the game was already over) | 104.4a, 800.4a | players losing together leave together, once all have lost (`Game::finish_leaving`) | `tests/cr/r800_004a_players_leaving_together.rs` |
 | seat | Players losing at once were handled in seat order, so what happened as the first of them lost (effects ending, characteristics recomputed) depended on seats | 101.4, 104.4a | in APNAP order | same file |
-| seat | A player whose cards outside a subgame left it with them (they lost the subgame) had their main-game hand and permanents put into their library as the subgame ended, as though brought into it | 729.4, 729.5, 800.4a | such cards are left in the main game | same file |
-| seat | Who goes first in a subgame was drawn among the players in seat order; cards returning from a subgame were created in seat order | 729.2, 101.4 | APNAP order | `tests/properties/seat_symmetry.rs` (`a_subgame_is_seat_symmetric`) |
+| seat | A player whose cards outside a subgame left it with them (they lost the subgame) had their main-game hand and permanents put into their library as the subgame ended, as though brought into it | 730.4, 730.5, 800.4a | such cards are left in the main game | same file |
+| seat | Who goes first in a subgame was drawn among the players in seat order; cards returning from a subgame were created in seat order | 730.2, 101.4 | APNAP order | `tests/properties/seat_symmetry.rs` (`a_subgame_is_seat_symmetric`) |
 | seat | The objects entering the battlefield together that a player orders were listed (and, with no answer, timestamped) in the order the moves were proposed, often an order of object ids, which follow seats | 613.7m, 101.4 | each player's listed by owner in APNAP order, then creation order (`order_simultaneous_entries`; register `simultaneous-entries-listed-by-owner-then-creation`) | `tests/cr/r613_7m_entry_order_listing.rs` |
-| seat | Attraction, scheme and planar decks were shuffled with the game's randomness and their cards made new objects in seat order, so the face-down cards in the command zone had other owners in a rotated game | 103.3a, 717.2, 101.4e | in APNAP order, each with its owner's randomness (`Game::rng_for`) | `tests/properties/seat_symmetry.rs` (`supplementary_decks_are_shuffled_and_renumbered_whatever_the_seats`, `a_players_supplementary_decks_are_shuffled_with_their_own_randomness`) |
+| seat | Attraction, scheme and planar decks were shuffled with the game's randomness and their cards made new objects in seat order, so the face-down cards in the command zone had other owners in a rotated game | 103.3a, 718.2, 101.4e | in APNAP order, each with its owner's randomness (`Game::rng_for`) | `tests/properties/seat_symmetry.rs` (`supplementary_decks_are_shuffled_and_renumbered_whatever_the_seats`, `a_players_supplementary_decks_are_shuffled_with_their_own_randomness`) |
 | seat | Vanguards (and conspiracies) received their start-of-game timestamps in the command zone's order, the vanguards' in seat order | 613.7i, 613.7j, 613.7m | in APNAP order (`variants::begin_game`) | `tests/cr/r609_613_variant_timestamps.rs` (`vanguards_get_their_timestamps_in_apnap_order`) |
 | copies | The exceptions of a Clone-like card's own "enter as a copy ..., except ..." applied to a copy effect it entered with otherwise: a token copy of Callidus Assassin that copied nothing as it entered had its "destroy" trigger, and so did a Clone copying it that declined the copied choice | 707.9a, 707.5, 614.12 | the exceptions belong to the copy effect the next enter-as-copy replacement creates, and are dropped if it copies nothing (`EtbInfo::own_copy_exceptions`) | `tests/cr/r707_009_copy_exceptions_and_values.rs` |
 | copies | A copy's values were read as it entered, after its own copied "as this enters" ability had changed the original: a token copy of Ixidron was a face-down 2/2 | 707.2, 614.12a | the values are fixed as the copy is determined (`EtbInfo::copy_values`); interpretation `copy-values-fixed-when-determined` | same file |
@@ -347,11 +347,11 @@ Each was fixed, with a regression test citing the rules:
 | copies (dynamic) | Only the ante card itself, not a copy of it, could add a card to the ante zone | 407.3, 707.2 | the object's characteristics count, not only its card | same file |
 | payment | The payer didn't count the damage pain lands deal before Phyrexian life is paid, so it missed payments that needed a pain land's painless mana | 601.2g–h, 107.4f, 119.4 | `ManaSource::damage`, counted against the life left for symbols; damage sources are used last | `tests/cr/r601_002h_pain_damage_before_phyrexian_life.rs` |
 | damage | A trampler's lethal damage counted only the damage of creatures assigning before it: two tramplers in a band blocked by one creature couldn't share the lethal damage; nor could two attackers with trample over planeswalkers share the planeswalker's loyalty | 702.19b–c, 510.1e | each assignment is checked counting what the later attackers could assign, then the total; an illegal total is assigned again | `tests/keywords/k702_019_trample_counts_damage_assigned_after_it.rs` |
-| hidden | The cards of Attraction, planar and scheme decks kept the ids they were made with, in the deck's order, after the decks were shuffled: the order of the ids in the command zone told which card was where | 400.2, 406.3, 103.3a, 717.2 | the cards become new objects in their shuffled order (`zones::renumber_shuffled_deck`) | `crates/mtg-api/tests/hidden_information.rs` |
+| hidden | The cards of Attraction, planar and scheme decks kept the ids they were made with, in the deck's order, after the decks were shuffled: the order of the ids in the command zone told which card was where | 400.2, 406.3, 103.3a, 718.2 | the cards become new objects in their shuffled order (`zones::renumber_shuffled_deck`) | `crates/mtg-api/tests/hidden_information.rs` |
 | hidden | Conspiracies put into the command zone stayed the same objects (no new object on a zone change), with ids in the order of the cards outside the game: a face-down one's id told which card it was | 400.7, 702.106a | new objects, in random order | `tests/cr/r400_007_conspiracies_into_the_command_zone.rs` |
 | hidden | A request's `id` was the number of decisions the game had asked of every player, so a seat could tell that another player had been asked something private (whether to begin the game with a Leyline from their opening hand) | 400.2, 402.3, 103.6 | the id numbers the seat's own decisions (`ProtocolAgent`; `docs/AGENT_PROTOCOL.md`) | `crates/mtg-api/tests/hidden_information.rs` (`request_ids_dont_count_other_players_hidden_decisions`) |
 | hidden | Cards looked at and then exiled face down by a separate instruction ("Look at the top two cards of target opponent's library and exile those cards face down", Petty Larceny) couldn't be looked at, though they could be cast: the offer to cast one depended on what it was | 406.3, 406.3b | the player who looked at them may go on looking at them | `tests/cr/r406_003_look_then_exile_face_down.rs` |
-| determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 732.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 732.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
+| determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 733.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 733.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -367,7 +367,7 @@ Not bugs in the rules, but found and handled by the properties:
 * Properties 5–8 found these to be the rules, not bugs: a copy of a card with an "as this
   enters" choice that sets characteristics makes its own choice on top of the copied
   values (Corrupted Shapeshifter's rulings); a copy of a double-faced card that isn't
-  double-faced can't transform (CR 701.27c); a copy of a Clone-like creature applies the
+  double-faced can't transform (CR 701.27d); a copy of a Clone-like creature applies the
   copied "enter as a copy" ability too (Corrupted Shapeshifter's rulings); a copy of an
   Aura that can't enchant anything can't enter.
 * Before the decks are shuffled, objects have ids in the order the decks were given (the
@@ -377,7 +377,7 @@ Not bugs in the rules, but found and handled by the properties:
 
 ## Remaining gaps
 
-* **CR 733.1's exceptions, in games.** The engine keeps the library actions of a reversed
+* **CR 734.1's exceptions, in games.** The engine keeps the library actions of a reversed
   action (register entry `illegal-action-reversal-restores-libraries`, since Oct 28; it
   restored the whole game before). The 22 fully supported cards that can reach them
   (`KNOWN_REACHABLE` in `tests/cr/r733_001_reversal_reachability.rs`, which scans every

@@ -1,4 +1,4 @@
-//! CR 725: the monarch.
+//! CR 726: the monarch.
 
 use mtg_engine::designations::become_monarch;
 use mtg_engine::monarch_initiative::{is_inherent, MONARCH_DRAW, MONARCH_STEAL};
@@ -20,7 +20,7 @@ fn top(t: &TestGame) -> (PlayerId, ObjectId) {
 
 #[test]
 fn there_is_no_monarch_until_an_effect_makes_a_player_the_monarch() {
-    cr!("725.1");
+    cr!("726.1");
     ruling!(
         "Palace Jailer",
         "The game starts with no monarch. Once an effect makes one player the monarch, the game will have exactly one monarch from that point forward."
@@ -40,7 +40,7 @@ fn there_is_no_monarch_until_an_effect_makes_a_player_the_monarch() {
 
 #[test]
 fn the_monarch_draws_a_card_at_the_beginning_of_their_end_step() {
-    cr!("725.2");
+    cr!("726.2");
     ruling!(
         "Palace Jailer",
         "Being the monarch carries two inherent triggered abilities. \"At the beginning of the monarch's end step, that player draws a card\" and \"Whenever a creature deals combat damage to the monarch, its controller becomes the monarch.\""
@@ -65,7 +65,7 @@ fn the_monarch_draws_a_card_at_the_beginning_of_their_end_step() {
 
 #[test]
 fn the_monarch_who_drew_is_the_player_who_was_the_monarch_when_it_triggered() {
-    cr!("725.2");
+    cr!("726.2");
     ruling!(
         "Fealty to the Realm",
         "If the triggered ability that causes the monarch to draw a card goes on the stack and a different player becomes the monarch before that ability resolves, the first player will still draw the card."
@@ -83,7 +83,7 @@ fn the_monarch_who_drew_is_the_player_who_was_the_monarch_when_it_triggered() {
 
 #[test]
 fn combat_damage_to_the_monarch_makes_the_creatures_controller_the_monarch() {
-    cr!("725.2", "725.3");
+    cr!("726.2", "726.3");
     ruling!(
         "Fealty to the Realm",
         "There are two inherent triggered abilities associated with being the monarch. These triggered abilities have no source and are controlled by the player who was the monarch at the time the abilities triggered."
@@ -127,7 +127,7 @@ fn combat_damage_to_the_monarch_makes_the_creatures_controller_the_monarch() {
 
 #[test]
 fn becoming_the_monarch_ends_the_current_monarchs_reign() {
-    cr!("725.3");
+    cr!("726.3");
     ruling!(
         "Fealty to the Realm",
         "As a player becomes the monarch, the current monarch (if any) ceases being the monarch."
@@ -141,7 +141,7 @@ fn becoming_the_monarch_ends_the_current_monarchs_reign() {
 
 #[test]
 fn if_the_monarch_leaves_the_game_the_active_player_becomes_the_monarch() {
-    cr!("725.4");
+    cr!("726.4");
     ruling!(
         "Palace Jailer",
         "In a multiplayer game, if the monarch leaves the game, the player whose turn it is immediately becomes the monarch."
@@ -158,7 +158,7 @@ fn if_the_monarch_leaves_the_game_the_active_player_becomes_the_monarch() {
 
 #[test]
 fn if_the_monarch_leaves_during_their_turn_the_next_player_becomes_the_monarch() {
-    cr!("725.4");
+    cr!("726.4");
     ruling!(
         "Fealty to the Realm",
         "If the monarch leaves the game during their turn, the next player in turn order becomes the monarch."
@@ -175,7 +175,7 @@ fn if_the_monarch_leaves_during_their_turn_the_next_player_becomes_the_monarch()
 
 #[test]
 fn an_effect_determined_by_the_monarch_does_nothing_while_there_is_no_monarch() {
-    cr!("725.5");
+    cr!("726.5");
     ruling!(
         "Fealty to the Realm",
         "In the case where Fealty to the Realm is enchanting a creature but there is no monarch, the second ability will create a control-changing effect with the timestamp mentioned above, but that effect won't do anything until a player becomes the monarch."

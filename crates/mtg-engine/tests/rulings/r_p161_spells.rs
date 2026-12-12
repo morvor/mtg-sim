@@ -27,7 +27,10 @@ fn only_the_auras_controller_can_return_it() {
         "Mourning",
         "If attached to an opponent's creature, only you can activate the ability to return it."
     );
-    for (aura, mana) in [("Agoraphobia", ["Island", "Island", "Island"]), ("Mourning", ["Swamp", "Swamp", "Swamp"])] {
+    for (aura, mana) in [
+        ("Agoraphobia", ["Island", "Island", "Island"]),
+        ("Mourning", ["Swamp", "Swamp", "Swamp"]),
+    ] {
         supported(aura);
         let mut t = TestGame::new(2);
         let giant = t.battlefield(P1, "Hill Giant");
@@ -104,7 +107,12 @@ fn rookie_mistake_affects_the_remaining_legal_target() {
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P1, "Hill Giant");
-    cast_new(&mut t, P0, "Rookie Mistake", &[Entity::Object(a), Entity::Object(b)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Rookie Mistake",
+        &[Entity::Object(a), Entity::Object(b)],
+    );
     cast_new(&mut t, P1, "Lightning Bolt", &[Entity::Object(a)]);
     t.resolve_all();
     assert!(!t.on_battlefield(a));
@@ -113,7 +121,12 @@ fn rookie_mistake_affects_the_remaining_legal_target() {
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P1, "Hill Giant");
-    cast_new(&mut t, P0, "Rookie Mistake", &[Entity::Object(a), Entity::Object(b)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Rookie Mistake",
+        &[Entity::Object(a), Entity::Object(b)],
+    );
     cast_new(&mut t, P1, "Unsummon", &[Entity::Object(b)]);
     t.resolve_all();
     assert_eq!(t.pt(a), (2, 4));
@@ -143,7 +156,12 @@ fn cantrips_with_an_illegal_target_dont_draw() {
         "If the targeted creature is an illegal target when Fleeting Distraction tries to resolve, it won't resolve and none of its effects will happen. You won't draw a card."
     );
     supported("Prodigal Sorcerer");
-    for name in ["Befuddle", "Bewilder", "Chilling Trap", "Fleeting Distraction"] {
+    for name in [
+        "Befuddle",
+        "Bewilder",
+        "Chilling Trap",
+        "Fleeting Distraction",
+    ] {
         supported(name);
         // With a legal target: it draws.
         let mut t = TestGame::new(2);
@@ -504,7 +522,9 @@ fn ignite_disorder_one_to_three_targets_divided_as_cast() {
     let min_each = asked
         .iter()
         .find_map(|(_, d)| match d {
-            Decision::Divide { min_each, total, .. } => Some((*min_each, *total)),
+            Decision::Divide {
+                min_each, total, ..
+            } => Some((*min_each, *total)),
             _ => None,
         })
         .expect("divided as it's cast");

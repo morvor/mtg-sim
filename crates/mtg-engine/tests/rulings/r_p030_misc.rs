@@ -27,7 +27,11 @@ fn is_creature(t: &TestGame, id: ObjectId) -> bool {
 
 /// Whether the permanent has a mana ability whose text contains `text`.
 fn has_ability(t: &TestGame, id: ObjectId, text: &str) -> bool {
-    t.obj_now(id).chars.abilities.iter().any(|a| a.text.contains(text))
+    t.obj_now(id)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains(text))
 }
 
 /// Thespian's Stage ("{T}: Add {C}. {2}, {T}: This land becomes a copy of target land,
@@ -147,7 +151,10 @@ fn a_countered_storm_trigger_makes_no_copies() {
     ));
     cast_new(&mut t, P1, "Stifle", &[obj(storm)]);
     t.resolve_all();
-    assert_eq!(crate::r_s01_common::with_subtype(&t, P0, "Squirrel").len(), 1);
+    assert_eq!(
+        crate::r_s01_common::with_subtype(&t, P0, "Squirrel").len(),
+        1
+    );
 }
 
 // --- Amphibian Downpour --------------------------------------------------------------------
@@ -318,7 +325,11 @@ fn resilient_khenra_s_x_uses_its_last_known_power() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let k = khenra_enters(&mut t, bears);
-    modify_until_eot(&mut t, k, vec![Modification::ModifyPT(Value::c(3), Value::c(3))]);
+    modify_until_eot(
+        &mut t,
+        k,
+        vec![Modification::ModifyPT(Value::c(3), Value::c(3))],
+    );
     kill(&mut t, k);
     t.resolve_all();
     assert_eq!(t.pt(bears), (7, 7));
@@ -334,7 +345,11 @@ fn resilient_khenra_s_negative_power_is_x_of_0() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let k = khenra_enters(&mut t, bears);
-    modify_until_eot(&mut t, k, vec![Modification::ModifyPT(Value::c(-5), Value::c(0))]);
+    modify_until_eot(
+        &mut t,
+        k,
+        vec![Modification::ModifyPT(Value::c(-5), Value::c(0))],
+    );
     assert_eq!(t.pt(k).0, -3);
     t.resolve_all();
     assert_eq!(t.pt(bears), (2, 2));

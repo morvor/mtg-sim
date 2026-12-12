@@ -50,7 +50,10 @@ fn roll(t: &mut TestGame, p: PlayerId, natural: u32) {
 #[test]
 fn eelectrocute_cast_from_your_graveyard_is_exiled_after() {
     cr!("601.3", "614.1a");
-    ruling!("Eelectrocute", "If you cast Eelectrocute from your graveyard, you still pay its costs.");
+    ruling!(
+        "Eelectrocute",
+        "If you cast Eelectrocute from your graveyard, you still pay its costs."
+    );
     assert_supported("Eelectrocute");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
@@ -273,13 +276,12 @@ fn dragons_approach_exiles_itself_and_four_more_to_find_a_dragon() {
         t.resolve_all();
         assert_eq!(t.life(P1), 17);
         let found = t.named_on_battlefield("Shivan Dragon").len();
-        let left = t
-            .g
-            .player(P0)
-            .graveyard
-            .iter()
-            .filter(|c| t.g.obj(**c).chars.name == "Dragon's Approach")
-            .count();
+        let left =
+            t.g.player(P0)
+                .graveyard
+                .iter()
+                .filter(|c| t.g.obj(**c).chars.name == "Dragon's Approach")
+                .count();
         if in_graveyard == 4 {
             assert_eq!(found, 1, "{}", t.dump_log());
             assert_eq!(left, 0);
@@ -320,7 +322,10 @@ fn rashmi_and_ragavan_cast_it_later_this_turn_if_not_cast_this_way() {
 #[test]
 fn rashmi_and_ragavan_permission_only_if_not_cast_and_only_this_turn() {
     cr!("611.2a");
-    ruling!("Rashmi and Ragavan", "If you don’t cast the card at all, it remains exiled.");
+    ruling!(
+        "Rashmi and Ragavan",
+        "If you don’t cast the card at all, it remains exiled."
+    );
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
     t.battlefield(P0, "Rashmi and Ragavan");
@@ -403,7 +408,11 @@ fn beseech_the_mirror_casts_the_card_if_bargained_else_puts_it_into_your_hand() 
         let thopter = t.battlefield(P0, "Ornithopter");
         let bears = t.library_top(P0, "Grizzly Bears");
         let spell = t.hand(P0, "Beseech the Mirror");
-        t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(bargain));
+        t.answer(
+            P0,
+            DecisionKind::OptionalCost,
+            mtg_engine::decision::Answer::Bool(bargain),
+        );
         if bargain {
             t.answer_choose(P0, &[Entity::Object(thopter)]);
         }
@@ -412,7 +421,12 @@ fn beseech_the_mirror_casts_the_card_if_bargained_else_puts_it_into_your_hand() 
         t.cast(P0, spell).go();
         t.resolve_all();
         if bargain {
-            assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{}", t.dump_log());
+            assert_eq!(
+                t.named_on_battlefield("Grizzly Bears").len(),
+                1,
+                "{}",
+                t.dump_log()
+            );
         } else {
             assert!(t.in_hand(P0, "Grizzly Bears"), "{}", t.dump_log());
         }
@@ -463,7 +477,8 @@ fn mechtitan_core_returns_the_other_exiled_cards_when_the_token_leaves() {
     let core = t.battlefield(P0, "Mechtitan Core");
     let thopters: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Ornithopter")).collect();
     t.lands(P0, "Wastes", 5);
-    t.activate(P0, core, 0, &[]).expect("activate Mechtitan Core");
+    t.activate(P0, core, 0, &[])
+        .expect("activate Mechtitan Core");
     t.resolve_all();
     let titan = t.named_on_battlefield("Mechtitan");
     assert_eq!(titan.len(), 1, "{}", t.dump_log());
@@ -548,7 +563,7 @@ fn thought_prison_does_nothing_if_you_dont() {
 
 #[test]
 fn vault_13_returns_two_exiled_cards_and_puts_the_rest_on_the_bottom() {
-    cr!("607.2a", "714.2b");
+    cr!("607.2a", "715.2b");
     assert_supported("Vault 13: Dweller's Journey");
     let mut t = TestGame::new(3);
     t.advance_to(P0, Step::PrecombatMain);
@@ -610,7 +625,8 @@ fn mavinda_costs_eight_more_unless_the_spell_targets_your_creature() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Forest", 1);
     let growth = t.graveyard(P0, "Giant Growth");
-    t.activate(P0, mavinda, 0, &[Entity::Object(growth)]).unwrap();
+    t.activate(P0, mavinda, 0, &[Entity::Object(growth)])
+        .unwrap();
     t.resolve_all();
     assert!(can_cast(&mut t, P0, growth, &[Entity::Object(bears)]));
     assert_eq!(t.pt(bears), (5, 5));
@@ -624,7 +640,10 @@ fn mavinda_costs_eight_more_unless_the_spell_targets_your_creature() {
         let bolt = t.graveyard(P0, "Lightning Bolt");
         t.activate(P0, mavinda, 0, &[Entity::Object(bolt)]).unwrap();
         t.resolve_all();
-        assert_eq!(can_cast(&mut t, P0, bolt, &[Entity::Player(P1)]), lands == 9);
+        assert_eq!(
+            can_cast(&mut t, P0, bolt, &[Entity::Player(P1)]),
+            lands == 9
+        );
     }
 }
 
@@ -693,7 +712,8 @@ fn hama_casts_the_exiled_card_during_your_turn_by_waterbending() {
     t.advance_to(P0, Step::PrecombatMain);
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.g.turn.priority = Some(P0);
-    t.g.cast_spell(P0, bolt_x, pay).expect("cast by waterbending");
+    t.g.cast_spell(P0, bolt_x, pay)
+        .expect("cast by waterbending");
     t.g.flush_events();
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
@@ -730,7 +750,11 @@ fn tibalts_trickery_the_controller_casts_the_found_card_and_bottoms_the_rest() {
     let _ = shock;
     // The other exiled cards went to the bottom of P0's library.
     assert_eq!(t.zone(t.g.current(bolt2)), Zone::Library(P0));
-    assert!(t.g.exile.iter().all(|c| t.g.obj(*c).owner != P0), "{}", t.dump_log());
+    assert!(
+        t.g.exile.iter().all(|c| t.g.obj(*c).owner != P0),
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -843,7 +867,12 @@ fn glimpse_of_tomorrow_reveals_as_many_as_shuffled_in_and_puts_auras_last() {
     // Five permanents (the Forest and Omniscience too) were shuffled in, five cards
     // revealed: all of them come back, the Aura after the others (attached to one of
     // them).
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.named_on_battlefield("Ornithopter").len(), 1);
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);
     assert_eq!(t.named_on_battlefield("Omniscience").len(), 1);

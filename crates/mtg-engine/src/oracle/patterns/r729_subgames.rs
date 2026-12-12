@@ -1,4 +1,4 @@
-//! Oracle patterns for subgames (CR 729): "Players play a Magic subgame, using their
+//! Oracle patterns for subgames (CR 730): "Players play a Magic subgame, using their
 //! libraries as their decks." and "Each player who doesn't win the subgame loses half
 //! their life, rounded up." (Shahrazad).
 

@@ -40,9 +40,7 @@ fn defiler_cost(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Abilit
     let Value::Const(life) = life else {
         return None;
     };
-    let r = r
-        .trim_start()
-        .strip_prefix("life. those spells cost ")?;
+    let r = r.trim_start().strip_prefix("life. those spells cost ")?;
     let (red, r) = r.split_once(" less to cast if you paid life this way. ")?;
     let mana = ManaCost::parse(&red.to_uppercase())?;
     // "This effect reduces only the amount of green mana you pay." (CR 118.7).

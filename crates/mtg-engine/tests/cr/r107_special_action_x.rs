@@ -19,8 +19,10 @@ fn x_in_a_special_action_cost_is_chosen_immediately_before_paying_it() {
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.g.perform_action(P0, turn_up.clone()).unwrap();
     // P0 chose X as they took the action, then paid {2}{2}{R}.
-    assert!(t.asked()[asked_before..].iter().any(|(p, d)| *p == P0
-        && matches!(d, Decision::ChooseX { source, .. } if *source == trumpeter)));
+    assert!(t.asked()[asked_before..]
+        .iter()
+        .any(|(p, d)| *p == P0
+            && matches!(d, Decision::ChooseX { source, .. } if *source == trumpeter)));
     assert!(mountains.iter().all(|m| t.obj(*m).tapped));
     assert!(!t.obj(trumpeter).face_down);
     assert_eq!(t.obj(trumpeter).chars.name.as_str(), "Warbreak Trumpeter");

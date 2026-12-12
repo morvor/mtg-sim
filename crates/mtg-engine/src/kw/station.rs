@@ -1,13 +1,13 @@
-//! CR 702.184 Station, and station cards (CR 721).
+//! CR 702.184 Station, and station cards (CR 722).
 //!
 //! * "Station" means "Tap another untapped creature you control: Put a number of charge
 //!   counters on this permanent equal to the tapped creature's power. Activate only as a
-//!   sorcery." (CR 702.184a). A station card has it at all times (CR 721.4).
+//!   sorcery." (CR 702.184a). A station card has it at all times (CR 722.4).
 //! * A station symbol "{N+} [abilities] [P/T]" is a static ability: as long as the
 //!   permanent has N or more charge counters, it has the abilities, and with a P/T box
 //!   it's a creature with that base power and toughness in addition to its other types
-//!   (CR 721.2a, 721.2b); compiled in `oracle/patterns/r721_station.rs`.
-//! * Outside the battlefield a station card has no power or toughness (CR 721.2c): the
+//!   (CR 722.2a, 722.2b); compiled in `oracle/patterns/r721_station.rs`.
+//! * Outside the battlefield a station card has no power or toughness (CR 722.2c): the
 //!   P/T box belongs to its highest station symbol's striation (`card.rs`).
 //! * The number of counters is determined as the ability resolves, from the tapped
 //!   creature as it currently exists or as it last existed on the battlefield; a negative

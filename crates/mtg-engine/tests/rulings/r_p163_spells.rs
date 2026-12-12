@@ -277,7 +277,12 @@ fn mob_verdict_votes_on_resolution_and_vote_triggers_wait() {
     let seen = crate::r_s01_common::watch(
         &mut t,
         P1,
-        |d| matches!(d, Decision::ChooseOption { .. } | Decision::ChooseEntities { .. }),
+        |d| {
+            matches!(
+                d,
+                Decision::ChooseOption { .. } | Decision::ChooseEntities { .. }
+            )
+        },
         |g| g.stack.len(),
     );
     let spell = cast_new(&mut t, P0, "Mob Verdict", &[]);

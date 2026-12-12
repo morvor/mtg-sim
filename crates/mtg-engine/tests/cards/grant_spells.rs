@@ -85,12 +85,15 @@ fn spells_cast_from_hand_dont_get_convoke() {
     assert!(t.cast(P0, cup).target(a).try_go().is_err());
 }
 
-
 #[test]
 fn molten_disaster_has_split_second_only_if_kicked() {
     cr!("702.61a", "702.33d");
     let c = card("Molten Disaster");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     for kicked in [false, true] {
         let mut t = TestGame::new(2);
         t.lands(P0, "Mountain", 4);

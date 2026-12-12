@@ -80,7 +80,7 @@ fn maralen_stops_replacement_effects_that_replace_a_draw() {
 
 #[test]
 fn burning_rune_demon_double_faced_cards_have_only_their_front_name() {
-    cr!("712.8a", "201.2a", "201.2b");
+    cr!("712.6a", "201.2a", "201.2b");
     ruling!(
         "Burning-Rune Demon",
         "While in your library, a double-faced card has only the name of its front face. It's not possible to reveal two of the same double-faced card this way."

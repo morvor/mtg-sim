@@ -79,7 +79,7 @@ fn abstruse_archaic_creates_another_instance_without_granting_abilities() {
 
 #[test]
 fn abstruse_archaic_can_copy_emblem_abilities_but_not_the_monarchs() {
-    cr!("707.10", "114.4", "724.2");
+    cr!("707.10", "114.4", "725.2");
     ruling!(
         "Abstruse Archaic",
         "Abstruse Archaic's ability can copy activated and triggered abilities of dungeons, emblems, planes, and phenomenons. It can't copy the Planechase-specific \"planeswalking ability\" or the triggered abilities associated with the monarch or initiative designations, as those abilities have no source."
@@ -146,7 +146,7 @@ fn abstruse_archaic_copy_of_an_imprint_ability_gives_two_exiled_cards() {
     t.answer_targets(P0, &[o(trig)]);
     activate_containing(&mut t, P0, archaic, "Copy target").expect("archaic");
     t.resolve(); // Archaic's ability: the copy
-    // The copy exiles the Bears, the original the Hill Giant.
+                 // The copy exiles the Bears, the original the Hill Giant.
     t.answer_choose(P0, &[o(bears)]);
     t.answer_choose(P0, &[o(giant)]);
     t.resolve_all();

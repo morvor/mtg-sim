@@ -81,7 +81,10 @@ fn no_more_than_n_creatures_can_attack_you() {
     ));
 
     // Planeswalkers its controller controls can be attacked by any number of creatures.
-    ruling!("Crawlspace", "attack planeswalkers you control with any number");
+    ruling!(
+        "Crawlspace",
+        "attack planeswalkers you control with any number"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Crawlspace");
     let walker = t.battlefield(P1, "Ajani Goldmane");
@@ -125,8 +128,16 @@ fn each_opponent_cant_block_with_more_than_one_creature_this_combat() {
     let opts = block_options(&t.g, &[P1]);
     assert!(block_declaration_legal(&t.g, &opts, &[(x, bears)]));
     assert!(block_declaration_legal(&t.g, &opts, &[(y, mirri)]));
-    assert!(!block_declaration_legal(&t.g, &opts, &[(x, bears), (y, mirri)]));
-    assert!(!block_declaration_legal(&t.g, &opts, &[(x, mirri), (y, mirri)]));
+    assert!(!block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, bears), (y, mirri)]
+    ));
+    assert!(!block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, mirri), (y, mirri)]
+    ));
 
     // Without the trigger, both may block.
     let mut t = TestGame::new(2);
@@ -137,7 +148,11 @@ fn each_opponent_cant_block_with_more_than_one_creature_this_combat() {
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     t.resolve_all();
     let opts = block_options(&t.g, &[P1]);
-    assert!(block_declaration_legal(&t.g, &opts, &[(x, bears), (y, bears)]));
+    assert!(block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, bears), (y, bears)]
+    ));
 
     // "As long as Mirri is tapped, no more than one creature can attack you each combat."
     let mut t = TestGame::new(2);
@@ -182,7 +197,11 @@ fn must_be_blocked_by_two_or_more_and_by_exactly_one() {
     let y = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(gorm, Entity::Player(P1))]);
     let opts = block_options(&t.g, &[P1]);
-    assert!(block_declaration_legal(&t.g, &opts, &[(x, gorm), (y, gorm)]));
+    assert!(block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, gorm), (y, gorm)]
+    ));
     // One blocker obeys "must be blocked" but not "by two or more": fewer requirements.
     assert!(!block_declaration_legal(&t.g, &opts, &[(x, gorm)]));
     assert!(!block_declaration_legal(&t.g, &opts, &[]));
@@ -195,12 +214,11 @@ fn must_be_blocked_by_two_or_more_and_by_exactly_one() {
     let y = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(pride, Entity::Player(P1))]);
     t.resolve_all();
-    let copies: Vec<ObjectId> = t
-        .g
-        .attackers()
-        .into_iter()
-        .filter(|a| *a != pride)
-        .collect();
+    let copies: Vec<ObjectId> =
+        t.g.attackers()
+            .into_iter()
+            .filter(|a| *a != pride)
+            .collect();
     assert_eq!(copies.len(), 2);
     let opts = block_options(&t.g, &[P1]);
     assert!(block_declaration_legal(
@@ -209,7 +227,11 @@ fn must_be_blocked_by_two_or_more_and_by_exactly_one() {
         &[(x, pride), (y, copies[0])]
     ));
     // Two blockers on one of them obeys fewer requirements.
-    assert!(!block_declaration_legal(&t.g, &opts, &[(x, pride), (y, pride)]));
+    assert!(!block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(x, pride), (y, pride)]
+    ));
     assert!(!block_declaration_legal(&t.g, &opts, &[(x, pride)]));
     assert!(!block_declaration_legal(&t.g, &opts, &[]));
 }
@@ -254,14 +276,10 @@ fn blocks_additional_creatures_and_min_blockers() {
     compiles("Watcher in the Web");
     compiles("Hexmark Destroyer");
     let mut t = TestGame::new(2);
-    let attackers: Vec<ObjectId> = (0..9)
-        .map(|_| t.battlefield(P0, "Grizzly Bears"))
-        .collect();
+    let attackers: Vec<ObjectId> = (0..9).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
     let watcher = t.battlefield(P1, "Watcher in the Web");
-    let decl: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let decl: Vec<(ObjectId, Entity)> =
+        attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     attack_with(&mut t, &decl);
     let opts = block_options(&t.g, &[P1]);
     let all: Vec<(ObjectId, ObjectId)> = attackers.iter().map(|a| (watcher, *a)).collect();
@@ -272,9 +290,7 @@ fn blocks_additional_creatures_and_min_blockers() {
 
     let mut t = TestGame::new(2);
     let destroyer = t.battlefield(P0, "Hexmark Destroyer");
-    let blockers: Vec<ObjectId> = (0..6)
-        .map(|_| t.battlefield(P1, "Grizzly Bears"))
-        .collect();
+    let blockers: Vec<ObjectId> = (0..6).map(|_| t.battlefield(P1, "Grizzly Bears")).collect();
     attack_with(&mut t, &[(destroyer, Entity::Player(P1))]);
     let opts = block_options(&t.g, &[P1]);
     let six: Vec<(ObjectId, ObjectId)> = blockers.iter().map(|b| (*b, destroyer)).collect();
@@ -292,13 +308,12 @@ fn cant_block_or_be_blocked_by_non_spirit_creatures() {
     t.lands(P0, "Island", 3);
     t.cast(P0, lost).go();
     t.resolve();
-    let spirit = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).is_token())
-        .unwrap();
+    let spirit =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).is_token())
+            .unwrap();
     let bears = t.battlefield(P1, "Grizzly Bears");
     let ghost = t.battlefield(P1, "Spectral Sailor");
     t.g.objects[spirit.0 as usize].summoning_sick = false;
@@ -317,7 +332,11 @@ fn cant_block_or_be_blocked_by_non_spirit_creatures() {
         &[(bears, Entity::Player(P1)), (elf, Entity::Player(P1))],
     );
     let opts = block_options(&t.g, &[P1]);
-    assert!(!block_declaration_legal(&t.g, &opts, &[(homunculus, bears)]));
+    assert!(!block_declaration_legal(
+        &t.g,
+        &opts,
+        &[(homunculus, bears)]
+    ));
     assert!(block_declaration_legal(&t.g, &opts, &[(homunculus, elf)]));
 }
 
@@ -379,13 +398,8 @@ fn requirements_with_a_player_or_an_object() {
     t.lands(P0, "Island", 1);
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P1, Step::Upkeep);
-    t.activate(
-        P0,
-        sirens,
-        0,
-        &[Entity::Object(bears), Entity::Player(P2)],
-    )
-    .unwrap();
+    t.activate(P0, sirens, 0, &[Entity::Object(bears), Entity::Player(P2)])
+        .unwrap();
     t.resolve();
     t.set_step(P1, Step::BeginningOfCombat);
     let opts = attack_options(&t.g);
@@ -412,10 +426,7 @@ fn requirements_with_a_player_or_an_object() {
     t.resolve();
     attack_with(
         &mut t,
-        &[
-            (attacker, Entity::Player(P1)),
-            (other, Entity::Player(P1)),
-        ],
+        &[(attacker, Entity::Player(P1)), (other, Entity::Player(P1))],
     );
     let opts = block_options(&t.g, &[P1]);
     assert!(block_declaration_legal(&t.g, &opts, &[(blocker, attacker)]));

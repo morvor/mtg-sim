@@ -38,7 +38,12 @@ fn lockdown_abilities_can_target_an_already_tapped_creature() {
         "Shipbreaker Kraken",
         "The ability can target a tapped creature. If a targeted creature is already tapped when it resolves, that creature just remains tapped and doesn't untap during its controller's untap step."
     );
-    for case in ["Singing Bell Strike", "Deserter's Quarters", "Merchant Raiders", "Shipbreaker Kraken"] {
+    for case in [
+        "Singing Bell Strike",
+        "Deserter's Quarters",
+        "Merchant Raiders",
+        "Shipbreaker Kraken",
+    ] {
         supported(case);
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P1, "Grizzly Bears");

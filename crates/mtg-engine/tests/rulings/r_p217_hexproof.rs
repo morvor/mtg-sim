@@ -100,7 +100,12 @@ fn losing_hexproof_or_being_targetable_as_though_it_didnt_applies_to_hexproof_fr
     // targets of spells and abilities you control as though they didn't have hexproof."
     let mut t = TestGame::new(2);
     let knight = t.battlefield(P0, "Knight of Malice");
-    assert!(!spell_can_target(&mut t, P1, "Swords to Plowshares", knight));
+    assert!(!spell_can_target(
+        &mut t,
+        P1,
+        "Swords to Plowshares",
+        knight
+    ));
     t.battlefield(P1, "Glaring Spotlight");
     assert!(spell_can_target(&mut t, P1, "Swords to Plowshares", knight));
     assert!(ability_can_target(&mut t, P1, "Master Decoy", knight));
@@ -109,7 +114,12 @@ fn losing_hexproof_or_being_targetable_as_though_it_didnt_applies_to_hexproof_fr
     let mut t = TestGame::new(2);
     let knight = t.battlefield(P0, "Knight of Malice");
     let spear = t.battlefield(P1, "Shadowspear");
-    assert!(!spell_can_target(&mut t, P1, "Swords to Plowshares", knight));
+    assert!(!spell_can_target(
+        &mut t,
+        P1,
+        "Swords to Plowshares",
+        knight
+    ));
     add_mana(&mut t, P1, ManaType::C, 1);
     activate_containing(&mut t, P1, spear, "lose hexproof").expect("activate");
     t.resolve_all();

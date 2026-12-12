@@ -6,9 +6,9 @@ use mtg_engine::testing::*;
 use mtg_engine::*;
 
 fn entwine_offered(t: &TestGame) -> bool {
-    t.asked().iter().any(|(_, d)| {
-        matches!(d, Decision::OptionalCost { name, .. } if name == "entwine")
-    })
+    t.asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::OptionalCost { name, .. } if name == "entwine"))
 }
 
 #[test]
@@ -21,11 +21,7 @@ fn paying_the_entwine_cost_chooses_all_modes() {
     let giant = t.battlefield(P1, "Hill Giant");
     t.lands(P0, "Mountain", 5);
     let bl = t.hand(P0, "Barbed Lightning");
-    t.cast(P0, bl)
-        .kicked(true)
-        .target(giant)
-        .target(P1)
-        .go();
+    t.cast(P0, bl).kicked(true).target(giant).target(P1).go();
     assert!(entwine_offered(&t));
     // All five lands were tapped: {2}{R} plus {2}.
     assert!(t.g.permanents().all(|o| !o.chars.is_land() || o.tapped));
@@ -47,7 +43,9 @@ fn without_entwine_only_the_specified_number_of_modes_is_chosen() {
     assert_eq!(t.life(P1), 17);
     // Two lands untapped: only {2}{R} was paid.
     assert_eq!(
-        t.g.permanents().filter(|o| o.chars.is_land() && !o.tapped).count(),
+        t.g.permanents()
+            .filter(|o| o.chars.is_land() && !o.tapped)
+            .count(),
         2
     );
 }
@@ -139,12 +137,11 @@ fn entwined_tokens_are_affected_by_a_later_mode() {
     let gwp = t.hand(P0, "Goblin War Party");
     t.cast(P0, gwp).kicked(true).go();
     t.resolve_all();
-    let goblins: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Goblin"))
-        .map(|o| o.id)
-        .collect();
+    let goblins: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Goblin"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(goblins.len(), 3);
     for g in goblins {
         assert_eq!(t.pt(g), (2, 2));

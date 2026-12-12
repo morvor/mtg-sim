@@ -114,32 +114,30 @@ fn carth_nets_the_loyalty_cost_before_paying_it() {
     t.set_step(P0, Step::PrecombatMain);
     t.g.recompute();
     t.g.flush_events();
-    let uid = t
-        .g
-        .obj(lili)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| a.text.contains("Target player sacrifices"))
-        .unwrap()
-        .uid;
+    let uid =
+        t.g.obj(lili)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| a.text.contains("Target player sacrifices"))
+            .unwrap()
+            .uid;
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.g.turn.priority = Some(P0);
     t.g.activate_ability(P0, lili, uid).unwrap();
-    let moved: Vec<(bool, u32)> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            Event::CountersAdded { kind, n, .. } if kind.as_str() == counters::LOYALTY => {
-                Some((true, *n))
-            }
-            Event::CountersRemoved { kind, n, .. } if kind.as_str() == counters::LOYALTY => {
-                Some((false, *n))
-            }
-            _ => None,
-        })
-        .collect();
+    let moved: Vec<(bool, u32)> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::CountersAdded { kind, n, .. } if kind.as_str() == counters::LOYALTY => {
+                    Some((true, *n))
+                }
+                Event::CountersRemoved { kind, n, .. } if kind.as_str() == counters::LOYALTY => {
+                    Some((false, *n))
+                }
+                _ => None,
+            })
+            .collect();
     assert_eq!(moved, vec![(false, 1)]);
     assert_eq!(loyalty(&t, lili), 2);
     t.resolve_all();
@@ -226,9 +224,15 @@ fn kinnan_adds_unrestricted_mana_of_its_own() {
     t.resolve_all();
     let pool = &t.g.player(P0).mana_pool.mana;
     assert_eq!(pool.len(), 2, "{pool:?}");
-    let from_stone = pool.iter().find(|m| m.source == Some(stone)).expect("Powerstone mana");
+    let from_stone = pool
+        .iter()
+        .find(|m| m.source == Some(stone))
+        .expect("Powerstone mana");
     assert!(from_stone.restriction.is_some());
-    let from_kinnan = pool.iter().find(|m| m.source == Some(kinnan)).expect("Kinnan mana");
+    let from_kinnan = pool
+        .iter()
+        .find(|m| m.source == Some(kinnan))
+        .expect("Kinnan mana");
     assert_eq!(from_kinnan.ty, ManaType::C);
     assert!(from_kinnan.restriction.is_none() && from_kinnan.rider.is_none());
     // The unrestricted {C} (with a {G}) pays for Grizzly Bears.
@@ -266,7 +270,10 @@ fn powerstone_tokens() {
         assert!(t.cast(P0, bears).try_go().is_err());
         assert!(is_in(t, bears, Zone::Hand(P0)));
         // Only the Powerstone's {C} is left to pay for Sol Ring.
-        t.g.players[0].mana_pool.mana.retain(|m| m.ty == ManaType::C);
+        t.g.players[0]
+            .mana_pool
+            .mana
+            .retain(|m| m.ty == ManaType::C);
         assert_eq!(t.g.player(P0).mana_pool.mana.len(), 1);
         let ring = t.hand(P0, "Sol Ring");
         t.cast(P0, ring).go();
@@ -336,15 +343,14 @@ fn duskwatch_recruiter_can_respond_to_its_own_trigger() {
     let mut t = TestGame::new(2);
     let d = t.battlefield(P0, "Duskwatch Recruiter");
     t.lands(P0, "Forest", 3);
-    let uid = t
-        .g
-        .obj(d)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| a.text.contains("Look at the top three"))
-        .unwrap()
-        .uid;
+    let uid =
+        t.g.obj(d)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| a.text.contains("Look at the top three"))
+            .unwrap()
+            .uid;
     // No spells were cast in P0's turn: it triggers in P1's upkeep, and P0 activates the
     // look in response (with the trigger on the stack).
     answer_once_when(
@@ -365,8 +371,12 @@ fn duskwatch_recruiter_can_respond_to_its_own_trigger() {
     t.advance_to(P1, Step::Draw);
     assert!(is_in(&t, lib[0], Zone::Hand(P0)));
     let log = t.dump_log();
-    let activated = log.find("P0 activates Duskwatch Recruiter").expect("activated");
-    let transformed = log.rfind("Resolving Duskwatch Recruiter").expect("trigger resolved");
+    let activated = log
+        .find("P0 activates Duskwatch Recruiter")
+        .expect("activated");
+    let transformed = log
+        .rfind("Resolving Duskwatch Recruiter")
+        .expect("trigger resolved");
     assert!(activated < transformed, "{log}");
     assert_eq!(t.obj_now(d).chars.name.as_str(), "Krallenhorde Howler");
 }
@@ -485,7 +495,11 @@ fn switching_power_and_toughness_applies_last() {
         }
         t.resolve_all();
         assert_eq!(t.pt(m), (2, 1));
-        crate::r_p117_common::modify(&mut t, m, vec![Modification::ModifyPT(Value::c(2), Value::c(0))]);
+        crate::r_p117_common::modify(
+            &mut t,
+            m,
+            vec![Modification::ModifyPT(Value::c(2), Value::c(0))],
+        );
         assert_eq!(t.pt(m), (2, 3), "spell: {spell}");
     }
 
@@ -500,7 +514,11 @@ fn switching_power_and_toughness_applies_last() {
     let mut t = TestGame::new(2);
     let m = t.battlefield(P0, "Merfolk Thaumaturgist");
     let bears = t.battlefield(P0, "Hill Giant");
-    crate::r_p117_common::modify(&mut t, bears, vec![Modification::ModifyPT(Value::c(1), Value::c(0))]);
+    crate::r_p117_common::modify(
+        &mut t,
+        bears,
+        vec![Modification::ModifyPT(Value::c(1), Value::c(0))],
+    );
     assert_eq!(t.pt(bears), (4, 3));
     act(&mut t, P0, m, "Switch", &[obj(bears)]).unwrap();
     t.resolve_all();
@@ -547,7 +565,13 @@ fn table_of_target_rulings() {
     t.enter(P0, "Invasion of Ravnica");
     t.resolve_all();
     let cands: Vec<Entity> = target_candidates(&t, P0, from).concat();
-    for (id, ok) in [(colorless, true), (mono, true), (three, true), (two, false), (land, false)] {
+    for (id, ok) in [
+        (colorless, true),
+        (mono, true),
+        (three, true),
+        (two, false),
+        (land, false),
+    ] {
         assert_eq!(cands.contains(&obj(id)), ok, "{:?}", t.g.obj(id).chars.name);
     }
     assert!(is_in(&t, three, Zone::Exile));

@@ -102,7 +102,11 @@ fn shaman_with_no_creatures_left_sets_life_to_zero() {
     }
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1)), (0, 0));
-    assert!(matches!(t.g.result, Some(GameResult::Draw)), "{:?}", t.g.result);
+    assert!(
+        matches!(t.g.result, Some(GameResult::Draw)),
+        "{:?}",
+        t.g.result
+    );
 }
 
 fn two_headed_giant() -> TestGame {
@@ -170,7 +174,10 @@ fn each_opponent_loses_twice_in_two_headed_giant() {
 #[test]
 fn opponents_who_left_the_game_are_not_counted() {
     cr!("800.4a");
-    ruling!("Voice of Many", "Opponents who have left the game aren’t counted.");
+    ruling!(
+        "Voice of Many",
+        "Opponents who have left the game aren’t counted."
+    );
     let mut t = TestGame::new(3);
     t.g.lose_game(P1);
     t.settle();
@@ -178,5 +185,9 @@ fn opponents_who_left_the_game_are_not_counted() {
     let hand = t.hand_size(P0);
     enter(&mut t, P0, "Voice of Many");
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand + 1, "only P2 controls fewer creatures");
+    assert_eq!(
+        t.hand_size(P0),
+        hand + 1,
+        "only P2 controls fewer creatures"
+    );
 }

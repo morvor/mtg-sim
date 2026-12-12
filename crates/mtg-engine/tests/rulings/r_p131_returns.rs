@@ -130,20 +130,17 @@ fn fossil_find_picks_the_card_at_random_and_may_reorder_the_graveyard() {
             .map(|(_, d)| d.clone())
             .collect();
         assert!(
-            asked
-                .iter()
-                .all(|d| matches!(d, Decision::Order { .. })),
+            asked.iter().all(|d| matches!(d, Decision::Order { .. })),
             "{asked:?}"
         );
         assert_eq!(asked.len(), 1, "{asked:?}");
         // The two cards left (bottom first) were swapped, then Fossil Find went on top.
-        let yard: Vec<String> = t
-            .g
-            .player(P0)
-            .graveyard
-            .iter()
-            .map(|c| t.g.obj(*c).chars.name.to_string())
-            .collect();
+        let yard: Vec<String> =
+            t.g.player(P0)
+                .graveyard
+                .iter()
+                .map(|c| t.g.obj(*c).chars.name.to_string())
+                .collect();
         let mut left: Vec<&str> = ["Grizzly Bears", "Hill Giant", "Craw Wurm"]
             .into_iter()
             .filter(|n| *n != hand[0])
@@ -152,7 +149,11 @@ fn fossil_find_picks_the_card_at_random_and_may_reorder_the_graveyard() {
         left.push("Fossil Find");
         assert_eq!(yard, left, "seed {seed}");
     }
-    assert_eq!(returned.len(), 3, "every card can be the one returned: {returned:?}");
+    assert_eq!(
+        returned.len(),
+        3,
+        "every card can be the one returned: {returned:?}"
+    );
 }
 
 // --- Untargeted returns -----------------------------------------------------------------------
@@ -621,7 +622,7 @@ fn a_confluence_with_every_target_illegal_does_nothing() {
 
 #[test]
 fn satsuki_adds_lore_counters_and_triggers_only_new_chapters() {
-    cr!("714.2b");
+    cr!("715.2b");
     ruling!(
         "Satsuki, the Living Lore",
         "Putting a lore counter on a Saga will usually cause the next chapter ability to trigger. If it already has a number of lore counters on it equal to its final chapter number however, no abilities trigger."

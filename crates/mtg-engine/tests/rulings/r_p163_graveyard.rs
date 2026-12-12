@@ -383,7 +383,9 @@ fn target_player_shuffles_target_cards_does_nothing_if_the_player_is_illegal() {
             let player = vec![Entity::Player(P1)];
             let cards = vec![obj(bears)];
             match name {
-                "Rite of Renewal" => cast_slots(&mut t, name, &[], &[vec![obj(mine)], player, cards]),
+                "Rite of Renewal" => {
+                    cast_slots(&mut t, name, &[], &[vec![obj(mine)], player, cards])
+                }
                 "Quandrix Command" => {
                     cast_slots(&mut t, name, &[2, 3], &[vec![obj(target)], player, cards])
                 }

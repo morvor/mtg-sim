@@ -8,11 +8,7 @@ use mtg_engine::*;
 
 fn supported(name: &str) {
     let d = mtg_engine::card::card(name);
-    assert!(
-        d.is_fully_supported(),
-        "{name}: {:?}",
-        d.unsupported_text()
-    );
+    assert!(d.is_fully_supported(), "{name}: {:?}", d.unsupported_text());
 }
 
 /// P1 casts Lightning Bolt and Shock at P0; P0 responds with Display of Power ("Copy any

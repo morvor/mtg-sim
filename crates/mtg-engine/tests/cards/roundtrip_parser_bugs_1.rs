@@ -55,7 +55,7 @@ fn where_x_is_its_power_after_a_target_is_the_targets_power() {
 
 #[test]
 fn a_sentence_after_a_this_turn_trigger_continues_it() {
-    cr!("603.7b", "603.7c", "714.2b");
+    cr!("603.7b", "603.7c", "715.2b");
     // The Last Ronin, chapter III: "Whenever a creature you control attacks alone this
     // turn, put three +1/+1 counters on it. It gains trample, lifelink, and indestructible
     // until end of turn." The second sentence is part of the delayed trigger's effect (it
@@ -183,11 +183,7 @@ fn if_it_was_after_a_bounce_is_judged_by_last_known_information() {
         t.cast(P0, s).target(bears).go();
         t.resolve_all();
         assert!(t.in_hand(P1, "Grizzly Bears"));
-        assert_eq!(
-            tokens(&t, P0),
-            usize::from(tapped),
-            "tapped {tapped}"
-        );
+        assert_eq!(tokens(&t, P0), usize::from(tapped), "tapped {tapped}");
     }
     let mut t = TestGame::new(2);
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);

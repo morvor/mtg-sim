@@ -204,7 +204,12 @@ fn multikicker_still_affects_the_legal_targets() {
         .x(2)
         .targets(&[Entity::Object(a), Entity::Object(b)])
         .go();
-    t.g.move_object(a, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        a,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.resolve();
     assert_eq!(t.counters(b, "+1/+1"), 2);
 }
@@ -317,7 +322,9 @@ fn mass_mutiny_one_target_per_opponent() {
     assert_eq!(bounds_since(&t, from), vec![(0, 1)]);
     t.resolve();
     assert_eq!(t.obj_now(giant).controller, P0);
-    assert!(t.obj_now(giant).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(t
+        .obj_now(giant)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
 
     // "Up to one": no target need be chosen for an opponent who has creatures.
     let mut t = TestGame::new(3);
@@ -999,7 +1006,7 @@ fn ormos_discards_cards_with_different_names() {
 
 #[test]
 fn battle_for_bretagard_copies_tokens_with_different_names() {
-    cr!("714.2b", "201.2b", "111.4");
+    cr!("715.2b", "201.2b", "111.4");
     ruling!(
         "Battle for Bretagard",
         "The chapter III ability doesn't target any of the tokens. You choose which ones you're copying as the ability resolves."
@@ -1018,22 +1025,20 @@ fn battle_for_bretagard_copies_tokens_with_different_names() {
     t.g.add_counters(Entity::Object(saga), "lore", 1, None);
     t.settle();
     t.resolve_all();
-    let humans: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.obj(*o).is_token() && t.obj(*o).chars.has_subtype("Human"))
-        .collect();
+    let humans: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.obj(*o).is_token() && t.obj(*o).chars.has_subtype("Human"))
+            .collect();
     assert_eq!(humans.len(), 1);
     let human_name = t.obj(humans[0]).chars.name.clone();
-    let elves: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.obj(*o).is_token() && t.obj(*o).chars.has_subtype("Elf"))
-        .collect();
+    let elves: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.obj(*o).is_token() && t.obj(*o).chars.has_subtype("Elf"))
+            .collect();
     assert_eq!(elves.len(), 1);
     assert_ne!(human_name, t.obj(elves[0]).chars.name);
     t.answer_choose(P0, &[Entity::Object(humans[0]), Entity::Object(elves[0])]);
@@ -1203,20 +1208,18 @@ fn rod_of_absorption_casts_exiled_spells_with_total_mana_value_x() {
     // X = 3: Divination is cast; then Shock (1 more) would exceed the total, so it stays
     // in exile.
     t.lands(P0, "Wastes", 3);
-    let exiled_div = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|o| t.obj(*o).name() == "Divination")
-        .unwrap();
-    let exiled_shock = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|o| t.obj(*o).name() == "Shock")
-        .unwrap();
+    let exiled_div =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.obj(*o).name() == "Divination")
+            .unwrap();
+    let exiled_shock =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.obj(*o).name() == "Shock")
+            .unwrap();
     t.answer(P0, DecisionKind::X, Answer::Number(3));
     t.answer_choose(P0, &[Entity::Object(exiled_div)]);
     t.answer_choose(P0, &[Entity::Object(exiled_shock)]);
@@ -1357,14 +1360,13 @@ fn three_different_targets_are_needed_to_cast() {
         .go();
     assert_eq!(
         stack_targets(&t, id),
-        vec![
-            Entity::Player(P1),
-            Entity::Object(wurm),
-            Entity::Player(P0)
-        ]
+        vec![Entity::Player(P1), Entity::Object(wurm), Entity::Player(P0)]
     );
     t.resolve();
-    assert_eq!((t.life(P1), t.obj_now(wurm).damage, t.life(P0)), (19, 2, 17));
+    assert_eq!(
+        (t.life(P1), t.obj_now(wurm).damage, t.life(P0)),
+        (19, 2, 17)
+    );
 }
 
 #[test]
@@ -1463,7 +1465,11 @@ fn serpentine_spike_exiles_a_creature_it_damaged_that_dies_later() {
     let other = t.battlefield(P1, "Llanowar Elves");
     let spell = t.hand(P0, "Serpentine Spike");
     add_mana(&mut t, P0, ManaType::R, 7);
-    t.cast(P0, spell).target(wurm).target(giant).target(bears).go();
+    t.cast(P0, spell)
+        .target(wurm)
+        .target(giant)
+        .target(bears)
+        .go();
     t.resolve();
     assert_eq!(t.obj_now(wurm).damage, 2);
     assert!(t.in_exile("Hill Giant"));
@@ -1567,7 +1573,10 @@ fn violent_ultimatum_three_different_permanents() {
 #[test]
 fn rivals_duel_targets_share_no_creature_types() {
     cr!("115.1", "608.2b", "701.14b");
-    ruling!("Rivals' Duel", "The two creatures may be controlled by the same player.");
+    ruling!(
+        "Rivals' Duel",
+        "The two creatures may be controlled by the same player."
+    );
     ruling!(
         "Rivals' Duel",
         "If, by the time Rivals’ Duel resolves, an effect has caused the two target creatures to share a creature type, Rivals’ Duel doesn’t resolve for having no legal targets."

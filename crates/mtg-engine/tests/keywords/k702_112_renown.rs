@@ -244,7 +244,11 @@ fn with_several_instances_only_the_first_to_resolve_does_anything() {
     // Each triggers.
     assert_eq!(on_stack(&t, "Renown"), 2);
     let top = *t.g.stack.last().unwrap();
-    let first_n = if on_stack_named(&t, top, "Renown 2") { 2 } else { 1 };
+    let first_n = if on_stack_named(&t, top, "Renown 2") {
+        2
+    } else {
+        1
+    };
     t.resolve();
     assert!(renowned(&t, blade));
     assert_eq!(t.counters(blade, counters::PLUS1), first_n);
@@ -254,8 +258,11 @@ fn with_several_instances_only_the_first_to_resolve_does_anything() {
 }
 
 fn on_stack_named(t: &TestGame, id: ObjectId, text: &str) -> bool {
-    t.g.obj(id).stack.as_deref().is_some_and(|si| match &si.kind {
-        mtg_engine::object::StackKind::Triggered { ability, .. } => ability.text == text,
-        _ => false,
-    })
+    t.g.obj(id)
+        .stack
+        .as_deref()
+        .is_some_and(|si| match &si.kind {
+            mtg_engine::object::StackKind::Triggered { ability, .. } => ability.text == text,
+            _ => false,
+        })
 }

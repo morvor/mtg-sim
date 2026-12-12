@@ -418,11 +418,10 @@ fn ghirapur_orrery_additional_land_plays_follow_normal_timing_and_add_up() {
                 t.play_land(P0, *land).unwrap();
             }
         }
-        let forests = t
-            .g
-            .permanents()
-            .filter(|o| o.is(CardType::Land) && o.controller == P0 && o.chars.name == "Forest")
-            .count();
+        let forests =
+            t.g.permanents()
+                .filter(|o| o.is(CardType::Land) && o.controller == P0 && o.chars.name == "Forest")
+                .count();
         assert_eq!(forests, orreries + 1);
         // In the combat phase, a land play left can't be used.
         let mut t = TestGame::new(2);
@@ -470,7 +469,11 @@ fn ghirapur_orrery_checks_the_hand_at_the_start_of_the_upkeep_and_on_resolution(
     t.battlefield(P1, "Ghirapur Orrery");
     t.battlefield(P1, "Ghirapur Orrery");
     t.lands(P0, "Mountain", 3);
-    stack_library(&mut t, P0, &["Lightning Bolt", "Lightning Bolt", "Lightning Bolt"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Lightning Bolt", "Lightning Bolt", "Lightning Bolt"],
+    );
     t.set_step(P1, Step::End);
     t.advance_to(P0, Step::Upkeep);
     t.settle();
@@ -736,7 +739,11 @@ fn selvala_explorer_returned_isnt_a_mana_ability() {
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
     assert_eq!(t.life(P0), 20);
     t.g.resolve_top();
-    assert_eq!(t.g.player(P0).mana_pool.total(), 1, "{{G}} for the Hill Giant");
+    assert_eq!(
+        t.g.player(P0).mana_pool.total(),
+        1,
+        "{{G}} for the Hill Giant"
+    );
     assert_eq!(t.life(P0), 21);
 }
 
@@ -769,8 +776,15 @@ fn playing_a_land_triggers_but_putting_one_onto_the_battlefield_doesnt() {
     t.cast(P0, rg).go();
     let before = libraries(&t);
     t.resolve_all();
-    assert!(t.named_on_battlefield("Plains").len() == 1, "the land entered");
-    assert_eq!(drawn_since(&t, &before)[0], 1, "only the searched card left");
+    assert!(
+        t.named_on_battlefield("Plains").len() == 1,
+        "the land entered"
+    );
+    assert_eq!(
+        drawn_since(&t, &before)[0],
+        1,
+        "only the searched card left"
+    );
     assert_eq!(t.hand_size(P0), 1, "no card drawn");
     // Burgeoning: P1 plays a land on P1's turn: P0 may put a land from hand onto the
     // battlefield. Rampant Growth's land doesn't trigger it.
@@ -783,7 +797,10 @@ fn playing_a_land_triggers_but_putting_one_onto_the_battlefield_doesnt() {
     t.answer_choose(P0, &[obj(mine)]);
     t.play_land(P1, f).unwrap();
     t.resolve_all();
-    assert!(t.on_battlefield(mine), "Burgeoning put the Island onto the battlefield");
+    assert!(
+        t.on_battlefield(mine),
+        "Burgeoning put the Island onto the battlefield"
+    );
     let mine2 = t.hand(P0, "Island");
     t.lands(P1, "Wastes", 1);
     let plains = t.library_top(P1, "Plains");
@@ -796,7 +813,11 @@ fn playing_a_land_triggers_but_putting_one_onto_the_battlefield_doesnt() {
     t.settle();
     t.g.resolve_top();
     t.settle();
-    assert_eq!(t.named_on_battlefield("Plains").len(), 1, "the land entered");
+    assert_eq!(
+        t.named_on_battlefield("Plains").len(),
+        1,
+        "the land entered"
+    );
     assert_eq!(t.stack_len(), 0, "no trigger");
     assert_eq!(t.zone(mine2), Zone::Hand(P0));
 }

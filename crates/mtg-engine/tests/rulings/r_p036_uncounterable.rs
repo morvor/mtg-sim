@@ -9,8 +9,8 @@ use crate::r_s07_common::resolved;
 use crate::r_s25_common::{cast_new, lands_for_cost};
 use crate::r_s30_common::set_life;
 use mtg_engine::decision::Action;
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 /// What happened when P0 cast the real counterspell `name` at an uncounterable spell of P1.
@@ -78,7 +78,10 @@ fn at_uncounterable(
 }
 
 fn check(o: &Outcome, name: &str) {
-    assert!(o.offered, "{name}: uncounterable spell not offered as a target");
+    assert!(
+        o.offered,
+        "{name}: uncounterable spell not offered as a target"
+    );
     assert!(o.resolved, "{name}: didn't resolve");
     assert!(o.still_on_stack, "{name}: the spell was countered");
 }
@@ -207,7 +210,10 @@ fn put_away_still_shuffles_the_graveyard_card_in() {
     });
     check(&o, "Put Away");
     assert!(!o.t.in_graveyard(P0, "Lightning Bolt"));
-    assert_eq!(o.t.zone(o.t.g.current(card.unwrap())), mtg_engine::object::Zone::Library(P0));
+    assert_eq!(
+        o.t.zone(o.t.g.current(card.unwrap())),
+        mtg_engine::object::Zone::Library(P0)
+    );
 }
 
 #[test]
@@ -281,8 +287,16 @@ fn sages_dousing_draws_with_a_wizard_however_the_spell_fares() {
         cast_new(&mut t, P0, "Sage's Dousing", &[obj(bolt)]);
         let hand = t.hand_size(P0);
         t.resolve();
-        assert_eq!(!on_stack(&t, bolt), countered, "case {can_pay} {pay} {wizard}");
-        assert_eq!(t.hand_size(P0) - hand, draw, "case {can_pay} {pay} {wizard}");
+        assert_eq!(
+            !on_stack(&t, bolt),
+            countered,
+            "case {can_pay} {pay} {wizard}"
+        );
+        assert_eq!(
+            t.hand_size(P0) - hand,
+            draw,
+            "case {can_pay} {pay} {wizard}"
+        );
     }
     // An uncounterable spell: still a draw.
     let o = at_uncounterable("Sage's Dousing", false, |t| {
@@ -475,7 +489,10 @@ fn repel_intruders_with_an_illegal_target_makes_no_tokens() {
     let t = run(true);
     assert!(crate::r_s01_common::tokens(&t, P0).is_empty());
     let t = run(false);
-    assert_eq!(crate::r_s01_common::with_subtype(&t, P0, "Kithkin").len(), 2);
+    assert_eq!(
+        crate::r_s01_common::with_subtype(&t, P0, "Kithkin").len(),
+        2
+    );
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
 }
 

@@ -18,12 +18,11 @@ fn x_four_or_more_does_all_of_the_above() {
     assert_eq!(t.hand_size(P0), 1);
     assert!(t.in_hand(P1, "Grizzly Bears"));
     let _ = bear;
-    let tokens: Vec<_> = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|&o| t.g.obj(o).chars.subtypes.iter().any(|s| s == "Elemental"))
-        .collect();
+    let tokens: Vec<_> =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|&o| t.g.obj(o).chars.subtypes.iter().any(|s| s == "Elemental"))
+            .collect();
     assert_eq!(tokens.len(), 1);
 }
 
@@ -36,11 +35,10 @@ fn x_three_only_makes_the_token() {
     t.cast(P0, mc).x(3).go();
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 0);
-    let tokens = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|&o| t.g.obj(o).chars.subtypes.iter().any(|s| s == "Elemental"))
-        .count();
+    let tokens =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|&o| t.g.obj(o).chars.subtypes.iter().any(|s| s == "Elemental"))
+            .count();
     assert_eq!(tokens, 1);
 }

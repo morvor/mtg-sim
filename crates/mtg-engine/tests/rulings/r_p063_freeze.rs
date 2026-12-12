@@ -181,7 +181,10 @@ fn will_of_the_naga_tracks_the_creatures_not_their_controllers() {
     through_untap_step(&mut t, P1);
     assert!(is_tapped(&t, a) && is_tapped(&t, b));
     through_untap_step(&mut t, P0);
-    assert!(is_tapped(&t, a), "the stolen one doesn't untap in P0's next untap step");
+    assert!(
+        is_tapped(&t, a),
+        "the stolen one doesn't untap in P0's next untap step"
+    );
     through_untap_step(&mut t, P0);
     assert!(!is_tapped(&t, a));
 }
@@ -317,7 +320,10 @@ fn stun_effects_can_target_tapped_creatures_and_still_stun_them() {
         "Succumb to the Cold",
         "You may target creatures that are already tapped with Succumb to the Cold. If a target creature is already tapped as it resolves, you will still put a stun counter on it."
     );
-    ruling!("Wicked Slumber", "Wicked Slumber can target creatures that are already tapped.");
+    ruling!(
+        "Wicked Slumber",
+        "Wicked Slumber can target creatures that are already tapped."
+    );
     // Enters abilities.
     for name in ["Sharae of Numbing Depths", "Solitary Sanctuary"] {
         let t = etb_on_tapped_bears(name);

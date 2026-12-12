@@ -1,6 +1,6 @@
 //! Rulings batch P226 — Matzalantli, the Great Door // The Core: "Activate only if there
 //! are four or more permanent types among cards in your graveyard" (CR 110.4a, 602.5b),
-//! and a permanent that transforms stays the same tapped object (CR 712.18).
+//! and a permanent that transforms stays the same tapped object (CR 712.15).
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::can_activate;
@@ -14,7 +14,7 @@ const MATZALANTLI: &str = "Matzalantli, the Great Door // The Core";
 
 #[test]
 fn matzalantli_transforms_in_place_with_four_permanent_types_in_the_graveyard() {
-    cr!("110.4a", "602.5b", "712.18", "701.27a");
+    cr!("110.4a", "602.5b", "712.15", "701.27a");
     ruling!(
         "Matzalantli, the Great Door // The Core",
         "Transforming Matzalantli doesn't cause it to leave the battlefield. It also doesn't cause it to become untapped."

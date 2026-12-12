@@ -76,7 +76,10 @@ fn swap_stats_with_target(l: &str, b: &mut Builder) -> Option<Effect> {
     Some(Effect::Modify {
         what: Sel::This,
         mods: vec![Modification::SetPT(
-            Some(Value::Diff(Box::new(Value::ToughnessOf(t.clone())), Box::new(Value::c(1)))),
+            Some(Value::Diff(
+                Box::new(Value::ToughnessOf(t.clone())),
+                Box::new(Value::c(1)),
+            )),
             Some(plus(Value::c(1), Value::PowerOf(t))),
         )],
         duration: Duration::EndOfTurn,

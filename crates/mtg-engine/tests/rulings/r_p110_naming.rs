@@ -3,7 +3,7 @@
 //! window before the prohibition applies; the prohibition stops casting only (CR 601.3,
 //! 101.2), not spells already on the stack or putting cards onto the battlefield; it ends
 //! when the permanent leaves (CR 611.3a). Split cards and modal double-faced cards have
-//! each face's name (CR 709.4a, 712.8); a fused split spell has both (CR 702.102b).
+//! each face's name (CR 709.4a, 712.6); a fused split spell has both (CR 702.102b).
 
 use crate::r_p110_common::*;
 use crate::r_s08_common::legal_cast_methods;
@@ -48,7 +48,7 @@ fn nevermore_doesnt_stop_putting_the_card_onto_the_battlefield() {
 
 #[test]
 fn nevermore_naming_one_face_of_a_modal_double_faced_card() {
-    cr!("712.8", "712.12", "601.3");
+    cr!("712.6", "712.9", "601.3");
     ruling!(
         "Nevermore",
         "If you name one of the faces of a modal double-faced card, players may still play the face you didn't name."

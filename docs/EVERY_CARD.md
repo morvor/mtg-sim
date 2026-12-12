@@ -64,7 +64,7 @@ cargo run --release -p mtg-sim -- --every-card --from 6437 --count 1 --game 0 --
   (CR 120.3); the stack empty and mana pools emptied as each step ends (CR 500.2, 500.5;
   mana an effect keeps is fine); no damage left as a turn begins (CR 514.2); life totals
   and counters on players and permanents equal to what the life and counter events add
-  up to (reversed illegal actions excepted, CR 733.1). Each check has unit tests showing
+  up to (reversed illegal actions excepted, CR 734.1). Each check has unit tests showing
   it reports a violation.
 
 ## Latest full sweep
@@ -195,7 +195,7 @@ What it found:
   turn. Tokens pile up (hundreds) and every action gets slower. Each trigger resolves
   correctly; what's open is how the game ends. CR 104.4b makes a loop of mandatory
   actions "with no way to stop" a draw but says loops containing an optional action
-  aren't, and here the optional action (tapping) can't stop it (compare CR 732.6, "[A]
+  aren't, and here the optional action (tapping) can't stop it (compare CR 733.6, "[A]
   unless [B]" loops continuing as though [A] were mandatory). The engine recognizes a
   loop only when the game state repeats (`game_end::check_mandatory_loop`), and here it
   never does (more tokens each time). Listed here so the two SLOW reports aren't chased
@@ -362,14 +362,14 @@ Each with a regression test in `crates/mtg-engine/tests`:
 - **A loop of targeted mandatory triggers never ended** (three Faceless Devourers
   exiling and returning each other): choosing the targets the looping ability calls for
   no longer counts as an optional action breaking the loop, so the game is a draw
-  (CR 104.4b, 732.5; `cr/r104_loop_with_targets.rs`).
+  (CR 104.4b, 733.5; `cr/r104_loop_with_targets.rs`).
 - **Layer dependency analysis was cubic** (a game with dozens of pump effects took a
   minute): the earliest effect applies at once when it depends on nothing, the usual
   case, before the full analysis (CR 613.8b).
 - **Scheme decks weren't shuffled** before the game (CR 103.3a;
   `cr/r103_stacked_starts.rs`).
 - **The back face of a modal double-faced land couldn't be played** (Pathways): the
-  player chooses the face (CR 712.12; `cr/r712_land_faces.rs`).
+  player chooses the face (CR 712.9; `cr/r712_land_faces.rs`).
 - **Triggered mana abilities' resolutions weren't counted** like other abilities'
   (CR 605.4a; `cr/r605_triggered_mana_resolution.rs`).
 - **A repeatable mana ability was planned at most once per payment** (Nov 20 sweep:
@@ -384,7 +384,7 @@ Each with a regression test in `crates/mtg-engine/tests`:
   the first upkeep of the next turn (`cr/r603_007b_next_turns_upkeep.rs`).
 
 The report tells apart a cast the focus agent chose that never went through ("never cast:
-chosen, but never completed": its payment failed and was reversed, CR 733.1) from one that
+chosen, but never completed": its payment failed and was reversed, CR 734.1) from one that
 was "offered but never chosen", and the focus agent answers convoke, improvise and delve
 choices for its card with the engine's default (paying that way as much as the rest of the
 cost needs) most of the time (since small-fixes-7; Hogaak's casts failed on random answers).

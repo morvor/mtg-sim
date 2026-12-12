@@ -632,11 +632,7 @@ fn eldrazi_confluence_is_countered_only_if_all_its_targets_are_illegal() {
         let b = t.battlefield(P1, "Craw Wurm");
         t.lands(P0, "Wastes", 4);
         let card = t.hand(P0, "Eldrazi Confluence");
-        t.cast(P0, card)
-            .modes(&[0, 0, 2])
-            .target(a)
-            .target(b)
-            .go();
+        t.cast(P0, card).modes(&[0, 0, 2]).target(a).target(b).go();
         destroy(&mut t, a);
         if kill == 2 {
             destroy(&mut t, b);
@@ -727,8 +723,14 @@ fn herd_heirloom_grant_stays_if_power_drops() {
     t.g.recompute();
     assert_eq!(t.pt(wurm), (3, 1));
     let o = t.obj_now(wurm);
-    assert!(o.chars.has_keyword(mtg_engine::keywords::KeywordKind::Trample));
-    assert!(o.chars.abilities.iter().any(|a| a.text.contains("draw a card")));
+    assert!(o
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(o
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("draw a card")));
 }
 
 #[test]
@@ -756,7 +758,10 @@ fn rain_of_filth_grants_only_to_lands_there_on_resolution_even_tapped_ones() {
         "Rain of Filth",
         "Only grants the ability to lands you control when this ability resolves."
     );
-    ruling!("Rain of Filth", "The granted ability can be used while the land is tapped.");
+    ruling!(
+        "Rain of Filth",
+        "The granted ability can be used while the land is tapped."
+    );
     supported("Rain of Filth");
     let mut t = TestGame::new(2);
     let forest = t.battlefield(P0, "Forest");

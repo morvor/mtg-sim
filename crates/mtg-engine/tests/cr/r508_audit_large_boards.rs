@@ -20,9 +20,7 @@ fn turtle_and_arbiter(n: usize) -> (TestGame, Vec<ObjectId>) {
     t.battlefield(P1, "Angler Turtle");
     t.battlefield(P1, "Silent Arbiter");
     t.battlefield(P1, "Jace Beleren");
-    let bears = (0..n)
-        .map(|_| t.battlefield(P0, "Grizzly Bears"))
-        .collect();
+    let bears = (0..n).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
     t.set_step(P0, Step::BeginningOfCombat);
     (t, bears)
 }
@@ -46,7 +44,10 @@ fn with_a_maximum_of_one_attacker_two_declared_attackers_are_undone() {
     let (mut t, bears) = turtle_and_arbiter(12);
     declare(
         &mut t,
-        &[(bears[0], Entity::Player(P1)), (bears[1], Entity::Player(P1))],
+        &[
+            (bears[0], Entity::Player(P1)),
+            (bears[1], Entity::Player(P1)),
+        ],
     );
     go_to(&mut t, Step::DeclareAttackers);
     assert_eq!(attackers(&t).len(), 1);

@@ -53,7 +53,11 @@ fn indestructible_creatures_still_die_to_sacrifice_the_legend_rule_and_zero_toug
     destroy(&mut t, behemoth);
     assert!(t.on_battlefield(behemoth));
     // Toughness 0 or less does.
-    modify_until_eot(&mut t, behemoth, vec![Modification::ModifyPT(Value::c(0), Value::c(-5))]);
+    modify_until_eot(
+        &mut t,
+        behemoth,
+        vec![Modification::ModifyPT(Value::c(0), Value::c(-5))],
+    );
     assert_eq!(t.zone(behemoth), Zone::Graveyard(P0));
     // Being sacrificed does — a creature given indestructible by its ability ("{1}:
     // Target creature with power 5 or greater gains indestructible until end of turn.").

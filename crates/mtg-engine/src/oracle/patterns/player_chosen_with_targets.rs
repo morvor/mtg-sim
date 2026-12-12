@@ -47,7 +47,16 @@ fn from_a_players_graveyard(text: &str, ctx: &CompileContext) -> Option<Vec<Abil
     // [target player, target cards owned by target 0]
     let ok_targets = matches!(
         body.targets.as_slice(),
-        [TargetSpec { what: TargetKind::Player(_), .. }, TargetSpec { what: TargetKind::Object(_), .. }]
+        [
+            TargetSpec {
+                what: TargetKind::Player(_),
+                ..
+            },
+            TargetSpec {
+                what: TargetKind::Object(_),
+                ..
+            }
+        ]
     );
     if !ok_targets {
         return None;
@@ -71,8 +80,13 @@ fn from_a_players_graveyard(text: &str, ctx: &CompileContext) -> Option<Vec<Abil
     let Effect::Seq(steps) = std::mem::take(&mut body.effect) else {
         return None;
     };
-    let [Effect::Move { what: Sel::Target(1), to }, Effect::AsPlayer { who: PlayerRef::Target(0), effect }] =
-        steps.as_slice()
+    let [Effect::Move {
+        what: Sel::Target(1),
+        to,
+    }, Effect::AsPlayer {
+        who: PlayerRef::Target(0),
+        effect,
+    }] = steps.as_slice()
     else {
         return None;
     };
@@ -168,4 +182,3 @@ impl KeywordRules for Rules {
 }
 
 inventory::submit! { KeywordRegistration(&Rules) }
-

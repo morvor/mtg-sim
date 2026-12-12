@@ -38,7 +38,11 @@ fn a_creature_on_the_same_side_can_block() {
 
 /// P1 puts the Giant left; P0 attacks with the Bears and the Ogre, both left; then
 /// `late` enters for P1 and P1 declares `blocks`.
-fn piles_then_blocks(t: &mut TestGame, late: &str, blocks: impl Fn(ObjectId, ObjectId, ObjectId) -> Vec<(ObjectId, ObjectId)>) -> (ObjectId, ObjectId, ObjectId) {
+fn piles_then_blocks(
+    t: &mut TestGame,
+    late: &str,
+    blocks: impl Fn(ObjectId, ObjectId, ObjectId) -> Vec<(ObjectId, ObjectId)>,
+) -> (ObjectId, ObjectId, ObjectId) {
     t.battlefield(P0, "Raging River");
     let bear = t.battlefield(P0, "Grizzly Bears");
     let ogre = t.battlefield(P0, "Gray Ogre");
@@ -55,7 +59,11 @@ fn piles_then_blocks(t: &mut TestGame, late: &str, blocks: impl Fn(ObjectId, Obj
     t.advance_to(P0, Step::DeclareAttackers);
     t.resolve_all();
     let late = t.battlefield(P1, late);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks(late, bear, ogre)));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks(late, bear, ogre)),
+    );
     t.advance_to(P0, Step::EndOfCombat);
     (late, bear, ogre)
 }
@@ -68,7 +76,8 @@ fn a_creature_that_entered_later_cant_block() {
         "If a creature enters (or something becomes a creature) after the ability resolves, that creature will not be able to block"
     );
     let mut t = TestGame::new(2);
-    let (late, _, _) = piles_then_blocks(&mut t, "Grizzly Bears", |late, bear, _| vec![(late, bear)]);
+    let (late, _, _) =
+        piles_then_blocks(&mut t, "Grizzly Bears", |late, bear, _| vec![(late, bear)]);
     // The block was illegal: both attackers were unblocked.
     assert_eq!(t.obj_now(late).damage, 0);
     assert_eq!(t.life(P1), 16);
@@ -78,7 +87,8 @@ fn a_creature_that_entered_later_cant_block() {
 fn a_creature_with_flying_can_block_either_side() {
     cr!("509.1b", "702.9b");
     let mut t = TestGame::new(2);
-    let (_, _, ogre) = piles_then_blocks(&mut t, "Wind Drake", |drake, _, ogre| vec![(drake, ogre)]);
+    let (_, _, ogre) =
+        piles_then_blocks(&mut t, "Wind Drake", |drake, _, ogre| vec![(drake, ogre)]);
     assert_eq!(t.life(P1), 18);
     assert!(!t.on_battlefield(ogre));
 }

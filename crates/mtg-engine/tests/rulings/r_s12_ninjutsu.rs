@@ -31,8 +31,7 @@ fn asked_attack_choice(t: &TestGame, from: usize) -> bool {
 }
 
 #[test]
-fn ninjutsu_in_the_first_strike_step_deals_damage_in_the_regular_step_even_with_first_strike()
-{
+fn ninjutsu_in_the_first_strike_step_deals_damage_in_the_regular_step_even_with_first_strike() {
     cr!("702.49a", "510.4");
     ruling!(
         "Prosperous Thief",

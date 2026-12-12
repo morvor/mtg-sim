@@ -34,7 +34,10 @@ fn vedalken_orrery_and_shamans_trance_let_a_flashback_sorcery_be_cast_from_anoth
     assert!(!can_cast(&mut t, P1, own, &flashback));
     // P0 may: as though it were in P0's graveyard, and as though it had flash.
     assert!(can_cast(&mut t, P0, firebolt, &flashback));
-    t.cast(P0, firebolt).method(flashback.clone()).target(P1).go();
+    t.cast(P0, firebolt)
+        .method(flashback.clone())
+        .target(P1)
+        .go();
     t.resolve();
     assert_eq!(t.life(P1), 18);
     assert!(t.in_exile("Firebolt"));

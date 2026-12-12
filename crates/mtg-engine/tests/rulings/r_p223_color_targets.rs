@@ -28,12 +28,12 @@ fn a_color_list_suffix_restricts_the_targets() {
     cr!("115.1a", "105.2");
     // Index into `rainbow` of the permanents each spell can target.
     for (name, legal) in [
-        ("Devout Decree", vec![2, 4, 5]),        // black or red
-        ("Terminal Criticism", vec![3, 4, 5]),   // blue or red
-        ("Noxious Grasp", vec![0, 1, 4]),        // green or white
-        ("Refute Destiny", vec![0, 3, 4]),       // green or blue
-        ("Fry", vec![1, 3]),                     // white or blue
-        ("Flourishing Grapple", vec![1, 4, 5]),  // red or white, an opponent controls
+        ("Devout Decree", vec![2, 4, 5]),       // black or red
+        ("Terminal Criticism", vec![3, 4, 5]),  // blue or red
+        ("Noxious Grasp", vec![0, 1, 4]),       // green or white
+        ("Refute Destiny", vec![0, 3, 4]),      // green or blue
+        ("Fry", vec![1, 3]),                    // white or blue
+        ("Flourishing Grapple", vec![1, 4, 5]), // red or white, an opponent controls
     ] {
         supported(name);
         let mut t = TestGame::new(2);
@@ -104,6 +104,10 @@ fn quirion_dryad_counts_spells_of_the_listed_colors() {
         }
         c.go();
         t.resolve_all();
-        assert_eq!(t.counters(dryad, counters::PLUS1), u32::from(yes), "{spell}");
+        assert_eq!(
+            t.counters(dryad, counters::PLUS1),
+            u32::from(yes),
+            "{spell}"
+        );
     }
 }

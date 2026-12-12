@@ -32,13 +32,12 @@ fn bears_in_graveyard(t: &TestGame, p: PlayerId) -> usize {
 /// and `to_gy` into the graveyard, and that `p` hasn't lost.
 fn split(t: &TestGame, p: PlayerId, to_hand: usize, to_gy: usize) {
     assert_eq!(t.library_size(p), 0);
-    let in_hand = t
-        .g
-        .player(p)
-        .hand
-        .iter()
-        .filter(|c| t.g.obj(**c).chars.name == "Grizzly Bears")
-        .count();
+    let in_hand =
+        t.g.player(p)
+            .hand
+            .iter()
+            .filter(|c| t.g.obj(**c).chars.name == "Grizzly Bears")
+            .count();
     assert_eq!(in_hand, to_hand);
     assert_eq!(bears_in_graveyard(t, p), to_gy);
     assert!(!t.has_lost(p));
@@ -97,10 +96,11 @@ fn ancestral_memories_isnt_drawing_or_discarding() {
     );
     let t = cast_with_library("Ancestral Memories", 10, &[]);
     assert_eq!(t.library_size(P0), 3);
-    assert!(!t.g.turn_events.iter().any(|e| matches!(
-        e,
-        Event::Drew { .. } | Event::Discarded { .. }
-    )));
+    assert!(!t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::Drew { .. } | Event::Discarded { .. })));
     assert_eq!(bears_in_graveyard(&t, P0), 5);
 }
 

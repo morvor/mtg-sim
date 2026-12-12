@@ -377,7 +377,10 @@ pub(crate) fn recipients<'s>(s: &'s str, b: &mut OneShot) -> Option<(To, &'s str
     }
     // "a creature, battle, or opponent": the object list took the "or" before the
     // player noun.
-    for (w, p) in [("opponent", PlayerFilter::Opponent), ("player", PlayerFilter::Any)] {
+    for (w, p) in [
+        ("opponent", PlayerFilter::Opponent),
+        ("player", PlayerFilter::Any),
+    ] {
         if let Some(r) = word(rest.trim_start(), w) {
             if to.objects.is_some() {
                 to.add_player(p);
@@ -724,11 +727,7 @@ fn while_suffix<'s>(s: &'s str, ctx: &CompileContext) -> Option<(&'s str, Option
 }
 
 /// The event of "if [event], ..." for damage (without "if").
-pub(crate) fn damage_event(
-    s: &str,
-    b: &mut OneShot,
-    ctx: &CompileContext,
-) -> Option<DamageEvent> {
+pub(crate) fn damage_event(s: &str, b: &mut OneShot, ctx: &CompileContext) -> Option<DamageEvent> {
     let s = s.trim();
     let (s, while_cond) = while_suffix(s, ctx)?;
     let saved = b.as_ref().map(|x| x.targets.len());
@@ -970,7 +969,12 @@ fn instructions_in(text: &str, b: &mut Builder, it: Sel) -> Option<Effect> {
     if has_x && uses_amount {
         return None;
     }
-    let saved = (b.it.clone(), b.it_player.clone(), b.in_trigger, b.named.len());
+    let saved = (
+        b.it.clone(),
+        b.it_player.clone(),
+        b.in_trigger,
+        b.named.len(),
+    );
     b.it = it;
     b.it_player = PlayerRef::TriggerPlayer;
     b.in_trigger = true;
@@ -1064,7 +1068,10 @@ pub(crate) fn damage_action(
     }
     if let Some(r) = s.strip_prefix("prevent ") {
         if let Some((v, r)) = half(r) {
-            return r.trim().is_empty().then_some((ReplacementAction::PreventPortion(v), false));
+            return r
+                .trim()
+                .is_empty()
+                .then_some((ReplacementAction::PreventPortion(v), false));
         }
         if let Some(r) = r.strip_prefix("all but ") {
             let (n, r) = parse_number(r)?;
@@ -1178,8 +1185,7 @@ pub(crate) fn damage_action(
             // "plus x, where x is ~'s power"
             if let Some(w) = x.strip_prefix("x, where x is ") {
                 let mut tmp = Builder::new(ctx);
-                let (v, rest) =
-                    crate::oracle::patterns::value_grammar::parse_value(w, &mut tmp)?;
+                let (v, rest) = crate::oracle::patterns::value_grammar::parse_value(w, &mut tmp)?;
                 return restated(&rest).then_some((ReplacementAction::Add(v), false));
             }
             let (v, tail) = amount_tail(x, ctx)?;
@@ -1241,8 +1247,7 @@ fn redirect_to(s: &str, b: &mut OneShot) -> Option<Sel> {
     let (spec, r) = compound_target(s)
         .filter(|(_, r)| r.trim().is_empty())
         .or_else(|| parse_any_target(s))?;
-    if !r.trim().is_empty() || spec.fixed_min() != Some(1) || !matches!(spec.max, Value::Const(1))
-    {
+    if !r.trim().is_empty() || spec.fixed_min() != Some(1) || !matches!(spec.max, Value::Const(1)) {
         return None;
     }
     let k = bb.add_target(spec, s);
@@ -1488,7 +1493,10 @@ fn next_n_damage(r: &str, b: &mut Builder) -> Option<(Value, DamageEvent)> {
     let text = if let Some(x) = r.strip_prefix("that would be dealt by ") {
         // "that would be dealt by ~ this turn"
         let (tt, src) = this_turn(x);
-        format!("{src} would deal {kind}{}", if tt { " this turn" } else { "" })
+        format!(
+            "{src} would deal {kind}{}",
+            if tt { " this turn" } else { "" }
+        )
     } else if let Some(x) = r.strip_prefix("that would be dealt ") {
         format!("{kind} would be dealt {x}")
     } else {
@@ -1558,9 +1566,22 @@ fn p_prevent_next(l: &str, b: &mut Builder) -> Option<Effect> {
                 | (Some(PlayerFilter::Ref(_)), Some(Filter::In(_)))
                 | (Some(PlayerFilter::Ref(_)), None)
         ) || !matches!(dev.src.filter, Filter::Any)
-            || dev.to.players.as_ref().is_some_and(|p| matches!(p, PlayerFilter::Or(_)))
-            || dev.to.objects.as_ref().is_some_and(|o| matches!(o, Filter::Or(_)));
-        if !single && !matches!((&dev.to.players, &dev.to.objects), (Some(PlayerFilter::You), Some(_))) {
+            || dev
+                .to
+                .players
+                .as_ref()
+                .is_some_and(|p| matches!(p, PlayerFilter::Or(_)))
+            || dev
+                .to
+                .objects
+                .as_ref()
+                .is_some_and(|o| matches!(o, Filter::Or(_)));
+        if !single
+            && !matches!(
+                (&dev.to.players, &dev.to.objects),
+                (Some(PlayerFilter::You), Some(_))
+            )
+        {
             return None;
         }
         Some(with_pre(
@@ -1686,7 +1707,9 @@ fn p_prevent_all(l: &str, b: &mut Builder) -> Option<Effect> {
         let (dur, r) = duration_prefix(end(l.trim()));
         let r = r.strip_prefix("prevent all ")?;
         let (combat, r) = damage_kind(r)?;
-        let r = r.trim_start().strip_prefix("that would be dealt to and dealt by ")?;
+        let r = r
+            .trim_start()
+            .strip_prefix("that would be dealt to and dealt by ")?;
         let combat_only = r.trim_end().ends_with("this combat");
         let (tt, r) = this_turn(r);
         let duration = match (dur, tt) {
@@ -1805,7 +1828,10 @@ fn redirect_all(
     {
         let (tt, src) = this_turn(x);
         let tt = tt || h.contains("dealt this turn by");
-        format!("{src} would deal {kind}{}", if tt { " this turn" } else { "" })
+        format!(
+            "{src} would deal {kind}{}",
+            if tt { " this turn" } else { "" }
+        )
     } else if let Some(x) = h.strip_prefix("that would be dealt ") {
         format!("{kind} would be dealt {x}")
     } else {

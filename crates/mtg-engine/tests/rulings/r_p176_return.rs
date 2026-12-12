@@ -742,7 +742,7 @@ fn zara_can_put_a_defender_onto_the_battlefield_attacking() {
 
 #[test]
 fn tomb_of_the_dusk_rose_only_returns_cards_exiled_by_profane_procession() {
-    cr!("607.2a", "712.8");
+    cr!("607.2a", "712.6");
     ruling!(
         "Profane Procession // Tomb of the Dusk Rose",
         "If Profane Procession or Tomb of the Dusk Rose somehow has exiled cards other than with Profane Procession's ability, those exiled cards aren't linked to Tomb of the Dusk Rose's second ability."

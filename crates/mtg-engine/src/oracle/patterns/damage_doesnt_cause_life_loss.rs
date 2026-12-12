@@ -49,7 +49,10 @@ mod tests {
     fn wordings() {
         for (t, who) in [
             ("damage doesn't cause you to lose life", "You"),
-            ("damage doesn't cause your opponents to lose life.", "Opponent"),
+            (
+                "damage doesn't cause your opponents to lose life.",
+                "Opponent",
+            ),
             ("damage does not cause each player to lose life", "Any"),
         ] {
             let d = no_life_loss_from_damage(t).expect(t);

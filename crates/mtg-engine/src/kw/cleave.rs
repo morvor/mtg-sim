@@ -98,12 +98,7 @@ fn cleaved_abilities(a: &Ability, chars: &Characteristics) -> Vec<Ability> {
             None => vec![a.clone()],
         }
     };
-    cache
-        .lock()
-        .unwrap()
-        .entry(a.uid)
-        .or_insert(result)
-        .clone()
+    cache.lock().unwrap().entry(a.uid).or_insert(result).clone()
 }
 
 pub struct Cleave;

@@ -54,7 +54,10 @@ fn changing_a_spells_targets_doesnt_change_whether_a_crime_was_committed() {
     t.answer_yes(P1, true);
     t.answer_targets(P1, &[obj(theirs)]);
     t.resolve();
-    assert_eq!(t.obj(shock).stack.as_ref().unwrap().chosen[0].targets[0], vec![obj(theirs)]);
+    assert_eq!(
+        t.obj(shock).stack.as_ref().unwrap().chosen[0].targets[0],
+        vec![obj(theirs)]
+    );
     t.resolve_all();
     assert_eq!(t.obj_now(theirs).damage, 2);
     assert_eq!(crimes(&t, P0), 0);

@@ -99,7 +99,11 @@ fn augur_of_autumn_the_top_card_cant_be_suspended_cycled_discarded_or_activated(
     let bolt = t.library_top(P0, "Rift Bolt");
     assert!(actions_with(&mut t, P0, bolt).is_empty());
     let bolt_in_hand = t.hand(P0, "Rift Bolt");
-    assert!(activates_or_special(&actions_with(&mut t, P0, bolt_in_hand)));
+    assert!(activates_or_special(&actions_with(
+        &mut t,
+        P0,
+        bolt_in_hand
+    )));
     // Cycling (Horror of the Broken Lands).
     let horror = t.library_top(P0, "Horror of the Broken Lands");
     assert!(actions_with(&mut t, P0, horror).is_empty());
@@ -108,9 +112,7 @@ fn augur_of_autumn_the_top_card_cant_be_suspended_cycled_discarded_or_activated(
     let boseiju = t.library_top(P0, "Boseiju, Who Endures");
     t.battlefield(P1, "Mind Stone");
     let acts = actions_with(&mut t, P0, boseiju);
-    assert!(acts
-        .iter()
-        .any(|a| matches!(a, Action::PlayLand { .. })));
+    assert!(acts.iter().any(|a| matches!(a, Action::PlayLand { .. })));
     assert!(!activates_or_special(&acts));
     // Discarding: an effect making P0 discard doesn't reach it (P0's hand has only the
     // other Rift Bolt; move it away first).
@@ -417,14 +419,19 @@ fn bolass_citadel_spells_from_the_top_cost_life_and_no_other_alternative_cost() 
     let snuff = t.library_top(P0, "Snuff Out");
     assert_eq!(
         methods(&mut t, snuff),
-        vec![CastMethod::Alternative(mtg_engine::casting::PERMISSION_COST)]
+        vec![CastMethod::Alternative(
+            mtg_engine::casting::PERMISSION_COST
+        )]
     );
     // Bone Splinters ({B}; "As an additional cost to cast this spell, sacrifice a
     // creature."): P0 pays 1 life and sacrifices a creature; no mana is spent.
     let splinters = t.library_top(P0, "Bone Splinters");
     let m = methods(&mut t, splinters);
     assert_eq!(m.len(), 1);
-    t.cast(P0, splinters).method(m[0].clone()).target(giant).go();
+    t.cast(P0, splinters)
+        .method(m[0].clone())
+        .target(giant)
+        .go();
     assert_eq!(t.life(P0), 19);
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(!t.on_battlefield(bears));
@@ -477,7 +484,9 @@ fn gwenom_a_land_from_the_top_needs_an_available_land_play() {
     t.advance_to(P0, Step::End);
     assert_eq!(
         methods(&mut t, bolt),
-        vec![CastMethod::Alternative(mtg_engine::casting::PERMISSION_COST)]
+        vec![CastMethod::Alternative(
+            mtg_engine::casting::PERMISSION_COST
+        )]
     );
     t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.g.library_top(P0), Some(t.g.current(bolt)));
@@ -501,7 +510,9 @@ fn bolass_citadel_x_is_0_for_a_spell_cast_for_life() {
     let m = methods(&mut t, fireball);
     assert_eq!(
         m,
-        vec![CastMethod::Alternative(mtg_engine::casting::PERMISSION_COST)]
+        vec![CastMethod::Alternative(
+            mtg_engine::casting::PERMISSION_COST
+        )]
     );
     t.cast(P0, fireball)
         .method(m[0].clone())

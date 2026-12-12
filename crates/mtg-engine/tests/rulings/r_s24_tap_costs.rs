@@ -104,7 +104,11 @@ fn untap_symbol_obeys_summoning_sickness(name: &str, lands: &[&str], targets: &[
             })
             .collect();
         let expected = !sick || haste;
-        assert_eq!(can_activate(&mut t, P0, c), expected, "{name} {sick} {haste}");
+        assert_eq!(
+            can_activate(&mut t, P0, c),
+            expected,
+            "{name} {sick} {haste}"
+        );
         let r = t.activate(P0, c, 0, &targets);
         assert_eq!(r.is_ok(), expected, "{name} {sick} {haste}");
         if expected {

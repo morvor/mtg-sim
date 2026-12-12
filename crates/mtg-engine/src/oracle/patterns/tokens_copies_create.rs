@@ -153,8 +153,7 @@ pub(crate) fn token_quote_abilities(
     let before_names = orig.clone();
     if let Some(name) = TOKEN_NAME.with(|t| t.borrow().clone()) {
         // ... also in an ability it grants (a nested quote): see `token_names_6`.
-        if let Some(r) =
-            super::token_names_6::token_named_in_nested_quote(&orig, &name, types, ctx)
+        if let Some(r) = super::token_names_6::token_named_in_nested_quote(&orig, &name, types, ctx)
         {
             return r;
         }
@@ -231,7 +230,10 @@ pub(crate) fn token_quote_abilities(
         return None;
     }
     if names_creator {
-        return v.iter().map(crate::granted_by::refer_cda_to_creator).collect();
+        return v
+            .iter()
+            .map(crate::granted_by::refer_cda_to_creator)
+            .collect();
     }
     Some(v)
 }
@@ -271,7 +273,10 @@ pub(crate) fn ability_list(
             if let Modification::AddKeyword(k) = m {
                 // A keyword the creating effect gives the token comes with its
                 // characteristic-defining ability (changeling, CR 604.3a, 702.73a).
-                out.extend(crate::oracle::keywords::compile_keyword(k.clone(), k.kind.name()));
+                out.extend(crate::oracle::keywords::compile_keyword(
+                    k.clone(),
+                    k.kind.name(),
+                ));
             }
         }
     }
@@ -358,7 +363,9 @@ fn token_color_list(s: &str) -> Option<(ColorSet, &str)> {
             .iter()
             .find_map(|sep| rest.strip_prefix(sep))
             .filter(|r| {
-                let m = r.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(r.len());
+                let m = r
+                    .find(|c: char| !c.is_ascii_alphabetic())
+                    .unwrap_or(r.len());
                 Color::from_word(&r[..m]).is_some()
             });
         match next {
@@ -485,10 +492,13 @@ pub(crate) fn token_desc(s: &str, ctx: &CompileContext) -> Option<TokenDesc> {
             }
             name = SmolStr::new(original_name(n, ctx)?);
             rest = r[i..].trim().to_string();
-        } else if let Some(r) = ["that is every basic land type", "that's every basic land type"]
-            .iter()
-            .find_map(|p| rest.strip_prefix(p))
-            .filter(|_| types.contains(&CardType::Land))
+        } else if let Some(r) = [
+            "that is every basic land type",
+            "that's every basic land type",
+        ]
+        .iter()
+        .find_map(|p| rest.strip_prefix(p))
+        .filter(|_| types.contains(&CardType::Land))
         {
             // "a tapped colorless land token named Everywhere that is every basic land
             // type" (Overlord of the Hauntwoods): it has each basic land type, and so

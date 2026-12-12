@@ -224,7 +224,11 @@ fn an_animated_cactus_preserve_not_controlled_since_the_turn_began_cant_tap_or_a
         activate_containing(&mut t, P0, preserve, "becomes an X/X").unwrap();
         t.resolve_all();
         assert!(is_creature(&t, preserve), "stolen: {stolen}");
-        assert_eq!(is_mana_source(&t, P0, preserve), !stolen, "stolen: {stolen}");
+        assert_eq!(
+            is_mana_source(&t, P0, preserve),
+            !stolen,
+            "stolen: {stolen}"
+        );
         t.set_step(P0, Step::DeclareAttackers);
         assert_eq!(can_attack(&mut t, preserve), !stolen, "stolen: {stolen}");
     }

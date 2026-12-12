@@ -48,7 +48,10 @@ fn soldevi_sentry_lets_the_chosen_opponent_draw_when_it_regenerates() {
 #[test]
 fn debt_of_loyalty_gains_control_as_the_creature_regenerates() {
     cr!("701.19a");
-    ruling!("Debt of Loyalty", "instead it regenerates and you gain control of it");
+    ruling!(
+        "Debt of Loyalty",
+        "instead it regenerates and you gain control of it"
+    );
     assert_supported("Debt of Loyalty");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
@@ -68,7 +71,10 @@ fn debt_of_loyalty_gains_control_as_the_creature_regenerates() {
 #[test]
 fn debt_of_loyalty_without_its_shield_used_changes_nothing() {
     cr!("701.19a", "616.1");
-    ruling!("Debt of Loyalty", "If the player chooses to use the other shield");
+    ruling!(
+        "Debt of Loyalty",
+        "If the player chooses to use the other shield"
+    );
     let mut t = TestGame::new(2);
     let golem = t.battlefield(P1, "Matopi Golem");
     t.lands(P1, "Plains", 1);
@@ -153,7 +159,9 @@ fn kirtars_wrath_with_threshold_creatures_destroyed_this_way_cant_be_regenerated
     t.resolve_all();
     assert!(!t.on_battlefield(golem));
     assert_eq!(
-        t.g.permanents().filter(|o| o.chars.has_subtype("Spirit")).count(),
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Spirit"))
+            .count(),
         2
     );
 }

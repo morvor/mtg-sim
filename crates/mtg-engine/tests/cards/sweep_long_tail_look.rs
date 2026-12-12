@@ -89,7 +89,10 @@ fn gitaxian_probe_with_an_empty_hand_still_draws() {
 #[test]
 fn mind_warp_caster_chooses_x_cards_to_discard() {
     cr!("701.9b", "107.3");
-    ruling!("Mind Warp", "You decide which cards, but they do the discarding.");
+    ruling!(
+        "Mind Warp",
+        "You decide which cards, but they do the discarding."
+    );
     assert_supported("Mind Warp");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 6);

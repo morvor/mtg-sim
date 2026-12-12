@@ -129,7 +129,10 @@ fn a_clone_of_a_nonlegendary_spell_copy_token_is_nonlegendary() {
     t.resolve_all();
     let clone = t.g.current(clone);
     assert!(t.on_battlefield(clone), "{}", t.dump_log());
-    assert_eq!(t.obj_now(clone).chars.name.as_str(), "Isamaru, Hound of Konda");
+    assert_eq!(
+        t.obj_now(clone).chars.name.as_str(),
+        "Isamaru, Hound of Konda"
+    );
     assert!(!t.obj_now(clone).chars.is_legendary());
     // All three Isamarus survive the legend rule (only the card is legendary).
     assert_eq!(t.named_on_battlefield("Isamaru, Hound of Konda").len(), 3);
@@ -169,16 +172,19 @@ fn spelltwine_casts_copies_of_both_exiled_cards() {
     // Spelltwine left the hand; each copy of Divination drew two cards.
     assert_eq!(t.hand_size(P0), before - 1 + 4, "{}", t.dump_log());
     assert!(t.in_exile("Spelltwine"));
-    assert_eq!(t.g.exile.iter().filter(|&&o| t.g.obj(o).chars.name.as_str() == "Divination").count(), 2);
+    assert_eq!(
+        t.g.exile
+            .iter()
+            .filter(|&&o| t.g.obj(o).chars.name.as_str() == "Divination")
+            .count(),
+        2
+    );
 }
 
 #[test]
 fn ajanis_chosen_cant_move_an_aura_that_cant_enchant_the_cat() {
     cr!("303.4", "701.3b");
-    ruling!(
-        "Ajani's Chosen",
-        "it won't become attached to that token"
-    );
+    ruling!("Ajani's Chosen", "it won't become attached to that token");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Ajani's Chosen");
     let forest = t.lands(P0, "Forest", 1)[0];

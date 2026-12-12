@@ -17,10 +17,10 @@
 //!   opponent", as The Last Agni Kai words it).
 
 use super::{EffectPattern, StaticPattern};
-use crate::oracle::CompileContext;
 use crate::ability::*;
 use crate::oracle::effects::{parse_effect_text, Builder};
 use crate::oracle::phrases::end;
+use crate::oracle::CompileContext;
 
 /// "the [words of a target]" naming a target chosen earlier in the ability: the words
 /// after "target" in its text, ending in who controls it (so "the creature" alone, which
@@ -35,7 +35,9 @@ pub(crate) fn target_named_again(s: &str, b: &mut Builder) -> Option<(Sel, Strin
         };
         // A controller qualifier tells the targets apart ("creature you control",
         // "creature an opponent controls").
-        if words.contains("target") || !(words.ends_with(" control") || words.ends_with(" controls")) {
+        if words.contains("target")
+            || !(words.ends_with(" control") || words.ends_with(" controls"))
+        {
             continue;
         }
         let alt = words.replace(" an opponent ", " the opponent ");
@@ -82,7 +84,11 @@ fn next_loss_instead(l: &str, b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "replacements 4: the next time you would lose the game this turn, instead [effect]", priority: 70, parse: next_loss_instead } }
 
 /// "creatures dealt damage by ~ this turn can't be regenerated[ this turn]".
-fn dealt_damage_cant_regenerate(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn dealt_damage_cant_regenerate(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     let l = end(l);
     let l = l.strip_suffix(" this turn").unwrap_or(l);
     if l != "creatures dealt damage by ~ this turn can't be regenerated" {

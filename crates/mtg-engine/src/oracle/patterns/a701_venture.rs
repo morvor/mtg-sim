@@ -24,7 +24,10 @@ inventory::submit! { EffectPattern { name: "a701 venture into a named dungeon", 
 
 /// "You can't enter this dungeon unless you "venture into ~.""
 fn only_by_venturing_into_it(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let norm: String = l.chars().filter(|c| !matches!(c, '"' | '“' | '”' | '.')).collect();
+    let norm: String = l
+        .chars()
+        .filter(|c| !matches!(c, '"' | '“' | '”' | '.'))
+        .collect();
     if norm.trim() != "you can't enter this dungeon unless you venture into ~" {
         return None;
     }

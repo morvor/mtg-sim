@@ -31,7 +31,10 @@ fn chosen_on_resolution(name: &str) {
     t.g.resolve_top();
     let choices = choices_since(&t, P0, from);
     assert_eq!(choices.len(), 1, "{name}: one choice");
-    assert!(choices[0].0.contains(&obj(shroud)), "{name}: shroud candidate");
+    assert!(
+        choices[0].0.contains(&obj(shroud)),
+        "{name}: shroud candidate"
+    );
     assert!(priority_since(&t, from).is_empty(), "{name}: no priority");
     assert!(in_hand(&t, shroud), "{name}: shroud creature returned");
     assert!(t.on_battlefield(me), "{name}: stays");
@@ -265,7 +268,12 @@ fn stormfront_riders_triggers_on_a_returned_token() {
     t.resolve_all();
     assert_eq!(soldiers(&t), before + 1);
     // The token ceased to exist in hand.
-    assert!(t.g.player(P0).hand.iter().all(|id| !t.g.obj(*id).is_token()));
+    assert!(t
+        .g
+        .player(P0)
+        .hand
+        .iter()
+        .all(|id| !t.g.obj(*id).is_token()));
 }
 
 #[test]

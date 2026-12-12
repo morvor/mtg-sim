@@ -29,7 +29,10 @@ fn caused(verbs: &str) -> Option<Vec<TriggerCond>> {
 /// The selection the phrase names, from its trigger conditions.
 pub fn selection(conds: Vec<TriggerCond>) -> Sel {
     let cond = if conds.len() == 1 {
-        conds.into_iter().next().unwrap_or(TriggerCond::AnyOf(vec![]))
+        conds
+            .into_iter()
+            .next()
+            .unwrap_or(TriggerCond::AnyOf(vec![]))
     } else {
         TriggerCond::AnyOf(conds)
     };

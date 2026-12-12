@@ -9,11 +9,11 @@
 //! ("Sacrificing an artifact for mana to activate an ability doesn't count").
 
 use super::{KeywordRegistration, KeywordRules};
+use crate::ability::vars;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::ObjKind;
-use crate::ability::vars;
 use crate::types::ObjectId;
 
 /// `Filter::Custom`: an emblem (CR 114.1).
@@ -61,7 +61,10 @@ impl KeywordRules for TriggerModifiers {
         if name == LIFE_PAID_TO_ACTIVATE {
             return Some(activated(g, ctx).is_some_and(|si| si.cast.life_paid > 0));
         }
-        let n: u32 = name.strip_prefix(LOYALTY_REMOVED_TO_ACTIVATE)?.parse().ok()?;
+        let n: u32 = name
+            .strip_prefix(LOYALTY_REMOVED_TO_ACTIVATE)?
+            .parse()
+            .ok()?;
         Some(activated(g, ctx).is_some_and(|si| si.cast.loyalty_removed >= n))
     }
 

@@ -106,7 +106,7 @@ fn betrayal_falls_off_a_creature_not_controlled_by_an_opponent() {
 
 #[test]
 fn journey_to_eternity_returns_a_creature_you_dont_own_under_your_control() {
-    cr!("303.4e", "608.2c", "800.4a", "712.14a");
+    cr!("303.4e", "608.2c", "800.4a", "712.11a");
     ruling!(
         "Journey to Eternity",
         "If Journey to Eternity enchants a creature you control but don't own, the creature will return to the battlefield under your control from its owner's graveyard when it dies."
@@ -138,7 +138,10 @@ fn journey_to_eternity_returns_a_creature_you_dont_own_under_your_control() {
         assert_eq!(back.len(), 1);
         t.g.lose_game(leaver);
         t.settle();
-        assert!(t.named_on_battlefield("Grizzly Bears").is_empty(), "{leaver:?} left");
+        assert!(
+            t.named_on_battlefield("Grizzly Bears").is_empty(),
+            "{leaver:?} left"
+        );
         if leaver == P0 {
             assert!(t.in_exile("Grizzly Bears"));
         }

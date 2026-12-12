@@ -69,7 +69,10 @@ pub fn give_player_counters(t: &mut TestGame, p: PlayerId, kind: &str, n: u32) {
 
 /// The candidates of every target choice asked of `p` since decision `from`, flattened.
 pub fn offered(t: &TestGame, p: PlayerId, from: usize) -> Vec<Entity> {
-    target_candidates(t, p, from).into_iter().flatten().collect()
+    target_candidates(t, p, from)
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// Wraps `p`'s agent so that `p`'s next target choice offering what `cards` have become

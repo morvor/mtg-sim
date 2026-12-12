@@ -30,7 +30,11 @@ fn dusk_keeper() -> mtg_engine::card::CardDef {
 
 /// The number of end steps that have begun this turn.
 fn end_steps(t: &TestGame) -> usize {
-    t.g.turn.step_log.iter().filter(|s| **s == Step::End).count()
+    t.g.turn
+        .step_log
+        .iter()
+        .filter(|s| **s == Step::End)
+        .count()
 }
 
 /// Advances to P0's second end step of the turn (P0 has priority there).
@@ -219,11 +223,7 @@ fn soulherder_and_unearth_end_step_triggers() {
     t.answer_targets(P0, &[Entity::Object(dragon)]);
     t.answer_yes(P0, true);
     // Soulherder's ability goes on the stack last, so it resolves first.
-    t.answer(
-        P0,
-        DecisionKind::Order,
-        Answer::Indices(vec![1, 0]),
-    );
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     t.advance_to(P0, Step::End);
     t.settle();
     let top = *t.g.stack.last().unwrap();
@@ -236,7 +236,10 @@ fn soulherder_and_unearth_end_step_triggers() {
         "Soulherder's ability resolves first"
     );
     t.resolve_all();
-    assert!(t.on_battlefield(dragon), "the new Dragon isn't exiled by unearth");
+    assert!(
+        t.on_battlefield(dragon),
+        "the new Dragon isn't exiled by unearth"
+    );
     assert_ne!(t.g.current(dragon), dragon);
 }
 
@@ -276,7 +279,7 @@ fn the_neutrinos_return_attacking() {
 
 #[test]
 fn roll_roll_roll_roll_flickers_until_the_end_step() {
-    cr!("400.7", "111.8", "714.2b");
+    cr!("400.7", "111.8", "715.2b");
     ruling!(
         "Roll-Roll-Roll-Roll",
         "After each permanent returns to the battlefield, it will be a new object with no connection to the permanent that was exiled."
@@ -346,9 +349,12 @@ fn shorecrasher_elemental_flickers_face_down() {
     let sc = t.battlefield(P0, "Shorecrasher Elemental");
     let from = t.asked().len();
     activate_containing(&mut t, P0, sc, "+1/-1").unwrap();
-    let chosen_before = t.asked()[from..]
-        .iter()
-        .any(|(_, d)| matches!(d, Decision::ChooseOption { .. } | Decision::ChooseModes { .. }));
+    let chosen_before = t.asked()[from..].iter().any(|(_, d)| {
+        matches!(
+            d,
+            Decision::ChooseOption { .. } | Decision::ChooseModes { .. }
+        )
+    });
     assert!(!chosen_before, "nothing chosen on activation");
     t.answer(P0, DecisionKind::Any, Answer::Index(1));
     t.resolve_all();

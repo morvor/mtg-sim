@@ -27,7 +27,11 @@ fn a_quoted_ability_ending_in_a_period_ends_the_sentence() {
 fn song_of_totentanz_creates_rats_then_gives_haste() {
     cr!("608.2c");
     let c = mtg_engine::card::card("Song of Totentanz");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield_sick(P0, "Grizzly Bears");
     t.lands(P0, "Mountain", 3);

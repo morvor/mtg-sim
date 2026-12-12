@@ -55,7 +55,12 @@ fn phabine_counts_each_revealed_card_once() {
     let (p, q) = t.pt(phabine);
     t.advance_to_step(Step::BeginningOfCombat);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Citizen Token").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Citizen Token").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.pt(phabine), (p + 1, q + 1));
 }
 

@@ -452,7 +452,9 @@ fn marionette_master_sees_artifact_tokens_go_to_the_graveyard() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Marionette Master");
     let treasure = crate::r_s02_common::create_token(&mut t, P0, "Treasure");
-    assert!(t.obj_now(treasure).is(mtg_engine::types::CardType::Artifact));
+    assert!(t
+        .obj_now(treasure)
+        .is(mtg_engine::types::CardType::Artifact));
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.g.sacrifice(treasure, P0);
     t.g.flush_events();
@@ -681,16 +683,27 @@ fn duggan_can_activate_again_as_a_new_object() {
     t.lands(P0, "Forest", 4);
     t.activate(P0, duggan, 0, &[obj(wurm)]).unwrap();
     t.resolve_all();
-    assert!(t.in_graveyard(P1, "Craw Wurm"), "6 damage: twice its power of 3");
+    assert!(
+        t.in_graveyard(P1, "Craw Wurm"),
+        "6 damage: twice its power of 3"
+    );
     t.g.objects[duggan.0 as usize].tapped = false;
     assert!(t.activate(P0, duggan, 0, &[obj(giant)]).is_err());
-    let ex = t
-        .g
-        .move_object(duggan, mtg_engine::object::Zone::Exile, mtg_engine::events::MoveCause::Effect, None)
+    let ex =
+        t.g.move_object(
+            duggan,
+            mtg_engine::object::Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
-    let new = t
-        .g
-        .move_object(ex, mtg_engine::object::Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None)
+    let new =
+        t.g.move_object(
+            ex,
+            mtg_engine::object::Zone::Battlefield,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
     t.g.objects[new.0 as usize].summoning_sick = false;
     t.resolve_all();
@@ -820,7 +833,10 @@ fn stone_giant_activated_in_the_end_step_destroys_at_the_next_end_step() {
 #[test]
 fn tracker_and_karplusan_yeti_first_strike_doesnt_matter() {
     cr!("702.7b", "120.3");
-    ruling!("Tracker", "Giving either creature first strike does not affect the ability.");
+    ruling!(
+        "Tracker",
+        "Giving either creature first strike does not affect the ability."
+    );
     ruling!(
         "Karplusan Yeti",
         "Giving either creature first strike does not affect the ability."

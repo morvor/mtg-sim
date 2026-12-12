@@ -117,7 +117,11 @@ impl KeywordRules for GameRules4 {
 
     fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
         use crate::linked_notes::{LinkKey, Noted};
-        let row = [Noted::Turn(g.turn.number), Noted::Object(src), Noted::Player(p)];
+        let row = [
+            Noted::Turn(g.turn.number),
+            Noted::Object(src),
+            Noted::Player(p),
+        ];
         g.linked_notes
             .records(&LinkKey::rule(MORE_LOYALTY_ROWS))
             .iter()

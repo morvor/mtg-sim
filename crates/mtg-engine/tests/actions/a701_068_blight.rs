@@ -159,7 +159,13 @@ fn a_player_blights_whatever_events_actually_occurred() {
         },
         &[],
     );
-    run(&mut t, P0, None, ka(KeywordAction::Blight, Sel::None, 2), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::Blight, Sel::None, 2),
+        &[],
+    );
     t.resolve_all();
     assert_eq!(t.counters(bears, "-1/-1"), 0);
     assert_eq!(

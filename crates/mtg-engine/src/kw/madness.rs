@@ -108,7 +108,10 @@ impl KeywordRules for Madness {
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
-        if let Some(key) = name.strip_prefix(CAST_MADNESS).and_then(|k| k.strip_prefix(':')) {
+        if let Some(key) = name
+            .strip_prefix(CAST_MADNESS)
+            .and_then(|k| k.strip_prefix(':'))
+        {
             cast_madness(g, ctx, key);
             return true;
         }
@@ -188,7 +191,12 @@ pub fn cast_madness(g: &mut Game, ctx: &mut Ctx, key: &str) {
     let owner = g.obj(card).owner;
     if let Some(cost) = madness_cost(g, card, key) {
         let name = g.obj(card).chars.name.clone();
-        if g.ask_yes_no(owner, Some(card), &format!("Cast {name} for its madness cost?"), true) {
+        if g.ask_yes_no(
+            owner,
+            Some(card),
+            &format!("Cast {name} for its madness cost?"),
+            true,
+        ) {
             let mut opt = CastOption::normal(FaceState::Front);
             opt.method = CastMethod::Keyword(KeywordKind::Madness);
             opt.alt_cost = Some(cost);
@@ -225,9 +233,10 @@ pub fn found_after_madness(g: &Game, discarded: ObjectId) -> Option<ObjectId> {
     }
     // It was discarded into exile (not exiled from a hand some other way).
     let prev = g.try_obj(o.prev?)?;
-    let discarded_this_way = g.turn_events.iter().any(
-        |e| matches!(e, crate::events::Event::Discarded { card, .. } if *card == discarded),
-    );
+    let discarded_this_way = g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, crate::events::Event::Discarded { card, .. } if *card == discarded));
     if !matches!(prev.zone, Zone::Hand(_)) || !discarded_this_way {
         return None;
     }

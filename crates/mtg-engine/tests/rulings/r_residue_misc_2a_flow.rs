@@ -1070,7 +1070,7 @@ fn victor_does_nothing_past_the_third_resolution() {
 
 #[test]
 fn vault_21_counts_x_as_0_in_hand() {
-    cr!("202.3e", "714.2b");
+    cr!("202.3e", "715.2b");
     ruling!(
         "Vault 21: House Gambit",
         "If a card in your hand has {X} in its mana cost, X is 0."

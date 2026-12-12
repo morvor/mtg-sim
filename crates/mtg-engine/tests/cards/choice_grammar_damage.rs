@@ -3,8 +3,8 @@
 
 use mtg_engine::decision::Answer;
 use mtg_engine::object::Zone;
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn compiles(name: &str) {
@@ -41,7 +41,9 @@ fn orca_siege_demon_divides_damage_equal_to_its_last_known_power() {
     let mut t = TestGame::new(2);
     let orca = t.battlefield(P0, "Orca, Siege Demon");
     // A +1/+1 counter: its last known power is 6.
-    t.g.objects[orca.0 as usize].counters.insert("+1/+1".into(), 1);
+    t.g.objects[orca.0 as usize]
+        .counters
+        .insert("+1/+1".into(), 1);
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.answer_targets(P0, &[Entity::Object(bears), Entity::Player(P1)]);
     t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![2, 4]));

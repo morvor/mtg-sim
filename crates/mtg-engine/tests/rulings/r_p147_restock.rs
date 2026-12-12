@@ -106,7 +106,9 @@ fn forever_young_draw(order: [usize; 2]) -> String {
         .filter(|n| cards.contains(&n.as_str()))
         .collect();
     assert_eq!(drawn.len(), 1, "{drawn:?}");
-    assert!(library_names(&t, P0).iter().any(|n| cards.contains(&n.as_str())));
+    assert!(library_names(&t, P0)
+        .iter()
+        .any(|n| cards.contains(&n.as_str())));
     drawn[0].clone()
 }
 
@@ -137,7 +139,9 @@ fn misinformation_targets_cards_not_the_opponent() {
     t.resolve_all();
     assert!(resolved(&t, spell));
     let top2: Vec<String> = library_names(&t, P1).into_iter().take(2).collect();
-    assert!(top2.contains(&"Grizzly Bears".to_string()) && top2.contains(&"Hill Giant".to_string()));
+    assert!(
+        top2.contains(&"Grizzly Bears".to_string()) && top2.contains(&"Hill Giant".to_string())
+    );
 }
 
 /// Who is asked to order the cards an effect put into a library at once, from `from` on.
@@ -395,8 +399,12 @@ fn arashin_sovereign_its_last_controller_chooses_top_bottom_or_neither() {
         let lib = library_names(&t, P1);
         results.push((
             t.in_graveyard(P1, "Arashin Sovereign"),
-            lib.first().map(|n| n == "Arashin Sovereign").unwrap_or(false),
-            lib.last().map(|n| n == "Arashin Sovereign").unwrap_or(false),
+            lib.first()
+                .map(|n| n == "Arashin Sovereign")
+                .unwrap_or(false),
+            lib.last()
+                .map(|n| n == "Arashin Sovereign")
+                .unwrap_or(false),
         ));
     }
     assert_eq!(results[0], (true, false, false));
@@ -445,7 +453,7 @@ fn mortuary_is_not_optional() {
 
 #[test]
 fn bubble_up_cant_target_an_adventurer_card() {
-    cr!("715.4", "115.1");
+    cr!("716.4", "115.1");
     ruling!(
         "Aquatic Alchemist // Bubble Up",
         "Adventurer cards aren't instant or sorcery cards while they're in your graveyard. You can't use Bubble Up to put an adventurer card from your graveyard on top of your library."
@@ -458,9 +466,7 @@ fn bubble_up_cant_target_an_adventurer_card() {
     let card = t.hand(P0, "Aquatic Alchemist // Bubble Up");
     let from = n_asked(&t);
     t.answer_targets(P0, &[obj(bolt)]);
-    t.cast(P0, card)
-        .method(crate::r_s18_common::ADVENTURE)
-        .go();
+    t.cast(P0, card).method(crate::r_s18_common::ADVENTURE).go();
     assert!(offered_target(&t, P0, from, bolt));
     assert!(!offered_target(&t, P0, from, adv));
     t.resolve_all();
@@ -553,7 +559,9 @@ fn beacon_of_immortality_doubling_is_life_gain() {
     assert_eq!(t.life(P0), 14);
     assert_eq!(t.counters(pm, "+1/+1"), 1);
     // Shuffled into the library.
-    assert!(library_names(&t, P0).iter().any(|n| n == "Beacon of Immortality"));
+    assert!(library_names(&t, P0)
+        .iter()
+        .any(|n| n == "Beacon of Immortality"));
 }
 
 #[test]

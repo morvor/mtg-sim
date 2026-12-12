@@ -97,11 +97,18 @@ impl KeywordRules for Teamwork {
         })
     }
 
-    fn optional_costs(&self, g: &Game, spell: ObjectId, kw: &Keyword) -> Vec<(SmolStr, Cost, bool)> {
+    fn optional_costs(
+        &self,
+        g: &Game,
+        spell: ObjectId,
+        kw: &Keyword,
+    ) -> Vec<(SmolStr, Cost, bool)> {
         // Already paid as the cost of casting it with flash.
-        if g.obj(spell).stack.as_deref().is_some_and(|s| {
-            s.cast.method == CastMethod::Keyword(KeywordKind::Teamwork)
-        }) {
+        if g.obj(spell)
+            .stack
+            .as_deref()
+            .is_some_and(|s| s.cast.method == CastMethod::Keyword(KeywordKind::Teamwork))
+        {
             return vec![];
         }
         vec![(

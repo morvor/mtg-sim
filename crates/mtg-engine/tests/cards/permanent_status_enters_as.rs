@@ -26,12 +26,24 @@ fn arbiter_of_the_ideal_puts_an_enchantment_with_a_manifestation_counter() {
     let bears = t.g.current(bears);
     assert!(t.on_battlefield(bears));
     assert_eq!(t.counters(bears, "manifestation"), 1);
-    assert!(t.obj_now(bears).chars.card_types.contains(CardType::Enchantment));
-    assert!(t.obj_now(bears).chars.card_types.contains(CardType::Creature));
+    assert!(t
+        .obj_now(bears)
+        .chars
+        .card_types
+        .contains(CardType::Enchantment));
+    assert!(t
+        .obj_now(bears)
+        .chars
+        .card_types
+        .contains(CardType::Creature));
     // Removing the counter doesn't change that.
     t.g.remove_counters(Entity::Object(bears), "manifestation", 1);
     t.g.recompute();
-    assert!(t.obj_now(bears).chars.card_types.contains(CardType::Enchantment));
+    assert!(t
+        .obj_now(bears)
+        .chars
+        .card_types
+        .contains(CardType::Enchantment));
 }
 
 #[test]

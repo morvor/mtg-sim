@@ -1,6 +1,6 @@
 //! Rulings batch P013 — spells castable from exile or a graveyard whose targets become
 //! illegal (CR 608.2b): with every target illegal the spell doesn't resolve (an Adventure
-//! then goes to the graveyard, CR 715.4); with one of two, the rest still happens. And
+//! then goes to the graveyard, CR 716.4); with one of two, the rest still happens. And
 //! Sever the Bloodline's "all other creatures with the same name" (CR 201.2, 111.4).
 
 use crate::r_s01_common::supported;
@@ -24,7 +24,7 @@ fn tapped(t: &TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn tapping_two_targets_with_one_illegal_taps_the_other() {
-    cr!("608.2b", "715.4", "115.3");
+    cr!("608.2b", "716.4", "115.3");
     ruling!(
         "Feeling of Dread",
         "If Feeling of Dread targets two creatures, and one of them is an illegal target by the time Feeling of Dread resolves, the other creature will still be tapped."
@@ -185,7 +185,7 @@ fn sever_the_bloodline_exiles_same_named_creatures_on_the_battlefield_only() {
 
 #[test]
 fn sever_the_bloodline_uses_the_name_of_the_face_up_and_token_names() {
-    cr!("201.2", "712.8d", "111.4");
+    cr!("201.2", "712.6c", "111.4");
     ruling!(
         "Sever the Bloodline",
         "A double-faced creature only has the name of the face that's up. For example, if Village Ironsmith is targeted by Sever the Bloodline, Ironfang wouldn't be exiled."

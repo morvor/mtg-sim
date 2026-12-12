@@ -249,7 +249,12 @@ fn spark_double_copies_with_an_additional_counter_and_isnt_legendary() {
         "Spark Double",
         "If it copies a creature, Spark Double enters with a +1/+1 counter on it"
     );
-    compiles(&["Spark Double", "Moritte of the Frost", "Altered Ego", "Auton Soldier"]);
+    compiles(&[
+        "Spark Double",
+        "Moritte of the Frost",
+        "Altered Ego",
+        "Auton Soldier",
+    ]);
     let mut t = TestGame::new(2);
     let legend = t.battlefield(P0, "Isamaru, Hound of Konda");
     t.answer_yes(P0, true);
@@ -259,7 +264,10 @@ fn spark_double_copies_with_an_additional_counter_and_isnt_legendary() {
     let sd = t.g.current(sd);
     let o = t.g.obj(sd);
     assert_eq!(o.chars.name, "Isamaru, Hound of Konda");
-    assert!(!o.chars.supertypes.contains(mtg_engine::types::Supertype::Legendary));
+    assert!(!o
+        .chars
+        .supertypes
+        .contains(mtg_engine::types::Supertype::Legendary));
     assert_eq!(t.counters(sd, "+1/+1"), 1);
     // Both are still on the battlefield (no legend rule).
     assert!(t.on_battlefield(legend));
@@ -384,7 +392,11 @@ fn animal_attendant_mana_makes_a_non_human_creature_enter_with_a_counter() {
     let att = t.battlefield(P0, "Animal Attendant");
     t.lands(P0, "Forest", 1);
     // Green.
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(4));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(4),
+    );
     t.activate(P0, att, 0, &[]).unwrap();
     let bears = t.hand(P0, "Grizzly Bears");
     t.cast(P0, bears).go();

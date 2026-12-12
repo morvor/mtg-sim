@@ -406,12 +406,7 @@ fn quandrix_command_targets() {
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P0, "Grizzly Bears");
     let card = spell(&mut t, P0, "Quandrix Command");
-    let s = t
-        .cast(P0, card)
-        .modes(&[0, 2])
-        .target(a)
-        .target(b)
-        .go();
+    let s = t.cast(P0, card).modes(&[0, 2]).target(a).target(b).go();
     fizzles(&mut t, s, |t| {
         kill(t, a);
         kill(t, b);
@@ -473,12 +468,7 @@ fn mystic_confluence_targets() {
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Grizzly Bears");
     let card = spell(&mut t, P0, "Mystic Confluence");
-    let s = t
-        .cast(P0, card)
-        .modes(&[1, 1, 2])
-        .target(a)
-        .target(b)
-        .go();
+    let s = t.cast(P0, card).modes(&[1, 1, 2]).target(a).target(b).go();
     fizzles(&mut t, s, |t| {
         kill(t, a);
         kill(t, b);
@@ -565,10 +555,7 @@ fn lost_in_the_mist_targets() {
     let p1_spell = spell(&mut t, P1, "Shock");
     let on_stack = t.cast(P1, p1_spell).target(Entity::Player(P0)).go();
     let card = spell(&mut t, P0, "Lost in the Mist");
-    t.cast(P0, card)
-        .target(on_stack)
-        .target(bears)
-        .go();
+    t.cast(P0, card).target(on_stack).target(bears).go();
     let on_stack_now = t.g.current(on_stack);
     t.g.move_object(on_stack_now, Zone::Exile, events::MoveCause::Effect, None);
     t.resolve_all();

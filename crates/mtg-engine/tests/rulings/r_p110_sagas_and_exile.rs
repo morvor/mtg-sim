@@ -1,4 +1,4 @@
-//! Rulings batch P110 — Saga chapters with optional targets (CR 714.2b, 603.3d, 608.2b),
+//! Rulings batch P110 — Saga chapters with optional targets (CR 715.2b, 603.3d, 608.2b),
 //! values computed as an ability resolves (CR 608.2h), and "exile the top card ... you may
 //! play that card": the card is played following the normal timing rules and paying its
 //! costs (CR 116.2a, 302.1, 305.2, 601.2h), even after the source is gone (CR 611.2a).
@@ -179,7 +179,7 @@ fn chandras_ultimate_is_a_loyalty_ability() {
 
 #[test]
 fn the_legend_of_roku_cards_can_be_played_without_the_saga() {
-    cr!("116.2a", "305.2", "302.1", "601.2h", "611.2a", "714.2b");
+    cr!("116.2a", "305.2", "302.1", "601.2h", "611.2a", "715.2b");
     ruling!(
         "The Legend of Roku // Avatar Roku",
         "You pay all costs and follow all timing rules for cards played from exile using The Legend of Roku's first chapter ability. For example, if one of the exiled cards is a land card, you may play it only during your main phase while the stack is empty. You may play those exiled cards even if you no longer control The Legend of Roku."
@@ -204,7 +204,7 @@ fn the_legend_of_roku_cards_can_be_played_without_the_saga() {
 
 #[test]
 fn arni_chapter_one_with_an_illegal_target_no_fight() {
-    cr!("701.14b", "608.2b", "714.2b");
+    cr!("701.14b", "608.2b", "715.2b");
     ruling!(
         "Arni Slays the Troll",
         "For the chapter I ability, if either target is an illegal target as that ability resolves, neither creature will deal or be dealt damage."
@@ -239,7 +239,7 @@ fn arni_chapter_one_with_an_illegal_target_no_fight() {
 
 #[test]
 fn arni_chapter_two_targets() {
-    cr!("714.2b", "603.3d", "608.2b");
+    cr!("715.2b", "603.3d", "608.2b");
     ruling!(
         "Arni Slays the Troll",
         "If you choose no targets for the chapter II ability, you’ll simply add {R} as the ability resolves. However, if you do choose a target creature you control, and that creature is an illegal target as the ability resolves, the ability won’t resolve. You won’t add {R} in that case."
@@ -271,7 +271,7 @@ fn arni_chapter_two_targets() {
 
 #[test]
 fn arni_chapter_three_uses_the_greatest_power_on_resolution() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "Arni Slays the Troll",
         "For the chapter III ability, use the greatest power among creatures you control as the ability resolves to determine how much life you will gain. If you control no creatures at that time, or if all creatures you control have power 0 or less, you won’t gain any life."
@@ -300,7 +300,7 @@ fn arni_chapter_three_uses_the_greatest_power_on_resolution() {
 
 #[test]
 fn the_bath_song_final_chapter_targets() {
-    cr!("714.2b", "603.3d", "608.2b");
+    cr!("715.2b", "603.3d", "608.2b");
     ruling!(
         "The Bath Song",
         "You can choose no targets for The Bath Song's final chapter ability just to add {U}{U}. However, if you do choose targets, and all of those targets are illegal at the time the ability tries to resolve, the ability won't resolve and none of its effects will happen. You won't add {U}{U}."

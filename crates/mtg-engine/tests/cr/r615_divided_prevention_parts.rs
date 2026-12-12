@@ -338,7 +338,11 @@ fn a_divided_shields_part_of_0_goes_with_damage_redirected_to_a_creature_dealt_n
         assert_eq!(t.life(P0), 20, "{first} first");
         assert_eq!(damage_on(&t, bears), 1, "{first} first");
         assert_eq!(damage_on(&t, mastodon), 4, "{first} first");
-        assert_eq!(damage_on(&t, wall), 1, "{first} first: the Wall's part is its own");
+        assert_eq!(
+            damage_on(&t, wall),
+            1,
+            "{first} first: the Wall's part is its own"
+        );
         assert_eq!(t.life(P1), 17, "{first} first");
     }
 }

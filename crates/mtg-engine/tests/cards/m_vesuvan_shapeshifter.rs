@@ -195,10 +195,7 @@ fn as_turned_face_up_abilities_of_the_copied_creature_apply() {
 #[test]
 fn it_copies_only_the_copiable_values() {
     cr!("707.2");
-    ruling!(
-        "Vesuvan Shapeshifter",
-        "whether it has any counters on it"
-    );
+    ruling!("Vesuvan Shapeshifter", "whether it has any counters on it");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.g.add_counters(Entity::Object(bears), counters::PLUS1, 2, None);
@@ -302,7 +299,10 @@ fn copying_a_copy_it_copies_what_that_creature_is_copying() {
 #[test]
 fn x_in_the_copied_mana_cost_is_0() {
     cr!("707.2", "107.3g");
-    ruling!("Vesuvan Shapeshifter", "If a copied creature has {X} in its mana cost, X is 0.");
+    ruling!(
+        "Vesuvan Shapeshifter",
+        "If a copied creature has {X} in its mana cost, X is 0."
+    );
     let mut t = TestGame::new(2);
     // {X}{U}{U}{U} 3/3: "When Gadwick enters, draw X cards."
     let gadwick = t.battlefield(P1, "Gadwick, the Wizened");
@@ -329,13 +329,12 @@ fn copying_a_token_it_copies_the_tokens_original_characteristics() {
     let raise = t.hand(P1, "Raise the Alarm");
     t.cast(P1, raise).go();
     t.resolve();
-    let soldier = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|&id| t.g.obj(id).is_token())
-        .expect("a Soldier token");
+    let soldier =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|&id| t.g.obj(id).is_token())
+            .expect("a Soldier token");
     // A +1/+1 counter isn't copied.
     t.g.add_counters(Entity::Object(soldier), counters::PLUS1, 1, None);
     t.set_step(P0, Step::PrecombatMain);

@@ -8,7 +8,7 @@ use mtg_engine::*;
 
 #[test]
 fn only_card_types_count_not_supertypes_or_subtypes() {
-    cr!("205.2a", "205.3a", "205.4a", "604.3", "712.8a");
+    cr!("205.2a", "205.3a", "205.4a", "604.3", "712.6a");
     ruling!(
         "Pyrogoyf",
         "Card types that can appear on cards in a graveyard are artifact, battle, creature, enchantment, instant, kindred, land, planeswalker, and sorcery. Legendary, basic, and snow are supertypes, not card types; Lhurgoyf, Forest, and Siege are subtypes, not card types."
@@ -37,7 +37,11 @@ fn only_card_types_count_not_supertypes_or_subtypes() {
         (P1, "Ornithopter", 7),
         (P0, "Mind Rot", 8),
         // A battle — Siege (its front face's characteristics in the graveyard).
-        (P1, "Invasion of Kaladesh // Aetherwing, Golden-Scale Flagship", 9),
+        (
+            P1,
+            "Invasion of Kaladesh // Aetherwing, Golden-Scale Flagship",
+            9,
+        ),
     ] {
         t.graveyard(owner, name);
         t.g.recompute();

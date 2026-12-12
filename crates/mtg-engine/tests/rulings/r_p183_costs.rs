@@ -43,7 +43,12 @@ fn casts_with(
         mana(&mut t, P0, *ty, *n);
     }
     mana(&mut t, P0, ManaType::C, generic);
-    t.cast(P0, c).method(method.clone()).kicked(kicked).try_go().is_ok() && pool(&t, P0) == 0
+    t.cast(P0, c)
+        .method(method.clone())
+        .kicked(kicked)
+        .try_go()
+        .is_ok()
+        && pool(&t, P0) == 0
 }
 
 #[test]
@@ -90,7 +95,13 @@ fn ballyrush_banneret_reduces_only_generic_mana_and_not_the_mana_cost() {
     );
     // Goldmeadow Harrier ({W}, a Kithkin Soldier) still costs {W}.
     let setup = with("Ballyrush Banneret");
-    assert!(casts_for(&setup, P0, "Goldmeadow Harrier", &[(ManaType::W, 1)], 0));
+    assert!(casts_for(
+        &setup,
+        P0,
+        "Goldmeadow Harrier",
+        &[(ManaType::W, 1)],
+        0
+    ));
     assert!(!casts_for(&setup, P0, "Goldmeadow Harrier", &[], 0));
     assert!(!casts_for(&setup, P0, "Goldmeadow Harrier", &[], 1));
     // Burrenton Bombardier cast for {1}{W} still has mana cost {2}{W} and mana value 3.
@@ -117,8 +128,22 @@ fn brighthearth_banneret_reduces_an_evoke_cost() {
     let evoke = CastMethod::Keyword(KeywordKind::Evoke);
     let setup = with("Brighthearth Banneret");
     // Mulldrifter's evoke cost {2}{U} becomes {1}{U}.
-    assert!(casts_with(&setup, "Mulldrifter", &evoke, false, &[(ManaType::U, 1)], 1));
-    assert!(!casts_with(&setup, "Mulldrifter", &evoke, false, &[(ManaType::U, 1)], 0));
+    assert!(casts_with(
+        &setup,
+        "Mulldrifter",
+        &evoke,
+        false,
+        &[(ManaType::U, 1)],
+        1
+    ));
+    assert!(!casts_with(
+        &setup,
+        "Mulldrifter",
+        &evoke,
+        false,
+        &[(ManaType::U, 1)],
+        0
+    ));
 }
 
 #[test]
@@ -134,11 +159,25 @@ fn morophon_reduces_colored_mana_of_additional_and_alternative_costs() {
     // Mulldrifter's evoke cost {2}{U} becomes {2}.
     let elemental = morophon("Elemental");
     assert!(casts_with(&elemental, "Mulldrifter", &evoke, false, &[], 2));
-    assert!(!casts_with(&elemental, "Mulldrifter", &evoke, false, &[], 1));
+    assert!(!casts_with(
+        &elemental,
+        "Mulldrifter",
+        &evoke,
+        false,
+        &[],
+        1
+    ));
     // Phyrexian Warhorse ({3}{B}, kicker {W}) kicked: {3}{W}{B} becomes {3}.
     let horse = morophon("Horse");
     let warhorse = |kicked, generic| {
-        casts_with(&horse, "Phyrexian Warhorse", &CastMethod::Normal, kicked, &[], generic)
+        casts_with(
+            &horse,
+            "Phyrexian Warhorse",
+            &CastMethod::Normal,
+            kicked,
+            &[],
+            generic,
+        )
     };
     assert!(warhorse(true, 3));
     assert!(!warhorse(true, 2));

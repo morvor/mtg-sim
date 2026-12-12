@@ -2,7 +2,7 @@
 //! `variants.rs`).
 //!
 //! * A player's Attraction deck is the face-down Attraction cards they own in the command
-//!   zone, in command-zone order (the first is the top) (CR 717.2). A player can open an
+//!   zone, in command-zone order (the first is the top) (CR 718.2). A player can open an
 //!   Attraction only while playing with an Attraction deck (CR 701.51a): otherwise, or with
 //!   an empty deck, nothing happens.
 //! * To open an Attraction, move the top card of your Attraction deck off it, turn it face
@@ -23,7 +23,7 @@ fn is_attraction_card(o: &crate::object::GameObject) -> bool {
     chars.subtypes.iter().any(|s| s.as_str() == "Attraction")
 }
 
-/// `p`'s Attraction deck, top card first (CR 717.2).
+/// `p`'s Attraction deck, top card first (CR 718.2).
 pub fn attraction_deck(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.command
         .iter()

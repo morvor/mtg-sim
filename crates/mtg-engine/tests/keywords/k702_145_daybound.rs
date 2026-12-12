@@ -1,4 +1,4 @@
-//! CR 702.145 Daybound and Nightbound (with CR 731 day and night).
+//! CR 702.145 Daybound and Nightbound (with CR 732 day and night).
 
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::FaceState;
@@ -32,7 +32,11 @@ fn daybound_and_nightbound_lines_compile() {
         "Hound Tamer // Untamed Pup",
     ] {
         let def = mtg_engine::card::card(c);
-        assert!(def.unsupported_text().is_empty(), "{c}: {:?}", def.unsupported_text());
+        assert!(
+            def.unsupported_text().is_empty(),
+            "{c}: {:?}",
+            def.unsupported_text()
+        );
         // Daybound on the front face, nightbound on the back face.
         let words = |face| -> Vec<String> {
             def.characteristics(face)
@@ -48,7 +52,7 @@ fn daybound_and_nightbound_lines_compile() {
 
 #[test]
 fn a_daybound_permanent_makes_it_day() {
-    cr!("702.145d", "731.1");
+    cr!("702.145d", "732.1");
     ruling!(
         "Brutal Cathar // Moonrage Brute",
         "Day and night are designations that the game itself can have. The game starts as neither."
@@ -108,7 +112,7 @@ fn a_daybound_permanent_put_onto_the_battlefield_at_night_enters_transformed() {
 
 #[test]
 fn daybound_and_nightbound_permanents_transform_as_it_becomes_night_and_day() {
-    cr!("702.145b", "702.145e", "731.1a");
+    cr!("702.145b", "702.145e", "732.1a");
     ruling!(
         "Brutal Cathar // Moonrage Brute",
         "Double-faced permanents with daybound transform to their nightbound faces as it becomes night."
@@ -132,7 +136,7 @@ fn daybound_and_nightbound_permanents_transform_as_it_becomes_night_and_day() {
 
 #[test]
 fn it_becomes_night_in_the_untap_step_and_daybound_permanents_transform() {
-    cr!("702.145b", "731.2a");
+    cr!("702.145b", "732.2a");
     let mut t = TestGame::new(2);
     let id = t.battlefield(P1, RUFFIAN);
     t.settle();

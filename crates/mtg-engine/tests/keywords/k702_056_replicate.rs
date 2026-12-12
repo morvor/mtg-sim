@@ -26,7 +26,10 @@ fn replicate_copies_the_spell_for_each_time_its_cost_was_paid() {
     t.cast(P0, pyro).target(P1).go();
     // The replicate cost was paid twice as an additional cost: {1}{R} + 2 × {1}{R}.
     assert_eq!(untapped_lands(&t, P0), 0);
-    assert_eq!(optional_costs_offered(&t, P0), vec!["replicate#1".to_string()]);
+    assert_eq!(
+        optional_costs_offered(&t, P0),
+        vec!["replicate#1".to_string()]
+    );
     t.settle();
     assert_eq!(stack_triggers(&t, REPLICATE).len(), 1);
     t.resolve();

@@ -1,7 +1,7 @@
 //! CR 601 audit for spells cast with other characteristics than the card's front face:
 //! face-down spells (CR 702.37c, 708.4), the back face of a modal double-faced card
-//! (CR 712.11b–c), one half or both halves of a split card (CR 709.3, 702.102c) and an
-//! Adventure (CR 715.3a–b). Only the characteristics of what is cast are evaluated, for
+//! (CR 712.8b–c), one half or both halves of a split card (CR 709.3, 702.102c) and an
+//! Adventure (CR 716.3a–b). Only the characteristics of what is cast are evaluated, for
 //! cost changes as for everything else (CR 601.3e).
 
 use crate::r601_audit_common::*;
@@ -48,7 +48,7 @@ fn a_face_down_spell_is_a_creature_spell_with_no_mana_cost_for_cost_changes() {
 
 #[test]
 fn the_back_face_of_a_modal_double_faced_card_is_cast_for_its_own_cost() {
-    cr!("712.11b", "712.11c", "601.2f");
+    cr!("712.8b", "712.8c", "601.2f");
     supported("Augmenter Pugilist // Echoing Equation");
     // Echoing Equation ({3}{U}{U}, sorcery), the back face of Augmenter Pugilist
     // ({1}{G}{G}, creature): cast for {3}{U}{U}, a sorcery with mana value 5 that Thalia
@@ -61,7 +61,11 @@ fn the_back_face_of_a_modal_double_faced_card_is_cast_for_its_own_cost() {
     assert!(!can_cast(&mut t, P0, card, CastMethod::Half(1)));
     t.lands(P0, "Island", 1);
     assert!(can_cast(&mut t, P0, card, CastMethod::Half(1)));
-    let spell = t.cast(P0, card).method(CastMethod::Half(1)).target(bears).go();
+    let spell = t
+        .cast(P0, card)
+        .method(CastMethod::Half(1))
+        .target(bears)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     let o = t.obj(spell);
     assert!(o.chars.is(CardType::Sorcery) && !o.chars.is(CardType::Creature));
@@ -119,10 +123,21 @@ fn a_split_half_is_cast_for_its_own_cost_and_has_its_own_mana_value() {
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 1);
     let card = t.hand(P0, "Far // Away");
-    assert_eq!(t.g.mana_value_of(card), 5, "both halves combined in the hand");
+    assert_eq!(
+        t.g.mana_value_of(card),
+        5,
+        "both halves combined in the hand"
+    );
     assert!(can_cast(&mut t, P0, card, CastMethod::Half(0)));
-    assert!(!can_cast(&mut t, P0, card, CastMethod::Half(1)), "Away needs {{2}}{{B}}");
-    let spell = t.cast(P0, card).method(CastMethod::Half(0)).target(bears).go();
+    assert!(
+        !can_cast(&mut t, P0, card, CastMethod::Half(1)),
+        "Away needs {{2}}{{B}}"
+    );
+    let spell = t
+        .cast(P0, card)
+        .method(CastMethod::Half(0))
+        .target(bears)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     assert_eq!(t.g.mana_value_of(spell), 2);
     assert_eq!(t.obj(spell).chars.name.as_str(), "Far");
@@ -132,7 +147,7 @@ fn a_split_half_is_cast_for_its_own_cost_and_has_its_own_mana_value() {
 
 #[test]
 fn an_adventure_is_judged_by_its_own_characteristics_for_cost_changes() {
-    cr!("715.3a", "715.3b", "601.2f");
+    cr!("716.3a", "716.3b", "601.2f");
     supported("Bonecrusher Giant // Stomp");
     // Stomp ({1}{R}, instant) with Goblin Electromancer (-{1} for instants and sorceries)
     // under Thalia (+{1} for noncreature spells): {1}{R}. Bonecrusher Giant ({2}{R}, a
@@ -144,7 +159,11 @@ fn an_adventure_is_judged_by_its_own_characteristics_for_cost_changes() {
     let giant = t.hand(P0, "Bonecrusher Giant // Stomp");
     assert!(can_cast(&mut t, P0, giant, CastMethod::Half(1)));
     assert!(!can_cast(&mut t, P0, giant, CastMethod::Normal));
-    let spell = t.cast(P0, giant).method(CastMethod::Half(1)).target(P1).go();
+    let spell = t
+        .cast(P0, giant)
+        .method(CastMethod::Half(1))
+        .target(P1)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     assert!(t.obj(spell).chars.is(CardType::Instant));
     t.resolve();

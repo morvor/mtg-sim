@@ -118,6 +118,55 @@ fn flavor_words_have_no_rules_meaning() {
 }
 
 #[test]
+fn ability_words_added_in_2026_have_no_rules_meaning() {
+    // The CR of 2026-11-06 added battlefront, federation, rulebreaker, seek out and
+    // strange new worlds to the ability words. Like the others, each is italic text
+    // before an ability that changes nothing about it.
+    cr!("207.2c");
+    for word in [
+        "Battlefront",
+        "Federation",
+        "Rulebreaker",
+        "Seek out",
+        "Strange new worlds",
+    ] {
+        let with = card_from_text(
+            "Worded",
+            "{1}{W}",
+            "Creature — Human",
+            Some((1, 1)),
+            &format!("{word} — When this creature enters, you gain 2 life."),
+        );
+        assert!(
+            with.is_fully_supported(),
+            "{word}: {:?}",
+            with.unsupported_text()
+        );
+        assert_eq!(kinds(&with), vec!["triggered"], "{word}");
+        let mut t = TestGame::new(2);
+        let c = t.custom(P0, with, Zone::Hand(P0));
+        t.lands(P0, "Plains", 2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.cast(P0, c).go();
+        t.resolve_all();
+        assert_eq!(t.life(P0), 22, "{word}");
+    }
+    // Real cards: Christine Chapel, Combat Medic ("Strange new worlds — When Christine
+    // Chapel enters, you gain life equal to the number of differently named lands you
+    // control.") and Hoshi Sato, Exolinguist ("Federation — When Hoshi Sato enters, ...").
+    supported("Christine Chapel, Combat Medic");
+    supported("Hoshi Sato, Exolinguist");
+    let mut t = TestGame::new(2);
+    for l in ["Forest", "Forest", "Island"] {
+        t.battlefield(P0, l);
+    }
+    t.enter(P0, "Christine Chapel, Combat Medic");
+    t.resolve_all();
+    // Two differently named lands: 2 life (and two +1/+1 counters for gaining it).
+    assert_eq!(t.life(P0), 22);
+}
+
+#[test]
 fn the_chaos_symbol_marks_an_ordinary_chaos_trigger() {
     // CR 207.4: the chaos symbol precedes a plane's "whenever chaos ensues" triggered
     // ability; the symbol has no rules meaning of its own.

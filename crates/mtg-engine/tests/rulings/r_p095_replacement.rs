@@ -177,7 +177,12 @@ fn mornsong_aria_the_rest_of_a_draw_or_gain_spell_still_happens() {
     assert_eq!(t.life(P0), 18);
     // Sephiroth's Intervention: "Destroy target creature. You gain 2 life."
     let bears = t.battlefield(P1, "Grizzly Bears");
-    cast_new(&mut t, P0, "Sephiroth's Intervention", &[Entity::Object(bears)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Sephiroth's Intervention",
+        &[Entity::Object(bears)],
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     assert_eq!(t.life(P0), 18);

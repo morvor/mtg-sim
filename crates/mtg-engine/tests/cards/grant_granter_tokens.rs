@@ -24,7 +24,10 @@ fn kill(t: &mut TestGame, id: ObjectId) {
 fn gutter_grime_each_ooze_counts_the_grime_that_created_it() {
     cr!("201.5a", "111.3", "604.3a", "707.2");
     cr_example!("201.5a", "Gutter Grime");
-    ruling!("Gutter Grime", "each Ooze token remembers which one created it");
+    ruling!(
+        "Gutter Grime",
+        "each Ooze token remembers which one created it"
+    );
     ruling!(
         "Gutter Grime",
         "the power and toughness of each Ooze token it created will become 0"
@@ -106,7 +109,11 @@ fn rekindling_phoenix_returns_a_card_named_rekindling_phoenix() {
         "Rekindling Phoenix",
         "If you don't have a card named Rekindling Phoenix in your graveyard"
     );
-    assert_supported(&["Rekindling Phoenix", "Deathpact Angel", "Ozox, the Clattering King"]);
+    assert_supported(&[
+        "Rekindling Phoenix",
+        "Deathpact Angel",
+        "Ozox, the Clattering King",
+    ]);
     let mut t = TestGame::new(2);
     let phoenix = t.battlefield(P0, "Rekindling Phoenix");
     kill(&mut t, phoenix);

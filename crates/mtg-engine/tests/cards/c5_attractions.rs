@@ -189,7 +189,12 @@ fn myra_copies_the_exiled_card_whenever_you_visit_the_chosen_attraction() {
     );
     let (mut t, myra, _tower) = myra();
     // Myra leaving doesn't matter.
-    t.g.move_object(myra, mtg_engine::object::Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        myra,
+        mtg_engine::object::Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     for _ in 0..2 {
         let hand = t.hand_size(P0);
         t.answer_yes(P0, true);
@@ -209,8 +214,17 @@ fn myra_visits_of_another_attraction_dont_copy_it_and_it_ends_when_the_attractio
     t.answer_yes(P0, true);
     roll_to_visit(&mut t, P0, 5);
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand, "the Ferris Wheel was visited, not the Drop Tower");
-    t.g.move_object(tower, mtg_engine::object::Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    assert_eq!(
+        t.hand_size(P0),
+        hand,
+        "the Ferris Wheel was visited, not the Drop Tower"
+    );
+    t.g.move_object(
+        tower,
+        mtg_engine::object::Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     // Another Drop Tower (a new object) visited: no copy.
     t.battlefield(P0, "Drop Tower");
     t.answer_yes(P0, true);
@@ -271,7 +285,12 @@ fn priority_boarding_doesnt_exile_a_card_with_equal_or_greater_mana_value() {
     );
     let (mut t, _giant) = boarding(4);
     assert!(!t.in_exile("Hill Giant"));
-    assert_eq!(t.obj_now(*t.g.player(P0).library.last().unwrap()).chars.name, "Hill Giant");
+    assert_eq!(
+        t.obj_now(*t.g.player(P0).library.last().unwrap())
+            .chars
+            .name,
+        "Hill Giant"
+    );
     // Once a card was revealed, it doesn't trigger again this turn.
     for _ in 0..3 {
         t.answer_yes(P0, true);
@@ -314,7 +333,12 @@ fn priority_boarding_does_nothing_more_if_it_left_the_battlefield_before_the_rev
     cr!("603.2", "607.1");
     let (mut t, pb) = boarding_trigger_on_stack();
     // Priority Boarding leaves before its first ability resolves.
-    t.g.move_object(pb, mtg_engine::object::Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        pb,
+        mtg_engine::object::Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     assert!(!t.in_exile("Hill Giant"));
 }
@@ -361,7 +385,12 @@ fn priority_boarding_triggers_for_a_reveal_by_a_copy_of_its_first_ability() {
     assert_eq!(t.g.stack.len(), 2, "the copy is on the stack");
     // The copy resolves first: it reveals, and the linked ability triggers and resolves.
     t.resolve();
-    assert_eq!(t.g.stack.len(), 2, "the linked ability triggered: {:?}", t.g.stack);
+    assert_eq!(
+        t.g.stack.len(),
+        2,
+        "the linked ability triggered: {:?}",
+        t.g.stack
+    );
     t.resolve();
     assert!(t.in_exile("Hill Giant"));
     t.resolve_all();
@@ -383,9 +412,19 @@ fn ferris_wheel_can_target_a_creature_again_once_it_is_a_new_object() {
     roll_to_visit(&mut t, P0, 1);
     assert!(!t.obj_now(bears).phased_out);
     // It leaves and returns: a new object.
-    t.g.move_object(bears, mtg_engine::object::Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        bears,
+        mtg_engine::object::Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     let back = t.g.current(bears);
-    t.g.move_object(back, mtg_engine::object::Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P1));
+    t.g.move_object(
+        back,
+        mtg_engine::object::Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P1),
+    );
     let back = t.g.current(back);
     assert_ne!(back, bears);
     t.answer_targets(P0, &[Entity::Object(back)]);
@@ -402,8 +441,14 @@ fn myra_stops_copying_once_the_exiled_card_leaves_exile() {
         "This ability will continue to trigger as long as the Attraction is on the battlefield and the exiled card remains exiled"
     );
     let (mut t, _myra, _tower) = myra();
-    let div = t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Divination")[0];
-    t.g.move_object(div, mtg_engine::object::Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    let div =
+        t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Divination")[0];
+    t.g.move_object(
+        div,
+        mtg_engine::object::Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     let hand = t.hand_size(P0);
     t.answer_yes(P0, true);
     roll_to_visit(&mut t, P0, 2);

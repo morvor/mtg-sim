@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn protection_from_red_doesnt_prevent_damage_from_a_red_spell() {
     cr!("702.16e");
-    ruling!("Ghostly Flame", "The spells just act like colorless sources when dealing damage");
+    ruling!(
+        "Ghostly Flame",
+        "The spells just act like colorless sources when dealing damage"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Ghostly Flame");
     let walker = t.battlefield(P1, "Paladin en-Vec");
@@ -33,7 +36,10 @@ fn without_it_protection_prevents_the_damage() {
 #[test]
 fn red_spells_keep_their_color_for_targeting() {
     cr!("702.16b");
-    ruling!("Ghostly Flame", "A red spell can’t target a creature with Protection from Red");
+    ruling!(
+        "Ghostly Flame",
+        "A red spell can’t target a creature with Protection from Red"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Ghostly Flame");
     let walker = t.battlefield(P1, "Paladin en-Vec");

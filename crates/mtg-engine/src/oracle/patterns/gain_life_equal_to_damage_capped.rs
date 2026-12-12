@@ -45,7 +45,10 @@ fn gain_life_capped(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     // A number no life total, loyalty or toughness reaches: no cap.
     let unbounded = Value::c(i32::MAX / 2);
     let cap = Value::If(
-        Box::new(Condition::PlayerMatches(PlayerRef::Target(0), PlayerFilter::Any)),
+        Box::new(Condition::PlayerMatches(
+            PlayerRef::Target(0),
+            PlayerFilter::Any,
+        )),
         Box::new(Value::LifeTotal(PlayerRef::Target(0))),
         Box::new(Value::If(
             Box::new(is(CardType::Planeswalker)),

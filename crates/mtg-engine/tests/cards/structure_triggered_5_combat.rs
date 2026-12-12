@@ -89,7 +89,10 @@ fn trusted_pegasus_gives_an_attacking_creature_without_flying_flying() {
     let offered = &target_choices(&t, P0)[0];
     assert!(offered.contains(&obj(bears)));
     assert!(!offered.contains(&obj(home)), "not attacking");
-    assert!(!offered.contains(&obj(flier)) && !offered.contains(&obj(p)), "has flying");
+    assert!(
+        !offered.contains(&obj(flier)) && !offered.contains(&obj(p)),
+        "has flying"
+    );
     assert!(!offered.contains(&obj(wall)));
     assert_eq!(t.life(P1), 20 - 2 - 2 - 2);
     next_turn(&mut t);
@@ -228,7 +231,11 @@ fn dread_specter_destroys_nonblack_creatures_it_fights_at_end_of_combat() {
     assert_eq!(t.g.turn.step, Step::EndOfCombat);
     assert!(t.on_battlefield(wall), "survived combat damage");
     t.settle();
-    assert_eq!(t.stack_len(), 1, "the delayed trigger, at the beginning of end of combat");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "the delayed trigger, at the beginning of end of combat"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(wall), "destroyed at end of combat");
     assert_eq!(t.g.turn.step, Step::EndOfCombat, "not later in the turn");

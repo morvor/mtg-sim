@@ -6,8 +6,8 @@
 
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::Answer;
-use mtg_engine::object::CastMethod;
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -241,7 +241,10 @@ fn stolen_goodies_can_be_cast_with_no_targets() {
     let theirs = t.battlefield(P1, "Grizzly Bears");
     let c = t.hand(P0, "Picnic Ruiner");
     let spell = t.cast(P0, c).method(CastMethod::Half(1)).try_go();
-    assert!(spell.is_ok(), "Stolen Goodies couldn't be cast without targets");
+    assert!(
+        spell.is_ok(),
+        "Stolen Goodies couldn't be cast without targets"
+    );
     t.resolve_all();
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.counters(theirs, "+1/+1"), 0);

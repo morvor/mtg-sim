@@ -123,5 +123,8 @@ pub fn name_now(t: &TestGame, id: ObjectId) -> String {
 
 /// Whether the object (followed across zone changes) is legendary now.
 pub fn legendary(t: &TestGame, id: ObjectId) -> bool {
-    t.obj_now(id).chars.supertypes.contains(Supertype::Legendary)
+    t.obj_now(id)
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary)
 }

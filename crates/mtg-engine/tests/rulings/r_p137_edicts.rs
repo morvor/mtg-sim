@@ -52,7 +52,9 @@ fn opponents_choose_in_turn_order_then_sacrifice_at_once_on_your_turn() {
         "Goremand",
         "As Goremand's triggered ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the opponent whose turn it is) chooses a creature they control, then each other opponent in turn order does the same knowing the choices made before them. Then all the chosen creatures are sacrificed at the same time."
     );
-    check_edict("Goremand", P0, P1, BEARS_GIANT, |t| enter_and_go(t, "Goremand"));
+    check_edict("Goremand", P0, P1, BEARS_GIANT, |t| {
+        enter_and_go(t, "Goremand")
+    });
     ruling!(
         "Dusk Mangler",
         "As Dusk Mangler's triggered ability resolves, each opponent, starting with the next player in turn order, chooses a creature, knowing the choices made before them. All of those creatures are sacrificed at the same time. Next, each opponent chooses a card in their hand without revealing it, and all of those cards are discarded at the same time. Then, each opponent loses 4 life."
@@ -144,12 +146,18 @@ fn opponents_choose_starting_with_the_active_opponent_on_their_turn() {
         "As the last ability resolves, if it’s not your turn, the first player to choose a creature they control is the player whose turn it is. If it is your turn, the next player in turn order chooses first. In either case, each other player in turn order then chooses a creature they control, knowing the choices made before their choice. Then all chosen creatures are sacrificed at the same time."
     );
     for (active, first) in [(P2, P2), (P0, P1)] {
-        let t = check_edict("Rampage of the Valkyries", active, first, BEARS_GIANT, |t| {
-            t.battlefield(P0, "Rampage of the Valkyries");
-            let angel = t.battlefield(P0, "Serra Angel");
-            destroy(t, angel);
-            go(t)
-        });
+        let t = check_edict(
+            "Rampage of the Valkyries",
+            active,
+            first,
+            BEARS_GIANT,
+            |t| {
+                t.battlefield(P0, "Rampage of the Valkyries");
+                let angel = t.battlefield(P0, "Serra Angel");
+                destroy(t, angel);
+                go(t)
+            },
+        );
         // You aren't one of the "other players".
         assert!(t.in_graveyard(P0, "Serra Angel"));
     }

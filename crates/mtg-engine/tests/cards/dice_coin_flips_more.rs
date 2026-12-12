@@ -32,7 +32,11 @@ fn you_may_flip_a_coin_then_win_or_lose() {
     // "At the beginning of your upkeep, you may flip a coin. If you win the flip, put a
     // fuse counter on this enchantment. If you lose the flip, remove a fuse counter from
     // this enchantment."
-    for (flip, coin, fuses) in [(true, Some(true), 3), (false, None, 2), (true, Some(false), 1)] {
+    for (flip, coin, fuses) in [
+        (true, Some(true), 3),
+        (false, None, 2),
+        (true, Some(false), 1),
+    ] {
         let mut t = TestGame::new(2);
         let bomb = t.battlefield(P0, "Goblin Bomb");
         t.g.objects[bomb.0 as usize]
@@ -136,11 +140,10 @@ fn for_each_flip_you_win_create_attacking_tokens() {
     t.g.dice.loaded_coins.extend([true, false, true]);
     t.set_step(P0, Step::PrecombatMain);
     t.attack(&[(runner, Entity::Player(P1))], &[]);
-    let goblins = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Goblin"))
-        .count();
+    let goblins =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Goblin"))
+            .count();
     assert_eq!(goblins, 2);
     // The runner (4) and two tokens (1 each) dealt combat damage.
     assert_eq!(t.life(P1), 14);

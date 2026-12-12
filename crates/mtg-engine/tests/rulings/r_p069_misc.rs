@@ -114,7 +114,10 @@ fn laughing_jasper_flint_makes_a_stolen_creature_an_outlaw_as_it_enters() {
 #[test]
 fn maelstrom_wanderer_gives_itself_haste() {
     cr!("302.6", "702.10a");
-    ruling!("Maelstrom Wanderer", "Maelstrom Wanderer gives itself haste.");
+    ruling!(
+        "Maelstrom Wanderer",
+        "Maelstrom Wanderer gives itself haste."
+    );
     let mut t = TestGame::new(2);
     let mw = t.battlefield_sick(P0, "Maelstrom Wanderer");
     t.set_step(P0, Step::BeginningOfCombat);
@@ -140,7 +143,11 @@ fn hazorets_undying_fury_no_land_untaps_even_untapped_or_new_ones() {
     t.answer_choose(P0, &[]);
     t.cast(P0, h).go();
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Hazoret's Undying Fury"), "{}", t.dump_log());
+    assert!(
+        t.in_graveyard(P0, "Hazoret's Undying Fury"),
+        "{}",
+        t.dump_log()
+    );
     // Afterwards: the untapped Mountain is tapped, and a new Forest enters and is tapped.
     t.g.tap(untapped);
     let forest = t.hand(P0, "Forest");
@@ -209,7 +216,7 @@ fn apple_of_eden_cards_drawn_later_go_to_hand() {
 
 #[test]
 fn primeval_spawn_uses_the_mana_values_of_the_spells_cast() {
-    cr!("601.3e", "712.8f", "712.11c", "202.3");
+    cr!("601.3e", "712.6e", "712.8c", "202.3");
     interp!("total-mana-value-choice-fitted");
     ruling!(
         "Primeval Spawn",
@@ -226,7 +233,11 @@ fn primeval_spawn_uses_the_mana_values_of_the_spells_cast() {
         t.answer_choose_moved(P0, &cards.iter().map(|c| o(*c)).collect::<Vec<_>>());
         t.g.destroy(spawn, None);
         t.resolve_all();
-        assert!(t.on_battlefield(cards[0]) && t.on_battlefield(cards[1]), "{}", t.dump_log());
+        assert!(
+            t.on_battlefield(cards[0]) && t.on_battlefield(cards[1]),
+            "{}",
+            t.dump_log()
+        );
         if third == "Hill Giant" {
             assert!(exiled(&t, cards[2]), "{}", t.dump_log());
         } else {
@@ -238,7 +249,7 @@ fn primeval_spawn_uses_the_mana_values_of_the_spells_cast() {
 
 #[test]
 fn primeval_spawn_fits_an_answer_over_the_total_in_the_order_listed() {
-    cr!("601.3e", "712.11c", "608.2g");
+    cr!("601.3e", "712.8c", "608.2g");
     interp!("total-mana-value-choice-fitted");
     // Each case: the cards exiled (and chosen, in this order), and which of them are cast
     // (as which spell). Serra Angel (5), Craw Wurm (6), Grizzly Bears (2): the Wurm doesn't
@@ -346,7 +357,12 @@ fn bloodbraid_marauder_counts_card_types_not_supertypes_or_subtypes() {
     // three, however many supertypes and subtypes.
     for (spell, cascade) in [("Nameless Inversion", true), ("Lightning Bolt", false)] {
         let mut t = TestGame::new(2);
-        for c in [spell, "Snow-Covered Forest", "Isamaru, Hound of Konda", "Grizzly Bears"] {
+        for c in [
+            spell,
+            "Snow-Covered Forest",
+            "Isamaru, Hound of Konda",
+            "Grizzly Bears",
+        ] {
             t.graveyard(P0, c);
         }
         t.library_top(P0, "Ornithopter");
@@ -354,7 +370,12 @@ fn bloodbraid_marauder_counts_card_types_not_supertypes_or_subtypes() {
         mana(&mut t, P0, ManaType::R, 2);
         t.cast(P0, m).go();
         t.settle();
-        assert_eq!(t.stack_len(), if cascade { 2 } else { 1 }, "{spell}: {}", t.dump_log());
+        assert_eq!(
+            t.stack_len(),
+            if cascade { 2 } else { 1 },
+            "{spell}: {}",
+            t.dump_log()
+        );
     }
 }
 
@@ -426,9 +447,13 @@ fn shared_fate_cards_are_exiled_not_drawn_and_can_only_be_played() {
 /// draft abilities, Arcane Savant).
 fn exiled_with(t: &mut TestGame, name: &str, with: &str) -> ObjectId {
     let side = t.g.add_to_sideboard(P0, vec![card(name)]);
-    let x = t
-        .g
-        .move_object(side[0], Zone::Exile, mtg_engine::events::MoveCause::Effect, Some(P0))
+    let x =
+        t.g.move_object(
+            side[0],
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            Some(P0),
+        )
         .unwrap();
     t.g.named_exiles.push((P0, with.into(), x));
     x
@@ -554,7 +579,8 @@ fn ensnared_by_the_mara_the_opponent_chooses_only_the_option() {
         .any(|(p, d)| *p == P1 && matches!(d, Decision::ChooseOption { .. })));
     assert!(!asked
         .iter()
-        .any(|(p, d)| *p == P1 && matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. })));
+        .any(|(p, d)| *p == P1
+            && matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. })));
     assert!(t.on_battlefield(cards[1]), "{}", t.dump_log());
     assert_eq!(t.obj_now(cards[1]).controller, P0);
 }

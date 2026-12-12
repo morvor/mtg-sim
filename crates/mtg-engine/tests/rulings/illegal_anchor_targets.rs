@@ -142,17 +142,16 @@ fn down_for_repairs(
     respond(&mut t, tower);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Down for Repairs"));
-    let resolved = t
-        .g
-        .turn_events
-        .iter()
-        .any(|e| matches!(e, events::Event::SpellResolved { .. }));
+    let resolved =
+        t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, events::Event::SpellResolved { .. }));
     (t, tower, bears, resolved)
 }
 
 #[test]
 fn down_for_repairs_destroys_the_attraction_of_a_player_who_became_an_illegal_target() {
-    cr!("608.2b", "702.11c", "717.6");
+    cr!("608.2b", "702.11c", "718.6");
     ruling!(
         "Down for Repairs",
         "If only one of those targets is legal as the spell resolves, you’ll still do as much as you can to the remaining legal target. The illegal target will be unaffected."

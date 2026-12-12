@@ -28,7 +28,8 @@ fn object(s: &str, b: &mut Builder) -> Option<Sel> {
         return Some(b.it.clone());
     }
     // "that creature": the trigger's object.
-    if s.strip_prefix("that ").is_some_and(|n| !n.contains(' ') && n != "player")
+    if s.strip_prefix("that ")
+        .is_some_and(|n| !n.contains(' ') && n != "player")
         && matches!(b.it, Sel::TriggerObject)
     {
         return Some(Sel::TriggerObject);
@@ -87,7 +88,10 @@ fn move_counters(l: &str, b: &mut Builder) -> Option<Effect> {
         Some(r) => (None, r),
         None => {
             let (k, r) = counter_kind(r)?;
-            (Some(k), strip(r, "counters").or_else(|| strip(r, "counter"))?)
+            (
+                Some(k),
+                strip(r, "counters").or_else(|| strip(r, "counter"))?,
+            )
         }
     };
     let r = r.trim_start().strip_prefix("from ")?;
@@ -144,7 +148,10 @@ fn move_counters_from_this(l: &str, b: &mut Builder) -> Option<Effect> {
         Some(r) => (None, r),
         None => {
             let (k, r) = counter_kind(r)?;
-            (Some(k), strip(r, "counters").or_else(|| strip(r, "counter"))?)
+            (
+                Some(k),
+                strip(r, "counters").or_else(|| strip(r, "counter"))?,
+            )
         }
     };
     let r = strip(r, "from ~ onto")?;
@@ -185,7 +192,8 @@ fn move_group(
         let s = s.strip_prefix("all ").unwrap_or(s);
         let (f, plural, tail) = parse_object_phrase(s)?;
         let _ = b;
-        (plural && end(tail).is_empty()).then(|| Filter::and(vec![f, Filter::InZone(ZoneKind::Battlefield)]))
+        (plural && end(tail).is_empty())
+            .then(|| Filter::and(vec![f, Filter::InZone(ZoneKind::Battlefield)]))
     };
     let single = |s: &str, b: &mut Builder| -> Option<Sel> {
         match end(s) {
@@ -226,9 +234,9 @@ fn move_group(
             Effect::Choose {
                 who: PlayerRef::You,
                 kind: ChoiceKind::Number {
-                min: 0,
-                max: crate::choices::MAX_CHOSEN_NUMBER,
-            },
+                    min: 0,
+                    max: crate::choices::MAX_CHOSEN_NUMBER,
+                },
             },
             mv,
         ])

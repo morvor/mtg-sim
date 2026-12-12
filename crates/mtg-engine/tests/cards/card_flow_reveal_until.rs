@@ -27,15 +27,14 @@ fn stack(t: &mut TestGame, names: &[&str]) -> Vec<ObjectId> {
 /// Activates the first activated ability of `source`.
 fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .map(|a| a.uid)
-        .expect("no activated ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .map(|a| a.uid)
+            .expect("no activated ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, source, uid).expect("activation");
     t.g.flush_events();
@@ -120,7 +119,8 @@ fn riptide_shapeshifter_finds_a_creature_of_the_chosen_type() {
     cr!("701.20a");
     assert_supported("Riptide Shapeshifter");
     let mut t = TestGame::new(2);
-    let [giant, elves, bears] = stack(&mut t, &["Hill Giant", "Llanowar Elves", "Grizzly Bears"])[..]
+    let [giant, elves, bears] =
+        stack(&mut t, &["Hill Giant", "Llanowar Elves", "Grizzly Bears"])[..]
     else {
         unreachable!()
     };

@@ -113,7 +113,10 @@ fn tap_effects_can_target_tapped_permanents() {
     t.answer_targets(P0, &[obj(wolf)]);
     activate_containing(&mut t, P0, c, "1 damage").expect("activates");
     t.resolve_all();
-    assert!(!t.on_battlefield(wolf), "the 1/1 Werewolf was dealt 1 damage");
+    assert!(
+        !t.on_battlefield(wolf),
+        "the 1/1 Werewolf was dealt 1 damage"
+    );
 }
 
 #[test]
@@ -323,7 +326,10 @@ fn attack_triggers_target_only_the_defending_players_creatures() {
         let p2s = t.battlefield(P2, "Grizzly Bears");
         let from = t.asked().len();
         t.answer_targets(P0, &[obj(p1s)]);
-        attack_with(&mut t, &[(m, Entity::Player(P1)), (other, Entity::Player(P2))]);
+        attack_with(
+            &mut t,
+            &[(m, Entity::Player(P1)), (other, Entity::Player(P2))],
+        );
         let cands = target_candidates(&t, from);
         assert!(cands.contains(&obj(p1s)), "{name}");
         assert!(!cands.contains(&obj(p2s)), "{name}");
@@ -381,7 +387,10 @@ fn haazda_snare_squad_targets_on_trigger_and_pays_on_resolution() {
         assert!(asked_since(&t, from)
             .iter()
             .any(|(_, d)| matches!(d, Decision::ChooseTargets { .. })));
-        assert!(crate::r_s01_common::tapped_lands(&t, P0) == 0, "not paid yet");
+        assert!(
+            crate::r_s01_common::tapped_lands(&t, P0) == 0,
+            "not paid yet"
+        );
         t.answer_yes(P0, pay);
         t.resolve_all();
         assert_eq!(tapped(&t, b), pay);

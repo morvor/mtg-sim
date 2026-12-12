@@ -83,7 +83,7 @@ fn a_creature_or_planeswalker_must_be_chosen() {
     t.answer_choose(P0, &[]);
     t.cast(P0, vanity).method(CastMethod::Half(1)).go();
     t.resolve_all();
-    let left = t.named_on_battlefield("Grizzly Bears").len()
-        + t.named_on_battlefield("Hill Giant").len();
+    let left =
+        t.named_on_battlefield("Grizzly Bears").len() + t.named_on_battlefield("Hill Giant").len();
     assert_eq!(left, 1);
 }

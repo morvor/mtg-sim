@@ -52,7 +52,11 @@ fn a_kindred_card_has_creature_types_but_isnt_a_creature() {
     let mut t = TestGame::new(2);
     let eyes = t.battlefield(P0, "Morcant's Eyes");
     assert!(t.obj_now(eyes).chars.has_subtype("Elf"));
-    assert!(!t.obj_now(eyes).chars.card_types.contains(CardType::Creature));
+    assert!(!t
+        .obj_now(eyes)
+        .chars
+        .card_types
+        .contains(CardType::Creature));
     let druid = t.battlefield(P0, "Elvish Archdruid");
     activate_containing(&mut t, P0, druid, "Add").expect("Archdruid's mana ability");
     assert_eq!(pool(&t, P0, ManaType::G), 2);
@@ -67,15 +71,16 @@ fn a_kindred_card_has_creature_types_but_isnt_a_creature() {
     t.lands(P0, "Forest", 6);
     activate_containing(&mut t, P0, eyes, "Create").expect("Morcant's Eyes");
     t.resolve_all();
-    let elves = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Elf"))
-        .count();
+    let elves =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Elf"))
+            .count();
     assert_eq!(elves, 2);
     // Raise Dead ("Return target creature card from your graveyard to your hand.") can't
     // target it.
     let targets = spell_targets(&mut t, P0, "Raise Dead");
     assert!(!targets.contains(&Entity::Object(in_yard)));
-    assert!(targets.iter().any(|e| t.obj_now(e.object().unwrap()).chars.name == "Grizzly Bears"));
+    assert!(targets
+        .iter()
+        .any(|e| t.obj_now(e.object().unwrap()).chars.name == "Grizzly Bears"));
 }

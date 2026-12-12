@@ -84,7 +84,10 @@ fn phyrexian_obliterator_blockers_dealt_lethal_damage_die_first() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P1, "Forest", 3);
     t.set_step(P0, Step::PrecombatMain);
-    t.attack(&[(obliterator, Entity::Player(P1))], &[(bears, obliterator)]);
+    t.attack(
+        &[(obliterator, Entity::Player(P1))],
+        &[(bears, obliterator)],
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     // The Bears dealt 2 damage: two of the Forests were sacrificed.

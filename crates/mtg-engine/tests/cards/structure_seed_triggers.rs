@@ -167,13 +167,12 @@ fn vizier_of_the_scorpion_amasses_zombies_1() {
     let mut t = TestGame::new(2);
     t.enter(P0, "Vizier of the Scorpion");
     t.resolve_all();
-    let army = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| t.obj_now(*id).chars.has_subtype("Army"))
-        .expect("an Army token");
+    let army =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| t.obj_now(*id).chars.has_subtype("Army"))
+            .expect("an Army token");
     assert!(t.obj_now(army).chars.has_subtype("Zombie"));
     assert_eq!(t.pt(army), (1, 1));
 }

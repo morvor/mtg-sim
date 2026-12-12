@@ -1,6 +1,6 @@
 //! CR 122.6, 122.6a: who puts counters on a permanent or player, and whether an effect
 //! puts them (CR 609.1) — counters put as a cost (CR 118, 606.4), as the result of damage
-//! (CR 120.3b, 120.3d), or by a turn-based action (CR 714.3c) aren't put by an effect.
+//! (CR 120.3b, 120.3d), or by a turn-based action (CR 715.3c) aren't put by an effect.
 
 use super::r703_common::*;
 use mtg_engine::ability::AbilityKind;
@@ -14,15 +14,14 @@ use mtg_engine::*;
 /// Activates the activated ability of `source` whose text contains `needle`.
 fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId, needle: &str) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, source, uid).expect("activation");
     t.g.flush_events();
@@ -76,11 +75,11 @@ fn counters_put_as_a_cost_arent_put_by_an_effect() {
 
 #[test]
 fn a_sagas_turn_based_lore_counter_isnt_put_by_an_effect() {
-    cr!("609.1", "714.3a", "714.3c", "122.6");
+    cr!("609.1", "715.3a", "715.3c", "122.6");
     supported("History of Benalia");
     supported("Doubling Season");
     // Doubling Season doubles the lore counter a Saga enters with (its intrinsic
-    // replacement effect, CR 714.3a), not the one its controller puts on it as their
+    // replacement effect, CR 715.3a), not the one its controller puts on it as their
     // precombat main phase begins (a turn-based action).
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Doubling Season");
@@ -244,6 +243,11 @@ fn if_you_would_put_counters_on_your_creature_or_yourself() {
     // loyalty cost's counter: not only counters put by an effect.
     let ajani = t.enter(P0, "Ajani, Caller of the Pride");
     assert_eq!(t.counters(ajani, counters::LOYALTY), 5);
-    activate(&mut t, P0, ajani, "Put a +1/+1 counter on up to one target creature");
+    activate(
+        &mut t,
+        P0,
+        ajani,
+        "Put a +1/+1 counter on up to one target creature",
+    );
     assert_eq!(t.counters(ajani, counters::LOYALTY), 7);
 }

@@ -408,7 +408,7 @@ fn setting_static_abilities_overwrite_earlier_setting_effects() {
 
 #[test]
 fn the_antiquities_war_makes_artifacts_5_5_keeping_modifiers() {
-    cr!("613.4b", "613.4c", "613.4d", "714.2b");
+    cr!("613.4b", "613.4c", "613.4d", "715.2b");
     ruling!(
         "The Antiquities War",
         "Effects that modify an artifact creature’s power and/or toughness, such as the effect of Titanic Growth, will apply to the creature no matter when they started to take effect. The same is true for any counters that change its power and/or toughness and effects that switch its power and toughness."

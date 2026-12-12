@@ -68,7 +68,11 @@ fn generator_servant_mana_on_a_kicker_cost() {
     let sk = t.hand(P0, "Urborg Skeleton");
     t.cast(P0, sk).kicked(true).go();
     t.resolve_all();
-    assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{{C}}{{C}} spent on the kicker");
+    assert_eq!(
+        t.g.player(P0).mana_pool.total(),
+        0,
+        "{{C}}{{C}} spent on the kicker"
+    );
     assert!(t.on_battlefield(sk));
     assert_eq!(t.counters(sk, counters::PLUS1), 1, "kicked");
     assert!(has_kw(&t, sk, KeywordKind::Haste));
@@ -159,7 +163,11 @@ fn lukka_mana_value_is_five_even_paying_life() {
     t.resolve_all();
     assert!(t.on_battlefield(lukka));
     assert_eq!(crate::r_s08_common::mana_value(&t, lukka), 5);
-    assert_eq!(t.counters(lukka, counters::LOYALTY), 3, "compleated: two fewer");
+    assert_eq!(
+        t.counters(lukka, counters::LOYALTY),
+        3,
+        "compleated: two fewer"
+    );
 }
 
 #[test]
@@ -172,7 +180,10 @@ fn bonfire_of_the_damned_x_is_paid_twice() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 6);
     let b = t.hand(P0, "Bonfire of the Damned");
-    assert!(t.cast(P0, b).target(pl(P1)).x(3).try_go().is_err(), "six lands");
+    assert!(
+        t.cast(P0, b).target(pl(P1)).x(3).try_go().is_err(),
+        "six lands"
+    );
     t.clear_answers();
     t.lands(P0, "Mountain", 1);
     let bears = t.battlefield(P1, "Hill Giant");
@@ -197,7 +208,11 @@ fn five_alarm_fire_once_per_damage_step() {
     let maw = t.battlefield(P0, "Colossal Dreadmaw");
     let bears = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(maw, pl(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, maw)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, maw)]),
+    );
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
     assert_eq!(t.life(P1), 16, "4 trampled over");
@@ -294,11 +309,10 @@ fn pump_all_affects_only_creatures_there_on_resolution() {
     assert_eq!(t.pt(later), (3, 3));
     crate::r_s02_common::destroy(&mut t, later);
     t.resolve_all();
-    let rats = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Rat"))
-        .count();
+    let rats =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Rat"))
+            .count();
     assert_eq!(rats, 1);
 }
 

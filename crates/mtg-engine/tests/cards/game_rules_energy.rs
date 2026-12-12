@@ -4,10 +4,10 @@
 //! can't, ..."), and energy in keyword costs ("Equip—Pay {E}{E}", "Reconfigure—Pay {2}
 //! or {E}{E}{E}").
 
-use mtg_engine::testing::*;
-use mtg_engine::types::counters;
-use mtg_engine::turn::Step;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 fn assert_supported(names: &[&str]) {
@@ -380,9 +380,12 @@ fn razorfield_ripper_reconfigures_for_energy_or_mana() {
         .expect("a mana reconfigure ability");
     // Two energy isn't enough.
     give_energy(&mut t, P0, 2);
-    assert!(t.activate(P0, ripper, by_energy, &[Entity::Object(bears)]).is_err());
+    assert!(t
+        .activate(P0, ripper, by_energy, &[Entity::Object(bears)])
+        .is_err());
     give_energy(&mut t, P0, 1);
-    t.activate(P0, ripper, by_energy, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, ripper, by_energy, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.obj_now(ripper).attached_to, Some(Entity::Object(bears)));
     assert_eq!(energy(&t, P0), 0);
@@ -391,7 +394,8 @@ fn razorfield_ripper_reconfigures_for_energy_or_mana() {
     let ripper = t.battlefield(P0, "Razorfield Ripper");
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Wastes", 2);
-    t.activate(P0, ripper, by_mana, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, ripper, by_mana, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.obj_now(ripper).attached_to, Some(Entity::Object(bears)));
 }

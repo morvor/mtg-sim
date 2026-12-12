@@ -19,7 +19,10 @@ fn divided_damage_is_divided_before_its_tripled() {
     // as you choose among one or two targets."
     let mut t = TestGame::new(2);
     t.battlefield(P0, "City on Fire");
-    let giants = [t.battlefield(P1, "Hill Giant"), t.battlefield(P1, "Hill Giant")];
+    let giants = [
+        t.battlefield(P1, "Hill Giant"),
+        t.battlefield(P1, "Hill Giant"),
+    ];
     t.lands(P0, "Mountain", 2);
     let helix = t.hand(P0, "Chandra's Pyrohelix");
     let from = t.asked().len();

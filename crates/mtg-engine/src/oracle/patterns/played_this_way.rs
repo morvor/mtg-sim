@@ -76,15 +76,15 @@ fn this_way_trigger(l: &str) -> Option<(TriggerCond, bool, &str)> {
     // A stated duration ("this turn", "until end of turn") ends the delayed ability at
     // the end of the turn and lets it trigger more than once (CR 603.7b).
     let (cond, this_turn) = match event {
-        "you play a card this way" => (TriggerCond::AnyOf(vec![spell(Filter::Card), land()]), false),
+        "you play a card this way" => {
+            (TriggerCond::AnyOf(vec![spell(Filter::Card), land()]), false)
+        }
         "you play a land or cast a spell this way" => {
             (TriggerCond::AnyOf(vec![spell(Filter::Card), land()]), !once)
         }
         "you cast it this turn" | "you cast that card this turn" => (spell(Filter::Any), true),
         _ => {
-            let r = event
-                .strip_prefix("you cast ")?
-                .strip_suffix(" this way")?;
+            let r = event.strip_prefix("you cast ")?.strip_suffix(" this way")?;
             (spell(spell_kind(r)?), !once)
         }
     };
@@ -232,9 +232,7 @@ pub const PERMISSION_LINK: u16 = 0x3e00;
 /// its use records (`permissions::PermissionUse::ability`, matched to the rider's
 /// paragraph).
 pub(crate) fn link_riders(abilities: &mut [Ability], block: usize) {
-    let is_permission = |a: &Ability| {
-        matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::PlayPermission(_)))
-    };
+    let is_permission = |a: &Ability| matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::PlayPermission(_)));
     let is_rider = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Triggered(_))
             && a.text.to_lowercase().contains(" this way")

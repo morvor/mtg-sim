@@ -320,7 +320,14 @@ impl Via {
                 let pod = find(t, "Synthesis Pod");
                 // A spell of mana value one less than the card's.
                 let mv = t.obj_now(spell).chars.mana_value();
-                let fodder = t.hand(p0, if mv == 1 { "Ornithopter" } else { "Grizzly Bears" });
+                let fodder = t.hand(
+                    p0,
+                    if mv == 1 {
+                        "Ornithopter"
+                    } else {
+                        "Grizzly Bears"
+                    },
+                );
                 if mv != 1 {
                     pool(t, p0, &[G, C]);
                 }
@@ -405,11 +412,19 @@ fn kicker(t: &mut TestGame, via: Via) {
     assert!(!asked_method(t, from), "{name}");
     // Kicker {4}, or Kavu Titan's {2}{G}.
     let kick = if via.kind() == Kind::Creature { 3 } else { 4 };
-    assert_eq!(tapped_lands(t, P0), kick, "{name}: the kicker was paid: {log}");
+    assert_eq!(
+        tapped_lands(t, P0),
+        kick,
+        "{name}: the kicker was paid: {log}"
+    );
     match via.kind() {
         Kind::Instant | Kind::Small => assert_eq!(t.life(P1), 16, "{name}: {log}"),
         Kind::Sorcery => {
-            assert_eq!(t.named_on_battlefield("Saproling Token").len(), 4, "{name}: {log}")
+            assert_eq!(
+                t.named_on_battlefield("Saproling Token").len(),
+                4,
+                "{name}: {log}"
+            )
         }
         Kind::Creature => {
             let k = t.named_on_battlefield("Kavu Titan")[0];
@@ -466,12 +481,20 @@ fn mandatory(t: &mut TestGame, via: Via) {
             assert_eq!(drawn(t), 2, "{name}: {log}");
         }
         Kind::Sorcery => {
-            assert_eq!(t.zone(discard.unwrap()), Zone::Graveyard(P0), "{name}: {log}");
+            assert_eq!(
+                t.zone(discard.unwrap()),
+                Zone::Graveyard(P0),
+                "{name}: {log}"
+            );
             assert_eq!(drawn(t), 2, "{name}: {log}");
         }
         Kind::Creature => {
             assert_eq!(tapped_lands(t, P0), 3, "{name}: {{3}} was paid: {log}");
-            assert_eq!(t.named_on_battlefield("Silvergill Adept").len(), 1, "{name}");
+            assert_eq!(
+                t.named_on_battlefield("Silvergill Adept").len(),
+                1,
+                "{name}"
+            );
         }
         Kind::Aura => {
             assert!(t.in_graveyard(P0, "Llanowar Elves"), "{name}: {log}");
@@ -497,7 +520,10 @@ fn alternative(t: &mut TestGame, via: Via) {
     };
     let card = via.setup(t, spell);
     let elves = t.battlefield(P0, "Llanowar Elves");
-    let orni = [t.battlefield(P1, "Ornithopter"), t.battlefield(P1, "Ornithopter")];
+    let orni = [
+        t.battlefield(P1, "Ornithopter"),
+        t.battlefield(P1, "Ornithopter"),
+    ];
     t.battlefield(P0, "Forest");
     t.battlefield(P0, "Plains");
     t.lands(P0, "Mountain", 5);
@@ -524,11 +550,19 @@ fn alternative(t: &mut TestGame, via: Via) {
             assert!(t.on_battlefield(orni[1]), "{name}: not overloaded: {log}");
         }
         Kind::Creature => {
-            assert_eq!(t.named_on_battlefield("Wispmare").len(), 1, "{name}: not evoked: {log}")
+            assert_eq!(
+                t.named_on_battlefield("Wispmare").len(),
+                1,
+                "{name}: not evoked: {log}"
+            )
         }
         Kind::Aura => {
             assert!(!t.obj_now(elves).tapped, "{name}: {log}");
-            assert_eq!(t.named_on_battlefield("Lashknife").len(), 1, "{name}: {log}");
+            assert_eq!(
+                t.named_on_battlefield("Lashknife").len(),
+                1,
+                "{name}: {log}"
+            );
         }
     }
     assert_eq!(tapped_lands(t, P0), 0, "{name}: nothing paid: {log}");

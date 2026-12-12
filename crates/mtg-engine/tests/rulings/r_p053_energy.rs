@@ -73,7 +73,12 @@ fn aetherstorm_roc_entering_with_another_creature_and_its_attack_trigger() {
 #[test]
 fn energy_spells_whose_targets_are_illegal_dont_resolve() {
     cr!("608.2b", "107.14");
-    for name in ["Harnessed Lightning", "Aether Chaser", "Die Young", "Aether Meltdown"] {
+    for name in [
+        "Harnessed Lightning",
+        "Aether Chaser",
+        "Die Young",
+        "Aether Meltdown",
+    ] {
         supported(name);
     }
     ruling!(

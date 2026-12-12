@@ -232,7 +232,13 @@ fn a_card_that_cant_enter_the_battlefield_isnt_manifested() {
         &[],
     );
     let card = t.library_top(P0, "Lightning Bolt");
-    run(&mut t, P0, None, ka(KeywordAction::Manifest, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::Manifest, Sel::None, 1),
+        &[],
+    );
     assert!(t.g.is_live(card));
     assert_eq!(t.zone(card), Zone::Library(P0));
     assert_eq!(t.g.library_top(P0), Some(card));

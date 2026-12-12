@@ -11,7 +11,7 @@
 //!   reverse illegal actions) continued with the same agents plays out exactly as the
 //!   original does.
 //! * [`rollback_identity`]: when the engine reverses an action a player started at
-//!   priority but couldn't complete, the game is as it was before (CR 733.1, 733.2).
+//!   priority but couldn't complete, the game is as it was before (CR 734.1, 734.2).
 //! * [`determinism`]: the same seed and the same decisions give the same game. (Replaying
 //!   a game played through the agent protocol is checked in `mtg-api`.)
 //!
@@ -109,7 +109,7 @@ pub struct Summary {
     pub result: String,
     /// Reversed actions checked (for [`rollback_identity`]).
     pub rollbacks: u64,
-    /// Of those, the reversals that kept library actions (CR 733.1).
+    /// Of those, the reversals that kept library actions (CR 734.1).
     pub rollbacks_keeping_library_actions: u64,
 }
 
@@ -391,7 +391,7 @@ pub fn snapshot_equivalence(setup: &GameSetup, at: u64) -> Result<Summary, Strin
 }
 
 /// Rollback identity: every action the engine reversed left the game as it was before
-/// the action began (CR 733.1). The agents attempt actions that aren't legal at
+/// the action began (CR 734.1). The agents attempt actions that aren't legal at
 /// `illegal_rate` (at least 0.2).
 pub fn rollback_identity(setup: &GameSetup) -> Result<Summary, String> {
     let mut s = setup.clone();

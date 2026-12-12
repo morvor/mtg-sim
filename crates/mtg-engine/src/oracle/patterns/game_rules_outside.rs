@@ -36,8 +36,7 @@ fn reveal_outside_or_exiled(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("reveal ")?;
     let (f, rest) = owned_card(r)?;
     let rest = rest.strip_prefix("from outside the game or choose a face-up ")?;
-    let (g, rest) = owned_card(&format!("a {rest}"))
-        .map(|(g, rest)| (g, rest.to_string()))?;
+    let (g, rest) = owned_card(&format!("a {rest}")).map(|(g, rest)| (g, rest.to_string()))?;
     // ("in exile" may be read as part of the phrase.)
     if !(rest == "in exile" || (rest.is_empty() && g.zone() == Some(ZoneKind::Exile))) {
         return None;

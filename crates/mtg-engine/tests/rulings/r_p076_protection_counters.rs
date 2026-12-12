@@ -100,7 +100,8 @@ fn cliffside_rescuer_protection_from_players() {
     let rescuer = t.battlefield(P0, "Cliffside Rescuer");
     let giant = t.battlefield(P0, "Hill Giant");
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
-    t.activate(P0, rescuer, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, rescuer, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
     // An object P1 controls can't target it.
     assert!(!offered(&mut t, P1, sorcerer, 0, giant));
@@ -122,7 +123,8 @@ fn cliffside_rescuer_opponents_fixed_on_resolution() {
     let giant = t.battlefield(P0, "Hill Giant");
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
     let mine = t.battlefield(P0, "Prodigal Sorcerer");
-    t.activate(P0, rescuer, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, rescuer, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
     give_control(&mut t, giant, P1);
     assert_eq!(t.obj_now(giant).controller, P1);
@@ -353,7 +355,7 @@ fn rhythm_of_the_wild_a_permanent_that_becomes_a_creature_later() {
 
 #[test]
 fn jailbreak_scheme_on_a_merged_permanent_moves_all_its_cards_together() {
-    cr!("730.3", "730.3a", "401.4");
+    cr!("731.3", "731.3a", "401.4");
     ruling!(
         "Jailbreak Scheme",
         "If multiple cards are put into the library this way (such as when the spell targets a melded permanent), that permanent’s owner puts all the cards on top or all the cards on the bottom. They put them in whatever order they wish, and do not need to reveal the order."
@@ -392,5 +394,8 @@ fn jailbreak_scheme_on_a_merged_permanent_moves_all_its_cards_together() {
         .map(|c| t.g.obj(*c).chars.name.to_string())
         .collect();
     bottom.sort();
-    assert_eq!(bottom, vec!["Gemrazer".to_string(), "Grizzly Bears".to_string()]);
+    assert_eq!(
+        bottom,
+        vec!["Gemrazer".to_string(), "Grizzly Bears".to_string()]
+    );
 }

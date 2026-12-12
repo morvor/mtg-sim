@@ -305,13 +305,12 @@ fn spirit_enchantment_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
         &mut ctx,
     );
     t.g.recompute();
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| !before.contains(id))
-        .expect("no token");
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| !before.contains(id))
+            .expect("no token");
     t.g.flush_events();
     t.settle();
     token
@@ -395,7 +394,10 @@ fn ondu_spiritdancer_only_once_each_turn() {
     for _ in 0..4 {
         t.answer_yes(P0, true);
     }
-    enter_together(&mut t, &[(P0, "Glorious Anthem"), (P0, "Honor of the Pure")]);
+    enter_together(
+        &mut t,
+        &[(P0, "Glorious Anthem"), (P0, "Honor of the Pure")],
+    );
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
     assert_eq!(crate::r_s01_common::tokens(&t, P0).len(), 1);

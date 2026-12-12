@@ -717,7 +717,13 @@ fn kondas_banner_gives_at_most_two_plus_one_bonuses() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let barktooth = t.battlefield(P0, "Barktooth Warbeard");
-    let mut def = custom_card("Twin", "Creature — Human Warrior", "{B}{R}", Some((1, 1)), "");
+    let mut def = custom_card(
+        "Twin",
+        "Creature — Human Warrior",
+        "{B}{R}",
+        Some((1, 1)),
+        "",
+    );
     def.faces[0].chars.colors = [Color::Black, Color::Red].into_iter().collect();
     let twin = t.custom(P0, def, Zone::Battlefield);
     let banner = t.battlefield(P0, "Konda's Banner");
@@ -742,7 +748,12 @@ fn elbrus_transforms_even_if_it_cant_be_unattached() {
     // transform it."
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let elbrus = attach_new(&mut t, P0, "Elbrus, the Binding Blade // Withengar Unbound", bears);
+    let elbrus = attach_new(
+        &mut t,
+        P0,
+        "Elbrus, the Binding Blade // Withengar Unbound",
+        bears,
+    );
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     t.advance_to_step(Step::CombatDamage);
     t.settle();
@@ -757,7 +768,12 @@ fn elbrus_transforms_even_if_it_cant_be_unattached() {
     // Control: still attached, it's unattached and transforms.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let elbrus = attach_new(&mut t, P0, "Elbrus, the Binding Blade // Withengar Unbound", bears);
+    let elbrus = attach_new(
+        &mut t,
+        P0,
+        "Elbrus, the Binding Blade // Withengar Unbound",
+        bears,
+    );
     t.attack(&[(bears, Entity::Player(P1))], &[]);
     t.resolve_all();
     assert_eq!(attached_to(&t, elbrus), None);

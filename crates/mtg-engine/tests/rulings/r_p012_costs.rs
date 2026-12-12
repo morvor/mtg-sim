@@ -261,7 +261,13 @@ fn graveyard_shift_has_flash_with_five_mana_values() {
     supported("Graveyard Shift");
     // Five cards with only four mana values: no flash. A fifth value: flash.
     let mut t = TestGame::new(2);
-    for n in ["Ornithopter", "Memnite", "Llanowar Elves", "Grizzly Bears", "Divination"] {
+    for n in [
+        "Ornithopter",
+        "Memnite",
+        "Llanowar Elves",
+        "Grizzly Bears",
+        "Divination",
+    ] {
         t.graveyard(P0, n);
     }
     t.set_step(P1, Step::PrecombatMain);

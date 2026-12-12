@@ -121,12 +121,11 @@ fn mauhur_adds_one_to_an_army_when_you_amass() {
     t.battlefield(P0, "Mauhúr, Uruk-hai Captain");
     cast_new(&mut t, P0, "Mordor Muster", &[]);
     t.resolve_all();
-    let armies: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Army"))
-        .map(|o| o.id)
-        .collect();
+    let armies: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Army"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(armies.len(), 1);
     // Amass Orcs 1 put one counter; Mauhúr made it two.
     assert_eq!(plus1(&t, armies[0]), 2);
@@ -267,7 +266,11 @@ fn several_michelangelos_each_add_one() {
     assert_eq!(plus1(&t, bears), 3);
     // One alone (the legend rule keeps one) adds one.
     t.settle();
-    assert_eq!(t.named_on_battlefield("Michelangelo, Weirdness to 11").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Michelangelo, Weirdness to 11")
+            .len(),
+        1
+    );
     give_plus1(&mut t, bears, 1);
     assert_eq!(plus1(&t, bears), 5);
 }

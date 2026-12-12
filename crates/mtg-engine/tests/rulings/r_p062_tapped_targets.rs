@@ -153,7 +153,7 @@ fn icy_blast_can_target_a_tapped_creature() {
 
 #[test]
 fn rage_of_winter_can_target_a_tapped_creature() {
-    cr!("701.26a", "502.3", "715.3d");
+    cr!("701.26a", "502.3", "716.3d");
     ruling!(
         "Queen of Ice // Rage of Winter",
         "Rage of Winter can target a creature that's already tapped. That creature won't untap during its controller's next untap step."

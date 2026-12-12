@@ -146,8 +146,16 @@ fn pathbreaker_ibex_negative_greatest_power_is_zero() {
     let mut t = TestGame::new(2);
     let ibex = t.battlefield(P0, "Pathbreaker Ibex");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    modify_until_eot(&mut t, ibex, vec![Modification::ModifyPT(Value::c(-5), Value::c(0))]);
-    modify_until_eot(&mut t, bears, vec![Modification::ModifyPT(Value::c(-4), Value::c(0))]);
+    modify_until_eot(
+        &mut t,
+        ibex,
+        vec![Modification::ModifyPT(Value::c(-5), Value::c(0))],
+    );
+    modify_until_eot(
+        &mut t,
+        bears,
+        vec![Modification::ModifyPT(Value::c(-4), Value::c(0))],
+    );
     attack_with(&mut t, &[(ibex, Entity::Player(P1))]);
     t.resolve_all();
     assert_eq!(t.pt(ibex), (-2, 3));
@@ -336,7 +344,10 @@ fn dinosaur_stampede_in_two_headed_giant() {
     assert_eq!(t.pt(mine), (4, 2));
     assert_eq!(t.pt(mate), (5, 3));
     assert_eq!(t.pt(mate_dino).0, 5);
-    assert!(!has_kw(&t, mate_dino, KeywordKind::Trample), "a teammate's Dinosaur");
+    assert!(
+        !has_kw(&t, mate_dino, KeywordKind::Trample),
+        "a teammate's Dinosaur"
+    );
     assert_eq!(t.pt(foe), (6, 4));
     assert_eq!(t.pt(dino).0, 3, "not attacking");
     assert!(has_kw(&t, dino, KeywordKind::Trample), "my Dinosaur");

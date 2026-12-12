@@ -444,7 +444,8 @@ fn spells_you_cast_gain_cost_keyword(
     let (kw_text, as_cast) = match rest.strip_prefix("have ") {
         Some(k) => (k, false),
         None => (
-            rest.strip_prefix("gain ")?.strip_suffix(" as you cast them")?,
+            rest.strip_prefix("gain ")?
+                .strip_suffix(" as you cast them")?,
             true,
         ),
     };
@@ -462,11 +463,7 @@ fn spells_you_cast_gain_cost_keyword(
         Some(t) => Filter::Type(t),
         None => {
             let mut c = subject.chars();
-            let name: String = c
-                .next()?
-                .to_uppercase()
-                .chain(c)
-                .collect();
+            let name: String = c.next()?.to_uppercase().chain(c).collect();
             crate::types::subtype_kind(&name)?;
             Filter::Subtype(SmolStr::new(name))
         }
@@ -759,7 +756,7 @@ fn at_least(r: &str, v: Value) -> Option<(Condition, &str)> {
     Some((Condition::Compare(v, Cmp::Ge, n), rest))
 }
 
-/// Conditions about what happened this turn, as Cases are solved by (CR 719.3a; see
+/// Conditions about what happened this turn, as Cases are solved by (CR 720.3a; see
 /// `kw/solved.rs`): "three or more creatures attacked this turn" (Case of the Gateway
 /// Express), "no creatures attacked this turn"; "three or more creature cards were put
 /// into graveyards from anywhere this turn" (Case of the Gorgon's Kiss); "three or more

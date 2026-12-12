@@ -245,7 +245,10 @@ pub(crate) fn own_cost_change(text: &str, ctx: &CompileContext) -> Option<Vec<Ab
     } else if tail.is_empty() {
         (cost_change(mana, more, None)?, None)
     } else {
-        (cost_change(mana, more, None)?, Some(cost_condition(tail, ctx)?))
+        (
+            cost_change(mana, more, None)?,
+            Some(cost_condition(tail, ctx)?),
+        )
     };
     let cond = match (pre, post) {
         (Some(a), Some(b)) => Some(Condition::And(vec![a, b])),

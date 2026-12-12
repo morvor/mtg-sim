@@ -3,7 +3,7 @@
 //! they become (CR 707.10, 111.12), cast triggers that resolve first (CR 603.3, 608.2b),
 //! values computed on resolution (CR 608.2h), illegal targets (CR 608.2b), tokens leaving
 //! the battlefield (CR 111.7, 111.8), searches by name (CR 701.23), "can't be sacrificed"
-//! (CR 701.21a), the monarch (CR 724), casting during resolution (CR 608.2g), and
+//! (CR 701.21a), the monarch (CR 725), casting during resolution (CR 608.2g), and
 //! reflexive triggers and crimes (CR 603.12, 700.13).
 
 use crate::r_p061_common::*;
@@ -440,7 +440,7 @@ fn garland_stolen_creatures_cant_be_sacrificed() {
 
 #[test]
 fn garland_gains_nothing_if_the_opponent_is_no_longer_the_monarch() {
-    cr!("725.3", "611.2b");
+    cr!("726.3", "611.2b");
     ruling!(
         "Garland, Royal Kidnapper",
         "While Garland's second ability is on the stack, if that opponent stops being the monarch before it resolves, you won't gain control of the target creature at all."

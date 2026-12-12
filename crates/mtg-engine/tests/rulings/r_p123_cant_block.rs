@@ -162,7 +162,10 @@ fn renegade_wheelsmith_triggers_when_it_becomes_tapped() {
 #[test]
 fn arachnus_web_doesnt_stop_triggered_abilities() {
     cr!("602.5", "603.2");
-    ruling!("Arachnus Web", "Triggered abilities (starting with \"when,\" \"whenever,\" or \"at\") are unaffected.");
+    ruling!(
+        "Arachnus Web",
+        "Triggered abilities (starting with \"when,\" \"whenever,\" or \"at\") are unaffected."
+    );
     supported("Arachnus Web");
     let mut t = TestGame::new(2);
     let mate = t.battlefield(P0, "Ajani's Pridemate");
@@ -219,7 +222,9 @@ fn huatli_divides_as_activated_and_x_zero_has_no_targets() {
     let divide = t.asked()[from..]
         .iter()
         .find_map(|(_, d)| match d {
-            Decision::Divide { total, min_each, .. } => Some((*total, *min_each)),
+            Decision::Divide {
+                total, min_each, ..
+            } => Some((*total, *min_each)),
             _ => None,
         })
         .expect("division asked as it's activated");
@@ -256,7 +261,11 @@ fn stun_on_a_creature_that_cant_block_still_draws() {
     t.g.turn.priority = Some(P0);
     t.cast(P0, stun).target(bears).go();
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand, "Stun left the hand, a card was drawn");
+    assert_eq!(
+        t.hand_size(P0),
+        hand,
+        "Stun left the hand, a card was drawn"
+    );
     assert!(t.in_graveyard(P0, "Stun"));
 }
 
@@ -294,7 +303,10 @@ fn untimely_malfunction_changes_the_target_on_resolution_if_possible() {
     t.answer_targets(P0, &[obj(growth)]);
     cast_card(&mut t, P0, "Untimely Malfunction");
     t.resolve();
-    assert_eq!(crate::r_s25_common::targets_of(&t, growth), vec![obj(bears)]);
+    assert_eq!(
+        crate::r_s25_common::targets_of(&t, growth),
+        vec![obj(bears)]
+    );
     t.resolve_all();
     assert_eq!(t.pt(bears), (5, 5));
 }
@@ -334,7 +346,10 @@ fn up_to_targets_may_be_zero() {
         "Boros Battleshaper",
         "You may choose zero targets for either or both instances of “up to one target creature.”"
     );
-    ruling!("Glarewielder", "You may choose zero, one, or two target creatures.");
+    ruling!(
+        "Glarewielder",
+        "You may choose zero, one, or two target creatures."
+    );
     ruling!(
         "Markov Warlord",
         "You may target zero, one, or two creatures with Markov Warlord's \"enters\" triggered ability."
@@ -428,7 +443,10 @@ fn breeches_exiled_land_follows_normal_timing() {
     assert_eq!(t.zone(forest), Zone::Exile);
     assert!(!can_play_land(&mut t, P0, forest), "not during combat");
     t.advance_to(P0, Step::PostcombatMain);
-    assert!(can_play_land(&mut t, P0, forest), "in the main phase, stack empty");
+    assert!(
+        can_play_land(&mut t, P0, forest),
+        "in the main phase, stack empty"
+    );
     // Not while the stack isn't empty.
     t.lands(P0, "Mountain", 1);
     let bolt = t.hand(P0, "Lightning Bolt");

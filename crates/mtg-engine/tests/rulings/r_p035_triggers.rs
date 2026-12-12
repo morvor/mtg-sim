@@ -260,7 +260,7 @@ fn triumph_of_anax_final_chapter_illegal_target_no_fight() {
 
 #[test]
 fn triumph_of_anax_x_is_locked_in_as_the_chapter_resolves() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "The Triumph of Anax",
         "The value of X for the first three chapters is determined only as each chapter ability resolves."

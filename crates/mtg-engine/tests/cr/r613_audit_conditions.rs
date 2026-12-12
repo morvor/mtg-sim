@@ -24,7 +24,10 @@ fn a_conditional_static_keeps_its_objects_timestamp_when_its_condition_becomes_t
     let mut t = TestGame::new(2);
     let nocturnus = t.battlefield(P0, "Vampire Nocturnus");
     t.g.recompute();
-    assert!(!has_kw(&t, nocturnus, KeywordKind::Flying), "a colorless filler is on top");
+    assert!(
+        !has_kw(&t, nocturnus, KeywordKind::Flying),
+        "a colorless filler is on top"
+    );
     assert_eq!(t.pt(nocturnus), (3, 3));
     let sphere = t.battlefield(P1, "Gravity Sphere");
     t.g.recompute();
@@ -32,7 +35,10 @@ fn a_conditional_static_keeps_its_objects_timestamp_when_its_condition_becomes_t
     t.library_top(P0, "Doom Blade");
     t.g.recompute();
     assert_eq!(t.pt(nocturnus), (5, 4), "the +2/+1 applies");
-    assert!(!has_kw(&t, nocturnus, KeywordKind::Flying), "Gravity Sphere is later");
+    assert!(
+        !has_kw(&t, nocturnus, KeywordKind::Flying),
+        "Gravity Sphere is later"
+    );
     // The Sphere leaves: flying. A new Sphere is later again.
     t.g.destroy(sphere, None);
     t.settle();
@@ -54,7 +60,10 @@ fn a_conditional_static_keeps_its_objects_timestamp_when_its_condition_becomes_t
     t.library_top(P0, "Doom Blade");
     t.g.recompute();
     assert_eq!(t.pt(nocturnus), (15, 14), "the +2/+1 applies");
-    assert!(!has_kw(&t, nocturnus, KeywordKind::Flying), "the Hammer is later");
+    assert!(
+        !has_kw(&t, nocturnus, KeywordKind::Flying),
+        "the Hammer is later"
+    );
 }
 
 #[test]
@@ -72,7 +81,11 @@ fn humility_turns_off_a_conditional_creature_lord_even_when_its_condition_become
     assert_eq!(t.pt(nocturnus), (1, 1));
     t.library_top(P0, "Doom Blade");
     t.g.recompute();
-    assert_eq!(t.pt(nocturnus), (1, 1), "no +2/+1: the effect never started");
+    assert_eq!(
+        t.pt(nocturnus),
+        (1, 1),
+        "no +2/+1: the effect never started"
+    );
     assert!(!has_kw(&t, nocturnus, KeywordKind::Flying));
     assert_eq!(ability_count(&t, nocturnus), 0);
     // Humility leaves: the whole effect applies.
@@ -136,10 +149,17 @@ fn blood_moon_doesnt_undo_an_animated_lands_granted_characteristics() {
     assert_eq!(t.pt(nexus), (1, 1));
     assert!(has_ability_text(&t, nexus, "Add {R}"));
     assert!(!has_ability_text(&t, nexus, "Add {C}"));
-    assert!(!has_ability_text(&t, nexus, "becomes"), "its animation ability is gone");
+    assert!(
+        !has_ability_text(&t, nexus, "becomes"),
+        "its animation ability is gone"
+    );
     end_turn(&mut t);
     assert!(!t.obj_now(nexus).is_creature());
     assert!(has_subtype(&t, nexus, "Mountain"));
     assert!(t.obj_now(nexus).chars.power.is_none());
-    assert_eq!(ability_count(&t, nexus), 1, "only the Mountain's mana ability");
+    assert_eq!(
+        ability_count(&t, nexus),
+        1,
+        "only the Mountain's mana ability"
+    );
 }

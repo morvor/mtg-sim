@@ -27,9 +27,7 @@ fn last_trigger_body(e: &mut Effect) -> Option<&mut Body> {
             cond,
             then,
             otherwise,
-        } if matches!(**otherwise, Effect::Noop)
-            && matches!(cond, Condition::PrevHappened) =>
-        {
+        } if matches!(**otherwise, Effect::Noop) && matches!(cond, Condition::PrevHappened) => {
             match &mut **then {
                 Effect::Reflexive { body } => Some(body),
                 _ => None,
@@ -140,9 +138,7 @@ fn f_permission_in_trigger_body(l: &str, prev: &mut Effect, b: &mut Builder) -> 
         }
         // After exiling cards until one is exiled: "the rest" are the other exiled cards
         // (see `r406_exile_until`).
-        let exiled_until = |e: &Effect| {
-            matches!(e, Effect::RevealUntil { rest_to, .. } if rest_to.zone == ZoneKind::Exile)
-        };
+        let exiled_until = |e: &Effect| matches!(e, Effect::RevealUntil { rest_to, .. } if rest_to.zone == ZoneKind::Exile);
         if !rest.last().is_some_and(exiled_until) {
             return false;
         }
@@ -153,8 +149,7 @@ fn f_permission_in_trigger_body(l: &str, prev: &mut Effect, b: &mut Builder) -> 
                 Filter::InZone(ZoneKind::Exile),
             ])),
         ));
-        let Some(e) = parse_sentence(&reworded, &mut sub).filter(|_| sub.targets.is_empty())
-        else {
+        let Some(e) = parse_sentence(&reworded, &mut sub).filter(|_| sub.targets.is_empty()) else {
             return false;
         };
         body.effect = Effect::seq(vec![before, e, grant.clone()]);

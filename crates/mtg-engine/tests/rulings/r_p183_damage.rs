@@ -68,7 +68,11 @@ fn aegar_uses_the_smallest_threshold_of_a_creature_planeswalker() {
         let hand = t.hand_size(P0);
         damage(&mut t, aegar, obj(target), 4);
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand + draws, "creature only: {creature_only}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + draws,
+            "creature only: {creature_only}"
+        );
     }
 }
 
@@ -200,11 +204,7 @@ fn valley_flamecaller_adds_1_to_each_share_of_divided_damage_and_doesnt_deal_dam
     );
     t.advance_to(P0, Step::DeclareBlockers);
     // Lagac Lizard (3 power) assigns 2 and 1 among its blockers.
-    t.answer(
-        P0,
-        DecisionKind::Damage,
-        Answer::Numbers(vec![2, 1]),
-    );
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 1]));
     t.advance_to(P0, Step::EndOfCombat);
     let recipients: Vec<Vec<Entity>> = t
         .asked()

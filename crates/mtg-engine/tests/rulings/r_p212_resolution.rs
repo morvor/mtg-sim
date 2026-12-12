@@ -293,13 +293,22 @@ fn spy_kit_names_work_with_a_hidden_agenda() {
     // Secrets of Paradise, naming Llanowar Elves: "Creatures you control with the chosen
     // name have '{T}: Add one mana of any color.'"
     let mut t = TestGame::new(2);
-    let c = t.custom(P0, (*card::card("Secrets of Paradise")).clone(), Zone::Command);
-    t.answer(P0, DecisionKind::Name, Answer::Text("Llanowar Elves".into()));
+    let c = t.custom(
+        P0,
+        (*card::card("Secrets of Paradise")).clone(),
+        Zone::Command,
+    );
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Llanowar Elves".into()),
+    );
     mtg_engine::kw::hidden_agenda::as_put_into_command_zone(&mut t.g, P0, c);
     t.g.turn.priority = Some(P0);
-    let up = mtg_engine::decision::Action::Special(mtg_engine::decision::SpecialAction::TurnFaceUp {
-        obj: c,
-    });
+    let up =
+        mtg_engine::decision::Action::Special(mtg_engine::decision::SpecialAction::TurnFaceUp {
+            obj: c,
+        });
     t.g.take_action(P0, up);
     t.g.recompute();
     let bears = t.battlefield(P0, "Grizzly Bears");

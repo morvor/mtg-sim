@@ -92,9 +92,16 @@ fn captain_ripley_vance_and_caldera_pyremaw_deal_damage_equal_to_their_power() {
             opt(&mut t, P0, 0);
         }
         assert_eq!(t.counters(it, counters::PLUS1), 1, "{name}");
-        assert_eq!(t.life(P1), 20 - (power + 1), "{name}: its power with the counter");
+        assert_eq!(
+            t.life(P1),
+            20 - (power + 1),
+            "{name}: its power with the counter"
+        );
         let src = t.g.current(it);
-        assert!(damage_events(&t).iter().all(|(s, _, _)| *s == src), "{name}");
+        assert!(
+            damage_events(&t).iter().all(|(s, _, _)| *s == src),
+            "{name}"
+        );
     }
 }
 

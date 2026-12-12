@@ -36,8 +36,14 @@ inventory::submit! {
 fn doesnt_untap_next(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (subject, yours) = [
-        (" doesn't untap during its controller's next untap step", false),
-        (" don't untap during their controllers' next untap steps", false),
+        (
+            " doesn't untap during its controller's next untap step",
+            false,
+        ),
+        (
+            " don't untap during their controllers' next untap steps",
+            false,
+        ),
         (" doesn't untap during your next untap step", true),
         (" don't untap during your next untap step", true),
     ]
@@ -343,7 +349,10 @@ fn that_much_life(l: &str, b: &mut Builder) -> Option<Effect> {
         if super::oracle_hardening_referents::is_no_referent(&b.it) {
             return None;
         }
-        (PlayerRef::ControllerOf(Box::new(b.it.clone())), r.to_string())
+        (
+            PlayerRef::ControllerOf(Box::new(b.it.clone())),
+            r.to_string(),
+        )
     } else {
         let with_space = format!("{l} ");
         let (who, spec, rest) = parse_player(&with_space)?;

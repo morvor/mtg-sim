@@ -586,7 +586,6 @@ fn intis_exiled_land_follows_normal_timing_rules() {
     assert!(can_play_land(&mut t, P0, land));
 }
 
-
 #[test]
 fn spined_tyrranax_targets_when_you_pay_and_that_creature_gains_trample() {
     cr!("603.12", "702.19a");

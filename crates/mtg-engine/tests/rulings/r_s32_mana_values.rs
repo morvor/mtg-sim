@@ -1,6 +1,6 @@
 //! Rulings batch S32 — "five or more mana values among cards in your graveyard" and "for
 //! each different mana value among ... cards in your graveyard" (CR 202.3): each card
-//! has one mana value — a double-faced card's is its front face's (CR 712.8a), a split
+//! has one mana value — a double-faced card's is its front face's (CR 712.6a), a split
 //! card's is the total of its halves (CR 709.4), X is 0 (CR 202.3e) — and only different
 //! values count.
 
@@ -70,7 +70,7 @@ fn five_or_more_mana_values_means_five_different_ones() {
 
 #[test]
 fn a_double_faced_card_has_its_front_faces_mana_value_in_the_graveyard() {
-    cr!("202.3", "712.8a");
+    cr!("202.3", "712.6a");
     ruling!(
         "Aven Heartstabber",
         "The mana value of a double-faced card in your graveyard is always the mana value of the front face."

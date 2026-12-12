@@ -163,7 +163,10 @@ fn ruthless_disposal_costs_are_exactly_one_discard_and_one_sacrifice() {
     assert_eq!(max_targets, vec![202]);
     assert_eq!(t.hand_size(P0), 2);
     assert_eq!(
-        [mine, mine2].iter().filter(|c| t.on_battlefield(**c)).count(),
+        [mine, mine2]
+            .iter()
+            .filter(|c| t.on_battlefield(**c))
+            .count(),
         1
     );
     t.resolve_all();
@@ -192,7 +195,11 @@ fn ruthless_disposal_needs_two_distinct_targets_one_may_be_the_sacrifice() {
     let b = t.battlefield(P1, "Craw Wurm");
     t.hand(P0, "Island");
     let d = disposal(&mut t);
-    assert!(t.cast(P0, d).targets(&[Entity::Object(b)]).try_go().is_err());
+    assert!(t
+        .cast(P0, d)
+        .targets(&[Entity::Object(b)])
+        .try_go()
+        .is_err());
     assert!(t
         .cast(P0, d)
         .targets(&[Entity::Object(b), Entity::Object(b)])

@@ -18,8 +18,8 @@
 use super::{EffectPattern, FollowupPattern, StaticPattern, TriggerPattern};
 use crate::ability::*;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::oracle::phrases::{end, parse_object_phrase};
 use crate::oracle::effects::Builder;
+use crate::oracle::phrases::{end, parse_object_phrase};
 use crate::oracle::CompileContext;
 use crate::types::CardType;
 
@@ -48,7 +48,11 @@ fn grant(affected: Filter, kw: Keyword, text: &str) -> Vec<Ability> {
 
 /// "Each creature card in your graveyard has unearth {2}{B}." (Sedris, the Traitor King;
 /// Dregscape Sliver): each of those cards has its own unearth ability (CR 702.84a).
-fn graveyard_cards_have_unearth(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn graveyard_cards_have_unearth(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     let r = l.strip_prefix("each ")?;
     let (subject, cost) = r.split_once(" card in your graveyard has unearth ")?;
     if cost.is_empty() {
@@ -69,7 +73,11 @@ inventory::submit! { StaticPattern { name: "each [quality] card in your graveyar
 /// "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its
 /// mana cost." (Varolz, the Scar-Striped): a scavenge ability whose cost is the card's
 /// mana cost (an {X} in it is 0).
-fn graveyard_cards_have_scavenge(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn graveyard_cards_have_scavenge(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     let r = l.strip_prefix("each ")?;
     let subject = r.strip_suffix(
         " card in your graveyard has scavenge. the scavenge cost is equal to its mana cost",
@@ -213,7 +221,9 @@ fn while_paired(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability
     const HEAD: &str = "as long as ~ is paired with another creature, ";
     let r = l.strip_prefix(HEAD)?;
     // Quoted abilities keep their original case.
-    let orig = text.get(HEAD.len()..).filter(|o| o.to_lowercase().starts_with(r))?;
+    let orig = text
+        .get(HEAD.len()..)
+        .filter(|o| o.to_lowercase().starts_with(r))?;
     let clause = if let Some(x) = orig.strip_prefix("each of those creatures ") {
         x.to_string()
     } else if let Some(x) = r.strip_prefix("both creatures ") {
@@ -295,7 +305,13 @@ fn that_paired_creature_also_gets(l: &str, prev: &mut Effect, _b: &mut Builder) 
     let Some((p, t)) = pt_mod(pt) else {
         return false;
     };
-    let about_target = matches!(prev, Effect::Modify { what: Sel::Target(0), .. });
+    let about_target = matches!(
+        prev,
+        Effect::Modify {
+            what: Sel::Target(0),
+            ..
+        }
+    );
     if !about_target {
         return false;
     }

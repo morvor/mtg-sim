@@ -6,9 +6,9 @@
 
 use super::r600_common::compile_def;
 use mtg_engine::ability::*;
-use mtg_engine::types::*;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::types::*;
 use mtg_engine::*;
 
 /// The compiled abilities of a custom card with `text`, none unsupported.
@@ -93,7 +93,6 @@ fn unequal_amounts_dont_parse() {
     );
     assert!(unsupported(&def));
 }
-
 
 /// The kind of every ability of a compiled definition, as text.
 fn kinds(def: &mtg_engine::card::CardDef) -> String {

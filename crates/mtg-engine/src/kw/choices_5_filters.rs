@@ -28,7 +28,8 @@ pub const CHOOSE_TYPE_SHARED_BY_CRAFT_MATERIALS: &str =
 /// `Condition::Custom` name: the card the last exile of the top card exiled
 /// (`vars::DUG`) has the same name as another of the cards kept in
 /// `oracle::patterns::loops_5::EXILED_BY_PASSES` (Tainted Pact).
-pub const SAME_NAME_AS_ANOTHER_EXILED: &str = "choices5:has the same name as another card exiled this way";
+pub const SAME_NAME_AS_ANOTHER_EXILED: &str =
+    "choices5:has the same name as another card exiled this way";
 /// `Condition::Custom` name: two of the cards kept in
 /// `oracle::patterns::loops_5::EXILED_BY_PASSES` have the same name.
 pub const TWO_EXILED_SHARE_A_NAME: &str = "choices5:two cards exiled this way have the same name";
@@ -128,7 +129,14 @@ impl KeywordRules for Choices5Filters {
             if cands.is_empty() {
                 return true;
             }
-            let pick = g.ask_entities(ctx.controller, ctx.source, "Choose the copy's target", cands.clone(), 1, 1);
+            let pick = g.ask_entities(
+                ctx.controller,
+                ctx.source,
+                "Choose the copy's target",
+                cands.clone(),
+                1,
+                1,
+            );
             let Some(t) = pick.first().copied().or(cands.first().copied()) else {
                 return true;
             };
@@ -178,7 +186,12 @@ impl KeywordRules for Choices5Filters {
         if names.is_empty() {
             return true;
         }
-        let i = g.ask_option(ctx.controller, Some(src), "Choose a card name", names.clone());
+        let i = g.ask_option(
+            ctx.controller,
+            Some(src),
+            "Choose a card name",
+            names.clone(),
+        );
         let n = names.get(i).unwrap_or(&names[0]).clone();
         g.objects[src.0 as usize].choices.card_name = Some(n.into());
         g.dirty = true;
@@ -204,7 +217,12 @@ impl KeywordRules for Choices5Filters {
             let spell = ctx.event.as_ref().and_then(|e| e.spell.or(e.object));
             let targets: Vec<Entity> = spell
                 .and_then(|s| g.obj(s).stack.as_deref())
-                .map(|si| si.chosen.iter().flat_map(|m| m.targets.iter().flatten().copied()).collect())
+                .map(|si| {
+                    si.chosen
+                        .iter()
+                        .flat_map(|m| m.targets.iter().flatten().copied())
+                        .collect()
+                })
                 .unwrap_or_default();
             let named = targets.iter().any(|t| match t {
                 Entity::Player(q) => *q == p,
@@ -222,8 +240,7 @@ impl KeywordRules for Choices5Filters {
                 let all = exiled();
                 return Some(it.iter().any(|x| {
                     named(*x).is_some_and(|n| {
-                        all.iter()
-                            .any(|y| y != x && named(*y).as_ref() == Some(&n))
+                        all.iter().any(|y| y != x && named(*y).as_ref() == Some(&n))
                     })
                 }));
             }
@@ -258,9 +275,9 @@ impl KeywordRules for Choices5Filters {
                             && crate::copy_rules::legal_for_each_target(g, s, Entity::Object(id))
                     }),
             ),
-            STILL_ON_BATTLEFIELD => Some(
-                g.is_live(id) && g.obj(id).zone == crate::object::Zone::Battlefield,
-            ),
+            STILL_ON_BATTLEFIELD => {
+                Some(g.is_live(id) && g.obj(id).zone == crate::object::Zone::Battlefield)
+            }
             _ => None,
         }
     }
@@ -303,7 +320,11 @@ fn choose_type_shared_by_materials(g: &mut Game, ctx: &Ctx) {
     let shared: Vec<CardType> = CardType::ALL
         .iter()
         .copied()
-        .filter(|t| materials.iter().all(|m| g.obj(*m).chars.card_types.contains(*t)))
+        .filter(|t| {
+            materials
+                .iter()
+                .all(|m| g.obj(*m).chars.card_types.contains(*t))
+        })
         .collect();
     if shared.is_empty() {
         return;

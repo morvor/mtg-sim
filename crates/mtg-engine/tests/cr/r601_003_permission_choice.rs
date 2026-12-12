@@ -153,7 +153,10 @@ fn a_mayhem_land_played_with_muldrothas_permission_uses_it_up() {
         Some(muldrotha)
     );
     t.resolve_all();
-    assert!(t.play_land(P0, forest).is_err(), "Muldrotha's land is used up");
+    assert!(
+        t.play_land(P0, forest).is_err(),
+        "Muldrotha's land is used up"
+    );
     assert!(!t.on_battlefield(forest));
 }
 
@@ -181,12 +184,11 @@ fn an_aftermath_half_with_kess_out_asks_which_permission_and_uses_kess_up_if_cho
         let div = t.graveyard(P0, "Divination");
         let aftermath = CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Aftermath);
         t.g.recompute();
-        let ways: Vec<_> = t
-            .g
-            .cast_options(P0, card)
-            .into_iter()
-            .filter(|o| o.method == aftermath)
-            .collect();
+        let ways: Vec<_> =
+            t.g.cast_options(P0, card)
+                .into_iter()
+                .filter(|o| o.method == aftermath)
+                .collect();
         assert_eq!(ways.len(), 2, "its own and Kess's: {ways:?}");
         assert!(ways.iter().any(|o| o.permission.is_none()));
         assert!(ways
@@ -215,11 +217,10 @@ fn an_aftermath_half_with_kess_out_asks_which_permission_and_uses_kess_up_if_cho
         t.resolve_all();
         assert!(t.in_exile("Cut // Ribbons"));
         mana(&mut t, P0, mtg_engine::mana::ManaType::U, 3);
-        let can_cast_divination = t
-            .g
-            .legal_actions(P0)
-            .iter()
-            .any(|a| matches!(a, Action::Cast { card, .. } if *card == div));
+        let can_cast_divination =
+            t.g.legal_actions(P0)
+                .iter()
+                .any(|a| matches!(a, Action::Cast { card, .. } if *card == div));
         assert_eq!(can_cast_divination, !use_kess, "use Kess {use_kess}");
     }
 }
@@ -247,7 +248,8 @@ fn an_escape_creature_with_muldrotha_offers_both_and_the_chosen_permission_is_us
         let ways = t.g.cast_options(P0, strider);
         let esc = CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Escape);
         assert!(
-            ways.iter().any(|o| o.method == esc && o.permission.is_none()),
+            ways.iter()
+                .any(|o| o.method == esc && o.permission.is_none()),
             "{ways:?}"
         );
         assert!(

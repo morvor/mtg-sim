@@ -2027,7 +2027,7 @@ impl Tx<'_> {
             Modification::SetController(r) => match r {
                 PlayerRef::You => json!({ "control": "you" }),
                 PlayerRef::Player(p) => json!({ "control": { "player": p.0 } }),
-                // The monarch: a designation, not a characteristic (CR 724).
+                // The monarch: a designation, not a characteristic (CR 725).
                 PlayerRef::Monarch => match g.eval_player(r, ctx) {
                     Some(p) if g.players[p.idx()].in_game() => {
                         json!({ "control": { "player": p.0 } })

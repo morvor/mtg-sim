@@ -14,7 +14,12 @@ fn spells_on_stack(t: &TestGame) -> Vec<(PlayerId, bool)> {
     t.g.stack
         .iter()
         .filter(|s| matches!(t.g.obj(**s).kind, ObjKind::Card | ObjKind::SpellCopy))
-        .map(|s| (t.g.obj(*s).controller, t.g.obj(*s).kind == ObjKind::SpellCopy))
+        .map(|s| {
+            (
+                t.g.obj(*s).controller,
+                t.g.obj(*s).kind == ObjKind::SpellCopy,
+            )
+        })
         .collect()
 }
 
@@ -116,7 +121,11 @@ fn copies_of_a_creature_spell_with_demonstrate_become_tokens() {
     add_mana(&mut t, P0, ManaType::C, 1);
     t.cast(P0, bears).go();
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Player(P1)]));
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Player(P1)]),
+    );
     t.resolve_all();
     let bears_of = |p: PlayerId| {
         t.named_on_battlefield("Grizzly Bears")

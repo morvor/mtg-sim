@@ -59,7 +59,8 @@ fn jegantha_allows(extra: &str) -> bool {
         ..Default::default()
     };
     let mut t = pregame(config, vec![d, copies("Forest", 60)]);
-    let side = t.g.add_to_sideboard(P0, vec![card("Jegantha, the Wellspring")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Jegantha, the Wellspring")]);
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     t.g.start();
     t.g.companion_of(P0) == Some(side[0])

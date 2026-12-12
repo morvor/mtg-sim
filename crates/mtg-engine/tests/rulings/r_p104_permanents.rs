@@ -160,7 +160,10 @@ fn estrid_ultimate_auras_may_enchant_the_returned_enchantments() {
     t.resolve_all();
     assert!(t.on_battlefield(ids[0]));
     assert!(t.on_battlefield(ids[1]));
-    assert_eq!(t.obj_now(ids[1]).attached_to, Some(obj(t.g.current(ids[0]))));
+    assert_eq!(
+        t.obj_now(ids[1]).attached_to,
+        Some(obj(t.g.current(ids[0])))
+    );
 }
 
 #[test]

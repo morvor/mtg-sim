@@ -1,7 +1,7 @@
 # Dice, coins, Attractions and the draft
 
 Judgment calls about rolling dice and flipping coins (CR 705, 706), rolling to visit
-Attractions (CR 701.52, 717) and abilities that function during a draft (CR 905.2).
+Attractions (CR 701.52, 718) and abilities that function during a draft (CR 905.2).
 Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 `docs/INTERPRETATIONS.md`.
 

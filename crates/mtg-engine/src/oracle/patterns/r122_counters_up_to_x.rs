@@ -7,7 +7,9 @@
 
 use super::{ConditionPattern, EffectPattern, FollowupPattern};
 use crate::ability::*;
-use crate::kw::combat_counter_phrases::{put_up_to_x, ATTACKED_OR_BLOCKED_THIS_COMBAT, PUT_UP_TO_X};
+use crate::kw::combat_counter_phrases::{
+    put_up_to_x, ATTACKED_OR_BLOCKED_THIS_COMBAT, PUT_UP_TO_X,
+};
 use crate::oracle::costs::counter_kind;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::*;
