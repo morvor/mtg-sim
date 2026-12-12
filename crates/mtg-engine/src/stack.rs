@@ -132,6 +132,15 @@ impl Game {
     /// Chooses modes and targets for a stack object as it's put on the stack. Returns
     /// false if a required choice can't be made (e.g. no legal targets).
     pub fn choose_modes_and_targets(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
+        let ok = self.choose_modes_and_targets_inner(id, body, ctx);
+        // The differential harness's record of the announcement (inert unless recording).
+        if crate::stack_export::recording() {
+            crate::stack_export::announced(self, id, body, ctx, ok);
+        }
+        ok
+    }
+
+    fn choose_modes_and_targets_inner(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
         if !crate::kw::choose_with_targets(self, id, body, ctx) {
@@ -225,9 +234,13 @@ impl Game {
                 match ans {
                     Answer::Indices(v) if valid(&v) => v,
                     _ => {
+                        // At least one mode when one can be chosen, never more than
+                        // the maximum ("choose up to X" with X = 0 chooses none, CR
+                        // 700.2b).
+                        let want = min.max(1).min(max) as usize;
                         let mut v: Vec<usize> = Vec::new();
                         for m in available.iter().copied() {
-                            if v.len() >= min.max(1) as usize {
+                            if v.len() >= want {
                                 break;
                             }
                             v.push(m);
@@ -256,6 +269,8 @@ impl Game {
                     }
                 }
             };
+            // The differential harness's record of the modes chosen (inert unless recording).
+            crate::stack_export::modes_picked(id, &picks);
             if (picks.len() as u32) < min && !(modal.optional && picks.is_empty()) {
                 return false;
             }
@@ -441,6 +456,17 @@ impl Game {
                     || crate::per_player_targets::possible(self, s, ctx, stack_obj);
             }
             let min = self.target_min(s, ctx);
+            // CR 601.2d: each target of a divided amount gets at least one of it, so a fixed
+            // amount can't be divided among more targets ("8 damage divided as you choose
+            // among X target creatures": X can't be greater than 8).
+            if s.condition.is_none()
+                && s.divide
+                    .as_ref()
+                    .and_then(|d| d.as_const())
+                    .is_some_and(|total| min as i64 > total.max(0) as i64)
+            {
+                return false;
+            }
             min == 0 || s.condition.is_some() || {
                 let cands = if s.chosen_by_opponent && ctx.chosen_player.is_none() {
                     // The opponent who'll choose isn't chosen yet ("target creature of an
@@ -657,24 +683,57 @@ impl Game {
         if spec.per_player.is_some() && ctx.iter_player.is_none() {
             return crate::per_player_targets::legal_for_any_player(self, spec, e, ctx, stack_obj);
         }
+        // CR 115.5: a spell or ability on the stack is an illegal target for itself (a
+        // filter that reaches the stack, "target spell, nonland permanent, or card in a
+        // graveyard", would otherwise find it).
+        if e == Entity::Object(stack_obj)
+            && self
+                .try_obj(stack_obj)
+                .is_some_and(|o| o.zone == Zone::Stack)
+        {
+            return false;
+        }
         let source_obj = if self.is_live(stack_obj) {
             Some(stack_obj)
         } else {
             ctx.source
         };
+        if !self.target_description_matches(spec, e, ctx) {
+            return false;
+        }
+        match e {
+            Entity::Player(p) => {
+                !self.player_untargetable(p, ctx.controller, source_obj)
+                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
+            }
+            Entity::Object(o) => {
+                !self.object_untargetable(o, ctx.controller, source_obj)
+                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
+                    && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
+            }
+        }
+    }
+
+    /// Whether `e` fits the description of the target slot (the kind of target, its zone
+    /// and its filter: CR 115.2, 115.4), before hexproof, shroud, protection and "can't
+    /// be the target" restrictions are considered (see [`Game::is_legal_target`]).
+    pub(crate) fn target_description_matches(
+        &self,
+        spec: &TargetSpec,
+        e: Entity,
+        ctx: &Ctx,
+    ) -> bool {
         match e {
             Entity::Player(p) => {
                 if !self.player(p).in_game() {
                     return false;
                 }
-                let ok = match &spec.what {
+                match &spec.what {
                     TargetKind::Player(f) => self.player_filter_matches(f, p, ctx),
                     TargetKind::AnyTarget => true,
                     TargetKind::ObjectOrPlayer(_, f) => self.player_filter_matches(f, p, ctx),
                     _ => false,
-                };
-                ok && !self.player_untargetable(p, ctx.controller, source_obj)
-                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
+                }
             }
             Entity::Object(o) => {
                 if !self.is_live(o) || ctx.casting_card == Some(o) {
@@ -684,7 +743,7 @@ impl Game {
                 if ob.phased_out {
                     return false;
                 }
-                let ok = match &spec.what {
+                match &spec.what {
                     TargetKind::Object(f) => {
                         ob.zone.kind().is_some_and(|z| target_zones(f).contains(&z))
                             && self.matches(o, f, ctx)
@@ -708,10 +767,7 @@ impl Game {
                         ob.zone == Zone::Stack && self.matches(o, f, ctx)
                     }
                     TargetKind::Player(_) => false,
-                };
-                ok && !self.object_untargetable(o, ctx.controller, source_obj)
-                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
-                    && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
+                }
             }
         }
     }
@@ -770,12 +826,17 @@ impl Game {
         let check = |r: &Restriction, rs: Option<ObjectId>, rc: PlayerId| -> bool {
             if let Restriction::CantBeTargeted { what, by: tr } = r {
                 // CR 109.2: a restriction about "creatures you control" is about permanents;
-                // a creature spell on the stack isn't one of them (Autumn's Veil doesn't
-                // stop Counterspell from targeting your creature spell), while one about
-                // spells is.
-                if ob.zone == Zone::Stack
+                // a creature spell on the stack or a creature card in a graveyard isn't one
+                // of them (Autumn's Veil doesn't stop Counterspell from targeting your
+                // creature spell, Dense Foliage's "Creatures can't be the targets of
+                // spells" doesn't stop Raise Dead), while one about spells, or about cards
+                // in graveyards (Dennick, Pious Apprentice, CR 109.2a), is.
+                if ob.zone != Zone::Battlefield
                     && !matches!(what, Filter::Source | Filter::Any)
-                    && !target_zones(what).contains(&ZoneKind::Stack)
+                    && !ob
+                        .zone
+                        .kind()
+                        .is_some_and(|z| target_zones(what).contains(&z))
                 {
                     return false;
                 }
@@ -1042,8 +1103,10 @@ impl Game {
                 spec_max = spec_max.min(total.max(min));
             }
             // A target that would leave a later instance of "target" that must be a
-            // different object without enough choices isn't one to choose (CR 115.3).
-            if spec_max == 1 {
+            // different object without enough choices isn't one to choose (CR 115.3). For
+            // a slot of several targets too: a set with that target would leave the later
+            // instance fewer choices still.
+            if spec_max >= 1 {
                 let later: Vec<usize> = order[pos + 1..].to_vec();
                 if later.iter().any(|k| {
                     specs[*k].distinct_from.contains(&(i as u8))
@@ -1393,6 +1456,7 @@ impl Game {
         let priority = self.turn.priority.take();
         let outer = self.resolving.replace(top);
         crate::duration_windows::resolution_begins(self, top);
+        let exported = crate::stack_export::resolve_begin(self, top);
         if is_spell {
             self.resolve_spell(top);
         } else {
@@ -1400,6 +1464,7 @@ impl Game {
         }
         self.turn.priority = priority;
         self.flush_events();
+        crate::stack_export::resolve_end(self, exported);
         self.resolving = outer;
         // CR 104.6, 728: the resolved effect restarted the game.
         crate::restart::restart_if_requested(self);
@@ -1618,6 +1683,7 @@ impl Game {
             }
         }
         let (chosen, all_illegal) = self.recheck_targets(id, &body, &ctx);
+        crate::stack_export::rechecked(self, id, &body, &ctx, &chosen);
         if all_illegal && !crate::game_rules::resolves_despite_illegal_targets(&body) {
             // CR 608.2b: doesn't resolve.
             self.remove_from_stack(id);
@@ -1805,6 +1871,7 @@ impl Game {
         }
         let mut ctx = self.stack_ctx(id);
         let (chosen, all_illegal) = self.recheck_targets(id, &body, &ctx);
+        crate::stack_export::rechecked(self, id, &body, &ctx, &chosen);
         let si = o.stack.as_deref().unwrap().clone();
         if is_permanent {
             // CR 608.3
@@ -2053,7 +2120,7 @@ impl Game {
 /// which is a spell describe the spell itself (a "target artifact or creature spell"
 /// filter written `Or([Type(Artifact), Type(Creature)])`, leaving the spell to the target
 /// kind, CR 109.2b): they allow a permanent only by saying "permanent".
-fn filter_allows_permanent(f: &Filter) -> bool {
+pub(crate) fn filter_allows_permanent(f: &Filter) -> bool {
     fn mentions_spell(f: &Filter) -> bool {
         match f {
             Filter::Spell => true,
@@ -2087,7 +2154,7 @@ fn filter_mentions_attached(f: &Filter) -> bool {
 /// Whether the description of target slot `spec` refers to the target chosen for slot
 /// `j` ("that player", "with equal or lesser mana value": `Sel::Target(j)`; "that player or
 /// that planeswalker's controller", Searing Blaze: `PlayerRel::TargetOrController(j)`).
-fn mentions_target(spec: &TargetSpec, j: usize) -> bool {
+pub(crate) fn mentions_target(spec: &TargetSpec, j: usize) -> bool {
     let what = format!("{:?}", spec.what);
     what.contains(&format!("Target({j})")) || what.contains(&format!("TargetOrController({j})"))
 }
@@ -2101,7 +2168,7 @@ fn distinct(v: &[Entity]) -> bool {
 /// The zones the objects a target filter describes are in (the battlefield unless it says
 /// otherwise): each alternative's own zone for "target creatures from the battlefield
 /// and/or creature cards from graveyards".
-fn target_zones(f: &Filter) -> Vec<ZoneKind> {
+pub(crate) fn target_zones(f: &Filter) -> Vec<ZoneKind> {
     let one = |f: &Filter| f.zone().unwrap_or(ZoneKind::Battlefield);
     // Objects an earlier instruction acted on, wherever that put them ("up to one target
     // creature card exiled this way"): the public zones they can be in.
@@ -2131,7 +2198,7 @@ fn target_zones(f: &Filter) -> Vec<ZoneKind> {
 /// Whether an amount to divide refers to an object or number the costs record ("the
 /// sacrificed artifact's mana value", "that Equipment's mana value") that isn't recorded
 /// yet: it's divided after the costs are paid (`Game::divide_after_costs`).
-fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
+pub(crate) fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
     let cost_vars = [
         vars::SACRIFICED,
         crate::zones::COST_UNATTACHED,

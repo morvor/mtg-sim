@@ -1036,6 +1036,23 @@ impl Game {
             .iter()
             .map(|(s, c, _, a, d)| (*s, *c, a.clone(), d.clone()))
             .collect();
+        // CR 614.4: in a simultaneous batch, only the static abilities that existed as it was
+        // proposed apply to its events (`ZoneState::batch_statics`): not one whose source an
+        // earlier event's replacement put onto the battlefield (or gave the ability), save
+        // the event's own object's abilities (CR 614.12, below).
+        if let Some(batch) = &self.zones.batch_statics {
+            let own = match ev {
+                ReplEvent::Move(m) => Some(m.obj),
+                ReplEvent::AddCounters {
+                    target: Entity::Object(t),
+                    ..
+                } => Some(*t),
+                _ => None,
+            };
+            sources.retain(|(s, _, a, _)| {
+                Some(*s) == own || batch.iter().any(|b| b.0 == *s && b.3.uid == a.uid)
+            });
+        }
         if let ReplEvent::Move(m) = ev {
             if m.to == Zone::Battlefield {
                 let o = self.obj(m.obj);
@@ -1234,6 +1251,13 @@ impl Game {
             if (inst.uses == Some(0) && !self.used_by_this_entry(inst.id, ev))
                 || !in_scope(&inst.def)
             {
+                continue;
+            }
+            // CR 615.7: "Once the shield has been reduced to 0, any remaining damage is dealt
+            // normally." A shield of 0 (Panacea's "Prevent the next X damage" with X = 0)
+            // prevents or redirects nothing: it isn't among the effects chosen between
+            // (CR 616.1).
+            if inst.remaining == Some(0) {
                 continue;
             }
             let ctx = Ctx::new(inst.source, inst.controller);

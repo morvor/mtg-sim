@@ -109,3 +109,32 @@ fn never_more_targets_than_the_damage_divided() {
         }
     }
 }
+
+#[test]
+fn x_greater_than_the_damage_divided_isnt_offered() {
+    cr!("601.2d", "107.3a");
+    ruling!(
+        "Meteor Swarm",
+        "Because there is a maximum of eight targets, X can't be greater than 8."
+    );
+    // The engine's check that the targets can be chosen (which bounds the values of X
+    // offered) counted the creatures but not the division's "at least 1 each" (found by
+    // the differential harness against the clean-room stack reference, nversion-stack-2).
+    let mut t = TestGame::new(2);
+    for _ in 0..10 {
+        t.battlefield(P1, "Grizzly Bears");
+    }
+    let spell = t.hand(P0, "Meteor Swarm");
+    t.lands(P0, "Mountain", 4);
+    t.lands(P0, "Forest", 10);
+    let _ = t.cast(P0, spell).x(8).try_go();
+    let max = t
+        .asked()
+        .into_iter()
+        .find_map(|(_, d)| match d {
+            mtg_engine::decision::Decision::ChooseX { max, .. } => Some(max),
+            _ => None,
+        })
+        .expect("X asked");
+    assert_eq!(max, 8);
+}

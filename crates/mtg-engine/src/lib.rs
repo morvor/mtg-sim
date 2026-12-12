@@ -180,6 +180,7 @@ pub mod spells_cast_before;
 pub mod splice;
 pub mod stack;
 pub mod stack_ability_filters;
+pub mod stack_export;
 pub mod start;
 pub mod static_copy;
 pub mod step_durations;

@@ -9,7 +9,7 @@ later item (nversion-stack-2) compares it with the engine; the comparison should
 the engine's choices into this model through `Announcement` (announcements) and
 `Policy::Scripted` (decisions made while resolving).
 
-Run its tests: `cargo test -p mtg-stack-ref` (85 tests, each citing its rules with
+Run its tests: `cargo test -p mtg-stack-ref` (88 tests, each citing its rules with
 `cr!`/`cr_example!` and its rulings with `ruling!`).
 
 ## The model
@@ -19,8 +19,9 @@ Run its tests: `cargo test -p mtg-stack-ref` (85 tests, each citing its rules wi
   stack). Every zone change makes a new object id (CR 400.7); the old record stays as last
   known information. Characteristics hold what targeting reads: types, subtypes, colors,
   power, mana value, flying, shroud, hexproof, "hexproof from [quality]", protection from
-  [quality], "can't be the target of [quality] spells/abilities" bans, and "becomes the
-  target" triggers (ward, Tectonic Giant). Keywords gained from a resolved effect (Odric's
+  [quality], "can't be the target of [quality] spells/abilities" bans, a permanent's bans
+  on the objects in another zone ("cards in graveyards can't be the targets of spells or
+  abilities", Dennick), and "becomes the target" triggers (ward, Tectonic Giant). Keywords gained from a resolved effect (Odric's
   trigger) count like printed ones. Qualities: a color, monocolored, a card type,
   everything.
 - Target requirements as data (`TargetSlot`, one per instance of the word "target"): a
@@ -46,8 +47,9 @@ Run its tests: `cargo test -p mtg-stack-ref` (85 tests, each citing its rules wi
 - `game.rs`: target legality (`target_ok`, `can_be_targeted_by`, `relational_violations`,
   `legal_now`, `candidates`), announcing (`cast`, `activate`, `trigger`, with
   `Announcement` = modes, X, kicks, the sacrificed creature, targets per instance, division
-  per instance), whether a legal choice exists (`has_legal_choice`; `has_any_legal_choice`
-  over every mode combination; `can_cast`, `legal_modes`), the 115.9 queries
+  per instance), whether a legal choice exists (`has_legal_choice`, `first_legal_choice`
+  with a legal division; `has_any_legal_choice` over every mode combination; `can_cast`,
+  `legal_modes`), the 115.9 queries
   (`number_of_targets`, `current_targets`, `only_target`), and decisions (`Policy::First` /
   `Policy::Scripted`, recorded in `decisions`).
 - `resolve.rs`: `resolve` / `resolve_top` (608.2b–c, 608.2n, 608.3a–c, 701.6a). Which
@@ -71,7 +73,10 @@ Orim's Thunder and Rushing River (kicker adds a target), Horses of the Bruinen a
 (different controllers), Shifting Loyalties (share a card type), Abzan Charm, Cryptic
 Command, Branching Bolt ("choose one or both"), Emerald Charm, Pacifism and Curse of the
 Pierced Heart (Aura spells), Prodigal Pyromancer (an ability's source), Odric, Lunarch
-Marshal (no targets), Knight of Autumn (a modal triggered ability), Gladecover Scout, Simic
+Marshal (no targets), Knight of Autumn and Sawblade Slinger (modal triggered abilities,
+"choose one" and "choose up to one"), Meteor Swarm (X targets for a fixed divided amount),
+Raise Dead and Scavenging Ooze (targets in graveyards), Dennick, Pious Apprentice (cards in
+graveyards can't be targeted), Gladecover Scout, Simic
 Sky Swallower, Paladin en-Vec, Knight of Grace, Karplusan Strider, Waterfall Aerialist,
 Tectonic Giant, Leyline of Sanctity, and plain permanents (Grizzly Bears, Runeclaw Bear,
 Llanowar Elves, Ornithopter, Dryad Arbor, Mind Stone, Forest, Seat of the Synod).
@@ -81,7 +86,9 @@ Substitutions: Gatekeeper of Malakir exists but is a creature whose kicked enter
 targets, not a spell whose kicker adds a target, so Orim's Thunder, Rushing River and Comet
 Storm cover kicker targets; Abzan Charm is "Choose one" and Cryptic Command "Choose two", so
 Branching Bolt covers "choose one or both"; Psionic Blast has no rulings (608.2b's Sorin's
-Thirst example covers the same case). Some tests use custom spells where no card fits: the
+Thirst example covers the same case); Ravager Wurm's "choose up to one" has a mode the
+model can't express ("land with an activated ability that isn't a mana ability"), so its
+ruling is tested on Sawblade Slinger's trigger of the same shape. Some tests use custom spells where no card fits: the
 601.2c example's "Tap two target creatures" and "Destroy target artifact and target land", a
 "change the target(s) of target spell" spell with a two-target Sorin's Thirst (115.7a), and
 "return target creature to its owner's hand; target creature gets +2/+2".
@@ -103,6 +110,11 @@ Each is a judgment call; where the CR or a ruling decides part of it, the entry 
    more than zero (Fiery Justice with no damage targets; Fire Covenant paying X > 0 life with
    no targets). With targets, each gets at least 1 and the parts add up to the amount: that
    part is decided by 601.2d, and so is "X = 0 allows no targets" (Fire Covenant's ruling).
+   So an instance dividing N takes at most N targets: with more required (Meteor Swarm with
+   X = 9) there is no legal choice (decided by 601.2d and Meteor Swarm's ruling: "X can't be
+   greater than 8"). The amount is the item's X when it divides X; `can_cast` and
+   `with_spell` take no X, so they read X as 0. `first_legal_choice` gives each target 1 and
+   its first target the rest.
 3. **A copy's new targets follow 115.7d too:** 707.10c says the new targets must be legal;
    the model also forbids new targets that make an unchanged legal target illegal (115.7d's
    clause, which 707.10c doesn't repeat). Shifting Loyalties' ruling supports it for copies
@@ -135,11 +147,16 @@ Each is a judgment call; where the CR or a ruling decides part of it, the entry 
    option 0 = unchanged; "change the target" takes the first legal option, in candidate
    order (players by seat, then objects by id); Spellskite the first target in order. A
    decision with a single possible outcome isn't asked or recorded.
-10. **Hexproof, shroud, protection and "can't be the target of" apply to permanents and
-    players only**; objects in other zones and spells have none in this model (mostly
-    decided by 113.6: a permanent's abilities work only on the battlefield). They are
-    checked against the targeting item's controller and qualities as they are when checked
-    (a control change after targeting matters on resolution, 608.2b).
+10. **An object's own hexproof, shroud, protection and "can't be the target of" apply to
+    permanents and players only**; objects in other zones and spells have none of their own
+    in this model (mostly decided by 113.6: a permanent's abilities work only on the
+    battlefield). A permanent's ability that bans targeting the objects in another zone
+    ("Cards in graveyards can't be the targets of spells or abilities", Dennick) applies to
+    them while that permanent is on the battlefield (113.6 again, and Dennick's ruling: it
+    "affects only spells and abilities that actually target cards in graveyards"). All of
+    them are checked against the targeting item's controller and qualities as they are when
+    checked (a control change after targeting, or Dennick entering, matters on resolution,
+    608.2b).
 11. **The qualities targeting reads are the spell's own characteristics, or an ability's
     source's** (its last known information once it has left its zone): decided by 702.11d,
     702.16b and 608.2b. A recolored copy (Fork) uses its new color (707.10's Fork example).
@@ -156,9 +173,14 @@ Each is a judgment call; where the CR or a ruling decides part of it, the entry 
     happens** (decided by Shifting Loyalties' rulings and 701.12a–b).
 16. **Fireball's even division rounds down per legal target**; with more legal targets than
     X each share is 0 and nothing is dealt (decided by its rulings).
-17. **A triggered ability with no legal choice is removed** (603.3d); for a modal one, only
-    when no mode could be chosen (700.2b). One with legal choices but an illegal
-    announcement is refused like an illegal cast.
+17. **A triggered ability with no legal choice is removed** (603.3d); a modal one is removed
+    when no mode is chosen (700.2b, 603.3c): when no mode could be chosen, or when it may
+    choose none ("choose up to one") and none is announced (decided by Ravager Wurm's
+    ruling: "You may choose neither mode ... the ability is removed from the stack"). So for
+    a triggered ability `has_any_legal_choice` doesn't count choosing no mode. A modal spell
+    that may choose no mode is cast with none (700.2a has no such sentence). A triggered
+    ability with legal choices but an otherwise illegal announcement (a mode announced
+    without its legal targets, no mode for "choose one") is refused like an illegal cast.
 18. **"Targets only [something]" (115.9c) needs the single target to be there now**; a
     target that left its zone gives nothing (decided by 115.9b–c).
 19. **A spell copy is its own damage source; an ability copy keeps its source** (707.10,

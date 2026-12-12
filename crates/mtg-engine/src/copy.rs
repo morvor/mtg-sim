@@ -17,22 +17,43 @@ use crate::types::*;
 /// open ([`begin_copy_event`]) they're only noted, and made as it ends
 /// ([`end_copy_event`]), which returns them.
 pub fn additional_copies(g: &mut Game, spell: ObjectId, controller: PlayerId) -> Vec<ObjectId> {
+    additional_copies_except(g, spell, controller, &[])
+}
+
+/// [`additional_copies`] for a copy effect with exceptions ("Copy target instant or sorcery
+/// spell, except that the copy is red", Fork): the added copies are that effect's copies
+/// too, so they have its exceptions, made as each is created, before its new targets are
+/// chosen (CR 707.9b, 707.10c; see [`copy_spell_except`]).
+pub fn additional_copies_except(
+    g: &mut Game,
+    spell: ObjectId,
+    controller: PlayerId,
+    mods: &[crate::ability::Modification],
+) -> Vec<ObjectId> {
     if g.obj(spell).kind == ObjKind::StackAbility {
         return vec![];
     }
     if let Some(noted) = g.kw_state.copy_event.as_mut() {
-        if !noted.contains(&(spell, controller)) {
-            noted.push((spell, controller));
+        if !noted
+            .iter()
+            .any(|(s, p, _)| *s == spell && *p == controller)
+        {
+            noted.push((spell, controller, mods.to_vec()));
         }
         return vec![];
     }
-    make_additional_copies(g, spell, controller)
+    make_additional_copies(g, spell, controller, mods)
 }
 
-fn make_additional_copies(g: &mut Game, spell: ObjectId, controller: PlayerId) -> Vec<ObjectId> {
+fn make_additional_copies(
+    g: &mut Game,
+    spell: ObjectId,
+    controller: PlayerId,
+    mods: &[crate::ability::Modification],
+) -> Vec<ObjectId> {
     let n = additional_spell_copies(g, controller);
     (0..n)
-        .filter_map(|_| copy_spell(g, spell, controller, true))
+        .filter_map(|_| copy_spell_except(g, spell, controller, true, mods))
         .collect()
 }
 
@@ -82,7 +103,7 @@ pub fn end_copy_event(g: &mut Game, opened: bool) -> Vec<ObjectId> {
     let noted = g.kw_state.copy_event.take().unwrap_or_default();
     noted
         .into_iter()
-        .flat_map(|(spell, p)| make_additional_copies(g, spell, p))
+        .flat_map(|(spell, p, mods)| make_additional_copies(g, spell, p, &mods))
         .collect()
 }
 
@@ -97,7 +118,22 @@ pub fn copy_spell(
     controller: PlayerId,
     new_targets: bool,
 ) -> Option<ObjectId> {
+    copy_spell_except(g, spell, controller, new_targets, &[])
+}
+
+/// [`copy_spell`] with exceptions of the copy effect ("except that the copy is red",
+/// Fork): they're part of the copy's copiable values from the start (CR 707.9b), so its
+/// new targets are chosen with them (CR 707.10c: a red copy can't target a creature with
+/// protection from red).
+pub fn copy_spell_except(
+    g: &mut Game,
+    spell: ObjectId,
+    controller: PlayerId,
+    new_targets: bool,
+    mods: &[crate::ability::Modification],
+) -> Option<ObjectId> {
     let id = copy_spell_quiet(g, spell, controller)?;
+    add_copy_exceptions(g, id, controller, mods);
     let before = chosen_targets(g, id);
     if new_targets && has_chosen_targets(g, id) {
         let keep = g.ask(
@@ -109,6 +145,7 @@ pub fn copy_spell(
         );
         if matches!(keep, Answer::Bool(true)) {
             // CR 707.10c, 115.7d: the copy's modes stay; any of its targets may be changed.
+            let _copying = crate::stack_export::CopyScope::enter();
             let changed = crate::target_rules::change_targets(
                 g,
                 controller,

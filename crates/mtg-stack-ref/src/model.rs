@@ -70,6 +70,16 @@ pub struct TargetBan {
     pub abilities: bool,
 }
 
+/// "Cards in [zone] can't be the targets of spells or abilities" (Dennick, Pious Apprentice):
+/// an ability of a permanent that applies to the objects in another zone, while the permanent
+/// is on the battlefield (CR 113.6). The ban is read against the targeting spell or ability
+/// like a permanent's own `TargetBan`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ZoneBan {
+    pub zone: Zone,
+    pub ban: TargetBan,
+}
+
 /// A "whenever this permanent becomes the target of a spell or ability" trigger (ward is one,
 /// CR 702.21a). Only whether it triggers is modelled, not what it does.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -98,6 +108,8 @@ pub struct Characteristics {
     pub hexproof_from: Vec<Quality>,
     pub protection: Vec<Quality>,
     pub bans: Vec<TargetBan>,
+    /// Bans this permanent's abilities put on the objects in another zone.
+    pub zone_bans: Vec<ZoneBan>,
     pub target_triggers: Vec<TargetTrigger>,
 }
 
@@ -146,6 +158,10 @@ impl Characteristics {
     }
     pub fn ban(mut self, b: TargetBan) -> Self {
         self.bans.push(b);
+        self
+    }
+    pub fn zone_ban(mut self, zone: Zone, ban: TargetBan) -> Self {
+        self.zone_bans.push(ZoneBan { zone, ban });
         self
     }
     /// Ward (CR 702.21a): triggers when it becomes the target of a spell or ability an

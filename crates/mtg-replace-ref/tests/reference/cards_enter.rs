@@ -26,6 +26,7 @@ fn clone_card(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zon
             of: ObjFilter::typed(Creature),
             optional: true,
             add_types: vec![],
+            tapped: false,
         },
     ));
 }
@@ -51,6 +52,7 @@ fn metamorph(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone
             of: ObjFilter::any().types(&[Artifact, Creature]),
             optional: true,
             add_types: vec![Artifact],
+            tapped: false,
         },
     ));
 }
@@ -74,6 +76,7 @@ fn essence(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
             of: ObjFilter::is(id),
             optional: false,
             add_types: vec![],
+            tapped: false,
         },
     ));
 }
@@ -215,7 +218,10 @@ fn a_copy_has_the_copied_permanents_own_replacement() {
         20,
         P1,
         Pattern::to_graveyard(ObjFilter::this()),
-        Action::ChangeDestination { to: Zone::Library },
+        Action::ChangeDestination {
+            to: Zone::Library,
+            counters: Default::default(),
+        },
     ));
     s.creature(10, P0, "Progenitus", 10, 10);
     s.obj(10).abilities_from = Some(20);
@@ -349,6 +355,7 @@ fn essence_of_the_wild_external_effects_and_two_essences() {
             of: ObjFilter::is(21),
             optional: false,
             add_types: vec![],
+            tapped: false,
         },
     ));
     s.add(10, P0, Zone::Stack, creature_chars("Bear", 2, 2));
@@ -649,6 +656,7 @@ fn land_equilibrium(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId
                 to: vec![Zone::Battlefield],
                 causes: vec![],
                 by: Some(PlayerRel::Opponent),
+                object_in_from_zone: false,
             },
             Action::After {
                 events: vec![Template::Sacrifice {

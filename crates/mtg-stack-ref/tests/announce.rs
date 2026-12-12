@@ -951,3 +951,148 @@ fn up_to_two_cards_in_your_graveyard() {
         Announcement::targets(vec![vec![]])
     ));
 }
+
+#[test]
+fn a_modal_trigger_with_no_mode_chosen_is_removed() {
+    cr!("700.2b", "603.3c", "700.2a");
+    ruling!("Ravager Wurm", "You may choose neither mode for Ravager Wurm's triggered ability. In this case, the ability is removed from the stack with no effect.");
+    let mut g = Game::new(2);
+    // Sawblade Slinger's "choose up to one" has Ravager Wurm's shape.
+    let slinger = g.add_permanent(P0, cards::sawblade_slinger());
+    let removed = |g: &Game, from: usize| {
+        g.events[from..]
+            .iter()
+            .any(|e| matches!(e, Event::RemovedFromStack(_)))
+    };
+    // No artifact and no Zombie an opponent controls: no mode can be chosen, so none is, and
+    // the ability is removed, also when a mode is announced anyway.
+    for modes in [&[][..], &[0][..]] {
+        let n = g.events.len();
+        let tg = if modes.is_empty() {
+            vec![]
+        } else {
+            vec![vec![]]
+        };
+        let r = g.trigger(
+            slinger,
+            P0,
+            cards::sawblade_slinger_trigger(),
+            Announcement::targets(tg).modes(modes),
+        );
+        assert!(r.is_err());
+        assert!(g.stack.is_empty());
+        assert!(removed(&g, n), "modes {modes:?}: {:?}", &g.events[n..]);
+    }
+    // With an artifact the first mode could be chosen; choosing neither still removes it.
+    let stone = g.add_permanent(P1, cards::mind_stone());
+    let n = g.events.len();
+    let r = g.trigger(
+        slinger,
+        P0,
+        cards::sawblade_slinger_trigger(),
+        Announcement::default(),
+    );
+    assert!(r.is_err());
+    assert!(g.stack.is_empty());
+    assert!(removed(&g, n));
+    assert!(g.obj(stone).exists);
+    // Choosing the mode puts it on the stack.
+    let id = g
+        .trigger(
+            slinger,
+            P0,
+            cards::sawblade_slinger_trigger(),
+            Announcement::targets(ts(&[o(stone)])).modes(&[0]),
+        )
+        .unwrap();
+    assert!(g.resolve(id).contains(&Event::Destroyed(stone)));
+    // A modal spell that may choose no mode is cast with none (700.2a has no such rule).
+    let d = cards::sawblade_slinger_trigger();
+    let c = Characteristics::new("Up to one", &[CardType::Sorcery], &[Color::Green]);
+    let n = g.events.len();
+    let id = g.cast(P0, c, d, Announcement::default()).unwrap();
+    assert!(!removed(&g, n));
+    assert!(resolved(&g.resolve(id), id));
+}
+
+#[test]
+fn a_divided_amount_has_at_most_that_many_targets() {
+    cr!("601.2d", "601.2c");
+    ruling!(
+        "Meteor Swarm",
+        "Each target must be assigned at least 1 damage. Because there is a maximum of eight targets, X can't be greater than 8."
+    );
+    let mut g = Game::new(2);
+    let bears: Vec<ObjId> = (0..9)
+        .map(|_| g.add_permanent(P1, cards::grizzly_bears()))
+        .collect();
+    // X = 9: nine targets can't each get at least 1 of 8 damage.
+    let (c, d) = cards::meteor_swarm(9);
+    assert!(!g.can_cast(P0, c.clone(), d.clone(), &[], 0));
+    assert!(
+        g.with_spell(P0, c, d, &[], 0, |g, id| !g.has_legal_choice(id)
+            && !g.has_any_legal_choice(id)
+            && g.first_legal_choice(id).is_none())
+    );
+    // X = 8: a legal choice, whose division is legal too.
+    let (c, d) = cards::meteor_swarm(8);
+    assert!(g.can_cast(P0, c.clone(), d.clone(), &[], 0));
+    let first = g
+        .with_spell(P0, c, d, &[], 0, |g, id| g.first_legal_choice(id))
+        .unwrap();
+    assert_eq!(first[0].targets.len(), 8);
+    assert_eq!(first[0].division, vec![1; 8]);
+    let ann = Announcement::targets(vec![first[0].targets.clone()])
+        .division(vec![first[0].division.clone()]);
+    let id = cast(&mut g, P0, cards::meteor_swarm(8), ann);
+    let ev = g.resolve(id);
+    for b in &bears[..8] {
+        assert_eq!(damage_to(&ev, o(*b)), 1);
+    }
+    // Arc Lightning's "one, two, or three targets" for 3: the first legal choice divides it.
+    let (c, d) = cards::arc_lightning();
+    let first = g
+        .with_spell(P0, c, d, &[], 0, |g, id| g.first_legal_choice(id))
+        .unwrap();
+    assert_eq!(first[0].division, vec![3]);
+}
+
+#[test]
+fn cards_in_graveyards_cant_be_targeted_while_dennick_is_on_the_battlefield() {
+    cr!("115.2", "113.6", "608.2b");
+    ruling!(
+        "Dennick, Pious Apprentice",
+        "affects only spells and abilities that actually target cards in graveyards"
+    );
+    let mut g = Game::new(2);
+    let mine = g.add(P0, Zone::Graveyard, cards::grizzly_bears());
+    let theirs = g.add(P1, Zone::Graveyard, cards::runeclaw_bear());
+    let ooze = g.add_permanent(P0, cards::scavenging_ooze());
+    let raise = |t| Announcement::targets(ts(&[o(t)]));
+    // Raise Dead is cast before Dennick arrives.
+    let early = cast(&mut g, P0, cards::raise_dead(), raise(mine));
+    let dennick = g.add_permanent(P1, cards::dennick_pious_apprentice());
+    // No card in a graveyard is a legal target, for either player's spells or abilities.
+    let (c, d) = cards::raise_dead();
+    assert!(g.spell_candidates(P0, c.clone(), d.clone(), &[], 0)[0].is_empty());
+    assert!(!g.can_cast(P0, c, d, &[], 0));
+    assert!(!legal(&mut g, P0, cards::raise_dead(), raise(mine)));
+    assert!(!legal(&mut g, P1, cards::raise_dead(), raise(theirs)));
+    for t in [mine, theirs] {
+        assert!(g
+            .activate(ooze, cards::scavenging_ooze_ability(), raise(t))
+            .is_err());
+    }
+    // The Raise Dead already on the stack has an illegal target as it resolves.
+    let ev = g.resolve(early);
+    assert!(ev.contains(&Event::DidNotResolve(early)));
+    assert!(g.obj(mine).exists && g.obj(mine).zone == Zone::Graveyard);
+    // Once Dennick has left the battlefield its ability no longer applies; the Dennick card
+    // in the graveyard has no effect there.
+    let dennick_card = g.move_to(dennick, Zone::Graveyard).unwrap();
+    assert!(legal(&mut g, P0, cards::raise_dead(), raise(mine)));
+    let id = g
+        .activate(ooze, cards::scavenging_ooze_ability(), raise(dennick_card))
+        .unwrap();
+    assert!(g.resolve(id).contains(&Event::Exiled(dennick_card)));
+}

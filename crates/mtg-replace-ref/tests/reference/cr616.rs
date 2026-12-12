@@ -16,7 +16,10 @@ fn r616_1_affected_controller_owner_or_player_chooses() {
         21,
         P0,
         Pattern::to_graveyard(ObjFilter::any()),
-        Action::ChangeDestination { to: Zone::Library },
+        Action::ChangeDestination {
+            to: Zone::Library,
+            counters: Default::default(),
+        },
     ));
     s.step(vec![Event::destroy(10)]);
     let out = s.run();
@@ -37,7 +40,10 @@ fn r616_1_affected_controller_owner_or_player_chooses() {
         21,
         P0,
         Pattern::to_graveyard(ObjFilter::any()),
-        Action::ChangeDestination { to: Zone::Library },
+        Action::ChangeDestination {
+            to: Zone::Library,
+            counters: Default::default(),
+        },
     ));
     s.step(vec![Event::discard(10)]);
     assert_eq!(s.run().decisions[0].chooser, P1);
@@ -66,7 +72,10 @@ fn r616_1_simultaneous_choices_in_apnap_order() {
         21,
         P0,
         Pattern::to_graveyard(ObjFilter::any()),
-        Action::ChangeDestination { to: Zone::Library },
+        Action::ChangeDestination {
+            to: Zone::Library,
+            counters: Default::default(),
+        },
     ));
     s.step(vec![
         Event::destroy(10),
@@ -213,6 +222,7 @@ fn r616_1c_copy_effects_first_essence_of_the_wild() {
             of: ObjFilter::is(20),
             optional: false,
             add_types: vec![],
+            tapped: false,
         },
     ));
     s.add(
@@ -293,7 +303,10 @@ fn r616_1f_examples_graveyard_and_shuffle() {
             10,
             P0,
             Pattern::dies(ObjFilter::this()),
-            Action::ChangeDestination { to: Zone::Library },
+            Action::ChangeDestination {
+                to: Zone::Library,
+                counters: Default::default(),
+            },
         ));
         s.step(vec![Event::destroy(10)]);
         s.script(vec![pick_effect(answer)]);
@@ -402,7 +415,10 @@ fn r616_1g_a_destruction_contains_the_zone_change_it_is() {
                 None,
                 P0,
                 Pattern::dies(ObjFilter::is(10)),
-                Action::ChangeDestination { to: Zone::Exile },
+                Action::ChangeDestination {
+                    to: Zone::Exile,
+                    counters: Default::default(),
+                },
             )
             .at(20)
             .named("Annihilating Fire"),

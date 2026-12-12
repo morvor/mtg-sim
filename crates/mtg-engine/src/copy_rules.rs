@@ -368,6 +368,13 @@ pub fn copy_with_target(
     if g.dirty {
         g.recompute();
     }
+    if crate::stack_export::recording() {
+        let verdicts: Vec<(Entity, bool)> = targets
+            .iter()
+            .map(|e| (*e, legal_for_each_target(g, spell, *e)))
+            .collect();
+        crate::stack_export::copy_with_target(g, spell, controller, &verdicts);
+    }
     let legal: Vec<Entity> = targets
         .into_iter()
         .filter(|e| legal_for_each_target(g, spell, *e))
@@ -389,7 +396,11 @@ pub fn copy_with_target(
             .filter(|e| legal.contains(e))
             .unwrap_or(legal[0]),
     };
-    copy_targeting(g, spell, controller, e, true)
+    let made = copy_targeting(g, spell, controller, e, true);
+    if crate::stack_export::recording() {
+        crate::stack_export::copy_with_target_made(e, made.is_some());
+    }
+    made
 }
 
 /// CR 707.8a: a token that's a copy of a double-faced permanent or card is a

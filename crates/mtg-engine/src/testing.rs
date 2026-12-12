@@ -163,6 +163,7 @@ impl Drop for TestGame {
         crate::layers_export::snapshot_test_game(&mut self.g);
         crate::combat_export::snapshot_test_game(&mut self.g);
         crate::costs_export::snapshot_test_game(&mut self.g);
+        crate::stack_export::snapshot_test_game(&mut self.g);
     }
 }
 

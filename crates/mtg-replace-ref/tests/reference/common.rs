@@ -178,7 +178,10 @@ pub fn you_creature() -> ObjFilter {
 
 /// "If [filter]'s object would die/go to the graveyard ..., exile it instead."
 pub fn exile_instead() -> Action {
-    Action::ChangeDestination { to: Zone::Exile }
+    Action::ChangeDestination {
+        to: Zone::Exile,
+        counters: Default::default(),
+    }
 }
 
 /// Rest in Peace: "If a card or token would be put into a graveyard from anywhere,
@@ -250,6 +253,7 @@ pub fn doubling_season(
             },
             Action::ModifyCount {
                 multiply: 2,
+                divide: 1,
                 add: 0,
             },
         )
@@ -269,9 +273,11 @@ pub fn doubling_season(
                 }),
                 counter: None,
                 effect_only: true,
+                by: None,
             },
             Action::ModifyCount {
                 multiply: 2,
+                divide: 1,
                 add: 0,
             },
         )
@@ -292,6 +298,7 @@ pub fn hardened_scales(s: &mut S, eff: EffectId, id: ObjectId, controller: Playe
             Pattern::counters(RecipientFilter::object(you_creature()), Some("+1/+1")),
             Action::ModifyCount {
                 multiply: 1,
+                divide: 1,
                 add: 1,
             },
         )

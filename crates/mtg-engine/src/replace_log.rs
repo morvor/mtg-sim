@@ -134,8 +134,8 @@ pub struct ObjSnap {
     pub copy: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
-    /// Its static replacement abilities (only for an entering permanent as it would
-    /// exist).
+    /// Its static replacement abilities (for an entering permanent as it would exist, and
+    /// for a card in a graveyard or in exile it may enter as a copy of).
     pub repls: Vec<ReplSnap>,
 }
 
@@ -151,6 +151,10 @@ pub struct ReplSnap {
     /// The number of counters an "enters with" effect would put, evaluated as the event is
     /// proposed (an amount that isn't a constant: X, kicker, colors spent ...).
     pub amount: Option<i64>,
+    /// For an "as this enters" effect that is one "if [condition], [do something]"
+    /// instruction (kicker, escape, "enters tapped unless you control ..."): whether the
+    /// condition holds as the event is proposed.
+    pub cond: Option<bool>,
 }
 
 /// The number an "enters with N counters" definition would put, evaluated for `source`
@@ -169,6 +173,59 @@ fn enter_amount(
             let ctx = crate::eval::Ctx::new(Some(source), controller);
             Some(i64::from(g.enter_counters_amount(&ctx, Some(source), m, v)))
         }
+        _ => None,
+    }
+}
+
+/// An object's static replacement abilities (for a card a permanent may enter as a copy of).
+fn own_repls(g: &Game, id: ObjectId) -> Vec<ReplSnap> {
+    g.obj(id)
+        .chars
+        .abilities
+        .iter()
+        .filter_map(|a| match &a.kind {
+            crate::ability::AbilityKind::Static(s) => match &s.effect {
+                crate::ability::StaticEffect::Replacement(d) => Some(ReplSnap {
+                    uid: a.uid,
+                    text: a.text.clone(),
+                    def: serde_json::to_value(d).unwrap_or_default(),
+                    conditional: s.condition.is_some(),
+                    amount: None,
+                    cond: None,
+                }),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether the condition of an "as this enters, if [condition], [do something]" definition
+/// of the entering object holds (`None`: another action), evaluated in the context the
+/// pipeline runs the instruction in (`Game::replace`'s `AsEnters`: the entering object as
+/// its source, the spell's X), in the game as it is (the permanent not yet on the
+/// battlefield).
+fn enter_if_holds(
+    g: &Game,
+    d: &crate::ability::ReplacementDef,
+    controller: PlayerId,
+    ev: &ReplEvent,
+) -> Option<bool> {
+    let ReplEvent::Move(m) = ev else {
+        return None;
+    };
+    match &d.action {
+        crate::ability::ReplacementAction::AsEnters(e) => match e.as_ref() {
+            crate::ability::Effect::If { cond, .. } => {
+                let mut ctx =
+                    crate::eval::Ctx::new(Some(m.obj), m.etb.controller.unwrap_or(controller));
+                ctx.cast = m.etb.cast.clone();
+                ctx.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
+                ctx.entering = Some(crate::eval::EntryMods::default());
+                Some(g.eval_cond(cond, &ctx))
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -763,6 +820,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                                     def: serde_json::to_value(d).unwrap_or_default(),
                                     conditional: s.condition.is_some(),
                                     amount: None,
+                                    cond: None,
                                 })
                             }
                             _ => None,
@@ -781,6 +839,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             }
             for (r, d) in o.repls.iter_mut().zip(&defs) {
                 r.amount = enter_amount(g, d, id, ctl, ev);
+                r.cond = enter_if_holds(g, d, ctl, ev);
             }
             Some(o)
         }
@@ -872,6 +931,32 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         entering,
         ..Default::default()
     };
+    // A permanent that may enter as a copy of a card in a graveyard or in exile (Body
+    // Double, Echoing Deeps): those cards, with their own replacement abilities (what a copy
+    // of one has, CR 707.2, 614.12).
+    let copies = rec.entering.as_ref().is_some_and(|e| {
+        e.repls.iter().any(|r| {
+            r.def
+                .get("action")
+                .is_some_and(|a| a.get("EnterAsCopy").is_some())
+        })
+    });
+    if copies {
+        let cards: Vec<ObjectId> = g
+            .players
+            .iter()
+            .flat_map(|p| p.graveyard.iter().copied())
+            .chain(g.exile.iter().copied())
+            .collect();
+        for c in cards {
+            if rec.state.objects.iter().any(|o| o.id == c.0) {
+                continue;
+            }
+            let mut o = obj_snap(g, c);
+            o.repls = own_repls(g, c);
+            rec.state.objects.push(o);
+        }
+    }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         rec.seq = s.next_seq;

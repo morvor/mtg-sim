@@ -110,6 +110,7 @@ pub fn run(input: &Input) -> Outcome {
         life_committed: BTreeMap::new(),
         game_over: false,
         thens: vec![],
+        split_off: vec![],
     };
     for step in &input.steps {
         let pend = step.iter().map(|ev| Pending::new(ev.clone())).collect();
@@ -203,6 +204,9 @@ struct Engine<'a> {
     /// Knight's and Phantom Tiger's rulings: damage from several sources at once, "its
     /// prevention effect will apply once to all that damage").
     thens: Vec<Vec<PendingThen>>,
+    /// Events split off the event being resolved (the part of the damage a
+    /// `redirect_next` leaves with its recipient), to join the step's queue.
+    split_off: Vec<Pending>,
 }
 
 /// See [`Engine::thens`].
@@ -252,6 +256,10 @@ fn filter_matches(f: &ObjFilter, v: &View, cx: Ctx) -> bool {
             || f.subtypes
                 .iter()
                 .any(|s| c.subtypes.iter().any(|x| x.eq_ignore_ascii_case(s))))
+        && !f
+            .not_subtypes
+            .iter()
+            .any(|s| c.subtypes.iter().any(|x| x.eq_ignore_ascii_case(s)))
         && f.name.as_ref().is_none_or(|n| *n == c.name)
         && f.token.is_none_or(|t| t == v.token)
         && f.controller
@@ -310,6 +318,29 @@ impl<'a> Engine<'a> {
             .controller
             .or(z.by)
             .unwrap_or_else(|| self.state.obj(z.object).map(|o| o.owner).unwrap_or(0))
+    }
+
+    /// Who puts counters an entering permanent is given (CR 122.6a: the player the
+    /// effect names, else its controller).
+    fn enter_putter(&self, z: &ZoneChange, kind: &str) -> PlayerId {
+        z.enter
+            .counters_by
+            .get(kind)
+            .copied()
+            .unwrap_or_else(|| self.would_be_controller(z))
+    }
+
+    /// The player counters put on `t` belong with when the putter isn't given: the
+    /// object's controller (its owner if it has none), or the player (README reading 16).
+    fn holder_player(&self, t: Target) -> PlayerId {
+        match t {
+            Target::Player(p) => p,
+            Target::Object(o) => self
+                .state
+                .obj(o)
+                .map(|o| o.controller_or_owner())
+                .unwrap_or(0),
+        }
     }
 
     /// Whose "this permanent" abilities an object has.
@@ -508,6 +539,7 @@ impl<'a> Engine<'a> {
                     to,
                     causes,
                     by,
+                    object_in_from_zone,
                 },
                 Event::ZoneChange(z),
             ) => {
@@ -515,7 +547,13 @@ impl<'a> Engine<'a> {
                     && (to.is_empty() || to.contains(&z.to))
                     && (causes.is_empty() || causes.contains(&z.cause))
                     && by.is_none_or(|r| z.by.is_some_and(|b| rel_matches(r, b, cx.you)))
-                    && self.object_matches(object, z.object, ev, cx)
+                    && if *object_in_from_zone {
+                        // As it is where it is (Grafdigger's Cage's ruling).
+                        self.view(z.object)
+                            .is_some_and(|v| filter_matches(object, &v, cx))
+                    } else {
+                        self.object_matches(object, z.object, ev, cx)
+                    }
             }
             (
                 Pattern::Damage {
@@ -557,21 +595,32 @@ impl<'a> Engine<'a> {
                     on,
                     counter,
                     effect_only,
+                    by: by_rel,
                 },
                 Event::PutCounters {
                     target,
                     counter: k,
                     by_effect,
+                    by,
                     ..
                 },
             ) => {
                 counter.as_ref().is_none_or(|c| c == k)
                     && (!effect_only || *by_effect)
+                    && by_rel.is_none_or(|r| {
+                        rel_matches(r, by.unwrap_or_else(|| self.holder_player(*target)), cx.you)
+                    })
                     && self.recipient_matches(on, *target, ev, cx)
             }
-            (Pattern::PutCounters { on, counter, .. }, Event::ZoneChange(z))
-                if ev.entering().is_some() =>
-            {
+            (
+                Pattern::PutCounters {
+                    on,
+                    counter,
+                    by: by_rel,
+                    ..
+                },
+                Event::ZoneChange(z),
+            ) if ev.entering().is_some() => {
                 // Counters it would enter with (CR 122.6; put on by a replacement effect),
                 // except those that can't be put on it: an event that can't happen isn't
                 // modified by replacement effects (CR 614.17c; Solemnity's ruling,
@@ -582,6 +631,7 @@ impl<'a> Engine<'a> {
                 z.enter.counters.iter().any(|(k, n)| {
                     *n > 0
                         && counter.as_ref().is_none_or(|c| c == k)
+                        && by_rel.is_none_or(|r| rel_matches(r, self.enter_putter(z, k), cx.you))
                         && !self.probe_entered(
                             z,
                             &chars,
@@ -591,6 +641,7 @@ impl<'a> Engine<'a> {
                                 counter: k.clone(),
                                 amount: *n,
                                 by_effect: true,
+                                by: Some(self.enter_putter(z, k)),
                             },
                         )
                 }) && self.recipient_matches(on, Target::Object(z.object), ev, cx)
@@ -694,7 +745,7 @@ impl<'a> Engine<'a> {
                 } | Action::PreventEach {
                     amount: PreventAmount::Shield,
                     ..
-                }
+                } | Action::RedirectNext { .. }
             ) && e.shield.unwrap_or(0) == 0
             {
                 continue;
@@ -841,7 +892,11 @@ impl<'a> Engine<'a> {
             while let Some(p) = queue.pop_front() {
                 let rest: Vec<&Pending> = queue.iter().collect();
                 let rest_events: Vec<Event> = rest.iter().map(|p| p.ev.clone()).collect();
-                match self.resolve(p, &rest_events, &mut used, &mut prevented) {
+                let res = self.resolve(p, &rest_events, &mut used, &mut prevented);
+                for q in std::mem::take(&mut self.split_off).into_iter().rev() {
+                    queue.push_front(q);
+                }
+                match res {
                     Resolution::Happens(ev, applied, plan) => {
                         if ev.is_instruction() {
                             if let Some(r) = self.restricted_by(&ev) {
@@ -1136,9 +1191,19 @@ impl<'a> Engine<'a> {
     ) -> Applied {
         let chooser_you = cx.you;
         match &eff.action {
-            Action::ChangeDestination { to } => {
+            Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
                     z.to = *to;
+                    // Onto the battlefield, they're counters it enters with (CR 122.6).
+                    let m = if *to == Zone::Battlefield {
+                        &mut z.enter.counters
+                    } else {
+                        &mut z.with_counters
+                    };
+                    for (k, n) in counters {
+                        let c = m.entry(k.clone()).or_default();
+                        *c = c.saturating_add(*n);
+                    }
                 }
                 Applied::Continue
             }
@@ -1234,17 +1299,31 @@ impl<'a> Engine<'a> {
                 of,
                 optional,
                 add_types,
+                tapped,
             } => {
                 let Event::ZoneChange(z) = &p.ev else {
                     return Applied::Continue;
                 };
                 let me = z.object;
+                // On the battlefield unless the filter names another zone or one object
+                // (Body Double: "any creature card in a graveyard").
+                let in_zone = |o: &Object| match (of.zone, of.is) {
+                    (Some(zone), _) => o.zone == zone,
+                    (None, Some(_)) => true,
+                    (None, None) => o.zone == Zone::Battlefield,
+                };
                 let mut options: Vec<OptionValue> = self
                     .state
                     .objects
                     .iter()
                     .filter(|o| {
-                        o.zone == Zone::Battlefield && o.id != me && !self.entering.contains(&o.id)
+                        in_zone(o)
+                            && o.zone != Zone::Outside
+                            && o.id != me
+                            // Not a permanent entering at the same time (CR 614.12;
+                            // Clone's ruling). A card elsewhere is still there as the
+                            // choice is made (README reading 15).
+                            && !(o.zone == Zone::Battlefield && self.entering.contains(&o.id))
                     })
                     .filter(|o| filter_matches(of, &self.view(o.id).unwrap(), cx))
                     .map(|o| OptionValue::Object(o.id))
@@ -1270,6 +1349,10 @@ impl<'a> Engine<'a> {
                     z.enter.copy_of = Some(*src);
                     z.enter.copy_add_types = add_types.clone();
                     z.enter.chars = None;
+                    if *tapped {
+                        // "Enter tapped as a copy": only when a copy is chosen (Vesuva).
+                        z.enter.tapped = true;
+                    }
                 }
                 Applied::Continue
             }
@@ -1408,6 +1491,9 @@ impl<'a> Engine<'a> {
                 let mut plan: Vec<Vec<Pending>> = vec![];
                 for t in cost {
                     let mut step = self.instantiate(t, eff, cx, p, None, None);
+                    if step.is_empty() {
+                        continue; // revealing a card: nothing happens (CR 701.20b)
+                    }
                     for q in &mut step {
                         if let Event::PayLife { player, amount } = q.ev {
                             // Committed until it's paid (CR 614.12b).
@@ -1416,6 +1502,11 @@ impl<'a> Engine<'a> {
                         }
                     }
                     plan.push(step);
+                }
+                if plan.is_empty() {
+                    // Nothing to do first: it enters with the step's other events (README
+                    // reading 18).
+                    return Applied::Continue;
                 }
                 plan.push(vec![Pending {
                     ev: p.ev.clone(),
@@ -1455,7 +1546,9 @@ impl<'a> Engine<'a> {
                         PreventAmount::All => amount,
                         PreventAmount::Up(k) => (*k).min(amount),
                         PreventAmount::HalfRoundedUp => amount.div_ceil(2),
-                        PreventAmount::Shield => self.shield_amount(eff, cx, &p.ev, amount, rest),
+                        PreventAmount::Shield => {
+                            self.shield_amount(eff, cx, &p.ev, amount, rest, true)
+                        }
                     }
                 };
                 if let Some(e) = self.effects.iter_mut().find(|e| e.id == eff.id) {
@@ -1537,6 +1630,44 @@ impl<'a> Engine<'a> {
                 }
                 Applied::Continue
             }
+            Action::RedirectNext { to } => {
+                let Event::Damage {
+                    recipient, amount, ..
+                } = p.ev.clone()
+                else {
+                    return Applied::Continue;
+                };
+                // CR 614.9 (Harm's Way's ruling: "if that permanent or player can't be dealt
+                // damage at the time ..., the damage can't be redirected"); the shield stays.
+                let from_left = matches!(recipient, Target::Player(pl) if self.state.player(pl).is_none_or(|x| x.left_game));
+                if !self.can_be_dealt_damage(*to) || from_left {
+                    return Applied::Continue;
+                }
+                let n = self.shield_amount(eff, cx, &p.ev, amount, rest, false);
+                if n == 0 {
+                    return Applied::Continue;
+                }
+                if let Some(e) = self.effects.iter_mut().find(|e| e.id == eff.id) {
+                    e.shield = Some(e.shield.unwrap_or(0).saturating_sub(n));
+                }
+                if n < amount {
+                    // The rest of the damage stays with its recipient: an event of its own,
+                    // of the same step, which this effect has had its opportunity on (614.5).
+                    let mut rest_ev = p.ev.clone();
+                    if let Event::Damage { amount: a, .. } = &mut rest_ev {
+                        *a = amount - n;
+                    }
+                    self.split_off.push(p.child(rest_ev));
+                }
+                if let Event::Damage {
+                    recipient, amount, ..
+                } = &mut p.ev
+                {
+                    *recipient = *to;
+                    *amount = n;
+                }
+                Applied::Continue
+            }
             Action::LifeFloor { floor } => {
                 if let Event::LoseLife { player, amount, .. } = &mut p.ev {
                     let life = self.state.player(*player).map_or(0, |x| x.life);
@@ -1546,16 +1677,20 @@ impl<'a> Engine<'a> {
                 }
                 Applied::Continue
             }
-            Action::ModifyCount { multiply, add } => {
+            Action::ModifyCount {
+                multiply,
+                divide,
+                add,
+            } => {
                 let f = |n: u32| {
-                    i64::from(n)
-                        .saturating_mul(i64::from(*multiply))
-                        .saturating_add(*add)
-                        .clamp(0, i64::from(u32::MAX)) as u32
+                    (i64::from(n).saturating_mul(i64::from(*multiply))
+                        / i64::from((*divide).max(1)))
+                    .saturating_add(*add)
+                    .clamp(0, i64::from(u32::MAX)) as u32
                 };
-                let kind = match &eff.pattern {
-                    Pattern::PutCounters { counter, .. } => counter.clone(),
-                    _ => None,
+                let (kind, by_rel) = match &eff.pattern {
+                    Pattern::PutCounters { counter, by, .. } => (counter.clone(), *by),
+                    _ => (None, None),
                 };
                 match &mut p.ev {
                     Event::PutCounters { amount, .. } => *amount = f(*amount),
@@ -1565,8 +1700,23 @@ impl<'a> Engine<'a> {
                         *amount = f(*amount)
                     }
                     Event::ZoneChange(z) => {
-                        for (k, n) in z.enter.counters.iter_mut() {
-                            if kind.as_ref().is_none_or(|c| c == k) && *n > 0 {
+                        // The kinds the effect applies to: of its kind, put by its player
+                        // (Vorinclex: "each of those kinds of counters").
+                        let kinds: Vec<String> = z
+                            .enter
+                            .counters
+                            .iter()
+                            .filter(|(k, n)| {
+                                **n > 0
+                                    && kind.as_ref().is_none_or(|c| c == *k)
+                                    && by_rel.is_none_or(|r| {
+                                        rel_matches(r, self.enter_putter(z, k), cx.you)
+                                    })
+                            })
+                            .map(|(k, _)| k.clone())
+                            .collect();
+                        for k in kinds {
+                            if let Some(n) = z.enter.counters.get_mut(&k) {
                                 *n = f(*n);
                             }
                         }
@@ -1619,7 +1769,8 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// How much of a prevention shield to spend on this damage (CR 615.7).
+    /// How much of a prevention shield to spend on this damage (CR 615.7), or of a
+    /// "the next N damage ... is dealt to ... instead" effect's (`prevention` false).
     fn shield_amount(
         &mut self,
         eff: &Effect,
@@ -1627,6 +1778,7 @@ impl<'a> Engine<'a> {
         ev: &Event,
         amount: u32,
         rest: &[Event],
+        prevention: bool,
     ) -> u32 {
         let rem = self
             .effects
@@ -1636,14 +1788,9 @@ impl<'a> Engine<'a> {
             .unwrap_or(0);
         let others: u32 = rest
             .iter()
-            .filter(|r| {
-                matches!(
-                    r,
-                    Event::Damage {
-                        preventable: true,
-                        ..
-                    }
-                )
+            .filter(|r| match r {
+                Event::Damage { preventable, .. } => *preventable || !prevention,
+                _ => false,
             })
             .filter(|r| self.pattern_matches(&eff.pattern, r, cx))
             .map(|r| r.amount())
@@ -1660,11 +1807,17 @@ impl<'a> Engine<'a> {
             .rev()
             .map(|n| OptionValue::Amount(n as i64))
             .collect();
-        let chooser = self.affected_player(ev);
+        // A prevention shield: the player or the controller of the permanent (615.7). The
+        // next N damage redirected: "You choose which 2 damage is redirected" (Harm's Way).
+        let (chooser, rule) = if prevention {
+            (self.affected_player(ev), "615.7")
+        } else {
+            (cx.you, "614.9")
+        };
         let i = self.decide_one(
             chooser,
             DecisionKind::ShieldAmount,
-            "615.7",
+            rule,
             describe(ev),
             opts,
         );
@@ -1711,11 +1864,51 @@ impl<'a> Engine<'a> {
                 let p = self.player_expr(*player, cx, ev, None);
                 self.choosable(p, *zone, filter, cx.this).len() >= *count as usize
             }
+            Template::Reveal {
+                player,
+                filter,
+                behold,
+            } => !self.revealable(*player, filter, *behold, cx, ev).is_empty(),
             _ => {
                 let _ = eff;
                 true
             }
         }
+    }
+
+    /// The cards `player` could reveal from their hand (and, to behold, the permanents
+    /// they control) matching `filter`, other than the entering object. A card entering
+    /// the battlefield from that hand at the same time can be revealed (Port Town's
+    /// ruling: "you may reveal the other land"); a permanent entering at the same time
+    /// isn't on the battlefield yet.
+    fn revealable(
+        &self,
+        player: PlayerExpr,
+        filter: &ObjFilter,
+        behold: bool,
+        cx: Ctx,
+        ev: &Event,
+    ) -> Vec<ObjectId> {
+        let p = self.player_expr(player, cx, ev, None);
+        let me = ev.entering().map(|z| z.object);
+        let fcx = Ctx {
+            you: p,
+            this: cx.this,
+        };
+        self.state
+            .objects
+            .iter()
+            .filter(|o| Some(o.id) != me)
+            .filter(|o| match o.zone {
+                Zone::Hand => o.owner == p,
+                Zone::Battlefield => {
+                    behold && o.controller_or_owner() == p && !self.entering.contains(&o.id)
+                }
+                _ => false,
+            })
+            .filter(|o| filter_matches(filter, &self.view(o.id).unwrap(), fcx))
+            .map(|o| o.id)
+            .collect()
     }
 
     /// Objects `p` could choose in `zone` matching `filter` (its "you" is `p`).
@@ -1840,6 +2033,8 @@ impl<'a> Engine<'a> {
                     counter: counter.clone(),
                     amount: amt(self, *amount),
                     by_effect: true,
+                    // The effect's controller puts them (README reading 16).
+                    by: Some(cx.you),
                 }],
                 None => vec![],
             },
@@ -1933,6 +2128,29 @@ impl<'a> Engine<'a> {
                     })
                     .collect()
             }
+            Template::RemoveAllDamage { object } => self
+                .obj_expr(*object, eff, ev)
+                .map(|o| Event::RemoveAllDamage { object: o })
+                .into_iter()
+                .collect(),
+            Template::Destroy { object } => match self.obj_expr(*object, eff, ev) {
+                Some(o) => {
+                    let mut z =
+                        ZoneChange::new(o, Zone::Battlefield, Zone::Graveyard, Cause::Destroy);
+                    if let Event::ZoneChange(d) = ev {
+                        if matches!(d.cause, Cause::Destroy | Cause::StateBasedDestroy) {
+                            // What destroyed the replaced permanent destroys this one
+                            // (umbra armor's ruling).
+                            z.cause = d.cause;
+                            z.produced_by = d.produced_by;
+                        }
+                    }
+                    vec![Event::ZoneChange(z)]
+                }
+                None => vec![],
+            },
+            // Revealing moves nothing (CR 701.20b).
+            Template::Reveal { .. } => vec![],
             Template::ForEach { players, template } => {
                 let ps: Vec<PlayerId> = self
                     .state
@@ -2260,6 +2478,7 @@ impl<'a> Engine<'a> {
                 counter: k.clone(),
                 amount: *n,
                 by_effect: true,
+                by: Some(self.enter_putter(z, k)),
             };
             if self.probe_entered(z, &chars, ctrl, &probe) {
                 blocked.push(k.clone());
@@ -2322,6 +2541,8 @@ impl<'a> Engine<'a> {
                     }
                     o.zone = z.to;
                     o.controller = matches!(z.to, Zone::Stack).then_some(o.owner);
+                    // A new object (CR 400.7), with only the counters it's put there with.
+                    o.counters = z.with_counters.clone();
                     let owner = o.owner;
                     let id = o.id;
                     for pl in &mut self.state.players {
@@ -2522,7 +2743,7 @@ impl<'a> Engine<'a> {
     /// The results of damage that is dealt (CR 120.3, 120.4c).
     fn damage_results(&self, group: &[Event]) -> Vec<Event> {
         let mut life_loss: BTreeMap<PlayerId, u32> = BTreeMap::new();
-        let mut counters: BTreeMap<(Target, String), u32> = BTreeMap::new();
+        let mut counters: BTreeMap<(Target, String, PlayerId), u32> = BTreeMap::new();
         let mut marked: BTreeMap<ObjectId, u32> = BTreeMap::new();
         let mut removed: BTreeMap<(Target, String), u32> = BTreeMap::new();
         let mut lifelink: BTreeMap<ObjectId, (PlayerId, u32)> = BTreeMap::new();
@@ -2538,10 +2759,12 @@ impl<'a> Engine<'a> {
             };
             let src = self.state.obj(*source);
             let kw = |k: &str| src.is_some_and(|o| o.chars.has_keyword(k));
+            // The source's controller puts the counters (CR 120.3b, 120.3d).
+            let putter = src.map(|o| o.controller_or_owner()).unwrap_or(0);
             match recipient {
                 Target::Player(p) => {
                     if kw("infect") {
-                        let key = (*recipient, "poison".to_string());
+                        let key = (*recipient, "poison".to_string(), putter);
                         add_to(counters.entry(key).or_default(), *amount);
                     } else {
                         add_to(life_loss.entry(*p).or_default(), *amount);
@@ -2565,7 +2788,7 @@ impl<'a> Engine<'a> {
                     }
                     if obj.chars.has_type(CardType::Creature) {
                         if kw("wither") || kw("infect") {
-                            let key = (*recipient, "-1/-1".to_string());
+                            let key = (*recipient, "-1/-1".to_string(), putter);
                             add_to(counters.entry(key).or_default(), *amount);
                         } else {
                             add_to(marked.entry(*o).or_default(), *amount);
@@ -2587,7 +2810,7 @@ impl<'a> Engine<'a> {
                 from_damage: true,
             });
         }
-        for ((t, k), n) in counters {
+        for ((t, k, by), n) in counters {
             // Counters that are the result of damage (CR 120.3b, 120.3d) aren't put by an
             // effect (CR 614.16), whether the damage is combat damage or not: Selesnya Loft
             // Gardens' ruling (2012-06-01), "Any -1/-1 counters that are placed on a
@@ -2597,6 +2820,7 @@ impl<'a> Engine<'a> {
                 counter: k,
                 amount: n,
                 by_effect: false,
+                by: Some(by),
             });
         }
         for (o, n) in marked {

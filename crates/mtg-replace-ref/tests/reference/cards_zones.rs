@@ -39,6 +39,7 @@ fn anafenza(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> Eff
                 to: vec![Zone::Graveyard],
                 causes: vec![],
                 by: None,
+                object_in_from_zone: false,
             },
         ],
     };

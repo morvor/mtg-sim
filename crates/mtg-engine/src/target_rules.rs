@@ -194,6 +194,69 @@ pub fn change_targets_among(
     how: TargetChange,
     forced: Option<&[Entity]>,
 ) -> bool {
+    // The differential harness's record of the change (inert unless recording).
+    let exported = if crate::stack_export::recording() {
+        export_change_begin(g, id, how, forced)
+    } else {
+        None
+    };
+    let changed = change_targets_among_inner(g, chooser, id, how, forced);
+    if let Some(rec) = exported {
+        crate::stack_export::change_end(g, rec, id, changed);
+    }
+    changed
+}
+
+/// What [`change_targets_among`] offers, for the differential harness
+/// (`stack_export`): for each target (every mode, slot and position, in order), whether it
+/// was legal before the change and the new targets it may be changed to.
+fn export_change_begin(
+    g: &mut Game,
+    id: ObjectId,
+    how: TargetChange,
+    forced: Option<&[Entity]>,
+) -> Option<crate::stack_export::ChangeRec> {
+    if !g.is_live(id) || g.obj(id).zone != Zone::Stack {
+        return None;
+    }
+    if g.dirty {
+        g.recompute();
+    }
+    let body = g.stack_body(id);
+    let orig: Vec<ChosenMode> = g.obj(id).stack.as_deref()?.chosen.clone();
+    let mut legal_before = Vec::new();
+    let mut alternatives = Vec::new();
+    for (cm, m) in orig.iter().enumerate() {
+        for (slot, v) in m.targets.iter().enumerate() {
+            for pos in 0..v.len() {
+                let i = Instance { cm, slot, pos };
+                legal_before.push(legal_at(g, id, &body, &orig, i));
+                let alts = match spec_of(&body, &orig, i) {
+                    Some(spec) => {
+                        let ctx = ctx_at(g, id, &orig, i);
+                        let original = entity_at(&orig, i);
+                        g.legal_target_candidates(spec, &ctx, id)
+                            .into_iter()
+                            .filter(|c| *c != original && *c != Entity::Object(id))
+                            .filter(|c| forced.is_none_or(|f| f.contains(c)))
+                            .collect()
+                    }
+                    None => vec![],
+                };
+                alternatives.push(alts);
+            }
+        }
+    }
+    crate::stack_export::change_begin(g, id, &body, how, forced, legal_before, alternatives)
+}
+
+fn change_targets_among_inner(
+    g: &mut Game,
+    chooser: PlayerId,
+    id: ObjectId,
+    how: TargetChange,
+    forced: Option<&[Entity]>,
+) -> bool {
     if !g.is_live(id) || g.obj(id).zone != Zone::Stack {
         return false;
     }
@@ -316,6 +379,7 @@ pub fn change_targets_among(
             }
         }
     }
+    crate::stack_export::change_attempt(&cur);
     // CR 115.7e: only the final set of targets is evaluated.
     let final_ok = instances.iter().enumerate().all(|(j, i)| {
         let changed = entity_at(&cur, *i) != entity_at(&orig, *i);

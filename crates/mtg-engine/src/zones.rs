@@ -79,14 +79,17 @@ pub struct ZoneState {
     /// (see [`Game::move_objects`]).
     #[serde(skip)]
     pub entry_batch_uses: Option<Vec<u32>>,
-    /// While the events of a simultaneous batch of zone changes are offered to the
-    /// replacement effects (see [`Game::move_objects`]): the static replacement abilities
-    /// that existed as the batch was proposed. One whose source an earlier event's
-    /// replacement moved meanwhile still applies to the batch's other events (CR 614.4:
-    /// Kalitas, Traitor of Ghet exiling another Kalitas instead of its dying, the other's
-    /// effect still applies to the creatures dying at the same time).
+    /// While the events of a simultaneous batch (zone changes, [`Game::move_objects`];
+    /// damage, [`Game::deal_damage_batch`]; destructions, [`Game::destroy_all_by`] and the
+    /// state-based actions' check) are offered to the replacement effects: the static
+    /// replacement abilities that existed as the batch was proposed (CR 614.4), and only
+    /// those. One whose source an earlier event's replacement moved meanwhile still applies
+    /// to the batch's other events (Kalitas, Traitor of Ghet exiling another Kalitas
+    /// instead of its dying, the other's effect still applies to the creatures dying at the
+    /// same time); one whose source those instructions put onto the battlefield doesn't.
+    /// See [`Game::open_batch_statics`].
     #[serde(skip)]
-    pub batch_statics: Option<Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>>,
+    pub batch_statics: Option<Vec<BatchStatic>>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -1368,4 +1371,38 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         }
     }
     true
+}
+
+/// A static replacement ability as [`ZoneState::batch_statics`] keeps it: its source, the
+/// source's controller, its timestamp, the ability and its definition.
+pub type BatchStatic = (ObjectId, PlayerId, Timestamp, Ability, ReplacementDef);
+
+impl Game {
+    /// CR 614.4: a simultaneous batch of events is about to be offered to the replacement
+    /// effects. The static replacement abilities that exist now are the ones that apply to
+    /// all its events ([`ZoneState::batch_statics`], read by the pipeline's candidates):
+    /// also once a replacement of an earlier event has carried out instructions that moved
+    /// their source (register `replacing-instructions-run-as-the-effect-applies`: the
+    /// instructions run as the effect applies), and not those of a permanent those
+    /// instructions put onto the battlefield. A batch whose events are part of an
+    /// enclosing batch's (a replacement's instructions, the zone changes destructions
+    /// become) happens at the same time as it (CR 614.6): the enclosing batch's are the
+    /// ones that apply to it, so the effect of a permanent an earlier event's instructions
+    /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
+    /// has two or more events (with one, nothing changes unless it's part of an enclosing
+    /// batch). Returns the enclosing batch's, which the caller restores
+    /// (`self.zones.batch_statics = ...`) once its events are performed.
+    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<Vec<BatchStatic>> {
+        let prev = self.zones.batch_statics.take();
+        if simultaneous || prev.is_some() {
+            if self.dirty {
+                self.recompute();
+            }
+            self.zones.batch_statics = Some(match &prev {
+                Some(enclosing) => enclosing.clone(),
+                None => self.statics.replacements.clone(),
+            });
+        }
+        prev
+    }
 }

@@ -131,6 +131,7 @@ fn merge(a: &mut ObjFilter, b: ObjFilter) -> Option<()> {
     }
     one(&mut a.types, b.types)?;
     a.not_types.extend(b.not_types);
+    a.not_subtypes.extend(b.not_subtypes);
     one(&mut a.colors, b.colors)?;
     one(&mut a.subtypes, b.subtypes)?;
     opt(&mut a.name, b.name)?;
@@ -199,6 +200,8 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
             Filter::Token => o.token = Some(false),
             Filter::Card => o.token = Some(true),
             Filter::Source => o.other = true,
+            // "non-Human" (reference: `not_subtypes`).
+            Filter::Subtype(t) => o.not_subtypes.push(t.to_string()),
             _ => return None,
         },
         Filter::Type(t) => o.types.push(card_type(*t)?),
@@ -226,6 +229,8 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
             _ => return None,
         },
         Filter::Objects(ids) if ids.len() == 1 => o.is = Some(ids[0].0),
+        // "Enchanted creature" (as `In(AttachedTo)`).
+        Filter::AttachedToSource => o.is = Some(cx.attached?),
         _ => return None,
     }
     Some(o)
@@ -286,6 +291,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             let entering = *to == Some(ZoneKind::Battlefield);
             (
                 Pattern::ZoneChange {
+                    object_in_from_zone: false,
                     object: filter(f, cx, entering)?,
                     from: zones(from)?,
                     to: zones(to)?,
@@ -296,6 +302,22 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             )
         }
         ReplacementEvent::Dies(f) => (Pattern::dies(filter(f, cx, false)?), is_source(f)),
+        // "If a player would discard this card" (madness, CR 702.35a): a card put from a
+        // hand into a graveyard by a discard, wherever it would go.
+        ReplacementEvent::Discard(p, f) => (
+            Pattern::ZoneChange {
+                object_in_from_zone: false,
+                object: filter(f, cx, false)?,
+                from: vec![Zone::Hand],
+                to: vec![],
+                causes: vec![mtg_replace_ref::Cause::Discard],
+                by: match p {
+                    PlayerFilter::Any => None,
+                    p => Some(player_filter(p)?),
+                },
+            },
+            is_source(f),
+        ),
         ReplacementEvent::Draw(p) => (
             Pattern::Draw {
                 player: player_filter(p)?,
@@ -354,6 +376,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             kind,
         } => (
             Pattern::PutCounters {
+                by: None,
                 on: recipient(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
@@ -364,13 +387,28 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             on_objects,
             on_players,
             kind,
-            by: None,
+            by,
             effect_only,
         } => (
             Pattern::PutCounters {
+                // (Who puts them, CR 122.6a: Vorinclex's ruling.)
+                by: match by {
+                    Some(p) => Some(player_rel(p)?),
+                    None => None,
+                },
                 on: recipient(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: *effect_only,
+            },
+            false,
+        ),
+        // "If you would put one or more counters on a permanent or player" (Vorinclex).
+        ReplacementEvent::PutCountersBy { by, kind } => (
+            Pattern::PutCounters {
+                by: Some(player_rel(by)?),
+                on: RecipientFilter::any(),
+                counter: kind.as_ref().map(|k| k.to_string()),
+                effect_only: false,
             },
             false,
         ),
@@ -533,6 +571,37 @@ impl Env {
                 counter: kind.to_string(),
                 amount: self.amount(n)?,
             }],
+            // Umbra armor (CR 702.89a): "instead remove all damage marked on it and destroy
+            // this Aura".
+            AEffect::Custom(c) if c.as_str() == mtg_engine::kw::umbra_armor::REMOVE_DAMAGE => {
+                vec![Template::RemoveAllDamage {
+                    object: ObjExpr::EventObject,
+                }]
+            }
+            AEffect::Destroy {
+                what: Sel::This,
+                no_regen: false,
+            } => vec![Template::Destroy {
+                object: ObjExpr::Source,
+            }],
+            // "Sacrifice a creature" (the player chooses).
+            AEffect::Sacrifice {
+                who,
+                filter: f,
+                count,
+            } => vec![Template::Sacrifice {
+                player: self.player(who)?,
+                filter: filter(
+                    f,
+                    &Cx {
+                        src: 0,
+                        attached: None,
+                    },
+                    false,
+                )
+                .filter(|o| !o.this && !o.other && o.is.is_none())?,
+                count: Some(fixed(count)?),
+            }],
             AEffect::SetLife { who, n } => vec![Template::SetLife {
                 player: self.player(who)?,
                 amount: self.amount(n)?,
@@ -612,14 +681,25 @@ fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
     })
 }
 
-/// A destination the reference can say: a zone (its position in a library, face up).
+/// A destination the reference can say: a zone (its position in a library, face up), with
+/// counters of fixed numbers on the card there (`with_counters`).
 fn simple(d: &Destination) -> bool {
     d.zone != ZoneKind::Battlefield
         && !d.face_down
-        && d.with_counters.is_empty()
+        && with_counters(d).is_some()
         && !d.noted_counters
         && d.attached_to.is_none()
         && d.with_mods.is_empty()
+}
+
+/// "Exile it with a void counter on it" (Dauthi Voidwalker): the counters the card has in
+/// its new zone, `None` when a number isn't a constant.
+fn with_counters(d: &Destination) -> Option<std::collections::BTreeMap<String, u32>> {
+    let mut m = std::collections::BTreeMap::new();
+    for (k, v) in &d.with_counters {
+        *m.entry(k.to_string()).or_insert(0) += fixed(v)?;
+    }
+    Some(m)
 }
 
 /// What the effect does to an event of `pat`.
@@ -653,14 +733,16 @@ pub fn action(
             Action::EnterUnderYourControl
         }
         ReplacementAction::EnterTransformed if entering(pat) => Action::EnterBackFaceUp,
+        // ("... enter tapped as a copy ...", Vesuva: tapped only if a copy is chosen; the
+        // candidates on the battlefield, or in another zone, "any creature card in a
+        // graveyard", Body Double, or one given card, "that card", Dynamic Cloner: the
+        // reference's `of.zone` and `of.is`.)
         ReplacementAction::EnterAsCopy {
             filter: f,
             optional,
-            tapped: false,
+            tapped,
         } if entering(pat) => Action::EnterAsCopy {
-            // (The reference's candidates are permanents: not "a creature card in a
-            // graveyard", Body Double, nor "that card", a card linked to it, Dynamic
-            // Cloner.)
+            tapped: *tapped,
             of: filter(
                 f,
                 &Cx {
@@ -668,8 +750,7 @@ pub fn action(
                     attached: None,
                 },
                 false,
-            )
-            .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield) && o.is.is_none())?,
+            )?,
             optional: *optional,
             add_types: vec![],
         },
@@ -678,16 +759,21 @@ pub fn action(
         ReplacementAction::MoveInstead(d) | ReplacementAction::RevealAndMoveInstead(d)
             if simple(d) =>
         {
-            Action::ChangeDestination { to: zone(d.zone)? }
+            Action::ChangeDestination {
+                counters: with_counters(d)?,
+                to: zone(d.zone)?,
+            }
         }
         // "... instead. Return it at the beginning of the next end step." / "When you do,
         // ...": what follows is a delayed or reflexive triggered ability (CR 603.7, 603.12),
         // which happens after the event; the event's replacement is the action.
+        // (Madness's "When this card is exiled this way, its owner may cast it", CR 702.35a,
+        // our engine's custom effect: a triggered ability's.)
         ReplacementAction::Then(inner, e)
             if matches!(
                 e.as_ref(),
                 AEffect::DelayedTrigger { .. } | AEffect::Reflexive { .. } | AEffect::AtNext { .. }
-            ) =>
+            ) || matches!(e.as_ref(), AEffect::Custom(c) if c.starts_with("madness_exiled")) =>
         {
             return action(inner, pat, from, cx)
         }
@@ -701,6 +787,36 @@ pub fn action(
                 _ => return None,
             },
         },
+        // "The next N damage ... is dealt to [target] instead" (Harm's Way, CR 614.9): a
+        // redirection with a remaining amount.
+        ReplacementAction::RedirectNext(sel, v) if damage => {
+            let From::Instance { remaining, .. } = from else {
+                return None;
+            };
+            shield = Some(remaining.or(fixed(v))?);
+            Action::RedirectNext {
+                to: match sel {
+                    Sel::This => mtg_replace_ref::Target::Object(cx.src),
+                    Sel::All(Filter::Objects(v)) if v.len() == 1 => {
+                        mtg_replace_ref::Target::Object(v[0].0)
+                    }
+                    Sel::Players(PlayerRef::Player(p)) => {
+                        mtg_replace_ref::Target::Player(p.0 as u32)
+                    }
+                    _ => return None,
+                },
+            }
+        }
+        // "Half that many ..., rounded down" (Vorinclex): that many minus half, rounded up.
+        ReplacementAction::Subtract(Value::Div(n, 2, true))
+            if counting && matches!(n.as_ref(), Value::EventAmount) =>
+        {
+            Action::ModifyCount {
+                multiply: 1,
+                divide: 2,
+                add: 0,
+            }
+        }
         ReplacementAction::Prevent => match pat {
             // (A "can't" effect: `cant_of`.)
             Pattern::PutCounters { .. } => return None,
@@ -732,15 +848,18 @@ pub fn action(
             factor: u32::try_from(*k).ok()?,
         },
         ReplacementAction::Multiply(k) if counting => Action::ModifyCount {
+            divide: 1,
             multiply: u32::try_from(*k).ok()?,
             add: 0,
         },
         ReplacementAction::Add(v) if damage => Action::AddDamage { amount: fixed(v)? },
         ReplacementAction::Add(v) if counting => Action::ModifyCount {
+            divide: 1,
             multiply: 1,
             add: i64::from(fixed(v)?),
         },
         ReplacementAction::Subtract(v) if counting => Action::ModifyCount {
+            divide: 1,
             multiply: 1,
             add: -i64::from(fixed(v)?),
         },
@@ -757,8 +876,15 @@ pub fn action(
             }
         }
         ReplacementAction::Multiply(k) if life => Action::ModifyCount {
+            divide: 1,
             multiply: u32::try_from(*k).ok()?,
             add: 0,
+        },
+        // ("If you would gain life, you gain that much life plus 1 instead.")
+        ReplacementAction::Add(v) if life => Action::ModifyCount {
+            divide: 1,
+            multiply: 1,
+            add: i64::from(fixed(v)?),
         },
         ReplacementAction::Instead(e) => Action::ReplaceWith {
             events: templates(e)?,
@@ -779,6 +905,17 @@ fn entering(p: &Pattern) -> bool {
 /// choices made as it enters, in order.
 fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
     Some(match e {
+        // "As this enters, you may pay N life. If you don't, it enters tapped." (CR 614.12a)
+        AEffect::Seq(v) if optional_cost(v).is_some() => {
+            vec![Action::EnterOptionalCost {
+                cost: optional_cost(v)?,
+            }]
+        }
+        // (A branch of "if [condition], ..." that does nothing, `def_with_logged`.)
+        AEffect::Noop => vec![],
+        // "... and with trample": a continuous effect from the moment it enters, on its
+        // abilities, which the reference's events don't show.
+        AEffect::OnEntry(inner) if grants_abilities_only(inner) => vec![],
         AEffect::Seq(v) => {
             let mut out = vec![];
             for x in v {
@@ -802,6 +939,88 @@ fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
     })
 }
 
+/// "You may pay N life. If you don't, it enters tapped": the cost (as the reference's
+/// instructions), or `None` for anything else.
+fn optional_cost(v: &[AEffect]) -> Option<Vec<Template>> {
+    let [AEffect::PayOptional {
+        who: PlayerRef::You,
+        cost,
+        then,
+        otherwise,
+    }, AEffect::If {
+        cond: ab::Condition::Not(c),
+        then: tapped,
+        otherwise: none,
+    }] = v
+    else {
+        return None;
+    };
+    if !matches!(c.as_ref(), ab::Condition::PrevHappened)
+        || !matches!(tapped.as_ref(), AEffect::EnterTapped)
+        || !matches!(none.as_ref(), AEffect::Noop)
+        || !matches!(then.as_ref(), AEffect::Noop)
+        || !matches!(otherwise.as_ref(), AEffect::Noop)
+        || cost.mana.is_some()
+        || cost.parts.is_empty()
+    {
+        return None;
+    }
+    let cx = Cx {
+        src: 0,
+        attached: None,
+    };
+    cost.parts
+        .iter()
+        .map(|p| match p {
+            ab::CostPart::PayLife(n) => Some(Template::PayLife {
+                player: PlayerExpr::You,
+                amount: AmountExpr::Fixed(fixed(n)?),
+            }),
+            // "You may reveal a Plains or Island card from your hand" (CR 701.20).
+            ab::CostPart::RevealFromHand { filter: f, count } if fixed(count) == Some(1) => {
+                Some(Template::Reveal {
+                    player: PlayerExpr::You,
+                    filter: filter(f, &cx, false)?,
+                    behold: false,
+                })
+            }
+            // "You may behold a [quality]" (CR 701.4a: reveal it from your hand or choose
+            // it among the permanents you control).
+            ab::CostPart::Effect(e) => match e.as_ref() {
+                AEffect::KeywordAction {
+                    action: ab::KeywordAction::Behold,
+                    who: PlayerRef::You,
+                    what: Sel::All(f),
+                    n,
+                } if fixed(n) == Some(1) => Some(Template::Reveal {
+                    player: PlayerExpr::You,
+                    filter: filter(f, &cx, false)?,
+                    behold: true,
+                }),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// A continuous effect that only gives the permanent keywords or abilities.
+fn grants_abilities_only(e: &AEffect) -> bool {
+    match e {
+        AEffect::Modify {
+            what: Sel::This,
+            mods,
+            ..
+        } => mods.iter().all(|m| {
+            matches!(
+                m,
+                ab::Modification::AddKeyword(_) | ab::Modification::AddAbility(_)
+            )
+        }),
+        _ => false,
+    }
+}
+
 /// The options of an "as this enters, choose ..." choice (CR 614.12a).
 fn choice_set(k: &ChoiceKind) -> Option<ChoiceSet> {
     let words = |v: &[&str]| ChoiceSet::Labels(v.iter().map(|s| s.to_string()).collect());
@@ -822,6 +1041,13 @@ fn choice_set(k: &ChoiceKind) -> Option<ChoiceSet> {
         ChoiceKind::CreatureType => {
             ChoiceSet::Labels(mtg_engine::types::subtype_lists().creature.clone())
         }
+        ChoiceKind::OddOrEven => words(&["odd", "even"]),
+        // A card name, or a number: our engine asks them as decisions the comparison
+        // doesn't replay (`Decision::NameCard`, a number), and what's chosen doesn't change
+        // the events the reference shows: one placeholder option, no decision on either
+        // side.
+        ChoiceKind::CardName | ChoiceKind::CardNameFiltered(_) => words(&["(a card name)"]),
+        ChoiceKind::Number { .. } => words(&["(a number)"]),
         ChoiceKind::CreatureTypeOtherThan(except) => ChoiceSet::Labels(
             mtg_engine::types::subtype_lists()
                 .creature
@@ -844,11 +1070,18 @@ pub fn effect(
     cx: &Cx,
     from: From<'_>,
 ) -> Option<Effect> {
-    // A self-replacement effect of a resolving spell (CR 614.15) is the spell's.
-    if def.self_replacement {
+    let (mut pattern, self_only) = pattern(&def.event, cx)?;
+    // A self-replacement effect of a resolving spell (CR 614.15) is the spell's. A
+    // permanent's own "as this enters" effect our ability language marks as one (to have it
+    // applied first, 616.1a) is a static ability of the permanent for the rules, translated
+    // as such: where the order matters, the comparison shows it.
+    if def.self_replacement
+        && !(matches!(from, From::Static)
+            && self_only
+            && matches!(def.action, ReplacementAction::AsEnters(_)))
+    {
         return None;
     }
-    let (mut pattern, self_only) = pattern(&def.event, cx)?;
     if let From::Instance {
         locked: Some(ids), ..
     } = from
@@ -891,10 +1124,56 @@ pub fn effect_of_parts(
     cx: &Cx,
     from: From<'_>,
 ) -> Option<Effect> {
+    // "... enter as a copy of X, except [exceptions]" (CR 707.9b): our ability language
+    // says the exceptions as a part of their own; the reference's copy takes the card
+    // types it adds ("except it's an artifact in addition to its other types"). Exceptions
+    // to its subtypes, supertypes, keywords and abilities change nothing its events show
+    // (an effect looking at those types on the entering copy would, and would show as a
+    // disagreement); any other exception isn't translated.
+    let (exceptions, defs): (Vec<&ReplacementDef>, Vec<&ReplacementDef>) =
+        defs.iter().partition(|d| {
+            d.self_replacement
+                && matches!(&d.action, ReplacementAction::AsEnters(e)
+                    if matches!(e.as_ref(), AEffect::EnterCopyExceptions(_)))
+        });
+    let mut add_types: Vec<CardType> = Vec::new();
+    for d in &exceptions {
+        let ReplacementAction::AsEnters(e) = &d.action else {
+            return None;
+        };
+        let AEffect::EnterCopyExceptions(mods) = e.as_ref() else {
+            return None;
+        };
+        for m in mods {
+            match m {
+                ab::Modification::AddTypes(v) => {
+                    for t in v {
+                        add_types.push(card_type(*t)?);
+                    }
+                }
+                ab::Modification::AddSubtypes(_)
+                | ab::Modification::AllCreatureTypes
+                | ab::Modification::AddSupertypes(_)
+                | ab::Modification::RemoveSupertypes(_)
+                | ab::Modification::AddKeyword(_)
+                | ab::Modification::AddAbility(_) => {}
+                _ => return None,
+            }
+        }
+    }
     let mut parts = defs
         .iter()
         .map(|d| effect(d, id, controller, timestamp, cx, from))
         .collect::<Option<Vec<Effect>>>()?;
+    if !exceptions.is_empty() {
+        let [copy] = parts.as_mut_slice() else {
+            return None;
+        };
+        let Action::EnterAsCopy { add_types: a, .. } = &mut copy.action else {
+            return None;
+        };
+        a.extend(add_types);
+    }
     if parts.len() == 1 {
         return parts.pop();
     }
@@ -1034,7 +1313,10 @@ pub fn counter_effects(
                 o.id,
                 ctl,
                 Pattern::dies(ObjFilter::this()),
-                Action::ChangeDestination { to: Zone::Exile },
+                Action::ChangeDestination {
+                    counters: Default::default(),
+                    to: Zone::Exile,
+                },
             )
             .at(o.timestamp)
             .named("Finality counter"),
@@ -1047,9 +1329,30 @@ pub fn counter_effects(
 /// [`def_of`], with an "enters with N counters" amount that isn't a constant replaced by
 /// the number our log evaluated for it as the event was proposed (X, kicker, ...).
 pub fn def_with_amount(v: &serde_json::Value, amount: Option<i64>) -> Option<ReplacementDef> {
+    def_with_logged(v, amount, None)
+}
+
+/// [`def_with_amount`], with an "as this enters, if [condition], ..." definition reduced
+/// to the branch our log says its condition takes as the event is proposed
+/// (`ReplSnap::cond`: kicker, escape, "if you control a Swamp"): the reference has no
+/// language for those conditions, so it's given the instruction that happens.
+pub fn def_with_logged(
+    v: &serde_json::Value,
+    amount: Option<i64>,
+    cond: Option<bool>,
+) -> Option<ReplacementDef> {
     let mut d = def_of(v)?;
     if let (ReplacementAction::EnterWithCounters(_, n), Some(a)) = (&mut d.action, amount) {
         *n = Value::Const(i32::try_from(a).ok()?);
+    }
+    if let (ReplacementAction::AsEnters(e), Some(holds)) = (&mut d.action, cond) {
+        if let AEffect::If {
+            then, otherwise, ..
+        } = e.as_ref()
+        {
+            let branch = if holds { then } else { otherwise };
+            *e = branch.clone();
+        }
     }
     Some(d)
 }
@@ -1085,11 +1388,32 @@ pub fn restriction(r: &ab::Restriction, cx: &Cx, locked: Option<&[u32]>) -> Opti
         // ("Can't enter the battlefield", CR 614.17d, isn't in the reference's model: it's
         // checked against the permanent as replacement effects have it enter.)
         R::CantBeSacrificed(f) => Pattern::ZoneChange {
+            object_in_from_zone: false,
             object: filter(f, cx, false)?,
             from: vec![Zone::Battlefield],
             to: vec![],
             causes: vec![mtg_replace_ref::Cause::Sacrifice],
             by: None,
+        },
+        // "Creature cards in graveyards and libraries can't enter the battlefield" (CR
+        // 614.17d; Grafdigger's Cage's ruling: the card as it is in that zone).
+        R::CantEnterFrom { what, zones } => Pattern::ZoneChange {
+            object: filter(what, cx, false)?,
+            from: zones.iter().map(|z| zone(*z)).collect::<Option<_>>()?,
+            to: vec![Zone::Battlefield],
+            causes: vec![],
+            by: None,
+            object_in_from_zone: true,
+        },
+        // "[Permanents] can't enter the battlefield": checked against the permanent as it
+        // would exist there (CR 614.17d).
+        R::CantEnter(f) | R::CantEnterBattlefield(f) => Pattern::ZoneChange {
+            object: filter(f, cx, true)?,
+            from: vec![],
+            to: vec![Zone::Battlefield],
+            causes: vec![],
+            by: None,
+            object_in_from_zone: false,
         },
         R::DamageCantBePrevented
         | R::SourceDamageCantBePrevented(_)
