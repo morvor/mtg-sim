@@ -19,16 +19,26 @@ use std::sync::Arc;
 /// 603.3b).
 pub const TRIGGERED_ABILITY_REMOVED: &str = "triggered ability removed (603.3c-d)";
 
+/// `Event::Custom` name: a triggered ability that triggered is never put on the stack,
+/// because the player who would control it has left the game (CR 800.4d); `obj` is its last
+/// known information (an ability object out of every zone, as it would have been put on the
+/// stack, without modes or targets), `player` that player. It had triggered all the same
+/// (CR 603.2), so an ability that triggers on it triggering does: an opponent's Aboleth
+/// Spawn copies it (from that information, CR 707.10).
+pub const TRIGGERED_ABILITY_NOT_PUT_ON_STACK: &str =
+    "triggered ability not put on the stack (800.4d)";
+
 /// The triggered ability (and its source) an event says triggered, for abilities that
 /// trigger on another ability triggering: one put on the stack
-/// (`Event::AbilityTriggeredOnStack`) or one removed as it would have been put there
-/// ([`TRIGGERED_ABILITY_REMOVED`]).
+/// (`Event::AbilityTriggeredOnStack`), one removed as it would have been put there
+/// ([`TRIGGERED_ABILITY_REMOVED`]) or one never put there because its controller left the
+/// game ([`TRIGGERED_ABILITY_NOT_PUT_ON_STACK`]).
 pub fn ability_that_triggered(g: &Game, ev: &Event) -> Option<(ObjectId, ObjectId)> {
     match ev {
         Event::AbilityTriggeredOnStack { ability, source } => Some((*ability, *source)),
         Event::Custom {
             name, obj: Some(a), ..
-        } if name == TRIGGERED_ABILITY_REMOVED => {
+        } if name == TRIGGERED_ABILITY_REMOVED || name == TRIGGERED_ABILITY_NOT_PUT_ON_STACK => {
             match g.try_obj(*a)?.stack.as_deref().map(|s| &s.kind) {
                 Some(StackKind::Triggered { source, .. }) => Some((*a, *source)),
                 _ => None,
@@ -868,9 +878,10 @@ impl Game {
                     }
                     // "This ability triggers only once." / "only twice each turn": each time it
                     // would trigger, additional times included (Acrobatic Cheerleader's
-                    // rulings).
-                    let times =
-                        crate::trigger_limits::allowed(self, src, a.uid, t.limit, 1 + extra);
+                    // rulings); "only once each turn" likewise allows no additional time
+                    // (register `once-each-turn-caps-additional-triggers`).
+                    let wanted = if t.once_per_turn { 1 } else { 1 + extra };
+                    let times = crate::trigger_limits::allowed(self, src, a.uid, t.limit, wanted);
                     let info = self.seen_as_triggered(info);
                     for _ in 0..times {
                         self.trigger_order += 1;
@@ -1183,9 +1194,14 @@ impl Game {
                         .entry(a.uid)
                         .or_insert(0) += 1;
                 }
-                // CR 603.2d: effects may make an ability trigger additional times.
-                let times =
-                    1 + self.additional_triggers(src, &t.trigger, &base, ev, lookback.as_deref());
+                // CR 603.2d: effects may make an ability trigger additional times — not one
+                // that triggers "only once each turn", which has just triggered this turn
+                // (register `once-each-turn-caps-additional-triggers`).
+                let times = if t.once_per_turn {
+                    1
+                } else {
+                    1 + self.additional_triggers(src, &t.trigger, &base, ev, lookback.as_deref())
+                };
                 // "This ability triggers only once." / "only twice each turn": each time it
                 // would trigger, additional times included (Acrobatic Cheerleader's
                 // rulings).
@@ -2688,10 +2704,17 @@ impl Game {
                 use crate::events::TriggeringEvent as E;
                 let cause_ok = match (&**cause, info.triggered_by) {
                     // The permanent that entered (an ability triggering on a zone change
-                    // also records the card it was in the zone it came from) or the
-                    // attacking creature.
-                    (TriggerCond::EntersBattlefield(f), Some(E::Entered))
-                    | (TriggerCond::Attacks(f), Some(E::Attacked)) => {
+                    // also records the card it was in the zone it came from), as it entered
+                    // (CR 603.2: the ability triggered then; it may have left since, even
+                    // the game with its owner, CR 800.4a).
+                    (TriggerCond::EntersBattlefield(f), Some(E::Entered)) => info
+                        .object
+                        .is_some_and(|o| match self.matched_as_entered(o, f, &ctx) {
+                            Some((m, _)) => m,
+                            None => self.matches(o, f, &ctx),
+                        }),
+                    // The attacking creature.
+                    (TriggerCond::Attacks(f), Some(E::Attacked)) => {
                         info.object.is_some_and(|o| self.matches(o, f, &ctx))
                     }
                     // The permanent as it last existed on the battlefield.
@@ -2948,6 +2971,14 @@ impl Game {
                 continue;
             }
             if self.eval_cond(c, &ctx) {
+                // CR 603.4: with an intervening "if" clause, it triggers only if that
+                // condition is true too (Lurking Jackals' "if this permanent is an
+                // enchantment" once it has become a creature).
+                if let Some(i) = &t.intervening_if {
+                    if !self.eval_cond(i, &ctx) {
+                        continue;
+                    }
+                }
                 self.state_triggers_active.insert(key);
                 self.trigger_order += 1;
                 found.push(PendingTrigger {
@@ -3002,6 +3033,17 @@ impl Game {
                 if pending || on_stack {
                     continue;
                 }
+                // CR 603.4: an intervening "if" clause must hold as it triggers.
+                if let Some(i) = &t.intervening_if {
+                    let mut c = ctx.clone();
+                    c.event = Some(EventInfo {
+                        object: Some(o),
+                        ..Default::default()
+                    });
+                    if !self.eval_cond(i, &c) {
+                        continue;
+                    }
+                }
                 self.trigger_order += 1;
                 found.push(PendingTrigger {
                     source: src,
@@ -3028,11 +3070,30 @@ impl Game {
         if pending.is_empty() {
             return;
         }
-        self.put_in_apnap_order(pending);
+        // CR 800.4d: those a player who has left the game would control aren't put on the
+        // stack (they triggered all the same, CR 603.2).
+        let (gone, pending): (Vec<PendingTrigger>, Vec<PendingTrigger>) = pending
+            .into_iter()
+            .partition(|t| !self.player(t.controller).in_game());
+        if !gone.is_empty() {
+            for t in gone {
+                self.trigger_not_put_on_stack(t);
+            }
+            self.flush_events();
+        }
+        // First part: those whose trigger condition isn't another ability triggering. Any of
+        // the others already waiting (one that triggered on an ability that was never put
+        // on the stack) go in the second part.
+        let (second, first): (Vec<PendingTrigger>, Vec<PendingTrigger>) = pending
+            .into_iter()
+            .partition(|t| triggers_on_an_ability_triggering(&t.ability));
+        self.pending_triggers.extend(second);
+        self.put_in_apnap_order(first);
         // CR 603.3b, second part: the abilities that trigger on another ability triggering
         // (Historian's Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension). The
         // engine sees them trigger as that ability is put on the stack (or removed from it
-        // for want of a legal target, 603.3d), so they're waiting now: each player in APNAP
+        // for want of a legal target, 603.3d, or not put there because its controller left
+        // the game, 800.4d), so they're waiting now: each player in APNAP
         // order puts theirs on the stack before state-based actions are checked again.
         // Abilities that triggered on anything else meanwhile (an ability becoming the
         // target of one being put on the stack: ward, heroic) wait for that check ("then
@@ -3081,7 +3142,58 @@ impl Game {
                 self.put_trigger_on_stack(mine[i].clone());
             }
         }
-        // Triggers controlled by players who left the game are removed (CR 800.4a).
+        // Triggers controlled by players who left the game aren't put on the stack (CR
+        // 800.4d; `put_triggers_on_stack` took them out).
+    }
+
+    /// CR 603.2, 800.4d: `t` triggered, but isn't put on the stack because the player who
+    /// would control it has left the game. Abilities that trigger on an ability triggering
+    /// see it all the same: its last known information is kept as an ability object out of
+    /// every zone (as it would have been put on the stack, with no modes or targets chosen)
+    /// and reported by [`TRIGGERED_ABILITY_NOT_PUT_ON_STACK`] (the events are processed
+    /// with the next ones).
+    pub(crate) fn trigger_not_put_on_stack(&mut self, t: PendingTrigger) {
+        let id = crate::stack::create_stack_ability(
+            self,
+            t.source,
+            t.controller,
+            t.ability.clone(),
+            StackKind::Triggered {
+                source: t.source,
+                ability: t.ability.clone(),
+            },
+            Some(t.event.clone()),
+            t.source_lki.clone(),
+        );
+        self.stack.retain(|x| *x != id);
+        self.objects[id.0 as usize].zone = Zone::Nowhere;
+        // No modes or targets were chosen for it (CR 603.3c): one with none to choose is
+        // complete as it is; one that needed them has none (a copy of it does nothing, like
+        // a copy of one removed for want of a target; interpretation
+        // `copy-of-a-trigger-never-put-on-the-stack`).
+        let body = t.body.clone().unwrap_or_else(|| match &t.ability.kind {
+            AbilityKind::Triggered(tr) => tr.body.clone(),
+            _ => Body::default(),
+        });
+        if body.modal.is_none() && body.targets.is_empty() {
+            if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
+                si.chosen = vec![ChosenMode {
+                    mode: None,
+                    targets: vec![],
+                    divided: vec![],
+                    target_players: vec![],
+                }];
+            }
+        }
+        if let Some(saved) = t.saved {
+            self.saved_ctx.insert(id, saved);
+        }
+        self.emit(Event::Custom {
+            name: TRIGGERED_ABILITY_NOT_PUT_ON_STACK.into(),
+            player: Some(t.controller),
+            obj: Some(id),
+            amount: 0,
+        });
     }
 
     fn put_trigger_on_stack(&mut self, t: PendingTrigger) {

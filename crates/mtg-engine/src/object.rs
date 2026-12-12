@@ -578,6 +578,13 @@ pub struct GameObject {
     /// the Equipment attached to it as it last existed there (CR 608.2h).
     #[serde(default)]
     pub last_attached_to: Option<Entity>,
+    /// The resolving spell or ability during which it became unattached that way (an
+    /// earlier instruction moved the object, CR 701.3d): that spell or ability's later
+    /// references to what it's attached to ("destroy enchanted land and this Aura deals 2
+    /// damage to that land's controller") are to that object as it last existed (CR 608.2c,
+    /// 608.2h).
+    #[serde(default)]
+    pub unattached_while: Option<ObjectId>,
     pub timestamp: Timestamp,
     /// Hasn't been continuously controlled since its controller's most recent turn began
     /// (CR 302.6 "summoning sickness").
@@ -764,6 +771,7 @@ impl GameObject {
             deathtouch_damage: false,
             attached_to: None,
             last_attached_to: None,
+            unattached_while: None,
             timestamp: 0,
             summoning_sick: true,
             control_since: 0,

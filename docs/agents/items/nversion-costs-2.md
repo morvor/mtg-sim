@@ -25,3 +25,17 @@ Compare the two the way nversion-combat-2 compared combat (docs/agents/reports/n
 Report: records compared/skipped per reason, disagreements by class, bugs fixed, readings checked, entries registered.
 Effort high; every classification as our bug or a reading reviewed at max. Merge the branch before landing.
 `cargo test --workspace` passes; yield row; notify.
+
+STATUS (review, Dec 11): done. `mtg-tools costs-diff` (export `crates/mtg-engine/src/costs_export.rs`, harness
+`crates/mtg-tools/src/costs_diff/`) compares the engine's total costs, order of reductions, mana values, payability,
+greatest X offered and payments with `crates/mtg-costs-ref`: 49,545 records of the test suite (`MTG_COSTS_SNAPSHOT`),
+71 records of 69 scenario boards (a cargo test), 17,795 records of 1000 random cost-heavy games (68 s at 2 jobs); no
+unexplained disagreement, 2 + 2 explained by registered readings, 2,902 + 0 + 779 records skipped by reason. Four
+engine bugs: the reductions applied in the order found (implementer, provisional `cost-reductions-in-the-cheapest-order`);
+the "{G} less for each" kind (Khalni Hydra's) still before Morophon's, which that fix missed (review); and, found by the
+review's X + 1 check, the greatest X offered counting neither what convoke, improvise and delve could pay nor an activated
+ability's reductions (review, two). No reference bug. Readings: 1, 9 and 13 differ (registered), the rest agree (12 structurally, 26 is the reference's own).
+The review added the order-of-reductions and X + 1 checks (the old X check was skipped for nearly every spell with a colored
+symbol beside X), made `known.rs`'s Phyrexian explanation exact, compared the total cost of records skipped only for
+their payment, and ran 13 engine mutants (all caught by (b) or (c)). Nightly: (b) and (c); (a) weekly. Report:
+docs/agents/reports/nversion-costs-2.md (Review).

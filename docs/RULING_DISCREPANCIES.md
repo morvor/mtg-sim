@@ -1006,6 +1006,20 @@ Possible further instances found while compiling this log. They haven't been thr
 conflict process (an investigator and a skeptic), so they aren't entries yet; the coordinator
 decides whether they become a conflict case.
 
+- **Comet Storm and 16 other multikicker cards** (nversion-stack-1 review): "The kicker
+  ability doesn't let you pay a kicker cost more than once." (2024-11-08), on Apex Hawks,
+  Bloodhusk Ritualist, Comet Storm, Deathforge Shaman, Enclave Elite, Everflowing Chalice,
+  Flametongue Yearling, Gnarlid Pack, Joraga Warcaller, Lightkeeper of Emeria, Marshal's
+  Anthem, Quag Vampires, Skitter of Lizards, Spell Contortion, Strength of the Tajuru, Voyager
+  Drake and Wolfbriar Elemental (19 cards have multikicker; Batroc the Leaper and Zethi, Arcane
+  Blademaster don't carry it), beside their Oracle text ("Multikicker {1} (You may pay an
+  additional {1} any number of times as you cast this spell.)", Comet Storm) and CR 702.33c–d
+  ("Multikicker ... means “You may pay an additional [cost] any number of times as you
+  cast this spell.”"; "If a spell has two kicker costs or has multikicker, it may be kicked
+  multiple times."). Likely a template error: the general kicker ruling of the same date
+  copied onto multikicker cards. Not cited or tested by nversion-stack-1 (its Comet Storm test
+  cites the card's other rulings).
+
 - **Avatar Aang // Aang, Master of Elements** (rulings-P049 review): "An ability that triggers
   "whenever you airbend" triggers after the process described by the airbend keyword action
   is complete, even if some or all of the actions were impossible." (2025-10-02) beside

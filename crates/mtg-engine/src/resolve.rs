@@ -94,6 +94,9 @@ impl Game {
                         r.then.extend(v[i + 1..].iter().cloned());
                         break;
                     }
+                    // CR 701.3d: what was attached to an object this instruction moved
+                    // became unattached as it left, before the next instruction.
+                    crate::attach::detach_orphans(self);
                     // CR 603.8: state triggers trigger as soon as the game state matches,
                     // even momentarily during a resolution.
                     self.check_state_triggers();

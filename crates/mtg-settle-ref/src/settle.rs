@@ -61,6 +61,7 @@ pub fn settle(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
     if !input.is_empty() {
         let lookback = lookback_for_input(state, &input);
         let t = triggers::detect(&lookback, state, &input);
+        let t = triggers::once_each_turn(&lookback, state, t);
         if !t.is_empty() {
             anything = true;
             state.pending_triggers.extend(t.iter().cloned());
@@ -71,7 +72,7 @@ pub fn settle(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
     // holds in it have triggered (CR 603.8), even if the first check changes that state
     // (a loss replaced by Lich's Mirror setting the life total, control reverting when a
     // player leaves the game).
-    let st = triggers::detect_state(state);
+    let st = detect_state(state);
     if !st.is_empty() {
         anything = true;
         state.pending_triggers.extend(st.iter().cloned());
@@ -88,7 +89,8 @@ pub fn settle(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
             let mut new_triggers = Vec::new();
             for b in &batches {
                 let events: Vec<Event> = b.performed.iter().map(|p| p.event.clone()).collect();
-                new_triggers.extend(triggers::detect(&b.lookback, state, &events));
+                let t = triggers::detect(&b.lookback, state, &events);
+                new_triggers.extend(triggers::once_each_turn(&b.lookback, state, t));
                 all.extend(b.performed.iter().cloned());
             }
             res.log.push(LogEntry::Check {
@@ -106,7 +108,7 @@ pub fn settle(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
             res.game_over = state.game_over.clone();
             return res;
         }
-        let st = triggers::detect_state(state);
+        let st = detect_state(state);
         if !st.is_empty() {
             anything = true;
             state.pending_triggers.extend(st.iter().cloned());
@@ -138,11 +140,28 @@ pub fn settle(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
     res
 }
 
-/// For input events: the current state plus the last known information of objects the
-/// events say left the battlefield, as phased-in permanents (so their own leaves-the-
+/// State triggers (CR 603.8), with "only once each turn" applied.
+fn detect_state(state: &mut State) -> Vec<PendingTrigger> {
+    let st = triggers::detect_state(state);
+    if st.is_empty() {
+        return st;
+    }
+    let lookback = state.clone();
+    triggers::once_each_turn(&lookback, state, st)
+}
+
+/// For input events: the current state, without the objects the events' zone changes made,
+/// plus the last known information of objects the events say left the battlefield, as phased-in permanents (so their own leaves-the-
 /// battlefield abilities and those of other objects that left at the same time see them).
 fn lookback_for_input(state: &State, events: &[Event]) -> State {
     let mut lb = state.clone();
+    // Objects the events created by moving something didn't exist before them (400.7): a
+    // card put into a graveyard by the same event doesn't see it (reading 28).
+    for e in events {
+        if let Event::ZoneChange { new_id, .. } = e {
+            lb.objects.retain(|o| o.id != *new_id);
+        }
+    }
     for e in events {
         let lki = match e {
             Event::ZoneChange {
@@ -170,7 +189,8 @@ pub fn check_once(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
     let mut new_triggers = Vec::new();
     for b in &batches {
         let events: Vec<Event> = b.performed.iter().map(|p| p.event.clone()).collect();
-        new_triggers.extend(triggers::detect(&b.lookback, state, &events));
+        let t = triggers::detect(&b.lookback, state, &events);
+        new_triggers.extend(triggers::once_each_turn(&b.lookback, state, t));
         all.extend(b.performed.iter().cloned());
     }
     if !all.is_empty() {

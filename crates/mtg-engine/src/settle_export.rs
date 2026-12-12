@@ -8,22 +8,31 @@
 //!
 //! # Recording
 //!
-//! [`Game::settle`] calls the hooks of this module ([`begin`], [`loop_top`], [`after_check`],
-//! [`after_state_triggers`], [`after_placement`], [`end`]); they do nothing unless a
-//! recording is on: a sink installed on the thread ([`set_sink`], used by the harness's
-//! random games) or `MTG_SETTLE_SNAPSHOT=<dir>` ([`SNAPSHOT_ENV`], test runs: every settle
-//! of a test that did something is written to `<dir>/settle-<pid>.jsonl`, with the test's
-//! name). A record is one settle loop:
+//! [`Game::settle`] calls the hooks of this module ([`begin`], [`after_state_triggers_start`],
+//! [`loop_top`], [`after_check`], [`after_state_triggers_between`], [`after_state_triggers`],
+//! [`after_placement`], [`end`]); they do nothing unless a recording is on: a sink installed
+//! on the thread ([`set_sink`], used by the harness's random games) or
+//! `MTG_SETTLE_SNAPSHOT=<dir>` ([`SNAPSHOT_ENV`], test runs: every settle of a test that did
+//! something is written to `<dir>/settle-<pid>.jsonl`, with the test's name). A record is
+//! one settle loop:
 //!
-//! - `steps`: in order, `{"at": "top", "pending": [...], "state": {...}}` each time the loop
-//!   is about to check state-based actions (after the events so far were checked for
-//!   triggers; `"skip": reason` instead of `state` when the state can't be expressed in the
-//!   reference's vocabulary); `{"at": "check", "performed": bool, "actions": [...]}` after
-//!   each check (what it did, read from its events and from the state before it);
-//!   `{"at": "state_triggers", "new": [...]}`; `{"at": "place", "placed": [...], "second":
-//!   [...]}` after the waiting triggered abilities were put on the stack (`placed`: in the
-//!   order they went on it; `second`: those that triggered on one of them triggering and
-//!   went on the stack in the second part of CR 603.3b's process, as waiting abilities);
+//! - `steps`: in order, first `{"at": "state_triggers", "start": true, "new": [...]}`, the
+//!   state triggers found in the state the loop starts from (CR 603.8; they're among the
+//!   first top's waiting abilities); `{"at": "top", "pending": [...], "state": {...}}` each
+//!   time the loop is about to check state-based actions (after the events so far were
+//!   checked for triggers; `"skip": reason` instead of `state` when the state can't be
+//!   expressed in the reference's vocabulary); `{"at": "check", "performed": bool,
+//!   "actions": [...]}` after each check (what it did, read from its events and from the
+//!   state before it);
+//!   `{"at": "state_triggers", "new": [...]}` after a check that performed nothing, and
+//!   `{"at": "state_triggers", "between": true, "new": [...]}` after one that performed
+//!   something (CR 603.8: the state between two checks); `{"at": "place", "placed":
+//!   [...], "second": [...]}` after the waiting triggered abilities were put on the stack
+//!   (`placed`: in the order they went on it; `second`: those that triggered on one of them
+//!   triggering and went on the stack in the second part of CR 603.3b's process, as
+//!   waiting abilities; one that triggered on an ability never put on the stack, CR 800.4d,
+//!   was waiting already and is in the steps' `pending` instead, flagged
+//!   `on_ability_triggering`);
 //! - `did`, `result` (the game's end), `priority` and `cleanup` at the end.
 //!
 //! # Translation
@@ -83,6 +92,10 @@ struct Rec {
     pending_before: BTreeSet<u64>,
     /// The stack's size before triggered abilities were put on it.
     stack_before: usize,
+    /// The abilities that trigger on another ability triggering already waiting before
+    /// triggered abilities were put on the stack (source, ability uid): they triggered on
+    /// one never put on the stack (CR 800.4d) and were listed as waiting, not as `second`.
+    second_waiting: Vec<(ObjectId, u64)>,
     /// Whether anything at all happened (otherwise a test's record isn't written).
     eventful: bool,
     /// The events processed while the current check runs (a check can process events
@@ -117,6 +130,12 @@ struct Pre {
     protectors: Vec<(ObjectId, Option<PlayerId>)>,
     sectors: Vec<(ObjectId, Option<String>)>,
     shields: BTreeMap<ObjectId, u32>,
+    /// How many regenerations the turn's history held.
+    regenerated: usize,
+    /// Bestowed Auras (CR 702.103b).
+    bestowed: BTreeSet<ObjectId>,
+    /// One-shot loss replacement effects (id, player).
+    loss_effects: Vec<(u32, PlayerId)>,
 }
 
 /// What [`begin`] started, handed back to [`end`]. Dropped without [`end`] (a panic
@@ -151,6 +170,7 @@ pub fn begin(g: &Game) -> Started {
             pre: None,
             pending_before: BTreeSet::new(),
             stack_before: 0,
+            second_waiting: Vec::new(),
             eventful: false,
             check_events: None,
         });
@@ -242,6 +262,63 @@ pub fn after_check(g: &Game, performed: bool) {
     });
 }
 
+/// The orders of the abilities waiting now, while a recording is on (for
+/// [`after_state_triggers_start`]).
+pub fn pending_orders(g: &Game) -> BTreeSet<u64> {
+    if !recording() {
+        return BTreeSet::new();
+    }
+    g.pending_triggers.iter().map(|t| t.order).collect()
+}
+
+/// Called after the loop checked state triggers in the state it starts from, before its
+/// first check (CR 603.8): `{"at": "state_triggers", "start": true, "new": [...]}`, before
+/// the first top, whose waiting abilities include them. `before`: the orders of those
+/// waiting before that look ([`pending_orders`]).
+pub fn after_state_triggers_start(g: &Game, before: &BTreeSet<u64>) {
+    if !recording() {
+        return;
+    }
+    let new: Vec<PendingTrigger> = g
+        .pending_triggers
+        .iter()
+        .filter(|t| !before.contains(&t.order) && trigger_flags(&t.ability).1)
+        .cloned()
+        .collect();
+    with_rec(|r| {
+        r.steps
+            .push(json!({"at": "state_triggers", "start": true, "new": pending_json(g, &new)}));
+    });
+}
+
+/// Called after the loop checked state triggers between two checks, after one that
+/// performed something (CR 603.8): `{"at": "state_triggers", "between": true, "new": [...]}`.
+/// The next state's waiting abilities include them; the harness compares them apart from
+/// what the check triggered.
+pub fn after_state_triggers_between(g: &Game) {
+    if !recording() {
+        return;
+    }
+    // (Of the waiting abilities new since the top, the state triggers: the check's own may
+    // be among them too, if it processed its events itself, a player losing.)
+    let before = ACTIVE.with(|a| {
+        a.borrow()
+            .last()
+            .map(|r| r.pending_before.clone())
+            .unwrap_or_default()
+    });
+    let new: Vec<PendingTrigger> = g
+        .pending_triggers
+        .iter()
+        .filter(|t| !before.contains(&t.order) && trigger_flags(&t.ability).1)
+        .cloned()
+        .collect();
+    with_rec(|r| {
+        r.steps
+            .push(json!({"at": "state_triggers", "between": true, "new": pending_json(g, &new)}));
+    });
+}
+
 /// Called after the loop checked state triggers (CR 603.8).
 pub fn after_state_triggers(g: &Game) {
     if !recording() {
@@ -261,11 +338,18 @@ pub fn after_state_triggers(g: &Game) {
         .collect();
     let stack = g.stack.len();
     let orders: BTreeSet<u64> = g.pending_triggers.iter().map(|t| t.order).collect();
+    let second_waiting: Vec<(ObjectId, u64)> = g
+        .pending_triggers
+        .iter()
+        .filter(|t| crate::triggers::triggers_on_an_ability_triggering(&t.ability))
+        .map(|t| (t.source, t.ability.uid))
+        .collect();
     with_rec(|r| {
         r.steps
             .push(json!({"at": "state_triggers", "new": pending_json(g, &new)}));
         r.pending_before = orders;
         r.stack_before = stack;
+        r.second_waiting = second_waiting;
     });
 }
 
@@ -274,7 +358,12 @@ pub fn after_placement(g: &Game) {
     if !recording() {
         return;
     }
-    let from = ACTIVE.with(|a| a.borrow().last().map(|r| r.stack_before).unwrap_or(0));
+    let (from, mut waiting) = ACTIVE.with(|a| {
+        a.borrow_mut()
+            .last_mut()
+            .map(|r| (r.stack_before, std::mem::take(&mut r.second_waiting)))
+            .unwrap_or_default()
+    });
     let mut placed = Vec::new();
     // The abilities that triggered on one of these triggering and went on the stack in the
     // second part of the process (CR 603.3b), as waiting abilities in the reference's terms.
@@ -287,7 +376,13 @@ pub fn after_placement(g: &Game) {
                 "controller": g.obj(id).controller.0,
                 "label": label(ability),
             }));
-            if crate::triggers::triggers_on_an_ability_triggering(ability) {
+            // (Those already waiting were listed as waiting abilities.)
+            let was_waiting = waiting
+                .iter()
+                .position(|w| *w == (*source, ability.uid))
+                .map(|i| waiting.remove(i))
+                .is_some();
+            if crate::triggers::triggers_on_an_ability_triggering(ability) && !was_waiting {
                 let ev = si.and_then(|s| s.event.clone()).unwrap_or_default();
                 second.push(json!({
                     "source": source.0,
@@ -392,6 +487,19 @@ fn pre_of(g: &Game) -> Pre {
             }
         }
     }
+    pre.regenerated = g.history.regenerated.len();
+    pre.bestowed = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|id| crate::kw::bestow::is_bestowed(g, *id))
+        .collect();
+    pre.loss_effects = g
+        .replacements
+        .iter()
+        .filter(|r| matches!(r.def.event, ReplacementEvent::LoseGame(_)) && r.uses != Some(0))
+        .map(|r| (r.id, r.controller))
+        .collect();
     pre.players = g
         .players
         .iter()
@@ -482,6 +590,12 @@ fn actions_of(g: &Game, pre: &Pre, events: &[crate::events::Event]) -> Vec<J> {
     for (id, zone, counters, attached, kind) in &pre.objects {
         let o = g.obj(*id);
         if moved.contains(id) {
+            // Unattached before it moved: its creature had left (CR 701.3d; the check
+            // began with that), then this check put it into the graveyard (704.5m). One
+            // that left while attached isn't "unattached" in the reference's terms.
+            if attached.is_some() && o.attached_to.is_none() {
+                out.push(json!({"a": "unattach", "object": id.0}));
+            }
             continue;
         }
         if o.zone == Zone::Nowhere && *zone != Zone::Nowhere {
@@ -512,11 +626,33 @@ fn actions_of(g: &Game, pre: &Pre, events: &[crate::events::Event]) -> Vec<J> {
         if attached.is_some() && o.attached_to != *attached {
             out.push(json!({"a": "unattach", "object": id.0}));
         }
-        if let Some(n) = pre.shields.get(id) {
-            if shields(g, *id) < *n {
-                out.push(json!({"a": "regenerated", "object": id.0}));
-            }
+    }
+    // Bestowed Auras that ceased to be bestowed (CR 702.103f).
+    for id in &pre.bestowed {
+        if g.is_live(*id)
+            && g.obj(*id).zone == Zone::Battlefield
+            && !crate::kw::bestow::is_bestowed(g, *id)
+        {
+            out.push(json!({"a": "unbestow", "object": id.0}));
         }
+    }
+    // One-shot loss replacements used up (for the decision's replay; not compared).
+    for (rid, p) in &pre.loss_effects {
+        if !g
+            .replacements
+            .iter()
+            .any(|r| r.id == *rid && r.uses != Some(0))
+        {
+            out.push(
+                json!({"a": "loss_effect_used", "player": p.0, "label": format!("effect {rid}")}),
+            );
+        }
+    }
+    // Regenerations (CR 701.19): by a shield (one used up) or by a static ability.
+    for r in g.history.regenerated.iter().skip(pre.regenerated) {
+        let before = pre.shields.get(r).copied().unwrap_or(0);
+        let by_static = shields(g, *r) >= before;
+        out.push(json!({"a": "regenerated", "object": r.0, "by_static": by_static}));
     }
     for (id, before) in &pre.protectors {
         if g.is_live(*id) && g.obj(*id).zone == Zone::Battlefield {
@@ -733,13 +869,19 @@ fn pending_json(g: &Game, list: &[PendingTrigger]) -> Vec<J> {
 pub fn export(g: &Game) -> Result<J, Skip> {
     match g.config.variant {
         Variant::GrandMelee => return Err("Grand Melee (several stacks)".into()),
-        Variant::Emperor => return Err("Emperor".into()),
         Variant::Vanguard => return Err("Vanguard".into()),
         _ => {}
     }
-    if g.config.range_of_influence.is_some() || !g.config.player_ranges.is_empty() {
-        return Err("limited range of influence".into());
-    }
+    // Limited range of influence (CR 801): the players within each player's range, as
+    // determined when the turn began (801.2c). Emperors (CR 809).
+    let ranged = crate::multiplayer::range::option_used(g);
+    let emperor = g.config.variant == Variant::Emperor;
+    let emperor_seats = if emperor {
+        let teams: Vec<u8> = g.players.iter().map(|q| q.team).collect();
+        crate::multiplayer::setup::emperor_seats(&teams)
+    } else {
+        Vec::new()
+    };
     let two_headed = g.config.variant == Variant::TwoHeadedGiant;
     let n = g.players.len();
     let mut players = Vec::new();
@@ -757,10 +899,29 @@ pub fn export(g: &Game) -> Result<J, Skip> {
             "drew_from_empty_library".into(),
             json!(p.drew_from_empty_library),
         );
-        if teams_used {
+        if teams_used || emperor {
             pj.insert("team".into(), json!(p.team));
         }
+        if ranged && crate::multiplayer::range::range_of(g, pid).is_some() {
+            let within: Vec<u8> = match g.multiplayer.range.within.get(&pid) {
+                Some(v) => v.iter().map(|q| q.0).collect(),
+                None => g
+                    .player_ids()
+                    .into_iter()
+                    .filter(|q| crate::multiplayer::range::player_in_range(g, pid, *q))
+                    .map(|q| q.0)
+                    .collect(),
+            };
+            pj.insert("range".into(), json!(within));
+        }
+        if emperor_seats.contains(&pid.idx()) {
+            pj.insert("emperor".into(), json!(true));
+        }
         pj.insert("left_game".into(), json!(!p.in_game()));
+        pj.insert(
+            "starting_life".into(),
+            json!(g.eval_value(&Value::StartingLife, &Ctx::new(None, pid))),
+        );
         pj.insert("lost".into(), json!(p.has_lost));
         if let Some(s) = p.speed {
             pj.insert("speed".into(), json!(s));
@@ -818,26 +979,46 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         }
         players.push(J::Object(pj));
     }
-    // "If you would lose the game, instead shuffle ... into your library ... and your life
-    // total becomes N" (Lich's Mirror) is translated onto its source; other replacement
-    // effects on losing the game aren't.
+    // "If you would lose the game, instead ..." (CR 614, 104.3): static abilities onto
+    // their sources (permanents), one-shot effects ("the next time you would lose the game
+    // this turn") onto their players, labelled by the effect.
     let mut lose_replacements: BTreeMap<ObjectId, J> = BTreeMap::new();
     for (src, _, _, _, d) in &g.statics.replacements {
         if !matches!(d.event, ReplacementEvent::LoseGame(_)) {
             continue;
         }
-        match lose_replacement(d) {
-            Some(j) => {
-                lose_replacements.insert(*src, j);
-            }
-            None => return Err("replacement effect on losing the game".into()),
+        if g.obj(*src).zone != Zone::Battlefield || g.obj(*src).phased_out {
+            return Err("replacement effect on losing the game: not of a permanent".into());
         }
+        let ins = loss_instructions(d)
+            .map_err(|w| format!("replacement effect on losing the game: {w}"))?;
+        lose_replacements.insert(
+            *src,
+            json!({"kind": "loss_replacement", "instructions": ins}),
+        );
     }
-    if g.replacements
-        .iter()
-        .any(|r| matches!(r.def.event, ReplacementEvent::LoseGame(_)))
-    {
-        return Err("replacement effect on losing the game".into());
+    for r in &g.replacements {
+        // (A used-up one stays listed with no uses left.)
+        if !matches!(r.def.event, ReplacementEvent::LoseGame(_)) || r.uses == Some(0) {
+            continue;
+        }
+        if r.uses != Some(1) {
+            return Err("replacement effect on losing the game: not a one-shot effect".into());
+        }
+        let ins = loss_instructions(&r.def)
+            .map_err(|w| format!("replacement effect on losing the game: {w}"))?;
+        let pj = players
+            .iter_mut()
+            .find(|p| p["id"] == json!(r.controller.0))
+            .ok_or("replacement effect on losing the game: no such player")?;
+        let list = pj
+            .as_object_mut()
+            .ok_or("player")?
+            .entry("loss_replacements")
+            .or_insert(json!([]));
+        if let J::Array(a) = list {
+            a.push(json!({"label": format!("effect {}", r.id), "instructions": ins}));
+        }
     }
     let mut teams = Vec::new();
     if two_headed {
@@ -858,6 +1039,7 @@ pub fn export(g: &Game) -> Result<J, Skip> {
     let mut tx = Tx {
         g,
         translated: Vec::new(),
+        untranslated: Vec::new(),
         lose_replacements,
     };
     for id in g.live_objects() {
@@ -930,9 +1112,15 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         "commander": g.config.variant == Variant::Commander,
         "archenemy": g.config.variant == Variant::Archenemy || g.config.archenemy,
         "planechase": g.config.variant == Variant::Planechase || g.config.planechase,
+        "emperor": emperor,
     });
     let cleanup = g.turn.step == Step::Cleanup && g.turn.stage != Stage::Priority;
     let translated: Vec<J> = tx.translated.iter().map(|(s, l)| json!([s.0, l])).collect();
+    let untranslated: Vec<J> = tx
+        .untranslated
+        .iter()
+        .map(|(s, l, w)| json!([s.0, l, w]))
+        .collect();
     // Replacement effects on zone changes (the reference models only regeneration).
     let moves_replaced = |e: &ReplacementEvent, a: &ReplacementAction| {
         matches!(
@@ -993,6 +1181,7 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         }),
         "next_id": g.objects.len() as u32 + 2_000_000,
         "translated": translated,
+        "untranslated": untranslated,
     }))
 }
 
@@ -1000,6 +1189,8 @@ struct Tx<'a> {
     g: &'a Game,
     /// (source, label) of every translated triggered ability.
     translated: Vec<(ObjectId, String)>,
+    /// (source, label, why) of every triggered ability with no translation.
+    untranslated: Vec<(ObjectId, String, String)>,
     /// Translated loss replacements by source.
     lose_replacements: BTreeMap<ObjectId, J>,
 }
@@ -1085,6 +1276,29 @@ impl Tx<'_> {
             json!(has_kw(o, KeywordKind::Indestructible)),
         );
         m.insert("timestamp".into(), json!(o.timestamp));
+        // Keyword abilities (read by filters), and the objects that dealt it damage this
+        // turn ("dealt damage by ~ this turn"; by object, CR 400.7).
+        let mut kws: Vec<String> = c
+            .abilities
+            .iter()
+            .filter_map(|a| a.keyword())
+            .map(|k| k.kind.name().to_lowercase())
+            .collect();
+        kws.sort();
+        kws.dedup();
+        if !kws.is_empty() {
+            m.insert("keywords".into(), json!(kws));
+        }
+        let damaged_by: Vec<u32> = g
+            .history
+            .damage_by_source
+            .iter()
+            .filter(|(_, t)| *t == id)
+            .map(|(s, _)| s.0)
+            .collect();
+        if !damaged_by.is_empty() {
+            m.insert("damaged_by_this_turn".into(), json!(damaged_by));
+        }
         if c.has_supertype(Supertype::World) {
             m.insert("world_since".into(), json!(o.world_since.unwrap_or(0) + 1));
         }
@@ -1110,52 +1324,54 @@ impl Tx<'_> {
         }
         // Triggered abilities in the reference's vocabulary.
         let mut triggers = Vec::new();
-        let functions = on_bf || (o.zone == Zone::Command);
-        if functions {
-            for a in &c.abilities {
-                // Undying and persist (CR 702.93a, 702.79a): "When this permanent dies, if
-                // it had no +1/+1 (-1/-1) counters on it, ...".
-                if let AbilityKind::Keyword(k) = &a.kind {
-                    let counter = match k.kind {
-                        KeywordKind::Undying => counters::PLUS1,
-                        KeywordKind::Persist => counters::MINUS1,
-                        _ => continue,
-                    };
-                    if on_bf {
-                        // Named as the keyword (the instance a granting effect gives may be
-                        // worded "undying"; the waiting ability is named "Undying").
-                        let lab = k.kind.name().to_string();
-                        triggers.push(json!({"label": lab, "event": {"kind": "dies", "filter": {"this": true, "without_counter": counter}}}));
-                        self.translated.push((id, lab));
-                    }
-                    continue;
-                }
-                let AbilityKind::Triggered(t) = &a.kind else {
-                    continue;
+        for a in &c.abilities {
+            // Undying and persist (CR 702.93a, 702.79a): "When this permanent dies, if
+            // it had no +1/+1 (-1/-1) counters on it, ...".
+            if let AbilityKind::Keyword(k) = &a.kind {
+                let counter = match k.kind {
+                    KeywordKind::Undying => counters::PLUS1,
+                    KeywordKind::Persist => counters::MINUS1,
+                    _ => continue,
                 };
-                let zone_ok = match t.zone {
-                    FunctionZone::Battlefield => on_bf,
-                    FunctionZone::Command => o.zone == Zone::Command,
-                    _ => false,
-                };
-                if !zone_ok
-                    || t.intervening_if.is_some()
-                    || t.once_per_turn
-                    || t.do_once_per_turn
-                    || t.limit.is_some()
-                    || t.is_mana_ability
-                {
+                if on_bf {
+                    // Named as the keyword (the instance a granting effect gives may be
+                    // worded "undying"; the waiting ability is named "Undying").
+                    let lab = k.kind.name().to_string();
+                    triggers.push(json!({"label": lab, "event": {"kind": "dies", "filter": {"this": true, "without_counter": counter}}}));
+                    self.translated.push((id, lab));
+                }
+                continue;
+            }
+            let AbilityKind::Triggered(t) = &a.kind else {
+                continue;
+            };
+            // The zones it functions from (CR 113.6): the reference reads whether the
+            // source is there (looking back for abilities that look back).
+            let zones = match t.zone {
+                FunctionZone::Battlefield if on_bf => json!([]),
+                FunctionZone::Command if o.zone == Zone::Command => json!([]),
+                FunctionZone::Graveyard if on_bf || matches!(o.zone, Zone::Graveyard(_)) => {
+                    json!(["graveyard"])
+                }
+                FunctionZone::Battlefield | FunctionZone::Command | FunctionZone::Graveyard => {
+                    continue
+                }
+                z => {
+                    self.untranslated
+                        .push((id, label(a), format!("functions from {z:?}")));
                     continue;
                 }
-                let lab = label(a);
-                let evs = translate_trigger(g, id, &t.trigger, &a.text.to_lowercase());
-                if evs.is_empty() {
-                    continue;
+            };
+            if t.is_mana_ability {
+                continue;
+            }
+            let lab = label(a);
+            match trigger_json(g, id, o.controller, a, t, zones) {
+                Ok(list) => {
+                    triggers.extend(list);
+                    self.translated.push((id, lab));
                 }
-                for ev in evs {
-                    triggers.push(json!({"label": lab, "event": ev, "intervening_if": true}));
-                }
-                self.translated.push((id, lab));
+                Err(why) => self.untranslated.push((id, lab, why)),
             }
         }
         m.insert("triggers".into(), J::Array(triggers));
@@ -1170,13 +1386,25 @@ impl Tx<'_> {
                     if dying_additional(sources, cause.as_deref()) {
                         statics.push(json!({"effect": {"kind": "dying_triggers_additional_time"}}));
                     } else if !additional_irrelevant(cause.as_deref()) {
-                        let what = cause
-                            .as_deref()
-                            .map(|c| format!("{c:?}").chars().take(40).collect::<String>())
-                            .unwrap_or_else(|| "any event".into());
-                        return Err(format!("other additional-trigger effect: {what}"));
+                        let ctx = Ctx::new(Some(id), o.controller);
+                        let j =
+                            with_choices(g, &ctx, || additional_trigger(sources, cause.as_deref()))
+                                .map_err(|w| format!("other additional-trigger effect: {w}"))?;
+                        statics.push(json!({ "effect": j }));
                     }
                 }
+            }
+            // "If [this] would be destroyed, regenerate it" (CR 701.19b).
+            for (src, _, _, _, d) in &g.statics.replacements {
+                if *src != id || !matches!(d.action, ReplacementAction::Regenerate) {
+                    continue;
+                }
+                let affects = match &d.event {
+                    ReplacementEvent::Destroy(f) if !d.optional => filter_why(f),
+                    _ => Err("not a destruction".into()),
+                }
+                .map_err(|w| format!("static regeneration: {w}"))?;
+                statics.push(json!({"effect": {"kind": "regenerate", "affects": affects}}));
             }
             if let Some(r) = self.lose_replacements.get(&id) {
                 statics.push(json!({ "effect": r }));
@@ -1202,7 +1430,7 @@ impl Tx<'_> {
                 return Err("lethal damage from one source only".into());
             }
             if crate::kw::keeps_unattached_aura(g, id) {
-                return Err("bestowed Aura".into());
+                return Err("bestowed Aura that's a creature".into());
             }
         }
         if c.is(CardType::Planeswalker)
@@ -1211,19 +1439,24 @@ impl Tx<'_> {
         {
             return Err("planeswalker kept at zero loyalty".into());
         }
-        if c.has_subtype("Aura") && crate::kw::keeps_unattached_aura(g, id) {
-            return Err("bestowed Aura".into());
+        // A bestowed Aura (CR 702.103b): it ceases to be bestowed instead of going to the
+        // graveyard (702.103f).
+        if c.has_subtype("Aura") && crate::kw::bestow::is_bestowed(g, id) {
+            m.insert("bestowed".into(), json!(true));
+        } else if c.has_subtype("Aura") && crate::kw::keeps_unattached_aura(g, id) {
+            return Err("an Aura that stays unattached other than bestowed".into());
         }
         let n = shields(g, id);
         if n > 0 {
             m.insert("regeneration_shields".into(), json!(n));
         }
-        if g.statics
-            .replacements
-            .iter()
-            .any(|(_, _, _, _, d)| matches!(d.action, ReplacementAction::Regenerate))
-        {
-            return Err("static regeneration".into());
+        // Static regeneration is exported on its source (a permanent); from anywhere else
+        // it isn't.
+        if g.statics.replacements.iter().any(|(s, _, _, _, d)| {
+            matches!(d.action, ReplacementAction::Regenerate)
+                && (g.obj(*s).zone != Zone::Battlefield || g.obj(*s).phased_out)
+        }) {
+            return Err("static regeneration from outside the battlefield".into());
         }
         if g.restricted_obj(id, |r| match r {
             Restriction::CantBeRegenerated(f) => Some(f),
@@ -1241,11 +1474,16 @@ impl Tx<'_> {
             );
             if c.has_subtype("Aura") {
                 let ctx = Ctx::new(Some(id), o.controller);
+                // An Aura attached to a card in another zone ("enchant creature card in a
+                // graveyard", Animate Dead): legal in that zone, as the engine judges it.
+                let card_zone = match t {
+                    Entity::Object(h) if g.is_live(h) && g.obj(h).zone != Zone::Battlefield => {
+                        Some(zone_name(g.obj(h).zone))
+                    }
+                    _ => None,
+                };
                 let legal = match t {
                     Entity::Object(h) => {
-                        if g.is_live(h) && g.obj(h).zone != Zone::Battlefield {
-                            return Err("Aura attached to a card outside the battlefield".into());
-                        }
                         crate::attach::enchant_filter(c).is_some_and(|f| g.matches(h, &f, &ctx))
                     }
                     Entity::Player(p) => crate::attach::enchant_player(c)
@@ -1258,6 +1496,9 @@ impl Tx<'_> {
                         || c.is(CardType::Battle)
                         || crate::attach::legal_aura_attachment(g, id, t));
                 let enchant = match (t, legal) {
+                    (_, true) if card_zone.is_some() => {
+                        json!({"card_in_zone": {"zone": card_zone, "filter": {}}})
+                    }
                     (Entity::Player(_), true) => json!({"player": "any"}),
                     (_, true) => json!({"permanent": {}}),
                     (_, false) => json!({"permanent": {"name": "(engine: can't enchant this)"}}),
@@ -1380,39 +1621,79 @@ impl Tx<'_> {
     }
 }
 
-/// "If you would lose the game, instead shuffle your hand, your graveyard, and all
-/// permanents you own into your library, then draw seven cards and your life total becomes
-/// 20." (Lich's Mirror) in the reference's terms; `None` for any other loss replacement.
-fn lose_replacement(d: &ReplacementDef) -> Option<J> {
-    if !matches!(d.event, ReplacementEvent::LoseGame(PlayerFilter::You)) || d.optional {
-        return None;
+/// "If you would lose the game, instead [instructions]" (CR 614, 104.3; Lich's Mirror,
+/// Exquisite Archangel, The Golden Throne, Stunning Reversal) in the reference's terms, or
+/// why it has none.
+fn loss_instructions(d: &ReplacementDef) -> Result<Vec<J>, String> {
+    if !matches!(d.event, ReplacementEvent::LoseGame(PlayerFilter::You)) {
+        return Err("a loss replacement for another player".into());
+    }
+    if d.optional {
+        return Err("an optional loss replacement".into());
     }
     let ReplacementAction::Instead(e) = &d.action else {
-        return None;
+        return Err("a loss replacement that isn't \"instead\"".into());
     };
-    let Effect::Seq(parts) = e.as_ref() else {
-        return None;
+    let parts: Vec<&Effect> = match e.as_ref() {
+        Effect::Seq(v) => v.iter().collect(),
+        one => vec![one],
     };
-    let mut shuffle = false;
-    let mut life = None;
+    let mut out = Vec::new();
     for p in parts {
-        match p {
+        out.push(match p {
             Effect::ShuffleIntoLibrary {
+                what,
                 library: PlayerRef::You,
-                ..
-            } => shuffle = true,
+            } => {
+                let groups: Vec<&Sel> = match what {
+                    Sel::Union(v) => v.iter().collect(),
+                    one => vec![one],
+                };
+                let (mut hand, mut graveyard, mut permanents) = (false, false, false);
+                for g in groups {
+                    let Sel::All(Filter::And(v)) = g else {
+                        return Err("a shuffle of other cards".into());
+                    };
+                    if !v.iter().any(|x| matches!(x, Filter::OwnedBy(PlayerRel::You))) {
+                        return Err("a shuffle of cards others own".into());
+                    }
+                    let rest: Vec<&Filter> = v
+                        .iter()
+                        .filter(|x| !matches!(x, Filter::OwnedBy(PlayerRel::You)))
+                        .collect();
+                    if rest.iter().all(|x| matches!(x, Filter::Permanent)) {
+                        permanents = true;
+                    } else if matches!(rest.as_slice(), [Filter::InZone(ZoneKind::Hand)]) {
+                        hand = true;
+                    } else if matches!(rest.as_slice(), [Filter::InZone(ZoneKind::Graveyard)]) {
+                        graveyard = true;
+                    } else {
+                        return Err("a shuffle of other cards".into());
+                    }
+                }
+                json!({"kind": "shuffle_into_library", "hand": hand, "graveyard": graveyard, "permanents": permanents})
+            }
+            Effect::Draw {
+                who: PlayerRef::You,
+                n: Value::Const(n),
+            } => json!({"kind": "draw", "cards": n}),
             Effect::SetLife {
                 who: PlayerRef::You,
                 n: Value::Const(n),
-            } => life = Some(*n),
-            Effect::Draw { .. } => {}
-            _ => return None,
-        }
+            } => json!({"kind": "life_becomes", "life": n}),
+            Effect::SetLife {
+                who: PlayerRef::You,
+                n: Value::StartingLife,
+            } => json!({"kind": "life_becomes_starting"}),
+            Effect::Exile {
+                what: Sel::This,
+                face_down: false,
+                ..
+            } => json!({"kind": "exile_source"}),
+            other => return Err(format!("loss replacement: {}", variant_name(other))),
+        });
     }
-    if !shuffle {
-        return None;
-    }
-    Some(json!({"kind": "lose_replacement", "shuffle_into_library": true, "life_becomes": life}))
+    Ok(out)
 }
 
 fn dying_additional(sources: &Filter, cause: Option<&TriggerCond>) -> bool {
@@ -1443,6 +1724,104 @@ fn additional_irrelevant(cause: Option<&TriggerCond>) -> bool {
     )
 }
 
+/// Removes "you control" (and "permanent") from the filter of the permanents whose abilities
+/// an additional-trigger effect applies to: the reference's `permanents` are those the
+/// static's controller controls.
+fn yours_only(f: &Filter) -> Result<Filter, String> {
+    match f {
+        Filter::And(v) => {
+            if !v
+                .iter()
+                .any(|x| matches!(x, Filter::ControlledBy(PlayerRel::You)))
+            {
+                return Err("abilities of permanents others control".into());
+            }
+            Ok(Filter::And(
+                v.iter()
+                    .filter(|x| {
+                        !matches!(x, Filter::ControlledBy(PlayerRel::You) | Filter::Permanent)
+                    })
+                    .cloned()
+                    .collect(),
+            ))
+        }
+        Filter::Or(v) => Ok(Filter::Or(
+            v.iter().map(yours_only).collect::<Result<_, _>>()?,
+        )),
+        _ => Err("abilities of permanents others control".into()),
+    }
+}
+
+/// "If [cause] causes a triggered ability of [sources] to trigger, that ability triggers an
+/// additional time" (CR 603.2d) in the reference's terms, or why it has none.
+fn additional_trigger(sources: &Filter, cause: Option<&TriggerCond>) -> Result<J, String> {
+    let cause = match cause {
+        None => json!({"kind": "any"}),
+        Some(TriggerCond::Dies(f)) => json!({"kind": "dying", "filter": filter_why(f)?}),
+        Some(TriggerCond::LeavesBattlefield(f)) => {
+            json!({"kind": "entering_or_leaving", "filter": filter_why(f)?})
+        }
+        // "A [filter] entering or leaving the battlefield" (Gandalf the White): only
+        // leaving happens in the settle loop.
+        Some(TriggerCond::AnyOf(v))
+            if v.iter().all(|x| {
+                matches!(
+                    x,
+                    TriggerCond::EntersBattlefield(_) | TriggerCond::LeavesBattlefield(_)
+                )
+            }) =>
+        {
+            let leaving: Vec<J> = v
+                .iter()
+                .filter_map(|x| match x {
+                    TriggerCond::LeavesBattlefield(f) => Some(filter_why(f).map(J::Object)),
+                    _ => None,
+                })
+                .collect::<Result<_, _>>()?;
+            if leaving.is_empty() {
+                return Err("entering only".into());
+            }
+            json!({"kind": "entering_or_leaving", "filter": {"any_of": leaving}})
+        }
+        // Causes that never occur in the settle loop.
+        Some(c) if outside_the_loop(c) => json!({"kind": "inert", "event": variant_name(c)}),
+        Some(TriggerCond::AnyOf(v)) if !v.is_empty() && v.iter().all(outside_the_loop) => {
+            json!({"kind": "inert", "event": "several events outside the loop"})
+        }
+        Some(c) => return Err(variant_name(c)),
+    };
+    let abilities_of = match sources {
+        // "Equipped creature" (Wizard's Staff).
+        Filter::And(v)
+            if v.iter().any(|x| matches!(x, Filter::AttachedToSource))
+                && v.iter().all(|x| {
+                    matches!(
+                        x,
+                        Filter::AttachedToSource
+                            | Filter::Type(CardType::Creature)
+                            | Filter::Permanent
+                    )
+                }) =>
+        {
+            json!({"kind": "attached"})
+        }
+        // "This creature or an emblem you own" (The Masamune's granted ability).
+        Filter::Or(v)
+            if matches!(v.as_slice(), [Filter::Source, Filter::And(e)]
+                if e.len() == 2
+                    && e.iter().any(|x| matches!(x, Filter::Custom(n) if n == "emblem"))
+                    && e.iter().any(|x| matches!(x, Filter::OwnedBy(PlayerRel::You)))) =>
+        {
+            json!({"kind": "this_or_your_emblems"})
+        }
+        // "This permanent's triggered abilities" (it's controlled by the static's
+        // controller).
+        Filter::Source => json!({"kind": "permanents", "filter": {"this": true}}),
+        f => json!({"kind": "permanents", "filter": filter_why(&yours_only(f)?)?}),
+    };
+    Ok(json!({"kind": "additional_trigger", "cause": cause, "abilities_of": abilities_of}))
+}
+
 fn protection_quality(f: &Filter) -> Option<J> {
     Some(match f {
         Filter::Any => json!("everything"),
@@ -1464,23 +1843,65 @@ fn rel(r: &PlayerRel) -> Option<&'static str> {
     })
 }
 
-/// An engine filter as the reference's permanent filter, if it has the same meaning there.
-fn filter(f: &Filter) -> Option<Map<String, J>> {
-    let mut m = Map::new();
-    if add_filter(f, &mut m) {
-        Some(m)
-    } else {
-        None
-    }
+thread_local! {
+    /// The choices of the ability being translated ("the chosen type", "the chosen
+    /// color"), which its filters are given with.
+    static CHOICES: RefCell<Option<Choices>> = const { RefCell::new(None) };
 }
 
-fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
-    fn push(m: &mut Map<String, J>, key: &str, v: J) -> bool {
+/// Runs `f` with the choices of the ability with context `ctx` (CR 607.2) for filters.
+fn with_choices<R>(g: &Game, ctx: &Ctx, f: impl FnOnce() -> R) -> R {
+    let ch = g.source_choices(ctx).cloned();
+    let old = CHOICES.with(|c| c.replace(ch));
+    let r = f();
+    CHOICES.with(|c| *c.borrow_mut() = old);
+    r
+}
+
+/// An engine filter as the reference's permanent filter, if it has the same meaning there,
+/// or the first part that has no translation.
+fn filter_why(f: &Filter) -> Result<Map<String, J>, String> {
+    let mut m = Map::new();
+    add_filter(f, &mut m)?;
+    Ok(m)
+}
+
+/// The name of an enum variant, from its `Debug` form.
+fn variant_name<T: std::fmt::Debug>(x: &T) -> String {
+    let d = format!("{x:?}");
+    d.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .next()
+        .unwrap_or("")
+        .to_string()
+}
+
+/// A range for `cmp` against a constant (`None` for "not equal").
+fn range_of(cmp: Cmp, n: i64) -> Option<(Option<i64>, Option<i64>)> {
+    Some(match cmp {
+        Cmp::Eq => (Some(n), Some(n)),
+        Cmp::Le => (None, Some(n)),
+        Cmp::Lt => (None, Some(n - 1)),
+        Cmp::Ge => (Some(n), None),
+        Cmp::Gt => (Some(n + 1), None),
+        Cmp::Ne => return None,
+    })
+}
+
+fn range_json(cmp: Cmp, v: &Value) -> Result<J, String> {
+    let Value::Const(n) = v else {
+        return Err(format!("a comparison with {}", variant_name(v)));
+    };
+    let (lo, hi) = range_of(cmp, *n as i64).ok_or("a \"not equal\" comparison")?;
+    Ok(json!({"at_least": lo, "at_most": hi}))
+}
+
+fn add_filter(f: &Filter, m: &mut Map<String, J>) -> Result<(), String> {
+    fn push(m: &mut Map<String, J>, key: &str, v: J) -> Result<(), String> {
         match m.get_mut(key) {
             Some(J::Array(a)) => {
                 // Two "any of" lists in one conjunction aren't expressible.
                 if !a.is_empty() {
-                    return false;
+                    return Err(format!("two {key} in one filter"));
                 }
                 a.push(v);
             }
@@ -1488,22 +1909,19 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
                 m.insert(key.into(), json!([v]));
             }
         }
-        true
+        Ok(())
     }
-    fn set(m: &mut Map<String, J>, key: &str, v: J) -> bool {
+    fn set(m: &mut Map<String, J>, key: &str, v: J) -> Result<(), String> {
         if m.contains_key(key) {
-            return false;
+            return Err(format!("two {key} in one filter"));
         }
         m.insert(key.into(), v);
-        true
+        Ok(())
     }
     match f {
-        Filter::Any | Filter::Permanent => true,
-        Filter::And(v) => v.iter().all(|x| add_filter(x, m)),
+        Filter::Any | Filter::Permanent => Ok(()),
+        Filter::And(v) => v.iter().try_for_each(|x| add_filter(x, m)),
         Filter::Or(v) if !v.is_empty() && v.iter().all(|x| matches!(x, Filter::Type(_))) => {
-            if m.contains_key("types") {
-                return false;
-            }
             let ts: Option<Vec<&str>> = v
                 .iter()
                 .map(|x| match x {
@@ -1511,18 +1929,10 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
                     _ => None,
                 })
                 .collect();
-            match ts {
-                Some(ts) => {
-                    m.insert("types".into(), json!(ts));
-                    true
-                }
-                None => false,
-            }
+            let ts = ts.ok_or("a card type with no translation")?;
+            set(m, "types", json!(ts))
         }
         Filter::Or(v) if !v.is_empty() && v.iter().all(|x| matches!(x, Filter::Subtype(_))) => {
-            if m.contains_key("subtypes") {
-                return false;
-            }
             let ss: Vec<String> = v
                 .iter()
                 .filter_map(|x| match x {
@@ -1530,12 +1940,17 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
                     _ => None,
                 })
                 .collect();
-            m.insert("subtypes".into(), json!(ss));
-            true
+            set(m, "subtypes", json!(ss))
+        }
+        // "A legendary permanent or an artifact": at least one of these too.
+        Filter::Or(v) if !v.is_empty() => {
+            let parts: Result<Vec<J>, String> =
+                v.iter().map(|x| filter_why(x).map(J::Object)).collect();
+            set(m, "any_of", J::Array(parts?))
         }
         Filter::Type(t) => match card_type(*t) {
             Some(n) => push(m, "types", json!(n)),
-            None => false,
+            None => Err(format!("card type {t:?}")),
         },
         Filter::Subtype(s) => push(m, "subtypes", json!(s.to_string())),
         Filter::Supertype(s) => match supertype(*s) {
@@ -1544,44 +1959,201 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
                 if let J::Array(a) = e {
                     a.push(json!(n));
                 }
-                true
+                Ok(())
             }
-            None => false,
+            None => Err(format!("supertype {s:?}")),
         },
         Filter::Color(c) => push(m, "colors", json!(color(*c))),
+        // Colorless: none of the five colors.
+        Filter::Colorless => {
+            let e = m.entry("not_colors").or_insert(json!([]));
+            if let J::Array(a) = e {
+                for c in ["white", "blue", "black", "red", "green"] {
+                    a.push(json!(c));
+                }
+            }
+            Ok(())
+        }
         Filter::Not(inner) => match inner.as_ref() {
             Filter::Color(c) => {
                 let e = m.entry("not_colors").or_insert(json!([]));
                 if let J::Array(a) = e {
                     a.push(json!(color(*c)));
                 }
-                true
+                Ok(())
             }
             Filter::Token => set(m, "token", json!(false)),
             Filter::Source => set(m, "this", json!(false)),
             Filter::HasCounter(Some(k)) => set(m, "without_counter", json!(k.to_string())),
-            _ => false,
+            other => Err(format!("not {}", variant_name(other))),
         },
         Filter::Token => set(m, "token", json!(true)),
         Filter::Card => set(m, "token", json!(false)),
         Filter::Named(n) => set(m, "name", json!(n.to_string())),
         Filter::ControlledBy(r) => match rel(r) {
             Some(x) => set(m, "controller", json!(x)),
-            None => false,
+            None => Err(format!("controlled by {r:?}")),
         },
         Filter::OwnedBy(r) => match rel(r) {
             Some(x) => set(m, "owner", json!(x)),
-            None => false,
+            None => Err(format!("owned by {r:?}")),
         },
         Filter::Source => set(m, "this", json!(true)),
         Filter::Other => set(m, "this", json!(false)),
-        _ => false,
+        Filter::Power(cmp, v) => set(m, "power", range_json(*cmp, v)?),
+        Filter::Toughness(cmp, v) => set(m, "toughness", range_json(*cmp, v)?),
+        Filter::HasCounter(Some(k)) => set(m, "with_counter", json!(k.to_string())),
+        Filter::CounterCount(Some(k), cmp, v) => {
+            let mut r = range_json(*cmp, v)?;
+            r["kind"] = json!(k.to_string());
+            set(m, "counter_count", r)
+        }
+        Filter::HasKeyword(k) => {
+            let e = m.entry("keywords").or_insert(json!([]));
+            if let J::Array(a) = e {
+                a.push(json!(k.name().to_lowercase()));
+            }
+            Ok(())
+        }
+        // "The chosen type" / "the chosen color" (CR 607.2): what was chosen; nothing if
+        // nothing was (CR 607.5a).
+        Filter::ChosenType | Filter::ChosenColor => {
+            let chosen = CHOICES.with(|c| {
+                c.borrow().as_ref().and_then(|ch| match f {
+                    Filter::ChosenType => ch
+                        .creature_type
+                        .clone()
+                        .or(ch.basic_land_type.clone())
+                        .map(Filter::Subtype),
+                    _ => ch.color.map(Filter::Color),
+                })
+            });
+            match chosen {
+                Some(x) => add_filter(&x, m),
+                None => set(m, "name", json!("(engine: nothing was chosen)")),
+            }
+        }
+        Filter::Attacking => set(m, "attacking", json!(true)),
+        Filter::Blocking => set(m, "blocking", json!(true)),
+        Filter::DealtDamageThisTurnBy(sel) => match sel.as_ref() {
+            Sel::This => set(m, "dealt_damage_by", json!("this")),
+            Sel::AttachedTo => set(m, "dealt_damage_by", json!("attached")),
+            other => Err(format!("dealt damage this turn by {}", variant_name(other))),
+        },
+        other => Err(variant_name(other)),
     }
 }
 
-/// A trigger condition in the reference's vocabulary (several for a chapter ability with
-/// several chapter numbers); empty if it has no translation.
-fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond, text: &str) -> Vec<J> {
+/// Whether a condition reads the trigger event or the ability's own context (what
+/// triggered it, values it recorded): it can't be given as one value for the state.
+fn about_the_event<T: std::fmt::Debug>(c: &T) -> bool {
+    // Named custom conditions are opaque ("the event's player is the chosen player").
+    let d = format!("{c:?}").to_lowercase();
+    [
+        "trigger", "event", "var(", "prev", "linked", "noted", "chose", "cost", "wascast",
+        "castfrom", "mover", "lki", "custom(",
+    ]
+    .iter()
+    .any(|w| d.contains(w))
+}
+
+/// A triggered ability (`a`, `t`) of `src` in the reference's terms: one entry for each of
+/// its trigger events (a chapter ability with several chapter numbers), or why it has no
+/// translation. An intervening "if" clause (CR 603.4) and a condition of the trigger
+/// event that don't read the event are given as the engine evaluates them now.
+fn trigger_json(
+    g: &Game,
+    src: ObjectId,
+    ctl: PlayerId,
+    a: &AbilityDef,
+    t: &TriggeredAbility,
+    zones: J,
+) -> Result<Vec<J>, String> {
+    if t.limit.is_some() {
+        return Err("triggers only once (or N times) [each turn]".into());
+    }
+    let mut ctx = Ctx::new(Some(src), ctl);
+    ctx.ability_uid = a.uid;
+    ctx.link = a.link;
+    let mut iff = true;
+    if let Some(c) = &t.intervening_if {
+        if about_the_event(c) {
+            return Err("intervening \"if\" about the trigger event".into());
+        }
+        iff = g.eval_cond(c, &ctx);
+    }
+    let counted = |key: u64| {
+        g.obj(src)
+            .triggers_this_turn
+            .get(&key)
+            .copied()
+            .unwrap_or(0)
+            > 0
+    };
+    // CR 603.2h: "Do this only once each turn" — once done, it doesn't trigger.
+    if t.do_once_per_turn && counted(a.uid | crate::triggers::turn_keys::DONE_ONCE) {
+        iff = false;
+    }
+    let (events, cond) = with_choices(g, &ctx, || {
+        translate_trigger(g, src, &t.trigger, &a.text.to_lowercase(), &ctx)
+    })?;
+    Ok(events
+        .into_iter()
+        .map(|ev| {
+            json!({
+                "label": label(a),
+                "event": ev,
+                "intervening_if": iff && cond,
+                "once_each_turn": t.once_per_turn,
+                "triggered_this_turn": t.once_per_turn && counted(a.uid),
+                "zones": zones,
+            })
+        })
+        .collect())
+}
+
+/// Trigger events that never happen while state-based actions are checked and triggered
+/// abilities are put on the stack: a part of an ability with several trigger conditions
+/// that is one of these can be left out.
+fn outside_the_loop(t: &TriggerCond) -> bool {
+    matches!(
+        t,
+        TriggerCond::CastSpell { .. }
+            | TriggerCond::NthSpellCast { .. }
+            | TriggerCond::AbilityActivated { .. }
+            | TriggerCond::Attacks(_)
+            | TriggerCond::PlayerAttacks(_)
+            | TriggerCond::AttacksUnblocked(_)
+            | TriggerCond::Blocks(_)
+            | TriggerCond::BecomesBlocked(_)
+            | TriggerCond::BlocksOrBecomesBlocked(_)
+            | TriggerCond::AttacksAlone(_)
+            | TriggerCond::BeginningOf { .. }
+            | TriggerCond::Draws { .. }
+            | TriggerCond::GainsLife { .. }
+            | TriggerCond::DealsDamage { .. }
+            | TriggerCond::IsDealtDamage { .. }
+            | TriggerCond::BecomesTapped(_)
+            | TriggerCond::BecomesUntapped(_)
+            | TriggerCond::BecomesTarget { .. }
+            | TriggerCond::Cycled { .. }
+            | TriggerCond::LandPlayed { .. }
+            | TriggerCond::TurnedFaceUp(_)
+            | TriggerCond::SpellCopied { .. }
+    )
+}
+
+/// A trigger condition in the reference's vocabulary (several events for a chapter ability
+/// with several chapter numbers, or an ability with several trigger conditions), with the
+/// value of the conditions of its trigger event that don't read the event; or why it has
+/// no translation.
+fn translate_trigger(
+    g: &Game,
+    src: ObjectId,
+    t: &TriggerCond,
+    text: &str,
+    ctx: &Ctx,
+) -> Result<(Vec<J>, bool), String> {
     // The engine's `Dies` is "put into a graveyard from the battlefield" with a filter; the
     // reference's `dies` also requires a creature (CR 700.4). Which one the card says.
     let says_dies = text.contains(" dies") || text.contains(" die,") || text.contains(" die ");
@@ -1590,7 +2162,7 @@ fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond, text: &str) -> Ve
     } else {
         "put_into_graveyard_from_battlefield"
     };
-    let one = |kind: &str, f: &Filter| -> Vec<J> {
+    let filter_of = |f: &Filter| -> Result<Map<String, J>, String> {
         // "~ or another [quality]": the source itself matches the quality now (it's a
         // creature for a dies trigger, and its controller is "you").
         if let Filter::Or(v) = f {
@@ -1602,20 +2174,17 @@ fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond, text: &str) -> Ve
                         .cloned()
                         .collect();
                     let q = Filter::And(rest);
-                    let ctx = Ctx::new(Some(src), g.obj(src).controller);
-                    if g.matches(src, &q, &ctx) {
-                        if let Some(m) = filter(&q) {
-                            return vec![json!({"kind": kind, "filter": m})];
-                        }
+                    if g.matches(src, &q, ctx) {
+                        return filter_why(&q);
                     }
-                    return Vec::new();
+                    return Err("\"~ or another\" whose source doesn't have the quality".into());
                 }
             }
         }
-        match filter(f) {
-            Some(m) => vec![json!({"kind": kind, "filter": m})],
-            None => Vec::new(),
-        }
+        filter_why(f)
+    };
+    let one = |kind: &str, f: &Filter| -> Result<(Vec<J>, bool), String> {
+        Ok((vec![json!({"kind": kind, "filter": filter_of(f)?})], true))
     };
     match t {
         TriggerCond::Dies(f) => one(dies_kind, f),
@@ -1632,52 +2201,204 @@ fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond, text: &str) -> Ve
         } => one("leaves_battlefield", f),
         TriggerCond::Sacrificed(f) => one("sacrificed", f),
         TriggerCond::YouSacrifice(f) => {
-            let mut m = match filter(f) {
-                Some(m) => m,
-                None => return Vec::new(),
-            };
+            let mut m = filter_of(f)?;
             if m.contains_key("controller") {
-                return Vec::new();
+                return Err("\"you sacrifice\" with a controller".into());
             }
             m.insert("controller".into(), json!("you"));
-            vec![json!({"kind": "sacrificed", "filter": m})]
+            Ok((vec![json!({"kind": "sacrificed", "filter": m})], true))
         }
-        TriggerCond::PlayerLoses => vec![json!({"kind": "player_loses_game", "player": "any"})],
+        TriggerCond::PlayerLoses => Ok((
+            vec![json!({"kind": "player_loses_game", "player": "any"})],
+            true,
+        )),
         TriggerCond::BecomesUnattached(Filter::Source) => {
-            let o = g.obj(src);
-            if o.chars.has_subtype("Equipment") {
-                vec![json!({"kind": "becomes_unattached"})]
+            if g.obj(src).chars.has_subtype("Equipment") {
+                Ok((vec![json!({"kind": "becomes_unattached"})], true))
             } else {
-                Vec::new()
+                Err("an Aura becoming unattached".into())
             }
         }
-        TriggerCond::Custom(name) if name.starts_with("chapter:") => name
-            .trim_start_matches("chapter:")
-            .split(',')
-            .filter_map(|p| p.trim().parse::<u32>().ok())
-            .map(|n| json!({"kind": "chapter", "chapter": n}))
-            .collect(),
-        TriggerCond::State(c) => match state_condition(c) {
-            Some(sc) => vec![json!({"kind": "state", "condition": sc})],
-            None => Vec::new(),
-        },
-        _ => Vec::new(),
+        TriggerCond::Custom(name) if name.starts_with("chapter:") => Ok((
+            name.trim_start_matches("chapter:")
+                .split(',')
+                .filter_map(|p| p.trim().parse::<u32>().ok())
+                .map(|n| json!({"kind": "chapter", "chapter": n}))
+                .collect(),
+            true,
+        )),
+        TriggerCond::State(c) => Ok((
+            vec![json!({"kind": "state", "condition": state_condition(c)?})],
+            true,
+        )),
+        // "Whenever one or more [filter] die / leave the battlefield" (CR 603.2c): once
+        // for each event in which at least one did.
+        TriggerCond::Batched {
+            trigger,
+            per: BatchPer::Batch,
+        } => {
+            let (what, f) = match trigger.as_ref() {
+                TriggerCond::Dies(f) => (
+                    if dies_kind == "dies" {
+                        "dies"
+                    } else {
+                        "put_into_graveyard"
+                    },
+                    f,
+                ),
+                TriggerCond::ZoneChange {
+                    filter: f,
+                    from: Some(ZoneKind::Battlefield),
+                    to: Some(ZoneKind::Graveyard),
+                } => ("put_into_graveyard", f),
+                TriggerCond::LeavesBattlefield(f)
+                | TriggerCond::ZoneChange {
+                    filter: f,
+                    from: Some(ZoneKind::Battlefield),
+                    to: None,
+                } => ("leaves_battlefield", f),
+                other => {
+                    return Err(format!("\"one or more\" {}", variant_name(other)));
+                }
+            };
+            Ok((
+                vec![json!({"kind": "one_or_more", "what": what, "filter": filter_of(f)?})],
+                true,
+            ))
+        }
+        // A condition of the trigger event that doesn't read the event ("while you
+        // control ...", "during your turn"): its value now.
+        TriggerCond::Where { trigger, cond } => {
+            if about_the_event(cond) {
+                return Err("a trigger condition about the event".into());
+            }
+            let (evs, ok) = translate_trigger(g, src, trigger, text, ctx)?;
+            Ok((evs, ok && g.eval_cond(cond, ctx)))
+        }
+        TriggerCond::AnyOf(v) => {
+            let mut evs = Vec::new();
+            let mut ok = true;
+            for part in v {
+                if outside_the_loop(part) {
+                    continue;
+                }
+                let (e, c) = translate_trigger(g, src, part, text, ctx)?;
+                if !c {
+                    // A condition of one part only can't be given for the ability.
+                    return Err("a condition of one of several trigger events".into());
+                }
+                evs.extend(e);
+                ok &= c;
+            }
+            if evs.is_empty() {
+                return Err("trigger events outside the settle loop".into());
+            }
+            Ok((evs, ok))
+        }
+        TriggerCond::AbilityTriggered { .. } => {
+            Err("an ability triggering (603.3b's second part)".into())
+        }
+        TriggerCond::Custom(n) => Err(format!("trigger {n}")),
+        other if outside_the_loop(other) => Err("trigger event outside the settle loop".into()),
+        other => Err(format!("trigger {}", variant_name(other))),
     }
 }
 
-fn state_condition(c: &Condition) -> Option<J> {
-    match c {
-        Condition::Not(inner) => match inner.as_ref() {
-            Condition::Exists(f) => {
-                let mut m = filter(f)?;
-                if m.remove("controller") != Some(json!("you")) || m.contains_key("this") {
-                    return None;
-                }
-                Some(json!({"kind": "you_control_no", "filter": m}))
+/// Players a reference quantifier ranges over, for a player reference of a state trigger.
+fn players_rel(r: &PlayerRef) -> Result<&'static str, String> {
+    Ok(match r {
+        PlayerRef::You => "you",
+        PlayerRef::EachOpponent => "opponent",
+        PlayerRef::EachPlayer => "any",
+        PlayerRef::EachOtherPlayer => "not_you",
+        other => return Err(format!("players {}", variant_name(other))),
+    })
+}
+
+/// A player predicate of a state trigger.
+fn player_predicate(f: &PlayerFilter) -> Result<J, String> {
+    let range = |cmp: &Cmp, v: &Value| -> Result<(J, J), String> {
+        let r = range_json(*cmp, v)?;
+        Ok((r["at_least"].clone(), r["at_most"].clone()))
+    };
+    Ok(match f {
+        PlayerFilter::Life(cmp, v) => {
+            let (lo, hi) = range(cmp, v)?;
+            json!({"kind": "life", "at_least": lo, "at_most": hi})
+        }
+        PlayerFilter::HandSize(cmp, v) => {
+            let (lo, hi) = range(cmp, v)?;
+            json!({"kind": "cards_in_hand", "at_least": lo, "at_most": hi})
+        }
+        PlayerFilter::Controls(flt, cmp, v) => {
+            let (lo, hi) = range(cmp, v)?;
+            let m = filter_why(flt)?;
+            if m.contains_key("controller") {
+                return Err("\"controls\" with a controller".into());
             }
-            _ => None,
+            json!({"kind": "controls", "filter": m, "at_least": lo, "at_most": hi})
+        }
+        other => return Err(format!("player {}", variant_name(other))),
+    })
+}
+
+/// The number of permanents matching `f` on the battlefield, compared (`Compare(Count(f),
+/// cmp, n)`, `Exists`, `Not(Exists)`).
+fn battlefield_count(f: &Filter, lo: Option<i64>, hi: Option<i64>) -> Result<J, String> {
+    if f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
+        return Err("a count of objects outside the battlefield".into());
+    }
+    let mut m = filter_why(f)?;
+    // "When you control no [filter]" in its first form (the reference's own words).
+    if hi == Some(0) && lo.is_none() && m.get("controller") == Some(&json!("you")) {
+        m.remove("controller");
+        if !m.contains_key("this") {
+            return Ok(json!({"kind": "you_control_no", "filter": m}));
+        }
+        m.insert("controller".into(), json!("you"));
+    }
+    // Neither bound means "one or more" for the reference.
+    let lo = if lo.is_none() && hi.is_none() {
+        Some(1)
+    } else {
+        lo
+    };
+    Ok(json!({"kind": "battlefield", "filter": m, "at_least": lo, "at_most": hi}))
+}
+
+/// A state trigger's condition (CR 603.8) in the reference's terms, or why it has none.
+fn state_condition(c: &Condition) -> Result<J, String> {
+    match c {
+        Condition::Exists(f) => battlefield_count(f, Some(1), None),
+        Condition::Not(inner) => match inner.as_ref() {
+            Condition::Exists(f) => battlefield_count(f, None, Some(0)),
+            Condition::SelMatches(Sel::This, Filter::HasCounter(Some(k))) => {
+                Ok(json!({"kind": "this", "filter": {"without_counter": k.to_string()}}))
+            }
+            other => Err(format!("state: not {}", variant_name(other))),
         },
-        _ => None,
+        Condition::Compare(Value::Count(f), cmp, Value::Const(n)) => {
+            let (lo, hi) = range_of(*cmp, *n as i64).ok_or("state: \"not equal\"")?;
+            battlefield_count(f, lo, hi)
+        }
+        Condition::Compare(Value::CountersOn(s, Some(k)), cmp, Value::Const(n))
+            if matches!(s.as_ref(), Sel::This) =>
+        {
+            let (lo, hi) = range_of(*cmp, *n as i64).ok_or("state: \"not equal\"")?;
+            Ok(
+                json!({"kind": "this", "filter": {"counter_count": {"kind": k.to_string(), "at_least": lo, "at_most": hi}}}),
+            )
+        }
+        Condition::SelMatches(Sel::This, f) => {
+            let m = filter_why(f)?;
+            Ok(json!({"kind": "this", "filter": m}))
+        }
+        Condition::PlayerMatches(r, pf) => {
+            let players = players_rel(r)?;
+            let predicate = player_predicate(pf)?;
+            Ok(json!({"kind": "player", "players": players, "all": false, "predicate": predicate}))
+        }
+        other => Err(format!("state: {}", variant_name(other))),
     }
 }
 

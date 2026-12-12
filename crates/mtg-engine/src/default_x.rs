@@ -27,15 +27,48 @@ pub(crate) fn spell_x_feasible(
     cast: &CastInfo,
     n: i64,
 ) -> bool {
+    spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n)
+        && spell_x_targets_possible(g, p, id, cast, n)
+}
+
+/// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
+/// check): with mana, and with what convoke, improvise and delve could pay of it, which
+/// help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
+/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a
+/// spell can be cast (`Game::can_begin_cast_checking`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spell_x_cost_payable(
+    g: &Game,
+    p: PlayerId,
+    id: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+    extra: &Cost,
+    cast: &CastInfo,
+    n: i64,
+) -> bool {
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
     ctx.cast = Some(cast.clone());
-    let cost = g.total_cost_with(p, id, chars, opt, n.max(0) as u32, extra);
-    let mut pay = ctx.clone();
+    let mut cost = g.total_cost_with(p, id, chars, opt, n.max(0) as u32, extra);
+    crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+    let mut pay = ctx;
     pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    if !g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay) {
-        return false;
-    }
+    g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
+}
+
+/// Whether the spell `id` with `n` as its X would have enough legal targets, and modes
+/// with them, for that X ("Tap X target creatures", CR 601.2c, 700.2a).
+pub(crate) fn spell_x_targets_possible(
+    g: &Game,
+    p: PlayerId,
+    id: ObjectId,
+    cast: &CastInfo,
+    n: i64,
+) -> bool {
+    let mut ctx = Ctx::new(Some(id), p);
+    ctx.x = n as i32;
+    ctx.cast = Some(cast.clone());
     // A face-down spell has no targets (CR 708.2).
     if g.obj(id).face_down {
         return true;

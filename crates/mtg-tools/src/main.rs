@@ -51,6 +51,9 @@
 //! * `combat-diff [--snapshots DIR] [--scenarios] [--games N] [--state FILE]` — differential
 //!   test of combat (declarations, damage) against the clean-room reference
 //!   `mtg-combat-ref` (see `combat_diff/mod.rs`).
+//! * `costs-diff [--snapshots DIR] [--scenarios] [--games N] [--state FILE]` — differential
+//!   testing of the engine's costs against the clean-room reference `mtg-costs-ref` (see
+//!   `costs_diff/mod.rs`).
 //! * `settle-diff [--snapshots DIR] [--stress] [--games N] [--record FILE]` — differential
 //!   test of state-based actions and trigger stacking against `mtg-settle-ref` (see
 //!   `settle_diff/mod.rs`).
@@ -60,6 +63,7 @@
 
 mod arena;
 mod combat_diff;
+mod costs_diff;
 mod forge_compare;
 mod game_guard;
 mod layers_diff;
@@ -1442,10 +1446,11 @@ fn main() {
         Some("arena-replay") => arena::run(&args[1..]),
         Some("layers-diff") => layers_diff::run(&args[1..]),
         Some("combat-diff") => combat_diff::run(&args[1..]),
+        Some("costs-diff") => costs_diff::run(&args[1..]),
         Some("settle-diff") => settle_diff::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|settle-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }
