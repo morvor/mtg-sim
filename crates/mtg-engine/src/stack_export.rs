@@ -1008,6 +1008,15 @@ fn entities(v: &[Entity]) -> Vec<J> {
 /// Called by `Game::choose_modes_and_targets` once the modes and targets of the spell or
 /// ability `id` were chosen (`ok`), or couldn't be.
 pub fn announced(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, ok: bool) {
+    // Nothing to compare without targets or modes (most spells and abilities).
+    if body.targets.is_empty() && body.modal.is_none() {
+        let aura = g
+            .try_obj(id)
+            .is_some_and(|o| o.chars.has_subtype("Aura") && o.stack.is_some());
+        if !aura {
+            return;
+        }
+    }
     let rec = guarded("announce", || announce_record(g, id, body, ctx, ok));
     push(rec);
 }
