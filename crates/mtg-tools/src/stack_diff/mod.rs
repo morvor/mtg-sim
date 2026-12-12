@@ -194,9 +194,9 @@ fn announce(rec: &J, out: &mut Outcome) -> Result<(), String> {
     let ok = rec["ok"] == true;
     if !ok && rec["engine"]["possible"] == true {
         // The player's choices left a later instance of "target" without a legal target:
-        // the announcement is reversed (CR 733.1), though a legal one exists.
+        // the announcement is reversed (CR 734.1), though a legal one exists.
         out.not_checked
-            .push("no legal announcement after the player's choices (733.1)".into());
+            .push("no legal announcement after the player's choices (734.1)".into());
         return Ok(());
     }
     if ok {
