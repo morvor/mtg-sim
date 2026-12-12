@@ -292,7 +292,7 @@ fn jace_architect_of_thought_piles_into_hand_and_onto_the_bottom() {
 
 #[test]
 fn truth_or_tale_one_card_of_the_chosen_pile_the_rest_on_the_bottom() {
-    cr!("700.3a");
+    cr!("700.3a", "701.20d");
     ruling!(
         "Truth or Tale",
         "Step 2: You separate those cards into two piles"
@@ -320,11 +320,17 @@ fn truth_or_tale_one_card_of_the_chosen_pile_the_rest_on_the_bottom() {
     t.cast(P0, spell).go();
     t.resolve();
     assert!(t.in_hand(P0, "Forest"));
-    // One revealed card went to the hand, the other four to the bottom.
-    let in_hand = ids.iter().filter(|c| !t.g.is_live(**c)).count();
+    // One revealed card went to the hand, the other four to the bottom (each a new object
+    // there, CR 701.20d).
+    let in_hand = ids
+        .iter()
+        .filter(|c| matches!(t.zone(t.g.current(**c)), Zone::Hand(_)))
+        .count();
     assert_eq!(in_hand, 1);
     let bottom4: Vec<ObjectId> = t.g.player(P0).library[..4].to_vec();
-    assert!(bottom4.iter().all(|c| ids.contains(c)));
+    assert!(bottom4
+        .iter()
+        .all(|c| ids.iter().any(|i| t.g.current(*i) == *c && i != c)));
     assert_eq!(library_names(&t, P0)[0], "Filler");
 }
 
@@ -564,19 +570,26 @@ fn through_the_forest_gate_lands_onto_the_battlefield_then_shuffle() {
 
 #[test]
 fn crown_of_convergence_moves_the_top_card_to_the_bottom() {
-    cr!("400.7");
+    cr!("400.7", "701.20d");
     let mut t = TestGame::new(2);
     let crown = t.battlefield(P0, "Crown of Convergence");
     t.lands(P0, "Forest", 1);
     t.lands(P0, "Plains", 1);
     let top = t.library_top(P0, "Shock");
+    let from = t.g.turn_events.len();
     t.activate(P0, crown, 0, &[]).unwrap();
     t.resolve();
-    assert_eq!(
-        t.g.player(P0).library[0],
-        top,
-        "the same object, at the bottom"
-    );
+    // It didn't change zones (CR 400.7), but it was revealed ("Play with the top card of
+    // your library revealed.") as it was reordered: a new object (CR 701.20d).
+    assert!(!t.g.is_live(top));
+    assert_eq!(t.g.player(P0).library[0], t.g.current(top), "at the bottom");
+    assert!(!t.g.turn_events[from..].iter().any(|e| matches!(
+        e,
+        mtg_engine::events::Event::ZoneChange {
+            to: mtg_engine::object::Zone::Library(_),
+            ..
+        }
+    )));
 }
 
 #[test]
@@ -854,7 +867,7 @@ fn eye_of_yawgmoth_one_into_hand_and_the_rest_exiled() {
 
 #[test]
 fn lurking_predators_creature_onto_the_battlefield_otherwise_maybe_the_bottom() {
-    cr!("701.20a");
+    cr!("701.20a", "701.20d");
     ruling!(
         "Lurking Predators",
         "If it's not a creature card and you don't put it on the bottom of your library"
@@ -873,7 +886,9 @@ fn lurking_predators_creature_onto_the_battlefield_otherwise_maybe_the_bottom() 
         if top == "Grizzly Bears" {
             assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
         } else if bottom {
-            assert_eq!(t.g.player(P0).library[0], card);
+            // Revealed as it was reordered: a new object (CR 701.20d).
+            assert!(!t.g.is_live(card));
+            assert_eq!(t.g.player(P0).library[0], t.g.current(card));
         } else {
             assert_eq!(t.g.player(P0).library.last(), Some(&card));
         }

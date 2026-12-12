@@ -109,7 +109,7 @@ fn the_card_stays_revealed_while_it_is_on_top() {
 
 #[test]
 fn shuffling_the_library_ends_the_effect_even_if_the_card_stays_on_top() {
-    cr!("611.2a");
+    cr!("611.2a", "701.20d");
     ruling!("Temporal Aperture", "If your library is shuffled or that card otherwise leaves the top of your library, the effect ends");
     let mut t = TestGame::new(2);
     let ap = t.battlefield(P0, "Temporal Aperture");
@@ -123,13 +123,15 @@ fn shuffling_the_library_ends_the_effect_even_if_the_card_stays_on_top() {
     t.activate(P0, ap, 0, &[]).unwrap();
     t.resolve_all();
     assert!(mtg_engine::reveal::is_revealed(&t.g, giant));
-    // The reveal of the activation itself is over (CR 701.20a): the Giant stays the same
-    // object as its library is shuffled. A library of one card: shuffled, the Giant is
-    // still on top, but the effect has ended.
+    // The reveal of the activation itself is over (CR 701.20a), but the Giant is revealed
+    // by the effect as its library is shuffled: it becomes a new object (CR 701.20d). A
+    // library of one card: shuffled, the card is still on top, but the effect has ended.
     mtg_engine::reveal::prune(&mut t.g);
     t.g.shuffle_library(P0);
-    assert_eq!(t.g.players[0].library.last(), Some(&giant));
+    let now = t.g.current(giant);
+    assert_ne!(now, giant);
+    assert_eq!(t.g.players[0].library.last(), Some(&now));
     t.g.recompute();
-    assert!(!mtg_engine::reveal::is_revealed(&t.g, giant));
-    assert!(cast_free(&mut t, giant).is_err());
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, now));
+    assert!(cast_free(&mut t, now).is_err());
 }

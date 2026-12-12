@@ -81,12 +81,62 @@ fn in_library_now(g: &Game, p: PlayerId, cards: &[ObjectId]) -> Vec<ObjectId> {
 /// Reorders the library so `top_first` are on top in that order.
 fn set_top(g: &mut Game, p: PlayerId, top_first: &[ObjectId]) {
     let top_first = in_library_now(g, p, top_first);
-    let top_first = &top_first[..];
+    let before = Before::of(g, p, &top_first);
+    set_top_knowing(g, p, &top_first, before);
+}
+
+/// [`set_top`] of cards already followed ([`in_library_now`]), with what was true of them
+/// before.
+fn set_top_knowing(g: &mut Game, p: PlayerId, top_first: &[ObjectId], before: Before) {
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !top_first.contains(c));
     for c in top_first.iter().rev() {
         lib.push(*c);
     }
+    rearranged(g, p, top_first, before);
+}
+
+/// What a rearrangement needs to know of the cards it puts in positions of a library from
+/// before it moves them: where the card was if there's one, and which of them were
+/// revealed (CR 701.20d: those "that are reordered" were revealed as they were reordered;
+/// a card revealed only while it's on top, under a permission to play it "for as long as
+/// that card remains on top of your library", isn't revealed once it's been moved).
+struct Before {
+    place: Option<usize>,
+    revealed: Vec<ObjectId>,
+}
+
+impl Before {
+    fn of(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Before {
+        let place = match cards {
+            [c] => g.player(p).library.iter().position(|x| x == c),
+            _ => None,
+        };
+        let revealed = crate::reveal::revealed_in_library(g, p, cards);
+        Before { place, revealed }
+    }
+}
+
+/// CR 701.20d, 401.4: `cards`, in `p`'s library, were just put in positions of it by one
+/// instruction (`before`: where the card was, if there's one, and which were revealed).
+/// They're reordered (register `library-reorder-which-cards`): two or more cards put there
+/// together, in an order a player chose or at random (which the other players don't learn,
+/// CR 401.4), are reordered even if they end up where they were; one card alone is
+/// reordered if its place in the library changed. The revealed ones become new objects
+/// ([`crate::reveal::reordered`]). Every rearrangement of cards in a library goes through
+/// here or through a shuffle ([`Game::shuffle_library_by`]).
+fn rearranged(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Before) {
+    match cards {
+        [] => return,
+        [c] if before.place == g.player(p).library.iter().position(|x| x == c) => return,
+        _ => {}
+    }
+    let revealed: Vec<ObjectId> = before
+        .revealed
+        .into_iter()
+        .filter(|c| cards.contains(c))
+        .collect();
+    crate::reveal::reordered(g, p, &revealed);
 }
 
 /// Puts cards already in `p`'s library on top of it, in the given order (first on top).
@@ -98,11 +148,50 @@ pub fn put_on_top(g: &mut Game, p: PlayerId, top_first: &[ObjectId]) {
 
 fn to_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
     let cards = in_library_now(g, p, cards);
+    let before = Before::of(g, p, &cards);
+    to_bottom_knowing(g, p, &cards, before);
+}
+
+/// [`to_bottom`] of cards already followed ([`in_library_now`]), with what was true of
+/// them before.
+fn to_bottom_knowing(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Before) {
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !cards.contains(c));
     for (i, c) in cards.iter().enumerate() {
         lib.insert(i, *c);
     }
+    rearranged(g, p, cards, before);
+}
+
+/// Puts cards already in `p`'s library `n`th from the top of it (0: on top), the first
+/// of them highest, or on the bottom if the library is too small ("then shuffle and put
+/// that card third from the top", CR 701.24b). Cards not in that library are ignored; a
+/// card that became a new object there (CR 401.6) is followed.
+pub fn put_from_top(g: &mut Game, p: PlayerId, cards: &[ObjectId], n: u32) {
+    let cards = in_library_now(g, p, cards);
+    let before = Before::of(g, p, &cards);
+    let lib = &mut g.players[p.idx()].library;
+    lib.retain(|c| !cards.contains(c));
+    let idx = lib.len().saturating_sub(n as usize);
+    for c in cards.iter() {
+        lib.insert(idx, *c);
+    }
+    rearranged(g, p, &cards, before);
+}
+
+/// Puts cards already in `p`'s library on its bottom (`bottom`, the first at the very
+/// bottom) and on its top (`top`, the first on top) at the same time: the cards looked at
+/// while scrying or fatesealing (CR 701.22a, 701.29a). Which of them were revealed is
+/// taken before either part moves (a top card revealed while it's on top, put on the
+/// bottom, was revealed as it was reordered, CR 701.20d).
+pub fn put_on_top_and_bottom(g: &mut Game, p: PlayerId, top: &[ObjectId], bottom: &[ObjectId]) {
+    let top = in_library_now(g, p, top);
+    let bottom = in_library_now(g, p, bottom);
+    let before_top = Before::of(g, p, &top);
+    let before_bottom = Before::of(g, p, &bottom);
+    set_top_knowing(g, p, &top, before_top);
+    // (The bottom card's place is where it was before both parts.)
+    to_bottom_knowing(g, p, &bottom, before_bottom);
 }
 
 /// CR 701.22a: look at the top N cards, put any number on the bottom in any order and
@@ -343,9 +432,12 @@ pub(crate) fn place_rest(
     if rest_to.zone != ZoneKind::Library {
         return g.move_to_destination(rest, rest_to, ctx);
     }
-    // (Cards rearranged in their library stay the same objects, CR 400.7; a card revealed
-    // again on top meanwhile is a new one, CR 401.6.)
-    let placed: Vec<ObjectId> = rest.iter().map(|c| g.current(*c)).collect();
+    // (Cards rearranged in their library stay the same objects, CR 400.7, except revealed
+    // ones, CR 701.20d; a card revealed again on top meanwhile is a new one, CR 401.6.)
+    let current = |g: &Game, rest: &[ObjectId]| -> Vec<ObjectId> {
+        rest.iter().map(|c| g.current(*c)).collect()
+    };
+    let all = rest.clone();
     match rest_to.position {
         LibraryPosition::Top => {
             let order = choose_order(g, p, &rest, "Order the cards to put on top (top first)");
@@ -371,7 +463,7 @@ pub(crate) fn place_rest(
         }
         LibraryPosition::Shuffled => g.shuffle_library(p),
     }
-    placed
+    current(g, &all)
 }
 
 /// Asks `p` to order `cards` (known to them); returns them in the chosen order.

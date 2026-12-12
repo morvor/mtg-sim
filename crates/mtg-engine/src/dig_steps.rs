@@ -148,6 +148,17 @@ pub fn note_placed(ctx: &mut Ctx, placed: &[ObjectId]) {
     ctx.set_var(DUG_PLACED, all);
 }
 
+/// Records cards an instruction put somewhere while they stayed in their library ("put one
+/// of those cards on top of your library"): they aren't among "the rest" ([`DigStep::Rest`]).
+pub(crate) fn note_taken(ctx: &mut Ctx, cards: &[ObjectId]) {
+    if cards.is_empty() {
+        return;
+    }
+    let mut taken = ctx.vars.get(&vars::DUG_TAKEN).cloned().unwrap_or_default();
+    taken.extend(entities(cards));
+    ctx.set_var(vars::DUG_TAKEN, taken);
+}
+
 fn entities(v: &[ObjectId]) -> Vec<Entity> {
     v.iter().map(|o| Entity::Object(*o)).collect()
 }
@@ -185,10 +196,31 @@ fn place(g: &mut Game, cards: Vec<ObjectId>, to: &Destination, ctx: &mut Ctx) ->
     if to.zone != ZoneKind::Library || !to.position_choice.is_empty() {
         return g.move_to_destination(cards, to, ctx);
     }
+    let (mut out, elsewhere) = rearrange_in_libraries(g, cards, to, Some(ctx.controller));
+    out.extend(g.move_to_destination(elsewhere, to, ctx));
+    out
+}
+
+/// Of `cards` put `to` a position of their owners' libraries, those already in their
+/// owners' libraries stay there and are rearranged (no zone change, CR 400.7; revealed
+/// ones become new objects, CR 701.20d), in the order `orderer` chooses (`None`: each
+/// library's owner, CR 401.4; register `library-in-any-order-arranged-by-instructing-player`).
+/// Returns the objects they are afterwards, and the other cards (to be moved there). With
+/// any other destination (or one whose position is chosen as the cards are put there),
+/// every card is returned as one to move.
+pub(crate) fn rearrange_in_libraries(
+    g: &mut Game,
+    cards: Vec<ObjectId>,
+    to: &Destination,
+    orderer: Option<PlayerId>,
+) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    if to.zone != ZoneKind::Library || !to.position_choice.is_empty() {
+        return (Vec::new(), cards);
+    }
     let (in_library, elsewhere): (Vec<ObjectId>, Vec<ObjectId>) = cards
         .into_iter()
-        .partition(|o| g.obj(*o).zone == Zone::Library(g.obj(*o).owner));
-    let mut out = g.move_to_destination(elsewhere, to, ctx);
+        .partition(|o| g.is_live(*o) && g.obj(*o).zone == Zone::Library(g.obj(*o).owner));
+    let mut out = Vec::new();
     let mut owners: Vec<PlayerId> = in_library.iter().map(|o| g.obj(*o).owner).collect();
     owners.sort_unstable_by_key(|p| p.idx());
     owners.dedup();
@@ -198,10 +230,16 @@ fn place(g: &mut Game, cards: Vec<ObjectId>, to: &Destination, ctx: &mut Ctx) ->
             .copied()
             .filter(|o| g.obj(*o).owner == owner)
             .collect();
-        rearrange(g, owner, mine.clone(), to.position, ctx.controller);
+        rearrange(
+            g,
+            owner,
+            mine.clone(),
+            to.position,
+            orderer.unwrap_or(owner),
+        );
         out.extend(mine.iter().map(|o| g.current(*o)));
     }
-    out
+    (out, elsewhere)
 }
 
 /// Puts cards that are in `owner`'s library at `pos` in it, in the order `orderer` (the
@@ -241,7 +279,13 @@ fn rearrange(
             order.shuffle(&mut g.rng);
             crate::library::put_on_bottom(g, owner, &order);
         }
-        LibraryPosition::FromTop(_) => {}
+        // "Second from the top": in the order chosen, the first highest. (0: they stay where
+        // they are, `in_place`.)
+        LibraryPosition::FromTop(0) => {}
+        LibraryPosition::FromTop(n) => {
+            let order = ask(g, "Order the cards (top first)");
+            crate::library::put_from_top(g, owner, &order, n);
+        }
         LibraryPosition::Shuffled => g.shuffle_library(owner),
     }
 }
