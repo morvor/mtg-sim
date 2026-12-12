@@ -154,6 +154,37 @@ fn vesuva_under_spelunking_the_copy_comes_first() {
     assert_eq!((v.chars.name.as_str(), v.tapped), ("Forest", false));
 }
 
+#[test]
+fn vesuva_copying_a_land_with_its_own_copy_ability_stays_tapped() {
+    cr!("616.2", "707.9e");
+    // README reading 14: Vesuva copies a land that reads "You may have this land enter
+    // as a copy of any land on the battlefield"; that ability then applies too (616.2)
+    // and Vesuva becomes a Forest, still tapped: being tapped isn't an exception of the
+    // first copy effect that the second cancels.
+    let mut s = S::new(2);
+    vesuva(&mut s, 1, 10, P0, Zone::Hand);
+    s.bf(20, P1, chars("Shifting Land", &[Land]));
+    s.eff(Effect::self_ability(
+        2,
+        20,
+        P1,
+        Pattern::enters(ObjFilter::this()),
+        Action::EnterAsCopy {
+            of: ObjFilter::typed(Land),
+            optional: true,
+            add_types: vec![],
+            tapped: false,
+        },
+    ));
+    forest(&mut s, 21, P1);
+    s.step(vec![Event::play_land(10, P0)]);
+    s.script(vec![pick_object(20), pick_object(21)]);
+    let out = s.run();
+    assert_eq!(out.applied(), vec![1, 2]);
+    let v = out.state.obj(10).unwrap();
+    assert_eq!((v.chars.name.as_str(), v.tapped), ("Forest", true));
+}
+
 /// Body Double: "You may have this creature enter as a copy of any creature card in a
 /// graveyard."
 fn body_double(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone) {
