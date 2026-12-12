@@ -161,12 +161,11 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     let mut keep: Vec<Mismatch> = Vec::new();
     for m in std::mem::take(&mut out.mismatches) {
         let banned_candidates = banned_only(&m);
-        let banned_choice = all_banned
-            && (m.check == "no legal choice" || m.check == "targets possible");
+        let banned_choice =
+            all_banned && (m.check == "no legal choice" || m.check == "targets possible");
         let why = if no_mode_trigger && m.check == "no legal choice" {
             Some(REFBUG_NO_MODE_TRIGGER)
-        } else if division_count
-            && (m.check == "no legal choice" || m.check == "targets possible")
+        } else if division_count && (m.check == "no legal choice" || m.check == "targets possible")
         {
             Some(REFBUG_DIVISION_COUNT)
         } else if banned_candidates || banned_choice {
@@ -200,9 +199,8 @@ mod tests {
     /// the target that left had the other one's controller; doctored, it doesn't.
     #[test]
     fn lki_relation_is_matched_narrowly() {
-        let recs = records_of(
-            "Chaos Mutation: one target gone, the other now under its last controller",
-        );
+        let recs =
+            records_of("Chaos Mutation: one target gone, the other now under its last controller");
         let rec = recs
             .iter()
             .find(|r| r["kind"] == "resolve" && r["item"]["name"] == "Chaos Mutation")
@@ -280,11 +278,7 @@ mod doctored {
         assert_eq!(m.len(), 2, "{m:?}");
 
         let recs = records_of("Deflection: a spell with a single target");
-        let mut rec = recs
-            .iter()
-            .find(|r| r["kind"] == "change")
-            .unwrap()
-            .clone();
+        let mut rec = recs.iter().find(|r| r["kind"] == "change").unwrap().clone();
         assert!(compare_record(&rec).mismatches.is_empty());
         // The spell's own target kept as its "new" target.
         rec["engine"]["after"] = rec["chosen"][0]["targets"].clone();

@@ -754,11 +754,13 @@ pub fn records_of(label: &str) -> Vec<serde_json::Value> {
     mtg_engine::stack_export::finish()
 }
 
-/// Runs every scenario; with `write`, also writes every record (one JSON line each) there.
+/// Runs every scenario.
+#[cfg(test)]
 pub fn run(opts: &Opts) -> Tally {
     run_writing(opts, None)
 }
 
+/// Runs every scenario; with `write`, also writes every record (one JSON line each) there.
 pub fn run_writing(opts: &Opts, write: Option<&str>) -> Tally {
     let mut lines = String::new();
     let mut total = Tally::default();

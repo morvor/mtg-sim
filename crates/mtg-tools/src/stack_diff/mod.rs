@@ -467,7 +467,6 @@ fn change(rec: &J, out: &mut Outcome) -> Result<(), String> {
         out.into_iter().flatten().collect()
     };
     let before_flat = flat(&before);
-    let keep_allowed = how != "All" && how != "One";
     let mut options: Vec<Vec<String>> = built
         .game
         .new_target_options(id, true)
@@ -507,7 +506,6 @@ fn change(rec: &J, out: &mut Outcome) -> Result<(), String> {
             })
             .collect();
     }
-    let _ = keep_allowed;
     let changed = eng["changed"] == true;
     let after: Vec<String> = to_ref_order(
         &eng["after"]
