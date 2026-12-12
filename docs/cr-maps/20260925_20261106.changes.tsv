@@ -11,7 +11,8 @@
 121.8	changed	old 121.8 -> 121.8 (refs); new 121.8 <- 121.8 (refs)	references	
 122.1g	changed	old 122.1g -> 122.1g (reworded); new 122.1g <- 122.1g (reworded)	wording	now restates the split SBA that 704.5v/704.5w already had (Siege: unless the source of a trigger on the stack; non-Siege: always)
 122.1i	changed	old 122.1i -> 122.1i (refs); new 122.1i <- 122.1i (refs)	references	
-201.4f	changed	old 201.4f -> 201.4f (reworded); new 201.4f <- 201.4f (reworded)	behavior	already so (choices::valid_card_name takes any face's name and that face's characteristics): cr! added to tests/cr/r720_omen_cards.rs the_omens_name_may_be_chosen and tests/rulings/r_s13_prepared.rs the_prepare_spells_name_can_be_chosen_as_a_card_name
+201.4e	changed	old 201.4e -> 201.4e (reworded); new 201.4e <- 201.4e (reworded)	references	same text; "(See rule 713.)" pointed to substitute cards and now points to the new Meld Cards section, which is the reference's intent (a fix)
+201.4f	changed	old 201.4f -> 201.4f (reworded); new 201.4f <- 201.4f (reworded)	wording	already so, and already in the rules (old 720.5 and 722.5, now 721.5 and 723.5, let omen and prepare names be chosen; choices::valid_card_name takes any face's name and that face's characteristics): cr! added to tests/cr/r720_omen_cards.rs the_omens_name_may_be_chosen and tests/rulings/r_s13_prepared.rs the_prepare_spells_name_can_be_chosen_as_a_card_name
 202.3b	changed	old 202.3b -> 202.3b (reworded); new 202.3b <- 202.3b (reworded)	wording	adds a reference to 712
 202.3c	changed	old 202.3c -> 202.3c (reworded); new 202.3c <- 202.3c (reworded)	wording	adds a reference to 713
 205.3g	changed	old 205.3g -> 205.3g (reworded); new 205.3g <- 205.3g (reworded)	behavior	already so (the subtype lists are parsed from the CR text): test tests/cr/r205_type_line.rs artifact_type_communicator
@@ -19,7 +20,7 @@
 205.3j	changed	old 205.3j -> 205.3j (reworded); new 205.3j <- 205.3j (reworded)	behavior	already so (parsed from the CR text): test tests/cr/r205_type_line.rs planeswalker_types_added_in_2026 (Arzakon)
 205.3m	changed	old 205.3m -> 205.3m (reworded); new 205.3m <- 205.3m (reworded)	behavior	already so (parsed from the CR text) except Jem’Hadar, Na’kuhl, Vau-N’Akat: fixed, types::subtype_lists writes the creature types' apostrophe straight as the card data does; test tests/cr/r205_type_line.rs creature_types (Star Trek types, a changeling has them, Xenograft offers them)
 207.2c	changed	old 207.2c -> 207.2c (reworded); new 207.2c <- 207.2c (reworded)	behavior	already so (oracle::strip_ability_word has no list): test tests/cr/r207_text_box.rs ability_words_added_in_2026_have_no_rules_meaning (custom cards per word, Christine Chapel, Hoshi Sato)
-208.3	changed	old 208.3 -> 208.3 (reworded); new 208.3 <- 208.3 (reworded)	behavior	already so (722.2c): Wedgelight Rammer in hand added to tests/cr/r208_power_toughness.rs noncreature_permanents_have_no_power_or_toughness; 208.3 cited in tests/cr/r721_station_cards.rs outside_the_battlefield_a_station_card_has_no_power_or_toughness
+208.3	changed	old 208.3 -> 208.3 (reworded); new 208.3 <- 208.3 (reworded)	wording	already in the rules (old 721.2c, now 722.2c: station cards, the only noncreature cards whose printed P/T is part of an ability, have none off the battlefield): Wedgelight Rammer in hand added to tests/cr/r208_power_toughness.rs noncreature_permanents_have_no_power_or_toughness; 208.3 cited in tests/cr/r721_station_cards.rs outside_the_battlefield_a_station_card_has_no_power_or_toughness
 303.5	changed	old 303.5 -> 303.5 (refs); new 303.5 <- 303.5 (refs)	references	
 303.6	changed	old 303.6 -> 303.6 (refs); new 303.6 <- 303.6 (refs)	references	
 405.4	changed	old 405.4 -> 405.4 (reworded); new 405.4 <- 405.4 (reworded)	wording	reference corrected: 603.7d–f -> 603.7d–g
@@ -56,7 +57,7 @@
 701.28e	changed	old 701.28e -> 701.28f (moved); new 701.28e <- 701.28d (moved)	renumbered	
 701.28f	changed	old 701.28f -> 701.28g (moved); new 701.28f <- 701.28e (moved)	renumbered	
 701.28g	added	new 701.28g <- 701.28f (moved)	renumbered	
-701.28h	added	new 701.28h <- (none)	behavior	already so (entering converted and transformed are the same EtbInfo::transformed, 712.11a): cited in tests/cr/r712_double_faced_cards.rs a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (Invasion of Kylem goes to the graveyard)
+701.28h	added	new 701.28h <- (none)	wording	the converted half of old 712.13a (twin of 701.27j); already so (entering converted and transformed are the same EtbInfo::transformed, 712.11a): cited in tests/cr/r712_double_faced_cards.rs a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (Invasion of Kylem goes to the graveyard)
 701.42a	changed	old 701.42a -> 701.42a (reworded); new 701.42a <- 701.42a (reworded)	wording	reference 712 "Double-Faced Cards" -> 713 "Meld Cards"
 701.51a	changed	old 701.51a -> 701.51a (refs); new 701.51a <- 701.51a (refs)	references	
 701.52a	changed	old 701.52a -> 701.52a (refs); new 701.52a <- 701.52a (refs)	references	
@@ -67,6 +68,7 @@
 702.87c	changed	old 702.87c -> 702.87c (refs); new 702.87c <- 702.87c (refs)	references	
 702.140c	changed	old 702.140c -> 702.140c (refs); new 702.140c <- 702.140c (refs)	references	
 702.145b	changed	old 702.145b -> 702.145b (refs); new 702.145b <- 702.145b (refs)	references	
+702.146a	changed	old 702.146a -> 702.146a (reworded); new 702.146a <- 702.146a (reworded)	references	same text; "See rule 712.8c" meant casting a transforming card transformed (old 712.8c, now 712.6b) and now names another rule: the new CR's reference is stale (noted in the report)
 702.155a	changed	old 702.155a -> 702.155a (refs); new 702.155a <- 702.155a (refs)	references	
 702.155b	changed	old 702.155b -> 702.155b (refs); new 702.155b <- 702.155b (refs)	references	
 702.159a	changed	old 702.159a -> 702.159a (refs); new 702.159a <- 702.159a (refs)	references	
@@ -140,7 +142,7 @@
 712.21d	removed	old 712.21d -> 713.8d (moved)	renumbered	
 712.21e	removed	old 712.21e -> 713.8e (moved)	renumbered	
 713	changed	old 713 -> 714 (moved); new 713 <- (none)	wording	new section 713 Meld Cards (old 712.4–712.5, 712.8b/g, 712.14c, 712.21); old 713 Substitute Cards is now 714
-713.1	changed	old 713.1 -> 714.1 (moved); new 713.1 <- 712.4 (moved-reworded)	wording	new 713.1 = old 712.4 plus "not considered double-faced cards" (see 712.1); old 713.1 is now 714.1
+713.1	changed	old 713.1 -> 714.1 (moved); new 713.1 <- 712.4 (moved-reworded)	behavior	new 713.1 = old 712.4 plus "They are not considered double-faced cards (although they were under previous rules)": the change and its fix are under 712.1; old 713.1 is now 714.1
 713.1a	added	new 713.1a <- 712.4a (moved)	renumbered	
 713.1b	added	new 713.1b <- 712.4b (moved)	renumbered	
 713.1c	added	new 713.1c <- 712.4c (moved-reworded)	wording	= old 712.4c

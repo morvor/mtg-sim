@@ -87,7 +87,7 @@ impl Recorder {
                 if g.turn.illegal_attempts == attempts + 1 && q != p {
                     self.violations.push(format!(
                         "turn {}: an action of player {} was reversed but player {} got \
-                         priority (CR 733.2)",
+                         priority (CR 734.2)",
                         g.turn.number, q.0, p.0
                     ));
                 } else if g.turn.illegal_attempts == attempts + 1 {
@@ -99,7 +99,7 @@ impl Recorder {
                         if let Some(d) = undone_difference(&before, g) {
                             self.violations.push(format!(
                                 "turn {}: an action of player {} was reversed keeping its \
-                                 library actions, but {d} (CR 733.1)",
+                                 library actions, but {d} (CR 734.1)",
                                 g.turn.number, p.0
                             ));
                         }
@@ -109,7 +109,7 @@ impl Recorder {
                     if a != b {
                         self.violations.push(format!(
                             "turn {}: an action of player {} was reversed but the game \
-                             changed (CR 733.1): {}",
+                             changed (CR 734.1): {}",
                             g.turn.number,
                             p.0,
                             first_difference_text(&a, &b)

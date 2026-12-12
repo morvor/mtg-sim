@@ -3183,7 +3183,7 @@ fn every_fully_supported_card_is_scanned_for_ways_to_reach_the_exceptions() {
     );
     assert!(
         unexpected.is_empty(),
-        "fully supported cards that reach CR 733.1's exceptions in a way not known: a reversal keeps these library actions (register entry `illegal-action-reversal-restores-libraries`), and each way should be known and tested. For a cost, mana ability or other path (a)-(d), make the engine keep it out of reach (a cost's library part paid last); for a replacement effect or rule (e), list the card and ability in KNOWN_REACHABLE and in the entry, with a game test where the reversal keeps it; or, if the scan misreads the card, correct its classification (this file's module docs):\n{}",
+        "fully supported cards that reach CR 734.1's exceptions in a way not known: a reversal keeps these library actions (register entry `illegal-action-reversal-restores-libraries`), and each way should be known and tested. For a cost, mana ability or other path (a)-(d), make the engine keep it out of reach (a cost's library part paid last); for a replacement effect or rule (e), list the card and ability in KNOWN_REACHABLE and in the entry, with a game test where the reversal keeps it; or, if the scan misreads the card, correct its classification (this file's module docs):\n{}",
         unexpected.join("\n")
     );
     let stale: Vec<&(&str, &str)> = KNOWN_REACHABLE

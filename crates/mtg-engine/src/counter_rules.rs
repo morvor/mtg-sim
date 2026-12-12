@@ -283,7 +283,7 @@ fn rad_trigger_for(g: &mut Game, p: PlayerId) {
     tr.intervening_if = Some(has_rad);
     let ability = AbilityDef::new(
         AbilityKind::Triggered(tr),
-        "Radiation (rad counters, CR 728.1)",
+        "Radiation (rad counters, CR 729.1)",
     );
     // The ability has no source (CR 729.1); a placeholder object that is in no zone stands
     // in for it.

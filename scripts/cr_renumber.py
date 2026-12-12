@@ -216,7 +216,10 @@ def cmd_changes(a):
     out, missing = [], []
     for n in nums:
         if n in old and n in new and old[n] == new[n]:
-            continue
+            # Same text, but the map may still flag it: a rule whose reference now names a
+            # rule with other content (kind reworded/refs on an identical text) gets a row.
+            if by_old.get(n, (n, n, "same"))[2] == "same":
+                continue
         diff = "added" if n not in old else "removed" if n not in new else "changed"
         # The map's view: what the old rule n became, and what the new rule n came from.
         became = by_old.get(n)

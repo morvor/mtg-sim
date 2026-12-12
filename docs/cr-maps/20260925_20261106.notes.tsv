@@ -6,14 +6,14 @@
 405.4	wording	reference corrected: 603.7d–f -> 603.7d–g
 603.3a	wording	reference corrected: 603.7d–f -> 603.7d–g
 122.1g	wording	now restates the split SBA that 704.5v/704.5w already had (Siege: unless the source of a trigger on the stack; non-Siege: always)
-201.4f	behavior	already so (choices::valid_card_name takes any face's name and that face's characteristics): cr! added to tests/cr/r720_omen_cards.rs the_omens_name_may_be_chosen and tests/rulings/r_s13_prepared.rs the_prepare_spells_name_can_be_chosen_as_a_card_name
+201.4f	wording	already so, and already in the rules (old 720.5 and 722.5, now 721.5 and 723.5, let omen and prepare names be chosen; choices::valid_card_name takes any face's name and that face's characteristics): cr! added to tests/cr/r720_omen_cards.rs the_omens_name_may_be_chosen and tests/rulings/r_s13_prepared.rs the_prepare_spells_name_can_be_chosen_as_a_card_name
 202.3b	wording	adds a reference to 712
 202.3c	wording	adds a reference to 713
 205.3g	behavior	already so (the subtype lists are parsed from the CR text): test tests/cr/r205_type_line.rs artifact_type_communicator
 205.3j	behavior	already so (parsed from the CR text): test tests/cr/r205_type_line.rs planeswalker_types_added_in_2026 (Arzakon)
 205.3m	behavior	already so (parsed from the CR text) except Jem’Hadar, Na’kuhl, Vau-N’Akat: fixed, types::subtype_lists writes the creature types' apostrophe straight as the card data does; test tests/cr/r205_type_line.rs creature_types (Star Trek types, a changeling has them, Xenograft offers them)
 207.2c	behavior	already so (oracle::strip_ability_word has no list): test tests/cr/r207_text_box.rs ability_words_added_in_2026_have_no_rules_meaning (custom cards per word, Christine Chapel, Hoshi Sato)
-208.3	behavior	already so (722.2c): Wedgelight Rammer in hand added to tests/cr/r208_power_toughness.rs noncreature_permanents_have_no_power_or_toughness; 208.3 cited in tests/cr/r721_station_cards.rs outside_the_battlefield_a_station_card_has_no_power_or_toughness
+208.3	wording	already in the rules (old 721.2c, now 722.2c: station cards, the only noncreature cards whose printed P/T is part of an ability, have none off the battlefield): Wedgelight Rammer in hand added to tests/cr/r208_power_toughness.rs noncreature_permanents_have_no_power_or_toughness; 208.3 cited in tests/cr/r721_station_cards.rs outside_the_battlefield_a_station_card_has_no_power_or_toughness
 508.4e	behavior	already so, vacuously: an entering object has one attack specification (EtbInfo::attacking), set by the one effect that moves it (destinations, token creation) or by sneak for a resolving spell; no replacement effect makes an entering creature attack, so no two effects can both put one creature onto the battlefield attacking; left uncited
 608.2g	behavior	already so: cited in tests/rulings/r_p066_exile.rs plargg_spells_cast_this_way_can_target_earlier_ones, which casts Plargg and Nassari's spells in both orders (register cast-order-as-chosen)
 614.13a	behavior	fixed: objects leaving any zone in the same move are also kept out of an entering permanent's choices (zones::changing_zones_with_entering, ZoneState::leaving_together set in Game::move_objects; used by Sel::Choose, choices::pick_at_random, devour, The Mimeoplasm's procedure), test tests/cr/r609_614_entering.rs objects_leaving_a_zone_at_the_same_time_cant_be_chosen; the absorbed Jund example was already so (tests/cr/r614_examples.rs thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once); register entering-cards-may-be-revealed Decision/Code updated
@@ -22,11 +22,11 @@
 701.27c	wording	new 701.27c = old 712.18 (transforming doesn't make a new object); old 701.27c is now 701.27d
 701.27d	wording	new 701.27d = old 701.27c with old 712.9's examples; old 701.27d is now 701.27e
 701.27e	wording	new 701.27e = old 701.27d (a comma added) = old 712.10's transform half; old 701.27e is now 701.27f
-701.27i	wording	= old 712.20 ("As ... transforms" abilities), moved from 712
+701.27i	wording	old 712.20 ("As ... transforms" abilities) moved from 712, "double-faced card" now "double-faced permanent" (a merged permanent is not one, 731.2i: pedantic narrowing, no card affected but Curse of Leeches under a mutate pile)
 701.27j	wording	= old 712.13a, moved from 712 ("on the stack" dropped; "an exception to 712.10" added)
 701.28a	wording	references updated
 701.28c	wording	new: converting doesn't make a new object (old 712.18 said it for transform and convert); old 701.28c is now 701.28d
-701.28h	behavior	already so (entering converted and transformed are the same EtbInfo::transformed, 712.11a): cited in tests/cr/r712_double_faced_cards.rs a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (Invasion of Kylem goes to the graveyard)
+701.28h	wording	the converted half of old 712.13a (twin of 701.27j); already so (entering converted and transformed are the same EtbInfo::transformed, 712.11a): cited in tests/cr/r712_double_faced_cards.rs a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard (Invasion of Kylem goes to the graveyard)
 701.42a	wording	reference 712 "Double-Faced Cards" -> 713 "Meld Cards"
 701.72	behavior	implemented: KeywordAction::Assimilate (kwa/assimilate.rs: control + counter + Borg artifact creature for a permanent; onto the battlefield with a counter for a permanent card elsewhere; linked to the ability's source for 701.72c), Oracle pattern oracle/patterns/a701_assimilate.rs; Borg Queen, Perfection Manifest compiles (legal nowhere); tests tests/actions/a701_072_assimilate.rs
 701.72a	behavior	implemented: KeywordAction::Assimilate (kwa/assimilate.rs: control + counter + Borg artifact creature for a permanent; onto the battlefield with a counter for a permanent card elsewhere; linked to the ability's source for 701.72c), Oracle pattern oracle/patterns/a701_assimilate.rs; Borg Queen, Perfection Manifest compiles (legal nowhere); tests tests/actions/a701_072_assimilate.rs
@@ -61,7 +61,7 @@
 712.20	wording	old 712.20 is now 701.27i
 712.21b	wording	old 712.21b is now 713.8b (the Duplicant example's self-references updated)
 713	wording	new section 713 Meld Cards (old 712.4–712.5, 712.8b/g, 712.14c, 712.21); old 713 Substitute Cards is now 714
-713.1	wording	new 713.1 = old 712.4 plus "not considered double-faced cards" (see 712.1); old 713.1 is now 714.1
+713.1	behavior	new 713.1 = old 712.4 plus "They are not considered double-faced cards (although they were under previous rules)": the change and its fix are under 712.1; old 713.1 is now 714.1
 713.1c	wording	= old 712.4c
 713.2a	wording	new 713.2a = old 712.5a; old 713.2a is now 714.2a (substitute card history: "from 2011–2018")
 713.2c	wording	new 713.2c = old 712.5c; old 713.2c is now 714.2c (substitute card presentation)
@@ -77,3 +77,5 @@
 714.2c	wording	= old 713.2c (substitute card presentation)
 714.4	wording	= old 713.4
 903.5e	behavior	implemented for the "A deck with this commander can have [types] cards of any color identity[ and any basic land cards]" wording (oracle/patterns/r903_commander_deck.rs, commander_rules::commander_allows_any_identity, used by deck::check_commander_cards and commander_rules::basic_land_type_problems): test tests/cr/r903_commander_decks.rs a_deck_construction_ability_of_the_commander (Seluma, the CR example); the other rulebreaker wordings (power 4 or greater, mana value 7 or greater, legendary permanents, any land cards, no maximum deck size, one extra color for instants and sorceries) stay unsupported: playtest cards legal nowhere; old 903.5e is now 903.5f (citation moved)
+201.4e	references	same text; "(See rule 713.)" pointed to substitute cards and now points to the new Meld Cards section, which is the reference's intent (a fix)
+702.146a	references	same text; "See rule 712.8c" meant casting a transforming card transformed (old 712.8c, now 712.6b) and now names another rule: the new CR's reference is stale (noted in the report)

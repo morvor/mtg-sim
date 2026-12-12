@@ -189,7 +189,7 @@ struct Engine<'a> {
     policy: &'a Policy,
     next_answer: usize,
     out: Outcome,
-    /// Objects in the middle of entering the battlefield (CR 614.13a).
+    /// Objects in the middle of entering the battlefield (CR 614.13a, 614.13b).
     entering: Vec<ObjectId>,
     /// Objects already chosen to change zones by an "as enters" effect (614.13a).
     chosen_for_enter: BTreeSet<ObjectId>,

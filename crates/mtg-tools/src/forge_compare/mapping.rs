@@ -1631,7 +1631,7 @@ pub static RULES: &[Rule] = &[
     },
     Rule {
         id: "class-levels",
-        what: "Class levels (CR 716): ours are level-up activated abilities and level-gated abilities, Forge's are `K:Class` lines; not compared",
+        what: "Class levels (CR 717): ours are level-up activated abilities and level-gated abilities, Forge's are `K:Class` lines; not compared",
         apply: |o, f, c| {
             if !c.type_line.contains("Class") {
                 return;
