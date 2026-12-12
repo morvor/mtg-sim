@@ -355,7 +355,12 @@ fn planeswalker_types_added_in_2026() {
         "Worzel",
     ] {
         assert_eq!(subtype_kind(pw), Some(SubtypeKind::Planeswalker), "{pw}");
-        assert!(mtg_engine::types::planeswalker_types().iter().any(|t| t == pw), "{pw}");
+        assert!(
+            mtg_engine::types::planeswalker_types()
+                .iter()
+                .any(|t| t == pw),
+            "{pw}"
+        );
     }
     assert_eq!(subtypes_of("Arzakon"), vec!["Arzakon"]);
 }

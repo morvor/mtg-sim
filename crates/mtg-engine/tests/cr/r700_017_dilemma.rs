@@ -21,7 +21,10 @@ fn dilemmas(t: &mut TestGame, p: PlayerId) -> i64 {
 }
 
 fn faced(t: &mut TestGame, p: PlayerId) -> bool {
-    t.g.eval_cond(&dilemma::faced_this_turn(PlayerRel::You), &Ctx::new(None, p))
+    t.g.eval_cond(
+        &dilemma::faced_this_turn(PlayerRel::You),
+        &Ctx::new(None, p),
+    )
 }
 
 #[test]
@@ -47,7 +50,11 @@ fn whenever_you_choose_modes_you_face_a_dilemma() {
     t.lands(P0, "Plains", 1);
     let charm = t.hand(P0, "Boros Charm");
     let hand = t.hand_size(P0);
-    let spell = t.cast(P0, charm).modes(&[0]).targets(&[Entity::Player(P1)]).go();
+    let spell = t
+        .cast(P0, charm)
+        .modes(&[0])
+        .targets(&[Entity::Player(P1)])
+        .go();
     // The trigger goes on the stack above the spell.
     t.settle();
     assert_eq!(t.stack_len(), 2);
@@ -62,7 +69,10 @@ fn whenever_you_choose_modes_you_face_a_dilemma() {
     t.lands(P0, "Mountain", 1);
     t.lands(P0, "Plains", 1);
     let charm = t.hand(P0, "Boros Charm");
-    t.cast(P0, charm).modes(&[0]).targets(&[Entity::Player(P1)]).go();
+    t.cast(P0, charm)
+        .modes(&[0])
+        .targets(&[Entity::Player(P1)])
+        .go();
     t.resolve_all();
     assert_eq!(dilemmas(&mut t, P0), 2);
 }
@@ -120,7 +130,11 @@ fn modes_chosen_at_random_and_modal_abilities() {
         None,
         "{1}: Choose one —\n• You gain 1 life.\n• You gain 2 life.\n{2}: Choose one at random —\n• You gain 1 life.\n• You gain 2 life.",
     );
-    assert!(chooser.is_fully_supported(), "{:?}", chooser.unsupported_text());
+    assert!(
+        chooser.is_fully_supported(),
+        "{:?}",
+        chooser.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.battlefield(P0, SEVEN);
@@ -147,7 +161,10 @@ fn faced_a_dilemma_this_turn_resets_each_turn() {
     t.lands(P0, "Mountain", 1);
     t.lands(P0, "Plains", 1);
     let charm = t.hand(P0, "Boros Charm");
-    t.cast(P0, charm).modes(&[0]).targets(&[Entity::Player(P1)]).go();
+    t.cast(P0, charm)
+        .modes(&[0])
+        .targets(&[Entity::Player(P1)])
+        .go();
     t.resolve_all();
     assert!(faced(&mut t, P0));
     t.g.begin_turn(P1, false);
@@ -162,4 +179,3 @@ fn faced_a_dilemma_this_turn_resets_each_turn() {
     );
     assert!(c.is_fully_supported(), "{:?}", c.unsupported_text());
 }
-

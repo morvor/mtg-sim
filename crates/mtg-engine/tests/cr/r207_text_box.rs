@@ -123,7 +123,12 @@ fn ability_words_added_in_2026_have_no_rules_meaning() {
     // strange new worlds to the ability words. Like the others, each is italic text
     // before an ability that changes nothing about it.
     cr!("207.2c");
-    for word in ["Battlefront", "Federation", "Seek out", "Strange new worlds"] {
+    for word in [
+        "Battlefront",
+        "Federation",
+        "Seek out",
+        "Strange new worlds",
+    ] {
         let with = card_from_text(
             "Worded",
             "{1}{W}",
@@ -131,7 +136,11 @@ fn ability_words_added_in_2026_have_no_rules_meaning() {
             Some((1, 1)),
             &format!("{word} — When this creature enters, you gain 2 life."),
         );
-        assert!(with.is_fully_supported(), "{word}: {:?}", with.unsupported_text());
+        assert!(
+            with.is_fully_supported(),
+            "{word}: {:?}",
+            with.unsupported_text()
+        );
         assert_eq!(kinds(&with), vec!["triggered"], "{word}");
         let mut t = TestGame::new(2);
         let c = t.custom(P0, with, Zone::Hand(P0));

@@ -408,9 +408,28 @@ fn a_deck_construction_ability_of_the_commander() {
     );
     let problems = check_commander(&d, &isamaru, &[], false);
     assert!(outside_identity(&problems, "Gisela, Blade of Goldnight"));
-    // "artifact creature and Equipment cards" (The Everforger): either group.
+    // "artifact creature and Equipment cards" (The Everforger): either group, but not a
+    // card that's only an artifact.
     let everforger = card("The Everforger");
-    assert!(everforger.is_fully_supported(), "{:?}", everforger.unsupported_text());
+    assert!(
+        everforger.is_fully_supported(),
+        "{:?}",
+        everforger.unsupported_text()
+    );
+    let d = deck(
+        &everforger,
+        vec![
+            card("Embercleave"),
+            card("Esper Sentinel"),
+            card("Mind Stone"),
+            card("Darksteel Mutation"),
+        ],
+        "Wastes",
+    );
+    let problems = check_commander(&d, &everforger, &[], false);
+    assert!(!outside_identity(&problems, "Embercleave"));
+    assert!(!outside_identity(&problems, "Esper Sentinel"));
+    assert!(outside_identity(&problems, "Darksteel Mutation"));
 }
 
 #[test]
