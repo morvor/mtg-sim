@@ -270,9 +270,12 @@ impl Game {
                 }
             }
             Instr::Untap { slot } => {
+                // Only tapped permanents can be untapped (701.26b).
                 for o in self.objects_of(legal.of(*slot)) {
-                    self.obj_mut(o).tapped = false;
-                    self.events.push(Event::Untapped(o));
+                    if self.obj(o).tapped {
+                        self.obj_mut(o).tapped = false;
+                        self.events.push(Event::Untapped(o));
+                    }
                 }
             }
             Instr::TapAll(pred) => {
@@ -283,12 +286,15 @@ impl Game {
                     .map(|ob| ob.id)
                     .collect();
                 for o in objs {
-                    if self.matches_filter(
-                        id,
-                        &Filter::Permanent(pred.clone()),
-                        None,
-                        TargetRef::Object(o),
-                    ) {
+                    // Only untapped permanents can be tapped (701.26a).
+                    if !self.obj(o).tapped
+                        && self.matches_filter(
+                            id,
+                            &Filter::Permanent(pred.clone()),
+                            None,
+                            TargetRef::Object(o),
+                        )
+                    {
                         self.obj_mut(o).tapped = true;
                         self.events.push(Event::Tapped(o));
                     }

@@ -9,7 +9,7 @@ later item (nversion-stack-2) compares it with the engine; the comparison should
 the engine's choices into this model through `Announcement` (announcements) and
 `Policy::Scripted` (decisions made while resolving).
 
-Run its tests: `cargo test -p mtg-stack-ref` (84 tests, each citing its rules with
+Run its tests: `cargo test -p mtg-stack-ref` (85 tests, each citing its rules with
 `cr!`/`cr_example!` and its rulings with `ruling!`).
 
 ## The model
@@ -41,7 +41,8 @@ Run its tests: `cargo test -p mtg-stack-ref` (84 tests, each citing its rules wi
   model, and mode / kicked guards. Amounts: fixed, X, the sacrificed creature's power (its
   last known information: the caller sacrifices it and announces the id it had on the
   battlefield), a target's mana value or power. A negative amount is 0 (107.1b); 0 damage
-  and 0 life gained are no events (120.8, 119.9).
+  and 0 life gained are no events (120.8, 119.9); only untapped permanents are tapped and
+  only tapped ones untapped (701.26a–b).
 - `game.rs`: target legality (`target_ok`, `can_be_targeted_by`, `relational_violations`,
   `legal_now`, `candidates`), announcing (`cast`, `activate`, `trigger`, with
   `Announcement` = modes, X, kicks, the sacrificed creature, targets per instance, division

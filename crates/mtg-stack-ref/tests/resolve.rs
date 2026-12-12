@@ -506,6 +506,44 @@ fn cryptic_command_counts_targets_across_both_modes() {
 }
 
 #[test]
+fn only_untapped_permanents_are_tapped_and_only_tapped_ones_untapped() {
+    cr!("701.26a", "701.26b");
+    let mut g = Game::new(2);
+    let bear = g.add_permanent(P1, cards::grizzly_bears());
+    let elves = g.add_permanent(P1, cards::llanowar_elves());
+    g.obj_mut(elves).tapped = true;
+    // Cryptic Command taps the untapped bear; the tapped elves aren't tapped again.
+    let id = cast(
+        &mut g,
+        P0,
+        cards::cryptic_command(),
+        Announcement::default().modes(&[2, 3]),
+    );
+    let ev = g.resolve(id);
+    assert!(ev.contains(&Event::Tapped(bear)));
+    assert!(!ev.contains(&Event::Tapped(elves)));
+    // Emerald Charm's "untap target permanent" on an untapped permanent does nothing.
+    let stone = g.add_permanent(P1, cards::mind_stone());
+    let id = cast(
+        &mut g,
+        P0,
+        cards::emerald_charm(),
+        Announcement::targets(ts(&[o(stone)])).modes(&[0]),
+    );
+    let ev = g.resolve(id);
+    assert!(resolved(&ev, id));
+    assert!(!ev.contains(&Event::Untapped(stone)));
+    let id = cast(
+        &mut g,
+        P0,
+        cards::emerald_charm(),
+        Announcement::targets(ts(&[o(bear)])).modes(&[0]),
+    );
+    assert!(g.resolve(id).contains(&Event::Untapped(bear)));
+    assert!(!g.obj(bear).tapped);
+}
+
+#[test]
 fn countering_a_spell() {
     cr!("701.6a");
     let mut g = Game::new(2);
