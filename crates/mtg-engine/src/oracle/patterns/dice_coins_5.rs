@@ -112,13 +112,19 @@ fn exiled_this_way_after_shuffle(e: &mut Effect) {
     let Effect::Seq(v) = e else {
         return;
     };
-    let Some(i) = v.iter().position(|x| matches!(x, Effect::RevealUntil { .. })) else {
+    let Some(i) = v
+        .iter()
+        .position(|x| matches!(x, Effect::RevealUntil { .. }))
+    else {
         return;
     };
-    let shuffles = |x: &Effect| {
-        serde_json::to_string(x).is_ok_and(|j| j.contains("\"ShuffleIntoLibrary\""))
-    };
-    let Some(k) = v[i + 1..].iter().position(|x| shuffles(x)).map(|k| k + i + 1) else {
+    let shuffles =
+        |x: &Effect| serde_json::to_string(x).is_ok_and(|j| j.contains("\"ShuffleIntoLibrary\""));
+    let Some(k) = v[i + 1..]
+        .iter()
+        .position(|x| shuffles(x))
+        .map(|k| k + i + 1)
+    else {
         return;
     };
     if let Some(Effect::Store { sel, .. }) = v.get_mut(k + 1) {
@@ -372,7 +378,8 @@ fn choose_a_source(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         v.push(Effect::FlipCoins(Box::new(CoinFlip::new())));
     }
-    b.named.push(("that source".into(), Sel::Var(CHOSEN_SOURCE)));
+    b.named
+        .push(("that source".into(), Sel::Var(CHOSEN_SOURCE)));
     b.it = Sel::Var(CHOSEN_SOURCE);
     Some(Effect::seq(v))
 }
@@ -452,7 +459,11 @@ fn base_pt_from_results(s: &str, times: u32) -> Option<Modification> {
 /// set power and toughness, these are part of its copiable values (CR 707.2; Molten
 /// Sentry's rulings).
 fn as_enters_roll_or_flip(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    if !ctx.is_permanent() || !ctx.type_line.card_types.contains(crate::types::CardType::Creature)
+    if !ctx.is_permanent()
+        || !ctx
+            .type_line
+            .card_types
+            .contains(crate::types::CardType::Creature)
     {
         return None;
     }
@@ -478,12 +489,15 @@ fn as_enters_roll_or_flip(block: &str, ctx: &CompileContext) -> Option<Vec<Abili
         let form = |s: &str, prefixes: &[&str]| -> Option<Effect> {
             let r = prefixes.iter().find_map(|p| s.strip_prefix(p))?;
             let r = r.strip_prefix("~ enters as ")?;
-            Some(Effect::EnterAs(
-                super::etb_choices::creature_form(r, false, ctx)?,
-            ))
+            Some(Effect::EnterAs(super::etb_choices::creature_form(
+                r, false, ctx,
+            )?))
         };
         flip.on_heads = form(heads, &["if the coin comes up heads, "])?;
-        flip.on_tails = form(tails, &["if it comes up tails, ", "if the coin comes up tails, "])?;
+        flip.on_tails = form(
+            tails,
+            &["if it comes up tails, ", "if the coin comes up tails, "],
+        )?;
         Effect::FlipCoins(Box::new(flip))
     } else {
         let (sides, times) = as_enters_roll(first)?;
@@ -492,7 +506,10 @@ fn as_enters_roll_or_flip(block: &str, ctx: &CompileContext) -> Option<Vec<Abili
         };
         let m = base_pt_from_results(pt, times)?;
         let mut v = Vec::new();
-        for var in [FIRST_RESULT, SECOND_RESULT].into_iter().take(times as usize) {
+        for var in [FIRST_RESULT, SECOND_RESULT]
+            .into_iter()
+            .take(times as usize)
+        {
             v.push(Effect::RollDice(Box::new(DieRoll::new(sides))));
             v.push(Effect::StoreValue {
                 var,
@@ -557,7 +574,9 @@ fn opponents_had_highest(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if !each_player_roll(prev) {
         return false;
     }
-    let Some(r) = end(l).strip_prefix("if one or more opponents had the highest result, ~ can't attack those players") else {
+    let Some(r) = end(l).strip_prefix(
+        "if one or more opponents had the highest result, ~ can't attack those players",
+    ) else {
         return false;
     };
     let planeswalkers = match r {

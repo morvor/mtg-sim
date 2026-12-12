@@ -10,7 +10,8 @@ use crate::oracle::CompileContext;
 
 fn cast_spell_with_targets_draw(t: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = t.to_lowercase();
-    if end(lower.trim()) != "whenever you cast a spell with one or more targets, draw that many cards"
+    if end(lower.trim())
+        != "whenever you cast a spell with one or more targets, draw that many cards"
     {
         return None;
     }

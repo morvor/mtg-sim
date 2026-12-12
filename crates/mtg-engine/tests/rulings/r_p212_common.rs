@@ -40,7 +40,11 @@ pub fn back_face(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     let id = t.battlefield(p, name);
     let o = &mut t.g.objects[id.0 as usize];
     o.face = FaceState::Back;
-    o.base = o.card.clone().expect("a card").characteristics(FaceState::Back);
+    o.base = o
+        .card
+        .clone()
+        .expect("a card")
+        .characteristics(FaceState::Back);
     t.g.recompute();
     id
 }

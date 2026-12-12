@@ -114,12 +114,20 @@ fn equipped_creature_deals_damage_to_each_creature_blocking_it() {
 #[test]
 fn it_deals_damage_to_target_creature_blocking_it() {
     cr!("509.3c", "115.1d");
-    assert_supported(&["Goblin Javelineer", "Flowstone Salamander", "Godo's Irregulars"]);
+    assert_supported(&[
+        "Goblin Javelineer",
+        "Flowstone Salamander",
+        "Godo's Irregulars",
+    ]);
     let mut t = TestGame::new(2);
     let javelineer = t.battlefield(P0, "Goblin Javelineer");
     let elves = t.battlefield(P1, "Llanowar Elves");
     t.answer_targets(P0, &[Entity::Object(elves)]);
-    to_blocks(&mut t, &[(javelineer, Entity::Player(P1))], &[(elves, javelineer)]);
+    to_blocks(
+        &mut t,
+        &[(javelineer, Entity::Player(P1))],
+        &[(elves, javelineer)],
+    );
     t.resolve();
     assert!(t.in_graveyard(P1, "Llanowar Elves"));
 }

@@ -53,7 +53,10 @@ fn library_sorted(t: &TestGame, p: PlayerId) -> Vec<String> {
 #[test]
 fn lobotomy_exiles_the_chosen_card_and_all_others_with_its_name() {
     cr!("701.23b", "201.2");
-    ruling!("Lobotomy", "It exiles the chosen card plus all others in the hand");
+    ruling!(
+        "Lobotomy",
+        "It exiles the chosen card plus all others in the hand"
+    );
     ruling!("Lobotomy", "Does not affect cards on the battlefield.");
     assert_supported("Lobotomy");
     let mut t = TestGame::new(2);
@@ -77,7 +80,10 @@ fn lobotomy_exiles_the_chosen_card_and_all_others_with_its_name() {
 #[test]
 fn lobotomy_copies_in_the_library_may_be_left() {
     cr!("701.23b");
-    ruling!("Lobotomy", "Finding copies while searching private zones is optional.");
+    ruling!(
+        "Lobotomy",
+        "Finding copies while searching private zones is optional."
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     t.lands(P0, "Swamp", 2);
@@ -138,7 +144,13 @@ fn haunting_echoes_exiles_library_cards_named_like_each_exiled_card() {
     library(
         &mut t,
         P1,
-        &["Shock", "Grizzly Bears", "Forest", "Lightning Bolt", "Shock"],
+        &[
+            "Shock",
+            "Grizzly Bears",
+            "Forest",
+            "Lightning Bolt",
+            "Shock",
+        ],
     );
     let spell = t.hand(P0, "Haunting Echoes");
     t.cast(P0, spell).target(Entity::Player(P1)).go();
@@ -148,13 +160,7 @@ fn haunting_echoes_exiles_library_cards_named_like_each_exiled_card() {
     assert_eq!(graveyard_names(&t, P1), ["Forest"]);
     assert_eq!(
         exile_names(&t),
-        [
-            "Grizzly Bears",
-            "Grizzly Bears",
-            "Shock",
-            "Shock",
-            "Shock"
-        ]
+        ["Grizzly Bears", "Grizzly Bears", "Shock", "Shock", "Shock"]
     );
     assert_eq!(library_sorted(&t, P1), ["Forest", "Lightning Bolt"]);
 }
@@ -191,7 +197,10 @@ fn gifts_ungiven_opponent_chooses_two_for_the_graveyard() {
     t.answer_choose(P1, &[Entity::Object(bolt), Entity::Object(bears)]);
     t.cast(P0, spell).target(Entity::Player(P1)).go();
     t.resolve();
-    assert_eq!(graveyard_names(&t, P0), ["Gifts Ungiven", "Grizzly Bears", "Lightning Bolt"]);
+    assert_eq!(
+        graveyard_names(&t, P0),
+        ["Gifts Ungiven", "Grizzly Bears", "Lightning Bolt"]
+    );
     assert_eq!(hand_names(&t, P0), ["Forest", "Shock"]);
     assert_eq!(library_sorted(&t, P0), ["Island", "Shock"]);
 }
@@ -240,7 +249,10 @@ fn realms_uncharted_lands_with_different_names() {
     t.answer_choose(P1, &[Entity::Object(ids[2]), Entity::Object(ids[3])]);
     t.cast(P0, spell).go();
     t.resolve();
-    assert_eq!(graveyard_names(&t, P0), ["Island", "Realms Uncharted", "Swamp"]);
+    assert_eq!(
+        graveyard_names(&t, P0),
+        ["Island", "Realms Uncharted", "Swamp"]
+    );
     assert_eq!(hand_names(&t, P0), ["Forest"]);
     assert_eq!(library_sorted(&t, P0), ["Forest"]);
 }
@@ -258,7 +270,12 @@ fn threats_undetected_creatures_with_different_powers() {
     let ids = library(
         &mut t,
         P0,
-        &["Grizzly Bears", "Runeclaw Bear", "Llanowar Elves", "Serra Angel"],
+        &[
+            "Grizzly Bears",
+            "Runeclaw Bear",
+            "Llanowar Elves",
+            "Serra Angel",
+        ],
     );
     let (bears, runeclaw, elves, angel) = (ids[0], ids[1], ids[2], ids[3]);
     let spell = t.hand(P0, "Threats Undetected");
@@ -356,7 +373,12 @@ fn ecological_appreciation_with_four_found_two_enter() {
     let ids = library(
         &mut t,
         P0,
-        &["Runeclaw Bear", "Grizzly Bears", "Llanowar Elves", "Raging Goblin"],
+        &[
+            "Runeclaw Bear",
+            "Grizzly Bears",
+            "Llanowar Elves",
+            "Raging Goblin",
+        ],
     );
     let spell = t.hand(P0, "Ecological Appreciation");
     t.answer(P0, DecisionKind::X, Answer::Number(2));
@@ -365,7 +387,12 @@ fn ecological_appreciation_with_four_found_two_enter() {
     t.answer_choose(P1, &[Entity::Object(ids[0]), Entity::Object(ids[1])]);
     t.cast(P0, spell).go();
     t.resolve();
-    assert_eq!(t.named_on_battlefield("Llanowar Elves").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Llanowar Elves").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.named_on_battlefield("Raging Goblin").len(), 1);
     assert_eq!(library_sorted(&t, P0), ["Grizzly Bears", "Runeclaw Bear"]);
     assert!(t.in_exile("Ecological Appreciation"));
@@ -431,7 +458,10 @@ fn doubling_chant_searches_for_each_creature_by_its_current_name() {
         "Doubling Chant",
         "you’ll search for a card with the new name, not one with the original name"
     );
-    ruling!("Doubling Chant", "The cards you find in your library must be creature cards");
+    ruling!(
+        "Doubling Chant",
+        "The cards you find in your library must be creature cards"
+    );
     assert_supported("Doubling Chant");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 6);
@@ -456,7 +486,13 @@ fn doubling_chant_searches_for_each_creature_by_its_current_name() {
     library(
         &mut t,
         P0,
-        &["Grizzly Bears", "Grizzly Bears", "Llanowar Elves", "Clone", "Forest"],
+        &[
+            "Grizzly Bears",
+            "Grizzly Bears",
+            "Llanowar Elves",
+            "Clone",
+            "Forest",
+        ],
     );
     let spell = t.hand(P0, "Doubling Chant");
     t.cast(P0, spell).go();
@@ -477,10 +513,26 @@ fn doubling_chant_with_no_creatures_still_shuffles() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 6);
     let names = [
-        "Lightning Bolt", "Shock", "Forest", "Island", "Swamp", "Mountain", "Plains",
-        "Grizzly Bears", "Llanowar Elves", "Divination", "Sol Ring", "Ornithopter",
-        "Hill Giant", "Raging Goblin", "Runeclaw Bear", "Giant Growth", "Counterspell",
-        "Duress", "Opt", "Disenchant",
+        "Lightning Bolt",
+        "Shock",
+        "Forest",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Plains",
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Divination",
+        "Sol Ring",
+        "Ornithopter",
+        "Hill Giant",
+        "Raging Goblin",
+        "Runeclaw Bear",
+        "Giant Growth",
+        "Counterspell",
+        "Duress",
+        "Opt",
+        "Disenchant",
     ];
     library(&mut t, P0, &names);
     let before: Vec<ObjectId> = t.g.player(P0).library.clone();

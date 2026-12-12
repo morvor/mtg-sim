@@ -326,7 +326,10 @@ fn an_effect_that_sets_a_vehicles_power_and_toughness_overwrites_the_printed_one
     supported("Consulate Dreadnought");
     // Ensoul Artifact: "Enchanted artifact is a creature with base power and toughness 5/5
     // in addition to its other types."
-    for (name, printed) in [("Smuggler's Copter", (3, 3)), ("Consulate Dreadnought", (7, 11))] {
+    for (name, printed) in [
+        ("Smuggler's Copter", (3, 3)),
+        ("Consulate Dreadnought", (7, 11)),
+    ] {
         // Crewed, it has its printed power and toughness.
         let mut t = TestGame::new(2);
         let vehicle = t.battlefield(P0, name);

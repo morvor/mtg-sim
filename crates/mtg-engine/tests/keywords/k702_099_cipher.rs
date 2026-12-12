@@ -61,11 +61,13 @@ fn a_spell_with_cipher_is_exiled_encoded_on_a_creature() {
     assert_eq!(encoded_on(&t.g, card), Some(bears));
     assert_eq!(encoded_cards(&t.g, bears), vec![card]);
     // It never went to the graveyard.
-    assert!(!t
-        .g
-        .turn_events
-        .iter()
-        .any(|e| matches!(e, events::Event::ZoneChange { to: Zone::Graveyard(_), .. })));
+    assert!(!t.g.turn_events.iter().any(|e| matches!(
+        e,
+        events::Event::ZoneChange {
+            to: Zone::Graveyard(_),
+            ..
+        }
+    )));
     // Only creatures its controller controls could be chosen; nothing was targeted.
     let cands = t
         .asked()

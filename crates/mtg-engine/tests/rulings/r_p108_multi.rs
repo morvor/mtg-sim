@@ -36,7 +36,10 @@ fn trostani_leaving_can_make_damage_lethal() {
 #[test]
 fn trostani_returns_a_token_to_the_player_who_created_it() {
     cr!("111.2", "613.1b");
-    ruling!("Trostani Discordant", "The owner of a token is the player who created it.");
+    ruling!(
+        "Trostani Discordant",
+        "The owner of a token is the player who created it."
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Trostani Discordant");
     let tok = create_token(&mut t, P1, "Soldier");
@@ -123,7 +126,11 @@ fn raph_and_mikey_choose_what_the_new_attacker_attacks() {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(rm, Entity::Player(P1))]),
     );
-    t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Player(P2)]));
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Player(P2)]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     let from = t.asked().len();
     t.resolve_all();
@@ -153,7 +160,11 @@ fn genesis_wave_permanents_enter_together_and_see_each_other() {
     crate::r_s01_common::stack_library(&mut t, P0, &["Soul Warden", "Grizzly Bears", "Forest"]);
     t.answer_choose(
         P0,
-        &t.g.player(P0).library.iter().map(|c| obj(*c)).collect::<Vec<_>>(),
+        &t.g.player(P0)
+            .library
+            .iter()
+            .map(|c| obj(*c))
+            .collect::<Vec<_>>(),
     );
     lands_for_cost(&mut t, P0, "Genesis Wave");
     t.lands(P0, "Wastes", 3);

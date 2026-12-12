@@ -52,12 +52,7 @@ impl KeywordRules for ProposalQualities {
             return Some(caster(g, id) == g.turn.active);
         }
         let n: i32 = name.strip_prefix(X_AT_MOST)?.parse().ok()?;
-        let x = g
-            .obj(id)
-            .stack
-            .as_deref()
-            .and_then(|s| s.x)
-            .unwrap_or(0);
+        let x = g.obj(id).stack.as_deref().and_then(|s| s.x).unwrap_or(0);
         Some(x <= n)
     }
 }

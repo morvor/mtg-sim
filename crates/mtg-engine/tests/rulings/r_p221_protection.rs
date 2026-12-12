@@ -2,15 +2,15 @@
 //! enchanting/equipping, blocking, targeting), and what it does not.
 
 use crate::r_s01_common::*;
+use crate::r_s02_common::target_candidates;
 use crate::r_s03_common::respond;
 use crate::r_s04_common::{ability_targets, crew, cycle};
 use crate::r_s06_common::activate_containing;
+use crate::r_s12_common::morph;
+use crate::r_s13_common::add;
 use crate::r_s30_common::pick_replacement;
 use mtg_engine::decision::Decision;
 use mtg_engine::eval::Ctx;
-use crate::r_s12_common::morph;
-use crate::r_s13_common::add;
-use crate::r_s02_common::target_candidates;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;

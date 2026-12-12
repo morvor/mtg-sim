@@ -267,7 +267,10 @@ fn conditions_joined_by_and_or_or() {
     assert!(!t.obj_now(grond).is(CardType::Creature));
     let army = t.battlefield(P0, "Grizzly Bears");
     // An Army (as amass would create).
-    t.g.objects[army.0 as usize].base.subtypes.push("Army".into());
+    t.g.objects[army.0 as usize]
+        .base
+        .subtypes
+        .push("Army".into());
     t.g.dirty = true;
     t.settle();
     assert!(t.obj_now(grond).is(CardType::Creature));

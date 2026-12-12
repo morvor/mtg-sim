@@ -277,7 +277,10 @@ fn copies_the_tokens_original_characteristics(
     let o = t.obj_now(c);
     assert!(!o.is_token(), "{name} became a token");
     assert_eq!(o.chars.name, t.obj_now(token).chars.name);
-    assert!(o.chars.colors.is_colorless(), "{name} copied a non-copy effect");
+    assert!(
+        o.chars.colors.is_colorless(),
+        "{name} copied a non-copy effect"
+    );
     check(&t, c);
 }
 

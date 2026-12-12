@@ -63,7 +63,10 @@ fn aminatou_passes_every_nonland_permanent_to_the_next_player_at_once() {
 #[test]
 fn aminatou_in_a_two_player_game_exchanges_everything_but_herself() {
     cr!("608.2f");
-    ruling!("Aminatou, the Fateshifter", "no matter which direction you choose");
+    ruling!(
+        "Aminatou, the Fateshifter",
+        "no matter which direction you choose"
+    );
     for dir in [LEFT, RIGHT] {
         let mut t = TestGame::new(2);
         let aminatou = loyal(&mut t, P0, "Aminatou, the Fateshifter", 6);
@@ -189,7 +192,11 @@ fn inniaz_attacks(t: &mut TestGame) -> ObjectId {
     t.advance_to(P0, Step::BeginningOfCombat);
     let defender = Entity::Player(P1);
     t.attack(
-        &[(inniaz, defender), (crows[0], defender), (crows[1], defender)],
+        &[
+            (inniaz, defender),
+            (crows[0], defender),
+            (crows[1], defender),
+        ],
         &[],
     );
     t.resolve_all();
@@ -300,10 +307,7 @@ fn cultural_exchange_swaps_the_same_number_of_creatures() {
     t.lands(P0, "Island", 6);
     t.answer_choose(P0, &[Entity::Object(a1), Entity::Object(a2)]);
     t.answer_choose(P0, &[Entity::Object(b1), Entity::Object(b2)]);
-    t.cast(P0, spell)
-        .target(P1)
-        .target(P2)
-        .go();
+    t.cast(P0, spell).target(P1).target(P2).go();
     t.resolve_all();
     assert_eq!(controller(&t, a1), P2);
     assert_eq!(controller(&t, a2), P2);
@@ -324,10 +328,7 @@ fn cultural_exchange_does_nothing_if_the_numbers_differ() {
     t.lands(P0, "Island", 6);
     // Two of P1's, but P2 has only one: the whole exchange can't happen.
     t.answer_choose(P0, &[Entity::Object(a1), Entity::Object(a2)]);
-    t.cast(P0, spell)
-        .target(P1)
-        .target(P2)
-        .go();
+    t.cast(P0, spell).target(P1).target(P2).go();
     t.resolve_all();
     assert_eq!(controller(&t, a1), P1);
     assert_eq!(controller(&t, a2), P1);

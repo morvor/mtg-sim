@@ -94,7 +94,10 @@ fn gearhulk_and_ajani_lands_arent_chosen_or_sacrificed_and_missing_types_are_ski
         t.resolve_all();
         let what = if gearhulk { "Gearhulk" } else { "Ajani" };
         let offer = first_offer(&t, P1, from);
-        assert!(offer.contains(&ring) && !offer.contains(&den), "{what}: {offer:?}");
+        assert!(
+            offer.contains(&ring) && !offer.contains(&den),
+            "{what}: {offer:?}"
+        );
         for kept in [den, forest, ring, giant] {
             assert!(t.on_battlefield(kept), "{what}");
         }

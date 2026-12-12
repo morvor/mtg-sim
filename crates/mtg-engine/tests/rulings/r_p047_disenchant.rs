@@ -99,15 +99,18 @@ fn heliod_s_intervention_gains_twice_x_once() {
     let pm = t.battlefield(P0, "Ajani's Pridemate");
     let h = t.hand(P0, "Heliod's Intervention");
     t.lands(P0, "Plains", 5);
-    t.cast(P0, h).modes(&[1]).x(3).target(Entity::Player(P0)).go();
+    t.cast(P0, h)
+        .modes(&[1])
+        .x(3)
+        .target(Entity::Player(P0))
+        .go();
     t.resolve_all();
     assert_eq!(t.life(P0), 26);
-    let gains = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, Event::LifeGained { player, .. } if *player == P0))
-        .count();
+    let gains =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, Event::LifeGained { player, .. } if *player == P0))
+            .count();
     assert_eq!(gains, 1);
     assert_eq!(t.counters(pm, "+1/+1"), 1);
 }
@@ -202,12 +205,11 @@ fn cathartic_parting_shuffles_with_zero_targets() {
     t.answer_yes(P0, true);
     spell(&mut t, P0, "Cathartic Parting", &[]);
     assert!(matches!(t.zone(a), Zone::Library(_)));
-    let shuffled = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, Event::Shuffled { player } if *player == P0))
-        .count();
+    let shuffled =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, Event::Shuffled { player } if *player == P0))
+            .count();
     assert_eq!(shuffled, 1);
 }
 

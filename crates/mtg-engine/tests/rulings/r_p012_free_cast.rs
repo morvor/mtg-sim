@@ -323,7 +323,11 @@ fn a_fused_spell_cast_by_an_effect_has_the_combined_mana_value() {
         t.answer_targets(P0, &[pl(P1)]);
         t.answer_choose(P0, &[obj(wt)]);
         // X = 2: Wear; X = 3: both halves (the third option).
-        t.answer(P0, DecisionKind::Option, Answer::Index(if x == 2 { 0 } else { 2 }));
+        t.answer(
+            P0,
+            DecisionKind::Option,
+            Answer::Index(if x == 2 { 0 } else { 2 }),
+        );
         t.answer_targets(P0, &[obj(thopter)]);
         t.answer_targets(P0, &[obj(anthem)]);
         let from = t.asked().len();
@@ -341,7 +345,11 @@ fn a_fused_spell_cast_by_an_effect_has_the_combined_mana_value() {
             assert!(options.iter().any(|o| o.contains("//")), "{options:?}");
             assert!(!t.on_battlefield(anthem), "both halves were cast");
         }
-        assert_eq!(tapped_lands(&t, P0), x as usize + 2, "Wear // Tear was free");
+        assert_eq!(
+            tapped_lands(&t, P0),
+            x as usize + 2,
+            "Wear // Tear was free"
+        );
     }
 }
 

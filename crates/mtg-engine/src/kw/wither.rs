@@ -18,8 +18,7 @@ pub const ALL_DAMAGE_AS_THOUGH_WITHER: &str = "wither:all damage as though its s
 /// Whether damage `src` deals is dealt as though by a source with wither.
 pub fn deals_damage_with_wither(g: &Game, src: &GameObject) -> bool {
     src.has_keyword(KeywordKind::Wither)
-        || g
-            .statics
+        || g.statics
             .customs
             .iter()
             .any(|(_, _, n)| n == ALL_DAMAGE_AS_THOUGH_WITHER)

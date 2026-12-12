@@ -268,7 +268,10 @@ fn x_is_zero_for_mana_values_in_libraries_and_graveyards() {
     t.graveyard(P0, "Endless One");
     end_step(&mut t, P0);
     assert!(!t.in_hand(P0, "Endless One"));
-    assert!(t.in_graveyard(P0, "Endless One"), "returned, then died as a 0/0");
+    assert!(
+        t.in_graveyard(P0, "Endless One"),
+        "returned, then died as a 0/0"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Meren of Clan Nel Toth");
     t.graveyard(P0, "Grizzly Bears");
@@ -409,10 +412,7 @@ fn fireflux_squad_creature_enters_attacking_without_being_declared() {
         t.library_top(P0, top);
         yes(&mut t, P0);
         t.answer_targets(P0, &[obj(b)]);
-        attack_with(
-            &mut t,
-            &[(f, Entity::Player(P1)), (b, Entity::Player(P1))],
-        );
+        attack_with(&mut t, &[(f, Entity::Player(P1)), (b, Entity::Player(P1))]);
         t.resolve_all();
         let c = t.named_on_battlefield(top);
         assert_eq!(c.len(), 1, "{top}");

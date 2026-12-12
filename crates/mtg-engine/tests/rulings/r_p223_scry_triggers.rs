@@ -45,7 +45,10 @@ fn cast_triggered_scry_resolves_before_the_spell() {
 #[test]
 fn eyes_of_the_watcher_scries_at_the_end_of_the_resolution_if_you_pay() {
     cr!("608.2c", "118.12", "701.22a");
-    ruling!("Eyes of the Watcher", "You do the scrying at the end of the ability’s resolution (assuming you pay {1}).");
+    ruling!(
+        "Eyes of the Watcher",
+        "You do the scrying at the end of the ability’s resolution (assuming you pay {1})."
+    );
     supported("Eyes of the Watcher");
     for pay in [true, false] {
         let mut t = TestGame::new(2);
@@ -75,7 +78,10 @@ fn eyes_of_the_watcher_scries_at_the_end_of_the_resolution_if_you_pay() {
 #[test]
 fn psychic_impetus_the_auras_controller_scries() {
     cr!("603.3a", "701.22a");
-    ruling!("Psychic Impetus", "Psychic Impetus causes you to scry 2, not the attacking creature's controller.");
+    ruling!(
+        "Psychic Impetus",
+        "Psychic Impetus causes you to scry 2, not the attacking creature's controller."
+    );
     supported("Psychic Impetus");
     let mut t = TestGame::new(2);
     giants(&mut t, P0, 3);
@@ -163,7 +169,10 @@ fn calculated_dismissal_countering_your_own_spell_can_turn_on_spell_mastery() {
 #[test]
 fn condescend_scries_even_if_the_controller_pays() {
     cr!("608.2c", "701.22a");
-    ruling!("Condescend", "You scry 2 even if the spell’s controller pays {X}.");
+    ruling!(
+        "Condescend",
+        "You scry 2 even if the spell’s controller pays {X}."
+    );
     supported("Condescend");
     let (t, s) = counter_bolt("Condescend", Some(2), 0, true);
     assert_eq!(t.life(P0), 17);
@@ -277,7 +286,10 @@ fn a_solved_triggered_ability_triggers_only_while_solved_and_resolves_first() {
 #[test]
 fn cases_keep_their_other_abilities_when_solved() {
     cr!("719.3c");
-    ruling!("Case of the Shifting Visage", "Cases don’t lose their other abilities when they become solved.");
+    ruling!(
+        "Case of the Shifting Visage",
+        "Cases don’t lose their other abilities when they become solved."
+    );
     let mut t = TestGame::new(2);
     giants(&mut t, P0, 3);
     let case = visage(&mut t);
@@ -317,10 +329,19 @@ fn being_solved_isnt_copiable() {
 #[test]
 fn solved_static_and_activated_abilities_work_only_while_solved() {
     cr!("702.169b", "702.169d");
-    ruling!("Case of the Shifting Visage", "“Solved — [static ability]” means “As long as this Case is solved, [static ability].”");
+    ruling!(
+        "Case of the Shifting Visage",
+        "“Solved — [static ability]” means “As long as this Case is solved, [static ability].”"
+    );
     ruling!("Case of the Shifting Visage", "The meaning of “solved” differs based on what type of ability follows it. “Solved — [activated ability]” means “[Activated ability]. Activate only if this Case is solved.”");
-    ruling!("Case of the Gateway Express", "\"Solved — [static ability]\" means \"As long as this Case is solved, [static ability].\"");
-    ruling!("Case of the Stashed Skeleton", "Activate only if this Case is solved.");
+    ruling!(
+        "Case of the Gateway Express",
+        "\"Solved — [static ability]\" means \"As long as this Case is solved, [static ability].\""
+    );
+    ruling!(
+        "Case of the Stashed Skeleton",
+        "Activate only if this Case is solved."
+    );
     // Case of the Shifting Visage has only a solved triggered ability; as a copy of
     // another Case it has that Case's solved static or activated ability.
     // Static: Case of the Gateway Express, "Solved — Creatures you control get +1/+0."

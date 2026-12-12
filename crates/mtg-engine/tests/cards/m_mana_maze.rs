@@ -9,7 +9,10 @@ use mtg_engine::*;
 #[test]
 fn same_color_as_the_last_spell_cant_be_cast() {
     cr!("601.3");
-    ruling!("Mana Maze", "Does not affect the first spell cast each turn.");
+    ruling!(
+        "Mana Maze",
+        "Does not affect the first spell cast each turn."
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Mana Maze");
     t.lands(P0, "Mountain", 3);

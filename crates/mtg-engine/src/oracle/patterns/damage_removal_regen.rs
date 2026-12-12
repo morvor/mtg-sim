@@ -13,10 +13,12 @@ use crate::oracle::effects::{object_ref, Builder};
 fn p_cant_regenerate(l: &str, b: &mut Builder) -> Option<Effect> {
     let who = l.strip_suffix(" can't be regenerated this turn")?;
     let filter = match who {
-        "a creature dealt damage this way" | "creatures dealt damage this way" => Filter::and(vec![
-            Filter::In(Box::new(Sel::Var(vars::DAMAGED))),
-            Filter::creature(),
-        ]),
+        "a creature dealt damage this way" | "creatures dealt damage this way" => {
+            Filter::and(vec![
+                Filter::In(Box::new(Sel::Var(vars::DAMAGED))),
+                Filter::creature(),
+            ])
+        }
         _ => {
             let (what, rest) = object_ref(who, b)?;
             if !rest.trim().is_empty() {

@@ -558,9 +558,7 @@ fn electropotence_creature_deals_the_damage() {
     t.settle();
     let offered = crate::r_s02_common::target_candidates(&t, P0, from);
     assert!(!offered.is_empty());
-    assert!(offered
-        .iter()
-        .all(|c| !c.contains(&Entity::Object(priest))));
+    assert!(offered.iter().all(|c| !c.contains(&Entity::Object(priest))));
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
     // Protection from creatures: targetable, the damage is prevented.
@@ -655,4 +653,3 @@ fn tazri_beacon_of_unity_chooses_a_cost_for_each_symbol() {
     t.lands(P0, "Wastes", 5);
     assert!(t.activate(P0, tazri, 0, &[]).is_err());
 }
-

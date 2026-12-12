@@ -117,8 +117,8 @@ fn a_foretold_card_is_cast_on_a_later_turn_following_its_timing_rules() {
 }
 
 #[test]
-fn a_foretold_card_cast_for_its_foretell_cost_takes_additional_costs_but_no_other_alternative_cost(
-) {
+fn a_foretold_card_cast_for_its_foretell_cost_takes_additional_costs_but_no_other_alternative_cost()
+{
     cr!("702.143a", "118.9a", "118.8", "702.33a");
     ruling!(
         "Saw It Coming",
@@ -164,7 +164,11 @@ fn a_foretold_card_cast_for_its_foretell_cost_takes_additional_costs_but_no_othe
     let card = foretell(&mut t, P0, card);
     t.advance_to(P1, Step::Upkeep);
     t.lands(P0, "Mountain", 2);
-    t.cast(P0, card).method(FORETELL).kicked(true).target(P1).go();
+    t.cast(P0, card)
+        .method(FORETELL)
+        .kicked(true)
+        .target(P1)
+        .go();
     assert_eq!(untapped_lands(&t, P0), 0);
     t.resolve_all();
     assert_eq!(t.life(P1), 16);

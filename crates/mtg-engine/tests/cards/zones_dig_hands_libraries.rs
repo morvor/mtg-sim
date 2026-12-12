@@ -35,13 +35,12 @@ fn library_names(t: &TestGame, p: PlayerId) -> Vec<String> {
 }
 
 fn graveyard_names(t: &TestGame, p: PlayerId) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .player(p)
-        .graveyard
-        .iter()
-        .map(|c| t.g.obj(*c).chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.player(p)
+            .graveyard
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -206,7 +205,12 @@ fn fossil_find_graveyard_order_as_chosen() {
     assert_eq!(left.len(), 3);
     let mut gy: Vec<ObjectId> = t.g.player(P0).graveyard.clone();
     // Fossil Find itself went on top after the reorder, as it finished resolving.
-    assert_eq!(gy.pop().map(|o| t.g.obj(o).chars.name.to_string()).as_deref(), Some("Fossil Find"));
+    assert_eq!(
+        gy.pop()
+            .map(|o| t.g.obj(o).chars.name.to_string())
+            .as_deref(),
+        Some("Fossil Find")
+    );
     let mut expected = left.clone();
     expected.reverse();
     assert_eq!(gy, expected);
@@ -316,16 +320,35 @@ fn painful_memories_puts_the_chosen_card_on_top_of_the_library() {
 #[test]
 fn visions_may_have_that_player_shuffle() {
     cr!("701.24a");
-    ruling!("Visions", "You put them back in the same order or have the whole library shuffled");
+    ruling!(
+        "Visions",
+        "You put them back in the same order or have the whole library shuffled"
+    );
     assert_supported("Visions");
     // Declining: the order stays.
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 1);
     let names = [
-        "Lightning Bolt", "Shock", "Forest", "Island", "Swamp", "Mountain", "Plains",
-        "Grizzly Bears", "Llanowar Elves", "Divination", "Sol Ring", "Ornithopter",
-        "Hill Giant", "Raging Goblin", "Runeclaw Bear", "Giant Growth", "Counterspell",
-        "Duress", "Opt", "Disenchant",
+        "Lightning Bolt",
+        "Shock",
+        "Forest",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Plains",
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Divination",
+        "Sol Ring",
+        "Ornithopter",
+        "Hill Giant",
+        "Raging Goblin",
+        "Runeclaw Bear",
+        "Giant Growth",
+        "Counterspell",
+        "Duress",
+        "Opt",
+        "Disenchant",
     ];
     library(&mut t, P1, &names);
     let before = library_names(&t, P1);

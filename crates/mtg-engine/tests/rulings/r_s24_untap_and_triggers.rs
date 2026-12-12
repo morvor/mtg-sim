@@ -26,12 +26,11 @@ fn cast_last(t: &mut TestGame, name: &str) -> ObjectId {
 
 /// Taps every land `p` controls.
 fn tap_all_lands(t: &mut TestGame, p: PlayerId) {
-    let lands: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == p && o.is(mtg_engine::types::CardType::Land))
-        .map(|o| o.id)
-        .collect();
+    let lands: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == p && o.is(mtg_engine::types::CardType::Land))
+            .map(|o| o.id)
+            .collect();
     for l in lands {
         t.g.objects[l.0 as usize].tapped = true;
     }
@@ -159,12 +158,11 @@ fn a_negative_power_subtracts_from_the_total_power_kept() {
     assert!(t.on_battlefield(wall));
     assert!(!t.on_battlefield(bears));
     // P1 kept creatures with total power 4 or less.
-    let kept: i32 = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.is_creature())
-        .map(|o| o.power())
-        .sum();
+    let kept: i32 =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.is_creature())
+            .map(|o| o.power())
+            .sum();
     assert!(kept <= 4);
     assert!(!t.on_battlefield(giant) || !t.on_battlefield(lions));
 }

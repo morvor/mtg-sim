@@ -27,10 +27,19 @@ fn fateseal_arranges_the_top_cards_of_an_opponents_library() {
     let spell = t.hand(P0, "Spin into Myth");
     t.cast(P0, spell).target(giant).go();
     // Fateseal P2's library: the Forest to the bottom, the Elves stay on top.
-    t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Player(P2)]));
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Player(P2)]),
+    );
     t.answer(P0, DecisionKind::Scry, Answer::Split(vec![b], vec![c]));
     t.resolve_all();
-    assert_eq!(t.g.library_top(P1).map(|o| t.obj(o).chars.name.clone()).as_deref(), Some("Hill Giant"));
+    assert_eq!(
+        t.g.library_top(P1)
+            .map(|o| t.obj(o).chars.name.clone())
+            .as_deref(),
+        Some("Hill Giant")
+    );
     let lib = &t.g.player(P2).library;
     assert_eq!(lib[0], c);
     assert_eq!(*lib.last().unwrap(), b);
@@ -135,12 +144,11 @@ fn a_player_clashes_even_when_an_opponent_initiated_it() {
     t.answer_yes(P1, true); // pay {1}
     t.enter(P0, "Adder-Staff Boggart");
     t.resolve_all();
-    let tokens: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.controller == P1)
-        .map(|o| o.id)
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.controller == P1)
+            .map(|o| o.id)
+            .collect();
     assert_eq!(tokens.len(), 1);
     assert_eq!(t.pt(tokens[0]), (3, 1));
     // P1 won the clash P0 started: the token has haste.

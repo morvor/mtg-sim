@@ -594,7 +594,11 @@ fn rootwater_matriarch_needs_the_creature_enchanted_from_activation_to_resolutio
         }
         attach_new(&mut t, P1, "Pacifism", obj(bears));
         t.resolve_all();
-        assert_eq!(controller(&t, bears), P1, "enchanted_first={enchanted_first}");
+        assert_eq!(
+            controller(&t, bears),
+            P1,
+            "enchanted_first={enchanted_first}"
+        );
     }
 }
 

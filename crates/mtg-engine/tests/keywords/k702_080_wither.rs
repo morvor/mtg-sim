@@ -88,10 +88,7 @@ fn a_wither_source_that_left_its_zone_uses_last_known_information() {
     t.answer_targets(P0, &[Entity::Object(wurm)]);
     destroy(&mut t, wretch);
     t.settle();
-    assert!(!t
-        .obj_now(wretch)
-        .chars
-        .has_keyword(KeywordKind::Wither));
+    assert!(!t.obj_now(wretch).chars.has_keyword(KeywordKind::Wither));
     t.resolve_all();
     assert_eq!(t.counters(wurm, counters::MINUS1), 2);
     assert_eq!(t.obj_now(wurm).damage, 0);

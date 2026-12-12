@@ -159,7 +159,10 @@ fn umbra_armor_or_regeneration_the_controller_chooses_and_the_other_waits() {
     assert!(t.in_graveyard(P1, "Hyena Umbra"));
     assert!(!t.on_battlefield(umbra));
     cast_resolve(&mut t, P0, "Murder", &[obj(skel)]);
-    assert!(t.on_battlefield(skel), "the regeneration shield is used now");
+    assert!(
+        t.on_battlefield(skel),
+        "the regeneration shield is used now"
+    );
     assert!(t.obj_now(skel).tapped);
     // Regeneration: tapped, and the Aura stays.
     let regen = opts
@@ -249,7 +252,12 @@ fn whiptongue_hydra_counts_only_the_fliers_actually_destroyed() {
     // on this creature for each creature destroyed this way."
     let hydra = cast_resolve(&mut t, P1, "Whiptongue Hydra", &[]);
     let hydra = t.g.current(hydra);
-    for (id, stays) in [(ship, true), (angel, true), (gargoyle, true), (plain, false)] {
+    for (id, stays) in [
+        (ship, true),
+        (angel, true),
+        (gargoyle, true),
+        (plain, false),
+    ] {
         assert_eq!(t.on_battlefield(id), stays);
     }
     assert!(t.obj_now(ship).tapped, "regenerated");

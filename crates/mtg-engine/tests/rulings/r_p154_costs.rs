@@ -75,17 +75,29 @@ fn metalwork_colossus_returns_itself_only_from_the_graveyard() {
     assert!(!can_activate(&mut t, P0, in_hand), "not from hand");
     let in_gy = t.graveyard(P0, "Metalwork Colossus");
     assert!(can_activate(&mut t, P0, in_gy));
-    let stones: Vec<Entity> = t.named_on_battlefield("Mind Stone").into_iter().map(obj).collect();
+    let stones: Vec<Entity> = t
+        .named_on_battlefield("Mind Stone")
+        .into_iter()
+        .map(obj)
+        .collect();
     t.answer_choose(P0, &stones);
     t.activate(P0, in_gy, 0, &[]).expect("Colossus");
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), 2, "the Colossus card joined the one in hand");
+    assert_eq!(
+        t.hand_size(P0),
+        2,
+        "the Colossus card joined the one in hand"
+    );
 }
 
 /// Casts `card` (in P0's hand, with lands or permanents already set up) and returns the
 /// decisions other players were asked while it was being cast (none is expected, CR
 /// 601.2: no player receives priority until the spell is cast).
-fn others_during_cast(t: &mut TestGame, card: ObjectId, answers: impl FnOnce(&mut TestGame)) -> Vec<(PlayerId, Decision)> {
+fn others_during_cast(
+    t: &mut TestGame,
+    card: ObjectId,
+    answers: impl FnOnce(&mut TestGame),
+) -> Vec<(PlayerId, Decision)> {
     let from = t.asked().len();
     answers(t);
     t.cast(P0, card).go();
@@ -193,7 +205,10 @@ fn a_cost_reduced_by_mana_values_stays_determined_while_mana_abilities_are_activ
     t.lands(P0, "Wastes", 2);
     assert!(can_cast(&mut t, P0, flock, CastMethod::Normal));
     t.cast(P0, flock).go();
-    assert!(t.in_graveyard(P0, "Catalyst Elemental"), "sacrificed for mana");
+    assert!(
+        t.in_graveyard(P0, "Catalyst Elemental"),
+        "sacrificed for mana"
+    );
     assert!(!t.on_battlefield(cat));
     t.resolve_all();
     assert_eq!(count_named(&t, "Sunderflock"), 1);
@@ -211,7 +226,10 @@ fn a_cost_reduced_by_mana_values_stays_determined_while_mana_abilities_are_activ
     let sword = t.hand(P0, "Excalibur, Sword of Eden");
     assert!(can_cast(&mut t, P0, sword, CastMethod::Normal));
     t.cast(P0, sword).go();
-    assert!(t.in_graveyard(P0, "Isamaru, Hound of Konda"), "sacrificed for mana");
+    assert!(
+        t.in_graveyard(P0, "Isamaru, Hound of Konda"),
+        "sacrificed for mana"
+    );
     t.resolve_all();
     assert_eq!(count_named(&t, "Excalibur, Sword of Eden"), 1);
 }
@@ -279,7 +297,9 @@ fn manaplasm_uses_the_mana_value_not_the_cost_paid() {
     let drifter = t.hand(P0, "Mulldrifter");
     mana(&mut t, P0, "2U");
     t.cast(P0, drifter)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Evoke))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Evoke,
+        ))
         .go();
     t.resolve();
     assert_eq!(t.pt(plasm), (6, 6));

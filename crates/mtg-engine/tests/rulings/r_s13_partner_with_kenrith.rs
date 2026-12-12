@@ -7,8 +7,8 @@
 use crate::r_s01_common::*;
 use crate::r_s13_common::*;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::deck::check_constructed;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::deck::check_constructed;
 use mtg_engine::kw::partner::{can_be_commander, check_commander_deck};
 use mtg_engine::object::{ObjKind, Zone};
 use mtg_engine::testing::*;

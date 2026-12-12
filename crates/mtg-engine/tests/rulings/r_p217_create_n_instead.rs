@@ -36,14 +36,23 @@ fn saproling_migration_creates_four_instead_of_two_when_kicked() {
     cr!("608.2c", "614.1a", "702.33d");
     // "Create two 1/1 green Saproling creature tokens. If this spell was kicked, create
     // four of those tokens instead."
-    assert_eq!(cast_kicked("Saproling Migration", "Forest", false, "Saproling").len(), 2);
-    assert_eq!(cast_kicked("Saproling Migration", "Forest", true, "Saproling").len(), 4);
+    assert_eq!(
+        cast_kicked("Saproling Migration", "Forest", false, "Saproling").len(),
+        2
+    );
+    assert_eq!(
+        cast_kicked("Saproling Migration", "Forest", true, "Saproling").len(),
+        4
+    );
 }
 
 #[test]
 fn conquerors_pledge_creates_twelve_instead_of_six_when_kicked() {
     cr!("608.2c", "614.1a", "702.33d");
-    assert_eq!(cast_kicked("Conqueror's Pledge", "Plains", false, "Kor").len(), 6);
+    assert_eq!(
+        cast_kicked("Conqueror's Pledge", "Plains", false, "Kor").len(),
+        6
+    );
     let kor = cast_kicked("Conqueror's Pledge", "Plains", true, "Kor");
     assert_eq!(kor.len(), 12);
 }

@@ -21,7 +21,13 @@ use mtg_engine::*;
 
 /// A custom Zombie Human creature card.
 fn zombie_human() -> mtg_engine::card::CardDef {
-    custom_card("Ghoulish Villager", "Creature — Zombie Human", "{1}{B}", Some((2, 2)), "")
+    custom_card(
+        "Ghoulish Villager",
+        "Creature — Zombie Human",
+        "{1}{B}",
+        Some((2, 2)),
+        "",
+    )
 }
 
 #[test]
@@ -72,14 +78,22 @@ fn diregraf_colossus_cast_trigger_and_graveyard_count() {
     assert_eq!(t.counters(c, counters::PLUS1), 1);
     cast_new(&mut t, P0, "Scathe Zombies", &[]);
     t.resolve_all();
-    assert_eq!(tokens(&t, P0).len(), 1, "a later Zombie spell makes a token");
+    assert_eq!(
+        tokens(&t, P0).len(),
+        1,
+        "a later Zombie spell makes a token"
+    );
     // From the graveyard, with another Zombie card returned at the same time.
     let mut t = TestGame::new(2);
     let c = t.graveyard(P0, "Diregraf Colossus");
     t.graveyard(P0, "Scathe Zombies");
     cast_new(&mut t, P0, "Zombie Apocalypse", &[]);
     t.resolve_all();
-    assert_eq!(t.counters(c, counters::PLUS1), 2, "itself and the other Zombie");
+    assert_eq!(
+        t.counters(c, counters::PLUS1),
+        2,
+        "itself and the other Zombie"
+    );
 }
 
 #[test]
@@ -200,7 +214,10 @@ fn tomb_tyrant_can_return_the_zombie_sacrificed_for_its_cost() {
             break;
         }
     }
-    assert!(returned_sacrificed, "the sacrificed Zombie was never chosen");
+    assert!(
+        returned_sacrificed,
+        "the sacrificed Zombie was never chosen"
+    );
 }
 
 #[test]
@@ -257,7 +274,11 @@ fn empty_the_laboratory_zombies_enter_together_and_see_each_other() {
     let champ = t.named_on_battlefield("Champion of the Perished");
     assert_eq!(champ.len(), 1);
     assert_eq!(t.named_on_battlefield("Wayward Servant").len(), 1);
-    assert_eq!(t.counters(champ[0], counters::PLUS1), 1, "saw the Servant enter");
+    assert_eq!(
+        t.counters(champ[0], counters::PLUS1),
+        1,
+        "saw the Servant enter"
+    );
     assert_eq!(t.life(P1), 19, "the Servant saw the Champion enter");
 }
 
@@ -295,10 +316,22 @@ fn marauding_boneslasher_block_restriction() {
     let attacker = t.battlefield(P1, "Grizzly Bears");
     crate::r_s09_common::to_combat(&mut t, P1);
     crate::r_s01_common::attack_with(&mut t, &[(attacker, Entity::Player(P0))]);
-    assert!(!crate::r_s21_common::legal_blocks(&mut t, P0, &[(bone, attacker)]));
+    assert!(!crate::r_s21_common::legal_blocks(
+        &mut t,
+        P0,
+        &[(bone, attacker)]
+    ));
     let other = t.battlefield(P0, "Scathe Zombies");
-    assert!(crate::r_s21_common::legal_blocks(&mut t, P0, &[(bone, attacker)]));
-    t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![(bone, attacker)]));
+    assert!(crate::r_s21_common::legal_blocks(
+        &mut t,
+        P0,
+        &[(bone, attacker)]
+    ));
+    t.answer(
+        P0,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bone, attacker)]),
+    );
     t.advance_to(P1, mtg_engine::turn::Step::DeclareBlockers);
     assert!(crate::r_s10_common::blocking(&t, bone));
     destroy(&mut t, other);
@@ -379,7 +412,10 @@ fn corpse_harvester_may_find_nothing() {
 /// Answers a text change's "Replace which word?" with Zombie and "With which word?" with
 /// Elf.
 fn zombie_to_elf(_: &mtg_engine::game::Game, d: &mtg_engine::decision::Decision) -> Option<Answer> {
-    let mtg_engine::decision::Decision::ChooseOption { prompt, options, .. } = d else {
+    let mtg_engine::decision::Decision::ChooseOption {
+        prompt, options, ..
+    } = d
+    else {
         return None;
     };
     let word = match prompt.as_str() {

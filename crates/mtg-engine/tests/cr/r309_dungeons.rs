@@ -45,7 +45,10 @@ fn dungeons_in_command(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
 #[test]
 fn a_dungeon_is_a_nontraditional_card_that_isnt_part_of_a_deck() {
     cr!("309.1", "309.2");
-    ruling!("Lost Mine of Phandelver", "Dungeon cards are nontraditional Magic cards that begin outside the game");
+    ruling!(
+        "Lost Mine of Phandelver",
+        "Dungeon cards are nontraditional Magic cards that begin outside the game"
+    );
     let card = mtg_engine::card::card(MINE);
     assert!(mtg_engine::variants::is_nontraditional(&card));
     // Listed with a deck, it doesn't go into the library: it begins outside the game.
@@ -221,12 +224,10 @@ fn venturing_from_the_bottommost_room_completes_the_dungeon_and_starts_another()
     assert_eq!(now.len(), 1);
     assert_eq!(t.obj(now[0]).base.name.as_str(), MINE);
     assert_eq!(dungeons::marker(&t.g, P0), Some((now[0], 0)));
-    assert!(t
-        .g
-        .turn_events
-        .iter()
-        .any(|e| matches!(e, mtg_engine::events::Event::Custom { name, player: Some(p), .. }
-            if name.as_str() == dungeons::COMPLETED && *p == P0)));
+    assert!(t.g.turn_events.iter().any(
+        |e| matches!(e, mtg_engine::events::Event::Custom { name, player: Some(p), .. }
+            if name.as_str() == dungeons::COMPLETED && *p == P0)
+    ));
 }
 
 #[test]

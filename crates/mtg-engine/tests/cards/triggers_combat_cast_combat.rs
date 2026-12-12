@@ -17,9 +17,17 @@ use mtg_engine::*;
 /// `blocks`; stops in the declare blockers step with the triggers resolved.
 fn combat(t: &mut TestGame, attackers: &[(ObjectId, Entity)], blocks: &[(ObjectId, ObjectId)]) {
     t.advance_to(P0, Step::BeginningOfCombat);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attackers.to_vec()));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(attackers.to_vec()),
+    );
     if !blocks.is_empty() {
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(blocks.to_vec()),
+        );
     }
     t.advance_to(P0, Step::DeclareBlockers);
     t.resolve_all();
@@ -98,7 +106,11 @@ fn alluring_suitor_transforms_when_attacking_with_exactly_two() {
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Grizzly Bears");
     combat(&mut t, &at_p1(&[s, a, b]), &[]);
-    assert_eq!(t.obj_now(s).chars.name, "Alluring Suitor", "three attackers");
+    assert_eq!(
+        t.obj_now(s).chars.name,
+        "Alluring Suitor",
+        "three attackers"
+    );
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Alluring Suitor // Deadly Dancer");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -129,12 +141,18 @@ fn gideon_the_oathsworn_counts_only_other_attackers() {
     t.battlefield(P0, "Gideon, the Oathsworn");
     let a = t.battlefield(P0, "Grizzly Bears");
     let g = t.battlefield(P0, "Gideon, Ally of Zendikar");
-    t.g.objects[g.0 as usize].counters.insert("loyalty".into(), 4);
+    t.g.objects[g.0 as usize]
+        .counters
+        .insert("loyalty".into(), 4);
     t.activate(P0, g, 0, &[]).unwrap();
     t.resolve_all();
     assert!(t.obj_now(g).is(CardType::Creature));
     combat(&mut t, &at_p1(&[a, g]), &[]);
-    assert_eq!(t.counters(a, "+1/+1"), 0, "only one non-Gideon creature attacked");
+    assert_eq!(
+        t.counters(a, "+1/+1"),
+        0,
+        "only one non-Gideon creature attacked"
+    );
     assert_eq!(t.counters(g, "+1/+1"), 0);
 }
 
@@ -147,7 +165,11 @@ fn oath_of_kaya_punishes_attacks_on_your_planeswalkers() {
     let pw = t.battlefield(P1, "Ajani Goldmane");
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Grizzly Bears");
-    combat(&mut t, &[(a, Entity::Player(P1)), (b, Entity::Object(pw))], &[]);
+    combat(
+        &mut t,
+        &[(a, Entity::Player(P1)), (b, Entity::Object(pw))],
+        &[],
+    );
     assert_eq!(t.life(P0), 18);
     assert_eq!(t.life(P1), 22);
 }
@@ -164,7 +186,10 @@ fn argent_dais_and_flummoxed_cyclops_need_two_or_more_attackers() {
     let a = t.battlefield(P0, "Grizzly Bears");
     combat(&mut t, &at_p1(&[a]), &[(cyclops, a)]);
     assert_eq!(t.counters(dais, "oil"), 0);
-    assert!(t.g.is_blocking(cyclops), "one attacker doesn't stop the Cyclops");
+    assert!(
+        t.g.is_blocking(cyclops),
+        "one attacker doesn't stop the Cyclops"
+    );
     // Two attackers: an oil counter, and the Cyclops can't block this combat.
     let mut t = TestGame::new(2);
     let dais = t.battlefield(P1, "Argent Dais");
@@ -173,7 +198,10 @@ fn argent_dais_and_flummoxed_cyclops_need_two_or_more_attackers() {
     let b = t.battlefield(P0, "Grizzly Bears");
     combat(&mut t, &at_p1(&[a, b]), &[(cyclops, a)]);
     assert_eq!(t.counters(dais, "oil"), 1);
-    assert!(!t.g.is_blocking(cyclops), "two or more attackers: it can't block");
+    assert!(
+        !t.g.is_blocking(cyclops),
+        "two or more attackers: it can't block"
+    );
     assert!(!t.g.can_block_at_all(cyclops));
 }
 
@@ -187,7 +215,9 @@ fn landroval_triggers_when_two_or_more_attack_a_player() {
     let b = t.battlefield(P0, "Grizzly Bears");
     t.answer_targets(P0, &[Entity::Object(a)]);
     combat(&mut t, &at_p1(&[a, b]), &[]);
-    assert!(t.obj_now(a).has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(t
+        .obj_now(a)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
 }
 
 #[test]
@@ -296,14 +326,20 @@ fn no_quarter_destroys_the_creature_with_lesser_power() {
     let big = t.battlefield(P0, "Craw Wurm");
     let small = t.battlefield(P1, "Grizzly Bears");
     combat(&mut t, &at_p1(&[big]), &[(small, big)]);
-    assert!(!t.on_battlefield(small), "the blocking creature has lesser power");
+    assert!(
+        !t.on_battlefield(small),
+        "the blocking creature has lesser power"
+    );
     assert!(t.on_battlefield(big));
     let mut t = TestGame::new(2);
     t.battlefield(P1, "No Quarter");
     let small = t.battlefield(P0, "Grizzly Bears");
     let big = t.battlefield(P1, "Craw Wurm");
     combat(&mut t, &at_p1(&[small]), &[(big, small)]);
-    assert!(!t.on_battlefield(small), "the attacking creature has lesser power");
+    assert!(
+        !t.on_battlefield(small),
+        "the attacking creature has lesser power"
+    );
     assert!(t.on_battlefield(big));
 }
 
@@ -442,7 +478,10 @@ fn preacher_of_the_schism_draws_while_you_have_the_most_life() {
 #[test]
 fn killian_draws_when_creatures_enchanted_by_your_auras_attack() {
     cr!("303.4", "508.1");
-    assert_compiled("Killian, Decisive Mentor", "enchanted by an Aura you control");
+    assert_compiled(
+        "Killian, Decisive Mentor",
+        "enchanted by an Aura you control",
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Killian, Decisive Mentor");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -468,12 +507,23 @@ fn zariels_emblem_triggers_only_after_the_first_combat_phase() {
     t.resolve_all();
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.advance_to(P0, Step::BeginningOfCombat);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(bears, Entity::Player(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, Entity::Player(P1))]),
+    );
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
-    assert!(!t.obj_now(bears).tapped, "untapped at the end of the first combat");
+    assert!(
+        !t.obj_now(bears).tapped,
+        "untapped at the end of the first combat"
+    );
     // There is an additional combat phase, whose end doesn't trigger the emblem again.
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(bears, Entity::Player(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, Entity::Player(P1))]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
@@ -581,7 +631,11 @@ fn tomik_ignores_a_single_attacker() {
     t.battlefield(P0, "Tomik, Wielder of Law");
     let a = t.battlefield(P1, "Grizzly Bears");
     t.advance_to(P1, Step::BeginningOfCombat);
-    t.answer(P1, DecisionKind::Attackers, Answer::Attackers(vec![(a, Entity::Player(P0))]));
+    t.answer(
+        P1,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(a, Entity::Player(P0))]),
+    );
     t.advance_to(P1, Step::DeclareBlockers);
     t.resolve_all();
     assert_eq!(t.life(P1), 20);

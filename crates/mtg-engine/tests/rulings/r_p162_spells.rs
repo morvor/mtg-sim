@@ -166,7 +166,13 @@ fn converge_counts_only_colored_mana_actually_spent_to_cast_it() {
     assert_eq!(t.counters(c, "+1/+1"), 1);
     // {W}{U}{B}{R}{G}: five.
     let mut t = TestGame::new(2);
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         mana(&mut t, P0, ty, 1);
     }
     let c = t.hand(P0, "Springmantle Cleric");

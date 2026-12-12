@@ -5,10 +5,10 @@
 use crate::r_p113_common::*;
 use crate::r_s01_common::{attack_with, place, supported, tapped_lands};
 use crate::r_s02_common::{create_token, destroy};
+use crate::r_s05_common::run_from;
 use crate::r_s13_common::{commander, commander_game, pregame};
 use crate::r_s26_common::modify_until_eot;
 use crate::r_s35_common::{die_rolls, load_dice};
-use crate::r_s05_common::run_from;
 use mtg_engine::ability::*;
 use mtg_engine::card::card;
 use mtg_engine::decision::Decision;
@@ -67,7 +67,9 @@ fn akroma_counts_each_keyword_once() {
     modify_until_eot(
         &mut t,
         paladin,
-        vec![Modification::AddKeyword(Keyword::new(KeywordKind::FirstStrike))],
+        vec![Modification::AddKeyword(Keyword::new(
+            KeywordKind::FirstStrike,
+        ))],
     );
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
@@ -168,7 +170,11 @@ fn tevesh_szat_gains_control_before_the_command_zone_commanders_enter() {
     assert_eq!(bears.len(), 1);
     assert_eq!(t.obj(bears[0]).controller, P0);
     // (Commander: 40 starting life.)
-    assert_eq!(t.life(P0), 41, "the Orator saw the Bears enter under P0's control");
+    assert_eq!(
+        t.life(P0),
+        41,
+        "the Orator saw the Bears enter under P0's control"
+    );
     assert_eq!(t.life(P1), 40);
 }
 
@@ -205,7 +211,13 @@ fn rocksteady_both_commanders_start_in_the_command_zone() {
 
 /// P0 rolls a six-sided die (as a resolving effect would).
 fn roll_d6(t: &mut TestGame) {
-    run_from(t, P0, None, Effect::RollDice(Box::new(DieRoll::new(6))), &[]);
+    run_from(
+        t,
+        P0,
+        None,
+        Effect::RollDice(Box::new(DieRoll::new(6))),
+        &[],
+    );
 }
 
 #[test]
@@ -276,7 +288,10 @@ fn research_shuffles_cards_from_outside_the_game_but_not_from_exile() {
         .collect();
     assert!(offered.iter().any(|o| o.contains(&ent(side))));
     assert!(offered.iter().all(|o| !o.contains(&ent(exiled))));
-    assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").len(),
+        1
+    );
     assert!(t.in_exile("Hill Giant"));
 }
 

@@ -309,7 +309,10 @@ fn syr_gwyn_equipment_keep_their_own_equip_abilities() {
     t.lands(P0, "Mountain", 1);
     equip(&mut t, splitter, !KNIGHT, bears);
     t.resolve_all();
-    assert_eq!(crate::r_s06_common::attached_to(&t, splitter), Some(obj(bears)));
+    assert_eq!(
+        crate::r_s06_common::attached_to(&t, splitter),
+        Some(obj(bears))
+    );
 }
 
 #[test]
@@ -327,7 +330,10 @@ fn equip_knight_resolves_after_syr_gwyn_leaves() {
     kill(&mut t, gwyn);
     assert_eq!(activated_texts(&mut t, splitter).len(), 1);
     t.resolve_all();
-    assert_eq!(crate::r_s06_common::attached_to(&t, splitter), Some(obj(knight)));
+    assert_eq!(
+        crate::r_s06_common::attached_to(&t, splitter),
+        Some(obj(knight))
+    );
 }
 
 #[test]
@@ -377,7 +383,10 @@ fn equip_knight_checks_knight_on_activation_and_resolution_only() {
     t.resolve_all();
     modify_until_eot(&mut t, knight, not_a_knight());
     assert!(!t.obj_now(knight).chars.has_subtype("Knight"));
-    assert_eq!(crate::r_s06_common::attached_to(&t, splitter), Some(obj(knight)));
+    assert_eq!(
+        crate::r_s06_common::attached_to(&t, splitter),
+        Some(obj(knight))
+    );
     assert_eq!(t.pt(knight), (4, 2));
     // Before it resolves: an illegal target, the ability doesn't resolve.
     let mut t = TestGame::new(2);
@@ -493,7 +502,11 @@ fn ketramose_keeps_attacking_when_exile_shrinks() {
     t.advance_to(P1, Step::DeclareBlockers);
     assert!(crate::r_s10_common::blocking(&t, ketramose));
     crate::r_s05_common::move_to(&mut t, exiled[0], Zone::Graveyard(P1));
-    assert!(!crate::r_s21_common::legal_blocks(&mut t, P0, &[(ketramose, giant)]));
+    assert!(!crate::r_s21_common::legal_blocks(
+        &mut t,
+        P0,
+        &[(ketramose, giant)]
+    ));
     assert!(crate::r_s10_common::blocking(&t, ketramose));
     t.advance_to(P1, Step::EndOfCombat);
     assert!(t.in_graveyard(P1, "Hill Giant"));
@@ -594,8 +607,16 @@ fn grasping_shadows_isnt_undone_by_creatures_entering_attacking() {
     );
     assert!(crate::r_s10_common::attacking(&t, giant));
     t.resolve_all();
-    assert!(crate::r_s06_common::has_kw(&t, bears, KeywordKind::Deathtouch));
-    assert!(crate::r_s06_common::has_kw(&t, bears, KeywordKind::Lifelink));
+    assert!(crate::r_s06_common::has_kw(
+        &t,
+        bears,
+        KeywordKind::Deathtouch
+    ));
+    assert!(crate::r_s06_common::has_kw(
+        &t,
+        bears,
+        KeywordKind::Lifelink
+    ));
     assert_eq!(t.counters(shadows, "dread"), 1);
 }
 
@@ -621,7 +642,11 @@ fn hazoret_unblockable_stays_after_power_grows() {
         vec![Modification::ModifyPT(Value::c(3), Value::c(3))],
     );
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
-    assert!(!crate::r_s21_common::legal_blocks(&mut t, P1, &[(wall, bears)]));
+    assert!(!crate::r_s21_common::legal_blocks(
+        &mut t,
+        P1,
+        &[(wall, bears)]
+    ));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 15);
 }
@@ -709,4 +734,3 @@ fn tymna_triggers_in_each_postcombat_main_phase() {
     assert_eq!(t.life(P1), 16);
     assert_eq!((t.hand_size(P0), t.life(P0)), (2, 18));
 }
-

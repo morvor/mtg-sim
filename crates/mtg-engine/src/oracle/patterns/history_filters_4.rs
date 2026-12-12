@@ -23,7 +23,10 @@ const WINDOWS: &[(&str, &str)] = &[
     (" this combat", " this combat"),
     (" since your last turn ended", " since your last turn"),
     (" this game", " this game"),
-    (" during their controller's last turn", CONTROLLERS_LAST_TURN),
+    (
+        " during their controller's last turn",
+        CONTROLLERS_LAST_TURN,
+    ),
     (" during its controller's last turn", CONTROLLERS_LAST_TURN),
 ];
 
@@ -144,10 +147,8 @@ fn object_predicate(pred: &str, window: &str, so_far: &Filter) -> Option<Conditi
 /// The condition with "your last turn" as the tested object's controller's last turn.
 fn controllers_last_turn(cond: Condition) -> Option<Condition> {
     let mut json = serde_json::to_value(&cond).ok()?;
-    let whose = serde_json::to_value(PlayerRef::ControllerOf(Box::new(Sel::Var(
-        vars::TESTED,
-    ))))
-    .ok()?;
+    let whose =
+        serde_json::to_value(PlayerRef::ControllerOf(Box::new(Sel::Var(vars::TESTED)))).ok()?;
     let mut n = 0;
     fn walk(v: &mut serde_json::Value, whose: &serde_json::Value, n: &mut usize) {
         match v {
@@ -214,7 +215,8 @@ fn identity(cond: Condition, so_far: &Filter) -> Option<Condition> {
                             let back = matches!(
                                 x.get("from").and_then(|f| f.as_str()),
                                 Some("Battlefield" | "Graveyard")
-                            ) && x.get("to").and_then(|t| t.as_str()) != Some("Battlefield");
+                            ) && x.get("to").and_then(|t| t.as_str())
+                                != Some("Battlefield");
                             if back {
                                 *looked_back = true;
                                 replace(x, from, to);
@@ -261,7 +263,11 @@ fn object_filter(pred: &str, window: &str, so_far: &Filter) -> Option<Filter> {
     use crate::kw::hand_graveyard_actions::PUT_THERE_THIS_TURN;
     for (neg, pos) in [("wasn't ", "was "), ("weren't ", "were ")] {
         if let Some(r) = pred.strip_prefix(neg) {
-            return Some(Filter::not(object_filter(&format!("{pos}{r}"), window, so_far)?));
+            return Some(Filter::not(object_filter(
+                &format!("{pos}{r}"),
+                window,
+                so_far,
+            )?));
         }
     }
     if let Some((a, b)) = pred.split_once(" or ") {
@@ -280,9 +286,7 @@ fn object_filter(pred: &str, window: &str, so_far: &Filter) -> Option<Filter> {
         let from = match put.map(str::trim) {
             Some("" | "from anywhere") => Some(""),
             Some("from the battlefield") => Some("battlefield"),
-            Some("from a library" | "from your library" | "from their library") => {
-                Some("library")
-            }
+            Some("from a library" | "from your library" | "from their library") => Some("library"),
             _ => None,
         };
         if let Some(from) = from {
@@ -467,7 +471,10 @@ inventory::submit! { super::FilterSuffixPattern { name: "history 4: controlled b
 /// attacking you or a planeswalker you control).
 fn subject_qualifier(q: &str) -> Option<PlayerFilter> {
     for (w, planeswalkers) in [
-        ("who attacked you or a planeswalker you control this turn", true),
+        (
+            "who attacked you or a planeswalker you control this turn",
+            true,
+        ),
         ("who attacked you this turn", false),
     ] {
         if q == w {
@@ -539,10 +546,7 @@ inventory::submit! { super::StaticPattern { name: "history 4: each opponent who 
 
 /// "[who] cast a spell this turn with the same name as that card" (Grim Reminder: the card
 /// the instruction before revealed), for "you" (the player performing the instruction).
-pub fn past_with_referent(
-    cond: &str,
-    b: &crate::oracle::effects::Builder,
-) -> Option<Condition> {
+pub fn past_with_referent(cond: &str, b: &crate::oracle::effects::Builder) -> Option<Condition> {
     let r = cond.strip_prefix("cast a spell this turn with the same name as ")?;
     let sel = match r {
         "that card" | "it" => b.it.clone(),
@@ -566,11 +570,16 @@ pub fn past_with_referent(
 
 /// "all creatures except those that share a creature type with a creature that convoked
 /// ~" (Everything Comes to Dust, CR 702.51c).
-fn except_sharing_type_with_convoker<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
+fn except_sharing_type_with_convoker<'a>(
+    t: &'a str,
+    _so_far: &Filter,
+) -> Option<(Filter, &'a str)> {
     let rest = t
         .strip_prefix("except those that share a creature type with a creature that convoked ~")
         .or_else(|| {
-            t.strip_prefix("except those that share a creature type with a creature that convoked this spell")
+            t.strip_prefix(
+                "except those that share a creature type with a creature that convoked this spell",
+            )
         })?;
     clause_end(rest).then(|| {
         (
@@ -599,7 +608,11 @@ fn dealt_damage_this_turn_by<'a>(t: &'a str, so_far: &Filter) -> Option<(Filter,
             continue;
         }
         let src_now = src.replace(" you controlled", " you control");
-        if let Some(f) = object_filter(&format!("was dealt damage by {src_now}"), " this turn", so_far) {
+        if let Some(f) = object_filter(
+            &format!("was dealt damage by {src_now}"),
+            " this turn",
+            so_far,
+        ) {
             return Some((f, rest));
         }
     }

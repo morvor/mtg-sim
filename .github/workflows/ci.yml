@@ -36,7 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
-      - run: cargo fmt --all --check
+      - name: scripts/fmt.sh --check
+        # rustfmt --check on every Rust file of the repository: `cargo fmt --all --check` misses
+        # the directories crates/mtg-engine/build.rs includes (tests/cards/, src/kw/, ...).
+        run: scripts/fmt.sh --check
 
   test:
     name: build and test

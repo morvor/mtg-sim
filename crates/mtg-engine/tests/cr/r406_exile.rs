@@ -18,7 +18,10 @@ use mtg_engine::*;
 
 /// The given objects, which are in a zone of this kind.
 fn in_zone(zone: ZoneKind, ids: Vec<ObjectId>) -> Sel {
-    Sel::All(Filter::and(vec![Filter::InZone(zone), Filter::Objects(ids)]))
+    Sel::All(Filter::and(vec![
+        Filter::InZone(zone),
+        Filter::Objects(ids),
+    ]))
 }
 
 /// Exiles `ids` face down at the same time, as an effect of `source` would.
@@ -148,10 +151,9 @@ fn a_player_who_looked_at_a_card_and_exiled_it_face_down_may_keep_looking_at_it(
     assert!(can_look_at(&t.g, P0, exiled));
     // Until it leaves exile: then it's a new object in its new zone, and the permission
     // doesn't carry over if it's exiled face down again.
-    let hand = t
-        .g
-        .move_object(exiled, Zone::Hand(P0), MoveCause::Effect, None)
-        .unwrap();
+    let hand =
+        t.g.move_object(exiled, Zone::Hand(P0), MoveCause::Effect, None)
+            .unwrap();
     let again = exile_face_down(&mut t, &[hand], None)[0];
     assert!(!zones::may_look(&t.g, P0, again));
     assert!(!can_look_at(&t.g, P0, again));
@@ -236,9 +238,9 @@ fn creature_caster() -> CardDef {
 
 fn can_cast(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     t.g.turn.priority = Some(p);
-    t.g.legal_actions(p).iter().any(|a| {
-        matches!(a, Action::Cast { card: c, method: CastMethod::Normal } if *c == card)
-    })
+    t.g.legal_actions(p)
+        .iter()
+        .any(|a| matches!(a, Action::Cast { card: c, method: CastMethod::Normal } if *c == card))
 }
 
 #[test]
@@ -294,7 +296,11 @@ fn a_player_who_cant_look_at_face_down_exiled_cards_chooses_a_pile_and_gets_a_ra
         let first = exile_face_down(&mut t, &cards[..2], None);
         let lone = exile_face_down(&mut t, &cards[2..], None);
         // P0 can't look at them: the choices offered are one per pile.
-        t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Object(first[0])]));
+        t.answer(
+            P0,
+            DecisionKind::Entities,
+            Answer::Entities(vec![Entity::Object(first[0])]),
+        );
         let asked = t.asked().len();
         run_effect(&mut t, P0, None, choose_one(PlayerRef::You), &[]);
         let offered = t.asked()[asked..]
@@ -306,13 +312,12 @@ fn a_player_who_cant_look_at_face_down_exiled_cards_chooses_a_pile_and_gets_a_ra
             .unwrap();
         assert_eq!(offered, 2, "a pile of two and a pile of one");
         // A card from the chosen pile was chosen at random.
-        let in_hand: Vec<String> = t
-            .g
-            .player(P1)
-            .hand
-            .iter()
-            .map(|id| t.obj(*id).chars.name.to_string())
-            .collect();
+        let in_hand: Vec<String> =
+            t.g.player(P1)
+                .hand
+                .iter()
+                .map(|id| t.obj(*id).chars.name.to_string())
+                .collect();
         assert_eq!(in_hand.len(), 1);
         assert_ne!(in_hand[0], "Craw Wurm");
         returned.insert(in_hand[0].clone());
@@ -327,7 +332,11 @@ fn a_player_who_cant_look_at_face_down_exiled_cards_chooses_a_pile_and_gets_a_ra
     for e in &exiled {
         zones::allow_look(&mut t.g, P0, *e);
     }
-    t.answer(P0, DecisionKind::Entities, Answer::Entities(vec![Entity::Object(exiled[1])]));
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(exiled[1])]),
+    );
     let asked = t.asked().len();
     run_effect(&mut t, P0, None, choose_one(PlayerRef::You), &[]);
     let offered = t.asked()[asked..]

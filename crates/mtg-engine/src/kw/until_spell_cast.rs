@@ -44,9 +44,9 @@ impl KeywordRules for UntilSpellCast {
             .map(|f| format!("{f:?}"))
             .collect();
         if !ended.is_empty() {
-            g.expire_effects(|d| {
-                matches!(d, Duration::UntilSpellCast(f) if ended.contains(&format!("{f:?}")))
-            });
+            g.expire_effects(
+                |d| matches!(d, Duration::UntilSpellCast(f) if ended.contains(&format!("{f:?}"))),
+            );
         }
     }
 }

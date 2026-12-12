@@ -124,8 +124,14 @@ fn find_anchor(l: &str) -> Option<Anchor> {
         }
     }
     for (head, rel) in [
-        (" that blocked or were blocked by target ", BlockRel::BlockingOrBlockedBy),
-        (" that blocked or was blocked by target ", BlockRel::BlockingOrBlockedBy),
+        (
+            " that blocked or were blocked by target ",
+            BlockRel::BlockingOrBlockedBy,
+        ),
+        (
+            " that blocked or was blocked by target ",
+            BlockRel::BlockingOrBlockedBy,
+        ),
         (" that were blocked by target ", BlockRel::BlockedBy),
         (" that was blocked by target ", BlockRel::BlockedBy),
         (" that blocked target ", BlockRel::Blocking),
@@ -245,7 +251,10 @@ pub const REINCARNATED: Var = vars::USER + 61_602;
 /// "For each creature that died this way, put a creature card from the graveyard of the
 /// player who controlled that creature the last time it became blocked by that Wall onto
 /// the battlefield under its owner's control." (Glyph of Reincarnation).
-fn for_each_died_put_from_blocked_controllers_graveyard(l: &str, b: &mut Builder) -> Option<Effect> {
+fn for_each_died_put_from_blocked_controllers_graveyard(
+    l: &str,
+    b: &mut Builder,
+) -> Option<Effect> {
     let l = end(l.trim());
     let r = l.strip_prefix("for each ")?;
     let (noun, r) = r.split_once(" that died this way, put ")?;

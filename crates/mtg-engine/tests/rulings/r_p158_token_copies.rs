@@ -34,7 +34,10 @@ fn dressed_bears(t: &mut TestGame, p: PlayerId) -> ObjectId {
 /// colors: what a copy of a dressed-up permanent is.
 fn assert_plain(t: &TestGame, id: ObjectId, name: &str, pt: (i32, i32)) {
     assert_eq!(name_of(t, id), name);
-    assert!(fresh(t, id), "{name}: it copied the tapped status or counters");
+    assert!(
+        fresh(t, id),
+        "{name}: it copied the tapped status or counters"
+    );
     assert!(
         !t.obj_now(id).chars.colors.contains(Color::Blue),
         "{name}: it copied a color-changing effect"
@@ -161,7 +164,10 @@ fn krothuss_copies_a_tokens_original_characteristics() {
     assert_eq!(toks.len(), 1);
     let o = t.obj_now(toks[0]);
     assert_eq!(o.chars.name, "Wolf");
-    assert!(o.counters.values().all(|n| *n == 0), "it copied the counters");
+    assert!(
+        o.counters.values().all(|n| *n == 0),
+        "it copied the counters"
+    );
     assert!(o.tapped, "it enters tapped");
     assert!(!o.chars.colors.contains(Color::Blue));
     assert_eq!(t.pt(toks[0]), (2, 2));
@@ -303,7 +309,10 @@ fn anax_power_is_defined_in_all_zones_and_a_token_copy_triggers_when_it_dies() {
     let before = t.g.battlefield.clone();
     crate::r_s17_common::token_copy(&mut t, P0, anax);
     assert!(t.on_battlefield(anax));
-    assert!(new_tokens(&t, P0, &before).is_empty(), "the copy died to the legend rule");
+    assert!(
+        new_tokens(&t, P0, &before).is_empty(),
+        "the copy died to the legend rule"
+    );
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Satyr").len(), 2);
 }

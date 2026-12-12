@@ -79,7 +79,11 @@ fn evolutionary_escalation_targets_on_the_stack_and_one_illegal() {
         .iter()
         .find(|(p, step, ..)| *p == P0 && *step == Step::Upkeep)
         .copied();
-    assert_eq!(first, Some((P0, Step::Upkeep, 1, 2)), "the trigger first, with both targets");
+    assert_eq!(
+        first,
+        Some((P0, Step::Upkeep, 1, 2)),
+        "the trigger first, with both targets"
+    );
     assert_eq!((plus(&t, mine), plus(&t, theirs)), (3, 3));
     // The opponent's creature leaves: P0's still gets three counters.
     let mut t = TestGame::new(2);
@@ -141,7 +145,11 @@ fn fiery_justice_division_chosen_as_cast_at_least_one_each() {
             _ => None,
         })
         .collect();
-    assert_eq!(div, vec![(5, 2, 1)], "divided as it's cast, at least 1 each");
+    assert_eq!(
+        div,
+        vec![(5, 2, 1)],
+        "divided as it's cast, at least 1 each"
+    );
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert!(!t.on_battlefield(a));
@@ -366,8 +374,10 @@ fn skullwinder_opponent_chosen_after_the_card_returns_and_they_choose_theirs() {
     let seen = watch(
         &mut t,
         P0,
-        |d| matches!(d, Decision::ChooseEntities { candidates, .. }
-            if candidates.iter().any(|e| matches!(e, Entity::Player(_)))),
+        |d| {
+            matches!(d, Decision::ChooseEntities { candidates, .. }
+            if candidates.iter().any(|e| matches!(e, Entity::Player(_))))
+        },
         |g| {
             g.player(P0)
                 .hand
@@ -541,7 +551,11 @@ fn faiths_shield_player_protection_from_a_color() {
     // Damage from a red source to P0 is prevented.
     let goblin = t.battlefield(P1, "Raging Goblin");
     damage(&mut t, goblin, pl(P0), 1);
-    assert_eq!(t.life(P0), 5, "protection from red (check the color option)");
+    assert_eq!(
+        t.life(P0),
+        5,
+        "protection from red (check the color option)"
+    );
     // A red spell can't target P0.
     t.set_step(P1, Step::PrecombatMain);
     let m = mark(&t);

@@ -380,7 +380,11 @@ fn sword_point_diplomacy_reveals_all_before_paying() {
     );
     supported("Sword-Point Diplomacy");
     let mut t = TestGame::new(2);
-    library(&mut t, P0, &["Grizzly Bears", "Shock", "Hill Giant", "Forest"]);
+    library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Shock", "Hill Giant", "Forest"],
+    );
     let seen = crate::r_s01_common::watch(
         &mut t,
         P1,

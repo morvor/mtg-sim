@@ -404,7 +404,13 @@ fn shield_of_the_righteous_doesnt_tap_the_blocked_creature() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     attach_new(&mut t, P0, "Shield of the Righteous", bears);
-    let sentry = custom_card("Sentry", "Creature — Soldier", "{2}", Some((1, 3)), "Vigilance");
+    let sentry = custom_card(
+        "Sentry",
+        "Creature — Soldier",
+        "{2}",
+        Some((1, 3)),
+        "Vigilance",
+    );
     let angel = t.custom(P1, sentry, mtg_engine::object::Zone::Battlefield);
     t.set_step(P1, Step::BeginningOfCombat);
     attack_with(&mut t, &[(angel, Entity::Player(P0))]);

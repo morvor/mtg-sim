@@ -198,8 +198,10 @@ fn word_of_command_controller_makes_the_forced_spells_search() {
     let seen = watch(
         &mut t,
         P0,
-        |d| matches!(d, Decision::ChooseEntities { prompt, .. }
-            if !prompt.contains("that player's hand") && !prompt.contains("land to tap")),
+        |d| {
+            matches!(d, Decision::ChooseEntities { prompt, .. }
+            if !prompt.contains("that player's hand") && !prompt.contains("land to tap"))
+        },
         |_| (),
     );
     t.answer_choose(P0, &[obj(tutor)]);

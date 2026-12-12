@@ -355,7 +355,9 @@ fn lured(t: &mut TestGame, lure: &str, attacker: ObjectId) {
         // Lead is the aftermath half, cast from the graveyard.
         let c = t.graveyard(P0, lure);
         t.cast(P0, c)
-            .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Aftermath))
+            .method(CastMethod::Keyword(
+                mtg_engine::keywords::KeywordKind::Aftermath,
+            ))
             .target(obj(attacker))
             .go();
     } else {
@@ -412,7 +414,10 @@ fn lure_spells_dont_grant_the_ability_to_block() {
         lured(&mut t, lure, angel);
         assert!(legal_blocks(&mut t, P1, &[(spider, angel)]), "{lure}");
         assert!(!legal_blocks(&mut t, P1, &[(bears, angel)]), "{lure}");
-        assert!(!legal_blocks(&mut t, P1, &[]), "{lure}: the Spider must block");
+        assert!(
+            !legal_blocks(&mut t, P1, &[]),
+            "{lure}: the Spider must block"
+        );
     }
 }
 

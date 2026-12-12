@@ -92,11 +92,7 @@ fn fuss_bother_is_cast_as_one_of_its_halves() {
     assert!(t.obj(spell).chars.is(CardType::Sorcery));
     assert!(!t.obj(spell).chars.is(CardType::Instant));
     assert_eq!(mana_value(&t, spell), 6);
-    t.answer(
-        P0,
-        DecisionKind::Surveil,
-        Answer::Split(vec![], vec![]),
-    );
+    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![], vec![]));
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Thopter").len(), 3);
 }

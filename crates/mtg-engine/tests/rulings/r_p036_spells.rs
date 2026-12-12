@@ -67,8 +67,14 @@ fn invert_polarity_changes_targets_but_not_the_division() {
     supported("Biogenic Upgrade");
     let mut t = TestGame::new(2);
     turn_of(&mut t, P1);
-    let theirs = [t.battlefield(P1, "Grizzly Bears"), t.battlefield(P1, "Hill Giant")];
-    let mine = [t.battlefield(P0, "Grizzly Bears"), t.battlefield(P0, "Hill Giant")];
+    let theirs = [
+        t.battlefield(P1, "Grizzly Bears"),
+        t.battlefield(P1, "Hill Giant"),
+    ];
+    let mine = [
+        t.battlefield(P0, "Grizzly Bears"),
+        t.battlefield(P0, "Hill Giant"),
+    ];
     t.answer_targets(P1, &[obj(theirs[0]), obj(theirs[1])]);
     t.answer(P1, DecisionKind::Divide, Answer::Numbers(vec![2, 1]));
     let up = cast_new(&mut t, P1, "Biogenic Upgrade", &[]);
@@ -110,7 +116,9 @@ fn invert_polarity_asks_about_new_targets_only_after_winning() {
             .collect();
         let flip = asked
             .iter()
-            .position(|d| matches!(d, Decision::ChooseOption { prompt, .. } if prompt.contains("coin")))
+            .position(
+                |d| matches!(d, Decision::ChooseOption { prompt, .. } if prompt.contains("coin")),
+            )
             .expect("the coin was called");
         let new_targets = asked
             .iter()
@@ -277,7 +285,9 @@ fn counterlash_ignores_type_timing_but_not_other_restrictions() {
     t.answer_choose(P0, &[obj(giant)]);
     let from = t.asked().len();
     t.resolve();
-    assert!(chosen_from(&t, from).iter().any(|c| c.contains(&obj(giant))));
+    assert!(chosen_from(&t, from)
+        .iter()
+        .any(|c| c.contains(&obj(giant))));
     t.resolve_all();
     let g = t.named_on_battlefield("Hill Giant");
     assert_eq!(g.len(), 1);
@@ -291,7 +301,9 @@ fn counterlash_ignores_type_timing_but_not_other_restrictions() {
     t.answer_choose(P0, &[obj(mandate)]);
     let from = t.asked().len();
     t.resolve();
-    assert!(!chosen_from(&t, from).iter().any(|c| c.contains(&obj(mandate))));
+    assert!(!chosen_from(&t, from)
+        .iter()
+        .any(|c| c.contains(&obj(mandate))));
     assert!(t.in_hand(P0, "Mandate of Peace"));
     // During combat it can.
     let mut t = TestGame::new(2);
@@ -303,7 +315,9 @@ fn counterlash_ignores_type_timing_but_not_other_restrictions() {
     t.answer_choose(P0, &[obj(mandate)]);
     let from = t.asked().len();
     t.resolve();
-    assert!(chosen_from(&t, from).iter().any(|c| c.contains(&obj(mandate))));
+    assert!(chosen_from(&t, from)
+        .iter()
+        .any(|c| c.contains(&obj(mandate))));
     // Mandate of Peace was cast: it's on the stack, and resolving it ends combat, exiling
     // itself.
     let m = t.g.current(mandate);
@@ -332,7 +346,9 @@ fn counterlash_free_cast_obeys_prohibitions_from_other_effects() {
     let from = t.asked().len();
     t.resolve();
     assert!(!on_stack(&t, bolt));
-    assert!(!chosen_from(&t, from).iter().any(|c| c.contains(&obj(shock))));
+    assert!(!chosen_from(&t, from)
+        .iter()
+        .any(|c| c.contains(&obj(shock))));
     assert!(t.in_hand(P0, "Shock"));
     t.resolve_all();
     assert_eq!(t.life(P1), 20);
@@ -421,8 +437,7 @@ fn sunken_field_offers_the_payment_on_resolution() {
     let bolt = cast_new(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
     t.answer_targets(P0, &[obj(bolt)]);
     let from = t.asked().len();
-    crate::r_s06_common::activate_containing(&mut t, P0, island, "Counter target spell")
-        .unwrap();
+    crate::r_s06_common::activate_containing(&mut t, P0, island, "Counter target spell").unwrap();
     assert!(!t.asked()[from..]
         .iter()
         .any(|(p, d)| *p == P1 && matches!(d, Decision::YesNo { .. })));
@@ -475,11 +490,19 @@ fn failure_returning_a_copy_makes_it_cease_to_exist() {
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 1);
     let card = t.hand(P0, "Failure // Comply");
-    t.cast(P0, card).method(CastMethod::Half(0)).target(copy).go();
+    t.cast(P0, card)
+        .method(CastMethod::Half(0))
+        .target(copy)
+        .go();
     t.resolve();
     assert!(!on_stack(&t, copy));
     assert_eq!(t.hand_size(P1), hand);
-    assert!(!t.g.player(P1).hand.iter().any(|c| t.obj(*c).chars.name == "Lightning Bolt"));
+    assert!(!t
+        .g
+        .player(P1)
+        .hand
+        .iter()
+        .any(|c| t.obj(*c).chars.name == "Lightning Bolt"));
     // The original is untouched.
     assert!(on_stack(&t, bolt));
 }
@@ -604,7 +627,10 @@ fn repel_intruders_target_and_mana_are_independent() {
     t.resolve();
     assert!(resolved(&t, s));
     assert!(on_stack(&t, bears));
-    assert_eq!(crate::r_s01_common::with_subtype(&t, P0, "Kithkin").len(), 2);
+    assert_eq!(
+        crate::r_s01_common::with_subtype(&t, P0, "Kithkin").len(),
+        2
+    );
     // No target, paying {U}{3}: nothing happens.
     let mut t = TestGame::new(2);
     let bears = bears_spell(&mut t, P1);

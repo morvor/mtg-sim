@@ -42,7 +42,10 @@ fn draw_then_discard_and_a_counter_for_a_nonland_card() {
     assert!(t.in_graveyard(P0, "Forest"));
     assert!(t.in_hand(P0, "Lightning Bolt"));
     assert_eq!(t.counters(informant, "+1/+1"), 0);
-    assert_eq!(custom_events(&t, CONNIVED), vec![(Some(P0), Some(informant), 0)]);
+    assert_eq!(
+        custom_events(&t, CONNIVED),
+        vec![(Some(P0), Some(informant), 0)]
+    );
 }
 
 #[test]

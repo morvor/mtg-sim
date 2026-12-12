@@ -93,13 +93,18 @@ fn a_commander_god_may_go_to_the_command_zone_first() {
     let mut t = TestGame::with_config(2, GameConfig::commander_game());
     let god = t.battlefield(P0, "God-Eternal Oketra");
     t.g.objects[god.0 as usize].is_commander = true;
-    t.g.players[0].commander_names.push("God-Eternal Oketra".into());
+    t.g.players[0]
+        .commander_names
+        .push("God-Eternal Oketra".into());
     // Yes to the command zone (a state-based action), then yes to the trigger.
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     kill(&mut t, god);
     t.resolve_all();
-    assert_eq!(t.g.find_in_zone(Zone::Command, "God-Eternal Oketra").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Command, "God-Eternal Oketra").len(),
+        1
+    );
     assert_eq!(from_top(&t, P0, god), None);
 }
 

@@ -41,9 +41,7 @@ fn unique_comparison_changing_targets(e: &Effect) -> bool {
         && s.contains(&format!(
             "{:?}",
             Condition::Compare(
-                Value::CountSel(Box::new(Sel::Var(
-                    super::per_player_results_6::GREATEST
-                ))),
+                Value::CountSel(Box::new(Sel::Var(super::per_player_results_6::GREATEST))),
                 Cmp::Eq,
                 Value::c(1),
             )
@@ -51,8 +49,7 @@ fn unique_comparison_changing_targets(e: &Effect) -> bool {
 }
 
 fn tied_unchanged(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
-    end(l)
-        == "if two or more cards are tied for greatest, the target or targets remain unchanged"
+    end(l) == "if two or more cards are tied for greatest, the target or targets remain unchanged"
         && unique_comparison_changing_targets(prev)
 }
 

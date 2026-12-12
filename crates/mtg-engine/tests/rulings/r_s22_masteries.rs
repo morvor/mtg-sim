@@ -46,12 +46,11 @@ fn ingenious_mastery_cast_without_paying_its_mana_cost_hasnt_paid_its_cost() {
     t.battlefield(P0, "Omniscience");
     t.lands(P0, "Island", 3);
     let m = t.hand(P0, "Ingenious Mastery");
-    let free = t
-        .g
-        .cast_options(P0, m)
-        .into_iter()
-        .find(|o| o.alt_cost.as_ref().is_some_and(|c| c.mana.is_none()))
-        .expect("Omniscience's option");
+    let free =
+        t.g.cast_options(P0, m)
+            .into_iter()
+            .find(|o| o.alt_cost.as_ref().is_some_and(|c| c.mana.is_none()))
+            .expect("Omniscience's option");
     let hand = t.hand_size(P0);
     t.cast(P0, m).method(free.method).go();
     t.resolve_all();

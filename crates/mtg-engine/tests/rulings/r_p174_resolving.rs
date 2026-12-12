@@ -52,7 +52,10 @@ fn attack_triggers_tap_creatures_only_while_resolving() {
         let a = t.battlefield_sick(P0, "Grizzly Bears");
         let b = t.battlefield_sick(P0, "Grizzly Bears");
         attack(&mut t, c);
-        assert!(!tapped(&t, a) && !tapped(&t, b), "{name}: nothing tapped yet");
+        assert!(
+            !tapped(&t, a) && !tapped(&t, b),
+            "{name}: nothing tapped yet"
+        );
         // A third one arrives in response: it can be tapped too.
         let late = t.battlefield_sick(P0, "Grizzly Bears");
         t.answer_choose(P0, &objs(&[a, b, late]));
@@ -136,10 +139,12 @@ fn devout_invocation_taps_as_it_resolves() {
     t.answer_choose(P0, &objs(&[a, late]));
     t.resolve_all();
     assert!(tapped(&t, a) && tapped(&t, late));
-    let offered = asked_since(&t, from).into_iter().find_map(|(_, d)| match d {
-        Decision::ChooseEntities { candidates, .. } => Some(candidates),
-        _ => None,
-    });
+    let offered = asked_since(&t, from)
+        .into_iter()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates),
+            _ => None,
+        });
     assert_eq!(offered.map(|c| c.contains(&Entity::Object(b))), Some(false));
     assert_eq!(t.named_on_battlefield("Angel Token").len(), 2);
 }
@@ -180,7 +185,10 @@ fn jaddi_lifestrider_may_tap_itself() {
     let b = t.battlefield(P0, "Grizzly Bears");
     let j = t.enter(P0, "Jaddi Lifestrider");
     t.settle();
-    assert!(!tapped(&t, j) && !tapped(&t, b), "nothing chosen as it triggers");
+    assert!(
+        !tapped(&t, j) && !tapped(&t, b),
+        "nothing chosen as it triggers"
+    );
     t.answer_choose(P0, &objs(&[j, b]));
     t.resolve_all();
     assert!(tapped(&t, j) && tapped(&t, b));
@@ -230,13 +238,20 @@ fn teferi_akosa_taps_creatures_as_it_resolves_then_reflexively_targets() {
     supported("Invasion of New Phyrexia // Teferi Akosa of Zhalfir");
     for n in [2usize, 0] {
         let mut t = TestGame::new(2);
-        let tef = back_face(&mut t, P0, "Invasion of New Phyrexia // Teferi Akosa of Zhalfir");
+        let tef = back_face(
+            &mut t,
+            P0,
+            "Invasion of New Phyrexia // Teferi Akosa of Zhalfir",
+        );
         t.g.add_counters(Entity::Object(tef), counters::LOYALTY, 5, None);
         let mine: Vec<ObjectId> = (0..2).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
         let bears = t.battlefield(P1, "Grizzly Bears");
         let thopter = t.battlefield(P1, "Ornithopter");
         activate_containing(&mut t, P0, tef, "Tap any number").expect("activates");
-        assert!(mine.iter().all(|m| !tapped(&t, *m)), "nothing tapped on activation");
+        assert!(
+            mine.iter().all(|m| !tapped(&t, *m)),
+            "nothing tapped on activation"
+        );
         t.answer_choose(P0, &objs(&mine[..n]));
         // X = number tapped: 2 lets the Bears be chosen; 0 only a mana value 0 permanent.
         let target = if n == 2 { bears } else { thopter };
@@ -464,10 +479,14 @@ fn heirloom_epic_taps_at_most_the_mana_in_its_cost() {
     let from = t.asked().len();
     t.answer_choose(P0, &objs(&cs[..4]));
     activate_containing(&mut t, P0, e, "Draw a card").expect("four creatures pay {4}");
-    let max = asked_since(&t, from).into_iter().find_map(|(_, d)| match d {
-        Decision::ChooseEntities { max, candidates, .. } if candidates.len() == 5 => Some(max),
-        _ => None,
-    });
+    let max = asked_since(&t, from)
+        .into_iter()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                max, candidates, ..
+            } if candidates.len() == 5 => Some(max),
+            _ => None,
+        });
     assert_eq!(max, Some(4), "no more creatures than the mana in the cost");
     t.resolve_all();
     assert_eq!(cs.iter().filter(|c| tapped(&t, **c)).count(), 4);
@@ -507,7 +526,11 @@ fn yotia_declares_war_reflexive_trigger_triggers_with_zero_artifacts_tapped() {
     t.answer_targets(P0, &[Entity::Object(wurm)]);
     t.resolve();
     assert!(!tapped(&t, a));
-    assert_eq!(t.stack_len(), 1, "the reflexive trigger, targeting the Wurm");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "the reflexive trigger, targeting the Wurm"
+    );
     t.resolve_all();
     assert_eq!(t.obj_now(wurm).damage, 0);
     assert!(t.on_battlefield(wurm));

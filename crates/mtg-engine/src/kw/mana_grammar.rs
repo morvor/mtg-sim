@@ -62,10 +62,7 @@ impl KeywordRules for ManaGrammarRules {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
         let t = name.strip_prefix(COULD_PRODUCE)?;
         let t = crate::mana::ManaType::from_letter(t.chars().next()?)?;
-        Some(
-            g.try_obj(id).is_some()
-                && crate::mana_abilities::could_produce(g, id).contains(&t),
-        )
+        Some(g.try_obj(id).is_some() && crate::mana_abilities::could_produce(g, id).contains(&t))
     }
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
@@ -88,7 +85,12 @@ impl KeywordRules for ManaGrammarRules {
             .graveyard
             .iter()
             .filter_map(|o| g.obj(*o).chars.mana_cost.as_ref())
-            .map(|m| m.symbols.iter().filter(|s| s.colors().contains(color)).count())
+            .map(|m| {
+                m.symbols
+                    .iter()
+                    .filter(|s| s.colors().contains(color))
+                    .count()
+            })
             .sum();
         Some(n as i64)
     }

@@ -297,7 +297,11 @@ fn vengevine_returns_though_a_third_creature_spell_is_cast_in_response() {
     // resolved").
     t.resolve();
     assert_eq!(t.named_on_battlefield("Ambush Viper").len(), 1, "resolved");
-    assert_eq!(triggers_on_stack(&t, "second creature spell"), 1, "still waiting");
+    assert_eq!(
+        triggers_on_stack(&t, "second creature spell"),
+        1,
+        "still waiting"
+    );
     assert!(!t.on_battlefield(vengevine), "not yet returned");
     t.resolve_all();
     assert!(t.on_battlefield(vengevine), "returned");

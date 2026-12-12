@@ -1,9 +1,9 @@
 //! "Damage isn't removed from [permanents] during cleanup steps" (an exception to
 //! CR 514.2; `rule_statics::cleanup_damage`).
 
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::object::Zone;
 use mtg_engine::*;
 
 fn bolt(t: &mut TestGame, p: PlayerId, target: ObjectId) {

@@ -311,7 +311,10 @@ fn hama_pashar_repeats_the_room_without_moving_on() {
     // Cave Entrance's "Scry 1" twice, and the marker stays in the first room.
     assert_eq!(triggers_on_stack(&t, "Scry"), 2);
     t.resolve_all();
-    assert_eq!(mtg_engine::dungeons::marker(&t.g, P0).map(|(_, r)| r), Some(0));
+    assert_eq!(
+        mtg_engine::dungeons::marker(&t.g, P0).map(|(_, r)| r),
+        Some(0)
+    );
 }
 
 #[test]
@@ -327,10 +330,21 @@ fn delney_evasion_is_checked_only_as_blockers_are_declared() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let blocker = t.battlefield(P1, "Gray Ogre");
     let big = t.battlefield(P1, "Craw Wurm");
-    crate::r_s01_common::attack_with(&mut t, &[(ogre, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    crate::r_s01_common::attack_with(
+        &mut t,
+        &[(ogre, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     // The interface offers no block of the 2-power Bears by the 6-power Wurm.
-    assert!(!crate::r_s21_common::legal_blocks(&mut t, P1, &[(big, bears)]));
-    assert!(crate::r_s21_common::legal_blocks(&mut t, P1, &[(blocker, ogre)]));
+    assert!(!crate::r_s21_common::legal_blocks(
+        &mut t,
+        P1,
+        &[(big, bears)]
+    ));
+    assert!(crate::r_s21_common::legal_blocks(
+        &mut t,
+        P1,
+        &[(blocker, ogre)]
+    ));
     t.answer(
         P1,
         DecisionKind::Blockers,
@@ -422,7 +436,11 @@ fn invoke_the_ancients_counter_chosen_for_each_token() {
         let n = if lives { 4 } else { 2 };
         // reach, vigilance, trample, reach
         for i in [0, 1, 2, 0].into_iter().take(n) {
-            t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+            t.answer(
+                P0,
+                DecisionKind::Option,
+                mtg_engine::decision::Answer::Index(i),
+            );
         }
         let from = t.asked().len();
         cast_resolve(&mut t, P0, "Invoke the Ancients", &[]);
@@ -456,7 +474,10 @@ fn seraph_of_new_phyrexia_sacrifice_and_bonus_happen_on_resolution() {
     let mut t = TestGame::new(2);
     let seraph = t.battlefield(P0, "Seraph of New Capenna // Seraph of New Phyrexia");
     crate::r_s17_common::transform(&mut t, seraph);
-    assert_eq!(t.obj_now(seraph).chars.name.as_str(), "Seraph of New Phyrexia");
+    assert_eq!(
+        t.obj_now(seraph).chars.name.as_str(),
+        "Seraph of New Phyrexia"
+    );
     let bears = t.battlefield(P0, "Grizzly Bears");
     crate::r_s01_common::attack_with(&mut t, &[(seraph, Entity::Player(P1))]);
     // The trigger is on the stack: players may respond.

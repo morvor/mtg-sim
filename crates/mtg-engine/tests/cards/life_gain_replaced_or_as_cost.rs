@@ -64,12 +64,11 @@ fn words_of_wilding_creates_a_bear_instead_of_one_draw() {
     activate_words_then_draw(&mut t, "Words of Wilding");
     assert_eq!(t.library_size(P0), library);
     assert_eq!(t.hand_size(P0), 0);
-    let bears: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Bear"))
-        .map(|o| o.id)
-        .collect();
+    let bears: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Bear"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(bears.len(), 1);
     // The effect is used up: the next draw is a normal one.
     t.g.draw_cards(P0, 1);

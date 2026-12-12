@@ -62,11 +62,10 @@ fn a_nonmodal_double_faced_cards_mana_value_is_its_front_faces() {
     assert_eq!(mana_value(&t, seeker), 2);
     // A spell or ability that cares about mana value sees it: "each creature with mana
     // value 2 or less" includes both.
-    let small = t
-        .g
-        .permanents()
-        .filter(|o| o.is_creature() && t.g.mana_value_of(o.id) <= 2)
-        .count();
+    let small =
+        t.g.permanents()
+            .filter(|o| o.is_creature() && t.g.mana_value_of(o.id) <= 2)
+            .count();
     assert_eq!(small, 2);
 }
 
@@ -316,10 +315,16 @@ fn each_face_has_its_own_characteristics_and_only_the_face_up_counts() {
             .map(|a| a.text.to_string())
             .collect()
     };
-    assert!(texts(&t, ashling).iter().any(|s| s.contains("discard a card")));
+    assert!(texts(&t, ashling)
+        .iter()
+        .any(|s| s.contains("discard a card")));
     transform(&mut t, ashling);
-    assert!(!texts(&t, ashling).iter().any(|s| s.contains("discard a card")));
-    assert!(texts(&t, ashling).iter().any(|s| s.contains("add two mana")));
+    assert!(!texts(&t, ashling)
+        .iter()
+        .any(|s| s.contains("discard a card")));
+    assert!(texts(&t, ashling)
+        .iter()
+        .any(|s| s.contains("add two mana")));
 }
 
 #[test]
@@ -421,7 +426,10 @@ fn a_double_faced_cards_color_identity_combines_both_faces() {
         computed_color_identity(&ashling),
         color_set(&[Color::Blue, Color::Red])
     );
-    assert_eq!(computed_color_identity(&card(CLIVE)), color_set(&[Color::Red]));
+    assert_eq!(
+        computed_color_identity(&card(CLIVE)),
+        color_set(&[Color::Red])
+    );
     // So neither Cecil nor Ashling can be in a mono-colored deck of its front face's color.
     let krenko = card("Krenko, Mob Boss");
     let d = commander_deck(&krenko, vec![ashling.clone()], "Mountain");

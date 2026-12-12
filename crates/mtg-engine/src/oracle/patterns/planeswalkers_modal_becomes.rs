@@ -100,12 +100,9 @@ pub(crate) fn subject(text: &str, b: &Builder) -> Subject {
         });
     // Only creatures attack or block (CR 506.3): "target attacking Vampire".
     let creatures = this_is(CardType::Creature)
-        || words.iter().any(|w| {
-            matches!(
-                *w,
-                "creature" | "creatures" | "attacking" | "blocking"
-            )
-        });
+        || words
+            .iter()
+            .any(|w| matches!(*w, "creature" | "creatures" | "attacking" | "blocking"));
     let hint = if lands {
         CardType::Land
     } else if this_is(CardType::Planeswalker) {

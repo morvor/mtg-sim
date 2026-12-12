@@ -36,7 +36,10 @@ fn excruciator_damage_can_be_regenerated_redirected_or_replaced() {
         "Excruciator",
         "A creature dealt lethal damage by Excruciator can be regenerated."
     );
-    ruling!("Excruciator", "An effect may redirect Excruciator’s damage.");
+    ruling!(
+        "Excruciator",
+        "An effect may redirect Excruciator’s damage."
+    );
     ruling!(
         "Excruciator",
         "Replacement effects that don’t use the word “prevent” can replace Excruciator’s damage with something else. See Phytohydra and Szadek, Lord of Secrets, for example."

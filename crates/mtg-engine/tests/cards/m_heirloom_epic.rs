@@ -7,10 +7,15 @@ use mtg_engine::*;
 #[test]
 fn creatures_may_be_tapped_rather_than_paying_mana() {
     cr!("602.2b", "601.2h");
-    ruling!("Heirloom Epic", "even one you haven't controlled continuously since the beginning of your most recent turn");
+    ruling!(
+        "Heirloom Epic",
+        "even one you haven't controlled continuously since the beginning of your most recent turn"
+    );
     let mut t = TestGame::new(2);
     let epic = t.battlefield(P0, "Heirloom Epic");
-    let bears: Vec<ObjectId> = (0..3).map(|_| t.battlefield_sick(P0, "Grizzly Bears")).collect();
+    let bears: Vec<ObjectId> = (0..3)
+        .map(|_| t.battlefield_sick(P0, "Grizzly Bears"))
+        .collect();
     t.lands(P0, "Forest", 1);
     let es: Vec<Entity> = bears.iter().map(|b| Entity::Object(*b)).collect();
     t.answer_choose(P0, &es);

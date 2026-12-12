@@ -73,7 +73,11 @@ pub fn face_up_names(t: &TestGame) -> Vec<String> {
 fn rolling_the_planeswalker_symbol_triggers_the_planeswalking_ability() {
     cr!("107.11");
     let mut t = planechase_game(2, false);
-    add_planar_deck(&mut t, P0, &["Goldmeadow", "The Fourth Sphere", "Panopticon"]);
+    add_planar_deck(
+        &mut t,
+        P0,
+        &["Goldmeadow", "The Fourth Sphere", "Panopticon"],
+    );
     planechase::set_starting_plane(&mut t.g);
     assert_eq!(face_up_names(&t), vec!["Goldmeadow"]);
     roll(&mut t, P0, PlanarFace::Planeswalker);
@@ -87,7 +91,10 @@ fn rolling_the_planeswalker_symbol_triggers_the_planeswalking_ability() {
     assert_eq!(face_up_names(&t), vec!["The Fourth Sphere"]);
     let deck = planechase::planar_deck(&t.g, P0);
     assert_eq!(deck.len(), 2);
-    assert_eq!(t.obj(*deck.last().unwrap()).base.name.as_str(), "Goldmeadow");
+    assert_eq!(
+        t.obj(*deck.last().unwrap()).base.name.as_str(),
+        "Goldmeadow"
+    );
     // No chaos ensued.
     assert!(tokens_of(&t, P0).is_empty());
 }

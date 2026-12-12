@@ -65,11 +65,7 @@ fn quest_for_the_gemblades_triggers_per_creature_dealt_damage() {
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(giant, Entity::Player(P1))]);
-    t.answer(
-        P0,
-        DecisionKind::Damage,
-        Answer::Numbers(vec![2, 4]),
-    );
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 4]));
     for _ in 0..2 {
         t.answer_yes(P0, true);
     }
@@ -118,7 +114,8 @@ fn quest_for_pure_flame_doubles_all_your_damage_this_turn() {
     let giant = t.battlefield(P1, "Hill Giant");
     // A source that entered after the ability resolved.
     let shocker = t.battlefield(P0, "Prodigal Pyromancer");
-    t.activate(P0, shocker, 0, &[Entity::Player(P1)]).expect("ping");
+    t.activate(P0, shocker, 0, &[Entity::Player(P1)])
+        .expect("ping");
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
     cast_new(&mut t, P0, "Shock", &[obj(giant)]);
@@ -266,10 +263,9 @@ fn deadly_designs_trigger_is_its_controllers_with_up_to_two_targets() {
         t.resolve_all();
         assert!(!t.on_battlefield(dd), "sacrificed ({zero})");
         assert_eq!(t.on_battlefield(theirs), zero);
-        let asked_p0 = t
-            .asked()
-            .iter()
-            .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::ChooseTargets { .. }));
+        let asked_p0 = t.asked().iter().any(|(p, d)| {
+            *p == P0 && matches!(d, mtg_engine::decision::Decision::ChooseTargets { .. })
+        });
         assert!(asked_p0, "P0 chose the targets");
     }
 }
@@ -294,7 +290,11 @@ fn blood_spatter_analysis_targets_with_its_reflexive_trigger() {
     // The Bears that just died is a legal target for the reflexive ability.
     t.resolve();
     assert!(!t.on_battlefield(bsa));
-    assert_eq!(crate::r_p151_common::abilities_on_stack(&t), 1, "the reflexive trigger");
+    assert_eq!(
+        crate::r_p151_common::abilities_on_stack(&t),
+        1,
+        "the reflexive trigger"
+    );
     let card = t.g.current(bears);
     t.answer_targets(P0, &[obj(card)]);
     t.resolve_all();
@@ -323,7 +323,11 @@ fn the_falcon_targets_with_its_reflexive_trigger() {
     t.answer_yes(P0, true);
     t.resolve();
     assert!(!t.on_battlefield(falcon));
-    assert_eq!(crate::r_p151_common::abilities_on_stack(&t), 1, "the reflexive trigger");
+    assert_eq!(
+        crate::r_p151_common::abilities_on_stack(&t),
+        1,
+        "the reflexive trigger"
+    );
     t.resolve_all();
     assert_eq!(count_named(&t, "Grizzly Bears"), 1);
 }
@@ -380,7 +384,11 @@ fn kathari_bomber_makes_goblins_even_if_it_cant_be_sacrificed() {
         assert_eq!(tokens(&t, P0).len(), 2, "{gone}");
         assert_eq!(
             t.zone(bomber),
-            if gone { Zone::Hand(P0) } else { Zone::Graveyard(P0) }
+            if gone {
+                Zone::Hand(P0)
+            } else {
+                Zone::Graveyard(P0)
+            }
         );
     }
 }
@@ -525,7 +533,14 @@ fn vessel_of_malignity_the_opponent_chooses_the_cards() {
     ];
     t.answer_choose(P1, &[obj(cards[1]), obj(cards[2])]);
     let n = t.asked().len();
-    act(&mut t, P0, vessel, "exiles two cards", &[Entity::Player(P1)]).expect("Vessel");
+    act(
+        &mut t,
+        P0,
+        vessel,
+        "exiles two cards",
+        &[Entity::Player(P1)],
+    )
+    .expect("Vessel");
     t.resolve_all();
     assert!(t.in_hand(P1, "Grizzly Bears"));
     assert!(t.in_exile("Shock") && t.in_exile("Hill Giant"));
@@ -649,8 +664,14 @@ fn lightshield_array_affects_creatures_you_control_then() {
     let late = t.battlefield(P0, "Grizzly Bears");
     use mtg_engine::keywords::KeywordKind;
     t.g.recompute();
-    assert!(t.obj_now(early).chars.has_keyword(KeywordKind::Indestructible));
-    assert!(!t.obj_now(late).chars.has_keyword(KeywordKind::Indestructible));
+    assert!(t
+        .obj_now(early)
+        .chars
+        .has_keyword(KeywordKind::Indestructible));
+    assert!(!t
+        .obj_now(late)
+        .chars
+        .has_keyword(KeywordKind::Indestructible));
 }
 
 #[test]
@@ -726,7 +747,11 @@ fn last_light_of_durins_day_puts_a_dragon_permanent_card_onto_the_battlefield() 
     });
     assert!(found, "a Dragon card can be found");
     assert!(!t.on_battlefield(ll));
-    assert_eq!(t.zone(spark), Zone::Hand(P0), "not put onto the battlefield");
+    assert_eq!(
+        t.zone(spark),
+        Zone::Hand(P0),
+        "not put onto the battlefield"
+    );
 }
 
 #[test]
@@ -772,7 +797,11 @@ fn morcants_eyes_and_midnight_snack_count_x_on_resolution() {
     pool(&mut t, P0, &[ManaType::C], 4);
     act(&mut t, P0, eyes, "Create X", &[]).expect("Eyes");
     t.resolve_all();
-    assert_eq!(tokens(&t, P0).len(), 2, "the Elves and Morcant's Eyes itself");
+    assert_eq!(
+        tokens(&t, P0).len(),
+        2,
+        "the Elves and Morcant's Eyes itself"
+    );
     let mut t = TestGame::new(2);
     let snack = t.battlefield(P0, "Midnight Snack");
     gain(&mut t, P0, 2);
@@ -876,7 +905,9 @@ fn call_to_arms_cant_choose_colorless() {
         .find(|o| o.iter().any(|s| s.contains("White") || s.contains("white")))
         .expect("a color choice");
     assert_eq!(colors.len(), 5, "{colors:?}");
-    assert!(colors.iter().all(|s| !s.to_lowercase().contains("colorless")));
+    assert!(colors
+        .iter()
+        .all(|s| !s.to_lowercase().contains("colorless")));
 }
 
 #[test]
@@ -895,7 +926,11 @@ fn contested_game_ball_in_two_headed_giant_you_choose_the_attacker() {
         let attacker = t.battlefield(P2, "Grizzly Bears");
         attack_with(&mut t, &[(attacker, Entity::Player(P0))]);
         t.answer_choose(P0, &[Entity::Player(pick)]);
-        t.answer(P0, DecisionKind::Option, Answer::Index(if pick == P2 { 0 } else { 1 }));
+        t.answer(
+            P0,
+            DecisionKind::Option,
+            Answer::Index(if pick == P2 { 0 } else { 1 }),
+        );
         block_and_finish(&mut t, P0, &[]);
         t.resolve_all();
         let c = t.obj_now(ball).controller;

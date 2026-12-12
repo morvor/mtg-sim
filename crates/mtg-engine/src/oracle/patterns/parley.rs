@@ -38,12 +38,10 @@ fn for_each_revealed(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let n = Value::Custom(count.into());
     Some(
-        super::damage_removal_foreach::multiply(e.clone(), n.clone()).unwrap_or(
-            Effect::Repeat {
-                times: n,
-                effect: Box::new(e),
-            },
-        ),
+        super::damage_removal_foreach::multiply(e.clone(), n.clone()).unwrap_or(Effect::Repeat {
+            times: n,
+            effect: Box::new(e),
+        }),
     )
 }
 

@@ -17,10 +17,7 @@ fn word_end(r: &str) -> bool {
 
 /// Every set of exactly `n` of the five colors.
 fn sets_of(n: u32) -> Vec<ColorSet> {
-    (0u8..32)
-        .map(ColorSet)
-        .filter(|s| s.count() == n)
-        .collect()
+    (0u8..32).map(ColorSet).filter(|s| s.count() == n).collect()
 }
 
 fn exactly_n_colors<'a>(t: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {

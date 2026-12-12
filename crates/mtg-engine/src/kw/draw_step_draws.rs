@@ -14,8 +14,7 @@ use crate::keywords::KeywordKind;
 /// `Condition::Custom`, for a trigger condition about a card being drawn
 /// (`TriggerCond::Where`): the drawn card wasn't the first one its drawer drew in one of
 /// their draw steps.
-pub const NOT_FIRST_DRAW_IN_DRAW_STEP: &str =
-    "draw step:not the first card drawn in a draw step";
+pub const NOT_FIRST_DRAW_IN_DRAW_STEP: &str = "draw step:not the first card drawn in a draw step";
 
 pub struct DrawStepDraws;
 

@@ -40,7 +40,10 @@ fn minus_x_minus_y(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
     let StaticEffect::Continuous { affected, mods } = &s.effect else {
         return None;
     };
-    if !matches!(mods.as_slice(), [Modification::ModifyPT(Value::Const(-1), Value::Const(-1))]) {
+    if !matches!(
+        mods.as_slice(),
+        [Modification::ModifyPT(Value::Const(-1), Value::Const(-1))]
+    ) {
         return None;
     }
     let mut b = Builder::new(ctx);

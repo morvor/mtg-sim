@@ -27,10 +27,7 @@ fn alternatives_under_a_shared_qualifier_each_apply_in_their_own_zone() {
                 Filter::Subtype("Noble".into()),
                 Filter::Type(CardType::Creature),
             ]),
-            Filter::And(vec![
-                Filter::Subtype("Lesson".into()),
-                Filter::SpellOnStack,
-            ]),
+            Filter::And(vec![Filter::Subtype("Lesson".into()), Filter::SpellOnStack]),
         ]),
     ]);
     let mut def = (*card("Lo and Li, Twin Tutors")).clone();

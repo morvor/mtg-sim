@@ -15,7 +15,10 @@ use mtg_engine::*;
 #[test]
 fn svogthos_becomes_a_creature_with_a_graveyard_counting_ability_in_timestamp_order() {
     cr!("613.4b", "613.4c", "613.1d", "613.1e", "613.7a");
-    cr_example!("613.6", "Svogthos, the Restless Tomb, is on the battlefield");
+    cr_example!(
+        "613.6",
+        "Svogthos, the Restless Tomb, is on the battlefield"
+    );
     supported("Svogthos, the Restless Tomb");
     supported("Animate Land");
     let mut t = TestGame::new(2);
@@ -77,7 +80,10 @@ fn svogthos_becomes_a_creature_with_a_graveyard_counting_ability_in_timestamp_or
 #[test]
 fn rune_of_flights_granted_ability_stays_later_than_colossus_hammers_loses_flying() {
     cr!("613.7e", "613.9", "613.1f");
-    cr_example!("613.7a", "Rune of Flight is an Aura that grants enchanted Equipment");
+    cr_example!(
+        "613.7a",
+        "Rune of Flight is an Aura that grants enchanted Equipment"
+    );
     supported("Rune of Flight");
     supported("Colossus Hammer");
     let mut t = TestGame::new(2);

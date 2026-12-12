@@ -84,7 +84,13 @@ fn the_reflexive_target_is_chosen_after_milling() {
         // The target: P1's Hill Giant (Wick's Patrol, -X/-X where X is the greatest
         // mana value in P0's graveyard), or a creature card P0 mills (the others).
         let giant = t.battlefield(P1, "Hill Giant");
-        TARGET.with(|w| w.set(if card == "Wick's Patrol" { "Hill Giant" } else { "Gray Ogre" }));
+        TARGET.with(|w| {
+            w.set(if card == "Wick's Patrol" {
+                "Hill Giant"
+            } else {
+                "Gray Ogre"
+            })
+        });
         respond(&mut t, P0, target_named);
         stack_library(&mut t, P0, &["Gray Ogre", "Forest", "Island", "Swamp"]);
         let source = match card {
@@ -191,7 +197,9 @@ fn summons_of_saruman_casts_during_resolution_only() {
         let Decision::ChooseEntities { candidates, .. } = d else {
             return None;
         };
-        Some(Answer::Entities(candidates.iter().take(1).copied().collect()))
+        Some(Answer::Entities(
+            candidates.iter().take(1).copied().collect(),
+        ))
     }
     respond(&mut t, P0, first);
     t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -342,7 +350,8 @@ fn the_true_scriptures_opponents_discard_together_then_mill() {
     t.hand(P2, "Forest");
     let is_choice = |d: &Decision| matches!(d, Decision::ChooseEntities { .. });
     let seen1 = watch(&mut t, P1, is_choice, hands_and_libraries);
-    let saga = crate::r_s17_common::enter_transformed(&mut t, P0, "Sheoldred // The True Scriptures");
+    let saga =
+        crate::r_s17_common::enter_transformed(&mut t, P0, "Sheoldred // The True Scriptures");
     t.resolve_all();
     add_lore(&mut t, saga, 1);
     t.resolve_all();
@@ -371,7 +380,14 @@ fn tale_of_tamiyo_keeps_milling_until_no_shared_type_or_no_cards() {
     stack_library(
         &mut t,
         P0,
-        &["Forest", "Island", "Swamp", "Grizzly Bears", "Shock", "Mountain"],
+        &[
+            "Forest",
+            "Island",
+            "Swamp",
+            "Grizzly Bears",
+            "Shock",
+            "Mountain",
+        ],
     );
     enter(&mut t, P0, "The Tale of Tamiyo");
     t.resolve_all();

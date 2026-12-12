@@ -1366,22 +1366,32 @@ fn instruction_if_condition(l: &str, b: &mut Builder) -> Option<Effect> {
     // "Choose target creature, planeswalker, or Vehicle. ... the chosen permanent": the one
     // earlier target, when it can only be a permanent.
     let named_before = b.named.len();
-    if x.contains("the chosen permanent") && !b.named.iter().any(|(p, _)| p == "the chosen permanent")
+    if x.contains("the chosen permanent")
+        && !b.named.iter().any(|(p, _)| p == "the chosen permanent")
     {
         if let [t] = b.targets.as_slice() {
             let kinds = t.text.strip_prefix("target ").unwrap_or("");
             let permanent = |w: &str| {
                 matches!(
                     w,
-                    "creature" | "planeswalker" | "vehicle" | "artifact" | "enchantment" | "land"
-                        | "battle" | "permanent" | "or" | ""
+                    "creature"
+                        | "planeswalker"
+                        | "vehicle"
+                        | "artifact"
+                        | "enchantment"
+                        | "land"
+                        | "battle"
+                        | "permanent"
+                        | "or"
+                        | ""
                 )
             };
             if matches!(t.what, TargetKind::Object(_))
                 && matches!(t.max, Value::Const(1))
                 && kinds.split([' ', ',']).all(permanent)
             {
-                b.named.push(("the chosen permanent".into(), Sel::Target(0)));
+                b.named
+                    .push(("the chosen permanent".into(), Sel::Target(0)));
             }
         }
     }
@@ -1707,7 +1717,12 @@ fn tapped_this_way_target(d: crate::ability::AbilityDef) -> Option<crate::abilit
         Filter::not(Filter::In(Box::new(Sel::Var(vars::TAPPED)))),
     ]))
     .ok()?;
-    fn walk(v: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value, n: &mut usize) {
+    fn walk(
+        v: &mut serde_json::Value,
+        from: &serde_json::Value,
+        to: &serde_json::Value,
+        n: &mut usize,
+    ) {
         if *v == *from {
             *v = to.clone();
             *n += 1;
@@ -1782,7 +1797,9 @@ fn not_put_there<'a>(s: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
     if !PUT_THERE_OK.with(|c| c.get()) {
         return None;
     }
-    let rest = s.trim_start().strip_prefix("that weren't put there this way")?;
+    let rest = s
+        .trim_start()
+        .strip_prefix("that weren't put there this way")?;
     Some((Filter::In(Box::new(Sel::Var(PUT_THERE))), rest))
 }
 
@@ -1809,8 +1826,11 @@ fn if_condition_or_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     };
     let mut trial = prev.clone();
     let saved = (b.targets.len(), b.it.clone(), b.named.len());
-    if !super::conditions_this_way::if_this_way(&format!("if you {verb} this way, {x}"), &mut trial, b)
-    {
+    if !super::conditions_this_way::if_this_way(
+        &format!("if you {verb} this way, {x}"),
+        &mut trial,
+        b,
+    ) {
         b.targets.truncate(saved.0);
         b.it = saved.1;
         b.named.truncate(saved.2);
@@ -1844,7 +1864,9 @@ pub const STILL_EXILED_CARD: &str = "rv4:still exiled";
 fn for_each_still_exiled(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     if !l.starts_with("at the beginning of ")
-        || l.matches(" for each of those cards that are still exiled").count() != 1
+        || l.matches(" for each of those cards that are still exiled")
+            .count()
+            != 1
     {
         return None;
     }
@@ -1928,10 +1950,8 @@ fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder)
         .replace("that nonland card", "that card")
         .replace("that spell", "the first exiled spell");
     let n = b.named.len();
-    b.named.push((
-        "the first exiled spell".to_string(),
-        Sel::Var(EXILED_SPELL),
-    ));
+    b.named
+        .push(("the first exiled spell".to_string(), Sel::Var(EXILED_SPELL)));
     let e = crate::oracle::effects::parse_sentence(&t, b);
     b.named.truncate(n);
     let Some(e) = e else {

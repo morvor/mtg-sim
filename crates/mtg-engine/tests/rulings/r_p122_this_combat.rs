@@ -41,7 +41,10 @@ fn forgestoker_dragon_only_while_attacking_and_until_end_of_combat() {
     assert!(!t.g.can_block_at_all(bears));
     t.advance_to(P0, Step::EndOfCombat);
     t.advance_to(P0, Step::PostcombatMain);
-    assert!(t.g.can_block_at_all(bears), "the effect lasts only this combat");
+    assert!(
+        t.g.can_block_at_all(bears),
+        "the effect lasts only this combat"
+    );
 }
 
 #[test]

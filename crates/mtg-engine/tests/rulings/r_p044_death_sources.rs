@@ -156,12 +156,18 @@ fn balrog_goes_to_the_bottom_only_from_the_battlefield() {
     let legend = t.battlefield(P1, "Isamaru, Hound of Konda");
     kill(&mut t, legend);
     t.resolve_all();
-    let balrog = t.g.player(P0).library.iter().copied().find(|o| {
-        t.g.obj(*o).chars.name.as_str() == "The Balrog, Flame of Udûn"
-    });
+    let balrog =
+        t.g.player(P0)
+            .library
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name.as_str() == "The Balrog, Flame of Udûn");
     let balrog = balrog.expect("in the library");
     let n = t.library_size(P0) as u32;
-    assert_eq!(mtg_engine::library::top_cards(&t.g, P0, n).last(), Some(&balrog));
+    assert_eq!(
+        mtg_engine::library::top_cards(&t.g, P0, n).last(),
+        Some(&balrog)
+    );
     // Bounced in response: it stays in the hand.
     let mut t = TestGame::new(2);
     let balrog = t.battlefield(P0, "The Balrog, Flame of Udûn");
@@ -516,6 +522,10 @@ fn glissa_compares_with_the_mana_already_in_your_pool() {
             .add_type(mtg_engine::mana::ManaType::C, pool);
         t.activate(P0, g, 0, &[Entity::Object(stone)]).unwrap();
         t.resolve_all();
-        assert_eq!(!t.on_battlefield(stone), destroyed, "{pool} mana, {lands} lands");
+        assert_eq!(
+            !t.on_battlefield(stone),
+            destroyed,
+            "{pool} mana, {lands} lands"
+        );
     }
 }

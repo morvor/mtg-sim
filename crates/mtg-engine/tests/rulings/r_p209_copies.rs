@@ -13,11 +13,7 @@ use mtg_engine::*;
 
 /// P0's `creature` enchanted by Splinter Twin activates its granted ability; `respond`
 /// runs while it's on the stack. Returns the token created.
-fn twin(
-    t: &mut TestGame,
-    creature: ObjectId,
-    respond: impl FnOnce(&mut TestGame),
-) -> ObjectId {
+fn twin(t: &mut TestGame, creature: ObjectId, respond: impl FnOnce(&mut TestGame)) -> ObjectId {
     supported("Splinter Twin");
     attach_new(t, P0, "Splinter Twin", creature);
     t.set_step(P0, Step::PrecombatMain);

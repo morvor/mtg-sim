@@ -29,9 +29,17 @@ fn grave_sifter_each_player_returns_cards_of_the_type_they_chose() {
     t.graveyard(P0, "Llanowar Elves");
     let p1_goblin = t.graveyard(P1, "Raging Goblin");
     t.graveyard(P1, "Grizzly Bears");
-    t.answer(P0, DecisionKind::Option, Answer::Index(creature_type("Bear")));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Bear")),
+    );
     t.answer_choose(P0, &[Entity::Object(p0_bears)]);
-    t.answer(P1, DecisionKind::Option, Answer::Index(creature_type("Goblin")));
+    t.answer(
+        P1,
+        DecisionKind::Option,
+        Answer::Index(creature_type("Goblin")),
+    );
     t.answer_choose(P1, &[Entity::Object(p1_goblin)]);
     t.enter(P0, "Grave Sifter");
     t.resolve_all();

@@ -90,7 +90,13 @@ fn two_nabans_trigger_three_times() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Naban, Dean of Iteration");
     // A second, nonlegendary Naban.
-    let second = custom_card("Naban Again", "Creature — Human Wizard", "{1}{U}", Some((2, 1)), &naban);
+    let second = custom_card(
+        "Naban Again",
+        "Creature — Human Wizard",
+        "{1}{U}",
+        Some((2, 1)),
+        &naban,
+    );
     t.custom(P0, second, mtg_engine::object::Zone::Battlefield);
     crate::r_s05_common::enter(&mut t, P0, "Ghitu Journeymage");
     t.resolve_all();
@@ -99,7 +105,11 @@ fn two_nabans_trigger_three_times() {
 
 /// The oracle text of a real card's front face.
 fn card_text(name: &str) -> String {
-    mtg_engine::card::card(name).front().chars.rules_text.to_string()
+    mtg_engine::card::card(name)
+        .front()
+        .chars
+        .rules_text
+        .to_string()
 }
 
 #[test]
@@ -247,7 +257,11 @@ fn adeliz_resolves_first_even_if_the_spell_is_countered() {
     let bolt = cast_new(&mut t, P0, "Lightning Bolt", &[Entity::Player(P1)]);
     t.settle();
     assert_eq!(t.stack_len(), 2);
-    assert_eq!(*t.g.stack.first().unwrap(), bolt, "the Bolt is below the trigger");
+    assert_eq!(
+        *t.g.stack.first().unwrap(),
+        bolt,
+        "the Bolt is below the trigger"
+    );
     cast_new(&mut t, P1, "Counterspell", &[Entity::Object(bolt)]);
     t.resolve_all();
     assert_eq!(t.life(P1), 20, "countered");

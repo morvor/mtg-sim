@@ -108,8 +108,7 @@ fn fight_triggers_use_the_creature_last_enchanted_without_the_bonus() {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
         let foe = t.battlefield(P1, "Grizzly Bears");
-        let a =
-            cast_aura_leave_trigger_with(&mut t, P0, aura, bears, &[Entity::Object(foe)]);
+        let a = cast_aura_leave_trigger_with(&mut t, P0, aura, bears, &[Entity::Object(foe)]);
         assert_eq!(t.stack_len(), 1, "{aura}'s trigger");
         aura_leaves(&mut t, a);
         t.answer_yes(P0, true);

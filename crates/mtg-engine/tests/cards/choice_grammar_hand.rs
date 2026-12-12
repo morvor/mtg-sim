@@ -45,7 +45,10 @@ fn never_happened_a_nonland_card_from_graveyard_or_hand() {
     cands.sort_by_key(|e| format!("{e:?}"));
     let mut want = vec![Entity::Object(bears), Entity::Object(bolt)];
     want.sort_by_key(|e| format!("{e:?}"));
-    assert_eq!(cands, want, "nonland cards in that player's hand and graveyard");
+    assert_eq!(
+        cands, want,
+        "nonland cards in that player's hand and graveyard"
+    );
     assert!(t.in_exile("Lightning Bolt"));
     assert!(t.in_hand(P1, "Grizzly Bears"));
 }
@@ -66,8 +69,14 @@ fn agonizing_remorse_a_nonland_card_from_it_or_a_card_from_their_graveyard() {
     t.resolve();
     let cands = first_choice(&t, from, P0);
     assert!(cands.contains(&Entity::Object(bears)));
-    assert!(cands.contains(&Entity::Object(mountain)), "any card from the graveyard");
-    assert!(!cands.contains(&Entity::Object(forest)), "a nonland card from the hand");
+    assert!(
+        cands.contains(&Entity::Object(mountain)),
+        "any card from the graveyard"
+    );
+    assert!(
+        !cands.contains(&Entity::Object(forest)),
+        "a nonland card from the hand"
+    );
     assert!(t.in_exile("Mountain"));
     assert_eq!(t.life(P0), 19);
 }

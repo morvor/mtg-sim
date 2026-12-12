@@ -462,7 +462,8 @@ fn banishing_knack_new_ability_belongs_to_the_creatures_controller() {
     t.resolve_all();
     assert!(!can_activate(&mut t, P0, bears));
     assert!(can_activate(&mut t, P1, bears));
-    t.activate(P1, bears, 0, &[Entity::Object(thopter)]).unwrap();
+    t.activate(P1, bears, 0, &[Entity::Object(thopter)])
+        .unwrap();
     t.resolve_all();
     assert!(in_hand_of(&t, thopter, P0));
 }

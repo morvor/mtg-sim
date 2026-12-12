@@ -92,7 +92,12 @@ fn command_beacon_does_nothing_without_a_commander_in_the_command_zone() {
     let beacon = t.battlefield(P0, "Command Beacon");
     act(&mut t, P0, beacon, "Sacrifice", &[]).expect("Command Beacon");
     let id = t.g.current(cmd);
-    t.g.move_object(id, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        id,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.settle();
     t.resolve_all();
     assert_eq!(t.zone(cmd), Zone::Battlefield);
@@ -205,7 +210,10 @@ fn grove_of_the_guardian_taps_summoning_sick_creatures_but_not_itself_twice() {
     t.lands(P0, "Wastes", 2);
     t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P0, "Grizzly Bears");
-    assert!(act(&mut t, P0, grove, "Create an 8/8", &[]).is_err(), "only 4 other mana");
+    assert!(
+        act(&mut t, P0, grove, "Create an 8/8", &[]).is_err(),
+        "only 4 other mana"
+    );
 }
 
 #[test]
@@ -414,14 +422,24 @@ fn lazotep_quarrys_token_copy_exception_is_copiable() {
     pool(&mut t, P0, &[ManaType::C], 4);
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.answer_choose(P0, &[obj(quarry)]);
-    act(&mut t, P0, quarry, "Exile target creature card", &[obj(card)]).expect("Quarry");
+    act(
+        &mut t,
+        P0,
+        quarry,
+        "Exile target creature card",
+        &[obj(card)],
+    )
+    .expect("Quarry");
     t.resolve_all();
     let tok = tokens(&t, P0)[0];
     let check = |t: &TestGame, id: ObjectId| {
         let o = t.obj_now(id);
         assert_eq!((o.power(), o.toughness()), (4, 4));
         assert!(o.chars.has_subtype("Zombie") && !o.chars.has_subtype("Bear"));
-        assert_eq!(o.chars.colors, mtg_engine::types::ColorSet::single(mtg_engine::types::Color::Black));
+        assert_eq!(
+            o.chars.colors,
+            mtg_engine::types::ColorSet::single(mtg_engine::types::Color::Black)
+        );
     };
     check(&t, tok);
     // A copy of the token copies the exception.
@@ -455,7 +473,11 @@ fn inventors_fair_checks_its_artifact_count_as_upkeep_begins_and_on_activation()
             t.battlefield(P0, "Ornithopter");
         }
         next_upkeep(&mut t);
-        assert_eq!(triggers_on_stack(&t, "gain 1 life"), (n == 3) as usize, "{n}");
+        assert_eq!(
+            triggers_on_stack(&t, "gain 1 life"),
+            (n == 3) as usize,
+            "{n}"
+        );
         t.resolve_all();
         assert_eq!(t.life(P0), 20 + (n == 3) as i32);
     }
@@ -605,7 +627,10 @@ fn pilot_tokens_from_roads_dont_change_power_when_crewing() {
         let pilot = tokens(&t, P0)[0];
         t.g.objects[pilot.0 as usize].summoning_sick = false;
         let wl = t.battlefield(P0, "Weatherlight");
-        assert!(crate::r_s04_common::crew(&mut t, P0, wl, &[pilot]), "crew 3");
+        assert!(
+            crate::r_s04_common::crew(&mut t, P0, wl, &[pilot]),
+            "crew 3"
+        );
         t.resolve_all();
         assert!(t.obj_now(wl).is(CardType::Creature));
         assert_eq!(t.pt(pilot), (1, 1));

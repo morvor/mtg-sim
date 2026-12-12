@@ -36,7 +36,11 @@ fn assert_new_object(t: &TestGame, who: &str, bears: ObjectId, eq: ObjectId) {
     let back = t.named_on_battlefield("Grizzly Bears");
     assert_eq!(back.len(), 1, "{who}: didn't return");
     assert_ne!(back[0], bears, "{who}: same object");
-    assert_eq!(t.counters(back[0], counters::PLUS1), 0, "{who}: kept its counter");
+    assert_eq!(
+        t.counters(back[0], counters::PLUS1),
+        0,
+        "{who}: kept its counter"
+    );
     assert_eq!(t.pt(back[0]), (2, 2), "{who}");
     assert_eq!(t.obj_now(eq).attached_to, None, "{who}: reattached");
 }
@@ -237,7 +241,11 @@ fn flickered_permanents_lose_auras_equipment_and_counters() {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         let (bears, _aura, eq) = decorated_bears(&mut t, P0);
-        let targets: &[Entity] = if name == "Ghostway" { &[] } else { &[obj(bears)] };
+        let targets: &[Entity] = if name == "Ghostway" {
+            &[]
+        } else {
+            &[obj(bears)]
+        };
         cast_now(&mut t, P0, name, targets);
         t.resolve_all();
         assert_cleaned_up(&t, name, P0, bears, eq);

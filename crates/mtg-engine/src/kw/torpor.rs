@@ -116,8 +116,7 @@ fn applies(
     // "Creatures dying": a creature put into a graveyard from the battlefield
     // (CR 700.4); "permanents entering": any permanent.
     let typed = t.types.is_empty()
-        || t
-            .types
+        || t.types
             .split(',')
             .filter_map(CardType::from_word)
             .any(|ty| o.is(ty));
@@ -128,8 +127,7 @@ fn applies(
     // or abilities of cards in other zones.
     if t.opponents_only {
         src.is_some_and(|(s, c)| {
-            g.are_opponents(static_ctl, c)
-                && s.is_some_and(|s| g.obj(s).zone == Zone::Battlefield)
+            g.are_opponents(static_ctl, c) && s.is_some_and(|s| g.obj(s).zone == Zone::Battlefield)
         })
     } else {
         true
@@ -161,9 +159,10 @@ pub fn entering_triggers_nothing(g: &Game, ev: &Event) -> bool {
     let Some((kind @ "enter", obj)) = event_object(ev) else {
         return false;
     };
-    g.statics.customs.iter().any(|(_, c, name)| {
-        parse(name).is_some_and(|t| applies(g, &t, kind, obj, *c, None))
-    })
+    g.statics
+        .customs
+        .iter()
+        .any(|(_, c, name)| parse(name).is_some_and(|t| applies(g, &t, kind, obj, *c, None)))
 }
 
 /// Whether `ev` doesn't cause the triggered ability of `src` (controlled by `src_ctl`;

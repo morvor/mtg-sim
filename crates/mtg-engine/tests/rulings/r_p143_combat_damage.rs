@@ -4,9 +4,9 @@
 
 use crate::r_p107_common::mana;
 use crate::r_p108_common::put_counters;
+use crate::r_p143_common::*;
 use crate::r_s02_common::can_cast;
 use crate::r_s09_common::declare;
-use crate::r_p143_common::*;
 use mtg_engine::decision::Answer;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
@@ -19,7 +19,11 @@ use mtg_engine::*;
 fn fight(t: &mut TestGame, attackers: &[ObjectId], at: Entity, blocks: &[(ObjectId, ObjectId)]) {
     let decl: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, at)).collect();
     declare(t, P0, &decl);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks.to_vec()),
+    );
     t.advance_to(P0, Step::EndOfCombat);
 }
 
@@ -160,7 +164,18 @@ fn ojer_kaslem_may_put_any_combination() {
     for pick in [&[][..], &[1][..], &[0][..], &[0, 1][..]] {
         let mut t = TestGame::new(2);
         let o = t.battlefield(P0, "Ojer Kaslem, Deepest Growth");
-        let lib = set_library(&mut t, P0, &["Island", "Grizzly Bears", "Memnite", "Swamp", "Hill Giant", "Forest"]);
+        let lib = set_library(
+            &mut t,
+            P0,
+            &[
+                "Island",
+                "Grizzly Bears",
+                "Memnite",
+                "Swamp",
+                "Hill Giant",
+                "Forest",
+            ],
+        );
         let chosen: Vec<Entity> = pick.iter().map(|i| obj(lib[*i])).collect();
         t.answer_choose(P0, &chosen);
         fight(&mut t, &[o], Entity::Player(P1), &[]);
@@ -182,7 +197,17 @@ fn dream_pillager_cards_follow_normal_timing_and_costs() {
     );
     let mut t = TestGame::new(2);
     let d = t.battlefield(P0, "Dream Pillager");
-    let lib = set_library(&mut t, P0, &["Grizzly Bears", "Lightning Bolt", "Island", "Island", "Island"]);
+    let lib = set_library(
+        &mut t,
+        P0,
+        &[
+            "Grizzly Bears",
+            "Lightning Bolt",
+            "Island",
+            "Island",
+            "Island",
+        ],
+    );
     declare(&mut t, P0, &[(d, Entity::Player(P1))]);
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
@@ -214,8 +239,14 @@ fn garruk_minus_two_with_an_illegal_target() {
         let giant = t.battlefield(P0, "Hill Giant");
         let bears = t.battlefield(P1, "Grizzly Bears");
         let other = t.battlefield(P1, "Grizzly Bears");
-        crate::r_p107_common::act(&mut t, P0, g, "deals damage equal", &[obj(giant), obj(bears)])
-            .unwrap();
+        crate::r_p107_common::act(
+            &mut t,
+            P0,
+            g,
+            "deals damage equal",
+            &[obj(giant), obj(bears)],
+        )
+        .unwrap();
         // The other one becomes illegal: it leaves (or bounces).
         let gone = if remove_mine { giant } else { bears };
         crate::r_s02_common::destroy(&mut t, gone);
@@ -299,9 +330,17 @@ fn doomskar_warrior_triggers_for_each_player_and_battle_dealt_damage() {
     assert!(t.g.attach(link, obj(bears)));
     t.g.recompute();
     let defense = t.counters(battle, counters::DEFENSE);
-    let lib = set_library(&mut t, P0, &["Island", "Swamp", "Plains", "Forest", "Wastes"]);
+    let lib = set_library(
+        &mut t,
+        P0,
+        &["Island", "Swamp", "Plains", "Forest", "Wastes"],
+    );
     declare(&mut t, P0, &[(w, obj(battle))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, w)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, w)]),
+    );
     t.answer_choose(P0, &[]);
     t.answer_choose(P0, &[]);
     let from = n_asked(&t);

@@ -78,7 +78,12 @@ fn entering_together_under_gather_specimens_the_first_would_be_controller_orders
         // Sin twice that, the Bears chosen by P1.
         let thief_first = pick == 0;
         let (thief_n, sin_n) = if thief_first { (3, 0) } else { (0, 6) };
-        assert_eq!(plus1(&t, thief[0]), thief_n, "pick {pick}\n{}", t.dump_log());
+        assert_eq!(
+            plus1(&t, thief[0]),
+            thief_n,
+            "pick {pick}\n{}",
+            t.dump_log()
+        );
         assert_eq!(plus1(&t, sin[0]), sin_n, "pick {pick}\n{}", t.dump_log());
         assert_eq!(plus1(&t, bears), 0);
         let choosers: Vec<PlayerId> = t.asked()[from..]

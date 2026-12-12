@@ -29,7 +29,10 @@ fn being_blocked_by_two_creatures_is_one_event_or_two() {
     let b = t.battlefield(P1, "Grizzly Bears");
     let hand = t.hand_size(P0);
     t.set_step(P0, Step::BeginningOfCombat);
-    t.attack(&[(attacker, Entity::Player(P1))], &[(a, attacker), (b, attacker)]);
+    t.attack(
+        &[(attacker, Entity::Player(P1))],
+        &[(a, attacker), (b, attacker)],
+    );
     // One event for "becomes blocked", two for "becomes blocked by a creature".
     assert_eq!(t.life(P0), 21);
     assert_eq!(t.hand_size(P0), hand + 2);
@@ -38,7 +41,10 @@ fn being_blocked_by_two_creatures_is_one_event_or_two() {
 #[test]
 fn this_creature_refers_to_the_object_even_after_it_stops_being_a_creature() {
     cr!("603.7a", "611.2a");
-    cr_example!("700.7", "Destroy that creature at the beginning of the next end step");
+    cr_example!(
+        "700.7",
+        "Destroy that creature at the beginning of the next end step"
+    );
     let mut t = TestGame::new(2);
     let thopter = t.battlefield(P0, "Ornithopter");
     t.lands(P0, "Forest", 1);
@@ -89,7 +95,9 @@ fn bark_knuckle_boxer_triggers_as_divination_brings_the_total_to_five() {
     // Five mana spent: the trigger is on the stack above Divination.
     assert_eq!(t.stack_len(), 2);
     t.resolve();
-    assert!(t.obj_now(boxer).has_keyword(mtg_engine::keywords::KeywordKind::Indestructible));
+    assert!(t
+        .obj_now(boxer)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Indestructible));
     t.resolve_all();
     // Only once: the fourth mana is spent only once in a turn.
     assert_eq!(t.stack_len(), 0);

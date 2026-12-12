@@ -30,7 +30,10 @@ fn three_counters_do_nothing() {
 #[test]
 fn each_bomb_squad_triggers() {
     cr!("603.8");
-    ruling!("Bomb Squad", "both Bomb Squad abilities will trigger causing 4 damage each");
+    ruling!(
+        "Bomb Squad",
+        "both Bomb Squad abilities will trigger causing 4 damage each"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Bomb Squad");
     t.battlefield(P0, "Bomb Squad");
@@ -44,7 +47,10 @@ fn each_bomb_squad_triggers() {
 #[test]
 fn regeneration_doesnt_stop_the_damage() {
     cr!("701.19a");
-    ruling!("Bomb Squad", "the fuse counters are still removed and the four damage is still dealt");
+    ruling!(
+        "Bomb Squad",
+        "the fuse counters are still removed and the four damage is still dealt"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Bomb Squad");
     let troll = t.battlefield(P1, "River Boa");

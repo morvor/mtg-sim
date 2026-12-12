@@ -46,7 +46,11 @@ fn a_vehicle_becomes_a_0_0_mutant_and_crewing_doesnt_restore_its_pt() {
     let o = t.obj_now(copter);
     assert!(o.is(CardType::Artifact));
     assert!(o.chars.has_subtype("Vehicle") && o.chars.has_subtype("Mutant"));
-    assert!(has_kw(&t, copter, mtg_engine::keywords::KeywordKind::Flying));
+    assert!(has_kw(
+        &t,
+        copter,
+        mtg_engine::keywords::KeywordKind::Flying
+    ));
     assert!(o.chars.abilities.iter().any(|a| a.text.contains("Crew")));
     // Next turn, crew it: still 3/3 (its printed 3/3 doesn't come back).
     t.advance_to(P0, Step::PrecombatMain);

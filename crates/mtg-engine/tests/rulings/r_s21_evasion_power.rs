@@ -29,13 +29,20 @@ fn shrink_the_blocker(attacker: &str) {
     t.resolve_all();
     assert_eq!(t.pt(giant), (1, 1));
     // It's still blocking, and the attacker is still blocked.
-    assert!(t.g.is_blocking(giant), "{attacker}: the blocker stays in combat");
+    assert!(
+        t.g.is_blocking(giant),
+        "{attacker}: the blocker stays in combat"
+    );
     assert!(t.g.combat.as_ref().unwrap().is_blocked(a));
     t.advance_to(P0, Step::EndOfCombat);
     // The blocked attacker dealt its damage to the Hill Giant, not to P1.
     assert_eq!(t.life(P1), 20, "{attacker}");
     assert!(!t.on_battlefield(giant));
-    assert_eq!(t.g.obj(a).damage, 1, "{attacker}: the 1/1 blocker dealt its damage");
+    assert_eq!(
+        t.g.obj(a).damage,
+        1,
+        "{attacker}: the 1/1 blocker dealt its damage"
+    );
 }
 
 #[test]

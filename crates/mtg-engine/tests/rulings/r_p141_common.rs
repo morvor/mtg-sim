@@ -13,8 +13,7 @@ pub use crate::r_p104_common::{is_in, mill};
 pub use crate::r_p108_common::{end_step, obj, put_counters};
 pub use crate::r_p117_common::gain_control;
 pub use crate::r_p146_common::{
-    destroy_together, discard, enter_together, exile_together, fill_hand, n_asked,
-    stacked_triggers,
+    destroy_together, discard, enter_together, exile_together, fill_hand, n_asked, stacked_triggers,
 };
 pub use crate::r_p160_common::{activate_resolve, cast_resolve, yes};
 pub use crate::r_p212_common::{back_face, grant};
@@ -22,9 +21,7 @@ pub use crate::r_s01_common::{
     attack_with, block_and_finish, creatures, place, stack_library, supported, tokens,
     triggers_on_stack, with_subtype,
 };
-pub use crate::r_s02_common::{
-    can_activate, can_cast, create_token, destroy, target_candidates,
-};
+pub use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 pub use crate::r_s05_common::{enter, move_to, run_from};
 pub use crate::r_s06_common::attach_new;
 pub use crate::r_s25_common::{cast_new, lands_for_cost};

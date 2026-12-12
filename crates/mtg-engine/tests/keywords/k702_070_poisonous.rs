@@ -42,7 +42,10 @@ fn poisonous_n_gives_n_counters_however_much_damage_was_dealt() {
     let aura = t.battlefield(P0, "Snake Cult Initiation");
     assert!(t.g.attach(aura, Entity::Object(bears)));
     t.g.recompute();
-    assert_eq!(t.obj_now(bears).chars.keyword_count(KeywordKind::Poisonous), 1);
+    assert_eq!(
+        t.obj_now(bears).chars.keyword_count(KeywordKind::Poisonous),
+        1
+    );
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
     declare_blocks(&mut t, P1, &[]);
     t.advance_to(P0, Step::EndOfCombat);

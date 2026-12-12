@@ -85,12 +85,11 @@ fn snapcaster_mage_a_split_card_is_flashed_back_for_the_half_cast() {
     let fi = t.graveyard(P0, "Fire // Ice");
     snapcaster(&mut t, fi);
     t.lands(P0, "Mountain", 2);
-    let opts: Vec<_> = t
-        .g
-        .cast_options(P0, t.g.current(fi))
-        .into_iter()
-        .filter(|o| o.method == FLASHBACK)
-        .collect();
+    let opts: Vec<_> =
+        t.g.cast_options(P0, t.g.current(fi))
+            .into_iter()
+            .filter(|o| o.method == FLASHBACK)
+            .collect();
     assert_eq!(opts.len(), 2, "one way per half");
     // The first is Fire.
     t.answer(P0, DecisionKind::Option, Answer::Index(0));

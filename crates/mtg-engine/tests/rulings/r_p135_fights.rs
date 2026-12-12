@@ -390,22 +390,20 @@ fn barroom_brawl_copy_with_unchanged_targets_fizzles_and_isnt_copied_again() {
     assert!(t.g.stack.is_empty());
     // P1's copy was put on the stack, and only the original resolved: the copy's targets
     // (P0's creature, and P1's own rather than one of P2's) were both illegal for it.
-    let copies: Vec<PlayerId> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            Event::SpellCopied { player, .. } => Some(*player),
-            _ => None,
-        })
-        .collect();
+    let copies: Vec<PlayerId> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::SpellCopied { player, .. } => Some(*player),
+                _ => None,
+            })
+            .collect();
     assert_eq!(copies, vec![P1], "P1 copied it");
-    let resolved = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, Event::SpellResolved { .. }))
-        .count();
+    let resolved =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, Event::SpellResolved { .. }))
+            .count();
     assert_eq!(resolved, 1, "the copy didn't resolve");
     assert!(
         t.asked()[from..].iter().all(|(p, _)| *p != P2),
@@ -625,9 +623,10 @@ fn brash_taunter_controller_loses_before_its_trigger_goes_on_the_stack() {
         t.resolve_all();
         // The ability goes on the stack, its target chosen then (CR 603.3d), only if P0
         // is still in the game when it would be put there.
-        let put_on_stack = t.g.turn_events.iter().any(
-            |e| matches!(e, Event::AbilityTriggeredOnStack { source, .. } if *source == bt),
-        );
+        let put_on_stack =
+            t.g.turn_events.iter().any(
+                |e| matches!(e, Event::AbilityTriggeredOnStack { source, .. } if *source == bt),
+            );
         let target_asked = t.asked()[from..]
             .iter()
             .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseTargets { .. }));
@@ -639,7 +638,10 @@ fn brash_taunter_controller_loses_before_its_trigger_goes_on_the_stack() {
             assert_eq!(t.life(P1), 18);
         } else {
             assert!(!t.has_lost(P0));
-            assert!(put_on_stack && target_asked, "control: it went on the stack");
+            assert!(
+                put_on_stack && target_asked,
+                "control: it went on the stack"
+            );
             assert_eq!(t.life(P1), 16, "control: it dealt 2 to P1");
         }
     }
@@ -740,12 +742,11 @@ fn wayta_extra_triggers_make_their_choices_separately() {
     t.settle();
     assert_eq!(t.stack_len(), 2, "two instances, not a copy");
     // Each instance triggered and was put on the stack with its own target.
-    let triggered = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, Event::AbilityTriggeredOnStack { source, .. } if *source == fd))
-        .count();
+    let triggered =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, Event::AbilityTriggeredOnStack { source, .. } if *source == fd))
+            .count();
     assert_eq!(triggered, 2);
     t.resolve_all();
     assert_eq!((t.life(P1), t.life(P2)), (18, 18));

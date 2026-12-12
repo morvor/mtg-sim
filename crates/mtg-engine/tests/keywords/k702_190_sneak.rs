@@ -15,13 +15,21 @@ const SPLINTER: &str = "Splinter, Hamato Yoshi";
 
 /// Player 0 attacks; player 1 blocks as given; advances to player 0's priority in the
 /// declare blockers step.
-fn to_blockers(t: &mut TestGame, attackers: &[(ObjectId, Entity)], blocks: &[(ObjectId, ObjectId)]) {
+fn to_blockers(
+    t: &mut TestGame,
+    attackers: &[(ObjectId, Entity)],
+    blocks: &[(ObjectId, ObjectId)],
+) {
     t.answer(
         P0,
         DecisionKind::Attackers,
         Answer::Attackers(attackers.to_vec()),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks.to_vec()),
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     t.advance_to(P0, Step::DeclareBlockers);
     t.settle();
@@ -168,10 +176,7 @@ fn it_attacks_the_same_planeswalker_as_the_returned_creature() {
     let c = t.hand(P0, SPLINTER);
     to_blockers(
         &mut t,
-        &[
-            (bears, Entity::Object(walker)),
-            (giant, Entity::Player(P1)),
-        ],
+        &[(bears, Entity::Object(walker)), (giant, Entity::Player(P1))],
         &[],
     );
     t.resolve_all();
@@ -270,12 +275,11 @@ fn tokens_enter_attacking_if_the_sneak_cost_was_paid() {
     );
     t.cast(P0, c).method(SNEAK).go();
     t.resolve_all();
-    let spirits: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Spirit"))
-        .map(|o| o.id)
-        .collect();
+    let spirits: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Spirit"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(spirits.len(), 3);
     let mut targets: Vec<Option<Entity>> = Vec::new();
     for s in &spirits {
@@ -303,11 +307,7 @@ fn tokens_enter_attacking_if_the_sneak_cost_was_paid() {
     let c = t.hand(P0, "The Last Ronin's Technique");
     t.cast(P0, c).go();
     t.resolve_all();
-    assert!(t
-        .g
-        .permanents()
-        .filter(|o| o.is_token())
-        .all(|o| !o.tapped));
+    assert!(t.g.permanents().filter(|o| o.is_token()).all(|o| !o.tapped));
 }
 
 #[test]

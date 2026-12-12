@@ -140,7 +140,8 @@ fn charm_peddler_protects_the_target_creature_from_the_chosen_source() {
     let bolt = t.cast(P1, bolt).target(bears).go();
     t.answer_choose(P0, &[Entity::Object(discard)]);
     t.answer_choose(P0, &[Entity::Object(bolt)]);
-    t.activate(P0, peddler, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, peddler, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve();
     t.resolve();
     assert!(t.on_battlefield(bears));

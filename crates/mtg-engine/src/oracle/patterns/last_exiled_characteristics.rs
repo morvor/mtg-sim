@@ -19,7 +19,10 @@ fn linked_is(r: &str) -> Option<Condition> {
     if plural || !end(rest).is_empty() {
         return None;
     }
-    Some(Condition::SelNonEmpty(Sel::Matching(Box::new(Sel::Linked), f)))
+    Some(Condition::SelNonEmpty(Sel::Matching(
+        Box::new(Sel::Linked),
+        f,
+    )))
 }
 
 /// "the last creature card exiled with it" → the last linked card that matches.
@@ -35,7 +38,11 @@ fn last_exiled(r: &str) -> Option<Sel> {
     Some(Sel::Last(Box::new(Sel::Matching(Box::new(Sel::Linked), f))))
 }
 
-fn s_last_exiled_characteristics(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn s_last_exiled_characteristics(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     let l = end(l.trim());
     let (cond, r) = match l.strip_prefix("as long as ") {
         Some(r) => {
@@ -57,7 +64,8 @@ fn s_last_exiled_characteristics(l: &str, text: &str, _ctx: &CompileContext) -> 
     // no card to take the characteristics from, and nothing to set its power and toughness
     // to (they'd become 0).
     match (&cond, &of) {
-        (Some(Condition::SelNonEmpty(c)), Sel::Last(l)) if format!("{c:?}") == format!("{l:?}") => {}
+        (Some(Condition::SelNonEmpty(c)), Sel::Last(l)) if format!("{c:?}") == format!("{l:?}") => {
+        }
         _ => return None,
     }
     let items: Vec<&str> = what

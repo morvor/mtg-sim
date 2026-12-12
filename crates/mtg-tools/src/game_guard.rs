@@ -1,5 +1,6 @@
 //! The per-game wall-clock guard of the comparison harnesses' random games (`layers-diff`,
-//! `combat-diff` and `settle-diff` `--games`; work item harness-robustness-1).
+//! `combat-diff` and `settle-diff` `--games`, work item harness-robustness-1; `costs-diff
+//! --games`, ci-5).
 //!
 //! A hung game used to hold its worker until the CI job's timeout, which kills the job
 //! with no summary and no artifact. Here each game runs on a thread of its own, and its

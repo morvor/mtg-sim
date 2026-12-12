@@ -32,12 +32,11 @@ pub fn pool(t: &TestGame, p: PlayerId) -> usize {
 
 /// Taps every land `p` controls, so that a spell's cost is paid from the mana pool only.
 pub fn tap_lands(t: &mut TestGame, p: PlayerId) {
-    let lands: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == p && o.is(CardType::Land))
-        .map(|o| o.id)
-        .collect();
+    let lands: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == p && o.is(CardType::Land))
+            .map(|o| o.id)
+            .collect();
     for l in lands {
         t.g.objects[l.0 as usize].tapped = true;
     }
@@ -66,7 +65,11 @@ pub fn cost_to_cast(
 
 /// Whether any player was given priority (or any other decision but the casting
 /// player's own) since decision `from`: nobody can act while a spell is being cast.
-pub fn others_asked_since(t: &TestGame, from: usize, caster: PlayerId) -> Vec<(PlayerId, Decision)> {
+pub fn others_asked_since(
+    t: &TestGame,
+    from: usize,
+    caster: PlayerId,
+) -> Vec<(PlayerId, Decision)> {
     t.asked()[from..]
         .iter()
         .filter(|(p, d)| *p != caster || matches!(d, Decision::Priority { .. }))

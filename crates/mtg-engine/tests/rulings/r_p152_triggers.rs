@@ -90,7 +90,10 @@ fn brink_of_madness_needs_an_empty_hand_but_the_discard_happens_anyway() {
         next_upkeep(&mut t);
         let p1_hand = t.hand_size(P1);
         assert!(p1_hand >= 3);
-        assert_eq!(triggers_on_stack(&t, "discards their hand"), !in_hand as usize);
+        assert_eq!(
+            triggers_on_stack(&t, "discards their hand"),
+            !in_hand as usize
+        );
         match gone {
             "exile" => exile(&mut t, brink),
             "owner" => {
@@ -129,13 +132,20 @@ fn planar_collapse_needs_four_creatures_twice() {
             .map(|i| t.battlefield(if i % 2 == 0 { P0 } else { P1 }, "Grizzly Bears"))
             .collect();
         next_upkeep(&mut t);
-        assert_eq!(triggers_on_stack(&t, "destroy all creatures"), (n == 4) as usize);
+        assert_eq!(
+            triggers_on_stack(&t, "destroy all creatures"),
+            (n == 4) as usize
+        );
         if kill_one {
             destroy(&mut t, bears[0]);
         }
         t.resolve_all();
         let wiped = n == 4 && !kill_one;
-        assert_eq!(count_named(&t, "Grizzly Bears") == 0, wiped, "{n} {kill_one}");
+        assert_eq!(
+            count_named(&t, "Grizzly Bears") == 0,
+            wiped,
+            "{n} {kill_one}"
+        );
         assert_eq!(t.on_battlefield(pc), !wiped);
     }
 }
@@ -154,7 +164,10 @@ fn impending_disaster_needs_seven_lands_twice_and_isnt_optional() {
         let id = t.battlefield(P0, "Impending Disaster");
         let lands = t.lands(P1, "Wastes", n);
         next_upkeep(&mut t);
-        assert_eq!(triggers_on_stack(&t, "destroy all lands"), (n == 7) as usize);
+        assert_eq!(
+            triggers_on_stack(&t, "destroy all lands"),
+            (n == 7) as usize
+        );
         if kill_one {
             destroy(&mut t, lands[0]);
         }
@@ -192,7 +205,11 @@ fn promise_of_tomorrow_returns_only_cards_it_exiled() {
         assert!(t.in_exile("Grizzly Bears"));
         end_step(&mut t, P0);
         assert!(!t.on_battlefield(promise), "sacrificed");
-        assert_eq!(count_named(&t, "Grizzly Bears"), !respond as usize, "{respond}");
+        assert_eq!(
+            count_named(&t, "Grizzly Bears"),
+            !respond as usize,
+            "{respond}"
+        );
     }
 }
 
@@ -215,7 +232,11 @@ fn two_promises_of_tomorrow_recheck_for_creatures() {
         assert!(t.in_exile("Grizzly Bears"));
         // Which Promise exiled the Bears: the one whose ability resolved first (only
         // that one exiled it; the other found it gone).
-        t.answer(P0, DecisionKind::Order, mtg_engine::decision::Answer::Indices(order));
+        t.answer(
+            P0,
+            DecisionKind::Order,
+            mtg_engine::decision::Answer::Indices(order),
+        );
         t.advance_to(P0, Step::End);
         t.settle();
         assert_eq!(triggers_on_stack(&t, "if you control no creatures"), 2);
@@ -428,7 +449,10 @@ fn plague_boiler_sacrifices_itself_as_the_trigger_resolves() {
     t.lands(P1, "Wastes", 2);
     put_counters(&mut t, boiler, "plague", 3);
     assert_eq!(triggers_on_stack(&t, "destroy all nonland"), 1);
-    assert!(t.on_battlefield(boiler), "still there while the trigger waits");
+    assert!(
+        t.on_battlefield(boiler),
+        "still there while the trigger waits"
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Plague Boiler"));
     assert_eq!(count_named(&t, "Grizzly Bears"), 0);
@@ -508,7 +532,10 @@ fn lunar_force_counters_even_if_it_cant_be_sacrificed() {
         "Lunar Force",
         "The spell will be countered even if Lunar Force can’t be sacrificed"
     );
-    ruling!("Lunar Force", "You can’t choose not to sacrifice Lunar Force.");
+    ruling!(
+        "Lunar Force",
+        "You can’t choose not to sacrifice Lunar Force."
+    );
     supported("Lunar Force");
     for bounced in [false, true] {
         let mut t = TestGame::new(2);
@@ -522,7 +549,14 @@ fn lunar_force_counters_even_if_it_cant_be_sacrificed() {
         t.resolve_all();
         assert!(!asked_yes_no(&t, P0, n));
         assert_eq!(t.life(P0), 20, "countered ({bounced})");
-        assert_eq!(t.zone(force), if bounced { Zone::Hand(P0) } else { Zone::Graveyard(P0) });
+        assert_eq!(
+            t.zone(force),
+            if bounced {
+                Zone::Hand(P0)
+            } else {
+                Zone::Graveyard(P0)
+            }
+        );
     }
 }
 

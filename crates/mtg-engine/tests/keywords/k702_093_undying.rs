@@ -202,12 +202,11 @@ fn a_token_with_undying_cant_return() {
         &[Entity::Object(wolf)],
     );
     t.resolve_all();
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.is_token() && o.chars.name == "Young Wolf")
-        .map(|o| o.id)
-        .expect("token copy");
+    let token =
+        t.g.permanents()
+            .find(|o| o.is_token() && o.chars.name == "Young Wolf")
+            .map(|o| o.id)
+            .expect("token copy");
     destroy(&mut t, token);
     t.settle();
     assert_eq!(stack_triggers(&t, "Undying").len(), 1);

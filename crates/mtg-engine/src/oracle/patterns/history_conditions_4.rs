@@ -79,9 +79,9 @@ fn turn_began_clause(who: PlayerRef, r: &str) -> Option<Condition> {
         // "If you had a card in hand, ..." right after a condition about the beginning of
         // this turn (Mindstorm Crown): the same moment.
         "had a card in hand"
-            if crate::oracle::raw_text()
-                .to_lowercase()
-                .contains("cards in hand at the beginning of this turn. if you had a card in hand,") =>
+            if crate::oracle::raw_text().to_lowercase().contains(
+                "cards in hand at the beginning of this turn. if you had a card in hand,",
+            ) =>
         {
             cmp(stat(TurnStartStat::HandSize), Cmp::Ge, 1)
         }
@@ -136,7 +136,11 @@ fn named_player<'a>(
 ) -> Option<(PlayerRef, &'a str)> {
     use super::oracle_hardening_referents::is_no_player_referent;
     let words: &[(&str, bool)] = if possessive {
-        &[("your ", true), ("their ", false), ("that player's ", false)]
+        &[
+            ("your ", true),
+            ("their ", false),
+            ("that player's ", false),
+        ]
     } else {
         &[("you ", true), ("they ", false), ("that player ", false)]
     };
@@ -156,18 +160,15 @@ fn named_player<'a>(
 
 /// "the number of untapped lands they controlled at the beginning of this turn" (Power
 /// Surge), "that player's life total as the turn began" (Sengir, the Dark Baron).
-pub fn value_atom(
-    s: &str,
-    b: &mut crate::oracle::effects::Builder,
-) -> Option<(Value, String)> {
+pub fn value_atom(s: &str, b: &mut crate::oracle::effects::Builder) -> Option<(Value, String)> {
     if let Some(v) = spells_cast_value(s, b) {
         return Some(v);
     }
     // "the greatest amount of damage dealt by a source to a permanent or player this
     // turn" (Impact Resonance).
-    if let Some(rest) =
-        s.strip_prefix("the greatest amount of damage dealt by a source to a permanent or player this turn")
-    {
+    if let Some(rest) = s.strip_prefix(
+        "the greatest amount of damage dealt by a source to a permanent or player this turn",
+    ) {
         return Some((
             Value::Custom(crate::kw::damage_history_4::GREATEST_DAMAGE_BY_A_SOURCE.into()),
             rest.to_string(),
@@ -244,10 +245,7 @@ inventory::submit! { super::ConditionPattern { name: "history 4: [condition] and
 /// "If ~ is the first spell you've cast this game, you may cast it without paying its
 /// mana cost." (Once Upon a Time): an alternative cost of nothing (CR 118.9) while you
 /// haven't cast a spell this game (a copy isn't cast, CR 707.10).
-fn first_spell_free(
-    text: &str,
-    _ctx: &crate::oracle::CompileContext,
-) -> Option<Vec<Ability>> {
+fn first_spell_free(text: &str, _ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
     let lower = text.to_lowercase();
     let l = end(lower.trim());
     let (when, body) = l.split_once(", you may ")?;
@@ -286,10 +284,7 @@ inventory::submit! { super::AbilityPattern { name: "history 4: if ~ is the first
 /// the ability trigger, so only the events up to that one count, also as the ability
 /// resolves (CR 603.4; `HistoryWindow::ThisTurnUntilTriggered`, interpretation
 /// `first-time-is-about-the-trigger-event`).
-pub fn first_time_referent(
-    c: &str,
-    b: &mut crate::oracle::effects::Builder,
-) -> Option<Condition> {
+pub fn first_time_referent(c: &str, b: &mut crate::oracle::effects::Builder) -> Option<Condition> {
     let r = c.strip_prefix("it's the first time ")?;
     let (who, verb) = r
         .strip_suffix(" has become tapped this turn")
@@ -341,8 +336,9 @@ fn sources_dealt_total(c: &str) -> Option<Condition> {
     let one = subj
         .replacen("sources", "source", 1)
         .replace(" you controlled", " you control");
-    let (cond, _, _) =
-        crate::oracle::triggers::parse_trigger_condition(&format!("whenever a {one} deals {kind}"))?;
+    let (cond, _, _) = crate::oracle::triggers::parse_trigger_condition(&format!(
+        "whenever a {one} deals {kind}"
+    ))?;
     // Counted event by event, not by batch.
     let cond = match cond {
         TriggerCond::Batched { trigger, .. } => *trigger,
@@ -448,8 +444,6 @@ pub fn was_attacked_by(r: &str, who: &PlayerRef) -> Option<Condition> {
     ))
 }
 
-
-
 /// A spell phrase listing kinds with "and" ("instant and sorcery spells": spells of either
 /// kind, CR 205.2b), as a filter of spells.
 fn spells_phrase(np: &str) -> Option<Filter> {
@@ -467,10 +461,7 @@ fn spells_phrase(np: &str) -> Option<Filter> {
 /// this turn", "the number of instant and sorcery spells cast before that spell this
 /// turn" (Sentinel Tower: the spells cast before the spell the ability triggered on, CR
 /// 601.2i).
-fn spells_cast_value(
-    s: &str,
-    b: &mut crate::oracle::effects::Builder,
-) -> Option<(Value, String)> {
+fn spells_cast_value(s: &str, b: &mut crate::oracle::effects::Builder) -> Option<(Value, String)> {
     let cast = |who: PlayerRel, f: Filter| TriggerCond::CastSpell { who, filter: f };
     if let Some(r) = s.strip_prefix("the greatest mana value among ") {
         let (np, rest) = r.split_once(" you've cast this turn")?;
@@ -535,7 +526,9 @@ fn ignore_for_each_not_controlled(
         return None;
     }
     let (before, after) = head.split_once(" that player controls that didn't attack this turn.")?;
-    if !after.is_empty() || !before.starts_with("at the beginning of the next end step, destroy all ") {
+    if !after.is_empty()
+        || !before.starts_with("at the beginning of the next end step, destroy all ")
+    {
         return None;
     }
     let rewritten = format!(
@@ -563,7 +556,11 @@ fn counter_removed(c: &str) -> Option<Condition> {
     let (kind, obj) = r.split_once(" counter was removed from ")?;
     let obj = obj.strip_suffix(" this turn")?;
     let obj = obj.replace(" you controlled", " you control");
-    let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
     let (cond, _, _) = crate::oracle::triggers::parse_trigger_condition(&format!(
         "whenever {article} {kind} counter is removed from {obj}"
     ))?;
@@ -754,7 +751,8 @@ pub fn nth_spell_list(c: &str, b: &mut crate::oracle::effects::Builder) -> Optio
     .ok()?;
     let mut conds = Vec::new();
     for item in items {
-        let cond = super::history_conditions::nth_spell(&format!("it's {item} you've cast this turn"), b)?;
+        let cond =
+            super::history_conditions::nth_spell(&format!("it's {item} you've cast this turn"), b)?;
         let mut json = serde_json::to_value(&cond).ok()?;
         fn walk(v: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value) {
             if *v == *from {
@@ -841,7 +839,8 @@ fn any_of_that_damage_by(c: &str) -> Option<Condition> {
     let c = end(c);
     let r = c.strip_prefix("any of that damage was dealt by ")?;
     let raw = crate::oracle::raw_text().to_lowercase();
-    if !(raw.starts_with("whenever ") && raw.contains(" dealt combat damage, if any of that damage"))
+    if !(raw.starts_with("whenever ")
+        && raw.contains(" dealt combat damage, if any of that damage"))
     {
         return None;
     }
@@ -895,11 +894,7 @@ fn done_all_of_them(block: &str, ctx: &crate::oracle::CompileContext) -> Option<
         })
         .collect();
     let cond = pasts?.join(" and ");
-    let rewritten = format!(
-        "{} Then if {cond}, {}",
-        &t[..i],
-        &t[i + marker.len()..]
-    );
+    let rewritten = format!("{} Then if {cond}, {}", &t[..i], &t[i + marker.len()..]);
     let v = crate::oracle::parse_ability(&rewritten, ctx)?;
     Some(
         v.into_iter()
@@ -930,10 +925,9 @@ fn none_of_them_cast(c: &str) -> Option<Condition> {
         }
         _ => return None,
     };
-    Some(Condition::Not(Box::new(Condition::SelNonEmpty(Sel::Matching(
-        Box::new(Sel::TriggerObjects),
-        f,
-    )))))
+    Some(Condition::Not(Box::new(Condition::SelNonEmpty(
+        Sel::Matching(Box::new(Sel::TriggerObjects), f),
+    ))))
 }
 
 inventory::submit! { super::ConditionPattern { name: "history 4: none of them were cast / no mana was spent to cast them", priority: 900, parse: none_of_them_cast } }
@@ -1041,7 +1035,12 @@ fn damage_each_who_sacrificed(l: &str, b: &mut crate::oracle::effects::Builder) 
         Sel::Matching(Box::new(Sel::Var(vars::SACRIFICED)), f),
     ))))
     .ok()?;
-    fn walk(v: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value, n: &mut usize) {
+    fn walk(
+        v: &mut serde_json::Value,
+        from: &serde_json::Value,
+        to: &serde_json::Value,
+        n: &mut usize,
+    ) {
         if *v == *from {
             *v = to.clone();
             *n += 1;
@@ -1096,7 +1095,11 @@ fn prime_number(c: &str) -> Option<Condition> {
     let sg = r.strip_suffix('s')?;
     crate::types::CardType::from_word(sg)?;
     Some(Condition::Custom(
-        format!("{}{sg}", crate::kw::damage_history_4::PRIME_NUMBER_YOU_CONTROL).into(),
+        format!(
+            "{}{sg}",
+            crate::kw::damage_history_4::PRIME_NUMBER_YOU_CONTROL
+        )
+        .into(),
     ))
 }
 

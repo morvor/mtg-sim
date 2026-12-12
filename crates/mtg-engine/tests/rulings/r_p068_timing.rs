@@ -161,7 +161,10 @@ fn hazorets_undying_fury_casts_during_its_resolution_only() {
     t.cast(P0, h).go();
     t.resolve();
     let log = t.dump_log();
-    assert!(before(&log, "P0 casts Grizzly Bears", "moves Stack -> Graveyard"), "{log}");
+    assert!(
+        before(&log, "P0 casts Grizzly Bears", "moves Stack -> Graveyard"),
+        "{log}"
+    );
     t.resolve_all();
     assert!(t.on_battlefield(t.g.current(cards[0])));
     not_castable_later(&mut t, cards[1]);
@@ -318,7 +321,10 @@ fn bring_to_light_casts_during_its_resolution_with_other_restrictions() {
         "Bring to Light",
         "If you cast the exiled card, you do so as part of the resolution of Bring to Light. You can't wait to cast it later in the turn. Timing restrictions based on the card's type are ignored, but other restrictions (such as \"Cast [this card] only during combat\") are not."
     );
-    ruling!("Bring to Light", "If you don't cast the card, it remains exiled.");
+    ruling!(
+        "Bring to Light",
+        "If you don't cast the card, it remains exiled."
+    );
     ruling!(
         "Bring to Light",
         "If you cast an instant or sorcery card this way, it goes to your graveyard as normal. It doesn't return to exile."

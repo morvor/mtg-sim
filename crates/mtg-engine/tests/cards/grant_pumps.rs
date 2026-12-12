@@ -28,11 +28,7 @@ fn arm_the_cathars_three_targets_three_bonuses() {
     let c = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Plains", 3);
     let s = t.hand(P0, "Arm the Cathars");
-    t.cast(P0, s)
-        .target(a)
-        .target(b)
-        .target(c)
-        .go();
+    t.cast(P0, s).target(a).target(b).target(c).go();
     t.resolve();
     assert_eq!(t.pt(a), (5, 5));
     assert_eq!(t.pt(b), (4, 4));
@@ -132,7 +128,11 @@ fn vraska_the_silencer_returns_the_card_as_a_treasure() {
     t.battlefield(P0, "Vraska, the Silencer");
     t.lands(P0, "Swamp", 1);
     let theirs = t.battlefield(P1, "Mulldrifter");
-    t.answer(P0, DecisionKind::YesNo, mtg_engine::decision::Answer::Bool(true));
+    t.answer(
+        P0,
+        DecisionKind::YesNo,
+        mtg_engine::decision::Answer::Bool(true),
+    );
     t.g.destroy_all(vec![theirs], None, false);
     t.settle();
     t.resolve_all();
@@ -153,7 +153,6 @@ fn vraska_the_silencer_returns_the_card_as_a_treasure() {
         .count();
     assert_eq!(mana, 1);
 }
-
 
 #[test]
 fn shallow_grave_returned_creature_gains_haste_and_is_exiled_at_end_step() {

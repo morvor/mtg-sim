@@ -742,9 +742,9 @@ fn ancient_excavation_counts_the_hand_on_resolution_and_discards_per_card_drawn(
         t.resolve_all();
         let drawn = draws(&t, P0);
         assert_eq!(drawn, if dredge { 2 } else { 3 });
-        let dredged = t.g.turn_events.iter().any(|e| {
-            matches!(e, Event::ZoneChange { old, to: Zone::Hand(_), .. } if *old == necro)
-        });
+        let dredged = t.g.turn_events.iter().any(
+            |e| matches!(e, Event::ZoneChange { old, to: Zone::Hand(_), .. } if *old == necro),
+        );
         assert_eq!(dredged, dredge);
         let discarded =
             t.g.turn_events

@@ -16,7 +16,10 @@ fn setup() -> (TestGame, ObjectId, ObjectId) {
 #[test]
 fn counters_a_spell_that_would_destroy_your_land() {
     cr!("701.6a", "608.2b");
-    ruling!("Equinox", "determine whether the targeted spell would destroy a land if it resolved right then");
+    ruling!(
+        "Equinox",
+        "determine whether the targeted spell would destroy a land if it resolved right then"
+    );
     let (mut t, land, _) = setup();
     t.lands(P1, "Mountain", 3);
     let rain = t.hand(P1, "Stone Rain");
@@ -30,7 +33,10 @@ fn counters_a_spell_that_would_destroy_your_land() {
 #[test]
 fn other_spells_arent_countered() {
     cr!("608.2b");
-    ruling!("Equinox", "The ability can target any spell, even one that would not destroy a land");
+    ruling!(
+        "Equinox",
+        "The ability can target any spell, even one that would not destroy a land"
+    );
     let (mut t, land, _) = setup();
     t.lands(P1, "Mountain", 1);
     let bolt = t.hand(P1, "Lightning Bolt");
@@ -77,7 +83,10 @@ fn damage_that_would_destroy_an_animated_land_doesnt_count() {
     // The Plains is a 1/1 creature (animated); Shock would destroy it only through the
     // state-based action for lethal damage.
     let (mut t, land, _) = setup();
-    t.g.objects[land.0 as usize].base.card_types.insert(mtg_engine::types::CardType::Creature);
+    t.g.objects[land.0 as usize]
+        .base
+        .card_types
+        .insert(mtg_engine::types::CardType::Creature);
     t.g.objects[land.0 as usize].base.power = Some(1);
     t.g.objects[land.0 as usize].base.toughness = Some(1);
     t.g.recompute();
@@ -92,7 +101,10 @@ fn damage_that_would_destroy_an_animated_land_doesnt_count() {
 #[test]
 fn each_chosen_mode_is_checked_with_its_own_targets() {
     cr!("700.2", "601.2c");
-    ruling!("Equinox", "determine whether the targeted spell would destroy a land if it resolved right then");
+    ruling!(
+        "Equinox",
+        "determine whether the targeted spell would destroy a land if it resolved right then"
+    );
     // Casualties of War with its land and planeswalker modes, aimed at the enchanted Plains
     // and at P0's Jace: the land mode would destroy the Plains, so it's countered (each mode
     // is checked with its own target, not the last mode's).
@@ -102,7 +114,12 @@ fn each_chosen_mode_is_checked_with_its_own_targets() {
     t.lands(P1, "Forest", 3);
     t.lands(P1, "Swamp", 3);
     let cow = t.hand(P1, "Casualties of War");
-    let spell = t.cast(P1, cow).modes(&[3, 4]).target(land).target(jace).go();
+    let spell = t
+        .cast(P1, cow)
+        .modes(&[3, 4])
+        .target(land)
+        .target(jace)
+        .go();
     t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Casualties of War"));

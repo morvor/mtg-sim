@@ -117,10 +117,9 @@ fn storm_copies_may_get_new_targets_only_if_the_spell_has_targets() {
     let from = t.asked().len();
     t.resolve();
     assert_eq!(copies_of(&t, "Chatterstorm").len(), 2);
-    assert!(!t.asked()[from..].iter().any(|(_, d)| matches!(
-        d,
-        Decision::YesNo { .. } | Decision::ChooseTargets { .. }
-    )));
+    assert!(!t.asked()[from..]
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::YesNo { .. } | Decision::ChooseTargets { .. })));
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Squirrel").len(), 3);
     supported("Grapeshot");

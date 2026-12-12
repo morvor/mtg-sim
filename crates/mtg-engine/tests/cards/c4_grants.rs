@@ -28,17 +28,20 @@ fn monk_class_exiled_card_can_be_cast_after_another_spell() {
     t.library_top(P0, "Shock");
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
-    let shock = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).chars.name.as_str() == "Shock")
-        .expect("exiled");
+    let shock =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name.as_str() == "Shock")
+            .expect("exiled");
     t.advance_to(P0, Step::PrecombatMain);
     t.lands(P0, "Mountain", 2);
     // Not before another spell this turn.
-    assert!(t.cast(P0, shock).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, shock)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     let bolt = t.hand(P0, "Lightning Bolt");
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     t.resolve_all();
@@ -61,17 +64,16 @@ fn glimpse_the_impossible_spawn_tokens_can_be_sacrificed_for_mana() {
     t.resolve_all();
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    let spawn: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Spawn"))
-        .collect();
+    let spawn: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Spawn"))
+            .collect();
     assert_eq!(spawn.len(), 3, "{}", t.dump_log());
-    let has_mana_ability = t.g.obj(spawn[0]).chars.abilities.iter().any(|a| {
-        matches!(&a.kind, mtg_engine::ability::AbilityKind::Activated(x) if x.is_mana_ability)
-    });
+    let has_mana_ability = t.g.obj(spawn[0]).chars.abilities.iter().any(
+        |a| matches!(&a.kind, mtg_engine::ability::AbilityKind::Activated(x) if x.is_mana_ability),
+    );
     assert!(has_mana_ability);
 }
 
@@ -129,13 +131,12 @@ fn timothar_bat_returns_the_card_exiled_for_it() {
     assert!(t.in_exile("Vampire Nighthawk"), "{}", t.dump_log());
     assert!(t.in_exile("Child of Night"));
     // The second Bat (created for Child of Night) deals combat damage.
-    let bats: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Bat"))
-        .collect();
+    let bats: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Bat"))
+            .collect();
     assert_eq!(bats.len(), 2);
     let second = *bats.iter().max_by_key(|o| o.0).expect("bat");
     t.g.obj_mut(second).summoning_sick = false;
@@ -143,7 +144,12 @@ fn timothar_bat_returns_the_card_exiled_for_it() {
     t.attack(&[(second, Entity::Player(P1))], &[]);
     t.resolve_all();
     assert!(!t.on_battlefield(second));
-    assert_eq!(t.named_on_battlefield("Child of Night").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Child of Night").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(t.in_exile("Vampire Nighthawk"));
 }
 
@@ -159,7 +165,8 @@ fn symbiote_spider_man_gives_its_other_abilities_to_the_new_host() {
         t.library_top(P0, "Island");
     }
     t.set_step(P0, Step::PrecombatMain);
-    t.activate(P0, sym, 0, &[Entity::Object(bears)]).expect("activates");
+    t.activate(P0, sym, 0, &[Entity::Object(bears)])
+        .expect("activates");
     t.resolve_all();
     assert!(t.in_exile("Symbiote Spider-Man"), "{}", t.dump_log());
     assert_eq!(t.counters(bears, "+1/+1"), 1);
@@ -186,20 +193,24 @@ fn alaundo_exiled_card_is_cast_when_its_last_time_counter_is_removed() {
     t.activate(P0, alaundo, 0, &[]).expect("activates");
     t.resolve_all();
     let exiled = t.g.current(elves);
-    assert_eq!(t.zone(exiled), mtg_engine::object::Zone::Exile, "{}", t.dump_log());
+    assert_eq!(
+        t.zone(exiled),
+        mtg_engine::object::Zone::Exile,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.counters(exiled, "time"), 1);
     // Next turn: exile an Island (no counters); the Elves lose their last counter and
     // may be cast without paying their mana cost, gaining haste.
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
-    let island = t
-        .g
-        .player(P0)
-        .hand
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).chars.name.as_str() == "Island")
-        .expect("island");
+    let island =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name.as_str() == "Island")
+            .expect("island");
     t.answer_choose(P0, &[Entity::Object(island)]);
     t.answer_yes(P0, true);
     t.activate(P0, alaundo, 0, &[]).expect("activates");

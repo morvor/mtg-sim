@@ -65,7 +65,10 @@ fn the_rest_of_an_effect_does_nothing_once_the_game_has_ended() {
 fn a_player_whose_opponents_all_left_wins_even_if_they_cant_win() {
     // CR 104.2a: this overrides effects that would preclude the player from winning.
     cr!("104.2a", "104.3a");
-    ruling!("Abyssal Persecutor", "An opponent will lose a game if they concede");
+    ruling!(
+        "Abyssal Persecutor",
+        "An opponent will lose a game if they concede"
+    );
     let mut t = TestGame::new(2);
     // "You can't win the game and your opponents can't lose the game."
     t.battlefield(P0, "Abyssal Persecutor");
@@ -458,7 +461,10 @@ fn with_limited_range_a_draw_is_a_draw_only_for_players_in_range() {
     }
     assert_eq!(t.g.players_in_game(), vec![P2, P3]);
     // Divine Intervention left the game with its owner.
-    assert!(t.g.find_in_zone(Zone::Battlefield, "Divine Intervention").is_empty());
+    assert!(t
+        .g
+        .find_in_zone(Zone::Battlefield, "Divine Intervention")
+        .is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -539,7 +545,13 @@ fn twenty_one_combat_damage_from_one_commander_loses() {
     );
     let cmdr = t.custom(
         P0,
-        card_from_text("Big Commander", "", "Legendary Creature — Giant", Some((11, 11)), ""),
+        card_from_text(
+            "Big Commander",
+            "",
+            "Legendary Creature — Giant",
+            Some((11, 11)),
+            "",
+        ),
         Zone::Battlefield,
     );
     t.g.objects[cmdr.0 as usize].is_commander = true;

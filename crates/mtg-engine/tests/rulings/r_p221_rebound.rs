@@ -54,7 +54,11 @@ fn jeskai_baller_cast_from_hand_is_exiled_instead_of_entering() {
 fn countered(name: &str, target: bool) {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let targets = if target { vec![Entity::Object(bears)] } else { vec![] };
+    let targets = if target {
+        vec![Entity::Object(bears)]
+    } else {
+        vec![]
+    };
     let spell = cast_from_hand(&mut t, P0, name, &targets);
     cast_from_hand(&mut t, P1, "Cancel", &[Entity::Object(spell)]);
     t.resolve_all();
@@ -98,7 +102,11 @@ fn a_countered_rebound_spell_goes_to_the_graveyard() {
 fn not_cast_again(name: &str, how: &str, target: bool) -> usize {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let targets = if target { vec![Entity::Object(bears)] } else { vec![] };
+    let targets = if target {
+        vec![Entity::Object(bears)]
+    } else {
+        vec![]
+    };
     let spell = cast_from_hand(&mut t, P0, name, &targets);
     t.resolve_all();
     assert_eq!(t.zone(spell), Zone::Exile, "{name}");

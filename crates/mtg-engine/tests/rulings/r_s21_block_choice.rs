@@ -67,7 +67,10 @@ fn odric_combat() -> OdricCombat {
 #[test]
 fn odric_s_controller_declares_blocks_and_may_leave_creatures_out() {
     cr!("509.1", "509.1a");
-    ruling!("Odric, Master Tactician", "You can decide that a creature won't block.");
+    ruling!(
+        "Odric, Master Tactician",
+        "You can decide that a creature won't block."
+    );
     let OdricCombat {
         mut t,
         odric,
@@ -87,7 +90,11 @@ fn odric_s_controller_declares_blocks_and_may_leave_creatures_out() {
         Answer::Blockers(vec![(elves, giant), (ogre, odric)]),
     );
     go_to(&mut t, Step::DeclareBlockers);
-    assert_eq!(block_deciders(&t, from), vec![P0], "P0 declares, P1 doesn't");
+    assert_eq!(
+        block_deciders(&t, from),
+        vec![P0],
+        "P0 declares, P1 doesn't"
+    );
     let mut b = blocks_now(&t);
     b.sort();
     let mut want = vec![(elves, giant), (ogre, odric)];
@@ -104,7 +111,10 @@ fn odric_s_controller_declares_blocks_and_may_leave_creatures_out() {
 #[test]
 fn odric_s_controller_must_still_declare_legal_blocks() {
     cr!("509.1", "509.1a", "509.1b");
-    ruling!("Odric, Master Tactician", "All blocking declarations must still be legal.");
+    ruling!(
+        "Odric, Master Tactician",
+        "All blocking declarations must still be legal."
+    );
     let OdricCombat {
         mut t,
         angel,
@@ -199,7 +209,10 @@ fn odric_needs_three_other_attackers() {
 #[test]
 fn brutal_hordechief_s_controller_chooses_blocks_that_obey_the_requirement() {
     cr!("509.1a", "509.1b", "509.1c");
-    ruling!("Brutal Hordechief", "All blocking declarations must still be legal.");
+    ruling!(
+        "Brutal Hordechief",
+        "All blocking declarations must still be legal."
+    );
     supported("Brutal Hordechief");
     let mut t = TestGame::new(2);
     // "{3}{R/W}{R/W}: Creatures your opponents control block this turn if able, and you

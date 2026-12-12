@@ -39,8 +39,7 @@ pub fn exert(g: &mut Game, obj: ObjectId, p: PlayerId) -> bool {
 pub fn keeps_tapped(g: &Game, obj: ObjectId) -> bool {
     let o = g.obj(obj);
     o.exerted
-        && g
-            .kwa
+        && g.kwa
             .exerted_by
             .iter()
             .find(|(x, _)| *x == obj)

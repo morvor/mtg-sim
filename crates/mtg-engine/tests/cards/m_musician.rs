@@ -21,7 +21,10 @@ fn granted(t: &TestGame, id: ObjectId) -> usize {
 #[test]
 fn two_musicians_add_counters_but_grant_the_ability_once() {
     cr!("113.10");
-    ruling!("Musician", "Although a creature can gain the triggered ability only once");
+    ruling!(
+        "Musician",
+        "Although a creature can gain the triggered ability only once"
+    );
     let mut t = TestGame::new(2);
     let m1 = t.battlefield(P0, "Musician");
     let m2 = t.battlefield(P0, "Musician");
@@ -39,7 +42,10 @@ fn two_musicians_add_counters_but_grant_the_ability_once() {
 #[test]
 fn the_creature_is_destroyed_unless_its_controller_pays_for_each_counter() {
     cr!("113.10");
-    ruling!("Musician", "It doesn’t matter if Musician is still on the battlefield or not.");
+    ruling!(
+        "Musician",
+        "It doesn’t matter if Musician is still on the battlefield or not."
+    );
     let mut t = TestGame::new(2);
     let m = t.battlefield(P0, "Musician");
     let bears = t.battlefield(P1, "Grizzly Bears");

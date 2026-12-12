@@ -10,19 +10,24 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-pub use crate::r_p003_common::{activate_resolve, cast, cast_resolve, damage, dmg, kill, mana, obj, pl, put};
+pub use crate::r_p003_common::{
+    activate_resolve, cast, cast_resolve, damage, dmg, kill, mana, obj, pl, put,
+};
 pub use crate::r_p046_common::{cost_to_cast, others_asked_since, pool, tap_lands};
 pub use crate::r_p108_common::{end_step, resolved, two_headed_giant};
 pub use crate::r_p117_common::{exile, gain_control, modify};
 pub use crate::r_p151_common::act;
 pub use crate::r_p152_common::{bounce, count_named, sacrifice, set_life};
-pub use crate::r_p153_common::{answer_x, counter, mana_for, mv, set_library, trigger_sources, x_asked};
+pub use crate::r_p153_common::{
+    answer_x, counter, mana_for, mv, set_library, trigger_sources, x_asked,
+};
 pub use crate::r_p154_common::{
-    asked_of, endless_one, entity_candidates, last_offered_names, mana_value, target_candidate_names,
-    was_offered,
+    asked_of, endless_one, entity_candidates, last_offered_names, mana_value,
+    target_candidate_names, was_offered,
 };
 pub use crate::r_s01_common::{
-    attack_with, block_and_finish, give_mana_for, stack_library, supported, tokens, triggers_on_stack,
+    attack_with, block_and_finish, give_mana_for, stack_library, supported, tokens,
+    triggers_on_stack,
 };
 pub use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 pub use crate::r_s04_common::{next_upkeep, stack_items};
@@ -48,10 +53,20 @@ pub fn ballista(t: &mut TestGame, p: PlayerId, n: u32) -> ObjectId {
 pub fn cast_x(t: &mut TestGame, p: PlayerId, name: &str, x: i64, targets: &[Entity]) -> ObjectId {
     let c = t.hand(p, name);
     mana_for(t, p, name);
-    let xs = format!("{}", mtg_engine::card::card(name).front().chars.mana_cost.clone().unwrap_or_default())
-        .matches("{X}")
-        .count() as u32;
-    t.g.players[p.idx()].mana_pool.add_type(mtg_engine::mana::ManaType::C, x as u32 * xs);
+    let xs = format!(
+        "{}",
+        mtg_engine::card::card(name)
+            .front()
+            .chars
+            .mana_cost
+            .clone()
+            .unwrap_or_default()
+    )
+    .matches("{X}")
+    .count() as u32;
+    t.g.players[p.idx()]
+        .mana_pool
+        .add_type(mtg_engine::mana::ManaType::C, x as u32 * xs);
     t.g.turn.priority = Some(p);
     t.cast(p, c).x(x).targets(targets).go()
 }
@@ -87,8 +102,10 @@ pub fn companion_revealable(deck: &[&str], companion: &str) -> bool {
     use mtg_engine::card::card;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
-    let decks: Vec<Vec<Arc<mtg_engine::card::CardDef>>> =
-        vec![deck.iter().map(|n| card(n)).collect(), (0..60).map(|_| card("Forest")).collect()];
+    let decks: Vec<Vec<Arc<mtg_engine::card::CardDef>>> = vec![
+        deck.iter().map(|n| card(n)).collect(),
+        (0..60).map(|_| card("Forest")).collect(),
+    ];
     let script = Arc::new(Mutex::new(Script {
         queues: vec![VecDeque::new(); 2],
         asked: vec![],

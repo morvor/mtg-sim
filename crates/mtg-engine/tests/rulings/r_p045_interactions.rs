@@ -181,7 +181,10 @@ fn marsh_crocodile_orders_its_triggers_and_can_return_itself() {
         "Marsh Crocodile",
         "Both triggered abilities trigger at the same time so you can decide which order they go on the stack."
     );
-    ruling!("Marsh Crocodile", "This card can return itself to your hand.");
+    ruling!(
+        "Marsh Crocodile",
+        "This card can return itself to your hand."
+    );
     supported("Marsh Crocodile");
     let mut t = TestGame::new(2);
     bears_in_hand(&mut t, P1, 1);

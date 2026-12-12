@@ -7,8 +7,8 @@ use crate::r_s01_common::*;
 use crate::r_s04_common::untapped_lands;
 use crate::r_s13_common::*;
 use mtg_engine::card::{card, CardDef};
-use mtg_engine::deck::{check_constructed, DeckProblem};
 use mtg_engine::decision::Answer;
+use mtg_engine::deck::{check_constructed, DeckProblem};
 use mtg_engine::events::Event;
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::keywords::KeywordKind;
@@ -98,7 +98,9 @@ fn revealed_names(t: &TestGame) -> Vec<String> {
         })
         .map(|c| {
             let o = t.obj(c);
-            o.card.as_ref().map_or(o.chars.name.to_string(), |d| d.name.to_string())
+            o.card
+                .as_ref()
+                .map_or(o.chars.name.to_string(), |d| d.name.to_string())
         })
         .collect()
 }
@@ -142,7 +144,11 @@ fn the_target_player_searches_and_reveals_the_card() {
     let t = partner_trigger("Okaun, Eye of Chaos", "Zndrsplt, Eye of Wisdom", P0, true);
     assert!(t.in_hand(P0, "Zndrsplt, Eye of Wisdom"));
     assert_eq!(revealed_names(&t), vec!["Zndrsplt, Eye of Wisdom"]);
-    assert!(t.g.turn_events.iter().any(|e| matches!(e, Event::Searched { player, .. } if *player == P0)));
+    assert!(t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::Searched { player, .. } if *player == P0)));
 }
 
 #[test]
@@ -518,18 +524,10 @@ fn two_commanders_combined_color_identity() {
     let pairs: [(&str, &str, &str); 7] = [
         ("Khorvath Brightflame", "Sylvia Brightspear", "WR"),
         ("Haldan, Avid Arcanist", "Pako, Arcane Retriever", "URG"),
-        (
-            "Frodo, Adventurous Hobbit",
-            "Sam, Loyal Attendant",
-            "WBG",
-        ),
+        ("Frodo, Adventurous Hobbit", "Sam, Loyal Attendant", "WBG"),
         ("Evie Frye", "Jacob Frye", "UB"),
         ("Alisaie Leveilleur", "Alphinaud Leveilleur", "WU"),
-        (
-            "Blue, Loyal Raptor",
-            "Owen Grady, Raptor Trainer",
-            "URG",
-        ),
+        ("Blue, Loyal Raptor", "Owen Grady, Raptor Trainer", "URG"),
         (
             "Bebop, Skull & Crossbones",
             "Rocksteady, Mutant Marauder",
@@ -549,8 +547,11 @@ fn two_commanders_combined_color_identity() {
     assert!(check_commander_deck(&d, &pair, &[], false).is_empty());
     d.pop();
     d.push(card("Counterspell"));
-    assert!(check_commander_deck(&d, &pair, &[], false)
-        .contains(&DeckProblem::OutsideColorIdentity { name: "Counterspell".into() }));
+    assert!(check_commander_deck(&d, &pair, &[], false).contains(
+        &DeckProblem::OutsideColorIdentity {
+            name: "Counterspell".into()
+        }
+    ));
 }
 
 #[test]

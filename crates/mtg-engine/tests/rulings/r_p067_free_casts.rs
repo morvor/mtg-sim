@@ -107,7 +107,11 @@ fn free_casts_pay_kicker_and_mandatory_additional_costs_but_no_alternative_costs
         t.answer_targets(P1, &[Entity::Player(P0)]);
         let burst = find(&mut t, "Burst Lightning");
         t.resolve_all();
-        assert!(t.in_graveyard(P1, "Burst Lightning"), "{which}: {}", t.dump_log());
+        assert!(
+            t.in_graveyard(P1, "Burst Lightning"),
+            "{which}: {}",
+            t.dump_log()
+        );
         assert_eq!(t.life(P0), 16, "{which}");
         assert_eq!(crate::r_s01_common::tapped_lands(&t, P1), 4, "{which}");
         let _ = burst;
@@ -119,7 +123,11 @@ fn free_casts_pay_kicker_and_mandatory_additional_costs_but_no_alternative_costs
         let hand = t.hand_size(P1);
         find(&mut t, "Village Rites");
         t.resolve_all();
-        assert!(t.in_graveyard(P1, "Llanowar Elves"), "{which}: {}", t.dump_log());
+        assert!(
+            t.in_graveyard(P1, "Llanowar Elves"),
+            "{which}: {}",
+            t.dump_log()
+        );
         assert_eq!(t.hand_size(P1), hand + 2, "{which}");
         // Invigorate: its alternative cost ("If you control a Forest, rather than pay this
         // spell's mana cost, you may have an opponent gain 3 life"), available to P1 with a
@@ -179,7 +187,11 @@ fn improvisation_capstone_counts_x_as_0_and_casts_with_x_0() {
     );
     supported("Improvisation Capstone");
     let mut t = TestGame::new(2);
-    let lib = stack_library(&mut t, P0, &["Blaze", "Blaze", "Blaze", "Shock", "Hill Giant"]);
+    let lib = stack_library(
+        &mut t,
+        P0,
+        &["Blaze", "Blaze", "Blaze", "Shock", "Hill Giant"],
+    );
     let ic = t.hand(P0, "Improvisation Capstone");
     mana(&mut t, P0, ManaType::R, 7);
     t.answer_choose_moved(P0, &[o(lib[0])]);
@@ -251,7 +263,11 @@ fn exiled_x_cards_have_x_0_in_their_mana_value() {
     t.set_step(P2, Step::End);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
-    assert!(exiled(&t, shock) && exiled(&t, blaze) && exiled(&t, one), "{}", t.dump_log());
+    assert!(
+        exiled(&t, shock) && exiled(&t, blaze) && exiled(&t, one),
+        "{}",
+        t.dump_log()
+    );
     t.set_step(P0, Step::PrecombatMain);
     assert!(castable(&mut t, P0, shock));
     assert!(castable(&mut t, P0, one));
@@ -350,10 +366,15 @@ fn arcane_savant_copy_is_cast_with_x_0() {
     );
     supported("Arcane Savant");
     let mut t = TestGame::new(2);
-    let side = t.g.add_to_sideboard(P0, vec![mtg_engine::card::card("Blaze")]);
-    let x = t
-        .g
-        .move_object(side[0], Zone::Exile, mtg_engine::events::MoveCause::Effect, Some(P0))
+    let side =
+        t.g.add_to_sideboard(P0, vec![mtg_engine::card::card("Blaze")]);
+    let x =
+        t.g.move_object(
+            side[0],
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            Some(P0),
+        )
         .unwrap();
     t.g.named_exiles.push((P0, "Arcane Savant".into(), x));
     t.answer_yes(P0, true);
@@ -362,7 +383,13 @@ fn arcane_savant_copy_is_cast_with_x_0() {
     t.enter(P0, "Arcane Savant");
     t.resolve_all();
     assert!(exiled(&t, x));
-    assert!(t.g.turn_events.iter().any(|e| matches!(e, mtg_engine::events::Event::SpellCast { .. })), "{}", t.dump_log());
+    assert!(
+        t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, mtg_engine::events::Event::SpellCast { .. })),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.life(P1), 20);
 }
 
@@ -389,7 +416,12 @@ fn elite_arcanist_copy_is_cast_with_x_0_whatever_the_activation_x() {
     t.answer_targets(P0, &[Entity::Player(P0)]);
     let hand = t.hand_size(P0);
     t.activate(P0, a, 0, &[]).unwrap();
-    assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3, "{}", t.dump_log());
+    assert_eq!(
+        crate::r_s01_common::tapped_lands(&t, P0),
+        3,
+        "{}",
+        t.dump_log()
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand, "the copy's X is 0: {}", t.dump_log());
 }

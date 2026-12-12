@@ -102,7 +102,10 @@ fn graveyard_only_activated_abilities() {
             t.hand(P0, "Forest");
         }
         let on_bf = t.battlefield(P0, name);
-        assert!(!can_activate(&mut t, P0, on_bf), "{name} on the battlefield");
+        assert!(
+            !can_activate(&mut t, P0, on_bf),
+            "{name} on the battlefield"
+        );
         let in_gy = t.graveyard(P0, name);
         assert!(can_activate(&mut t, P0, in_gy), "{name} in the graveyard");
         activate_containing(&mut t, P0, in_gy, "Return").unwrap();
@@ -141,7 +144,10 @@ fn akuta_must_be_in_the_graveyard_as_upkeep_begins() {
 #[test]
 fn akuta_checks_each_opponent_in_multiplayer() {
     cr!("603.4", "102.1");
-    ruling!("Akuta, Born of Ash", "In multiplayer games, it checks for each opponent.");
+    ruling!(
+        "Akuta, Born of Ash",
+        "In multiplayer games, it checks for each opponent."
+    );
     for (p2_hand, triggers) in [(5usize, false), (1, true)] {
         let mut t = TestGame::new(3);
         t.graveyard(P0, "Akuta, Born of Ash");
@@ -251,7 +257,11 @@ fn legendary_and_rat_returners_enter_attacking_a_chosen_player() {
         "Although Persistent Marshstalker's last ability causes it to enter attacking, it was never declared as an attacking creature."
     );
     for (card, attacker, lands) in [
-        ("Interceptor, Shadow's Hound", "Ebondeath, Dracolich", 3usize),
+        (
+            "Interceptor, Shadow's Hound",
+            "Ebondeath, Dracolich",
+            3usize,
+        ),
         ("Persistent Marshstalker", "Persistent Marshstalker", 3),
     ] {
         supported(card);
@@ -276,7 +286,11 @@ fn legendary_and_rat_returners_enter_attacking_a_chosen_player() {
             Some(Entity::Player(P2)),
             "{card}"
         );
-        let printed = mtg_engine::card::card(card).front().chars.power.unwrap_or(0);
+        let printed = mtg_engine::card::card(card)
+            .front()
+            .chars
+            .power
+            .unwrap_or(0);
         assert!(t.pt(c).0 < printed + 2, "{card} got Fervent Charge's bonus");
     }
 }
@@ -466,13 +480,12 @@ fn chronosavant_activated_repeatedly_returns_once_and_skips_each_time() {
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
     assert!(t.on_battlefield(cs));
-    let skips = t
-        .g
-        .player(P0)
-        .skips
-        .iter()
-        .filter(|k| **k == mtg_engine::ability::StepKind::Turn)
-        .count();
+    let skips =
+        t.g.player(P0)
+            .skips
+            .iter()
+            .filter(|k| **k == mtg_engine::ability::StepKind::Turn)
+            .count();
     assert_eq!(skips, 2);
 }
 
@@ -997,19 +1010,28 @@ fn attacks_each_combat_creatures_that_cant_attack_dont() {
         let c = t.battlefield(P0, card);
         tap(&mut t, c);
         t.set_step(P0, Step::BeginningOfCombat);
-        assert!(crate::r_s09_common::legal_attack(&mut t, &[]), "{card} tapped");
+        assert!(
+            crate::r_s09_common::legal_attack(&mut t, &[]),
+            "{card} tapped"
+        );
         // A cost to attack (Ghostly Prison): not forced to pay, so no attack is legal.
         let mut t = TestGame::new(2);
         t.battlefield(P0, card);
         t.battlefield(P1, "Ghostly Prison");
         t.lands(P0, "Plains", 2);
         t.set_step(P0, Step::BeginningOfCombat);
-        assert!(crate::r_s09_common::legal_attack(&mut t, &[]), "{card} with a cost");
+        assert!(
+            crate::r_s09_common::legal_attack(&mut t, &[]),
+            "{card} with a cost"
+        );
         // Untapped with no cost: it must attack.
         let mut t = TestGame::new(2);
         t.battlefield(P0, card);
         t.set_step(P0, Step::BeginningOfCombat);
-        assert!(!crate::r_s09_common::legal_attack(&mut t, &[]), "{card} must attack");
+        assert!(
+            !crate::r_s09_common::legal_attack(&mut t, &[]),
+            "{card} must attack"
+        );
     }
     // Rage-Hound that came under P0's control this turn (without haste) can't attack.
     let mut t = TestGame::new(2);

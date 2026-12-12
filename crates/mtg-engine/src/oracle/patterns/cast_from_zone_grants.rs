@@ -15,7 +15,9 @@ fn cast_while_searching(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec
     if end(l).trim() != "while you're searching your library, you may cast ~ from your library" {
         return None;
     }
-    let mut s = StaticAbility::new(StaticEffect::Rule(GameRule::CastWhileSearching(Filter::Source)));
+    let mut s = StaticAbility::new(StaticEffect::Rule(GameRule::CastWhileSearching(
+        Filter::Source,
+    )));
     s.zone = FunctionZone::Library;
     Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])
 }
@@ -85,7 +87,12 @@ fn yours_and_lesser(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         return None;
     }
     let i = block.find(YOURS_AND_LESSER)?;
-    let plain = format!("{}{}{}", &block[..i], THOSE, &block[i + YOURS_AND_LESSER.len()..]);
+    let plain = format!(
+        "{}{}{}",
+        &block[..i],
+        THOSE,
+        &block[i + YOURS_AND_LESSER.len()..]
+    );
     let v = crate::oracle::parse_ability(&plain, ctx)?;
     let [a] = v.as_slice() else {
         return None;
@@ -103,7 +110,10 @@ fn yours_and_lesser(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let Some(Effect::WithPlayTerms { effect, .. }) = v.last_mut() else {
         return None;
     };
-    let Effect::GrantPlayPermission { what, free: true, .. } = effect.as_mut() else {
+    let Effect::GrantPlayPermission {
+        what, free: true, ..
+    } = effect.as_mut()
+    else {
         return None;
     };
     let exiled = what.clone();

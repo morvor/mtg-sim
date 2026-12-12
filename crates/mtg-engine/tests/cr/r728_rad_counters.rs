@@ -40,12 +40,7 @@ fn the_rad_ability_mills_and_drains_the_player_whose_main_phase_it_is() {
     // Not at the beginning of another player's precombat main phase.
     t.advance_to(P1, Step::PrecombatMain);
     t.settle();
-    let mine: Vec<PlayerId> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| t.g.obj(*s).controller)
-        .collect();
+    let mine: Vec<PlayerId> = t.g.stack.iter().map(|s| t.g.obj(*s).controller).collect();
     assert_eq!(mine, vec![P1]);
     t.resolve_all();
     assert_eq!(rad(&t, P0), 3);
@@ -81,12 +76,7 @@ fn with_shared_team_turns_each_active_player_with_rad_counters_is_affected() {
     t.set_step(P0, Step::BeginningOfCombat);
     t.advance_to(P0, Step::PrecombatMain);
     t.settle();
-    let mut controllers: Vec<PlayerId> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| t.g.obj(*s).controller)
-        .collect();
+    let mut controllers: Vec<PlayerId> = t.g.stack.iter().map(|s| t.g.obj(*s).controller).collect();
     controllers.sort();
     assert_eq!(controllers, vec![P0, P1]);
     t.resolve_all();

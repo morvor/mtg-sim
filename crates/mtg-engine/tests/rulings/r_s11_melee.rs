@@ -67,7 +67,10 @@ fn creatures_entering_attacking_dont_count_or_trigger_melee() {
     let copies = tokens(&t, P0);
     assert_eq!(copies.len(), 2);
     for c in &copies {
-        assert!(t.obj(*c).chars.has_keyword(mtg_engine::keywords::KeywordKind::Melee));
+        assert!(t
+            .obj(*c)
+            .chars
+            .has_keyword(mtg_engine::keywords::KeywordKind::Melee));
         assert_eq!(triggered_from(&t, *c), 0);
         assert_eq!(t.pt(*c), (5, 3));
     }

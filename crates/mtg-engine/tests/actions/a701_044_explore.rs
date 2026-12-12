@@ -142,11 +142,7 @@ fn several_permanents_explore_one_at_a_time_in_apnap_order() {
         &mut t,
         P0,
         None,
-        ka(
-            KeywordAction::Explore,
-            Sel::All(Filter::creature()),
-            1,
-        ),
+        ka(KeywordAction::Explore, Sel::All(Filter::creature()), 1),
         &[],
     );
     let order: Vec<Option<ObjectId>> = custom_events(&t, EXPLORED)
@@ -157,7 +153,10 @@ fn several_permanents_explore_one_at_a_time_in_apnap_order() {
     // Each explored with its own controller's library.
     assert!(t.in_hand(P1, "Island"));
     assert!(t.in_hand(P0, "Forest"));
-    let revealed: Vec<i32> = custom_events(&t, EXPLORED).into_iter().map(|e| e.2).collect();
+    let revealed: Vec<i32> = custom_events(&t, EXPLORED)
+        .into_iter()
+        .map(|e| e.2)
+        .collect();
     assert_eq!(revealed[0], REVEALED_LAND);
     assert_eq!(revealed[1], REVEALED_LAND);
 }

@@ -88,7 +88,10 @@ fn x_is_0_for_a_card_with_x_in_its_cost_in_a_hand_library_or_graveyard() {
                 t.cast(P0, ff).target(bears).go();
                 t.resolve();
                 assert_eq!(t.life(P1), 20, "{card}");
-                assert!(t.on_battlefield(bears) && t.obj_now(bears).damage == 0, "{card}");
+                assert!(
+                    t.on_battlefield(bears) && t.obj_now(bears).damage == 0,
+                    "{card}"
+                );
             }
             "Ill-Timed Explosion" => {
                 // Ingenious Prodigy ({X}{U}) and a Forest are discarded: X is 1.
@@ -483,7 +486,9 @@ fn x_is_0_for_cards_an_ability_looks_at_in_several_zones() {
                 t.resolve_all();
                 let cands = entity_candidates(&t, P0, from);
                 assert!(
-                    cands.iter().any(|c| c.contains(&obj(krasis)) && c.contains(&obj(bears))),
+                    cands
+                        .iter()
+                        .any(|c| c.contains(&obj(krasis)) && c.contains(&obj(bears))),
                     "{card}: {cands:?}"
                 );
                 assert_eq!(x_asked(&t, P0, from), 0, "{card}");
@@ -502,7 +507,12 @@ fn x_is_0_for_cards_an_ability_looks_at_in_several_zones() {
                 t.answer_choose_moved(P0, &[obj(lib[0]), obj(lib[1])]);
                 activate_containing(&mut t, P0, vat, "Reveal the top eight").unwrap();
                 t.resolve_all();
-                assert_eq!(t.zone(lib[1]), Zone::Library(P0), "{card}: {}", t.dump_log());
+                assert_eq!(
+                    t.zone(lib[1]),
+                    Zone::Library(P0),
+                    "{card}: {}",
+                    t.dump_log()
+                );
                 let mut t = TestGame::new(2);
                 let vat = t.battlefield(P0, card);
                 let thopter = t.battlefield(P0, "Ornithopter");
@@ -578,7 +588,10 @@ fn x_is_0_for_cards_an_ability_looks_at_in_several_zones() {
                 assert_eq!(cands, vec![vec![obj(exarch), obj(mik)]], "{card}");
                 t.resolve_all();
                 assert_eq!(t.zone(exarch), Zone::Graveyard(P0), "{card}");
-                assert!(t.g.current(mik) != mik, "{card}: Mikaeus left the graveyard");
+                assert!(
+                    t.g.current(mik) != mik,
+                    "{card}: Mikaeus left the graveyard"
+                );
             }
             _ => unreachable!(),
         }
@@ -600,7 +613,11 @@ fn a_library_of_lands_only_gives_x_0_and_no_damage() {
         "Explosive Revelation",
         "If all the cards in your library are land cards, you’ll reveal all of them, then arrange them in your library in whatever order you like. No damage is dealt."
     );
-    for card in ["Goblin Machinist", "Erratic Explosion", "Explosive Revelation"] {
+    for card in [
+        "Goblin Machinist",
+        "Erratic Explosion",
+        "Explosive Revelation",
+    ] {
         supported(card);
         let mut t = TestGame::new(2);
         set_library(&mut t, P0, &["Forest", "Mountain", "Plains"]);

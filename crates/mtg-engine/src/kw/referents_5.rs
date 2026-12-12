@@ -31,8 +31,7 @@ impl KeywordRules for Referents5 {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         if name == crate::kwa::manifest::PUT_IN_GRAVEYARD_BY_THAT_DREAD {
             return Some(
-                g.is_live(id)
-                    && crate::kwa::manifest::dread_graveyard_cards(g, ctx).contains(&id),
+                g.is_live(id) && crate::kwa::manifest::dread_graveyard_cards(g, ctx).contains(&id),
             );
         }
         if name == OTHER_ABILITY_ON_STACK {
@@ -41,9 +40,9 @@ impl KeywordRules for Referents5 {
                 g.is_live(id)
                     && o.zone == crate::object::Zone::Stack
                     && Some(id) != ctx.stack_obj
-                    && o.stack.as_deref().is_some_and(|si| {
-                        !matches!(si.kind, crate::object::StackKind::Spell)
-                    }),
+                    && o.stack
+                        .as_deref()
+                        .is_some_and(|si| !matches!(si.kind, crate::object::StackKind::Spell)),
             );
         }
         if name == SAME_MANA_VALUE_AS_ANOTHER_OF_IT {

@@ -241,7 +241,10 @@ fn naga_fleshcrafter_copying_a_copy_gets_what_it_copied() {
 #[test]
 fn lasyd_prowler_renew_counts_lands_as_it_resolves() {
     cr!("608.2h", "107.3a");
-    ruling!("Lasyd Prowler", "The value of X is calculated only once, as Lasyd Prowler’s renew ability resolves.");
+    ruling!(
+        "Lasyd Prowler",
+        "The value of X is calculated only once, as Lasyd Prowler’s renew ability resolves."
+    );
     supported("Lasyd Prowler");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -359,7 +362,10 @@ fn replicate_copies_are_not_cast() {
         t.resolve_all();
         assert_eq!(spells_copied(&t), 2, "{name}");
         assert_eq!(t.pt(spear), (2, 3), "{name}: prowess triggered once");
-        assert_eq!(t.g.history.spells_cast.len(), 1 + (name == "Lose Focus") as usize);
+        assert_eq!(
+            t.g.history.spells_cast.len(),
+            1 + (name == "Lose Focus") as usize
+        );
     }
 }
 
@@ -523,7 +529,10 @@ fn embrace_the_unknown_goes_back_to_the_graveyard_when_retraced() {
 #[test]
 fn spear_of_leonidas_revelation_with_one_or_fewer_cards_in_hand() {
     cr!("700.2a", "609.3");
-    ruling!("The Spear of Leonidas", "You may choose the “Revelation” mode even if you have one or fewer cards in your hand.");
+    ruling!(
+        "The Spear of Leonidas",
+        "You may choose the “Revelation” mode even if you have one or fewer cards in your hand."
+    );
     supported("The Spear of Leonidas");
     for in_hand in [0usize, 1] {
         let mut t = TestGame::new(2);
@@ -576,7 +585,10 @@ fn a_riot_creature_that_cant_have_counters_gains_haste() {
             if name == "Arcbound Slasher" {
                 // A 0/0 with haste: put into the graveyard.
                 assert!(t.in_graveyard(P0, name));
-                let last = t.g.obj(t.g.player(P0).graveyard[0]).prev.expect("was a permanent");
+                let last =
+                    t.g.obj(t.g.player(P0).graveyard[0])
+                        .prev
+                        .expect("was a permanent");
                 assert!(t.g.obj(last).has_keyword(KeywordKind::Haste));
             } else {
                 assert_eq!(t.counters(id, counters::PLUS1), 0);
@@ -625,7 +637,11 @@ fn nobody_can_respond_to_the_riot_choice() {
             g.permanents()
                 .filter(|o| o.chars.name == "Spider-Punk" || o.chars.name == "Arcbound Slasher")
                 .map(|o| {
-                    let base = if o.chars.name == "Arcbound Slasher" { 4 } else { 0 };
+                    let base = if o.chars.name == "Arcbound Slasher" {
+                        4
+                    } else {
+                        0
+                    };
                     o.counter(counters::PLUS1) > base || o.has_keyword(KeywordKind::Haste)
                 })
                 .collect()
@@ -639,7 +655,11 @@ fn nobody_can_respond_to_the_riot_choice() {
         let id = t.named_on_battlefield(name)[0];
         assert!(!haste(&t, id));
         let choices = at_choice.lock().unwrap().clone();
-        assert_eq!(choices, vec![Vec::<bool>::new()], "{name}: chosen before it entered");
+        assert_eq!(
+            choices,
+            vec![Vec::<bool>::new()],
+            "{name}: chosen before it entered"
+        );
         let prios = at_priority.lock().unwrap().clone();
         assert!(prios.iter().any(|v| v == &vec![true]), "{name}");
         assert!(prios.iter().all(|v| v.iter().all(|x| *x)), "{name}");

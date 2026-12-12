@@ -11,10 +11,8 @@ use mtg_engine::*;
 
 /// Attacks with `attackers` (P0's turn) and finishes combat without blocks.
 fn attack(t: &mut TestGame, attackers: &[ObjectId]) {
-    let decl: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let decl: Vec<(ObjectId, Entity)> =
+        attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&decl, &[]);
 }

@@ -315,10 +315,7 @@ fn chandra_deals_6_damage_to_each_still_legal_target() {
         .insert(counters::LOYALTY.into(), 7);
     let giant = t.battlefield(P1, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    t.answer_targets(
-        P0,
-        &[Entity::Player(P1), obj(giant), obj(bears)],
-    );
+    t.answer_targets(P0, &[Entity::Player(P1), obj(giant), obj(bears)]);
     activate_containing(&mut t, P0, chandra, "each of up to six").unwrap();
     // The Bears leave before the ability resolves; the other targets still take 6.
     kill(&mut t, bears);
@@ -351,7 +348,11 @@ fn mirari_pays_on_resolution() {
             .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
             .count()
     };
-    assert_eq!(yes_no(&t), 0, "not asked as the trigger is put on the stack");
+    assert_eq!(
+        yes_no(&t),
+        0,
+        "not asked as the trigger is put on the stack"
+    );
     // Lands for {3} become available only now; P0 pays as the trigger resolves.
     t.lands(P0, "Wastes", 3);
     t.answer_yes(P0, true);
@@ -432,7 +433,11 @@ fn demonic_pact_s_mode_is_chosen_as_the_trigger_is_put_on_the_stack() {
     let trig = crate::r_s25_common::abilities_from(&t, pact);
     assert_eq!(trig.len(), 1);
     let modes = modes_on_stack(&t, trig[0]);
-    assert_eq!(modes.len(), 1, "the mode is chosen before the trigger resolves");
+    assert_eq!(
+        modes.len(),
+        1,
+        "the mode is chosen before the trigger resolves"
+    );
     assert_ne!(modes, vec![1]);
 }
 

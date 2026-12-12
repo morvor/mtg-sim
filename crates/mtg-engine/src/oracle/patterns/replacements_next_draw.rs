@@ -69,9 +69,7 @@ fn until_eot_draw_instead(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         Some(Effect::AddReplacement {
             def: ReplacementDef {
-                event: ReplacementEvent::Draw(PlayerFilter::Ref(Box::new(PlayerRef::Target(
-                    slot,
-                )))),
+                event: ReplacementEvent::Draw(PlayerFilter::Ref(Box::new(PlayerRef::Target(slot)))),
                 action: ReplacementAction::Instead(Box::new(e)),
                 self_replacement: false,
                 optional: false,

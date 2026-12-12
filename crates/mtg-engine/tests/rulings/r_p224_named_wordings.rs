@@ -251,7 +251,10 @@ fn scavengers_talent_level_3_returns_a_creature_with_a_finality_counter() {
     t.answer_yes(P0, true);
     t.answer_choose(
         P0,
-        &fodder.iter().map(|f| Entity::Object(*f)).collect::<Vec<_>>(),
+        &fodder
+            .iter()
+            .map(|f| Entity::Object(*f))
+            .collect::<Vec<_>>(),
     );
     t.answer_choose(P0, &[Entity::Object(giant)]);
     // (The level 2 ability, "Whenever you sacrifice a permanent, target player mills two

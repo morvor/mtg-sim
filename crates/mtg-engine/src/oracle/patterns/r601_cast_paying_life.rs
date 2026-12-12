@@ -13,9 +13,9 @@ use crate::types::CardType;
 fn cast_paying_life(l: &str, _b: &mut Builder) -> Option<Effect> {
     let l = end(l.trim());
     let l = l.strip_prefix("you may ").unwrap_or(l);
-    let r = l.strip_prefix("cast ")?.strip_suffix(
-        " by paying life equal to its mana value rather than paying its mana cost",
-    )?;
+    let r = l
+        .strip_prefix("cast ")?
+        .strip_suffix(" by paying life equal to its mana value rather than paying its mana cost")?;
     let (spell, zones) = r.split_once(" from ")?;
     let zones = match zones {
         "your hand" => vec![ZoneKind::Hand],

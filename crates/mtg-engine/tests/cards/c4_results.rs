@@ -23,13 +23,12 @@ fn ambitious_augmenter_moves_its_last_known_counters_to_the_fractal() {
     t.g.destroy(aug, None);
     t.settle();
     t.resolve_all();
-    let fractal: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).chars.has_subtype("Fractal"))
-        .collect();
+    let fractal: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).chars.has_subtype("Fractal"))
+            .collect();
     assert_eq!(fractal.len(), 1, "{}", t.dump_log());
     assert_eq!(t.counters(fractal[0], "+1/+1"), 2);
     assert_eq!(t.counters(fractal[0], "flying"), 1);
@@ -71,13 +70,12 @@ fn zimone_turns_a_face_down_permanent_face_up_the_second_time() {
     // First land: manifest dread.
     t.enter(P0, "Forest");
     t.resolve_all();
-    let down: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).face_down)
-        .collect();
+    let down: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).face_down)
+            .collect();
     assert_eq!(down.len(), 1, "{}", t.dump_log());
     // Second land: you may turn it face up.
     t.answer_yes(P0, true);
@@ -167,17 +165,19 @@ fn vault_21_makes_treasure_for_each_revealed_card_sharing_a_mana_value() {
     let _ = (c, d, e);
     // Chapter III: reveal Shock, Lightning Bolt (mana value 1 each) and Grizzly Bears
     // (2): two Treasures.
-    t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b), Entity::Object(c)]);
+    t.answer_choose(
+        P0,
+        &[Entity::Object(a), Entity::Object(b), Entity::Object(c)],
+    );
     t.g.add_counters(Entity::Object(saga), "lore", 2, None);
     t.g.add_counters(Entity::Object(saga), "lore", 1, None);
     t.settle();
     t.resolve_all();
-    let treasures = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.has_subtype("Treasure"))
-        .count();
+    let treasures =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.has_subtype("Treasure"))
+            .count();
     assert_eq!(treasures, 2, "{}", t.dump_log());
 }
 
@@ -222,8 +222,14 @@ fn grishnakh_steals_a_creature_with_power_up_to_the_armys() {
             _ => None,
         })
         .expect("asked for a target");
-    assert!(candidates.contains(&Entity::Object(bears)), "{candidates:?}");
-    assert!(!candidates.contains(&Entity::Object(giant)), "{candidates:?}");
+    assert!(
+        candidates.contains(&Entity::Object(bears)),
+        "{candidates:?}"
+    );
+    assert!(
+        !candidates.contains(&Entity::Object(giant)),
+        "{candidates:?}"
+    );
     // Amass Orcs 2: a 2-power Army; the Bears (power 2) is stolen, untapped, with haste.
     assert_eq!(t.obj_now(bears).controller, P0, "{}", t.dump_log());
     assert!(!t.obj_now(bears).tapped);

@@ -37,8 +37,19 @@ fn an_enchantment_spell_resolves_onto_the_battlefield_under_its_controllers_cont
 #[test]
 fn enchantment_subtypes_are_single_words_and_an_enchantment_may_have_several() {
     cr!("303.3");
-    assert_eq!(subtypes_of("Curse of the Pierced Heart"), vec!["Aura", "Curse"]);
-    for s in ["Aura", "Curse", "Shrine", "Saga", "Class", "Role", "Background"] {
+    assert_eq!(
+        subtypes_of("Curse of the Pierced Heart"),
+        vec!["Aura", "Curse"]
+    );
+    for s in [
+        "Aura",
+        "Curse",
+        "Shrine",
+        "Saga",
+        "Class",
+        "Role",
+        "Background",
+    ] {
         assert_eq!(subtype_kind(s), Some(SubtypeKind::Enchantment), "{s}");
     }
     let tl = TypeLine::parse("Enchantment — Aura Curse");
@@ -62,8 +73,16 @@ fn an_aura_cant_enchant_itself() {
     );
     let anthem = t.battlefield(P0, "Glorious Anthem");
     // It can be attached to another enchantment, but not to itself.
-    assert!(mtg_engine::attach::can_attach(&t.g, aura, Entity::Object(anthem)));
-    assert!(!mtg_engine::attach::can_attach(&t.g, aura, Entity::Object(aura)));
+    assert!(mtg_engine::attach::can_attach(
+        &t.g,
+        aura,
+        Entity::Object(anthem)
+    ));
+    assert!(!mtg_engine::attach::can_attach(
+        &t.g,
+        aura,
+        Entity::Object(aura)
+    ));
     // If it somehow enchants itself, it's put into its owner's graveyard.
     t.g.objects[aura.0 as usize].attached_to = Some(Entity::Object(aura));
     t.settle();
@@ -102,11 +121,14 @@ fn an_aura_that_becomes_a_creature_becomes_unattached_then_goes_to_the_graveyard
     let unattached = events
         .iter()
         .position(|e| matches!(e, Event::Unattached { obj, .. } if *obj == pacifism));
-    let to_gy = events.iter().position(|e| {
-        matches!(e, Event::ZoneChange { old, to: Zone::Graveyard(_), .. } if *old == pacifism)
-    });
+    let to_gy = events.iter().position(
+        |e| matches!(e, Event::ZoneChange { old, to: Zone::Graveyard(_), .. } if *old == pacifism),
+    );
     assert!(unattached.is_some() && to_gy.is_some());
-    assert!(unattached < to_gy, "unattached first, then put into the graveyard");
+    assert!(
+        unattached < to_gy,
+        "unattached first, then put into the graveyard"
+    );
 }
 
 fn replenish(t: &mut TestGame, p: PlayerId) {
@@ -136,7 +158,11 @@ fn an_aura_put_onto_the_battlefield_without_a_specified_object_enchants_what_its
     t.answer_choose(P0, &[Entity::Object(scout)]);
     replenish(&mut t, P0);
     let hs = t.named_on_battlefield("Holy Strength");
-    assert_eq!(hs.len(), 1, "it must be returned, enchanting an opponent's creature");
+    assert_eq!(
+        hs.len(),
+        1,
+        "it must be returned, enchanting an opponent's creature"
+    );
     assert_eq!(t.obj(hs[0]).attached_to, Some(Entity::Object(scout)));
     assert_eq!(t.obj(hs[0]).controller, P0);
     assert_eq!(t.pt(scout), (2, 3));
@@ -145,11 +171,9 @@ fn an_aura_put_onto_the_battlefield_without_a_specified_object_enchants_what_its
         .asked()
         .iter()
         .find_map(|(p, d)| match d {
-            Decision::ChooseEntities { candidates, prompt, .. }
-                if *p == P0 && prompt.contains("enchant") =>
-            {
-                Some(candidates.clone())
-            }
+            Decision::ChooseEntities {
+                candidates, prompt, ..
+            } if *p == P0 && prompt.contains("enchant") => Some(candidates.clone()),
             _ => None,
         })
         .unwrap();
@@ -343,11 +367,8 @@ fn an_aura_turned_face_up_is_attached_according_to_its_face_up_characteristics()
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(bears)]);
     t.g.turn.priority = Some(P0);
-    t.g.perform_action(
-        P0,
-        Action::Special(SpecialAction::TurnFaceUp { obj: gift }),
-    )
-    .unwrap();
+    t.g.perform_action(P0, Action::Special(SpecialAction::TurnFaceUp { obj: gift }))
+        .unwrap();
     t.settle();
     let gift = t.g.current(gift);
     assert!(t.on_battlefield(gift));
@@ -392,11 +413,8 @@ fn an_aura_turned_face_up_without_being_attached_goes_to_the_graveyard() {
     t.answer_choose(P0, &[Entity::Object(fodder)]);
     t.answer_yes(P0, false);
     t.g.turn.priority = Some(P0);
-    t.g.perform_action(
-        P0,
-        Action::Special(SpecialAction::TurnFaceUp { obj: gift }),
-    )
-    .unwrap();
+    t.g.perform_action(P0, Action::Special(SpecialAction::TurnFaceUp { obj: gift }))
+        .unwrap();
     t.settle();
     assert!(t.in_graveyard(P0, "Gift of Doom"));
     // Attaching it doesn't target: an opponent's creature with hexproof can be chosen.
@@ -414,11 +432,8 @@ fn an_aura_turned_face_up_without_being_attached_goes_to_the_graveyard() {
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(scout)]);
     t.g.turn.priority = Some(P0);
-    t.g.perform_action(
-        P0,
-        Action::Special(SpecialAction::TurnFaceUp { obj: gift }),
-    )
-    .unwrap();
+    t.g.perform_action(P0, Action::Special(SpecialAction::TurnFaceUp { obj: gift }))
+        .unwrap();
     t.settle();
     let gift = t.g.current(gift);
     assert_eq!(t.obj(gift).attached_to, Some(Entity::Object(scout)));
@@ -449,7 +464,10 @@ fn enchanted_refers_to_what_a_non_aura_permanent_is_attached_to() {
 #[test]
 fn a_saga_is_an_enchantment_with_lore_counters_and_chapter_abilities() {
     cr!("303.5");
-    ruling!("History of Benalia", "As a Saga enters the battlefield, its controller puts a lore counter on it");
+    ruling!(
+        "History of Benalia",
+        "As a Saga enters the battlefield, its controller puts a lore counter on it"
+    );
     let mut t = TestGame::new(2);
     mana_for(&mut t, P0, "{1}{W}{W}");
     let c = t.hand(P0, "History of Benalia");
@@ -466,7 +484,10 @@ fn a_saga_is_an_enchantment_with_lore_counters_and_chapter_abilities() {
 #[test]
 fn a_class_is_an_enchantment_that_gains_levels() {
     cr!("303.6");
-    ruling!("Ranger Class", "Gaining a level is a normal activated ability");
+    ruling!(
+        "Ranger Class",
+        "Gaining a level is a normal activated ability"
+    );
     let mut t = TestGame::new(2);
     mana_for(&mut t, P0, "{1}{G}");
     let c = t.hand(P0, "Ranger Class");
@@ -492,7 +513,10 @@ fn a_class_is_an_enchantment_that_gains_levels() {
 #[test]
 fn only_the_newest_role_a_player_controls_on_a_permanent_stays() {
     cr!("303.7", "303.7a");
-    ruling!("Monstrous Rage", "each of those Roles except the one with the most recent timestamp");
+    ruling!(
+        "Monstrous Rage",
+        "each of those Roles except the one with the most recent timestamp"
+    );
     ruling!("Monstrous Rage", "A permanent can have multiple Roles attached to it if each one is controlled by a different player");
     ruling!("Monstrous Rage", "Each one has the Aura and Role subtypes");
     let mut t = TestGame::new(2);

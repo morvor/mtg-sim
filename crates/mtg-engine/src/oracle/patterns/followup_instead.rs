@@ -54,10 +54,19 @@ fn reworded(l: &str) -> Option<String> {
         if words[i] == "that" {
             if let Some(k) = (i + 2..words.len().min(i + 5)).find(|k| words[*k] == "card") {
                 let between = &words[i + 1..k];
-                if between
-                    .iter()
-                    .all(|w| matches!(*w, "nonland" | "permanent" | "creature" | "land" | "nontoken" | "noncreature" | "artifact" | "enchantment"))
-                {
+                if between.iter().all(|w| {
+                    matches!(
+                        *w,
+                        "nonland"
+                            | "permanent"
+                            | "creature"
+                            | "land"
+                            | "nontoken"
+                            | "noncreature"
+                            | "artifact"
+                            | "enchantment"
+                    )
+                }) {
                     out.push("that");
                     out.push("card");
                     i = k + 1;
@@ -82,7 +91,10 @@ fn instead_reworded(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     // A condition about an object the text named other than a card ("If that land is a
     // Plains") may mean the trigger's object, which the pronoun grammar doesn't track
     // here.
-    let cond = t.strip_prefix("if ").and_then(|r| r.split_once(", ")).map(|(c, _)| c);
+    let cond = t
+        .strip_prefix("if ")
+        .and_then(|r| r.split_once(", "))
+        .map(|(c, _)| c);
     if cond.is_some_and(|c| {
         c.split(' ')
             .collect::<Vec<_>>()
@@ -110,7 +122,13 @@ fn all_looked_at(e: &mut Effect) {
     else {
         return;
     };
-    let (Effect::Move { what: Sel::Var(v), to }, Effect::Dig { .. }) = (&**then, &**otherwise)
+    let (
+        Effect::Move {
+            what: Sel::Var(v),
+            to,
+        },
+        Effect::Dig { .. },
+    ) = (&**then, &**otherwise)
     else {
         return;
     };
@@ -166,7 +184,10 @@ fn more_of_those(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((n, rest)) = parse_number(after) else {
         return false;
     };
-    let rest = rest.trim().strip_suffix(" of their choice").unwrap_or(rest.trim());
+    let rest = rest
+        .trim()
+        .strip_suffix(" of their choice")
+        .unwrap_or(rest.trim());
     if !matches!(rest, "of those creatures" | "of those permanents") || n.as_const().is_none() {
         return false;
     }

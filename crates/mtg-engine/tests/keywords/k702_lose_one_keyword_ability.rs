@@ -52,7 +52,8 @@ fn losing_one_protection_ability_leaves_the_others() {
     assert_eq!(instances(&mut t, paladin, KeywordKind::Protection).len(), 2);
     assert!(t.g.protected_from(paladin, black) && t.g.protected_from(paladin, red));
     let snitch = t.battlefield(P0, "Cephalid Snitch");
-    t.activate(P0, snitch, 0, &[Entity::Object(paladin)]).unwrap();
+    t.activate(P0, snitch, 0, &[Entity::Object(paladin)])
+        .unwrap();
     t.resolve_all();
     let left = instances(&mut t, paladin, KeywordKind::Protection);
     assert_eq!(left.len(), 1);
@@ -78,7 +79,8 @@ fn losing_bands_with_other_leaves_banding() {
     let banding = |t: &mut TestGame| instances(t, ayesha, KeywordKind::Banding);
     assert_eq!(banding(&mut t).len(), 2);
     let brownie = t.battlefield(P0, "Shelkin Brownie");
-    t.activate(P0, brownie, 0, &[Entity::Object(ayesha)]).unwrap();
+    t.activate(P0, brownie, 0, &[Entity::Object(ayesha)])
+        .unwrap();
     t.resolve_all();
     let left = banding(&mut t);
     assert_eq!(left.len(), 1, "only the bands with other ability is lost");
@@ -94,7 +96,8 @@ fn losing_bands_with_other_leaves_banding() {
         "{T}: Target creature loses banding until end of turn.",
     );
     let breaker = t.custom(P0, breaker, Zone::Battlefield);
-    t.activate(P0, breaker, 0, &[Entity::Object(ayesha)]).unwrap();
+    t.activate(P0, breaker, 0, &[Entity::Object(ayesha)])
+        .unwrap();
     t.resolve_all();
     assert!(banding(&mut t).is_empty());
 }
@@ -130,7 +133,8 @@ fn hexproof_from_activated_and_triggered_abilities() {
     // An activated ability P0 controls: the Drake isn't a legal choice as it's activated
     // (another creature of the same player is).
     let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
-    t.activate(P0, sorcerer, 0, &[Entity::Object(drake)]).unwrap();
+    t.activate(P0, sorcerer, 0, &[Entity::Object(drake)])
+        .unwrap();
     let choices = offered(&t);
     assert!(choices.contains(&Entity::Object(bears)));
     assert!(!choices.contains(&Entity::Object(drake)));
@@ -161,7 +165,8 @@ fn hexproof_from_activated_and_triggered_abilities() {
     let mut t = TestGame::new(2);
     let drake = t.battlefield(P1, "Volatile Stormdrake");
     let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
-    t.activate(P1, sorcerer, 0, &[Entity::Object(drake)]).unwrap();
+    t.activate(P1, sorcerer, 0, &[Entity::Object(drake)])
+        .unwrap();
     assert_eq!(top_targets(&t), vec![Entity::Object(drake)]);
     t.resolve_all();
     assert_eq!(t.obj_now(drake).damage, 1);

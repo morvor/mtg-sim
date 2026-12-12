@@ -58,7 +58,11 @@ inventory::submit! { EffectPattern { name: "gains your choice of [abilities]", p
 /// "As ~ becomes attached to a creature, choose a color." (Sanctuary Blade): the choice is
 /// made as the Equipment becomes attached, each time it does (`choices.rs`,
 /// [`crate::choices::AS_ATTACHED_CHOOSE_COLOR`]).
-fn as_attached_choose(l: &str, text: &str, _ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn as_attached_choose(
+    l: &str,
+    text: &str,
+    _ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     if end(l) != "as ~ becomes attached to a creature, choose a color" {
         return None;
     }
@@ -76,7 +80,11 @@ inventory::submit! { super::StaticPattern { name: "as ~ becomes attached to a cr
 /// permanent, which is the one its later abilities see ("Equipped creature gets +2/+0 and
 /// has protection from the last chosen color", "Prevent all damage that would be dealt to
 /// enchanted creature by sources of the last chosen color"; CR 607.2d).
-fn last_chosen_color(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn last_chosen_color(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     if !l.contains("the last chosen color") {
         return None;
     }
@@ -108,8 +116,7 @@ fn choose_several(l: &str, _b: &mut Builder) -> Option<Effect> {
         let list = list.replace(", and ", ", ").replace(" and ", ", ");
         let v: Vec<String> = list.split(", ").map(|s| s.trim().to_string()).collect();
         if v.len() <= n as usize
-            || v
-                .iter()
+            || v.iter()
                 .any(|k| crate::keywords::KeywordKind::from_name(k).is_none())
         {
             return None;
@@ -125,7 +132,11 @@ fn choose_several(l: &str, _b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "choose two [values]", priority: 60, parse: choose_several } }
 
 /// "Basic lands of the first chosen type are the second chosen type."
-fn first_type_are_second(l: &str, text: &str, _ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn first_type_are_second(
+    l: &str,
+    text: &str,
+    _ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let subj = end(l).strip_suffix(" of the first chosen type are the second chosen type")?;
     let (f, true, tail) = parse_object_phrase(subj)? else {
         return None;
@@ -181,7 +192,11 @@ fn first_type_becomes_second(l: &str, _b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "each [land] of the first chosen type becomes the second chosen type", priority: 60, parse: first_type_becomes_second } }
 
 /// "Humans you control have each of the chosen abilities."
-fn have_each_chosen_ability(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn have_each_chosen_ability(
+    l: &str,
+    text: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     if !end(l).ends_with(" have each of the chosen abilities") {
         return None;
     }
@@ -275,16 +290,17 @@ inventory::submit! { EffectPattern { name: "that number (the chosen number)", pr
 fn exactly_the_chosen_number(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("if that ")?;
     let (c, rest) = r.split_once(", ")?;
-    let (zone, quality) = if let Some(q) = c.strip_prefix("library contains exactly the chosen number of cards ") {
-        (ZoneKind::Library, q)
-    } else if let Some(q) = c
-        .strip_prefix("opponent reveals exactly the chosen number of cards ")
-        .or_else(|| c.strip_prefix("player reveals exactly the chosen number of cards "))
-    {
-        (ZoneKind::Hand, q)
-    } else {
-        return None;
-    };
+    let (zone, quality) =
+        if let Some(q) = c.strip_prefix("library contains exactly the chosen number of cards ") {
+            (ZoneKind::Library, q)
+        } else if let Some(q) = c
+            .strip_prefix("opponent reveals exactly the chosen number of cards ")
+            .or_else(|| c.strip_prefix("player reveals exactly the chosen number of cards "))
+        {
+            (ZoneKind::Hand, q)
+        } else {
+            return None;
+        };
     let quality = match quality {
         "with the chosen name" => Filter::ChosenName,
         "of the chosen color" => Filter::ChosenColor,
@@ -410,7 +426,10 @@ fn x_is_the_chosen_number(l: &str, b: &mut Builder) -> Option<Effect> {
             return None;
         }
         minus = Some(n);
-        text = format!("{head} {SENTINEL} damage{}", &text[at + " minus x damage".len()..]);
+        text = format!(
+            "{head} {SENTINEL} damage{}",
+            &text[at + " minus x damage".len()..]
+        );
     }
     let targets = b.targets.len();
     let Some(mut e) = parse_clause(&text, b) else {
@@ -419,7 +438,8 @@ fn x_is_the_chosen_number(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     if let Some(n) = minus {
         let from = serde_json::to_value(Value::c(SENTINEL)).ok()?;
-        let to = serde_json::to_value(Value::Diff(Box::new(Value::c(n)), Box::new(Value::X))).ok()?;
+        let to =
+            serde_json::to_value(Value::Diff(Box::new(Value::c(n)), Box::new(Value::X))).ok()?;
         let mut k = 0;
         let v = replace_value(serde_json::to_value(&e).ok()?, &from, &to, &mut k);
         if k != 1 {
@@ -428,7 +448,12 @@ fn x_is_the_chosen_number(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         e = serde_json::from_value(v).ok()?;
     }
-    Some(Effect::seq(vec![Effect::SetX { value: Value::Chosen }, e]))
+    Some(Effect::seq(vec![
+        Effect::SetX {
+            value: Value::Chosen,
+        },
+        e,
+    ]))
 }
 
 inventory::submit! { EffectPattern { name: "where X is the chosen number", priority: 60, parse: x_is_the_chosen_number } }
@@ -445,8 +470,16 @@ fn replace_value(
         return to.clone();
     }
     match v {
-        J::Array(a) => J::Array(a.into_iter().map(|x| replace_value(x, from, to, n)).collect()),
-        J::Object(m) => J::Object(m.into_iter().map(|(k, x)| (k, replace_value(x, from, to, n))).collect()),
+        J::Array(a) => J::Array(
+            a.into_iter()
+                .map(|x| replace_value(x, from, to, n))
+                .collect(),
+        ),
+        J::Object(m) => J::Object(
+            m.into_iter()
+                .map(|(k, x)| (k, replace_value(x, from, to, n)))
+                .collect(),
+        ),
         x => x,
     }
 }

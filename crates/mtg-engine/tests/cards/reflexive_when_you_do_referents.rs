@@ -72,13 +72,12 @@ fn dain_ironfoot_attaches_the_axe_token_it_created() {
     t.answer_targets(P0, &[Entity::Object(bears)]);
     t.enter(P0, "Dáin Ironfoot");
     t.resolve_all();
-    let axe = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|o| t.obj(*o).is_token() && t.obj(*o).chars.name == "Axe")
-        .expect("Axe token");
+    let axe =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.obj(*o).is_token() && t.obj(*o).chars.name == "Axe")
+            .expect("Axe token");
     assert_eq!(t.obj(axe).attached_to, Some(Entity::Object(bears)));
     assert_eq!(t.pt(bears), (3, 2));
 }

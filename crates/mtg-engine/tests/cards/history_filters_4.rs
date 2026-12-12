@@ -66,7 +66,10 @@ fn boxing_ring_needs_a_creature_you_control_that_fought_this_turn() {
     // The bear fought this turn, but it's gone: you no longer control it.
     assert!(t.activate(P0, ring, 0, &[]).is_err());
     let bear2 = t.battlefield(P0, "Grizzly Bears");
-    assert!(t.activate(P0, ring, 0, &[]).is_err(), "the new bear didn't fight");
+    assert!(
+        t.activate(P0, ring, 0, &[]).is_err(),
+        "the new bear didn't fight"
+    );
     let elf = t.battlefield(P1, "Llanowar Elves");
     t.lands(P0, "Forest", 1);
     let prey2 = t.hand(P0, "Prey Upon");
@@ -119,13 +122,12 @@ fn captain_nghathrod_takes_a_card_milled_this_turn_not_one_discarded() {
     t.library_top(P1, "Grizzly Bears");
     t.g.mill(P1, 1);
     t.g.flush_events();
-    let milled = *t
-        .g
-        .player(P1)
-        .graveyard
-        .iter()
-        .find(|o| !gy_before.contains(o))
-        .unwrap();
+    let milled =
+        *t.g.player(P1)
+            .graveyard
+            .iter()
+            .find(|o| !gy_before.contains(o))
+            .unwrap();
     assert_eq!(t.g.obj(milled).chars.name, "Grizzly Bears");
     let in_gy_discarded = *gy_before.iter().next().unwrap();
     t.answer_targets(P0, &[Entity::Object(in_gy_discarded)]);
@@ -134,7 +136,11 @@ fn captain_nghathrod_takes_a_card_milled_this_turn_not_one_discarded() {
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert_eq!(count_named(&t, P0, "Grizzly Bears"), 1, "the milled card");
-    assert_eq!(count_named(&t, P0, "Hill Giant"), 0, "not the discarded one");
+    assert_eq!(
+        count_named(&t, P0, "Hill Giant"),
+        0,
+        "not the discarded one"
+    );
 }
 
 #[test]
@@ -298,7 +304,11 @@ fn emrakul_the_world_anew_has_protection_from_permanents_cast_this_turn() {
     let bears = t.g.current(b);
     t.g.deal_damage(bears, Entity::Object(emrakul), 2, false);
     t.g.flush_events();
-    assert_eq!(t.obj_now(emrakul).damage, 0, "the bears were cast this turn");
+    assert_eq!(
+        t.obj_now(emrakul).damage,
+        0,
+        "the bears were cast this turn"
+    );
     t.g.deal_damage(placed, Entity::Object(emrakul), 3, false);
     t.g.flush_events();
     assert_eq!(t.obj_now(emrakul).damage, 3, "the giant wasn't cast");
@@ -320,7 +330,12 @@ fn activated_sleeper_copies_a_creature_card_put_into_a_graveyard_from_the_battle
     let s = t.enter(P0, "Activated Sleeper");
     assert_eq!(offered_choice(&t, P0), vec![Entity::Object(died)]);
     assert_eq!(t.obj_now(s).chars.name.as_str(), "Hill Giant");
-    assert!(t.obj_now(s).chars.subtypes.iter().any(|x| x.as_str() == "Phyrexian"));
+    assert!(t
+        .obj_now(s)
+        .chars
+        .subtypes
+        .iter()
+        .any(|x| x.as_str() == "Phyrexian"));
 }
 
 #[test]
@@ -332,7 +347,12 @@ fn kutzils_flanker_counts_creatures_that_left_the_battlefield_under_your_control
     let b = t.battlefield(P0, "Llanowar Elves");
     let theirs = t.battlefield(P1, "Hill Giant");
     t.g.destroy(a, None);
-    t.g.move_object(b, Zone::Hand(P0), mtg_engine::events::MoveCause::Return, None);
+    t.g.move_object(
+        b,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Return,
+        None,
+    );
     t.g.destroy(theirs, None);
     t.g.flush_events();
     t.lands(P0, "Plains", 3);
@@ -436,7 +456,10 @@ fn gimli_isnt_indestructible_after_one_of_your_creatures_died() {
     t.resolve_all();
     t.g.destroy(gimli, None);
     t.resolve_all();
-    assert!(!t.on_battlefield(gimli), "an opponent's creature doesn't count");
+    assert!(
+        !t.on_battlefield(gimli),
+        "an opponent's creature doesn't count"
+    );
 }
 
 #[test]
@@ -447,7 +470,10 @@ fn masters_manufactory_needs_it_or_another_artifact_to_have_entered_under_your_c
     let m = t.battlefield(P0, "Master's Guide-Mural // Master's Manufactory");
     mtg_engine::dfc::transform(&mut t.g, m);
     t.g.recompute();
-    assert!(t.activate(P0, m, 0, &[]).is_err(), "nothing entered this turn");
+    assert!(
+        t.activate(P0, m, 0, &[]).is_err(),
+        "nothing entered this turn"
+    );
     t.enter(P1, "Ornithopter");
     t.g.flush_events();
     assert!(t.activate(P0, m, 0, &[]).is_err(), "not under your control");
@@ -589,7 +615,9 @@ fn admiral_beckett_brass_takes_from_a_player_dealt_combat_damage_by_three_pirate
     assert_supported("Admiral Beckett Brass");
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Admiral Beckett Brass");
-    let pirates: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P0, "Fathom Fleet Captain")).collect();
+    let pirates: Vec<ObjectId> = (0..3)
+        .map(|_| t.battlefield(P0, "Fathom Fleet Captain"))
+        .collect();
     let mine = t.battlefield(P1, "Hill Giant");
     let other = t.battlefield(P2, "Hill Giant");
     // Two Pirates hit P2, three hit P1.
@@ -606,7 +634,10 @@ fn admiral_beckett_brass_takes_from_a_player_dealt_combat_damage_by_three_pirate
     t.resolve_all();
     let c = offered(&t, P0);
     assert!(c.contains(&Entity::Object(mine)));
-    assert!(!c.contains(&Entity::Object(other)), "only two Pirates hit P2");
+    assert!(
+        !c.contains(&Entity::Object(other)),
+        "only two Pirates hit P2"
+    );
     assert_eq!(t.obj_now(mine).controller, P0);
 }
 
@@ -646,7 +677,10 @@ fn temple_of_power_transforms_after_four_noncombat_damage_from_red_sources() {
     t.g.deal_damage(red, Entity::Player(P1), 2, true);
     t.g.deal_damage(red, Entity::Player(P1), 3, false);
     t.g.flush_events();
-    assert!(t.activate(P0, temple, 1, &[]).is_err(), "3 noncombat damage from your red sources");
+    assert!(
+        t.activate(P0, temple, 1, &[]).is_err(),
+        "3 noncombat damage from your red sources"
+    );
     t.g.deal_damage(red, Entity::Player(P1), 1, false);
     t.g.flush_events();
     t.activate(P0, temple, 1, &[]).unwrap();
@@ -661,7 +695,10 @@ fn suffocation_can_be_cast_only_after_a_red_instant_or_sorcery_dealt_you_damage(
     let green = t.battlefield(P1, "Grizzly Bears");
     t.g.deal_damage(green, Entity::Player(P0), 2, false);
     t.g.flush_events();
-    assert!(t.cast_with(P0, s, &[]).is_err(), "not a red instant or sorcery");
+    assert!(
+        t.cast_with(P0, s, &[]).is_err(),
+        "not a red instant or sorcery"
+    );
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Mountain", 1);
     let shock = t.hand(P1, "Shock");
@@ -724,7 +761,11 @@ fn confounding_conundrum_bounces_a_land_after_the_second_land_of_the_turn() {
     t.enter(P1, "Island");
     t.g.flush_events();
     t.resolve_all();
-    assert_eq!(t.g.permanents_controlled_by(P1).len(), 1, "one returned to hand");
+    assert_eq!(
+        t.g.permanents_controlled_by(P1).len(),
+        1,
+        "one returned to hand"
+    );
 }
 
 #[test]
@@ -743,7 +784,11 @@ fn antagonism_spares_a_player_whose_opponent_was_dealt_damage() {
     t.g.flush_events();
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert_eq!(t.life(P0), 20, "P0's opponent P1 was dealt damage this turn");
+    assert_eq!(
+        t.life(P0),
+        20,
+        "P0's opponent P1 was dealt damage this turn"
+    );
 }
 
 #[test]
@@ -771,7 +816,10 @@ fn ramses_wins_when_a_player_attacked_by_your_assassin_loses() {
     // The game ends during the combat damage step.
     assert!(t.g.run_until(10_000, |g| g.result.is_some()));
     assert!(t.has_lost(P1));
-    assert_eq!(t.g.result, Some(mtg_engine::game::GameResult::Win(vec![P0])));
+    assert_eq!(
+        t.g.result,
+        Some(mtg_engine::game::GameResult::Win(vec![P0]))
+    );
 }
 
 #[test]
@@ -817,12 +865,17 @@ fn rootha_makes_an_elemental_as_big_as_the_greatest_instant_or_sorcery_cast_this
     t.lands(P1, "Mountain", 1);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
-    let el: Vec<ObjectId> = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.subtypes.iter().any(|s| s.as_str() == "Elemental"))
-        .collect();
+    let el: Vec<ObjectId> =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| {
+                t.g.obj(*o)
+                    .chars
+                    .subtypes
+                    .iter()
+                    .any(|s| s.as_str() == "Elemental")
+            })
+            .collect();
     assert_eq!(el.len(), 1);
     assert_eq!(t.pt(el[0]), (3, 3), "Divination's mana value");
 }
@@ -873,7 +926,10 @@ fn sirens_call_destroys_creatures_that_didnt_attack_if_controlled_since_the_turn
     assert!(t.on_battlefield(attacker));
     assert!(!t.on_battlefield(stayer), "didn't attack");
     assert!(t.on_battlefield(wall), "a Wall");
-    assert!(t.on_battlefield(newcomer), "not controlled since the turn began");
+    assert!(
+        t.on_battlefield(newcomer),
+        "not controlled since the turn began"
+    );
 }
 
 // --- batch 7: counters removed, same name as a spell cast this turn ---------------------
@@ -912,7 +968,10 @@ fn churning_reservoir_counts_a_permanent_with_oil_put_into_a_graveyard() {
 #[test]
 fn twinning_glass_casts_a_card_named_like_a_spell_cast_this_turn() {
     cr!("601.2", "118.9");
-    ruling!("Twinning Glass", "It doesn’t matter who cast the first spell.");
+    ruling!(
+        "Twinning Glass",
+        "It doesn’t matter who cast the first spell."
+    );
     assert_supported("Twinning Glass");
     let mut t = TestGame::new(2);
     let tg = t.battlefield(P0, "Twinning Glass");
@@ -940,7 +999,11 @@ fn twinning_glass_casts_a_card_named_like_a_spell_cast_this_turn() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(offered, vec![Entity::Object(mine)], "not the Lightning Bolt");
+    assert_eq!(
+        offered,
+        vec![Entity::Object(mine)],
+        "not the Lightning Bolt"
+    );
 }
 
 #[test]
@@ -981,7 +1044,10 @@ fn veterans_voice_target_stays_legal_after_the_aura_moves_to_it() {
     t.g.attach(voice, Entity::Object(bear));
     t.advance_to(P0, Step::PrecombatMain);
     t.activate(P0, voice, 0, &[Entity::Object(elf)]).unwrap();
-    assert!(t.g.obj(bear).tapped, "the cost tapped the enchanted creature");
+    assert!(
+        t.g.obj(bear).tapped,
+        "the cost tapped the enchanted creature"
+    );
     // In response, the Aura moves onto the target: it isn't the creature tapped this
     // way, so the target is still legal (CR 608.2b).
     t.g.attach(voice, Entity::Object(elf));
@@ -1085,16 +1151,24 @@ fn everything_comes_to_dust_spares_creatures_sharing_a_type_with_a_convoker() {
     assert_supported("Everything Comes to Dust");
     use mtg_engine::object::CastMethod;
     let mut t = TestGame::new(2);
-    let knights: Vec<ObjectId> = (0..2).map(|_| t.battlefield(P0, "Youthful Knight")).collect();
+    let knights: Vec<ObjectId> = (0..2)
+        .map(|_| t.battlefield(P0, "Youthful Knight"))
+        .collect();
     let their_knight = t.battlefield(P1, "Youthful Knight");
     let bears = t.battlefield(P1, "Grizzly Bears");
     let thopter = t.battlefield(P1, "Ornithopter");
     t.lands(P0, "Plains", 8);
     let ecd = t.hand(P0, "Everything Comes to Dust");
-    t.answer_choose(P0, &[Entity::Object(knights[0]), Entity::Object(knights[1])]);
+    t.answer_choose(
+        P0,
+        &[Entity::Object(knights[0]), Entity::Object(knights[1])],
+    );
     t.cast(P0, ecd).method(CastMethod::Normal).go();
     t.resolve_all();
-    assert!(t.on_battlefield(knights[0]) && t.on_battlefield(their_knight), "Humans and Knights stay");
+    assert!(
+        t.on_battlefield(knights[0]) && t.on_battlefield(their_knight),
+        "Humans and Knights stay"
+    );
     assert!(!t.on_battlefield(bears));
     assert!(!t.on_battlefield(thopter), "all artifacts");
 }
@@ -1150,7 +1224,10 @@ fn giant_albatross_destroys_the_creatures_that_dealt_damage_to_it() {
     t.g.flush_events();
     t.resolve_all();
     assert!(!t.on_battlefield(albatross));
-    assert!(!t.on_battlefield(hitter), "it dealt damage to the Albatross");
+    assert!(
+        !t.on_battlefield(hitter),
+        "it dealt damage to the Albatross"
+    );
     assert!(t.on_battlefield(other));
 }
 
@@ -1207,7 +1284,10 @@ fn avatar_aang_transforms_once_all_four_bendings_happened_this_turn() {
     let mut t = TestGame::new(2);
     let aang = t.battlefield(P0, "Avatar Aang // Aang, Master of Elements");
     let before = t.hand_size(P0);
-    for (i, b) in ["waterbend", "earthbend", "firebend", "airbend"].iter().enumerate() {
+    for (i, b) in ["waterbend", "earthbend", "firebend", "airbend"]
+        .iter()
+        .enumerate()
+    {
         mtg_engine::kwa::emit(&mut t.g, b, P0, None, 0);
         t.g.flush_events();
         t.resolve_all();
@@ -1235,7 +1315,11 @@ fn satoru_draws_only_for_creatures_not_cast_with_mana() {
     t.enter(P0, "Hill Giant");
     t.g.flush_events();
     t.resolve_all();
-    assert_eq!(t.hand_size(P0), before + 1, "put onto the battlefield, not cast");
+    assert_eq!(
+        t.hand_size(P0),
+        before + 1,
+        "put onto the battlefield, not cast"
+    );
     t.lands(P0, "Forest", 2);
     let b = t.hand(P0, "Grizzly Bears");
     let before = t.hand_size(P0);
@@ -1256,7 +1340,11 @@ fn sasaya_flips_with_seven_land_cards_in_hand() {
     t.hand(P0, "Grizzly Bears");
     t.activate(P0, sasaya, 0, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.obj_now(sasaya).chars.name.as_str(), "Sasaya, Orochi Ascendant", "six lands");
+    assert_eq!(
+        t.obj_now(sasaya).chars.name.as_str(),
+        "Sasaya, Orochi Ascendant",
+        "six lands"
+    );
     t.hand(P0, "Forest");
     t.activate(P0, sasaya, 0, &[]).unwrap();
     t.resolve_all();
@@ -1346,7 +1434,11 @@ fn stalwart_successor_adds_a_counter_only_the_first_time_each_creature_gets_coun
     t.g.add_counters(Entity::Object(a), "+1/+1", 1, None);
     t.g.flush_events();
     t.resolve_all();
-    assert_eq!(t.counters(a, "+1/+1"), 2, "its own counter is the second time");
+    assert_eq!(
+        t.counters(a, "+1/+1"),
+        2,
+        "its own counter is the second time"
+    );
     t.g.add_counters(Entity::Object(a), "+1/+1", 1, None);
     t.g.flush_events();
     t.resolve_all();
@@ -1371,7 +1463,10 @@ fn shelob_copies_a_dying_creature_a_spider_of_yours_damaged_this_turn() {
     t.g.destroy(other, None);
     t.g.flush_events();
     t.resolve_all();
-    assert!(t.named_on_battlefield("Grizzly Bears").is_empty(), "not damaged by a Spider");
+    assert!(
+        t.named_on_battlefield("Grizzly Bears").is_empty(),
+        "not damaged by a Spider"
+    );
     // The Hill Giant was dealt deathtouch damage by the Spider ("Other Spiders you control
     // have deathtouch"), so it died as state-based actions were checked (CR 704.5h).
     assert!(!t.g.is_live(hit));

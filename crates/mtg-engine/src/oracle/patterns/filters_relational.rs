@@ -245,8 +245,10 @@ pub fn unresolved(a: &AbilityDef) -> bool {
                     for part in parts {
                         if let serde_json::Value::Object(pm) = part {
                             // "Exile one or more ... with total mana value X" (`cost_sets.rs`).
-                            if let Some(serde_json::Value::Object(any)) = pm.get_mut("AnyNumberOf") {
-                                if let Some(serde_json::Value::Object(inner)) = any.get_mut("part") {
+                            if let Some(serde_json::Value::Object(any)) = pm.get_mut("AnyNumberOf")
+                            {
+                                if let Some(serde_json::Value::Object(inner)) = any.get_mut("part")
+                                {
                                     for key in ["Sacrifice", "Exile"] {
                                         strip_filter(inner, key);
                                     }
@@ -887,9 +889,10 @@ fn other_than<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         // is, not part of what it isn't.
         if x.contains(" from ") {
             if let Filter::And(v) = &f {
-                let (place, kind): (Vec<Filter>, Vec<Filter>) = v.iter().cloned().partition(|p| {
-                    matches!(p, Filter::InZone(_) | Filter::OwnedBy(_))
-                });
+                let (place, kind): (Vec<Filter>, Vec<Filter>) = v
+                    .iter()
+                    .cloned()
+                    .partition(|p| matches!(p, Filter::InZone(_) | Filter::OwnedBy(_)));
                 if !place.is_empty() && !kind.is_empty() {
                     let mut out = vec![Filter::not(Filter::and(kind))];
                     out.extend(place);

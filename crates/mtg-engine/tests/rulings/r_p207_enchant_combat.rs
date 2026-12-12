@@ -305,7 +305,9 @@ fn distracting_geist_targets_only_creatures_of_the_player_it_attacks() {
     t.lands(P0, "Plains", 1);
     t.lands(P0, "Wastes", 4);
     t.cast(P0, card)
-        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Disturb))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Disturb,
+        ))
         .target(bears)
         .go();
     t.resolve_all();
@@ -321,7 +323,10 @@ fn distracting_geist_targets_only_creatures_of_the_player_it_attacks() {
         &mut t,
         &[(other, Entity::Player(P1)), (bears, Entity::Player(P2))],
     );
-    assert_eq!(target_candidates(&t, P0, from), vec![vec![Entity::Object(p2s)]]);
+    assert_eq!(
+        target_candidates(&t, P0, from),
+        vec![vec![Entity::Object(p2s)]]
+    );
     t.resolve_all();
     assert!(!t.obj_now(p1s).tapped);
     assert!(t.obj_now(p2s).tapped);

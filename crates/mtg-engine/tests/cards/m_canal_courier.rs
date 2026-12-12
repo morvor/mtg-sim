@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn unblockable_when_it_and_another_attack_different_players() {
     cr!("508.1", "509.1b");
-    ruling!("Canal Courier", "Both Canal Courier and the other creature must attack different players");
+    ruling!(
+        "Canal Courier",
+        "Both Canal Courier and the other creature must attack different players"
+    );
     let mut t = TestGame::new(3);
     let courier = t.battlefield(P0, "Canal Courier");
     let bear = t.battlefield(P0, "Grizzly Bears");

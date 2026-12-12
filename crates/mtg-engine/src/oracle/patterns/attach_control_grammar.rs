@@ -268,9 +268,8 @@ fn p_attach(l: &str, b: &mut Builder) -> Option<Effect> {
     // Tormentor): an opponent chosen as it's performed.
     if let Some(a) = r.strip_suffix(" to one of your opponents") {
         let saved = (b.targets.len(), b.it.clone());
-        let parsed = attachments(a, b).filter(|(w, rest)| {
-            end(rest).is_empty() && matches!(w, Sel::Choose { .. })
-        });
+        let parsed = attachments(a, b)
+            .filter(|(w, rest)| end(rest).is_empty() && matches!(w, Sel::Choose { .. }));
         let Some((what, _)) = parsed else {
             b.targets.truncate(saved.0);
             b.it = saved.1;
@@ -284,10 +283,7 @@ fn p_attach(l: &str, b: &mut Builder) -> Option<Effect> {
                 who: PlayerRef::You,
                 kind: ChoiceKind::Opponent,
             },
-            crate::kw::attach_choice::attach_chosen(
-                what,
-                Sel::Players(PlayerRef::ChosenOpponent),
-            ),
+            crate::kw::attach_choice::attach_chosen(what, Sel::Players(PlayerRef::ChosenOpponent)),
         ]));
     }
     // The attachment phrase may itself contain " to " ("target Aura attached to a
@@ -657,8 +653,7 @@ fn entry_recipient(s: &str, b: &mut Builder) -> Option<Sel> {
     let s = s.trim();
     if let Some(r) = s.strip_prefix("a ").or_else(|| s.strip_prefix("an ")) {
         let (f, plural, rest) = parse_object_phrase(r)?;
-        if plural || !end(rest).is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield)
-        {
+        if plural || !end(rest).is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
             return None;
         }
         let f = super::filters_relational::resolve_referent(f, b)?;
@@ -731,7 +726,9 @@ fn with_entry_attachment(e: Effect, to: &Sel) -> Option<Effect> {
     let to = serde_json::to_value(to).ok()?;
     let mut n = 0;
     walk(&mut json, &to, &mut n);
-    (n == 1).then(|| serde_json::from_value(json).ok()).flatten()
+    (n == 1)
+        .then(|| serde_json::from_value(json).ok())
+        .flatten()
 }
 
 /// What the one `Move` onto the battlefield in `e` moves.
@@ -939,7 +936,9 @@ fn p_unattach_from(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = r.strip_prefix("an ").or_else(|| r.strip_prefix("a "))?;
     let (what, from) = r.split_once(" from ")?;
     let (fa, plural_a, rest_a) = parse_object_phrase(what)?;
-    let from = from.strip_prefix("a ").or_else(|| from.strip_prefix("an "))?;
+    let from = from
+        .strip_prefix("a ")
+        .or_else(|| from.strip_prefix("an "))?;
     let (fh, plural_h, rest_h) = parse_object_phrase(from)?;
     if plural_a || plural_h || !end(rest_a).is_empty() || !end(rest_h).is_empty() {
         return None;
@@ -1018,10 +1017,7 @@ fn p_when_you_lose_control(l: &str, b: &mut Builder) -> Option<Effect> {
             super::triggers_delayed::capture(&wrapped)?
         };
         for s in s2 {
-            if !stores
-                .iter()
-                .any(|x| format!("{x:?}") == format!("{s:?}"))
-            {
+            if !stores.iter().any(|x| format!("{x:?}") == format!("{s:?}")) {
                 stores.push(s);
             }
         }
@@ -1050,10 +1046,7 @@ inventory::submit! { EffectPattern { name: "attach grammar: when you lose contro
 /// those it can equip.
 fn f_if_put_this_way_attach(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
-    let Some(r) = l
-        .strip_prefix("if an ")
-        .or_else(|| l.strip_prefix("if a "))
-    else {
+    let Some(r) = l.strip_prefix("if an ").or_else(|| l.strip_prefix("if a ")) else {
         return false;
     };
     let Some((noun, instr)) = r.split_once(" is put onto the battlefield this way, ") else {

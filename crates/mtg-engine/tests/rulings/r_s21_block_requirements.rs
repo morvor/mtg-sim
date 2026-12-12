@@ -22,7 +22,11 @@ fn at_p1(attackers: &[ObjectId]) -> Vec<(ObjectId, Entity)> {
 /// P1 declares `blocks` in the declare blockers step, and the game stops after it with
 /// the blocks made (an illegal declaration is replaced by a legal one, CR 509.1).
 fn declare_blocks(t: &mut TestGame, blocks: &[(ObjectId, ObjectId)]) {
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks.to_vec()),
+    );
     go_to(t, Step::DeclareBlockers);
 }
 
@@ -78,7 +82,11 @@ fn only_one_creature_must_block_the_creature_that_must_be_blocked() {
     assert!(legal_blocks(&mut t, P1, &[(x, bears)]));
     assert!(legal_blocks(&mut t, P1, &[(x, bears), (y, bears)]));
     assert!(legal_blocks(&mut t, P1, &[(x, bears), (y, giant)]));
-    assert!(legal_blocks(&mut t, P1, &[(z, bears), (x, giant), (y, giant)]));
+    assert!(legal_blocks(
+        &mut t,
+        P1,
+        &[(z, bears), (x, giant), (y, giant)]
+    ));
     assert!(!legal_blocks(&mut t, P1, &[]));
     assert!(!legal_blocks(&mut t, P1, &[(x, giant), (y, giant)]));
     declare_blocks(&mut t, &[(z, bears), (y, giant)]);
@@ -161,7 +169,11 @@ fn lure_doesnt_make_tapped_or_restricted_creatures_block_nor_force_a_cost() {
     assert!(legal_blocks(&mut t, P1, &[(free, bears)]));
     assert!(!legal_blocks(&mut t, P1, &[]));
     assert!(!legal_blocks(&mut t, P1, &[(free, bears), (tapped, bears)]));
-    assert!(!legal_blocks(&mut t, P1, &[(free, bears), (pacified, bears)]));
+    assert!(!legal_blocks(
+        &mut t,
+        P1,
+        &[(free, bears), (pacified, bears)]
+    ));
     declare_blocks(&mut t, &[]);
     // The illegal "no blocks" declaration was replaced: the Hill Giant blocks.
     assert_eq!(blocks_now(&t), vec![(free, bears)]);

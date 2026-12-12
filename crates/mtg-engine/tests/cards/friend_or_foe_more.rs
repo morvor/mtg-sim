@@ -35,7 +35,11 @@ fn zndrsplts_judgment_friends_copy_foes_bounce() {
     t.battlefield(P0, "Grizzly Bears");
     let lions = t.battlefield(P1, "Savannah Lions");
     cast(&mut t, "Zndrsplt's Judgment", "Island");
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 2, "a copy for P0");
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        2,
+        "a copy for P0"
+    );
     assert!(!t.on_battlefield(lions) && t.in_hand(P1, "Savannah Lions"));
 }
 

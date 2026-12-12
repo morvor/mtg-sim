@@ -23,13 +23,12 @@ fn shimian_specter_exiles_the_chosen_cards_name() {
     t.resolve_all();
     assert!(!t.in_hand(P1, "Grizzly Bears"), "{}", t.dump_log());
     assert!(!t.in_graveyard(P1, "Grizzly Bears"), "{}", t.dump_log());
-    let bears_in_library = t
-        .g
-        .player(P1)
-        .library
-        .iter()
-        .filter(|c| t.g.obj(**c).chars.name == "Grizzly Bears")
-        .count();
+    let bears_in_library =
+        t.g.player(P1)
+            .library
+            .iter()
+            .filter(|c| t.g.obj(**c).chars.name == "Grizzly Bears")
+            .count();
     assert_eq!(bears_in_library, 0, "{}", t.dump_log());
 }
 
@@ -95,7 +94,8 @@ fn plague_reaver_returns_under_the_chosen_opponents_control() {
     t.hand(P0, "Forest");
     t.hand(P0, "Forest");
     t.set_step(P0, Step::PrecombatMain);
-    t.activate(P0, r, 0, &[Entity::Player(P1)]).expect("activates");
+    t.activate(P0, r, 0, &[Entity::Player(P1)])
+        .expect("activates");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Plague Reaver"));
     t.advance_to(P1, Step::Upkeep);

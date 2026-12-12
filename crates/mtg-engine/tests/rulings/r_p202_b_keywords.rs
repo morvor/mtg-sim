@@ -187,7 +187,10 @@ fn hypnotic_siren_bestowed_triggers_the_stolen_creatures_constellation() {
     let (h0, h1) = (t.hand_size(P0), t.hand_size(P1));
     t.resolve();
     assert_eq!(t.obj_now(eidolon).controller, P0);
-    assert_eq!(triggers_on_stack(&t, "another enchantment you control enters"), 1);
+    assert_eq!(
+        triggers_on_stack(&t, "another enchantment you control enters"),
+        1
+    );
     let trig = *t.g.stack.last().unwrap();
     assert_eq!(t.obj(trig).controller, P0);
     t.resolve_all();
@@ -224,12 +227,11 @@ fn grub_blighting_to_zero_toughness_kills_only_after_the_ability_resolves() {
         t.g.recompute();
         assert!(t.on_battlefield(victim));
         assert_eq!(t.counters(victim, counters::MINUS1), 1);
-        let copies: Vec<ObjectId> = t
-            .g
-            .permanents()
-            .filter(|o| o.is_token() && o.controller == P0)
-            .map(|o| o.id)
-            .collect();
+        let copies: Vec<ObjectId> =
+            t.g.permanents()
+                .filter(|o| o.is_token() && o.controller == P0)
+                .map(|o| o.id)
+                .collect();
         assert_eq!(copies.len(), 1);
         // Now it dies.
         t.settle();

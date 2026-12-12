@@ -304,7 +304,10 @@ fn forum_filibuster_targets_when_the_token_is_created() {
     t.resolve_all();
     let s = t.named_on_battlefield("Bonesplitter");
     assert_eq!(s.len(), 1);
-    assert_eq!(t.obj_now(s[0]).attached_to, Some(Entity::Object(inkling[0])));
+    assert_eq!(
+        t.obj_now(s[0]).attached_to,
+        Some(Entity::Object(inkling[0]))
+    );
 }
 
 #[test]
@@ -453,7 +456,11 @@ fn inti_targets_when_you_discard() {
     t.resolve();
     // The reflexive ability and Inti's discard trigger both triggered.
     assert!(!t.g.stack.contains(&trig));
-    assert!(t.g.stack.iter().any(|s| targets_of(&t, *s) == vec![obj(inti)]));
+    assert!(t
+        .g
+        .stack
+        .iter()
+        .any(|s| targets_of(&t, *s) == vec![obj(inti)]));
     t.resolve_all();
     assert_eq!(t.counters(inti, counters::PLUS1), 1);
 }

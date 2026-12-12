@@ -19,7 +19,10 @@ pub const RIFTWATCHER: &str = "Aven Riftwatcher";
 /// as one: its "enters with" ability (vanishing) put three time counters on it.
 pub fn entered_as_riftwatcher(t: &TestGame, id: ObjectId) {
     let o = t.obj_now(id);
-    assert_eq!(o.chars.name, RIFTWATCHER, "{id:?} isn't a copy of {RIFTWATCHER}");
+    assert_eq!(
+        o.chars.name, RIFTWATCHER,
+        "{id:?} isn't a copy of {RIFTWATCHER}"
+    );
     assert_eq!(
         t.counters(id, counters::TIME),
         3,

@@ -276,7 +276,10 @@ fn feast_of_the_victorious_dead_counts_tokens_and_doesnt_target() {
     let greaves = t.battlefield(P0, "Lightning Greaves");
     assert!(t.g.attach(greaves, obj(shrouded)));
     t.g.recompute();
-    assert!(t.obj_now(shrouded).chars.has_keyword(mtg_engine::keywords::KeywordKind::Shroud));
+    assert!(t
+        .obj_now(shrouded)
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Shroud));
     let from = t.asked().len();
     end_step(&mut t);
     assert_eq!(t.life(P0), 22);

@@ -49,7 +49,11 @@ pub fn unearthed(t: &mut TestGame, p: PlayerId, name: &str, cost: &str) -> Objec
     unearth(t, p, card).expect("unearth");
     t.resolve_all();
     let now = t.g.current(card);
-    assert_eq!(t.g.obj(now).zone, Zone::Battlefield, "{name} wasn't unearthed");
+    assert_eq!(
+        t.g.obj(now).zone,
+        Zone::Battlefield,
+        "{name} wasn't unearthed"
+    );
     now
 }
 

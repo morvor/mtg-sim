@@ -28,7 +28,10 @@ fn name_of(t: &TestGame, id: ObjectId) -> String {
 #[test]
 fn the_controller_chooses_where_a_name_stickers_word_goes() {
     cr!("123.6b");
-    cr_example!("123.6b", "\"Dark Bear Cub,\" \"Bear Dark Cub,\" or \"Bear Cub Dark.\"");
+    cr_example!(
+        "123.6b",
+        "\"Dark Bear Cub,\" \"Bear Dark Cub,\" or \"Bear Cub Dark.\""
+    );
     let mut t = TestGame::new(2);
     let cub = t.battlefield(P0, "Bear Cub");
     let log = spy(&mut t, P0, |_g, _p, d| match d {

@@ -22,7 +22,10 @@ fn discards_the_last_card_drawn_this_turn() {
 #[test]
 fn cant_be_activated_without_that_card_in_hand() {
     cr!("602.2b", "118.3");
-    ruling!("Jandor's Ring", "If you do not have the card still in your hand, you can’t pay the cost.");
+    ruling!(
+        "Jandor's Ring",
+        "If you do not have the card still in your hand, you can’t pay the cost."
+    );
     let mut t = TestGame::new(2);
     let ring = t.battlefield(P0, "Jandor's Ring");
     t.lands(P0, "Plains", 2);
@@ -56,7 +59,10 @@ fn only_the_last_of_several_cards_drawn() {
 #[test]
 fn an_earlier_card_drawn_doesnt_do_once_the_last_one_left_your_hand() {
     cr!("602.2b", "118.3", "400.7");
-    ruling!("Jandor's Ring", "If you do not have the card still in your hand, you can’t pay the cost.");
+    ruling!(
+        "Jandor's Ring",
+        "If you do not have the card still in your hand, you can’t pay the cost."
+    );
     let mut t = TestGame::new(2);
     let ring = t.battlefield(P0, "Jandor's Ring");
     t.lands(P0, "Plains", 2);
@@ -65,7 +71,13 @@ fn an_earlier_card_drawn_doesnt_do_once_the_last_one_left_your_hand() {
     t.g.draw_cards(P0, 2);
     t.g.flush_events();
     // The last card drawn leaves your hand: the Bears drawn before it don't pay the cost.
-    let ogre = t.g.player(P0).hand.iter().copied().find(|c| t.g.obj(*c).chars.name == "Gray Ogre").unwrap();
+    let ogre =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .copied()
+            .find(|c| t.g.obj(*c).chars.name == "Gray Ogre")
+            .unwrap();
     t.g.discard(P0, ogre, None);
     t.g.flush_events();
     assert!(t.activate(P0, ring, 0, &[]).is_err());

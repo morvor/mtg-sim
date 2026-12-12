@@ -45,8 +45,16 @@ fn day_of_the_dragons_returns_every_exiled_card_even_if_the_dragons_are_gone() {
     t.resolve_all();
     // The Bears return; the Soldier tokens ceased to exist in exile.
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
-    assert_eq!(t.obj_now(t.named_on_battlefield("Grizzly Bears")[0]).controller, P0);
-    assert_ne!(t.named_on_battlefield("Grizzly Bears")[0], bear, "a new object");
+    assert_eq!(
+        t.obj_now(t.named_on_battlefield("Grizzly Bears")[0])
+            .controller,
+        P0
+    );
+    assert_ne!(
+        t.named_on_battlefield("Grizzly Bears")[0],
+        bear,
+        "a new object"
+    );
     assert_eq!(creature_count(&t, P0), 1);
 }
 
@@ -86,7 +94,10 @@ fn decorated(t: &mut TestGame, p: PlayerId, name: &str) -> (ObjectId, ObjectId, 
 }
 
 fn assert_exiled_cleanly(t: &TestGame, aura: ObjectId, eq: ObjectId) {
-    assert!(t.in_graveyard(P0, "Holy Strength"), "the Aura goes to the graveyard");
+    assert!(
+        t.in_graveyard(P0, "Holy Strength"),
+        "the Aura goes to the graveyard"
+    );
     assert!(!t.on_battlefield(aura));
     assert!(t.on_battlefield(eq), "the Equipment stays");
     assert_eq!(t.obj_now(eq).attached_to, None);
@@ -223,8 +234,9 @@ fn portcullis_trigger_is_ordered_with_other_enters_triggers() {
     let from = t.asked().len();
     enter(&mut t, P0, "Elvish Visionary");
     assert_eq!(t.stack_len(), 2);
-    assert!(t.asked()[from..].iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::Order { .. })));
+    assert!(t.asked()[from..]
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::Order { .. })));
 }
 
 #[test]

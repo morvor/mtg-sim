@@ -87,12 +87,11 @@ fn casual_variants_use_supplemental_zones_cards_and_implements() {
         vec![deck_with_supplements(), fillers(40)],
     );
     assert_eq!(t.g.player(P0).library.len(), 40);
-    let supplements: Vec<(String, bool)> = t
-        .g
-        .command
-        .iter()
-        .map(|id| (name_of(&t, *id), t.obj(*id).face_down))
-        .collect();
+    let supplements: Vec<(String, bool)> =
+        t.g.command
+            .iter()
+            .map(|id| (name_of(&t, *id), t.obj(*id).face_down))
+            .collect();
     assert_eq!(
         supplements,
         vec![

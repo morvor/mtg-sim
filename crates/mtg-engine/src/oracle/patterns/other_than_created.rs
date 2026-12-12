@@ -127,8 +127,7 @@ mod tests {
     }
 
     fn mentions(f: &Filter, what: &Filter) -> bool {
-        serde_json::to_string(f)
-            .is_ok_and(|s| s.contains(&serde_json::to_string(what).unwrap()))
+        serde_json::to_string(f).is_ok_and(|s| s.contains(&serde_json::to_string(what).unwrap()))
     }
 
     #[test]

@@ -41,7 +41,10 @@ impl KeywordRules for Ripple {
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
-        let Some(n) = name.strip_prefix(RIPPLE).and_then(|n| n.parse::<u32>().ok()) else {
+        let Some(n) = name
+            .strip_prefix(RIPPLE)
+            .and_then(|n| n.parse::<u32>().ok())
+        else {
             return false;
         };
         ripple(g, n, ctx);

@@ -181,9 +181,7 @@ fn a_creature_can_be_paired_with_only_one_other_creature() {
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {
-            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => {
-                Some(candidates)
-            }
+            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => Some(candidates),
             _ => None,
         })
         .unwrap();
@@ -455,15 +453,14 @@ fn an_ability_can_trigger_on_the_creature_it_is_paired_with() {
     );
     t.g.flush_events();
     t.settle();
-    let donna_triggers = t
-        .g
-        .stack
-        .iter()
-        .filter(|s| {
-            matches!(&t.g.obj(**s).stack.as_ref().unwrap().kind,
+    let donna_triggers =
+        t.g.stack
+            .iter()
+            .filter(|s| {
+                matches!(&t.g.obj(**s).stack.as_ref().unwrap().kind,
                 mtg_engine::object::StackKind::Triggered { source, .. } if *source == donna)
-        })
-        .count();
+            })
+            .count();
     assert_eq!(donna_triggers, 2);
     t.resolve_all();
     assert_eq!(t.life(P1), 18);

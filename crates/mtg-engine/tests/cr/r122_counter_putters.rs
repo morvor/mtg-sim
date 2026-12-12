@@ -14,15 +14,14 @@ use mtg_engine::*;
 /// Activates the activated ability of `source` whose text contains `needle`.
 fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId, needle: &str) {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(source)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(source)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, source, uid).expect("activation");
     t.g.flush_events();
@@ -244,6 +243,11 @@ fn if_you_would_put_counters_on_your_creature_or_yourself() {
     // loyalty cost's counter: not only counters put by an effect.
     let ajani = t.enter(P0, "Ajani, Caller of the Pride");
     assert_eq!(t.counters(ajani, counters::LOYALTY), 5);
-    activate(&mut t, P0, ajani, "Put a +1/+1 counter on up to one target creature");
+    activate(
+        &mut t,
+        P0,
+        ajani,
+        "Put a +1/+1 counter on up to one target creature",
+    );
     assert_eq!(t.counters(ajani, counters::LOYALTY), 7);
 }

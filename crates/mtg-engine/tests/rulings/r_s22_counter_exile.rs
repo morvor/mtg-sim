@@ -51,7 +51,10 @@ fn thranduils_decree_the_card_cant_be_cast_face_down_but_additional_costs_are_pa
     let basher = decree(&mut t, "Spined Basher");
     assert_eq!(t.zone(basher), Zone::Exile);
     t.lands(P0, "Swamp", 3);
-    assert_eq!(legal_cast_methods(&mut t, P0, basher), vec![CastMethod::Free]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, basher),
+        vec![CastMethod::Free]
+    );
     t.cast(P0, basher).method(CastMethod::Free).go();
     t.resolve_all();
     let b = t.named_on_battlefield("Spined Basher");

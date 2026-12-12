@@ -56,7 +56,11 @@ fn destroying_the_blocker_doesnt_make_the_attacker_unblocked() {
             t.battlefield(P0, "Hill Giant")
         };
         let blocker = t.battlefield(P1, "Grizzly Bears");
-        to_blockers(&mut t, &[(attacker, Entity::Player(P1))], &[(blocker, attacker)]);
+        to_blockers(
+            &mut t,
+            &[(attacker, Entity::Player(P1))],
+            &[(blocker, attacker)],
+        );
         // "Destroy target attacking or blocking creature."
         cast_new(&mut t, P0, "Divine Verdict", &[Entity::Object(blocker)]);
         t.resolve_all();

@@ -41,11 +41,7 @@ fn offered(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<ObjectId>> {
 fn offered_permanents(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<ObjectId>> {
     offered(t, p, from)
         .into_iter()
-        .filter(|c| {
-            !c.is_empty()
-                && c.iter()
-                    .all(|o| t.g.obj(*o).zone == Zone::Battlefield)
-        })
+        .filter(|c| !c.is_empty() && c.iter().all(|o| t.g.obj(*o).zone == Zone::Battlefield))
         .collect()
 }
 
@@ -197,7 +193,10 @@ fn show_and_tell_entry_choices_are_made_after_everyone_chose_a_card() {
         "Show and Tell",
         "If the cards being put onto the battlefield also require choices, those choices are made after all players choose their card. The active player makes choices for their card (if any), then the other players (if any) in turn order."
     );
-    ruling!("Show and Tell", "Players choose cards during resolution, not announcement.");
+    ruling!(
+        "Show and Tell",
+        "Players choose cards during resolution, not announcement."
+    );
     supported("Show and Tell");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -497,7 +496,12 @@ fn damage_dealt_to_each_opponent_at_once_is_one_life_gain_event() {
     );
     t.custom(P0, def, Zone::Hand(P0));
     let wurm = t.g.find_in_zone(Zone::Hand(P0), "Draining Wurm")[0];
-    let w = t.g.move_object(wurm, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    let w = t.g.move_object(
+        wurm,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     assert!(w.is_some());
     t.settle();
     t.resolve_all();
@@ -575,7 +579,10 @@ fn tempt_with_discovery_the_opponents_lands_enter_in_one_event() {
 #[test]
 fn twilights_call_all_the_creature_cards_enter_together() {
     cr!("101.4", "608.2f");
-    ruling!("Twilight's Call", "All the creature cards enter simultaneously.");
+    ruling!(
+        "Twilight's Call",
+        "All the creature cards enter simultaneously."
+    );
     supported("Twilight's Call");
     let mut t = TestGame::new(2);
     t.graveyard(P0, "Clone");
@@ -632,7 +639,10 @@ fn each_player_sacrifices(card: &str, n: usize) {
         "{card}: P1 knew P0's choice, and nothing had been sacrificed yet"
     );
     for o in p0.iter().chain(&p1) {
-        assert!(!t.g.is_live(*o) || t.zone(*o) != Zone::Battlefield, "{card}");
+        assert!(
+            !t.g.is_live(*o) || t.zone(*o) != Zone::Battlefield,
+            "{card}"
+        );
     }
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{card}");
     assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1, "{card}");
@@ -764,7 +774,9 @@ fn malboro_each_opponent_discards_then_loses_life_then_exiles() {
         match e {
             Event::Discarded { .. } => discards.push(i),
             Event::LifeLost { .. } => losses.push(i),
-            Event::ZoneChange { to: Zone::Exile, .. } => exiles.push(i),
+            Event::ZoneChange {
+                to: Zone::Exile, ..
+            } => exiles.push(i),
             _ => {}
         }
     }
@@ -811,8 +823,14 @@ fn each_player_spares_creatures_in_turn_order_then_the_rest_are_sacrificed() {
             .collect();
         assert_eq!(order, vec![P0, P1], "{card}");
         assert_eq!(*seen.lock().unwrap(), vec![2], "{card}");
-        assert!(t.on_battlefield(bears0) && t.on_battlefield(giant1), "{card}");
-        assert!(!t.on_battlefield(giant0) && !t.on_battlefield(bears1), "{card}");
+        assert!(
+            t.on_battlefield(bears0) && t.on_battlefield(giant1),
+            "{card}"
+        );
+        assert!(
+            !t.on_battlefield(giant0) && !t.on_battlefield(bears1),
+            "{card}"
+        );
     }
 }
 

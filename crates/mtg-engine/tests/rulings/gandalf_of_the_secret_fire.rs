@@ -12,7 +12,11 @@ use mtg_engine::*;
 
 fn setup() -> TestGame {
     let c = mtg_engine::card::card("Gandalf of the Secret Fire");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Gandalf of the Secret Fire");
     t

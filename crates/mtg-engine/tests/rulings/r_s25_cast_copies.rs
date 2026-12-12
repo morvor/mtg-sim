@@ -164,7 +164,8 @@ fn narset_s_target_must_have_mana_value_less_than_its_power_as_it_resolves() {
     let (narset, blade) = narset_attacks_targeting(&mut t, "Doom Blade");
     let disfigure = t.hand(P1, "Disfigure");
     t.lands(P1, "Swamp", 1);
-    t.cast_with(P1, disfigure, &[Entity::Object(narset)]).unwrap();
+    t.cast_with(P1, disfigure, &[Entity::Object(narset)])
+        .unwrap();
     t.resolve();
     assert_eq!(t.pt(narset), (1, 2));
     t.resolve_all();

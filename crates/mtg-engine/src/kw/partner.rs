@@ -82,7 +82,10 @@ pub fn partner_keyword(kw: &Keyword) -> PartnerAbility {
     let lower = text.to_lowercase();
     if lower == "partner" {
         PartnerAbility::Partner
-    } else if let Some(t) = text.strip_prefix("Partner—").or_else(|| text.strip_prefix("partner—")) {
+    } else if let Some(t) = text
+        .strip_prefix("Partner—")
+        .or_else(|| text.strip_prefix("partner—"))
+    {
         PartnerAbility::Text(t.trim().to_lowercase())
     } else if lower.starts_with("partner with ") {
         PartnerAbility::With(text["partner with ".len()..].trim().to_string())
@@ -157,9 +160,9 @@ fn pair_allowed(a: &Characteristics, pa: &PartnerAbility, b: &Characteristics) -
             legendary(a)
                 && legendary(b)
                 && b.name.eq_ignore_ascii_case(name)
-                && pb.iter().any(
-                    |x| matches!(x, PartnerAbility::With(n) if a.name.eq_ignore_ascii_case(n)),
-                )
+                && pb
+                    .iter()
+                    .any(|x| matches!(x, PartnerAbility::With(n) if a.name.eq_ignore_ascii_case(n)))
         }
         // CR 702.124k: the other is a legendary Background enchantment card.
         PartnerAbility::ChooseABackground => is_background(b),
@@ -273,9 +276,9 @@ fn has_pt_box(c: &Characteristics) -> bool {
 /// must be allowed by [`can_be_commander`], except a Background alongside a commander
 /// with "choose a Background" (CR 702.124k).
 pub fn ineligible_commander(commanders: &[&CardDef], brawl: bool) -> Option<String> {
-    let chooses_background = commanders.iter().any(|c| {
-        partner_abilities(&c.front().chars).contains(&PartnerAbility::ChooseABackground)
-    });
+    let chooses_background = commanders
+        .iter()
+        .any(|c| partner_abilities(&c.front().chars).contains(&PartnerAbility::ChooseABackground));
     commanders
         .iter()
         .find(|c| {

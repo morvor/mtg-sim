@@ -163,9 +163,7 @@ fn spells_opponents_cast_that_target_it_cost_more() {
         .is_err());
     t.clear_answers();
     let more = t.lands(P0, "Mountain", 1);
-    t.cast(P0, arc)
-        .targets(&[regent.into(), P1.into()])
-        .go();
+    t.cast(P0, arc).targets(&[regent.into(), P1.into()]).go();
     assert_eq!(tapped(&t, &lands) + tapped(&t, &more), 5);
     // Abilities aren't affected; the Regent's controller's own spells aren't either.
     let pyro = t.battlefield(P0, "Prodigal Pyromancer");

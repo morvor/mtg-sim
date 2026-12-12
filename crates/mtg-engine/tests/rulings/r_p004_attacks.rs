@@ -194,7 +194,10 @@ fn crumbling_colossus_cant_be_sacrificed_by_its_former_controller() {
     give_control(&mut t, c, P1);
     block_and_finish(&mut t, P1, &[]);
     t.resolve_all();
-    assert!(t.on_battlefield(c), "sacrificed by a player who doesn't control it");
+    assert!(
+        t.on_battlefield(c),
+        "sacrificed by a player who doesn't control it"
+    );
     assert_eq!(t.obj_now(c).controller, P1);
     // Control: P0 still controls it: it's sacrificed.
     let mut t = TestGame::new(2);
@@ -249,9 +252,8 @@ fn underworld_sentinel_exiled_cards() {
     t.g.flush_events();
     t.settle();
     assert!(t.in_exile("Hill Giant"));
-    let s2 = t
-        .g
-        .move_object(
+    let s2 =
+        t.g.move_object(
             ex.unwrap(),
             mtg_engine::object::Zone::Battlefield,
             mtg_engine::events::MoveCause::Effect,

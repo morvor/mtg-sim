@@ -163,7 +163,11 @@ fn drawing_from_too_small_a_library_loses_and_all_losing_is_a_draw() {
     );
     for w in WHEELS {
         // Each library is too small (Jace: 20 cards; the others draw three or seven).
-        let small = if w.card == "Jace, Memory Adept" { 19 } else { 2 };
+        let small = if w.card == "Jace, Memory Adept" {
+            19
+        } else {
+            2
+        };
         let t = run_wheel(w, small, small);
         assert!(t.has_lost(P0) && t.has_lost(P1), "{}", w.card);
         assert!(is_draw(&t), "{}: a draw", w.card);
@@ -247,7 +251,11 @@ fn burning_inquiry_and_noggle_ransacker_draw_in_turn_order_then_discard_together
         for p in [P1, P2, P0] {
             expect.extend(std::iter::repeat_n((p, true), n));
         }
-        assert_eq!(ev[..3 * n], expect[..], "{card}: draws in turn order from P1");
+        assert_eq!(
+            ev[..3 * n],
+            expect[..],
+            "{card}: draws in turn order from P1"
+        );
         // Then all discards, and nothing else in between.
         assert_eq!(ev.len(), 3 * n + 3 * discard, "{card}");
         assert!(ev[3 * n..].iter().all(|(_, d)| !d), "{card}");

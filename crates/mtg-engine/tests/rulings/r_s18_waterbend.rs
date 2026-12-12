@@ -72,7 +72,10 @@ fn cost_changes_dont_change_how_much_waterbend_can_tap_for() {
     supported("Goblin Electromancer");
     // Thalia ("Noncreature spells cost {1} more to cast."): {1}{U}{U} plus waterbend {5}.
     // Only five creatures can be tapped; the {1} must be paid with mana.
-    assert_eq!(water_whip("Thalia, Guardian of Thraben", 4, 3), Some((5, 3)));
+    assert_eq!(
+        water_whip("Thalia, Guardian of Thraben", 4, 3),
+        Some((5, 3))
+    );
     assert_eq!(water_whip("Thalia, Guardian of Thraben", 5, 2), None);
     // Goblin Electromancer ("Instant and sorcery spells you cast cost {1} less to cast."):
     // {U}{U} plus {4} of the waterbend's generic mana, which four creatures can pay.

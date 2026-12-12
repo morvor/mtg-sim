@@ -138,7 +138,10 @@ fn journey_to_eternity_returns_a_creature_you_dont_own_under_your_control() {
         assert_eq!(back.len(), 1);
         t.g.lose_game(leaver);
         t.settle();
-        assert!(t.named_on_battlefield("Grizzly Bears").is_empty(), "{leaver:?} left");
+        assert!(
+            t.named_on_battlefield("Grizzly Bears").is_empty(),
+            "{leaver:?} left"
+        );
         if leaver == P0 {
             assert!(t.in_exile("Grizzly Bears"));
         }

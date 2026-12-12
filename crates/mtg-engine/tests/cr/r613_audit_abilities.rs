@@ -103,7 +103,10 @@ fn archetype_of_imagination_follows_control_changes() {
     t.g.recompute();
     assert_eq!(controller(&t, archetype), P1);
     assert!(!has_kw(&t, bears, KeywordKind::Flying));
-    assert!(!has_kw(&t, drake, KeywordKind::Flying), "still P0's, and P0 is P1's opponent");
+    assert!(
+        !has_kw(&t, drake, KeywordKind::Flying),
+        "still P0's, and P0 is P1's opponent"
+    );
     assert!(has_kw(&t, archetype, KeywordKind::Flying));
 }
 
@@ -114,7 +117,10 @@ fn an_added_artifact_type_and_a_type_setting_aura_apply_in_timestamp_order() {
         "Kenrith's Transformation",
         "loses any other card types it has (such as artifact)"
     );
-    ruling!("Liquimetal Coating", "Becoming an artifact doesn't change what color(s) a permanent is");
+    ruling!(
+        "Liquimetal Coating",
+        "Becoming an artifact doesn't change what color(s) a permanent is"
+    );
     // Liquimetal Coating first, then the Aura: not an artifact.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -182,7 +188,10 @@ fn painters_servant_feeds_crusade_and_protection_until_a_later_color_change() {
     // protection from white stops (CR 613.9); a later "colorless" overrides the Servant
     // in layer 5, and a Servant later than the Lattice adds its color to colorless things.
     cr!("613.9", "613.1e", "613.4c", "613.7", "702.16b", "702.16c", "704.5m");
-    ruling!("Painter's Servant", "This ability doesn't overwrite any previous colors");
+    ruling!(
+        "Painter's Servant",
+        "This ability doesn't overwrite any previous colors"
+    );
     ruling!(
         "Painter's Servant",
         "If something affected by Painter's Servant is normally colorless, it will simply be the new color"
@@ -195,7 +204,11 @@ fn painters_servant_feeds_crusade_and_protection_until_a_later_color_change() {
     assert!(t.g.attach(rancor, Entity::Object(knight)));
     let stone = t.battlefield(P1, "Mind Stone");
     t.g.recompute();
-    assert_eq!(t.pt(knight), (4, 2), "Rancor's +2/+0; Crusade doesn't apply");
+    assert_eq!(
+        t.pt(knight),
+        (4, 2),
+        "Rancor's +2/+0; Crusade doesn't apply"
+    );
     assert_eq!(t.pt(bears), (2, 2));
     assert!(!t.g.protected_from(knight, bears));
     let blade = t.hand(P1, "Doom Blade");
@@ -205,10 +218,20 @@ fn painters_servant_feeds_crusade_and_protection_until_a_later_color_change() {
     t.resolve_all();
     t.g.recompute();
     assert_eq!(colors(&t, knight), color_set(&[Color::Black, Color::White]));
-    assert_eq!(colors(&t, stone), color_set(&[Color::White]), "colorless becomes just white");
+    assert_eq!(
+        colors(&t, stone),
+        color_set(&[Color::White]),
+        "colorless becomes just white"
+    );
     assert_eq!(t.pt(bears), (3, 3), "white now: Crusade applies");
-    assert!(t.g.protected_from(knight, bears), "protection from white against a white creature");
-    assert!(t.g.protected_from(knight, blade), "and against a white Doom Blade");
+    assert!(
+        t.g.protected_from(knight, bears),
+        "protection from white against a white creature"
+    );
+    assert!(
+        t.g.protected_from(knight, blade),
+        "and against a white Doom Blade"
+    );
     // Rancor became white: an illegal Aura on a creature with protection from white
     // (CR 704.5m); its own trigger then returns it to its owner's hand.
     assert!(!t.on_battlefield(rancor));
@@ -227,7 +250,10 @@ fn painters_servant_feeds_crusade_and_protection_until_a_later_color_change() {
     t.g.recompute();
     assert_eq!(colors(&t, bears), color_set(&[Color::Black]));
     t.g.turn.priority = Some(P1);
-    assert!(t.cast(P1, blade).target(bears).try_go().is_err(), "no nonblack creature to target");
+    assert!(
+        t.cast(P1, blade).target(bears).try_go().is_err(),
+        "no nonblack creature to target"
+    );
     assert!(t.in_hand(P1, "Doom Blade"));
     // A second Servant (later than the Lattice) makes everything white again.
     choose_color(&mut t, P0, Color::White);
@@ -235,7 +261,10 @@ fn painters_servant_feeds_crusade_and_protection_until_a_later_color_change() {
     t.resolve_all();
     t.g.recompute();
     assert_eq!(colors(&t, bears), color_set(&[Color::Black, Color::White]));
-    assert_eq!(colors(&t, lattice), color_set(&[Color::Black, Color::White]));
+    assert_eq!(
+        colors(&t, lattice),
+        color_set(&[Color::Black, Color::White])
+    );
     assert_eq!(t.pt(bears), (3, 3));
 }
 
@@ -270,7 +299,10 @@ fn kwende_waits_for_the_effect_giving_first_strike_whatever_the_timestamps() {
     assert!(has_kw(&t, bears, KeywordKind::DoubleStrike));
     t.battlefield(P1, "Humility");
     t.g.recompute();
-    assert!(!has_kw(&t, bears, KeywordKind::FirstStrike), "the Lance is older than Humility");
+    assert!(
+        !has_kw(&t, bears, KeywordKind::FirstStrike),
+        "the Lance is older than Humility"
+    );
     assert!(!has_kw(&t, bears, KeywordKind::DoubleStrike));
     assert!(!has_kw(&t, kwende, KeywordKind::DoubleStrike));
 }
@@ -324,7 +356,10 @@ fn an_aura_made_a_creature_by_march_of_the_machines_is_put_into_the_graveyard() 
     t.resolve_all();
     t.g.recompute();
     assert!(!t.on_battlefield(rancor));
-    assert!(t.in_hand(P0, "Rancor"), "its own trigger returned it from the graveyard");
+    assert!(
+        t.in_hand(P0, "Rancor"),
+        "its own trigger returned it from the graveyard"
+    );
     assert_eq!(t.pt(bears), (2, 2));
 }
 
@@ -346,7 +381,10 @@ fn rule_modifying_effects_see_the_final_characteristics() {
     cast_resolve(&mut t, P1, "Ovinize", &[Entity::Object(karsus)]);
     t.g.recompute();
     assert_eq!(t.pt(karsus), (1, 2));
-    assert!(!has_kw(&t, karsus, KeywordKind::Defender), "it lost defender too");
+    assert!(
+        !has_kw(&t, karsus, KeywordKind::Defender),
+        "it lost defender too"
+    );
     assert!(t.g.can_attack(karsus));
 }
 

@@ -226,7 +226,10 @@ fn keyword_with_own_cost(text: &str, ctx: &CompileContext) -> Option<Vec<Ability
         change: oc.change,
     }));
     // Other conditions are the static ability's condition.
-    if !matches!(&oc.condition, Some(Condition::SelMatches(Sel::Target(0), _))) {
+    if !matches!(
+        &oc.condition,
+        Some(Condition::SelMatches(Sel::Target(0), _))
+    ) {
         s.condition = oc.condition;
     }
     abilities.push(AbilityDef::new(AbilityKind::Static(s), &sentence));

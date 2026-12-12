@@ -24,9 +24,17 @@ fn assert_compiled(name: &str, text: &str) {
 
 fn combat(t: &mut TestGame, attackers: &[(ObjectId, Entity)], blocks: &[(ObjectId, ObjectId)]) {
     t.advance_to(P0, Step::BeginningOfCombat);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attackers.to_vec()));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(attackers.to_vec()),
+    );
     if !blocks.is_empty() {
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(blocks.to_vec()),
+        );
     }
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
@@ -40,7 +48,10 @@ fn toxin_sliver_destroys_the_creature_dealt_damage() {
     let sliver = t.battlefield(P0, "Toxin Sliver");
     let wurm = t.battlefield(P1, "Craw Wurm");
     combat(&mut t, &[(sliver, Entity::Player(P1))], &[(wurm, sliver)]);
-    assert!(!t.on_battlefield(wurm), "the creature dealt damage by a Sliver");
+    assert!(
+        !t.on_battlefield(wurm),
+        "the creature dealt damage by a Sliver"
+    );
 }
 
 #[test]
@@ -202,17 +213,24 @@ fn briarbridge_patrol_investigates_once_per_damage_event() {
     let patrol = t.battlefield(P0, "Briarbridge Patrol");
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Grizzly Bears");
-    combat(&mut t, &[(patrol, Entity::Player(P1))], &[(a, patrol), (b, patrol)]);
+    combat(
+        &mut t,
+        &[(patrol, Entity::Player(P1))],
+        &[(a, patrol), (b, patrol)],
+    );
     // Both blockers were dealt damage at once (2 + 1, or destroyed).
     for x in [a, b] {
-        assert!(!t.on_battlefield(x) || t.obj_now(x).damage > 0, "{}", t.dump_log());
+        assert!(
+            !t.on_battlefield(x) || t.obj_now(x).damage > 0,
+            "{}",
+            t.dump_log()
+        );
     }
-    let clues = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Clue"))
-        .count();
+    let clues =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.subtypes.iter().any(|s| s == "Clue"))
+            .count();
     assert_eq!(clues, 1);
 }
 

@@ -10,7 +10,8 @@ use crate::oracle::effects::{parse_sentence, Builder};
 use crate::oracle::phrases::end;
 
 fn during_next_untap_step(l: &str, b: &mut Builder) -> Option<Effect> {
-    let rest = end(l).strip_prefix("during your next untap step, as you untap your permanents, ")?;
+    let rest =
+        end(l).strip_prefix("during your next untap step, as you untap your permanents, ")?;
     let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
     let Some(e) = parse_sentence(rest, b) else {
         b.targets.truncate(saved.0);

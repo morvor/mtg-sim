@@ -17,7 +17,10 @@ fn to_upkeep(t: &mut TestGame, opponent_agrees: bool) -> ObjectId {
 #[test]
 fn damage_removes_echo_counters_instead_once_the_opponent_chooses() {
     cr!("614.1a");
-    ruling!("Soul Echo", "the effect still replaces the damage and uselessly tries to remove counters");
+    ruling!(
+        "Soul Echo",
+        "the effect still replaces the damage and uselessly tries to remove counters"
+    );
     let mut t = TestGame::new(2);
     let echo = to_upkeep(&mut t, true);
     let src = t.battlefield(P1, "Grizzly Bears");

@@ -54,7 +54,8 @@ fn karn_scion_of_urza_put_that_card_into_your_hand_and_exile_the_other() {
     t.resolve_all();
     assert!(t.in_hand(P0, "Forest"), "{}", t.dump_log());
     assert!(t.in_exile("Grizzly Bears"));
-    let exiled = t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
+    let exiled =
+        t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
     assert_eq!(t.counters(exiled, "silver"), 1);
 }
 

@@ -36,7 +36,10 @@ fn a_text_change_doesnt_change_effects_on_the_permanent() {
         "Sleight of Mind",
         "It only changes what is printed on the card (or set on a token when it was created or set by a copy effect). It will not change any effects that are on the permanent."
     );
-    ruling!("Sleight of Mind", "You choose the words to change on resolution.");
+    ruling!(
+        "Sleight of Mind",
+        "You choose the words to change on resolution."
+    );
     supported("Sleight of Mind");
     supported("Darkest Hour");
     // Sleight of Mind: "Change the text of target spell or permanent by replacing all
@@ -69,7 +72,10 @@ fn a_text_change_doesnt_change_effects_on_the_permanent() {
     assert!(chose_words(&t));
     // Its printed "protection from black" is now "protection from red"; Darkest Hour's
     // effect still makes it black.
-    assert_eq!(protections(&t, knight), vec!["Some(Color(Red))".to_string()]);
+    assert_eq!(
+        protections(&t, knight),
+        vec!["Some(Color(Red))".to_string()]
+    );
     assert!(t.obj_now(knight).chars.colors.contains(Color::Black));
 }
 
@@ -123,7 +129,12 @@ fn a_text_change_can_target_a_permanent_without_such_words() {
     // A Wastes has no creature types (and no rules text but its mana ability).
     let mut t = TestGame::new(2);
     let wastes = t.battlefield(P1, "Wastes");
-    cast_new(&mut t, P0, "Artificial Evolution", &[Entity::Object(wastes)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Artificial Evolution",
+        &[Entity::Object(wastes)],
+    );
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Artificial Evolution"));

@@ -95,9 +95,7 @@ fn foreboding_statue_transforms_as_it_untaps() {
     supported("Foreboding Statue // Forsaken Thresher");
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Foreboding Statue // Forsaken Thresher");
-    t.g.objects[s.0 as usize]
-        .counters
-        .insert("omen".into(), 2);
+    t.g.objects[s.0 as usize].counters.insert("omen".into(), 2);
     t.activate(P0, s, 0, &[]).unwrap();
     assert_eq!(t.counters(s, "omen"), 3);
     t.advance_to(P0, Step::End);
@@ -272,7 +270,11 @@ fn untapping_an_attacker_keeps_it_attacking() {
     let m = t.enter(P0, "Lattice-Blade Mantis");
     t.g.objects[m.0 as usize].summoning_sick = false;
     assert_eq!(t.counters(m, "oil"), 2);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(m, pl(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(m, pl(P1))]),
+    );
     t.answer_yes(P0, true);
     t.advance_to(P0, Step::DeclareBlockers);
     t.resolve_all();
@@ -295,7 +297,11 @@ fn mage_ring_responder_kills_a_blocker_before_blocks() {
     let m = t.battlefield(P0, "Mage-Ring Responder");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.answer_targets(P0, &[obj(bears)]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, m)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, m)]),
+    );
     t.attack(&[(m, pl(P1))], &[]);
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     assert_eq!(t.life(P1), 13);
@@ -352,7 +358,10 @@ fn self_untapping_activated_abilities() {
         "Chained Brute",
         "You can activate Chained Brute’s last ability even if it’s already untapped."
     );
-    ruling!("Seeker of Skybreak", "It can use its tap ability to untap itself.");
+    ruling!(
+        "Seeker of Skybreak",
+        "It can use its tap ability to untap itself."
+    );
     ruling!(
         "Pili-Pala",
         "If Pili-Pala is already untapped, you can’t activate its {Q} ability. That’s because you can’t pay the “Untap this permanent” cost."
@@ -403,7 +412,11 @@ fn self_untapping_activated_abilities() {
         t.activate(P0, p, 0, &[]).unwrap();
         assert_eq!(t.stack_len(), 0);
         assert!(!tapped(&t, p));
-        assert_eq!(t.g.player(P0).mana_pool.total(), 1, "reflection={reflection}");
+        assert_eq!(
+            t.g.player(P0).mana_pool.total(),
+            1,
+            "reflection={reflection}"
+        );
     }
 }
 
@@ -475,7 +488,12 @@ fn torchling_redirects_spells_that_target_only_it() {
     // Seeds of Strength targeting Torchling three times: all three change to the Bears.
     let mut t = TestGame::new(2);
     let (tl, bears, _) = torchling(&mut t);
-    let s = cast_at(&mut t, P0, "Seeds of Strength", &[obj(tl), obj(tl), obj(tl)]);
+    let s = cast_at(
+        &mut t,
+        P0,
+        "Seeds of Strength",
+        &[obj(tl), obj(tl), obj(tl)],
+    );
     t.answer_targets(P0, &[obj(bears)]);
     act_only(&mut t, P0, tl, 2, &[obj(s)]);
     t.resolve();
@@ -485,7 +503,12 @@ fn torchling_redirects_spells_that_target_only_it() {
     // Targeting Torchling and the Bears: can't be targeted, even after the Bears die.
     let mut t = TestGame::new(2);
     let (tl, bears, _) = torchling(&mut t);
-    let s = cast_at(&mut t, P0, "Seeds of Strength", &[obj(tl), obj(bears), obj(tl)]);
+    let s = cast_at(
+        &mut t,
+        P0,
+        "Seeds of Strength",
+        &[obj(tl), obj(bears), obj(tl)],
+    );
     kill(&mut t, bears);
     lots(&mut t, P0);
     assert!(t.activate(P0, tl, 2, &[obj(s)]).is_err());

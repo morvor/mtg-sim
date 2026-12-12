@@ -145,7 +145,12 @@ fn natures_way_with_an_illegal_target() {
     t.set_step(P0, Step::PrecombatMain);
     let giant = t.battlefield(P0, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    cast_new(&mut t, P0, "Nature's Way", &[Entity::Object(giant), Entity::Object(bears)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Nature's Way",
+        &[Entity::Object(giant), Entity::Object(bears)],
+    );
     crate::r_s02_common::destroy(&mut t, bears);
     t.resolve_all();
     assert!(has_kw(&t, giant, KeywordKind::Vigilance));
@@ -155,7 +160,12 @@ fn natures_way_with_an_illegal_target() {
     t.set_step(P0, Step::PrecombatMain);
     let giant = t.battlefield(P0, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    cast_new(&mut t, P0, "Nature's Way", &[Entity::Object(giant), Entity::Object(bears)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Nature's Way",
+        &[Entity::Object(giant), Entity::Object(bears)],
+    );
     // Bounce your creature in response (it's an illegal target now).
     let g = t.g.current(giant);
     t.g.move_object(
@@ -277,7 +287,11 @@ fn glade_of_the_pump_spells_needs_a_land_drop() {
     mana(&mut t, P0, ManaType::G, 3);
     t.play_land(P0, glade).expect("first Glade");
     t.resolve_all();
-    assert_eq!(t.g.player(P0).mana_pool.total(), 0, "the {{2}}{{G}} was paid");
+    assert_eq!(
+        t.g.player(P0).mana_pool.total(),
+        0,
+        "the {{2}}{{G}} was paid"
+    );
     // A second one can't be played with no land drop left, even paying {2}{G}.
     mana(&mut t, P0, ManaType::G, 3);
     let glade2 = t.hand(P0, "Glade of the Pump Spells");

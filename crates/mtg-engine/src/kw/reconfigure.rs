@@ -50,10 +50,8 @@ impl KeywordRules for Reconfigure {
             ),
         );
         attach.timing = ActivationTiming::Sorcery;
-        let mut unattach = ActivatedAbility::new(
-            cost,
-            Body::effect(Effect::Unattach { what: Sel::This }),
-        );
+        let mut unattach =
+            ActivatedAbility::new(cost, Body::effect(Effect::Unattach { what: Sel::This }));
         unattach.timing = ActivationTiming::Sorcery;
         unattach.condition = Some(attached_to_creature);
         let mut not_a_creature = StaticAbility::new(StaticEffect::Continuous {

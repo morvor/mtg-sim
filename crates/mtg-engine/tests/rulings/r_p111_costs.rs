@@ -311,7 +311,10 @@ fn free_casting_still_requires_mandatory_additional_costs() {
     assert!(!m.is_empty());
     t.answer_choose(P0, &[obj(bears)]);
     t.cast(P0, cards[0]).method(m[0].clone()).target(giant).go();
-    assert!(t.in_graveyard(P0, "Grizzly Bears"), "the additional cost was paid");
+    assert!(
+        t.in_graveyard(P0, "Grizzly Bears"),
+        "the additional cost was paid"
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Hill Giant"));
     // With no creature to sacrifice (Golos is gone too), it can't be cast.

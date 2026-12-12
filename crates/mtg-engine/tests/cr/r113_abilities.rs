@@ -237,7 +237,10 @@ fn the_four_general_categories_of_abilities() {
     cr!("113.3");
     let kind = |name: &str| card(name).front().chars.abilities[0].kind.clone();
     assert!(matches!(kind("Lightning Bolt"), AbilityKind::Spell(_)));
-    assert!(matches!(kind("Prodigal Pyromancer"), AbilityKind::Activated(_)));
+    assert!(matches!(
+        kind("Prodigal Pyromancer"),
+        AbilityKind::Activated(_)
+    ));
     assert!(matches!(kind("Soul Warden"), AbilityKind::Triggered(_)));
     assert!(matches!(kind("Glorious Anthem"), AbilityKind::Static(_)));
 }
@@ -398,9 +401,13 @@ fn an_ability_that_says_where_it_doesnt_function_functions_everywhere_else() {
     // It works from the hand...
     assert_eq!(t.pt(bears), (3, 3));
     // ... and from exile ...
-    let exiled = t
-        .g
-        .move_object(banner, Zone::Exile, mtg_engine::events::MoveCause::Effect, None)
+    let exiled =
+        t.g.move_object(
+            banner,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
     t.g.recompute();
     assert_eq!(t.pt(bears), (3, 3));
@@ -734,7 +741,12 @@ fn effects_add_and_remove_abilities() {
     cr!("113.10");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    cast_on(&mut t, P0, modify_instant("Gain", vec![gains(KeywordKind::Flying)]), bears);
+    cast_on(
+        &mut t,
+        P0,
+        modify_instant("Gain", vec![gains(KeywordKind::Flying)]),
+        bears,
+    );
     assert!(has(&t, bears, KeywordKind::Flying));
     let angel = t.battlefield(P1, "Serra Angel");
     cast_on(

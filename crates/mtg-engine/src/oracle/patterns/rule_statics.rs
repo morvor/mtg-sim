@@ -10,8 +10,8 @@
 use super::{AbilityPattern, ConditionPattern, StaticPattern};
 use crate::ability::*;
 use crate::oracle::phrases::{end, parse_number, parse_object_phrase};
-use smol_str::SmolStr;
 use crate::oracle::CompileContext;
+use smol_str::SmolStr;
 
 fn static_ability(s: StaticAbility, text: &str) -> Vec<Ability> {
     vec![AbilityDef::new(AbilityKind::Static(s), text)]
@@ -65,7 +65,10 @@ inventory::submit! { StaticPattern { name: "counters remain on ~ as it moves", p
 /// them is at least N.
 fn damaged_count(c: &str) -> Option<Condition> {
     let (n, rest) = parse_number(c)?;
-    let noun = rest.trim().strip_prefix("or more ")?.strip_suffix(" are damaged")?;
+    let noun = rest
+        .trim()
+        .strip_prefix("or more ")?
+        .strip_suffix(" are damaged")?;
     let (f, plural, tail) = parse_object_phrase(noun)?;
     if !plural || !end(tail).trim().is_empty() {
         return None;
@@ -93,7 +96,11 @@ fn early_turn_condition(c: &str) -> Option<Condition> {
 /// "You can't cast ~ during your first, second, or third turns of the game." (Serra
 /// Avenger): a restriction on casting the card itself, wherever it's cast from (CR 601.3);
 /// casting it during another player's turn isn't restricted.
-fn cant_cast_during_early_turns(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn cant_cast_during_early_turns(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     use crate::rule_statics::turns_taken::*;
     let r = end(l)
         .trim()
@@ -134,10 +141,11 @@ fn cant_be_turned_face_up(l: &str, text: &str, ctx: &CompileContext) -> Option<V
             text,
         ));
     }
-    let (subject, during_your_turn) = match l.strip_suffix(" can't be turned face up during your turn") {
-        Some(s) => (s, true),
-        None => (l.strip_suffix(" can't be turned face up")?, false),
-    };
+    let (subject, during_your_turn) =
+        match l.strip_suffix(" can't be turned face up during your turn") {
+            Some(s) => (s, true),
+            None => (l.strip_suffix(" can't be turned face up")?, false),
+        };
     let f = permanents_phrase(subject)?;
     let mut s = StaticAbility::new(StaticEffect::Restriction(Restriction::CantTurnFaceUp(f)));
     if during_your_turn {
@@ -230,11 +238,7 @@ fn cant_cause_sacrifice(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec
 /// "Players can't pay life to cast spells or to activate abilities that aren't mana
 /// abilities." (Karn's Sylex), "Players can't pay life or sacrifice nonland permanents to
 /// cast spells or activate abilities." (Yasharn, Implacable Earth): CR 118.3, 119.4.
-fn cant_pay_to_cast_or_activate(
-    l: &str,
-    text: &str,
-    ctx: &CompileContext,
-) -> Option<Vec<Ability>> {
+fn cant_pay_to_cast_or_activate(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if ctx.is_spell() {
         return None;
     }
@@ -245,7 +249,10 @@ fn cant_pay_to_cast_or_activate(
     {
         (r, false)
     } else {
-        (r.strip_suffix(" to cast spells or activate abilities")?, true)
+        (
+            r.strip_suffix(" to cast spells or activate abilities")?,
+            true,
+        )
     };
     let sacrifice = if r.is_empty() {
         None

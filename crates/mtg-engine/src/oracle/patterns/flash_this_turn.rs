@@ -11,7 +11,10 @@ use crate::oracle::phrases::end;
 fn flash_this_turn(l: &str, _b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (r, duration) = if let Some(r) = l.strip_prefix("until end of turn, you may cast ") {
-        (r.strip_suffix(" as though they had flash")?, Duration::EndOfTurn)
+        (
+            r.strip_suffix(" as though they had flash")?,
+            Duration::EndOfTurn,
+        )
     } else {
         let r = l.strip_prefix("you may cast ")?;
         (

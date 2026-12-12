@@ -5,9 +5,9 @@
 
 use crate::r_p177_common::*;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
-use mtg_engine::mana::ManaType;
 use mtg_engine::*;
 
 /// P0's Brain Maggot enters targeting P1, whose hand is a Lightning Bolt; its trigger is
@@ -105,11 +105,7 @@ fn deceit_counts_all_mana_spent_on_its_total_cost() {
     );
     // {U}{U}{B}{B}{C}{C}: the hybrid symbols can't both be paid with blue and black, but
     // both abilities trigger.
-    let (t, bears) = cast_deceit(&[
-        (ManaType::U, 2),
-        (ManaType::B, 2),
-        (ManaType::C, 2),
-    ]);
+    let (t, bears) = cast_deceit(&[(ManaType::U, 2), (ManaType::B, 2), (ManaType::C, 2)]);
     assert!(t.in_hand(P1, "Grizzly Bears"), "bounced");
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.graveyard_size(P1), 1, "one card discarded");
@@ -291,7 +287,10 @@ fn nightsnare_without_a_choice_the_player_discards_two_of_their_choice() {
 #[test]
 fn encroach_chooses_a_nonbasic_land_card() {
     cr!("205.4c");
-    ruling!("Encroach", "You choose a land card that is not a basic land.");
+    ruling!(
+        "Encroach",
+        "You choose a land card that is not a basic land."
+    );
     supported("Encroach");
     let mut t = TestGame::new(2);
     t.hand(P1, "Plains");
@@ -368,7 +367,10 @@ fn brainbite_can_target_an_empty_hand_and_still_draws() {
         "Brainbite",
         "When Brainbite resolves, you’ll draw a card even if the targeted opponent has no cards in hand."
     );
-    ruling!("Brainbite", "You may target an opponent who has no cards in hand.");
+    ruling!(
+        "Brainbite",
+        "You may target an opponent who has no cards in hand."
+    );
     supported("Brainbite");
     let mut t = TestGame::new(2);
     assert_eq!(t.hand_size(P1), 0);
@@ -455,7 +457,10 @@ fn targeting_yourself_reveals_your_whole_hand() {
         t.cast_with(P0, spell, &[Entity::Player(P0)]).unwrap();
         t.resolve_all();
         let seen = seen.lock().unwrap().clone();
-        assert!(!seen.is_empty() && seen.iter().all(|n| *n == 3), "{name}: {seen:?}");
+        assert!(
+            !seen.is_empty() && seen.iter().all(|n| *n == 3),
+            "{name}: {seen:?}"
+        );
     }
 }
 

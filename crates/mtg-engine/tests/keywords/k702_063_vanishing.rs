@@ -127,10 +127,7 @@ fn vanishing_without_a_number_adds_no_counters() {
 #[test]
 fn vanishing_without_a_number_and_no_counters_does_nothing() {
     cr!("702.63b");
-    ruling!(
-        "Tidewalker",
-        "its vanishing ability has no effect"
-    );
+    ruling!("Tidewalker", "its vanishing ability has no effect");
     let mut t = TestGame::new(2);
     // Something boosting its toughness keeps it alive with no counters.
     assert_supported("Glorious Anthem");
@@ -190,12 +187,11 @@ fn a_permanent_that_dies_with_no_time_counters_had_its_last_one_removed() {
     // Destroyed in response to the sacrifice trigger: it had no time counters.
     destroy(&mut t, grub);
     t.resolve_all();
-    let insects: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Insect"))
-        .map(|o| (o.power(), o.toughness()))
-        .collect();
+    let insects: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Insect"))
+            .map(|o| (o.power(), o.toughness()))
+            .collect();
     assert_eq!(insects, vec![(6, 1)]);
     // One that dies with a time counter on it doesn't.
     let grub = t.enter(P0, "Deadly Grub");

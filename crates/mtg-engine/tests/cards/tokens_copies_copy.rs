@@ -60,8 +60,17 @@ fn a_nonlegendary_copy_of_a_legendary_creature() {
     let copies = token_copies(&t, "Isamaru, Hound of Konda");
     assert_eq!(copies.len(), 1);
     let copy = copies[0];
-    assert!(!t.g.obj(copy).chars.supertypes.contains(Supertype::Legendary));
-    assert_eq!(t.pt(copy), (2, 2), "the printed 2/2, not the 4/4 with counters");
+    assert!(!t
+        .g
+        .obj(copy)
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary));
+    assert_eq!(
+        t.pt(copy),
+        (2, 2),
+        "the printed 2/2, not the 4/4 with counters"
+    );
     assert!(!t.g.obj(copy).tapped);
     // Both survive the legend rule: only one of them is legendary.
     t.settle();
@@ -89,7 +98,10 @@ fn copy_that_is_a_one_one_green_frog() {
     assert_eq!(o.chars.colors.count(), 1);
     assert!(o.chars.colors.contains(Color::Green));
     assert!(o.chars.has_subtype("Frog"));
-    assert!(!o.chars.has_subtype("Bear"), "Frog instead of its creature types");
+    assert!(
+        !o.chars.has_subtype("Bear"),
+        "Frog instead of its creature types"
+    );
     // The token's exceptions are copiable values: a copy of the token is also a Frog.
     assert_eq!(o.copiable.power, Some(1));
 }
@@ -110,7 +122,11 @@ fn copy_exceptions_that_set_pt_drop_a_pt_defining_ability() {
     let copy = token_copies(&t, "Tarmogoyf")[0];
     // Two card types now (creature, sorcery): the original is 2/3, the copy stays 1/1.
     assert_eq!(t.pt(goyf), (2, 3));
-    assert_eq!(t.pt(copy), (1, 1), "the characteristic-defining ability isn't copied");
+    assert_eq!(
+        t.pt(copy),
+        (1, 1),
+        "the characteristic-defining ability isn't copied"
+    );
 }
 
 #[test]
@@ -127,7 +143,10 @@ fn copy_with_haste_and_a_quoted_end_step_exile() {
     assert!(!t.g.obj(bears).chars.has_keyword(KeywordKind::Haste));
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert!(!t.on_battlefield(copy), "exiled at the beginning of the end step");
+    assert!(
+        !t.on_battlefield(copy),
+        "exiled at the beginning of the end step"
+    );
     assert!(t.on_battlefield(bears));
 }
 
@@ -148,7 +167,11 @@ fn two_nonlegendary_copies_of_a_planeswalker() {
         let o = t.g.obj(c);
         assert!(o.chars.is(CardType::Planeswalker));
         assert!(!o.chars.supertypes.contains(Supertype::Legendary));
-        assert_eq!(t.counters(c, "loyalty"), 3, "enters with its printed loyalty");
+        assert_eq!(
+            t.counters(c, "loyalty"),
+            3,
+            "enters with its printed loyalty"
+        );
     }
 }
 
@@ -213,11 +236,12 @@ fn a_copy_with_new_creature_types_doesnt_copy_changeling() {
     assert!(!o.chars.has_keyword(KeywordKind::Changeling));
     let elf = Filter::Subtype("Elf".into());
     let ctx = Ctx::new(None, P0);
-    assert!(!t.g.matches(copy, &elf, &ctx), "a Zombie, not every creature type");
+    assert!(
+        !t.g.matches(copy, &elf, &ctx),
+        "a Zombie, not every creature type"
+    );
     // The card in the graveyard is still every creature type.
-    let card = t
-        .g
-        .players[0]
+    let card = t.g.players[0]
         .graveyard
         .iter()
         .copied()
@@ -240,7 +264,13 @@ fn a_copy_with_a_new_color_doesnt_copy_devoid() {
     let copy = token_copies(&t, "Eldrazi Skyspawner")[0];
     let o = t.g.obj(copy);
     assert_eq!(o.chars.colors.count(), 1);
-    assert!(o.chars.colors.contains(Color::Green), "green, not colorless");
+    assert!(
+        o.chars.colors.contains(Color::Green),
+        "green, not colorless"
+    );
     assert!(!o.chars.has_keyword(KeywordKind::Devoid));
-    assert!(o.chars.has_keyword(KeywordKind::Flying), "other abilities are copied");
+    assert!(
+        o.chars.has_keyword(KeywordKind::Flying),
+        "other abilities are copied"
+    );
 }

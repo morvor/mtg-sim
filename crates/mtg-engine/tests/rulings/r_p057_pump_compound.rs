@@ -12,10 +12,10 @@ use crate::r_s01_common::supported;
 use crate::r_s04_common::add_mana;
 use crate::r_s06_common::{activate_containing, has_kw};
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::types::*;
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::*;
 use mtg_engine::*;
 
 #[test]

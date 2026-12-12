@@ -60,15 +60,19 @@ fn predicate_list(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     }
     let lower = block.trim().to_lowercase();
     let l = end(&lower);
-    let (first, keep_auras) = match l.split_once(". this effect doesn't remove auras already attached to ") {
-        Some((a, b)) => {
-            if !matches!(b, "those artifacts" | "those permanents" | "those creatures" | "them" | "it") {
-                return None;
+    let (first, keep_auras) =
+        match l.split_once(". this effect doesn't remove auras already attached to ") {
+            Some((a, b)) => {
+                if !matches!(
+                    b,
+                    "those artifacts" | "those permanents" | "those creatures" | "them" | "it"
+                ) {
+                    return None;
+                }
+                (a, true)
             }
-            (a, true)
-        }
-        None => (l, false),
-    };
+            None => (l, false),
+        };
     if first.contains(". ") {
         return None;
     }
@@ -92,18 +96,24 @@ fn predicate_list(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         return None;
     }
     let cond = match cond_text {
-        Some(c) => Some(
-            super::statics_conditions::parse_static_condition(c, Some(&Sel::This), ctx)?.0,
-        ),
+        Some(c) => {
+            Some(super::statics_conditions::parse_static_condition(c, Some(&Sel::This), ctx)?.0)
+        }
         None => None,
     };
     let mut out = Vec::new();
     let mut control = false;
     let mut enchanted = false;
-    let all = std::iter::once(*head).chain(middle.iter().copied()).chain([last]);
+    let all = std::iter::once(*head)
+        .chain(middle.iter().copied())
+        .chain([last]);
     for (i, p) in all.enumerate() {
         if p == "other players can't gain control of them" {
-            out.push(static_ability(control_prohibition(filter.clone()), cond.clone(), block));
+            out.push(static_ability(
+                control_prohibition(filter.clone()),
+                cond.clone(),
+                block,
+            ));
             control = true;
             continue;
         }
@@ -145,9 +155,8 @@ fn its_tap_abilities(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ab
     if ctx.is_spell() {
         return None;
     }
-    let head = end(l.trim()).strip_suffix(
-        ", and its activated abilities with {t} in their costs can't be activated",
-    )?;
+    let head = end(l.trim())
+        .strip_suffix(", and its activated abilities with {t} in their costs can't be activated")?;
     let (subj, pred) = head.split_once(" can't ")?;
     let f = match subj {
         "~" => Filter::Source,
@@ -190,7 +199,9 @@ fn targetable_as_though_no(l: &str, b: &mut Builder) -> Option<Effect> {
         b.it_player = saved.2.clone();
     };
     let (what, tail) = object_ref(subject, b)?;
-    if !end(&tail).is_empty() || !(matches!(what, Sel::This) && subject == "~" || matches!(what, Sel::Target(_))) {
+    if !end(&tail).is_empty()
+        || !(matches!(what, Sel::This) && subject == "~" || matches!(what, Sel::Target(_)))
+    {
         restore(b);
         return None;
     }
@@ -287,10 +298,7 @@ fn sacrifices_as_it_enters() -> bool {
     crate::oracle::raw_text()
         .to_lowercase()
         .lines()
-        .any(|l| {
-            l.contains(" enters, sacrifice any number of ")
-                && l.starts_with("as ")
-        })
+        .any(|l| l.contains(" enters, sacrifice any number of ") && l.starts_with("as "))
 }
 
 /// "As ~ enters, sacrifice any number of untapped Forests." on a card whose
@@ -325,7 +333,10 @@ fn pt_sacrificed_as_it_entered(l: &str, text: &str, ctx: &CompileContext) -> Opt
     if !plural {
         return None;
     }
-    let n = Value::CountSel(Box::new(Sel::Matching(Box::new(Sel::LinkedNotedLastKnown), f)));
+    let n = Value::CountSel(Box::new(Sel::Matching(
+        Box::new(Sel::LinkedNotedLastKnown),
+        f,
+    )));
     let mut s = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::Source,
         mods: vec![Modification::CdaPT(Some(n.clone()), Some(n))],
@@ -348,7 +359,9 @@ fn as_enters_sacrifice_pt_becomes(block: &str, ctx: &CompileContext) -> Option<V
         return None;
     }
     let first = &block.trim()[..i + 1];
-    if !lower.starts_with("as ~ enters, sacrifice any number of ") || !lower[..i].contains("creatures") {
+    if !lower.starts_with("as ~ enters, sacrifice any number of ")
+        || !lower[..i].contains("creatures")
+    {
         return None;
     }
     let mut out = as_enters_sacrifice_noted(first, ctx)?;
@@ -383,10 +396,11 @@ fn pt_during_your_turn(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     let lower = block.trim().to_lowercase();
     let l = end(&lower);
     let r = l.strip_prefix("during your turn, ~'s power and toughness are each equal to ")?;
-    let (yours, others) = r.split_once(
-        ". during turns other than yours, ~'s power and toughness are each ",
-    )?;
-    if !ctx.power.is_some_and(|p| p.contains('*')) || !ctx.toughness.is_some_and(|t| t.contains('*')) {
+    let (yours, others) =
+        r.split_once(". during turns other than yours, ~'s power and toughness are each ")?;
+    if !ctx.power.is_some_and(|p| p.contains('*'))
+        || !ctx.toughness.is_some_and(|t| t.contains('*'))
+    {
         return None;
     }
     let a = super::statics::parse_amount(yours, Some(&Sel::This))?;

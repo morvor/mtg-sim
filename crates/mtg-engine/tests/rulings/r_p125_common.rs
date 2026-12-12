@@ -11,7 +11,9 @@ use mtg_engine::testing::*;
 use mtg_engine::*;
 
 pub use crate::r_p108_common::{end_step, obj, put_counters, resolved};
-pub use crate::r_s01_common::{attack_with, block_and_finish, creatures, supported, triggers_on_stack};
+pub use crate::r_s01_common::{
+    attack_with, block_and_finish, creatures, supported, triggers_on_stack,
+};
 pub use crate::r_s02_common::{create_token, destroy};
 pub use crate::r_s05_common::run_from;
 pub use crate::r_s20_common::to_beginning_of_combat;
@@ -44,7 +46,11 @@ pub fn choose_color(t: &mut TestGame, p: PlayerId, c: mtg_engine::types::Color) 
         .iter()
         .position(|x| *x == c)
         .unwrap();
-    t.answer(p, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+    t.answer(
+        p,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(i),
+    );
 }
 
 pub use crate::r_s29_common::damage_marked;
@@ -80,7 +86,11 @@ pub fn choose_creature_type(t: &mut TestGame, p: PlayerId, ty: &str) {
         .iter()
         .position(|x| x == ty)
         .unwrap_or_else(|| panic!("no creature type {ty}"));
-    t.answer(p, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+    t.answer(
+        p,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(i),
+    );
 }
 
 /// The option lists of the "choose one of these" decisions asked of `p` since decision

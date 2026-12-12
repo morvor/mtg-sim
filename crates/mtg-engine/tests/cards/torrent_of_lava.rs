@@ -18,7 +18,10 @@ fn activated(t: &TestGame, id: ObjectId) -> usize {
 #[test]
 fn the_granted_ability_prevents_one_damage_from_the_torrent() {
     cr!("113.6", "615.7");
-    ruling!("Torrent of Lava", "This allows the ability to be activated and resolved before the Torrent itself resolves");
+    ruling!(
+        "Torrent of Lava",
+        "This allows the ability to be activated and resolved before the Torrent itself resolves"
+    );
     let mut t = TestGame::new(2);
     let shielded = t.battlefield(P1, "Grizzly Bears");
     let other = t.battlefield(P1, "Grizzly Bears");

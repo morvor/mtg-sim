@@ -15,7 +15,8 @@ fn assert_supported(names: &[&str]) {
 }
 
 /// The alternative cost an effect offers the spell (`kw/offered_costs.rs`).
-const OFFERED: CastMethod = CastMethod::Alternative(mtg_engine::kw::offered_costs::OFFERED_ALT_COST);
+const OFFERED: CastMethod =
+    CastMethod::Alternative(mtg_engine::kw::offered_costs::OFFERED_ALT_COST);
 
 #[test]
 fn marshland_bloodcaster_next_spell_for_life() {
@@ -113,7 +114,11 @@ fn progenitors_icon_next_spell_of_the_chosen_type_has_flash() {
         .iter()
         .position(|s| s == "Bear")
         .expect("creature type");
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(i),
+    );
     let icon = t.enter(P0, "Progenitor's Icon");
     t.lands(P0, "Forest", 2);
     let bears = t.hand(P0, "Grizzly Bears");

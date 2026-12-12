@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn only_one_more_spell_after_it_resolves() {
     cr!("601.3");
-    ruling!("Irencrag Feat", "doesn't care how many spells you've cast so far");
+    ruling!(
+        "Irencrag Feat",
+        "doesn't care how many spells you've cast so far"
+    );
     let mut t = TestGame::new(2);
     // A spell cast earlier this turn doesn't count.
     t.lands(P0, "Mountain", 5);
@@ -29,7 +32,10 @@ fn only_one_more_spell_after_it_resolves() {
 #[test]
 fn abilities_and_lands_are_not_limited() {
     cr!("601.3");
-    ruling!("Irencrag Feat", "doesn't stop you from activating any abilities or from playing lands");
+    ruling!(
+        "Irencrag Feat",
+        "doesn't stop you from activating any abilities or from playing lands"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 4);
     let feat = t.hand(P0, "Irencrag Feat");

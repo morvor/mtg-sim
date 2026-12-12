@@ -92,7 +92,10 @@ fn grand_melee_options_are_decided_before_play() {
     let mut t = gm(10);
     assert_eq!(t.g.players_in_range(P0), vec![P0, P1, pid(9)]);
     let a = bear(&mut t, P0);
-    assert_eq!(targets_of(&attack_choices(&mut t, P0), a), vec![Entity::Player(P1)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P0), a),
+        vec![Entity::Player(P1)]
+    );
 }
 
 #[test]
@@ -195,7 +198,11 @@ fn a_player_passes_the_marker_to_their_left_after_their_turn() {
             .any(|m| m.number == 1 && m.holder == P1 && m.taking_turn)
     });
     // The second marker is still on its way: it hasn't gone around the table to P1.
-    assert!(holders(&t).iter().all(|h| h.idx() >= 4 || *h == P1), "{:?}", markers(&t));
+    assert!(
+        holders(&t).iter().all(|h| h.idx() >= 4 || *h == P1),
+        "{:?}",
+        markers(&t)
+    );
 }
 
 #[test]
@@ -225,7 +232,11 @@ fn a_departure_that_reduces_the_marker_count_designates_one_for_removal() {
     let mut t = gm(8);
     concede(&mut t, pid(6));
     let ms = grand_melee::markers(&t.g);
-    assert_eq!(ms.len(), 2, "P4 is taking a turn: the marker stays until it ends");
+    assert_eq!(
+        ms.len(),
+        2,
+        "P4 is taking a turn: the marker stays until it ends"
+    );
     let p4 = ms.iter().find(|m| m.holder == P4).unwrap();
     assert_eq!(p4.removals, 1);
     assert_eq!(ms.iter().find(|m| m.holder == P0).unwrap().removals, 0);
@@ -237,9 +248,8 @@ fn markers_already_designated_are_disregarded_when_counting() {
     // Twelve players, three markers (P0, P4, P8).
     let mut t = gm(12);
     concede(&mut t, pid(2));
-    let designated = |t: &TestGame| -> u32 {
-        grand_melee::markers(&t.g).iter().map(|m| m.removals).sum()
-    };
+    let designated =
+        |t: &TestGame| -> u32 { grand_melee::markers(&t.g).iter().map(|m| m.removals).sum() };
     // Eleven players need two markers: one is designated.
     assert_eq!(designated(&t), 1);
     // Ten, nine and eight players still need two: disregarding the designated marker,
@@ -314,7 +324,9 @@ fn neighbors_of_departed_players_enter_range_only_as_a_turn_begins() {
     let mut t = gm(10);
     // P2 and P3 leave: P1 and P4 now sit next to each other, but aren't within each
     // other's range of influence until the next turn begins.
-    run(&mut t, "a turn is under way", |g| g.turn.stage == Stage::Priority);
+    run(&mut t, "a turn is under way", |g| {
+        g.turn.stage == Stage::Priority
+    });
     concede(&mut t, P2);
     concede(&mut t, P3);
     assert!(!t.g.players_in_range(P1).contains(&P4));
@@ -413,7 +425,11 @@ fn priority_for_a_stack_goes_to_players_near_its_marker_or_objects() {
     let players = grand_melee::priority_players(&t.g);
     assert_eq!(players, vec![P0, P1, pid(9)]);
     // With a spell of P1's on it, the players within P1's range get priority too.
-    let s = t.custom(P1, super::r114_common::free_instant("Quick Thought"), Zone::Hand(P1));
+    let s = t.custom(
+        P1,
+        super::r114_common::free_instant("Quick Thought"),
+        Zone::Hand(P1),
+    );
     t.cast(P1, s).go();
     let players = grand_melee::priority_players(&t.g);
     assert_eq!(players, vec![P0, P1, P2, pid(9)]);
@@ -437,11 +453,19 @@ fn spells_go_on_one_stack_and_target_only_objects_on_it() {
     cr!("807.5b");
     let mut t = gm(10);
     // P0 casts a spell on the first marker's stack; P4 casts one on the second's.
-    let a = t.custom(P0, super::r114_common::free_instant("First Thought"), Zone::Hand(P0));
+    let a = t.custom(
+        P0,
+        super::r114_common::free_instant("First Thought"),
+        Zone::Hand(P0),
+    );
     t.cast(P0, a).go();
     grand_melee::switch_to(&mut t.g, 1);
     t.g.turn.step = Step::PrecombatMain;
-    let b = t.custom(P4, super::r114_common::free_instant("Second Thought"), Zone::Hand(P4));
+    let b = t.custom(
+        P4,
+        super::r114_common::free_instant("Second Thought"),
+        Zone::Hand(P4),
+    );
     t.cast(P4, b).go();
     // A counterspell cast on the second marker's stack can target only the spell on that
     // stack.
@@ -469,7 +493,11 @@ fn a_triggered_ability_goes_on_the_stack_of_its_cause_or_a_chosen_one() {
     // P3 one on the second's.
     let feather = t.battlefield(P2, "Angel's Feather");
     let warden = t.battlefield(P2, "Soul Warden");
-    let a = t.custom(P1, super::r114_common::free_instant("Quick Thought"), Zone::Hand(P1));
+    let a = t.custom(
+        P1,
+        super::r114_common::free_instant("Quick Thought"),
+        Zone::Hand(P1),
+    );
     t.cast(P1, a).go();
     grand_melee::switch_to(&mut t.g, 1);
     t.g.turn.step = Step::PrecombatMain;

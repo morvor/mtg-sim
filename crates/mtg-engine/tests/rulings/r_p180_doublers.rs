@@ -22,7 +22,11 @@ fn doubled_enters_triggers_choose_targets_and_resolution_choices_separately() {
         "Yarok, the Desecrated",
         "Yarok's effect doesn't copy the triggered ability; it just causes the ability to trigger twice."
     );
-    for doubler in ["Panharmonicon", "Starfield Vocalist", "Yarok, the Desecrated"] {
+    for doubler in [
+        "Panharmonicon",
+        "Starfield Vocalist",
+        "Yarok, the Desecrated",
+    ] {
         supported(doubler);
         // Targets: Satyr Grovedancer ("When this creature enters, put a +1/+1 counter on
         // target creature.") triggers twice; each instance targets a different creature.

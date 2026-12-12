@@ -212,7 +212,9 @@ at the same time in one worktree, and never build a second checkout just to comp
 before/after numbers (report the after number and the base from an earlier measurement).
 
 Before committing: `cargo build --workspace --all-targets` must be warning-free enough to
-read, and `cargo test --workspace` must pass. Run `cargo fmt` on files you touch.
-CI (`.github/workflows/`, docs/CI.md) runs the build, the tests and `cargo fmt --check` on every
-landing (through the development branch's pull request); its nightly properties and random-deck
-runs and weekly every-card sweep start only once their workflow files are on the default branch.
+read, and `cargo test --workspace` must pass. Run `scripts/fmt.sh` (rustfmt on every Rust
+file, since `cargo fmt` misses the test and registry directories `build.rs` includes;
+`scripts/land.sh` checks it). CI (`.github/workflows/`, docs/CI.md) runs the build, the tests
+and `scripts/fmt.sh --check` on every landing (through the development branch's pull
+request); its nightly properties and random-deck runs and weekly every-card sweep start only
+once their workflow files are on the default branch.

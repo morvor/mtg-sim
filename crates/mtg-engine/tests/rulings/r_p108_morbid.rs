@@ -222,7 +222,10 @@ fn draws_once_at_end_step(name: &str) {
     assert_eq!(t.hand_size(P0), hand + 1, "{name}");
     let mut t = TestGame::new(2);
     let c = end_step_triggers(&mut t, name, 0);
-    assert!(crate::r_s25_common::abilities_from(&t, c).is_empty(), "{name}");
+    assert!(
+        crate::r_s25_common::abilities_from(&t, c).is_empty(),
+        "{name}"
+    );
 }
 
 #[test]

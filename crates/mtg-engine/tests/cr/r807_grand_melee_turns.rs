@@ -231,12 +231,20 @@ fn an_extra_turn_before_the_next_turn_can_be_skipped() {
 /// point where players have priority; P2 has priority on the first marker's turn.
 fn two_stacks() -> TestGame {
     let mut t = gm(10);
-    let a = t.custom(P1, super::r114_common::free_instant("Quick Thought"), Zone::Hand(P1));
+    let a = t.custom(
+        P1,
+        super::r114_common::free_instant("Quick Thought"),
+        Zone::Hand(P1),
+    );
     t.cast(P1, a).go();
     grand_melee::switch_to(&mut t.g, 1);
     t.g.turn.step = Step::PrecombatMain;
     t.g.turn.stage = Stage::Priority;
-    let b = t.custom(P3, super::r114_common::free_instant("Slow Thought"), Zone::Hand(P3));
+    let b = t.custom(
+        P3,
+        super::r114_common::free_instant("Slow Thought"),
+        Zone::Hand(P3),
+    );
     t.cast(P3, b).go();
     t.g.turn.priority = Some(P3);
     grand_melee::switch_to(&mut t.g, 0);
@@ -267,7 +275,10 @@ fn a_player_with_priority_for_several_stacks_chooses_the_stack_for_a_spell() {
     );
     assert!(chose_stack(&t));
     let spell = t.g.current(opt);
-    assert!(!t.g.stack.contains(&spell), "not on the first marker's stack");
+    assert!(
+        !t.g.stack.contains(&spell),
+        "not on the first marker's stack"
+    );
     grand_melee::switch_to(&mut t.g, 1);
     assert_eq!(t.g.stack.last(), Some(&spell));
     // P2 has priority for that stack now.
@@ -334,7 +345,11 @@ fn a_sorcery_speed_spell_is_offered_only_its_own_turns_stack() {
         grand_melee::switch_to(&mut t.g, 1);
         t.g.turn.step = Step::PrecombatMain;
         t.g.turn.stage = Stage::Priority;
-        let b = t.custom(P1, super::r114_common::free_instant("Slow Thought"), Zone::Hand(P1));
+        let b = t.custom(
+            P1,
+            super::r114_common::free_instant("Slow Thought"),
+            Zone::Hand(P1),
+        );
         t.cast(P1, b).go();
         t.g.turn.priority = Some(P4);
         grand_melee::switch_to(&mut t.g, 0);
@@ -351,7 +366,8 @@ fn a_sorcery_speed_spell_is_offered_only_its_own_turns_stack() {
             },
         );
         let was_asked = t.asked().iter().any(|(p, d)| {
-            *p == P0 && matches!(d, Decision::ChooseOption { prompt, .. } if prompt.contains("stack"))
+            *p == P0
+                && matches!(d, Decision::ChooseOption { prompt, .. } if prompt.contains("stack"))
         });
         assert_eq!(was_asked, asked, "{card}");
         assert_eq!(t.g.stack.last(), Some(&t.g.current(s)), "{card}");

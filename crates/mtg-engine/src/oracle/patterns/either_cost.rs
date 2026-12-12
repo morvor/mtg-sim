@@ -118,7 +118,10 @@ mod tests {
             ))
         );
         // One cost part that mentions "or".
-        assert_eq!(either_last_part("Sacrifice another creature or an artifact"), None);
+        assert_eq!(
+            either_last_part("Sacrifice another creature or an artifact"),
+            None
+        );
         assert_eq!(either_last_part("{3}, {T} or {U}, {T}"), None);
     }
 }

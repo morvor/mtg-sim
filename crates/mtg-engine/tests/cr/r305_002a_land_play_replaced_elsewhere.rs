@@ -49,10 +49,16 @@ fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced
         });
         assert_eq!(t.zone(t.g.current(card)), Zone::Graveyard(P0), "{land}");
         assert_eq!(t.g.players[0].lands_played_this_turn, 1, "{land}");
-        assert!(t.on_battlefield(city), "{land}: City of Traitors didn't trigger");
+        assert!(
+            t.on_battlefield(city),
+            "{land}: City of Traitors didn't trigger"
+        );
         assert_eq!(t.hand_size(P0), 0, "{land}: Horn of Greed didn't trigger");
         let forest = t.hand(P0, "Forest");
-        assert!(t.play_land(P0, forest).is_err(), "{land}: the turn's land play is used");
+        assert!(
+            t.play_land(P0, forest).is_err(),
+            "{land}: the turn's land play is used"
+        );
     }
 }
 
@@ -77,5 +83,8 @@ fn a_land_played_into_containment_priests_exile_is_announced() {
     assert!(!t.on_battlefield(city));
     assert_eq!(t.hand_size(P0), 1, "Horn of Greed drew the Island");
     let island = t.g.find_in_zone(Zone::Hand(P0), "Island")[0];
-    assert!(t.play_land(P0, island).is_err(), "the turn's land play is used");
+    assert!(
+        t.play_land(P0, island).is_err(),
+        "the turn's land play is used"
+    );
 }

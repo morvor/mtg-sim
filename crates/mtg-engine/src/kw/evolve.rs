@@ -41,11 +41,7 @@ fn greater_condition() -> Condition {
         Condition::SelMatches(Sel::TriggerObject, Filter::creature()),
         Condition::SelMatches(Sel::This, Filter::creature()),
         Condition::Or(vec![
-            Condition::Compare(
-                Value::PowerOf(entered()),
-                Cmp::Gt,
-                Value::PowerOf(this()),
-            ),
+            Condition::Compare(Value::PowerOf(entered()), Cmp::Gt, Value::PowerOf(this())),
             Condition::Compare(
                 Value::ToughnessOf(entered()),
                 Cmp::Gt,

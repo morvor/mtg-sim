@@ -44,8 +44,10 @@ impl KeywordRules for CombatCounterPhrases {
     }
 
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
-        (name == ATTACKED_OR_BLOCKED_THIS_COMBAT)
-            .then(|| ctx.source.is_some_and(|s| attacked_or_blocked_this_combat(g, s)))
+        (name == ATTACKED_OR_BLOCKED_THIS_COMBAT).then(|| {
+            ctx.source
+                .is_some_and(|s| attacked_or_blocked_this_combat(g, s))
+        })
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {

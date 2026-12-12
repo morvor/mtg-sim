@@ -27,7 +27,10 @@ fn x_in_a_mana_cost_is_0_for_cards_and_permanents_off_the_stack() {
         "Razor Hippogriff",
         "If the mana cost of the targeted card includes {X}, X is considered to be 0."
     );
-    ruling!("Volcanic Vision", "If the target has {X} in its mana cost, X is 0.");
+    ruling!(
+        "Volcanic Vision",
+        "If the target has {X} in its mana cost, X is 0."
+    );
     supported("Mercurial Chemister");
     supported("Hoard-Smelter Dragon");
     supported("Razor Hippogriff");
@@ -47,7 +50,14 @@ fn x_in_a_mana_cost_is_0_for_cards_and_permanents_off_the_stack() {
     let dragon = t.battlefield(P0, "Hoard-Smelter Dragon");
     let ballista = endless_artifact(&mut t, P1);
     mana(&mut t, P0, "3R");
-    act(&mut t, P0, dragon, "Destroy target artifact", &[obj(ballista)]).expect("Dragon");
+    act(
+        &mut t,
+        P0,
+        dragon,
+        "Destroy target artifact",
+        &[obj(ballista)],
+    )
+    .expect("Dragon");
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Walking Ballista"));
     assert_eq!(t.pt(dragon).0, 5, "+0/+0");
@@ -90,7 +100,10 @@ fn endless_artifact(t: &mut TestGame, p: PlayerId) -> ObjectId {
 #[test]
 fn soul_tithe_on_a_permanent_with_x_in_its_cost_asks_for_0_mana() {
     cr!("202.3e", "107.3h");
-    ruling!("Soul Tithe", "If the permanent has {X} in its mana cost, X is 0.");
+    ruling!(
+        "Soul Tithe",
+        "If the permanent has {X} in its mana cost, X is 0."
+    );
     supported("Soul Tithe");
     // Endless One with four counters, no lands: paying {0} keeps it.
     let mut t = TestGame::new(2);
@@ -221,7 +234,10 @@ fn rushed_rebirth_compares_mana_values_with_x_as_0() {
     t.answer_choose(P0, &[obj(card)]);
     kill(&mut t, bears);
     t.resolve_all();
-    assert_eq!(last_offered_names(&t, P0, from), vec!["Endless One".to_string()]);
+    assert_eq!(
+        last_offered_names(&t, P0, from),
+        vec!["Endless One".to_string()]
+    );
     // Put onto the battlefield rather than cast, the Endless One enters with no counters
     // (X is 0) and dies as a 0/0 (CR 704.5f).
     assert_eq!(t.library_size(P0), 31, "searched out");
@@ -339,7 +355,18 @@ fn interpret_the_signs_scry_happens_before_the_reveal() {
     supported("Interpret the Signs");
     // Scrying the Forest and Island to the bottom reveals the Hill Giant.
     let mut t = TestGame::new(2);
-    let lib = stack_library(&mut t, P0, &["Forest", "Island", "Hill Giant", "Swamp", "Mountain", "Plains"]);
+    let lib = stack_library(
+        &mut t,
+        P0,
+        &[
+            "Forest",
+            "Island",
+            "Hill Giant",
+            "Swamp",
+            "Mountain",
+            "Plains",
+        ],
+    );
     t.answer(
         P0,
         DecisionKind::Scry,

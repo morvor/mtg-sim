@@ -755,7 +755,11 @@ fn a_divided_shield_is_divided_among_recipients_then_ordered_by_source() {
         t.answer(P0, DecisionKind::Order, Answer::Indices(order));
         let from = t.asked().len();
         t.g.deal_damage_batch(
-            vec![(giant, pl(P0), 2), (goblin, pl(P0), 1), (bears, obj(wurm), 2)],
+            vec![
+                (giant, pl(P0), 2),
+                (goblin, pl(P0), 1),
+                (bears, obj(wurm), 2),
+            ],
             true,
         );
         t.g.flush_events();

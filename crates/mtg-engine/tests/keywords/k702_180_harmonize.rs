@@ -44,11 +44,10 @@ fn cast_from_the_graveyard_for_the_harmonize_cost_then_exiled() {
     assert!(t.in_exile("Unending Whisper"));
     assert!(!t.in_graveyard(P0, "Unending Whisper"));
     // The full cost was paid: {5}{U}.
-    let untapped = t
-        .g
-        .permanents()
-        .filter(|o| o.name() == "Island" && !o.tapped)
-        .count();
+    let untapped =
+        t.g.permanents()
+            .filter(|o| o.name() == "Island" && !o.tapped)
+            .count();
     assert_eq!(untapped, 0);
 }
 
@@ -206,7 +205,12 @@ fn a_granted_harmonize_ability_costs_the_card_mana_cost() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 1);
     let bolt = t.graveyard(P0, "Lightning Bolt");
-    assert!(t.cast(P0, bolt).method(HARMONIZE).target(P1).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .method(HARMONIZE)
+        .target(P1)
+        .try_go()
+        .is_err());
     t.clear_answers();
     let mage = t.enter(P0, "Songcrafter Mage");
     t.answer_targets(P0, &[Entity::Object(bolt)]);

@@ -21,7 +21,8 @@ pub(crate) fn add_rider(s: &str, terms: &mut GainedTerms) -> bool {
     let Some(r) = s.strip_prefix("you may spend ") else {
         return false;
     };
-    let Some(kind) = r.strip_suffix(" as though it were mana of any color to activate those abilities")
+    let Some(kind) =
+        r.strip_suffix(" as though it were mana of any color to activate those abilities")
     else {
         return false;
     };

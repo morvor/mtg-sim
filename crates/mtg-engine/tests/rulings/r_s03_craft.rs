@@ -306,7 +306,10 @@ fn a_modal_double_faced_card_that_became_a_copy_of_a_craft_card_returns_as_its_o
             Some("Venom, Lethal Protector"),
         ),
         // A transforming double-faced card: back as its own back face too.
-        ("Delver of Secrets // Insectile Aberration", Some("Insectile Aberration")),
+        (
+            "Delver of Secrets // Insectile Aberration",
+            Some("Insectile Aberration"),
+        ),
         // A modal double-faced card whose back face is a sorcery stays in exile.
         ("Pestilent Cauldron // Restorative Burst", None),
     ] {
@@ -332,7 +335,10 @@ fn a_modal_double_faced_card_that_became_a_copy_of_a_craft_card_returns_as_its_o
             None => assert_eq!(t.zone(now), Zone::Exile, "{dfc}"),
         }
         // It never returns as the craft card's back face.
-        assert!(t.named_on_battlefield("Oteclan Levitator").is_empty(), "{dfc}");
+        assert!(
+            t.named_on_battlefield("Oteclan Levitator").is_empty(),
+            "{dfc}"
+        );
         assert!(t.on_battlefield(landmark), "{dfc}");
     }
 }

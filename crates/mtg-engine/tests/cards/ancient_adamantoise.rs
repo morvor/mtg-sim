@@ -29,7 +29,10 @@ fn damage_stays_marked_through_cleanup() {
 #[test]
 fn damage_is_removed_while_phased_out() {
     cr!("514.2", "702.26b");
-    ruling!("Ancient Adamantoise", "is phased out with damage marked on it");
+    ruling!(
+        "Ancient Adamantoise",
+        "is phased out with damage marked on it"
+    );
     let mut t = TestGame::new(2);
     let turtle = t.battlefield(P0, "Ancient Adamantoise");
     t.lands(P0, "Mountain", 1);

@@ -282,7 +282,11 @@ fn malfunction_modes(t: &mut TestGame) -> Vec<usize> {
     crate::r_s25_common::lands_for_cost(t, P0, "Untimely Malfunction");
     let from = t.asked().len();
     let first = t.g.battlefield[0];
-    let _ = t.cast(P0, malfunction).modes(&[2]).target(obj(first)).try_go();
+    let _ = t
+        .cast(P0, malfunction)
+        .modes(&[2])
+        .target(obj(first))
+        .try_go();
     t.asked()[from..]
         .iter()
         .find_map(|(_, d)| match d {

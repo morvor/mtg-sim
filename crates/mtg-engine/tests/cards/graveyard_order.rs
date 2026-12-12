@@ -64,12 +64,7 @@ fn the_intervening_if_is_checked_again_on_resolution() {
     assert_eq!(t.stack_len(), 1);
     // The card leaves the graveyard with the ability on the stack: it does nothing.
     let z = t.g.current(z);
-    t.g.move_object(
-        z,
-        Zone::Exile,
-        mtg_engine::events::MoveCause::Effect,
-        None,
-    );
+    t.g.move_object(z, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
     t.g.flush_events();
     t.answer_yes(P0, true);
     t.resolve_all();
@@ -93,11 +88,10 @@ fn bridge_from_below_triggers_from_the_graveyard() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.destroy(bears, None);
     t.resolve_all();
-    let zombies = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Zombie"))
-        .count();
+    let zombies =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Zombie"))
+            .count();
     assert_eq!(zombies, 1);
     // A creature of P1's dies: Bridge from Below is exiled.
     let theirs = t.battlefield(P1, "Grizzly Bears");
@@ -157,9 +151,9 @@ fn glory_is_activated_from_the_graveyard() {
     t.g.recompute();
     t.g.turn.priority = Some(P0);
     let can = |t: &mut TestGame, id: ObjectId| {
-        t.g.legal_actions(P0).iter().any(|a| {
-            matches!(a, mtg_engine::decision::Action::Activate { source, .. } if *source == id)
-        })
+        t.g.legal_actions(P0).iter().any(
+            |a| matches!(a, mtg_engine::decision::Action::Activate { source, .. } if *source == id),
+        )
     };
     assert!(!can(&mut t, on_bf));
     let in_gy = t.graveyard(P0, "Glory");
@@ -183,7 +177,11 @@ fn nether_shadow_needs_three_creature_cards_above_it() {
     let mut t = TestGame::new(2);
     bury(&mut t, P0, &["Hill Giant", "Hill Giant"]);
     let shadow = t.graveyard(P0, "Nether Shadow");
-    bury(&mut t, P0, &["Grizzly Bears", "Lightning Bolt", "Llanowar Elves"]);
+    bury(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Lightning Bolt", "Llanowar Elves"],
+    );
     // Only two creature cards are above it.
     to_upkeep(&mut t, P0);
     assert_eq!(t.stack_len(), 0);
@@ -204,37 +202,44 @@ fn ashen_ghoul_is_activated_during_upkeep_with_three_creature_cards_above_it() {
     // your upkeep and only if three or more creature cards are above this card."
     let mut t = TestGame::new(2);
     let ghoul = t.graveyard(P0, "Ashen Ghoul");
-    bury(&mut t, P0, &["Grizzly Bears", "Hill Giant", "Llanowar Elves"]);
+    bury(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Hill Giant", "Llanowar Elves"],
+    );
     t.lands(P0, "Swamp", 1);
     let can = |t: &mut TestGame| {
         t.g.recompute();
         t.g.turn.priority = Some(P0);
         let g = t.g.current(ghoul);
-        t.g.legal_actions(P0).iter().any(|a| {
-            matches!(a, mtg_engine::decision::Action::Activate { source, .. } if *source == g)
-        })
+        t.g.legal_actions(P0).iter().any(
+            |a| matches!(a, mtg_engine::decision::Action::Activate { source, .. } if *source == g),
+        )
     };
     // Not in the main phase.
     assert!(!can(&mut t));
     to_upkeep(&mut t, P0);
     assert!(can(&mut t));
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(ghoul)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .map(|a| a.uid)
-        .unwrap();
+    let uid =
+        t.g.obj(ghoul)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .map(|a| a.uid)
+            .unwrap();
     t.g.activate_ability(P0, ghoul, uid).expect("activate");
     t.resolve_all();
     assert!(t.on_battlefield(ghoul));
     // With only two creature cards above it, it can't be activated.
     let mut t = TestGame::new(2);
     let ghoul2 = t.graveyard(P0, "Ashen Ghoul");
-    bury(&mut t, P0, &["Grizzly Bears", "Lightning Bolt", "Hill Giant"]);
+    bury(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Lightning Bolt", "Hill Giant"],
+    );
     t.graveyard(P0, "Llanowar Elves");
     // Three creature cards, but one is below it now: move the Ghoul up.
     let gy = &mut t.g.players[0].graveyard;

@@ -51,7 +51,10 @@ fn acrobatic_cheerleader_triggers_only_once() {
 #[test]
 fn acrobatic_cheerleader_countered_trigger_still_counts_and_a_new_object_starts_afresh() {
     cr!("603.2", "400.7");
-    ruling!("Acrobatic Cheerleader", "even if the triggered ability is countered");
+    ruling!(
+        "Acrobatic Cheerleader",
+        "even if the triggered ability is countered"
+    );
     ruling!(
         "Acrobatic Cheerleader",
         "it's a new object with no memory of its previous existence"

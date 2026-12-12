@@ -121,7 +121,11 @@ fn artisan_of_forms_copies_printed_values_and_keeps_its_counters() {
     assert_eq!(t.counters(artisan, counters::PLUS1), 1);
     assert_eq!(t.pt(artisan), (3 + 1 + 3, 3 + 1 + 3));
     // It still has its heroic ability.
-    assert!(o.chars.abilities.iter().any(|a| a.text.contains("cast a spell that targets")));
+    assert!(o
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("cast a spell that targets")));
 }
 
 /// Advances to P1's next upkeep (after P0's cleanup step).
@@ -284,7 +288,10 @@ fn clone_copies_only_what_was_printed() {
 #[test]
 fn clones_choice_isnt_targeted() {
     cr!("707.2", "115.1", "702.11b");
-    ruling!("Clone", "Clone's ability doesn't target the chosen creature.");
+    ruling!(
+        "Clone",
+        "Clone's ability doesn't target the chosen creature."
+    );
     // Gladecover Scout has hexproof: it can't be the target of the opponent's spells or
     // abilities, but Clone can copy it.
     supported("Gladecover Scout");
@@ -407,8 +414,16 @@ fn aurora_shifter_copies(t: &mut TestGame, of: ObjectId) -> ObjectId {
     t.resolve_all();
     assert_eq!(t.g.player(P0).counter(counters::ENERGY), 0);
     let o = t.obj_now(shifter);
-    assert!(o.chars.abilities.iter().any(|a| a.text.contains("pay {E}{E}")));
-    assert!(o.chars.abilities.iter().any(|a| a.text.contains("that many {E}")));
+    assert!(o
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("pay {E}{E}")));
+    assert!(o
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("that many {E}")));
     shifter
 }
 

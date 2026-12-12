@@ -20,10 +20,9 @@ pub fn flush(t: &mut TestGame) {
 /// settles; returns its new id.
 pub fn move_to(t: &mut TestGame, id: ObjectId, zone: Zone) -> ObjectId {
     let id = t.g.current(id);
-    let new = t
-        .g
-        .move_object(id, zone, MoveCause::Effect, None)
-        .expect("moved");
+    let new =
+        t.g.move_object(id, zone, MoveCause::Effect, None)
+            .expect("moved");
     flush(t);
     new
 }

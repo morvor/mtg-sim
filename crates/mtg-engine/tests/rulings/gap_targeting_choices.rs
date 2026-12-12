@@ -46,24 +46,22 @@ fn move_to(t: &mut TestGame, id: ObjectId, zone: Zone) {
 }
 
 fn names_in_hand(t: &TestGame, p: PlayerId) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .player(p)
-        .hand
-        .iter()
-        .map(|o| t.obj(*o).name().to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.player(p)
+            .hand
+            .iter()
+            .map(|o| t.obj(*o).name().to_string())
+            .collect();
     v.sort();
     v
 }
 
 fn names_on_battlefield(t: &TestGame, p: PlayerId) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == p)
-        .map(|o| o.name().to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.permanents()
+            .filter(|o| o.controller == p)
+            .map(|o| o.name().to_string())
+            .collect();
     v.sort();
     v
 }
@@ -163,10 +161,10 @@ fn lively_dirge_returns_creatures_with_total_mana_value_4_or_less() {
     add_mana(&mut t, P0, ManaType::B, 5);
     t.cast(P0, spell).modes(&[0, 1]).go();
     // Nothing is chosen for the second mode as the spell is cast.
-    assert!(t.asked().iter().all(|(_, d)| !matches!(
-        d,
-        mtg_engine::decision::Decision::ChooseTargets { .. }
-    )));
+    assert!(t
+        .asked()
+        .iter()
+        .all(|(_, d)| !matches!(d, mtg_engine::decision::Decision::ChooseTargets { .. })));
     // As it resolves: the searched card (the next object created, CR 400.7) is in the
     // graveyard by the time the cards to return are chosen.
     let searched = ObjectId(t.g.objects.len() as u32);
@@ -261,7 +259,10 @@ fn eerie_ultimatum_returns_permanent_cards_with_different_names() {
     // Two Bears, a Hill Giant and a Forest: one Bears, the Giant and the Forest return.
     let mut t = TestGame::new(2);
     let v = setup(&mut t);
-    t.answer_choose(P0, &v.iter().copied().map(Entity::Object).collect::<Vec<_>>());
+    t.answer_choose(
+        P0,
+        &v.iter().copied().map(Entity::Object).collect::<Vec<_>>(),
+    );
     t.resolve();
     assert_eq!(
         names_on_battlefield(&t, P0),
@@ -573,13 +574,12 @@ fn pestilent_cauldron_needs_four_cards_in_a_single_graveyard() {
     t.graveyard(P1, "Forest");
     assert!(can_activate_nth(&mut t, P0, cauldron, 2));
     // Answering one of P0's cards among them: the four are fitted to P1's graveyard.
-    let p1_cards: Vec<Entity> = t
-        .g
-        .player(P1)
-        .graveyard
-        .iter()
-        .map(|o| Entity::Object(*o))
-        .collect();
+    let p1_cards: Vec<Entity> =
+        t.g.player(P1)
+            .graveyard
+            .iter()
+            .map(|o| Entity::Object(*o))
+            .collect();
     let mut answer = p1_cards.clone();
     answer[0] = Entity::Object(t.g.player(P0).graveyard[0]);
     t.answer_targets(P0, &answer);
@@ -615,7 +615,10 @@ fn restorative_burst_with_no_targets_or_only_illegal_ones() {
     let mut t = TestGame::new(2);
     let burst = t.hand(P0, "Pestilent Cauldron // Restorative Burst");
     add_mana(&mut t, P0, ManaType::G, 5);
-    t.cast(P0, burst).method(CastMethod::Half(1)).targets(&[]).go();
+    t.cast(P0, burst)
+        .method(CastMethod::Half(1))
+        .targets(&[])
+        .go();
     t.resolve();
     assert_eq!((t.life(P0), t.life(P1)), (24, 24));
     // The card is exiled, not put into the graveyard.
@@ -635,7 +638,11 @@ fn restorative_burst_with_no_targets_or_only_illegal_ones() {
     t.resolve();
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
     assert_eq!(t.graveyard_size(P0), 1);
-    assert!(t.g.exile.iter().all(|o| t.obj(*o).name() == "Grizzly Bears"));
+    assert!(t
+        .g
+        .exile
+        .iter()
+        .all(|o| t.obj(*o).name() == "Grizzly Bears"));
 }
 
 #[test]
@@ -822,10 +829,10 @@ fn shadrix_silverquill_zero_or_two_modes_each_a_different_player() {
         t.advance_to(P0, Step::BeginningOfCombat);
         t.settle();
         // The modes were asked for.
-        assert!(t.asked().iter().any(|(_, d)| matches!(
-            d,
-            mtg_engine::decision::Decision::ChooseModes { .. }
-        )));
+        assert!(t
+            .asked()
+            .iter()
+            .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseModes { .. })));
     };
     // Zero modes: the ability does nothing (it isn't put on the stack with modes).
     let mut t = TestGame::new(2);
@@ -840,11 +847,10 @@ fn shadrix_silverquill_zero_or_two_modes_each_a_different_player() {
     let mut t = TestGame::new(2);
     t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
     combat(&mut t);
-    let chosen = t
-        .g
-        .stack
-        .last()
-        .map_or(0, |s| t.obj(*s).stack.as_ref().unwrap().chosen.len());
+    let chosen =
+        t.g.stack
+            .last()
+            .map_or(0, |s| t.obj(*s).stack.as_ref().unwrap().chosen.len());
     assert_ne!(chosen, 1);
     t.resolve_all();
 
@@ -919,10 +925,7 @@ fn phoenix_returns_targets_with_total_mana_value_6_counting_x_as_0() {
     // Hangarback Walker ({X}{X}: 0), Hill Giant (4) and Grizzly Bears (2) total 6; the
     // Llanowar Elves (1 more) don't fit.
     let from = t.asked().len();
-    t.answer_targets(
-        P0,
-        &[walker, giant, bears, elves].map(Entity::Object),
-    );
+    t.answer_targets(P0, &[walker, giant, bears, elves].map(Entity::Object));
     add_lore(&mut t, phoenix, 1);
     let top = *t.g.stack.last().unwrap();
     let mut chosen: Vec<Entity> = t
@@ -1229,14 +1232,10 @@ fn sigardas_vanguard_chooses_creatures_with_different_powers_as_it_resolves() {
     let vanguard = crate::r_s05_common::enter(&mut t, P0, "Sigarda's Vanguard");
     // Nothing is targeted as the ability is put on the stack.
     assert_eq!(t.stack_len(), 1);
-    assert!(asked_since(&t, from).iter().all(|(_, d)| !matches!(
-        d,
-        mtg_engine::decision::Decision::ChooseTargets { .. }
-    )));
-    t.answer_choose(
-        P0,
-        &[giant, vanguard, bears, elves].map(Entity::Object),
-    );
+    assert!(asked_since(&t, from)
+        .iter()
+        .all(|(_, d)| !matches!(d, mtg_engine::decision::Decision::ChooseTargets { .. })));
+    t.answer_choose(P0, &[giant, vanguard, bears, elves].map(Entity::Object));
     t.resolve_all();
     assert!(ds(&t, giant) && ds(&t, bears) && ds(&t, elves));
     assert!(!ds(&t, vanguard));
@@ -1289,13 +1288,15 @@ fn elminsters_simulacrum_copies_one_creature_of_each_opponent() {
     t.answer_targets(P0, &[Entity::Object(giant)]);
     t.cast(P0, spell).go();
     t.resolve();
-    let tokens: Vec<String> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.name().to_string())
-        .collect();
-    assert_eq!(sorted(&tokens.iter().map(|s| s.as_str()).collect::<Vec<_>>()), sorted(&["Grizzly Bears", "Hill Giant"]));
+    let tokens: Vec<String> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.name().to_string())
+            .collect();
+    assert_eq!(
+        sorted(&tokens.iter().map(|s| s.as_str()).collect::<Vec<_>>()),
+        sorted(&["Grizzly Bears", "Hill Giant"])
+    );
 }
 
 #[test]

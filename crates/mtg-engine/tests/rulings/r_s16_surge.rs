@@ -38,7 +38,12 @@ fn surge_is_a_discount_for_some_cards_and_gives_other_cards_extra_effects() {
         t.resolve_all();
         let o = t.obj_now(c);
         assert!(t.on_battlefield(c));
-        (paid, o.power(), o.toughness(), o.chars.has_keyword(KeywordKind::Menace))
+        (
+            paid,
+            o.power(),
+            o.toughness(),
+            o.chars.has_keyword(KeywordKind::Menace),
+        )
     };
     assert_eq!(freerunner(false), (4, 3, 2, true));
     assert_eq!(freerunner(true), (2, 3, 2, true));

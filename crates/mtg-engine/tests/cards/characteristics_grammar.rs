@@ -39,7 +39,10 @@ fn traitors_clutch_pumps_colors_and_grants_shadow_together() {
 fn curious_colossus_shrinks_and_cowers_each_creature_of_the_target_opponent() {
     cr!("613.1d", "613.1f", "613.4b", "611.2c");
     ruling!("Curious Colossus", "last indefinitely");
-    ruling!("Curious Colossus", "Creatures they begin to control later won't be affected");
+    ruling!(
+        "Curious Colossus",
+        "Creatures they begin to control later won't be affected"
+    );
     assert_supported("Curious Colossus");
     let mut t = TestGame::new(2);
     let knight = t.battlefield(P1, "White Knight");
@@ -202,7 +205,10 @@ fn touch_of_darkness_turns_any_number_of_targets_black() {
 #[test]
 fn mercurial_transformation_makes_the_chosen_creature_as_it_resolves() {
     cr!("608.2d", "613.1f", "613.4b");
-    ruling!("Mercurial Transformation", "You choose Frog or Octopus as Mercurial Transformation resolves");
+    ruling!(
+        "Mercurial Transformation",
+        "You choose Frog or Octopus as Mercurial Transformation resolves"
+    );
     assert_supported("Mercurial Transformation");
     let mut t = TestGame::new(2);
     let rock = t.battlefield(P1, "Mind Stone");
@@ -275,7 +281,10 @@ fn tam_gives_other_creatures_hexproof_from_their_colors() {
 fn samite_elder_locks_the_colors_as_it_resolves() {
     cr!("608.2h", "702.16b");
     ruling!("Samite Elder", "The color is determined on resolution");
-    ruling!("Samite Elder", "the color of protection that was granted does not change");
+    ruling!(
+        "Samite Elder",
+        "the color of protection that was granted does not change"
+    );
     assert_supported("Samite Elder");
     let mut t = TestGame::new(2);
     let elder = t.battlefield(P0, "Samite Elder");
@@ -314,7 +323,10 @@ fn leyline_of_the_guildpact_makes_nonland_permanents_all_colors() {
 #[test]
 fn melting_and_arcums_weathervane_change_the_snow_supertype() {
     cr!("205.4a", "613.1d");
-    ruling!("Arcum's Weathervane", "Adding snow doesn’t overwrite other supertypes");
+    ruling!(
+        "Arcum's Weathervane",
+        "Adding snow doesn’t overwrite other supertypes"
+    );
     assert_supported("Melting");
     assert_supported("Arcum's Weathervane");
     let mut t = TestGame::new(2);
@@ -336,7 +348,10 @@ fn melting_and_arcums_weathervane_change_the_snow_supertype() {
 #[test]
 fn mycosynth_lattice_makes_cards_in_every_zone_colorless() {
     cr!("611.3a", "105.2c");
-    ruling!("Mycosynth Lattice", "makes everything, in every zone of the game, colorless");
+    ruling!(
+        "Mycosynth Lattice",
+        "makes everything, in every zone of the game, colorless"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Mycosynth Lattice");
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -407,7 +422,10 @@ fn call_a_surprise_witness_returns_a_flying_spirit() {
 #[test]
 fn fog_patch_and_choking_vines_make_attackers_blocked() {
     cr!("509.1h", "510.1c");
-    ruling!("Choking Vines", "You may target a blocked creature with Choking Vines");
+    ruling!(
+        "Choking Vines",
+        "You may target a blocked creature with Choking Vines"
+    );
     assert_supported("Fog Patch");
     assert_supported("Choking Vines");
     let mut t = TestGame::new(2);
@@ -498,7 +516,10 @@ fn secret_arcade_makes_your_permanent_spells_and_nonland_permanents_enchantments
 #[test]
 fn curious_colossus_creatures_keep_abilities_and_pt_settings_gained_later() {
     cr!("613.1f", "613.4b", "613.7");
-    ruling!("Curious Colossus", "If one of the affected creatures gains an ability after");
+    ruling!(
+        "Curious Colossus",
+        "If one of the affected creatures gains an ability after"
+    );
     ruling!(
         "Curious Colossus",
         "Any power- or toughness-setting effects that start to apply after the ability resolves will overwrite this effect"

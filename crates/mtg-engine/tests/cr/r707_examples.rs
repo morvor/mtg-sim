@@ -141,7 +141,10 @@ fn a_clone_of_an_animated_chimeric_staff_is_just_an_artifact() {
 #[test]
 fn a_clone_of_a_face_down_grinning_demon_is_a_face_up_blank_2_2() {
     cr!("707.2", "708.2");
-    cr_example!("707.2", "Clone enters the battlefield as a copy of a face-down Grinning Demon");
+    cr_example!(
+        "707.2",
+        "Clone enters the battlefield as a copy of a face-down Grinning Demon"
+    );
     supported("Grinning Demon");
     let mut t = TestGame::new(2);
     let demon = put_face_down(&mut t, P1, "Grinning Demon");
@@ -294,7 +297,10 @@ fn a_token_copy_of_a_transformed_afflicted_deserter_has_both_faces() {
 #[test]
 fn a_clone_of_a_shapeshifter_copying_quirion_elves_has_the_shapeshifters_ability() {
     cr!("707.9a", "707.3");
-    cr_example!("707.9a", "Quirion Elves enters the battlefield and an Unstable Shapeshifter");
+    cr_example!(
+        "707.9a",
+        "Quirion Elves enters the battlefield and an Unstable Shapeshifter"
+    );
     supported("Quirion Elves");
     let mut t = TestGame::new(2);
     let shifter = t.battlefield(P0, "Unstable Shapeshifter");
@@ -329,7 +335,11 @@ fn copy_artifact_copying_juggernaut_is_also_an_enchantment() {
     let ca = enter_copying(&mut t, P0, "Copy Artifact", jug);
     let o = t.obj_now(ca);
     assert_eq!(o.chars.name.as_str(), "Juggernaut");
-    for ty in [CardType::Artifact, CardType::Creature, CardType::Enchantment] {
+    for ty in [
+        CardType::Artifact,
+        CardType::Creature,
+        CardType::Enchantment,
+    ] {
         assert!(o.chars.is(ty), "{ty:?}");
         assert!(o.copiable.card_types.contains(ty), "copiable {ty:?}");
     }
@@ -400,7 +410,12 @@ fn altered_ego_copying_a_clone_that_copies_gets_no_counters() {
     t.cast(P0, ego).x(2).go();
     t.resolve_all();
     let ego = t.g.current(ego);
-    assert_eq!(t.obj(ego).chars.name.as_str(), "Hill Giant", "{}", t.dump_log());
+    assert_eq!(
+        t.obj(ego).chars.name.as_str(),
+        "Hill Giant",
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.counters(ego, "+1/+1"), 0);
     assert_eq!(t.pt(ego), (4, 4));
     // Copying the Hill Giant directly, it would have two.
@@ -546,13 +561,12 @@ fn frontline_heroism_with_anointed_procession_copy_targets_one_soldier() {
     let mot = t.hand(P0, "Moment of Triumph");
     t.cast(P0, mot).target(bears).go();
     t.resolve_all();
-    let soldiers: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| t.obj(*id).is_token() && t.obj(*id).chars.has_subtype("Soldier"))
-        .collect();
+    let soldiers: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| t.obj(*id).is_token() && t.obj(*id).chars.has_subtype("Soldier"))
+            .collect();
     assert_eq!(soldiers.len(), 2, "{}", t.dump_log());
     let mut pts: Vec<(i32, i32)> = soldiers.iter().map(|s| t.pt(*s)).collect();
     pts.sort();
@@ -567,7 +581,10 @@ fn frontline_heroism_with_anointed_procession_copy_targets_one_soldier() {
 #[test]
 fn shapeshifters_copied_olivia_ability_still_puts_the_counter_on_it() {
     cr!("707.11", "113.7a");
-    cr_example!("707.11", "An Unstable Shapeshifter copies an Olivia Voldaren");
+    cr_example!(
+        "707.11",
+        "An Unstable Shapeshifter copies an Olivia Voldaren"
+    );
     supported("Olivia Voldaren");
     let mut t = TestGame::new(2);
     let shifter = t.battlefield(P0, "Unstable Shapeshifter");
@@ -576,7 +593,8 @@ fn shapeshifters_copied_olivia_ability_still_puts_the_counter_on_it() {
     assert_eq!(t.obj_now(shifter).chars.name.as_str(), "Olivia Voldaren");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Mountain", 2);
-    t.activate(P0, shifter, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, shifter, 0, &[Entity::Object(bears)])
+        .unwrap();
     // In response, another creature enters: the Shapeshifter becomes a Hill Giant.
     t.enter(P1, "Hill Giant");
     t.settle();

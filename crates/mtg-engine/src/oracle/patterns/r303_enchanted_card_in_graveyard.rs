@@ -17,7 +17,10 @@ use crate::types::CardType;
 
 fn copy_enchanted_card(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("copy the enchanted ")?;
-    if r != "card" && !r.strip_suffix(" card").is_some_and(|t| CardType::from_word(t).is_some())
+    if r != "card"
+        && !r
+            .strip_suffix(" card")
+            .is_some_and(|t| CardType::from_word(t).is_some())
     {
         return None;
     }

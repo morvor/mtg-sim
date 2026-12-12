@@ -46,7 +46,11 @@ fn targeting_an_opponent_their_permanents_spells_abilities_or_graveyard_is_a_cri
     // A spell targeting a card in their graveyard.
     let card = t.graveyard(P1, "Hill Giant");
     cast_new(&mut t, P0, "Cremate", &[Entity::Object(card)]);
-    assert_eq!(crimes_now(&mut t, pm), 1, "targeting a card in their graveyard");
+    assert_eq!(
+        crimes_now(&mut t, pm),
+        1,
+        "targeting a card in their graveyard"
+    );
     // An activated ability targeting the opponent.
     let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
     t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).unwrap();

@@ -195,8 +195,14 @@ fn verb_at(s: &str) -> Option<(Verb, &str)> {
         ("becomes a ", Verb::BecomesCreatureType),
         ("becomes an ", Verb::BecomesCreatureType),
         ("become ", Verb::BecomesCreatureType),
-        ("loses all land types and abilities", Verb::LoseLandTypesAndAbilities),
-        ("lose all land types and abilities", Verb::LoseLandTypesAndAbilities),
+        (
+            "loses all land types and abilities",
+            Verb::LoseLandTypesAndAbilities,
+        ),
+        (
+            "lose all land types and abilities",
+            Verb::LoseLandTypesAndAbilities,
+        ),
         ("loses all abilities", Verb::LoseAll),
         ("lose all abilities", Verb::LoseAll),
         ("loses all creature types", Verb::LoseCreatureTypes),
@@ -215,8 +221,7 @@ fn verb_at(s: &str) -> Option<(Verb, &str)> {
             if matches!(
                 v,
                 Verb::LoseAll | Verb::LoseCreatureTypes | Verb::LoseLandTypesAndAbilities
-            )
-                && !(r.is_empty() || r.starts_with([',', ' ']))
+            ) && !(r.is_empty() || r.starts_with([',', ' ']))
             {
                 return None;
             }

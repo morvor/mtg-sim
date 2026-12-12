@@ -46,7 +46,11 @@ fn desecration_demon_each_opponent_may_sacrifice_one_counter() {
     t.set_step(P0, Step::PrecombatMain);
     t.advance_to_step(Step::BeginningOfCombat);
     t.resolve_all();
-    assert!(!t.on_battlefield(a) && !t.on_battlefield(b), "{}", t.dump_log());
+    assert!(
+        !t.on_battlefield(a) && !t.on_battlefield(b),
+        "{}",
+        t.dump_log()
+    );
     assert!(t.obj_now(demon).tapped);
     assert_eq!(t.counters(demon, "+1/+1"), 1);
 }
@@ -108,8 +112,10 @@ fn mammoth_harness_gives_first_strike_to_the_other_creature() {
     t.resolve_all();
     t.attack(&[(attacker, Entity::Player(P1))], &[(blocker, attacker)]);
     t.resolve_all();
-    let has_first_strike =
-        |t: &TestGame, o| t.obj_now(o).has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike);
+    let has_first_strike = |t: &TestGame, o| {
+        t.obj_now(o)
+            .has_keyword(mtg_engine::keywords::KeywordKind::FirstStrike)
+    };
     assert!(has_first_strike(&t, blocker), "{}", t.dump_log());
     assert!(!has_first_strike(&t, attacker));
 }
@@ -206,10 +212,19 @@ fn visions_flashback_costs_less_by_your_commanders_mana_value() {
             mtg_engine::keywords::KeywordKind::Flashback,
         ))
         .try_go();
-    assert!(r.is_ok(), "{{4}}{{W}}{{W}} with six Plains: {r:?}\n{}", t.dump_log());
+    assert!(
+        r.is_ok(),
+        "{{4}}{{W}}{{W}} with six Plains: {r:?}\n{}",
+        t.dump_log()
+    );
     t.resolve_all();
     // One Human for each creature you control (the Bears).
-    assert_eq!(t.named_on_battlefield("Human Token").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Human Token").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -229,7 +244,11 @@ fn siege_striker_gets_a_bonus_for_each_creature_tapped_this_way() {
     t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b)]);
     t.attack(&[(striker, Entity::Player(P1))], &[]);
     t.resolve_all();
-    assert!(t.obj_now(a).tapped && t.obj_now(b).tapped, "{}", t.dump_log());
+    assert!(
+        t.obj_now(a).tapped && t.obj_now(b).tapped,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.pt(striker), (p + 2, q + 2));
 }
 
@@ -338,7 +357,12 @@ fn blitzwing_converts_when_the_life_loss_doesnt_happen() {
     // can't change: no life is lost this way.
     let (t, blitzwing) = blitzwing_end_step(3, true);
     assert_eq!(t.life(P1), 17, "{}", t.dump_log());
-    assert_eq!(t.obj_now(blitzwing).face, FaceState::Back, "{}", t.dump_log());
+    assert_eq!(
+        t.obj_now(blitzwing).face,
+        FaceState::Back,
+        "{}",
+        t.dump_log()
+    );
     // Without the lock the 3 life is lost again, and Blitzwing stays as it is.
     let (t, blitzwing) = blitzwing_end_step(3, false);
     assert_eq!(t.life(P1), 14, "{}", t.dump_log());
@@ -367,7 +391,11 @@ fn nashi_gets_a_counter_when_no_legendary_card_is_put_into_hand() {
     t.answer_choose(P0, &[]);
     t.attack(&[(nashi, Entity::Player(P1))], &[]);
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Isamaru, Hound of Konda"), "{}", t.dump_log());
+    assert!(
+        t.in_graveyard(P0, "Isamaru, Hound of Konda"),
+        "{}",
+        t.dump_log()
+    );
     assert!(!t.in_hand(P0, "Isamaru, Hound of Konda"));
     assert_eq!(t.counters(nashi, "+1/+1"), 1, "{}", t.dump_log());
 }

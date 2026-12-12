@@ -109,7 +109,10 @@ fn fecund_greenshell_checks_power_and_toughness_as_the_creature_enters() {
 fn cream_of_the_crop_uses_the_power_as_it_resolves() {
     cr!("608.2h", "113.7a");
     supported("Cream of the Crop");
-    ruling!("Cream of the Crop", "If the creature has 0 power, this ability has no effect.");
+    ruling!(
+        "Cream of the Crop",
+        "If the creature has 0 power, this ability has no effect."
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Cream of the Crop");
     let lib = set_library(&mut t, P0, &["Island", "Swamp"]);
@@ -139,7 +142,11 @@ fn cream_of_the_crop_uses_the_power_as_it_resolves() {
     // Grizzly Bears enters; in response it gets two +1/+1 counters and is exiled: X is 4.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Cream of the Crop");
-    let lib = set_library(&mut t, P0, &["Island", "Swamp", "Plains", "Memnite", "Forest", "Wastes"]);
+    let lib = set_library(
+        &mut t,
+        P0,
+        &["Island", "Swamp", "Plains", "Memnite", "Forest", "Wastes"],
+    );
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(lib[3])]);
     let bears = t.enter(P0, "Grizzly Bears");
@@ -239,12 +246,20 @@ fn viviens_grizzly_puts_anything_not_taken_on_the_bottom() {
         act(&mut t, P0, g, "Look at the top card", &[]).unwrap();
         t.resolve_all();
         assert_eq!(t.hand_size(P0), 0, "{top}");
-        assert_eq!(library_top_first(&t, P0), now(&t, &[lib[1], lib[2], lib[0]]), "{top}");
+        assert_eq!(
+            library_top_first(&t, P0),
+            now(&t, &[lib[1], lib[2], lib[0]]),
+            "{top}"
+        );
     }
 }
 
 /// Activates Merchant's Dockhand with `x` (tapping that many of `arts`).
-fn dockhand(t: &mut TestGame, d: ObjectId, x: i64) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
+fn dockhand(
+    t: &mut TestGame,
+    d: ObjectId,
+    x: i64,
+) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
     mana(t, P0, ManaType::C, 3);
     mana(t, P0, ManaType::U, 1);
     t.answer(P0, DecisionKind::X, Answer::Number(x));
@@ -275,7 +290,9 @@ fn merchants_dockhand_x() {
     );
     let mut t = TestGame::new(2);
     let d = t.battlefield(P0, "Merchant's Dockhand");
-    let arts: Vec<Entity> = (0..4).map(|_| obj(t.battlefield(P0, "Ornithopter"))).collect();
+    let arts: Vec<Entity> = (0..4)
+        .map(|_| obj(t.battlefield(P0, "Ornithopter")))
+        .collect();
     let lib = set_library(&mut t, P0, &["Island", "Memnite", "Swamp", "Plains"]);
     t.answer_choose(P0, &arts);
     t.answer_choose(P0, &[obj(lib[1])]);
@@ -293,7 +310,10 @@ fn merchants_dockhand_x() {
         })
         .unwrap();
     assert_eq!(order, vec!["Island", "Swamp", "Plains"]);
-    assert_eq!(library_top_first(&t, P0), now(&t, &[lib[3], lib[0], lib[2]]));
+    assert_eq!(
+        library_top_first(&t, P0),
+        now(&t, &[lib[3], lib[0], lib[2]])
+    );
 
     ruling!(
         "Merchant's Dockhand",
@@ -338,7 +358,11 @@ fn geometers_arthropod_uses_x_of_the_spell_as_it_last_existed() {
     );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Geometer's Arthropod");
-    let lib = set_library(&mut t, P0, &["Island", "Memnite", "Swamp", "Plains", "Forest"]);
+    let lib = set_library(
+        &mut t,
+        P0,
+        &["Island", "Memnite", "Swamp", "Plains", "Forest"],
+    );
     let one = t.hand(P0, "Endless One");
     t.lands(P0, "Wastes", 3);
     let spell = t.cast(P0, one).x(3).go();
@@ -360,7 +384,11 @@ fn geometers_arthropod_uses_x_of_the_spell_as_it_last_existed() {
     // the ability triggered: the ability uses the new value.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Geometer's Arthropod");
-    set_library(&mut t, P0, &["Island", "Memnite", "Swamp", "Plains", "Forest"]);
+    set_library(
+        &mut t,
+        P0,
+        &["Island", "Memnite", "Swamp", "Plains", "Forest"],
+    );
     let one = t.hand(P0, "Endless One");
     t.lands(P0, "Wastes", 2);
     let spell = t.cast(P0, one).x(2).go();
@@ -385,7 +413,14 @@ fn loot_and_x_costs_and_extra_land_plays() {
     let lib = set_library(
         &mut t,
         P0,
-        &["Grizzly Bears", "Endless One", "Island", "Swamp", "Plains", "Forest"],
+        &[
+            "Grizzly Bears",
+            "Endless One",
+            "Island",
+            "Swamp",
+            "Plains",
+            "Forest",
+        ],
     );
     mana(&mut t, P0, ManaType::C, 4);
     mana(&mut t, P0, ManaType::G, 2);
@@ -516,7 +551,11 @@ fn prophetic_titan_modes_are_fixed_as_it_triggers() {
     t.graveyard(P0, "Invasion of Ravnica");
     t.graveyard(P0, "Snow-Covered Forest");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    let lib = set_library(&mut t, P0, &["Island", "Swamp", "Plains", "Forest", "Memnite"]);
+    let lib = set_library(
+        &mut t,
+        P0,
+        &["Island", "Swamp", "Plains", "Forest", "Memnite"],
+    );
     t.answer_targets(P0, &[obj(bears)]);
     t.enter(P0, "Prophetic Titan");
     t.settle();
@@ -588,7 +627,11 @@ fn otherwise_after_an_optional_instruction_covers_declining_it() {
         t.answer_yes(P0, put);
         t.activate(P0, chest, 0, &[]).unwrap();
         t.resolve_all();
-        let want = if put { Zone::Battlefield } else { Zone::Hand(P0) };
+        let want = if put {
+            Zone::Battlefield
+        } else {
+            Zone::Hand(P0)
+        };
         assert_eq!(t.zone(ring), want);
     }
 
@@ -600,7 +643,11 @@ fn otherwise_after_an_optional_instruction_covers_declining_it() {
         "Aid from the Cowl",
         "If the revealed card is not a permanent card or if you choose not to put it onto the battlefield, you may put it on the bottom of your library. If you don't, it remains on top of your library."
     );
-    for (top, bottom) in [("Memnite", true), ("Memnite", false), ("Lightning Bolt", true)] {
+    for (top, bottom) in [
+        ("Memnite", true),
+        ("Memnite", false),
+        ("Lightning Bolt", true),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Aid from the Cowl");
         let lib = set_library(&mut t, P0, &[top, "Island", "Swamp"]);
@@ -637,7 +684,11 @@ fn otherwise_after_an_optional_cast_covers_declining_it() {
         t.answer_yes(P0, cast);
         t.advance_to(P0, Step::End);
         t.resolve_all();
-        let want = if cast && gained >= 3 { Zone::Battlefield } else { Zone::Hand(P0) };
+        let want = if cast && gained >= 3 {
+            Zone::Battlefield
+        } else {
+            Zone::Hand(P0)
+        };
         assert_eq!(t.zone(lib[1]), want, "gained {gained}, cast {cast}");
         assert!(is_in(&t, lib[0], Zone::Exile));
     }

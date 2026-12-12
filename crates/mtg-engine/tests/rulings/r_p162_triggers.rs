@@ -91,7 +91,11 @@ fn polukranos_triggers_for_itself_and_hydras_dying_with_it() {
     );
     supported("Polukranos Reborn // Polukranos, Engine of Ruin");
     let mut t = TestGame::new(2);
-    enter_transformed(&mut t, P0, "Polukranos Reborn // Polukranos, Engine of Ruin");
+    enter_transformed(
+        &mut t,
+        P0,
+        "Polukranos Reborn // Polukranos, Engine of Ruin",
+    );
     t.battlefield(P0, "Hydra Broodmaster");
     t.battlefield(P0, "Grizzly Bears");
     wrath(&mut t);

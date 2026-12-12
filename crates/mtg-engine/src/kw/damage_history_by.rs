@@ -26,7 +26,10 @@ pub fn dealt_damage_by(ids: &[ObjectId]) -> String {
 pub const CHOOSE_ONE_OF: &str = "damage history:choose one of:";
 
 /// The effect choosing one of the objects `sel` names into `var`.
-pub fn choose_one_of(var: crate::ability::Var, sel: &crate::ability::Sel) -> Option<crate::ability::Effect> {
+pub fn choose_one_of(
+    var: crate::ability::Var,
+    sel: &crate::ability::Sel,
+) -> Option<crate::ability::Effect> {
     let json = serde_json::to_string(&(var, sel)).ok()?;
     Some(crate::ability::Effect::Custom(
         format!("{CHOOSE_ONE_OF}{json}").into(),

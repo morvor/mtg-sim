@@ -71,10 +71,14 @@ mod tests {
     #[test]
     fn wordings() {
         let d = keyword_trigger_counters("if a modular triggered ability would put one or more +1/+1 counters on a creature you control, that many plus one +1/+1 counters are put on it instead.").unwrap();
-        assert!(matches!(&d.event, ReplacementEvent::Where { cond: Condition::Custom(c), .. } if c.ends_with("Modular")));
+        assert!(
+            matches!(&d.event, ReplacementEvent::Where { cond: Condition::Custom(c), .. } if c.ends_with("Modular"))
+        );
         assert!(matches!(&d.action, ReplacementAction::Add(Value::Const(1))));
         let d = keyword_trigger_counters("if an evolve triggered ability would put one or more +1/+1 counters on a creature you control, twice that many +1/+1 counters are put on it instead").unwrap();
-        assert!(matches!(&d.event, ReplacementEvent::Where { cond: Condition::Custom(c), .. } if c.ends_with("Evolve")));
+        assert!(
+            matches!(&d.event, ReplacementEvent::Where { cond: Condition::Custom(c), .. } if c.ends_with("Evolve"))
+        );
         assert!(matches!(&d.action, ReplacementAction::Multiply(2)));
         assert!(keyword_trigger_counters("if a blue triggered ability would put one or more +1/+1 counters on a creature you control, that many plus one +1/+1 counters are put on it instead").is_none());
     }

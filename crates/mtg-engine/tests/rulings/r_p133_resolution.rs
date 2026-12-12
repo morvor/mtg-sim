@@ -107,7 +107,11 @@ fn run_ashore_both_modes_aura_returned_before_sba() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let aura = crate::r_s06_common::attach_new(&mut t, P0, "Pacifism", bears);
     let card = spell(&mut t, P0, "Run Ashore");
-    t.cast(P0, card).modes(&[0, 1]).target(bears).target(aura).go();
+    t.cast(P0, card)
+        .modes(&[0, 1])
+        .target(bears)
+        .target(aura)
+        .go();
     t.resolve_all();
     assert_eq!(t.zone(bears), Zone::Library(P1));
     assert!(in_hand_of(&t, aura, P0));
@@ -215,7 +219,10 @@ fn withdraw_targets_and_payment() {
         "Withdraw",
         "The creature’s controller gets the option to pay when the spell resolves."
     );
-    ruling!("Withdraw", "The two creatures may have different controllers.");
+    ruling!(
+        "Withdraw",
+        "The two creatures may have different controllers."
+    );
     supported("Withdraw");
     for pay in [true, false] {
         let mut t = TestGame::new(2);
@@ -238,14 +245,8 @@ fn withdraw_targets_and_payment() {
 #[test]
 fn two_target_spells_need_two_different_creatures() {
     cr!("115.3");
-    ruling!(
-        "Hope and Glory",
-        "Must target two different creatures."
-    );
-    ruling!(
-        "Sick and Tired",
-        "Must target two different creatures."
-    );
+    ruling!("Hope and Glory", "Must target two different creatures.");
+    ruling!("Sick and Tired", "Must target two different creatures.");
     ruling!("Withdraw", "Must target two different creatures.");
     for (name, two_slots) in [
         ("Hope and Glory", false),

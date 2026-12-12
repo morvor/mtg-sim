@@ -44,7 +44,11 @@ fn open_two_attractions() {
     cr!("701.51a");
     compiles("Step Right Up");
     let mut t = TestGame::new(2);
-    let deck = attraction_deck_of(&mut t, P0, &["Information Booth", "Kiddie Coaster", "Balloon Stand"]);
+    let deck = attraction_deck_of(
+        &mut t,
+        P0,
+        &["Information Booth", "Kiddie Coaster", "Balloon Stand"],
+    );
     t.lands(P0, "Swamp", 4);
     t.set_step(P0, Step::PrecombatMain);
     let spell = t.hand(P0, "Step Right Up");
@@ -102,11 +106,10 @@ fn the_number_of_attractions_you_have_visited_this_turn() {
     roll_to_visit(&mut t, P1, 6);
     t.resolve_all();
     t.attack(&[(squatters, Entity::Player(P1))], &[]);
-    let squirrels = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Squirrel"))
-        .count();
+    let squirrels =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token() && o.chars.has_subtype("Squirrel"))
+            .count();
     assert_eq!(squirrels, 2);
 }
 
@@ -131,7 +134,12 @@ fn attractions_visited_this_turn_needn_t_still_be_on_the_battlefield() {
         roll_to_visit(&mut t, P0, if visited { 6 } else { 5 });
         t.resolve_all();
         // The Attraction leaves the battlefield.
-        t.g.move_object(booth, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+        t.g.move_object(
+            booth,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        );
         t.g.flush_events();
         assert!(!t.on_battlefield(booth));
         let spell = t.hand(P0, "Black Hole");

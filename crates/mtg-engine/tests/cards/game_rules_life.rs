@@ -160,7 +160,9 @@ fn imoen_draws_another_card_after_completing_a_dungeon() {
     t.battlefield(P0, "Imoen, Mystic Trickster");
     t.g.initiative = Some(P0);
     t.g.players[0].dungeons_completed = 1;
-    t.g.players[0].completed_dungeons.push("Lost Mine of Phandelver".into());
+    t.g.players[0]
+        .completed_dungeons
+        .push("Lost Mine of Phandelver".into());
     let before = t.hand_size(P0);
     t.advance_to(P0, Step::End);
     t.resolve_all();

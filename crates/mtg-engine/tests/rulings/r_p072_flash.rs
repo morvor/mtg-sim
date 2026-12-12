@@ -18,9 +18,9 @@ use mtg_engine::*;
 fn can_suspend(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
     t.g.turn.priority = Some(p);
     t.g.recompute();
-    t.g.legal_actions(p).iter().any(
-        |a| matches!(a, Action::Special(SpecialAction::Suspend { card: c }) if *c == card),
-    )
+    t.g.legal_actions(p)
+        .iter()
+        .any(|a| matches!(a, Action::Special(SpecialAction::Suspend { card: c }) if *c == card))
 }
 
 /// Casts `card` (with lands for its cost) and resolves the stack.
@@ -55,9 +55,24 @@ fn flash_permissions_dont_change_sorcery_speed_activations() {
     // turn it is)
     for (perm, spell, active, step) in [
         ("Final-Word Phantom", "Grizzly Bears", P1, Step::End),
-        ("High Fae Trickster", "Grizzly Bears", P0, Step::BeginningOfCombat),
-        ("Hypersonic Dragon", "Divination", P0, Step::BeginningOfCombat),
-        ("Borne Upon a Wind", "Grizzly Bears", P0, Step::BeginningOfCombat),
+        (
+            "High Fae Trickster",
+            "Grizzly Bears",
+            P0,
+            Step::BeginningOfCombat,
+        ),
+        (
+            "Hypersonic Dragon",
+            "Divination",
+            P0,
+            Step::BeginningOfCombat,
+        ),
+        (
+            "Borne Upon a Wind",
+            "Grizzly Bears",
+            P0,
+            Step::BeginningOfCombat,
+        ),
     ] {
         supported(perm);
         let mut t = TestGame::new(2);
@@ -195,9 +210,12 @@ fn removing_the_permission_after_casting_doesnt_affect_the_spell() {
         let from = t.asked().len();
         cast_new(&mut t, P0, spell, &[]);
         // Nobody got priority during the casting.
-        assert!(!t.asked()[from..]
-            .iter()
-            .any(|(p, d)| *p == P1 && matches!(d, mtg_engine::decision::Decision::Priority { .. })));
+        assert!(
+            !t.asked()[from..]
+                .iter()
+                .any(|(p, d)| *p == P1
+                    && matches!(d, mtg_engine::decision::Decision::Priority { .. }))
+        );
         destroy(&mut t, source);
         t.resolve_all();
         assert_eq!(t.named_on_battlefield(spell).len(), 1, "{perm}");
@@ -315,7 +333,10 @@ fn next_spell_permission_is_used_up_by_a_spell_cast_normally() {
         "Scout's Warning",
         "You don't choose a creature card when Scout's Warning resolves. Rather, this sets up a rule that is true for you until the turn ends or until you cast a creature card, even if you cast that creature at a time you normally could."
     );
-    for (perm, spell) in [("Quicken", "Divination"), ("Scout's Warning", "Grizzly Bears")] {
+    for (perm, spell) in [
+        ("Quicken", "Divination"),
+        ("Scout's Warning", "Grizzly Bears"),
+    ] {
         let mut t = TestGame::new(2);
         cast_new(&mut t, P0, perm, &[]);
         t.resolve_all();

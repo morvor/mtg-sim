@@ -125,7 +125,11 @@ fn believe_puts_the_card_into_hand_unrevealed_unless_put_onto_the_battlefield() 
         "If you don't put the top card of your library onto the battlefield, you don't reveal it before putting it into your hand."
     );
     supported("Reason // Believe");
-    for (top, put) in [("Grizzly Bears", false), ("Island", true), ("Grizzly Bears", true)] {
+    for (top, put) in [
+        ("Grizzly Bears", false),
+        ("Island", true),
+        ("Grizzly Bears", true),
+    ] {
         let mut t = TestGame::new(2);
         let card = t.library_top(P0, top);
         let believe = t.graveyard(P0, "Reason // Believe");
@@ -425,7 +429,10 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
     let card = t.hand(P0, "Burst Lightning");
     t.answer_yes(P0, false);
     let from = t.asked().len();
-    t.cast(P0, card).kicked(true).target(Entity::Player(P1)).go();
+    t.cast(P0, card)
+        .kicked(true)
+        .target(Entity::Player(P1))
+        .go();
     t.settle();
     t.resolve_all();
     let optional = asked_count(&t, from, |d| matches!(d, Decision::OptionalCost { .. }));
@@ -492,7 +499,11 @@ fn revealed_top_card_is_the_card_drawn() {
     );
     supported("Nissa's Revelation");
     supported("Track Down");
-    for (top, draws, life) in [("Grizzly Bears", 2, 2), ("Ornithopter", 0, 2), ("Shock", 0, 0)] {
+    for (top, draws, life) in [
+        ("Grizzly Bears", 2, 2),
+        ("Ornithopter", 0, 2),
+        ("Shock", 0, 0),
+    ] {
         let mut t = TestGame::new(2);
         let card = t.library_top(P0, top);
         let hand = t.hand_size(P0);
@@ -630,7 +641,10 @@ fn modes_cant_repeat_and_x_is_fixed_as_the_mode_is_performed() {
     t.resolve_all();
     let asked = modes_asked(&t, from);
     assert!(!asked.is_empty());
-    assert!(asked.iter().all(|(max, rep)| *max <= 3 && !rep), "{asked:?}");
+    assert!(
+        asked.iter().all(|(max, rep)| *max <= 3 && !rep),
+        "{asked:?}"
+    );
     assert!(t.counters(bumi, "+1/+1") <= 3);
     // Control: mode one once gives three counters.
     let mut t = TestGame::new(2);
@@ -928,11 +942,25 @@ fn petals_of_insight_returns_from_the_stack_directly() {
     t.resolve_all();
     assert_eq!(t.zone(spell), Zone::Hand(P0));
     let to_gy = t.g.turn_events.iter().any(|e| {
-        matches!(e, Event::ZoneChange { from: Zone::Stack, to: Zone::Graveyard(_), .. })
+        matches!(
+            e,
+            Event::ZoneChange {
+                from: Zone::Stack,
+                to: Zone::Graveyard(_),
+                ..
+            }
+        )
     });
     assert!(!to_gy);
     let gy = t.g.turn_events.iter().any(|e| {
-        matches!(e, Event::ZoneChange { from: Zone::Stack, to: Zone::Hand(_), .. })
+        matches!(
+            e,
+            Event::ZoneChange {
+                from: Zone::Stack,
+                to: Zone::Hand(_),
+                ..
+            }
+        )
     });
     assert!(gy);
 }

@@ -26,7 +26,9 @@ fn that_token_after_create(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
     {
         return false;
     }
-    let text = l.replace(" that token's ", " its ").replace(" that token", " it");
+    let text = l
+        .replace(" that token's ", " its ")
+        .replace(" that token", " it");
     let mut sub = Builder::new(b.ctx);
     sub.in_trigger = b.in_trigger;
     sub.it = Sel::Var(vars::CREATED);

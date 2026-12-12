@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn exiles_the_target_and_returns_it_next_upkeep() {
     cr!("606.3", "603.7");
-    ruling!("Kaya, Ghost Assassin", "you choose whether to exile Kaya or that creature as the ability resolves");
+    ruling!(
+        "Kaya, Ghost Assassin",
+        "you choose whether to exile Kaya or that creature as the ability resolves"
+    );
     let mut t = TestGame::new(2);
     let kaya = t.battlefield(P0, "Kaya, Ghost Assassin");
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -56,7 +59,10 @@ fn without_a_target_kaya_is_exiled() {
 #[test]
 fn an_illegal_target_means_nothing_happens() {
     cr!("608.2b");
-    ruling!("Kaya, Ghost Assassin", "You won’t exile Kaya or lose 2 life");
+    ruling!(
+        "Kaya, Ghost Assassin",
+        "You won’t exile Kaya or lose 2 life"
+    );
     let mut t = TestGame::new(2);
     let kaya = t.battlefield(P0, "Kaya, Ghost Assassin");
     let bear = t.battlefield(P1, "Grizzly Bears");

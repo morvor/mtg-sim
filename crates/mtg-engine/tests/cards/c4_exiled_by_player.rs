@@ -12,7 +12,9 @@ use mtg_engine::*;
 
 /// Puts `card` into exile as if `by` had exiled it, with `n` counters of `kind`.
 fn exile_by(t: &mut TestGame, card: ObjectId, by: PlayerId, kind: &str) -> ObjectId {
-    let x = t.g.move_object(card, Zone::Exile, MoveCause::Exile, Some(by)).unwrap();
+    let x =
+        t.g.move_object(card, Zone::Exile, MoveCause::Exile, Some(by))
+            .unwrap();
     t.g.obj_mut(x).counters.insert(kind.into(), 1);
     x
 }
@@ -118,7 +120,10 @@ fn evelyn_plays_one_card_exiled_by_her_controllers_ability_each_turn() {
 #[test]
 fn uba_mask_exiles_draws_and_each_player_plays_their_own_this_turn() {
     cr!("614.6", "607.2a", "601.3");
-    ruling!("Uba Mask", "You can’t play cards you exiled with Uba Mask on previous turns");
+    ruling!(
+        "Uba Mask",
+        "You can’t play cards you exiled with Uba Mask on previous turns"
+    );
     assert_supported("Uba Mask");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Uba Mask");

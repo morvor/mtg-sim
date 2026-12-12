@@ -92,7 +92,10 @@ fn chosen_quality_static(block: &str, ctx: &CompileContext) -> Option<Vec<Abilit
         .or_else(|| first.split_once(" has the chosen "))?;
     let (mods, choice) = match pred {
         "type" => (
-            vec![Modification::RemoveAllCreatureTypes, Modification::AddChosenType],
+            vec![
+                Modification::RemoveAllCreatureTypes,
+                Modification::AddChosenType,
+            ],
             "choose a creature type",
         ),
         "type in addition to their other creature types"

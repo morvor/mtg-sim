@@ -124,7 +124,9 @@ fn a_copy_of_a_mutating_spell_merges_with_the_same_target() {
     let copy = *t.g.stack.last().unwrap();
     assert_ne!(copy, spell);
     assert!(
-        !t.asked().iter().any(|(_, d)| matches!(d, Decision::YesNo { .. })),
+        !t.asked()
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::YesNo { .. })),
         "new targets were offered for a copy of a permanent spell"
     );
     t.clear_answers();

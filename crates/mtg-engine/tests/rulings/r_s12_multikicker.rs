@@ -27,7 +27,10 @@ fn spell_targets(t: &TestGame, spell: ObjectId) -> Vec<Entity> {
 fn a_target_for_each_kick_each_one_different() {
     cr!("702.33c", "601.2b", "601.2c", "115.3");
     ruling!("Comet Storm", "Each target you choose must be different.");
-    ruling!("Strength of the Tajuru", "Each target you choose must be different.");
+    ruling!(
+        "Strength of the Tajuru",
+        "Each target you choose must be different."
+    );
     supported("Comet Storm");
     supported("Strength of the Tajuru");
     // Comet Storm ({X}{R}{R}, multikicker {1}) kicked twice with X = 2: three targets.

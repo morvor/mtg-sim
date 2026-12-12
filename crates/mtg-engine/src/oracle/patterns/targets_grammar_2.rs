@@ -62,7 +62,8 @@ fn target_in_comparison(l: &str, b: &mut Builder) -> Option<Effect> {
     if before.ends_with(" among creatures ") || before.ends_with(" among permanents ") {
         // "among creatures target opponent controls"
         let (spec, rest) = parse_target(after)?;
-        if !matches!(spec.what, TargetKind::Player(_)) || !rest.trim_start().starts_with("controls") {
+        if !matches!(spec.what, TargetKind::Player(_)) || !rest.trim_start().starts_with("controls")
+        {
             return None;
         }
         let consumed = &after[..after.len() - rest.len()];
@@ -74,10 +75,8 @@ fn target_in_comparison(l: &str, b: &mut Builder) -> Option<Effect> {
             return None;
         };
         // "that player controls" in the qualifier is the target player.
-        let they = serde_json::to_string(&Filter::ControlledBy(
-            super::filters_relational::THEY,
-        ))
-        .ok()?;
+        let they =
+            serde_json::to_string(&Filter::ControlledBy(super::filters_relational::THEY)).ok()?;
         let target = serde_json::to_string(&Filter::ControlledBy(PlayerRel::Target(slot))).ok()?;
         let j = serde_json::to_string(&e).ok()?;
         if !j.contains(&they) {
@@ -103,9 +102,14 @@ fn any_number_of_them(l: &str, b: &mut Builder) -> Option<Effect> {
         .strip_prefix("you may have any number of ")
         .or_else(|| end(l).strip_prefix("have any number of "))?;
     // "them": the targets of a slot of several ("X target creatures").
-    let several = b.targets.iter().rposition(|t| !matches!(t.max, Value::Const(1)));
+    let several = b
+        .targets
+        .iter()
+        .rposition(|t| !matches!(t.max, Value::Const(1)));
     let (sel, rest) = match (r.strip_prefix("them "), several) {
-        (Some(rest), Some(i)) if b.targets.len() == i + 1 => (Sel::Target(i as u8), rest.to_string()),
+        (Some(rest), Some(i)) if b.targets.len() == i + 1 => {
+            (Sel::Target(i as u8), rest.to_string())
+        }
         _ => match super::pronoun_groups::plural_object_ref(r, b) {
             Some(Some(x)) => x,
             _ => return None,
@@ -137,7 +141,10 @@ fn up_to_one_target_for_each_counter(l: &str, b: &mut Builder) -> Option<Effect>
     let r = end(l).strip_prefix("for each ")?;
     let (counter, rest) = r.split_once(" on it, ")?;
     let kind = counter.strip_suffix(" counter")?;
-    if kind.contains(' ') || !rest.contains("up to one target ") || rest.matches("target ").count() != 1 {
+    if kind.contains(' ')
+        || !rest.contains("up to one target ")
+        || rest.matches("target ").count() != 1
+    {
         return None;
     }
     let it = b.it.clone();

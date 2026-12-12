@@ -5,8 +5,8 @@
 
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::CastMethod;
-use mtg_engine::turn::Step;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn compiles(name: &str) {
@@ -50,7 +50,10 @@ fn structural_collapse_an_artifact_land_fills_only_one_kind() {
     t.resolve();
     assert!(!t.on_battlefield(den));
     assert_eq!(
-        [island, swamp].iter().filter(|o| t.on_battlefield(**o)).count(),
+        [island, swamp]
+            .iter()
+            .filter(|o| t.on_battlefield(**o))
+            .count(),
         1
     );
     assert!(!t.on_battlefield(island));
@@ -102,7 +105,10 @@ fn release_each_player_sacrifices_one_of_each_kind() {
     assert!(!t.on_battlefield(thopter));
     assert!(!t.on_battlefield(forest));
     assert_eq!(
-        [bears, other].iter().filter(|o| t.on_battlefield(**o)).count(),
+        [bears, other]
+            .iter()
+            .filter(|o| t.on_battlefield(**o))
+            .count(),
         1
     );
     // P0 sacrificed a land too.

@@ -22,9 +22,10 @@ pub fn abilities_on_stack(t: &TestGame) -> usize {
     t.g.stack
         .iter()
         .filter(|id| {
-            t.g.obj(**id).stack.as_ref().is_some_and(|si| {
-                !matches!(si.kind, mtg_engine::object::StackKind::Spell { .. })
-            })
+            t.g.obj(**id)
+                .stack
+                .as_ref()
+                .is_some_and(|si| !matches!(si.kind, mtg_engine::object::StackKind::Spell { .. }))
         })
         .count()
 }
@@ -41,9 +42,8 @@ pub fn remove_counters(t: &mut TestGame, id: ObjectId, kind: &str, n: u32) {
 /// Returns a card in a graveyard or exile to the battlefield under `p`'s control.
 pub fn reanimate(t: &mut TestGame, p: PlayerId, id: ObjectId) -> ObjectId {
     let id = t.g.current(id);
-    let new = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let new =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: id,
             to: Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,

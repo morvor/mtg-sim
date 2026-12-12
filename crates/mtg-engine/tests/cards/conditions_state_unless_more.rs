@@ -112,11 +112,15 @@ fn pipsqueak_can_attack_alone_only_with_a_counter() {
     t.g.recompute();
     let alone = [(p, Entity::Player(P1))];
     let options = mtg_engine::combat::attack_options(&t.g);
-    assert!(!mtg_engine::combat::attack_declaration_legal(&t.g, &options, &alone));
+    assert!(!mtg_engine::combat::attack_declaration_legal(
+        &t.g, &options, &alone
+    ));
     t.g.add_counters(Entity::Object(p), "+1/+1", 1, None);
     t.g.recompute();
     let options = mtg_engine::combat::attack_options(&t.g);
-    assert!(mtg_engine::combat::attack_declaration_legal(&t.g, &options, &alone));
+    assert!(mtg_engine::combat::attack_declaration_legal(
+        &t.g, &options, &alone
+    ));
 }
 
 #[test]
@@ -232,7 +236,10 @@ fn assassins_ink_two_reductions_from_one_artifact_enchantment() {
     t.lands(P0, "Swamp", 2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let ink = t.hand(P0, "Assassin's Ink");
-    assert!(t.cast(P0, ink).target(bears).try_go().is_err(), "{{2}}{{B}}{{B}}");
+    assert!(
+        t.cast(P0, ink).target(bears).try_go().is_err(),
+        "{{2}}{{B}}{{B}}"
+    );
     // A legendary enchantment artifact counts for both: {B}{B}.
     t.battlefield(P0, "Spear of Heliod");
     assert!(t.cast(P0, ink).target(bears).try_go().is_ok());
@@ -328,13 +335,15 @@ fn rhystic_circle_prevents_unless_any_player_pays() {
     t.lands(P0, "Plains", 1);
     t.lands(P1, "Mountain", 1);
     let bolt = t.hand(P1, "Lightning Bolt");
-    let bolt_spell = {
-        t.cast(P1, bolt).target(Entity::Player(P0)).go()
-    };
+    let bolt_spell = { t.cast(P1, bolt).target(Entity::Player(P0)).go() };
     // Nobody pays: choose the Bolt as the source; its damage is prevented.
     t.answer_yes(P0, false);
     t.answer_yes(P1, false);
-    t.answer(P0, DecisionKind::Any, Answer::Entities(vec![Entity::Object(bolt_spell)]));
+    t.answer(
+        P0,
+        DecisionKind::Any,
+        Answer::Entities(vec![Entity::Object(bolt_spell)]),
+    );
     t.activate(P0, circle, 0, &[]).unwrap();
     t.resolve();
     t.resolve_all();
@@ -555,7 +564,11 @@ fn reaper_of_night_flies_against_a_small_hand() {
         t.advance_to_step(Step::DeclareBlockers);
         t.resolve_all();
         t.g.recompute();
-        assert_eq!(t.obj_now(r).has_keyword(KeywordKind::Flying), flies, "{cards} cards");
+        assert_eq!(
+            t.obj_now(r).has_keyword(KeywordKind::Flying),
+            flies,
+            "{cards} cards"
+        );
     }
 }
 

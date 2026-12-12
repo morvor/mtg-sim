@@ -43,7 +43,11 @@ fn reveal_until_spells_shuffle_even_with_no_rest() {
         let c = t.hand(P0, name);
         t.cast(P0, c).targets(&targets).go();
         t.resolve_all();
-        let n = if name == "Divergent Transformations" { 2 } else { 1 };
+        let n = if name == "Divergent Transformations" {
+            2
+        } else {
+            1
+        };
         assert_eq!(shuffles(&t, P1), n, "{name}");
         assert_eq!(t.named_on_battlefield("Craw Wurm").len(), n, "{name}");
     }

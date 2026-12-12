@@ -132,7 +132,12 @@ fn conquerors_flail_counts_at_most_five_colors() {
     t.battlefield(P0, "Azorius Guildmage");
     t.g.recompute();
     assert_eq!(t.pt(bears), (5, 5));
-    for name in ["Bereavement", "Havoc", "Serra Angel", "Crystalline Resonance"] {
+    for name in [
+        "Bereavement",
+        "Havoc",
+        "Serra Angel",
+        "Crystalline Resonance",
+    ] {
         t.battlefield(P0, name);
     }
     t.g.recompute();

@@ -113,7 +113,10 @@ fn induced_amnesia_cards_are_lost_if_it_leaves_other_than_to_a_graveyard() {
     let ia2 = t.named_on_battlefield("Induced Amnesia")[0];
     destroy(&mut t, ia2);
     t.resolve_all();
-    assert!(cards.iter().all(|c| t.zone(*c) == Zone::Exile), "lost forever");
+    assert!(
+        cards.iter().all(|c| t.zone(*c) == Zone::Exile),
+        "lost forever"
+    );
     assert!(second.iter().all(|c| t.zone(*c) == Zone::Hand(P1)));
 }
 
@@ -251,7 +254,11 @@ fn a_back_face_name_isnt_found_in_other_zones() {
     assert_eq!(t.zone(eq), Zone::Graveyard(P1), "countered, not exiled");
     assert_eq!(t.zone(other), Zone::Hand(P1));
     assert_eq!(t.zone(lib), Zone::Library(P1));
-    assert_eq!(t.hand_size(P1), hand, "nothing exiled from hand, nothing drawn");
+    assert_eq!(
+        t.hand_size(P1),
+        hand,
+        "nothing exiled from hand, nothing drawn"
+    );
     // Positive control: a Lightning Bolt with another in hand is exiled with it.
     let mut t = TestGame::new(2);
     t.lands(P1, "Mountain", 1);
@@ -377,17 +384,22 @@ fn chandra_ablaze_free_casts_pay_kicker_but_no_alternative_cost() {
     t.resolve_all();
     // Kicked Burst Lightning: 4; Fireblast: 4.
     assert_eq!(t.life(P1), 12);
-    assert!(mountains.iter().all(|m| t.on_battlefield(*m)), "nothing sacrificed");
-    assert!(!t.asked()[from..].iter().any(|(_, d)| matches!(
-        d,
-        Decision::ChooseCastingMethod { .. }
-    )));
+    assert!(
+        mountains.iter().all(|m| t.on_battlefield(*m)),
+        "nothing sacrificed"
+    );
+    assert!(!t.asked()[from..]
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::ChooseCastingMethod { .. })));
 }
 
 #[test]
 fn malignant_growth_affects_each_opponent() {
     cr!("102.2", "102.3");
-    ruling!("Malignant Growth", "In multiplayer games it affects all opponents.");
+    ruling!(
+        "Malignant Growth",
+        "In multiplayer games it affects all opponents."
+    );
     supported("Malignant Growth");
     let mut t = TestGame::new(3);
     let mg = t.battlefield(P0, "Malignant Growth");
@@ -562,10 +574,7 @@ fn expansion_copies_a_spell_without_targets() {
     let div = t.hand(P0, "Divination");
     t.cast(P0, div).go();
     let exp = t.hand(P0, "Expansion // Explosion");
-    t.cast(P0, exp)
-        .method(CastMethod::Half(0))
-        .target(div)
-        .go();
+    t.cast(P0, exp).method(CastMethod::Half(0)).target(div).go();
     let before = libraries(&t);
     t.resolve_all();
     assert_eq!(drawn_since(&t, &before), vec![4, 0]);

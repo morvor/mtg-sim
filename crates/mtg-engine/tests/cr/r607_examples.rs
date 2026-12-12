@@ -20,7 +20,8 @@ fn activate_text(t: &mut TestGame, p: PlayerId, source: ObjectId, text: &str, ta
         .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
         .position(|a| a.text.contains(text))
         .unwrap_or_else(|| panic!("no activated ability {text:?}"));
-    t.activate(p, source, i, targets).expect("activation failed");
+    t.activate(p, source, i, targets)
+        .expect("activation failed");
 }
 
 fn choose_color(t: &mut TestGame, p: PlayerId, c: Color) {
@@ -80,20 +81,46 @@ fn quicksilver_elementals_sisters_abilities_return_only_what_their_exile_ability
     // The top ten cards of P0's library: creature cards.
     let library: Vec<ObjectId> = (0..10).map(|_| t.library_top(P0, "Hill Giant")).collect();
     // The Elemental gains Arc-Slogger's ability, and activates it.
-    activate_text(&mut t, P0, qe, "gains all activated abilities", &[Entity::Object(slogger)]);
+    activate_text(
+        &mut t,
+        P0,
+        qe,
+        "gains all activated abilities",
+        &[Entity::Object(slogger)],
+    );
     t.resolve();
-    activate_text(&mut t, P0, qe, "Exile the top ten cards", &[Entity::Player(P1)]);
+    activate_text(
+        &mut t,
+        P0,
+        qe,
+        "Exile the top ten cards",
+        &[Entity::Player(P1)],
+    );
     t.resolve();
     assert_eq!(t.life(P1), 18);
-    assert!(library.iter().all(|c| t.zone(*c) == mtg_engine::object::Zone::Exile));
+    assert!(library
+        .iter()
+        .all(|c| t.zone(*c) == mtg_engine::object::Zone::Exile));
     // Then it gains Sisters of Stone Death's abilities.
-    activate_text(&mut t, P0, qe, "gains all activated abilities", &[Entity::Object(sisters)]);
+    activate_text(
+        &mut t,
+        P0,
+        qe,
+        "gains all activated abilities",
+        &[Entity::Object(sisters)],
+    );
     t.resolve();
     // It attacks; Grizzly Bears blocks it; the exile ability exiles the blocker.
     crate::r506_common::declare(&mut t, &[(qe, Entity::Player(P1))]);
     crate::r506_common::block(&mut t, P1, &[(blocker, qe)]);
     crate::r506_common::go_to(&mut t, Step::DeclareBlockers);
-    activate_text(&mut t, P0, qe, "Exile target creature blocking", &[Entity::Object(blocker)]);
+    activate_text(
+        &mut t,
+        P0,
+        qe,
+        "Exile target creature blocking",
+        &[Entity::Object(blocker)],
+    );
     t.resolve();
     assert!(t.in_exile("Grizzly Bears"));
     // The return ability can return only the creature card exiled by the Elemental's
@@ -105,7 +132,9 @@ fn quicksilver_elementals_sisters_abilities_return_only_what_their_exile_ability
     assert!(t.zone(library[0]) == mtg_engine::object::Zone::Exile);
     assert!(t.on_battlefield(bears_card));
     assert_eq!(t.obj_now(bears_card).controller, P0);
-    assert!(library.iter().all(|c| t.zone(*c) == mtg_engine::object::Zone::Exile));
+    assert!(library
+        .iter()
+        .all(|c| t.zone(*c) == mtg_engine::object::Zone::Exile));
 }
 
 #[test]

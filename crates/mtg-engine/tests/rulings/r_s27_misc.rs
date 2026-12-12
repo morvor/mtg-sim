@@ -52,7 +52,10 @@ fn martyr(t: &mut TestGame, reveal: &[ObjectId], target: ObjectId) -> ObjectId {
     t.answer(P0, DecisionKind::X, Answer::Number(reveal.len() as i64));
     t.answer_choose(
         P0,
-        &reveal.iter().map(|c| Entity::Object(*c)).collect::<Vec<_>>(),
+        &reveal
+            .iter()
+            .map(|c| Entity::Object(*c))
+            .collect::<Vec<_>>(),
     );
     t.answer_targets(P0, &[Entity::Object(target)]);
     let ability = activate_containing(t, P0, m, "Reveal")
@@ -158,7 +161,11 @@ fn sorin_markov_s_controller_uses_only_the_controlled_player_s_resources() {
     assert!(!t.obj_now(mine).tapped);
     // P0's own Shock can't be paid for with P1's untapped Mountain; with P0's own, it can.
     t.g.objects[mine.0 as usize].tapped = true;
-    assert!(t.cast(P0, shock).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, shock)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     assert!(t.in_hand(P0, "Shock"));
     t.g.objects[mine.0 as usize].tapped = false;
     t.cast(P0, shock).target(Entity::Player(P1)).go();

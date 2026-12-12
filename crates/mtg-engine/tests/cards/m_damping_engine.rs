@@ -38,7 +38,10 @@ fn the_player_with_the_most_permanents_cant_play_lands_or_cast_permanents() {
 #[test]
 fn sacrificing_a_permanent_ignores_it_until_end_of_turn() {
     cr!("116.2d");
-    ruling!("Damping Engine", "This is a special action that doesn’t use the stack");
+    ruling!(
+        "Damping Engine",
+        "This is a special action that doesn’t use the stack"
+    );
     let mut t = TestGame::new(2);
     let engine = t.battlefield(P1, "Damping Engine");
     t.lands(P0, "Forest", 4);

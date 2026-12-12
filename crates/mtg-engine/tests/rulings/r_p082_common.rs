@@ -11,16 +11,17 @@ use mtg_engine::*;
 /// P0 attacks P1 with each of `attackers`; P1 declares `blocks` (blocker, attacker). Stops
 /// in the declare blockers step with P0 holding priority, block triggers on the stack.
 pub fn blocked(t: &mut TestGame, attackers: &[ObjectId], blocks: &[(ObjectId, ObjectId)]) {
-    let at: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let at: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     crate::r_s03_common::to_blockers(t, &at, blocks);
 }
 
 /// Like [`blocked`], with the real cards `attacker` (P0's) and `blockers` (P1's) put onto
 /// the battlefield first (all asserted to compile completely).
-pub fn block_with(t: &mut TestGame, attacker: &str, blockers: &[&str]) -> (ObjectId, Vec<ObjectId>) {
+pub fn block_with(
+    t: &mut TestGame,
+    attacker: &str,
+    blockers: &[&str],
+) -> (ObjectId, Vec<ObjectId>) {
     supported(attacker);
     let a = t.battlefield(P0, attacker);
     let bs: Vec<ObjectId> = blockers.iter().map(|b| t.battlefield(P1, b)).collect();

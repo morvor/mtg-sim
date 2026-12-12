@@ -28,7 +28,10 @@ const THAT_PLAYER: [(&str, &str); 5] = [
         "from that player's graveyard",
         "from the iterated player's graveyard",
     ),
-    ("in that player's graveyard", "in the iterated player's graveyard"),
+    (
+        "in that player's graveyard",
+        "in the iterated player's graveyard",
+    ),
 ];
 
 fn for_each_player_targets(l: &str, b: &mut Builder) -> Option<Effect> {
@@ -77,10 +80,7 @@ fn for_each_player_targets(l: &str, b: &mut Builder) -> Option<Effect> {
                 PlayerFilter::Counters(kind.into(), cmp, Box::new(n))
             }
         };
-        (
-            PlayerFilter::And(vec![PlayerFilter::Opponent, pf]),
-            r,
-        )
+        (PlayerFilter::And(vec![PlayerFilter::Opponent, pf]), r)
     } else if let Some(r) = l.strip_prefix("for each opponent, ") {
         (PlayerFilter::Opponent, r)
     } else if let Some(r) = l.strip_prefix("for each player, ") {
@@ -139,7 +139,13 @@ fn for_each_player_targets(l: &str, b: &mut Builder) -> Option<Effect> {
     let slot = Sel::Target(before as u8);
     // ("the chosen permanents" for "target artifact or creature that player controls",
     // Kitesail Larcenist: permanents of those types.)
-    let permanent_types = ["artifact", "creature", "land", "enchantment", "planeswalker"];
+    let permanent_types = [
+        "artifact",
+        "creature",
+        "land",
+        "enchantment",
+        "planeswalker",
+    ];
     for noun in ["creatures", "permanents", "artifacts", "cards"] {
         if spec.text.contains(&noun[..noun.len() - 1])
             || (noun == "permanents"
@@ -151,7 +157,10 @@ fn for_each_player_targets(l: &str, b: &mut Builder) -> Option<Effect> {
         }
     }
     // "... unless its controller has you draw a card": each one's own controller decides.
-    Some(super::unless_grammar::unless_for_each_target(e, before as u8))
+    Some(super::unless_grammar::unless_for_each_target(
+        e,
+        before as u8,
+    ))
 }
 
 /// Whether every object the filter matches is described relative to the player.

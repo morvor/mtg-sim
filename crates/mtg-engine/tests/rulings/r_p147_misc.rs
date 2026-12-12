@@ -64,7 +64,11 @@ fn storm_the_vault_checks_five_artifacts_on_trigger_and_resolution() {
         }
         t.resolve_all();
         let name = crate::r_s25_common::name_now(&t, s);
-        assert_eq!(name == "Vault of Catlacan", transforms, "{n} {remove}: {name}");
+        assert_eq!(
+            name == "Vault of Catlacan",
+            transforms,
+            "{n} {remove}: {name}"
+        );
     }
 }
 

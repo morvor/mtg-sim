@@ -9,10 +9,10 @@
 use super::structure_activated_2::{act, target_choices};
 use super::structure_seed_common::*;
 use mtg_engine::events::MoveCause;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::mana::ManaType;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
 
@@ -235,13 +235,19 @@ fn quick_draw_dagger_attaches_and_grants_first_strike() {
     let d = etb(&mut t, P0, "Quick-Draw Dagger");
     assert_eq!(t.obj_now(d).attached_to, Some(obj(bears)));
     assert_eq!(t.pt(bears), (3, 3));
-    assert!(t.obj_now(bears).has_keyword(keywords::KeywordKind::FirstStrike));
-    assert!(!t.obj_now(other).has_keyword(keywords::KeywordKind::FirstStrike));
+    assert!(t
+        .obj_now(bears)
+        .has_keyword(keywords::KeywordKind::FirstStrike));
+    assert!(!t
+        .obj_now(other)
+        .has_keyword(keywords::KeywordKind::FirstStrike));
     let offered = &target_choices(&t, P0)[0];
     assert!(offered.contains(&obj(other)));
     assert!(!offered.contains(&obj(theirs)), "a creature you control");
     next_turn(&mut t);
-    assert!(!t.obj_now(bears).has_keyword(keywords::KeywordKind::FirstStrike));
+    assert!(!t
+        .obj_now(bears)
+        .has_keyword(keywords::KeywordKind::FirstStrike));
     assert_eq!(t.pt(bears), (3, 3), "still equipped");
 }
 
@@ -263,7 +269,11 @@ fn rooftop_assassin_destroys_an_opponents_damaged_creature() {
     assert!(!t.on_battlefield(hurt));
     assert!(t.on_battlefield(fresh) && t.on_battlefield(mine));
     let offered = &target_choices(&t, P0)[0];
-    assert_eq!(offered, &vec![obj(hurt)], "only a damaged opponent's creature");
+    assert_eq!(
+        offered,
+        &vec![obj(hurt)],
+        "only a damaged opponent's creature"
+    );
     // Damage dealt last turn doesn't count: with no legal target, the ability is removed
     // from the stack (CR 603.3d).
     let mut t = TestGame::new(2);
@@ -336,7 +346,11 @@ fn aviary_mechanic_may_return_another_permanent_you_control() {
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(forest)]);
     let m = etb(&mut t, P0, "Aviary Mechanic");
-    assert_eq!(t.zone(forest), Zone::Hand(P0), "any permanent, a land included");
+    assert_eq!(
+        t.zone(forest),
+        Zone::Hand(P0),
+        "any permanent, a land included"
+    );
     assert!(t.on_battlefield(bears) && t.on_battlefield(theirs) && t.on_battlefield(m));
     let offered: Vec<Entity> = t
         .asked()
@@ -405,7 +419,10 @@ fn elvish_regrower_returns_a_permanent_card_from_your_graveyard() {
     assert_eq!(t.zone(bears), Zone::Graveyard(P0));
     let offered = &target_choices(&t, P0)[0];
     assert!(offered.contains(&obj(bears)));
-    assert!(!offered.contains(&obj(bolt)), "an instant isn't a permanent card");
+    assert!(
+        !offered.contains(&obj(bolt)),
+        "an instant isn't a permanent card"
+    );
     assert!(!offered.contains(&obj(theirs)), "your graveyard only");
 }
 
@@ -523,7 +540,11 @@ fn massacre_wurm_makes_a_player_lose_2_when_their_creature_dies() {
     assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (20, 18, 18));
     kill(&mut t, mine);
     kill(&mut t, token_like);
-    assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (20, 18, 18), "not yours, not a land");
+    assert_eq!(
+        (t.life(P0), t.life(P1), t.life(P2)),
+        (20, 18, 18),
+        "not yours, not a land"
+    );
 }
 
 #[test]
@@ -626,7 +647,11 @@ fn enchantresss_presence_draws_on_enchantment_spells() {
     assert_eq!(t.stack_len(), 2, "the spell and the trigger above it");
     t.resolve();
     assert_eq!(t.hand_size(P0), 1);
-    assert_eq!(t.stack_len(), 1, "drawn while the spell is still on the stack");
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "drawn while the spell is still on the stack"
+    );
     t.resolve_all();
     // A creature spell, or an opponent's enchantment, doesn't draw.
     let g = t.hand(P0, "Raging Goblin");
@@ -656,7 +681,11 @@ fn dragons_rage_channeler_surveils_on_noncreature_spells() {
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert_eq!(surveils(&t), vec![1]);
-    assert_eq!(t.zone(top), Zone::Graveyard(P0), "surveilled into the graveyard");
+    assert_eq!(
+        t.zone(top),
+        Zone::Graveyard(P0),
+        "surveilled into the graveyard"
+    );
     let g = t.hand(P0, "Raging Goblin");
     t.cast(P0, g).go();
     t.resolve_all();
@@ -675,7 +704,11 @@ fn comforting_counsel_counts_life_gain_events() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.gain_life(P0, 3);
     t.resolve_all();
-    assert_eq!(t.counters(cc, "growth"), 1, "one counter per event, not per life");
+    assert_eq!(
+        t.counters(cc, "growth"),
+        1,
+        "one counter per event, not per life"
+    );
     t.g.gain_life(P1, 2);
     t.resolve_all();
     assert_eq!(t.counters(cc, "growth"), 1, "not an opponent's life gain");

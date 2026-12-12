@@ -16,8 +16,10 @@ use crate::oracle::CompileContext;
 fn card_notes_one_choice(what: &str) -> bool {
     let raw = crate::oracle::raw_text().to_lowercase();
     match what {
-        "the chosen creature" => raw.contains(" enters, choose a creature.")
-            || raw.contains(" enters, choose another creature"),
+        "the chosen creature" => {
+            raw.contains(" enters, choose a creature.")
+                || raw.contains(" enters, choose another creature")
+        }
         "the last chosen card" => raw.contains(", choose an exiled creature card"),
         _ => false,
     }
@@ -51,7 +53,10 @@ const COPIED_CARD: Var = vars::USER + 51_201;
 /// end of turn." (Spirit of Resilience): one of the cards of the triggering batch (CR
 /// 603.2c, 603.10a), chosen as the ability resolves; a card that has left the zone it went
 /// to is copied as it last existed there (CR 707.2, 608.2h).
-fn become_copy_of_one_of_those_cards(l: &str, b: &mut crate::oracle::effects::Builder) -> Option<Effect> {
+fn become_copy_of_one_of_those_cards(
+    l: &str,
+    b: &mut crate::oracle::effects::Builder,
+) -> Option<Effect> {
     let l = end(l);
     let (may, r) = match l.strip_prefix("you may have ~ become a copy of ") {
         Some(r) => (true, r),
@@ -67,7 +72,9 @@ fn become_copy_of_one_of_those_cards(l: &str, b: &mut crate::oracle::effects::Bu
     if !raw.contains("whenever one or more cards leave your graveyard,") || !b.in_trigger {
         return None;
     }
-    let noun = noun.strip_prefix("an ").or_else(|| noun.strip_prefix("a "))?;
+    let noun = noun
+        .strip_prefix("an ")
+        .or_else(|| noun.strip_prefix("a "))?;
     let (f, false, tail) = crate::oracle::phrases::parse_object_phrase(noun)? else {
         return None;
     };
@@ -133,7 +140,10 @@ fn enter_as_copy_if_you_do(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     let StaticEffect::Replacement(d) = &st.effect else {
         return None;
     };
-    if !matches!(d.action, ReplacementAction::EnterAsCopy { optional: true, .. }) {
+    if !matches!(
+        d.action,
+        ReplacementAction::EnterAsCopy { optional: true, .. }
+    ) {
         return None;
     }
     let extra = Effect::EnterCopyExtra {
@@ -165,10 +175,9 @@ inventory::submit! { super::AbilityPattern { name: "copies 5: you may have ~ ent
 /// use the stack, CR 605.3a).
 fn copy_all_you_control(l: &str, _b: &mut crate::oracle::effects::Builder) -> Option<Effect> {
     let what = match end(l) {
-        "copy all spells you control" | "copy each spell you control" => Filter::and(vec![
-            Filter::Spell,
-            Filter::ControlledBy(PlayerRel::You),
-        ]),
+        "copy all spells you control" | "copy each spell you control" => {
+            Filter::and(vec![Filter::Spell, Filter::ControlledBy(PlayerRel::You)])
+        }
         "copy all other activated and triggered abilities you control"
         | "copy each other activated and triggered ability you control" => Filter::and(vec![
             Filter::InZone(ZoneKind::Stack),
@@ -188,7 +197,11 @@ inventory::submit! { super::EffectPattern { name: "copies 5: copy all spells / o
 
 /// "You may choose new targets for the copies." after several copy instructions: for each
 /// of them (CR 707.10c).
-fn new_targets_for_all_copies(l: &str, prev: &mut Effect, _b: &mut crate::oracle::effects::Builder) -> bool {
+fn new_targets_for_all_copies(
+    l: &str,
+    prev: &mut Effect,
+    _b: &mut crate::oracle::effects::Builder,
+) -> bool {
     if end(l) != "you may choose new targets for the copies" {
         return false;
     }

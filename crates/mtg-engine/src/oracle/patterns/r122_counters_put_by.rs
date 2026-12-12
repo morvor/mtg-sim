@@ -92,9 +92,7 @@ fn put_counters_by(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Abi
 
 fn opponent_creates_half(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (l, rounded) = rounding(end(l));
-    let r = l.strip_prefix(
-        "if an opponent would create one or more tokens, they create ",
-    )?;
+    let r = l.strip_prefix("if an opponent would create one or more tokens, they create ")?;
     let (action, r) = amount(r, rounded)?;
     if rounded.is_none() || r != " of each of those kinds of tokens instead" {
         return None;

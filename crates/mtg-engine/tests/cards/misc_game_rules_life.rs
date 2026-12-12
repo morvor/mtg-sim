@@ -58,7 +58,10 @@ fn the_player_still_loses_for_other_reasons() {
 #[test]
 fn losing_the_permanent_at_zero_life_loses_the_game() {
     cr!("704.5a");
-    ruling!("Phyrexian Unlife", "Phyrexian Unlife leaves the battlefield, you");
+    ruling!(
+        "Phyrexian Unlife",
+        "Phyrexian Unlife leaves the battlefield, you"
+    );
     let mut t = TestGame::new(2);
     let unlife = t.battlefield(P0, "Phyrexian Unlife");
     t.settle();

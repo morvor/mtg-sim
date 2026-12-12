@@ -266,7 +266,10 @@ fn bronze_horse_prevents_damage_from_spells_that_target_it() {
 #[test]
 fn rain_of_gore_turns_life_a_spell_gives_its_controller_into_life_loss() {
     cr!("614.1a", "119.9");
-    ruling!("Rain of Gore", "does not apply to life gain caused by combat damage");
+    ruling!(
+        "Rain of Gore",
+        "does not apply to life gain caused by combat damage"
+    );
     assert_supported(&["Rain of Gore"]);
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Rain of Gore");
@@ -316,7 +319,10 @@ fn island_sanctuary_skips_a_draw_step_draw_and_keeps_out_ground_attackers() {
     t.advance_to(P0, Step::PrecombatMain);
     assert_eq!(t.hand_size(P0), hand + 1);
     t.advance_to(P1, Step::PrecombatMain);
-    t.attack(&[(bears, Entity::Player(P0)), (crow, Entity::Player(P0))], &[]);
+    t.attack(
+        &[(bears, Entity::Player(P0)), (crow, Entity::Player(P0))],
+        &[],
+    );
     assert_eq!(t.life(P0), 17);
     // A draw outside the draw step isn't replaced.
     let mut t = TestGame::new(2);
@@ -354,7 +360,10 @@ fn mox_diamond_enters_only_if_a_land_card_is_discarded() {
 #[test]
 fn eye_for_an_eye_deals_as_much_damage_to_the_sources_controller() {
     cr!("609.7a", "614.1a");
-    ruling!("Eye for an Eye", "The damage dealt to you is still being dealt by the original source");
+    ruling!(
+        "Eye for an Eye",
+        "The damage dealt to you is still being dealt by the original source"
+    );
     assert_supported(&["Eye for an Eye"]);
     let mut t = TestGame::new(2);
     t.lands(P1, "Mountain", 1);
@@ -381,7 +390,10 @@ fn eye_for_an_eye_deals_as_much_damage_to_the_sources_controller() {
 fn cover_of_winter_prevents_x_of_each_creatures_combat_damage() {
     cr!("615.7", "510.2");
     interp!("per-source-prevention-division");
-    ruling!("Cover of Winter", "This prevention is applied creature by creature");
+    ruling!(
+        "Cover of Winter",
+        "This prevention is applied creature by creature"
+    );
     assert_supported(&["Cover of Winter"]);
     let mut t = TestGame::new(2);
     let cover = t.battlefield(P0, "Cover of Winter");
@@ -390,7 +402,10 @@ fn cover_of_winter_prevents_x_of_each_creatures_combat_damage() {
     let big = t.battlefield(P1, "Hill Giant");
     t.advance_to(P1, Step::PrecombatMain);
     // Keep Cover of Winter: pay its cumulative upkeep if asked.
-    t.attack(&[(small, Entity::Player(P0)), (big, Entity::Player(P0))], &[]);
+    t.attack(
+        &[(small, Entity::Player(P0)), (big, Entity::Player(P0))],
+        &[],
+    );
     // Memnite's 1 is all prevented, 2 of the Giant's 3: P0 is dealt 1.
     assert_eq!(t.life(P0), 19);
     // One creature's damage to several recipients: X in all, divided among them.
@@ -408,8 +423,15 @@ fn cover_of_winter_prevents_x_of_each_creatures_combat_damage() {
 #[test]
 fn cover_of_winter_controller_divides_x_among_one_creatures_recipients() {
     cr!("615.7");
-    ruling!("Cover of Winter", "you decide how to divide the prevention effect");
-    for (division, wall_damage, life) in [(vec![0, 2], 3, 19), (vec![2, 0], 1, 17), (vec![1, 1], 2, 18)] {
+    ruling!(
+        "Cover of Winter",
+        "you decide how to divide the prevention effect"
+    );
+    for (division, wall_damage, life) in [
+        (vec![0, 2], 3, 19),
+        (vec![2, 0], 1, 17),
+        (vec![1, 1], 2, 18),
+    ] {
         let mut t = TestGame::new(2);
         let cover = t.battlefield(P0, "Cover of Winter");
         t.g.add_counters(Entity::Object(cover), "age", 2, None);
@@ -417,7 +439,10 @@ fn cover_of_winter_controller_divides_x_among_one_creatures_recipients() {
         let wall = t.battlefield(P0, "Wall of Wood");
         t.answer(P0, DecisionKind::Divide, Answer::Numbers(division));
         t.g.deal_damage_batch(
-            vec![(wurm, Entity::Object(wall), 3), (wurm, Entity::Player(P0), 3)],
+            vec![
+                (wurm, Entity::Object(wall), 3),
+                (wurm, Entity::Player(P0), 3),
+            ],
             true,
         );
         assert_eq!(t.g.obj(wall).damage, wall_damage);

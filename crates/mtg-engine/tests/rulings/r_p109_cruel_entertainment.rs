@@ -310,7 +310,11 @@ fn an_illegal_target_controls_nobody_and_is_controlled_by_nobody() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Cruel Entertainment"));
     t.advance_to(P1, Step::Upkeep);
-    assert_eq!(decider(&t.g, P1), P1, "P2, an illegal target, doesn't control P1");
+    assert_eq!(
+        decider(&t.g, P1),
+        P1,
+        "P2, an illegal target, doesn't control P1"
+    );
     t.advance_to(P2, Step::Upkeep);
     assert_eq!(decider(&t.g, P2), P2, "P2 isn't controlled either");
 }

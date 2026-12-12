@@ -35,7 +35,10 @@ fn tapped(t: &TestGame, ids: &[ObjectId]) -> usize {
 }
 
 fn tap_for_improvise(t: &mut TestGame, p: PlayerId, ids: &[ObjectId]) {
-    t.answer_choose(p, &ids.iter().map(|a| Entity::Object(*a)).collect::<Vec<_>>());
+    t.answer_choose(
+        p,
+        &ids.iter().map(|a| Entity::Object(*a)).collect::<Vec<_>>(),
+    );
 }
 
 /// The maximum of each improvise choice asked so far.
@@ -318,7 +321,11 @@ fn improvise_doesnt_change_the_mana_value_battle_at_the_bridge() {
     // {X}{B} with X = 2: mana value 3, though only {B} was paid in mana.
     assert_eq!(t.g.mana_value_of(spell), 3);
     assert_eq!(
-        t.g.obj(spell).chars.mana_cost.as_ref().map(|m| m.to_string()),
+        t.g.obj(spell)
+            .chars
+            .mana_cost
+            .as_ref()
+            .map(|m| m.to_string()),
         Some("{X}{B}".to_string())
     );
 }

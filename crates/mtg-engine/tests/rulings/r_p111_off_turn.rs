@@ -46,7 +46,10 @@ fn the_trigger_resolves_first_even_if_the_spell_is_countered() {
     let spell = bolt(&mut t, P0, Entity::Player(P1));
     assert_eq!(t.stack_len(), 2);
     let top = *t.g.stack.last().unwrap();
-    assert!(!matches!(t.g.obj(top).kind, ObjKind::Card), "the trigger is on top");
+    assert!(
+        !matches!(t.g.obj(top).kind, ObjKind::Card),
+        "the trigger is on top"
+    );
     counter_spell(&mut t, spell);
     t.resolve_all();
     assert_eq!(t.counters(cutthroat, "+1/+1"), 1);

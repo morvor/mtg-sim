@@ -39,7 +39,9 @@ pub fn exactly_the_same_colors(sel: Sel) -> Condition {
 /// "[anthem] as long as they all share a color": the anthem's affected objects.
 fn anthem_while_sharing(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = text.to_lowercase();
-    let head_len = end(l).strip_suffix(" as long as they all share a color")?.len();
+    let head_len = end(l)
+        .strip_suffix(" as long as they all share a color")?
+        .len();
     // (`l` can be the end of `text`, after a condition, or a rewording of it: its offsets
     // needn't fall on characters of `text`.)
     let head = text.get(..head_len)?;
@@ -73,9 +75,9 @@ fn unless_differ_in_color(l: &str, b: &mut Builder) -> Option<Effect> {
     let before = b.targets.len();
     let e = crate::oracle::effects::parse_clause(head, b);
     // Exactly one instance of "target" naming two objects (CR 115.1d).
-    let Some(e) = e.filter(|_| {
-        b.targets.len() == before + 1 && b.targets[before].max.as_const() == Some(2)
-    }) else {
+    let Some(e) =
+        e.filter(|_| b.targets.len() == before + 1 && b.targets[before].max.as_const() == Some(2))
+    else {
         b.targets.truncate(before);
         return None;
     };
@@ -85,7 +87,11 @@ fn unless_differ_in_color(l: &str, b: &mut Builder) -> Option<Effect> {
     let slot = Sel::Target(before as u8);
     Some(Effect::If {
         cond: Condition::And(vec![
-            Condition::Compare(Value::CountSel(Box::new(slot.clone())), Cmp::Ge, Value::Const(2)),
+            Condition::Compare(
+                Value::CountSel(Box::new(slot.clone())),
+                Cmp::Ge,
+                Value::Const(2),
+            ),
             exactly_the_same_colors(slot),
         ]),
         then: Box::new(e),

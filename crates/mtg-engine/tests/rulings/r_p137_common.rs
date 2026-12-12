@@ -126,7 +126,10 @@ pub fn check_edict(
     );
     assert!(t.on_battlefield(b1) && t.on_battlefield(g2), "{card}");
     assert!(!t.on_battlefield(g1) && !t.on_battlefield(b2), "{card}");
-    assert!(t.in_graveyard(P1, names[1]) && t.in_graveyard(P2, names[0]), "{card}");
+    assert!(
+        t.in_graveyard(P1, names[1]) && t.in_graveyard(P2, names[0]),
+        "{card}"
+    );
     t
 }
 

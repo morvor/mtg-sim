@@ -11,7 +11,10 @@ fn first_striker_kills_its_blocker_before_it_deals_damage() {
     cr!("702.7a", "702.7b", "510.4");
     let mut t = TestGame::new(2);
     // Youthful Knight: 2/1 first strike.
-    assert_eq!(printed_keywords("Youthful Knight", KeywordKind::FirstStrike).len(), 1);
+    assert_eq!(
+        printed_keywords("Youthful Knight", KeywordKind::FirstStrike).len(),
+        1
+    );
     let knight = t.battlefield(P0, "Youthful Knight");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P0, Step::BeginningOfCombat);
@@ -57,7 +60,11 @@ fn creatures_without_first_strike_deal_damage_in_the_second_step() {
     go_to(&mut t, Step::FirstStrikeDamage);
     assert_eq!(t.life(P1), 18, "only the first striker");
     go_to(&mut t, Step::CombatDamage);
-    assert_eq!(t.life(P1), 16, "then the rest; the first striker doesn't deal again");
+    assert_eq!(
+        t.life(P1),
+        16,
+        "then the rest; the first striker doesn't deal again"
+    );
     go_to(&mut t, Step::EndOfCombat);
     assert_eq!(t.life(P1), 16);
 }

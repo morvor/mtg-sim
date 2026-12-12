@@ -3,8 +3,8 @@
 //! another player copying the spell, and "You may choose new targets for that copy".
 
 use mtg_engine::object::ObjKind;
-use mtg_engine::types::CardType;
 use mtg_engine::testing::*;
+use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 fn assert_compiles(names: &[&str]) {
@@ -239,6 +239,10 @@ fn choreographed_sparks_copy_token_has_haste_and_is_sacrificed_at_end_step() {
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 2);
     t.advance_to(P0, mtg_engine::turn::Step::End);
     t.resolve_all();
-    assert!(tokens_named(&t, "Grizzly Bears").is_empty(), "{}", t.dump_log());
+    assert!(
+        tokens_named(&t, "Grizzly Bears").is_empty(),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }

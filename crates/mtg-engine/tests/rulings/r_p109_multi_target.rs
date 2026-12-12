@@ -83,7 +83,11 @@ fn two_different_targets(c: &TwoTargets) {
         let s = r.expect(c.name);
         assert_eq!(distinct_targets(&t, s), 2, "{}: two legal targets", c.name);
     } else if c.exactly_two {
-        assert!(r.is_err(), "{}: can't be cast with one legal target", c.name);
+        assert!(
+            r.is_err(),
+            "{}: can't be cast with one legal target",
+            c.name
+        );
         assert!(t.in_hand(P0, c.name), "{}", c.name);
     } else {
         // "Up to two": the doubled answer was rejected; a single target is fine.
@@ -250,7 +254,10 @@ fn eliminate_the_competition_sacrifices_as_it_is_cast() {
         .go();
     t.clear_answers();
     assert_eq!(t.stack_len(), 1);
-    assert!(mine.iter().all(|b| !t.on_battlefield(*b)), "sacrificed while casting");
+    assert!(
+        mine.iter().all(|b| !t.on_battlefield(*b)),
+        "sacrificed while casting"
+    );
     t.resolve_all();
     assert!(theirs.iter().all(|g| !t.on_battlefield(*g)));
 
@@ -279,7 +286,10 @@ fn eliminate_the_competition_sacrifices_as_it_is_cast() {
         .go();
     t.clear_answers();
     assert_eq!(t.g.obj(s).stack.as_deref().and_then(|si| si.x), Some(2));
-    assert!(mine.iter().all(|b| !t.on_battlefield(*b)), "X creatures sacrificed");
+    assert!(
+        mine.iter().all(|b| !t.on_battlefield(*b)),
+        "X creatures sacrificed"
+    );
     t.resolve_all();
     assert!(theirs.iter().all(|g| !t.on_battlefield(*g)));
     let _ = Answer::Default;
@@ -305,5 +315,8 @@ fn erupting_dreadwolf_kills_a_blocker_before_blocks() {
     assert_eq!(t.g.turn.step, Step::DeclareAttackers);
     t.resolve_all();
     assert_eq!(t.g.turn.step, Step::DeclareAttackers);
-    assert!(!t.on_battlefield(bears), "dead before blockers are declared");
+    assert!(
+        !t.on_battlefield(bears),
+        "dead before blockers are declared"
+    );
 }

@@ -75,11 +75,7 @@ fn cast_this_turn(c: &str) -> Option<Condition> {
     if let Some(z) = from {
         f = Filter::and(vec![f, Filter::CastFrom(z)]);
     }
-    let cast = Condition::Compare(
-        Value::SpellsCastThisTurn(who, f),
-        Cmp::Ge,
-        Value::c(1),
-    );
+    let cast = Condition::Compare(Value::SpellsCastThisTurn(who, f), Cmp::Ge, Value::c(1));
     Some(if negated { not(cast) } else { cast })
 }
 

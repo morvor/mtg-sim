@@ -14,7 +14,10 @@ fn ringers(t: &mut TestGame, a: ObjectId, b: ObjectId) {
 #[test]
 fn same_colors_are_destroyed() {
     cr!("608.2b", "701.8a");
-    ruling!("Dead Ringers", "Both of the target creatures must be exactly the same color");
+    ruling!(
+        "Dead Ringers",
+        "Both of the target creatures must be exactly the same color"
+    );
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Llanowar Elves");
@@ -26,7 +29,10 @@ fn same_colors_are_destroyed() {
 #[test]
 fn different_colors_do_nothing() {
     cr!("608.2b");
-    ruling!("Dead Ringers", "If they differ in any way, you can still cast the spell, but it does not do anything");
+    ruling!(
+        "Dead Ringers",
+        "If they differ in any way, you can still cast the spell, but it does not do anything"
+    );
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Grizzly Bears");
     // Green and white: has a color the other doesn't.

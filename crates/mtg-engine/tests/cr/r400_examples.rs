@@ -54,11 +54,10 @@ fn exquisite_archangel_and_lethal_damage_its_controller_chooses_where_it_goes() 
             .iter()
             .any(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. })));
         // Only an Archangel put into its owner's graveyard by the lethal damage was destroyed.
-        let destroyed = t
-            .g
-            .turn_events
-            .iter()
-            .any(|e| matches!(e, Event::Destroyed { obj, .. } if *obj == angel));
+        let destroyed =
+            t.g.turn_events
+                .iter()
+                .any(|e| matches!(e, Event::Destroyed { obj, .. } if *obj == angel));
         assert_eq!(destroyed, !exile, "{}", t.dump_log());
     }
 }
@@ -83,9 +82,7 @@ fn lichs_mirror_and_a_creature_dying_at_the_same_time_its_owner_chooses_where_it
         assert!(!t.on_battlefield(bears));
         assert_eq!(t.hand_size(P0), 7);
         assert_eq!(t.in_graveyard(P0, "Grizzly Bears"), !to_library);
-        let in_library = t
-            .g
-            .players[0]
+        let in_library = t.g.players[0]
             .library
             .iter()
             .any(|id| t.obj_now(*id).chars.name == "Grizzly Bears");

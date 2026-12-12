@@ -24,12 +24,11 @@ fn tatsumasa_returns_when_that_token_dies() {
     t.activate(P0, tatsu, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(tatsu)), Zone::Exile);
-    let token = *t
-        .g
-        .battlefield
-        .iter()
-        .find(|o| t.g.obj(**o).is_token())
-        .expect("a Dragon Spirit");
+    let token =
+        *t.g.battlefield
+            .iter()
+            .find(|o| t.g.obj(**o).is_token())
+            .expect("a Dragon Spirit");
     assert_eq!(t.pt(token), (5, 5));
     // Another creature dying doesn't return it.
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -133,7 +132,11 @@ fn meandering_towershell_returns_attacking_on_your_next_turn_only() {
     let back = named(&t, "Meandering Towershell");
     assert_eq!(back.len(), 1);
     assert!(t.obj_now(back[0]).tapped);
-    assert!(t.g.combat.as_ref().is_some_and(|c| c.attacker(back[0]).is_some()));
+    assert!(t
+        .g
+        .combat
+        .as_ref()
+        .is_some_and(|c| c.attacker(back[0]).is_some()));
     assert_eq!(t.stack_len(), 0);
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 15);
@@ -155,14 +158,15 @@ fn giant_slug_chooses_its_landwalk_at_your_next_upkeep_for_that_turn() {
     t.activate(P0, slug, 0, &[]).unwrap();
     t.resolve_all();
     // Nothing yet this turn.
-    let kw = |t: &TestGame| {
-        t.obj_now(slug)
-            .has_keyword(keywords::KeywordKind::Landwalk)
-    };
+    let kw = |t: &TestGame| t.obj_now(slug).has_keyword(keywords::KeywordKind::Landwalk);
     assert!(!kw(&t));
     t.advance_to(P1, Step::Upkeep);
     // Your next upkeep: choose Island (index 1).
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(1));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(1),
+    );
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert!(kw(&t));
@@ -192,12 +196,11 @@ fn disorder_in_the_court_returns_the_exiled_cards_tapped_at_the_next_end_step() 
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(mine)), Zone::Exile);
     assert_eq!(t.zone(t.g.current(theirs)), Zone::Exile);
-    let clues = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).is_token() && t.g.obj(**o).chars.has_subtype("Clue"))
-        .count();
+    let clues =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).is_token() && t.g.obj(**o).chars.has_subtype("Clue"))
+            .count();
     assert_eq!(clues, 2);
     t.advance_to(P0, Step::End);
     t.resolve_all();

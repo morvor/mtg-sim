@@ -283,7 +283,11 @@ fn dakra_mystic_decides_after_seeing_the_cards() {
             |g| {
                 ["Lightning Bolt", "Shock"]
                     .iter()
-                    .filter(|c| g.log.iter().any(|l| l.text.contains(&format!("reveals {c}"))))
+                    .filter(|c| {
+                        g.log
+                            .iter()
+                            .any(|l| l.text.contains(&format!("reveals {c}")))
+                    })
                     .count()
             },
         );

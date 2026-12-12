@@ -108,14 +108,12 @@ fn a_patchwork_crawler_that_returns_is_a_new_object() {
     let troll = t.graveyard(P0, "Cudgel Troll");
     crawler_exiles(&mut t, crawler, troll);
     assert!(has(&mut t, crawler, "Regenerate"));
-    let card = t
-        .g
-        .move_object(crawler, Zone::Hand(P0), MoveCause::Effect, None)
-        .unwrap();
-    let back = t
-        .g
-        .move_object(card, Zone::Battlefield, MoveCause::Effect, Some(P0))
-        .unwrap();
+    let card =
+        t.g.move_object(crawler, Zone::Hand(P0), MoveCause::Effect, None)
+            .unwrap();
+    let back =
+        t.g.move_object(card, Zone::Battlefield, MoveCause::Effect, Some(P0))
+            .unwrap();
     assert!(!has(&mut t, back, "Regenerate"));
     assert!(t.in_exile("Cudgel Troll"));
 }
@@ -176,7 +174,8 @@ fn dark_impostor_gains_nothing_from_an_animated_land() {
     t.resolve_all();
     t.lands(P0, "Swamp", 18);
     let i = index_of(&mut t, impostor, "Exile target creature");
-    t.activate(P0, impostor, i, &[Entity::Object(vault)]).unwrap();
+    t.activate(P0, impostor, i, &[Entity::Object(vault)])
+        .unwrap();
     t.resolve_all();
     assert!(t.in_exile("Mutavault"));
     assert!(!has(&mut t, impostor, "becomes a 2/2"));
@@ -225,10 +224,15 @@ fn thranduils_linked_abilities_last_while_the_elf_card_stays_in_the_graveyard() 
     supported("Thranduil, the Elvenking");
     let mut t = TestGame::new(2);
     let thranduil = t.battlefield(P0, "Thranduil, the Elvenking");
-    let elf = t.custom(P0, linked_pair("Archivist Elf", "Creature — Elf"), Zone::Graveyard(P0));
+    let elf = t.custom(
+        P0,
+        linked_pair("Archivist Elf", "Creature — Elf"),
+        Zone::Graveyard(P0),
+    );
     let bolt = t.graveyard(P1, "Lightning Bolt");
     let i = index_of(&mut t, thranduil, "Exile target card");
-    t.activate(P0, thranduil, i, &[Entity::Object(bolt)]).unwrap();
+    t.activate(P0, thranduil, i, &[Entity::Object(bolt)])
+        .unwrap();
     t.resolve_all();
     t.g.untap(thranduil);
     let i = index_of(&mut t, thranduil, "for each card exiled");
@@ -236,10 +240,9 @@ fn thranduils_linked_abilities_last_while_the_elf_card_stays_in_the_graveyard() 
     t.resolve_all();
     assert_eq!(t.life(P0), 21);
     // The Elf card leaves the graveyard and returns: a new object, a new link.
-    let gone = t
-        .g
-        .move_object(elf, Zone::Exile, MoveCause::Effect, None)
-        .unwrap();
+    let gone =
+        t.g.move_object(elf, Zone::Exile, MoveCause::Effect, None)
+            .unwrap();
     t.g.move_object(gone, Zone::Graveyard(P0), MoveCause::Effect, None);
     t.g.untap(thranduil);
     let i = index_of(&mut t, thranduil, "for each card exiled");
@@ -282,7 +285,11 @@ fn robaran_mercenaries_keeps_links_and_pays_costs_normally() {
     let i = index_of(&mut t, legend, "for each card exiled");
     t.activate(P0, legend, i, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.life(P0), 21, "the legend's own ability isn't linked to it");
+    assert_eq!(
+        t.life(P0),
+        21,
+        "the legend's own ability isn't linked to it"
+    );
     // Linked to a non-activated ability: "As ~ enters, choose a color." / "{T}: Add one
     // mana of the chosen color." The Mercenaries' copy has no choice.
     let chooser = custom_card(
@@ -307,9 +314,7 @@ fn robaran_mercenaries_keeps_links_and_pays_costs_normally() {
     t.lands(P0, "Plains", 1);
     let land = t.battlefield(P1, "Island");
     let i = index_of(&mut t, mercs, "becomes a 1/1");
-    assert!(t
-        .activate(P0, mercs, i, &[Entity::Object(land)])
-        .is_err());
+    assert!(t.activate(P0, mercs, i, &[Entity::Object(land)]).is_err());
 }
 
 // ---------------------------------------------------------------------------
@@ -492,13 +497,12 @@ fn hazels_brewmasters_foods_have_the_exiled_creatures_abilities() {
     t.enter(P0, "Hazel's Brewmaster");
     t.resolve_all();
     assert!(t.in_exile("Argothian Sprite"));
-    let food = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).chars.has_subtype("Food"))
-        .expect("a Food");
+    let food =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.has_subtype("Food"))
+            .expect("a Food");
     // "{7}: Put two +1/+1 counters on this creature" — on the Food.
     assert!(has(&mut t, food, "Put two +1/+1 counters"));
     t.lands(P0, "Forest", 7);
@@ -599,7 +603,11 @@ fn kasminas_abilities_count_toward_each_planeswalkers_one_activation() {
     let i = index_of(&mut t, jace, "Scry 1");
     t.activate(P0, jace, i, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.counters(jace, "loyalty"), loyalty + 2, "Jace's loyalty pays");
+    assert_eq!(
+        t.counters(jace, "loyalty"),
+        loyalty + 2,
+        "Jace's loyalty pays"
+    );
     let i = index_of(&mut t, jace, "Each player draws a card");
     assert!(t.activate(P0, jace, i, &[]).is_err());
     // Kasmina may still activate one of her own.
@@ -670,13 +678,12 @@ fn nicol_bolas_dragon_god_has_other_planeswalkers_loyalty_abilities() {
     // Teferi's static ability: an opponent can still cast instants at instant speed
     // because of Teferi itself, not because of Bolas: Bolas has no static abilities from it.
     t.g.recompute();
-    let statics = t
-        .g
-        .obj(bolas)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Static(_)))
-        .count();
+    let statics =
+        t.g.obj(bolas)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Static(_)))
+            .count();
     assert_eq!(statics, 1, "only its own");
 }

@@ -11,8 +11,8 @@ use crate::r_s17_common::become_copy;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::testing::*;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -63,7 +63,10 @@ fn entering_as_a_copy_of_corrupted_shapeshifter_applies_both_choices() {
     let c = clone_choosing(&mut t, P0, cs, 0);
     assert_eq!(t.pt(c), (3, 3), "its own choice sets its P/T last");
     assert!(flies(&mut t, c));
-    assert!(has(&mut t, c, KeywordKind::Defender), "and the copied defender");
+    assert!(
+        has(&mut t, c, KeywordKind::Defender),
+        "and the copied defender"
+    );
 }
 
 #[test]
@@ -100,12 +103,7 @@ fn becoming_a_copy_of_a_chosen_shapeshifter_copies_its_choice() {
     );
     supported("Primal Plasma");
     for (name, pick, pt, kw) in [
-        (
-            "Corrupted Shapeshifter",
-            1,
-            (2, 5),
-            KeywordKind::Vigilance,
-        ),
+        ("Corrupted Shapeshifter", 1, (2, 5), KeywordKind::Vigilance),
         ("Primal Clay", 1, (2, 2), KeywordKind::Flying),
         ("Primal Plasma", 2, (1, 6), KeywordKind::Defender),
     ] {

@@ -16,12 +16,24 @@ fn switches_the_blockers_of_two_attackers() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(wurm, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (wurm, Entity::Player(P1)),
+            (bears, Entity::Player(P1)),
+        ]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, wurm), (wall, bears)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, wurm), (wall, bears)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
-    t.activate(P1, jarkeld, 0, &[Entity::Object(wurm), Entity::Object(bears)])
-        .unwrap();
+    t.activate(
+        P1,
+        jarkeld,
+        0,
+        &[Entity::Object(wurm), Entity::Object(bears)],
+    )
+    .unwrap();
     t.resolve_all();
     t.advance_to(P0, Step::EndOfCombat);
     // The Giant now blocked the Bears (and killed them); the Wall blocked the Wurm.
@@ -43,12 +55,24 @@ fn nothing_changes_if_a_blocker_couldnt_block_the_other() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(angel, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (angel, Entity::Player(P1)),
+            (bears, Entity::Player(P1)),
+        ]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(hawk, angel), (giant, bears)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(hawk, angel), (giant, bears)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
-    t.activate(P1, jarkeld, 0, &[Entity::Object(angel), Entity::Object(bears)])
-        .unwrap();
+    t.activate(
+        P1,
+        jarkeld,
+        0,
+        &[Entity::Object(angel), Entity::Object(bears)],
+    )
+    .unwrap();
     t.resolve_all();
     t.advance_to(P0, Step::EndOfCombat);
     // The Giant can't block the flying Angel: no switch.
@@ -72,26 +96,36 @@ fn the_switched_blockers_dont_block_anew() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(wurm, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (wurm, Entity::Player(P1)),
+            (bears, Entity::Player(P1)),
+        ]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, wurm), (wall, bears)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, wurm), (wall, bears)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     // Blockers are declared once; the switch declares none.
-    let blocks_before = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, mtg_engine::events::Event::BlockersDeclared { .. }))
-        .count();
-    t.activate(P1, jarkeld, 0, &[Entity::Object(wurm), Entity::Object(bears)])
-        .unwrap();
+    let blocks_before =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, mtg_engine::events::Event::BlockersDeclared { .. }))
+            .count();
+    t.activate(
+        P1,
+        jarkeld,
+        0,
+        &[Entity::Object(wurm), Entity::Object(bears)],
+    )
+    .unwrap();
     t.resolve_all();
-    let blocks_after = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, mtg_engine::events::Event::BlockersDeclared { .. }))
-        .count();
+    let blocks_after =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, mtg_engine::events::Event::BlockersDeclared { .. }))
+            .count();
     assert_eq!(blocks_before, blocks_after);
     let c = t.g.combat.as_ref().unwrap();
     assert_eq!(c.blocking(giant), vec![bears]);
@@ -113,15 +147,27 @@ fn a_blocker_tapped_since_it_blocked_isnt_switched() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(wurm, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (wurm, Entity::Player(P1)),
+            (bears, Entity::Player(P1)),
+        ]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, wurm), (wall, bears)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, wurm), (wall, bears)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     // The Giant becomes tapped: it still blocks the Wurm (CR 506.4b) but couldn't block the
     // Bears, so nothing is switched.
     t.g.tap(giant);
-    t.activate(P1, jarkeld, 0, &[Entity::Object(wurm), Entity::Object(bears)])
-        .unwrap();
+    t.activate(
+        P1,
+        jarkeld,
+        0,
+        &[Entity::Object(wurm), Entity::Object(bears)],
+    )
+    .unwrap();
     t.resolve_all();
     let c = t.g.combat.as_ref().unwrap();
     assert_eq!(c.blocking(giant), vec![wurm]);
@@ -143,7 +189,10 @@ fn how_many_creatures_block_an_attacker_isnt_judged() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(brute, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (brute, Entity::Player(P1)),
+            (bears, Entity::Player(P1)),
+        ]),
     );
     t.answer(
         P1,
@@ -151,8 +200,13 @@ fn how_many_creatures_block_an_attacker_isnt_judged() {
         Answer::Blockers(vec![(w1, brute), (w2, brute), (giant, bears)]),
     );
     t.advance_to(P0, Step::DeclareBlockers);
-    t.activate(P1, jarkeld, 0, &[Entity::Object(brute), Entity::Object(bears)])
-        .unwrap();
+    t.activate(
+        P1,
+        jarkeld,
+        0,
+        &[Entity::Object(brute), Entity::Object(bears)],
+    )
+    .unwrap();
     t.resolve_all();
     // Each blocker could block the other attacker: the Giant alone now blocks the Brute.
     let c = t.g.combat.as_ref().unwrap();

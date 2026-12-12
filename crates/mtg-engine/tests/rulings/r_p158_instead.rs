@@ -52,7 +52,10 @@ fn sanctuaries_give_one_amount_or_the_other_never_both() {
     );
     // Raka (white or blue: 1; white and blue: 3) at P1's Serra Angel.
     let giant_of = |t: &mut TestGame| t.battlefield(P1, "Serra Angel");
-    for (others, dmg) in [(&["Savannah Lions"][..], 1), (&["Savannah Lions", "Storm Crow"][..], 3)] {
+    for (others, dmg) in [
+        (&["Savannah Lions"][..], 1),
+        (&["Savannah Lions", "Storm Crow"][..], 3),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Raka Sanctuary");
         for o in others {
@@ -91,12 +94,27 @@ fn sanctuaries_give_one_amount_or_the_other_never_both() {
         (&["Gray Ogre", "Grizzly Bears"][..], 2),
     ] {
         let t = sanctuary("Ceta Sanctuary", others);
-        assert_eq!(crate::r_p051_common::drawn_this_turn(&t, P0), drawn, "Ceta {others:?}");
-        assert_eq!(t.graveyard_size(P0), drawn.min(1) as usize, "Ceta {others:?}: discarded");
-        assert_eq!(t.hand_size(P0), drawn.saturating_sub(1) as usize, "Ceta {others:?}");
+        assert_eq!(
+            crate::r_p051_common::drawn_this_turn(&t, P0),
+            drawn,
+            "Ceta {others:?}"
+        );
+        assert_eq!(
+            t.graveyard_size(P0),
+            drawn.min(1) as usize,
+            "Ceta {others:?}: discarded"
+        );
+        assert_eq!(
+            t.hand_size(P0),
+            drawn.saturating_sub(1) as usize,
+            "Ceta {others:?}"
+        );
     }
     // Ana (blue or black: +1/+1; both: +5/+5) on the Bears.
-    for (others, bonus) in [(&["Storm Crow"][..], 1), (&["Storm Crow", "Cabal Evangel"][..], 5)] {
+    for (others, bonus) in [
+        (&["Storm Crow"][..], 1),
+        (&["Storm Crow", "Cabal Evangel"][..], 5),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Ana Sanctuary");
         for o in others {
@@ -117,7 +135,10 @@ fn lightning_surge_and_bog_down_do_one_amount_or_the_other() {
         "Lightning Surge",
         "It either deals 4 damage or 6 damage. It does not deal 10 damage."
     );
-    ruling!("Bog Down", "The player discards 2 cards or 3 cards, not 5 cards.");
+    ruling!(
+        "Bog Down",
+        "The player discards 2 cards or 3 cards, not 5 cards."
+    );
     supported("Lightning Surge");
     supported("Bog Down");
     for (threshold, dmg) in [(false, 4), (true, 6)] {
@@ -259,7 +280,11 @@ fn the_empires_artifacts_count_only_artifacts_with_the_names() {
             not_an_artifact(&mut t, scepter);
         }
         act(&mut t, P0, crown, 0, &[obj(bears)]);
-        assert_eq!(ctl(&t, bears), if complete { P0 } else { P1 }, "complete {complete}");
+        assert_eq!(
+            ctl(&t, bears),
+            if complete { P0 } else { P1 },
+            "complete {complete}"
+        );
         assert_eq!(t.obj_now(bears).tapped, !complete, "complete {complete}");
     }
     // Throne with the other two: five Soldiers; with the Crown no longer an artifact: one.
@@ -272,7 +297,11 @@ fn the_empires_artifacts_count_only_artifacts_with_the_names() {
             not_an_artifact(&mut t, crown);
         }
         act(&mut t, P0, throne, 0, &[]);
-        assert_eq!(with_subtype(&t, P0, "Soldier").len(), if complete { 5 } else { 1 }, "complete {complete}");
+        assert_eq!(
+            with_subtype(&t, P0, "Soldier").len(),
+            if complete { 5 } else { 1 },
+            "complete {complete}"
+        );
     }
 }
 
@@ -305,10 +334,16 @@ fn mythos_of_snapdax_may_keep_one_permanent_for_several_types_and_spares_lands()
     assert!(t.on_battlefield(thopter));
     assert!(!t.on_battlefield(bears));
     assert!(!t.on_battlefield(rock));
-    assert!(t.on_battlefield(arbor), "a land, even a creature, is neither chosen nor sacrificed");
+    assert!(
+        t.on_battlefield(arbor),
+        "a land, even a creature, is neither chosen nor sacrificed"
+    );
     for (p, d) in asked_since(&t, from) {
         if let Decision::ChooseEntities { candidates, .. } = d {
-            assert!(p == P0 && !candidates.contains(&obj(arbor)), "{candidates:?}");
+            assert!(
+                p == P0 && !candidates.contains(&obj(arbor)),
+                "{candidates:?}"
+            );
         }
     }
 }
@@ -360,9 +395,16 @@ fn expel_from_orazca_returns_to_hand_when_you_decline_the_library() {
             .iter()
             .any(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }));
         assert_eq!(asked, blessing, "blessing {blessing}");
-        assert_eq!(t.in_hand(P1, "Grizzly Bears"), !top, "blessing {blessing} top {top}");
+        assert_eq!(
+            t.in_hand(P1, "Grizzly Bears"),
+            !top,
+            "blessing {blessing} top {top}"
+        );
         if top {
-            assert_eq!(crate::r_s33_common::library_top_first(&t, P1)[0], t.g.current(bears));
+            assert_eq!(
+                crate::r_s33_common::library_top_first(&t, P1)[0],
+                t.g.current(bears)
+            );
         }
     }
 }
@@ -395,12 +437,17 @@ fn goblin_charbelcher_without_a_land_counts_every_card_revealed() {
     supported("Goblin Charbelcher");
     let mut t = TestGame::new(2);
     let belcher = t.battlefield(P0, "Goblin Charbelcher");
-    let lib = crate::r_p189_common::set_library(&mut t, P0, &["Shock", "Grizzly Bears", "Hill Giant"]);
+    let lib =
+        crate::r_p189_common::set_library(&mut t, P0, &["Shock", "Grizzly Bears", "Hill Giant"]);
     t.lands(P0, "Plains", 3);
     // The whole library was revealed: P0 orders it as they like (here the Giant, the
     // Shock, then the Bears, top first).
     let from = t.asked().len();
-    t.answer(P0, DecisionKind::Order, mtg_engine::decision::Answer::Indices(vec![2, 0, 1]));
+    t.answer(
+        P0,
+        DecisionKind::Order,
+        mtg_engine::decision::Answer::Indices(vec![2, 0, 1]),
+    );
     act(&mut t, P0, belcher, 0, &[pl(P1)]);
     assert_eq!(t.life(P1), 17);
     assert!(
@@ -466,9 +513,17 @@ fn increasing_confusion_mills_the_target_from_either_zone() {
             t.cast(P0, c).x(2).target(pl(P1)).go();
         }
         t.resolve_all();
-        assert_eq!(t.library_size(P1), library - milled, "from graveyard {from_graveyard}");
+        assert_eq!(
+            t.library_size(P1),
+            library - milled,
+            "from graveyard {from_graveyard}"
+        );
         assert_eq!(t.library_size(P0), own, "from graveyard {from_graveyard}");
-        assert_eq!(t.graveyard_size(P1), milled, "from graveyard {from_graveyard}");
+        assert_eq!(
+            t.graveyard_size(P1),
+            milled,
+            "from graveyard {from_graveyard}"
+        );
     }
 }
 

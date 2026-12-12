@@ -171,7 +171,12 @@ fn hazel_can_tap_summoning_sick_creature_tokens() {
     tap_lands(&mut t, P0);
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.answer_choose(P0, &toks.iter().map(|x| obj(*x)).collect::<Vec<_>>());
-    assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, hazel, "Pay 2 life"));
+    assert!(crate::r_s20_common::tap_for_mana(
+        &mut t,
+        P0,
+        hazel,
+        "Pay 2 life"
+    ));
     assert_eq!(pool(&t, P0), 2);
     assert!(toks.iter().all(|x| t.obj_now(*x).tapped));
     assert_eq!(t.life(P0), 18);
@@ -495,7 +500,11 @@ fn copies_are_created_not_cast() {
         // Young Pyromancer: one token per spell cast; none for the copies.
         let goblins = tokens(&t, P0).len();
         assert_eq!(goblins, cast, "{copier} {flashback}");
-        assert_eq!(t.life(P1), 20 - 2 * (1 + copies as i32), "{copier} {flashback}");
+        assert_eq!(
+            t.life(P1),
+            20 - 2 * (1 + copies as i32),
+            "{copier} {flashback}"
+        );
     }
 }
 

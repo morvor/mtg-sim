@@ -130,24 +130,27 @@ fn copies_are_put_onto_the_stack_even_though_spells_cant_be_cast() {
     t.advance_to(P0, Step::Upkeep);
     t.settle();
     // The copy is on the stack as a spell; it wasn't cast.
-    let copies: Vec<ObjectId> = t
-        .g
-        .stack
-        .iter()
-        .copied()
-        .filter(|s| t.g.obj(*s).kind == object::ObjKind::SpellCopy)
-        .collect();
-    assert!(copies.is_empty(), "the copy is created as the trigger resolves");
+    let copies: Vec<ObjectId> =
+        t.g.stack
+            .iter()
+            .copied()
+            .filter(|s| t.g.obj(*s).kind == object::ObjKind::SpellCopy)
+            .collect();
+    assert!(
+        copies.is_empty(),
+        "the copy is created as the trigger resolves"
+    );
     t.resolve();
-    let copies: Vec<ObjectId> = t
-        .g
-        .stack
-        .iter()
-        .copied()
-        .filter(|s| t.g.obj(*s).kind == object::ObjKind::SpellCopy)
-        .collect();
+    let copies: Vec<ObjectId> =
+        t.g.stack
+            .iter()
+            .copied()
+            .filter(|s| t.g.obj(*s).kind == object::ObjKind::SpellCopy)
+            .collect();
     assert_eq!(copies.len(), 1);
-    assert!(!t.obj_now(copies[0]).has_keyword(keywords::KeywordKind::Epic));
+    assert!(!t
+        .obj_now(copies[0])
+        .has_keyword(keywords::KeywordKind::Epic));
     assert!(t.g.history.spells_cast.len() <= 1);
     t.resolve_all();
     assert!(snakes(&t, P0) > before);

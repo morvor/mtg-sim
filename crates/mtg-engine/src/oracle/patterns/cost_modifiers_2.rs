@@ -66,17 +66,19 @@ fn additional_quoted_cost(l: &str, text: &str, _ctx: &CompileContext) -> Option<
             if !ok {
                 return None;
             }
-            CostChange::AdditionalCost(Cost::free().with(CostPart::Repeated {
-                cost: Box::new(cost),
-                times: Value::Custom(
-                    format!(
-                        "{}{}",
-                        crate::kw::cost_modifier_values::COLOR_SYMBOLS,
-                        c.letter()
-                    )
-                    .into(),
-                ),
-            }))
+            CostChange::AdditionalCost(
+                Cost::free().with(CostPart::Repeated {
+                    cost: Box::new(cost),
+                    times: Value::Custom(
+                        format!(
+                            "{}{}",
+                            crate::kw::cost_modifier_values::COLOR_SYMBOLS,
+                            c.letter()
+                        )
+                        .into(),
+                    ),
+                }),
+            )
         }
     };
     Some(vec![static_ability(
@@ -142,9 +144,7 @@ inventory::submit! { StaticPattern { name: "cost modifiers: pay {0} rather than 
 fn controller_graveyard<'a>(t: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
     let r = t.strip_prefix("whose controller has ")?;
     let (cmp, n, rest) = super::statics_conditions::amount_cmp(r)?;
-    let rest = rest
-        .trim_start()
-        .strip_prefix("cards in their graveyard")?;
+    let rest = rest.trim_start().strip_prefix("cards in their graveyard")?;
     Some((
         Filter::ControllerMatches(Box::new(PlayerFilter::GraveyardSize(cmp, Box::new(n)))),
         rest,

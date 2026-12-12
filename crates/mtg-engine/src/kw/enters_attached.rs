@@ -21,7 +21,8 @@ pub const ENTER_ATTACHED_TO_CHOSEN: &str = "enter attached to the chosen object"
 /// `Effect::Custom`: the entering permanent is put into its owner's graveyard instead of
 /// onto the battlefield (Frankenstein's Monster: "If you can't, put ~ into its owner's
 /// graveyard instead of onto the battlefield").
-pub const ENTER_GRAVEYARD_INSTEAD: &str = "put the entering permanent into its owner's graveyard instead";
+pub const ENTER_GRAVEYARD_INSTEAD: &str =
+    "put the entering permanent into its owner's graveyard instead";
 
 pub struct EntersAttached;
 

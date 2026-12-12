@@ -37,13 +37,21 @@ pub(crate) fn that_much_of_condition(
     }
 }
 
-fn subst(v: serde_json::Value, from: &serde_json::Value, to: &serde_json::Value) -> serde_json::Value {
+fn subst(
+    v: serde_json::Value,
+    from: &serde_json::Value,
+    to: &serde_json::Value,
+) -> serde_json::Value {
     use serde_json::Value as J;
     if &v == from {
         return to.clone();
     }
     match v {
-        J::Object(m) => J::Object(m.into_iter().map(|(k, x)| (k, subst(x, from, to))).collect()),
+        J::Object(m) => J::Object(
+            m.into_iter()
+                .map(|(k, x)| (k, subst(x, from, to)))
+                .collect(),
+        ),
         J::Array(a) => J::Array(a.into_iter().map(|x| subst(x, from, to)).collect()),
         other => other,
     }

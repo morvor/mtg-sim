@@ -30,7 +30,10 @@ fn alpha_brawl_damage_is_undivided_sequential_and_noncombat() {
         "Alpha Brawl",
         "The two parts of Alpha Brawl’s effect happen sequentially: first the targeted creature deals damage, then the other creatures deal damage. State-based actions aren’t checked in the middle, so creatures that are dealt lethal damage by the targeted creature will still deal damage."
     );
-    ruling!("Alpha Brawl", "None of the damage dealt due to Alpha Brawl is combat damage.");
+    ruling!(
+        "Alpha Brawl",
+        "None of the damage dealt due to Alpha Brawl is combat damage."
+    );
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
     let wurm = t.battlefield(P1, "Craw Wurm");
@@ -232,7 +235,10 @@ fn pridemate_triggers_once_per_life_gain_event() {
     let (_, token) = ajani_and_pridemate(&mut t);
     let h1 = t.battlefield(P0, "Vampire Nighthawk");
     let h2 = t.battlefield(P0, "Vampire Nighthawk");
-    attack_with(&mut t, &[(h1, Entity::Player(P1)), (h2, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(h1, Entity::Player(P1)), (h2, Entity::Player(P1))],
+    );
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
     assert_eq!(life_gains(&t, P0), vec![2, 2]);

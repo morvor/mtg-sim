@@ -2,8 +2,8 @@
 //! (`GameRule::ExtraLoyaltyActivation`).
 
 use mtg_engine::testing::*;
-use mtg_engine::*;
 use mtg_engine::turn::Step;
+use mtg_engine::*;
 
 #[test]
 fn planeswalkers_may_activate_one_more_loyalty_ability() {

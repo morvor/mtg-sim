@@ -36,9 +36,8 @@ fn a_noncreature_permanent_can_endure_too() {
     assert!(!is_creature(&t, krumar));
     let from = t.asked().len();
     krumar_endures_2(&mut t, krumar, 0);
-    assert!(asked_since(&t, from)
-        .iter()
-        .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseOption { prompt, .. } if prompt == "Endure")));
+    assert!(asked_since(&t, from).iter().any(|(p, d)| *p == P0
+        && matches!(d, Decision::ChooseOption { prompt, .. } if prompt == "Endure")));
     assert_eq!(t.counters(krumar, "+1/+1"), 2);
     assert!(!is_creature(&t, krumar));
     assert_eq!(t.life(P0), 18);

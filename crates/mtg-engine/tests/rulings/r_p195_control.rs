@@ -32,10 +32,19 @@ fn ray(t: &mut TestGame, p: PlayerId, id: ObjectId) {
 fn a_tokens_owner_is_the_player_who_created_it() {
     cr!("111.2", "108.3");
     ruling!("Brand", "A token's owner is the player who created it.");
-    ruling!("Misfortune's Gain", "A token's owner is the player who created it.");
+    ruling!(
+        "Misfortune's Gain",
+        "A token's owner is the player who created it."
+    );
     ruling!("Enslave", "A token's owner is the player who created it.");
-    ruling!("Coveted Falcon", "A token's owner is the player who created it.");
-    ruling!("Stormfront Riders", "A token's owner is the player who created it.");
+    ruling!(
+        "Coveted Falcon",
+        "A token's owner is the player who created it."
+    );
+    ruling!(
+        "Stormfront Riders",
+        "A token's owner is the player who created it."
+    );
     supported("Brand");
     supported("Misfortune's Gain");
     supported("Coveted Falcon");
@@ -73,7 +82,11 @@ fn a_tokens_owner_is_the_player_who_created_it() {
     let tk = tokens(&t, P0)[0];
     ray(&mut t, P1, tk);
     t.answer_targets(P0, &[obj(tk)]);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(f, pl(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(f, pl(P1))]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     t.resolve_all();
     assert_eq!(ctl(&t, tk), P0);
@@ -209,7 +222,13 @@ fn admiral_beckett_brass_looks_back_at_the_turn() {
     );
     supported("Admiral Beckett Brass");
     let mut t = TestGame::new(2);
-    let pirate = custom_card("Test Pirate", "Creature — Human Pirate", "{1}", Some((1, 1)), "");
+    let pirate = custom_card(
+        "Test Pirate",
+        "Creature — Human Pirate",
+        "{1}",
+        Some((1, 1)),
+        "",
+    );
     let ps: Vec<ObjectId> = (0..3)
         .map(|_| t.custom(P0, pirate.clone(), Zone::Battlefield))
         .collect();
@@ -279,7 +298,11 @@ fn ashiok_minus_x_chooses_on_resolution_without_targeting() {
     supported("Ashiok, Nightmare Weaver");
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Ashiok, Nightmare Weaver");
-    let cards = stack_library(&mut t, P1, &["Grizzly Bears", "Hill Giant", "Runeclaw Bear"]);
+    let cards = stack_library(
+        &mut t,
+        P1,
+        &["Grizzly Bears", "Hill Giant", "Runeclaw Bear"],
+    );
     act(&mut t, P0, a, 0, &[pl(P1)]);
     assert_eq!(t.counters(a, "loyalty"), 5);
     pass_turn(&mut t);

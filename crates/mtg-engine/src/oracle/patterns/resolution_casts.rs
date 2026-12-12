@@ -10,36 +10,26 @@
 //! * "Whenever you discard a nonland card, you may cast it from your graveyard." (Oskar,
 //!   Rubbish Reclaimer): the card the trigger is about, from the graveyard.
 
+use super::oracle_hardening_referents::{is_no_player_referent, is_no_referent};
 use super::{EffectPattern, FollowupPattern};
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
-use super::oracle_hardening_referents::{is_no_player_referent, is_no_referent};
 
 fn p_player_casts_it(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l.trim());
-    let (subject, r) = [
-        "the player ",
-        "that player ",
-        "they ",
-        "that opponent ",
-    ]
-    .iter()
-    .find_map(|s| l.strip_prefix(s).map(|r| (*s, r)))?;
+    let (subject, r) = ["the player ", "that player ", "they ", "that opponent "]
+        .iter()
+        .find_map(|s| l.strip_prefix(s).map(|r| (*s, r)))?;
     let _ = subject;
     let (optional, r) = if let Some(r) = r.strip_prefix("may cast ") {
         (true, r)
     } else {
         (false, r.strip_prefix("casts ")?)
     };
-    let (noun, r) = [
-        "it",
-        "that card",
-        "the revealed card",
-        "the exiled card",
-    ]
-    .iter()
-    .find_map(|w| r.strip_prefix(w).map(|r| (*w, r)))?;
+    let (noun, r) = ["it", "that card", "the revealed card", "the exiled card"]
+        .iter()
+        .find_map(|w| r.strip_prefix(w).map(|r| (*w, r)))?;
     let rest = r.strip_prefix(" without paying its mana cost")?;
     match (optional, rest) {
         (true, "") | (false, " if able") => {}

@@ -37,7 +37,10 @@ fn attacked(t: &TestGame, token: ObjectId) -> Option<Entity> {
 fn encore_creates_a_hasty_token_copy_attacking_each_opponent() {
     cr!("702.141", "702.141a");
     assert_supported("Impulsive Pilferer");
-    ruling!("Impulsivity", "Each token must attack the appropriate player if able.");
+    ruling!(
+        "Impulsivity",
+        "Each token must attack the appropriate player if able."
+    );
     ruling!(
         "Impulsivity",
         "Exiling the card with encore is a cost to activate the encore ability."
@@ -75,7 +78,9 @@ fn encore_creates_a_hasty_token_copy_attacking_each_opponent() {
         &[(a, Entity::Player(P2)), (b, Entity::Player(P1))]
     ));
     assert!(!mtg_engine::combat::attack_declaration_legal(
-        &t.g, &options, &[]
+        &t.g,
+        &options,
+        &[]
     ));
     // No attack declared: the engine declares the legal one.
     declare_attackers(&mut t, &[]);
@@ -201,7 +206,9 @@ fn a_token_that_cant_attack_its_opponent_may_attack_anyone_or_not_at_all() {
     t.set_step(P0, Step::BeginningOfCombat);
     let options = mtg_engine::combat::attack_options(&t.g);
     assert!(mtg_engine::combat::attack_declaration_legal(
-        &t.g, &options, &[]
+        &t.g,
+        &options,
+        &[]
     ));
     declare_attackers(&mut t, &[]);
     assert_eq!(attacked(&t, token), None);

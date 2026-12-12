@@ -10,14 +10,14 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
+pub use crate::r_p108_common::put_counters;
 pub use crate::r_p121_common::{damage, exile_now};
 pub use crate::r_p123_common::*;
 pub use crate::r_p125_common::choose_creature_type;
 pub use crate::r_p127_common::{bounce, sacrifice};
+pub use crate::r_s02_common::create_token;
 pub use crate::r_s25_common::cast_new;
 pub use crate::r_s26_common::modify_until_eot;
-pub use crate::r_p108_common::put_counters;
-pub use crate::r_s02_common::create_token;
 pub use crate::r_s30_common::set_life;
 
 /// Whether the permanent (followed across zone changes) is phased out.
@@ -49,7 +49,8 @@ pub fn lose_abilities(t: &mut TestGame, id: ObjectId) {
 pub fn indestructible(t: &mut TestGame, id: ObjectId) -> bool {
     t.g.recompute();
     let id = t.g.current(id);
-    t.g.obj(id).has_keyword(mtg_engine::keywords::KeywordKind::Indestructible)
+    t.g.obj(id)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Indestructible)
 }
 
 /// Whether the permanent (followed across zone changes) has the keyword now.

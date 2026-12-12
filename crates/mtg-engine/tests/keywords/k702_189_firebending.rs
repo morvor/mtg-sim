@@ -17,10 +17,8 @@ fn red(t: &TestGame, p: PlayerId) -> usize {
 /// Declares `attackers` attacking player 1 and advances to the declare attackers step
 /// with the attack triggers on the stack.
 fn declare(t: &mut TestGame, attackers: &[ObjectId]) {
-    let decl: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let decl: Vec<(ObjectId, Entity)> =
+        attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     t.answer(P0, DecisionKind::Attackers, Answer::Attackers(decl));
     t.set_step(P0, Step::BeginningOfCombat);
     t.advance_to(P0, Step::DeclareAttackers);

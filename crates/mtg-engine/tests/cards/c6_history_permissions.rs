@@ -96,7 +96,10 @@ fn xanathar_plays_the_top_card_of_the_target_opponents_library() {
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.g.players[0].mana_pool.total(), 0, "the cost was paid");
-    assert!(t.in_graveyard(P1, "Lightning Bolt"), "its owner's graveyard");
+    assert!(
+        t.in_graveyard(P1, "Lightning Bolt"),
+        "its owner's graveyard"
+    );
     // The new top card: a sorcery, cast only at sorcery speed.
     assert!(sees(&t, P0, axe));
     t.g.players[0].mana_pool.add_type(ManaType::B, 5);
@@ -231,18 +234,20 @@ fn xanathar_spells_cast_this_way_have_their_additional_and_alternative_costs() {
     t.answer_choose(P0, &[Entity::Object(victim)]);
     t.cast_with(P0, splinters, &[Entity::Object(giant)])
         .unwrap();
-    assert!(t.in_graveyard(P0, "Grizzly Bears"), "sacrificed as it was cast");
+    assert!(
+        t.in_graveyard(P0, "Grizzly Bears"),
+        "sacrificed as it was cast"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(giant));
     // Fireblast, now on top: cast for its alternative cost, sacrificing two Mountains.
     assert!(sees(&t, P0, fireblast));
-    let alt = t
-        .g
-        .cast_options(P0, fireblast)
-        .into_iter()
-        .map(|o| o.method)
-        .find(|m| matches!(m, CastMethod::Alternative(_)))
-        .expect("its alternative cost is offered");
+    let alt =
+        t.g.cast_options(P0, fireblast)
+            .into_iter()
+            .map(|o| o.method)
+            .find(|m| matches!(m, CastMethod::Alternative(_)))
+            .expect("its alternative cost is offered");
     t.cast(P0, fireblast)
         .method(alt)
         .target(Entity::Player(P1))
@@ -250,7 +255,11 @@ fn xanathar_spells_cast_this_way_have_their_additional_and_alternative_costs() {
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
     assert!(mountains.iter().all(|m| !t.on_battlefield(*m)));
-    assert_eq!(t.g.player(P0).graveyard.len(), 3, "the Bears and both Mountains");
+    assert_eq!(
+        t.g.player(P0).graveyard.len(),
+        3,
+        "the Bears and both Mountains"
+    );
 }
 
 /// A card compiled from `text`, which must compile completely.
@@ -325,7 +334,13 @@ fn a_permission_to_cast_spells_from_the_top_of_their_library_doesnt_play_lands()
 }
 
 fn mana(t: &mut TestGame, p: PlayerId) {
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         t.g.players[p.idx()].mana_pool.add_type(ty, 3);
     }
 }
@@ -401,8 +416,7 @@ fn glyph_of_reincarnation_uses_the_controller_at_the_block_not_the_owner() {
     t.advance_to(P1, Step::PrecombatMain);
     let threaten = t.hand(P1, "Threaten");
     mana(&mut t, P1);
-    t.cast_with(P1, threaten, &[Entity::Object(bears)])
-        .unwrap();
+    t.cast_with(P1, threaten, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
     assert_eq!(t.obj_now(bears).controller, P1);
     t.advance_to(P1, Step::BeginningOfCombat);
@@ -495,8 +509,14 @@ fn glyph_of_reincarnation_puts_the_cards_for_a_blocked_band_onto_the_battlefield
     assert!(!chosen[1].contains(&Entity::Object(bears_card)));
     // The Clone entered with the Bears: it could copy the Wall, not them.
     let copies = offered(P1);
-    assert!(copies.iter().any(|v| v.contains(&Entity::Object(wall))), "{copies:?}");
-    assert!(copies.iter().all(|v| !v.contains(&Entity::Object(b))), "{copies:?}");
+    assert!(
+        copies.iter().any(|v| v.contains(&Entity::Object(wall))),
+        "{copies:?}"
+    );
+    assert!(
+        copies.iter().all(|v| !v.contains(&Entity::Object(b))),
+        "{copies:?}"
+    );
     assert_eq!(t.obj_now(c).chars.name.as_str(), "Wall of Stone");
 }
 
@@ -575,7 +595,9 @@ fn glyph_of_delusion_targets_a_creature_the_target_wall_blocked() {
     let spell = t
         .cast_with(P0, glyph, &[Entity::Object(wall), Entity::Object(bears)])
         .unwrap();
-    let targets = t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets.clone();
+    let targets = t.g.obj(spell).stack.as_ref().unwrap().chosen[0]
+        .targets
+        .clone();
     assert_eq!(
         targets,
         vec![vec![Entity::Object(wall)], vec![Entity::Object(bears)]]
@@ -690,7 +712,13 @@ fn glyph_of_delusion_targets_creatures_switched_into_or_out_of_the_walls_block()
     ready(&mut t, giant);
     // Wall of Stone blocks the Craw Wurm, Wall of Wood the Hill Giant; Sorrow's Path then
     // switches them (and deals 2 damage to P0 and each creature P0 controls).
-    attack_and_block(&mut t, P0, &[wurm, giant], P1, &[(stone, wurm), (wood, giant)]);
+    attack_and_block(
+        &mut t,
+        P0,
+        &[wurm, giant],
+        P1,
+        &[(stone, wurm), (wood, giant)],
+    );
     t.answer_targets(P0, &[Entity::Object(stone), Entity::Object(wood)]);
     t.activate(P0, path, 0, &[]).unwrap();
     t.resolve_all();
@@ -770,7 +798,9 @@ fn glyph_of_delusion_needs_a_creature_that_wall_blocked() {
 fn target_candidates(t: &TestGame, text: &str) -> Option<Vec<Entity>> {
     t.asked().into_iter().rev().find_map(|(_, d)| match d {
         Decision::ChooseTargets {
-            text: x, candidates, ..
+            text: x,
+            candidates,
+            ..
         } if x.starts_with(text) => Some(candidates),
         _ => None,
     })
@@ -979,7 +1009,13 @@ fn tap_all_creatures_that_blocked_target_creature_this_turn() {
     let wood = t.battlefield(P0, "Wall of Wood");
     let idle = t.battlefield(P0, "Wall of Wood");
     t.advance_to(P1, Step::BeginningOfCombat);
-    attack_and_block(&mut t, P1, &[bears, giant], P0, &[(wall, bears), (wood, giant)]);
+    attack_and_block(
+        &mut t,
+        P1,
+        &[bears, giant],
+        P0,
+        &[(wall, bears), (wood, giant)],
+    );
     t.advance_to(P1, Step::PostcombatMain);
     let probe = t.custom(P0, def, mtg_engine::object::Zone::Hand(P0));
     mana(&mut t, P0);

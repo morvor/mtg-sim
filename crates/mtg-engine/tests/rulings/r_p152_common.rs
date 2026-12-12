@@ -69,9 +69,9 @@ pub fn gain(t: &mut TestGame, p: PlayerId, n: u32) {
 
 /// Whether the decision log since `from` holds a yes/no question for `p`.
 pub fn asked_yes_no(t: &TestGame, p: PlayerId, from: usize) -> bool {
-    t.asked()[from..].iter().any(|(q, d)| {
-        *q == p && matches!(d, mtg_engine::decision::Decision::YesNo { .. })
-    })
+    t.asked()[from..]
+        .iter()
+        .any(|(q, d)| *q == p && matches!(d, mtg_engine::decision::Decision::YesNo { .. }))
 }
 
 /// The source of the ability on top of the stack, if the top object is an ability.
@@ -79,9 +79,7 @@ pub fn top_source(t: &TestGame) -> Option<ObjectId> {
     use mtg_engine::object::StackKind;
     let top = *t.g.stack.last()?;
     match &t.g.obj(top).stack.as_deref()?.kind {
-        StackKind::Activated { source, .. } | StackKind::Triggered { source, .. } => {
-            Some(*source)
-        }
+        StackKind::Activated { source, .. } | StackKind::Triggered { source, .. } => Some(*source),
         StackKind::Spell => None,
     }
 }

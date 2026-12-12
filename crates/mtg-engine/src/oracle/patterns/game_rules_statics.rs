@@ -33,7 +33,10 @@ fn max_hand_size_minus(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
     let r = end(l).strip_prefix("as long as ")?;
     let (cond_s, rest) = r.split_once(", ")?;
     let (who, r) = [
-        ("each opponent's maximum hand size is equal to ", PlayerFilter::Opponent),
+        (
+            "each opponent's maximum hand size is equal to ",
+            PlayerFilter::Opponent,
+        ),
         ("your maximum hand size is equal to ", PlayerFilter::You),
     ]
     .into_iter()

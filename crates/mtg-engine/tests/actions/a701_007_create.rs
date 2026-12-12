@@ -56,17 +56,22 @@ fn a_token_creation_replacement_sees_the_tokens_as_they_are_created() {
     t.custom(P0, animate, Zone::Battlefield);
     // A Treasure is created as a noncreature artifact token: it isn't tripled, even
     // though it's a creature once it's on the battlefield.
-    let def = oracle_card("Find Gold", "Instant", "{0}", None, "Create a Treasure token.");
+    let def = oracle_card(
+        "Find Gold",
+        "Instant",
+        "{0}",
+        None,
+        "Create a Treasure token.",
+    );
     let s = t.custom(P0, def, Zone::Hand(P0));
     t.cast(P0, s).go();
     t.resolve();
-    let treasures: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.obj(*o).chars.has_subtype("Treasure"))
-        .collect();
+    let treasures: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.obj(*o).chars.has_subtype("Treasure"))
+            .collect();
     assert_eq!(treasures.len(), 1);
     assert!(t.obj(treasures[0]).is_creature());
     // Creature tokens are tripled.

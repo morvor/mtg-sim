@@ -81,11 +81,7 @@ fn capricopian_the_attacked_player_pays_to_grow_it_and_send_it_elsewhere() {
     t.activate(P1, goat, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.counters(goat, "+1/+1"), 3);
-    let target = t
-        .g
-        .combat
-        .as_ref()
-        .and_then(|c| c.attack_target(goat));
+    let target = t.g.combat.as_ref().and_then(|c| c.attack_target(goat));
     assert_eq!(target, Some(Entity::Player(P2)));
     // Now P1 isn't the player it's attacking.
     assert!(t.activate(P1, goat, 0, &[]).is_err());
@@ -173,7 +169,8 @@ fn arcums_whistle_forces_an_unpaid_creature_to_attack() {
     let giant = t.battlefield(P1, "Hill Giant");
     t.set_step(P1, Step::Upkeep);
     // P1 has no mana: the {4} isn't paid.
-    t.activate(P0, whistle, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, whistle, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
     to_combat(&mut t, P1);
     assert!(!legal_attack(&mut t, &[]));
@@ -190,13 +187,13 @@ fn arcums_whistle_paid_leaves_the_creature_free() {
     t.lands(P1, "Mountain", 4);
     t.set_step(P1, Step::Upkeep);
     t.answer_yes(P1, true);
-    t.activate(P0, whistle, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, whistle, 0, &[Entity::Object(giant)])
+        .unwrap();
     t.resolve_all();
-    let tapped = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.tapped)
-        .count();
+    let tapped =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.tapped)
+            .count();
     assert_eq!(tapped, 4);
     to_combat(&mut t, P1);
     assert!(legal_attack(&mut t, &[]));

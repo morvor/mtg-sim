@@ -297,12 +297,11 @@ fn emil_counts_differently_named_lands() {
     t.lands(P0, "Plains", 1);
     t.activate(P0, emil, 0, &[]).expect("activate");
     t.resolve_all();
-    let fractal = t
-        .g
-        .permanents()
-        .find(|o| o.chars.has_subtype("Fractal"))
-        .map(|o| o.id)
-        .expect("a Fractal");
+    let fractal =
+        t.g.permanents()
+            .find(|o| o.chars.has_subtype("Fractal"))
+            .map(|o| o.id)
+            .expect("a Fractal");
     assert_eq!(plus1(&t, fractal), 3);
 }
 

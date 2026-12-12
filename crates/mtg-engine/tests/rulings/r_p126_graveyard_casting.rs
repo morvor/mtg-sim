@@ -46,7 +46,10 @@ fn yamazakis_trigger_only_when_attacking_alone() {
         let y = t.battlefield(P0, name);
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.graveyard(P0, card);
-        attack_with(&mut t, &[(y, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+        attack_with(
+            &mut t,
+            &[(y, Entity::Player(P1)), (bears, Entity::Player(P1))],
+        );
         assert_eq!(t.stack_len(), 0, "{name}");
         move_to(&mut t, bears, Zone::Graveyard(P0));
         t.settle();
@@ -88,10 +91,16 @@ fn yamazakis_cast_with_normal_timing_and_costs() {
         } else {
             mana(&mut t, P0, ManaType::C, 1);
         }
-        assert!(legal_cast_methods(&mut t, P0, c).is_empty(), "{name}: not during combat");
+        assert!(
+            legal_cast_methods(&mut t, P0, c).is_empty(),
+            "{name}: not during combat"
+        );
         t.advance_to(P0, Step::PostcombatMain);
         // Mana empties between steps: no mana, no cast.
-        assert!(legal_cast_methods(&mut t, P0, c).is_empty(), "{name}: costs are paid");
+        assert!(
+            legal_cast_methods(&mut t, P0, c).is_empty(),
+            "{name}: costs are paid"
+        );
         if let Some(col) = color {
             mana(&mut t, P0, col, 1);
         }
@@ -341,7 +350,10 @@ fn graveyard_permissions_dont_change_timing() {
         t.resolve_all();
         assert!(can_play_land(&mut t, P0, f1), "case {which}");
         t.play_land(P0, f1).unwrap();
-        assert!(!can_play_land(&mut t, P0, f2), "case {which}: one land per turn");
+        assert!(
+            !can_play_land(&mut t, P0, f2),
+            "case {which}: one land per turn"
+        );
     }
     // Spells: Magus of the Will and Chainer.
     for which in 0..2 {
@@ -359,8 +371,14 @@ fn graveyard_permissions_dont_change_timing() {
         mana(&mut t, P0, ManaType::G, 2);
         mana(&mut t, P0, ManaType::C, 2);
         t.set_step(P0, Step::BeginningOfCombat);
-        assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "case {which}");
-        assert!(can_cast(&mut t, P0, ambusher, CastMethod::Normal), "case {which}: flash");
+        assert!(
+            !can_cast(&mut t, P0, bears, CastMethod::Normal),
+            "case {which}"
+        );
+        assert!(
+            can_cast(&mut t, P0, ambusher, CastMethod::Normal),
+            "case {which}: flash"
+        );
     }
 }
 
@@ -393,12 +411,18 @@ fn permissions_from_exile_and_graveyards_follow_timing_and_costs() {
     // (The card exiled is face up.)
     assert!(!t.obj_now(bears).face_down);
     mana(&mut t, P0, ManaType::G, 1);
-    assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "{{1}}{{G}} not paid");
+    assert!(
+        !can_cast(&mut t, P0, bears, CastMethod::Normal),
+        "{{1}}{{G}} not paid"
+    );
     mana(&mut t, P0, ManaType::C, 1);
     t.set_step(P0, Step::BeginningOfCombat);
     mana(&mut t, P0, ManaType::G, 1);
     mana(&mut t, P0, ManaType::C, 1);
-    assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "not during combat");
+    assert!(
+        !can_cast(&mut t, P0, bears, CastMethod::Normal),
+        "not during combat"
+    );
     t.set_step(P0, Step::PostcombatMain);
     mana(&mut t, P0, ManaType::G, 1);
     mana(&mut t, P0, ManaType::C, 1);
@@ -409,14 +433,23 @@ fn permissions_from_exile_and_graveyards_follow_timing_and_costs() {
     let tl = t.hand(P0, "Tlincalli Hunter // Retrieve Prey");
     mana(&mut t, P0, ManaType::G, 1);
     mana(&mut t, P0, ManaType::C, 1);
-    t.cast(P0, tl).method(CastMethod::Half(1)).target(bears).go();
+    t.cast(P0, tl)
+        .method(CastMethod::Half(1))
+        .target(bears)
+        .go();
     t.resolve_all();
     assert_eq!(t.zone(bears), Zone::Exile);
-    assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "costs are paid");
+    assert!(
+        !can_cast(&mut t, P0, bears, CastMethod::Normal),
+        "costs are paid"
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     mana(&mut t, P0, ManaType::G, 1);
     mana(&mut t, P0, ManaType::C, 1);
-    assert!(!can_cast(&mut t, P0, bears, CastMethod::Normal), "not during combat");
+    assert!(
+        !can_cast(&mut t, P0, bears, CastMethod::Normal),
+        "not during combat"
+    );
     t.set_step(P0, Step::PostcombatMain);
     mana(&mut t, P0, ManaType::G, 1);
     mana(&mut t, P0, ManaType::C, 1);
@@ -427,11 +460,17 @@ fn permissions_from_exile_and_graveyards_follow_timing_and_costs() {
     let corpse = t.graveyard(P0, "Walking Corpse");
     t.activate(P0, zul, 0, &[obj(corpse)]).unwrap();
     t.resolve_all();
-    assert!(!can_cast(&mut t, P0, corpse, CastMethod::Normal), "costs are paid");
+    assert!(
+        !can_cast(&mut t, P0, corpse, CastMethod::Normal),
+        "costs are paid"
+    );
     t.set_step(P0, Step::BeginningOfCombat);
     mana(&mut t, P0, ManaType::B, 1);
     mana(&mut t, P0, ManaType::C, 1);
-    assert!(!can_cast(&mut t, P0, corpse, CastMethod::Normal), "not during combat");
+    assert!(
+        !can_cast(&mut t, P0, corpse, CastMethod::Normal),
+        "not during combat"
+    );
     t.set_step(P0, Step::PostcombatMain);
     mana(&mut t, P0, ManaType::B, 1);
     mana(&mut t, P0, ManaType::C, 1);
@@ -457,8 +496,16 @@ fn graveyard_permissions_allow_alternative_and_additional_costs() {
     let a2 = t.battlefield(P1, "Ornithopter");
     mana(&mut t, P0, ManaType::R, 1);
     mana(&mut t, P0, ManaType::C, 4);
-    assert!(legal_cast_methods(&mut t, P0, vb).contains(&CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Overload)));
-    t.cast(P0, vb).method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Overload)).go();
+    assert!(
+        legal_cast_methods(&mut t, P0, vb).contains(&CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Overload
+        ))
+    );
+    t.cast(P0, vb)
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Overload,
+        ))
+        .go();
     t.resolve_all();
     assert!(!t.on_battlefield(a1) && !t.on_battlefield(a2));
     assert_eq!(t.zone(vb), Zone::Exile);
@@ -512,7 +559,10 @@ fn rona_exiles_the_top_card_as_the_ability_resolves() {
         "Rona, Disciple of Gix",
         "The card you'll exile from the top of your library is determined as Rona's last ability resolves."
     );
-    ruling!("Rona, Disciple of Gix", "The cards exiled from your library are exiled face up.");
+    ruling!(
+        "Rona, Disciple of Gix",
+        "The cards exiled from your library are exiled face up."
+    );
     let mut t = TestGame::new(2);
     let rona = t.battlefield(P0, "Rona, Disciple of Gix");
     let first = t.library_top(P0, "Grizzly Bears");
@@ -602,7 +652,9 @@ fn chainer_gives_haste_when_it_enters_without_being_cast_from_hand() {
     let chainer = enter(&mut t, P0, "Chainer, Nightmare Adept");
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
-    assert!(t.obj_now(chainer).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(t
+        .obj_now(chainer)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
 }
 
 #[test]
@@ -707,7 +759,13 @@ fn horde_of_notions_cant_pay_evoke() {
     let horde = t.battlefield(P0, "Horde of Notions");
     let shriek = t.graveyard(P0, "Shriekmaw");
     t.battlefield(P1, "Hill Giant");
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         mana(&mut t, P0, ty, 1);
     }
     t.activate(P0, horde, 0, &[obj(shriek)]).unwrap();
@@ -734,7 +792,9 @@ fn bilbo_reduces_the_total_cost_not_the_mana_value() {
     mana(&mut t, P0, ManaType::C, 1);
     let spell = t
         .cast(P0, tt)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .go();
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
     assert_eq!(t.g.mana_value_of(spell), 2);

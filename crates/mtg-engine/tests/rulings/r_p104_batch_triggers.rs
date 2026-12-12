@@ -31,7 +31,11 @@ fn sidisi_milling_three_creature_cards_makes_one_zombie() {
     );
     supported("Sidisi, Brood Tyrant");
     let mut t = TestGame::new(2);
-    stack_library(&mut t, P0, &["Grizzly Bears", "Hill Giant", "Llanowar Elves"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Hill Giant", "Llanowar Elves"],
+    );
     enter(&mut t, P0, "Sidisi, Brood Tyrant");
     t.resolve();
     assert_eq!(t.stack_len(), 1);

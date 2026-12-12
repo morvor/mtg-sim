@@ -35,7 +35,11 @@ fn cast(t: &mut TestGame, name: &str, targets: &[Entity]) -> ObjectId {
 /// Declares `blocks` for `dp` and runs to the declare blockers step, P0 (the active
 /// player) with priority.
 fn block_with(t: &mut TestGame, dp: PlayerId, blocks: &[(ObjectId, ObjectId)]) {
-    t.answer(dp, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+    t.answer(
+        dp,
+        DecisionKind::Blockers,
+        Answer::Blockers(blocks.to_vec()),
+    );
     let ap = t.g.turn.active;
     let ok = t.g.run_until(10_000, |g| {
         g.turn.step == Step::DeclareBlockers
@@ -99,7 +103,10 @@ fn wrens_run_packmaster_wolf_damage_destroys_even_if_packmaster_leaves_at_the_sa
     let wolf = t.battlefield(P0, "Watchwolf");
     let w1 = t.battlefield(P1, "Craw Wurm");
     let w2 = t.battlefield(P1, "Craw Wurm");
-    attack_with(&mut t, &[(pm, Entity::Player(P1)), (wolf, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(pm, Entity::Player(P1)), (wolf, Entity::Player(P1))],
+    );
     block_and_finish(&mut t, P1, &[(w1, wolf), (w2, pm)]);
     assert!(!t.on_battlefield(pm), "{}", t.dump_log());
     assert!(!t.on_battlefield(wolf));
@@ -196,17 +203,16 @@ fn tyvar_the_bellicose_new_tyvar_grants_a_new_ability_that_can_trigger_again() {
     assert_eq!(t.named_on_battlefield("Tyvar the Bellicose").len(), 1);
     assert!(!t.on_battlefield(tyvar), "{}", t.dump_log());
     let elf = t.g.current(elf);
-    let granted = t
-        .g
-        .obj(elf)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| {
-            matches!(&a.kind, mtg_engine::ability::AbilityKind::Triggered(t)
+    let granted =
+        t.g.obj(elf)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| {
+                matches!(&a.kind, mtg_engine::ability::AbilityKind::Triggered(t)
                 if matches!(t.trigger, mtg_engine::ability::TriggerCond::ManaAbilityResolves(_)))
-        })
-        .count();
+            })
+            .count();
     assert_eq!(granted, 1);
     t.g.objects[elf.0 as usize].tapped = false;
     t.activate(P0, elf, 0, &[]).unwrap();
@@ -290,7 +296,11 @@ fn undercity_uprising_with_one_target_illegal_gives_deathtouch_without_a_fight()
     t.g.turn.priority = Some(P1);
     t.cast(P1, guile).target(theirs).go();
     t.resolve();
-    assert!(t.obj_now(theirs).has_keyword(KeywordKind::Hexproof), "{}", t.dump_log());
+    assert!(
+        t.obj_now(theirs).has_keyword(KeywordKind::Hexproof),
+        "{}",
+        t.dump_log()
+    );
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Undercity Uprising"), "{}", t.dump_log());
     assert!(deathtouch(&t, mine));
@@ -411,7 +421,12 @@ fn pain_101_token_triggers_but_isnt_returned() {
     assert!(deathtouch(&t, token));
     t.g.destroy(token, None);
     t.settle();
-    assert_eq!(t.stack_len(), 1, "the granted ability triggers: {}", t.dump_log());
+    assert_eq!(
+        t.stack_len(),
+        1,
+        "the granted ability triggers: {}",
+        t.dump_log()
+    );
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Soldier").len(), 1);
     // A nontoken creature comes back tapped.
@@ -665,7 +680,15 @@ fn bow_of_nylea_mode_is_chosen_on_activation() {
         .iter()
         .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseModes { .. })));
     let ab = *t.g.stack.last().unwrap();
-    let chosen: Vec<_> = t.g.obj(ab).stack.as_ref().unwrap().chosen.iter().map(|c| c.mode).collect();
+    let chosen: Vec<_> =
+        t.g.obj(ab)
+            .stack
+            .as_ref()
+            .unwrap()
+            .chosen
+            .iter()
+            .map(|c| c.mode)
+            .collect();
     assert_eq!(chosen, vec![Some(2)]);
     let from = t.asked().len();
     t.resolve_all();
@@ -766,7 +789,11 @@ fn tyvar_kell_emblem_haste_carries_from_the_elf_spell_to_the_permanent() {
     t.resolve_all();
     assert!(t.on_battlefield(elf));
     assert!(t.obj_now(elf).summoning_sick);
-    assert!(t.obj_now(elf).has_keyword(KeywordKind::Haste), "{}", t.dump_log());
+    assert!(
+        t.obj_now(elf).has_keyword(KeywordKind::Haste),
+        "{}",
+        t.dump_log()
+    );
     // It can tap for mana right away.
     t.activate(P0, t.g.current(elf), 0, &[]).unwrap();
     assert!(t.obj_now(elf).tapped);
@@ -787,7 +814,12 @@ fn tyvar_kell_targets_elves_tapped_or_not_but_not_himself() {
     let tk = t.battlefield(P0, "Tyvar Kell");
     let elf = t.battlefield(P0, "Llanowar Elves");
     // Tyvar has no mana ability; the Elf has its own and Tyvar's.
-    assert!(t.obj_now(tk).chars.abilities.iter().all(|a| !a.is_mana_ability()));
+    assert!(t
+        .obj_now(tk)
+        .chars
+        .abilities
+        .iter()
+        .all(|a| !a.is_mana_ability()));
     let mana_abilities = t
         .obj_now(elf)
         .chars
@@ -834,7 +866,10 @@ fn kaya_doubled_tokens_are_exact_copies_of_the_created_ones() {
     for s in soldiers {
         let o = t.g.obj(s);
         assert!(o.is_token());
-        assert_eq!(o.chars.name, t.g.obj(with_subtype(&t, P0, "Soldier")[0]).chars.name);
+        assert_eq!(
+            o.chars.name,
+            t.g.obj(with_subtype(&t, P0, "Soldier")[0]).chars.name
+        );
         assert_eq!((o.power(), o.toughness()), (1, 1));
         assert!(o.chars.colors.contains(mtg_engine::types::Color::White));
     }
@@ -894,9 +929,7 @@ fn vraska_granted_trigger_counts_any_damage_and_ends_the_game_when_opponents_are
     assert!(t.has_lost(P2), "{}", t.dump_log());
     // P0 has won with the Giant's trigger still unresolved.
     assert_eq!(t.g.result, Some(GameResult::Win(vec![P0])));
-    assert!(!t
-        .dump_log()
-        .contains("Resolving Hill Giant ability"));
+    assert!(!t.dump_log().contains("Resolving Hill Giant ability"));
 }
 
 // ---------------------------------------------------------------------------

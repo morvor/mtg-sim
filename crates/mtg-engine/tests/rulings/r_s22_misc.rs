@@ -6,9 +6,9 @@
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::destroy;
+use crate::r_s04_common::spell_targets;
 use crate::r_s06_common::has_kw;
 use crate::r_s13_common::{commander, commander_game};
-use crate::r_s04_common::spell_targets;
 use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -49,7 +49,8 @@ fn glaze_fiend_a_colored_artifact_is_colored_everywhere_and_still_an_artifact() 
     let n = ravager_counters(&t, ravager);
     assert_eq!(n, 1);
     t.answer_choose(P0, &[Entity::Object(fiend)]);
-    t.activate(P0, ravager, 0, &[]).expect("sacrifice an artifact");
+    t.activate(P0, ravager, 0, &[])
+        .expect("sacrifice an artifact");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Glaze Fiend"));
     assert_eq!(ravager_counters(&t, ravager), n + 1);
@@ -159,9 +160,9 @@ fn worst_fears_the_controller_makes_all_the_controlled_players_decisions() {
         }),
     );
     t.answer_targets(P0, &[Entity::Object(giant)]);
-    let ok = t
-        .g
-        .run_until(1000, |g| !g.find_in_zone(Zone::Graveyard(P1), "Hill Giant").is_empty());
+    let ok = t.g.run_until(1000, |g| {
+        !g.find_in_zone(Zone::Graveyard(P1), "Hill Giant").is_empty()
+    });
     assert!(ok);
     assert!(t.on_battlefield(mine));
     assert_eq!(t.named_on_battlefield("Flametongue Kavu").len(), 1);
@@ -484,7 +485,10 @@ fn comply_names_one_half_of_a_split_card_and_the_other_can_still_be_cast() {
     let (mut t, fi) = comply("Fire");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let methods = crate::r_s08_common::legal_cast_methods(&mut t, P1, fi);
-    assert!(!methods.contains(&CastMethod::Half(0)), "Fire can't be cast");
+    assert!(
+        !methods.contains(&CastMethod::Half(0)),
+        "Fire can't be cast"
+    );
     assert!(methods.contains(&CastMethod::Half(1)), "Ice can");
     // Ice: "Tap target permanent. Draw a card."
     let hand = t.hand_size(P1);

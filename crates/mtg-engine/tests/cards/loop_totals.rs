@@ -96,7 +96,10 @@ fn hypergenesis_lets_a_player_who_declined_put_a_card_later() {
         "Hypergenesis",
         "choose not to put a card onto the battlefield during one loop of the process"
     );
-    ruling!("Hypergenesis", "The permanents enter the battlefield sequentially");
+    ruling!(
+        "Hypergenesis",
+        "The permanents enter the battlefield sequentially"
+    );
     ruling!(
         "Hypergenesis",
         "If a player chooses not to put a card onto the battlefield but the process repeats"
@@ -109,7 +112,9 @@ fn hypergenesis_lets_a_player_who_declined_put_a_card_later() {
     let giant = t.hand(P1, "Hill Giant");
     // Suspended with one time counter: cast at P0's upkeep.
     let hyper = t.exile(P0, "Hypergenesis");
-    t.g.objects[hyper.0 as usize].counters.insert("time".into(), 1);
+    t.g.objects[hyper.0 as usize]
+        .counters
+        .insert("time".into(), 1);
     t.answer_yes(P0, true);
     // Pass 1: P0 puts Imposing Sovereign, P1 declines. Pass 2: P0 puts Elvish Visionary,
     // P1 puts Hill Giant (tapped). Pass 3: no one.
@@ -170,10 +175,7 @@ fn plague_of_vermin_gives_each_player_rats_for_all_the_life_they_paid() {
         "Plague of Vermin",
         "the process ends when all N players in sequence"
     );
-    ruling!(
-        "Plague of Vermin",
-        "you can't spend life you haven't got"
-    );
+    ruling!("Plague of Vermin", "you can't spend life you haven't got");
     assert_supported("Plague of Vermin");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -209,7 +211,10 @@ fn plague_of_vermin_gives_each_player_rats_for_all_the_life_they_paid() {
 #[test]
 fn plague_of_vermin_in_two_headed_giant_adjusts_the_team_total_in_between() {
     cr!("119.4a", "810.9");
-    ruling!("Plague of Vermin", "The team's life total is adjusted in between");
+    ruling!(
+        "Plague of Vermin",
+        "The team's life total is adjusted in between"
+    );
     let mut t = TestGame::with_config(
         4,
         GameConfig {
@@ -244,10 +249,7 @@ fn thieves_auction_puts_each_card_back_one_at_a_time_in_turn_order() {
         "Thieves' Auction",
         "can still be chosen by you or another player later in the auction"
     );
-    ruling!(
-        "Thieves' Auction",
-        "players make choices in turn order"
-    );
+    ruling!("Thieves' Auction", "players make choices in turn order");
     assert_supported("Thieves' Auction");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -269,9 +271,14 @@ fn thieves_auction_puts_each_card_back_one_at_a_time_in_turn_order() {
     let Decision::ChooseEntities { candidates, .. } = asks[0] else {
         unreachable!()
     };
-    assert!(!candidates.iter().any(|e| t.g.obj(e.object().unwrap()).chars.name == "Pacifism"));
+    assert!(!candidates
+        .iter()
+        .any(|e| t.g.obj(e.object().unwrap()).chars.name == "Pacifism"));
     // Every card came back, tapped; Pacifism once a creature was there.
-    assert!(t.g.permanents().all(|o| o.tapped || o.is(CardType::Enchantment)));
+    assert!(t
+        .g
+        .permanents()
+        .all(|o| o.tapped || o.is(CardType::Enchantment)));
     assert_eq!(t.named_on_battlefield("Pacifism").len(), 1);
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert_eq!(t.named_on_battlefield("Mountain").len(), 7);

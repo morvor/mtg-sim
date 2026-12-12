@@ -26,7 +26,14 @@ pub fn kill(t: &mut TestGame, id: ObjectId) {
 
 /// Casts `name` from `p`'s hand (paid with `land`s added for it) with `targets`, and
 /// resolves everything.
-pub fn cast_card(t: &mut TestGame, p: PlayerId, name: &str, land: &str, n: usize, targets: &[Entity]) {
+pub fn cast_card(
+    t: &mut TestGame,
+    p: PlayerId,
+    name: &str,
+    land: &str,
+    n: usize,
+    targets: &[Entity],
+) {
     t.lands(p, land, n);
     let c = t.hand(p, name);
     for e in targets {
@@ -75,7 +82,10 @@ fn final_sting_faerie_destroys_a_creature_dealt_damage_this_turn() {
     assert!(!t.on_battlefield(giant));
     assert!(t.on_battlefield(bears) && t.on_battlefield(f));
     let offered = &target_choices(&t, P0)[1];
-    assert!(offered.contains(&obj(giant)), "the Shock's target choice came first");
+    assert!(
+        offered.contains(&obj(giant)),
+        "the Shock's target choice came first"
+    );
     assert!(!offered.contains(&obj(bears)), "not dealt damage");
     assert!(!offered.contains(&obj(f)));
     // Damage dealt on an earlier turn doesn't count: no legal target, so the ability is
@@ -90,7 +100,10 @@ fn final_sting_faerie_destroys_a_creature_dealt_damage_this_turn() {
     t.answer_targets(P0, &[obj(giant)]);
     etb(&mut t, P0, "Final-Sting Faerie");
     assert!(t.on_battlefield(giant));
-    assert!(target_choices(&t, P0).len() == 1, "only the Shock asked for a target");
+    assert!(
+        target_choices(&t, P0).len() == 1,
+        "only the Shock asked for a target"
+    );
 }
 
 #[test]
@@ -136,7 +149,13 @@ fn gorehorn_raider_deals_2_if_you_attacked_this_turn() {
     assert_eq!(t.life(P1), 16);
     assert_eq!(t.life(P0), 20);
     let offered = &target_choices(&t, P0)[0];
-    for e in [Entity::Player(P0), Entity::Player(P1), obj(giant), obj(bears), obj(r)] {
+    for e in [
+        Entity::Player(P0),
+        Entity::Player(P1),
+        obj(giant),
+        obj(bears),
+        obj(r),
+    ] {
         assert!(offered.contains(&e), "any target: {e:?}");
     }
 }
@@ -155,7 +174,10 @@ fn hunted_lammasu_gives_target_opponent_a_horror() {
     assert_eq!(t.pt(h[0]), (4, 4));
     assert!(t.obj_now(h[0]).chars.colors.contains(Color::Black));
     assert_eq!(t.obj_now(h[0]).owner, P2);
-    assert_eq!(tokens(&t, P0, "Horror").len() + tokens(&t, P1, "Horror").len(), 0);
+    assert_eq!(
+        tokens(&t, P0, "Horror").len() + tokens(&t, P1, "Horror").len(),
+        0
+    );
     let offered = &target_choices(&t, P0)[0];
     assert!(offered.contains(&Entity::Player(P1)) && offered.contains(&Entity::Player(P2)));
     assert!(!offered.contains(&Entity::Player(P0)), "an opponent");
@@ -244,8 +266,14 @@ fn mechanozoa_taps_and_stuns_an_opponents_artifact_or_creature() {
     assert_eq!(t.counters(bears, counters::STUN), 0);
     let offered = &target_choices(&t, P0)[0];
     assert!(offered.contains(&obj(bears)), "a creature");
-    assert!(!offered.contains(&obj(forest)), "neither artifact nor creature");
-    assert!(!offered.contains(&obj(mine)) && !offered.contains(&obj(m)), "an opponent's");
+    assert!(
+        !offered.contains(&obj(forest)),
+        "neither artifact nor creature"
+    );
+    assert!(
+        !offered.contains(&obj(mine)) && !offered.contains(&obj(m)),
+        "an opponent's"
+    );
     // The stun counter keeps it tapped through its controller's untap step.
     t.advance_to(P1, Step::Upkeep);
     assert!(t.obj_now(stone).tapped);
@@ -274,7 +302,10 @@ fn momo_deals_4_to_a_tapped_creature_an_opponent_controls() {
     let offered = &target_choices(&t, P0)[0];
     assert!(offered.contains(&obj(tapped2)));
     assert!(!offered.contains(&obj(untapped)), "untapped");
-    assert!(!offered.contains(&obj(mine)) && !offered.contains(&obj(m)), "an opponent's");
+    assert!(
+        !offered.contains(&obj(mine)) && !offered.contains(&obj(m)),
+        "an opponent's"
+    );
     assert!(!offered.contains(&Entity::Player(P1)));
 }
 
@@ -381,7 +412,10 @@ fn portable_hole_exiles_a_cheap_nonland_permanent_until_it_leaves() {
     assert!(offered.contains(&obj(stone)), "mana value 2");
     assert!(!offered.contains(&obj(giant)), "mana value 4");
     assert!(!offered.contains(&obj(forest)), "a land");
-    assert!(!offered.contains(&obj(mine)) && !offered.contains(&obj(h)), "an opponent's");
+    assert!(
+        !offered.contains(&obj(mine)) && !offered.contains(&obj(h)),
+        "an opponent's"
+    );
     kill(&mut t, h);
     assert!(t.on_battlefield(bears));
     assert_eq!(t.obj_now(bears).controller, P1);
@@ -616,7 +650,11 @@ fn geistflame_reservoir_counts_instants_and_sorceries() {
     assert_eq!(t.counters(r, counters::CHARGE), 2, "a sorcery");
     cast_card(&mut t, P0, "Mind Stone", "Island", 2, &[]);
     cast_card(&mut t, P0, "Raging Goblin", "Mountain", 1, &[]);
-    assert_eq!(t.counters(r, counters::CHARGE), 2, "an artifact and a creature");
+    assert_eq!(
+        t.counters(r, counters::CHARGE),
+        2,
+        "an artifact and a creature"
+    );
     t.set_step(P1, Step::PrecombatMain);
     bolt(&mut t, P1, Entity::Player(P0));
     assert_eq!(t.counters(r, counters::CHARGE), 2, "an opponent's");
@@ -656,7 +694,11 @@ fn thunder_drake_grows_on_your_second_spell_each_turn() {
     bolt(&mut t, P0, Entity::Player(P1));
     assert_eq!(t.counters(d, counters::PLUS1), 0, "the first spell");
     cast_card(&mut t, P0, "Raging Goblin", "Mountain", 1, &[]);
-    assert_eq!(t.counters(d, counters::PLUS1), 1, "the second (a creature spell)");
+    assert_eq!(
+        t.counters(d, counters::PLUS1),
+        1,
+        "the second (a creature spell)"
+    );
     bolt(&mut t, P0, Entity::Player(P1));
     assert_eq!(t.counters(d, counters::PLUS1), 1, "not the third");
     // Each turn: on the opponent's turn, your second instant counts again.
@@ -679,11 +721,19 @@ fn gixian_puppeteer_drains_on_your_second_draw_each_turn() {
     t.battlefield(P0, "Gixian Puppeteer");
     t.g.draw_cards(P0, 1);
     t.resolve_all();
-    assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (20, 20, 20), "the first card");
+    assert_eq!(
+        (t.life(P0), t.life(P1), t.life(P2)),
+        (20, 20, 20),
+        "the first card"
+    );
     t.g.draw_cards(P1, 1);
     t.g.draw_cards(P1, 1);
     t.resolve_all();
-    assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (20, 20, 20), "an opponent's draws");
+    assert_eq!(
+        (t.life(P0), t.life(P1), t.life(P2)),
+        (20, 20, 20),
+        "an opponent's draws"
+    );
     t.g.draw_cards(P0, 1);
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (22, 18, 18));
@@ -823,7 +873,11 @@ fn verdant_force_makes_a_saproling_each_upkeep() {
     assert_eq!(s.len(), 1, "the opponent's upkeep");
     assert_eq!(t.pt(s[0]), (1, 1));
     assert!(t.obj_now(s[0]).chars.colors.contains(Color::Green));
-    assert_eq!(tokens(&t, P1, "Saproling").len(), 0, "its controller creates it");
+    assert_eq!(
+        tokens(&t, P1, "Saproling").len(),
+        0,
+        "its controller creates it"
+    );
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert_eq!(tokens(&t, P0, "Saproling").len(), 2, "your upkeep");
@@ -882,7 +936,11 @@ fn necrosquito_gets_an_oil_counter_when_your_creature_or_artifact_dies() {
     kill(&mut t, theirs);
     t.g.exile_object(exiled, None);
     t.resolve_all();
-    assert_eq!(t.counters(n, counters::OIL), 4, "a land, an opponent's, exiled");
+    assert_eq!(
+        t.counters(n, counters::OIL),
+        4,
+        "a land, an opponent's, exiled"
+    );
     assert_eq!(t.pt(n), (4, 4));
 }
 
@@ -899,7 +957,11 @@ fn roil_cartographer_gets_energy_when_a_land_you_control_enters() {
     assert_eq!(t.g.player(P0).counter(counters::ENERGY), 1);
     etb(&mut t, P1, "Forest");
     etb(&mut t, P0, "Grizzly Bears");
-    assert_eq!(t.g.player(P0).counter(counters::ENERGY), 1, "an opponent's land, a creature");
+    assert_eq!(
+        t.g.player(P0).counter(counters::ENERGY),
+        1,
+        "an opponent's land, a creature"
+    );
     assert_eq!(t.g.player(P1).counter(counters::ENERGY), 0);
     etb(&mut t, P0, "Forest");
     assert_eq!(t.g.player(P0).counter(counters::ENERGY), 2);
@@ -931,7 +993,11 @@ fn paradox_shaper_becomes_prepared_at_your_upkeep_if_it_isnt() {
     assert_eq!(queued(&t), 0, "nothing triggered");
     t.resolve_all();
     assert_eq!(t.obj_now(s).prepared, Some(copy));
-    let copies = t.g.exile.iter().filter(|c| t.obj(**c).chars.name == "Omit Variables").count();
+    let copies =
+        t.g.exile
+            .iter()
+            .filter(|c| t.obj(**c).chars.name == "Omit Variables")
+            .count();
     assert_eq!(copies, 1);
 }
 

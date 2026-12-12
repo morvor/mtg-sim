@@ -25,10 +25,16 @@ fn pool(t: &TestGame, p: PlayerId) -> Vec<ManaType> {
 }
 
 fn color(t: &mut TestGame, p: PlayerId, ty: ManaType) {
-    let i = [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G]
-        .iter()
-        .position(|x| *x == ty)
-        .unwrap();
+    let i = [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ]
+    .iter()
+    .position(|x| *x == ty)
+    .unwrap();
     t.answer(p, DecisionKind::Option, Answer::Index(i));
 }
 

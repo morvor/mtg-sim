@@ -14,7 +14,8 @@ use crate::types::*;
 
 /// `Filter::Custom`: a card whose previous object (on the battlefield) was attached to the
 /// triggering object.
-pub const WAS_ATTACHED_TO_TRIGGER_OBJECT: &str = "a card that was attached to the triggering object";
+pub const WAS_ATTACHED_TO_TRIGGER_OBJECT: &str =
+    "a card that was attached to the triggering object";
 
 /// `Filter::Custom` name prefix, followed by a variable number: an object whose previous
 /// object (before its last zone change) is in that variable ("Exile enchanted creature and

@@ -96,7 +96,12 @@ pub fn clash_players(
         let Some((_, Some(card))) = revealed.iter().find(|(q, _)| *q == p) else {
             continue;
         };
-        if g.ask_yes_no(p, source, "Clash: put the revealed card on the bottom?", false) {
+        if g.ask_yes_no(
+            p,
+            source,
+            "Clash: put the revealed card on the bottom?",
+            false,
+        ) {
             to_bottom.push((p, *card));
         }
     }

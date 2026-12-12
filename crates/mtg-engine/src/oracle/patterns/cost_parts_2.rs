@@ -164,7 +164,10 @@ inventory::submit! { CostPattern { name: "cost parts: exile a face-down permanen
 /// each creature sacrificed this way." (Emrakul's Evangel): the other permanents are the
 /// ability's X (CR 107.3), and "creatures sacrificed this way" are all the sacrificed
 /// permanents, the source among them (its ruling) — not just the X others.
-fn sacrifice_self_and_any_number(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn sacrifice_self_and_any_number(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     let (cost, effect) = crate::oracle::split_cost(block.trim())?;
     let lower = cost.to_lowercase();
     let i = lower.find("sacrifice ~ and any number of other ")?;
@@ -196,7 +199,10 @@ mod tests {
     use crate::oracle::costs::parse_cost;
 
     fn parts(s: &str) -> Vec<CostPart> {
-        parse_cost(s).unwrap_or_else(|| panic!("no cost: {s}")).0.parts
+        parse_cost(s)
+            .unwrap_or_else(|| panic!("no cost: {s}"))
+            .0
+            .parts
     }
 
     fn group(p: &CostPart) -> Vec<TargetGroup> {
@@ -216,31 +222,51 @@ mod tests {
         assert!(matches!(group(&p[0]).as_slice(), [TargetGroup::SameName]));
         let p = parts("Tap two untapped creatures you control that share a creature type");
         assert!(matches!(p[0], CostPart::TapUntapped { .. }));
-        assert!(matches!(group(&p[0]).as_slice(), [TargetGroup::ShareCreatureType]));
+        assert!(matches!(
+            group(&p[0]).as_slice(),
+            [TargetGroup::ShareCreatureType]
+        ));
         let p = parts("{1}, {T}, Reveal two cards from your hand that share a color");
         assert!(matches!(group(&p[1]).as_slice(), [TargetGroup::ShareColor]));
-        let p = parts("Exile x historic cards from your graveyard with total mana value 8 or greater");
-        assert!(matches!(group(&p[0]).as_slice(), [TargetGroup::TotalAtLeast(..)]));
+        let p =
+            parts("Exile x historic cards from your graveyard with total mana value 8 or greater");
+        assert!(matches!(
+            group(&p[0]).as_slice(),
+            [TargetGroup::TotalAtLeast(..)]
+        ));
     }
 
     #[test]
     fn other_parts() {
         assert!(matches!(
             parts("Exile the top creature card of your graveyard").as_slice(),
-            [CostPart::Exile { zone: ZoneKind::Graveyard, .. }]
+            [CostPart::Exile {
+                zone: ZoneKind::Graveyard,
+                ..
+            }]
         ));
-        assert!(matches!(parts("Reveal your hand").as_slice(), [CostPart::Effect(_)]));
+        assert!(matches!(
+            parts("Reveal your hand").as_slice(),
+            [CostPart::Effect(_)]
+        ));
         assert!(matches!(
             parts("{B}, Reveal ~ from your hand").as_slice(),
             [CostPart::RevealSelf]
         ));
         assert!(matches!(
-            parts("{2}, {T}, Remove X counters from an artifact or creature you control").as_slice(),
-            [CostPart::Tap, CostPart::RemoveCountersFromOne { kind: None, .. }]
+            parts("{2}, {T}, Remove X counters from an artifact or creature you control")
+                .as_slice(),
+            [
+                CostPart::Tap,
+                CostPart::RemoveCountersFromOne { kind: None, .. }
+            ]
         ));
         assert!(matches!(
             parts("Exile a face-down permanent you control face up").as_slice(),
-            [CostPart::Exile { zone: ZoneKind::Battlefield, .. }]
+            [CostPart::Exile {
+                zone: ZoneKind::Battlefield,
+                ..
+            }]
         ));
     }
 }

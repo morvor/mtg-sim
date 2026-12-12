@@ -26,9 +26,7 @@ fn each_player_scries(l: &str, _b: &mut Builder) -> Option<Effect> {
         Some(r) => (true, r),
         None => (false, r),
     };
-    let (scry, r) = if let Some(r) = r
-        .strip_prefix(if may { "scry " } else { "scries " })
-    {
+    let (scry, r) = if let Some(r) = r.strip_prefix(if may { "scry " } else { "scries " }) {
         (true, r)
     } else if let Some(r) = r.strip_prefix(if may { "surveil " } else { "surveils " }) {
         (false, r)

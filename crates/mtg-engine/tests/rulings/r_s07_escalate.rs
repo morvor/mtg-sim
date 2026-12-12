@@ -93,7 +93,12 @@ fn a_mode_cant_be_chosen_twice() {
     let from = t.asked().len();
     // Choosing the +3/+0 mode twice isn't a legal choice: the spell gets one mode, and no
     // escalate cost is paid.
-    let spell = t.cast(P0, c).modes(&[0, 0]).target(bears).target(bears).go();
+    let spell = t
+        .cast(P0, c)
+        .modes(&[0, 0])
+        .target(bears)
+        .target(bears)
+        .go();
     assert_eq!(chosen_modes(&t, spell), vec![0]);
     let offered = t.asked()[from..]
         .iter()
@@ -128,7 +133,12 @@ fn a_mode_cant_be_chosen_twice_savage_alliance() {
     let c = t.hand(P0, "Savage Alliance");
     // Dealing 2 damage twice to the Hill Giant (3/3) isn't allowed: the spell gets a
     // single mode and costs {2}{R}.
-    let spell = t.cast(P0, c).modes(&[1, 1]).target(giant).target(giant).go();
+    let spell = t
+        .cast(P0, c)
+        .modes(&[1, 1])
+        .target(giant)
+        .target(giant)
+        .go();
     assert_eq!(chosen_modes(&t, spell).len(), 1);
     assert_eq!(untapped_lands(&t, P0), 2);
     t.clear_answers();
@@ -153,12 +163,20 @@ fn the_same_creature_or_different_creatures_can_be_chosen_for_each_mode() {
     t.lands(P0, "Swamp", 6);
     // The same creature for both modes.
     let c = t.hand(P0, "Borrowed Malevolence");
-    t.cast(P0, c).modes(&[0, 1]).target(bears).target(bears).go();
+    t.cast(P0, c)
+        .modes(&[0, 1])
+        .target(bears)
+        .target(bears)
+        .go();
     t.resolve_all();
     assert_eq!(t.pt(bears), (2, 2));
     // Different creatures.
     let c = t.hand(P0, "Borrowed Malevolence");
-    t.cast(P0, c).modes(&[0, 1]).target(bears).target(elves).go();
+    t.cast(P0, c)
+        .modes(&[0, 1])
+        .target(bears)
+        .target(elves)
+        .go();
     t.resolve_all();
     assert_eq!(t.pt(bears), (3, 3));
     assert!(t.in_graveyard(P1, "Llanowar Elves"));
@@ -256,7 +274,12 @@ fn when_every_target_is_illegal_the_spell_doesnt_resolve() {
     t.lands(P0, "Mountain", 8);
     // Only the first target leaves: the other creature still gains first strike.
     let c = t.hand(P0, "Borrowed Hostility");
-    let spell = t.cast(P0, c).modes(&[0, 1]).target(elves).target(bears).go();
+    let spell = t
+        .cast(P0, c)
+        .modes(&[0, 1])
+        .target(elves)
+        .target(bears)
+        .go();
     destroy(&mut t, elves);
     t.resolve_all();
     assert!(resolved(&t, spell));

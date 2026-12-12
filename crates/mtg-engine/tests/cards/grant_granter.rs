@@ -32,7 +32,12 @@ fn granted_index(t: &mut TestGame, id: ObjectId) -> usize {
 fn blazing_torch_sacrifices_itself_and_deals_the_damage() {
     cr!("113.7", "701.21a", "608.2h");
     ruling!("Blazing Torch", "The source of the damage is Blazing Torch");
-    assert_supported(&["Blazing Torch", "Ninja's Kunai", "Deconstruction Hammer", "Citizen's Crowbar"]);
+    assert_supported(&[
+        "Blazing Torch",
+        "Ninja's Kunai",
+        "Deconstruction Hammer",
+        "Citizen's Crowbar",
+    ]);
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let torch = t.battlefield(P0, "Blazing Torch");

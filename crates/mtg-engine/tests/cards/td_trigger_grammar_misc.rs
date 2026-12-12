@@ -50,7 +50,11 @@ fn party_dude_pumps_once_when_opponents_are_attacked() {
     // Attacking both opponents at once: one trigger.
     t.answer_targets(P0, &[Entity::Object(a)]);
     t.answer_targets(P0, &[Entity::Object(b)]);
-    declare(&mut t, P0, &[(a, Entity::Player(P1)), (b, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        P0,
+        &[(a, Entity::Player(P1)), (b, Entity::Player(P2))],
+    );
     t.settle();
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
@@ -66,7 +70,11 @@ fn medomais_prophecy_draws_for_the_first_spell_with_the_chosen_name_this_turn() 
     let saga = t.battlefield(P0, "Medomai's Prophecy");
     // Chapter I (scry), chapter II: choose "Lightning Bolt"; chapter III sets up the
     // delayed ability.
-    t.answer(P0, DecisionKind::Name, Answer::Text("Lightning Bolt".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Lightning Bolt".into()),
+    );
     for _ in 0..3 {
         t.g.add_counters(Entity::Object(saga), "lore", 1, None);
         t.resolve_all();
@@ -169,7 +177,11 @@ fn medomais_prophecy_draws_nothing_if_that_name_was_cast_earlier_this_turn() {
     cr!("603.7b");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "Medomai's Prophecy");
-    t.answer(P0, DecisionKind::Name, Answer::Text("Lightning Bolt".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Lightning Bolt".into()),
+    );
     for _ in 0..2 {
         t.g.add_counters(Entity::Object(saga), "lore", 1, None);
         t.resolve_all();

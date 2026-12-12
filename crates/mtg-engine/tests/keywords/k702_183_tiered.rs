@@ -65,7 +65,8 @@ fn only_one_mode_and_only_if_its_cost_can_be_paid() {
         .modes(&[0, 1])
         .targets(&[Entity::Object(wurm), Entity::Object(wurm)])
         .try_go()
-        .map_or(true, |s| t.g.obj(s).stack.as_ref().unwrap().chosen.len() == 1));
+        .map_or(true, |s| t.g.obj(s).stack.as_ref().unwrap().chosen.len()
+            == 1));
     t.clear_answers();
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 3);

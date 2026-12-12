@@ -49,12 +49,7 @@ fn wrong_turn_and_sky_swallower_dont_move_attachments() {
     let sword = t.battlefield(P0, "Short Sword");
     attach(&mut t, aura, bears);
     attach(&mut t, sword, bears);
-    cast_new(
-        &mut t,
-        P0,
-        "Wrong Turn",
-        &[Entity::Player(P1), obj(bears)],
-    );
+    cast_new(&mut t, P0, "Wrong Turn", &[Entity::Player(P1), obj(bears)]);
     t.resolve_all();
     assert_eq!(controller(&t, bears), P1);
     assert_eq!(controller(&t, aura), P0);
@@ -92,9 +87,9 @@ fn akroan_horse_chooses_the_opponent_as_it_resolves() {
     let from = t.asked().len();
     t.answer_choose(P0, &[Entity::Player(P2)]);
     t.resolve();
-    assert!(asked_since(&t, from)
-        .iter()
-        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })));
+    assert!(asked_since(&t, from).iter().any(
+        |(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })
+    ));
     assert_eq!(controller(&t, horse), P2);
 }
 

@@ -119,9 +119,7 @@ fn each_instance_of_conspire_is_paid_separately_and_triggers_on_its_own_payment(
     for (paid, copies) in [(0usize, 0usize), (1, 1), (2, 2)] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Wort, the Raidmother");
-        let goblins: Vec<ObjectId> = (0..4)
-            .map(|_| t.battlefield(P0, "Raging Goblin"))
-            .collect();
+        let goblins: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Raging Goblin")).collect();
         t.lands(P0, "Mountain", 4);
         let trail = t.hand(P0, "Burn Trail");
         for i in 0..2 {
@@ -132,10 +130,7 @@ fn each_instance_of_conspire_is_paid_separately_and_triggers_on_its_own_payment(
             }
         }
         let spell = t.cast(P0, trail).target(P1).go();
-        assert_eq!(
-            t.g.obj(spell).chars.keyword_count(KeywordKind::Conspire),
-            2
-        );
+        assert_eq!(t.g.obj(spell).chars.keyword_count(KeywordKind::Conspire), 2);
         assert_eq!(optional_costs_offered(&t, P0).len(), 2);
         t.settle();
         assert_eq!(triggers_named(&t, "Conspire").len(), copies);
@@ -164,7 +159,9 @@ fn conspire_can_be_paid_for_a_spell_cast_with_flashback() {
     let bolt = t.graveyard(P0, "Firebolt");
     pay_conspire(&mut t, P0, &[g1, g2]);
     t.cast(P0, bolt)
-        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Flashback))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Flashback,
+        ))
         .target(P1)
         .go();
     t.resolve_all();

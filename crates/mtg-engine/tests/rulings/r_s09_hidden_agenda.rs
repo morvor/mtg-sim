@@ -75,9 +75,9 @@ fn turn_face_up(t: &mut TestGame, p: PlayerId, c: ObjectId) {
 }
 
 fn revealed(t: &TestGame, c: ObjectId) -> bool {
-    t.g.turn_events.iter().any(|e| {
-        matches!(e, Event::Custom { name, obj: Some(o), .. } if name == REVEALED && *o == c)
-    })
+    t.g.turn_events.iter().any(
+        |e| matches!(e, Event::Custom { name, obj: Some(o), .. } if name == REVEALED && *o == c),
+    )
 }
 
 fn copies(n: &str, k: usize) -> Vec<Arc<CardDef>> {
@@ -112,9 +112,8 @@ fn conspiracies_are_optional_and_only_put_into_the_command_zone_as_the_game_begi
         "You don't have to play with any conspiracy you draft. However, you have only one opportunity to put conspiracies into the command zone, as the game begins."
     );
     let mut t = pregame();
-    let side = t
-        .g
-        .add_to_sideboard(P0, vec![card("Brago's Favor"), card("Secret Summoning")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Brago's Favor"), card("Secret Summoning")]);
     // P0 plays with only one of them.
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     name(&mut t, P0, "Grizzly Bears");
@@ -124,10 +123,14 @@ fn conspiracies_are_optional_and_only_put_into_the_command_zone_as_the_game_begi
     // Later, there's no way to put the other one into the command zone.
     t.g.run_until(10_000, |g| g.turn.number >= 3);
     assert_eq!(t.zone(side[1]), Zone::Outside(P0));
-    let asked_about_it = t.asked().iter().filter(|(_, d)| {
-        matches!(d, Decision::ChooseEntities { candidates, .. }
+    let asked_about_it = t
+        .asked()
+        .iter()
+        .filter(|(_, d)| {
+            matches!(d, Decision::ChooseEntities { candidates, .. }
             if candidates.contains(&Entity::Object(side[1])))
-    }).count();
+        })
+        .count();
     assert_eq!(asked_about_it, 1);
     // Playing with none of them is fine too.
     let mut t = pregame();
@@ -223,8 +226,7 @@ fn a_different_card_can_be_named_in_each_game_of_a_match() {
     let mut named = vec![];
     for (seed, n) in [(1, "Grizzly Bears"), (2, "Llanowar Elves")] {
         let (script, agents) = scripted(2);
-        script.lock().unwrap().queues[0]
-            .push_back((DecisionKind::Name, Answer::Text(n.into())));
+        script.lock().unwrap().queues[0].push_back((DecisionKind::Name, Answer::Text(n.into())));
         let mut g = m.next_game(agents, seed);
         g.start();
         let c = g.command.iter().copied().find(|c| g.obj(*c).face_down);

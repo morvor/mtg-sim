@@ -71,7 +71,11 @@ fn halo_fountain_payer_chooses_which_creature_to_tap_for_mana() {
         t.answer_choose(P0, &[Entity::Object(pick)]);
         activate_containing(&mut t, P0, fountain, "Citizen").expect("activate");
         assert!(!t.obj_now(pilgrim).tapped && !t.obj_now(elves).tapped);
-        assert_eq!(t.obj_now(plains).tapped, !pick_pilgrim, "pick pilgrim: {pick_pilgrim}");
+        assert_eq!(
+            t.obj_now(plains).tapped,
+            !pick_pilgrim,
+            "pick pilgrim: {pick_pilgrim}"
+        );
         t.resolve_all();
         assert_eq!(tokens(&t, P0).len(), 1);
     }
@@ -151,7 +155,11 @@ fn liars_pendulum_name_then_guess_and_reveal_is_optional() {
     let (drawn, order) = pendulum(true, false, true);
     assert_eq!(
         order,
-        vec!["PlayerId(0) NameCard", "PlayerId(1) ChooseOption", "PlayerId(0) YesNo"]
+        vec![
+            "PlayerId(0) NameCard",
+            "PlayerId(1) ChooseOption",
+            "PlayerId(0) YesNo"
+        ]
     );
     // Guessed wrong, revealed: draw. Guessed wrong, not revealed: no draw. Guessed right
     // and revealed: no draw.
@@ -177,9 +185,17 @@ fn scrying_glass_offers_only_the_five_colors() {
     t.hand(P1, "Shock");
     let from = t.asked().len();
     t.answer_targets(P0, &[Entity::Player(P1)]);
-    t.answer(P0, DecisionKind::Number, mtg_engine::decision::Answer::Number(2));
+    t.answer(
+        P0,
+        DecisionKind::Number,
+        mtg_engine::decision::Answer::Number(2),
+    );
     // "red" is the fourth option.
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(3));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(3),
+    );
     activate_containing(&mut t, P0, sg, "Choose a number").unwrap();
     let hand = t.hand_size(P0);
     t.resolve_all();
@@ -389,7 +405,11 @@ fn temporal_aperture_still_requires_additional_costs() {
     let top = *t.g.player(P0).library.last().unwrap();
     t.lands(P0, "Wastes", 5);
     let m = free_method(&mut t, top).expect("castable");
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(true));
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Bool(true),
+    );
     t.cast(P0, top).method(m).go();
     t.resolve_all();
     assert!(t.in_hand(P0, "Whispers of the Muse"));

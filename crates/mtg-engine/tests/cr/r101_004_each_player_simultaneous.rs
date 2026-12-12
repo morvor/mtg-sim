@@ -72,7 +72,9 @@ fn a_choice_after_an_action_is_made_once_every_player_has_done_it() {
     let b = t.battlefield(P1, "Hill Giant");
     t.answer_choose(P0, &[Entity::Object(a)]);
     t.answer_choose(P1, &[Entity::Object(b)]);
-    let p0_sees = watch(&mut t, P0, is_choose, |g, _| g.player(PlayerId(1)).hand.len());
+    let p0_sees = watch(&mut t, P0, is_choose, |g, _| {
+        g.player(PlayerId(1)).hand.len()
+    });
     let p1_knows = watch(&mut t, P1, is_choose, known);
     let hand = t.hand_size(P1);
     cast_body(&mut t, body);
@@ -269,7 +271,9 @@ fn each_controllers_you_may_is_asked_before_any_of_them_acts() {
     t.battlefield(P1, "Hill Giant");
     t.answer_yes(P0, true);
     t.answer_yes(P1, true);
-    let p0_hand = watch(&mut t, P1, is_yes_no, |g, _| g.player(PlayerId(0)).hand.len());
+    let p0_hand = watch(&mut t, P1, is_yes_no, |g, _| {
+        g.player(PlayerId(0)).hand.len()
+    });
     cast_body(&mut t, body);
     let hand = t.hand_size(P0);
     t.resolve_all();

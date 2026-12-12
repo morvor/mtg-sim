@@ -51,7 +51,11 @@ fn on_bottom(t: &TestGame, p: PlayerId, card: ObjectId) -> bool {
     let c = t.g.current(card);
     let lib = &t.g.player(p).library;
     let top = t.g.library_top(p).unwrap();
-    let bottom = if lib[0] == top { lib[lib.len() - 1] } else { lib[0] };
+    let bottom = if lib[0] == top {
+        lib[lib.len() - 1]
+    } else {
+        lib[0]
+    };
     bottom == c
 }
 
@@ -184,10 +188,22 @@ fn court_of_locthwain_the_monarch_casts_one_spell_from_among_the_exiled_cards_fr
     t.advance_to(P0, Step::PrecombatMain);
     assert_eq!(t.zone(t.g.current(bolt)), Zone::Exile);
     // A card exiled on an earlier turn is among them; no lands: for free.
-    assert!(try_cast_as(&mut t, P0, shock, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        shock,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     assert_eq!(t.life(P1), 18);
     // One spell: the other can't be cast for free...
-    assert!(!try_cast_as(&mut t, P0, bolt, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(!try_cast_as(
+        &mut t,
+        P0,
+        bolt,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     // ... but its own permission lets it be cast paying its cost, with mana of any type.
     t.lands(P0, "Island", 1);
     assert!(try_cast(&mut t, P0, bolt, &[Entity::Player(P1)]));
@@ -345,8 +361,10 @@ fn city_of_solitude_stops_activating_abilities_including_mana_abilities() {
     assert!(!t.g.obj(mountain).tapped);
     // P1's turn: both can be activated.
     t.advance_to(P1, Step::PrecombatMain);
-    t.activate(P1, mountain, 0, &[]).expect("a mana ability in P1's turn");
-    t.activate(P1, gnomes, 0, &[]).expect("an ability in P1's turn");
+    t.activate(P1, mountain, 0, &[])
+        .expect("a mana ability in P1's turn");
+    t.activate(P1, gnomes, 0, &[])
+        .expect("an ability in P1's turn");
     t.resolve_all();
     assert_eq!(t.life(P1), 23);
 }
@@ -457,23 +475,65 @@ fn one_with_the_multiverse_casts_one_spell_free_each_turn_per_copy() {
     let bolt = t.hand(P0, "Lightning Bolt");
     let bolt2 = t.hand(P0, "Lightning Bolt");
     let top = t.library_top(P0, "Lightning Bolt");
-    assert!(try_cast_as(&mut t, P0, bolt, CastMethod::Free, &[Entity::Player(P1)]));
-    assert!(!try_cast_as(&mut t, P0, bolt2, CastMethod::Free, &[Entity::Player(P1)]));
-    assert!(!try_cast_as(&mut t, P0, top, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        bolt,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
+    assert!(!try_cast_as(
+        &mut t,
+        P0,
+        bolt2,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
+    assert!(!try_cast_as(
+        &mut t,
+        P0,
+        top,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     assert_eq!(t.life(P1), 17);
     // Next turn: again.
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
-    assert!(try_cast_as(&mut t, P0, bolt2, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        bolt2,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     assert_eq!(t.life(P1), 14);
     // Two of them: two free spells.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "One with the Multiverse");
     t.battlefield(P0, "One with the Multiverse");
     let bolts: Vec<ObjectId> = (0..3).map(|_| t.hand(P0, "Lightning Bolt")).collect();
-    assert!(try_cast_as(&mut t, P0, bolts[0], CastMethod::Free, &[Entity::Player(P1)]));
-    assert!(try_cast_as(&mut t, P0, bolts[1], CastMethod::Free, &[Entity::Player(P1)]));
-    assert!(!try_cast_as(&mut t, P0, bolts[2], CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        bolts[0],
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        bolts[1],
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
+    assert!(!try_cast_as(
+        &mut t,
+        P0,
+        bolts[2],
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     assert_eq!(t.life(P1), 14);
 }
 
@@ -488,13 +548,37 @@ fn zaffai_casts_one_instant_or_sorcery_from_hand_free_each_of_your_turns() {
     let goblin = t.hand(P0, "Raging Goblin");
     // Not a creature spell.
     assert!(!try_cast_as(&mut t, P0, goblin, CastMethod::Free, &[]));
-    assert!(try_cast_as(&mut t, P0, bolt, CastMethod::Free, &[Entity::Player(P1)]));
-    assert!(!try_cast_as(&mut t, P0, bolt2, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        bolt,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
+    assert!(!try_cast_as(
+        &mut t,
+        P0,
+        bolt2,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     // Not during another player's turn.
     t.advance_to(P1, Step::Upkeep);
-    assert!(!try_cast_as(&mut t, P0, bolt2, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(!try_cast_as(
+        &mut t,
+        P0,
+        bolt2,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     t.advance_to(P0, Step::Upkeep);
-    assert!(try_cast_as(&mut t, P0, bolt2, CastMethod::Free, &[Entity::Player(P1)]));
+    assert!(try_cast_as(
+        &mut t,
+        P0,
+        bolt2,
+        CastMethod::Free,
+        &[Entity::Player(P1)]
+    ));
     assert_eq!(t.life(P1), 14);
 }
 

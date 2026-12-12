@@ -21,11 +21,11 @@ const EPIC_SPELL: Var = vars::USER + 93;
 /// Puts a copy of the spell `lki` (as it last existed on the stack, CR 608.2h) onto the
 /// stack under `p`'s control, without its epic ability (CR 702.50a, 707.10).
 pub fn copy_without_epic(g: &mut Game, lki: ObjectId, p: PlayerId) -> Option<ObjectId> {
-    let has_targets = g
-        .obj(lki)
-        .stack
-        .as_deref()
-        .is_some_and(|s| s.chosen.iter().any(|c| c.targets.iter().any(|t| !t.is_empty())));
+    let has_targets = g.obj(lki).stack.as_deref().is_some_and(|s| {
+        s.chosen
+            .iter()
+            .any(|c| c.targets.iter().any(|t| !t.is_empty()))
+    });
     let id = crate::copy::copy_spell(g, lki, p, has_targets)?;
     // Copies an effect adds ("copy it that many times plus an additional time") are
     // copies made this way too.

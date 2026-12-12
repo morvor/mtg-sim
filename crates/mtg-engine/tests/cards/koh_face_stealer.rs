@@ -15,7 +15,11 @@ use mtg_engine::*;
 fn koh_round_trips_with_its_choice_worded() {
     cr!("607.2e");
     let c = card("Koh, the Face Stealer");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     let r = check_card(&c);
     assert!(
         r.pass,

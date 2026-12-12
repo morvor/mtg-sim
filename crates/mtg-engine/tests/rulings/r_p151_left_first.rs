@@ -4,10 +4,10 @@
 //! depend on it still do (CR 608.2c), and the ability itself still resolves (CR 113.7a).
 
 use crate::r_p151_common::*;
+use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
-use mtg_engine::testing::*;
 
 /// Puts `n` "Snow-Covered Island"s onto the battlefield for `p`.
 fn snow_lands(t: &mut TestGame, p: PlayerId, n: usize) -> Vec<ObjectId> {
@@ -141,7 +141,10 @@ fn awaken_the_sky_tyrant_sacrificed_once_and_only_if_still_there() {
     t.battlefield(P0, "Awaken the Sky Tyrant");
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Grizzly Bears");
-    t.g.deal_damage_batch(vec![(a, Entity::Player(P0), 2), (b, Entity::Player(P0), 2)], false);
+    t.g.deal_damage_batch(
+        vec![(a, Entity::Player(P0), 2), (b, Entity::Player(P0), 2)],
+        false,
+    );
     t.g.flush_events();
     t.settle();
     assert_eq!(abilities_on_stack(&t), 2);
@@ -291,9 +294,15 @@ fn dark_depths_left_first_and_no_mana_ability() {
 
 /// P0 controls Defense of the Heart with two Hill Giants in its library; the game advances
 /// to P0's next upkeep. Returns Defense of the Heart and the Giants.
-fn defense_upkeep(t: &mut TestGame, setup: impl FnOnce(&mut TestGame)) -> (ObjectId, Vec<ObjectId>) {
+fn defense_upkeep(
+    t: &mut TestGame,
+    setup: impl FnOnce(&mut TestGame),
+) -> (ObjectId, Vec<ObjectId>) {
     let defense = t.battlefield(P0, "Defense of the Heart");
-    let giants = vec![t.library_top(P0, "Hill Giant"), t.library_top(P0, "Hill Giant")];
+    let giants = vec![
+        t.library_top(P0, "Hill Giant"),
+        t.library_top(P0, "Hill Giant"),
+    ];
     setup(t);
     next_upkeep(t);
     (defense, giants)
@@ -431,7 +440,10 @@ fn deadly_designs_not_sacrificed_by_a_new_controller_or_with_illegal_targets() {
     gain_control(&mut t, P1, designs);
     t.resolve();
     assert!(t.on_battlefield(designs), "not sacrificed");
-    assert!(t.on_battlefield(a) && t.on_battlefield(b), "nothing destroyed");
+    assert!(
+        t.on_battlefield(a) && t.on_battlefield(b),
+        "nothing destroyed"
+    );
     assert_eq!(abilities_on_stack(&t), 1, "triggers again");
 
     // All targets illegal.

@@ -12,8 +12,8 @@ use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kw::plot::plotted_turn;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
-use mtg_engine::types::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::*;
 use mtg_engine::*;
 
 const PLOTTED: CastMethod = CastMethod::Keyword(KeywordKind::Plot);

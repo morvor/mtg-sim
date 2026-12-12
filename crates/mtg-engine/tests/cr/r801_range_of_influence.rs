@@ -65,11 +65,15 @@ fn players_within_range_are_determined_as_each_turn_begins() {
     // don't enter each other's range of influence until the next turn begins.
     concede(&mut t, P2);
     assert!(!t.g.players_in_range(P1).contains(&P3));
-    assert!(!mtg_engine::multiplayer::range::object_in_range(&t.g, P1, far));
+    assert!(!mtg_engine::multiplayer::range::object_in_range(
+        &t.g, P1, far
+    ));
     // P3's turn (P2's is skipped).
     to_turn_of(&mut t, P3);
     assert!(t.g.players_in_range(P1).contains(&P3));
-    assert!(mtg_engine::multiplayer::range::object_in_range(&t.g, P1, far));
+    assert!(mtg_engine::multiplayer::range::object_in_range(
+        &t.g, P1, far
+    ));
 }
 
 #[test]
@@ -83,19 +87,31 @@ fn objects_are_within_range_by_controller_and_battles_by_protector() {
     let b1 = bf(
         &mut t,
         P2,
-        with_counters_base(custom_with("Far Siege", "Battle — Siege", None, vec![]), None, Some(5)),
+        with_counters_base(
+            custom_with("Far Siege", "Battle — Siege", None, vec![]),
+            None,
+            Some(5),
+        ),
     );
     set_protector(&mut t, b1, P1);
     let b2 = bf(
         &mut t,
         P1,
-        with_counters_base(custom_with("Near Siege", "Battle — Siege", None, vec![]), None, Some(5)),
+        with_counters_base(
+            custom_with("Near Siege", "Battle — Siege", None, vec![]),
+            None,
+            Some(5),
+        ),
     );
     set_protector(&mut t, b2, P3);
     let b3 = bf(
         &mut t,
         P2,
-        with_counters_base(custom_with("Distant Siege", "Battle — Siege", None, vec![]), None, Some(5)),
+        with_counters_base(
+            custom_with("Distant Siege", "Battle — Siege", None, vec![]),
+            None,
+            Some(5),
+        ),
     );
     set_protector(&mut t, b3, P3);
     let c = bolt_candidates(&mut t, P0);
@@ -166,7 +182,10 @@ fn a_chosen_object_or_player_must_be_within_range() {
     assert!(offered.contains(&Entity::Player(P1)) && offered.contains(&Entity::Player(P4)));
     assert!(!offered.contains(&Entity::Player(P2)) && !offered.contains(&Entity::Player(P3)));
     let chosen = t.obj_now(nyx).choices.player;
-    assert!(matches!(chosen, Some(p) if p == P1 || p == P4), "{chosen:?}");
+    assert!(
+        matches!(chosen, Some(p) if p == P1 || p == P4),
+        "{chosen:?}"
+    );
 }
 
 #[test]
@@ -373,7 +392,10 @@ fn spells_affect_only_what_is_within_range() {
     t.cast(P0, wrath).go();
     t.resolve();
     assert!(!on_bf(&t, near) && !on_bf(&t, own));
-    assert!(on_bf(&t, far), "a creature outside P0's range isn't destroyed");
+    assert!(
+        on_bf(&t, far),
+        "a creature outside P0's range isn't destroyed"
+    );
     // Static abilities: Bad Moon ("Black creatures get +1/+1") affects only black
     // creatures within its controller's range.
     let near_black = t.battlefield(P4, "Vampire Nighthawk");
@@ -492,7 +514,8 @@ fn prevention_depends_on_what_the_effect_specifies() {
     // within P0's range: the damage it deals to P2 is prevented.
     let (mut t, attacker) = setup();
     let maze = t.battlefield(P0, "Maze of Ith");
-    t.activate(P0, maze, 0, &[Entity::Object(attacker)]).unwrap();
+    t.activate(P0, maze, 0, &[Entity::Object(attacker)])
+        .unwrap();
     t.resolve();
     go_to(&mut t, Step::EndOfCombat);
     assert_eq!(t.life(P2), 20);
@@ -611,7 +634,12 @@ fn planes_are_exempt_from_the_range_of_influence_option() {
     bf(
         &mut t,
         P0,
-        custom_card("Krosan Banner", "Enchantment", None, "All creatures get +2/+2."),
+        custom_card(
+            "Krosan Banner",
+            "Enchantment",
+            None,
+            "All creatures get +2/+2.",
+        ),
     );
     assert_eq!(t.pt(near), (4, 4));
     assert_eq!(t.pt(far), (2, 2));

@@ -45,12 +45,11 @@ fn opponent_this_turn(c: &str) -> Option<Condition> {
     if r == "gained life this turn" {
         return Some(custom(gained_life()));
     }
-    if let Some(r) = r
-        .strip_prefix("drew ")
-        .and_then(|r| r.strip_suffix(" cards this turn").or(r.strip_suffix(" card this turn")))
-    {
-        let (n, rest) = at_least(&format!("{r} "))
-            .map(|(n, rest)| (n, rest.trim().to_string()))?;
+    if let Some(r) = r.strip_prefix("drew ").and_then(|r| {
+        r.strip_suffix(" cards this turn")
+            .or(r.strip_suffix(" card this turn"))
+    }) {
+        let (n, rest) = at_least(&format!("{r} ")).map(|(n, rest)| (n, rest.trim().to_string()))?;
         return rest.is_empty().then(|| custom(drew_cards(n)));
     }
     let r = r

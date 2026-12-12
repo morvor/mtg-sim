@@ -200,7 +200,9 @@ pub(crate) fn stack_objects(s: &str) -> Option<(Filter, StackKind, &str)> {
         let (f, k, r) = stack_item(rest)?;
         // The object phrase parser may have taken the comma after the item.
         let consumed = rest[..rest.len() - r.len()].trim_end();
-        let took_comma = [",", " or", " and/or"].iter().any(|x| consumed.ends_with(x));
+        let took_comma = [",", " or", " and/or"]
+            .iter()
+            .any(|x| consumed.ends_with(x));
         items.push((f, k));
         rest = r;
         let t = rest.trim_start();
@@ -530,7 +532,11 @@ fn countered_source_followup(s: &str, prev: &mut Effect, b: &mut Builder) -> boo
     } else if let Some(list) = who.strip_prefix("an ability of ") {
         let list = list.replacen("an ", "", 1).replacen("a ", "", 1);
         let mut types = Vec::new();
-        for w in list.replace(", or ", ", ").replace(" or ", ", ").split(", ") {
+        for w in list
+            .replace(", or ", ", ")
+            .replace(" or ", ", ")
+            .split(", ")
+        {
             let Some(t) = crate::types::CardType::from_word(w.trim()) else {
                 return false;
             };
@@ -638,7 +644,8 @@ mod tests {
             TargetKind::Ability(Filter::And(ref v)) if matches!(v[1], Filter::AbilityFrom(_))
         ));
         assert!(matches!(
-            target("target activated or triggered ability from an artifact or enchantment source").what,
+            target("target activated or triggered ability from an artifact or enchantment source")
+                .what,
             TargetKind::Ability(_)
         ));
         assert!(matches!(
@@ -649,7 +656,10 @@ mod tests {
         let t = target("up to four target spells and/or abilities");
         assert!(matches!(t.what, TargetKind::SpellOrAbility(_)));
         assert_eq!(t.min.as_const(), Some(0));
-        assert!(matches!(target("target spell cast from a graveyard").what, TargetKind::Spell(_)));
+        assert!(matches!(
+            target("target spell cast from a graveyard").what,
+            TargetKind::Spell(_)
+        ));
         assert!(matches!(
             target("target creature spell with power or toughness 2 or less").what,
             TargetKind::Spell(_)

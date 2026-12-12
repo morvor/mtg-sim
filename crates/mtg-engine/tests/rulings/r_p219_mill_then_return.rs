@@ -303,10 +303,10 @@ fn arrived(t: &TestGame, case: &Case) -> bool {
             .iter()
             .any(|id| t.obj_now(*id).controller == P0),
         Dest::Hand => t.in_hand(P0, w),
-        Dest::LibraryTop => t
-            .g
-            .library_top(case.owner)
-            .is_some_and(|id| t.g.obj(id).chars.name == w),
+        Dest::LibraryTop => {
+            t.g.library_top(case.owner)
+                .is_some_and(|id| t.g.obj(id).chars.name == w)
+        }
         Dest::Exile => t.in_exile(w),
     }
 }
@@ -332,8 +332,14 @@ fn the_returned_card_can_be_one_just_milled_or_one_already_there() {
     ruling!("Realmbreaker, the Invasion Tree", "The land card you put onto the battlefield can be one that was just milled, or it can be one that was already in their graveyard.");
     ruling!("Eccentric Farmer", "The land card you return to your hand can be one you just milled or it can be one that was already in your graveyard.");
     ruling!("Port of Karfell", "The last activated ability doesn't target any creature cards in graveyards. You may return a creature card that was just milled or one that was already there.");
-    ruling!("Summon Undead", "You can return a creature card that you milled or one that was already in your graveyard.");
-    ruling!("Incarnation Technique", "You choose which creature to bring back after you mill five cards.");
+    ruling!(
+        "Summon Undead",
+        "You can return a creature card that you milled or one that was already in your graveyard."
+    );
+    ruling!(
+        "Incarnation Technique",
+        "You choose which creature to bring back after you mill five cards."
+    );
     ruling!("Incarnation Technique", "You may choose any creature card in your graveyard, not just one that you milled this way.");
     ruling!("Dig Up the Body", "You may return any creature card from your graveyard to your hand, not just those you milled while resolving Dig Up the Body.");
     ruling!("Overlord of the Balemurk", "You may return any non-Avatar creature card or any planeswalker card from your graveyard to your hand with Overlord of the Balemurk's last ability, not just one you milled while resolving that ability.");

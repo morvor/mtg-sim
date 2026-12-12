@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn each_player_returns_one_card_each_upkeep() {
     cr!("603.7");
-    ruling!("Dimensional Breach", "Each player chooses which one of their exiled cards to return");
+    ruling!(
+        "Dimensional Breach",
+        "Each player chooses which one of their exiled cards to return"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P1, "Hill Giant");
@@ -18,13 +21,12 @@ fn each_player_returns_one_card_each_upkeep() {
     t.resolve();
     assert!(t.g.permanents().next().is_none());
     // P1 chooses the Craw Wurm (not the Hill Giant) in their upkeep.
-    let wurm = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|c| t.g.obj(*c).chars.name == "Craw Wurm")
-        .unwrap();
+    let wurm =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|c| t.g.obj(*c).chars.name == "Craw Wurm")
+            .unwrap();
     t.answer_choose(P1, &[Entity::Object(wurm)]);
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();

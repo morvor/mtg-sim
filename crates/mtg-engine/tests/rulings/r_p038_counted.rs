@@ -180,8 +180,14 @@ fn mass_pumps_affect_only_creatures_there_as_they_resolve_with_x_locked_in() {
     );
     // Craterhoof / Moonshaker: one Bears, another in response: X = 3 (with itself).
     for (card, kw) in [
-        ("Craterhoof Behemoth", mtg_engine::keywords::KeywordKind::Trample),
-        ("Moonshaker Cavalry", mtg_engine::keywords::KeywordKind::Flying),
+        (
+            "Craterhoof Behemoth",
+            mtg_engine::keywords::KeywordKind::Trample,
+        ),
+        (
+            "Moonshaker Cavalry",
+            mtg_engine::keywords::KeywordKind::Flying,
+        ),
     ] {
         let mut t = TestGame::new(2);
         let b1 = t.battlefield(P0, "Grizzly Bears");
@@ -579,7 +585,11 @@ fn bravado_is_continuously_calculated() {
     let aura = t.battlefield(P0, "Bravado");
     assert!(t.g.attach(aura, obj(bear)));
     t.g.recompute();
-    assert_eq!(t.pt(bear), (2, 2), "the enchanted creature isn't another creature");
+    assert_eq!(
+        t.pt(bear),
+        (2, 2),
+        "the enchanted creature isn't another creature"
+    );
     let a = add(&mut t, P0, "Grizzly Bears");
     add(&mut t, P0, "Grizzly Bears");
     assert_eq!(t.pt(bear), (4, 4));

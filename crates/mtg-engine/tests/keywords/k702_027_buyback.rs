@@ -111,7 +111,10 @@ fn a_buyback_spell_can_be_cast_again_and_again() {
 #[test]
 fn effects_can_reduce_the_generic_part_of_a_buyback_cost() {
     cr!("702.27a", "601.2f");
-    ruling!("Memory Crystal", "Only affects generic mana portions of Buyback costs.");
+    ruling!(
+        "Memory Crystal",
+        "Only affects generic mana portions of Buyback costs."
+    );
     ruling!("Memory Crystal", "It applies to all players.");
     assert_supported("Memory Crystal");
     assert_supported("Mind Peel");
@@ -142,7 +145,10 @@ fn effects_can_reduce_the_generic_part_of_a_buyback_cost() {
 fn buyback_cost_reductions_dont_reduce_the_rest_of_the_cost() {
     cr!("702.27a", "601.2f");
     ruling!("Memory Crystal", "Can’t reduce the cost below zero.");
-    ruling!("Memory Crystal", "Does not apply to other parts of the cost.");
+    ruling!(
+        "Memory Crystal",
+        "Does not apply to other parts of the cost."
+    );
     interp!("keyword-cost-reduction-on-an-additional-cost-within-it");
     // Two Memory Crystals reduce Capsize's buyback {3} to {0}, but not its {1}{U}{U}.
     let mut t = TestGame::new(2);

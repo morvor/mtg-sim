@@ -83,16 +83,26 @@ fn creeping_dread_counts_only_card_types() {
     );
     // P1 discards a Goblin creature: Tarfire (Kindred Instant — Goblin) shares only a
     // subtype; Grizzly Bears shares "creature".
-    assert_eq!(creeping_dread(["Tarfire", "Raging Goblin", "Grizzly Bears"]), [20, 20, 17]);
+    assert_eq!(
+        creeping_dread(["Tarfire", "Raging Goblin", "Grizzly Bears"]),
+        [20, 20, 17]
+    );
     // A legendary creature: a legendary land shares only a supertype; an artifact creature
     // shares "creature".
     assert_eq!(
-        creeping_dread(["Mikokoro, Center of the Sea", "Kogla, the Titan Ape", "Ornithopter"]),
+        creeping_dread([
+            "Mikokoro, Center of the Sea",
+            "Kogla, the Titan Ape",
+            "Ornithopter"
+        ]),
         [20, 20, 17]
     );
     // Tarfire (kindred instant): Shock shares "instant", Bitterblossom (Kindred
     // Enchantment — Faerie) shares "kindred".
-    assert_eq!(creeping_dread(["Shock", "Tarfire", "Bitterblossom"]), [17, 20, 17]);
+    assert_eq!(
+        creeping_dread(["Shock", "Tarfire", "Bitterblossom"]),
+        [17, 20, 17]
+    );
 }
 
 #[test]
@@ -123,8 +133,14 @@ fn creeping_dread_players_choose_in_turn_order_then_discard_at_once() {
     }));
     t.advance_to(P1, Step::Upkeep);
     // P1 (the active player) discards Shock, P2 a Bears, P0 a Shock.
-    let card = |t: &TestGame, p: PlayerId, n: &str| Entity::Object(t.g.find_in_zone(mtg_engine::object::Zone::Hand(p), n)[0]);
-    let (s1, b2, s0) = (card(&t, P1, "Shock"), card(&t, P2, "Grizzly Bears"), card(&t, P0, "Shock"));
+    let card = |t: &TestGame, p: PlayerId, n: &str| {
+        Entity::Object(t.g.find_in_zone(mtg_engine::object::Zone::Hand(p), n)[0])
+    };
+    let (s1, b2, s0) = (
+        card(&t, P1, "Shock"),
+        card(&t, P2, "Grizzly Bears"),
+        card(&t, P0, "Shock"),
+    );
     t.answer_choose(P1, &[s1]);
     t.answer_choose(P2, &[b2]);
     t.answer_choose(P0, &[s0]);
@@ -133,7 +149,11 @@ fn creeping_dread_players_choose_in_turn_order_then_discard_at_once() {
     t.resolve_all();
     assert_eq!(discard_choosers(&t, from), vec![P1, P2, P0]);
     for s in &seen {
-        assert_eq!(s.lock().unwrap().clone(), vec![hands.clone()], "a card left a hand early");
+        assert_eq!(
+            s.lock().unwrap().clone(),
+            vec![hands.clone()],
+            "a card left a hand early"
+        );
     }
     assert_eq!(*at_discards.lock().unwrap(), vec![vec![1, 1, 1]; 3]);
     // P0 (instant, like P1's) loses 3; P2 (creature) doesn't.

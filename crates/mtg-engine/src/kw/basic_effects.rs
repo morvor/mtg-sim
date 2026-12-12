@@ -78,7 +78,11 @@ pub struct LookAtTop {
 /// The `Effect::Custom` for a [`LookAtTop`].
 pub fn look_at_top(l: &LookAtTop) -> crate::ability::Effect {
     crate::ability::Effect::Custom(
-        format!("{LOOK_AT_TOP}{}", serde_json::to_string(l).unwrap_or_default()).into(),
+        format!(
+            "{LOOK_AT_TOP}{}",
+            serde_json::to_string(l).unwrap_or_default()
+        )
+        .into(),
     )
 }
 
@@ -92,8 +96,19 @@ fn perform_look_at_top(g: &mut Game, l: &LookAtTop, ctx: &mut Ctx) {
     let n = g.eval_value(&l.n, ctx).max(0) as u32;
     let cards = crate::library::top_cards(g, owner, n);
     let k = l.exile.min(cards.len() as u32);
-    let exiled = g.ask_objects(looker, ctx.source, "Choose cards to exile", cards.clone(), k, k);
-    let rest: Vec<ObjectId> = cards.iter().copied().filter(|c| !exiled.contains(c)).collect();
+    let exiled = g.ask_objects(
+        looker,
+        ctx.source,
+        "Choose cards to exile",
+        cards.clone(),
+        k,
+        k,
+    );
+    let rest: Vec<ObjectId> = cards
+        .iter()
+        .copied()
+        .filter(|c| !exiled.contains(c))
+        .collect();
     if !exiled.is_empty() {
         let moved = g.move_to_destination(
             exiled,
@@ -137,7 +152,11 @@ pub struct RemoveKeyword {
 /// The `Modification::Custom` that removes keyword instances (layer 6).
 pub fn remove_keyword(r: &RemoveKeyword) -> crate::ability::Modification {
     crate::ability::Modification::Custom {
-        name: format!("{REMOVE_KEYWORD}{}", serde_json::to_string(r).unwrap_or_default()).into(),
+        name: format!(
+            "{REMOVE_KEYWORD}{}",
+            serde_json::to_string(r).unwrap_or_default()
+        )
+        .into(),
         layer: crate::ability::Layer::L6Ability,
     }
 }
@@ -272,7 +291,10 @@ impl KeywordRules for BasicEffects {
         let Ok(r) = serde_json::from_str::<RemoveKeyword>(json) else {
             return true;
         };
-        let want = r.filter.as_ref().map(|f| serde_json::to_string(f).unwrap_or_default());
+        let want = r
+            .filter
+            .as_ref()
+            .map(|f| serde_json::to_string(f).unwrap_or_default());
         chars.abilities.retain(|a| {
             let Some(k) = a.keyword() else {
                 return true;
@@ -350,25 +372,34 @@ impl KeywordRules for BasicEffects {
                 return Some(g.matches(id, &crate::ability::Filter::BlockedBySource, ctx));
             }
             let in_combat = g.matches(id, &crate::ability::Filter::Attacking, ctx);
-            return Some(in_combat && blocks_this_turn(g).iter().any(|(b, a)| *b == src && *a == id));
+            return Some(
+                in_combat
+                    && blocks_this_turn(g)
+                        .iter()
+                        .any(|(b, a)| *b == src && *a == id),
+            );
         }
         if name == BLOCKED_BY_SOURCE_THIS_TURN {
             let Some(src) = ctx.source else {
                 return Some(false);
             };
-            return Some(blocks_this_turn(g).iter().any(|(b, a)| *b == src && *a == id));
+            return Some(
+                blocks_this_turn(g)
+                    .iter()
+                    .any(|(b, a)| *b == src && *a == id),
+            );
         }
         if name == BLOCKED_THIS_TURN {
             return Some(blocks_this_turn(g).iter().any(|(b, _)| *b == id));
         }
         if let Some(json) = name.strip_prefix(BLOCKED_OR_WAS_BLOCKED_BY) {
             let by: crate::ability::Filter = serde_json::from_str(json).ok()?;
-            let other_ok = |o: ObjectId| {
-                g.matches_view(&crate::eval::Current, o, &by, ctx)
-            };
-            return Some(blocks_this_turn(g).iter().any(|(b, a)| {
-                (*b == id && other_ok(*a)) || (*a == id && other_ok(*b))
-            }));
+            let other_ok = |o: ObjectId| g.matches_view(&crate::eval::Current, o, &by, ctx);
+            return Some(
+                blocks_this_turn(g)
+                    .iter()
+                    .any(|(b, a)| (*b == id && other_ok(*a)) || (*a == id && other_ok(*b))),
+            );
         }
         if let Some(json) = name.strip_prefix(SAME_NAME_AS_ANOTHER) {
             let (all, sel): (crate::ability::Sel, crate::ability::Sel) =

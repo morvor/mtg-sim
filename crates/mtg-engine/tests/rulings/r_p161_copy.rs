@@ -88,7 +88,12 @@ fn resonance_copies_only_copiable_values() {
     let mut t = TestGame::new(2);
     let res = t.battlefield(P0, RESONANCE);
     let ring = t.battlefield(P0, "Sol Ring");
-    cast_resolve(&mut t, P0, "Majestic Metamorphosis", &[Entity::Object(ring)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Majestic Metamorphosis",
+        &[Entity::Object(ring)],
+    );
     assert!(t.obj(ring).is(CardType::Creature));
     resonate(&mut t, ring);
     assert_eq!(name_of(&t, res), "Sol Ring");
@@ -132,12 +137,12 @@ fn resonance_copying_a_legend_you_control_triggers_the_legend_rule() {
     let karn = t.battlefield(P0, "Karn, Silver Golem");
     resonate(&mut t, karn);
     assert_eq!(t.named_on_battlefield("Karn, Silver Golem").len(), 1);
-    let in_gy = t
-        .g
-        .player(P0)
-        .graveyard
-        .iter()
-        .any(|id| matches!(t.obj(*id).chars.name.as_str(), "Karn, Silver Golem" | RESONANCE));
+    let in_gy = t.g.player(P0).graveyard.iter().any(|id| {
+        matches!(
+            t.obj(*id).chars.name.as_str(),
+            "Karn, Silver Golem" | RESONANCE
+        )
+    });
     assert!(in_gy);
 }
 
@@ -400,7 +405,12 @@ fn reliquat_copies_only_copiable_values() {
     let mut t = TestGame::new(2);
     let rel = t.battlefield(P0, RELIQUAT);
     let ring = t.battlefield(P0, "Sol Ring");
-    cast_resolve(&mut t, P0, "Majestic Metamorphosis", &[Entity::Object(ring)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Majestic Metamorphosis",
+        &[Entity::Object(ring)],
+    );
     let ring = t.g.current(ring);
     t.g.add_counters(Entity::Object(ring), counters::CHARGE, 2, None);
     t.g.flush_events();
@@ -536,5 +546,8 @@ fn reliquat_second_ability_lasts_and_keeps_only_itself() {
         .iter()
         .map(|a| a.text.to_string())
         .collect();
-    assert!(!texts.iter().any(|s| s.contains("until end of turn")), "{texts:?}");
+    assert!(
+        !texts.iter().any(|s| s.contains("until end of turn")),
+        "{texts:?}"
+    );
 }

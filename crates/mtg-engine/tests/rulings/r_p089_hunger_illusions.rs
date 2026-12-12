@@ -202,7 +202,11 @@ fn illusion_trigger_resolves_even_if_the_spell_is_countered() {
         "Phantasmal Shieldback",
         "Phantasmal Shieldback's first ability resolves before the spell or ability that caused it to trigger. It resolves even if that spell or ability is countered or otherwise leaves the stack."
     );
-    for name in ["Gossamer Phantasm", "Skulking Ghost", "Phantasmal Shieldback"] {
+    for name in [
+        "Gossamer Phantasm",
+        "Skulking Ghost",
+        "Phantasmal Shieldback",
+    ] {
         supported(name);
         let mut t = TestGame::new(2);
         let ill = t.battlefield(P1, name);

@@ -49,8 +49,5 @@ pub fn top(t: &TestGame) -> ObjectId {
 
 /// Number of decisions of a kind asked of `p` so far.
 pub fn times_asked(t: &TestGame, p: PlayerId, pred: impl Fn(&Decision) -> bool) -> usize {
-    t.asked()
-        .iter()
-        .filter(|(q, d)| *q == p && pred(d))
-        .count()
+    t.asked().iter().filter(|(q, d)| *q == p && pred(d)).count()
 }

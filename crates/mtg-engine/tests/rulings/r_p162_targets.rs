@@ -304,7 +304,12 @@ fn silence_the_believers_exiles_a_bestowed_aura_with_the_creature() {
     t.resolve_all();
     assert!(t.on_battlefield(naiad));
     t.set_step(P0, Step::PrecombatMain);
-    cast_resolve(&mut t, P0, "Silence the Believers", &[Entity::Object(bears)]);
+    cast_resolve(
+        &mut t,
+        P0,
+        "Silence the Believers",
+        &[Entity::Object(bears)],
+    );
     assert_eq!(t.zone(bears), Zone::Exile);
     assert_eq!(t.zone(paci), Zone::Exile);
     assert_eq!(t.zone(naiad), Zone::Exile);
@@ -344,10 +349,7 @@ fn meteor_blast(t: &mut TestGame, targets: &[Entity]) -> ObjectId {
     mana(t, P0, ManaType::R, 3);
     mana(t, P0, ManaType::C, targets.len() as u32);
     let c = t.hand(P0, "Meteor Blast");
-    t.cast(P0, c)
-        .x(targets.len() as i64)
-        .targets(targets)
-        .go()
+    t.cast(P0, c).x(targets.len() as i64).targets(targets).go()
 }
 
 #[test]
@@ -435,7 +437,10 @@ fn firestorm_deals_x_damage_to_each_of_x_targets() {
     assert_eq!(t.life(P1), 18);
     // Fewer targets than X, or the same one twice, aren't legal: X different ones are
     // chosen.
-    for answer in [vec![Entity::Player(P1)], vec![Entity::Player(P1), Entity::Player(P1)]] {
+    for answer in [
+        vec![Entity::Player(P1)],
+        vec![Entity::Player(P1), Entity::Player(P1)],
+    ] {
         let mut t = TestGame::new(2);
         t.hand(P0, "Forest");
         t.hand(P0, "Island");

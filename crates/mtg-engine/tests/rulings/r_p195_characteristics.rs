@@ -112,8 +112,16 @@ fn ascendant_spirit_flying_after_a_block_changes_nothing() {
     t.activate(P0, s, 0, &[]).unwrap();
     t.resolve_all();
     let wall = t.battlefield(P1, "Wall of Omens");
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(s, pl(P1))]));
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(wall, s)]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(s, pl(P1))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, s)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     t.activate(P0, s, 1, &[]).unwrap();
     t.resolve_all();
@@ -187,7 +195,11 @@ fn butch_deloria_counts_a_rogue_snake_once() {
     act(&mut t, P0, b, 0, &[obj(v)]);
     assert!(t.obj_now(v).chars.has_subtype("Rogue"));
     assert!(t.obj_now(v).chars.has_subtype("Snake"));
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(b, pl(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(b, pl(P1))]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     t.resolve_all();
     assert_eq!(t.pt(b), (3, 3));
@@ -263,7 +275,11 @@ fn ghouls_night_out_decayed() {
     t.advance_to(P1, Step::BeginningOfCombat);
     let attacker = t.battlefield(P1, "Grizzly Bears");
     let from = t.asked().len();
-    t.answer(P1, DecisionKind::Attackers, Answer::Attackers(vec![(attacker, pl(P0))]));
+    t.answer(
+        P1,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(attacker, pl(P0))]),
+    );
     t.advance_to(P1, Step::DeclareBlockers);
     let blockers: Vec<ObjectId> = t.asked()[from..]
         .iter()
@@ -275,7 +291,11 @@ fn ghouls_night_out_decayed() {
     assert!(!blockers.contains(&v[0]) && !blockers.contains(&v[1]));
     // Attacks, loses decayed (Turn to Frog), is still sacrificed at end of combat.
     t.advance_to(P0, Step::BeginningOfCombat);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(v[1], pl(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(v[1], pl(P1))]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     t.resolve_all();
     cast_at(&mut t, P0, "Turn to Frog", &[obj(v[1])]);

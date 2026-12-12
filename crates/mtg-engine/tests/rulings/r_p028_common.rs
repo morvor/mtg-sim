@@ -311,7 +311,6 @@ pub const NAJAL: Copier = Copier {
     start: keep,
 };
 
-
 /// "When you next cast an instant or sorcery spell this turn, copy that spell."
 pub const GALVANIC_ITERATION: Copier = Copier {
     name: "Galvanic Iteration",

@@ -195,7 +195,10 @@ fn bioshift_moves_nothing_once_the_controllers_differ() {
         "Bioshift",
         "if the creatures are controlled by different players at that time, no counters will move"
     );
-    ruling!("Bioshift", "You decide how many counters to move when Bioshift resolves.");
+    ruling!(
+        "Bioshift",
+        "You decide how many counters to move when Bioshift resolves."
+    );
     assert_supported(&["Bioshift"]);
     for steal in [false, true] {
         let mut t = TestGame::new(2);
@@ -269,7 +272,12 @@ fn epochrasite_is_exiled_with_time_counters_and_suspend() {
     t.g.destroy(e, None);
     t.resolve_all();
     assert!(t.in_exile("Epochrasite"));
-    let card = t.g.exile.iter().copied().find(|o| t.obj_now(*o).chars.name == "Epochrasite").unwrap();
+    let card =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|o| t.obj_now(*o).chars.name == "Epochrasite")
+            .unwrap();
     assert_eq!(t.counters(card, "time"), 3);
     assert!(t.obj_now(card).chars.has_keyword(KeywordKind::Suspend));
 }
@@ -373,7 +381,12 @@ fn agents_toolkit_moves_a_counter_of_the_chosen_kind() {
     t.answer_yes(P0, true);
     // The kinds on it: +1/+1 (if it entered with them), charge, ... in order; choose
     // "charge".
-    let kinds: Vec<String> = t.obj_now(kit).counters.keys().map(|k| k.to_string()).collect();
+    let kinds: Vec<String> = t
+        .obj_now(kit)
+        .counters
+        .keys()
+        .map(|k| k.to_string())
+        .collect();
     let i = kinds.iter().position(|k| k == "charge").unwrap();
     t.answer(P0, DecisionKind::Option, Answer::Index(i));
     let bear = t.enter(P0, "Grizzly Bears");

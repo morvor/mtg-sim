@@ -40,7 +40,11 @@ fn a_player_orders_their_simultaneous_copies_above_the_rest_of_the_stack() {
     let bolt = t.hand(P1, "Lightning Bolt");
     let spell = t.cast(P1, bolt).target(P0).go();
     t.settle();
-    assert_eq!(t.stack_len(), 5, "three pings, the Bolt, Hive Mind's trigger");
+    assert_eq!(
+        t.stack_len(),
+        5,
+        "three pings, the Bolt, Hive Mind's trigger"
+    );
     let below: Vec<ObjectId> = t.g.stack[..3].to_vec();
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     t.resolve();

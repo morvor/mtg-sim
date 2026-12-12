@@ -38,7 +38,10 @@ fn cast_ways(t: &mut TestGame, p: PlayerId, card: ObjectId) -> Vec<(CastMethod, 
 #[test]
 fn voidstone_gargoyle_doesnt_stop_casting_the_named_card_face_down() {
     cr!("708.4", "201.4");
-    ruling!("Voidstone Gargoyle", "The named card can be cast face down.");
+    ruling!(
+        "Voidstone Gargoyle",
+        "The named card can be cast face down."
+    );
     supported("Voidstone Gargoyle");
     // "As this creature enters, choose a nonland card name. / Spells with the chosen name
     // can't be cast. ..." P1 names Akroma, Angel of Fury.

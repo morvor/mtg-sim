@@ -398,7 +398,10 @@ fn killing_wave_a_player_cant_commit_more_life_than_they_have() {
         .count();
     assert_eq!(asked, 1, "only one payment of 3 life fits in 5");
     assert_eq!(t.life(P1), 2);
-    assert_eq!(usize::from(t.on_battlefield(a)) + usize::from(t.on_battlefield(b)), 1);
+    assert_eq!(
+        usize::from(t.on_battlefield(a)) + usize::from(t.on_battlefield(b)),
+        1
+    );
 }
 
 #[test]
@@ -470,7 +473,11 @@ fn pirs_whim_friends_act_before_foes() {
     t.resolve_all();
     assert!(!t.on_battlefield(ankh));
     assert_eq!(t.named_on_battlefield("Forest").len(), 2);
-    assert_eq!(t.life(P0), 18, "the Ankh triggered before it was sacrificed");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "the Ankh triggered before it was sacrificed"
+    );
 }
 
 #[test]

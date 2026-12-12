@@ -9,7 +9,11 @@ use mtg_engine::*;
 fn dark_confidant_reveals_and_loses_life_equal_to_mana_value() {
     cr!("701.20a");
     let c = card("Dark Confidant");
-    assert!(c.unsupported_text().is_empty(), "{:?}", c.unsupported_text());
+    assert!(
+        c.unsupported_text().is_empty(),
+        "{:?}",
+        c.unsupported_text()
+    );
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::End);
     t.battlefield(P0, "Dark Confidant");

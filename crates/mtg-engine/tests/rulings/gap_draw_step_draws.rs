@@ -412,8 +412,7 @@ fn xyris_hits(t: &mut TestGame) {
     let xyris = t.battlefield(P0, "Xyris, the Writhing Storm");
     attack_with(t, &[(xyris, Entity::Player(P1))]);
     let ok = t.g.run_until(10_000, |g| {
-        g.result.is_some()
-            || (g.turn.step == Step::EndOfCombat && g.turn.stage == Stage::Priority)
+        g.result.is_some() || (g.turn.step == Step::EndOfCombat && g.turn.stage == Stage::Priority)
     });
     assert!(ok);
 }
@@ -466,6 +465,9 @@ fn xyris_a_player_dealt_lethal_damage_loses_before_you_draw() {
     library_of(&mut t, P0, 1);
     t.g.players[P1.idx()].life = 3;
     xyris_hits(&mut t);
-    assert_eq!(t.g.result, Some(mtg_engine::game::GameResult::Win(vec![P0])));
+    assert_eq!(
+        t.g.result,
+        Some(mtg_engine::game::GameResult::Win(vec![P0]))
+    );
     assert_eq!(t.hand_size(P0), 0);
 }

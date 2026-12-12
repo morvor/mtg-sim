@@ -196,7 +196,10 @@ fn infect_and_wither_damage_has_no_effect_but_is_dealt() {
     let keepers = t.battlefield(P0, "Melira's Keepers");
     t.g.deal_damage(leech, obj(keepers), 2, false);
     t.settle();
-    assert_eq!((all_counters(&t, keepers), t.obj_now(keepers).damage), (0, 0));
+    assert_eq!(
+        (all_counters(&t, keepers), t.obj_now(keepers).damage),
+        (0, 0)
+    );
     assert_eq!(t.life(P1), 22, "lifelink");
     // Solemnity: infect to a creature and to a player; wither to a creature.
     let mut t = TestGame::new(2);
