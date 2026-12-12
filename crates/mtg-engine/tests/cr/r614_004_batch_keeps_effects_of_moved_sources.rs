@@ -405,8 +405,8 @@ fn a_permanent_the_instructions_put_onto_the_battlefield_doesnt_apply_to_the_bat
 }
 
 #[test]
-fn a_permanent_the_instructions_put_onto_the_battlefield_doesnt_apply_to_the_batchs_nested_events(
-) {
+fn a_permanent_the_instructions_put_onto_the_battlefield_doesnt_apply_to_the_batchs_nested_events()
+{
     cr!("614.4", "614.6");
     interp!("replacing-instructions-run-as-the-effect-applies");
     // P1 (active) controls Grizzly Bears, on which P0's Kill-Suit Cultist has made the next
