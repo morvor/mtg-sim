@@ -272,6 +272,20 @@ impl Game {
             // CR 700.2: modes are performed in the order printed.
             picks.sort_unstable();
             crate::modal_history::record(self, id, &modal.chooser, &picks);
+            // CR 700.17: the player who chose the modes faced a dilemma (nobody chose modes
+            // chosen at random).
+            if !random && !picks.is_empty() {
+                let chose = match modal.chooser {
+                    ModeChooser::Opponent => self.objects[id.0 as usize]
+                        .stack
+                        .as_ref()
+                        .and_then(|s| s.chosen_values.get(&CHOOSER_KEY))
+                        .map(|p| PlayerId(*p as u8))
+                        .unwrap_or(controller),
+                    _ => controller,
+                };
+                crate::kw::dilemma::faced(self, chose, id);
+            }
             // "Each mode must target a different player": the players each mode may
             // target, given those the earlier modes target.
             let player_sets = if modal.different_players {
