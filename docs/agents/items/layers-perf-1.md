@@ -176,3 +176,114 @@ the fix: the key changed and 12 + 12 damage didn't add up to a loss).
 - coverage-fuzz-2's original 9-second input wasn't recoverable (not committed).
 - Every-card tiers: the planner change could move cards with triggered mana abilities in games the
   sweep builds around other cards; the 60-card re-sweep found none.
+
+## Review (Dec 12)
+
+Everything reported as done was checked. The layer changes give the same results as the code they
+replaced, checked step by step; the payment planner had three more ways to plan or make mana that
+couldn't be made, fixed by the review.
+
+### Layers: the same results, step by step
+
+- Read line by line against the code replaced. An object's candidate effects read only that object:
+  its interim characteristics (its abilities and the static abilities its keywords stand for), its
+  zone, phasing and face-down status (`ability_functions`, `command_object_functions`), its counters
+  and timestamps, and the bookkeeping kept under its id (`st.grants`, `st.abilities`); conditions and
+  affected sets are evaluated only as an effect is applied or its footprint taken, never while
+  gathering. Applying an effect writes only the characteristics and controller of the objects
+  `apply_effect_in_layer` returns (`apply_mod` takes the game immutably; `st.grants` only for those
+  objects), so no other object's candidates can change. A trial application restores every object it
+  can have changed (a footprint's objects are a superset of those the trial applies to: a resolved
+  effect's listed objects unfiltered, a static's affected set before its condition is checked), and
+  writes no bookkeeping, so the dependency memo's footprints stay valid for the whole pick; a trial
+  whose effect would apply to nothing changes nothing. The fast path applies the earliest effect when
+  it isn't a static ability's, which `pick_next_effect` does too (every early return gives 0, and
+  `depends_on_any` is false for a non-static). The keyword memo keeps each keyword ability's `Arc`
+  for the computation (no address reuse), and `derived_abilities_keyed` and `linked_derived` return
+  the same abilities whenever asked.
+- Differential check (temporary instrumentation, not committed): a build carrying the base's
+  `layer_candidates`, `pick_next_effect` and `depends_on` (no per-object lists, no fast path, no
+  memo) that, at every iteration of every layer of every computation with `MTG_LAYERS_CHECK` set,
+  gathers the candidates the old way on a copy of the bookkeeping and picks the old way, and
+  asserts the same candidates (key, timestamp, CDA flag), the same ability behind each static
+  candidate (by allocation) and the same pick; and every keyword-memo result against a fresh
+  `derived_by_keyword` (uids and allocations). Disabling the rescans of touched objects made it fail
+  in 8 tests of `r613` at once (layer 6 and layer 4; the suite's own assertions caught it too, in 7).
+  With the check on, no difference anywhere: the engine's whole test suite (35,215 tests, all
+  passed); the implementer's five fixed-seed game sets (810 games: 300 random-deck `--seed 11`, 60
+  four-player `--seed 5`, 200 corpus-deck `--seed 3`, 100 default `--seed 9`, 150 rare-pool
+  `--seed 2`; no panic); `mtg-tools layers-diff --stress --games 200 --jobs 2` (50 stress boards and
+  38,211 states, all also agreeing with the reference crate); and repro A, game 83's replay (the
+  most layer-heavy game; held, 1,195 s with both algorithms run).
+- At the review's final engine (no instrumentation): `layers-diff --stress --games 200 --jobs 2`:
+  50 boards and 38,211 states, all agree (7 more states than the implementer's 38,204: the review's
+  planner fixes change a few games); `mtg-sim --properties --games 100 --jobs 2`: seat, snapshot,
+  rollback, determinism and replay held on all 100 (515 s).
+
+### Payment planner: the review's fixes (`mana_abilities.rs`)
+
+1. **More than 16 ways planned mana that can't be made.** `with_triggered_mana` fell back to the
+   triggered mana for every type any unit could be: Lotus Field ("three mana of any one color", 125
+   ways unit by unit) under Heartbeat of Spring planned {R}{R}{R}{G}, and Kinnan, Bonder Prodigy
+   with Zaxara, the Exemplary {B}{B}{G} (by the same fallback Kinnan with Gilded Lotus, Sage of the
+   Maze or Axebane Guardian with X = 3 planned a fourth color); the payments then failed (CR
+   106.12a, 605.4a). Now the ways are listed with the "one type" units as one choice (Lotus
+   Field: 5) and units with the same types as multisets (two mana in any combination of colors:
+   15 ways, not 25, `each_type_choice`); beyond 16, for each type one unit could be, `units` with
+   that unit of that type and the others as they are, with what the abilities add for the mana
+   surely made (`each_type_of_one_unit`): every printed triggered mana ability the planner counts
+   adds one of the types made, or mana for a type being made, so what it adds for the types surely
+   made it adds whatever else is made; no alternative has mana that can't be made, and every
+   payment one such ability allows is listed.
+2. **The payment made a triggered ability's mana as the first planned type it could be, not the type
+   planned for it** (pre-existing): Azorius Chancery under Heartbeat planned {W}{U} + {U} for
+   {W}{U}{U} and made {W}{U}{W}. The types an activation makes are now taken off the payment's hint
+   as they're added (`add_mana_with`), so the triggered abilities choose among the types left.
+3. **A source's own choice could take the type planned for the triggered ability** (pre-existing):
+   the plan's types for a source were listed in the order the planner assigned them, so Relic of
+   Sauron with Kinnan planned {U}{B} + {U} for {U}{U}{B} and the Relic made {U}{U}. They're listed in
+   the order of the source's units now (its "one type" units first, the triggered abilities' last).
+
+Tests (`tests/cr/r605_004a_triggered_mana_payment_plans.rs`): Azorius Chancery under Heartbeat
+(Heartbeat's "choose one type that was produced" ruling), Lotus Field under Heartbeat, Kinnan with
+Zaxara, Gilded Lotus, Relic of Sauron, Sage of the Maze and Axebane Guardian, Leyline of Abundance
+with Axebane Guardian (mana that doesn't depend on the types is planned with any choice), and a
+sweep: every multiset of two to five symbols of the six types on nine boards is planned exactly when
+the payment then makes it. Without fix 1 the Lotus Field and Kinnan tests fail ({R}{R}{R}{G},
+{B}{B}{G} planned and not paid); without fix 2 the Chancery test ({W}{U}{U}); without fix 3 the
+sweep (Relic of Sauron {U}{U}{B}, Sage of the Maze {W}{W}{U}, and many Axebane Guardian costs).
+
+### Subgame, tests, rulings, documents
+
+- Subgame: CR 730.2, 730.2c, 730.4a, 730.5, 730.5c, 903.3, 903.10a and 400.7 read. Linking the
+  returning card's object to its main-game object (`prev`/`next`) is what every zone change does:
+  the old object (in `Zone::Nowhere` since the subgame began) stays last known information and is
+  never live; nothing that tracks an object acts at that point (the leaving was at the start, CR
+  730.4a). A commander card returning into the library keeps the designation: 903.3, "The card
+  retains this designation even when it changes zones." The test fails without the fix (the key
+  changed: `Colossal Dreadmaw#93` against `#90`). The test file keeps its old number
+  (`r729_subgames.rs`), as cr-update-2026-11 kept every file name; its citations are the current
+  730.x.
+- The implementer's tests: citations match what they assert (CR 605.4a, 106.12a, 603.4, 903.3,
+  903.10a, 730.2c, 730.5c; Barbflare Gremlin's mana-ability ruling, Forsaken Monument's "only one
+  additional {C}"). Every ruling of the cards the review's tests set up read (Lotus Field, Azorius
+  Chancery, Kinnan, Zaxara, Gilded Lotus, Relic of Sauron, Sage of the Maze, Axebane Guardian, Wall
+  of Wood, Wall of Stone, Leyline of Abundance, Heartbeat of Spring, Mana Flare, City of Brass, and
+  for the hand-over Mana Reflection and Nyxbloom Ancient): none disagrees; no judgment call, so no
+  register entry. `mtg-tools rulings-coverage --check` and
+  `interpretations --check` pass.
+- docs/BENCHMARKS.md matches the raw criterion results (the item's last run against the base's,
+  back to back); the combat row's +10% is accounted for in the text (three alternating runs within
+  -1.5 to +5%, and 16% fewer instructions in its characteristic computations). Accurate.
+- Re-sweep (`--every-card --threads 2 --names`): the implementer's 64 names and the 171 cards whose
+  tap abilities make several mana of chosen types (two or three of one color, in any combination,
+  the bounce lands' two colors), 218 in the pool: 436 games, 0 failures, 212 of 213 cast or played.
+  None of them had a sweep failure in the tier file, so it stands.
+- Left (handed over in docs/agents/engine-gaps.md, "Handed over by layers-perf-1's review"):
+  multiplied mana of chosen types (pre-existing): Relic of Sauron under Mana Reflection is planned
+  {U}{U}{B}{B} and makes {U}{U}{U}{U} (the payment's hint lists the multiplied units, so the
+  ability's own choice takes {U}{U}), and Gilded Lotus or Sage of the Maze under Mana Reflection
+  are planned unmultiplied (more than 16 ways unit by unit), 3 and 2 mana for 6 and 4; listing the
+  ways as above alone made Sage's plan fail like the Relic's, so it was left whole. Two
+  type-dependent triggered mana abilities on a source with more than 16 ways (two Kinnans with
+  Axebane Guardian) can miss a payment needing their mana of two different types.
