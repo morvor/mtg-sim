@@ -140,8 +140,15 @@ struct LayerCandidates {
     /// The first of `resolved` that may not have been applied yet.
     next_resolved: usize,
     /// The effects of each object of `live` (by position), gathered when the layer began
-    /// or since the last effect applied to it; `None` to gather them again.
-    objects: Vec<Option<Vec<LayerEff>>>,
+    /// or since the last effect applied to it.
+    objects: Vec<Vec<LayerEff>>,
+    /// The positions whose effects are to be gathered (again), each once (`scheduled`).
+    to_scan: Vec<usize>,
+    scheduled: Vec<bool>,
+    /// The positions with effects in `objects`, and where each is in that list, plus one
+    /// (0 for none).
+    nonempty: Vec<usize>,
+    in_nonempty: Vec<usize>,
     /// The static-ability effects that started in an earlier layer, by source.
     started_by_src: FastMap<ObjectId, Vec<EffKey>>,
     /// Those whose source isn't in `live`.
@@ -1055,19 +1062,37 @@ impl Game {
         done: &FastSet<EffKey>,
         cands: &mut LayerCandidates,
     ) -> Vec<LayerEff> {
+        let mut to_scan = std::mem::take(&mut cands.to_scan);
+        to_scan.sort_unstable();
+        for pos in to_scan {
+            cands.scheduled[pos] = false;
+            let id = live[pos];
+            let started = cands.started_by_src.get(&id).map_or(&[][..], |v| &v[..]);
+            let list = self.object_candidates(layer, id, st, done, started);
+            match (list.is_empty(), cands.in_nonempty[pos]) {
+                (false, 0) => {
+                    cands.nonempty.push(pos);
+                    cands.in_nonempty[pos] = cands.nonempty.len();
+                }
+                (true, i) if i > 0 => {
+                    cands.nonempty.swap_remove(i - 1);
+                    if let Some(moved) = cands.nonempty.get(i - 1) {
+                        cands.in_nonempty[*moved] = i;
+                    }
+                    cands.in_nonempty[pos] = 0;
+                }
+                _ => {}
+            }
+            cands.objects[pos] = list;
+        }
         let mut effs: Vec<LayerEff> = Vec::new();
-        for (pos, id) in live.iter().enumerate() {
-            if st.live_position(*id) != Some(pos) {
-                // The same object twice: its effects are already gathered.
-                continue;
-            }
-            if cands.objects[pos].is_none() {
-                let started = cands.started_by_src.get(id).map_or(&[][..], |v| &v[..]);
-                cands.objects[pos] = Some(self.object_candidates(layer, *id, st, done, started));
-            }
-            if let Some(v) = &cands.objects[pos] {
-                effs.extend(v.iter().filter(|e| !done.contains(&e.key)).cloned());
-            }
+        for pos in &cands.nonempty {
+            effs.extend(
+                cands.objects[*pos]
+                    .iter()
+                    .filter(|e| !done.contains(&e.key))
+                    .cloned(),
+            );
         }
         // Effects that started in an earlier layer whose source isn't among the objects
         // (none, as their sources are among them as they start).
@@ -1237,10 +1262,22 @@ impl Game {
                 }
             }
         }
+        // Each object once (its first position, were it there twice).
+        let to_scan: Vec<usize> = (0..live.len())
+            .filter(|pos| st.live_position(live[*pos]) == Some(*pos))
+            .collect();
+        let mut scheduled = vec![false; live.len()];
+        for pos in &to_scan {
+            scheduled[*pos] = true;
+        }
         LayerCandidates {
             resolved,
             next_resolved: 0,
-            objects: vec![None; live.len()],
+            objects: vec![Vec::new(); live.len()],
+            to_scan,
+            scheduled,
+            nonempty: Vec::new(),
+            in_nonempty: vec![0; live.len()],
             started_by_src,
             orphans,
         }
@@ -1325,7 +1362,10 @@ impl Game {
             // The objects it was applied to have their effects gathered again.
             for t in self.apply_effect_in_layer(&e, layer, live, st, false) {
                 if let Some(pos) = st.live_position(t) {
-                    cands.objects[pos] = None;
+                    if !cands.scheduled[pos] {
+                        cands.scheduled[pos] = true;
+                        cands.to_scan.push(pos);
+                    }
                 }
             }
         }
@@ -1572,7 +1612,8 @@ impl Game {
         let mut touched = Vec::new();
         match &e.key {
             EffKey::Resolved(i) => {
-                let eff = self.effects[*i].clone();
+                // (Only its modifications are needed while the game changes.)
+                let eff = &self.effects[*i];
                 let ctx = Ctx::new(eff.source, eff.controller);
                 let affected = match st.started.get(&e.key) {
                     Some(v) => v.clone(),
@@ -1589,11 +1630,12 @@ impl Game {
                         v
                     }
                 };
+                let mods = self.effects[*i].mods.clone();
                 for t in affected {
                     if !self.is_live(t) {
                         continue;
                     }
-                    self.apply_mods_to(t, &eff.mods, layer, &ctx, e.ts.0, st, trial);
+                    self.apply_mods_to(t, &mods, layer, &ctx, e.ts.0, st, trial);
                     touched.push(t);
                 }
             }
