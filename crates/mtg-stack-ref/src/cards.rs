@@ -141,7 +141,9 @@ pub fn fireball() -> Card {
         ),
     )
 }
-/// "Fling deals damage equal to the sacrificed creature's power to any target."
+/// "As an additional cost to cast this spell, sacrifice a creature. / Fling deals damage equal
+/// to the sacrificed creature's power to any target." (The caller sacrifices the creature and
+/// announces it with `Announcement::sacrificed`.)
 pub fn fling() -> Card {
     (
         spell("Fling", &[Instant], &[Red], 2),
@@ -203,8 +205,9 @@ pub fn arc_trail() -> Card {
         ),
     )
 }
-/// "Comet Storm deals X damage to each of" any target and another target for each time it
-/// was kicked (multikicker {1}).
+/// "Multikicker {1} / Choose any target, then choose another target for each time this spell
+/// was kicked. Comet Storm deals X damage to each of them." One instance with one more target
+/// than the number of kicks, all different.
 pub fn comet_storm() -> Card {
     let mut slot = TargetSlot::one(Filter::AnyTarget);
     slot.one_plus_kicks = true;
@@ -250,6 +253,7 @@ pub fn hex() -> Card {
     )
 }
 /// "Destroy target nonblack creature and target land. They can't be regenerated."
+/// (Regeneration isn't modelled.)
 pub fn plague_spores() -> Card {
     (
         spell("Plague Spores", &[Sorcery], &[Black, Red], 6),
@@ -421,6 +425,7 @@ pub fn blatant_thievery() -> Card {
     )
 }
 /// "For each opponent, destroy up to one target artifact or enchantment that player controls."
+/// (Its cycling and "when you cycle" abilities are left out.)
 pub fn dismantling_wave() -> Card {
     (
         spell("Dismantling Wave", &[Sorcery], &[White], 3),
@@ -664,7 +669,8 @@ pub fn bolt_bend() -> Card {
     )
 }
 /// Willbender, and its "When this creature is turned face up, change the target of target
-/// spell or ability with a single target."
+/// spell or ability with a single target." (Morph and turning it face up aren't modelled: the
+/// tests put the trigger on the stack.)
 pub fn willbender() -> Characteristics {
     Characteristics::creature("Willbender", &[Blue], 1, 2).mv(2)
 }
@@ -724,7 +730,7 @@ pub fn fork() -> Card {
 
 // ----- Auras --------------------------------------------------------------------------------
 
-/// Pacifism: "Enchant creature".
+/// Pacifism: "Enchant creature" (its "can't attack or block" is left out).
 pub fn pacifism() -> Card {
     let mut d = def("Pacifism", vec![TargetSlot::one(perm(creature()))], vec![]);
     d.aura = true;
@@ -733,7 +739,7 @@ pub fn pacifism() -> Card {
         d,
     )
 }
-/// Curse of the Pierced Heart: "Enchant player".
+/// Curse of the Pierced Heart: "Enchant player" (its upkeep trigger is left out).
 pub fn curse_of_the_pierced_heart() -> Card {
     let mut d = def(
         "Curse of the Pierced Heart",
@@ -763,8 +769,9 @@ pub fn pyromancer_ability() -> SpellDef {
     )
 }
 /// Odric, Lunarch Marshal's trigger, modelled for one keyword of its list (hexproof),
-/// assuming a creature its controller controls has it: "creatures you control gain
-/// hexproof until end of turn". It has no targets.
+/// assuming a creature its controller controls has it (the tests give its controller a
+/// hexproof creature): "creatures you control gain hexproof until end of turn". It has no
+/// targets.
 pub fn odric() -> Characteristics {
     Characteristics::creature("Odric, Lunarch Marshal", &[White], 3, 3).mv(4)
 }
@@ -835,7 +842,7 @@ pub fn gladecover_scout() -> Characteristics {
         .mv(1)
         .hexproof()
 }
-/// "Flying, trample / Shroud"
+/// "Flying, trample / Shroud" (trample left out).
 pub fn simic_sky_swallower() -> Characteristics {
     Characteristics::creature("Simic Sky Swallower", &[Green, Blue], 6, 6)
         .mv(7)
@@ -851,11 +858,14 @@ pub fn paladin_en_vec() -> Characteristics {
     c.first_strike = true;
     c
 }
-/// "Hexproof from black" (its +1/+0 is left out).
+/// "First strike / Hexproof from black" (its +1/+0 while any player controls a black
+/// permanent is left out).
 pub fn knight_of_grace() -> Characteristics {
-    Characteristics::creature("Knight of Grace", &[White], 2, 2)
+    let mut c = Characteristics::creature("Knight of Grace", &[White], 2, 2)
         .mv(2)
-        .hexproof_from(Quality::Color(Black))
+        .hexproof_from(Quality::Color(Black));
+    c.first_strike = true;
+    c
 }
 /// "This creature can't be the target of blue or black spells."
 pub fn karplusan_strider() -> Characteristics {
@@ -869,13 +879,13 @@ pub fn karplusan_strider() -> Characteristics {
 }
 /// "Flying / Ward {2}"
 pub fn waterfall_aerialist() -> Characteristics {
-    Characteristics::creature("Waterfall Aerialist", &[Blue], 3, 3)
+    Characteristics::creature("Waterfall Aerialist", &[Blue], 3, 1)
         .mv(4)
         .flying()
         .ward("{2}")
 }
 /// "Whenever this creature attacks or becomes the target of a spell an opponent controls,
-/// choose one — ..."
+/// choose one — ..." (only whether it triggers on becoming a target is modelled).
 pub fn tectonic_giant() -> Characteristics {
     let mut c = Characteristics::creature("Tectonic Giant", &[Red], 3, 4).mv(4);
     c.target_triggers.push(TargetTrigger {
