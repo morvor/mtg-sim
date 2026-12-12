@@ -58,8 +58,8 @@ pub struct SubgameState {
     /// subgame (CR 728.2, 730.4a).
     pub brought_before_restart: Vec<ObjectId>,
     /// While a subgame played from this game is in progress: this game's commanders whose
-    /// cards moved into it (from the command zone, CR 729.2c, or with the library, CR
-    /// 729.2). As their cards return (CR 729.5, 729.5c), each returning card's new object
+    /// cards moved into it (from the command zone, CR 730.2c, or with the library, CR
+    /// 730.2). As their cards return (CR 730.5, 730.5c), each returning card's new object
     /// follows the object it was (`GameObject::prev`, CR 400.7), so that it's the same
     /// commander (CR 903.3: the designation is the card's): its commander damage is counted
     /// under the same key (CR 903.10a, `commander_damage_key`).
