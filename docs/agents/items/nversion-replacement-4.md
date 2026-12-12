@@ -35,3 +35,9 @@ clean-room agent could be spawned from its session); each is specified in rules 
 `docs/agents/reports/nversion-replacement-4.md`, "Reference constructs needed", with the
 shapes the harness should then translate. A successor (or the coordinator) runs a
 clean-room agent on that list, then adapts `ast.rs`/`translate.rs`.
+
+Update (worker, Dec 12): the coordinator ran a clean-room agent on the specified constructs
+(commits 351f41716, 5fbac3aa0, d5360f9ee; reference readings 14–21); the harness now
+translates them, every source was re-run and triaged (all new disagreements the harness's
+or at registered readings), and the report has the final counts and a "Reference
+constructs added (clean-room agent)" section. The item is done.

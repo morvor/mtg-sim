@@ -4,12 +4,12 @@ Item: docs/agents/items/nversion-replacement-4.md. Branch `wip/nversion-replacem
 (worker, Dec 11). Background: nversion-replacement-3's report ("Review", "Counts (the
 review's runs)", "Remaining gaps").
 
-**State.** Work items 1 (engine) and 3 (triage) are done; item 2 (widening) is done for
-everything the clean-room reference can already express. The constructs the reference
-lacks could not be added: this worker's session has no tool to spawn the clean-room agent
-the clean-room rule requires (the worker has read the engine, so it must not edit
-`crates/mtg-replace-ref`). They are specified below in rules terms only ("Reference
-constructs needed"), for a clean-room agent to add and the harness then to translate.
+**State.** All three work items are done. The worker's session could not spawn the
+clean-room agent the clean-room rule requires, so it specified the nine constructs the
+reference lacked in rules terms only; the coordinator ran a clean-room agent on that list
+(commits 351f41716, 5fbac3aa0, d5360f9ee, Dec 12: "Reference constructs added"), and the
+worker then translated the shapes they unlock and re-ran and triaged every source (Dec 12).
+The worker never edited `crates/mtg-replace-ref`.
 
 ## Engine (item 1)
 
@@ -146,6 +146,19 @@ What the reference can already say, now translated (`crates/mtg-replace-compare`
   enter at the same time (614.1c, 614.6, 614.12b), where the reference's reading 3 has each
   that paid enter after the others: labelled with `replacing-instructions-run-as-the-effect-applies`
   (see the triage).
+- **With the clean-room agent's constructs** (Dec 12): "enter tapped as a copy" (Vesuva,
+  Echoing Deeps); copies of cards in a graveyard or in exile (Body Double, Dynamic Cloner:
+  the log now gives the graveyards' and exile's cards with their replacement abilities when
+  a permanent that may enter as a copy enters, and their "this permanent ..." effects are
+  translated as the copy's); "can't enter the battlefield" (`Restriction::CantEnterFrom`,
+  `CantEnter`, `CantEnterBattlefield`); `PutCountersBy` and `PutCountersMatching`'s `by`,
+  the counters' putter on events and on a permanent's entering counters, "half that many,
+  rounded down" (`Subtract(Div(that many, 2, rounded up))`); `RedirectNext` (with the
+  replay of our division of the redirected N); destinations with counters; "non-[subtype]"
+  filters and "enchanted permanent" (`AttachedToSource`); umbra armor's instructions;
+  reveal and behold entering costs. The label for
+  `damage-counters-put-by-different-players-are-separate-events` is removed (the reference
+  reads it the same now), and two labels are added (triage #12, #16).
 
 ## Counts
 
@@ -226,150 +239,61 @@ involved (`zcat data/rulings.jsonl.gz`, by oracle id).
 | 7 | the run of the whole script (engine tests: `r614_audit_entering::a_clone_copying_a_grave_troll...`, `r_p003_mana_spent::verazol...`) | Clone copying Golgari Grave-Troll, Verazol | the copy's counters counted for itself (2; 0) | the original's amount (3; 4) | **harness error** (an "enters with X" amount evaluated for the copied permanent given to the copy) | Golgari Grave-Troll's ruling counts "your" graveyard; the log's amount is the original's | effects with an evaluated amount aren't mapped to the copy (left untranslated) |
 | 8 | corpus-biased random decks (ThreadId(60)) | Outpost Siege ("As ~ enters, choose Khans or Dragons.") under Orb of Dreams ("Permanents enter tapped.") | no choice offered: the choice applied first | P0 orders the two | **our bug** | 614.1c (an "As [this permanent] enters" effect is a replacement effect of the static ability), 614.15 (self-replacement effects are a resolving spell's or ability's), 616.1a, 616.1e; Outpost Siege's rulings (2014-11-24, six, on anchor words and the choice) say nothing of order; Orb of Dreams has none | the compiler marked anchor words, `as_enters_choose` ("choose odd or even", "a color", ...) and "As ~ enters, note your life total" as self-replacement effects; now static ones; tests `tests/cr/r616_001_as_enters_choices_are_ordered.rs` (Outpost Siege with Orb: fails without the fix; Metallic Mimic with Grumgully, ordering that can change the outcome, passes before and after: Mimic's choice comes from another pattern); re-sweep of the 422 cards with "enters, choose/note": 744 games, 0 failures |
 
+Found with the clean-room agent's constructs (Dec 12; the first run of the engine-test log
+with them: 82 disagreements to triage, all the harness's, each fixed in
+`mtg-replace-compare`; none of ours, none of the reference's):
+
+| # | Cards | What differed | Class | Fix |
+|---|---|---|---|---|
+| 9 | umbra armor (Hyena, Spider, Felidar, Mask, Crab Umbra, Umbra Mystic ...: the largest class) | ours counted the Aura's destruction twice (the nested destruction and the zone change it became) | harness error | a nested destruction is its zone change, as a group's own (`nested_superseded`); the order left (ours performs "destroy this Aura" as the effect applies, the reference after the step, its reading 20) is labelled `replacing-instructions-run-as-the-effect-applies` |
+| 10 | Dauthi Voidwalker, Rayami, Draugr Necromancer, Darigaaz Reincarnated (the second largest) | ours: the move, then counters put on the card; reference: the move with `with_counters` | harness error | counters put on a card our engine moves off the battlefield are compared as part of the move |
+| 11 | Grumgully, the Generous | the filter's "non-Human" was lost when merged into a conjunction | harness error | `not_subtypes` merged; and the "as enters" type-choice skip (layers) also looks at `not_subtypes` (Metallic Mimic choosing Human under Grumgully) |
+| 12 | Kalitas with a Grumgully dying in the same event | ours: the Zombie with Grumgully's counter; reference: without | reading (decided: `replacing-instructions-run-as-the-effect-applies`, its alternative A, the reference's reading 3 defect noted by nversion-replacement-2's review) | labelled |
+| 13 | Harm's Way, Shining Shoal | the reference's per-event amounts had no answer from our division of N among the recipients | harness error | our division (or, by default, the damage in our pipeline's order) replayed as the reference's amounts |
+| 14 | Body Double, Echoing Deeps, Dynamic Cloner | the reference had no card to copy (the snapshot had none of a graveyard's cards) | harness error | the log gives the graveyards' and exile's cards, with their replacement abilities, when a permanent that may enter as a copy enters; their "this permanent ..." effects are the copy's |
+| 15 | Clone copying Dryad Arbor under Worms of the Earth | ours: the pipeline's output had it enter; the reference stopped it ("Lands can't enter the battlefield") | harness error (our engine checks 614.17d after the pipeline, and the permanent spell goes to the graveyard, 608.3e: it didn't enter) | an entering the reference stopped and that isn't on our battlefield afterwards isn't compared as entering |
+| 16 | Yedora, Grave Gardener's face-down Forest with Grafdigger's Cage | ours: enters (the face-down Forest land card); reference: stopped (the creature card where it is) | reading (provisional: `face-down-entry-checked-as-the-face-down-card`, whose alternative is the reference's) | labelled; the entry notes the reference's reading 19 |
+
 Harness limits met (skipped with a reason, unchanged): the ones nversion-replacement-3
 listed. The skip "an effect of a permanent that entered or became a copy during the event"
 (101 → see Counts) was the Clone/Metamorph copy mapping (#6, #7), not 614.4's reverse case.
 
 
-## Reference constructs needed (not added: no clean-room agent could be spawned)
+## Reference constructs added (clean-room agent)
 
-This item's worker could not spawn the clean-room agent (no agent tool in its session), so
-no reference code was added. Each construct below is described from the CR, Oracle text and
-rulings alone, for a clean-room agent that edits only `crates/mtg-replace-ref` (and its
-tests, citing the CR and rulings as the existing ones do), commits with the subject prefix
-`nversion-replacement-4: ref: ` (or the successor item's), and never opens
-`crates/mtg-engine/src`, other `*-ref` crates, `crates/mtg-replace-compare/src`,
-`docs/interpretations` or the reports. After each lands, the harness (`ast.rs`,
-`translate.rs`) is adapted to translate the shapes listed. Engine-test groups skipped for
-each (the first untranslated effect of the group, this item's last run of the test log):
+Added by a clean-room agent from the specs this item wrote (the CR, Oracle text and rulings
+only; commits 351f41716 "nine constructs", 5fbac3aa0 README and readings 14–21, d5360f9ee
+"change_destination counters onto the battlefield are counters it enters with"; each with
+tests citing the CR and rulings; the reference's suite: 170 tests pass). The JSON shapes are
+in `crates/mtg-replace-ref/README.md`. Translated by the harness as listed ("Harness").
 
-1. **Entering tapped as a copy, only if it copies** (Vesuva, 68 groups; "enter tapped as a
-   copy" lands). Oracle: Vesuva, "You may have this land enter tapped as a copy of any land
-   on the battlefield." CR 614.1c ("[This permanent] enters as ..." is a replacement
-   effect), 616.1c (copy effects on entering are chosen before other kinds), 707.9.
-   Vesuva rulings (2021-03-19): "If you don't choose a land on the battlefield, Vesuva
-   enters the battlefield untapped as itself, and will not be able to tap for mana." and
-   "If Vesuva somehow enters the battlefield at the same time as another land, Vesuva can't
-   become a copy of that land. You may choose only a land that's already on the
-   battlefield." What's needed: an optional "enter as a copy" action whose permanent also
-   enters tapped when (and only when) a copy is chosen; declining leaves it untapped and as
-   itself. (Today the reference's `all` of a copy and "enter tapped" would tap it either
-   way.)
+| # | Construct | Cards | Readings the agent chose |
+|---|---|---|---|
+| 1 | `enter_as_copy` `tapped` (only if a copy is chosen) | Vesuva, Echoing Deeps | 14: tapped is part of how the copy enters, not an exception a later copy effect cancels; "Lands you control enter untapped" applied after it untaps it |
+| 2 | copy candidates in another zone (`of.zone`) or one given object (`of.is`) | Body Double, Dynamic Cloner (a test card) | 15: a card in another zone can be copied even while it enters at the same time (it's still in its zone as the choice is made; Port Town's ruling by analogy) |
+| 3 | "can't enter" restrictions (614.17d), `object_in_from_zone` | Grafdigger's Cage | 19: checked as modified so far, each time an effect is to be chosen and as it would happen; then only self-replacement effects (614.17c), so a permanent that can't enter as itself can't become a copy that could (the Cage's Phyrexian Metamorph ruling); the Cage looks at the card where it is (its ruling) |
+| 4 | who puts counters (`by` on events and patterns, `enter.counters_by`), `modify_count` `divide` | Vorinclex, Monstrous Raider | 16: an event without `by` is put by the object's controller (or the player they're put on); an instruction's counters by its effect's controller; damage results by the source's controller (120.3b, d). **Reading 6 changed**: counters different players' sources put on one recipient at the same time are one event per player (as our decided entry `damage-counters-put-by-different-players-are-separate-events`) |
+| 5 | `redirect_next` with a remaining amount (`shield`) | Harm's Way, Shining Shoal | 17: the redirected part changes recipient, the rest stays a second event not offered again (614.5); the controller chooses, event by event in the step's order, how much each gives up |
+| 6 | `change_destination` `counters`, zone changes `with_counters` | Dauthi Voidwalker | **21 (a behaviour change)**: a card changing zones off the battlefield is a new object with only `with_counters` (CR 400.7); before it kept its counters |
+| 7 | filters `not_subtypes` | Grumgully, the Generous | — |
+| 8 | templates `remove_all_damage`, `destroy` (object: event object, source, or one) | umbra armor | 20: "remove all damage ... and destroy this Aura" in that order after the step's other events (its reading 3); the Aura destroyed by what destroyed the creature (its cause and spell); destroyed at the same time as the creature, the later destruction finds it gone |
+| 9 | template `reveal` (with `behold`) as an entering cost | Port Town and the other reveal lands, behold | 18: revealing records no decision or event (nothing moves, 701.20b) and the permanent enters with the step's other events (unlike reading 3's costs) |
 
-2. **Entering as a copy of a card that isn't on the battlefield** (Body Double, Dynamic
-   Cloner of the engine's copy property tests: about 100 groups with "entering as a copy of
-   an object that isn't a permanent" and 23 token copies of one). Oracle: Body Double, "You
-   may have this creature enter as a copy of any creature card in a graveyard." CR 707.2
-   (copiable values), 707.9, 614.1c, 614.12 (the permanent's "as enters"/"enters with"
-   abilities as it would exist). Body Double rulings (2007-02-01): "You don't have to choose
-   a card to copy. If you don't, Body Double enters as a 0/0 creature and is probably put
-   into your graveyard immediately, unless something is increasing its toughness to keep it
-   alive." and "Treat Body Double as though it were the chosen card entering. Any "As this
-   card enters," "This card enters with," and "When this card enters" abilities of the
-   chosen card will work." What's needed: copy candidates in a zone other than the
-   battlefield (a filter with a zone: "creature card in a graveyard"), or one given object
-   ("a card exiled with it", any zone); the copy takes that card's copiable values (its
-   characteristics as given in the input) and its "this permanent ..." replacement effects
-   apply to the entering copy, as for a copy of a permanent.
-
-3. **"Can't enter the battlefield" (CR 614.17d)** (Grafdigger's Cage: after this item's
-   relevance check, only groups where something enters from the zones it names; the
-   remaining "untranslated restriction" skips). Oracle: Grafdigger's Cage, "Creature cards
-   in graveyards and libraries can't enter the battlefield." CR 614.17 (a "can't" effect),
-   614.17c (an event that can't happen can be replaced only by self-replacement effects),
-   614.17d (quoted in full from the CR: some "can't" effects modify whether a permanent can
-   enter; check the permanent as it would exist on the battlefield, taking into account
-   replacement effects that have already modified how it enters). Grafdigger's Cage ruling
-   (2019-07-12): "Look at the card as it exists in your graveyard to determine whether it can
-   enter the battlefield. For example, Sculpting Steel can be put onto the battlefield as a
-   copy of a creature, but Phyrexian Metamorph can't be put onto the battlefield, even if it
-   would copy a noncreature artifact." What's needed: a restriction on zone changes to the
-   battlefield, from given zones, by object filter, checked against the object as it is in
-   the zone it's leaving (Grafdigger's Cage), or as it would exist on the battlefield (the
-   general 614.17d wording); an object that can't enter stays where it is.
-
-4. **Who puts counters** (Vorinclex, Monstrous Raider, 27 groups). Oracle: "If you would
-   put one or more counters on a permanent or player, put twice that many of each of those
-   kinds of counters on that permanent or player instead. If an opponent would put one or
-   more counters on a permanent or player, they put half that many of each of those kinds
-   of counters on that permanent or player instead, rounded down." CR 122.6 (counters a
-   permanent enters with), 614.1a, 616.1. Rulings (2021-02-05): "Unlike many similar
-   effects, Vorinclex cares deeply about who is putting the counters on the permanent or
-   player to determine which of its two last abilities applies.", "If a permanent enters
-   the battlefield with counters on it, the effect causing the permanent to be given
-   counters may specify which player puts those counters on it. If the effect doesn't
-   specify a player, the object's controller puts those counters on it.", "If two or more
-   effects attempt to modify how many counters would be put onto a permanent you control,
-   you choose the order to apply those effects, no matter who controls the sources of
-   those effects." What's needed: the player putting counters in the counters event and a
-   pattern filter on that player relative to the effect's controller; a count modification
-   "half, rounded down".
-
-5. **Redirecting part of the damage** (Harm's Way, 24 groups; "RedirectNext" shapes about
-   60). Oracle: Harm's Way, "The next 2 damage that a source of your choice would deal to
-   you and/or permanents you control this turn is dealt to any target instead." CR 614.9
-   (redirection), 615.7 (a shield's remaining amount, by analogy), 616.1. Rulings
-   (2009-10-01): "If the chosen source would simultaneously deal damage to multiple
-   permanents you control (like Pyroclasm could) or to you and at least one permanent you
-   control (like Earthquake could), Harm's Way will redirect just 2 of that damage. It
-   won't redirect the next 2 damage that would be dealt to each recipient. You choose which
-   2 damage is redirected. ...", "If the chosen source would deal just 1 damage to you or a
-   permanent you control, Harm's Way's effect will redirect that damage and still have a
-   "shield" left for another 1 damage from that source later in the turn.", "... if that
-   permanent or player can't be dealt damage at the time the chosen source would deal
-   damage ..., the damage can't be redirected." What's needed: a one-use redirection of up
-   to N damage with a remaining amount, the controller choosing how much of simultaneous
-   damage it takes.
-
-6. **Exiled with a counter** (Dauthi Voidwalker, 23 groups). Oracle: "If a card would be
-   put into an opponent's graveyard from anywhere, instead exile it with a void counter on
-   it." CR 614.1a, 122.1 (counters on objects in any zone). Ruling (2021-06-18): "While
-   Dauthi Voidwalker is on the battlefield, nontoken creatures your opponents control won't
-   die. They'll be exiled instead. Abilities that would trigger when those creatures die
-   won't trigger." and "Tokens still die while Dauthi Voidwalker is on the battlefield."
-   What's needed: a change of destination that also puts counters on the moved card.
-
-7. **Not a subtype** (Grumgully, the Generous, 36 groups). Oracle: "Each other non-Human
-   creature you control enters with an additional +1/+1 counter on it." Rulings
-   (2019-10-04): "If a non-Human creature enters the battlefield as a copy of a Human
-   creature, it won't get a +1/+1 counter. Similarly, if a Human enters as a non-Human
-   creature, it will get a +1/+1 counter.", "A non-Human creature you control that would
-   enter the battlefield with no +1/+1 counters on it enters with one +1/+1 counter on
-   it.", "Any other non-Human creatures that enter the battlefield at the same time as
-   Grumgully won't get a +1/+1 counter." What's needed: an object filter excluding
-   subtypes.
-
-8. **Umbra armor** (CR 702.89a, 41 groups). "If enchanted permanent would be destroyed,
-   instead remove all damage marked on it and destroy this Aura." Hyena Umbra rulings
-   (2024-06-07), among them: "If a creature enchanted with an Aura that has umbra armor
-   would be destroyed by multiple state-based actions at the same time ..., umbra armor's
-   effect will replace all of them and save the creature.", "If a spell or ability would
-   destroy both an Aura with umbra armor and the creature it's enchanting at the same time,
-   umbra armor's effect will save the enchanted creature from being destroyed. Instead,
-   the spell or ability will destroy the Aura in two different ways at the same time, but
-   the result is the same as destroying it once.", "Umbra armor's effect is not
-   regeneration. Specifically, if umbra armor's effect is applied, the enchanted creature
-   does not become tapped and is not removed from combat as a result. Effects that say the
-   enchanted creature can't be regenerated won't prevent umbra armor's effect from being
-   applied.", "If a creature you control is enchanted with multiple Auras that have umbra
-   armor, and the enchanted creature would be destroyed, one of those Auras is destroyed
-   instead—but only one of them. You choose which one because you control the enchanted
-   creature." What's needed: replacing instructions "remove all damage marked on the event's
-   object" and "destroy the effect's source" (a destruction, so the source's own
-   regeneration or umbra-like effects apply to it).
-
-9. **An entering cost that reveals a card** (the "As this enters, you may reveal a [type]
-   card from your hand. If you don't, it enters tapped." lands, 100 and more groups of the
-   "AsEnters(Seq)" shape; "behold"). CR 614.1c, 614.12a. What's needed: an
-   `EnterOptionalCost` instruction "reveal a card matching a filter from your hand" (possible
-   only if such a card is in that hand; nothing moves).
+Checked against the readings' behaviour changes:
+- **Reading 6** now agrees with our decided register entry: the harness's label for it
+  (which hid exactly that difference) is removed, so a difference there would now be a
+  finding; none appeared in any source (the corpus decks' disagreements are the same 302,
+  none of them about counters). The entry notes the reference reads it the same.
+- **Reading 21** agrees with ours (CR 400.7: our engine makes a new object without
+  counters for every zone change); the harness compares counters on a card moved off the
+  battlefield as the move's (`with_counters`): Dauthi Voidwalker's void counter, and
+  Rayami's and Draugr Necromancer's exiles with counters, agree in every group.
+- No reference change looked wrong: the 82 disagreements the first run with the new
+  constructs found were all the harness's (below), and those left are at registered
+  readings.
 
 ## Remaining gaps
 
-- **The reference constructs above** (Vesuva's tapped copy, copies of cards not on the
-  battlefield, "can't enter", who puts counters, partial redirection, exile with counters,
-  "non-[subtype]", umbra armor, reveal costs): need a clean-room agent; then
-  `ast.rs`/`translate.rs` translate the shapes listed with each.
 - **Untranslated effects** are still the largest skip; `logs --shapes` lists them. The long
   tail is mostly "as enters" procedures our ability language expresses as instructions
   (`AsEnters(Seq)` with reveals, behold, dice, "choose one of" modes with counters,

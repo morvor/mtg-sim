@@ -72,6 +72,20 @@ afterwards).
    exceptions aren't translated); a token copy of a permanent that enters after the event
    creating it has the copied permanent's "this permanent ..." effects (CR 614.12, 707.2);
    madness (CR 702.35a: a discard of the card is exiled instead).
+   With the reference constructs a clean-room agent added for nversion-replacement-4
+   (the reference's README, readings 14–21): "enter tapped as a copy" (Vesuva); copies of
+   a card in a graveyard or in exile (Body Double, Echoing Deeps, the copy property tests'
+   Dynamic Cloner: the log gives those cards, with their replacement abilities, when a
+   permanent that may copy one enters); "can't enter the battlefield" (Grafdigger's Cage,
+   the card as it is where it is; other 614.17d effects, as it would enter); who puts
+   counters and "half that many, rounded down" (Vorinclex); "the next N damage ... is
+   dealt to ... instead" (Harm's Way, Shining Shoal: our division of N among the
+   recipients replayed for the reference's per-event amounts); "exile it with a void
+   counter on it" (Dauthi Voidwalker; our engine's counters put on the card as it moves
+   are part of the move, as the reference's `with_counters`); "non-[subtype]" (Grumgully);
+   umbra armor's "remove all damage from it and destroy this Aura" (our nested
+   destruction and the zone change it becomes are one event, as the reference's); reveal
+   and behold entering costs.
    `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
@@ -82,6 +96,10 @@ afterwards).
    (regeneration, shield counters; "can't be regenerated" is logged with the event) and
    the zone change's ("dies", Rest in Peace) together with the reference's one zone
    change, and the game afterwards.
+   A permanent our pipeline had enter that our engine then didn't put onto the battlefield
+   because a "can't enter" effect stops it (CR 614.17d: ours checks after the pipeline;
+   the permanent spell goes to its owner's graveyard, 608.3e) is compared as not entering
+   when the reference stopped it too.
    A life gain, a life loss and counters put outside any batch are logged as batches of
    their own (`Game::gain_life`, `lose_life`, `add_counters`), with the game afterwards
    (nversion-replacement-4).
@@ -105,13 +123,17 @@ afterwards).
    `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event`,
-   `damage-counters-put-by-different-players-are-separate-events`; added by
+   `damage-counters-put-by-different-players-are-separate-events` (no longer: the
+   reference reads it the same since nversion-replacement-4, its reading 6); added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with`,
    `land-played-this-way-enters-tapped-is-ordered`,
    `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
    entering together, some with a cost paid as they enter, which ours has enter at the same
-   time and the reference's reading 3 one after another,
-   `replacing-instructions-run-as-the-effect-applies`), and the summary counts
+   time and the reference's reading 3 one after another, and Kalitas's Zombie with the
+   counter of a Grumgully dying in the same event, which the reference's reading 3 has
+   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; a
+   face-down card the reference's Grafdigger's Cage stops and ours lets enter,
+   `face-down-entry-checked-as-the-face-down-card`), and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
