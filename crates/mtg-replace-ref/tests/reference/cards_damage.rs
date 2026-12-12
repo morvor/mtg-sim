@@ -640,6 +640,7 @@ fn life_doubler(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, na
         },
         Action::ModifyCount {
             multiply: 2,
+            divide: 1,
             add: 0,
         },
     ));

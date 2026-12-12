@@ -4,6 +4,7 @@
 use crate::event::{Cause, Target, TokenSpec};
 use crate::model::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// A player relative to an effect's controller ("you", "an opponent").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +26,8 @@ pub struct ObjFilter {
     pub not_types: Vec<CardType>,
     pub colors: Vec<Color>,
     pub subtypes: Vec<String>,
+    /// None of these subtypes ("non-Human").
+    pub not_subtypes: Vec<String>,
     pub name: Option<String>,
     pub token: Option<bool>,
     pub controller: Option<PlayerRel>,
@@ -76,6 +79,13 @@ pub enum Pattern {
         /// The player putting it there.
         #[serde(default)]
         by: Option<PlayerRel>,
+        /// Check `object` against the object as it is in the zone it's leaving, even when
+        /// it's entering the battlefield ("Creature cards in graveyards and libraries
+        /// can't enter the battlefield": Grafdigger's Cage's ruling, "Look at the card as
+        /// it exists in your graveyard"). Default: as it would exist on the battlefield
+        /// (CR 614.12, 614.17d).
+        #[serde(default)]
+        object_in_from_zone: bool,
     },
     Damage {
         #[serde(default)]
@@ -111,6 +121,10 @@ pub enum Pattern {
         /// "If an effect would put ..." (CR 614.16): not counters put as a cost.
         #[serde(default)]
         effect_only: bool,
+        /// The player putting them ("If you would put one or more counters ...",
+        /// Vorinclex, Monstrous Raider; CR 122.6a).
+        #[serde(default)]
+        by: Option<PlayerRel>,
     },
     /// One card draw (multiple draws are offered one at a time, CR 121.2).
     Draw {
@@ -326,6 +340,27 @@ pub enum Template {
         zones: Vec<Zone>,
         to: Zone,
     },
+    /// "Remove all damage marked on it" (umbra armor, CR 702.89a).
+    RemoveAllDamage {
+        object: ObjExpr,
+    },
+    /// "Destroy [it]" (CR 701.8): a destruction, so the effects on destructions apply to
+    /// it. When the replaced event is itself a destruction, this one has its cause and
+    /// its spell (umbra armor: "that spell or ability is what causes the Aura to be
+    /// destroyed instead"; lethal damage: the state-based action).
+    Destroy {
+        object: ObjExpr,
+    },
+    /// "Reveal a [filter] card from your hand" (CR 701.20; nothing moves, 701.20b). With
+    /// `behold`, "or choose a [filter] permanent you control" (CR 701.4a). Possible only
+    /// if there is such a card (or permanent); no decision is recorded for which one.
+    Reveal {
+        player: PlayerExpr,
+        #[serde(default)]
+        filter: ObjFilter,
+        #[serde(default)]
+        behold: bool,
+    },
     /// The same instruction for each player (bound as `each`), at once.
     ForEach {
         players: PlayersExpr,
@@ -360,9 +395,13 @@ pub enum PreventAmount {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
-    /// "... [put it into zone] instead": the same event with another destination.
+    /// "... [put it into zone] instead": the same event with another destination, and
+    /// with `counters` on the object there ("instead exile it with a void counter on it",
+    /// Dauthi Voidwalker; CR 122.1).
     ChangeDestination {
         to: Zone,
+        #[serde(default)]
+        counters: BTreeMap<String, u32>,
     },
     /// "Instead [do these]": the event is replaced by these instructions, in order.
     ReplaceWith {
@@ -393,8 +432,12 @@ pub enum Action {
     },
     /// "... enters under your control instead" (CR 616.1b).
     EnterUnderYourControl,
-    /// "... enters as a copy of ..." (CR 616.1c). Candidates: objects on the battlefield
-    /// matching `of`, not entering at the same time.
+    /// "... enters as a copy of ..." (CR 616.1c). Candidates: objects matching `of`, other
+    /// than the entering object; on the battlefield (not entering at the same time,
+    /// 614.12), unless `of.zone` names another zone ("any creature card in a graveyard",
+    /// Body Double) or `of.is` names one object (in whatever zone it is: "the exiled
+    /// card"). Cards in a zone other than the battlefield are candidates even when they
+    /// are entering at the same time (README reading 15).
     EnterAsCopy {
         #[serde(default)]
         of: ObjFilter,
@@ -402,6 +445,11 @@ pub enum Action {
         optional: bool,
         #[serde(default)]
         add_types: Vec<CardType>,
+        /// "... enter tapped as a copy of ...": it also enters tapped, only if a copy is
+        /// chosen (Vesuva's ruling: "If you don't choose a land on the battlefield,
+        /// Vesuva enters the battlefield untapped as itself").
+        #[serde(default)]
+        tapped: bool,
     },
     /// "... enters transformed" (CR 616.1d).
     EnterBackFaceUp,
@@ -461,6 +509,16 @@ pub enum Action {
     Redirect {
         to: Target,
     },
+    /// "The next N damage that [pattern] would deal ... is dealt to [to] instead" (Harm's
+    /// Way): redirects up to the effect's `shield` (the remaining N) of the damage, which
+    /// is reduced by what it redirects (as a prevention shield is, CR 615.7). Of damage
+    /// dealt at the same time, the effect's controller chooses how much each event gives
+    /// up (Harm's Way's ruling: "You choose which 2 damage is redirected"); a damage
+    /// event that gives up part of its damage becomes two (README reading 17). Nothing is
+    /// redirected, and the shield stays, if `to` can't be dealt damage (614.9).
+    RedirectNext {
+        to: Target,
+    },
     /// "Damage that would reduce your life total to less than N reduces it to N
     /// instead" (applies to the life loss that is damage's result, CR 120.4c, when it
     /// would take a life total of N or more below N; not to a life total already less
@@ -468,9 +526,13 @@ pub enum Action {
     LifeFloor {
         floor: i64,
     },
-    /// Counters, tokens, or life gained or lost: `count * multiply + add` (never below 0).
+    /// Counters, tokens, or life gained or lost: `count * multiply / divide + add`, the
+    /// division rounded down ("half that many ..., rounded down", Vorinclex), never below
+    /// 0. A `divide` of 0 is 1.
     ModifyCount {
         multiply: u32,
+        #[serde(default = "one")]
+        divide: u32,
         add: i64,
     },
     /// CR 614.8, 701.19.
@@ -517,6 +579,10 @@ fn battlefield() -> Vec<Zone> {
     vec![Zone::Battlefield]
 }
 
+fn one() -> u32 {
+    1
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Effect {
     pub id: EffectId,
@@ -538,7 +604,8 @@ pub struct Effect {
     /// of one simultaneous batch it changes (CR 615.8).
     #[serde(default)]
     pub uses: Option<u32>,
-    /// Remaining damage a "prevent the next N damage" shield prevents (CR 615.7).
+    /// Remaining damage a "prevent the next N damage" shield prevents (CR 615.7), or a
+    /// "the next N damage ... is dealt to ... instead" effect redirects (`redirect_next`).
     #[serde(default)]
     pub shield: Option<u32>,
 }
@@ -736,6 +803,10 @@ impl ObjFilter {
         self.subtypes.push(s.into());
         self
     }
+    pub fn not_subtype(mut self, s: &str) -> Self {
+        self.not_subtypes.push(s.into());
+        self
+    }
     pub fn named(mut self, n: &str) -> Self {
         self.name = Some(n.into());
         self
@@ -789,6 +860,7 @@ impl Pattern {
             to: vec![Zone::Battlefield],
             causes: vec![],
             by: None,
+            object_in_from_zone: false,
         }
     }
     pub fn dies(object: ObjFilter) -> Pattern {
@@ -798,6 +870,7 @@ impl Pattern {
             to: vec![Zone::Graveyard],
             causes: vec![],
             by: None,
+            object_in_from_zone: false,
         }
     }
     pub fn to_graveyard(object: ObjFilter) -> Pattern {
@@ -807,6 +880,7 @@ impl Pattern {
             to: vec![Zone::Graveyard],
             causes: vec![],
             by: None,
+            object_in_from_zone: false,
         }
     }
     /// "Would be destroyed": by an effect or by a state-based action (CR 701.8, 704.5g–h).
@@ -817,6 +891,7 @@ impl Pattern {
             to: vec![],
             causes: vec![Cause::Destroy, Cause::StateBasedDestroy],
             by: None,
+            object_in_from_zone: false,
         }
     }
     /// "Would be destroyed as the result of an effect" (CR 122.1c: shield counters).
@@ -827,6 +902,7 @@ impl Pattern {
             to: vec![],
             causes: vec![Cause::Destroy],
             by: None,
+            object_in_from_zone: false,
         }
     }
     pub fn damage(source: ObjFilter, recipient: RecipientFilter) -> Pattern {
@@ -841,6 +917,7 @@ impl Pattern {
             on,
             counter: counter.map(Into::into),
             effect_only: false,
+            by: None,
         }
     }
 }

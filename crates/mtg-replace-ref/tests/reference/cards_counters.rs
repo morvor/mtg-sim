@@ -33,6 +33,7 @@ fn vizier(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> Effec
         Pattern::counters(RecipientFilter::object(you_creature()), Some("-1/-1")),
         Action::ModifyCount {
             multiply: 1,
+            divide: 1,
             add: -1,
         },
     ))
@@ -152,6 +153,7 @@ fn doubling_season_battles_and_planeswalkers_enter_with_double() {
         counter: "loyalty".into(),
         amount: 1,
         by_effect: false,
+        by: None,
     }]);
     let out = s.run();
     assert_eq!(counters(&out, 10, "defense"), 10);
@@ -307,6 +309,7 @@ fn vizier_of_remedies_entering_with_counters() {
         Pattern::counters(RecipientFilter::object(you_creature()), Some("-1/-1")),
         Action::ModifyCount {
             multiply: 1,
+            divide: 1,
             add: -1,
         },
     ));
