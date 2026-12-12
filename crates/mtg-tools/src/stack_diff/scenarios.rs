@@ -343,8 +343,8 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
             let s = cast(t, P1, "Lightning Bolt", &[&[o(b)]]).unwrap();
-            t.answer_targets(P0, &[o(g)]);
             cast(t, P0, "Deflection", &[&[o(s)]]);
+            t.answer_targets(P0, &[o(g)]);
             t.resolve_all();
         }),
         ("Deflection without another legal target", |t| {
@@ -360,8 +360,8 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let a = cast(t, P1, "Shock", &[&[pl(P0)]]).unwrap();
             let b = cast(t, P1, "Lightning Bolt", &[&[pl(P0)]]).unwrap();
             let c = cast(t, P0, "Cancel", &[&[o(a)]]).unwrap();
-            t.answer_targets(P1, &[o(b)]);
             cast(t, P1, "Misdirection", &[&[o(c)]]);
+            t.answer_targets(P1, &[o(b)]);
             t.resolve_all();
         }),
         // change.rs
@@ -370,9 +370,9 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let bear = t.battlefield(P0, "Runeclaw Bear");
             let elves = t.battlefield(P0, "Llanowar Elves");
             let s = cast(t, P1, "Arc Trail", &[&[o(bear)], &[o(elves)]]).unwrap();
+            cast(t, P0, "Redirect", &[&[o(s)]]);
             t.answer_targets(P0, &[o(elves)]);
             t.answer_targets(P0, &[o(bear)]);
-            cast(t, P0, "Redirect", &[&[o(s)]]);
             t.resolve_all();
         }),
         ("Redirect into an illegal final set", |t| {
@@ -380,9 +380,9 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let bear = t.battlefield(P0, "Runeclaw Bear");
             let elves = t.battlefield(P0, "Llanowar Elves");
             let s = cast(t, P1, "Arc Trail", &[&[o(bear)], &[o(elves)]]).unwrap();
+            cast(t, P0, "Redirect", &[&[o(s)]]);
             t.answer_targets(P0, &[o(elves)]);
             t.answer_targets(P0, &[]);
-            cast(t, P0, "Redirect", &[&[o(s)]]);
             t.resolve_all();
         }),
         ("Redirect keeps an illegal target", |t| {
@@ -399,8 +399,8 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let bear = t.battlefield(P0, "Grizzly Bears");
             let elves = t.battlefield(P1, "Llanowar Elves");
             let s = cast(t, P1, "Pacifism", &[&[o(bear)]]).unwrap();
-            t.answer_targets(P0, &[o(elves)]);
             cast(t, P0, "Redirect", &[&[o(s)]]);
+            t.answer_targets(P0, &[o(elves)]);
             t.resolve_all();
         }),
         ("Willbender must change the target", |t| {
@@ -419,8 +419,8 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let giant = t.battlefield(P1, "Hill Giant");
             t.battlefield(P0, "Hill Giant");
             let s = cast(t, P1, "Lightning Bolt", &[&[o(bear)]]).unwrap();
-            t.answer_targets(P0, &[o(giant)]);
             cast(t, P0, "Bolt Bend", &[&[o(s)]]);
+            t.answer_targets(P0, &[o(giant)]);
             t.resolve_all();
         }),
         ("Spellskite changes a target to itself", |t| {
@@ -451,20 +451,20 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Llanowar Elves");
             let s = cast_divided(t, P1, "Electrolyze", &[&[o(a), pl(P0)]], &[1, 1]).unwrap();
+            cast(t, P0, "Twincast", &[&[o(s)]]);
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[o(b)]);
             t.answer_targets(P0, &[pl(P1)]);
-            cast(t, P0, "Twincast", &[&[o(s)]]);
             t.resolve_all();
         }),
         ("Fork an Emerald Charm", |t| {
             main_phase(t, P1);
             let a = t.battlefield(P1, "Pacifism");
             let s = cast_modes(t, P1, "Emerald Charm", &[2], &[&[o(a)]]);
-            t.answer_yes(P0, false);
             if let Some(s) = s {
                 cast(t, P0, "Fork", &[&[o(s)]]);
             }
+            t.answer_yes(P0, false);
             t.resolve_all();
         }),
         (
@@ -473,9 +473,9 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
                 main_phase(t, P1);
                 let w = t.battlefield(P0, "Waterfall Aerialist");
                 let s = cast(t, P1, "Lightning Bolt", &[&[pl(P0)]]).unwrap();
+                cast(t, P0, "Reverberate", &[&[o(s)]]);
                 t.answer_yes(P0, true);
                 t.answer_targets(P0, &[o(w)]);
-                cast(t, P0, "Reverberate", &[&[o(s)]]);
                 t.resolve_all();
             },
         ),
@@ -657,10 +657,11 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
                 // Reading 11.
                 main_phase(t, P1);
                 let a = t.battlefield(P1, "Grizzly Bears");
-                t.battlefield(P0, "Paladin en-Vec");
+                let pal = t.battlefield(P0, "Paladin en-Vec");
                 let s = cast(t, P1, "Giant Growth", &[&[o(a)]]).unwrap();
-                t.answer_yes(P0, true);
                 cast(t, P0, "Fork", &[&[o(s)]]);
+                t.answer_yes(P0, true);
+                t.answer_targets(P0, &[o(pal)]);
                 t.resolve_all();
             },
         ),
@@ -670,10 +671,11 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
                 // Reading 22.
                 main_phase(t, P0);
                 let a = t.battlefield(P1, "Grizzly Bears");
-                t.battlefield(P1, "Hill Giant");
+                let h = t.battlefield(P1, "Hill Giant");
                 let s = cast(t, P0, "Blatant Thievery", &[&[o(a)]]).unwrap();
-                t.answer_yes(P1, true);
                 cast(t, P1, "Twincast", &[&[o(s)]]);
+                t.answer_yes(P1, true);
+                t.answer_targets(P1, &[o(h)]);
                 t.resolve_all();
             },
         ),
@@ -682,8 +684,8 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             main_phase(t, P0);
             let w = t.battlefield(P1, "Waterfall Aerialist");
             let s = cast(t, P0, "Lightning Bolt", &[&[o(w)]]).unwrap();
-            t.answer_yes(P0, false);
             cast(t, P0, "Twincast", &[&[o(s)]]);
+            t.answer_yes(P0, false);
             t.resolve_all();
         }),
         ("Redirect Arc Trail's first target onto its second", |t| {
@@ -692,10 +694,10 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let bear = t.battlefield(P0, "Runeclaw Bear");
             let elves = t.battlefield(P0, "Llanowar Elves");
             let s = cast(t, P1, "Arc Trail", &[&[o(bear)], &[o(elves)]]).unwrap();
+            cast(t, P0, "Redirect", &[&[o(s)]]);
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[]);
             t.answer_targets(P0, &[o(bear)]);
-            cast(t, P0, "Redirect", &[&[o(s)]]);
             t.resolve_all();
         }),
         ("Fiery Justice with no damage targets", |t| {
