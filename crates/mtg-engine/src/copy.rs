@@ -109,6 +109,7 @@ pub fn copy_spell(
         );
         if matches!(keep, Answer::Bool(true)) {
             // CR 707.10c, 115.7d: the copy's modes stay; any of its targets may be changed.
+            let _copying = crate::stack_export::CopyScope::enter();
             let changed = crate::target_rules::change_targets(
                 g,
                 controller,

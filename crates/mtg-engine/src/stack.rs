@@ -132,6 +132,15 @@ impl Game {
     /// Chooses modes and targets for a stack object as it's put on the stack. Returns
     /// false if a required choice can't be made (e.g. no legal targets).
     pub fn choose_modes_and_targets(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
+        let ok = self.choose_modes_and_targets_inner(id, body, ctx);
+        // The differential harness's record of the announcement (inert unless recording).
+        if crate::stack_export::recording() {
+            crate::stack_export::announced(self, id, body, ctx, ok);
+        }
+        ok
+    }
+
+    fn choose_modes_and_targets_inner(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
         if !crate::kw::choose_with_targets(self, id, body, ctx) {
@@ -648,19 +657,42 @@ impl Game {
         } else {
             ctx.source
         };
+        if !self.target_description_matches(spec, e, ctx) {
+            return false;
+        }
+        match e {
+            Entity::Player(p) => {
+                !self.player_untargetable(p, ctx.controller, source_obj)
+                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
+            }
+            Entity::Object(o) => {
+                !self.object_untargetable(o, ctx.controller, source_obj)
+                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
+                    && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
+            }
+        }
+    }
+
+    /// Whether `e` fits the description of the target slot (the kind of target, its zone
+    /// and its filter: CR 115.2, 115.4), before hexproof, shroud, protection and "can't
+    /// be the target" restrictions are considered (see [`Game::is_legal_target`]).
+    pub(crate) fn target_description_matches(
+        &self,
+        spec: &TargetSpec,
+        e: Entity,
+        ctx: &Ctx,
+    ) -> bool {
         match e {
             Entity::Player(p) => {
                 if !self.player(p).in_game() {
                     return false;
                 }
-                let ok = match &spec.what {
+                match &spec.what {
                     TargetKind::Player(f) => self.player_filter_matches(f, p, ctx),
                     TargetKind::AnyTarget => true,
                     TargetKind::ObjectOrPlayer(_, f) => self.player_filter_matches(f, p, ctx),
                     _ => false,
-                };
-                ok && !self.player_untargetable(p, ctx.controller, source_obj)
-                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
+                }
             }
             Entity::Object(o) => {
                 if !self.is_live(o) || ctx.casting_card == Some(o) {
@@ -670,7 +702,7 @@ impl Game {
                 if ob.phased_out {
                     return false;
                 }
-                let ok = match &spec.what {
+                match &spec.what {
                     TargetKind::Object(f) => {
                         ob.zone.kind().is_some_and(|z| target_zones(f).contains(&z))
                             && self.matches(o, f, ctx)
@@ -694,10 +726,7 @@ impl Game {
                         ob.zone == Zone::Stack && self.matches(o, f, ctx)
                     }
                     TargetKind::Player(_) => false,
-                };
-                ok && !self.object_untargetable(o, ctx.controller, source_obj)
-                    && !crate::kw::target_forbidden(self, spec, e, source_obj)
-                    && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
+                }
             }
         }
     }
@@ -1379,6 +1408,7 @@ impl Game {
         let priority = self.turn.priority.take();
         let outer = self.resolving.replace(top);
         crate::duration_windows::resolution_begins(self, top);
+        let exported = crate::stack_export::resolve_begin(self, top);
         if is_spell {
             self.resolve_spell(top);
         } else {
@@ -1386,6 +1416,7 @@ impl Game {
         }
         self.turn.priority = priority;
         self.flush_events();
+        crate::stack_export::resolve_end(self, exported);
         self.resolving = outer;
         // CR 104.6, 727: the resolved effect restarted the game.
         crate::restart::restart_if_requested(self);
@@ -1599,6 +1630,7 @@ impl Game {
             }
         }
         let (chosen, all_illegal) = self.recheck_targets(id, &body, &ctx);
+        crate::stack_export::rechecked(self, id, &body, &ctx, &chosen);
         if all_illegal && !crate::game_rules::resolves_despite_illegal_targets(&body) {
             // CR 608.2b: doesn't resolve.
             self.remove_from_stack(id);
@@ -1786,6 +1818,7 @@ impl Game {
         }
         let mut ctx = self.stack_ctx(id);
         let (chosen, all_illegal) = self.recheck_targets(id, &body, &ctx);
+        crate::stack_export::rechecked(self, id, &body, &ctx, &chosen);
         let si = o.stack.as_deref().unwrap().clone();
         if is_permanent {
             // CR 608.3
@@ -2034,7 +2067,7 @@ impl Game {
 /// which is a spell describe the spell itself (a "target artifact or creature spell"
 /// filter written `Or([Type(Artifact), Type(Creature)])`, leaving the spell to the target
 /// kind, CR 109.2b): they allow a permanent only by saying "permanent".
-fn filter_allows_permanent(f: &Filter) -> bool {
+pub(crate) fn filter_allows_permanent(f: &Filter) -> bool {
     fn mentions_spell(f: &Filter) -> bool {
         match f {
             Filter::Spell => true,
@@ -2082,7 +2115,7 @@ fn distinct(v: &[Entity]) -> bool {
 /// The zones the objects a target filter describes are in (the battlefield unless it says
 /// otherwise): each alternative's own zone for "target creatures from the battlefield
 /// and/or creature cards from graveyards".
-fn target_zones(f: &Filter) -> Vec<ZoneKind> {
+pub(crate) fn target_zones(f: &Filter) -> Vec<ZoneKind> {
     let one = |f: &Filter| f.zone().unwrap_or(ZoneKind::Battlefield);
     // Objects an earlier instruction acted on, wherever that put them ("up to one target
     // creature card exiled this way"): the public zones they can be in.
