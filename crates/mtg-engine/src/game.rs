@@ -1642,10 +1642,10 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
         self.players[p.idx()].library = lib;
-        // CR 401.6: a revealed top card stops being revealed.
-        crate::zones::library_shuffled(self, p);
-        // CR 701.20d: revealed cards that are reordered stop being revealed.
+        // CR 701.20d: revealed cards that are reordered stop being revealed and become new
+        // objects (a revealed top card included: it's revealed anew, CR 401.6).
         crate::reveal::library_reordered(self, p);
+        crate::zones::library_shuffled(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.

@@ -172,8 +172,8 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 r.shuffled = true;
                 r.kept += 1;
                 // CR 401.6, 701.20d, 701.23h: what shuffling ends.
-                crate::zones::library_shuffled(g, *player);
                 crate::reveal::library_reordered(g, *player);
+                crate::zones::library_shuffled(g, *player);
                 crate::search_rules::library_shuffled(g, *player);
                 g.emit(Event::Shuffled { player: *player });
             }
@@ -181,8 +181,8 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 r.libraries.insert(*library);
                 r.shuffled = true;
                 r.kept += 1;
-                crate::zones::library_shuffled(g, *library);
                 crate::reveal::library_reordered(g, *library);
+                crate::zones::library_shuffled(g, *library);
                 crate::search_rules::library_shuffled(g, *library);
                 g.emit(Event::ShuffledByAnother {
                     library: *library,

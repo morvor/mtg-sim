@@ -23,15 +23,9 @@ pub const CLASHED: &str = "clash";
 
 /// Moves cards already in `p`'s library: `top` on top (first on top), `bottom` on the
 /// bottom (first at the very bottom), as a scry decision orders them.
+/// Revealed cards that are reordered become new objects (CR 701.20d).
 fn arrange(g: &mut Game, p: PlayerId, top: &[ObjectId], bottom: &[ObjectId]) {
-    let lib = &mut g.players[p.idx()].library;
-    lib.retain(|c| !top.contains(c) && !bottom.contains(c));
-    for (i, c) in bottom.iter().enumerate() {
-        lib.insert(i, *c);
-    }
-    for c in top.iter().rev() {
-        lib.push(*c);
-    }
+    crate::library::put_on_top_and_bottom(g, p, top, bottom);
     g.dirty = true;
 }
 

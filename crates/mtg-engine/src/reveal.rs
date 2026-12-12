@@ -162,26 +162,65 @@ pub fn is_revealed(g: &Game, card: ObjectId) -> bool {
         .any(|r| r.card == card && still_revealed(g, r))
 }
 
-/// `p`'s library was shuffled or otherwise reordered: the revealed cards in it stop being
-/// revealed and become new objects (CR 701.20d).
+/// `p`'s library was shuffled: every card in it is reordered (CR 701.20d), see
+/// [`reordered`].
 pub fn library_reordered(g: &mut Game, p: PlayerId) {
+    let all = g.player(p).library.clone();
+    reordered(g, p, &all);
+}
+
+/// The hook every reordering of a library goes through (CR 701.20d: "If cards in a
+/// player's library are shuffled or otherwise reordered, any revealed cards that are
+/// reordered stop being revealed and become new objects."): `cards`, in `p`'s library,
+/// were reordered — shuffled, or put in a position of the library by an instruction
+/// (`library::rearranged` says which cards such an instruction reorders, register
+/// `library-reorder-which-cards`). Those of them that are revealed now — by an effect
+/// that still needs them (CR 701.20a; reveals that have ended are forgotten first), as
+/// the revealed top card of the library (CR 401.6), or while a permission to play them
+/// lasts — stop being revealed and become new objects. Returns the new objects, as
+/// (old, new) pairs.
+pub fn reordered(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec<(ObjectId, ObjectId)> {
+    // Reveals that have ended don't make cards new objects.
+    prune(g);
     // A card revealed more than once (CR 701.20c: by two reveal-until loops of one
-    // effect, Indomitable Creativity) has a record per reveal; it becomes one new object.
-    let mut in_library: Vec<ObjectId> = Vec::new();
-    for c in g.reveals.revealed.iter().map(|r| r.card) {
-        if g.is_live(c) && g.obj(c).zone == Zone::Library(p) && !in_library.contains(&c) {
-            in_library.push(c);
+    // effect, Indomitable Creativity) becomes one new object.
+    let mut revealed: Vec<ObjectId> = Vec::new();
+    for c in cards {
+        let c = g.current(*c);
+        if g.is_live(c)
+            && g.obj(c).zone == Zone::Library(p)
+            && !revealed.contains(&c)
+            && is_revealed(g, c)
+        {
+            revealed.push(c);
         }
     }
-    if in_library.is_empty() {
-        return;
-    }
-    g.reveals.revealed.retain(|r| !in_library.contains(&r.card));
-    for c in in_library {
+    let mut out = Vec::new();
+    for c in revealed {
+        g.reveals.revealed.retain(|r| r.card != c);
+        // A revealed top card stops being revealed: the top card is revealed anew (a new
+        // object already, so not again a new one, CR 401.6).
+        g.zones.revealed_top.retain(|(q, t)| !(*q == p && *t == c));
         let new = g.create_incarnation(c, Zone::Library(p));
         if let Some(slot) = g.players[p.idx()].library.iter_mut().find(|x| **x == c) {
             *slot = new;
         }
+        for (_, t) in g.zones.looked_top.iter_mut().filter(|(_, t)| *t == c) {
+            *t = new;
+        }
+        for (_, t) in g.zones.looked_top_by.iter_mut().filter(|(_, t)| *t == c) {
+            *t = new;
+        }
+        g.log(|g| {
+            format!(
+                "{} is reordered in its library: a new object",
+                g.describe(new)
+            )
+        });
+        out.push((c, new));
     }
-    g.dirty = true;
+    if !out.is_empty() {
+        g.dirty = true;
+    }
+    out
 }

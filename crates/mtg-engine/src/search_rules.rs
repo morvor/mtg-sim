@@ -651,15 +651,8 @@ fn place_in_library(
     };
     let ordered: Vec<ObjectId> = order.into_iter().map(|i| cards[i]).collect();
     match pos {
-        LibraryPosition::FromTop(n) => {
-            let lib = &mut g.players[owner.idx()].library;
-            lib.retain(|c| !ordered.contains(c));
-            // Nth from the top (0-based), or the bottom if the library is too small.
-            let idx = lib.len().checked_sub(n as usize).unwrap_or(0);
-            for c in ordered.iter() {
-                lib.insert(idx, *c);
-            }
-        }
+        // Nth from the top (0-based), or the bottom if the library is too small.
+        LibraryPosition::FromTop(n) => crate::library::put_from_top(g, owner, &ordered, n),
         _ => crate::library::put_on_top(g, owner, &ordered),
     }
 }
@@ -721,6 +714,8 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         let ordered: Vec<ObjectId> = order.into_iter().map(|i| cards[i]).collect();
         crate::library::put_on_top(g, owner, &ordered);
     }
+    // (A revealed card put back becomes a new object, CR 701.20d.)
+    let all: Vec<ObjectId> = all.into_iter().map(|o| g.current(o)).collect();
     ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
     true
 }
