@@ -136,6 +136,9 @@ fn announce(rec: &J, out: &mut Outcome) -> Result<(), String> {
     let item = &rec["item"];
     let n_modes = item["modal"]["modes"].as_u64().unwrap_or(0) as usize;
     let all_modes: Vec<usize> = (0..n_modes).collect();
+    if item["slots"].as_array().is_none_or(|v| v.is_empty()) {
+        return Err("skip: no target slots".into());
+    }
     let mut built = board(rec, false)?;
     // Candidates, instance by instance.
     for c in rec["engine"]["candidates"].as_array().into_iter().flatten() {
@@ -333,7 +336,10 @@ fn resolve(rec: &J, out: &mut Outcome) -> Result<(), String> {
         };
         out.differ("legal on resolution", show(&engine), show(&reference));
     }
-    if rec["engine"]["resolved"].is_boolean() {
+    if rec["item"]["resolves_despite"] == true {
+        out.not_checked
+            .push("\"still resolves if its target becomes illegal\"".into());
+    } else if rec["engine"]["resolved"].is_boolean() {
         let ev = built.game.resolve(id);
         let reference = !ev.iter().any(|e| matches!(e, Event::DidNotResolve(_)));
         let engine = rec["engine"]["resolved"] == true;

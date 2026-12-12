@@ -234,9 +234,13 @@ impl Game {
                 match ans {
                     Answer::Indices(v) if valid(&v) => v,
                     _ => {
+                        // At least one mode when one can be chosen, never more than
+                        // the maximum ("choose up to X" with X = 0 chooses none, CR
+                        // 700.2b).
+                        let want = min.max(1).min(max) as usize;
                         let mut v: Vec<usize> = Vec::new();
                         for m in available.iter().copied() {
-                            if v.len() >= min.max(1) as usize {
+                            if v.len() >= want {
                                 break;
                             }
                             v.push(m);
@@ -651,6 +655,14 @@ impl Game {
         // it's legal for one of them.
         if spec.per_player.is_some() && ctx.iter_player.is_none() {
             return crate::per_player_targets::legal_for_any_player(self, spec, e, ctx, stack_obj);
+        }
+        // CR 115.5: a spell or ability on the stack is an illegal target for itself (a
+        // filter that reaches the stack, "target spell, nonland permanent, or card in a
+        // graveyard", would otherwise find it).
+        if e == Entity::Object(stack_obj)
+            && self.try_obj(stack_obj).is_some_and(|o| o.zone == Zone::Stack)
+        {
+            return false;
         }
         let source_obj = if self.is_live(stack_obj) {
             Some(stack_obj)
@@ -2101,7 +2113,7 @@ fn filter_mentions_attached(f: &Filter) -> bool {
 /// Whether the description of target slot `spec` refers to the target chosen for slot
 /// `j` ("that player", "with equal or lesser mana value": `Sel::Target(j)`; "that player or
 /// that planeswalker's controller", Searing Blaze: `PlayerRel::TargetOrController(j)`).
-fn mentions_target(spec: &TargetSpec, j: usize) -> bool {
+pub(crate) fn mentions_target(spec: &TargetSpec, j: usize) -> bool {
     let what = format!("{:?}", spec.what);
     what.contains(&format!("Target({j})")) || what.contains(&format!("TargetOrController({j})"))
 }

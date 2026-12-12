@@ -193,13 +193,37 @@ pub fn filter(f: &J) -> Result<Filter, String> {
     }
 }
 
+/// A "for each opponent ... that player controls" filter: also controlled by the instance's
+/// player.
+fn bound_filter(f: Filter) -> Filter {
+    let b = |p: Pred| Pred::And(vec![p, Pred::ControlledByBound]);
+    match f {
+        Filter::Permanent(p) => Filter::Permanent(b(p)),
+        Filter::Spell(p) => Filter::Spell(b(p)),
+        Filter::SpellOrAbility(p) => Filter::SpellOrAbility(b(p)),
+        Filter::CardInGraveyard { yours, pred } => Filter::CardInGraveyard {
+            yours,
+            pred: b(pred),
+        },
+        Filter::Or(v) => Filter::Or(v.into_iter().map(bound_filter).collect()),
+        f => f,
+    }
+}
+
 /// The reference's definition of the record's spell or ability (targets only: its
 /// instructions aren't compared).
 pub fn def(item: &J, with_division: bool) -> Result<SpellDef, String> {
     let mut slots = Vec::new();
     for s in item["slots"].as_array().into_iter().flatten() {
+        let mut f = filter(&s["filter"])?;
+        if s["for_each_opponent"] == true {
+            // The tag says what the slot describes for some opponent; the object must be
+            // controlled by the instance's own (the export checks that the description
+            // implies it).
+            f = bound_filter(f);
+        }
         let mut slot = TargetSlot::range(
-            filter(&s["filter"])?,
+            f,
             s["min"].as_u64().unwrap_or(0) as usize,
             s["max"].as_u64().map(|m| m as usize),
         );

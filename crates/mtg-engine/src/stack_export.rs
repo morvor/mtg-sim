@@ -893,6 +893,19 @@ impl<'a> Board<'a> {
             }
         }
         let ids = self.universe(extra);
+        // The reference has no range of influence (CR 801): every player and object must be
+        // within the controller's.
+        let src = Some(self.item);
+        for p in g.players_in_game() {
+            if !crate::multiplayer::range::sees_player(g, self.ctl, src, p) {
+                return Err("range of influence".into());
+            }
+        }
+        for o in &ids {
+            if g.is_live(*o) && !crate::multiplayer::range::sees_object(g, self.ctl, src, *o) {
+                return Err("range of influence".into());
+            }
+        }
         for (s, ctx) in slots {
             self.tag_slot(s, ctx, &ids)?;
         }
@@ -944,6 +957,15 @@ fn modal_json(g: &Game, body: &Body, ctx: &Ctx) -> Result<J, String> {
 fn item_json(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, slots: &[J]) -> Result<J, String> {
     let o = g.obj(id);
     let si = o.stack.as_deref().ok_or("not on the stack")?;
+    if matches!(si.kind, StackKind::Spell) {
+        // Not modelled by the reference (its README): bestow and mutate (CR 608.3b).
+        if si.cast.paid.iter().any(|p| p == "bestow") {
+            return Err("bestow".into());
+        }
+        if crate::keyword_impls::is_mutating(g, id) {
+            return Err("mutate".into());
+        }
+    }
     let (kind, source) = match &si.kind {
         StackKind::Spell => ("spell", id),
         StackKind::Activated { source, .. } => ("activated", *source),
@@ -961,6 +983,9 @@ fn item_json(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, slots: &[J]) -> Res
         "modal": modal_json(g, body, ctx)?,
         "x": si.x,
         "slots": slots,
+        // "This ability still resolves if its target becomes illegal." (an exception to
+        // CR 608.2b the reference doesn't model).
+        "resolves_despite": crate::game_rules::resolves_despite_illegal_targets(body),
     }))
 }
 
@@ -1384,6 +1409,15 @@ fn stack_item_board(
     let mut ctx = g.stack_ctx(id);
     ctx.target_legality = true;
     let slots = slots_of(body);
+    // A slot whose description names another slot's target ("another target creature that
+    // player controls") is tagged for the targets chosen; a change or copy that moves the
+    // other target would need it evaluated again.
+    for s in &slots {
+        let others = slots.iter().filter(|x| x.mode == s.mode).count();
+        if (0..others).any(|j| crate::stack::mentions_target(&s.spec, j)) {
+            return Err("a target described by another target".into());
+        }
+    }
     let inactive: BTreeSet<usize> = slots
         .iter()
         .filter(|s| s.spec.condition.is_some())
@@ -1447,6 +1481,13 @@ pub fn copy_with_target(
             return rec;
         }
         let body = g.stack_body(spell);
+        let o = g.obj(spell);
+        if o.chars.colors != o.copiable.colors || o.chars.card_types != o.copiable.card_types {
+            // The copy has the copiable values, not the effects on the original (CR 707.2);
+            // the reference copies what the original is.
+            rec["skip"] = json!("the original's characteristics differ from its copiable values");
+            return rec;
+        }
         match stack_item_board(g, spell, &body) {
             Ok((j, _)) => {
                 if let J::Object(m) = j {
