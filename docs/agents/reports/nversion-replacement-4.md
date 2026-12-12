@@ -494,18 +494,19 @@ The run after the merge had one disagreement to triage, in the corpus-biased ran
 The weekly job's configuration (`scripts/replace_compare.sh 300`), the engine-test log from
 `MTG_REPLACE_LOG=... cargo test -q -p mtg-engine` given to the script with
 `REPLACE_COMPARE_TESTS_LOG`. "Review": the review's code before the merge (engine tests
-35,172 passed, 0 failed; the script exits 0). "As landed": after the merge and #17's fix
-(engine tests 35,200 passed, 0 failed; the script exits 0).
+35,172 passed, 0 failed; the script exits 0). "As landed": after the merges (cr-update-2026-11,
+then library-reveal-fixes, which landed meanwhile) and #17's fix (engine tests 35,215
+passed, 0 failed; the script exits 0).
 
 | Source | Implementer (Dec 12) | Review | As landed |
 |---|---|---|---|
 | Scenarios | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 |
-| Engine tests | 9,066 / 9,013 / 53 / 55,405 / 3,273 | 9,066 / 9,013 / 53 / 55,398 / 3,284 | 9,073 / 9,020 / 53 / 55,438 / 3,293 |
+| Engine tests | 9,066 / 9,013 / 53 / 55,405 / 3,273 | 9,066 / 9,013 / 53 / 55,398 / 3,284 | 9,077 / 9,024 / 53 / 55,445 / 3,293 |
 | Random decks (`--min-applied 2`) | 25 / 22 / 3 / 0 / 14 | 25 / 22 / 3 / 0 / 14 | 26 / 23 / 3 / 0 / 14 |
-| Corpus-biased random decks | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,870 / 3,814 / 56 / 24,455 / 1,350 |
+| Corpus-biased random decks | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,870 / 3,814 / 56 / 24,452 / 1,350 |
 | Corpus decks | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 |
 
-(compared / agree / disagree / trivial / skipped.) As landed: 20,126 groups compared, every
+(compared / agree / disagree / trivial / skipped.) As landed: 20,130 groups compared, every
 disagreement at a registered reading, 0 to triage in every source: engine tests and
 scenarios as below; random decks `damage-life-loss-per-source` 2,
 `replacing-instructions-run-as-the-effect-applies` 1; corpus-biased 49 and 7 (the merged
