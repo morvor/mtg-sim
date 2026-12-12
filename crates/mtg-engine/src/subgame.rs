@@ -57,6 +57,13 @@ pub struct SubgameState {
     /// the subgame before it restarted; those cards are now cards of the restarted
     /// subgame (CR 727.2, 729.4a).
     pub brought_before_restart: Vec<ObjectId>,
+    /// While a subgame played from this game is in progress: this game's commanders whose
+    /// cards moved into it (from the command zone, CR 729.2c, or with the library, CR
+    /// 729.2). As their cards return (CR 729.5, 729.5c), each returning card's new object
+    /// follows the object it was (`GameObject::prev`, CR 400.7), so that it's the same
+    /// commander (CR 903.3: the designation is the card's): its commander damage is counted
+    /// under the same key (CR 903.10a, `commander_damage_key`).
+    pub commanders_away: Vec<ObjectId>,
 }
 
 /// A subgame in progress.
@@ -123,6 +130,11 @@ pub fn begin(g: &mut Game) -> Subgame {
                 g.command.retain(|x| *x != id);
                 moved.push(id);
             }
+        }
+    }
+    for id in &moved {
+        if g.obj(*id).is_commander {
+            g.subgames.commanders_away.push(*id);
         }
     }
     for id in moved {
@@ -340,9 +352,12 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
     commanders_elsewhere.sort_by_key(|(p, _)| rank(p));
     to_library.sort_by_key(|(p, _)| rank(p));
     to_decks.sort_by_key(|(p, _)| rank(p));
+    // The main-game commanders whose cards are coming back.
+    let mut away = std::mem::take(&mut g.subgames.commanders_away);
     for (owner, card, is_commander) in to_command {
-        let id = g.create_card_object(card, owner, Zone::Command);
-        g.objects[id.0 as usize].is_commander = is_commander;
+        let id = g.create_card_object(card.clone(), owner, Zone::Command);
+        let was = commander_returning(g, &mut away, owner, &card, id);
+        g.objects[id.0 as usize].is_commander = is_commander || was;
         g.command.push(id);
     }
     // A commander elsewhere in the subgame may be put into the main-game command zone
@@ -350,7 +365,8 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
     for (owner, card) in commanders_elsewhere {
         let prompt = format!("Put {} into the command zone?", card.name);
         if g.ask_yes_no(owner, None, &prompt, true) {
-            let id = g.create_card_object(card, owner, Zone::Command);
+            let id = g.create_card_object(card.clone(), owner, Zone::Command);
+            commander_returning(g, &mut away, owner, &card, id);
             g.objects[id.0 as usize].is_commander = true;
             g.command.push(id);
         } else {
@@ -358,7 +374,11 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
         }
     }
     for (owner, card) in to_library {
-        let id = g.create_card_object(card, owner, Zone::Library(owner));
+        let id = g.create_card_object(card.clone(), owner, Zone::Library(owner));
+        // A main-game commander's card is still its commander (CR 903.3).
+        if commander_returning(g, &mut away, owner, &card, id) {
+            g.objects[id.0 as usize].is_commander = true;
+        }
         g.players[owner.idx()].library.push(id);
     }
     for (owner, card) in to_decks {
@@ -377,6 +397,34 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
     g.subgames.last = Some(Box::new(sub));
     g.dirty = true;
     result
+}
+
+/// If `card`, returning to the main game as `id` (owned by `owner`), is the card of one of
+/// the main-game commanders that moved into the subgame (`away`), `id` follows that
+/// commander's object (CR 400.7, 903.3; see `SubgameState::commanders_away`) and it's
+/// taken off the list. Whether it was.
+fn commander_returning(
+    g: &mut Game,
+    away: &mut Vec<ObjectId>,
+    owner: PlayerId,
+    card: &Arc<CardDef>,
+    id: ObjectId,
+) -> bool {
+    let of = |g: &Game, o: &ObjectId, same: &dyn Fn(&Arc<CardDef>) -> bool| {
+        let o = g.obj(*o);
+        o.owner == owner && o.next.is_none() && o.card.as_ref().is_some_and(same)
+    };
+    let Some(i) = away
+        .iter()
+        .position(|o| of(g, o, &|c| Arc::ptr_eq(c, card)))
+        .or_else(|| away.iter().position(|o| of(g, o, &|c| c.name == card.name)))
+    else {
+        return false;
+    };
+    let old = away.remove(i);
+    g.objects[id.0 as usize].prev = Some(old);
+    g.objects[old.0 as usize].next = Some(id);
+    true
 }
 
 /// Shuffles each player's face-down supplementary-deck cards in the command zone
