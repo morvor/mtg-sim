@@ -798,8 +798,10 @@ mod tests {
     use super::*;
 
     /// Every scenario is recorded and the engine agrees with the reference on it, except
-    /// where a registered reading or a written-up reference bug explains the difference
-    /// (the nversion-stack-2 report).
+    /// where a registered reading explains the difference (the nversion-stack-2 report).
+    /// The reference bugs found (a trigger with no mode chosen, more targets than a divided
+    /// amount, Dennick's ban on cards in graveyards) were fixed in the reference: their
+    /// scenarios must agree.
     #[test]
     fn scenarios_agree() {
         let opts = Opts {
@@ -825,12 +827,10 @@ mod tests {
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![
-                (super::super::known::READING_LKI_RELATION, 1),
-                (super::super::known::REFBUG_NO_MODE_TRIGGER, 2),
-                (super::super::known::REFBUG_DIVISION_COUNT, 1),
-                (super::super::known::REFBUG_GRAVEYARD_BANS, 1),
-            ]
+            vec![(super::super::known::READING_LKI_RELATION, 1)]
         );
+        // No mode chosen for a "choose up to one" trigger, compared as such (CR 700.2b):
+        // Ravager Wurm's controller chose neither mode, Sawblade Slinger's had none to choose.
+        assert_eq!(t.checks.get("no mode chosen"), Some(&2), "{:?}", t.checks);
     }
 }

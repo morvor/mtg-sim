@@ -17,22 +17,43 @@ use crate::types::*;
 /// open ([`begin_copy_event`]) they're only noted, and made as it ends
 /// ([`end_copy_event`]), which returns them.
 pub fn additional_copies(g: &mut Game, spell: ObjectId, controller: PlayerId) -> Vec<ObjectId> {
+    additional_copies_except(g, spell, controller, &[])
+}
+
+/// [`additional_copies`] for a copy effect with exceptions ("Copy target instant or sorcery
+/// spell, except that the copy is red", Fork): the added copies are that effect's copies
+/// too, so they have its exceptions, made as each is created, before its new targets are
+/// chosen (CR 707.9b, 707.10c; see [`copy_spell_except`]).
+pub fn additional_copies_except(
+    g: &mut Game,
+    spell: ObjectId,
+    controller: PlayerId,
+    mods: &[crate::ability::Modification],
+) -> Vec<ObjectId> {
     if g.obj(spell).kind == ObjKind::StackAbility {
         return vec![];
     }
     if let Some(noted) = g.kw_state.copy_event.as_mut() {
-        if !noted.contains(&(spell, controller)) {
-            noted.push((spell, controller));
+        if !noted
+            .iter()
+            .any(|(s, p, _)| *s == spell && *p == controller)
+        {
+            noted.push((spell, controller, mods.to_vec()));
         }
         return vec![];
     }
-    make_additional_copies(g, spell, controller)
+    make_additional_copies(g, spell, controller, mods)
 }
 
-fn make_additional_copies(g: &mut Game, spell: ObjectId, controller: PlayerId) -> Vec<ObjectId> {
+fn make_additional_copies(
+    g: &mut Game,
+    spell: ObjectId,
+    controller: PlayerId,
+    mods: &[crate::ability::Modification],
+) -> Vec<ObjectId> {
     let n = additional_spell_copies(g, controller);
     (0..n)
-        .filter_map(|_| copy_spell(g, spell, controller, true))
+        .filter_map(|_| copy_spell_except(g, spell, controller, true, mods))
         .collect()
 }
 
@@ -82,7 +103,7 @@ pub fn end_copy_event(g: &mut Game, opened: bool) -> Vec<ObjectId> {
     let noted = g.kw_state.copy_event.take().unwrap_or_default();
     noted
         .into_iter()
-        .flat_map(|(spell, p)| make_additional_copies(g, spell, p))
+        .flat_map(|(spell, p, mods)| make_additional_copies(g, spell, p, &mods))
         .collect()
 }
 

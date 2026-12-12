@@ -269,6 +269,8 @@ impl Game {
                     }
                 }
             };
+            // The differential harness's record of the modes chosen (inert unless recording).
+            crate::stack_export::modes_picked(id, &picks);
             if (picks.len() as u32) < min && !(modal.optional && picks.is_empty()) {
                 return false;
             }
@@ -824,12 +826,17 @@ impl Game {
         let check = |r: &Restriction, rs: Option<ObjectId>, rc: PlayerId| -> bool {
             if let Restriction::CantBeTargeted { what, by: tr } = r {
                 // CR 109.2: a restriction about "creatures you control" is about permanents;
-                // a creature spell on the stack isn't one of them (Autumn's Veil doesn't
-                // stop Counterspell from targeting your creature spell), while one about
-                // spells is.
-                if ob.zone == Zone::Stack
+                // a creature spell on the stack or a creature card in a graveyard isn't one
+                // of them (Autumn's Veil doesn't stop Counterspell from targeting your
+                // creature spell, Dense Foliage's "Creatures can't be the targets of
+                // spells" doesn't stop Raise Dead), while one about spells, or about cards
+                // in graveyards (Dennick, Pious Apprentice, CR 109.2a), is.
+                if ob.zone != Zone::Battlefield
                     && !matches!(what, Filter::Source | Filter::Any)
-                    && !target_zones(what).contains(&ZoneKind::Stack)
+                    && !ob
+                        .zone
+                        .kind()
+                        .is_some_and(|z| target_zones(what).contains(&z))
                 {
                     return false;
                 }
@@ -2191,7 +2198,7 @@ pub(crate) fn target_zones(f: &Filter) -> Vec<ZoneKind> {
 /// Whether an amount to divide refers to an object or number the costs record ("the
 /// sacrificed artifact's mana value", "that Equipment's mana value") that isn't recorded
 /// yet: it's divided after the costs are paid (`Game::divide_after_costs`).
-fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
+pub(crate) fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
     let cost_vars = [
         vars::SACRIFICED,
         crate::zones::COST_UNATTACHED,

@@ -1645,10 +1645,14 @@ impl Game {
                         ));
                     }
                     if n > 0 {
-                        for c in crate::copy::additional_copies(self, o, ctx.controller) {
-                            crate::copy::add_copy_exceptions(self, c, ctx.controller, &fixed);
-                            copies.push(c);
-                        }
+                        // The copies an effect adds (Twinning Staff) are this effect's
+                        // copies, with its exceptions, made before their new targets too.
+                        copies.extend(crate::copy::additional_copies_except(
+                            self,
+                            o,
+                            ctx.controller,
+                            &fixed,
+                        ));
                     }
                 }
                 crate::copy::order_copies(self, ctx.controller, &copies);

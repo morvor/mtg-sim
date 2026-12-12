@@ -13,8 +13,9 @@
 //! - *modes*: the modes the engine let be chosen are the reference's modes with a legal
 //!   choice of targets, mode by mode (CR 700.2a);
 //! - *announcement*: the engine's modes, targets and division are a legal announcement for
-//!   the reference (`cast`, `activate`, `trigger`), and an announcement the engine found
-//!   impossible has no legal choice in the reference;
+//!   the reference (`cast`, `activate`, `trigger`), an announcement the engine found
+//!   impossible has no legal choice in the reference, and a modal triggered ability whose
+//!   controller chose no mode is removed from the stack in both (CR 700.2b);
 //! - *legal on resolution*: the targets the engine still found legal as the spell or ability
 //!   resolved are the reference's `legal_now` (CR 608.2b), and it resolved exactly when the
 //!   reference's `resolve` says so;
@@ -219,6 +220,23 @@ fn announce(rec: &J, out: &mut Outcome) -> Result<(), String> {
                 vec![]
             },
         };
+        // The reference activates an ability as its source's controller: an ability another
+        // player activated isn't replayed (its candidates, modes and possible targets, which
+        // the reference computes for the item's own controller, were compared above).
+        let other_activator = item["kind"] == "activated"
+            && item["source"]
+                .as_u64()
+                .and_then(|s| built.ids.get(&s))
+                .is_some_and(|s| {
+                    built.game.obj(*s).controller as u64 != item["controller"].as_u64().unwrap_or(0)
+                });
+        if other_activator {
+            out.not_checked.push(
+                "announcement of an ability activated by another player than its source's controller"
+                    .into(),
+            );
+            return Ok(());
+        }
         let r = announce_ref(&mut built, rec, ann, division)?;
         out.check("announcement");
         if let Err(e) = r {
@@ -226,6 +244,34 @@ fn announce(rec: &J, out: &mut Outcome) -> Result<(), String> {
                 "announcement",
                 format!("announced {}", show_instances(&built, &chosen)),
                 format!("illegal: {e}"),
+            );
+        }
+    } else if item["kind"] == "triggered"
+        && n_modes > 0
+        && rec["engine"]["picked_modes"]
+            .as_array()
+            .is_some_and(|v| v.is_empty())
+    {
+        // Its controller chose no mode ("choose up to one"), so it was removed from the
+        // stack (CR 700.2b, 603.3c): the reference removes it when no mode is announced.
+        let ann = Announcement {
+            x: item["x"].as_i64().unwrap_or(0) as i32,
+            ..Announcement::default()
+        };
+        let before = built.game.events.len();
+        let r = announce_ref(&mut built, rec, ann, true)?;
+        let removed = built.game.events[before..]
+            .iter()
+            .any(|e| matches!(e, Event::RemovedFromStack(_)));
+        out.check("no mode chosen");
+        if r.is_ok() || !removed {
+            out.differ(
+                "no mode chosen",
+                "removed from the stack".into(),
+                match r {
+                    Ok(_) => "put on the stack with no mode".into(),
+                    Err(e) => format!("refused, not removed: {e}"),
+                },
             );
         }
     } else {

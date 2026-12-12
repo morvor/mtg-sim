@@ -133,6 +133,26 @@ pub fn chars(o: &J) -> Result<Characteristics, String> {
             abilities: b["abilities"] == true,
         });
     }
+    // A permanent's bans on the objects in another zone ("Cards in graveyards can't be the
+    // targets of spells or abilities"): the reference's `ZoneBan`.
+    for b in o["zone_bans"].as_array().into_iter().flatten() {
+        let z = match b["zone"].as_str() {
+            Some("graveyard") => Zone::Graveyard,
+            Some("stack") => Zone::Stack,
+            Some("exile") => Zone::Exile,
+            Some("hand") => Zone::Hand,
+            Some("library") => Zone::Library,
+            z => return Err(format!("zone ban in zone {z:?}")),
+        };
+        c = c.zone_ban(
+            z,
+            TargetBan {
+                qualities: qualities(&b["q"])?,
+                spells: b["spells"] == true,
+                abilities: b["abilities"] == true,
+            },
+        );
+    }
     if o["ward"] == true {
         c = c.ward("");
     }

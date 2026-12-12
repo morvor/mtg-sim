@@ -22,10 +22,11 @@ pub struct KeywordState {
     /// (see `kw/payment_mana.rs`: "for each {B} or {R} spent this way").
     pub payments: Vec<Vec<crate::mana::ManaType>>,
     /// While one instruction copies a spell for each of several objects (one copy event,
-    /// `copy::begin_copy_event`): each spell copied in it, with the player who copied it,
-    /// whose added copies ("instead copy it that many times plus an additional time") are
-    /// made once, as the instruction ends. `None` otherwise.
-    pub copy_event: Option<Vec<(ObjectId, PlayerId)>>,
+    /// `copy::begin_copy_event`): each spell copied in it, with the player who copied it
+    /// and the copy effect's exceptions, whose added copies ("instead copy it that many
+    /// times plus an additional time") are made once, as the instruction ends. `None`
+    /// otherwise.
+    pub copy_event: Option<Vec<(ObjectId, PlayerId, Vec<crate::ability::Modification>)>>,
     /// During a state-based action check: the sector designations chosen for the creatures
     /// without one as the check began (CR 704.5u), given with the check's other actions,
     /// after its zone changes (`kw/space_sculptor.rs`).

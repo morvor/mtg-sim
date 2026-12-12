@@ -17,8 +17,10 @@
 //!   `Game::choose_modes_and_targets` for spells, activated and triggered abilities): the
 //!   legal targets of each instance of the word "target" as the engine computes them (CR
 //!   115, 601.2c, before the "another target" and relation filters narrow them for the
-//!   player), the modes that could be chosen (CR 700.2a), whether a choice could be made and
-//!   the modes, targets and division chosen (601.2c–d);
+//!   player), the modes that could be chosen (CR 700.2a), the modes chosen ([`modes_picked`],
+//!   also when the announcement then fails: a modal triggered ability with no mode chosen is
+//!   removed, 700.2b), whether a choice could be made and the modes, targets and division
+//!   chosen (601.2c–d);
 //! - per resolution of a spell or ability with targets (`"resolve"`, [`rechecked`],
 //!   [`resolve_begin`], [`resolve_end`]): which targets the engine found still legal (608.2b),
 //!   whether it resolved, and the events of its resolution;
@@ -42,7 +44,10 @@
 //! shroud, protection, "hexproof from" and "can't be the target of" are given in the
 //! reference's qualities (a color, monocolored, a card type, everything); a quality or
 //! restriction the vocabulary can't express is evaluated here against the targeting spell
-//! or ability and given as "everything" when it applies (counted in `pre`).
+//! or ability and given as "everything" when it applies (counted in `pre`). A permanent's
+//! "can't be the target" ability about the objects in another zone ("Cards in graveyards
+//! can't be the targets of spells or abilities") is the reference's zone ban on that
+//! permanent (`zone_bans`).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -69,6 +74,9 @@ struct Recorder {
     resolving: Vec<(ObjectId, J)>,
     /// The final set of targets the player chose in the change being recorded.
     attempt: Option<Vec<ChosenMode>>,
+    /// The modes chosen for each spell or ability being announced (`modes_picked`), until
+    /// its announcement is recorded.
+    picked: Vec<(ObjectId, Vec<usize>)>,
 }
 
 thread_local! {
@@ -143,6 +151,20 @@ impl Drop for CopyScope {
     }
 }
 
+/// Called by `Game::choose_modes_and_targets` once the modes of the modal spell or ability
+/// `id` are chosen (before its targets): the announcement's record keeps them, also when the
+/// announcement then fails (a triggered ability with no mode chosen is removed from the
+/// stack, CR 700.2b).
+pub fn modes_picked(id: ObjectId, picks: &[usize]) {
+    if !recording() {
+        return;
+    }
+    with_rec(|r| {
+        r.picked.retain(|(i, _)| *i != id);
+        r.picked.push((id, picks.to_vec()));
+    });
+}
+
 /// Runs an export, catching a panic (the record is then marked [`EXPORT_PANICKED`]).
 fn guarded(kind: &str, f: impl FnOnce() -> J) -> J {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
@@ -211,6 +233,18 @@ fn zone_name(z: Zone) -> &'static str {
         Zone::Hand(_) => "hand",
         Zone::Library(_) => "library",
         Zone::Exile => "exile",
+        _ => "other",
+    }
+}
+
+fn zone_kind_name(z: ZoneKind) -> &'static str {
+    match z {
+        ZoneKind::Battlefield => "battlefield",
+        ZoneKind::Stack => "stack",
+        ZoneKind::Graveyard => "graveyard",
+        ZoneKind::Hand => "hand",
+        ZoneKind::Library => "library",
+        ZoneKind::Exile => "exile",
         _ => "other",
     }
 }
@@ -310,10 +344,16 @@ fn slot_skip(spec: &TargetSpec) -> Option<String> {
         return Some("distribute up to N".into());
     }
     if let Some(g) = &spec.together {
-        if !matches!(
-            g,
-            TargetGroup::DifferentControllers | TargetGroup::ShareCardType
-        ) {
+        // A relation among one instance's targets says nothing about a single target ("target
+        // card from an opponent's graveyard" is one opponent's, `TargetGroup::SameOwner`):
+        // the slot is exported without it (`slot_json`).
+        let single = spec.max.as_const().is_some_and(|m| m <= 1);
+        if !single
+            && !matches!(
+                g,
+                TargetGroup::DifferentControllers | TargetGroup::ShareCardType
+            )
+        {
             return Some(format!("relation among targets: {}", group_name(g)));
         }
     }
@@ -387,10 +427,19 @@ fn slot_json(g: &Game, s: &Slot, active: bool, ctx: &Ctx) -> Result<J, String> {
     let t = tag(s.index, None);
     let min = g.target_min(spec, ctx);
     let max = g.eval_value(&spec.max, ctx).max(0) as usize;
+    // An amount a cost sets ("that Equipment's mana value", Captain America, First Avenger)
+    // isn't known as the targets are chosen: it's divided once the costs are paid (register
+    // `division-after-cost-amount`), so the slot has no amount to divide here.
+    let after_costs = spec
+        .divide
+        .as_ref()
+        .is_some_and(|d| crate::stack::amount_awaits_costs(d, ctx));
     let divided = match &spec.divide {
+        Some(_) if after_costs => None,
         Some(d) => Some(g.eval_value(d, ctx).max(0)),
         None => None,
     };
+    // (Another relation is on a slot of a single target, where it says nothing: `slot_skip`.)
     let relation = match &spec.together {
         Some(TargetGroup::DifferentControllers) => json!("different_controllers"),
         Some(TargetGroup::ShareCardType) => json!("share_card_type"),
@@ -406,6 +455,7 @@ fn slot_json(g: &Game, s: &Slot, active: bool, ctx: &Ctx) -> Result<J, String> {
         "for_each_opponent": spec.per_player.is_some(),
         "relation": relation,
         "divided": divided,
+        "divided_after_costs": after_costs,
         "text": spec.text,
     }))
 }
@@ -516,6 +566,9 @@ struct Board<'a> {
     /// Quality and restriction checks the vocabulary couldn't express, made here.
     pre: BTreeSet<String>,
     tags: BTreeMap<ObjectId, Vec<String>>,
+    /// The reference's `ZoneBan`s of each permanent: its bans on the objects in another zone
+    /// ("Cards in graveyards can't be the targets of spells or abilities").
+    zone_bans: BTreeMap<ObjectId, Vec<J>>,
 }
 
 impl<'a> Board<'a> {
@@ -526,6 +579,7 @@ impl<'a> Board<'a> {
             ctl,
             pre: BTreeSet::new(),
             tags: BTreeMap::new(),
+            zone_bans: BTreeMap::new(),
         }
     }
 
@@ -610,92 +664,168 @@ impl<'a> Board<'a> {
         Ok(())
     }
 
-    /// The "can't be the target" restrictions on `o` as the reference's bans.
-    fn bans(&mut self, o: ObjectId) -> Vec<J> {
+    /// The ban a "can't be the target of [whom]" restriction (`by`, of the source `rs`
+    /// controlled by `rc`) puts on what it restricts, as the reference's `TargetBan`, if it
+    /// applies to the spell or ability exported: a "whom" the vocabulary can't express is
+    /// evaluated here against it and given as "everything" when it applies (counted in `pre`).
+    fn ban_of(&mut self, by: &TargetRestriction, rs: Option<ObjectId>, rc: PlayerId) -> Option<J> {
         let g = self.g;
-        let ob = g.obj(o);
-        let mut out = Vec::new();
         let item = self.item;
         let ctl = self.ctl;
-        let mut one =
-            |r: &Restriction, rs: Option<ObjectId>, rc: PlayerId, pre: &mut BTreeSet<String>| {
-                let Restriction::CantBeTargeted { what, by } = r else {
-                    return;
-                };
-                if ob.zone == Zone::Stack
-                    && !matches!(what, Filter::Source | Filter::Any)
-                    && !crate::stack::target_zones(what).contains(&ZoneKind::Stack)
-                {
-                    return;
-                }
-                if !g.matches(o, what, &Ctx::new(rs, rc)) {
-                    return;
-                }
-                let all = || json!({"q": ["all"], "spells": true, "abilities": true});
-                match by {
-                    TargetRestriction::Any => out.push(all()),
-                    TargetRestriction::Sources(f) => {
-                        let (q, spells_only) = match f {
-                            Filter::And(v) if v.iter().any(|x| matches!(x, Filter::Spell)) => {
-                                let rest: Vec<Filter> = v
-                                    .iter()
-                                    .filter(|x| !matches!(x, Filter::Spell))
-                                    .cloned()
-                                    .collect();
-                                let rest = if rest.len() == 1 {
-                                    rest[0].clone()
-                                } else {
-                                    Filter::And(rest)
-                                };
-                                (qualities(&rest), true)
-                            }
-                            f => (qualities(f), false),
+        let all = || json!({"q": ["all"], "spells": true, "abilities": true});
+        match by {
+            TargetRestriction::Any => Some(all()),
+            TargetRestriction::Sources(f) => {
+                let (q, spells_only) = match f {
+                    Filter::And(v) if v.iter().any(|x| matches!(x, Filter::Spell)) => {
+                        let rest: Vec<Filter> = v
+                            .iter()
+                            .filter(|x| !matches!(x, Filter::Spell))
+                            .cloned()
+                            .collect();
+                        let rest = if rest.len() == 1 {
+                            rest[0].clone()
+                        } else {
+                            Filter::And(rest)
                         };
-                        match q {
-                            Some(q) => {
-                                out.push(json!({"q": q, "spells": true, "abilities": !spells_only}))
-                            }
-                            None => {
-                                pre.insert("can't be the target of [sources]".into());
-                                if g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc)) {
-                                    out.push(all());
-                                }
-                            }
-                        }
+                        (qualities(&rest), true)
                     }
-                    TargetRestriction::Opponents => {
-                        pre.insert("can't be the target of [opponents']".into());
-                        if g.are_opponents(ctl, rc) {
-                            out.push(all());
-                        }
-                    }
-                    TargetRestriction::OpponentsSources(f) => {
-                        pre.insert("can't be the target of [opponents' sources]".into());
-                        if g.are_opponents(ctl, rc)
-                            && g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc))
-                        {
-                            out.push(all());
-                        }
-                    }
-                    TargetRestriction::SpellsOrActivatedAbilities => {
-                        pre.insert("can't be the target of spells or activated abilities".into());
-                        if crate::target_rules::is_spell_or_activated(g, item) {
-                            out.push(all());
-                        }
+                    f => (qualities(f), false),
+                };
+                match q {
+                    Some(q) => Some(json!({"q": q, "spells": true, "abilities": !spells_only})),
+                    None => {
+                        self.pre.insert("can't be the target of [sources]".into());
+                        g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc))
+                            .then(all)
                     }
                 }
-            };
-        let mut pre = std::mem::take(&mut self.pre);
+            }
+            TargetRestriction::Opponents => {
+                self.pre
+                    .insert("can't be the target of [opponents']".into());
+                g.are_opponents(ctl, rc).then(all)
+            }
+            TargetRestriction::OpponentsSources(f) => {
+                self.pre
+                    .insert("can't be the target of [opponents' sources]".into());
+                (g.are_opponents(ctl, rc)
+                    && g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc)))
+                .then(all)
+            }
+            TargetRestriction::SpellsOrActivatedAbilities => {
+                self.pre
+                    .insert("can't be the target of spells or activated abilities".into());
+                crate::target_rules::is_spell_or_activated(g, item).then(all)
+            }
+        }
+    }
+
+    /// Whether a "can't be the target" restriction about `what` (of the source `rs`
+    /// controlled by `rc`) restricts `o`, as the engine applies it (`Game::object_untargetable`).
+    fn restricts(&self, what: &Filter, o: ObjectId, rs: Option<ObjectId>, rc: PlayerId) -> bool {
+        let g = self.g;
+        let zone = g.obj(o).zone;
+        if zone != Zone::Battlefield
+            && !matches!(what, Filter::Source | Filter::Any)
+            && !zone
+                .kind()
+                .is_some_and(|z| crate::stack::target_zones(what).contains(&z))
+        {
+            return false;
+        }
+        g.matches(o, what, &Ctx::new(rs, rc))
+    }
+
+    /// The "can't be the target" restrictions on `o` as the reference's bans (which it reads
+    /// on permanents only, its reading 10).
+    fn bans(&mut self, o: ObjectId) -> Vec<J> {
+        let g = self.g;
+        let mut out = Vec::new();
         for (s, c, r) in &g.statics.restrictions {
-            one(r, Some(*s), *c, &mut pre);
+            if let Restriction::CantBeTargeted { what, by } = r {
+                if self.restricts(what, o, Some(*s), *c) {
+                    out.extend(self.ban_of(by, Some(*s), *c));
+                }
+            }
         }
         for e in &g.rule_effects {
             if e.objects.as_ref().is_none_or(|v| v.contains(&o)) {
-                one(&e.restriction, e.source, e.controller, &mut pre);
+                if let Restriction::CantBeTargeted { what, by } = &e.restriction {
+                    if self.restricts(what, o, e.source, e.controller) {
+                        out.extend(self.ban_of(by, e.source, e.controller));
+                    }
+                }
             }
         }
-        self.pre = pre;
         out
+    }
+
+    /// A permanent's "can't be the target" ability about the objects in another zone ("Cards
+    /// in graveyards can't be the targets of spells or abilities", Dennick, Pious Apprentice)
+    /// as the reference's `ZoneBan` on that permanent (its reading 10), for each such zone
+    /// with objects it restricts. Err when the vocabulary can't express it: it restricts only
+    /// some of the objects in that zone (Tomik, Distinguished Advokist's land cards), its
+    /// source isn't a permanent on the battlefield, or it's an effect's.
+    fn collect_zone_bans(&mut self) -> Result<(), String> {
+        let g = self.g;
+        let off = |what: &Filter| -> Vec<ZoneKind> {
+            crate::stack::target_zones(what)
+                .into_iter()
+                .filter(|z| *z != ZoneKind::Battlefield)
+                .collect()
+        };
+        for (s, c, r) in &g.statics.restrictions {
+            let Restriction::CantBeTargeted { what, by } = r else {
+                continue;
+            };
+            for z in off(what) {
+                let in_zone: Vec<ObjectId> = g
+                    .objects_in_zone_kind(z)
+                    .into_iter()
+                    .filter(|o| g.is_live(*o))
+                    .collect();
+                let hit = in_zone
+                    .iter()
+                    .filter(|o| self.restricts(what, **o, Some(*s), *c))
+                    .count();
+                if hit == 0 {
+                    continue;
+                }
+                if hit < in_zone.len() {
+                    return Err("a ban on some of the objects in a zone off the battlefield".into());
+                }
+                let src = g.obj(*s);
+                if !g.is_live(*s) || src.zone != Zone::Battlefield || src.phased_out {
+                    return Err(
+                        "a ban on the objects in a zone off the battlefield from an object off it"
+                            .into(),
+                    );
+                }
+                if let Some(mut b) = self.ban_of(by, Some(*s), *c) {
+                    b["zone"] = json!(zone_kind_name(z));
+                    self.zone_bans.entry(*s).or_default().push(b);
+                }
+            }
+        }
+        for e in &g.rule_effects {
+            let Restriction::CantBeTargeted { what, .. } = &e.restriction else {
+                continue;
+            };
+            for z in off(what) {
+                let hit = g.objects_in_zone_kind(z).into_iter().any(|o| {
+                    g.is_live(o)
+                        && e.objects.as_ref().is_none_or(|v| v.contains(&o))
+                        && self.restricts(what, o, e.source, e.controller)
+                });
+                if hit {
+                    return Err(
+                        "an effect's ban on the objects in a zone off the battlefield".into(),
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     fn object(&mut self, o: ObjectId) -> J {
@@ -800,6 +930,7 @@ impl<'a> Board<'a> {
             "hexproof_from": hexproof_from,
             "protection": protection,
             "bans": bans,
+            "zone_bans": self.zone_bans.get(&o).cloned().unwrap_or_default(),
             "ward": c.has_keyword(KeywordKind::Ward),
             "tags": self.tags.get(&o).cloned().unwrap_or_default(),
             "item": item,
@@ -917,6 +1048,7 @@ impl<'a> Board<'a> {
                 return Err("range of influence".into());
             }
         }
+        self.collect_zone_bans()?;
         for (s, ctx) in slots {
             self.tag_slot(s, ctx, &ids)?;
         }
@@ -1008,6 +1140,12 @@ fn entities(v: &[Entity]) -> Vec<J> {
 /// Called by `Game::choose_modes_and_targets` once the modes and targets of the spell or
 /// ability `id` were chosen (`ok`), or couldn't be.
 pub fn announced(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, ok: bool) {
+    // The modes chosen for it, if it's modal and they were chosen.
+    let picked = with_rec(|r| {
+        let k = r.picked.iter().position(|(i, _)| *i == id)?;
+        Some(r.picked.remove(k).1)
+    })
+    .flatten();
     // Nothing to compare without targets or modes (most spells and abilities).
     if body.targets.is_empty() && body.modal.is_none() {
         let aura = g
@@ -1017,7 +1155,12 @@ pub fn announced(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx, ok: bool) {
             return;
         }
     }
-    let rec = guarded("announce", || announce_record(g, id, body, ctx, ok));
+    let mut rec = guarded("announce", || announce_record(g, id, body, ctx, ok));
+    if rec.get("skip").is_none() {
+        // The modes chosen (before the targets): a triggered ability whose controller chose
+        // none is removed from the stack (CR 700.2b), which `ok` alone doesn't tell.
+        rec["engine"]["picked_modes"] = json!(picked);
+    }
     push(rec);
 }
 
@@ -1567,6 +1710,7 @@ pub fn snapshot_test_game(_g: &mut Game) {
     with_rec(|r| {
         r.resolving.clear();
         r.attempt = None;
+        r.picked.clear();
     });
     if records.is_empty() || std::thread::panicking() {
         return;
