@@ -154,3 +154,206 @@ fn mana_added_for_tapping_a_permanent_for_colorless_is_planned() {
     t.settle();
     assert!(!payable(&t, "{2}"));
 }
+
+/// A land tapped for more than one mana ("{T}: Add {W}{U}.", Azorius Chancery) under
+/// Heartbeat of Spring: the extra mana is of either type it made, as the payment needs
+/// (CR 106.12a), and the payment makes the type it planned.
+#[test]
+fn the_type_a_two_mana_land_made_that_the_payment_needs_is_added() {
+    cr!("605.4a", "106.12a");
+    ruling!(
+        "Heartbeat of Spring",
+        "If you tap a land for more than one mana, you choose one type that was produced and add one mana of that type."
+    );
+    supported("Azorius Chancery");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Heartbeat of Spring");
+    t.battlefield(P0, "Azorius Chancery");
+    t.settle();
+    assert!(payable(&t, "{W}{U}{U}"));
+    assert!(payable(&t, "{W}{W}{U}"));
+    assert!(!payable(&t, "{W}{U}{B}"));
+    assert!(!payable(&t, "{W}{W}{W}"));
+    assert!(!payable(&t, "{4}"));
+}
+
+/// "Add three mana of any one color." (Lotus Field) under Heartbeat of Spring: the three
+/// mana are of one type, so the fourth is of that type too (CR 106.12a). (Item
+/// layers-perf-1's review: the three units' 125 ways of choosing types were too many to
+/// list one by one, and the extra mana was planned as mana of any color: {R}{R}{R}{G}.)
+#[test]
+fn mana_of_any_type_a_land_made_three_of_one_type_of_is_that_type() {
+    cr!("605.4a", "106.12a");
+    supported("Lotus Field");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Heartbeat of Spring");
+    t.battlefield(P0, "Lotus Field");
+    t.settle();
+    assert!(payable(&t, "{R}{R}{R}{R}"));
+    assert!(payable(&t, "{G}{G}{2}"));
+    assert!(payable(&t, "{4}"));
+    assert!(!payable(&t, "{R}{R}{R}{G}"));
+    assert!(!payable(&t, "{R}{G}{2}"));
+    assert!(!payable(&t, "{5}"));
+}
+
+/// Kinnan, Bonder Prodigy: "Whenever you tap a nonland permanent for mana, add one mana of
+/// any type that permanent produced." The extra mana is one of the types the permanent
+/// actually made (CR 106.12a), however its mana's types were chosen: two or three of one
+/// color (Zaxara, the Exemplary; Gilded Lotus), two in any combination of three colors
+/// (Relic of Sauron) or of the five (Sage of the Maze), and three in any combination of
+/// the five (Axebane Guardian with two other creatures with defender: more ways of choosing
+/// than the planner lists one by one). (Item layers-perf-1's review: the "one color" and
+/// "two in any combination of colors" sources were planned with mana of any other color.)
+#[test]
+fn kinnan_adds_a_type_the_tapped_permanent_made() {
+    cr!("605.4a", "106.12a");
+    supported("Kinnan, Bonder Prodigy");
+    let with_kinnan = |names: &[&str]| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Kinnan, Bonder Prodigy");
+        for n in names {
+            supported(n);
+            t.battlefield(P0, n);
+        }
+        t.settle();
+        t
+    };
+    // Kinnan alone (it has no mana ability).
+    let t = with_kinnan(&[]);
+    assert!(!payable(&t, "{1}"));
+    // "{T}: Add two mana of any one color."
+    let t = with_kinnan(&["Zaxara, the Exemplary"]);
+    assert!(payable(&t, "{B}{B}{B}"));
+    assert!(payable(&t, "{3}"));
+    assert!(!payable(&t, "{B}{B}{G}"));
+    assert!(!payable(&t, "{B}{G}{1}"));
+    assert!(!payable(&t, "{4}"));
+    // "{T}: Add three mana of any one color."
+    let t = with_kinnan(&["Gilded Lotus"]);
+    assert!(payable(&t, "{G}{G}{G}{G}"));
+    assert!(!payable(&t, "{G}{G}{G}{U}"));
+    assert!(!payable(&t, "{5}"));
+    // "{T}: Add two mana in any combination of {U}, {B}, and/or {R}."
+    let t = with_kinnan(&["Relic of Sauron"]);
+    assert!(payable(&t, "{U}{B}{U}"));
+    assert!(payable(&t, "{U}{B}{B}"));
+    // The Relic makes {U}{B} (not {U}{U}) and Kinnan {U}: the Relic's choice is made with
+    // the types planned for its own mana.
+    assert!(payable(&t, "{U}{U}{B}"));
+    assert!(payable(&t, "{R}{R}{R}"));
+    assert!(!payable(&t, "{U}{B}{R}"));
+    assert!(!payable(&t, "{U}{U}{G}"));
+    // "{T}: Add two mana in any combination of colors."
+    let t = with_kinnan(&["Sage of the Maze"]);
+    assert!(payable(&t, "{W}{U}{W}"));
+    assert!(payable(&t, "{W}{W}{U}"));
+    assert!(payable(&t, "{W}{U}{U}"));
+    assert!(payable(&t, "{G}{G}{G}"));
+    assert!(!payable(&t, "{W}{U}{B}"));
+    assert!(!payable(&t, "{4}"));
+    // "{T}: Add X mana in any combination of colors, where X is the number of creatures
+    // you control with defender." X = 3.
+    let t = with_kinnan(&["Axebane Guardian", "Wall of Wood", "Wall of Stone"]);
+    assert!(payable(&t, "{W}{U}{B}{W}"));
+    assert!(payable(&t, "{W}{W}{U}{B}"));
+    assert!(payable(&t, "{G}{G}{G}{G}"));
+    assert!(payable(&t, "{4}"));
+    assert!(!payable(&t, "{W}{U}{B}{R}"));
+    assert!(!payable(&t, "{5}"));
+}
+
+/// A triggered mana ability whose mana doesn't depend on the type made ("Whenever you tap
+/// a creature for mana, add an additional {G}.", Leyline of Abundance) adds its mana
+/// whichever types are chosen, however many ways there are to choose them.
+#[test]
+fn mana_added_whatever_type_was_made_is_planned_with_any_choice() {
+    cr!("605.4a");
+    supported("Leyline of Abundance");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Leyline of Abundance");
+    for n in ["Axebane Guardian", "Wall of Wood", "Wall of Stone"] {
+        supported(n);
+        t.battlefield(P0, n);
+    }
+    t.settle();
+    assert!(payable(&t, "{W}{U}{B}{G}"));
+    assert!(payable(&t, "{W}{U}{G}{G}"));
+    assert!(!payable(&t, "{W}{U}{B}{R}"));
+    assert!(!payable(&t, "{5}"));
+}
+
+/// On boards with triggered mana abilities whose mana depends on the types made, every cost
+/// of two to five symbols of the five colors and colorless is planned exactly when the
+/// payment then makes it: the plan has only mana the permanents and the abilities can make
+/// together (CR 605.4a, 106.12a), and the payment makes the types it planned (the triggered
+/// abilities' choices among the types made follow the plan). (Item layers-perf-1's review:
+/// many of these were planned and then not paid, e.g. Relic of Sauron with Kinnan for
+/// {U}{U}{B}, the Relic's two mana chosen as {U}{U}.)
+#[test]
+fn every_small_cost_is_planned_exactly_when_it_is_paid() {
+    cr!("605.4a", "106.12a");
+    let boards: [&[(PlayerId, &str)]; 9] = [
+        &[(P0, "Kinnan, Bonder Prodigy"), (P0, "Relic of Sauron")],
+        &[(P0, "Kinnan, Bonder Prodigy"), (P0, "Sage of the Maze")],
+        &[
+            (P0, "Kinnan, Bonder Prodigy"),
+            (P0, "Axebane Guardian"),
+            (P0, "Wall of Wood"),
+            (P0, "Wall of Stone"),
+        ],
+        &[
+            (P0, "Kinnan, Bonder Prodigy"),
+            (P0, "Zaxara, the Exemplary"),
+            (P0, "Gilded Lotus"),
+        ],
+        &[(P1, "Heartbeat of Spring"), (P0, "Azorius Chancery")],
+        &[
+            (P1, "Heartbeat of Spring"),
+            (P0, "City of Brass"),
+            (P0, "Mountain"),
+        ],
+        &[
+            (P1, "Heartbeat of Spring"),
+            (P0, "Mana Flare"),
+            (P0, "City of Brass"),
+            (P0, "Lotus Field"),
+        ],
+        &[
+            (P0, "Forsaken Monument"),
+            (P0, "Wastes"),
+            (P0, "Ancient Tomb"),
+            (P0, "City of Brass"),
+        ],
+        &[
+            (P0, "Leyline of Abundance"),
+            (P0, "Axebane Guardian"),
+            (P0, "Wall of Wood"),
+            (P0, "Wall of Stone"),
+        ],
+    ];
+    let symbols = ["{W}", "{U}", "{B}", "{R}", "{G}", "{C}"];
+    for cards in boards {
+        let mut t = TestGame::new(2);
+        for (p, name) in cards {
+            supported(name);
+            t.battlefield(*p, name);
+        }
+        t.settle();
+        let mut payable_costs = 0;
+        // Each multiset of two to five symbols, as nondecreasing lists of symbols.
+        for len in 2..=5 {
+            let mut at = vec![0usize; len];
+            loop {
+                let cost: String = at.iter().map(|i| symbols[*i]).collect();
+                payable_costs += payable(&t, &cost) as u32;
+                let Some(k) = (0..len).rev().find(|k| at[*k] + 1 < symbols.len()) else {
+                    break;
+                };
+                let next = at[k] + 1;
+                at[k..].iter_mut().for_each(|x| *x = next);
+            }
+        }
+        assert!(payable_costs > 0, "{cards:?}");
+    }
+}

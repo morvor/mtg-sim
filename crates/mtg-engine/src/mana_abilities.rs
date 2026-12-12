@@ -1317,6 +1317,17 @@ fn add_mana_with(
         // CR 106.5: mana of an undefined type isn't produced.
         return vec![];
     }
+    // The types a pending payment planned for this activation that are now made are taken
+    // off its hint: the types left are for the triggered mana abilities that trigger on it
+    // (CR 605.4a): Azorius Chancery tapped for {W}{U} with a {U} planned for Heartbeat of
+    // Spring's "one mana of any type that land produced" leaves {U} for it.
+    if let Some(hint) = g.mana_hint.as_mut() {
+        for t in &produced {
+            if let Some(i) = hint.iter().position(|h| h == t) {
+                hint.remove(i);
+            }
+        }
+    }
     // CR 106.12a: `add_mana` reports the permanent as tapped for mana.
     g.add_mana(p, units, ctx.source);
     produced
@@ -1436,16 +1447,24 @@ fn source_restriction_ok(g: &Game, p: PlayerId, source: &ManaSource, spend: &Spe
 
 /// The units of mana `p` gets when `obj` is tapped for mana making `units` (after
 /// replacement effects), with the mana the triggered mana abilities that trigger then add
-/// (CR 605.1b, 605.4a), as the alternatives a payment can choose from.
+/// (CR 605.1b, 605.4a), as the alternatives a payment can choose from. The first `one` of
+/// `units` are of one type chosen for them all ("Add three mana of any one color.",
+/// [`ManaSource::one_type`]).
 ///
-/// What those abilities add can depend on the type of mana the permanent made: "one mana of
-/// any type that land produced" (Heartbeat of Spring, Mana Flare) is mana of the type the
-/// land actually made (CR 106.12a; "you choose one type that was produced"), and an ability
-/// that triggers when it's tapped "for mana of the chosen color" or "for {C}" triggers only
-/// if it made that type (CR 106.12a). So when a unit could be one of several types (City of
-/// Brass) and what they add depends on the type chosen, each way of choosing the types is an
-/// alternative of its own, with what they add for it (one is used: it's one activation),
-/// as long as there are only a few ways (`each_choice`).
+/// What those abilities add can depend on the types of mana the permanent made: "one mana of
+/// any type that land produced" (Heartbeat of Spring, Mana Flare, Kinnan) is mana of a type
+/// the permanent actually made (CR 106.12a; "you choose one type that was produced"), and an
+/// ability that triggers when it's tapped "for mana of the chosen color" or "for {C}"
+/// triggers only if it made that type (CR 106.12a). So when a unit could be one of several
+/// types (City of Brass) and what they add depends on the types chosen, each way of choosing
+/// them is an alternative of its own, with what they add for it (one is used: it's one
+/// activation), as long as there are only a few ways ([`each_type_choice`]). With more
+/// (Axebane Guardian's "X mana in any combination of colors"), each type that one unit could
+/// be is an alternative, with that unit of that type, the others as they are, and what the
+/// abilities add for the mana it surely makes ([`each_type_of_one_unit`]): what such an
+/// ability adds for some of the types made it adds whatever else is made (one of the types
+/// made, or mana for a type being made), so no alternative has mana that can't be made
+/// (some combinations go unlisted).
 ///
 /// `any_triggers`: whether any permanent has a triggered mana ability
 /// ([`any_triggered_mana_abilities`]).
@@ -1454,34 +1473,166 @@ fn with_triggered_mana(
     p: PlayerId,
     obj: ObjectId,
     mut units: Vec<Vec<ManaType>>,
+    one: usize,
     any_triggers: bool,
 ) -> Vec<Vec<Vec<ManaType>>> {
     if !any_triggers {
         return vec![units];
     }
     let extra = triggered_mana_units(g, p, obj, &units);
-    if units.iter().any(|u| u.len() > 1) {
-        if let Some(choices) = each_choice(&units) {
-            let each: Vec<(Vec<Vec<ManaType>>, Vec<Vec<ManaType>>)> = choices
-                .into_iter()
-                .map(|c| {
-                    let e = triggered_mana_units(g, p, obj, &c);
-                    (c, e)
-                })
-                .collect();
-            if each.iter().any(|(_, e)| *e != extra) {
-                return each
-                    .into_iter()
-                    .map(|(mut c, e)| {
-                        c.extend(e);
-                        c
-                    })
-                    .collect();
-            }
+    if units.iter().all(|u| u.len() <= 1) {
+        units.extend(extra);
+        return vec![units];
+    }
+    let each: Vec<(Vec<Vec<ManaType>>, Vec<Vec<ManaType>>)> = match each_type_choice(&units, one) {
+        Some(choices) => choices
+            .into_iter()
+            .map(|c| {
+                let e = triggered_mana_units(g, p, obj, &c);
+                (c, e)
+            })
+            .collect(),
+        None => each_type_of_one_unit(&units, one)
+            .into_iter()
+            .map(|c| {
+                let sure: Vec<Vec<ManaType>> = c.iter().filter(|u| u.len() == 1).cloned().collect();
+                let e = triggered_mana_units(g, p, obj, &sure);
+                (c, e)
+            })
+            .collect(),
+    };
+    // What they add doesn't depend on the types chosen.
+    if each.iter().all(|(_, e)| *e == extra) {
+        units.extend(extra);
+        return vec![units];
+    }
+    each.into_iter()
+        .map(|(mut c, e)| {
+            c.extend(e);
+            c
+        })
+        .collect()
+}
+
+/// Each way of choosing one type for every unit of `units` that could be one of several,
+/// the first `one` together (they're of one type chosen for them all), or None if there are
+/// more than a few. Ways that differ only in which of two units with the same types is of
+/// which type make the same mana: only one of them is listed.
+fn each_type_choice(units: &[Vec<ManaType>], one: usize) -> Option<Vec<Vec<Vec<ManaType>>>> {
+    const MAX: usize = 16;
+    let block = if one >= 2 && units.len() >= one && units[0].len() > 1 {
+        one
+    } else {
+        0
+    };
+    // The other units that could be one of several types, by their types: where each is.
+    let mut groups: Vec<(&Vec<ManaType>, Vec<usize>)> = Vec::new();
+    for (i, u) in units.iter().enumerate().skip(block) {
+        if u.len() <= 1 {
+            continue;
+        }
+        match groups.iter_mut().find(|(t, _)| *t == u) {
+            Some((_, at)) => at.push(i),
+            None => groups.push((u, vec![i])),
         }
     }
-    units.extend(extra);
-    vec![units]
+    let mut count = if block > 0 { units[0].len() } else { 1 };
+    for (types, at) in &groups {
+        count = count.saturating_mul(multiset_count(types.len(), at.len(), MAX));
+        if count > MAX {
+            return None;
+        }
+    }
+    let mut out: Vec<Vec<Vec<ManaType>>> = if block > 0 {
+        units[0]
+            .iter()
+            .map(|t| {
+                let mut c = units.to_vec();
+                c[..block].iter_mut().for_each(|u| *u = vec![*t]);
+                c
+            })
+            .collect()
+    } else {
+        vec![units.to_vec()]
+    };
+    for (types, at) in &groups {
+        let mut next = Vec::new();
+        for c in &out {
+            for_each_multiset(types.len(), at.len(), &mut |kinds: &[usize]| {
+                let mut c = c.clone();
+                for (i, k) in at.iter().zip(kinds) {
+                    c[*i] = vec![types[*k]];
+                }
+                next.push(c);
+            });
+        }
+        out = next;
+    }
+    Some(out)
+}
+
+/// How many ways there are to choose `k` of `m` kinds, repeats allowed and order aside
+/// (`m + k - 1` choose `k`), or `cap + 1` if more than `cap`. `m` is at least 1.
+fn multiset_count(m: usize, k: usize, cap: usize) -> usize {
+    let mut n: usize = 1;
+    for i in 1..=k {
+        // n is (m - 1 + i - 1) choose (i - 1), at most cap: the product stays small.
+        n = n * (m - 1 + i) / i;
+        if n > cap {
+            return cap + 1;
+        }
+    }
+    n
+}
+
+/// Calls `f` with each way of choosing `k` of `m` kinds, repeats allowed, as a
+/// nondecreasing list of kinds.
+fn for_each_multiset(m: usize, k: usize, f: &mut dyn FnMut(&[usize])) {
+    fn go(m: usize, k: usize, from: usize, cur: &mut Vec<usize>, f: &mut dyn FnMut(&[usize])) {
+        if cur.len() == k {
+            f(cur);
+            return;
+        }
+        for kind in from..m {
+            cur.push(kind);
+            go(m, k, kind, cur, f);
+            cur.pop();
+        }
+    }
+    go(m, k, 0, &mut Vec::with_capacity(k), f);
+}
+
+/// For a unit of `units` that could be one of several types, `units` with that unit made of
+/// each type it could be and the others left as they are; for one unit of each list of types
+/// (units with the same types are alike), the first `one` taken together (they're of one type
+/// chosen for them all).
+fn each_type_of_one_unit(units: &[Vec<ManaType>], one: usize) -> Vec<Vec<Vec<ManaType>>> {
+    let block = if one >= 2 && units.len() >= one && units[0].len() > 1 {
+        one
+    } else {
+        0
+    };
+    let mut out = Vec::new();
+    if block > 0 {
+        for t in &units[0] {
+            let mut c = units.to_vec();
+            c[..block].iter_mut().for_each(|u| *u = vec![*t]);
+            out.push(c);
+        }
+    }
+    let mut seen: Vec<&Vec<ManaType>> = Vec::new();
+    for (i, u) in units.iter().enumerate().skip(block) {
+        if u.len() <= 1 || seen.contains(&u) {
+            continue;
+        }
+        seen.push(u);
+        for t in u {
+            let mut c = units.to_vec();
+            c[i] = vec![*t];
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Whether a permanent has a triggered mana ability (CR 605.1b).
@@ -2041,7 +2192,10 @@ fn sources_inner(
                         .into_iter()
                         // CR 605.4a: triggered mana abilities that trigger on tapping it
                         // for mana add their mana right away, so they help pay too.
-                        .flat_map(|units| with_triggered_mana(g, p, o.id, units, *any_triggers))
+                        .flat_map(|units| {
+                            let one = one_type(&units);
+                            with_triggered_mana(g, p, o.id, units, one, *any_triggers)
+                        })
                         .collect()
                 } else {
                     vec![units]
@@ -2952,18 +3106,21 @@ fn solve_payment(
         // planned as red, made as white; `Unit::made_as`). Units of one type are all made as
         // the one type that may be spent as each type planned for them (generic mana they
         // pay takes any; `Planner::one_made`), listed first: the ability's one choice
-        // follows the first type (`Game::choose_mana_color`).
+        // follows the first type (`Game::choose_mana_color`). All are listed in the order of
+        // the source's units, so the mana of triggered mana abilities (listed after the
+        // ability's own, `with_triggered_mana`) comes last: the ability's choices follow the
+        // first types, and the triggered abilities' the types left (`add_mana_with`).
         let kind = planner.one_made(si);
-        let mut types: Vec<(bool, ManaType)> = planner
+        let mut types: Vec<(usize, ManaType)> = planner
             .assign
             .iter()
             .filter(|(u, _)| units[*u].source == Some(si))
             .map(|(u, t)| match (units[*u].one_type, kind) {
-                (true, Some(k)) => (true, k),
-                (one, _) => (one, units[*u].made_as(*t)),
+                (true, Some(k)) => (*u, k),
+                _ => (*u, units[*u].made_as(*t)),
             })
             .collect();
-        types.sort_by_key(|(one, _)| !*one);
+        types.sort_by_key(|(u, _)| *u);
         out.push((s.clone(), types.into_iter().map(|(_, t)| t).collect()));
     }
     let pool_used = planner
