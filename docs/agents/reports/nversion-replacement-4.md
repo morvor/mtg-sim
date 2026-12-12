@@ -321,3 +321,208 @@ Checked against the readings' behaviour changes:
 - **Wheel of Sun and Moon** (an enchanted player's graveyard) and the copy cards whose
   copied card isn't a permanent nor in a graveyard or exile (116 groups "entering as a copy
   of an object that isn't a permanent"): the log doesn't give those cards' abilities.
+
+## Review (Dec 12)
+
+A max-effort review re-checked each engine fix against the CR text with its part reverted,
+every classification against its evidence and every ruling of the cards involved (all
+dates), the register changes, and each construct the clean-room agent added to the
+reference (a mutant of each); it re-ran every source in the weekly job's configuration with
+the code as it lands. **One more bug of ours** (a batch inside a batch took the effects that
+existed as it began, not the enclosing batch's: CR 614.4, a custom-card corner), three test
+errors, three labels and one restriction omission narrowed in the harness, one provisional
+entry completed; two reference behaviours no test pins (specified for a clean-room agent:
+`docs/agents/items/nversion-replacement-ref-tests-1.md`). No reference construct is wrong.
+
+### Engine fixes
+
+Each part reverted on its own (a temporary switch, one build) against the tests:
+
+| Fix | Reverted | Fails | Verdict |
+|---|---|---|---|
+| (a) damage batch keeps its statics (`deal_damage_batch`) | `open_batch_statics` not called | `torbran_destroyed_instead_...`, `furnace_sacrificed_for_dralnu_...` | correct: 510.2 (all combat damage dealt simultaneously), 614.6 (the modified event occurs instead), 614.4; Dralnu's ruling (2021-03-19) has the sacrifice happen "at the same time" as the damage; Kill-Suit Cultist's only ruling (2006-05-01) has the creature "destroyed instead of being dealt damage". Torbran's three rulings (2019-10-04) say nothing of its leaving; Furnace of Rath's five (2004-10-04, 2005-08-01) neither. |
+| (a) destroy-all (`destroy_all_by`) | idem | `an_aura_destroyed_by_umbra_armor_still_applies_...` | correct: 701.8b; Hyena Umbra (2024-06-07): "the spell or ability will destroy the Aura in two different ways at the same time" and "that spell or ability is what causes the Aura to be destroyed instead". |
+| (a) state-based destructions (`sba.rs`) | not opened | `..._in_a_state_based_check_...` | correct: 704.3 (one event), 704.5g. |
+| (b) only the batch's statics (and the event object's own, 614.12) | filter off | `a_permanent_the_instructions_put_onto_the_battlefield_doesnt_apply_to_the_batch` | correct: 614.4 with 614.6 (the token enters at the same time as the batch's other events happen). |
+| (c) "as enters, choose/note" not a self-replacement effect | flag back to `true` | `outpost_siege_entering_under_orb_of_dreams_...` | correct: 614.1c makes "As [this permanent] enters" a replacement effect of a static ability (a continuous effect, 614.1), 614.15 reserves self-replacement for a resolving spell's or ability's own effects, 113.2c makes each paragraph an ability, so 616.1e lets the controller order it. The Metallic Mimic test passes either way (another pattern compiles Mimic's choice): it pins existing behaviour (616.1e, 616.1f). |
+
+The compiler change accepts no new text: only the flag of three patterns
+(`as_enters_choose`, anchor words, "note your life total") changed. Checked the cards whose
+own other "enters" effect reads the choice: the one-paragraph ones (Banner of Kinship's
+"choose a creature type. This artifact enters with a fellowship counter ... of the chosen
+type", Multiversal Passage) compile as one ability (`AsEnters(Seq[...])`, one effect, 113.2c)
+and aren't affected; the separate-paragraph ones (Citadel Gate, Thran Portal, Ashling's
+Prerogative, Chromatic Armor, the Sieges) have no effect on their own entering that reads
+it. Every fix is general (no card names), the edits are a shared helper and its call sites,
+and nothing new can panic.
+
+### Each classification
+
+| # | Class (implementer) | Review | Why |
+|---|---|---|---|
+| 1 | our bug | confirmed, and one more (below) | See "Engine fixes". |
+| 2 | our deviation, no printed card | confirmed; the review found its nested case | 614.4; the implementer's search (every "would ... instead" with "onto the battlefield" or "create") holds. A batch made inside a batch (Dralnu's sacrifice made as the damage is dealt, the zone changes destructions become) took the effects that existed as *it* began, so a permanent an earlier event's instructions had put onto the battlefield applied to it (custom Kalitas making a Rest in Peace token, Kill-Suit Cultist's destruction on an opponent's creature dealt damage with Dralnu: Dralnu exiled instead of going to the graveyard). Fixed: `open_batch_statics` gives a batch inside another the enclosing batch's (`a_permanent_..._doesnt_apply_to_the_batchs_nested_events`, fails without). |
+| 3 | harness error | confirmed | Blood Scrivener's replacing draws are nested events no snapshot shows; the translation now needs no nested event in the group. |
+| 4 | reading (decided) | confirmed decided; label narrowed | 614.12b speaks of "multiple permanents enter[ing] the battlefield simultaneously" with combined costs; Lakeside Shack's ruling (2024-09-20) has a Lakeside Shack and a Breeding Pool "entering at the same time". The `EntriesSplit` label now also needs the reference to have applied an entering cost (its reading 3's split), not any "replaced" effect. |
+| 5 | harness error | confirmed | The pipeline runs "as enters" instructions with the spell's X (`AsEnters`); the log now evaluates in that context. |
+| 6 | harness error | confirmed | An alias matched by a word of Flesh Duplicate's own text. |
+| 7 | harness error | confirmed | `a_clone_copying_a_grave_troll_counts_its_own_controllers_graveyard`: P1's Clone counts P1's graveyard (2), the log's amount was evaluated for P0's Troll (3); such effects stay untranslated rather than compared wrongly. |
+| 8 | our bug | confirmed | See "Engine fixes". |
+| 9 | harness error | confirmed | A nested destruction's zone change stands for it (`nested_superseded` drops only a nested `Destroy` whose object a nested move took off the battlefield); the order left is reading 3/20 against ours, grouping only. |
+| 10 | harness error | confirmed | Counters our engine puts on a card it moved off the battlefield are folded into that move; the reference's `with_counters` is the same thing. A counter put on the card before it moved would not fold (it isn't on the moved card), so no difference is hidden. |
+| 11 | harness error | confirmed | `merge` dropped `not_subtypes`. |
+| 12 | reading (decided) | confirmed decided; label narrowed | Rhythm of the Wild's ruling (2019-05-03) and Kalitas's (2016-01-22) as the entry quotes. The label took any token with more counters in ours where the reference "replaced" something; it now also needs ours to have applied an "enters with" effect, which the reference didn't, whose source left the battlefield in the event (`LabelFacts`, unit test). |
+| 13 | harness error | confirmed | Harm's Way's ruling (2009-10-01): "You choose which 2 damage is redirected"; ours asks it as a division, replayed as the reference's per-event amounts. |
+| 14 | harness error | confirmed | The snapshot had no graveyard or exile cards to copy. |
+| 15 | harness error | confirmed | Worms of the Earth's ruling (2008-08-01): a Clone entering as a copy of Dryad Arbor "is put into its owner's graveyard instead of entering", which ours does after the pipeline; the entering is dropped from ours only where the reference stopped it and the permanent isn't on our battlefield in the game afterwards (logged as the event's batch ends, before state-based actions). |
+| 16 | reading (provisional) | confirmed provisional; entry completed; label narrowed | The entry lacked eight of the fifteen rulings of its five cards (now all quoted with dates); the alternative's best argument added (Kunoros, 2020-01-24: "A Theros Beyond Death God creature card can’t be put onto the battlefield regardless of your devotion to its colors."). The label now needs the stopping restriction to look at the card where it is and be about a type other than land: Soulless Jailer's "Permanent cards", which the face-down land card meets too, stops it in ours as well, so a difference there is a finding. |
+
+The pre-existing labels the new groups reach (`damage-life-loss-per-source` 9 → 19 in the
+engine tests: lifelink damage with "gain that much life plus 1", now compared with the game
+afterwards) were spot-checked: the same totals, the loss split per source, the reading's
+shape.
+
+### Reference constructs (clean-room agent)
+
+Each construct mutated in place and the reference's suite run (the mutations reverted; the
+review made no change to `crates/mtg-replace-ref`):
+
+| Construct | Mutant | Caught by |
+|---|---|---|
+| Vesuva's `tapped` | never tapped / always tapped | 3 `vesuva_*` / 3 Clone and Essence tests |
+| copy candidates in another zone | battlefield only | 3 Body Double tests |
+| `object_in_from_zone` | ignored | `grafdiggers_cage_looks_at_the_card_in_the_graveyard` |
+| `by` on `put_counters` events | ignored | 3 Vorinclex tests |
+| `by` on an entering permanent's counters (pattern) | ignored | **none** (the action filters the kinds again: same numbers; the inapplicable ability would be offered) |
+| `by` on an entering permanent's counters (action) | ignored | `vorinclex_counters_a_permanent_enters_with` |
+| `modify_count` `divide` | ignored | 4 Vorinclex tests |
+| `redirect_next` rest | lost | 4 Harm's Way tests |
+| `change_destination` `counters` | ignored | 4 tests (Dauthi, JSON) |
+| `not_subtypes` | ignored | 2 Grumgully tests |
+| `destroy` keeps the replaced destruction's cause | not kept | 2 umbra tests |
+| `remove_all_damage` | no event | 2 umbra tests |
+| reveal cost enters with the step | split like reading 3 | `port_town_can_reveal_..._at_the_same_time` |
+| reading 21, a card leaving a zone other than the battlefield keeps no counters | kept unless put with some | **none** |
+| reading 6, damage counters per putter | one event | `vorinclex_and_counters_from_damage` |
+
+Readings 14–21 checked against the CR and rulings: 14 (Vesuva's ruling 2021-03-19 "enters
+the battlefield untapped as itself"; with Spelunking, 616.1c puts the copy first, consistent
+with Spelunking's ruling 2023-11-10 for a land's own "enters tapped"), 15 (by analogy with
+Port Town's ruling 2016-04-08, named as a reading), 16 (122.6a, 120.3b, 120.3d), 17 (Harm's
+Way's five rulings), 18 (Port Town's four), 19 (614.17c, 614.17d; Grafdigger's Cage's ruling
+2019-07-12), 20 (Hyena Umbra's ten), 21 (122.2, which states it: the reference's earlier
+behaviour, a card moving between zones other than the battlefield keeping its counters,
+was a defect of the reference that the agent fixed; not counted in the yield's engine bugs,
+the reference isn't the engine), and reading 6 now as the user's decision of Nov 19. Their tests cite real rules and rulings (the macros check) that
+match what they assert. The two surviving mutants are test gaps, not defects; the review
+can't edit the reference (it has read the engine), so they are specified in rules terms in
+`docs/agents/items/nversion-replacement-ref-tests-1.md` for a clean-room agent.
+
+### Problems found and fixed
+
+- **Engine (1)**: a batch inside a batch took the effects that existed as it began (#2
+  above; `zones.rs`, `open_batch_statics`); register entry and tests updated.
+- **Test errors (3)**: `furnace_sacrificed_for_dralnu_...` cited Dralnu's ruling on
+  sacrificed permanents dealing or being dealt damage with none doing so: the citation moved
+  to a new test where a Goblin sacrificed for Dralnu deals its damage at the same time,
+  doubled by a Furnace of Rath sacrificed with it (both orders of the effects); the two
+  umbra-armor tests cited Hyena Umbra's rulings on what destroys the Aura without asserting
+  it: they now check the Aura's `Destroyed` event (Day of Judgment; none, the state-based
+  action).
+- **Harness (4)**: the three labels above (`LabelFacts`, with unit tests and an
+  `EntriesSplit` shape test); Sigarda, Host of Herons' "can't cause you to sacrifice" left
+  out of the reference's input only when no event of the group is a sacrifice either (a
+  sacrifice ours let happen would otherwise have agreed with a reference that has no such
+  restriction).
+- **Register**: see below.
+
+Checked and fine: the log hooks added to `gain_life`, `lose_life` and `add_counters` are a
+flag check when the log is off and only read the game when it's on; `entering_refused`,
+`fold_counters_put_with_a_move` and `nested_superseded` can only drop or merge what the
+reference has as one event; `NOT_ABOUT_EVENTS` lists restriction kinds none of the
+reference's events are (`CantBe` covers untapping, phasing, attaching, suspecting and
+"gain control", none an event of the reference); the conditional statics' translation needs
+the static at every record of the group.
+
+### Register entries (the review)
+
+In `docs/interpretations/replacement-prevention.md`; `interpretations --check` passes (309
+entries, 85 provisional, 0 problems); no new entry.
+- `replacing-instructions-run-as-the-effect-applies` (decided by the rules): confirmed
+  decided for each of the item's additions (614.4 for every kind of batch, 614.6, 510.2,
+  704.3, 614.12b; Dralnu's, Kill-Suit Cultist's, Hyena Umbra's, Rhythm of the Wild's,
+  Kalitas's and Lakeside Shack's rulings); extended with the review's fix (a batch inside a
+  batch takes the enclosing batch's effects) and its tests.
+- `face-down-entry-checked-as-the-face-down-card` (provisional, newly cited by a label):
+  completed with the eight rulings of its cards it lacked, so that all fifteen are quoted
+  with their dates (Yedora, Grave Gardener 3, 2021-04-16; Grafdigger's Cage 4, 2019-07-12;
+  Weathered Runestone 3, 2021-02-05; Kunoros, Hound of Athreos 3, 2020-01-24; Soulless
+  Jailer 2, 2023-02-04), the alternative's best argument (Kunoros's Theros God sentence)
+  and the label's narrowed shape. Still the user's to decide.
+- `damage-counters-put-by-different-players-are-separate-events` (decided by the user, Nov
+  19): the implementer's note that the reference reads it the same since its reading 6 is
+  right (`vorinclex_and_counters_from_damage`), and the label's removal shows no
+  disagreement in any source.
+
+### Counts (the review's runs)
+
+The weekly job's configuration (`scripts/replace_compare.sh 300`, exit 0), with the code as
+it lands; the engine-test log from `MTG_REPLACE_LOG=... cargo test -q -p mtg-engine` (35,172
+passed, 0 failed), given to the script with `REPLACE_COMPARE_TESTS_LOG`.
+
+| Source | Implementer (Dec 12) | Review (as landed) |
+|---|---|---|
+| Scenarios | 82 / 78 / 4 / 67 / 2 | 82 / 78 / 4 / 67 / 2 |
+| Engine tests | 9,066 / 9,013 / 53 / 55,405 / 3,273 | 9,066 / 9,013 / 53 / 55,398 / 3,284 |
+| Random decks (`--min-applied 2`) | 25 / 22 / 3 / 0 / 14 | 25 / 22 / 3 / 0 / 14 |
+| Corpus-biased random decks | 3,837 / 3,774 / 63 / 24,400 / 1,343 | 3,837 / 3,774 / 63 / 24,400 / 1,343 |
+| Corpus decks | 7,075 / 6,773 / 302 / 19,439 / 43 | 7,075 / 6,773 / 302 / 19,439 / 43 |
+
+(compared / agree / disagree / trivial / skipped.) 20,085 groups compared; every
+disagreement at a registered reading, 0 to triage in every source; the disagreements are
+the implementer's exactly (the same groups, the same readings: engine tests
+`damage-life-loss-per-source` 19, `replacing-instructions-run-as-the-effect-applies` 19,
+`dig-chosen-then-rest-separate-moves` 8, `life-floor-counts-life-gained-in-the-same-damage-event`
+2, `prevented-this-way-once-per-instance` 2, `entering-counter-modifiers-after-enters-with` 1,
+`land-played-this-way-enters-tapped-is-ordered` 1, `face-down-entry-checked-as-the-face-down-card`
+1; corpus decks 165, 124, 10, 3; corpus-biased 58, 5; random decks 2, 1; scenarios 2, 2), so
+each narrowed label still covers every case of its reading. Skipped, engine tests, against
+the implementer's run: untranslated effects 2,314 → 2,317 (the review's three new groups:
+Dralnu, Lich Lord twice, Kill-Suit Cultist), untranslated restrictions 61 → 69 (Sigarda,
+Host of Herons 5, Tajuru Preserver 2, The Master, Multiplied 1: groups with a sacrifice,
+before left without the restriction and trivial); the other reasons and sources unchanged.
+
+Spot-checked agreements (`logs --card NAME --agreements`), each comparing real events: Vesuva
+(60 groups), Dauthi Voidwalker (23: exiles with and without the void counter), Harm's Way (24:
+redirected and remaining damage), Vorinclex (25: counters doubled and halved, entering and
+put), Body Double (5), Echoing Deeps (3), Port Town (5: entering tapped or not), Kavu Titan
+(47), Meddling Mage (45), Aven Riftwatcher (107).
+
+### Re-sweep
+
+The review's engine change narrows which static replacement effects apply inside a batch
+inside a batch, so the 2,316 fully supported cards with a replacement or prevention effect
+(`mtg-replace-compare pool`, the implementer's set) were re-swept: `mtg-sim --every-card
+--threads 2 --names ...`: **4,632 games, 0 failures**; 2,314 of 2,316 cast or played
+(Brace for Impact and Reality Twist never legal to cast), 1,791 of 1,879 activated and
+triggered abilities used (the implementer's numbers; the rest the usual never-activatable
+or never-triggered ones). `docs/verified-cards.tsv` unchanged.
+
+### Remaining gaps
+
+- The two reference behaviours no test pins (reading 21 for a card leaving a zone other
+  than the battlefield; Vorinclex's inapplicable ability not offered on an entering
+  permanent's counters): `docs/agents/items/nversion-replacement-ref-tests-1.md`, for a
+  clean-room agent (the review couldn't spawn one, and the constructs are right).
+- `face-down-entry-checked-as-the-face-down-card` and `prevented-this-way-once-per-instance`
+  await the user (provisional).
+- Other "as [this permanent] ..." effects the compiler still marks as self-replacement
+  effects, the reading fix (c) corrected for "as enters, choose/note": Cursed Mirror's "As
+  this artifact enters, you may have it become a copy ... until end of turn" (a copy effect
+  as it enters, 616.1c, which as a self-replacement effect comes before a 616.1b control
+  effect), "As ~ is turned face up, ..." (614.1e; `r708_face_down`,
+  `as_enters_or_face_up_choice`, `procedures`) and "As ~ transforms into ~, ..."
+  (`r712_dfc`). No printed card is known that offers another effect on the same turning
+  face up or transforming; Cursed Mirror would need an "enters under another player's
+  control" effect at the same time. Not changed.
+- The implementer's remaining gaps above stand.

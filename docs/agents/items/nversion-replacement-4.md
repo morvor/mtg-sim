@@ -41,3 +41,9 @@ Update (worker, Dec 12): the coordinator ran a clean-room agent on the specified
 translates them, every source was re-run and triaged (all new disagreements the harness's
 or at registered readings), and the report has the final counts and a "Reference
 constructs added (clean-room agent)" section. The item is done.
+
+Review (Dec 12): landed after a max-effort review (report, "Review"): every fix, class,
+register change and reference construct checked; one more engine deviation fixed (a batch
+inside a batch keeps the enclosing batch's effects, CR 614.4), three test errors, three
+labels narrowed to their reading's effects; two reference behaviours no test pins are left
+to a clean-room agent (`nversion-replacement-ref-tests-1`).
