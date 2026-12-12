@@ -126,6 +126,23 @@ pub fn fire_covenant() -> Card {
         ),
     )
 }
+/// "Meteor Swarm deals 8 damage divided as you choose among X target creatures and/or
+/// planeswalkers." The number of targets is X, so the card is built for a given X.
+pub fn meteor_swarm(x: usize) -> Card {
+    (
+        spell("Meteor Swarm", &[Sorcery], &[Red], 3 + x as i32),
+        def(
+            "Meteor Swarm",
+            vec![TargetSlot::range(
+                perm(Pred::Or(vec![creature(), Pred::Type(Planeswalker)])),
+                x,
+                Some(x),
+            )
+            .divided(Amount::Fixed(8))],
+            vec![Instr::DamageDivided { slot: 0 }],
+        ),
+    )
+}
 /// "Fireball deals X damage divided evenly, rounded down, among any number of targets."
 /// (Its cost increase is left out.)
 pub fn fireball() -> Card {
@@ -409,6 +426,20 @@ pub fn regenesis() -> Card {
                 0,
                 Some(2),
             )],
+            vec![Instr::ReturnToHand { slot: 0 }],
+        ),
+    )
+}
+/// "Return target creature card from your graveyard to your hand."
+pub fn raise_dead() -> Card {
+    (
+        spell("Raise Dead", &[Sorcery], &[Black], 1),
+        def(
+            "Raise Dead",
+            vec![TargetSlot::one(Filter::CardInGraveyard {
+                yours: true,
+                pred: creature(),
+            })],
             vec![Instr::ReturnToHand { slot: 0 }],
         ),
     )
@@ -825,6 +856,56 @@ pub fn knight_of_autumn_trigger() -> SpellDef {
     )
 }
 
+/// Sawblade Slinger, and "When this creature enters, choose up to one — • Destroy target
+/// artifact an opponent controls. • This creature fights target Zombie an opponent
+/// controls." (The fight is a note.)
+pub fn sawblade_slinger() -> Characteristics {
+    Characteristics::creature("Sawblade Slinger", &[Green], 4, 3)
+        .mv(4)
+        .subtype("Human")
+        .subtype("Archer")
+}
+pub fn sawblade_slinger_trigger() -> SpellDef {
+    let theirs = |p: Pred| perm(Pred::And(vec![p, Pred::not(Pred::YouControl)]));
+    modal(
+        def(
+            "Sawblade Slinger trigger",
+            vec![
+                TargetSlot::one(theirs(Pred::Type(Artifact))).in_mode(0),
+                TargetSlot::one(theirs(Pred::Subtype("Zombie".into()))).in_mode(1),
+            ],
+            vec![
+                Instr::InMode(0, Box::new(Instr::Destroy { slots: vec![0] })),
+                Instr::InMode(
+                    1,
+                    Box::new(Instr::Note("this creature fights the Zombie".into())),
+                ),
+            ],
+        ),
+        2,
+        0,
+        1,
+    )
+}
+/// Scavenging Ooze, and "{G}: Exile target card from a graveyard. If it was a creature card,
+/// put a +1/+1 counter on this creature and you gain 1 life." (The rider is a note.)
+pub fn scavenging_ooze() -> Characteristics {
+    Characteristics::creature("Scavenging Ooze", &[Green], 2, 2).mv(2)
+}
+pub fn scavenging_ooze_ability() -> SpellDef {
+    def(
+        "Scavenging Ooze ability",
+        vec![TargetSlot::one(Filter::CardInGraveyard {
+            yours: false,
+            pred: Pred::Any,
+        })],
+        vec![
+            Instr::Exile { slot: 0 },
+            Instr::Note("if it was a creature card: a +1/+1 counter and 1 life".into()),
+        ],
+    )
+}
+
 // ----- permanents -----------------------------------------------------------------------------
 
 pub fn grizzly_bears() -> Characteristics {
@@ -876,6 +957,22 @@ pub fn karplusan_strider() -> Characteristics {
             spells: true,
             abilities: false,
         })
+}
+/// Dennick, Pious Apprentice (front face): "Lifelink / Cards in graveyards can't be the
+/// targets of spells or abilities. / Disturb {2}{W}{U}" (lifelink and disturb are left out).
+pub fn dennick_pious_apprentice() -> Characteristics {
+    Characteristics::creature("Dennick, Pious Apprentice", &[White, Blue], 2, 3)
+        .mv(2)
+        .subtype("Human")
+        .subtype("Soldier")
+        .zone_ban(
+            Zone::Graveyard,
+            TargetBan {
+                qualities: vec![Quality::Everything],
+                spells: true,
+                abilities: true,
+            },
+        )
 }
 /// "Flying / Ward {2}"
 pub fn waterfall_aerialist() -> Characteristics {

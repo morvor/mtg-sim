@@ -204,9 +204,19 @@ impl Game {
         }
     }
 
+    /// Whether a ban applies to this spell or ability (a spell, or an ability, whose
+    /// qualities are `src`).
+    fn ban_applies(b: &TargetBan, is_spell: bool, src: &Characteristics) -> bool {
+        (if is_spell { b.spells } else { b.abilities })
+            && b.qualities.iter().any(|q| q.matches(src))
+    }
+
     /// Whether a target can be the target of this spell or ability: shroud, hexproof,
     /// "hexproof from", protection and "can't be the target of" abilities (CR 702.18a,
-    /// 702.11b–d, 702.16b), and a spell or ability can't target itself (115.5).
+    /// 702.11b–d, 702.16b), and a spell or ability can't target itself (115.5). An object
+    /// in another zone has none of its own (its abilities function only on the
+    /// battlefield, 113.6), but a permanent's "cards in [zone] can't be the targets of
+    /// spells or abilities" applies to it (Dennick, Pious Apprentice).
     pub fn can_be_targeted_by(&self, item: ObjId, t: TargetRef) -> bool {
         let it = self.item(item);
         let ctl = it.controller;
@@ -225,7 +235,13 @@ impl Game {
                 }
                 let ob = self.obj(id);
                 if ob.zone != Zone::Battlefield {
-                    return true;
+                    return !self.objects.iter().any(|p| {
+                        p.exists
+                            && p.zone == Zone::Battlefield
+                            && p.chars.zone_bans.iter().any(|zb| {
+                                zb.zone == ob.zone && Self::ban_applies(&zb.ban, is_spell, src)
+                            })
+                    });
                 }
                 let c = &ob.chars;
                 let opp = ob.controller != ctl;
@@ -233,10 +249,7 @@ impl Game {
                     || (ob.has_hexproof() && opp)
                     || (opp && c.hexproof_from.iter().any(|q| q.matches(src)))
                     || c.protection.iter().any(|q| q.matches(src))
-                    || c.bans.iter().any(|b| {
-                        (if is_spell { b.spells } else { b.abilities })
-                            && b.qualities.iter().any(|q| q.matches(src))
-                    }))
+                    || c.bans.iter().any(|b| Self::ban_applies(b, is_spell, src)))
             }
         }
     }
@@ -524,10 +537,8 @@ impl Game {
             }
             let division = ann.division.get(i).cloned().unwrap_or_default();
             if let Some(a) = &slot.divided {
-                let total = match a {
-                    Amount::Fixed(n) => *n,
-                    Amount::X => ann.x,
-                    _ => return Err("unsupported divided amount".into()),
+                let Some(total) = division_total(a, ann.x) else {
+                    return Err("unsupported divided amount".into());
                 };
                 if tg.is_empty() {
                     if !division.is_empty() {
@@ -612,7 +623,9 @@ impl Game {
 
     /// Puts a triggered ability of `source` on the stack (CR 603.3d). If it has no legal
     /// choices (for a modal one, no mode it could choose, 700.2b) it is removed from the
-    /// stack; if it has some, an illegal announcement is refused like an illegal cast.
+    /// stack, and so is a modal one announced with no mode when it may choose none ("choose
+    /// up to one", 700.2b, 603.3c); otherwise an illegal announcement is refused like an
+    /// illegal cast.
     pub fn trigger(
         &mut self,
         source: ObjId,
@@ -627,6 +640,13 @@ impl Game {
             self.pop_item(id);
             self.events.push(Event::RemovedFromStack(id));
             return Err("no legal targets: removed from the stack (603.3d)".into());
+        }
+        let def = &self.item(id).def;
+        let no_mode = def.modes > 0 && def.mode_min == 0 && ann.modes.is_empty();
+        if no_mode {
+            self.pop_item(id);
+            self.events.push(Event::RemovedFromStack(id));
+            return Err("no mode chosen: removed from the stack (700.2b)".into());
         }
         self.announce(id, &ann)
     }
@@ -670,14 +690,22 @@ impl Game {
     }
 
     /// Whether some legal choice of modes and targets exists for the item's kicks: for a
-    /// modal item, some combination of different modes it may choose (CR 700.2a–b).
+    /// modal item, some combination of different modes it may choose (CR 700.2a–b). For a
+    /// modal triggered ability, choosing no mode isn't such a choice: the ability would be
+    /// removed from the stack (700.2b).
     pub fn has_any_legal_choice(&self, id: ObjId) -> bool {
-        let def = &self.item(id).def;
+        let it = self.item(id);
+        let def = &it.def;
         if def.modes == 0 {
             return self.has_legal_choice(id);
         }
         let all: Vec<usize> = (0..def.modes).collect();
-        (def.mode_min..=def.mode_max.min(def.modes)).any(|k| {
+        let fewest = if it.kind == ItemKind::Triggered {
+            def.mode_min.max(1)
+        } else {
+            def.mode_min
+        };
+        (fewest..=def.mode_max.min(def.modes)).any(|k| {
             combinations(&all, k)
                 .iter()
                 .any(|modes| self.first_legal_choice_with(id, modes).is_some())
@@ -685,7 +713,8 @@ impl Game {
     }
 
     /// The first legal choice of targets (each instance with its minimum count) for the
-    /// item's modes and kicks, if any.
+    /// item's modes, X and kicks, if any. An instance that divides an amount gets a legal
+    /// division: 1 to each target and the rest to its first (601.2d).
     pub fn first_legal_choice(&self, id: ObjId) -> Option<Vec<Chosen>> {
         self.first_legal_choice_with(id, &self.item(id).modes)
     }
@@ -713,14 +742,29 @@ impl Game {
         }
         let (s, bound) = insts[i];
         let it = self.item(id);
-        let (need, _) = self.count_range(&it.def.slots[s], it.kicks);
+        let slot = &it.def.slots[s];
+        let (need, _) = self.count_range(slot, it.kicks);
+        // 601.2d: each target of a divided amount gets at least one, so an instance dividing
+        // N takes at most N targets.
+        let total = slot.divided.as_ref().and_then(|a| division_total(a, it.x));
+        let division = match total {
+            Some(n) if need > 0 => {
+                if (need as i32) > n {
+                    return false;
+                }
+                let mut d = vec![1; need];
+                d[0] = n - (need as i32 - 1);
+                d
+            }
+            _ => Vec::new(),
+        };
         let cands = self.candidates(id, s, bound);
         for combo in combinations(&cands, need) {
             acc.push(Chosen {
                 slot: s,
                 bound,
                 targets: combo,
-                division: Vec::new(),
+                division: division.clone(),
             });
             if self.search(id, insts, acc) {
                 return true;
@@ -856,6 +900,16 @@ impl Game {
         }
         let t = *all.iter().next().unwrap();
         self.current_targets(item).contains(&t).then_some(t)
+    }
+}
+
+/// The total of an amount divided as the spell is cast (CR 601.2d): fixed, or X. Other
+/// amounts can't be divided in this model.
+fn division_total(a: &Amount, x: i32) -> Option<i32> {
+    match a {
+        Amount::Fixed(n) => Some(*n),
+        Amount::X => Some(x),
+        _ => None,
     }
 }
 
