@@ -98,9 +98,14 @@ no format and stay out of the pool (docs/DEFERRED.md); the rules are implemented
 - `mdfc-back-face-up-enters-transformed` (zones-objects.md): the 712.2 and 712.10 quotes marked as cut ("...").
 - `flash-permission-conditions-judged-as-casting-begins`: a quote of an archived CR's 601.3 had been renumbered by
   the script; restored ("rule 721").
-- New, provisional: `meld-component-of-a-merged-permanent-is-on-the-battlefield` (zones-objects.md) and
-  `who-faces-a-dilemma` (stack-casting-costs.md; it replaces this item's first `random-modes-arent-a-dilemma`,
-  which the review overturned with the "you choose a mode at random" rulings).
+- New, provisional: `meld-component-of-a-merged-permanent-is-on-the-battlefield` (zones-objects.md: a merged
+  permanent with a meld-card component can't be turned face down, whichever component is on top);
+  `who-faces-a-dilemma` (stack-casting-costs.md: the player who chooses the modes, the controller choosing at random
+  included, the opponent under 700.2e, nobody for a copy; it replaces this item's first `random-modes-arent-a-dilemma`,
+  which the review overturned with the "you choose a mode at random" rulings of Umaro, Outlaws' Merriment and
+  Summon: Magus Sisters); `as-enters-choices-that-move-nothing-may-take-leaving-objects` (replacement-prevention.md:
+  the leaving and devoured objects are kept out only of "as enters" choices of objects that will change zones;
+  Phylactery Lich can put its counter on an artifact leaving the battlefield).
 - Every rule number in the register renumbered by the map (no double renumbering; checked by the review); every
   quote re-checked against the new CR: no new mismatch. The current CR's date updated where entries name it.
 - No decided entry reopened: the changed rules confirm or don't touch their readings.
@@ -113,18 +118,55 @@ no format and stay out of the pool (docs/DEFERRED.md); the rules are implemented
 | | Before (CR 2026-09-25) | After (CR 2026-11-06) |
 |---|---:|---:|
 | Numbered rules | 3,166 | 3,183 |
-| Cited | 3,041 | COV_CITED |
-| Covered via subrules | 73 | COV_SUB |
-| Exempt | 52 | COV_EXEMPT |
-| Uncovered | 0 | COV_UNC |
-| Examples covered | 277 of 277 | COV_EX |
+| Cited | 3,041 | 3,055 |
+| Covered via subrules | 73 | 73 |
+| Exempt | 52 | 55 |
+| Uncovered | 0 | 0 |
+| Examples covered | 277 of 277 | 278 of 278 |
 
-New exemptions: 713.3 and 713.4 (meld hidden-zone rules, as 712.4/712.5 for double-faced cards), 508.4e (see §2).
+New exemptions: 713.3 and 713.4 (meld hidden-zone rules, as 712.4/712.5 for double-faced cards), 508.4e (see §2;
+`docs/cr-exemptions/r506-511.tsv`, new). Rulings coverage unchanged in kind: 7 open texts, as before.
 
 ## 5. Review
 
-REVIEW_PLACEHOLDER
+Reviewers at effort max, read-only, four in all:
+
+- **Classification** (every wording and references row by text, the renumbered rows by script and by hand around
+  614/701/712/713/903, every behavior note's engine claim): 701.28h, 201.4f and 208.3 reclassified wording, 713.1
+  behavior; two same-text rules whose references changed content were missing from the sheet (the script now lists
+  them); the 712.1 note overclaimed (a merged permanent with a meld component could be turned face down); the
+  712.11b copy clause wasn't implemented; 508.4e's "nothing to test" confirmed.
+- **Engine changes**: a token copy of a meld card couldn't be turned face down; random modes weren't a dilemma
+  (against the rulings); 614.13a's exclusion was too broad (choices that move nothing) and missed devour's picks;
+  903.5e ignored a second commander's ability and Commander Draft's color check; tests citing rules they didn't
+  exercise (700.2b, 701.28h), weak assertions (assimilate's duration, the artifact-only deck case, a red-white
+  "black" Angel). All fixed with tests that fail without the fix.
+- **Register and citations**: 701.27i's quote, a historical quote the script renumbered, PROPERTIES.md table cells and
+  rulings exemptions the script doesn't reach, string literals, a double-applied 614.13 comment in the replacement
+  reference, the current CR's date in several entries; 44 random citations spot-checked, no double renumbering.
+- **The fixes**: no engine bug; the leaving-objects scope had been written into a decided entry as a new reading
+  (now its own provisional entry); a copy ceasing to exist is 704.5e, not 704.5d.
+
+Merging the branch (62 commits, 14 test files reformatted there and renumbered here: kept ours, reformatted) and
+`cr_renumber.py apply --since` the pre-merge commit renumbered the 8 files whose incoming lines cited old numbers;
+5 more comment references by hand. Build warning-free; `cargo test --workspace` 36,305 passed, 0 failed (before the
+final review fixes; after them the cr and mtg-data binaries pass, and land.sh reruns everything).
 
 ## 6. Left
 
-LEFT_PLACEHOLDER
+Follow-ups in `docs/agents/engine-gaps.md`, "CR 2026-11-06 follow-ups (cr-update-2026-11)":
+- the clean-room replacement reference (`crates/mtg-replace-ref`) still models the old 614.13a (a clean-room update);
+- 614.13a for "as enters" costs paid through `pay_cost`, and for a batch whose only battlefield entry is a
+  replacement redirect;
+- round-trip rendering of assimilate, the 903.5e static and the faced-a-dilemma condition (cards legal nowhere);
+- other rulebreaker wordings (playtest cards legal nowhere);
+- untested dilemma paths (a removed trigger's retraction, copies) and `modal_history` on a removed trigger;
+- a merged permanent with a double-faced token component (pre-existing);
+- `as_enters_moves_objects` duplicating `effect_reach`'s list.
+
+Not done: renaming the test files whose section moved (`r712_meld_cards.rs` → 713, `r713_*`…`r733_*` → +1),
+cosmetic and conflict-prone with parallel sessions. Tiers weren't regenerated (no card changed tier by this item:
+the new cards are legal nowhere).
+
+Provisional register entries for the user: `who-faces-a-dilemma`, `meld-component-of-a-merged-permanent-is-on-the-battlefield`,
+`as-enters-choices-that-move-nothing-may-take-leaving-objects`.
