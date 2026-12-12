@@ -85,8 +85,8 @@ impl Game {
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
         // CR 614.4: the static replacement effects that exist as these events are proposed
-        // apply to all of them (`ZoneState::batch_statics`), with those of an enclosing
-        // batch whose events these are part of.
+        // apply to all of them (`ZoneState::batch_statics`); those of an enclosing batch
+        // when these are part of its events.
         let prev_batch_statics = self.open_batch_statics(moves.len() > 1);
         // CR 616.1: when several players choose among replacement effects for
         // simultaneous events, they do so in APNAP order.

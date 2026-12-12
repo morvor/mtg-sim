@@ -1331,23 +1331,22 @@ impl Game {
     /// instructions run as the effect applies), and not those of a permanent those
     /// instructions put onto the battlefield. A batch whose events are part of an
     /// enclosing batch's (a replacement's instructions, the zone changes destructions
-    /// become) keeps the enclosing batch's too. `simultaneous`: the batch has two or more
-    /// events (with one, nothing changes unless it's part of an enclosing batch). Returns
-    /// the enclosing batch's, which the caller restores (`self.zones.batch_statics = ...`)
-    /// once its events are performed.
+    /// become) happens at the same time as it (CR 614.6): the enclosing batch's are the
+    /// ones that apply to it, so the effect of a permanent an earlier event's instructions
+    /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
+    /// has two or more events (with one, nothing changes unless it's part of an enclosing
+    /// batch). Returns the enclosing batch's, which the caller restores
+    /// (`self.zones.batch_statics = ...`) once its events are performed.
     pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<Vec<BatchStatic>> {
         let prev = self.zones.batch_statics.take();
         if simultaneous || prev.is_some() {
             if self.dirty {
                 self.recompute();
             }
-            let mut now = self.statics.replacements.clone();
-            for e in prev.iter().flatten() {
-                if !now.iter().any(|x| x.0 == e.0 && x.3.uid == e.3.uid) {
-                    now.push(e.clone());
-                }
-            }
-            self.zones.batch_statics = Some(now);
+            self.zones.batch_statics = Some(match &prev {
+                Some(enclosing) => enclosing.clone(),
+                None => self.statics.replacements.clone(),
+            });
         }
         prev
     }

@@ -1,17 +1,33 @@
-//! The static replacement effects that exist as a simultaneous batch of zone changes is
-//! proposed apply to all its events (CR 614.4, 614.6), also once an earlier event's
-//! replacement has carried out instructions that moved their source (register
+//! The static replacement effects that exist as a simultaneous batch of events is proposed
+//! (zone changes, damage, destructions, a check of state-based actions) apply to all its
+//! events (CR 614.4, 614.6), also once an earlier event's replacement has carried out
+//! instructions that moved their source (register
 //! `replacing-instructions-run-as-the-effect-applies`: the instructions run as the effect
-//! applies). Found by nversion-replacement-3's review in the comparison with the clean-room
-//! reference (corpus-deck games: two Kalitases, two Anafenzas dying together): the engine
-//! exiled the first Kalitas before the other events were offered, and its effect no longer
-//! reached the creatures dying with it.
+//! applies), and only those: not the effect of a permanent such instructions put onto the
+//! battlefield, nor in a batch the instructions make. Found by nversion-replacement-3's
+//! review in the comparison with the clean-room reference (corpus-deck games: two
+//! Kalitases, two Anafenzas dying together): the engine exiled the first Kalitas before the
+//! other events were offered, and its effect no longer reached the creatures dying with it;
+//! damage and destructions by nversion-replacement-4 (Kill-Suit Cultist with Torbran,
+//! Dralnu with Furnace of Rath), batches inside batches by its review.
 
 use crate::r614_audit_common::{option_index, replacement_choices};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+
+/// The spell or ability that destroyed `obj` this turn, for each time it was (`None`: a
+/// state-based action, CR 704.5g).
+fn destroyed_by(t: &TestGame, obj: ObjectId) -> Vec<Option<ObjectId>> {
+    t.turn_events
+        .iter()
+        .filter_map(|e| match e {
+            mtg_engine::events::Event::Destroyed { obj: o, cause, .. } if *o == obj => Some(*cause),
+            _ => None,
+        })
+        .collect()
+}
 
 fn zombies(t: &TestGame, p: PlayerId) -> usize {
     t.named_on_battlefield("Zombie Token")
@@ -177,10 +193,6 @@ fn furnace_sacrificed_for_dralnu_still_doubles_the_damage_dealt_with_it() {
     interp!("replacing-instructions-run-as-the-effect-applies");
     ruling!(
         "Dralnu, Lich Lord",
-        "If any of the sacrificed permanents would deal or be dealt damage at the same time as Dralnu, they deal or are dealt damage at the same time that they're sacrificed."
-    );
-    ruling!(
-        "Dralnu, Lich Lord",
         "Dralnu may be one of the permanents you sacrifice while applying its replacement effect."
     );
     // Whichever of Furnace's and Dralnu's effects P0 applies first to the damage to Dralnu,
@@ -195,6 +207,52 @@ fn furnace_sacrificed_for_dralnu_still_doubles_the_damage_dealt_with_it() {
         assert!(t.in_graveyard(P0, "Furnace of Rath"), "{order:?}");
         assert!(t.in_graveyard(P0, "Dralnu, Lich Lord"), "{order:?}");
         assert_eq!(t.life(P0), 14, "{order:?}");
+    }
+}
+
+/// P0 (active) controls Dralnu, Lich Lord, Furnace of Rath and Raging Goblin; P1's Grizzly
+/// Bears deal 2 damage to Dralnu and the Goblin deals 1 to P1, at the same time. P0 applies
+/// the effect at `first` first to the damage to Dralnu and, sacrificing two permanents,
+/// chooses Furnace and the Goblin.
+fn dralnu_sacrificing_a_goblin_dealing_damage(first: usize) -> TestGame {
+    let mut t = TestGame::new(2);
+    let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
+    let furnace = t.battlefield(P0, "Furnace of Rath");
+    let goblin = t.battlefield(P0, "Raging Goblin");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P0, Step::PrecombatMain);
+    t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+    t.answer_choose(P0, &[Entity::Object(furnace), Entity::Object(goblin)]);
+    t.g.deal_damage_batch(
+        vec![
+            (bears, Entity::Object(dralnu), 2),
+            (goblin, Entity::Player(P1), 1),
+        ],
+        true,
+    );
+    t.settle();
+    t
+}
+
+#[test]
+fn a_goblin_sacrificed_for_dralnu_deals_its_damage_doubled_by_a_furnace_sacrificed_with_it() {
+    cr!("614.4", "614.6", "510.2");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    ruling!(
+        "Dralnu, Lich Lord",
+        "If any of the sacrificed permanents would deal or be dealt damage at the same time as Dralnu, they deal or are dealt damage at the same time that they're sacrificed."
+    );
+    // P0 is active: the damage to Dralnu is offered before the damage to P1 (APNAP, CR
+    // 616.1). Furnace and the Goblin are sacrificed instead of the damage to Dralnu
+    // (Dralnu's effect applied first: two permanents; Furnace's first: four, all three of
+    // P0's). They're sacrificed at the same time as the Goblin deals its damage, so it
+    // deals it, and Furnace, which existed as the damage was proposed, doubles it: P1 at
+    // 18.
+    for first in [0, 1] {
+        let t = dralnu_sacrificing_a_goblin_dealing_damage(first);
+        assert!(t.in_graveyard(P0, "Raging Goblin"), "first {first}");
+        assert!(t.in_graveyard(P0, "Furnace of Rath"), "first {first}");
+        assert_eq!(t.life(P1), 18, "first {first}");
     }
 }
 
@@ -248,10 +306,12 @@ fn an_aura_destroyed_by_umbra_armor_still_applies_to_the_creatures_destroyed_wit
         t.g.recompute();
         t.lands(P0, "Plains", 4);
         let doj = t.hand(P0, "Day of Judgment");
-        t.cast(P0, doj).go();
+        let spell = t.cast(P0, doj).go();
         t.resolve_all();
         assert!(t.on_battlefield(bears), "bears_first={bears_first}");
         assert!(!t.on_battlefield(aura));
+        // Day of Judgment destroyed the Aura (the ruling).
+        assert_eq!(destroyed_by(&t, aura), vec![Some(spell)]);
         assert_eq!(
             t.zone(t.g.current(giant)),
             Zone::Exile,
@@ -345,6 +405,52 @@ fn a_permanent_the_instructions_put_onto_the_battlefield_doesnt_apply_to_the_bat
 }
 
 #[test]
+fn a_permanent_the_instructions_put_onto_the_battlefield_doesnt_apply_to_the_batchs_nested_events(
+) {
+    cr!("614.4", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // P1 (active) controls Grizzly Bears, on which P0's Kill-Suit Cultist has made the next
+    // damage "destroy that creature instead"; P0 controls the Kalitas variant making a
+    // Peace token and Dralnu, Lich Lord ("If damage would be dealt to Dralnu, sacrifice that
+    // many permanents instead."). Damage is dealt to the Bears and to Dralnu at the same
+    // time, P1's first (APNAP): the Bears are destroyed instead, exiled instead of dying, and
+    // P0 gets the Peace token; then Dralnu is sacrificed instead of being dealt damage. The
+    // sacrifice is part of the same simultaneous event, and the token's effect didn't exist
+    // as it was proposed (CR 614.4): Dralnu goes to the graveyard. (Before the review's fix,
+    // the sacrifice, a batch of its own inside the damage's, took the effects that existed
+    // when it began: Dralnu was exiled.)
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.custom(P0, kalitas_making_peace(), Zone::Battlefield);
+    let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    // (P0's own Cultist, sacrificed to activate it: Kalitas doesn't exile it.)
+    let cultist = t.battlefield(P0, "Kill-Suit Cultist");
+    t.lands(P0, "Swamp", 1);
+    t.activate(P0, cultist, 0, &[Entity::Object(bears)])
+        .unwrap();
+    t.resolve();
+    assert!(t.named_on_battlefield("Peace").is_empty());
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer_choose(P0, &[Entity::Object(dralnu)]);
+    t.g.deal_damage_batch(
+        vec![
+            (giant, Entity::Object(bears), 1),
+            (giant, Entity::Object(dralnu), 1),
+        ],
+        false,
+    );
+    t.settle();
+    assert_eq!(t.zone(t.g.current(bears)), Zone::Exile);
+    assert_eq!(t.named_on_battlefield("Peace").len(), 1);
+    assert!(
+        t.in_graveyard(P0, "Dralnu, Lich Lord"),
+        "{:?}",
+        t.zone(t.g.current(dralnu))
+    );
+}
+
+#[test]
 fn an_aura_destroyed_by_umbra_armor_in_a_state_based_check_still_applies_to_its_other_events() {
     cr!("614.4", "614.6", "702.89a", "704.3", "704.5g");
     interp!("replacing-instructions-run-as-the-effect-applies");
@@ -373,6 +479,8 @@ fn an_aura_destroyed_by_umbra_armor_in_a_state_based_check_still_applies_to_its_
     t.settle();
     assert!(t.on_battlefield(bears));
     assert!(!t.on_battlefield(aura));
+    // The state-based action destroyed the Aura, not the Goblin's damage (the ruling).
+    assert_eq!(destroyed_by(&t, aura), vec![None]);
     assert_eq!(t.zone(t.g.current(giant)), Zone::Exile);
     assert_eq!(zombies(&t, P0), 1);
 }
