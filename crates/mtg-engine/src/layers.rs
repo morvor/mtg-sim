@@ -105,6 +105,30 @@ struct LayerState {
     /// object.
     derived: FastMap<Vec<u64>, Derived>,
     derived_of: FastMap<ObjectId, (Vec<u64>, Derived)>,
+    /// The position of each object (by id) in the objects whose characteristics are
+    /// computed (its first, if it were there twice), plus one; 0 for the others.
+    positions: Vec<u32>,
+}
+
+impl LayerState {
+    fn new(live: &[ObjectId]) -> Self {
+        let mut positions = vec![0u32; live.iter().map(|id| id.0 as usize + 1).max().unwrap_or(0)];
+        for (pos, id) in live.iter().enumerate().rev() {
+            positions[id.0 as usize] = pos as u32 + 1;
+        }
+        LayerState {
+            positions,
+            ..Default::default()
+        }
+    }
+
+    /// The position of `id` among the objects whose characteristics are computed.
+    fn live_position(&self, id: ObjectId) -> Option<usize> {
+        match self.positions.get(id.0 as usize) {
+            Some(p) if *p > 0 => Some(*p as usize - 1),
+            _ => None,
+        }
+    }
 }
 
 /// The candidate effects of one layer, kept between the iterations of
@@ -118,8 +142,6 @@ struct LayerCandidates {
     /// The effects of each object of `live` (by position), gathered when the layer began
     /// or since the last effect applied to it; `None` to gather them again.
     objects: Vec<Option<Vec<LayerEff>>>,
-    /// The position of each object in `live` (its first, if it were there twice).
-    position: FastMap<ObjectId, usize>,
     /// The static-ability effects that started in an earlier layer, by source.
     started_by_src: FastMap<ObjectId, Vec<EffKey>>,
     /// Those whose source isn't in `live`.
@@ -533,7 +555,7 @@ impl Game {
         crate::rooms::apply_locks(self, &live);
 
         // Layers 2–7.
-        let mut st = LayerState::default();
+        let mut st = LayerState::new(&live);
         for layer in [
             Layer::L2Control,
             Layer::L3Text,
@@ -1035,7 +1057,7 @@ impl Game {
     ) -> Vec<LayerEff> {
         let mut effs: Vec<LayerEff> = Vec::new();
         for (pos, id) in live.iter().enumerate() {
-            if cands.position.get(id) != Some(&pos) {
+            if st.live_position(*id) != Some(pos) {
                 // The same object twice: its effects are already gathered.
                 continue;
             }
@@ -1202,17 +1224,13 @@ impl Game {
             })
             .collect();
         resolved.sort_by_key(eff_order);
-        let mut position: FastMap<ObjectId, usize> = FastMap::default();
-        for (pos, id) in live.iter().enumerate() {
-            position.entry(*id).or_insert(pos);
-        }
         // The effects started in earlier layers (those that start in this one are applied
         // in it as they start), by source.
         let mut started_by_src: FastMap<ObjectId, Vec<EffKey>> = FastMap::default();
         let mut orphans = Vec::new();
         for key in st.started.keys() {
             if let EffKey::Static(src, _) = key {
-                if position.contains_key(src) {
+                if st.live_position(*src).is_some() {
                     started_by_src.entry(*src).or_default().push(*key);
                 } else {
                     orphans.push(*key);
@@ -1223,7 +1241,6 @@ impl Game {
             resolved,
             next_resolved: 0,
             objects: vec![None; live.len()],
-            position,
             started_by_src,
             orphans,
         }
@@ -1307,8 +1324,8 @@ impl Game {
             done.insert(e.key);
             // The objects it was applied to have their effects gathered again.
             for t in self.apply_effect_in_layer(&e, layer, live, st, false) {
-                if let Some(pos) = cands.position.get(&t) {
-                    cands.objects[*pos] = None;
+                if let Some(pos) = st.live_position(t) {
+                    cands.objects[pos] = None;
                 }
             }
         }

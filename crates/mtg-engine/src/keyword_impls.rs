@@ -87,31 +87,82 @@ pub fn expand_keywords(chars: &mut Characteristics) {
 /// adds all derived abilities to the characteristics after layer 6 (see
 /// `Game::compute_characteristics`).
 pub fn derived_by_keyword(chars: &Characteristics) -> Vec<(u64, Ability)> {
+    // Characteristics are computed again and again, and effects grant keyword abilities
+    // anew each time: formatting each keyword to find the key of its abilities took much
+    // of the time. What's worked out for a keyword ability is kept (see `DerivedMemo`),
+    // except while abilities are formatted without their uids, which changes the keys.
+    if crate::ability::ability_uids_hidden() {
+        return derived_by_keyword_memo(chars, &mut DerivedMemo::default());
+    }
+    const MAX: usize = 8192;
+    // Taken out while in use: should working out a keyword's abilities come back here,
+    // that call starts from an empty memo.
+    let mut memo = DERIVED_MEMO.with(|m| std::mem::take(&mut *m.borrow_mut()));
+    if memo.by_keyword.len() > MAX {
+        memo.by_keyword.clear();
+    }
+    let out = derived_by_keyword_memo(chars, &mut memo);
+    DERIVED_MEMO.with(|m| *m.borrow_mut() = memo);
+    out
+}
+
+std::thread_local! {
+    static DERIVED_MEMO: std::cell::RefCell<DerivedMemo> =
+        std::cell::RefCell::new(DerivedMemo::default());
+}
+
+/// What [`derived_by_keyword_memo`] has worked out, by keyword ability (by its
+/// allocation: the ability is kept alive here, so that no other ability takes its place,
+/// and as it's shared it's never changed in place): its keyword's debug text (the key of
+/// its instances' abilities), and the abilities of its `n`th instance among the identical
+/// instances on an object. Each is the same whenever it's worked out for that keyword
+/// ability (the cache of [`derived_abilities_keyed`] keeps the first abilities made for a
+/// key, `linked_derived` the first linked copy).
+#[derive(Default)]
+struct DerivedMemo {
+    by_keyword: HashMap<usize, (Ability, String, Vec<Option<Vec<Ability>>>)>,
+}
+
+/// [`derived_by_keyword`], with what's already been worked out for the same keyword
+/// abilities in `memo`.
+fn derived_by_keyword_memo(chars: &Characteristics, memo: &mut DerivedMemo) -> Vec<(u64, Ability)> {
     let mut out: Vec<(u64, Ability)> = Vec::new();
     // Instances of each keyword seen so far (an effect can grant hundreds, e.g. a {0}
     // ability activated again and again).
     let mut seen: HashMap<String, usize> = HashMap::new();
     for a in &chars.abilities {
         if let AbilityKind::Keyword(k) = &a.kind {
-            let base = format!("{k:?}");
-            let nth = seen.entry(base.clone()).or_default();
-            let key = if *nth == 0 {
-                base
-            } else {
-                format!("{base}#{nth}")
-            };
+            let entry = memo
+                .by_keyword
+                .entry(std::sync::Arc::as_ptr(a) as usize)
+                .or_insert_with(|| (a.clone(), format!("{k:?}"), Vec::new()));
+            let nth = seen.entry(entry.1.clone()).or_default();
+            let n = *nth;
             *nth += 1;
-            let mut derived = derived_abilities_keyed(k, key);
-            // The abilities a keyword stands for are linked as the keyword is: a keyword a
-            // copy effect gives has its own link (CR 607.5, 707.7), so hideaway's exile
-            // and the ability that casts "the exiled card" stay linked on a copy.
-            if a.link != 0 {
-                derived = derived.iter().map(|d| linked_derived(d, a.link)).collect();
+            if entry.2.len() <= n {
+                entry.2.resize(n + 1, None);
             }
-            for d in &derived {
+            if entry.2[n].is_none() {
+                let key = if n == 0 {
+                    entry.1.clone()
+                } else {
+                    format!("{}#{n}", entry.1)
+                };
+                let mut derived = derived_abilities_keyed(k, key);
+                // The abilities a keyword stands for are linked as the keyword is: a
+                // keyword a copy effect gives has its own link (CR 607.5, 707.7), so
+                // hideaway's exile and the ability that casts "the exiled card" stay linked
+                // on a copy.
+                if a.link != 0 {
+                    derived = derived.iter().map(|d| linked_derived(d, a.link)).collect();
+                }
+                entry.2[n] = Some(derived);
+            }
+            let derived = entry.2[n].as_deref().unwrap_or_default();
+            for d in derived {
                 crate::structure::note_derived(d, a, &chars.name);
             }
-            out.extend(derived.into_iter().map(|d| (a.uid, d)));
+            out.extend(derived.iter().map(|d| (a.uid, d.clone())));
         }
     }
     out
