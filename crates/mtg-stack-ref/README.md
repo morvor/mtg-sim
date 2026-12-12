@@ -46,10 +46,10 @@ Run its tests: `cargo test -p mtg-stack-ref` (85 tests, each citing its rules wi
 - `game.rs`: target legality (`target_ok`, `can_be_targeted_by`, `relational_violations`,
   `legal_now`, `candidates`), announcing (`cast`, `activate`, `trigger`, with
   `Announcement` = modes, X, kicks, the sacrificed creature, targets per instance, division
-  per instance), whether a legal choice exists (`has_legal_choice`, `has_any_legal_choice`
-  over every mode combination, `can_cast`, `legal_modes`),
-  the 115.9 queries (`number_of_targets`, `current_targets`, `only_target`), and decisions
-  (`Policy::First` / `Policy::Scripted`, recorded in `decisions`).
+  per instance), whether a legal choice exists (`has_legal_choice`; `has_any_legal_choice`
+  over every mode combination; `can_cast`, `legal_modes`), the 115.9 queries
+  (`number_of_targets`, `current_targets`, `only_target`), and decisions (`Policy::First` /
+  `Policy::Scripted`, recorded in `decisions`).
 - `resolve.rs`: `resolve` / `resolve_top` (608.2b–c, 608.2n, 608.3a–c, 701.6a). Which
   targets are legal is decided once as the item starts to resolve (608.2b); a later part of
   the effect doesn't act on a target an earlier part moved (it is a new object, 400.7).
@@ -71,19 +71,20 @@ Orim's Thunder and Rushing River (kicker adds a target), Horses of the Bruinen a
 (different controllers), Shifting Loyalties (share a card type), Abzan Charm, Cryptic
 Command, Branching Bolt ("choose one or both"), Emerald Charm, Pacifism and Curse of the
 Pierced Heart (Aura spells), Prodigal Pyromancer (an ability's source), Odric, Lunarch
-Marshal (no targets), Knight of Autumn (a modal triggered ability), Gladecover Scout, Simic Sky Swallower, Paladin en-Vec, Knight of
-Grace, Karplusan Strider, Waterfall Aerialist, Tectonic Giant, Leyline of Sanctity, and
-plain permanents (Grizzly Bears, Runeclaw Bear, Llanowar Elves, Ornithopter, Dryad Arbor,
-Mind Stone, Forest).
+Marshal (no targets), Knight of Autumn (a modal triggered ability), Gladecover Scout, Simic
+Sky Swallower, Paladin en-Vec, Knight of Grace, Karplusan Strider, Waterfall Aerialist,
+Tectonic Giant, Leyline of Sanctity, and plain permanents (Grizzly Bears, Runeclaw Bear,
+Llanowar Elves, Ornithopter, Dryad Arbor, Mind Stone, Forest, Seat of the Synod).
 
 Names in the item brief checked against the data: all exist with the Oracle text used.
 Substitutions: Gatekeeper of Malakir exists but is a creature whose kicked enters trigger
 targets, not a spell whose kicker adds a target, so Orim's Thunder, Rushing River and Comet
 Storm cover kicker targets; Abzan Charm is "Choose one" and Cryptic Command "Choose two", so
 Branching Bolt covers "choose one or both"; Psionic Blast has no rulings (608.2b's Sorin's
-Thirst example covers the same case). Two tests use custom spells for CR examples without a
-card ("Tap two target creatures", "Destroy target artifact and target land") and one a
-custom "return target creature ... target creature gets +2/+2" spell.
+Thirst example covers the same case). Some tests use custom spells where no card fits: the
+601.2c example's "Tap two target creatures" and "Destroy target artifact and target land", a
+"change the target(s) of target spell" spell with a two-target Sorin's Thirst (115.7a), and
+"return target creature to its owner's hand; target creature gets +2/+2".
 
 ## Readings the reference chose
 
@@ -117,7 +118,10 @@ Each is a judgment call; where the CR or a ruling decides part of it, the entry 
 6. **707.10e sets every target of the copy to the one object or player** (decided by
    707.10e and Frontline Heroism's ruling: "the copy's targets will all be the token"), even
    several targets of one instance (115.3 isn't applied); only each instance's own legality is
-   checked, not requirements among targets, and an instance with no targets stays empty.
+   checked, not requirements among targets, and an instance with no targets stays empty. On
+   resolution reading 1 then makes the repeated positions of one instance illegal, so the
+   object is affected once (a divided amount reaches it once, with the first position's
+   part).
 7. **"Change the target(s)" (115.7a) needs every target to change to a different legal
    target** at its position, with the final set legal (115.7e), or nothing changes (decided
    by 115.7a). The new set may be a permutation of the old (each position still changes).
