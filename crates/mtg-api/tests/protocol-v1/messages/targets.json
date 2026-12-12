@@ -1,0 +1,67 @@
+{
+ "type": "decision",
+ "version": 1,
+ "id": 43,
+ "seat": 1,
+ "player": 1,
+ "kind": "targets",
+ "prompt": "Choose 1 target(s): target creature",
+ "source": 141,
+ "source_name": "Giant Growth #141",
+ "answer": {
+  "type": "choose_many",
+  "min": 1,
+  "max": 1,
+  "distinct": true
+ },
+ "options": [
+  {
+   "index": 0,
+   "text": "Llanowar Elves #136",
+   "entity": {
+    "object": 136
+   }
+  },
+  {
+   "index": 1,
+   "text": "Llanowar Elves #140",
+   "entity": {
+    "object": 140
+   }
+  }
+ ],
+ "observation": {
+  "viewer": 1,
+  "turn": 3,
+  "active_player": 1,
+  "phase": "beginning",
+  "step": "upkeep",
+  "priority": 1,
+  "players": [
+   {
+    "id": 0,
+    "name": "Player 1",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 0
+   },
+   {
+    "id": 1,
+    "name": "Player 2",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 1
+   }
+  ],
+  "battlefield": []
+ },
+ "attempt": 0
+}

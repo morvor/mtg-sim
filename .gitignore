@@ -1,0 +1,12 @@
+/target
+**/*.rs.bk
+/data/cache/
+/.claude/
+__pycache__/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/
+/fuzz/fuzz-*.log
+/fuzz/logs/
+/fuzz/artifacts-old/

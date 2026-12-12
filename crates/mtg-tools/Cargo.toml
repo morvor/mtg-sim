@@ -1,0 +1,19 @@
+[package]
+name = "mtg-tools"
+version.workspace = true
+edition.workspace = true
+description = "Coverage and reporting tools (CR coverage, rulings coverage, card support)"
+
+[dependencies]
+mtg-data = { path = "../mtg-data" }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+mtg-engine = { path = "../mtg-engine" }
+mtg-layers-ref = { path = "../mtg-layers-ref" }
+mtg-combat-ref = { path = "../mtg-combat-ref" }
+mtg-settle-ref = { path = "../mtg-settle-ref" }
+mtg-costs-ref = { path = "../mtg-costs-ref" }
+mtg-stack-ref = { path = "../mtg-stack-ref" }
+rand.workspace = true
+rand_chacha.workspace = true

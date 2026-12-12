@@ -1,0 +1,12 @@
+[package]
+name = "mtg-fuzz"
+version.workspace = true
+edition.workspace = true
+description = "Coverage-guided fuzzing harnesses: games driven by bytes, the agent protocol, the Oracle compiler (run by the cargo-fuzz project in fuzz/)"
+
+[dependencies]
+mtg-engine = { path = "../mtg-engine" }
+mtg-api = { path = "../mtg-api" }
+mtg-data = { path = "../mtg-data" }
+mtg-sim = { path = "../mtg-sim" }
+serde_json.workspace = true

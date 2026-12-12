@@ -1,0 +1,72 @@
+# Build, test and check every landing and pull request (docs/CI.md).
+name: CI
+
+on:
+  # Work lands on the development branch, which is tested through its pull request into
+  # main: each landing updates the pull request (a push to a branch with an open pull
+  # request would otherwise run twice, once for the push and once for the pull request).
+  # By hand (workflow_dispatch): once this file is on the default branch.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to the same branch or pull request cancels the run it supersedes.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # ubuntu-latest for a public repository: 4 vCPUs, 16 GB. mtg-engine dominates the build
+  # and compiles as one unit; 3 parallel jobs keep the peak well under the memory limit
+  # while the test binaries build in parallel (docs/CI.md has the measurements).
+  CARGO_BUILD_JOBS: "3"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - name: scripts/fmt.sh --check
+        # rustfmt --check on every Rust file of the repository: `cargo fmt --all --check` misses
+        # the directories crates/mtg-engine/build.rs includes (tests/cards/, src/kw/, ...).
+        run: scripts/fmt.sh --check
+
+  test:
+    name: build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The dependencies' build, keyed by Cargo.lock, the toolchain and the CARGO_* and
+          # RUST* variables above (the workspace's own crates are rebuilt every run). Saved
+          # when the key is new; a pull request's cache is visible to its later runs,
+          # main's to every branch.
+          shared-key: debug
+      - name: cargo build --workspace --all-targets
+        # Builds the benchmarks too (they're compiled, not run: shared runners are too
+        # noisy to compare timings; docs/BENCHMARKS.md).
+        run: cargo build --workspace --all-targets
+      - name: cargo test --workspace
+        # Includes the interpretation-register check (cargo test -p mtg-data), the
+        # manual-ability check, the protocol v1 corpus (crates/mtg-api/tests) and the
+        # check that docs/CI.md has these workflow files verbatim.
+        run: cargo test --workspace
+      - name: mtg-tools manual-check
+        run: cargo run -p mtg-tools -- manual-check
+      - name: mtg-tools interpretations --check
+        run: cargo run -p mtg-tools -- interpretations --check
+      - name: mtg-tools rulings-coverage --check
+        run: cargo run -p mtg-tools -- rulings-coverage --check

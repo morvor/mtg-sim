@@ -1,0 +1,104 @@
+//! A permanent's own "As this enters, choose ..." ability is a replacement effect of a
+//! static ability (CR 614.1c), not a self-replacement effect (614.15: those are effects of a
+//! resolving spell or ability replacing its own effects), so it isn't applied before the
+//! other effects on its entering by 616.1a: the player it enters under orders it with them
+//! (616.1, 616.1e), and an effect applied first keeps what it did once the choice makes it
+//! inapplicable (616.1f). Found by nversion-replacement-4 in the comparison with the
+//! clean-room reference (corpus-biased random decks: Outpost Siege's "As ~ enters, choose
+//! Khans or Dragons." and Orb of Dreams's "Permanents enter tapped.", which the reference
+//! offered to be ordered and the engine applied in its own order without asking).
+
+use crate::r614_audit_common::*;
+use mtg_engine::decision::Answer;
+use mtg_engine::testing::*;
+use mtg_engine::*;
+
+/// P0 controls Grumgully, the Generous ("Each other non-Human creature you control enters
+/// with an additional +1/+1 counter on it.") and casts Metallic Mimic ("As this creature
+/// enters, choose a creature type. This creature is the chosen type in addition to its
+/// other types."), choosing Human, answering the choice among the effects with `order`.
+/// Returns the game, the Mimic, and the options P0 was offered.
+fn mimic_choosing_human(order: usize) -> (TestGame, ObjectId, Vec<String>) {
+    supported("Grumgully, the Generous");
+    supported("Metallic Mimic");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grumgully, the Generous");
+    let human = mtg_engine::types::subtype_lists()
+        .creature
+        .iter()
+        .position(|x| x == "Human")
+        .unwrap();
+    t.answer(P0, DecisionKind::Option, Answer::Index(human));
+    t.answer(P0, DecisionKind::Replacement, Answer::Index(order));
+    let mimic = cast_resolve(&mut t, P0, "Metallic Mimic", &[]);
+    let mimic = t.g.current(mimic);
+    let asked = replacement_choices(&t)
+        .into_iter()
+        .flat_map(|(_, o)| o)
+        .collect();
+    (t, mimic, asked)
+}
+
+#[test]
+fn metallic_mimic_choosing_human_after_grumgully_applied_keeps_its_counter() {
+    cr!("614.1c", "614.15", "616.1", "616.1e", "616.1f");
+    ruling!(
+        "Metallic Mimic",
+        "The choice of creature type is made as Metallic Mimic enters the battlefield."
+    );
+    ruling!(
+        "Grumgully, the Generous",
+        "A non-Human creature you control that would enter the battlefield with no +1/+1 counters on it enters with one +1/+1 counter on it."
+    );
+    // P0 is asked to order the two effects (CR 616.1): Metallic Mimic's choice and
+    // Grumgully's counter.
+    let (t, mimic, asked) = mimic_choosing_human(0);
+    assert!(t.obj_now(mimic).chars.has_subtype("Human"));
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    let g = option_index(&asked, "Grumgully");
+    option_index(&asked, "Metallic Mimic");
+    // Grumgully's effect applied first: the Mimic was a non-Human creature then, and keeps
+    // the counter once it becomes a Human (616.1f).
+    let (t, mimic, _) = mimic_choosing_human(g);
+    assert_eq!(plus_counters(&t, mimic), 1);
+    // The choice first: it's a Human, Grumgully's effect no longer applies (616.1f).
+    let (t, mimic, _) = mimic_choosing_human(1 - g);
+    assert_eq!(plus_counters(&t, mimic), 0);
+}
+
+#[test]
+fn outpost_siege_entering_under_orb_of_dreams_orders_its_choice_with_orbs_effect() {
+    cr!("614.1c", "614.15", "616.1", "616.1a", "616.1e");
+    ruling!(
+        "Outpost Siege",
+        "Each Siege will have one of the two listed abilities, depending on your choice as it enters the battlefield."
+    );
+    // Outpost Siege: "As this enchantment enters, choose Khans or Dragons." (anchor words,
+    // CR 607.2m); Orb of Dreams: "Permanents enter tapped." Both are replacement effects of
+    // static abilities modifying how Outpost Siege enters (614.1c); neither is a
+    // self-replacement effect (614.15), so its controller chooses which applies first
+    // (616.1, 616.1e). Either way it enters tapped with the word chosen. (Before the fix,
+    // the choice was applied first as a self-replacement effect, 616.1a, without asking.)
+    supported("Outpost Siege");
+    supported("Orb of Dreams");
+    for order in [0, 1] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Orb of Dreams");
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(order));
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+        t.lands(P0, "Mountain", 4);
+        let siege = cast_resolve(&mut t, P0, "Outpost Siege", &[]);
+        let siege = t.g.current(siege);
+        let asked = replacement_choices(&t);
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0].0, P0);
+        option_index(&asked[0].1, "Outpost Siege");
+        option_index(&asked[0].1, "Orb of Dreams");
+        assert!(t.obj_now(siege).tapped, "order {order}");
+        assert_eq!(
+            t.obj_now(siege).choices.text.as_deref(),
+            Some("Dragons"),
+            "order {order}"
+        );
+    }
+}

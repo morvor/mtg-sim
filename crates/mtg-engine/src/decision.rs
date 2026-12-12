@@ -1,0 +1,303 @@
+//! Decisions players make, and the [`Agent`] trait that makes them.
+//!
+//! The engine asks the relevant player's agent whenever the rules call for a choice.
+//! Agents receive the full game state (hidden information included — agents that should
+//! not cheat must restrict themselves).
+
+use crate::game::Game;
+use crate::object::CastMethod;
+use crate::types::*;
+use serde::{Deserialize, Serialize};
+
+/// Things a player can do when they have priority (CR 117.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    Pass,
+    PlayLand {
+        card: ObjectId,
+    },
+    Cast {
+        card: ObjectId,
+        method: CastMethod,
+    },
+    /// Activate an activated ability (by ability uid) of a source.
+    Activate {
+        source: ObjectId,
+        ability: u64,
+    },
+    Special(SpecialAction),
+    Concede,
+}
+
+/// Special actions (CR 116).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpecialAction {
+    /// Turn a face-down permanent face up (CR 116.2b, 702.37e).
+    TurnFaceUp { obj: ObjectId },
+    /// Exile a card with suspend from hand (CR 702.62a).
+    Suspend { card: ObjectId },
+    /// Foretell (CR 702.143a).
+    Foretell { card: ObjectId },
+    /// Plot (CR 702.170a).
+    Plot { card: ObjectId },
+    /// Put companion into hand (CR 702.139c).
+    CompanionToHand { card: ObjectId },
+    /// A special action granted by a static ability of `source` (CR 116.2d, 116.2e).
+    Static { source: ObjectId, ability: u64 },
+    /// A special action an effect allows (CR 116.2c), by offer id.
+    Offer { id: u32 },
+    /// Roll the planar die (CR 116.2i, 901.9).
+    RollPlanarDie,
+    /// End the turn with a split second / etc. Other special actions by name.
+    Other { name: String, obj: Option<ObjectId> },
+}
+
+impl SpecialAction {
+    /// The object the special action names, if any.
+    pub fn object(&self) -> Option<ObjectId> {
+        match self {
+            SpecialAction::TurnFaceUp { obj: o }
+            | SpecialAction::Suspend { card: o }
+            | SpecialAction::Foretell { card: o }
+            | SpecialAction::Plot { card: o }
+            | SpecialAction::CompanionToHand { card: o }
+            | SpecialAction::Static { source: o, .. } => Some(*o),
+            SpecialAction::Other { obj, .. } => *obj,
+            SpecialAction::Offer { .. } | SpecialAction::RollPlanarDie => None,
+        }
+    }
+}
+
+/// A choice the engine needs a player to make.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Decision {
+    /// The player has priority. Answer with `Answer::Action`.
+    Priority { actions: Vec<Action> },
+    /// Keep or mulligan (CR 103.5). Answer `Bool(true)` to mulligan.
+    Mulligan { mulligans_taken: u32 },
+    /// Choose `n` cards to put on the bottom (London mulligan). Answer `Entities`.
+    PutOnBottom { cards: Vec<ObjectId>, n: u32 },
+    /// Choose modes (CR 700.2). Answer `Indices`.
+    ChooseModes {
+        source: ObjectId,
+        modes: Vec<String>,
+        min: u32,
+        max: u32,
+        allow_repeat: bool,
+        /// The modes that may be chosen (by index): the others have no legal targets or
+        /// were chosen before ("choose one that hasn't been chosen", CR 700.2).
+        #[serde(default)]
+        available: Vec<usize>,
+        /// For modes with pawprints (CR 700.2i): the most pawprints the chosen modes may
+        /// have in total (a mode's pawprints are the `{P}` symbols that begin its text).
+        #[serde(default)]
+        pawprint_budget: Option<u32>,
+    },
+    /// Announce X (CR 107.3). Answer `Number`, from `min` to `max`: the text of the
+    /// spell or ability may limit it ("X can't be 0", CR 107.3a).
+    ChooseX {
+        source: ObjectId,
+        #[serde(default)]
+        min: i64,
+        max: i64,
+    },
+    /// Choose a casting method / alternative cost. Answer `Index`.
+    ChooseCastingMethod {
+        card: ObjectId,
+        options: Vec<String>,
+    },
+    /// Pay an optional additional cost (kicker, buyback, ...). Answer `Bool` (or `Number`
+    /// for multikicker: how many times).
+    OptionalCost {
+        source: ObjectId,
+        name: String,
+        repeatable: bool,
+    },
+    /// Choose targets for one target slot. Answer `Entities`.
+    ChooseTargets {
+        source: ObjectId,
+        text: String,
+        candidates: Vec<Entity>,
+        min: u32,
+        max: u32,
+    },
+    /// Divide an amount among recipients (CR 601.2d). Answer `Numbers` (one per recipient,
+    /// each at least `min_each`).
+    Divide {
+        source: ObjectId,
+        total: u32,
+        recipients: Vec<Entity>,
+        min_each: u32,
+    },
+    /// Yes/no ("you may ..."). Answer `Bool`.
+    YesNo {
+        source: Option<ObjectId>,
+        prompt: String,
+    },
+    /// Choose among entities (non-targeted choices, sacrifices, discards, ...). Answer `Entities`.
+    ChooseEntities {
+        source: Option<ObjectId>,
+        prompt: String,
+        candidates: Vec<Entity>,
+        min: u32,
+        max: u32,
+    },
+    /// Order items (triggers, cards going to the bottom, ...). Answer `Indices` (a permutation).
+    Order { prompt: String, items: Vec<String> },
+    /// Choose one option by index. Answer `Index`.
+    ChooseOption {
+        source: Option<ObjectId>,
+        prompt: String,
+        options: Vec<String>,
+    },
+    /// Choose a number in range. Answer `Number`.
+    ChooseNumber {
+        source: Option<ObjectId>,
+        prompt: String,
+        min: i64,
+        max: i64,
+    },
+    /// Name a card (CR 201.3). Answer `Text`.
+    NameCard {
+        source: Option<ObjectId>,
+        prompt: String,
+    },
+    /// Declare attackers (CR 508.1). Each option lists what that creature may attack.
+    /// Answer `Attackers`.
+    DeclareAttackers {
+        options: Vec<(ObjectId, Vec<Entity>)>,
+    },
+    /// Declare blockers (CR 509.1). Each option lists attackers that creature may block.
+    /// Answer `Blockers`.
+    DeclareBlockers {
+        options: Vec<(ObjectId, Vec<ObjectId>)>,
+    },
+    /// Assign combat damage for one creature (CR 510.1). `recipients` are the creatures it
+    /// can assign to plus (for trample) the player/permanent it's attacking, plus (for
+    /// trample over planeswalkers attacking a planeswalker, CR 702.19c) that
+    /// planeswalker's controller. `lethal` gives the lethal damage for each creature
+    /// recipient, followed in that last case by the damage the planeswalker must be
+    /// assigned before its controller can be. Answer `Numbers`.
+    ///
+    /// `lethal_counting_later`, when other attackers assign their combat damage after this
+    /// one in the step: like `lethal`, the damage each blocker (and the planeswalker) must
+    /// be assigned before damage goes beyond it if those attackers assign all they can to
+    /// it (CR 702.19b–c count damage being assigned during the same step). An answer that
+    /// meets only these is checked with the total assignment (CR 510.1e): if the blockers
+    /// don't all end up assigned lethal damage, every attacker's damage is assigned again,
+    /// counting only damage already assigned.
+    AssignCombatDamage {
+        creature: ObjectId,
+        amount: u32,
+        recipients: Vec<Entity>,
+        lethal: Vec<u32>,
+        trample: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lethal_counting_later: Option<Vec<u32>>,
+    },
+    /// Scry (CR 701.22): split into top (in order) and bottom. Answer `Split(top, bottom)`.
+    Scry { cards: Vec<ObjectId> },
+    /// Surveil (CR 701.25): split into top (in order) and graveyard. Answer `Split(top, graveyard)`.
+    Surveil { cards: Vec<ObjectId> },
+    /// Choose which replacement/prevention effect to apply first (CR 616.1). Answer `Index`.
+    ChooseReplacement { options: Vec<String> },
+}
+
+/// A player's answer to a [`Decision`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Answer {
+    /// Let the engine choose a reasonable default.
+    Default,
+    Action(Action),
+    Bool(bool),
+    Index(usize),
+    Indices(Vec<usize>),
+    Number(i64),
+    Numbers(Vec<i64>),
+    Entities(Vec<Entity>),
+    Text(String),
+    Attackers(Vec<(ObjectId, Entity)>),
+    Blockers(Vec<(ObjectId, ObjectId)>),
+    Split(Vec<ObjectId>, Vec<ObjectId>),
+}
+
+impl Action {
+    /// Whether every object the action names exists: an object id below `objects` (any
+    /// object the game has had, in any zone, is a valid id to name). An action naming one
+    /// that doesn't exist is no action: [`Game::ask`] replaces such an answer with
+    /// [`Answer::Default`], and [`Game::perform_action`] refuses it.
+    pub fn names_only_existing(&self, objects: usize) -> bool {
+        let obj = |o: &ObjectId| (o.0 as usize) < objects;
+        match self {
+            Action::Pass | Action::Concede => true,
+            Action::PlayLand { card } | Action::Cast { card, .. } => obj(card),
+            Action::Activate { source, .. } => obj(source),
+            Action::Special(s) => s.object().as_ref().is_none_or(obj),
+        }
+    }
+}
+
+/// The sum of the numbers of an answer (a division, a damage assignment), or `None` if it
+/// would pass the largest 64-bit number. The numbers are the agent's: added up unchecked,
+/// a malformed answer's made a debug build panic and a release build wrap around, so that
+/// `[2⁶³−1, 2⁶³−1, 6]` added up to 4.
+pub fn checked_sum(v: &[i64]) -> Option<i64> {
+    v.iter().try_fold(0i64, |a, x| a.checked_add(*x))
+}
+
+impl Answer {
+    /// Whether every object and player the answer names exists: an object id below
+    /// `objects` (any object the game has had, in any zone, is a valid id to name) and a
+    /// player id below `players`. An answer naming one that doesn't exist can't be any
+    /// decision's answer; [`Game::ask`] replaces it with [`Answer::Default`].
+    pub fn names_only_existing(&self, objects: usize, players: usize) -> bool {
+        let obj = |o: &ObjectId| (o.0 as usize) < objects;
+        let ent = |e: &Entity| match e {
+            Entity::Object(o) => obj(o),
+            Entity::Player(p) => p.idx() < players,
+        };
+        match self {
+            Answer::Action(a) => a.names_only_existing(objects),
+            Answer::Entities(v) => v.iter().all(ent),
+            Answer::Attackers(v) => v.iter().all(|(a, t)| obj(a) && ent(t)),
+            Answer::Blockers(v) => v.iter().all(|(b, a)| obj(b) && obj(a)),
+            Answer::Split(a, b) => a.iter().chain(b).all(obj),
+            Answer::Default
+            | Answer::Bool(_)
+            | Answer::Index(_)
+            | Answer::Indices(_)
+            | Answer::Number(_)
+            | Answer::Numbers(_)
+            | Answer::Text(_) => true,
+        }
+    }
+}
+
+/// Something that makes decisions for a player.
+pub trait Agent: Send {
+    fn decide(&mut self, game: &Game, player: PlayerId, decision: &Decision) -> Answer;
+
+    fn name(&self) -> &str {
+        "agent"
+    }
+}
+
+/// An agent that always lets the engine choose defaults (passes priority, keeps hands,
+/// declares no attackers or blockers, chooses first legal options).
+#[derive(Clone, Default)]
+pub struct PassiveAgent;
+
+impl Agent for PassiveAgent {
+    fn decide(&mut self, _game: &Game, _player: PlayerId, decision: &Decision) -> Answer {
+        match decision {
+            Decision::Priority { .. } => Answer::Action(Action::Pass),
+            Decision::Mulligan { .. } => Answer::Bool(false),
+            Decision::DeclareAttackers { .. } => Answer::Attackers(vec![]),
+            Decision::DeclareBlockers { .. } => Answer::Blockers(vec![]),
+            _ => Answer::Default,
+        }
+    }
+    fn name(&self) -> &str {
+        "passive"
+    }
+}
