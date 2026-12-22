@@ -1,0 +1,135 @@
+# The every-card sweep and the card tiers it feeds (docs/CI.md, CLAUDE.md "Commands"):
+# weekly and on demand, once this file is on the default branch. Uploads the regenerated
+# docs/verified-cards.tsv and docs/CARD_COVERAGE.md as an artifact; nothing is pushed.
+name: Every-card sweep
+
+on:
+  schedule:
+    - cron: "23 4 * * 0" # Sundays, 04:23 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: every-card-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "3"
+  # The same CARGO_* and RUST* variables as ci.yml and nightly.yml: Swatinem/rust-cache
+  # keys its caches by them, so these jobs reuse those workflows' caches.
+  RUST_BACKTRACE: "1"
+
+jobs:
+  sweep:
+    name: sweep cards ${{ matrix.from }}..+8500
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four chunks covering 34,000 cards (the pool is about 32,700).
+        from: [0, 8500, 17000, 25500]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-sim
+      - name: mtg-sim --every-card
+        # Exit code 1: some cards' games failed. Recording them is what the report is for
+        # (the tier file lists the failures), so the job goes on. Anything else fails the
+        # job and no tiers are computed: 2 means the sweep stopped early on hung games, so
+        # its report misses cards; a crash leaves no report.
+        env:
+          FROM: ${{ matrix.from }}
+        run: |
+          set +e
+          cargo run --release -p mtg-sim -- --every-card --threads 4 \
+            --from "$FROM" --count 8500 --report "target/every-card-$FROM.tsv"
+          code=$?
+          set -e
+          echo "mtg-sim exited with $code"
+          [ "$code" -le 1 ]
+          test -s "target/every-card-$FROM.tsv"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: every-card-${{ matrix.from }}
+          path: target/every-card-${{ matrix.from }}.tsv
+          retention-days: 30
+
+  structlog:
+    name: structure log (the test suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: debug
+          save-if: false
+      - name: cargo test --workspace with MTG_STRUCTURE_LOG
+        run: MTG_STRUCTURE_LOG=$PWD/target/structlog cargo test --workspace
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: structlog
+          path: target/structlog
+          if-no-files-found: error
+          retention-days: 30
+
+  tiers:
+    name: card tiers and coverage
+    needs: [sweep, structlog]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+          save-if: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: every-card-*
+          path: target/chunks
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: structlog
+          path: target/structlog
+      - name: concatenate the chunks
+        run: |
+          ls -l target/chunks
+          cat target/chunks/every-card-0.tsv target/chunks/every-card-8500.tsv \
+            target/chunks/every-card-17000.tsv target/chunks/every-card-25500.tsv \
+            > target/every-card.tsv
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools verified --write
+        run: cargo run --release -p mtg-tools -- verified --logs target/structlog --report target/every-card.tsv --write
+      - name: mtg-tools card-coverage --write
+        run: cargo run --release -p mtg-tools -- card-coverage --write docs/CARD_COVERAGE.md
+      - name: summary
+        run: |
+          {
+            echo '## Card tiers'
+            echo '```'
+            git diff --stat -- docs/verified-cards.tsv docs/CARD_COVERAGE.md
+            awk -F'\t' '!/^#/ && $1 != "name" {print $2}' docs/verified-cards.tsv | sort | uniq -c
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: card-tiers
+          path: |
+            docs/verified-cards.tsv
+            docs/CARD_COVERAGE.md
+            target/every-card.tsv
+          if-no-files-found: error
+          retention-days: 30

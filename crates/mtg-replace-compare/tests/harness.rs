@@ -1,0 +1,128 @@
+//! A fast check of the comparison harness itself: a few scenarios, with the outcome each
+//! should have (the heavy runs are the CLI's, README.md).
+
+use mtg_replace_compare::compare::Status;
+use mtg_replace_compare::{compare_records, scenarios};
+
+fn statuses(name: &str) -> Vec<Status> {
+    let s = scenarios::all()
+        .into_iter()
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("no scenario {name}"));
+    compare_records(&scenarios::run(&s))
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect()
+}
+
+fn agrees(name: &str) {
+    let st = statuses(name);
+    assert!(!st.is_empty(), "{name}: nothing compared");
+    assert!(
+        st.iter()
+            .all(|s| matches!(s, Status::Agree | Status::Skipped(_))),
+        "{name}: {st:?}"
+    );
+    assert!(
+        st.iter().any(|s| matches!(s, Status::Agree)),
+        "{name}: {st:?}"
+    );
+}
+
+#[test]
+fn the_sides_agree_where_the_rules_are_plain() {
+    for name in [
+        "rest_in_peace_bolted_bear",
+        "furnace_bolt_face",
+        "hardened_scales_then_doubling_season",
+        "doubling_season_then_hardened_scales",
+        "thought_reflection_draw",
+        "breeding_pool_pay",
+        "mox_diamond_discard_with_rest_in_peace",
+        "two_devourers_entering_together",
+    ] {
+        agrees(name);
+    }
+}
+
+#[test]
+fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
+    // Selesnya Loft Gardens' ruling; the reference doubled those of noncombat damage until
+    // nversion-replacement-2. Neither side applies Doubling Season now.
+    let st = statuses("doubling_season_and_noncombat_wither");
+    assert!(
+        st.iter()
+            .all(|s| matches!(s, Status::Agree | Status::Skipped(_))),
+        "{st:?}"
+    );
+}
+
+#[test]
+fn a_registered_reading_shows_as_a_disagreement() {
+    // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
+    // the reference moves them together.
+    let s = scenarios::all()
+        .into_iter()
+        .find(|s| s.name == "underrealm_lich_draw")
+        .unwrap();
+    let cs = compare_records(&scenarios::run(&s));
+    assert!(
+        cs.iter().any(|c| matches!(&c.status, Status::Disagree(f)
+            if f.iter().any(|x| x.kind == "grouping"))
+            && c.reading == Some("dig-chosen-then-rest-separate-moves")),
+        "{:?}",
+        cs.iter().map(|c| &c.status).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn every_scenario_disagreement_is_at_a_registered_reading() {
+    // A new disagreement is a finding to triage (README.md): our bug, the reference's, or
+    // a reading to register.
+    let mut untriaged = Vec::new();
+    for s in scenarios::all() {
+        for c in compare_records(&scenarios::run(&s)) {
+            if let Status::Disagree(f) = &c.status {
+                if c.reading.is_none() {
+                    untriaged.push(format!("{}: {f:?}", c.label));
+                }
+            }
+        }
+    }
+    assert!(untriaged.is_empty(), "{untriaged:#?}");
+}
+
+/// `logs`: a group whose comparison panics (a panicking stub) is counted, and the groups
+/// after it are still compared (harness-robustness-1).
+#[test]
+fn a_comparison_that_panics_is_counted_and_the_run_goes_on() {
+    let s = scenarios::all().into_iter().next().expect("a scenario");
+    let recs = scenarios::run(&s);
+    let mut sum = mtg_replace_compare::Summary::default();
+    let mut compared = 0;
+    for (i, c) in compare_records(&recs).into_iter().enumerate() {
+        if i == 0 {
+            let got = sum.compare_guarded("the doctored group", || {
+                panic!("a comparison panicked on a doctored group")
+            });
+            assert!(got.is_none());
+        }
+        if let Some(c) = sum.compare_guarded(&c.label.clone(), || c) {
+            sum.add(&c);
+            compared += 1;
+        }
+    }
+    assert!(compared > 0);
+    assert_eq!(
+        sum.panicked.iter().collect::<Vec<_>>(),
+        vec![(
+            &"the doctored group: a comparison panicked on a doctored group".to_string(),
+            &1
+        )]
+    );
+    assert_eq!(
+        sum.agree + sum.disagree + sum.trivial + sum.skipped.values().sum::<usize>(),
+        compared
+    );
+}

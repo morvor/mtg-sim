@@ -1,0 +1,13 @@
+[package]
+name = "mtg-settle-ref"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clean-room reference for state-based actions and putting triggered abilities on the stack (CR 704, 603.3, 117.5, 101.4, 800.4), written from the Comprehensive Rules only"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+mtg-data = { path = "../mtg-data" }

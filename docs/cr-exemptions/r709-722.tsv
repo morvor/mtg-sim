@@ -1,0 +1,19 @@
+710.3	Physical play: players mark flipped permanents with coins or dice; the engine keeps the flipped status on the object (tested under 710.4)
+712.2a	Physical card presentation: the front-face symbol printed on nonmodal double-faced cards has no game effect
+712.2b	Physical card presentation: the back-face symbol printed on nonmodal double-faced cards has no game effect
+712.3a	Physical card presentation: the front-face symbol printed on modal double-faced cards has no game effect
+712.3b	Physical card presentation: the back-face symbol printed on modal double-faced cards has no game effect
+712.4	Information access: an agent allowed to look at a card sees its whole card definition, both faces included; there is no partial view to test
+712.5	Physical play: opaque sleeves or substitute cards keep double-faced cards in hidden zones indistinguishable; engine objects in hidden zones are never shown to players who can't look at them
+713.3	Information access: an agent allowed to look at a meld card sees its whole card definition, both sides included; there is no partial view to test
+713.4	Physical play: opaque sleeves or substitute cards keep meld cards in hidden zones indistinguishable; engine objects in hidden zones are never shown to players who can't look at them
+720.1	Physical card presentation: a Case card's illustration and type line placement have no game effect
+720.2	Physical card presentation: the Case frame has no rules meaning by definition; the card's abilities are what the engine compiles
+714.1	Physical play: a substitute card is a paper proxy with a normal card back; the engine uses the double-faced or meld card definition itself
+714.2	Physical card presentation: what is written on a paper substitute card has no engine representation
+714.2a	Physical card presentation: 2011-2018 checklist substitute cards with fill-in circles are paper proxies only
+714.2b	Physical card presentation: the Core Set 2019 Nicol Bolas, the Ravager substitute card is a paper proxy only
+714.2c	Physical card presentation: write-in substitute cards (Zendikar Rising and later) for any double-faced or meld card are paper proxies only
+714.3	Physical play: setting aside the represented card for a paper proxy; engine decks contain the double-faced or meld card definitions directly
+714.4	Physical play: a paper proxy stands in for the represented card; engine objects are always the represented card itself
+714.5	Physical play: swapping a face-up paper proxy for the real card; engine objects are always the represented card itself

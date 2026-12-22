@@ -1,0 +1,8 @@
+# Rule-map overrides, CR 2026-09-25 -> 2026-11-06: old<TAB>new<TAB>reason (scripts/cr_renumber.py map --overrides)
+614.13b	614.13a	merged into 614.13a ("or leaving any zone at the same time"), Jund example moved with it
+701.27c	701.27d	same text, now with 712.9's examples
+712.8	712.6	the double-faced half (meld cards' half is 713.5): check each citation
+712.8b	713.5a	a meld card in a zone other than the battlefield (the stack included) has its front face's characteristics
+712.9	712.7	meld cards are no longer double-faced; examples moved to 701.27d
+712.10	701.27e	transform into an instant or sorcery face (convert: 701.28e)
+712.20	701.27i	"As ... transforms" abilities ("double-faced card" -> "double-faced permanent")

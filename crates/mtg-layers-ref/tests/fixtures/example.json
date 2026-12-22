@@ -1,0 +1,176 @@
+{
+  "players": [0, 1],
+  "objects": [
+    {
+      "id": "opal",
+      "owner": 0,
+      "timestamp": 1,
+      "printed": {
+        "name": "Opalescence",
+        "mana_cost": "{2}{W}{W}",
+        "card_types": ["enchantment"],
+        "abilities": [
+          {
+            "name": "Opalescence",
+            "text": "Each other non-Aura enchantment is a creature in addition to its other types and has base power and base toughness each equal to its mana value.",
+            "effects": [
+              {
+                "affects": {
+                  "matching": {
+                    "filter": {
+                      "and": [
+                        { "card_type": "enchantment" },
+                        { "not": { "subtype": "Aura" } },
+                        { "not": "source" }
+                      ]
+                    }
+                  }
+                },
+                "mods": [
+                  { "add_types": { "card_types": ["creature"] } },
+                  { "set_pt": { "power": "mana_value", "toughness": "mana_value" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "humility",
+      "owner": 0,
+      "timestamp": 2,
+      "printed": {
+        "name": "Humility",
+        "mana_cost": "{2}{W}{W}",
+        "card_types": ["enchantment"],
+        "abilities": [
+          {
+            "name": "Humility",
+            "effects": [
+              {
+                "affects": { "matching": { "filter": { "card_type": "creature" } } },
+                "mods": ["remove_all_abilities", { "set_pt": { "power": 1, "toughness": 1 } }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "urborg",
+      "owner": 1,
+      "timestamp": 3,
+      "printed": {
+        "name": "Urborg, Tomb of Yawgmoth",
+        "card_types": ["land"],
+        "supertypes": ["legendary"],
+        "abilities": [
+          {
+            "name": "Each land is a Swamp in addition to its other land types.",
+            "effects": [
+              {
+                "affects": { "matching": { "filter": { "card_type": "land" } } },
+                "mods": [{ "add_types": { "subtypes": ["Swamp"] } }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "moon",
+      "owner": 1,
+      "timestamp": 4,
+      "printed": {
+        "name": "Blood Moon",
+        "mana_cost": "{2}{R}",
+        "card_types": ["enchantment"],
+        "abilities": [
+          {
+            "name": "Nonbasic lands are Mountains.",
+            "effects": [
+              {
+                "affects": {
+                  "matching": {
+                    "filter": { "and": [{ "card_type": "land" }, { "not": { "supertype": "basic" } }] }
+                  }
+                },
+                "mods": [{ "set_subtypes": ["Mountain"] }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bear",
+      "owner": 0,
+      "timestamp": 5,
+      "printed": {
+        "name": "Grizzly Bears",
+        "mana_cost": "{1}{G}",
+        "card_types": ["creature"],
+        "subtypes": ["Bear"],
+        "power": 2,
+        "toughness": 2
+      },
+      "counters": [{ "kind": "+1/+1", "count": 1 }]
+    },
+    {
+      "id": "clone",
+      "owner": 1,
+      "timestamp": 6,
+      "printed": {
+        "name": "Clone",
+        "mana_cost": "{3}{U}",
+        "card_types": ["creature"],
+        "subtypes": ["Shapeshifter"],
+        "power": 0,
+        "toughness": 0,
+        "abilities": [{ "name": "You may have this creature enter as a copy of any creature on the battlefield." }]
+      }
+    },
+    {
+      "id": "demon",
+      "owner": 1,
+      "timestamp": 7,
+      "face_down": true,
+      "printed": {
+        "name": "Grinning Demon",
+        "mana_cost": "{2}{B}{B}",
+        "card_types": ["creature"],
+        "subtypes": ["Demon"],
+        "power": 6,
+        "toughness": 6,
+        "abilities": [{ "name": "Morph {2}{B}{B}" }]
+      }
+    }
+  ],
+  "effects": [
+    {
+      "id": "clone-copy",
+      "source": "clone",
+      "controller": 1,
+      "timestamp": 6,
+      "affects": { "objects": ["clone"] },
+      "mods": [{ "copy": { "source": "bear" } }]
+    },
+    {
+      "id": "giant-growth",
+      "controller": 0,
+      "timestamp": 10,
+      "duration": "until end of turn",
+      "affects": { "objects": ["bear"] },
+      "mods": [{ "modify_pt": { "power": 3, "toughness": 3 } }]
+    },
+    {
+      "id": "all-creatures-black",
+      "controller": 1,
+      "timestamp": 11,
+      "duration": "until end of turn",
+      "affects": { "matching": { "filter": { "card_type": "creature" } } },
+      "mods": [{ "set_colors": ["black"] }]
+    }
+  ]
+}

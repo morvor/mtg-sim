@@ -1,8 +1,9 @@
 {
-  "effective_date": "2026-09-25",
-  "source_url": "https://media.wizards.com/2026/downloads/MagicCompRules%2020260925.txt",
-  "file": "/Users/sms/Projects/mtg-deckbuilder/data/raw/comprehensive-rules.txt",
-  "size": 977752,
-  "sha256": "8d860e451f20f38865b725b42d82feb714c725373dd8f3b32b8652b3eeb070ca",
-  "fetched_at": "2026-09-21T23:00:22.974Z"
+  "effective_date": "2026-11-06",
+  "source_url": "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt",
+  "file": "data/comprehensive-rules.txt",
+  "size": 976151,
+  "sha256": "d7cdcc11f2b7ab88b1164791dd0cafb6bf0c4e1f0863e0ee6abca2d3a7fb7674",
+  "fetched_at": "2026-12-11T23:30:36.502Z",
+  "normalized": "byte-order mark removed, CRLF line ends converted to LF"
 }

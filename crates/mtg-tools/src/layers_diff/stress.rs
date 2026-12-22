@@ -1,0 +1,467 @@
+//! (c) Hand-built stress boards: the boards of the reference's own tests
+//! (`crates/mtg-layers-ref/tests`), recreated in the engine with real cards.
+
+use super::{Opts, Tally};
+use mtg_engine::testing::*;
+use mtg_engine::types::*;
+
+type Build = fn(&mut TestGame);
+
+fn choose_type(t: &mut TestGame, id: ObjectId, ty: &str) {
+    t.g.objects[id.0 as usize].choices.creature_type = Some(ty.into());
+    t.g.dirty = true;
+}
+
+/// A Saproling token (Life and Limb's subtype).
+fn saproling(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    let def = mtg_engine::card::CardDb::global()
+        .token("Saproling")
+        .expect("Saproling token");
+    let id = t.place_def(p, def, mtg_engine::object::Zone::Battlefield);
+    t.g.objects[id.0 as usize].kind = mtg_engine::object::ObjKind::Token;
+    id
+}
+
+fn choose_color(t: &mut TestGame, id: ObjectId, c: Color) {
+    t.g.objects[id.0 as usize].choices.color = Some(c);
+    t.g.dirty = true;
+}
+
+fn attach(t: &mut TestGame, aura: ObjectId, to: ObjectId) {
+    t.g.attach(aura, Entity::Object(to));
+    t.g.dirty = true;
+}
+
+/// Casts `card` from hand (with enough lands), targeting `targets`, and resolves it.
+fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, land: &str, n: usize, targets: &[ObjectId]) {
+    t.lands(p, land, n);
+    let c = t.hand(p, name);
+    let mut b = t.cast(p, c);
+    for x in targets {
+        b = b.target(*x);
+    }
+    b.go();
+    t.resolve_all();
+}
+
+/// The boards: (label, builder).
+pub fn boards() -> Vec<(&'static str, Build)> {
+    vec![
+        ("Opalescence then Humility", |t| {
+            t.battlefield(P0, "Opalescence");
+            t.battlefield(P0, "Humility");
+            t.battlefield(P1, "Grizzly Bears");
+        }),
+        ("Humility then Opalescence", |t| {
+            t.battlefield(P0, "Humility");
+            t.battlefield(P0, "Opalescence");
+            t.battlefield(P1, "Grizzly Bears");
+        }),
+        ("Opalescence twice and Humility", |t| {
+            t.battlefield(P0, "Opalescence");
+            t.battlefield(P0, "Humility");
+            t.battlefield(P1, "Opalescence");
+        }),
+        ("Blood Moon then Urborg", |t| {
+            t.battlefield(P0, "Blood Moon");
+            t.battlefield(P0, "Urborg, Tomb of Yawgmoth");
+            t.battlefield(P1, "Forest");
+        }),
+        ("Urborg then Blood Moon", |t| {
+            t.battlefield(P0, "Urborg, Tomb of Yawgmoth");
+            t.battlefield(P0, "Blood Moon");
+            t.battlefield(P1, "Forest");
+        }),
+        ("Magus of the Moon and Humility", |t| {
+            t.battlefield(P0, "Magus of the Moon");
+            t.battlefield(P0, "Humility");
+            t.battlefield(P1, "Gavony Township");
+        }),
+        ("Mycosynth Lattice and March of the Machines", |t| {
+            t.battlefield(P0, "March of the Machines");
+            t.battlefield(P0, "Mycosynth Lattice");
+            t.battlefield(P1, "Forest");
+            t.battlefield(P1, "Glorious Anthem");
+        }),
+        ("Life and Limb and Blood Moon", |t| {
+            t.battlefield(P0, "Life and Limb");
+            t.battlefield(P0, "Blood Moon");
+            t.battlefield(P1, "Dryad Arbor");
+            t.battlefield(P1, "Forest");
+            t.battlefield(P1, "Gavony Township");
+        }),
+        ("Blood Moon and Life and Limb", |t| {
+            t.battlefield(P0, "Blood Moon");
+            t.battlefield(P0, "Life and Limb");
+            t.battlefield(P1, "Dryad Arbor");
+            t.battlefield(P1, "Gavony Township");
+        }),
+        ("Conspiracy and March of the Machines", |t| {
+            let c = t.battlefield(P0, "Conspiracy");
+            choose_type(t, c, "Elf");
+            t.battlefield(P0, "March of the Machines");
+            t.battlefield(P0, "Ornithopter");
+            t.battlefield(P1, "Grizzly Bears");
+            t.hand(P0, "Llanowar Elves");
+        }),
+        ("Humility and Glorious Anthem", |t| {
+            t.battlefield(P0, "Glorious Anthem");
+            t.battlefield(P0, "Humility");
+            t.battlefield(P0, "Grizzly Bears");
+        }),
+        ("Humility and a lord", |t| {
+            t.battlefield(P0, "Humility");
+            t.battlefield(P0, "Goblin King");
+            t.battlefield(P0, "Goblin Piker");
+        }),
+        ("Painter's Servant", |t| {
+            let s = t.battlefield(P0, "Painter's Servant");
+            choose_color(t, s, Color::Blue);
+            t.battlefield(P1, "Grizzly Bears");
+            t.hand(P1, "Lightning Bolt");
+            t.graveyard(P0, "Forest");
+        }),
+        ("Darksteel Mutation", |t| {
+            let b = t.battlefield(P1, "Serra Angel");
+            let m = t.battlefield(P0, "Darksteel Mutation");
+            attach(t, m, b);
+        }),
+        ("Ensoul Artifact", |t| {
+            let a = t.battlefield(P0, "Ornithopter");
+            let m = t.battlefield(P0, "Ensoul Artifact");
+            attach(t, m, a);
+            t.battlefield(P0, "Glorious Anthem");
+        }),
+        ("Lignify on Dauntless Dourbark", |t| {
+            let b = t.battlefield(P0, "Dauntless Dourbark");
+            t.battlefield(P0, "Forest");
+            let m = t.battlefield(P1, "Lignify");
+            attach(t, m, b);
+        }),
+        ("Volrath's Shapeshifter", |t| {
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Serra Angel");
+        }),
+        ("Volrath's Shapeshifter on Dryad Arbor", |t| {
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Dryad Arbor");
+        }),
+        ("Tarmogoyf", |t| {
+            t.battlefield(P0, "Tarmogoyf");
+            t.graveyard(P0, "Lightning Bolt");
+            t.graveyard(P1, "Dryad Arbor");
+            t.graveyard(P1, "Ornithopter");
+        }),
+        ("Maskwood Nexus", |t| {
+            t.battlefield(P0, "Maskwood Nexus");
+            t.battlefield(P0, "Grizzly Bears");
+            t.hand(P0, "Llanowar Elves");
+            t.graveyard(P0, "Ornithopter");
+            t.battlefield(P1, "Grizzly Bears");
+        }),
+        ("Dryad Arbor and Humility", |t| {
+            t.battlefield(P0, "Dryad Arbor");
+            t.battlefield(P0, "Humility");
+        }),
+        ("Song of the Dryads on a creature", |t| {
+            let b = t.battlefield(P1, "Serra Angel");
+            let s = t.battlefield(P0, "Song of the Dryads");
+            attach(t, s, b);
+        }),
+        ("Starfield of Nyx and Song of the Dryads", |t| {
+            t.battlefield(P0, "Starfield of Nyx");
+            let s = t.battlefield(P0, "Song of the Dryads");
+            let st = t.named_on_battlefield("Starfield of Nyx")[0];
+            attach(t, s, st);
+            t.battlefield(P0, "Glorious Anthem");
+            t.battlefield(P0, "Underworld Dreams");
+        }),
+        ("Colossus Hammer", |t| {
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let h = t.battlefield(P0, "Colossus Hammer");
+            attach(t, h, b);
+        }),
+        ("Turn to Frog", |t| {
+            let b = t.battlefield(P1, "Serra Angel");
+            cast_at(t, P0, "Turn to Frog", "Island", 2, &[b]);
+        }),
+        ("Turn to Frog on a God", |t| {
+            // Devotion to white 5: Heliod is a creature.
+            let b = t.battlefield(P1, "Heliod, God of the Sun");
+            t.battlefield(P1, "Glorious Anthem");
+            t.battlefield(P1, "Glorious Anthem");
+            cast_at(t, P0, "Turn to Frog", "Island", 2, &[b]);
+        }),
+        ("Mirrorweave", |t| {
+            let b = t.battlefield(P1, "Serra Angel");
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Goblin King");
+            cast_at(t, P0, "Mirrorweave", "Plains", 6, &[b]);
+        }),
+        ("Sleight of Mind on Painter's Servant", |t| {
+            let s = t.battlefield(P0, "Painter's Servant");
+            choose_color(t, s, Color::Blue);
+            t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P0, "Circle of Protection: Red");
+            let c = t.named_on_battlefield("Circle of Protection: Red")[0];
+            t.answer_choose(P0, &[]);
+            cast_at(t, P0, "Sleight of Mind", "Island", 1, &[c]);
+        }),
+        ("Artificial Evolution on a lord", |t| {
+            let k = t.battlefield(P0, "Goblin King");
+            t.battlefield(P0, "Goblin Piker");
+            t.battlefield(P0, "Llanowar Elves");
+            cast_at(t, P0, "Artificial Evolution", "Island", 1, &[k]);
+        }),
+        ("Giant Growth then Humility", |t| {
+            let b = t.battlefield(P0, "Grizzly Bears");
+            cast_at(t, P0, "Giant Growth", "Forest", 1, &[b]);
+            t.battlefield(P1, "Humility");
+        }),
+        ("Twisted Image under Humility", |t| {
+            t.battlefield(P1, "Humility");
+            let b = t.battlefield(P0, "Wall of Omens");
+            cast_at(t, P0, "Twisted Image", "Island", 1, &[b]);
+        }),
+        ("Clone of a lord", |t| {
+            t.battlefield(P1, "Goblin King");
+            t.battlefield(P0, "Goblin Piker");
+            t.lands(P0, "Island", 4);
+            let c = t.hand(P0, "Clone");
+            let k = t.named_on_battlefield("Goblin King")[0];
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[Entity::Object(k)]);
+            t.cast(P0, c).go();
+            t.resolve_all();
+        }),
+        ("Quicksilver Gargantuan", |t| {
+            let a = t.battlefield(P1, "Serra Angel");
+            t.lands(P0, "Island", 7);
+            let c = t.hand(P0, "Quicksilver Gargantuan");
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[Entity::Object(a)]);
+            t.cast(P0, c).go();
+            t.resolve_all();
+        }),
+        ("Control Magic", |t| {
+            let b = t.battlefield(P1, "Goblin King");
+            t.battlefield(P1, "Goblin Piker");
+            t.battlefield(P0, "Goblin Piker");
+            cast_at(t, P0, "Control Magic", "Island", 4, &[b]);
+        }),
+        ("Leyline of Sanctity animated", |t| {
+            t.battlefield(P0, "Leyline of Sanctity");
+            t.battlefield(P0, "Opalescence");
+            t.battlefield(P1, "Humility");
+        }),
+        ("Arcane Adaptation", |t| {
+            let a = t.battlefield(P0, "Arcane Adaptation");
+            choose_type(t, a, "Goblin");
+            t.battlefield(P0, "Grizzly Bears");
+            t.hand(P0, "Serra Angel");
+            t.battlefield(P0, "Goblin King");
+        }),
+        ("Changeling under Humility", |t| {
+            t.battlefield(P0, "Humility");
+            t.battlefield(P0, "Changeling Outcast");
+            t.battlefield(P0, "Goblin King");
+        }),
+        ("Devoid and Painter's Servant", |t| {
+            let s = t.battlefield(P0, "Painter's Servant");
+            choose_color(t, s, Color::Red);
+            t.battlefield(P0, "Eldrazi Devastator");
+            t.battlefield(P0, "Forest");
+        }),
+        (
+            "a face-down creature under Glorious Anthem and a color effect",
+            |t| {
+                t.battlefield(P0, "Glorious Anthem");
+                t.lands(P0, "Swamp", 3);
+                let d = t.hand(P0, "Grinning Demon");
+                t.cast(P0, d)
+                    .method(mtg_engine::object::CastMethod::FaceDown(
+                        mtg_engine::keywords::KeywordKind::Morph,
+                    ))
+                    .go();
+                t.resolve_all();
+                t.battlefield(P1, "Painter's Servant");
+            },
+        ),
+        ("Rune of Flight on a creature and on an Equipment", |t| {
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Rune of Flight");
+            attach(t, r, b);
+            let h = t.battlefield(P0, "Colossus Hammer");
+            let b2 = t.battlefield(P0, "Hill Giant");
+            attach(t, h, b2);
+            let r2 = t.battlefield(P0, "Rune of Flight");
+            attach(t, r2, h);
+        }),
+        // The reference README's debatable readings (nversion-layers-2 report).
+        (
+            "reading 5b: a dependency loop waits for an effect outside it",
+            |t| {
+                t.battlefield(P0, "Life and Limb");
+                t.battlefield(P0, "Blood Moon");
+                t.battlefield(P0, "Prismatic Omen");
+                t.battlefield(P0, "Tropical Island");
+                t.battlefield(P0, "Gavony Township");
+                saproling(t, P1);
+            },
+        ),
+        (
+            "reading 5a: a dependent effect waits, not jumping ahead",
+            |t| {
+                let arbor = t.battlefield(P0, "Dryad Arbor");
+                t.battlefield(P0, "Prismatic Omen");
+                let l = t.battlefield(P1, "Lignify");
+                attach(t, l, arbor);
+                t.battlefield(P0, "Plains");
+                t.battlefield(P0, "Life and Limb");
+            },
+        ),
+        ("reading 11: a removed creature type and Opalescence", |t| {
+            t.battlefield(P0, "Heliod, God of the Sun");
+            t.battlefield(P0, "Opalescence");
+        }),
+        (
+            "reading 11: every creature type given to a noncreature",
+            |t| {
+                // The Axe was attached while Heliod's devotion made it a creature (the Axe's
+                // timestamp is earlier than Opalescence's); Opalescence keeps it a creature.
+                let h = t.battlefield(P0, "Heliod, God of the Sun");
+                let a = t.battlefield(P0, "Amorphous Axe");
+                t.g.objects[a.0 as usize].attached_to = Some(Entity::Object(h));
+                t.battlefield(P0, "Opalescence");
+            },
+        ),
+        ("Glorious Anthem and counters", |t| {
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Glorious Anthem");
+            t.g.objects[b.0 as usize].counters.insert("+1/+1".into(), 2);
+            t.g.dirty = true;
+        }),
+        // nversion-layers-3: a copy exception giving new creature types doesn't copy
+        // changeling (CR 707.9d), whose keyword the export marks as the characteristic-
+        // defining ability it is.
+        ("Hashaton's token copy of Changeling Outcast", |t| {
+            t.lands(P0, "Island", 3);
+            t.battlefield(P0, "Hashaton, Scarab's Fist");
+            let outcast = t.hand(P0, "Changeling Outcast");
+            t.answer_yes(P0, true);
+            t.g.discard(P0, outcast, None);
+            t.resolve_all();
+        }),
+        // nversion-layers-3 review: a double-faced token copy's exceptions (CR 707.8a),
+        // exported as a copy effect of the token's own values, override the copied card's
+        // characteristic-defining P/T ability (CR 707.9d; Soul Separator's ruling of
+        // 2025-01-24 names Sage of Ancient Lore).
+        (
+            "Soul Separator's Spirit copy of Sage of Ancient Lore",
+            |t| {
+                let sep = t.battlefield(P0, "Soul Separator");
+                let sage = t.graveyard(P0, "Sage of Ancient Lore // Werewolf of Ancient Hunger");
+                for _ in 0..3 {
+                    t.hand(P0, "Island");
+                }
+                t.lands(P0, "Island", 5);
+                t.activate(P0, sep, 0, &[Entity::Object(sage)])
+                    .expect("Soul Separator's ability");
+                t.resolve_all();
+            },
+        ),
+        // nversion-layers-3 review: a static copy effect's copied abilities are the copy's own
+        // (CR 707.2c, 613.2a): Metamorphic Alteration on a tapped Giant Tortoise, copying it
+        // (seed 9017 of the random games: the export made the copied "+0/+3 as long as it's
+        // untapped" about the untapped Aura).
+        (
+            "Metamorphic Alteration copying the tapped creature it enchants",
+            |t| {
+                let tortoise = t.battlefield(P0, "Giant Tortoise");
+                t.answer_choose(P0, &[Entity::Object(tortoise)]);
+                cast_at(t, P0, "Metamorphic Alteration", "Island", 2, &[tortoise]);
+                let tortoise = t.g.current(tortoise);
+                t.g.objects[tortoise.0 as usize].tapped = true;
+                t.g.dirty = true;
+            },
+        ),
+        // nversion-layers-3 review: Sword of the Squeak's "for each creature you control with
+        // base power or toughness 1" (CR 208.4b): a Giant Growth doesn't change a base power.
+        ("Sword of the Squeak and base power or toughness 1", |t| {
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            let sword = t.battlefield(P0, "Sword of the Squeak");
+            attach(t, sword, bear);
+            let goblin = t.battlefield(P0, "Raging Goblin");
+            t.battlefield(P0, "Memnite");
+            t.battlefield(P0, "Hill Giant");
+            cast_at(t, P0, "Giant Growth", "Forest", 1, &[goblin]);
+        }),
+        // nversion-layers-3: Necrotic Ooze with activated abilities in graveyards (CR 113.10)
+        // and Mirror Box's "same name as that creature" (CR 201.2a).
+        ("Necrotic Ooze and Mirror Box", |t| {
+            t.battlefield(P0, "Necrotic Ooze");
+            t.graveyard(P0, "Cudgel Troll");
+            t.graveyard(P1, "Wall of Omens");
+            t.battlefield(P0, "Mirror Box");
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Grizzly Bears");
+        }),
+    ]
+}
+
+fn one(label: &str, build: Build, t_out: &mut Tally, opts: &Opts) {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut t = TestGame::new(2);
+        build(&mut t);
+        if t.g.dirty {
+            t.g.recompute();
+        }
+        mtg_engine::layers_export::export(&t.g)
+    }));
+    match r {
+        Err(_) => t_out.error(&format!("board failed to build or export: {label}")),
+        // Every stress board is exportable: one that isn't any more is a regression.
+        Ok(Err(reason)) => t_out.error(&format!("not exported: {reason} ({label})")),
+        Ok(Ok(x)) => t_out.record(label, &x.state, &x.observed, opts),
+    }
+}
+
+pub fn run(opts: &Opts) -> Tally {
+    let mut t = Tally::default();
+    for (label, build) in boards() {
+        one(label, build, &mut t, opts);
+    }
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every stress board is exported and the engine agrees with the reference on it, except
+    /// where a registered reading explains the difference (the nversion-layers-2 report).
+    /// Runs in a few seconds (card loading); the long runs are `mtg-tools layers-diff`.
+    #[test]
+    fn stress_boards_export() {
+        let opts = Opts {
+            show: 0,
+            dump: None,
+            quiet: true,
+            dump_all: false,
+            show_known: false,
+        };
+        let t = run(&opts);
+        assert!(t.errors.is_empty(), "{:?}", t.errors);
+        assert!(t.skipped.is_empty(), "{:?}", t.skipped);
+        assert_eq!(t.compared, boards().len());
+        assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
+        // The disagreements registered readings explain (the report's table).
+        assert_eq!(
+            t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "full-text-undefined-mana-cost",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
+            ]
+        );
+    }
+}

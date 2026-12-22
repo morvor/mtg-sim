@@ -1,0 +1,41 @@
+{
+  "mode": "settle",
+  "state": {
+    "players": [
+      { "id": 1, "life": 12 },
+      { "id": 2, "life": 0 },
+      { "id": 3, "life": 7, "poison": 3 }
+    ],
+    "active_player": 1,
+    "objects": [
+      {
+        "id": 10, "name": "Blood Artist", "owner": 1, "controller": 1,
+        "card_types": ["creature"], "power": 0, "toughness": 1,
+        "triggers": [
+          { "label": "Blood Artist",
+            "event": { "kind": "dies", "filter": { "types": ["creature"] } } }
+        ]
+      },
+      {
+        "id": 11, "name": "Isamaru, Hound of Konda", "owner": 3, "controller": 3,
+        "card_types": ["creature"], "supertypes": ["legendary"], "power": 2, "toughness": 2
+      },
+      {
+        "id": 12, "name": "Isamaru, Hound of Konda", "owner": 3, "controller": 3,
+        "card_types": ["creature"], "supertypes": ["legendary"], "power": 2, "toughness": 2,
+        "token": true
+      },
+      {
+        "id": 13, "name": "Grizzly Bears", "owner": 2, "controller": 2,
+        "card_types": ["creature"], "power": 2, "toughness": 2, "damage": 2
+      }
+    ],
+    "pending_triggers": [
+      { "source": 10, "controller": 1, "label": "earlier trigger" }
+    ]
+  },
+  "answers": [
+    { "kind": "object", "id": 11 },
+    { "kind": "order", "order": [1, 0, 2] }
+  ]
+}

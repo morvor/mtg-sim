@@ -1,0 +1,264 @@
+{
+  "answer": {
+    "type": "choose_one"
+  },
+  "attempt": 0,
+  "id": 1,
+  "kind": "priority",
+  "observation": {
+    "active_player": 0,
+    "battlefield": [
+      {
+        "controller": 0,
+        "id": 61,
+        "name": "Mountain",
+        "owner": 0,
+        "subtypes": [
+          "Mountain"
+        ],
+        "supertypes": [
+          "basic"
+        ],
+        "text": "({T}: Add {R}.)",
+        "types": [
+          "land"
+        ],
+        "zone": "battlefield"
+      },
+      {
+        "controller": 0,
+        "id": 62,
+        "name": "Mountain",
+        "owner": 0,
+        "subtypes": [
+          "Mountain"
+        ],
+        "supertypes": [
+          "basic"
+        ],
+        "text": "({T}: Add {R}.)",
+        "types": [
+          "land"
+        ],
+        "zone": "battlefield"
+      },
+      {
+        "colors": [
+          "green"
+        ],
+        "controller": 0,
+        "id": 63,
+        "mana_cost": "{G}",
+        "mana_value": 1,
+        "name": "Llanowar Elves",
+        "owner": 0,
+        "power": 1,
+        "subtypes": [
+          "Elf",
+          "Druid"
+        ],
+        "text": "{T}: Add {G}.",
+        "toughness": 1,
+        "types": [
+          "creature"
+        ],
+        "zone": "battlefield"
+      },
+      {
+        "colors": [
+          "green"
+        ],
+        "controller": 0,
+        "id": 64,
+        "mana_cost": "{4}{G}{G}",
+        "mana_value": 6,
+        "name": "Craw Wurm",
+        "owner": 0,
+        "power": 6,
+        "subtypes": [
+          "Wurm"
+        ],
+        "toughness": 4,
+        "types": [
+          "creature"
+        ],
+        "zone": "battlefield"
+      },
+      {
+        "colors": [
+          "red"
+        ],
+        "controller": 1,
+        "id": 65,
+        "mana_cost": "{3}{R}",
+        "mana_value": 4,
+        "name": "Hill Giant",
+        "owner": 1,
+        "power": 3,
+        "subtypes": [
+          "Giant"
+        ],
+        "toughness": 3,
+        "types": [
+          "creature"
+        ],
+        "zone": "battlefield"
+      },
+      {
+        "colors": [
+          "green"
+        ],
+        "controller": 1,
+        "id": 66,
+        "mana_cost": "{1}{G}",
+        "mana_value": 2,
+        "name": "Grizzly Bears",
+        "owner": 1,
+        "power": 2,
+        "subtypes": [
+          "Bear"
+        ],
+        "toughness": 2,
+        "types": [
+          "creature"
+        ],
+        "zone": "battlefield"
+      }
+    ],
+    "phase": "precombat_main",
+    "players": [
+      {
+        "hand": [
+          {
+            "colors": [
+              "red"
+            ],
+            "controller": 0,
+            "id": 60,
+            "mana_cost": "{R}",
+            "mana_value": 1,
+            "name": "Lightning Bolt",
+            "owner": 0,
+            "text": "Lightning Bolt deals 3 damage to any target.",
+            "types": [
+              "instant"
+            ],
+            "zone": "hand"
+          },
+          {
+            "colors": [
+              "green"
+            ],
+            "controller": 0,
+            "id": 68,
+            "mana_cost": "{1}{G}",
+            "mana_value": 2,
+            "name": "Grizzly Bears",
+            "owner": 0,
+            "power": 2,
+            "subtypes": [
+              "Bear"
+            ],
+            "toughness": 2,
+            "types": [
+              "creature"
+            ],
+            "zone": "hand"
+          }
+        ],
+        "hand_count": 2,
+        "id": 0,
+        "land_plays": 1,
+        "lands_played_this_turn": 0,
+        "library_count": 31,
+        "life": 20,
+        "max_hand_size": 7,
+        "name": "Player 1",
+        "team": 0
+      },
+      {
+        "hand_count": 0,
+        "id": 1,
+        "land_plays": 1,
+        "lands_played_this_turn": 0,
+        "library_count": 30,
+        "life": 20,
+        "max_hand_size": 7,
+        "name": "Player 2",
+        "team": 1
+      }
+    ],
+    "priority": 0,
+    "step": "precombat_main",
+    "turn": 1,
+    "viewer": 0
+  },
+  "options": [
+    {
+      "action": {
+        "type": "pass"
+      },
+      "index": 0,
+      "text": "Pass priority"
+    },
+    {
+      "action": {
+        "card": 60,
+        "mana_cost": "{R}",
+        "method": "normal",
+        "type": "cast"
+      },
+      "index": 1,
+      "text": "Cast Lightning Bolt #60 ({R})"
+    },
+    {
+      "action": {
+        "card": 68,
+        "mana_cost": "{1}{G}",
+        "method": "normal",
+        "type": "cast"
+      },
+      "index": 2,
+      "text": "Cast Grizzly Bears #68 ({1}{G})"
+    },
+    {
+      "action": {
+        "ability": 5,
+        "source": 61,
+        "type": "mana_ability"
+      },
+      "index": 3,
+      "text": "Activate mana ability of Mountain #61: {T}: Add {R}."
+    },
+    {
+      "action": {
+        "ability": 5,
+        "source": 62,
+        "type": "mana_ability"
+      },
+      "index": 4,
+      "text": "Activate mana ability of Mountain #62: {T}: Add {R}."
+    },
+    {
+      "action": {
+        "ability": 7,
+        "source": 63,
+        "type": "mana_ability"
+      },
+      "index": 5,
+      "text": "Activate mana ability of Llanowar Elves #63: {T}: Add {G}."
+    },
+    {
+      "action": {
+        "type": "concede"
+      },
+      "index": 6,
+      "text": "Concede the game"
+    }
+  ],
+  "player": 0,
+  "prompt": "You have priority: turn 1, P0's precombat main step; the stack is empty.",
+  "seat": 0,
+  "type": "decision",
+  "version": 1
+}

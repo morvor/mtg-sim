@@ -1,0 +1,11 @@
+[package]
+name = "mtg-stack-ref"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clean-room reference model of targets, resolution, changing targets and copies (CR 115, 601.2c-d, 608.2b-c, 608.3, 701.6, 707.10)"
+
+[dependencies]
+
+[dev-dependencies]
+mtg-data = { path = "../mtg-data" }
