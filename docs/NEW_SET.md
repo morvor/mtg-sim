@@ -23,16 +23,16 @@ reports on them as they are).
 2. **Download** (skipped with `--offline` / `--skip-download`, which only refreshes the
    manifests' sizes and hashes, rewriting a manifest only when one of its files changed):
    * Scryfall: the bulk-data list (`https://api.scryfall.com/bulk-data`) gives the
-     download URL of `oracle_cards` and `rulings`. Each JSON array is rewritten as one
-     object per line, gzipped without a timestamp, into `data/<name>.jsonl.gz`, and
+     download URL of `oracle_cards` and `rulings` (`jsonl_download_uri`, one object per line;
+     or `download_uri`, a JSON array, the form it had until late 2026). Each is rewritten as
+     one object per line, gzipped without a timestamp, into `data/<name>.jsonl.gz`, and
      `data/manifest.json` records `updated_at`, `size`, `sha256`, `fetched_at`, the source
      URL and the entry count. Every file is downloaded and converted in
      `target/new-set/download/` first, and moved into `data/` only once all of them are
      in: a failed download leaves `data/` as it was.
-   * Oracle tags: the documented bulk-data types don't include tags (the current file came
-     from elsewhere, see `data/manifest.json`). If the bulk-data list has a type
-     `oracle_tags` (or one naming both "oracle" and "tag"), it's downloaded the same way;
-     otherwise `data/oracle_tags.jsonl.gz` is kept and the script says so. Refreshing tags is then manual: the file is one
+   * Oracle tags: the bulk-data list has a type `oracle_tags` (since late 2026), downloaded
+     the same way. If the list has no such type (nor one naming both "oracle" and "tag"),
+     `data/oracle_tags.jsonl.gz` is kept and the script says so. Refreshing tags is then manual: the file is one
      Scryfall tag object per line (`{"object":"tag","label":…,"type":"oracle",
      "taggings":[{"oracle_id":…,"weight":…}],…}`, `crates/mtg-data/src/tags.rs`); replace
      it and run with `--offline`.
