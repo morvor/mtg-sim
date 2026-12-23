@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::OnceLock;
 
@@ -488,7 +488,11 @@ pub struct SubtypeLists {
     pub land: HashSet<String>,
     pub planeswalker: HashSet<String>,
     pub spell: HashSet<String>,
+    /// The creature types of 205.3m: the choices for "choose a creature type" (205.3e) and
+    /// what an object that is every creature type counts as having (702.73a).
     pub creature: Vec<String>,
+    /// [`Self::creature`] and [`UNLISTED_CREATURE_TYPES`]: for telling whether a word is a
+    /// creature type ([`is_creature_type`]).
     pub creature_set: HashSet<String>,
     pub plane: HashSet<String>,
     pub battle: HashSet<String>,
@@ -496,6 +500,15 @@ pub struct SubtypeLists {
     pub dungeon: HashSet<String>,
     pub basic_land: [&'static str; 5],
 }
+
+/// Creature types the engine knows that aren't on 205.3m's list: "Athlete", which Oracle text
+/// names (Jeskai Baller: "create a 1/1 white Athlete creature token"). Only playtest and Un-
+/// cards, legal in no format, have such types; the others (Cyborg, Donkey, ...) are just
+/// words on type lines here. An object with one has a creature type (205.3f: a card's
+/// subtypes are those of its Oracle text), which an object that is every creature type
+/// shares, but it isn't offered as a choice (205.3e: an existing subtype) or counted as one
+/// of "every creature type" (702.73a).
+pub const UNLISTED_CREATURE_TYPES: [&str; 1] = ["Athlete"];
 
 fn parse_type_list(rule_text: &str) -> Vec<String> {
     // "... The artifact types are Attraction (see rule 718), Blood, ..., and Vehicle."
@@ -565,24 +578,18 @@ pub fn subtype_lists() -> &'static SubtypeLists {
                 }
             }
             v.push("Time Lord".to_string());
-            // Creature types printed on cards in the bundled Scryfall data but missing
-            // from this CR text's 205.3m list: "Athlete" appears only on playtest and
-            // Un- cards (Mystery Booster 2 playtest cards, Unknown Event).
-            for extra in ["Athlete"] {
-                if !v.iter().any(|t| t == extra) {
-                    v.push(extra.to_string());
-                }
-            }
             v
         };
+        let mut creature_set: HashSet<String> = creature.iter().cloned().collect();
+        creature_set.extend(UNLISTED_CREATURE_TYPES.map(String::from));
         SubtypeLists {
             artifact: set(get("205.3g")),
             enchantment: set(get("205.3h")),
             land: set(get("205.3i")),
             planeswalker: set(get("205.3j")),
             spell: set(get("205.3k")),
-            creature_set: creature.iter().cloned().collect(),
             creature,
+            creature_set,
             plane: set(get("205.3n")),
             battle: set(get("205.3q")),
             dungeon: set(get("205.3p")),
@@ -649,6 +656,33 @@ pub fn subtype_kind(s: &str) -> Option<SubtypeKind> {
     } else {
         None
     }
+}
+
+/// The subtype of a list of CR 205.3 that is `lower` in lowercase, whatever capitals it has:
+/// "jem'hadar" is Jem'Hadar, "assembly-worker" Assembly-Worker.
+pub fn subtype_from_lowercase(lower: &str) -> Option<&'static str> {
+    static LOWER: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
+    LOWER
+        .get_or_init(|| {
+            let l = subtype_lists();
+            [
+                &l.dungeon,
+                &l.plane,
+                &l.battle,
+                &l.spell,
+                &l.planeswalker,
+                &l.enchantment,
+                &l.artifact,
+                &l.land,
+                &l.creature_set,
+            ]
+            .into_iter()
+            .flatten()
+            .map(|t| (t.to_lowercase(), t.as_str()))
+            .collect()
+        })
+        .get(lower)
+        .copied()
 }
 
 /// Every kind of subtype `s` is (CR 205.3g-205.3q): a word may be on more than one list

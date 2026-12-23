@@ -8,6 +8,8 @@ use crate::subtype_lists::*;
 pub enum Kind {
     Creature,
     Land,
+    /// "Spacecraft" included: it is also a planar type (CR 205.3n), but no other word is on
+    /// two lists and this crate has no planes.
     Artifact,
     Enchantment,
     Planeswalker,

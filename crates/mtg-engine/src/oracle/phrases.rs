@@ -183,14 +183,6 @@ fn invariant_plural(w: &str) -> bool {
     matches!(w, "equipment" | "spacecraft")
 }
 
-fn capitalize(w: &str) -> String {
-    let mut c = w.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
-}
-
 /// A two-word subtype at the start of `s` ("Time Lord", "Time Lords", CR 205.3m), as one
 /// word, and the rest.
 fn two_word_subtype(s: &str) -> Option<(&str, &str)> {
@@ -208,27 +200,7 @@ fn two_word_subtype(s: &str) -> Option<(&str, &str)> {
 /// Recognizes a subtype word (any case/plural) and returns its canonical form.
 pub fn subtype_word(w: &str) -> Option<Subtype> {
     let lower = w.to_lowercase();
-    // Two-word subtypes: "Time Lord" (CR 205.3m).
-    if lower.contains(' ') {
-        let cap = singular(&lower)
-            .split(' ')
-            .map(capitalize)
-            .collect::<Vec<_>>()
-            .join(" ");
-        return subtype_kind(&cap).is_some().then(|| SmolStr::new(cap));
-    }
     let sg = singular(&lower);
-    let cap = capitalize(&sg);
-    if subtype_kind(&cap).is_some() {
-        return Some(SmolStr::new(cap));
-    }
-    // Hyphenated subtypes: "Assembly-Worker".
-    if sg.contains('-') {
-        let cap = sg.split('-').map(capitalize).collect::<Vec<_>>().join("-");
-        if subtype_kind(&cap).is_some() {
-            return Some(SmolStr::new(cap));
-        }
-    }
     // Plurals the general rule gets wrong: "Horses", "Heroes", "Mice", "Pegasi".
     let irregular = match lower.as_str() {
         "mice" => Some("mouse"),
@@ -237,19 +209,20 @@ pub fn subtype_word(w: &str) -> Option<Subtype> {
         "cyclopes" => Some("cyclops"),
         _ => None,
     };
-    for cand in [lower.strip_suffix('s'), lower.strip_suffix("es"), irregular]
-        .into_iter()
-        .flatten()
+    for cand in [
+        Some(sg.as_str()),
+        lower.strip_suffix('s'),
+        lower.strip_suffix("es"),
+        irregular,
+        // Possessive land types like "Urza's".
+        Some(lower.as_str()),
+    ]
+    .into_iter()
+    .flatten()
     {
-        let cap = capitalize(cand);
-        if subtype_kind(&cap).is_some() {
-            return Some(SmolStr::new(cap));
+        if let Some(t) = subtype_from_lowercase(cand) {
+            return Some(SmolStr::new(t));
         }
-    }
-    // Possessive land types like "Urza's"
-    let cap_raw = capitalize(w);
-    if subtype_kind(&cap_raw).is_some() {
-        return Some(SmolStr::new(cap_raw));
     }
     None
 }
@@ -2424,6 +2397,29 @@ mod tests {
         let (f, _, _) = parse_object_phrase("creature card in your graveyard").unwrap();
         assert_eq!(f.zone(), Some(ZoneKind::Graveyard));
         assert!(parse_object_phrase("goblins you control").is_some());
+    }
+
+    /// The compiler reads text in lowercase, so each subtype of the rules' lists must be found
+    /// from it whatever capitals it has ("Jem'Hadar", "Vau-N'Akat", "Alfava Metraxis").
+    #[test]
+    fn every_listed_subtype_is_read_from_lowercase_text() {
+        let l = subtype_lists();
+        for list in [
+            &l.artifact,
+            &l.battle,
+            &l.creature_set,
+            &l.dungeon,
+            &l.enchantment,
+            &l.land,
+            &l.plane,
+            &l.planeswalker,
+            &l.spell,
+        ] {
+            assert!(!list.is_empty());
+            for t in list {
+                assert_eq!(subtype_word(&t.to_lowercase()).as_deref(), Some(t.as_str()));
+            }
+        }
     }
 
     #[test]
