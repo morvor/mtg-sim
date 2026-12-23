@@ -213,8 +213,8 @@ fn kraven_sees_a_creature_destroyed_by_a_later_mode_as_it_was_before_the_first()
 
 /// The same comparison when the creature that stayed leaves in a later batch of the same
 /// events, before triggers are checked: one atomic action destroys Lord of Atlantis and
-/// Grizzly Bears, ends the batch (as an "instead" instruction in the middle of an event
-/// does), and destroys Headwater Sentries. Kraven, which stays, looks back at the first
+/// Grizzly Bears, ends the batch (as the next instruction of an atomic sequence does), and
+/// destroys Headwater Sentries. Kraven, which stays, looks back at the first
 /// deaths with the Sentries as it was immediately before them (3 power, with the Lord; CR
 /// 603.10), not as it last existed when it left (2 power, without the Lord), so the ability
 /// triggers only for the Sentries' own death. Before the fix it was seen as it last existed,
@@ -249,7 +249,7 @@ fn kraven_sees_a_creature_leaving_in_a_later_batch_as_it_was_before_the_first() 
 /// object that left: with its last known status, still attacking. A custom enchantment,
 /// "Whenever a creature dies, if you control an attacking creature, you gain 1 life.", and
 /// P0's Grizzly Bears attacking: one atomic action destroys P1's Llanowar Elves, ends the batch
-/// (as an "instead" instruction in the middle of an event does), and destroys the Bears.
+/// (as the next instruction of an atomic sequence does), and destroys the Bears.
 /// Immediately before the Elves died P0 controlled the attacking Bears (CR 603.10: "the
 /// appearance of objects immediately prior to the event"), so the ability triggers for the
 /// Elves, and again for the Bears (attacking as they last existed, CR 603.10a); each checks

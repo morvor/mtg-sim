@@ -129,6 +129,24 @@ impl Game {
         &mut self,
         what: &[(ObjectId, PlayerId)],
     ) -> Vec<(ObjectId, ObjectId)> {
+        let (ok, moves) = self.sacrifice_moves(what);
+        if let Some(r) = crate::entry_actions::sacrificed(self, &ok) {
+            return r;
+        }
+        let res = self.move_objects(moves);
+        self.note_sacrificed(&ok);
+        ok.iter()
+            .zip(res)
+            .filter_map(|((o, _), new)| new.map(|n| (*o, n)))
+            .collect()
+    }
+
+    /// Those of the permanents `what` that the players can sacrifice, and the moves that
+    /// sacrifice them.
+    pub(crate) fn sacrifice_moves(
+        &mut self,
+        what: &[(ObjectId, PlayerId)],
+    ) -> (Vec<(ObjectId, PlayerId)>, Vec<MoveEv>) {
         if self.dirty {
             self.recompute();
         }
@@ -157,18 +175,18 @@ impl Game {
                 source: None,
             })
             .collect();
-        let res = self.move_objects(moves);
-        for (o, by) in &ok {
+        (ok, moves)
+    }
+
+    /// Records that the players sacrificed these permanents.
+    pub(crate) fn note_sacrificed(&mut self, what: &[(ObjectId, PlayerId)]) {
+        for (o, by) in what {
             self.history.sacrificed.push((*by, *o));
             self.emit(Event::Sacrificed {
                 obj: *o,
                 player: *by,
             });
         }
-        ok.iter()
-            .zip(res)
-            .filter_map(|((o, _), new)| new.map(|n| (*o, n)))
-            .collect()
     }
 }
 

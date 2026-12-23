@@ -1,9 +1,11 @@
 //! Item `ruling-conflicts-12`, question 2: permanents entering the battlefield at the same
 //! time have their "as [this] enters" / "enters with" replacement effects applied in the
 //! order their controller chooses (CR 616.1, 616.1f, the 616.1g example; Thief of Blood's
-//! ruling), when the order can matter: one of them changes the game as it's applied and
-//! another reads or changes it too. The default is the order of the moves
-//! (interpretation `simultaneous-entries-ordered-by-controller`). Which effects apply to
+//! ruling), when the order can matter: two or more of them use something up (what the first
+//! sacrifices, exiles or removes, the next can't). What they say to do is done only once how
+//! all of the permanents enter is worked out (`entries-worked-out-before-anything-moves`),
+//! so nothing else they do changes what another one does. The default is the order of the
+//! moves (interpretation `simultaneous-entries-ordered-by-controller`). Which effects apply to
 //! each is determined as the event is proposed: one whose source an earlier-applied
 //! effect made leave the battlefield (Rhythm of the Wild's ruling) or turned face down
 //! (Ixidron's) still applies.
@@ -78,8 +80,9 @@ fn enter_from(t: &mut TestGame, p: PlayerId, from: Zone, names: &[&str]) -> Vec<
 }
 
 #[test]
-fn ixidron_and_clone_entering_together_in_the_order_their_controller_chooses() {
-    cr!("616.1", "616.1f", "614.12", "707.2");
+fn a_clone_entering_with_ixidron_copies_a_creature_that_is_still_face_up() {
+    cr!("614.12", "614.12a", "707.2");
+    interp!("entries-worked-out-before-anything-moves");
     interp!("simultaneous-entries-ordered-by-controller");
     ruling!(
         "Ixidron",
@@ -93,40 +96,27 @@ fn ixidron_and_clone_entering_together_in_the_order_their_controller_chooses() {
     supported("Clone");
     // Ixidron: "As this creature enters, turn all other nontoken creatures face down."
     // Clone: "You may have this creature enter as a copy of any creature on the
-    // battlefield." Ixidron's applied first (P0's choice, or by default the order of the
-    // moves): the Bears are face down, and Clone copies a nameless 2/2. Clone's first: it
-    // copies the Bears, which Ixidron then turns face down. Either way Clone, entering at
-    // the same time, enters face up.
-    for pick in [None, Some(0usize), Some(1)] {
+    // battlefield." The Bears are turned face down as the two enter, once Clone's copy is
+    // worked out: whichever comes first among the moves, Clone copies Grizzly Bears, no
+    // question is asked, and Clone, entering at the same time, enters face up. (A Clone
+    // entering later copies the face-down 2/2.)
+    for names in [["Ixidron", "Clone"], ["Clone", "Ixidron"]] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         let bears = t.battlefield(P1, "Grizzly Bears");
-        if let Some(i) = pick {
-            t.answer(P0, DecisionKind::Replacement, Answer::Index(i));
-        }
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[obj(bears)]);
-        let ids = enter_together(&mut t, &[(P0, "Ixidron"), (P0, "Clone")]);
-        let questions = order_questions(&t, P0);
-        assert_eq!(questions.len(), 1, "{pick:?}: {questions:?}");
-        assert_eq!(questions[0].len(), 2);
-        assert!(questions[0][0].starts_with("Ixidron") && questions[0][1].starts_with("Clone"));
-        let clone = ids[1];
-        assert!(t.obj_now(bears).face_down, "{pick:?}");
-        assert!(
-            !t.obj_now(clone).face_down,
-            "{pick:?}: Clone enters face up"
-        );
-        if pick == Some(1) {
-            assert_eq!(t.obj_now(clone).chars.name, "Grizzly Bears");
-        } else {
-            assert_eq!(
-                t.obj_now(clone).chars.name,
-                "",
-                "{pick:?}: a copy of a face-down 2/2"
-            );
-            assert_eq!(t.pt(clone), (2, 2));
-        }
+        let ids = enter_together(&mut t, &[(P0, names[0]), (P0, names[1])]);
+        assert!(order_questions(&t, P0).is_empty(), "{names:?}");
+        let clone = ids[names.iter().position(|n| *n == "Clone").unwrap()];
+        assert!(t.obj_now(bears).face_down, "{names:?}");
+        assert!(!t.obj_now(clone).face_down, "{names:?}");
+        assert_eq!(t.obj_now(clone).chars.name, "Grizzly Bears", "{names:?}");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(bears)]);
+        let later = enter_together(&mut t, &[(P0, "Clone")])[0];
+        assert_eq!(t.obj_now(later).chars.name, "", "a copy of a face-down 2/2");
+        assert_eq!(t.pt(later), (2, 2));
     }
 }
 
@@ -193,33 +183,34 @@ fn thief_of_blood_and_sin_entering_together_in_the_chosen_order() {
 }
 
 #[test]
-fn sutured_ghoul_and_golgari_grave_troll_entering_together_in_the_chosen_order() {
-    cr!("616.1", "616.1f", "614.12");
+fn golgari_grave_troll_counts_the_cards_exiled_for_a_sutured_ghoul_entering_with_it() {
+    cr!("614.12", "614.12a");
+    interp!("entries-worked-out-before-anything-moves");
     interp!("simultaneous-entries-ordered-by-controller");
     supported("Sutured Ghoul");
     supported("Golgari Grave-Troll");
     // Sutured Ghoul: "As this creature enters, exile any number of creature cards from
     // your graveyard." Golgari Grave-Troll: "This creature enters with a +1/+1 counter on
     // it for each creature card in your graveyard." With three creature cards in P0's
-    // graveyard and two exiled for the Ghoul: the Troll counts three if its effect is
-    // applied first, one if the Ghoul's is.
-    for (pick, troll_n) in [(0usize, 1u32), (1, 3)] {
+    // graveyard and two exiled for the Ghoul as the two enter, the Troll counts three,
+    // whichever comes first among the moves.
+    for names in [
+        ["Sutured Ghoul", "Golgari Grave-Troll"],
+        ["Golgari Grave-Troll", "Sutured Ghoul"],
+    ] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         let a = t.graveyard(P0, "Grizzly Bears");
         let b = t.graveyard(P0, "Hill Giant");
         t.graveyard(P0, "Grizzly Bears");
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
         t.answer_choose(P0, &[obj(a), obj(b)]);
-        let ids = enter_together(
-            &mut t,
-            &[(P0, "Sutured Ghoul"), (P0, "Golgari Grave-Troll")],
-        );
-        assert_eq!(order_questions(&t, P0).len(), 1);
-        assert_eq!(plus1(&t, ids[1]), troll_n, "pick {pick}");
-        assert_eq!(t.zone(a), mtg_engine::object::Zone::Exile, "pick {pick}");
+        let ids = enter_together(&mut t, &[(P0, names[0]), (P0, names[1])]);
+        assert!(order_questions(&t, P0).is_empty(), "{names:?}");
+        let at = |n: &str| ids[names.iter().position(|x| *x == n).unwrap()];
+        assert_eq!(plus1(&t, at("Golgari Grave-Troll")), 3, "{names:?}");
+        assert_eq!(t.zone(a), mtg_engine::object::Zone::Exile, "{names:?}");
         assert_eq!(
-            t.pt(ids[0]),
+            t.pt(at("Sutured Ghoul")),
             (5, 5),
             "the Ghoul: the Bears' and the Giant's, added up"
         );
@@ -227,7 +218,7 @@ fn sutured_ghoul_and_golgari_grave_troll_entering_together_in_the_chosen_order()
 }
 
 #[test]
-fn no_order_question_when_no_entering_permanents_effect_changes_the_game() {
+fn no_order_question_when_no_two_entering_permanents_effects_use_something_up() {
     cr!("616.1");
     interp!("simultaneous-entries-ordered-by-controller");
     supported("Breeding Pool");
@@ -237,7 +228,7 @@ fn no_order_question_when_no_entering_permanents_effect_changes_the_game() {
     supported("Azorius Guildgate");
     // Choices, conditions and life payments (made once every choice is made) change
     // nothing as they're applied; "enters tapped" doesn't read the game. Thief of Blood
-    // changes the game, but the Guildgate's effect neither reads nor changes it.
+    // uses up the counters it removes, but the Guildgate's effect uses nothing.
     let cases: [&[&str]; 3] = [
         &["Breeding Pool", "Lakeside Shack", "Choked Estuary"],
         &["Voice of All", "Voice of All"],
@@ -329,40 +320,34 @@ fn token_copies_doubling_season_doubles_have_their_effects_applied_in_the_chosen
 }
 
 #[test]
-fn mox_diamond_and_golgari_grave_troll_entering_together_in_the_chosen_order() {
-    cr!("616.1", "616.1f", "614.12");
+fn golgari_grave_troll_doesnt_count_the_card_discarded_for_a_mox_diamond_entering_with_it() {
+    cr!("614.6", "614.12");
+    interp!("entries-worked-out-before-anything-moves");
     interp!("simultaneous-entries-ordered-by-controller");
     supported("Mox Diamond");
     supported("Golgari Grave-Troll");
     supported("Dryad Arbor");
     // Mox Diamond: "If this artifact would enter, you may discard a land card instead. If
-    // you do, put this artifact onto the battlefield. ..." What's done instead is done as
-    // the effect is applied: discarding Dryad Arbor (a land card and a creature card)
-    // before the Troll's effect is applied gives the Troll one more creature card to count.
-    for (pick, troll_n) in [(None, 3u32), (Some(0usize), 3), (Some(1), 2)] {
+    // you do, put this artifact onto the battlefield. ..." What's done instead is done once
+    // how the Troll enters is worked out: Dryad Arbor (a land card and a creature card)
+    // isn't in the graveyard yet, whichever comes first among the moves.
+    for names in [
+        ["Mox Diamond", "Golgari Grave-Troll"],
+        ["Golgari Grave-Troll", "Mox Diamond"],
+    ] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.graveyard(P0, "Grizzly Bears");
         t.graveyard(P0, "Hill Giant");
         let arbor = t.hand(P0, "Dryad Arbor");
-        if let Some(i) = pick {
-            t.answer(P0, DecisionKind::Replacement, Answer::Index(i));
-        }
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[obj(arbor)]);
-        enter_from(
-            &mut t,
-            P0,
-            Zone::Hand(P0),
-            &["Mox Diamond", "Golgari Grave-Troll"],
-        );
-        let questions = entry_order_questions(&t, P0);
-        assert_eq!(questions.len(), 1, "{pick:?}: {questions:?}");
-        assert!(questions[0][0].starts_with("Mox Diamond"));
+        enter_from(&mut t, P0, Zone::Hand(P0), &names);
+        assert!(entry_order_questions(&t, P0).is_empty(), "{names:?}");
         assert_eq!(t.named_on_battlefield("Mox Diamond").len(), 1);
         assert_eq!(t.zone(arbor), Zone::Graveyard(P0));
         let troll = t.named_on_battlefield("Golgari Grave-Troll");
-        assert_eq!(plus1(&t, troll[0]), troll_n, "{pick:?}");
+        assert_eq!(plus1(&t, troll[0]), 2, "{names:?}");
     }
 }
 
@@ -418,8 +403,8 @@ fn an_effect_whose_source_another_entering_permanent_turns_face_down_still_appli
     // Bears, turns it face down (a face-down 2/2 has no abilities). Grumgully's effect was
     // determined as the event was proposed, so it still applies, whichever permanent's
     // effects come first (decided by the user, Nov 20: before, the Bears got the counter only
-    // if their effects were applied first). The player is still asked: an effect another
-    // permanent generates can count something about that permanent (Master Biomancer).
+    // if their effects were applied first). Ixidron turns it face down only as they enter,
+    // once how the Bears enter is worked out, so the player isn't asked for an order.
     for pick in [None, Some(0usize), Some(1)] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
@@ -428,9 +413,7 @@ fn an_effect_whose_source_another_entering_permanent_turns_face_down_still_appli
             t.answer(P0, DecisionKind::Replacement, Answer::Index(i));
         }
         let ids = enter_together(&mut t, &[(P0, "Ixidron"), (P0, "Grizzly Bears")]);
-        let questions = entry_order_questions(&t, P0);
-        assert_eq!(questions.len(), 1, "{pick:?}: {questions:?}");
-        assert!(questions[0][1].starts_with("Grizzly Bears"));
+        assert!(entry_order_questions(&t, P0).is_empty(), "{pick:?}");
         assert!(t.obj_now(grumgully).face_down);
         assert!(!t.obj_now(ids[1]).face_down, "entering at the same time");
         assert_eq!(plus1(&t, ids[1]), 1, "{pick:?}");
@@ -474,7 +457,7 @@ fn an_effect_whose_source_turns_face_down_applies_whether_or_not_a_permanent_lea
                 ],
             );
             let case = format!("returns {returns}, pick {pick:?}");
-            assert!(!entry_order_questions(&t, P0).is_empty(), "{case}");
+            assert!(entry_order_questions(&t, P0).is_empty(), "{case}");
             assert!(t.obj_now(grumgully).face_down, "{case}");
             assert_eq!(t.in_hand(P0, "Ornithopter"), returns, "{case}");
             assert_eq!(plus1(&t, ids[2]), 1, "{case}: the Bears");
