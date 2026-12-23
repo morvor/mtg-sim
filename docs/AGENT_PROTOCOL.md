@@ -386,7 +386,10 @@ see:
   choosing a card to discard) are the ones the player is looking at, and are named.
 
 Prompts and option texts that come from the engine (trigger descriptions to order, the
-names of replacement effects) describe objects the player can see.
+names of replacement effects) describe objects the player can see. They say what the answer
+decides in the words of the cards ("You may sacrifice an artifact or creature. If you do,
+draw two cards."), never in the engine's own notation. The wording isn't part of the
+protocol and may change: decide from `kind`, `options` and the structured fields.
 
 The **omniscient view** (`mtg_api::observe(&game, None)`) shows everything, including
 every library in order and every face-down card, for logging and debugging.

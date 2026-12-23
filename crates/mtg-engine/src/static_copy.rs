@@ -86,7 +86,7 @@ pub(crate) fn collect(g: &mut Game, live: &[ObjectId]) -> Vec<StaticCopy> {
         if o.zone != Zone::Battlefield || o.phased_out {
             continue;
         }
-        let mut found: Vec<(u16, Filter, Sel, Option<Condition>)> = Vec::new();
+        let mut found: Vec<(Arc<AbilityDef>, Filter, Sel, Option<Condition>)> = Vec::new();
         for a in &o.chars.abilities {
             let AbilityKind::Static(s) = &a.kind else {
                 continue;
@@ -100,7 +100,7 @@ pub(crate) fn collect(g: &mut Game, live: &[ObjectId]) -> Vec<StaticCopy> {
             for m in mods {
                 if let Modification::CopyOf(of) = m {
                     found.push((
-                        a.link,
+                        a.clone(),
                         affected.clone(),
                         (**of).clone(),
                         s.condition.clone(),
@@ -108,9 +108,9 @@ pub(crate) fn collect(g: &mut Game, live: &[ObjectId]) -> Vec<StaticCopy> {
                 }
             }
         }
-        for (link, affected, of, cond) in found {
+        for (ability, affected, of, cond) in found {
             let mut ctx = Ctx::for_object(g, id);
-            ctx.link = link;
+            ctx.link = ability.link;
             if cond.is_some_and(|c| !g.eval_cond(&c, &ctx)) {
                 continue;
             }
@@ -126,6 +126,9 @@ pub(crate) fn collect(g: &mut Game, live: &[ObjectId]) -> Vec<StaticCopy> {
                 }
             };
             let affected = g.static_affected(id, &affected, live, &ctx);
+            if !affected.is_empty() {
+                crate::structure::record(&ability, &g.obj(id).chars.name, "static");
+            }
             out.push(StaticCopy {
                 source: id,
                 controller: g.obj(id).controller,

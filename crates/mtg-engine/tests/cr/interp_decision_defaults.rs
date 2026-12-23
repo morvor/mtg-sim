@@ -215,7 +215,7 @@ fn a_default_order_keeps_the_listed_order() {
         })
         .expect("asked to order the triggers");
     let text = |id: ObjectId| match &t.g.obj(id).stack.as_ref().unwrap().kind {
-        StackKind::Triggered { ability, .. } => ability.text.to_string(),
+        StackKind::Triggered { ability, .. } => ability.text.replace('~', "Hero of Bladehold"),
         _ => panic!("a trigger"),
     };
     assert_eq!(t.g.stack.len(), 2);
@@ -448,7 +448,7 @@ fn the_test_harness_answers_unscripted_decisions_with_fixed_defaults() {
             &mut t,
             Decision::YesNo {
                 source: None,
-                prompt: "?".into()
+                prompt: "Draw a card?".into()
             }
         ),
         Answer::Default

@@ -313,8 +313,11 @@ fn search_one(
     if zones.is_empty() {
         return None;
     }
-    if spec.optional && !g.ask_yes_no(p, src, "Search?", true) {
-        return None;
+    if spec.optional {
+        let prompt = format!("Search {}?", crate::prompts::zones(p, owner, &zones));
+        if !g.ask_yes_no(p, src, &prompt, true) {
+            return None;
+        }
     }
     // "Search your library and/or graveyard": the searcher chooses which zones; searching
     // the library matters (it's shuffled, and searching it can trigger).
@@ -485,7 +488,7 @@ fn choose(
             Some(forced.clone())
         } else {
             let prompt = match (part.exactly, min) {
-                (false, _) => "Search: choose cards".to_string(),
+                (false, _) => crate::prompts::search(g, p, &part.filter, (min, n), ctx),
                 (true, 0) => format!("Search: choose exactly {n} cards, or none"),
                 (true, _) => format!("Search: choose exactly {n} cards"),
             };
@@ -540,6 +543,7 @@ fn choose(
                 min
             };
             let source = ctx.source;
+            let prompt = crate::prompts::search(g, p, &part.filter, (min, n), ctx);
             crate::target_groups::fit_together(
                 g,
                 &part.filter,
@@ -547,7 +551,7 @@ fn choose(
                 &pc,
                 need,
                 ctx,
-                &mut |g, c, lo, hi| g.ask_objects(p, source, "Search: choose cards", c, lo, hi),
+                &mut |g, c, lo, hi| g.ask_objects(p, source, &prompt, c, lo, hi),
             )
         };
         // "Exactly N": N or none.
@@ -603,14 +607,14 @@ fn split(
                 if n == rest.len() {
                     rest.clone()
                 } else {
-                    g.ask_objects(
-                        p,
-                        ctx.source,
-                        "Choose cards to put there",
-                        rest.clone(),
-                        n as u32,
-                        n as u32,
-                    )
+                    // ("Into your hand or graveyard": where is chosen next.)
+                    let prompt = if d.or.is_empty() {
+                        let step = crate::prompts::taking(&Filter::Any, n, false, &d.to);
+                        crate::prompts::take(g, p, &step, &rest, ctx)
+                    } else {
+                        "Choose cards to take".into()
+                    };
+                    g.ask_objects(p, ctx.source, &prompt, rest.clone(), n as u32, n as u32)
                 }
             }
             _ => rest.clone(),
@@ -637,7 +641,9 @@ fn destination_label(d: &Destination) -> String {
         ZoneKind::Graveyard => "Put into graveyard".into(),
         ZoneKind::Exile => "Exile".into(),
         ZoneKind::Library => "Put into library".into(),
-        z => format!("Put into {z:?}"),
+        ZoneKind::Command => "Put into the command zone".into(),
+        ZoneKind::Stack => "Put onto the stack".into(),
+        _ => "Put it aside".into(),
     }
 }
 

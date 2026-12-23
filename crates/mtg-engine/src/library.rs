@@ -274,9 +274,11 @@ pub fn search_excluding(
     let found: Vec<ObjectId> = if cands.is_empty() || n == 0 {
         vec![]
     } else {
+        let bounds = (min as usize, n as usize);
+        let prompt = crate::prompts::search(g, searcher, filter, bounds, ctx);
         let decision = Decision::ChooseEntities {
             source: ctx.source,
-            prompt: "Search: choose cards".into(),
+            prompt: prompt.clone(),
             candidates: cands.iter().map(|c| Entity::Object(*c)).collect(),
             min,
             max: n,
@@ -320,9 +322,7 @@ pub fn search_excluding(
             min as usize,
             ctx,
             &mut |g, c, lo, hi| {
-                let ask = |g: &mut Game| {
-                    g.ask_objects(searcher, source, "Search: choose cards", c, lo, hi)
-                };
+                let ask = |g: &mut Game| g.ask_objects(searcher, source, &prompt, c, lo, hi);
                 if searcher == owner {
                     crate::player_control::while_searching(g, searcher, ask)
                 } else {
@@ -389,11 +389,13 @@ pub fn dig(
     // together, see `target_groups::choose_together`.) They're chosen by the player
     // performing the instruction, whose library it may not be ("look at the top four
     // cards of target opponent's library, exile one of them").
+    let step = crate::prompts::taking(filter, take as usize, up_to, take_to);
+    let prompt = crate::prompts::take(g, ctx.controller, &step, &cands, ctx);
     let taken = crate::target_groups::choose_together(
         g,
         ctx.controller,
         ctx.source,
-        "Choose cards to take",
+        &prompt,
         filter,
         cands,
         min,

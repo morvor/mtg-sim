@@ -88,9 +88,9 @@ fn put_its_counters(l: &str, b: &mut Builder) -> Option<Effect> {
         if !end(tail).is_empty() {
             return None;
         }
-        let text = spec.text.clone();
+        let text = r[..r.len() - tail.len()].trim();
         let from = b.it.clone();
-        let slot = b.add_target(spec, &text);
+        let slot = b.add_target(spec, text);
         b.it = from;
         Sel::Target(slot)
     };
