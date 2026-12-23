@@ -620,6 +620,20 @@ pub struct SpendContext {
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
     /// `cost_needs.rs`).
     pub cost_needs: Vec<CostNeed>,
+    /// What delve may pay with cards the payment's own mana abilities put into the
+    /// graveyard first ([`FedToDelve`]).
+    pub fed: FedToDelve,
+}
+
+/// Permanents that may help pay a cost twice over: the mana ability that sacrifices each
+/// ("Sacrifice this creature: Add {B}{B}.") is activated before the total cost is paid (CR
+/// 601.2g–h), and its card, by then in the payer's graveyard, may be exiled for delve
+/// rather than pay a generic mana (CR 702.66a), `generic` of them at most. Only the
+/// planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FedToDelve {
+    pub permanents: Vec<ObjectId>,
+    pub generic: usize,
 }
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,

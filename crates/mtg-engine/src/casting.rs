@@ -2574,6 +2574,11 @@ impl Game {
             crate::costs_export::paid(self, Err("declined mana abilities"), &paid_otherwise);
             return Err(Illegal(crate::cost_rules::DECLINED_MANA_ABILITIES.into()));
         }
+        // The spell must still have the keywords that paid part of its cost (below).
+        let spend = SpendContext {
+            cost_needs: crate::next_spell::cast_grant_needs(self, p, id, &chars, &relied_on),
+            ..spend
+        };
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
         self.paid_otherwise = prev_otherwise;
@@ -4718,14 +4723,19 @@ impl Game {
                     )
                 }),
                 // What the other parts take once the mana abilities are activated (CR
-                // 601.2g–h): the mana abilities keep enough of it.
-                cost_needs: crate::cost_needs::cost_needs(
-                    self,
-                    p,
-                    cost.parts.iter().filter(|c| !first(c)),
-                    src,
-                    ctx,
-                ),
+                // 601.2g–h), and what the caller needs then: the mana abilities keep
+                // enough of it.
+                cost_needs: {
+                    let mut needs = spend.cost_needs.clone();
+                    needs.extend(crate::cost_needs::cost_needs(
+                        self,
+                        p,
+                        cost.parts.iter().filter(|c| !first(c)),
+                        src,
+                        ctx,
+                    ));
+                    needs
+                },
                 ..spend.clone()
             };
             // CR 609.4b: "as though it were mana of any color" changes only how it's paid.

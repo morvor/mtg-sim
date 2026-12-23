@@ -2768,3 +2768,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+
+## Left by diff-triage-1 (Dec 23)
+
+- **A graveyard-exile cost only a permanent sacrificed for mana can pay** (S). "Exile a creature card from your
+  graveyard" (Vault Robber, "{1}, {T}, Exile a creature card from your graveyard: Create a Treasure token.") with no
+  creature card there and Reckless Barbarian ("Sacrifice this creature: Add {R}{R}."): the Barbarian sacrificed for the
+  {1} is in the graveyard by the time the cost is paid (CR 601.2g-h, 602.2b), so the cost is payable, but
+  `Game::cost_part_payable` and `cost_order::payable_with_fed_cards` count only the cards there and those the cost's own
+  discards and sacrifices add. Under-offered: the player can activate the mana ability with priority first. The costs
+  comparison doesn't look for it (`costs_export.rs` tags such permanents only when the graveyard has enough cards).
+- **The costs export doesn't say that a card discarded for a cost would be exiled instead** (S, harness only). Under Rest
+  in Peace a card discarded for one part of a cost never reaches the graveyard, so no other part can exile it from there
+  (CR 614.6); `costs_export.rs` marks permanents so (`not_to_graveyard`) but not the cards in hand, and `mtg-tools
+  costs-diff` could then report a cost as payable that isn't. No record compared so far has shown it.

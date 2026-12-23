@@ -77,8 +77,9 @@ fn can_fill(slot: &Slot, colors: ColorSet) -> bool {
     slot.colors.is_none_or(|c| c.intersects(colors))
 }
 
-/// Kuhn's augmenting-path matching of creatures (by their colors) to slots. Returns, for
-/// each creature, the slot it pays (if any).
+/// Kuhn's augmenting-path matching of creatures (by their colors) to slots, first to the
+/// colored ones: as many of them as possible are paid, and as many slots in all (a slot once
+/// paid stays paid). Returns, for each creature, the slot it pays (if any).
 fn matching(creatures: &[ColorSet], slots: &[Slot]) -> Vec<Option<usize>> {
     fn augment(
         k: usize,
@@ -100,9 +101,14 @@ fn matching(creatures: &[ColorSet], slots: &[Slot]) -> Vec<Option<usize>> {
         false
     }
     let mut slot_of: Vec<Option<usize>> = vec![None; slots.len()];
-    for k in 0..creatures.len() {
-        let mut seen = vec![false; slots.len()];
-        augment(k, creatures, slots, &mut seen, &mut slot_of);
+    let colored = slots.partition_point(|s| s.colors.is_some());
+    for slots in [&slots[..colored], slots] {
+        for k in 0..creatures.len() {
+            if !slot_of.contains(&Some(k)) {
+                let mut seen = vec![false; slots.len()];
+                augment(k, creatures, slots, &mut seen, &mut slot_of);
+            }
+        }
     }
     let mut out = vec![None; creatures.len()];
     for (j, k) in slot_of.iter().enumerate() {
@@ -113,11 +119,8 @@ fn matching(creatures: &[ColorSet], slots: &[Slot]) -> Vec<Option<usize>> {
     out
 }
 
-/// The mana cost left after creatures with these colors pay what they can, and the slot
-/// each of them pays.
-fn remaining(m: &ManaCost, creatures: &[ColorSet]) -> (ManaCost, Vec<Option<usize>>) {
-    let (sl, other) = slots(m);
-    let assign = matching(creatures, &sl);
+/// The mana cost made of the slots `sl` no creature pays in `assign`, and of `other`.
+fn unpaid(sl: &[Slot], other: &[ManaSymbol], assign: &[Option<usize>]) -> ManaCost {
     let used: BTreeSet<usize> = assign.iter().flatten().copied().collect();
     let mut generic = 0u32;
     let mut symbols: SmallVec<[ManaSymbol; 6]> = SmallVec::new();
@@ -128,11 +131,119 @@ fn remaining(m: &ManaCost, creatures: &[ColorSet]) -> (ManaCost, Vec<Option<usiz
             (false, Some(_)) => symbols.push(s.symbol),
         }
     }
-    symbols.extend(other);
+    symbols.extend(other.iter().copied());
     if generic > 0 {
         symbols.insert(0, ManaSymbol::Generic(generic));
     }
-    (ManaCost { symbols }, assign)
+    ManaCost { symbols }
+}
+
+/// The indices of `items`, those of alike ones together.
+fn kinds<T>(items: &[T], alike: impl Fn(&T, &T) -> bool) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for (j, x) in items.iter().enumerate() {
+        match out.iter_mut().find(|v| alike(&items[v[0]], x)) {
+            Some(v) => v.push(j),
+            None => out.push(vec![j]),
+        }
+    }
+    out
+}
+
+/// The ways to take `n` of the indices in `kinds`, those of a kind being alike: the first
+/// `most` of them.
+fn ways(kinds: &[Vec<usize>], n: usize, most: usize) -> Vec<Vec<usize>> {
+    if kinds.iter().map(Vec::len).sum::<usize>() < n {
+        return vec![];
+    }
+    let Some((kind, others)) = kinds.split_first() else {
+        return vec![vec![]];
+    };
+    let mut out = Vec::new();
+    for i in (0..=n.min(kind.len())).rev() {
+        if out.len() == most {
+            break;
+        }
+        for w in ways(others, n - i, most - out.len()) {
+            out.push([&kind[..i], &w].concat());
+        }
+    }
+    out
+}
+
+/// The mana cost left after creatures with these colors pay what they can, and the slot
+/// each of them pays. Which mana a creature is tapped for is its controller's choice ("For
+/// each colored mana in this spell's total cost, you may tap an untapped creature of that
+/// color you control rather than pay that mana", CR 702.51a): if that makes a difference,
+/// it's a rest that `payable` says can be paid, if there is one, so that with a Plains and
+/// two Forests a white and green creature pays a {W} of {G/W}{G/W}{W}{W}. Only ways that pay
+/// as many colored symbols as possible are tried (mana that could pay one of those pays
+/// generic mana too), unless `p` has mana that can't pay generic mana. `payable` is asked
+/// about each rest strictly first, then not ([`payable_once_tapped`]).
+fn remaining(
+    g: &Game,
+    p: PlayerId,
+    m: &ManaCost,
+    creatures: &[ColorSet],
+    payable: impl Fn(&ManaCost, &[Option<usize>], bool) -> bool,
+) -> (ManaCost, Vec<Option<usize>>) {
+    let (sl, other) = slots(m);
+    let assign = matching(creatures, &sl);
+    let colored = |v: &[usize]| v.iter().filter(|j| sl[**j].colors.is_some()).count();
+    let paid: Vec<usize> = assign.iter().flatten().copied().collect();
+    let least = if crate::mana_abilities::has_mana_not_for_generic(g, p) {
+        0
+    } else {
+        colored(&paid)
+    };
+    let kinds = kinds(&sl, |a, b| a.symbol == b.symbol);
+    let mut rests = vec![(unpaid(&sl, &other, &assign), assign)];
+    for way in ways(&kinds, paid.len(), usize::MAX) {
+        if colored(&way) < least {
+            continue;
+        }
+        let taken: Vec<Slot> = way.iter().map(|j| sl[*j]).collect();
+        let a = matching(creatures, &taken);
+        if a.iter().flatten().count() < way.len() {
+            continue;
+        }
+        let a: Vec<Option<usize>> = a.into_iter().map(|x| x.map(|x| way[x])).collect();
+        let rest = unpaid(&sl, &other, &a);
+        if rests.iter().all(|(r, _)| *r != rest) {
+            rests.push((rest, a));
+        }
+    }
+    // (With one rest there's nothing to choose, and no payment to plan.)
+    let first = |strictly| rests.iter().position(|(r, a)| payable(r, a, strictly));
+    let i = if rests.len() > 1 {
+        first(true).or_else(|| first(false)).unwrap_or(0)
+    } else {
+        0
+    };
+    rests.swap_remove(i)
+}
+
+/// [`remaining`] for the creatures `ids`, tapped to pay part of the mana of `spell`'s total
+/// cost `cost` ([`payable_once_tapped`]).
+fn remaining_for(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    m: &ManaCost,
+    ids: &[ObjectId],
+) -> (ManaCost, Vec<Option<usize>>) {
+    remaining(g, p, m, &colors_of(g, ids), |rest, assign, strictly| {
+        let tapped: Vec<ObjectId> = ids
+            .iter()
+            .zip(assign)
+            .filter(|(_, a)| a.is_some())
+            .map(|(c, _)| *c)
+            .collect();
+        let mut c = cost.clone();
+        c.mana = Some(rest.clone());
+        payable_once_tapped(g, p, spell, &c, &tapped, KeywordKind::Convoke, strictly)
+    })
 }
 
 /// Untapped creatures `p` controls, which could be tapped for convoke.
@@ -156,49 +267,90 @@ fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
 }
 
 /// Whether the total cost `cost` of `spell` could still be paid once the permanents
-/// `tapped` are tapped for it (convoke, improvise): they're tapped as the total cost is
-/// paid, after the mana abilities are activated (CR 601.2g–h), so no mana ability taps,
-/// sacrifices or exiles them first (`Game::paid_otherwise`), and the cost's other parts
-/// ("As an additional cost to cast this spell, sacrifice a creature.") must still be paid.
+/// `tapped` are tapped for it with the keyword `by` (convoke, improvise): they're tapped as
+/// the total cost is paid, after the mana abilities are activated (CR 601.2g–h), so no mana
+/// ability taps, sacrifices or exiles them first (`Game::paid_otherwise`), and the cost's
+/// other parts ("As an additional cost to cast this spell, sacrifice a creature.") must still
+/// be paid. `strictly`: as the casting pays, with mana that may be spent on the spell, and
+/// with what gives it `by` kept even if nothing is tapped ([`super::spend_context`]).
+/// Otherwise restrictions on mana are ignored, as in the check whether the spell can be cast
+/// (register `castability-is-optimistic`): the permission it's cast with may allow more.
 pub(crate) fn payable_once_tapped(
     g: &Game,
     p: PlayerId,
     spell: ObjectId,
     cost: &Cost,
     tapped: &[ObjectId],
+    by: KeywordKind,
+    strictly: bool,
 ) -> bool {
     let chars = g.obj(spell).chars.clone();
-    if tapped.is_empty() {
-        return g.can_pay_cost_optimistic(p, cost, Some(spell), &chars);
+    let mut h;
+    let mut g = g;
+    if !tapped.is_empty() {
+        h = g.clone();
+        for c in tapped {
+            h.objects[c.0 as usize].tapped = true;
+        }
+        h.paid_otherwise.extend_from_slice(tapped);
+        g = &h;
     }
-    let mut h = g.clone();
-    for c in tapped {
-        h.objects[c.0 as usize].tapped = true;
+    if !g.can_pay_cost_optimistic(p, cost, Some(spell), &chars) {
+        return false;
     }
-    h.paid_otherwise.extend_from_slice(tapped);
-    h.can_pay_cost_optimistic(p, cost, Some(spell), &chars)
+    let Some(m) = cost.mana.as_ref().filter(|_| strictly) else {
+        return true;
+    };
+    let method = super::cast_method(g, spell);
+    let spend = super::spend_context(g, p, spell, &chars, &method, cost, by);
+    let need = crate::as_though::payment_cost(g, p, m);
+    crate::mana_abilities::plan_payment_by(g, p, &need, &spend, Some(spell)).is_some()
+}
+
+/// The most sets of permanents a default choice tries when its usual order doesn't leave a
+/// payable rest ([`sets`]): all of them for up to seven permanents.
+const MAX_SETS: usize = 200;
+
+/// The sets of 1 to `n` of the permanents `ids`, the largest first and alike ones (with the
+/// same name and colors) taken as the same: the first [`MAX_SETS`] of them.
+pub(crate) fn sets<'a>(
+    g: &Game,
+    ids: &'a [ObjectId],
+    n: usize,
+) -> impl Iterator<Item = Vec<ObjectId>> + 'a {
+    let kinds = kinds(ids, |a, b| {
+        let (a, b) = (&g.obj(*a).chars, &g.obj(*b).chars);
+        a.name == b.name && a.colors == b.colors
+    });
+    let sizes = (1..=n).rev();
+    sizes
+        .flat_map(move |n| ways(&kinds, n, MAX_SETS))
+        .take(MAX_SETS)
+        .map(|way| way.iter().map(|i| ids[*i]).collect())
 }
 
 /// The default choice: no creatures if the mana can be paid otherwise; else creatures
 /// (preferring ones without mana abilities) until the rest of the total cost `cost` can be
-/// paid ([`payable_once_tapped`]).
+/// paid ([`payable_once_tapped`], `strictly` or not), or as many of them as leave one that
+/// can. `Err` if there's none: all the creatures that pay something.
 fn default_choice(
     g: &Game,
     p: PlayerId,
     spell: ObjectId,
     cost: &Cost,
     cands: &[ObjectId],
-) -> Vec<ObjectId> {
+    strictly: bool,
+) -> Result<Vec<ObjectId>, Vec<ObjectId>> {
     let Some(m) = cost.mana.as_ref() else {
-        return vec![];
+        return Ok(vec![]);
     };
     let payable = |rest: &ManaCost, tapped: &[ObjectId]| {
         let mut c = cost.clone();
         c.mana = Some(rest.clone());
-        payable_once_tapped(g, p, spell, &c, tapped)
+        payable_once_tapped(g, p, spell, &c, tapped, KeywordKind::Convoke, strictly)
     };
     if payable(m, &[]) {
-        return vec![];
+        return Ok(vec![]);
     }
     let mut order = cands.to_vec();
     order.sort_by_key(|c| has_mana_ability(g, *c));
@@ -206,31 +358,22 @@ fn default_choice(
     for c in order {
         let mut trial = chosen.clone();
         trial.push(c);
-        let (rest, assign) = remaining(m, &colors_of(g, &trial));
+        let (rest, assign) = remaining_for(g, p, spell, cost, m, &trial);
         // Only creatures that pay something are worth tapping.
         if assign.iter().any(|a| a.is_none()) {
             continue;
         }
         chosen = trial;
         if payable(&rest, &chosen) {
-            return chosen;
+            return Ok(chosen);
         }
     }
-    // Tapping all of them doesn't leave a payable rest: leave out those the rest of the
-    // payment needs to sacrifice or tap for mana instead, one at a time, as long as the
-    // rest can then be paid (Ashnod's Altar sacrificing a white creature for {2} while
-    // two red ones convoke {R}{R}).
-    let payable_set = |set: &[ObjectId]| {
-        let (rest, assign) = remaining(m, &colors_of(g, set));
-        assign.iter().all(|a| a.is_some()) && payable(&rest, set)
-    };
-    for c in chosen.clone() {
-        let trial: Vec<ObjectId> = chosen.iter().copied().filter(|x| *x != c).collect();
-        if !trial.is_empty() && payable_set(&trial) {
-            chosen = trial;
-        }
-    }
-    chosen
+    // Tapping all of these doesn't leave a payable rest: mana abilities need some of them
+    // (Ashnod's Altar sacrificing a white creature for {2} while two red ones convoke
+    // {R}{R}). Leave out as few as possible.
+    let found = sets(g, &chosen, chosen.len().saturating_sub(1))
+        .find(|set| payable(&remaining_for(g, p, spell, cost, m, set).0, set));
+    found.ok_or(chosen)
 }
 
 pub struct Convoke;
@@ -255,7 +398,7 @@ impl KeywordRules for Convoke {
         let Some(m) = cost.mana.clone() else {
             return Ok(());
         };
-        let (sl, _) = slots(&m);
+        let (sl, other) = slots(&m);
         let cands = candidates(g, p);
         if sl.is_empty() || cands.is_empty() {
             return Ok(());
@@ -279,21 +422,27 @@ impl KeywordRules for Convoke {
             {
                 v.iter().filter_map(|e| e.object()).collect()
             }
-            _ => default_choice(g, p, spell, cost, &cands),
+            _ => {
+                let choice = |strictly| default_choice(g, p, spell, cost, &cands, strictly);
+                choice(true)
+                    .or_else(|_| choice(false))
+                    .unwrap_or_else(|all| all)
+            }
         };
         if chosen.is_empty() {
             return Ok(());
         }
         // Tap each chosen creature that pays part of the cost (CR 601.2h).
-        let (_, assign) = remaining(&m, &colors_of(g, &chosen));
+        let (_, mut assign) = remaining_for(g, p, spell, cost, &m, &chosen);
         let mut convoked = Vec::new();
-        for (c, slot) in chosen.iter().zip(assign) {
+        for (c, slot) in chosen.iter().zip(&mut assign) {
             if slot.is_some() && g.obj(*c).zone == Zone::Battlefield && g.tap(*c) {
                 convoked.push(*c);
+            } else {
+                *slot = None;
             }
         }
-        let (rest, _) = remaining(&m, &colors_of(g, &convoked));
-        cost.mana = Some(rest);
+        cost.mana = Some(unpaid(&sl, &other, &assign));
         g.log(|g| {
             format!(
                 "{p} taps {} creature(s) to convoke {}",
@@ -311,7 +460,8 @@ impl KeywordRules for Convoke {
         &self,
         g: &Game,
         p: PlayerId,
-        _card: ObjectId,
+        card: ObjectId,
+        chars: &crate::object::Characteristics,
         _kw: &Keyword,
         _method: &crate::object::CastMethod,
         cost: &mut Cost,
@@ -321,7 +471,12 @@ impl KeywordRules for Convoke {
         };
         let cands = candidates(g, p);
         if !cands.is_empty() {
-            cost.mana = Some(remaining(&m, &colors_of(g, &cands)).0);
+            let payable = |rest: &ManaCost, _: &[Option<usize>], strictly: bool| {
+                let mut c = cost.clone();
+                c.mana = Some(rest.clone());
+                !strictly && g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+            };
+            cost.mana = Some(remaining(g, p, &m, &colors_of(g, &cands), payable).0);
         }
     }
 

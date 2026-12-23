@@ -10,9 +10,10 @@ use mtg_engine::*;
 
 /// Whether `P0` was asked to choose a player since the `from`-th decision.
 fn chose_a_player(t: &TestGame, from: usize) -> bool {
-    t.asked()[from..].iter().any(
-        |(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { prompt, .. } if prompt == "Choose a player"),
-    )
+    t.asked()[from..].iter().any(|(p, d)| {
+        *p == P0
+            && matches!(d, Decision::ChooseEntities { prompt, .. } if prompt == "Choose a player")
+    })
 }
 
 #[test]
