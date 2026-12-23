@@ -112,7 +112,6 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Code: `crates/mtg-engine/src/oracle/patterns/other_than_trigger_object.rs` (`rebind_other`), called from `crates/mtg-engine/src/oracle/triggers.rs`.
 - Tests: `tests/rulings/r_p039_creature_count.rs` (`portcullis_checks_the_creature_count_again_on_resolution`, `animated_portcullis_counts_itself_among_the_other_creatures`); `tests/rulings/r_p199_lands_and_legends.rs` (`valakut_counts_other_mountains_as_it_resolves`, `valakut_counts_mountains_entering_together`, `roiling_canopy_counts_forests_besides_the_one_that_entered`).
 
-
 ## vampiric-embrace-counter-on-the-enchanted-creature: "Whenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1 counter on that creature": "that creature" is the enchanted creature
 - Kind: interpretation
 - Status: provisional
