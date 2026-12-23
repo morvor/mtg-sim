@@ -344,7 +344,7 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     } else {
         vec![]
     };
-    let cands: Vec<ObjectId> = remaining(g, from, ctx)
+    let mut cands: Vec<ObjectId> = remaining(g, from, ctx)
         .into_iter()
         .filter(|o| !taken.contains(o))
         .filter(|o| {
@@ -352,6 +352,9 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 && (each_of.is_empty() || each_of.iter().any(|f| g.matches(*o, f, ctx)))
         })
         .collect();
+    if count.is_some() && !random {
+        crate::attach::retain_enterable(g, &mut cands, to, ctx);
+    }
     let chosen: Vec<ObjectId> = match count {
         None => cands.clone(),
         Some(n) => {

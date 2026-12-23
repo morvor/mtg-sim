@@ -132,19 +132,8 @@ fn heal_other_damage(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<A
     ) {
         return None;
     }
-    let heal = action(
-        KeywordAction::Heal,
-        Sel::This,
-        Value::Max(
-            Box::new(Value::Diff(
-                Box::new(Value::Custom(SmolStr::new(
-                    crate::kwa::heal::DAMAGE_MARKED_ON_IT,
-                ))),
-                Box::new(Value::EventAmount),
-            )),
-            Box::new(Value::c(0)),
-        ),
-    );
+    // All of what's marked as the damage is about to be dealt.
+    let heal = action(KeywordAction::Heal, Sel::This, Value::c(-1));
     Some(vec![AbilityDef::new(
         AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
             ReplacementDef {
@@ -154,7 +143,7 @@ fn heal_other_damage(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<A
                     to_objects: Some(Filter::Source),
                     combat_only: false,
                 },
-                action: ReplacementAction::Also(Box::new(heal)),
+                action: ReplacementAction::AlsoFirst(Box::new(heal)),
                 self_replacement: false,
                 optional: false,
             },

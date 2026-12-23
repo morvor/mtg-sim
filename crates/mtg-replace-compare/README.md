@@ -27,7 +27,10 @@ afterwards).
    `followup`s, and an `after` record holds the game once they are done. Off, each hook is
    a thread-local flag check; nothing the engine does changes.
 2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
-   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState`;
+   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState` (the
+   game as the batch's first event was proposed: `Group::objects`, since a permanent that
+   instructions replacing one event of the batch put onto the battlefield is there already
+   when our pipeline logs the next);
    the effects that exist are translated from the permanents' static abilities, the
    entering objects' own abilities (logged as they would exist on the battlefield, with
    the amount an "enters with X counters" would put), the effects by which the rules have a
@@ -143,7 +146,12 @@ afterwards).
    `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
    `LabelFacts`, since the review: an entering cost the reference applied, an "enters
    with" effect ours applied and the reference didn't whose source left the battlefield in
-   the event, a restriction looking at the card where it is about a type other than land),
+   the event, a restriction looking at the card where it is about a type other than land);
+   added by engine-fixes-dec23-2's review: permanents entering together whose own effects
+   replaced their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at
+   the same time, none of them sacrificed for another, and the reference's reading 3 one
+   after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
+   `LabelFacts::replaced_entries`, and nothing but their moves to differ),
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
