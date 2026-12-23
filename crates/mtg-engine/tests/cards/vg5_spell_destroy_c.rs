@@ -5,6 +5,7 @@
 //! is that the modes not chosen do nothing.
 
 use super::vg5_common::*;
+use super::vg5_return_2::choices_of;
 use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::object::Zone;
@@ -672,12 +673,16 @@ fn vg5_destroy_modes_with_creatures() {
             // Both, sacrificing three of the lands that paid for it.
             let mut t = TestGame::new(2);
             let k = kinds(&mut t, P1);
+            let mine = kinds(&mut t, P0);
             let wurm = t.graveyard(P0, "Craw Wurm");
             let c = pay(&mut t, P0, n);
             t.answer_targets(P0, &[obj(k.creature)]);
             t.answer_targets(P0, &[obj(wurm)]);
             t.cast(P0, c).kicked(true).go();
-            assert_eq!(lands(&t, P0), 3, "three lands sacrificed");
+            let (o, lo, hi) = choices_of(&t, P0).pop().expect("entwine");
+            assert_eq!((o.len(), lo, hi), (7, 3, 3), "P0's lands: {o:?}");
+            assert!(o.contains(&obj(mine.land)), "any land");
+            assert_eq!(lands(&t, P0), 4, "three lands sacrificed");
             t.resolve_all();
             k.lost(&t, &[k.creature]);
             assert!(t.on_battlefield(wurm));

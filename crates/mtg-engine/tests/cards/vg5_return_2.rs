@@ -373,7 +373,9 @@ fn sweep() {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = lent(t, P1, "Hill Giant", P0);
             let x = t.battlefield(P1, "Grizzly Bears");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             let paid = cast_sweep(t, n, "Plains", &mine, &[]);
+            crewed_later(t, copter);
             swept_among(t, &mine, &paid);
             went(t, &mine[..2], Zone::Hand(P0));
             went(t, &mine[2..], Zone::Hand(P1));

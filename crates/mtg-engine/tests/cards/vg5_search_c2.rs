@@ -12,6 +12,7 @@ use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
 
@@ -78,14 +79,28 @@ fn vg5_tutors_into_the_hand() {
             find_none(n, &yes, 1, plain);
         }),
         // "Search your library for a green creature card, reveal it, put it into your hand,
-        // then shuffle."
+        // then shuffle. / At the beginning of your next upkeep, pay {2}{G}{G}. If you don't,
+        // you lose the game."
         ("Summoner's Pact", |t, n| {
+            cr!("603.7a", "104.3e");
             let yes = ["Grizzly Bears", "Dryad Arbor", "Kitchen Finks"];
             let no = ["Hill Giant", "Giant Growth", "Forest", "Ornithopter"];
             find(t, n, &yes, &no, &[1], 1, To::Hand, true);
             let mut t = TestGame::new(2);
             find(&mut t, n, &yes, &no, &[2], 1, To::Hand, true);
-            find_none(n, &yes, 1, plain);
+            for pays in [true, false] {
+                let mut t = find_none(n, &yes, 1, plain);
+                let l = t.lands(P0, "Forest", 5);
+                t.advance_to(P1, Step::Upkeep);
+                t.resolve_all();
+                assert!(!t.has_lost(P0), "P0's upkeep");
+                t.advance_to(P0, Step::Upkeep);
+                t.answer_yes(P0, pays);
+                t.resolve_all();
+                assert_eq!(t.has_lost(P0), !pays);
+                let paid = l.iter().filter(|x| tapped(&t, **x)).count();
+                assert_eq!(paid, if pays { 4 } else { 0 }, "{{2}}{{G}}{{G}}");
+            }
         }),
         // Demand: "Search your library for a multicolored card, reveal it, put it into your
         // hand, then shuffle."

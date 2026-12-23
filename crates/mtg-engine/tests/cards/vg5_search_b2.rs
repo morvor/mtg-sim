@@ -715,10 +715,16 @@ fn search_another_players_library() {
             assert_eq!(t.life(P0), 18, "only P0 can't cast spells");
             t.advance_to(P2, Step::Upkeep);
             t.advance_to(P0, Step::Upkeep);
+            assert_eq!(
+                choices(t, P0, "search").len(),
+                1,
+                "no copy in other upkeeps"
+            );
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[pl(P2)]);
             t.answer_choose(P0, &[obj(d[1])]);
             t.resolve_all();
+            assert_eq!(choices(t, P0, "search").len(), 2, "one copy");
             assert_eq!(t.zone(d[0]), Zone::Hand(P2), "drawn in their turn");
             searched_theirs(t, P2, &objs(&d[1..4]), (0, 1));
             entered(t, &[d[1]], P0, false);
@@ -826,6 +832,7 @@ fn search_another_players_library() {
             t.advance_to(P0, Step::Upkeep);
             t.clear_answers();
             let before = t.library_size(P1);
+            assert_eq!(before, 31, "P1 drew a card; no copy in P1's upkeep");
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 4);
             let (_, lo, hi) = found(t, P0);

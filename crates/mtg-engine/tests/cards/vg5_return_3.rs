@@ -9,7 +9,7 @@ use super::vg5_common::*;
 use super::vg5_return::*;
 use super::vg5_return_2::*;
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::events::MoveCause;
+use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kwa::ring::{ring_bearer, the_ring};
 use mtg_engine::object::{CastMethod, Zone};
@@ -290,6 +290,12 @@ fn return_a_card_from_your_graveyard_to_your_hand() {
     ]);
 }
 
+/// How many copies of spells were made this turn.
+fn copies(t: &TestGame) -> usize {
+    let copied = |e: &&Event| matches!(e, Event::SpellCopied { .. });
+    t.g.turn_events.iter().filter(copied).count()
+}
+
 /// Casts conspire spell `n` (a pair of `helper`s of its color tapped for it) at `a` with
 /// its copy at `b`.
 fn conspire(t: &mut TestGame, n: &str, helper: &str, a: ObjectId, b: ObjectId) {
@@ -306,8 +312,10 @@ fn conspire(t: &mut TestGame, n: &str, helper: &str, a: ObjectId, b: ObjectId) {
     t.cast(P0, c).go();
     chose_among(t, P0, &h, (2, 2));
     assert!(h.iter().all(|x| tapped(t, *x)) && no.iter().all(|x| !tapped(t, *x)));
+    assert_eq!(copies(t), 0, "not until the ability resolves");
     t.answer_yes(P0, true).answer_targets(P0, &[obj(b)]);
     t.resolve_all();
+    assert_eq!(copies(t), 1);
 }
 
 #[test]
@@ -331,6 +339,7 @@ fn return_a_card_from_any_graveyard_to_its_owners_hand() {
             went(t, &[e], Zone::Hand(P1));
             unmoved(t, &stay);
             unmoved(t, &[a]);
+            assert_eq!(copies(t), 0, "not conspired");
             let b = t.graveyard(P1, "Mind Stone");
             conspire(t, n, "Suntail Hawk", a, b);
             went(t, &[a], Zone::Hand(P0));
@@ -351,6 +360,7 @@ fn return_a_card_from_any_graveyard_to_its_owners_hand() {
             went(t, &[b], Zone::Hand(P1));
             unmoved(t, &stay);
             unmoved(t, &[a]);
+            assert_eq!(copies(t), 0, "not conspired");
             let c = t.graveyard(P1, "Grizzly Bears");
             conspire(t, n, "Bog Imp", c, a);
             went(t, &[a], Zone::Hand(P0));

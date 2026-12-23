@@ -233,8 +233,10 @@ fn team_pump(n: &str, mode: usize, d: (i32, i32), trample: bool) {
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = lent(&mut t, P1, "Hill Giant", P0);
     let x = lent(&mut t, P0, "Grizzly Bears", P1);
+    let copter = t.battlefield(P0, "Smuggler's Copter");
     play_mode(&mut t, n, &[mode], &[]);
     assert!(asked_targets(&t).is_empty(), "no targets");
+    crewed_later(&mut t, copter);
     let late = t.battlefield(P0, "Grizzly Bears");
     assert_eq!(pt(&mut t, a), (2 + d.0, 2 + d.1), "yours");
     assert_eq!(pt(&mut t, b), (3 + d.0, 3 + d.1), "yours, whoever owns it");
@@ -264,7 +266,9 @@ fn choose_one_with_two_modes() {
             let elf = t.battlefield(P1, "Llanowar Elves");
             let x = lent(t, P1, "Grizzly Bears", P2);
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             play_mode(t, n, &[0], &[&[pl(P1)]]);
+            crewed_later(t, copter);
             legal_from_end(t, 0, &[pl(P1), pl(P2)], (1, 1));
             modes_were(t, (1, 1), &[0, 1], false);
             assert_eq!((pt(t, a), pt(t, b)), ((1, 1), (2, 2)));

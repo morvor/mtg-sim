@@ -28,11 +28,6 @@ pub fn entered(t: &TestGame, ids: &[ObjectId], p: PlayerId, is_tapped: bool) {
     }
 }
 
-/// The objects `ids` have become.
-pub fn now(t: &TestGame, ids: &[ObjectId]) -> Vec<Entity> {
-    ids.iter().map(|i| obj(t.g.current(*i))).collect()
-}
-
 /// How many yes/no questions ("you may ...") `p` was asked.
 pub fn yes_nos(t: &TestGame, p: PlayerId) -> usize {
     t.asked()
@@ -388,6 +383,7 @@ fn putting_a_card_from_a_hand_or_graveyard_onto_the_battlefield() {
             cr!("702.33a", "305.4", "701.22a");
             let top = lib(t, P0, &["Hill Giant", "Divination", "Forest", "Shock"]);
             let swamp = t.hand(P0, "Swamp");
+            t.hand(P0, "Sol Ring");
             t.lands(P0, "Island", 2);
             t.battlefield(P0, "Forest");
             let c = t.hand(P0, n);
