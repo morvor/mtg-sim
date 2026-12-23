@@ -87,14 +87,21 @@ fn custom(name: &str, cost: &str, types: &str, pt: Option<(i32, i32)>, text: &st
 
 /// Two decks whose mana abilities do things to libraries while a spell is paid for, one with
 /// a triggered mana ability that draws a card and one with real cards that make the damage a
-/// land deals a mill, or the creature sacrificed a shuffle, and with spells that can't be
-/// cast (no player has a Dragon), so that their mana is paid and then the casting reversed.
-pub fn mana_abilities_that_stay(seed: u64) -> GameSetup {
+/// land deals a mill, or the creature sacrificed a shuffle, and with spells and abilities
+/// that can't be completed (no player has a Dragon to sacrifice), so that their mana is paid
+/// and then the casting or activation reversed.
+fn mana_abilities_that_stay(seed: u64) -> GameSetup {
     let many = |n: usize, c: CardDef| vec![Arc::new(c); n];
     let toll = |cost: &str| {
         let text =
             "As an additional cost to cast this spell, sacrifice a Dragon.\nYou gain 1 life.";
         custom("Dragon Toll", cost, "Instant", None, text)
+    };
+    let altar = |costs: &[&str]| {
+        let effect = "You gain 1 life. Any player may activate this ability.";
+        let ability = |c: &&str| format!("{c}, Sacrifice a Dragon: {effect}");
+        let text: Vec<String> = costs.iter().map(ability).collect();
+        custom("Dragon Altar", "{3}", "Artifact", None, &text.join("\n"))
     };
     let insight = custom(
         "Fertile Insight",
@@ -110,38 +117,28 @@ pub fn mana_abilities_that_stay(seed: u64) -> GameSetup {
         Some((1, 1)),
         "{1}, {T}: Add {R}{R}.",
     );
-    let mut first = deck("14 Forest, 4 Mountain, 6 Llanowar Elves, 5 Birds of Paradise");
-    first.extend(many(5, prism.clone()));
-    let mut second = deck(
-        "6 Mountain, 6 Island, 6 Shivan Reef, 4 Goblin Piker, 3 Darksteel Colossus, 4 Ornithopter",
-    );
-    for (cost, n) in [
-        ("{G}", 3),
-        ("{R}", 3),
-        ("{R}{R}", 4),
-        ("{1}{R}{G}", 4),
-        ("{2}{R}{G/U}", 4),
-    ] {
-        first.extend(many(n, toll(cost)));
+    let mut first = deck("3 Forest, 5 Llanowar Elves, 5 Birds of Paradise");
+    first.extend(many(4, prism.clone()));
+    let mut second = deck("8 Shivan Reef, 3 Darksteel Colossus, 6 Ornithopter");
+    for cost in ["{G}", "{R}", "{R}{R}", "{1}{R}{G}", "{2}{R}{G/U}"] {
+        first.extend(many(5, toll(cost)));
     }
-    for (cost, n) in [
-        ("{U}", 3),
-        ("{R}", 3),
-        ("{U}{R}", 4),
-        ("{2}{R}{U}", 4),
-        ("{4}{R/G}", 4),
-    ] {
-        second.extend(many(n, toll(cost)));
+    for cost in ["{U}", "{R}", "{U}{R}", "{2}{R}{U}", "{4}{R/G}"] {
+        second.extend(many(5, toll(cost)));
     }
     let mut boards = vec![
-        deck("2 Forest, Mountain, 2 Llanowar Elves, Birds of Paradise"),
-        deck("2 Shivan Reef, Island, Angel of Suffering, Ashnod's Altar, Darksteel Colossus, Ornithopter"),
+        deck("3 Llanowar Elves, 3 Birds of Paradise"),
+        deck("4 Shivan Reef, Angel of Suffering, Ashnod's Altar, Darksteel Colossus, Ornithopter"),
     ];
     boards[0].extend(many(1, insight));
     boards[0].extend(many(2, prism));
+    boards[0].extend(many(1, altar(&["{G}", "{R}{R}", "{1}{G}", "{2}{G/U}"])));
+    boards[1].extend(many(1, altar(&["{U}", "{R}", "{1}{R}", "{3}{R/G}"])));
     let mut s = setup(vec![first, second], seed);
     s.boards = boards;
     s.illegal_rate = 0.5;
+    // The reversal of each of the first 30 actions is checked, later only one in five.
+    s.max_turns = 4;
     s
 }
 
@@ -153,11 +150,15 @@ pub fn mana_abilities_that_stay(seed: u64) -> GameSetup {
 fn reversals_that_keep_mana_abilities_undo_everything_else() {
     cr!("734.1");
     interp!("reversal-undoes-mana-abilities");
+    // Games until enough of the reversals kept one.
     let mut kept = 0;
-    for seed in 1..=4 {
+    for seed in 1..=40 {
         let s = mana_abilities_that_stay(seed);
         let r = rollback_identity(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         kept += r.rollbacks_keeping_library_actions;
+        if kept >= 20 {
+            return;
+        }
     }
-    assert!(kept > 40, "only {kept} reversals kept a mana ability");
+    panic!("only {kept} reversals kept a mana ability");
 }

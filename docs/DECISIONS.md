@@ -6,16 +6,16 @@ Every judgment call the engine makes about the rules (a reading of an ambiguous 
 
 Sections:
 
-- [Decided by the user](#decided-by-the-user) (142): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
+- [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
-- [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (113): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
+- [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (112): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
 - [Provisional](#provisional) (32): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (93): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-347 register entries: 142 decided by the user, 60 by the sources, 113 by the coordinator or a worker (1 of them naming no decider), 32 provisional, 0 needing a source line.
+347 register entries: 143 decided by the user, 60 by the sources, 112 by the coordinator or a worker (1 of them naming no decider), 32 provisional, 0 needing a source line.
 
 ## Decided by the user
 

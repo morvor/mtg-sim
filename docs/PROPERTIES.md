@@ -132,7 +132,10 @@ controller), and the stack, to which only triggered abilities may have been adde
 whole mana ability was kept (its cost paid, its mana in the pool), what it changed must be
 accounted for by what happened since the reversal: life totals by the life gained and lost,
 the pools by the mana such abilities made and cost, a changed permanent or player's counters
-by an event about it. The command line reports how many reversals kept library actions.
+by an event about it. The command line reports how many reversals kept library actions
+(few in games of random decks); the tests also play decks full of mana abilities that do
+something to a library, trying an action that isn't legal at half of the priority decisions
+(`mana_abilities_that_stay` in `tests/properties/rollback.rs`).
 Besides, the comparison ignores the simulation's bookkeeping, which isn't game state: the
 decision counter, the count of reversed attempts at this priority, the log, the count of
 state-based-action checks, the events recorded for observers (whose positions don't go back

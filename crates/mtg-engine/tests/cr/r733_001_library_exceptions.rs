@@ -146,12 +146,28 @@ fn a_reversed_cast_reverses_its_mana_abilities() {
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
 }
 
-/// A mill kept by a reversal still makes "whenever a player mills" abilities trigger, for a
-/// card that was revealed and shuffled into the library instead too.
+/// "Whenever you tap a creature for mana, add an additional {G} and mill a card." (a mana
+/// ability, CR 605.1b), and Zellix, Sanity Flayer ("Whenever a player mills one or more
+/// creature cards, you create a 1/1 black Horror creature token.").
+fn mills_for_mana(t: &mut TestGame) {
+    let insight = custom_card(
+        "Withering Insight",
+        "Enchantment",
+        None,
+        "Whenever you tap a creature for mana, add an additional {G} and mill a card.",
+    );
+    t.custom(P0, insight, Zone::Battlefield);
+    t.battlefield(P1, "Zellix, Sanity Flayer");
+}
+
+/// A mill kept by a reversal, with the mana ability that did it, still makes "whenever a
+/// player mills" abilities trigger, for a card that was revealed and shuffled into the library
+/// instead too.
 #[test]
 fn a_reversed_action_keeps_a_mill_of_a_card_shuffled_back() {
     cr!("605.1b", "734.1", "701.17a");
     interp!("illegal-action-reversal-restores-libraries");
+    interp!("reversal-undoes-mana-abilities");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     let hollow = || {
         let mut spell = custom_card(
@@ -167,27 +183,55 @@ fn a_reversed_action_keeps_a_mill_of_a_card_shuffled_back() {
     };
     for top in ["Darksteel Colossus", "Grizzly Bears"] {
         let mut t = TestGame::new(2);
-        let insight = custom_card(
-            "Withering Insight",
-            "Enchantment",
-            None,
-            "Whenever you tap a creature for mana, add an additional {G} and mill a card.",
-        );
-        t.custom(P0, insight, Zone::Battlefield);
+        mills_for_mana(&mut t);
         let pilgrim = t.battlefield(P0, "Avacyn's Pilgrim");
-        // "Whenever a player mills one or more creature cards, you create a 1/1 black Horror
-        // creature token."
-        t.battlefield(P1, "Zellix, Sanity Flayer");
         let card = t.library_top(P0, top);
         let library = t.library_size(P0);
         let spell = t.custom(P0, hollow(), Zone::Hand(P0));
         let r = t.cast(P0, spell).method(CastMethod::Normal).try_go();
         assert!(r.is_err(), "no artifact to sacrifice");
-        assert!(!t.g.obj(pilgrim).tapped, "the cast is reversed");
-        // The mill isn't.
+        assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
+        // The Pilgrim's mana ability and the one that milled aren't reversed: {W} and {G}.
+        assert!(t.g.obj(pilgrim).tapped);
+        assert_eq!(t.g.player(P0).mana_pool.mana.len(), 2);
         assert_ne!(t.g.current(card), card);
         let back = usize::from(top == "Darksteel Colossus");
         assert_eq!(t.library_size(P0), library - 1 + back);
+        t.resolve_all();
+        let horrors = t.g.permanents().filter(|o| o.is_token()).count();
+        assert_eq!(horrors, 1, "{top}");
+    }
+}
+
+/// The same when the mill stays alone, without its mana ability, which can't be performed
+/// again (the test's doing: the Swamp it needs is there in the attempt only).
+#[test]
+fn a_mill_kept_without_its_mana_ability_counts_a_card_shuffled_back() {
+    cr!("734.1", "701.17a");
+    interp!("illegal-action-reversal-restores-libraries");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    for top in ["Darksteel Colossus", "Grizzly Bears"] {
+        let mut t = TestGame::new(2);
+        mills_for_mana(&mut t);
+        let acolyte = custom_card(
+            "Tainted Acolyte",
+            "Creature — Cleric",
+            Some((1, 1)),
+            "{T}: Add {B}. Activate only if you control a Swamp.",
+        );
+        let acolyte = t.custom(P0, acolyte, Zone::Battlefield);
+        let card = t.library_top(P0, top);
+        let library = t.library_size(P0);
+        let before = t.g.clone();
+        t.lands(P0, "Swamp", 1);
+        t.activate(P0, acolyte, 0, &[]).unwrap();
+        t.g.roll_back(before);
+        assert!(!t.g.obj(acolyte).tapped);
+        assert!(t.g.player(P0).mana_pool.mana.is_empty());
+        assert_ne!(t.g.current(card), card);
+        let back = usize::from(top == "Darksteel Colossus");
+        assert_eq!(t.library_size(P0), library - 1 + back);
+        t.settle();
         t.resolve_all();
         let horrors = t.g.permanents().filter(|o| o.is_token()).count();
         assert_eq!(horrors, 1, "{top}");
