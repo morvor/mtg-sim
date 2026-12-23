@@ -28,11 +28,6 @@ pub fn entered(t: &TestGame, ids: &[ObjectId], p: PlayerId, is_tapped: bool) {
     }
 }
 
-/// The objects `ids` have become.
-pub fn now(t: &TestGame, ids: &[ObjectId]) -> Vec<Entity> {
-    ids.iter().map(|i| obj(t.g.current(*i))).collect()
-}
-
 /// How many yes/no questions ("you may ...") `p` was asked.
 pub fn yes_nos(t: &TestGame, p: PlayerId) -> usize {
     t.asked()
