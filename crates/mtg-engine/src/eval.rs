@@ -1798,7 +1798,8 @@ impl Game {
     /// when it has gone to a zone hidden from the ability's controller and can't be found
     /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
     /// "if it's no longer in that zone ... the effect uses the object's last known
-    /// information".
+    /// information". So is an object the effect itself has moved from a public zone to a
+    /// hidden one ([`crate::zones::moved_to_hidden_lki`]).
     ///
     /// Without last known information (an event about a card in a hidden zone, such as a
     /// card an opponent drew), the event's object is read only if it was in a public zone
@@ -1806,6 +1807,24 @@ impl Game {
     /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
     /// waits): a card that was never public isn't looked at (CR 400.2).
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
+        let found = self.info_sel_now(sel, ctx);
+        if !ctx.vars.contains_key(&crate::zones::MOVED_TO_HIDDEN) {
+            return found;
+        }
+        let mut out: Vec<Entity> = Vec::new();
+        for e in found {
+            // (The cards of a merged permanent were one object, CR 731.3c.)
+            let e = crate::zones::moved_to_hidden_lki(self, e, ctx);
+            if !out.contains(&e) {
+                out.push(e);
+            }
+        }
+        out
+    }
+
+    /// The objects of [`Game::info_sel`] without what the effect moved to a hidden zone
+    /// taken as it last existed: to count them ("for each card returned this way").
+    fn info_sel_now(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
         let found = self.eval_sel(sel, ctx);
         if found.is_empty() && matches!(sel, Sel::TriggerObject) {
             let Some(e) = ctx.event.as_ref() else {
@@ -1851,7 +1870,7 @@ impl Game {
                 (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
                     as i64
             }),
-            Value::CountSel(s) => self.info_sel(s, ctx).len() as i64,
+            Value::CountSel(s) => self.info_sel_now(s, ctx).len() as i64,
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
                 .info_sel_objects(s, ctx)
