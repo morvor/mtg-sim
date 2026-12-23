@@ -664,21 +664,37 @@ fn modified_then_replaced(applications: &[r::Application], input: &r::Input) -> 
 
 /// Whether the reference applied an effect that counts what the player controls (Land
 /// Equilibrium's) to a permanent after that permanent's own ability had replaced its entering
-/// with a cost ("sacrifice a Forest instead. If you do, ..."), ours didn't, and that permanent
-/// is all the step moves: ours has done the sacrifice by then, the reference hasn't.
+/// with a cost ("sacrifice a Forest instead. If you do, ..."), ours didn't, that permanent is
+/// all the step moves, and what ours sacrificed for it is what the count falls short by: ours
+/// has done the sacrifice by then, the reference hasn't.
 fn counted_before_the_cost(
     applications: &[r::Application],
     input: &r::Input,
     ours: &[r::EffectId],
+    our_events: &[N],
 ) -> bool {
     let effect = |a: &r::Application| input.effects.iter().find(|e| e.id == a.effect);
-    let counts = |a: &r::Application| {
-        effect(a).is_some_and(|e| {
-            matches!(
-                e.condition,
-                Some(r::Condition::MoverControlsAtLeastAsManyAsYou { .. })
-            )
-        })
+    let is_land = |o: &r::Object| o.chars.has_type(r::CardType::Land);
+    let sacrificed = |o: &r::Object| {
+        our_events
+            .iter()
+            .any(|n| matches!(n, N::Move { obj, to, .. } if *obj == o.id && to == "graveyard"))
+    };
+    let falls_short = |a: &r::Application| {
+        let (Some(e), Event::ZoneChange(z)) = (effect(a), &a.event) else {
+            return false;
+        };
+        let lands = r::Condition::MoverControlsAtLeastAsManyAsYou {
+            filter: r::ObjFilter::typed(r::CardType::Land),
+        };
+        let source = e.source.and_then(|s| input.state.obj(s));
+        let you = source.map_or(e.controller, |o| o.controller_or_owner());
+        e.condition == Some(lands)
+            && z.by.is_some_and(|mover| {
+                let left = |o: &r::Object| is_land(o) && !sacrificed(o);
+                let count = |p, f: &dyn Fn(&r::Object) -> bool| input.state.count_controlled(p, f);
+                count(mover, &left) < count(you, &is_land)
+            })
     };
     let own_cost = |a: &r::Application| {
         a.result == "replaced"
@@ -699,7 +715,7 @@ fn counted_before_the_cost(
     };
     input.steps.iter().map(Vec::len).sum::<usize>() == 1
         && applications.iter().enumerate().any(|(i, a)| {
-            counts(a)
+            falls_short(a)
                 && !ours.contains(&a.effect)
                 && object(a).is_some()
                 && applications[..i]
@@ -732,39 +748,6 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         modified_then_replaced,
         counted_before_the_cost,
     } = *d;
-    // A one-use prevention's "gain life equal to the damage prevented this way" over
-    // simultaneous damage: ours one life gain of the total, the reference one per damage
-    // event (`prevented-this-way-once-per-instance`).
-    {
-        let (oa, ob) = multiset_diff(ours, theirs);
-        let gains = |v: &[N]| -> Option<(u32, u32, usize)> {
-            let mut p0 = None;
-            let mut total = 0;
-            for n in v {
-                let N::GainLife { player, amount } = n else {
-                    return None;
-                };
-                if p0.is_some_and(|q| q != *player) {
-                    return None;
-                }
-                p0 = Some(*player);
-                total += amount;
-            }
-            Some((p0?, total, v.len()))
-        };
-        if let (Some((p, t, 1)), Some((q, u, k))) = (gains(&oa), gains(&ob)) {
-            if p == q
-                && t == u
-                && k > 1
-                && ref_applied.iter().any(|a| a.ends_with("] prevented"))
-                && findings
-                    .iter()
-                    .all(|f| f.kind == "events" || f.kind == "grouping")
-            {
-                return Some("prevented-this-way-once-per-instance");
-            }
-        }
-    }
     // A permanent whose own effect replaced its entering after another effect had modified
     // it (a permission's "each land played this way enters tapped", an opponent's Kismet):
     // ours enters without what that effect had said, the reference's modified event is
@@ -802,6 +785,10 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // blocker, were labelled `life-floor-counts-life-gained-in-the-same-damage-event` until
     // replace-ref-update: CR 120.4d's Worship example decides it and the reference reads it
     // the same now, its reading 23, so a difference there is a finding.)
+    // (The life gained for the damage a one-use effect prevents to several recipients at the
+    // same time, Awe Strike on a trampler, was labelled `prevented-this-way-once-per-instance`
+    // until replace-ref-update: the reference has it gained once too now, its reading 26, so a
+    // difference there is a finding.)
     // (Counters damage dealt at the same time causes, put by different players, were
     // labelled `damage-counters-put-by-different-players-are-separate-events` until
     // nversion-replacement-4: the reference now has them separate events too, its reading
@@ -2080,6 +2067,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 &(g.steps().filter(|s| !s.declined))
                     .filter_map(|s| t.effect_of(s.cands.get(s.picked)?))
                     .collect::<Vec<_>>(),
+                &ours_v,
             ),
         });
     }

@@ -177,10 +177,12 @@ afterwards).
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
    `land-played-this-way-enters-tapped-is-ordered`,
-   `prevented-this-way-once-per-instance`; added by replace-ref-update:
+   `prevented-this-way-once-per-instance` (no longer: the reference reads it the same since
+   replace-ref-update, its reading 26); added by replace-ref-update:
    `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
    Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
-   still counts the Forest and ours has sacrificed it), and the summary counts the
+   still counts the Forest and ours has sacrificed it, and the count falls short only
+   without that Forest), and the summary counts the
    disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; a permanent whose own effect
    replaced its entering in the reference after another effect had modified it, entering as
@@ -189,8 +191,7 @@ afterwards).
    what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), which
    our engine does as the effect applies and the log nests in the record of the event
    replaced, moves to one zone; what's done instead of any other event has to be one group
-   with the step in both, since the review of replace-ref-update; one life gain of the whole
-   amount against one per recipient), not just the card.
+   with the step in both, since the review of replace-ref-update), not just the card.
    Labels that are gone, so that a difference there is a finding: a destruction's effects
    before those on the zone change it is
    (`destruction-replacements-before-zone-change-replacements`), since nversion-replacement-3's
@@ -205,7 +206,9 @@ afterwards).
    (`cant-effects-exist-as-the-replaced-event-is-proposed`), permanents entering together
    whose own effects replaced their entering (two Lotus Vales, two Sheltered Valleys;
    `replaced-entry-is-the-entry-as-modified`), and one of them paid for with what enters or
-   leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`).
+   leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`);
+   and the life gained for the damage a one-use effect prevents to several recipients at the
+   same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`).
    Each disagreement to triage is a finding: our bug, the reference's, or a new reading to
    register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
    run).
