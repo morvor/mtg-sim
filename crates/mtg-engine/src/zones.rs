@@ -386,6 +386,46 @@ pub fn exiled_card_lki(g: &Game, sel: &Sel, o: ObjectId, ctx: &Ctx) -> ObjectId 
     }
 }
 
+/// The objects the effect being resolved has moved from a public zone to a hidden one, as
+/// the new objects they became, wherever they went ([`note_moved_to_hidden`]).
+pub const MOVED_TO_HIDDEN: Var = vars::USER + 43501;
+
+/// Records what an instruction moved from a public zone to a hidden zone: a later
+/// instruction that requires information from it uses its last known information ("return
+/// another creature you control to its owner's hand, then put a number of +1/+1 counters
+/// equal to that creature's power on ~", CR 608.2h; read by [`moved_to_hidden_lki`]).
+///
+/// `to_hidden`: whether the instruction puts them into a hidden zone. If it does, one that
+/// goes to a public zone instead (a commander its owner puts into the command zone, CR
+/// 903.9b; an unearthed creature, exiled) isn't in "the public zone it was expected to be
+/// in" either, so its last known information is used too.
+pub fn note_moved_to_hidden(g: &Game, ctx: &mut Ctx, moved: &[ObjectId], to_hidden: bool) {
+    let noted: Vec<Entity> = moved
+        .iter()
+        .filter(|o| {
+            let from = crate::merge::left_as(g, **o).map(|p| g.obj(p).zone);
+            (to_hidden || !g.obj(**o).zone.is_public()) && from.is_some_and(|z| z.is_public())
+        })
+        .map(|o| Entity::Object(*o))
+        .collect();
+    if !noted.is_empty() {
+        ctx.vars.entry(MOVED_TO_HIDDEN).or_default().extend(noted);
+    }
+}
+
+/// `e` as information is read from it (CR 608.2h): an object the effect being resolved has
+/// moved from a public zone to a hidden zone, as it last existed in the public zone it left.
+pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
+    let moved = ctx
+        .vars
+        .get(&MOVED_TO_HIDDEN)
+        .is_some_and(|v| v.contains(&e));
+    e.object()
+        .filter(|_| moved)
+        .and_then(|o| crate::merge::left_as(g, o))
+        .map_or(e, Entity::Object)
+}
+
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
 /// ("the revealed card"): as they are in the hand, or as they last existed there.
 pub const COST_REVEALED: Var = vars::USER + 7522;

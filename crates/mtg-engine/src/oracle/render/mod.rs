@@ -1065,6 +1065,9 @@ pub struct Renderer<'a> {
     /// Rendering a triggered ability that triggers when a creature blocks or becomes
     /// blocked by a creature: the triggering object is the other creature.
     pub(crate) block_pair_trigger: bool,
+    /// Rendering a triggered ability that triggers when a creature dealt damage by the
+    /// enchanted or equipped creature dies: the latter can be "that creature".
+    pub(crate) attached_damager_trigger: bool,
     /// The target player who is the subject of the instruction being rendered: named
     /// again in it, "they" (see `effects.rs`, life gained or lost).
     pub(crate) they_target: Option<u8>,
@@ -1121,6 +1124,7 @@ impl<'a> Renderer<'a> {
             for_each_subject: None,
             attack_trigger: false,
             block_pair_trigger: false,
+            attached_damager_trigger: false,
             they_target: None,
             granted_keyword: false,
             self_before_target: false,

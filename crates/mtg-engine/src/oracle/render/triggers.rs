@@ -70,6 +70,10 @@ impl Renderer<'_> {
         let saved = std::mem::replace(&mut self.attack_trigger, attack);
         let pair = super::block_pairs::is_block_pair(&t.trigger);
         let saved_pair = std::mem::replace(&mut self.block_pair_trigger, pair);
+        let damager = matches!(&t.trigger, TriggerCond::Dies(Filter::And(v))
+            if v.iter().any(|f| matches!(f, Filter::DealtDamageThisTurnBy(s)
+                if matches!(s.as_ref(), Sel::AttachedTo))));
+        let saved_damager = std::mem::replace(&mut self.attached_damager_trigger, damager);
         let saved_dealt = std::mem::replace(
             &mut self.extra.event_amount,
             super::more_terms::event_amount_words(&t.trigger),
@@ -83,6 +87,7 @@ impl Renderer<'_> {
         self.extra.event_amount = saved_dealt;
         self.attack_trigger = saved;
         self.block_pair_trigger = saved_pair;
+        self.attached_damager_trigger = saved_damager;
         s
     }
 

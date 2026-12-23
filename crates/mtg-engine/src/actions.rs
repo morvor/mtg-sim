@@ -364,6 +364,13 @@ impl Game {
         let entered: Vec<ObjectId> = out.iter().flatten().copied().collect();
         self.entered_simultaneously(&entered);
         crate::replace_log::followup_end(self, log);
+        // CR 903.9c: a melded or merged commander split up was moved by the replacement
+        // effect ([`crate::commander_rules::command_zone_instead`]).
+        for (m, o) in moves.iter().zip(&mut out) {
+            if o.is_none() && self.obj(m.obj).is_commander && crate::merge::is_merged(self, m.obj) {
+                *o = self.obj(m.obj).next;
+            }
+        }
         (out, started)
     }
 
