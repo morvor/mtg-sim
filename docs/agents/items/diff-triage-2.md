@@ -18,4 +18,5 @@ Ocampa were no creature types to it. The engine and the exporter were right (205
 Also fixed: the engine offered "Athlete", which isn't in 205.3m, as a creature type and counted it for changelings; the 903.5e deck check didn't see a changeling's types; the harness and the compiler
 didn't know "Jem'Hadar" and "Vau-N'Akat" in lowercase.
 
-Left: nothing (both points done by item leftovers-dec23-1, Dec 23: the nine oracle patterns use the shared lookup, and the references are checked against the CR of 2026-11-06).
+Left: nothing here (item leftovers-dec23-1, Dec 23: the nine oracle patterns use the shared lookup, and the combat, costs and settle references are checked against the CR of 2026-11-06; the replace reference is
+item replace-ref-update's, which is open).

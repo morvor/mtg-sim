@@ -2479,6 +2479,10 @@ Equipment's ability (`62138bd`; `tests/cr/r508_005_defending_player_of_attachmen
 
 ### Cleanup (dead code named by mutation reports)
 
+- Never reached: `hand_graveyard_grammar.rs` `s_activated_abilities_of_graveyard_cards` and `zone_move_grammar.rs`
+  `s_activated_abilities_of_exiled`, with the custom modifications they make (`kw/hand_graveyard_actions.rs`,
+  `kw/zone_moves.rs`, `render/custom_more.rs`): `r613_abilities_of_objects.rs`, which comes first, compiles the same
+  wordings, and no card's compiled form has them (leftovers-dec23-1's review, Dec 23).
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
   `looks_back`, the no-op filter of the initiative pre-check (`319:36` at `45bb684`). **Deleted (triggers-fixes,
   Dec 4).**
@@ -2836,3 +2840,31 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+
+## Left by leftovers-dec23-1 (Dec 23)
+
+Found by its review; all pre-existing.
+
+- **Reductions that don't reach a monocolored hybrid symbol** (S, against the decided reading
+  `hybrid-half-for-a-reduction`; nothing to do if item 1 of `docs/agents/items/user-list-dec23.md`, announcing the
+  halves first, is done). "Costs {1} less" goes through `cost_rules::reduce_generic_and_hybrid`; these call
+  `ManaCost::reduce_generic`, which leaves a {2/R} as it is:
+  - affinity (`keyword_impls.rs`; Sami, Wildcat Captain with Flame Javelin, two artifacts and two Mountains: not
+    offered), undaunted, emerge (Herigast with Magmablood Archaic), harmonize (Songcrafter Mage with Flame Javelin) and
+    "its mana cost reduced by {2}" (Flash; `mana_abilities.rs` `mana_cost_to_pay_less`);
+  - reductions that leave one mana (`activation_costs.rs` `reduce_keeping_one_mana`): Tazri, Beacon of Unity with
+    Training Grounds, against Tazri's ruling of 2020-09-25;
+  - what a reduction by colored, colorless, snow or hybrid mana takes from the generic mana instead (118.7b-d;
+    `cost_rules.rs`): Aang, Master of Elements with Spectral Procession.
+  Calling `reduce_generic_and_hybrid` in each place fixes them (tried in the review: six tests of these cards and all
+  engine tests passed); it wasn't kept because the item left the reading to the user. It always takes the first
+  such symbol, though: with an Island, a Swamp and a Mountain, Tazri's ability under Training Grounds still isn't offered.
+- **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
+  Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
+  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
+- **Payments with mana abilities that cost mana** (M; `mana_abilities.rs` `plan_with_filter`): one per payment (two Signets
+  and two lands don't pay for {U}{R}{B}{G}), and what a source that pays its cost makes beyond it isn't counted (a Sol
+  Ring and an Izzet Signet don't pay for {1}{U}{R}: the ring's second {C}). A player can still activate them with
+  priority first. Planning both costs in one search would do it.
+- **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
+  an ability with another choice of X can fail and be reversed (register `default-numbers`).
