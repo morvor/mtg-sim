@@ -114,7 +114,8 @@ fn as_long_as_your_graveyard() {
             cr!("603.6a", "611.2c", "514.2");
             let mine = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Craw Wurm");
-            let black = t.battlefield(P1, "Walking Corpse");
+            let black = t.battlefield(P1, "Gurmag Angler");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             six(t);
             etb(t, P0, n);
             assert_eq!(pt(t, mine), (3, 3), "six cards: it has no trigger");
@@ -124,8 +125,9 @@ fn as_long_as_your_graveyard() {
             let c = etb(t, P0, n);
             assert_eq!(pt(t, mine), (1, 1), "nonblack, any controller");
             assert_eq!(pt(t, theirs), (4, 2));
-            assert_eq!(pt(t, black), (2, 2), "black");
+            assert_eq!(pt(t, black), (5, 5), "black");
             assert_eq!(pt(t, c), (2, 2), "black itself");
+            crewed_later(t, copter);
             let later = t.battlefield(P1, "Grizzly Bears");
             assert_eq!(pt(t, later), (2, 2), "not there as it resolved");
             after_turn(t);
@@ -144,6 +146,9 @@ fn as_long_as_your_graveyard() {
             let g = t.graveyard(P0, "Hill Giant");
             assert_eq!(pt(t, c), (3, 3));
             assert!(every_creature_type(t, c));
+            let w = t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
+            assert!(!t.obj_now(w).chars.has_subtype("Goblin"), "only itself");
             assert!(t.obj_now(c).chars.has_subtype("Skrull"));
             gone(t, g);
             assert_eq!(pt(t, c), (1, 1), "one again");
@@ -175,12 +180,15 @@ fn as_long_as_you_control() {
             );
             let s = t.battlefield(P0, "Tetsuo, Imperial Champion");
             is(t, c, (2, 4), k, true, "a legendary Samurai");
+            alone(t, c);
+            works(t, c, k);
             gone(t, s);
             is(t, c, (1, 2), k, false, "it left");
         }),
         // "As long as you control a token, this creature gets +2/+0."
         ("Briarbridge Tracker", |t, n| {
             let c = t.battlefield(P0, n);
+            let wizard = t.battlefield(P0, "Fugitive Wizard");
             etb(t, P1, "Attended Knight");
             assert_eq!(all_tokens(t, P1).len(), 1);
             t.battlefield(P0, "Darksteel Relic");
@@ -189,6 +197,7 @@ fn as_long_as_you_control() {
             let clue = assert_tokens(t, P0, 1, "Clue", None, &[], types::CardType::Artifact)[0];
             assert_eq!(pt(t, c), (4, 3), "a Clue is a token");
             assert_eq!(pt(t, other), (4, 3));
+            assert_eq!(pt(t, wizard), (1, 1), "this creature");
             t.lands(P0, "Wastes", 2);
             act(t, P0, clue, "draw", &[]).expect("the Clue's ability");
             assert_eq!(pt(t, c), (2, 3), "no token left");
@@ -212,6 +221,8 @@ fn as_long_as_you_control() {
             );
             let m = t.battlefield(P0, "Sterling Grove");
             is(t, c, (3, 2), k, true, "a multicolored enchantment");
+            alone(t, c);
+            works(t, c, k);
             gone(t, m);
             is(t, c, (2, 1), k, false, "it left");
         }),
@@ -229,6 +240,7 @@ fn as_long_as_you_control() {
             assert!(t.g.can_block(b, c));
             let l = t.battlefield(P0, "Forest");
             assert_eq!(pt(t, c), (3, 3), "eight lands");
+            alone(t, c);
             assert!(!t.g.can_block(b, c), "can't be blocked");
             assert!(t.g.can_block(b, giant), "only this creature");
             gone(t, l);
@@ -246,6 +258,8 @@ fn as_long_as_you_control() {
             is(t, c, (4, 4), k, false, "seven lands");
             let l = t.battlefield(P0, "Dryad Arbor");
             is(t, c, (8, 8), k, true, "eight lands, one a creature");
+            alone(t, c);
+            works(t, c, k);
             gone(t, l);
             is(t, c, (4, 4), k, false, "seven again");
         }),
@@ -268,6 +282,9 @@ fn as_long_as_you_control() {
             );
             let a = t.battlefield(P0, "Kiddie Coaster");
             is(t, c, (4, 4), k, true, "three Attractions");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
+            works(t, c, k);
             gone(t, a);
             is(t, c, (2, 4), k, false, "two again");
         }),
@@ -281,6 +298,8 @@ fn as_long_as_you_control() {
             assert_eq!(pt(t, c), (0, 4), "three Mountains of yours");
             let m = t.battlefield(P0, "Blood Crypt");
             assert_eq!(pt(t, c), (4, 4), "four, one of them nonbasic");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             let x = t.battlefield(P0, "Mountain");
             assert_eq!(pt(t, c), (5, 4));
             after_turn(t);
@@ -315,6 +334,7 @@ fn as_long_as_hand_or_this_turn() {
             );
             let b = etb(t, P0, "Grizzly Bears");
             assert_eq!(pt(t, c), (5, 5));
+            alone(t, c);
             etb(t, P0, "Grizzly Bears");
             assert_eq!(pt(t, c), (5, 5), "a second doesn't matter");
             gone(t, b);
@@ -333,6 +353,8 @@ fn as_long_as_hand_or_this_turn() {
             gone(t, h);
             t.hand(P1, "Forest");
             assert_eq!(pt(t, c), (3, 2), "no cards in your hand");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             assert_eq!(acts(t, c, "regenerate"), 1);
             t.battlefield(P0, "Wastes");
             assert!(act(t, P0, c, "regenerate", &[]).is_err(), "{{B}}");
@@ -367,6 +389,8 @@ fn as_long_as_hand_or_this_turn() {
             assert!(t.g.can_block(green, c));
             let h = t.hand(P0, "Forest");
             is(t, c, (4, 3), k, true, "seven cards");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             assert!(!t.g.can_block(green, c), "fear");
             assert!(t.g.can_block(black, c) && t.g.can_block(artifact, c));
             gone(t, h);
@@ -382,6 +406,9 @@ fn as_long_as_hand_or_this_turn() {
             is(t, c, (2, 3), k, false, "one card; an opponent drew two");
             t.g.draw_cards(P0, 1);
             is(t, c, (3, 3), k, true, "two cards");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
+            works(t, c, k);
             t.g.draw_cards(P0, 1);
             is(t, c, (3, 3), k, true, "no more for three");
             after_turn(t);

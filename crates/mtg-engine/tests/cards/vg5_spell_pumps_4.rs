@@ -51,6 +51,7 @@ fn creatures_target_player_controls() {
             let a = t.battlefield(P1, "Grizzly Bears");
             let b = t.battlefield(P1, "Hill Giant");
             let mine = t.battlefield(P0, "Craw Wurm");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             t.battlefield(P0, "Plains");
             t.lands(P0, "Wastes", 2);
             let c = t.hand(P0, n);
@@ -63,6 +64,7 @@ fn creatures_target_player_controls() {
                 &[(a, (3, 3)), (b, (4, 4)), (mine, (6, 4))],
                 "the target player's creatures",
             );
+            crewed_later(t, copter);
             after_turn(t);
             pts(t, &[(a, (2, 2)), (b, (3, 3))], "until end of turn");
         }),
@@ -75,8 +77,10 @@ fn creatures_target_player_controls() {
                 let a = t.battlefield(P1, "Craw Wurm");
                 let b = t.battlefield(P1, "Hill Giant");
                 let mine = t.battlefield(P0, "Craw Wurm");
+                let copter = t.battlefield(P1, "Smuggler's Copter");
                 cast_kicked(t, n, &["Wastes"; 3], kicked, &[], &[pl(P1)]);
                 offers(t, &[pl(P0), pl(P1)], &[obj(a), obj(mine)]);
+                crewed_later(t, copter);
                 let d = if kicked { 2 } else { 1 };
                 pts(
                     t,
@@ -102,6 +106,7 @@ fn creatures_you_control() {
             let green = t.battlefield(P1, "Craw Wurm");
             let black = t.battlefield(P1, "Walking Corpse");
             let thopter = t.battlefield(P1, "Ornithopter");
+            let ring = t.battlefield(P0, "Sol Ring");
             cast_resolve(t, P0, n, &[]);
             let late = t.battlefield(P0, "Hill Giant");
             pts(
@@ -109,7 +114,7 @@ fn creatures_you_control() {
                 &[(a, (3, 2)), (b, (4, 3)), (late, (3, 3)), (green, (6, 4))],
                 "creatures you control as it resolved",
             );
-            assert!(!kw(t, green, K::Fear));
+            assert!(!kw(t, green, K::Fear) && !kw(t, ring, K::Fear));
             declared(t, &[a, b, late]);
             for x in [a, b] {
                 assert!(!t.g.can_block(green, x), "neither artifact nor black");
@@ -125,6 +130,7 @@ fn creatures_you_control() {
             cr!("702.12b");
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Craw Wurm");
             cast_resolve(t, P0, n, &[]);
             let late = t.battlefield(P0, "Hill Giant");
@@ -133,11 +139,12 @@ fn creatures_you_control() {
                 &[(a, (3, 2)), (b, (4, 3)), (theirs, (6, 4)), (late, (3, 3))],
                 "creatures you control as it resolved",
             );
-            for id in [a, b, theirs, late] {
+            for id in [a, b, theirs, late, ring] {
                 kill(t, id);
             }
             assert!(t.on_battlefield(a) && t.on_battlefield(b), "indestructible");
             assert!(!t.on_battlefield(theirs) && !t.on_battlefield(late));
+            assert!(!t.on_battlefield(ring), "not a creature");
             after_turn(t);
             pts(t, &[(b, (3, 3))], "until end of turn");
             kill(t, a);
@@ -149,6 +156,7 @@ fn creatures_you_control() {
             cr!("702.15b", "702.20b");
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Craw Wurm");
             cast_resolve(t, P0, n, &[]);
             pts(
@@ -156,7 +164,9 @@ fn creatures_you_control() {
                 &[(a, (4, 4)), (b, (5, 5)), (theirs, (6, 4))],
                 "creatures you control",
             );
-            assert!(!kw(t, theirs, K::Vigilance) && !kw(t, theirs, K::Lifelink));
+            for id in [theirs, ring] {
+                assert!(!kw(t, id, K::Vigilance) && !kw(t, id, K::Lifelink));
+            }
             attack_p1(t, &[a, b]);
             assert_eq!((t.life(P0), t.life(P1)), (29, 11), "lifelink");
             assert!(!tapped(t, a) && !tapped(t, b), "vigilance");
@@ -173,7 +183,9 @@ fn creatures_you_control() {
                 let bears = t.battlefield(P0, "Grizzly Bears");
                 let zombie = t.battlefield(P0, "Walking Corpse");
                 let theirs = t.battlefield(P1, "Walking Corpse");
+                let copter = t.battlefield(P0, "Smuggler's Copter");
                 cast_kicked(t, n, &["Swamp"], kicked, &[], &[]);
+                crewed_later(t, copter);
                 let z = if kicked { 5 } else { 3 };
                 pts(
                     t,
@@ -240,6 +252,9 @@ fn creatures_you_control() {
                 );
                 assert_eq!(kw(t, a, K::Vigilance), vigilance, "{mine_gy:?}");
                 assert_eq!(kw(t, b, K::Vigilance), vigilance);
+                if vigilance {
+                    works(t, b, &[K::Vigilance]);
+                }
                 assert!(!kw(t, theirs, K::Vigilance));
                 after_turn(t);
                 pts(t, &[(a, (2, 2)), (b, (3, 3))], "until end of turn");
@@ -258,12 +273,14 @@ fn creatures_you_control() {
             let b = t.battlefield(P0, "Elite Vanguard");
             let c = t.battlefield(P0, "Savannah Lions");
             let theirs = t.battlefield(P1, "Craw Wurm");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             pts(
                 t,
                 &[(a, (2, 2)), (b, (3, 2)), (c, (3, 2)), (theirs, (6, 4))],
-                "powers 1, 2 and 2 (and an opponent's 6)",
+                "powers 1, 2 and 2 (an opponent's 6; a Vehicle's 3)",
             );
+            crewed_later(t, copter);
             after_turn(t);
             pts(t, &[(a, (1, 1)), (b, (2, 1))], "until end of turn");
             *t = TestGame::new(2);
@@ -286,12 +303,14 @@ fn creatures_you_control() {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Craw Wurm");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             pts(
                 t,
                 &[(a, (4, 3)), (b, (5, 4)), (theirs, (6, 4))],
                 "creatures you control",
             );
+            crewed_later(t, copter);
             use_clue(t);
             after_turn(t);
             pts(t, &[(a, (2, 2)), (b, (3, 3))], "until end of turn");
@@ -304,7 +323,9 @@ fn creatures_you_control() {
             t.graveyard(P0, "Shock");
             t.exile(P0, n);
             t.hand(P0, n);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
+            crewed_later(t, copter);
             pts(
                 t,
                 &[(a, (3, 3)), (theirs, (6, 4))],
@@ -340,6 +361,7 @@ fn creatures_you_control() {
             let c = t.battlefield(P1, "Hill Giant");
             let elf = t.battlefield(P1, "Elvish Mystic");
             let d = t.battlefield(P2, "Craw Wurm");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             t.answer_choose(P0, &[obj(a)]);
             cast_resolve(t, P0, n, &[]);
             pts(
@@ -347,6 +369,7 @@ fn creatures_you_control() {
                 &[(a, (2, 2)), (b, (3, 3)), (c, (2, 2)), (d, (5, 3))],
                 "each opponent's creatures",
             );
+            crewed_later(t, copter);
             assert!(!t.on_battlefield(elf), "toughness 0");
             let o = last_offered(t);
             assert_eq!(o.len(), 2, "creatures you control: {o:?}");

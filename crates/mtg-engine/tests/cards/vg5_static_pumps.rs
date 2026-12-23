@@ -67,13 +67,19 @@ pub fn every_creature_type(t: &mut TestGame, id: ObjectId) -> bool {
 }
 
 /// Six cards in P0's graveyard and seven in P1's (`off`), a seventh in P0's (`on`), and six
-/// again (`off`): `id` has `off` or `on` and `kws` with it.
+/// again (`off`): `id` has `off` or `on` and `kws` with it, and they do what they say. If
+/// it's P0's (the ability's source), no other creature changes.
 pub fn threshold(t: &mut TestGame, id: ObjectId, off: (i32, i32), on: (i32, i32), kws: &[K]) {
+    t.battlefield(P0, "Fugitive Wizard");
     yard(t, P0, &["Forest"; 6]);
     yard(t, P1, &["Forest"; 7]);
     is(t, id, off, kws, false, "six cards in your graveyard");
     let c = t.graveyard(P0, "Forest");
     is(t, id, on, kws, true, "seven cards in your graveyard");
+    if t.obj_now(id).controller == P0 {
+        alone(t, id);
+    }
+    works(t, id, kws);
     gone(t, c);
     is(t, id, off, kws, false, "six cards again");
 }
@@ -85,7 +91,7 @@ pub fn three_types(t: &mut TestGame) {
 }
 
 /// P0 controls no `walker` (P1's, another planeswalker and `decoys` don't count), then one,
-/// then none.
+/// then none. Only `id` changes.
 fn walker(
     t: &mut TestGame,
     id: ObjectId,
@@ -95,6 +101,7 @@ fn walker(
     on: (i32, i32),
     kws: &[K],
 ) {
+    t.battlefield(P0, "Fugitive Wizard");
     is(t, id, off, kws, false, "none");
     t.battlefield(P1, walker);
     is(t, id, off, kws, false, "an opponent's");
@@ -106,6 +113,8 @@ fn walker(
     }
     let w = t.battlefield(P0, walker);
     is(t, id, on, kws, true, "you control one");
+    alone(t, id);
+    works(t, id, kws);
     gone(t, w);
     is(t, id, off, kws, false, "it left");
 }
@@ -202,6 +211,8 @@ fn gets_a_bonus_as_long_as() {
             is(t, c, (2, 3), l, false, "an opponent's");
             let b = etb(t, P0, "Darksteel Relic");
             is(t, c, (3, 3), l, true, "two of yours");
+            alone(t, c);
+            works(t, c, l);
             let d = etb(t, P0, "Memnite");
             is(t, c, (3, 3), l, true, "no more for three");
             for x in [a, b, d] {
@@ -224,6 +235,9 @@ fn gets_a_bonus_as_long_as() {
             is(t, c, (2, 2), k, false, "a land; an opponent's");
             etb(t, P0, "Darksteel Relic");
             is(t, c, (3, 3), k, true, "itself and an artifact");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
+            works(t, c, k);
             t.advance_to(P0, Step::Upkeep);
             is(t, c, (2, 2), k, false, "another turn");
         }),
@@ -242,6 +256,8 @@ fn gets_a_bonus_as_long_as() {
             is(t, c, (3, 4), k, false, "a nonland creature entered");
             let l = etb(t, P0, "Forest");
             is(t, c, (4, 4), k, true, "a land entered under your control");
+            alone(t, c);
+            works(t, c, k);
             gone(t, l);
             is(t, c, (4, 4), k, true, "it did enter");
             etb(t, P0, "Dryad Arbor");
@@ -265,6 +281,9 @@ fn gets_a_bonus_as_long_as() {
             is(t, c, (2, 1), k, false, "four cards, three card types");
             let s = t.graveyard(P0, "Divination");
             is(t, c, (3, 3), k, true, "four card types");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
+            works(t, c, k);
             gone(t, s);
             is(t, c, (2, 1), k, false, "three again");
             t.graveyard(P0, "Memnite");
@@ -281,6 +300,7 @@ fn gets_a_bonus_as_long_as() {
             assert_eq!(pt(t, c), (3, 3), "your own Human");
             let h = t.battlefield(P2, "Elite Vanguard");
             assert_eq!(pt(t, c), (5, 3), "one of the opponents'");
+            alone(t, c);
             t.battlefield(P1, "Elite Vanguard");
             assert_eq!(pt(t, c), (5, 3), "a second doesn't matter");
             gone(t, h);
@@ -304,6 +324,8 @@ fn gets_a_bonus_as_long_as() {
             assert_eq!(pt(t, c), (1, 4), "one unlocked door");
             assert!(rooms::unlock(&mut t.g, a, 1, P0));
             assert_eq!(pt(t, c), (4, 4), "two doors of one Room");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             assert!(rooms::lock(&mut t.g, a, 0));
             assert_eq!(pt(t, c), (1, 4), "one of them locked");
             assert!(rooms::unlock(&mut t.g, b, 0, P0));
@@ -317,6 +339,8 @@ fn gets_a_bonus_as_long_as() {
             assert_eq!(pt(t, c), (1, 2), "an opponent's Lesson; another sorcery");
             let l = t.graveyard(P0, "Environmental Sciences");
             assert_eq!(pt(t, c), (2, 3));
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             t.graveyard(P0, "Environmental Sciences");
             assert_eq!(pt(t, c), (2, 3), "a second doesn't matter");
             gone(t, l);
@@ -338,6 +362,8 @@ fn djinns_and_the_most_common_color() {
         ("Goham Djinn", |t, n| {
             let c = t.battlefield(P0, n);
             assert_eq!(pt(t, c), (3, 3), "black is the most common");
+            t.battlefield(P0, "Memnite");
+            alone(t, c);
             t.battlefield(P1, "Grizzly Bears");
             assert_eq!(pt(t, c), (3, 3), "tied with green");
             t.battlefield(P0, "Exploration");
@@ -360,6 +386,7 @@ fn djinns_and_the_most_common_color() {
             t.battlefield(P1, "Telepathy");
             t.battlefield(P0, "Elite Vanguard");
             assert_eq!(pt(t, c), (4, 4), "a three-way tie");
+            alone(t, c);
             t.battlefield(P1, "Telepathy");
             assert_eq!(pt(t, c), (6, 6), "blue is");
             t.lands(P0, "Forest", 3);
@@ -374,6 +401,7 @@ fn djinns_and_the_most_common_color() {
             assert_eq!(pt(t, c), (4, 3), "red is the most common");
             t.battlefield(P0, "Walking Corpse");
             assert_eq!(pt(t, c), (4, 3), "tied with black");
+            alone(t, c);
             let z = t.battlefield(P1, "Walking Corpse");
             assert_eq!(pt(t, c), (6, 5), "black is");
             t.lands(P0, "Mountain", 3);
@@ -442,6 +470,7 @@ fn gets_a_bonus_for_each() {
             t.set_step(P1, Step::PrecombatMain);
             cast_egotist_face_down(t, P1);
             assert_eq!(pt(t, c), (6, 6), "an opponent's counts");
+            alone(t, c);
             t.battlefield(P0, "Island");
             turn_up(t, e);
             assert_eq!(pt(t, c), (4, 4), "face up again");
@@ -467,6 +496,8 @@ fn gets_a_bonus_for_each() {
             yard(t, P1, &["Forest"]);
             let c = t.battlefield(P0, n);
             assert_eq!(pt(t, c), (5, 5), "three lands and two land cards");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             let l = t.battlefield(P0, "Azorius Guildgate");
             assert_eq!(pt(t, c), (6, 6));
             kill(t, l);
@@ -488,6 +519,8 @@ fn gets_a_bonus_for_each() {
             assert_eq!(pt(t, c), (3, 3), "creature and land cards; an opponent's");
             yard(t, P0, &["Shock", "Divination", "Darksteel Relic"]);
             assert_eq!(pt(t, c), (6, 6));
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
             let e = t.graveyard(P0, "Telepathy");
             assert_eq!(pt(t, c), (7, 7));
             gone(t, e);
@@ -527,6 +560,8 @@ fn station_symbols_with_pumps() {
             set_charge(t, c, 12);
             assert!(is_a(t, c, CardType::Creature) && is_a(t, c, CardType::Artifact));
             is(t, c, (3, 8), &[K::Flying], true, "itself and two artifacts");
+            alone(t, c);
+            works(t, c, &[K::Flying]);
             let r = t.battlefield(P0, "Darksteel Relic");
             assert_eq!(pt(t, c), (4, 8));
             gone(t, r);
@@ -544,6 +579,9 @@ fn station_symbols_with_pumps() {
             set_charge(t, c, 8);
             assert!(is_a(t, c, CardType::Creature) && is_a(t, c, CardType::Artifact));
             is(t, c, (1, 5), &[K::Flying], true, "8 counters");
+            t.battlefield(P0, "Fugitive Wizard");
+            alone(t, c);
+            works(t, c, &[K::Flying]);
             assert_eq!(acts(t, c, "+2/+0"), 1);
             t.battlefield(P0, "Mountain");
             assert!(act(t, P0, c, "+2/+0", &[]).is_err(), "{{1}}{{R}}");

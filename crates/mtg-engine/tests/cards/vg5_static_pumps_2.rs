@@ -255,6 +255,7 @@ fn auras_conditional_on_what_they_enchant() {
             let giant = t.battlefield(P0, "Hill Giant");
             let a = on(t, n, lions);
             is(t, lions, (3, 2), &[K::Flying], true, "white");
+            works(t, lions, &[K::Flying]);
             assert!(!kw(t, lions, K::Indestructible), "not green");
             is(t, wolf, (3, 3), &[K::Flying], false, "not enchanted");
             assert!(t.g.attach(a, obj(bears)));
@@ -281,10 +282,22 @@ fn auras_conditional_on_what_they_enchant() {
             is(t, bears, (4, 2), k, false, "Bonesplitter alone");
             let r = on(t, n, axe);
             is(t, bears, (5, 3), k, true, "Bonesplitter and the Rune");
+            works(t, bears, k);
             is(t, giant, (5, 3), k, false, "another Equipment");
             assert!(t.g.attach(axe, obj(giant)));
             is(t, bears, (2, 2), k, false, "no longer equipped");
             is(t, giant, (8, 4), k, true, "equipped with both");
+            assert!(t.g.attach(r, obj(bears)));
+            is(
+                t,
+                bears,
+                (3, 3),
+                k,
+                true,
+                "on a creature: the other ability",
+            );
+            is(t, giant, (7, 3), k, false, "the Equipment lost it");
+            assert!(t.g.attach(r, obj(axe)));
             gone(t, r);
             is(t, giant, (7, 3), k, false, "the Rune left");
             // A permanent that's neither a creature nor an Equipment.
@@ -305,6 +318,14 @@ fn auras_conditional_on_what_they_enchant() {
             assert_eq!(t.hand_size(P0), 1, "draw a card");
             assert!(!is_a(t, relic, CardType::Creature));
             assert!(!kw(t, relic, K::Trample));
+            let grants = |t: &TestGame, id: ObjectId| {
+                let a = &t.obj_now(id).chars.abilities;
+                a.iter().any(|a| a.text.contains("has trample"))
+            };
+            assert!(!grants(t, relic) && !grants(t, axe), "not an Equipment");
+            assert!(t.g.attach(r, obj(axe)));
+            t.g.recompute();
+            assert!(grants(t, axe) && !grants(t, relic));
         }),
     ]);
 }
@@ -325,8 +346,10 @@ fn while_equipped_enchanted_or_paired() {
             let g = on(t, "Lightning Greaves", c);
             is(t, c, (2, 2), k, false, "equipped, not enchanted");
             gone(t, g);
-            let a = on(t, "Pacifism", c);
+            let a = on(t, "Flight", c);
             is(t, c, (4, 4), k, true, "enchanted");
+            alone(t, c);
+            works(t, c, k);
             assert_eq!(acts(t, c, "gets +1/+0"), 1);
             t.battlefield(P0, "Wastes");
             assert!(act(t, P0, c, "gets +1/+0", &[]).is_err(), "{{R}}");
@@ -548,6 +571,7 @@ fn lords_with_conditions_and_counts() {
             is(t, insects[0], (2, 2), k, true, "an Insect");
             is(t, insects[1], (2, 2), k, true, "an Insect");
             is(t, spider, (3, 5), k, true, "a Spider");
+            works(t, spider, k);
             is(t, bears, (2, 2), k, false, "neither");
             is(t, c, (2, 3), k, false, "a Scarecrow");
             is(t, their_insect, (1, 4), k, false, "an opponent's");
@@ -614,6 +638,7 @@ fn lords_with_conditions_and_counts() {
             declared(t, &[c, bears]);
             is(t, c, (5, 3), k, true, "attacking itself");
             is(t, bears, (3, 2), k, true, "attacking");
+            works(t, bears, k);
             is(t, giant, (3, 3), k, false, "not attacking");
             is(t, theirs, (2, 2), k, false, "not attacking");
             gone(t, c);
@@ -640,7 +665,9 @@ fn lords_with_conditions_and_counts() {
             let c = t.battlefield(P0, n);
             let mine = t.battlefield_sick(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Hill Giant");
-            for x in [mine, theirs] {
+            // (A Background: a commander that isn't a creature.)
+            let background = t.battlefield(P0, "Agent of the Iron Throne");
+            for x in [mine, theirs, background] {
                 t.g.objects[x.0 as usize].is_commander = true;
             }
             t.g.dirty = true;
@@ -651,6 +678,7 @@ fn lords_with_conditions_and_counts() {
             is(t, plain, (2, 2), k, false, "not a commander");
             is(t, c, (4, 4), k, false, "not a commander itself");
             is(t, theirs, (3, 3), k, false, "an opponent's commander");
+            assert!(!kw(t, background, K::Haste), "commander creatures");
             let a = on(t, "Mind Control", theirs);
             is(t, theirs, (5, 5), k, true, "under your control now");
             gone(t, a);

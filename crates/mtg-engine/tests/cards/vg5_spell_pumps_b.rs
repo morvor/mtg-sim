@@ -5,6 +5,7 @@
 //! per restriction, every rider, an unaffected creature, and that the effect ends.
 
 use super::vg5_common::*;
+use super::vg5_costs_common::p1_steals;
 use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kwa::ring::{ring_bearer, the_ring};
@@ -293,6 +294,13 @@ fn spells_giving_x_or_base_power_and_toughness() {
             t.advance_to(P1, Step::End);
             t.resolve_all();
             assert!(!t.on_battlefield(g), "the next end step is P1's");
+            // P0 can't sacrifice what another player controls by then.
+            *t = TestGame::new(2);
+            let g = t.battlefield(P0, "Hill Giant");
+            cast_resolve(t, P0, n, &[obj(g)]);
+            p1_steals(t, g);
+            p0_end(t);
+            assert!(t.on_battlefield(g));
         }),
         // "Target creature you control gets +X/+X and gains hexproof and indestructible until
         // end of turn."
@@ -347,7 +355,7 @@ fn spells_pumping_target_creature_you_control() {
             );
             slot_is(&s[1], &[pl(P1), pl(P2)], &[pl(P0)]);
             assert_eq!(pt(t, b.me), (3, 3));
-            assert!(kw(t, b.me, K::FirstStrike));
+            works(t, b.me, &[K::FirstStrike]);
             assert!(!kw(t, b.other, K::FirstStrike));
             others_unchanged(t, &b);
             assert!(!kw(t, first, K::FirstStrike), "loses first strike");
@@ -410,7 +418,8 @@ fn spells_pumping_target_creature_you_control() {
             offered_yours(t, &b);
             assert_eq!(pt(t, b.me), (5, 5));
             others_unchanged(t, &b);
-            assert!(kw(t, b.me, K::Trample) && !kw(t, b.other, K::Trample));
+            assert!(!kw(t, b.other, K::Trample));
+            works(t, b.me, &[K::Trample]);
             hexproof(t, b.me, b.other);
             indestructible(t, b.me, b.other);
             after_turn(t);
@@ -464,7 +473,8 @@ fn overloaded_pumps() {
             offered_yours(t, &b);
             offers(t, &[], &[obj(pro)]);
             assert_eq!(pt(t, b.me), (3, 2));
-            assert!(kw(t, b.me, K::FirstStrike) && !kw(t, b.other, K::FirstStrike));
+            works(t, b.me, &[K::FirstStrike]);
+            assert!(!kw(t, b.other, K::FirstStrike));
             others_unchanged(t, &b);
             after_turn(t);
             assert_eq!(pt(t, b.me), (2, 2));
@@ -492,7 +502,7 @@ fn overloaded_pumps() {
                 assert!(kw(t, c, K::FirstStrike));
             }
             assert_eq!(pt(t, b.theirs), (2, 2), "you control");
-            assert!(!kw(t, b.theirs, K::FirstStrike));
+            assert!(!kw(t, b.theirs, K::FirstStrike) && !kw(t, b.relic, K::FirstStrike));
             let later = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pt(t, later), (2, 2), "not there as it resolved");
             assert!(!kw(t, later, K::FirstStrike));
@@ -530,6 +540,7 @@ fn overloaded_pumps() {
                 "four lands don't pay {{3}}{{U}}{{R}}"
             );
             t.battlefield(P0, "Wastes");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             t.cast(P0, c).method(OVERLOAD).go();
             assert!(target_choices(t, P0).is_empty(), "no targets");
             assert_eq!(untapped_lands(t, P0), 0);
@@ -537,6 +548,7 @@ fn overloaded_pumps() {
             assert_eq!(pt(t, b.me), (3, 2));
             assert_eq!(pt(t, b.other), (4, 3));
             assert_eq!(pt(t, b.theirs), (2, 2), "you control");
+            crewed_later(t, copter);
             let later = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pt(t, later), (2, 2), "not there as it resolved");
             declared(t, &[b.me, b.other, later]);
@@ -551,11 +563,12 @@ fn overloaded_pumps() {
             let b = board(t);
             let w = t.battlefield(P1, "Craw Wurm");
             let hex = t.battlefield(P1, "Plated Crusher");
+            let ring = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(w)]);
             offers(
                 t,
                 &[obj(w), obj(b.theirs)],
-                &[obj(b.me), obj(b.other), obj(b.relic), obj(hex)],
+                &[obj(b.me), obj(b.other), obj(ring), obj(hex)],
             );
             assert_eq!(pt(t, w), (2, 4));
             others_unchanged(t, &b);
@@ -570,6 +583,7 @@ fn overloaded_pumps() {
             let b = board(t);
             let w = t.battlefield(P2, "Craw Wurm");
             let hex = t.battlefield(P1, "Plated Crusher");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             let c = pay(t, P0, n);
             t.battlefield(P0, "Wastes");
             assert!(
@@ -581,6 +595,7 @@ fn overloaded_pumps() {
             assert!(target_choices(t, P0).is_empty(), "no targets");
             assert_eq!(untapped_lands(t, P0), 0);
             t.resolve_all();
+            crewed_later(t, copter);
             assert_eq!(pt(t, hex), (3, 6), "hexproof doesn't matter");
             assert_eq!(pt(t, w), (2, 4), "each opponent's");
             assert_eq!(pt(t, b.theirs), (-2, 2));
@@ -644,7 +659,8 @@ fn pumps_with_other_instructions() {
             slot_is(&s[0], &[pl(P0), pl(P1)], &[obj(b.me)]);
             slot_is(&s[1], &[obj(b.me), obj(b.theirs)], &[obj(b.relic), pl(P1)]);
             assert_eq!(pt(t, b.me), (3, 2));
-            assert!(kw(t, b.me, K::Flying) && !kw(t, b.other, K::Flying));
+            works(t, b.me, &[K::Flying]);
+            assert!(!kw(t, b.other, K::Flying));
             others_unchanged(t, &b);
             assert!(!tapped(t, b.me), "untap it");
             assert!(tapped(t, b.other), "not another creature");
@@ -814,9 +830,11 @@ fn group_and_up_to_two_pumps() {
         // "Until end of turn, creatures you control get +2/+0 and gain all creature types."
         ("Volatile Claws", |t, n| {
             let b = board(t);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             assert_eq!(pt(t, b.me), (4, 2));
             assert_eq!(pt(t, b.other), (5, 3));
+            crewed_later(t, copter);
             assert!(every_creature_type(t, b.me) && every_creature_type(t, b.other));
             assert!(t.obj_now(b.me).chars.has_subtype("Bear"));
             assert_eq!(pt(t, b.theirs), (2, 2), "you control");
@@ -846,7 +864,9 @@ fn group_and_up_to_two_pumps() {
                 assert!(kw(t, c, K::Trample) && kw(t, c, K::Infect));
             }
             assert_eq!(pt(t, b.theirs), (2, 2), "you control");
-            assert!(!kw(t, b.theirs, K::Trample) && !kw(t, b.theirs, K::Infect));
+            for c in [b.theirs, b.relic] {
+                assert!(!kw(t, c, K::Trample) && !kw(t, c, K::Infect));
+            }
             let later = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pt(t, later), (2, 2), "not there as it resolved");
             assert!(!kw(t, later, K::Infect));
@@ -887,7 +907,7 @@ fn group_and_up_to_two_pumps() {
             );
             assert!(is_a(t, b.relic, CardType::Creature) && is_a(t, b.relic, CardType::Artifact));
             assert_eq!(pt(t, b.relic), (4, 4));
-            assert!(kw(t, b.relic, K::Flying));
+            works(t, b.relic, &[K::Flying]);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (1, 0), "draw a card");
             cast_resolve(t, P0, n, &[obj(b.theirs)]);
             assert!(is_a(t, b.theirs, CardType::Creature) && is_a(t, b.theirs, CardType::Artifact));

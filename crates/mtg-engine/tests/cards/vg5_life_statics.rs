@@ -92,12 +92,15 @@ fn life_conditions() {
             cr!("702.10b");
             *t = TestGame::new(3);
             let b = t.battlefield_sick(P0, n);
+            let wizard = t.battlefield_sick(P0, "Fugitive Wizard");
             t.g.lose_life(P0, 12);
             t.g.lose_life(P1, 9);
             assert!(!kw(t, b, K::Haste), "opponents at 11 and 20; you at 8");
             assert!(!t.g.can_attack(b), "summoning sick");
             t.g.lose_life(P2, 10);
             assert!(kw(t, b, K::Haste), "one opponent at 10");
+            alone(t, b);
+            assert!(!t.g.can_attack(wizard), "this creature");
             attack_p1(t, &[b]);
             assert_eq!(t.life(P1), 9, "it attacked for 2");
             t.g.gain_life(P2, 1);
@@ -112,15 +115,17 @@ fn life_conditions() {
             let s = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             t.g.gain_life(P1, 3);
             t.g.lose_life(P0, 3);
             assert_eq!((pt(t, s), pt(t, b)), ((3, 3), (2, 2)), "an opponent did");
             assert!(!kw(t, b, K::Trample));
             t.g.gain_life(P0, 1);
             assert_eq!((pt(t, s), pt(t, b)), ((4, 3), (3, 2)));
-            assert!(kw(t, s, K::Trample) && kw(t, b, K::Trample));
+            assert!(kw(t, s, K::Trample));
+            works(t, b, &[K::Trample]);
             assert_eq!(pt(t, theirs), (2, 2), "creatures you control");
-            assert!(!kw(t, theirs, K::Trample));
+            assert!(!kw(t, theirs, K::Trample) && !kw(t, ring, K::Trample));
             let later = t.battlefield(P0, "Hill Giant");
             assert_eq!(pt(t, later), (4, 3), "one that comes later too");
             t.g.gain_life(P0, 1);
@@ -149,7 +154,8 @@ fn life_conditions() {
             t.g.add_counters(obj(h), "charge", 1, None);
             assert!(is_a(t, h, CardType::Creature) && is_a(t, h, CardType::Artifact));
             assert_eq!(pt(t, h), (6, 7));
-            assert!(kw(t, h, K::Flying) && kw(t, h, K::Vigilance) && kw(t, h, K::Haste));
+            assert!(kw(t, h, K::Vigilance) && kw(t, h, K::Haste));
+            works(t, h, &[K::Flying]);
             t.g.sacrifice(l[1], P0);
             t.resolve_all();
             lives(t, &[20, 18, 18]);
@@ -177,7 +183,7 @@ fn life_costs_to_cast() {
         // enchantment. Destroy target creature."
         ("Final Payment", |t, n| {
             let g = t.battlefield(P1, "Hill Giant");
-            t.battlefield(P1, "Glorious Anthem");
+            let anthem = t.battlefield(P1, "Glorious Anthem");
             t.battlefield(P0, "Sol Ring");
             // Paying life: the only cost that can be paid isn't a choice.
             let c = pay(t, P0, n);
@@ -185,6 +191,7 @@ fn life_costs_to_cast() {
             refused(t, c, &[obj(g)]); // 4 life, nothing of yours to sacrifice
             t.g.gain_life(P0, 5);
             t.cast(P0, c).target(g).go();
+            offers(t, &[obj(g)], &[obj(anthem)]);
             assert_eq!(t.life(P0), 4, "paid as it's cast");
             t.resolve_all();
             assert!(!t.on_battlefield(g));
@@ -307,14 +314,18 @@ fn life_granted_to_all() {
         // life,\" and \"At the beginning of your upkeep, sacrifice a creature.\""
         ("Cultist of the Absolute", |t, n| {
             cr!("903.3", "702.21a", "613.4c", "109.5", "503.1a");
-            let bg = t.battlefield(P0, n);
+            // (The Background is a commander too: not a creature.)
+            let bg = commander(t, P0, n);
             let b = commander(t, P0, "Grizzly Bears");
             let plain = t.battlefield(P0, "Hill Giant");
             let theirs = commander(t, P1, "Trained Armodon");
             for k in [K::Flying, K::Deathtouch, K::Ward] {
                 assert!(kw(t, b, k), "{k:?}");
-                assert!(!kw(t, plain, k) && !kw(t, theirs, k), "{k:?}");
+                for id in [bg, plain, theirs] {
+                    assert!(!kw(t, id, k), "{k:?}");
+                }
             }
+            works(t, b, &[K::Flying, K::Deathtouch]);
             assert_eq!(pt(t, b), (5, 5));
             assert_eq!((pt(t, plain), pt(t, theirs)), ((3, 3), (3, 3)));
             {
@@ -367,7 +378,7 @@ fn life_granted_to_all() {
         ("Agent of the Iron Throne", |t, n| {
             cr!("903.3", "603.6c", "109.5");
             *t = TestGame::new(3);
-            let bg = t.battlefield(P0, n);
+            let bg = commander(t, P0, n); // not a creature
             t.battlefield(P0, "Hill Giant");
             commander(t, P1, "Trained Armodon");
             let r = t.battlefield(P0, "Sol Ring");
@@ -652,7 +663,8 @@ fn life_auras_and_equipment() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let e = on(t, n, g);
             assert_eq!((pt(t, g), pt(t, b)), ((4, 3), (2, 2)));
-            assert!(kw(t, g, K::Flying) && !kw(t, b, K::Flying));
+            assert!(!kw(t, b, K::Flying));
+            works(t, g, &[K::Flying]);
             declared(t, &[g, b]);
             lives(t, &[21, 20]); // the equipped one only
             main_phase(t, P0);
@@ -710,6 +722,7 @@ fn life_opening_hand() {
             // The next upkeep to begin is the first one, whoever's it is.
             upkeep(t, P1);
             lives(t, &[26, 17, 17]);
+            assert_eq!(t.g.history.life_lost.get(&P0), None, "each opponent");
             upkeep(t, P2);
             upkeep(t, P0);
             lives(t, &[26, 17, 17]); // only the first upkeep

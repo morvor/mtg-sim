@@ -7,7 +7,7 @@
 //! ends with the turn.
 
 use super::vg5_common::*;
-use super::vg5_spell_pumps::{cast_kicked, pts, untapped_lands};
+use super::vg5_spell_pumps::{cast_kicked, optional_costs, pts, untapped_lands};
 use super::vg5_spell_pumps_2::kws;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
@@ -292,6 +292,7 @@ fn where_x_is_counted_elsewhere() {
             pts(t, &[(foe, (10, 4)), (mine, (3, 3))], "X = 4");
             kws(t, foe, &[K::FirstStrike]);
             kws(t, mine, &[]);
+            works(t, foe, &[K::FirstStrike]);
             after_turn(t);
             pts(t, &[(foe, (6, 4))], "until end of turn");
             kws(t, foe, &[]);
@@ -391,6 +392,7 @@ fn if_kicked() {
                 let ring = t.battlefield(P1, "Sol Ring");
                 cast_kicked(t, n, &["Mountain"], kicked, &[], &[obj(foe)]);
                 offers(t, &[obj(mine), obj(foe)], &[obj(ring), pl(P0)]);
+                assert_eq!(optional_costs(t, P0), 1, "asked whether to kick it");
                 let (d, ks) = if kicked {
                     (4, &[K::Trample, K::Haste][..])
                 } else {
@@ -399,17 +401,16 @@ fn if_kicked() {
                 pts(t, &[(foe, (6 + d, 4 + d)), (mine, (3, 3))], "kicked or not");
                 kws(t, foe, ks);
                 kws(t, mine, &[]);
+                works(t, foe, ks);
                 after_turn(t);
                 pts(t, &[(foe, (6, 4))], "until end of turn");
                 kws(t, foe, &[]);
             }
-            // Without a red mana, it can't be kicked.
+            // Without a red mana, kicking it isn't a choice.
             *t = TestGame::new(2);
             let foe = t.battlefield(P1, "Craw Wurm");
-            t.battlefield(P0, "Forest");
-            let c = pay(t, P0, n);
-            t.cast(P0, c).kicked(true).target(foe).go();
-            t.resolve_all();
+            cast_kicked(t, n, &["Forest"], false, &[], &[obj(foe)]);
+            assert_eq!(optional_costs(t, P0), 0, "the kicker is {{R}}");
             pts(t, &[(foe, (9, 7))], "not kicked");
         }),
         // "Kicker {1}{R}. Target creature gets -1/-0 until end of turn. If this spell was
@@ -564,8 +565,10 @@ fn two_targets_and_more() {
                 assert_eq!(top(t, P1), t.g.current(o), "on top");
                 let d = if win { 4 } else { 2 };
                 pts(t, &[(b, (6 + d, 4 + d)), (a, (6, 4))], mine);
-                kws(t, b, if win { &[K::Trample] } else { &[] });
+                let ks: &[K] = if win { &[K::Trample] } else { &[] };
+                kws(t, b, ks);
                 kws(t, a, &[]);
+                works(t, b, ks);
                 after_turn(t);
                 pts(t, &[(b, (6, 4))], "until end of turn");
                 kws(t, b, &[]);

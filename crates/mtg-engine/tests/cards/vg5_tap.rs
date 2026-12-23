@@ -334,11 +334,13 @@ fn tap_spells() {
             cast_resolve(t, P0, n, &[obj(f)]);
             offers(t, &[obj(f), obj(r), obj(g), obj(e)], &[pl(P0), pl(P1)]);
             assert!(tapped(t, f) && !tapped(t, r) && !tapped(t, g));
-            // Neither.
-            t.answer_yes(P0, false);
-            cast_resolve(t, P0, n, &[obj(f)]);
-            assert_eq!(yes_no_asked(t, P0), 2);
-            assert!(tapped(t, f));
+            // Neither: the tapped Forest stays tapped, the untapped Giant untapped.
+            for id in [f, g] {
+                t.answer_yes(P0, false);
+                cast_resolve(t, P0, n, &[obj(id)]);
+                assert!(tapped(t, f) && !tapped(t, g));
+            }
+            assert_eq!(yes_no_asked(t, P0), 3);
             t.answer_yes(P0, true);
             t.answer(P0, DecisionKind::Option, Answer::Index(1));
             cast_resolve(t, P0, n, &[obj(f)]);
@@ -425,28 +427,35 @@ fn tap_doesnt_untap() {
             let i = mtg_engine::types::subtype_lists()
                 .creature
                 .iter()
-                .position(|x| x == "Bear")
+                .position(|x| x == "Warrior")
                 .expect("a creature type");
             t.answer(P0, DecisionKind::Option, Answer::Index(i));
             let src = t.enter(P0, n);
             t.resolve_all();
-            assert_eq!(last_options(t)[i], "Bear");
+            assert_eq!(last_options(t)[i], "Warrior");
+            // (Obsidian Battle-Axe is a Warrior but not a creature.)
             holds(
                 t,
                 src,
-                &["Grizzly Bears"],
-                &["Hill Giant", "Sol Ring", "Forest"],
+                &["Canyon Minotaur"],
+                &["Hill Giant", "Obsidian Battle-Axe", "Sol Ring", "Forest"],
             );
         }),
         // "Creatures with power 1 or less don't untap during their controllers' untap
         // steps."
         ("Juntu Stakes", |t, n| {
             let src = t.battlefield(P0, n);
+            // (The Vehicle's power is 1; it isn't a creature.)
             holds(
                 t,
                 src,
                 &["Bog Imp", "Ornithopter"],
-                &["Grizzly Bears", "Sol Ring", "Forest"],
+                &[
+                    "Grizzly Bears",
+                    "Royal Talon Fighter Jet",
+                    "Sol Ring",
+                    "Forest",
+                ],
             );
         }),
         // "Mercenaries don't untap during their controllers' untap steps."
@@ -463,16 +472,24 @@ fn tap_doesnt_untap() {
                 &["Hill Giant", "Sol Ring", "Glorious Anthem"],
                 &["Forest", "Azorius Guildgate"],
             );
+            lives(t, &[18, 20]); // its other ability, once
         }),
         // "Nonwhite creatures with power 3 or greater don't untap during their controllers'
         // untap steps."
         ("Crackdown", |t, n| {
             let src = t.battlefield(P0, n);
+            // (The Vehicle's power is 3; it isn't a creature.)
             holds(
                 t,
                 src,
                 &["Hill Giant", "Chardalyn Dragon"],
-                &["Grizzly Bears", "Serra Angel", "Sol Ring", "Forest"],
+                &[
+                    "Grizzly Bears",
+                    "Serra Angel",
+                    "Smuggler's Copter",
+                    "Sol Ring",
+                    "Forest",
+                ],
             );
         }),
         // "Snow permanents don't untap during their controllers' untap steps."
@@ -508,6 +525,7 @@ fn tap_costs_to_cast() {
             let relic2 = t.battlefield(P0, "Ornithopter");
             t.answer_choose(P0, &[obj(relic2)]);
             t.cast(P0, c).target(s).go();
+            offers(t, &[obj(s)], &[obj(theirs)]);
             chose_from(t, &[relic, relic2]);
             assert_eq!(last_bounds(t), (1, 1));
             assert!(tapped(t, relic2) && !tapped(t, relic));

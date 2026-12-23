@@ -40,8 +40,8 @@ pub fn kws(t: &mut TestGame, id: ObjectId, ks: &[K]) {
 
 /// "Target creature gets +dp/+dt and gains `ks` until end of turn": P0 casts `n` at P1's
 /// tapped Hill Giant. Each player's creatures may be targeted, a noncreature artifact and
-/// players may not; the other creature is unaffected; the effect ends with the turn.
-/// `untaps`: whether the spell untaps the target.
+/// players may not; the other creature is unaffected; the keywords do what they say; the
+/// effect ends with the turn. `untaps`: whether the spell untaps the target.
 fn target_pump(t: &mut TestGame, n: &str, d: (i32, i32), ks: &[K], untaps: bool) {
     let mine = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
@@ -57,6 +57,7 @@ fn target_pump(t: &mut TestGame, n: &str, d: (i32, i32), ks: &[K], untaps: bool)
     );
     kws(t, giant, ks);
     kws(t, mine, &[]);
+    works(t, giant, ks);
     assert_eq!(tapped(t, giant), !untaps);
     assert!(tapped(t, mine));
     after_turn(t);
@@ -391,6 +392,7 @@ fn more_if_the_target_has_a_quality() {
             cast_resolve(t, P0, n, &[obj(s)]);
             pts(t, &[(s, (7, 7)), (other, (3, 3))], "a Spirit");
             kws(t, s, &[K::Trample]);
+            works(t, s, &[K::Trample]);
             kws(t, other, &[]);
             after_turn(t);
             pts(t, &[(s, (3, 3))], "until end of turn");
@@ -559,6 +561,7 @@ fn more_if_something_else_is_true() {
             cast_resolve(t, P0, n, &[obj(g)]);
             pts(t, &[(g, (6, 4))], "+3/+1");
             kws(t, g, &[K::FirstStrike]);
+            works(t, g, &[K::FirstStrike]);
             t.advance_to(P0, Step::Upkeep);
             pts(t, &[(g, (3, 3))], "until end of turn");
             kws(t, g, &[]);
@@ -575,6 +578,7 @@ fn more_if_something_else_is_true() {
             t.battlefield(P0, "Goblin Piker");
             t.graveyard(P0, "Swab Goblin");
             target_pump(t, n, (-1, 0), &[], false);
+            assert_eq!(t.hand_size(P0), 1, "draws a card");
             for x in [
                 "Kraul Stinger",
                 "Misshapen Fiend",
@@ -725,8 +729,9 @@ fn mana_from_a_treasure() {
             assert!(t.on_battlefield(tr[1]), "one Treasure was enough");
             t.resolve_all();
             pts(t, &[(b, (5, 3)), (a, (5, 3))], "+2/+0");
-            assert!(kw(t, b, K::Deathtouch) && !kw(t, a, K::Deathtouch));
+            assert!(!kw(t, a, K::Deathtouch));
             assert!(!kw(t, p, K::Deathtouch), "that creature, not the Paladin");
+            works(t, b, &[K::Deathtouch]);
             // Treasure mana spent on an earlier activation doesn't count.
             t.battlefield(P0, "Swamp");
             t.lands(P0, "Wastes", 2);

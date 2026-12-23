@@ -493,6 +493,7 @@ fn sacrifice_reduces_costs() {
             let r = t.battlefield(P0, "Ornithopter");
             t.g.sacrifice(r, P0);
             t.cast(P0, c).target(g).go();
+            offers(t, &[obj(g)], &[obj(w), pl(P1)]);
             assert_eq!(untapped(t, P0, "Wastes") + untapped(t, P0, "Mountain"), 0);
             t.resolve_all();
             assert_eq!(damage(t, g), 4);
@@ -545,13 +546,14 @@ fn sacrifice_as_a_cost_to_cast() {
             let g = t.battlefield(P1, "Hill Giant");
             let theirs = t.battlefield(P1, "Garruk Wildspeaker");
             let c = pay(t, P0, n); // {1}{B}
-            t.battlefield(P0, "Darksteel Relic");
+            let relic = t.battlefield(P0, "Darksteel Relic");
             let l = t.lands(P0, "Wastes", 2);
             refused(t, c, &[obj(g)]); // nothing to sacrifice, only {2} more
             let b = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P0, "Garruk Wildspeaker");
             t.answer_choose(P0, &[obj(w)]);
             t.cast(P0, c).target(g).go();
+            offers(t, &[obj(g), obj(theirs), obj(b)], &[obj(relic), pl(P1)]);
             chose_from(t, &[b, w]);
             assert_eq!(last_bounds(t), (1, 1));
             assert!(!t.on_battlefield(w) && t.on_battlefield(b));
@@ -576,9 +578,10 @@ fn sacrifice_as_a_cost_to_cast() {
             cr!("118.9");
             let w = t.battlefield(P1, "Craw Wurm");
             t.g.add_counters(obj(w), "+1/+1", 2, None);
+            let garruk = t.battlefield(P1, "Garruk Wildspeaker");
             let c = t.hand(P0, n);
             t.battlefield(P0, "Forest");
-            t.battlefield(P1, "Mountain");
+            let theirs = t.battlefield(P1, "Mountain");
             alt_refused(t, c, &[obj(w)]); // no Mountain of yours
             let m = t.battlefield(P0, "Mountain");
             let dual = t.battlefield(P0, "Highland Forest");
@@ -590,6 +593,7 @@ fn sacrifice_as_a_cost_to_cast() {
             let how = alt(t, c).expect("the alternative cost");
             t.answer_choose(P0, &[obj(dual)]);
             t.cast(P0, c).method(how).target(w).go();
+            offers(t, &[obj(w), obj(garruk)], &[obj(theirs), pl(P1)]);
             chose_from(t, &[m, dual]);
             assert_eq!(last_bounds(t), (1, 1));
             assert!(!t.on_battlefield(dual) && t.on_battlefield(m));
@@ -623,7 +627,7 @@ fn sacrifice_as_a_cost_to_cast() {
             assert_eq!(left(t, &[a, green, moon, theirs]), 4);
             t.resolve_all();
             assert_eq!(pt(t, c), (7, 7), "6/6 and Bad Moon");
-            assert!(kw(t, c, KeywordKind::Trample));
+            works(t, c, &[KeywordKind::Trample]);
             // For its mana cost: nothing sacrificed.
             let before = t.g.battlefield.len();
             cast_resolve(t, P0, n, &[]);

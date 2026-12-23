@@ -7,6 +7,7 @@
 
 use super::structure_activated_2::act;
 use super::vg5_common::*;
+use super::vg5_costs_common::chose_from;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -44,6 +45,15 @@ pub fn yes_nos(t: &TestGame, p: PlayerId) -> usize {
     t.asked()
         .iter()
         .filter(|(q, d)| *q == p && matches!(d, Decision::YesNo { .. }))
+        .count()
+}
+
+/// The number of optional costs (a kicker, teamwork) `p` has been asked about: one that
+/// can't be paid isn't a choice.
+pub fn optional_costs(t: &TestGame, p: PlayerId) -> usize {
+    t.asked()
+        .iter()
+        .filter(|(q, d)| *q == p && matches!(d, Decision::OptionalCost { .. }))
         .count()
 }
 
@@ -145,6 +155,7 @@ fn strive(t: &mut TestGame, n: &str, land: &str, d: (i32, i32), k: K) {
         "both targets, not the third creature",
     );
     assert!(kw(t, a, k) && kw(t, b, k) && !kw(t, c, k));
+    works(t, a, &[k]);
     after_turn(t);
     pts(t, &[(a, (2, 2)), (b, (3, 3))], "until end of turn");
     assert!(!kw(t, a, k) && !kw(t, b, k));
@@ -174,12 +185,14 @@ fn all_creatures() {
             t.battlefield(P0, "Desert");
             t.battlefield(P1, "Island");
             t.battlefield(P1, "Mountain");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             pts(
                 t,
                 &[(mine, (4, 2)), (giant, (1, 1))],
                 "Swamp and Forest: -2/-2",
             );
+            crewed_later(t, copter);
             assert!(!t.on_battlefield(bears), "toughness 0");
             // Fixed as it resolved: another type and another creature change nothing.
             t.battlefield(P0, "Plains");
@@ -200,12 +213,14 @@ fn all_creatures() {
             }
             t.graveyard(P1, "Lightning Bolt");
             t.graveyard(P1, "Glorious Anthem");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             pts(
                 t,
                 &[(mine, (3, 1)), (angel, (1, 1))],
                 "three card types; the spell itself isn't in the graveyard yet",
             );
+            crewed_later(t, copter);
             assert!(!t.on_battlefield(giant), "toughness 0");
             t.graveyard(P0, "Lightning Bolt");
             let late = t.battlefield(P0, "Hill Giant");
@@ -226,12 +241,14 @@ fn all_creatures() {
             t.battlefield(P0, "Forest");
             t.battlefield(P0, "Desert");
             t.battlefield(P1, "Island");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             pts(
                 t,
                 &[(mine, (3, 1)), (angel, (1, 1))],
                 "1 plus Swamp and Forest: -3/-3",
             );
+            crewed_later(t, copter);
             assert!(!t.on_battlefield(giant), "toughness 0");
             t.battlefield(P0, "Plains");
             let late = t.battlefield(P0, "Hill Giant");
@@ -252,6 +269,7 @@ fn all_creatures() {
             let bears = t.battlefield(P1, "Grizzly Bears");
             let whelp = t.battlefield(P0, "Dragon Whelp");
             let shivan = t.battlefield(P1, "Shivan Dragon");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             t.lands(P0, "Swamp", 2);
             t.lands(P0, "Wastes", 2);
             let c = t.hand(P0, n);
@@ -263,6 +281,7 @@ fn all_creatures() {
             pts(t, &[(mine, (4, 2)), (giant, (1, 1))], "X = 2");
             assert!(!t.on_battlefield(bears), "toughness 0");
             pts(t, &[(whelp, (2, 3)), (shivan, (5, 5))], "Dragons");
+            crewed_later(t, copter);
             assert_eq!(t.library_size(P0), lib + 1);
             assert_eq!(t.zone(c), Zone::Library(P0), "shuffled into the library");
             assert!(shuffled(t, P0));
@@ -278,6 +297,7 @@ fn all_creatures() {
             let v1 = t.battlefield(P0, "Vampire Noble");
             let v2 = t.battlefield(P0, "Highborn Vampire");
             let theirs = t.battlefield(P1, "Barony Vampire");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             pts(
                 t,
@@ -290,6 +310,7 @@ fn all_creatures() {
                 &[(v1, (3, 2)), (v2, (4, 3)), (theirs, (3, 2))],
                 "Vampires",
             );
+            crewed_later(t, copter);
             kill(t, v1);
             pts(t, &[(mine, (4, 2))], "X was fixed as it resolved");
             after_turn(t);
@@ -374,13 +395,16 @@ fn strive_any_number_of_targets() {
 
 #[test]
 fn attacking_creatures_and_creature_type() {
-    cr!("508.1b", "506.3", "611.2c", "514.2");
+    cr!("508.1b", "506.3", "508.6", "611.2c", "514.2");
     cases(&[
         // "Attacking creatures get +X/+0 until end of turn, where X is the number of players
         // being attacked. / Draw a card."
         ("Pack Attack", |t, n| {
-            // Two creatures attack P1, one P2, and one P3's planeswalker (P3 isn't being
-            // attacked): X is 2.
+            // Two creatures attack P1, one P2, and one P3's planeswalker: X is 2. P3 isn't
+            // being attacked: CR 802.4 names a player who's being attacked and one who
+            // controls a planeswalker that's being attacked apart, and so does the ruling on
+            // the same words of Commander Liara Portyr (2022-06-10, cited in
+            // `tests/rulings/r_p047_dnd.rs`).
             *t = TestGame::new(4);
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
@@ -444,16 +468,20 @@ fn modal_pumps() {
         ("Final Revels", |t, n| {
             let a = t.battlefield(P0, "Craw Wurm");
             let b = t.battlefield(P1, "Hill Giant");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[0], &[]);
             pts(t, &[(a, (8, 4)), (b, (5, 3))], "+2/+0");
+            crewed_later(t, copter);
             after_turn(t);
             pts(t, &[(a, (6, 4)), (b, (3, 3))], "until end of turn");
             *t = TestGame::new(2);
             let a = t.battlefield(P0, "Craw Wurm");
             let b = t.battlefield(P1, "Hill Giant");
             let bears = t.battlefield(P1, "Grizzly Bears");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[1], &[]);
             pts(t, &[(a, (6, 2)), (b, (3, 1))], "-0/-2");
+            crewed_later(t, copter);
             assert!(!t.on_battlefield(bears), "toughness 0");
             after_turn(t);
             pts(t, &[(a, (6, 4)), (b, (3, 3))], "until end of turn");
@@ -466,9 +494,10 @@ fn modal_pumps() {
             cr!("613.4b", "205.1a", "702.11b");
             let a = with_p1p1(t, P0, "Grizzly Bears", 1);
             let b = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             cast_modes(t, n, &[0], &[obj(a)]);
-            offers(t, &[obj(a), obj(b)], &[obj(theirs), pl(P0)]);
+            offers(t, &[obj(a), obj(b)], &[obj(theirs), obj(ring), pl(P0)]);
             pts(
                 t,
                 &[(a, (2, 2)), (b, (3, 3))],
@@ -496,9 +525,10 @@ fn modal_pumps() {
             *t = TestGame::new(2);
             let a = with_p1p1(t, P0, "Grizzly Bears", 1);
             let b = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             cast_modes(t, n, &[1], &[obj(a)]);
-            offers(t, &[obj(a), obj(b)], &[obj(theirs), pl(P0)]);
+            offers(t, &[obj(a), obj(b)], &[obj(theirs), obj(ring), pl(P0)]);
             pts(
                 t,
                 &[(a, (4, 5)), (b, (3, 3))],
@@ -506,8 +536,9 @@ fn modal_pumps() {
             );
             let o = t.obj_now(a);
             assert!(o.chars.has_subtype("Hero") && !o.chars.has_subtype("Bear"));
-            assert!(kw(t, a, K::Flying) && kw(t, a, K::Vigilance));
+            assert!(!kw(t, b, K::Flying) && !kw(t, b, K::Vigilance));
             assert!(!kw(t, a, K::Hexproof));
+            works(t, a, &[K::Flying, K::Vigilance]);
             attack_p1(t, &[a]);
             assert!(!tapped(t, a), "vigilance");
             assert_eq!(t.life(P1), 16);
@@ -555,8 +586,8 @@ fn modal_pumps() {
             // The legendary spell, with only two lands: can't be paid.
             *t = TestGame::new(2);
             let (_, mox, _) = stack(t, 2);
-            t.answer_yes(P1, true);
             cast_modes(t, n, &[0], &[obj(mox)]);
+            assert_eq!(yes_nos(t, P1), 0, "two lands: not a choice");
             assert!(t.in_graveyard(P1, "Mox Amber"), "countered");
             assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
             // -5/-0.
@@ -590,9 +621,11 @@ fn modal_pumps() {
             *t = TestGame::new(2);
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Craw Wurm");
             cast_modes(t, n, &[1], &[]);
             pts(t, &[(a, (2, 2)), (b, (3, 3))], "only the second mode");
+            assert!(!kw(t, ring, K::Hexproof), "not a creature");
             t.battlefield(P1, "Mountain");
             let shock = t.hand(P1, "Shock");
             t.cast(P1, shock).target(theirs).go();
@@ -664,6 +697,9 @@ fn modal_pumps() {
                 after_turn(t);
                 pts(t, &[(pirate, (1, 3))], "until end of turn");
                 assert!(!kw(t, pirate, k));
+                t.set_step(P0, Step::PrecombatMain);
+                cast_modes(t, n, &[mode], &[obj(theirs)]);
+                works(t, theirs, &[k]);
             }
         }),
         // "Choose one — • Target creature gets -5/-5 until end of turn. • Creature tokens get
@@ -684,11 +720,12 @@ fn modal_pumps() {
             };
             let (nontoken, mine, theirs) = board(t);
             let angler = with_p1p1(t, P1, "Gurmag Angler", 2);
+            let ring = t.battlefield(P1, "Sol Ring");
             cast_modes(t, n, &[0], &[obj(angler)]);
             offers(
                 t,
                 &[obj(angler), obj(nontoken), obj(mine), obj(theirs)],
-                &[pl(P1)],
+                &[obj(ring), pl(P1)],
             );
             pts(
                 t,
@@ -755,17 +792,22 @@ fn modal_pumps() {
             *t = TestGame::new(2);
             let e1 = t.battlefield(P0, "Elite Vanguard");
             let e2 = t.battlefield(P0, "Fugitive Wizard");
+            t.battlefield(P0, "Sol Ring");
             let foe = t.battlefield(P1, "Craw Wurm");
             cast_kicked(t, n, &[], true, &[0, 1], &[obj(e1), obj(foe)]);
+            chose_from(t, &[e1, e2]); // to tap: your creatures
             assert!(tapped(t, e1) && tapped(t, e2), "total power 3 tapped");
-            assert!(kw(t, e1, K::Deathtouch) && !kw(t, foe, K::Deathtouch));
+            assert!(!kw(t, foe, K::Deathtouch));
             pts(t, &[(foe, (4, 2)), (e1, (2, 1))], "both modes");
-            // Total power 2: no teamwork, so only one mode.
+            assert!(optional_costs(t, P0) > 0, "teamwork is a choice");
+            works(t, e1, &[K::Deathtouch]);
+            // Total power 2: teamwork isn't a choice, and only one mode is.
             *t = TestGame::new(2);
             let e1 = t.battlefield(P0, "Elite Vanguard");
             let foe = t.battlefield(P1, "Craw Wurm");
-            cast_kicked(t, n, &[], true, &[1], &[obj(foe)]);
-            assert!(!tapped(t, e1), "power 3 or more is needed");
+            cast_kicked(t, n, &[], false, &[1], &[obj(foe)]);
+            assert_eq!(optional_costs(t, P0), 0, "power 3 or more is needed");
+            assert!(!tapped(t, e1));
             assert!(!kw(t, e1, K::Deathtouch) && !kw(t, foe, K::Deathtouch));
             pts(t, &[(foe, (4, 2))], "one mode");
         }),
@@ -778,6 +820,7 @@ fn modal_pumps() {
                 *t = TestGame::new(2);
                 let human = t.battlefield(P0, "Elite Vanguard");
                 let bears = t.battlefield(P0, "Grizzly Bears");
+                let ring = t.battlefield(P0, "Sol Ring");
                 let their_human = t.battlefield(P1, "Elite Vanguard");
                 let their_bears = t.battlefield(P1, "Grizzly Bears");
                 let targets: Vec<Entity> = modes.iter().map(|m| obj([human, bears][*m])).collect();
@@ -788,6 +831,7 @@ fn modal_pumps() {
                     let want = obj([human, bears][*m]);
                     let other = obj([bears, human][*m]);
                     assert!(c.contains(&want) && !c.contains(&other), "Human or not");
+                    assert!(!c.contains(&obj(ring)), "not a creature");
                     assert!(!c.contains(&obj(their_human)) && !c.contains(&obj(their_bears)));
                 }
                 let (h, b) = (modes.contains(&0), modes.contains(&1));

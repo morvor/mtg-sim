@@ -6,6 +6,7 @@
 
 use super::structure_activated_2::act;
 use super::vg5_common::*;
+use super::vg5_costs_common::has_trigger;
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
@@ -144,7 +145,9 @@ fn static_pumps_lords_and_your_turn() {
         // "Commander creatures you own have "Creature tokens you control get +2/+2.""
         ("Inspiring Leader", |t, n| {
             ruling!("Inspiring Leader", "If you control a Background that grants an ability to commander creatures you own, and you own more than one commander creature, each of them will have that ability.");
+            // (The Background is a commander too: not a creature.)
             let leader = t.battlefield(P0, n);
+            commander(t, leader);
             let knight = etb(t, P0, "Attended Knight");
             let tok = all_tokens(t, P0)[0];
             etb(t, P1, "Attended Knight");
@@ -267,7 +270,8 @@ fn static_pumps_lords_and_your_turn() {
             let other = t.battlefield(P0, "Grizzly Bears");
             let x = t.battlefield(P1, "Grizzly Bears");
             assert_eq!((pt(t, ally), pt(t, other)), ((2, 2), (2, 2)));
-            assert!(kw(t, ally, K::FirstStrike) && !kw(t, other, K::FirstStrike));
+            assert!(!kw(t, other, K::FirstStrike));
+            works(t, ally, &[K::FirstStrike]);
             t.set_step(P1, Step::PrecombatMain);
             assert_eq!(pt(t, ally), (1, 1), "an opponent's turn");
             assert!(!kw(t, ally, K::FirstStrike));
@@ -306,8 +310,10 @@ fn static_pumps_becomes_blocked_by_a_creature() {
         // "Creatures you control have "Whenever this creature becomes blocked by a creature,
         // this creature gets +1/+1 until end of turn.""
         ("Retaliation", |t, n| {
-            t.battlefield(P0, n);
+            let e = t.battlefield(P0, n);
             let a = t.battlefield(P0, "Kami of Old Stone");
+            assert!(has_trigger(t, a, "becomes blocked"));
+            assert!(!has_trigger(t, e, "becomes blocked"), "not a creature");
             let b = t.battlefield(P0, "Dwarven Trader");
             let x = t.battlefield(P1, "Horned Turtle");
             let y = t.battlefield(P1, "Horned Turtle");
@@ -440,9 +446,13 @@ fn static_pumps_auras() {
             t.resolve_all();
             assert_eq!(t.life(P1), 16, "1 of the 3 damage tramples over");
             assert!(!t.on_battlefield(x) && !t.on_battlefield(y));
+            after_turn(t);
+            let hand = t.hand_size(P0);
             kill(t, e);
             assert_eq!(pt(t, a), (2, 2));
             assert!(!kw(t, a, K::Menace) && !kw(t, a, K::Trample));
+            t.resolve_all();
+            assert_eq!(t.hand_size(P0), hand + 1, "draw a card");
         }),
         // "Enchanted creature gets +1/+1 and has protection from enchantments. This effect
         // doesn't remove this Aura."
@@ -620,8 +630,11 @@ fn static_pumps_auras() {
             assert_eq!(pt(t, a), (2, 2), "until end of turn");
             assert_eq!(t.hand_size(P0), 10, "no maximum hand size");
             let (a, _) = game(t, 9);
-            declared(t, &[a]);
-            assert_eq!(pt(t, a), (2, 2), "nine cards");
+            declare(t, &[(a, pl(P1))]);
+            t.advance_to(P0, Step::DeclareAttackers);
+            t.settle();
+            assert!(t.g.is_attacking(a));
+            assert_eq!(waiting(t), 0, "nine cards: it doesn't trigger");
             // The condition is checked again as the ability resolves.
             let (a, _) = game(t, 10);
             declare(t, &[(a, pl(P1))]);
@@ -891,6 +904,7 @@ fn static_pumps_equipment_keywords() {
                 assert_eq!(o[i].to_lowercase().contains("deathtouch"), !trample);
                 assert_eq!(kw(t, a, K::Trample), trample);
                 assert_eq!(kw(t, a, K::Deathtouch), !trample);
+                works(t, a, &[if trample { K::Trample } else { K::Deathtouch }]);
                 assert!(!kw(t, b, K::Trample) && !kw(t, b, K::Deathtouch));
                 gained.push(trample);
                 after_turn(t);

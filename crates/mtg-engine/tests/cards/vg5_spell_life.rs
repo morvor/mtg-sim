@@ -6,12 +6,13 @@
 
 use super::structure_activated_2::act;
 use super::vg5_common::*;
+use super::vg5_costs_common::target_bounds;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{subtype_lists, CardType};
+use mtg_engine::types::subtype_lists;
 use mtg_engine::*;
 
 use KeywordKind as K;
@@ -314,6 +315,7 @@ fn spell_life_riders() {
             assert_eq!(untapped(t, P0, "Wastes"), 0, "{{X}} was paid");
             t.resolve_all();
             offers(t, &[obj(a), obj(c), obj(l), obj(spare)], &[obj(e), obj(j)]);
+            assert_eq!(target_bounds(t), (3, 3), "X targets, no fewer");
             assert!([a, c, l].iter().all(|i| tapped(t, *i)) && !tapped(t, spare));
             assert_eq!(lives(t), (17, 20));
         }),
@@ -461,13 +463,16 @@ fn spell_life_riders() {
             cr!("611.2c", "508.3a", "702.111b", "514.2");
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let x = t.battlefield(P1, "Horned Turtle");
             let y = t.battlefield(P1, "Horned Turtle");
             cast_resolve(t, P0, n, &[]);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((pt(t, a), pt(t, b)), ((4, 4), (5, 5)));
             assert_eq!((pt(t, late), pt(t, x)), ((2, 2), (1, 4)));
-            assert!(!kw(t, late, K::Menace) && !kw(t, x, K::Menace));
+            for id in [late, x, ring] {
+                assert!(!kw(t, id, K::Menace));
+            }
             block(t, P1, &[(x, a)]);
             declared(t, &[a, b, late]);
             assert_eq!(lives(t), (22, 20), "one for each of the two");
@@ -625,7 +630,6 @@ fn spell_life_charms_and_counterspells() {
             offers(t, &[obj(a)], &[obj(pinger)]);
             assert!(all_tokens(t, P1).is_empty(), "no Soldier");
             assert_eq!(lives(t), (20, 12), "two creatures now");
-            assert!(is_a(t, mine[1], CardType::Creature));
         }),
     ]);
 }

@@ -182,7 +182,7 @@ fn static_pumps_equipment_counts() {
     cases(&[
         // "Equipped creature gets +3/+0 as long as it's legendary." (Toralf's Hammer)
         ("Toralf, God of Fury", |t, n| {
-            cr!("205.4", "611.3b");
+            cr!("205.4a", "611.3b");
             t.lands(P0, "Mountain", 1);
             t.lands(P0, "Wastes", 1);
             let c = t.hand(P0, n);
@@ -420,6 +420,7 @@ fn static_pumps_lords() {
             let c = t.battlefield(P0, n);
             let a = t.battlefield_sick(P0, "Grizzly Bears");
             let theirs = t.battlefield_sick(P1, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             let x = t.battlefield(P1, "Muck Rats");
             assert_eq!(pt(t, a), (2, 2), "the front face doesn't");
             t.lands(P0, "Forest", 2);
@@ -429,7 +430,9 @@ fn static_pumps_lords() {
             assert_eq!(t.obj_now(c).chars.name, "Ulvenwald Behemoth");
             assert_eq!((pt(t, a), pt(t, c)), ((3, 3), (8, 8)), "other creatures");
             assert_eq!(pt(t, theirs), (2, 2));
-            assert!(!kw(t, theirs, K::Trample) && !kw(t, theirs, K::Haste));
+            for id in [theirs, ring] {
+                assert!(!kw(t, id, K::Trample) && !kw(t, id, K::Haste));
+            }
             assert!(t.g.can_attack(a), "haste");
             to_blocks(t, &[a], &[(x, a)]);
             t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![1, 2]));
@@ -573,8 +576,11 @@ fn static_pumps_lords() {
             let a = t.battlefield(P0, "Gnarled Mass");
             let b = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Gnarled Mass");
+            // (A Spirit, as it's every creature type, that isn't a creature.)
+            let core = t.battlefield(P0, "Firdoch Core");
             assert_eq!((pt(t, a), pt(t, c)), ((4, 4), (2, 2)), "other");
             assert_eq!((pt(t, b), pt(t, theirs)), ((3, 3), (3, 3)));
+            assert!(!kw(t, core, K::Hexproof));
             cast_resolve(t, P1, "Shock", &[obj(b)]);
             let o = target_choices(t, P1).pop().unwrap();
             assert!(!o.contains(&obj(a)), "hexproof");
@@ -655,7 +661,7 @@ fn static_pumps_characteristic_defining() {
         // "Drift of the Dead's power and toughness are each equal to the number of snow lands
         // you control."
         ("Drift of the Dead", |t, n| {
-            cr!("205.4");
+            cr!("205.4g");
             let c = t.battlefield(P0, n);
             t.battlefield(P0, "Swamp");
             t.battlefield(P0, "Boreal Druid");
@@ -668,6 +674,7 @@ fn static_pumps_characteristic_defining() {
             t.lands(P0, "Snow-Covered Swamp", 2);
             let f = t.battlefield(P0, "Snow-Covered Forest");
             assert_eq!(pt(t, c), (3, 3));
+            alone(t, c);
             t.g.move_object(f, Zone::Graveyard(P0), MoveCause::Effect, None);
             assert_eq!(pt(t, c), (2, 2));
         }),
@@ -697,6 +704,7 @@ fn static_pumps_characteristic_defining() {
             t.battlefield(P0, "Scathe Zombies");
             t.battlefield(P1, "Scathe Zombies");
             assert_eq!(pt(t, c), (3, 3), "Zombies any player controls");
+            alone(t, c);
             t.graveyard(P0, "Scathe Zombies");
             t.graveyard(P1, "Scathe Zombies");
             t.graveyard(P1, "Nameless Inversion");
@@ -761,6 +769,8 @@ fn static_pumps_granted_to_a_type() {
             assert_eq!((pt(t, r), pt(t, m)), ((3, 3), (1, 1)), "until end of turn");
             // Another player is the monarch.
             become_monarch(&mut t.g, P1);
+            etb(t, P0, "Firdoch Core");
+            assert_eq!(t.g.monarch, Some(P1), "a Sliver that isn't a creature");
             etb(t, P0, "Metallic Sliver");
             assert_eq!(t.g.monarch, Some(P0));
             assert_eq!(pt(t, r), (3, 3));
@@ -800,7 +810,8 @@ fn static_pumps_granted_to_a_type() {
             t.clear_answers();
             t.resolve_all();
             assert_eq!((pt(t, x), pt(t, s)), ((3, 3), (1, 1)));
-            assert!(kw(t, x, K::Trample) && !kw(t, s, K::Trample));
+            assert!(!kw(t, s, K::Trample));
+            works(t, x, &[K::Trample]);
             act(t, P0, g, "target squirrel", &[obj(s)]).unwrap();
             t.resolve_all();
             assert_eq!(pt(t, s), (3, 3));

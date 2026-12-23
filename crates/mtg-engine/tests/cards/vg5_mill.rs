@@ -114,10 +114,12 @@ fn mill_scry_and_surveil_after_group_pumps() {
             let imp = t.battlefield(P1, "Bog Imp");
             let other = t.battlefield(P2, "Hill Giant");
             let mine = t.battlefield(P0, "Hill Giant");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             let top = will_surveil(t, &["Shock", "Forest"]);
             cast_resolve(t, P0, n, &[pl(P1)]);
             offers(t, &[pl(P1), pl(P2)], &[pl(P0)]);
             assert_eq!(pt(t, a), (2, 2));
+            crewed_later(t, copter);
             assert!(!t.on_battlefield(imp), "0 toughness");
             assert_eq!((pt(t, other), pt(t, mine)), ((3, 3), (3, 3)));
             let later = t.battlefield(P1, "Hill Giant");
@@ -132,8 +134,10 @@ fn mill_scry_and_surveil_after_group_pumps() {
             cr!("701.22a");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Vizzerdrix");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             assert_eq!((pt(t, b), pt(t, theirs)), ((4, 3), (6, 6)));
+            crewed_later(t, copter);
             assert!(scries(t).is_empty(), "only an opponent controls a Rabbit");
             let r = t.battlefield(P0, "Warren Elder");
             assert_eq!(pt(t, r), (2, 2), "one that came later");
@@ -155,8 +159,13 @@ fn mill_opponents() {
         // mills half their library, rounded up."
         ("Maddening Cacophony", |t, n| {
             cr!("702.33a", "702.33d");
+            // Not kicked, though it could be.
             *t = TestGame::new(3);
-            cast_resolve(t, P0, n, &[]);
+            let c = pay(t, P0, n);
+            let extra = t.lands(P0, "Island", 4);
+            t.cast(P0, c).kicked(false).go();
+            assert_eq!(tapped_n(t, &extra), 0);
+            t.resolve_all();
             yards(t, &[1, 8, 8]);
             *t = TestGame::new(3);
             t.library_top(P1, "Forest");
@@ -615,6 +624,11 @@ fn mill_abilities_granted() {
             main_phase(t, P0);
             declared(t, &[w]);
             yards(t, &[0, 9, 9]);
+            t.answer_choose(P0, &[]);
+            let lone = etb(t, P0, n);
+            main_phase(t, P0);
+            declared(t, &[lone]);
+            yards(t, &[0, 9, 9]); // unpaired
         }),
         // "As long as you've scried or surveilled this turn, this creature can attack as
         // though it didn't have defender."
