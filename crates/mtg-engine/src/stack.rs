@@ -1351,13 +1351,21 @@ impl Game {
                 else {
                     continue;
                 };
-                // Targets that must go together still do with that one.
+                // Targets that must go together still do with that one: the player chooses
+                // others for those that can't.
                 if let Some(grp) = &specs[i].together {
-                    let mut ordered = cands[i].clone();
-                    self.sort_apnap(&mut ordered);
                     let bounds = (self.target_min(&specs[i], ctx), maxes[i] as usize);
                     let v = crate::target_groups::including(
-                        self, grp, e, &out[i], &ordered, bounds, ctx,
+                        self,
+                        grp,
+                        e,
+                        &out[i],
+                        &cands[i],
+                        bounds,
+                        ctx,
+                        &mut |g, c, lo, hi| {
+                            g.ask_targets(chooser, stack_obj, &specs[i].text, c, lo, (hi, hi))
+                        },
                     );
                     let Some(v) = v else {
                         continue;

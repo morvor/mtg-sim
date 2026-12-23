@@ -313,6 +313,25 @@ fn a_target_that_must_be_chosen_still_goes_with_the_others() {
     assert!(!t.on_battlefield(guard) && t.in_hand(P1, "Coalition Honor Guard"));
     assert!(!t.on_battlefield(bears) && t.in_hand(P0, "Grizzly Bears"));
     assert!(t.on_battlefield(giant), "not two of P1's creatures");
+
+    // "Choose two target creatures controlled by the same player.": neither of the targets
+    // chosen can go with it, so the player chooses another that can.
+    interp!("together-targets-replaced-by-the-first-group");
+    let mut t = TestGame::new(2);
+    let mine = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
+    let guard = t.battlefield(P1, "Coalition Honor Guard");
+    let theirs = ["Gray Ogre", "Craw Wurm"].map(|n| t.battlefield(P1, n));
+    t.lands(P0, "Island", 2);
+    t.lands(P0, "Swamp", 2);
+    let c = t.hand(P0, "Barrin's Spite");
+    t.answer_targets(P0, &mine.map(e));
+    t.answer_targets(P0, &[e(theirs[1])]);
+    let spell = t.cast(P0, c).go();
+    let asked = offers(&t, P0);
+    assert_eq!(asked.len(), 2);
+    exactly(&asked[1], &theirs, "P1's others");
+    let targets = &t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets[0];
+    assert_eq!(targets, &vec![e(guard), e(theirs[1])]);
 }
 
 #[test]

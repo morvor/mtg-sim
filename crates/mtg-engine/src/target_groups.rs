@@ -437,27 +437,15 @@ pub fn can_complete(
     n: usize,
     ctx: &Ctx,
 ) -> bool {
-    complete(g, group, chosen, cands, n, ctx).unwrap_or(true)
-}
-
-/// [`can_complete`]; `None` if there are too many choices to tell.
-fn complete(
-    g: &Game,
-    group: &TargetGroup,
-    chosen: &[Entity],
-    cands: &[Entity],
-    n: usize,
-    ctx: &Ctx,
-) -> Option<bool> {
     if chosen.len() >= n {
-        return Some(chosen.len() == n && group_ok(g, group, chosen, ctx));
+        return chosen.len() == n && group_ok(g, group, chosen, ctx);
     }
     // A total of at most a value is met by a whole group too: a negative power added to a
     // part of it can lower the total.
     let whole = is_whole_only(group) || matches!(group, TargetGroup::TotalAtMost(..));
     let ok = |v: &[Entity]| (whole && v.len() < n) || group_ok(g, group, v, ctx);
     if !ok(chosen) {
-        return Some(false);
+        return false;
     }
     let more: Vec<Entity> = cands
         .iter()
@@ -466,42 +454,34 @@ fn complete(
         .collect();
     let mut v = chosen.to_vec();
     let mut budget = 10_000u32;
-    let found = search(&ok, &more, n, &mut v, &mut budget);
-    (found || budget > 0).then_some(found)
+    search(&ok, &more, n, &mut v, &mut budget) || budget == 0
 }
 
 /// The targets `picked`, changed so that `e` is one of them (CR 601.2c: an effect says that
-/// it must be chosen as a target): `e` and those of them that can go with it, completed
-/// from the candidates to `min` targets with the relationship if they're fewer. `None` if
-/// no `min` to `max` targets with the relationship include `e`.
+/// it must be chosen as a target): `e` and those of them that can go with it, in the order
+/// chosen; while they're fewer than `min`, the player chooses the rest (`ask`) among the
+/// candidates that can complete them, as in [`fit`]. `None` if no `min` to `max` targets
+/// with the relationship include `e`.
+#[allow(clippy::too_many_arguments)]
 pub fn including(
-    g: &Game,
+    g: &mut Game,
     group: &TargetGroup,
     e: Entity,
     picked: &[Entity],
     cands: &[Entity],
     (min, max): (usize, usize),
     ctx: &Ctx,
+    ask: &mut AskEntities<'_>,
 ) -> Option<Vec<Entity>> {
-    let fits = |v: &[Entity]| {
-        (min.max(v.len())..=max).any(|n| complete(g, group, v, cands, n, ctx) == Some(true))
-    };
-    let mut kept = vec![e];
-    if !fits(&kept) {
-        return None;
-    }
-    let others = cands.iter().filter(|c| !picked.contains(c));
-    for x in picked.iter().chain(others) {
-        let whole = kept.len() >= min && group_ok(g, group, &kept, ctx);
-        if whole && !picked.contains(x) {
-            break;
-        }
-        kept.push(*x);
-        if *x == e || !fits(&kept) {
-            kept.pop();
-        }
-    }
-    (kept.len() >= min && group_ok(g, group, &kept, ctx)).then_some(kept)
+    let groups = std::slice::from_ref(group);
+    let size =
+        (min.max(1)..=max).find(|n| find_all_from(g, groups, &[e], cands, *n, ctx).is_some())?;
+    let others = picked.iter().copied().filter(|x| *x != e);
+    let first = std::iter::once(e).chain(others).collect();
+    // (Every part of the result with `size` targets or more has the relationship.)
+    let mut out = complete_group(g, groups, first, cands, size, ctx, ask);
+    out.truncate(max);
+    Some(out)
 }
 
 /// The chosen targets if they have the relationship; otherwise those of them that can be
