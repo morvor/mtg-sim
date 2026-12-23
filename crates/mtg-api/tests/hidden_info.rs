@@ -1145,16 +1145,16 @@ fn cards_looked_at_in_a_library_arent_seen_after_the_shuffle() {
 fn a_hand_looked_at_isnt_seen_once_its_cards_are_shuffled_away() {
     cr!("400.7", "401.2", "701.20e");
     interp!("looked-at-hand-card-stays-seen");
-    // Peek: "Look at target player's hand. Draw a card." Then Timetwister shuffles the hand
-    // into its owner's library: P0 sees nothing of it, whether the card is in P1's library
-    // or drawn again.
+    // Urza's Bauble: "{T}, Sacrifice this artifact: Look at a card at random in target
+    // player's hand. ..." P0 goes on seeing the card in P1's hand. Then Timetwister shuffles
+    // the hand into P1's library, and P1 draws it again: P0 sees nothing of it.
     let mut t = TestGame::new(2);
     t.hand(P1, "Counterspell");
-    t.lands(P0, "Island", 4);
-    let peek = t.hand(P0, "Peek");
+    t.lands(P0, "Island", 3);
+    let bauble = t.battlefield(P0, "Urza's Bauble");
     let twister = t.hand(P0, "Timetwister");
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
-    t.cast(P0, peek).target(P1).go();
+    t.activate(P0, bauble, 0, &[Entity::Player(P1)]).unwrap();
     t.resolve_all();
     assert!(json(&observe(&t.g, Some(P0))).contains("Counterspell"));
     t.cast(P0, twister).go();
