@@ -2817,11 +2817,12 @@ impl<'a> Engine<'a> {
             }
             Event::Draw { player, .. } => {
                 let pl = self.state.player_mut(*player)?;
-                pl.cards_drawn_this_step = pl.cards_drawn_this_step.saturating_add(1);
                 if pl.library.is_empty() {
-                    pl.drew_from_empty_library = true; // CR 121.4
+                    // An attempt (CR 121.4): no card is drawn (121.1).
+                    pl.drew_from_empty_library = true;
                     return Some(ev);
                 }
+                pl.cards_drawn_this_step = pl.cards_drawn_this_step.saturating_add(1);
                 let c = pl.library.remove(0);
                 if let Some(o) = self.state.obj_mut(c) {
                     o.zone = Zone::Hand;

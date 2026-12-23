@@ -282,9 +282,23 @@ library's cards that are entering aren't milled or exiled (614.13b).
     counts the lands without the sacrificed Forest (applied before it, it counts the
     Forest). Land Equilibrium's ruling ("After applying one, if the other one would
     still be applicable, it's then applied") leaves the moment open.
-13. **"The first one they draw."** "Except the first one they draw in each of their
-    draw steps" (Notion Thief) counts the draws that happened, an attempted draw from an
-    empty library included, not a draw another effect replaced.
+13. **"The first one they draw."** "If an opponent would draw a card except the first one
+    they draw in each of their draw steps" (Notion Thief, Chains of Mephistopheles)
+    counts the cards the player has drawn in the step: the exemption lasts until they
+    have drawn one. The rules decide it: "A player draws a card by putting the top card of
+    their library into their hand" (121.1), and a player with an empty library only
+    "attempts to draw a card" (121.4, 704.5b; 104.3c: they "draw the remaining cards and
+    then lose the game"). So neither an attempted draw from an empty library counts (as
+    no card is drawn; Orcish Bowmasters has the same words for what triggers it,
+    "whenever an opponent draws a card except the first one they draw in each of their
+    draw steps") nor a draw another effect replaced (Narset's and Leovold's rulings: "that
+    draw didn't happen"). That such an effect applies to a draw even if the library is
+    empty (121.6a, 614.11) is about the draw it replaces, not about the ones it counts.
+    Chains of Mephistopheles' ruling (2007-09-16), "A player's normal card draw on their
+    turn is exempt from this effect. All other draws will be affected.", describes the
+    normal case, in which the turn-based draw (504.1) is the first card drawn; the text
+    doesn't name the turn-based draw. The rulings of Notion Thief don't bear on it.
+    (Until replace-ref-update an attempted draw counted.)
 14. **"Enter tapped as a copy" (Vesuva).** Tapped is part of how the copy effect has it
     enter, only when a copy is chosen (Vesuva's ruling: declining, it "enters the
     battlefield untapped as itself"). It isn't an exception of the copy that a later
