@@ -1205,15 +1205,26 @@ pub(crate) fn delayed_parts(l: &str) -> Option<(&'static str, &str, TriggerStep)
     Some((verb, r, step))
 }
 
+/// Whether the words after the verb name a group ("sacrifice them", "those creatures").
+pub(crate) fn names_a_group(r: &str) -> bool {
+    ["them", "those ", "the tokens"]
+        .iter()
+        .any(|p| r.starts_with(p))
+}
+
 /// Builds "store the object now; at the step, destroy/exile/bounce it" (CR 603.7).
 /// Delayed triggers keep the creating ability's variables, not its targets or event.
+/// `several`: the objects are a group ([`names_a_group`]); so are created tokens, as an
+/// effect may create more of them than the text says (Doubling Season).
 pub(crate) fn delayed_removal(
     verb: &str,
     what: Sel,
+    several: bool,
     tail: &str,
     step: TriggerStep,
 ) -> Option<Effect> {
     let delayed = Sel::Var(DELAYED);
+    let several = several || matches!(what, Sel::Var(vars::CREATED) | Sel::Union(_));
     let effect = match (verb, tail) {
         ("destroy", "") => Effect::Destroy {
             what: delayed,
@@ -1223,6 +1234,13 @@ pub(crate) fn delayed_removal(
             what: delayed,
             face_down: false,
             link: false,
+        },
+        // "Sacrifice them": those you still control (as much as possible, CR 609.3).
+        ("sacrifice", "") if several => Effect::SacrificeObjects {
+            what: Sel::All(Filter::And(vec![
+                Filter::In(Box::new(delayed)),
+                Filter::ControlledBy(PlayerRel::You),
+            ])),
         },
         // "Sacrifice it": only its controller can sacrifice it, so nothing happens if
         // you no longer control it (CR 701.21a).
@@ -1311,7 +1329,7 @@ fn p_delayed_removal(l: &str, b: &mut Builder) -> Option<Effect> {
     } else {
         sels.pop()?
     };
-    delayed_removal(verb, what, tail.trim(), step)
+    delayed_removal(verb, what, names_a_group(r), tail.trim(), step)
 }
 
 inventory::submit! { EffectPattern { name: "damage_removal: delayed removal", priority: 50, parse: p_delayed_removal } }
@@ -1358,7 +1376,7 @@ fn f_delayed_after(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(tail) = tail else {
         return false;
     };
-    let Some(e) = delayed_removal(verb, Sel::Var(var), tail.trim(), step) else {
+    let Some(e) = delayed_removal(verb, Sel::Var(var), names_a_group(r), tail.trim(), step) else {
         return false;
     };
     // Later pronouns name the same new objects.
@@ -1377,12 +1395,19 @@ inventory::submit! { FollowupPattern { name: "damage_removal: delayed after crea
 fn delayed_sacrifice(e: &mut Effect) -> Option<&mut Effect> {
     match e {
         Effect::Seq(v) => v.last_mut().and_then(delayed_sacrifice),
-        Effect::AtNext { effect, .. } => match &mut **effect {
-            Effect::If { then, .. } if matches!(**then, Effect::SacrificeObjects { .. }) => {
-                Some(&mut **then)
+        Effect::AtNext { effect, .. } => {
+            let e = &mut **effect;
+            // "Sacrifice them" (see `delayed_removal`).
+            if matches!(e, Effect::SacrificeObjects { .. }) {
+                return Some(e);
             }
-            _ => None,
-        },
+            match e {
+                Effect::If { then, .. } if matches!(**then, Effect::SacrificeObjects { .. }) => {
+                    Some(&mut **then)
+                }
+                _ => None,
+            }
+        }
         _ => None,
     }
 }

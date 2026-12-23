@@ -958,9 +958,13 @@ fn f_created_delayed(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(tail) = tail else {
         return false;
     };
-    let Some(e) =
-        super::damage_removal::delayed_removal(verb, Sel::Var(vars::CREATED), tail.trim(), step)
-    else {
+    let Some(e) = super::damage_removal::delayed_removal(
+        verb,
+        Sel::Var(vars::CREATED),
+        true,
+        tail.trim(),
+        step,
+    ) else {
         return false;
     };
     append_after_create(prev, e)
