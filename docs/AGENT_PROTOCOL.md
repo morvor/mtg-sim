@@ -526,3 +526,7 @@ Compatible additions to version 1:
   chosen together (cards with different names, targets with different controllers, a total
   mana value, modes that can be paid for together; it could be more); a question asked for
   each of several objects or players names the one it's about.
+* 2026-12-23: a hybrid symbol of a spell's or ability's cost whose half changes its total
+  cost once cost reductions apply (CR 601.2b, 601.2f) is asked about (`choose_option`,
+  "How will you pay {2/U}?") as the spell or ability is proposed, before its targets; any
+  other hybrid symbol is asked about as the cost is paid, as before.

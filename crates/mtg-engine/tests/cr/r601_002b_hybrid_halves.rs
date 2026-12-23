@@ -1,19 +1,23 @@
 //! CR 601.2b, 601.2f: the halves of a cost's hybrid symbols are announced before the cost
 //! reductions apply (`hybrid_halves.rs`; the user's decision of Dec 23).
 
-use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::decision::{Action, Answer, Decision};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
-use mtg_engine::types::CardType;
+use mtg_engine::types::{counters, subtype_lists, CardType};
 use mtg_engine::*;
 
 fn can_cast(t: &mut TestGame, card: ObjectId) -> bool {
+    can_cast_by(t, card, &CastMethod::Normal)
+}
+
+fn can_cast_by(t: &mut TestGame, card: ObjectId, by: &CastMethod) -> bool {
     let card = t.g.current(card);
-    t.g.legal_actions(P0).iter().any(|a| {
-        matches!(a, mtg_engine::decision::Action::Cast { card: c, method, .. }
-            if *c == card && *method == CastMethod::Normal)
-    })
+    t.g.legal_actions(P0)
+        .iter()
+        .any(|a| matches!(a, Action::Cast { card: c, method, .. } if *c == card && method == by))
 }
 
 /// The mana spent to cast `spell`, as letters in WUBRGC order.
@@ -69,6 +73,24 @@ fn setup(lands: &str, reducers: &[&str]) -> (TestGame, ObjectId) {
     }
     let bear = t.battlefield(P1, "Grizzly Bears");
     (t, bear)
+}
+
+/// Morophon, the Boundless ("Spells of the chosen type you cast cost {W}{U}{B}{R}{G} less to
+/// cast. This effect reduces only the amount of colored mana you pay.") enters for P0, who
+/// names `ty`.
+fn morophon(t: &mut TestGame, ty: &str) {
+    let i = subtype_lists()
+        .creature
+        .iter()
+        .position(|c| c == ty)
+        .expect("a creature type");
+    t.answer(P0, DecisionKind::Option, Answer::Index(i));
+    t.enter(P0, "Morophon, the Boundless");
+}
+
+/// Whether P0 has tapped the permanent `id`.
+fn tapped(t: &TestGame, id: ObjectId) -> bool {
+    t.obj_now(id).tapped
 }
 
 #[test]
@@ -161,6 +183,7 @@ fn an_announced_half_is_binding() {
 #[test]
 fn halves_are_announced_before_targets_are_chosen() {
     cr!("601.2b", "601.2c", "118.13a");
+    interp!("hybrid-half-for-a-reduction");
     // Also when the reduction depends on the targets (Killian, Ink Duelist: "Spells you cast
     // that target a creature cost {2} less to cast.").
     for (reducer, lands, mana) in [
@@ -307,6 +330,7 @@ fn the_minimum_applies_to_the_announced_and_reduced_cost() {
 #[test]
 fn a_symbol_whose_half_changes_nothing_is_chosen_as_the_cost_is_paid() {
     cr!("601.2b", "118.13a", "118.7a");
+    interp!("hybrid-half-for-a-reduction");
     // No symbol the reduction can take:
     // Kitchen Finks {1}{G/W}{G/W} with Helm of Awakening costs {G/W}{G/W}, one question for
     // each symbol and any mix of the two colors.
@@ -341,4 +365,390 @@ fn reaper_kings_five_symbols_are_reduced_for_any_missing_color() {
     let king = t.hand(P0, "Reaper King");
     let spell = t.cast(P0, king).go();
     assert_eq!(spent(&t, spell), "WUBRG");
+}
+
+#[test]
+fn every_cost_of_two_color_monocolored_hybrid_symbols_is_reduced_as_announced() {
+    cr!("601.2b", "601.2f", "118.7a", "107.4e");
+    interp!("hybrid-half-for-a-reduction");
+    // Helm of Awakening: "Spells cost {1} less to cast." With all but one of the colors, the
+    // missing one's symbol is announced as {2} and reduced to {1}: one land for each symbol.
+    // (Reaper King: `reaper_kings_five_symbols_are_reduced_for_any_missing_color`.)
+    for (card, lands) in [
+        ("Karn, Gilded Guardian", "WUBRC"),
+        ("Kin-Tree Severance", "WBC"),
+        ("Monastery Messenger", "URC"),
+        ("The Reaper, King No More", "BRC"),
+        ("Defibrillating Current", "WRC"),
+        ("Reputable Merchant", "WBC"),
+        ("Dragonclaw Strike", "UGC"),
+        ("Temur Tawnyback", "UGC"),
+        ("Riverwheel Sweep", "URC"),
+        ("Reigning Victor", "WRC"),
+        ("Rakshasa's Bargain", "BGC"),
+        ("Gurmag Nightwatch", "BGC"),
+    ] {
+        for (reducers, ok) in [(&["Helm of Awakening"][..], true), (&[][..], false)] {
+            let (mut t, _) = setup(lands, reducers);
+            // Creatures to target.
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P1, "Hill Giant");
+            let spell = t.hand(P0, card);
+            assert_eq!(can_cast(&mut t, spell), ok, "{card}");
+            if ok {
+                let spell = t.cast(P0, spell).go();
+                assert_eq!(spent(&t, spell), lands, "{card}");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_of_several_symbols_of_one_color_is_announced() {
+    cr!("601.2b", "601.2f", "118.7a", "107.4e");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "Flame Javelin",
+        "it applies to a monocolored hybrid spell only if you've chosen a method of paying for it that includes generic mana."
+    );
+    ruling!(
+        "Tower Above",
+        "it applies to a monocolored hybrid spell only if you've chosen a method of paying for it that includes generic mana."
+    );
+    ruling!(
+        "Advice from the Fae",
+        "it applies to a monocolored hybrid spell only if you've chosen a method of paying for it that includes generic mana."
+    );
+    ruling!(
+        "Beseech the Queen",
+        "it applies to a monocolored hybrid spell only if you’ve chosen a method of paying for it that includes generic mana."
+    );
+    // {2/c}{2/c}{2/c} with "{1} less": {c}{c}{c}, {c}{c}{1}, {c}{3} or {5}.
+    for (card, c) in [
+        ("Spectral Procession", "W"),
+        ("Advice from the Fae", "U"),
+        ("Beseech the Queen", "B"),
+        ("Flame Javelin", "R"),
+        ("Tower Above", "G"),
+        ("Magmablood Archaic", "R"),
+    ] {
+        for (colored, others, ok) in [
+            (3, 0, true),
+            (2, 1, true),
+            (1, 3, true),
+            (0, 5, true),
+            (2, 0, false),
+            (1, 2, false),
+            (0, 4, false),
+        ] {
+            let lands = c.repeat(colored) + &"C".repeat(others);
+            let (mut t, _) = setup(&lands, &["Helm of Awakening"]);
+            let spell = t.hand(P0, card);
+            assert_eq!(can_cast(&mut t, spell), ok, "{card}: {lands}");
+            if ok {
+                let spell = t.cast(P0, spell).go();
+                assert_eq!(spent(&t, spell), lands, "{card}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_spells_halves_are_settled_with_mana_that_may_be_spent_on_it() {
+    cr!("106.6", "601.2b", "601.2g", "601.2h");
+    interp!("hybrid-half-for-a-reduction");
+    // Ancient Ziggurat: "{T}: Add one mana of any color. Spend this mana only to cast a
+    // creature spell." It can't pay the {R} of {U}{R}{1}, so Riverwheel Sweep (Stormcatch
+    // Mentor: "{1} less") is cast for {U}{1}{W}.
+    let (mut t, bear) = setup("WUC", &["Stormcatch Mentor", "Ancient Ziggurat"]);
+    let sweep = t.hand(P0, "Riverwheel Sweep");
+    assert!(can_cast(&mut t, sweep));
+    let spell = t.cast(P0, sweep).target(bear).go();
+    assert_eq!(spent(&t, spell), "WUC");
+    // A creature spell takes it: Monastery Messenger {2/U}{2/R}{2/W}.
+    let (mut t, _) = setup("UC", &["Helm of Awakening", "Ancient Ziggurat"]);
+    let messenger = t.hand(P0, "Monastery Messenger");
+    assert!(can_cast(&mut t, messenger));
+    let spell = t.cast(P0, messenger).go();
+    assert_eq!(spent(&t, spell).len(), 3);
+}
+
+#[test]
+fn an_abilitys_halves_are_settled_with_mana_that_may_be_spent_on_it() {
+    cr!("106.6", "602.2b", "601.2b", "601.2g", "601.2h");
+    interp!("hybrid-half-for-a-reduction");
+    // Tazri's {2/U}{2/B}{2/R}{2/G} with Training Grounds ("{2} less"): the Ziggurat's mana
+    // can't pay the {R} of {U}{B}{R}, so it's activated for {U}{B}{2}.
+    let (mut t, _) = setup("UBCC", &["Training Grounds"]);
+    let ziggurat = t.battlefield(P0, "Ancient Ziggurat");
+    let tazri = t.battlefield(P0, "Tazri, Beacon of Unity");
+    t.activate(P0, tazri, 0, &[]).expect("{U}{B}{2}");
+    assert!(!tapped(&t, ziggurat));
+}
+
+#[test]
+fn a_symbol_the_reductions_take_whichever_its_half_is_not_asked_about() {
+    cr!("601.2b", "601.2f", "118.7c", "118.7e", "702.193b");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "Edgewalker",
+        "If you choose to pay such a cost with {W} or {B}, Edgewalker can reduce that part of the cost."
+    );
+    // Blessed Ghoul {W/B}, Edgewalker: "Cleric spells you cast cost {W}{B} less to cast. This
+    // effect reduces only the amount of colored mana you pay." {0} with either half.
+    let (mut t, _) = setup("", &["Edgewalker"]);
+    let ghoul = t.hand(P0, "Blessed Ghoul");
+    assert!(can_cast(&mut t, ghoul));
+    let spell = t.cast(P0, ghoul).go();
+    assert_eq!(spent(&t, spell), "");
+    assert!(payment_questions(&t).is_empty());
+    // Brawn, Amadeus Cho {1}{G/U}: "Power-up — {4}{G/U}", reduced by his mana cost the turn he
+    // entered: {3} with either half.
+    let (mut t, _) = setup("CCC", &[]);
+    let brawn = t.enter(P0, "Brawn, Amadeus Cho");
+    t.resolve_all();
+    t.activate(P0, brawn, 0, &[]).expect("{3}");
+    assert!(payment_questions(&t).is_empty());
+    // Any other turn it costs {4}{G/U}, and how the {G/U} is paid is chosen then.
+    let (mut t, _) = setup("GCCCC", &[]);
+    let brawn = t.battlefield(P0, "Brawn, Amadeus Cho");
+    t.g.turn.number = 3;
+    t.g.objects[brawn.0 as usize].entered_turn = 1;
+    t.activate(P0, brawn, 0, &[]).expect("{4}{G/U}");
+    assert_eq!(payment_questions(&t).len(), 1);
+}
+
+#[test]
+fn a_reduction_by_every_color_can_take_every_symbol() {
+    cr!("601.2b", "601.2f", "118.7c", "107.4e");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "Morophon, the Boundless",
+        "If a spell has hybrid mana symbols in its mana cost, you choose which half you will be paying before determining the total cost."
+    );
+    // Each symbol announced as its color: {0}.
+    for (card, ty) in [
+        ("Ulalek, Fused Atrocity", "Eldrazi"),
+        ("Reaper King", "Scarecrow"),
+        ("Karn, Gilded Guardian", "Golem"),
+    ] {
+        let (mut t, _) = setup("", &[]);
+        morophon(&mut t, ty);
+        let c = t.hand(P0, card);
+        assert!(can_cast(&mut t, c), "{card}");
+        let spell = t.cast(P0, c).go();
+        assert_eq!(spent(&t, spell), "", "{card}");
+        // Trinisphere raises it to {3}.
+        for (lands, ok) in [("CC", false), ("CCC", true)] {
+            let (mut t, _) = setup(lands, &[]);
+            t.battlefield(P1, "Trinisphere");
+            morophon(&mut t, ty);
+            let c = t.hand(P0, card);
+            assert_eq!(can_cast(&mut t, c), ok, "{card}");
+            assert_eq!(t.cast(P0, c).try_go().is_ok(), ok, "{card}");
+        }
+    }
+    // Ulalek {C/W}{C/U}{C/B}{C/R}{C/G} with the first two announced as {C}: {C}{C}.
+    for (lands, ok) in [("CC", true), ("CW", false)] {
+        let (mut t, _) = setup(lands, &[]);
+        morophon(&mut t, "Eldrazi");
+        let ulalek = t.hand(P0, "Ulalek, Fused Atrocity");
+        for a in [1, 1, 2, 2, 2] {
+            t.answer(P0, DecisionKind::Option, Answer::Index(a));
+        }
+        let r = t.cast(P0, ulalek).try_go();
+        assert_eq!(r.is_ok(), ok, "{lands}");
+        assert_eq!(payment_questions(&t).len(), 5);
+        if let Ok(spell) = r {
+            assert_eq!(spent(&t, spell), "CC");
+        }
+    }
+}
+
+#[test]
+fn an_alternative_costs_symbols_are_announced_before_the_reductions() {
+    cr!("118.9d", "601.2b", "601.2f", "702.74a");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "Vibrance",
+        "start with the mana cost or alternative cost you're paying (such as an evoke cost), add any cost increases, then apply any cost reductions."
+    );
+    // Vibrance {3}{R/G}{R/G}, evoke {R/G}{R/G}, with Morophon naming Elemental: announced as
+    // {R}{G}, the evoke cost is {0}; as {R}{R}, {R}.
+    let evoke = CastMethod::Keyword(KeywordKind::Evoke);
+    let (mut t, _) = setup("", &[]);
+    morophon(&mut t, "Elemental");
+    let vibrance = t.hand(P0, "Vibrance");
+    assert!(can_cast_by(&mut t, vibrance, &evoke));
+    assert!(!can_cast(&mut t, vibrance));
+    let spell = t.cast(P0, vibrance).method(evoke.clone()).go();
+    assert_eq!(spent(&t, spell), "");
+    let (mut t, _) = setup("R", &[]);
+    morophon(&mut t, "Elemental");
+    let vibrance = t.hand(P0, "Vibrance");
+    for _ in 0..2 {
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    }
+    let spell = t.cast(P0, vibrance).method(evoke).go();
+    assert_eq!(spent(&t, spell), "R");
+}
+
+#[test]
+fn convoke_and_improvise_pay_the_reduced_cost() {
+    cr!("601.2b", "601.2f", "702.51a", "702.51b", "702.126a");
+    interp!("hybrid-half-for-a-reduction");
+    // Inspiring Statuary: "Nonartifact spells you cast have improvise." Dragonclaw Strike
+    // {2/G}{2/U}{2/R} with Stormcatch Mentor ("{1} less"): {G}{U}{1}, the {1} by tapping it.
+    let (mut t, bear) = setup("UG", &["Stormcatch Mentor"]);
+    let statuary = t.battlefield(P0, "Inspiring Statuary");
+    let own = t.battlefield(P0, "Hill Giant");
+    let strike = t.hand(P0, "Dragonclaw Strike");
+    assert!(can_cast(&mut t, strike));
+    let targets = [Entity::Object(own), Entity::Object(bear)];
+    let spell = t.cast(P0, strike).targets(&targets).go();
+    assert_eq!(spent(&t, spell), "UG");
+    assert!(tapped(&t, statuary));
+    // Chief Engineer: "Artifact spells you cast have convoke." Karn, Gilded Guardian with Helm
+    // of Awakening: {W}{U}{B}{R}{1}, the blue Chief Engineer and Memnite paying {U} and {1}.
+    for (helper, ok) in [("Memnite", true), ("Mox Amber", false)] {
+        let (mut t, _) = setup("WBR", &["Helm of Awakening", helper]);
+        let engineer = t.battlefield(P0, "Chief Engineer");
+        let karn = t.hand(P0, "Karn, Gilded Guardian");
+        assert_eq!(can_cast(&mut t, karn), ok, "{helper}");
+        if ok {
+            let spell = t.cast(P0, karn).go();
+            assert_eq!(spent(&t, spell), "WBR");
+            let memnite = t.named_on_battlefield("Memnite")[0];
+            assert!(tapped(&t, engineer) && tapped(&t, memnite));
+        }
+    }
+}
+
+#[test]
+fn an_announced_x_is_reduced_before_the_hybrid_symbols_are_paid() {
+    cr!("107.3a", "601.2b", "601.2f", "602.2b", "118.7a");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "Training Grounds",
+        "Training Grounds can reduce the amount you pay for a creature's activated ability cost that includes {X}."
+    );
+    // Immortal Servitude {X}{W/B}{W/B}{W/B} with Goblin Electromancer ("{1} less") and X = 2:
+    // {1}{W/B}{W/B}{W/B}, any mix of white and black.
+    for (lands, ok) in [("WWBB", true), ("WBB", false)] {
+        let (mut t, _) = setup(lands, &["Goblin Electromancer"]);
+        let servitude = t.hand(P0, "Immortal Servitude");
+        let r = t.cast(P0, servitude).x(2).try_go();
+        assert_eq!(r.is_ok(), ok, "{lands}");
+        if let Ok(spell) = r {
+            assert_eq!(spent(&t, spell), lands);
+        }
+    }
+    // Fiend Artisan's "{X}{B/G}, {T}, Sacrifice another creature: ..." with Training Grounds
+    // ("{2} less") and X = 3: {1}{B/G}.
+    for (x, ok) in [(3, true), (4, false)] {
+        let (mut t, _) = setup("BC", &["Training Grounds", "Memnite"]);
+        let artisan = t.battlefield(P0, "Fiend Artisan");
+        t.answer(P0, DecisionKind::X, Answer::Number(x));
+        assert_eq!(t.activate(P0, artisan, 0, &[]).is_ok(), ok, "X = {x}");
+    }
+}
+
+#[test]
+fn a_half_announced_as_black_can_be_paid_with_life() {
+    cr!("601.2b", "601.2f", "118.13a");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "K'rrik, Son of Yawgmoth",
+        "you choose how you'll pay it before you do so. If you choose to pay {B} this way, K'rrik's ability allows you to pay life rather than pay that mana."
+    );
+    ruling!(
+        "K'rrik, Son of Yawgmoth",
+        "You can't pay 2 life to pay for generic mana in costs you pay"
+    );
+    // K'rrik: "For each {B} in a cost, you may pay 2 life rather than pay that mana." Beseech
+    // the Queen {2/B}{2/B}{2/B} with Helm of Awakening ("{1} less"): with no mana, {B}{B}{B};
+    // with a Wastes, {B}{B}{1}.
+    for (lands, life) in [("", 14), ("C", 16)] {
+        let (mut t, _) = setup(lands, &["K'rrik, Son of Yawgmoth", "Helm of Awakening"]);
+        let queen = t.hand(P0, "Beseech the Queen");
+        assert!(can_cast(&mut t, queen), "{lands}");
+        let spell = t.cast(P0, queen).go();
+        assert_eq!(spent(&t, spell), lands);
+        assert_eq!(t.life(P0), life, "{lands}");
+    }
+}
+
+#[test]
+fn converge_counts_the_colors_spent_on_the_reduced_cost() {
+    cr!("601.2b", "601.2f", "601.2h", "118.7a");
+    interp!("hybrid-half-for-a-reduction");
+    ruling!(
+        "Wildgrowth Archaic",
+        "if a spell or ability reduces the amount of mana it costs you to cast a spell with converge, you can't ignore that cost reduction in order to spend more colors of mana."
+    );
+    ruling!(
+        "Wildgrowth Archaic",
+        "If you choose to pay {2}, you can still use green mana to pay for one or both of the generic mana in that cost."
+    );
+    // Wildgrowth Archaic {2/G}{2/G}, "Converge — This creature enters with a +1/+1 counter on
+    // it for each color of mana spent to cast it.", with Helm of Awakening ("{1} less"):
+    // announced as {2}{2}, {3}; as {G}{2}, {G}{1}; as {G}{G}, {G}{G}.
+    for (answers, pool, mana, colors) in [
+        ([2, 2], "WUB", 3, 3),
+        ([2, 2], "GGG", 3, 1),
+        ([1, 2], "WG", 2, 2),
+        ([1, 1], "GG", 2, 1),
+        // {3}, not {4}: two of the five colors are left over.
+        ([2, 2], "WUBRG", 3, 3),
+    ] {
+        let (mut t, _) = setup("", &["Helm of Awakening"]);
+        for c in pool.chars() {
+            let m = [
+                ManaType::W,
+                ManaType::U,
+                ManaType::B,
+                ManaType::R,
+                ManaType::G,
+            ]
+            .into_iter()
+            .find(|m| letter(*m) == c)
+            .expect("a color");
+            t.g.players[P0.idx()].mana_pool.add_type(m, 1);
+        }
+        let archaic = t.hand(P0, "Wildgrowth Archaic");
+        for a in answers {
+            t.answer(P0, DecisionKind::Option, Answer::Index(a));
+        }
+        let spell = t.cast(P0, archaic).go();
+        assert_eq!(spent(&t, spell).len(), mana, "{answers:?} with {pool}");
+        t.resolve_all();
+        let archaic = t.named_on_battlefield("Wildgrowth Archaic")[0];
+        assert_eq!(
+            t.counters(archaic, counters::PLUS1),
+            colors,
+            "{answers:?} with {pool}"
+        );
+    }
+}
+
+#[test]
+fn an_invalid_answer_leaves_a_half_to_the_automatic_payment() {
+    cr!("601.2b", "601.2h");
+    interp!("hybrid-half-for-a-reduction");
+    interp!("default-first-listed-choice");
+    for bad in [
+        Answer::Index(99),
+        Answer::Number(1),
+        Answer::Bool(true),
+        Answer::Default,
+    ] {
+        let (mut t, bear) = setup("URC", &["Stormcatch Mentor"]);
+        let sweep = t.hand(P0, "Riverwheel Sweep");
+        for _ in 0..3 {
+            t.answer(P0, DecisionKind::Option, bad.clone());
+        }
+        let spell = t.cast(P0, sweep).target(bear).go();
+        assert_eq!(spent(&t, spell), "URC", "{bad:?}");
+        assert_eq!(payment_questions(&t).len(), 3, "{bad:?}");
+    }
 }

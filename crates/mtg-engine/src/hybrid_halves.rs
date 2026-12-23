@@ -105,6 +105,18 @@ pub struct Reduced {
     unannounced: Option<ManaSymbol>,
 }
 
+/// What the half announced for the hybrid symbols of one kind does to a cost once reduced
+/// (see [`reduced`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HalfEffect {
+    /// Nothing: the reductions take the symbols whichever half it is.
+    Reduced,
+    /// The symbols are still to be paid, with whichever half it is.
+    Paid,
+    /// It changes the cost otherwise.
+    Matters,
+}
+
 /// A cost's mana as symbols in a canonical order, its generic mana apart.
 fn canonical(cost: &Cost) -> (u32, Vec<ManaSymbol>) {
     let Some(m) = &cost.mana else {
@@ -297,35 +309,47 @@ pub(crate) fn reduced(
             v.sort_unstable();
             Some(v)
         };
-        // A kind's half doesn't matter if, whatever the others are, paying one more symbol
-        // with its second half only puts that half in the reduced costs in place of the
-        // first.
+        // What the half of a kind's symbols does, whatever the others are: paying one more
+        // symbol with its second half can put that half in the reduced costs in place of the
+        // first (the symbol is still to be paid), or leave them as they are (the reductions
+        // take the symbol, whichever its half).
         let mut stride = assignments.len();
-        let matters: Vec<bool> = open
+        let effects: Vec<HalfEffect> = open
             .iter()
             .enumerate()
             .map(|(i, o)| {
                 stride /= o.count as usize + 1;
-                (0..assignments.len()).any(|n| {
-                    if assignments[n][i] == o.count {
-                        return false;
-                    }
-                    let first = less(&keys[n], o.first);
-                    first.is_none() || first != less(&keys[n + stride], o.second)
-                })
+                let each = |f: &dyn Fn(&[Key], &[Key]) -> bool| {
+                    (0..assignments.len())
+                        .filter(|n| assignments[*n][i] < o.count)
+                        .all(|n| f(&keys[n], &keys[n + stride]))
+                };
+                if each(&|first, second| first == second) {
+                    HalfEffect::Reduced
+                } else if each(&|first, second| {
+                    let rest = less(first, o.first);
+                    rest.is_some() && rest == less(second, o.second)
+                }) {
+                    HalfEffect::Paid
+                } else {
+                    HalfEffect::Matters
+                }
             })
             .collect();
+        let matters = |i: usize| effects[i] == HalfEffect::Matters;
         let mut ways: Vec<HalfWay> = Vec::new();
         let mut seen: Vec<&Vec<Key>> = Vec::new();
         for (n, a) in assignments.iter().enumerate() {
             // The kinds whose half doesn't matter stay open.
-            if a.iter().zip(&matters).any(|(k, m)| *k > 0 && !m) || seen.contains(&&keys[n]) {
+            if a.iter().enumerate().any(|(i, k)| *k > 0 && !matters(i)) || seen.contains(&&keys[n])
+            {
                 continue;
             }
             seen.push(&keys[n]);
             for mut way in results[n].iter().cloned() {
                 if let Some(m) = way.cost.mana.as_mut() {
-                    for (o, _) in open.iter().zip(&matters).filter(|(_, m)| !**m) {
+                    let still_paid = open.iter().zip(&effects);
+                    for (o, _) in still_paid.filter(|(_, e)| **e == HalfEffect::Paid) {
                         let mut left = o.count;
                         for s in m.symbols.iter_mut() {
                             if left > 0 && *s == o.first {
@@ -352,9 +376,9 @@ pub(crate) fn reduced(
             ways,
             unannounced: open
                 .iter()
-                .zip(&matters)
-                .find(|(o, m)| **m && o.unasked)
-                .map(|(o, _)| o.symbol),
+                .enumerate()
+                .find(|(i, o)| matters(*i) && o.unasked)
+                .map(|(_, o)| o.symbol),
         }
     })
 }
@@ -396,15 +420,24 @@ pub(crate) fn announce(
 }
 
 /// The halves left to the automatic payment, settled as the total cost is determined: those
-/// of the first of `ways` that `payable` accepts (the first of all if none). Returns the
-/// total costs they allow, one for each order of the reductions that makes a different one
-/// (with how much of its generic mana X still represents).
-pub(crate) fn settle(ways: Vec<HalfWay>, payable: impl Fn(&HalfWay) -> bool) -> Vec<(Cost, u32)> {
+/// of the first of `ways` that can be paid (`payable`), with the mana that may be spent on it
+/// (`true`: with the restrictions on how mana may be spent, CR 106.6, that a check whether
+/// something could be cast or activated leaves out). If none can, those of the first that check
+/// accepts (`false`), or of the first of all. Returns the total costs they allow, one for
+/// each order of the reductions that makes a different one (with how much of its generic mana
+/// X still represents).
+pub(crate) fn settle(
+    ways: Vec<HalfWay>,
+    payable: impl Fn(&HalfWay, bool) -> bool,
+) -> Vec<(Cost, u32)> {
     let halves = |w: &HalfWay| w.halves;
     let first = halves(&ways[0]);
     let settled = match ways.iter().all(|w| w.halves == first) {
         true => first,
-        false => ways.iter().find(|w| payable(w)).map_or(first, halves),
+        false => [true, false]
+            .into_iter()
+            .find_map(|restrictions| ways.iter().find(|w| payable(w, restrictions)))
+            .map_or(first, halves),
     };
     ways.into_iter()
         .filter(|w| w.halves == settled)

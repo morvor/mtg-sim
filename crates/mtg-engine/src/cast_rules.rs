@@ -282,8 +282,27 @@ fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) ->
     let Some(m) = cost.mana.as_mut() else {
         return false;
     };
+    // The symbol of the total cost each symbol of the mana cost is; none, if a cost reduction
+    // took it. (`of`: by the total cost's symbols.)
+    let total = m.symbols.clone();
+    let mut of: Vec<Option<usize>> = vec![None; total.len()];
+    let mut halved: Vec<usize> = Vec::new();
+    for (i, s) in mana_cost.symbols.iter().enumerate() {
+        match (0..total.len()).find(|j| of[*j].is_none() && total[*j] == *s) {
+            Some(j) => of[j] = Some(i),
+            None if crate::cost_rules::halves(*s).is_some() => halved.push(i),
+            None => {}
+        }
+    }
+    // A hybrid symbol whose half was announced before the reductions applied is a symbol of
+    // that half (`hybrid_halves`).
+    let whole: Vec<bool> = of.iter().map(Option::is_some).collect();
+    for i in halved {
+        let mut seen = whole.clone();
+        find_half(i, &mana_cost.symbols, &total, &mut of, &mut seen);
+    }
     let mut changed = false;
-    for s in mana_cost.symbols.iter() {
+    for (j, s) in total.iter().enumerate().filter(|(j, _)| of[*j].is_some()) {
         let to = match s.paid_with_any_mana_by() {
             Some(_) if limited => continue,
             Some(any) => any,
@@ -291,29 +310,39 @@ fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) ->
             None if *s == ManaSymbol::Colorless => ManaSymbol::AnyTypeColorless,
             None => continue,
         };
-        if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
-            *t = to;
-            changed = true;
-            continue;
-        }
-        // A hybrid symbol of the mana cost whose half was announced before the cost
-        // reductions applied (`hybrid_halves`).
-        let mut halves = crate::cost_rules::halves(*s).into_iter().flatten();
-        let half = halves.find_map(|h| {
-            let h = crate::cost_rules::half_symbol(h);
-            let to = match h {
-                ManaSymbol::Colorless => ManaSymbol::AnyTypeColorless,
-                h => h.paid_with_any_mana_by()?,
-            };
-            let at = m.symbols.iter().position(|t| *t == h)?;
-            Some((at, to))
-        });
-        if let Some((at, to)) = half {
-            m.symbols[at] = to;
-            changed = true;
-        }
+        m.symbols[j] = to;
+        changed = true;
     }
     changed
+}
+
+/// Finds the hybrid symbol `i` of `mana_cost` one of the symbols of `total` not `seen` that's
+/// one of its halves, moving others found before (in `of`) to their other half's if need be:
+/// the halves announced as {W}{G} for {G/W}{G/U} are both found. The last ones first: the
+/// halves follow the cost's other symbols (`hybrid_halves::reduced`), such as those of an
+/// increase or an additional cost.
+fn find_half(
+    i: usize,
+    mana_cost: &[ManaSymbol],
+    total: &[ManaSymbol],
+    of: &mut [Option<usize>],
+    seen: &mut [bool],
+) -> bool {
+    let halves = crate::cost_rules::halves(mana_cost[i])
+        .into_iter()
+        .flatten();
+    let halves: Vec<ManaSymbol> = halves.map(crate::cost_rules::half_symbol).collect();
+    for j in (0..total.len()).rev() {
+        if seen[j] || !halves.contains(&total[j]) {
+            continue;
+        }
+        seen[j] = true;
+        if of[j].is_none_or(|k| find_half(k, mana_cost, total, of, seen)) {
+            of[j] = Some(i);
+            return true;
+        }
+    }
+    false
 }
 
 /// The [`GameRule::SpendAnyTypeForOneSpell`] permissions `p` has, earliest first (their
