@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 use super::vg5_common::*;
+use super::vg5_exile::target_bounds;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::keywords::KeywordKind;
@@ -614,6 +615,9 @@ fn vg5_detain_goad_earthbend() {
             t.resolve_all();
             assert_eq!(pt(t, island), (6, 6));
             assert_eq!(t.zone(card), Zone::Exile, "flashback");
+            after_turn(t);
+            assert_eq!(pt(t, island), (6, 6), "not only this turn");
+            assert!(is_a(t, island, CardType::Creature) && kw(t, island, KeywordKind::Haste));
             // It dies: it comes back tapped, a plain Island.
             kill(t, island);
             let back = t.named_on_battlefield("Island");
@@ -621,6 +625,19 @@ fn vg5_detain_goad_earthbend() {
             assert!(tapped(t, back[0]) && ctrl(t, back[0]) == P0);
             assert!(!is_a(t, back[0], CardType::Creature));
             assert_eq!(t.counters(back[0], "+1/+1"), 0);
+            // One that's a 3/3 until end of turn is a 0/0 now, and after it. X is 2.
+            let mut t = TestGame::new(2);
+            let ape = t.battlefield(P0, "Treetop Village");
+            mana(&mut t, P0, "GC");
+            t.activate(P0, ape, 1, &[]).expect("animated");
+            t.resolve_all();
+            assert_eq!(pt(&t, ape), (3, 3));
+            cast_resolve(&mut t, P0, n, &[obj(ape)]);
+            assert_eq!(pt(&t, ape), (2, 2));
+            assert!(kw(&t, ape, KeywordKind::Trample));
+            after_turn(&mut t);
+            assert_eq!(pt(&t, ape), (2, 2));
+            assert!(!kw(&t, ape, KeywordKind::Trample));
             // Exiled: so too. With one Forest, X is 1.
             let mut t = TestGame::new(2);
             let island = t.battlefield(P0, "Island");
@@ -690,6 +707,7 @@ fn vg5_exchanges_of_control() {
             t.answer_targets(P0, &[obj(a), obj(b)]);
             t.cast(P0, c).go();
             offers(t, &[obj(a), obj(b), obj(same)], &[obj(mine), obj(axe)]);
+            assert_eq!(target_bounds(t), (2, 2), "of three");
             t.resolve_all();
             assert_eq!([a, b, same, mine].map(|x| ctrl(t, x)), [P2, P1, P1, P0]);
             t.advance_to(P1, Step::Upkeep);
@@ -724,6 +742,7 @@ fn vg5_exchanges_of_control() {
             let thopter = t.battlefield(P0, "Ornithopter");
             let axe = t.battlefield(P1, "Bonesplitter");
             let bears = t.battlefield(P1, "Grizzly Bears");
+            let giant = t.battlefield(P1, "Hill Giant");
             let lands = [P0, P1].map(|p| t.battlefield(p, "Forest"));
             // No other permanent is an enchantment: it can never be a target.
             let anthem = t.battlefield(P1, "Glorious Anthem");
@@ -733,9 +752,11 @@ fn vg5_exchanges_of_control() {
             t.cast(P0, c).method(plot.clone()).go();
             offers(
                 t,
-                &[obj(thopter), obj(axe), obj(bears)],
+                &[obj(thopter), obj(axe), obj(bears), obj(giant)],
                 &[obj(lands[0]), obj(lands[1]), obj(anthem)],
             );
+            // (Three of them are creatures.)
+            assert_eq!(target_bounds(t), (2, 2));
             t.resolve_all();
             assert_eq!(
                 [thopter, axe, bears, anthem].map(|x| ctrl(t, x)),

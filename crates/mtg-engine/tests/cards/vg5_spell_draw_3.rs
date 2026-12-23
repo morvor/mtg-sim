@@ -186,6 +186,7 @@ fn targets_and_a_card() {
                 *t = TestGame::new(2);
                 let a = t.battlefield(P0, "Hill Giant");
                 let b = t.battlefield(P1, "Grizzly Bears");
+                let other = t.battlefield(P1, "Craw Wurm");
                 let r = t.battlefield(P1, "Sol Ring");
                 let all = objs(&[a, b]);
                 let c = pay(t, P0, n);
@@ -195,8 +196,9 @@ fn targets_and_a_card() {
                     .go();
                 assert_eq!(costs_offered(t).len(), 1);
                 assert_eq!(tapped(t, a), team);
-                targets_were(t, 0, &all, (1, 2));
+                targets_were(t, 0, &objs(&[a, b, other]), (1, 2));
                 t.resolve_all();
+                assert_eq!(pt(t, other), (6, 4), "not a target");
                 assert_eq!(pt(t, a), if both { (5, 4) } else { (3, 3) });
                 assert_eq!(pt(t, b), (4, 3));
                 assert!(t.on_battlefield(r));
@@ -841,7 +843,7 @@ fn a_question_says_what_it_decides() {
         cast_resolve(t, P0, n, &[pl(P1)]);
     };
     // The card, how it's played, who is asked, and one of the questions they're asked.
-    let rows: [(&str, Play, PlayerId, &str); 32] = [
+    let rows: [(&str, Play, PlayerId, &str); 33] = [
         // "... untap up to five lands, ..."
         (
             "Finale of Revelation",
@@ -1010,7 +1012,7 @@ fn a_question_says_what_it_decides() {
                 cast_resolve(t, P0, n, &[obj(b)]);
             },
             P1,
-            "Put Wind Drake on your choice of the top or bottom of their library",
+            "Put Wind Drake on your choice of the top or bottom of its owner's library",
         ),
         // "Strike a Deal — You and target opponent each draw two cards."
         (
@@ -1021,6 +1023,17 @@ fn a_question_says_what_it_decides() {
             },
             P0,
             "target opponent",
+        ),
+        // "When this creature enters, you may pay {1}{U} any number of times. ..."
+        (
+            "Spectral Adversary",
+            |t, n| {
+                t.lands(P0, "Island", 2);
+                t.enter(P0, n);
+                t.resolve_all();
+            },
+            P0,
+            "You may pay {1}{U} any number of times.",
         ),
         // "For each land, destroy that land unless any player pays 1 life."
         (

@@ -548,6 +548,9 @@ fn discards_as_you_choose() {
             chose_from(t, P0, &theirs, (2, 2));
             not_asked(t, P1);
             showed(t, P1, &[]); // P0 looks: the hand isn't revealed.
+            let log = t.dump_log();
+            let look = "P0 looks at P1's hand: Shock";
+            assert!(log.lines().any(|l| l.contains(look)), "{log}");
             discarded(t, P1, &[theirs[1], theirs[3]], Some(P0));
             kept(t, P0, &mine[..1]);
             // X is 2 and one card in the opponent's hand; and X is 0.

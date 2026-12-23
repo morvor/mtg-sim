@@ -279,6 +279,7 @@ fn vg5_changing_lands_words_targets_and_armies() {
             cast_resolve(&mut t, P0, n, &[]);
             assert_eq!(all_tokens(&t, P0), vec![army]);
             assert_eq!(pt(&mut t, army), (4, 4));
+            after_turn(&mut t);
             for s in ["Goblin", "Zombie", "Army"] {
                 assert!(t.obj_now(army).chars.has_subtype(s), "{s}");
             }

@@ -589,7 +589,7 @@ fn vg5_exile_and_return() {
                 &[obj(giant), obj(stolen)],
                 &[obj(bird), obj(theirs), obj(copter)],
             );
-            assert!(t.on_battlefield(giant) && !tapped(t, giant));
+            assert!(blinked(t, giant) && t.on_battlefield(giant) && !tapped(t, giant));
             assert_eq!(pt(t, giant), (3, 3), "a new object without counters");
             assert!(t.on_battlefield(axe) && t.obj_now(axe).attached_to.is_none());
             assert_eq!(t.zone(aura), Zone::Graveyard(P0));
@@ -599,7 +599,7 @@ fn vg5_exile_and_return() {
             mana(t, P0, "U");
             t.cast(P0, copy).target(stolen).go();
             t.resolve_all();
-            assert!(t.on_battlefield(stolen));
+            assert!(blinked(t, stolen) && t.on_battlefield(stolen));
             assert_eq!(t.obj_now(stolen).controller, P1);
         }),
         ("Twining Twins // Swift Spiral", |t, n| {
@@ -643,11 +643,17 @@ fn vg5_exile_and_return() {
             let big = t.battlefield(P1, "Colossal Dreadmaw");
             let angel = t.battlefield(P1, "Serra Angel");
             let ench = t.battlefield(P1, "Propaganda");
+            let jace = t.battlefield(P1, "Jace Beleren");
             cast_resolve(t, P0, n, &[obj(small)]);
-            offers(t, &[obj(small), obj(axe), obj(mine)], &[obj(ench), pl(P1)]);
+            offers(
+                t,
+                &[obj(small), obj(axe), obj(mine)],
+                &[obj(ench), obj(jace), pl(P1)],
+            );
             assert_eq!(target_bounds(t), (0, 1), "up to one");
             assert!(exiled(t, small));
             assert_eq!((damage(t, mine), damage(t, big)), (4, 4));
+            assert_eq!(t.counters(jace, "loyalty"), 3, "not a creature");
             assert_eq!(t.zone(angel), Zone::Graveyard(P1));
             assert_eq!(lives(t, 2), [20, 20]);
             t.advance_to(P0, Step::PostcombatMain);

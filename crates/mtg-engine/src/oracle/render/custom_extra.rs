@@ -892,7 +892,7 @@ impl Renderer<'_> {
 
 /// The cost of "you may pay [cost] any number of times" with the times counted as X:
 /// a payment repeated until the player declines, counted, then X set to the count.
-fn paid_any_number_of_times(e: &Effect) -> Option<&Cost> {
+pub(super) fn paid_any_number_of_times(e: &Effect) -> Option<&Cost> {
     let Effect::Seq(v) = e else {
         return None;
     };

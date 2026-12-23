@@ -381,7 +381,9 @@ fn vg5_rules_for_spells_and_lands() {
             assert_eq!(ways(t, P0, other), [CastMethod::Normal]);
             let second = t.hand(P0, n);
             let giant = t.battlefield(P1, "Siege Mastodon");
+            let axe = t.battlefield(P1, "Bonesplitter");
             act(t, P0, second, "gets -3/-1", &[obj(giant)]).expect("{B}, discard");
+            offers(t, &[obj(giant)], &[obj(axe)]);
             t.resolve_all();
             assert_eq!(pt(t, giant), (0, 4));
             // The discarded Proft is the seventh card.

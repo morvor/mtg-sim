@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use super::vg5_common::*;
+use super::vg5_discard_common::showed;
 use super::vg5_exile::*;
 use super::vg5_exile_2::{lives, p1_attacks};
 use mtg_engine::decision::{Action, Decision, SpecialAction};
@@ -233,6 +234,7 @@ fn vg5_exiling_from_hands_and_graveyards() {
             t.answer_choose(P0, &[obj(mine[0])]);
             cast_resolve(t, P0, n, &[pl(P1)]);
             offers(t, &[pl(P1)], &[pl(P0)]);
+            showed(t, P1, &cs);
             assert_eq!(t.zone(cs[1]), Zone::Graveyard(P1));
             assert_eq!(t.hand_size(P1), 2);
             assert_eq!(last_choice(t), (P0, 1, 1));
@@ -272,6 +274,7 @@ fn vg5_exiling_from_hands_and_graveyards() {
             t.answer_choose(P0, &[obj(giant)]);
             cast_resolve(t, P0, n, &[pl(P1)]);
             offers(t, &[pl(P1)], &[pl(P0)]);
+            showed(t, P1, &[&[axe, giant][..], &others].concat());
             assert_eq!(last_choice(t), (P0, 1, 1));
             assert_eq!(last_offered(t), [obj(axe), obj(giant)]);
             assert!(exiled(t, giant));
@@ -314,6 +317,7 @@ fn vg5_exiling_from_hands_and_graveyards() {
             t.answer_choose(P0, &[obj(three)]);
             cast_resolve(t, P0, n, &[pl(P1)]);
             offers(t, &[pl(P0), pl(P1)], &[]);
+            showed(t, P1, &[three, four, two, land]);
             assert_eq!(last_choice(t), (P0, 1, 1));
             assert_eq!(last_offered(t), [obj(three), obj(four)]);
             assert!(exiled(t, three));

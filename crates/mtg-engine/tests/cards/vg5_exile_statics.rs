@@ -58,9 +58,11 @@ fn vg5_statics_with_exile() {
             let opt = t.graveyard(P0, "Opt");
             let theirs = t.graveyard(P1, "Hill Giant");
             let maw = t.battlefield(P1, "Colossal Dreadmaw");
+            let axe = t.battlefield(P1, "Bonesplitter");
             let c = pay(t, P0, n);
             t.answer_choose(P0, &[obj(cs[0]), obj(cs[2])]);
             t.cast(P0, c).x(2).target(maw).go();
+            offers(t, &[obj(maw)], &[obj(axe)]);
             let x = t.asked().into_iter().find_map(|(_, d)| match d {
                 Decision::ChooseX { min, max, .. } => Some((min, max)),
                 _ => None,
@@ -286,6 +288,10 @@ fn vg5_statics_with_exile() {
                 t.resolve_all();
             }
             let etching = t.named_on_battlefield("Etching of Kumano")[0];
+            assert!(
+                blinked(t, saga) && t.g.current(saga) == etching,
+                "chapter III"
+            );
             assert_eq!(t.obj_now(etching).controller, P0);
             kill(t, a);
             assert!(exiled(t, a), "a spell, before it came");

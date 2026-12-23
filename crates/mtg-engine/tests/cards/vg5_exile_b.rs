@@ -196,6 +196,8 @@ fn damage_that_exiles_what_would_die() {
             let jace = t.battlefield(P1, "Jace Beleren");
             let chandra = t.battlefield(P1, "Chandra, Pyromaster");
             t.battlefield(P1, "Mind Stone");
+            // An 8/6 Vehicle isn't a creature.
+            t.battlefield(P0, "Aradara Express");
             plays(t, n, &[], &[obj(jace)]);
             legal(t, &ents(&[giant, bear, big, jace, chandra]));
             assert_eq!(t.zone(jace), Zone::Exile, "a planeswalker is exiled too");

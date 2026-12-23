@@ -140,6 +140,7 @@ fn granted_abilities_that_discard() {
                 assert_eq!(r.len(), 1, "one card");
                 let hit = r[0] == hand[0];
                 discarded(&t, P1, &hand[..hit as usize], Some(P0));
+                not_asked(&t, P1);
                 shown.insert(hit);
             }
             assert_eq!(shown.len(), 2, "at random");

@@ -89,6 +89,16 @@ pub fn exiled(t: &TestGame, id: ObjectId) -> bool {
     t.zone(id) == Zone::Exile
 }
 
+/// Whether the permanent `id` was exiled and has left exile again ("exile ..., then return
+/// it").
+pub fn blinked(t: &TestGame, id: ObjectId) -> bool {
+    let next = |o: ObjectId| t.g.obj(o).next;
+    std::iter::successors(Some(id), |o| next(*o))
+        .filter(|o| t.g.obj(*o).zone == Zone::Battlefield)
+        .filter_map(next)
+        .any(|o| t.g.obj(o).zone == Zone::Exile && next(o).is_some())
+}
+
 /// The least and most modes offered by P0's last mode choice.
 pub fn mode_bounds(t: &TestGame) -> (u32, u32) {
     t.asked()
@@ -329,7 +339,7 @@ fn vg5_modal_spells_that_exile() {
                 &[obj(ench), obj(theirs), obj(three)],
             );
             let new = t.g.current(giant);
-            assert_ne!(new, giant, "it left and came back");
+            assert!(blinked(t, giant));
             assert!(t.on_battlefield(new) && !tapped(t, new));
             assert_eq!(t.counters(new, "+1/+1"), 0, "a new object");
             assert_eq!(t.obj_now(new).controller, P0);
@@ -347,7 +357,7 @@ fn vg5_modal_spells_that_exile() {
             let stolen = t.battlefield(P0, "Hill Giant");
             owned_by(t, stolen, P1);
             cast_modes(t, n, &[0, 1], &[obj(stolen), obj(art)]);
-            assert!(t.on_battlefield(stolen) && t.on_battlefield(art));
+            assert!(blinked(t, stolen) && t.on_battlefield(stolen) && t.on_battlefield(art));
             assert_eq!(t.obj_now(stolen).controller, P1, "its owner's control");
             assert_eq!(t.obj_now(art).controller, P0);
         }),

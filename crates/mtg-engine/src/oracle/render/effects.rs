@@ -661,6 +661,18 @@ impl Renderer<'_> {
             } if matches!(effect.as_ref(), Effect::RepeatThisProcess) => {
                 "you may repeat this process {opt:any number of times}".into()
             }
+            // "You may pay {1}{U} any number of times" (else read with what follows it,
+            // `seq_extra`), as a question of its own.
+            Effect::May {
+                who: PlayerRef::You,
+                effect,
+            } if self.names.is_some()
+                && super::custom_extra::paid_any_number_of_times(effect).is_some() =>
+            {
+                let c = super::custom_extra::paid_any_number_of_times(effect);
+                let c = c.map(|c| self.cost(c)).unwrap_or_default();
+                format!("you may pay {c} any number of times")
+            }
             Effect::May { who, effect } => self.may(who, effect),
             // "Then each player who searched their library this way shuffles."
             Effect::ForEachPlayer {
@@ -1259,8 +1271,13 @@ impl Renderer<'_> {
                 }
                 let w = self.sel(what, Case::Obj);
                 let choice = if you { "your" } else { "their" };
+                // (Asked of a player: whose library it is depends on the object.)
+                let whose = match self.names {
+                    Some(_) => "its owner's",
+                    None => "{alt:their|its owner's|your}",
+                };
                 let vp = format!(
-                    "put {w} on {choice} choice of the top or bottom of {{alt:their|its owner's|your}} library"
+                    "put {w} on {choice} choice of the top or bottom of {whose} library"
                 );
                 return self.with_subject(who, &vp, false);
             }
