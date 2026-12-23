@@ -24,6 +24,9 @@ Regenerate with `mtg-tools interpretations --write`.
 | 12 | `entering-event-includes-its-controller-for-range` | switch: only the entering permanent must be in range (a battle through its protector) | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
 | 16 | `entry-order-chosen-before-control-changes` | switch: the player they now enter under (the Gather Specimens player) picks the order | "on #16 I'm fairly confident that you choose", Dec 23 |
 | 22 | `entering-counter-addition-goes-to-the-controllers-part` | **deferred**: decide with `entering-counter-modifiers-after-enters-with` ("Revisit later") | "let's wait until the revisit and handle these together", Dec 23 |
+| 5 | `could-attack-if-its-cost-to-attack-could-be-paid` | switch to (A): a creature that could attack only if a cost were paid "couldn't attack" and is spared; one that could have attacked some player, planeswalker or battle without paying is still destroyed | "Change all three", Dec 23 |
+| 6 | `could-block-judged-as-the-exchange-happens` | tapped blockers: keep; switch for menace: judge the blockers an attacker would end up with as a block, so menace and similar limits count (General Jarkeld, Sorrow's Path) | "Change all three", Dec 23 |
+| 2 | `static-effect-continuing-after-its-source-leaves-keeps-its-objects` | switch: until end of turn the effect applies to every noncreature artifact at each moment, newcomers included | "Change all three", Dec 23 |
 
 ## Notes
 
