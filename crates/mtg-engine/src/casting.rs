@@ -1692,9 +1692,34 @@ impl Game {
         if let Some(id) = tapped {
             crate::kw::play_permission_terms::end_lands_enter_tapped(self, id);
         }
-        // (A land whose own replacement puts it onto the battlefield in place of the move, "If
-        // ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the battlefield.",
-        // was still played, CR 305.1, 701.18a, 614.6: `zones::own_move`.)
+        // A land whose own replacement puts it onto the battlefield in place of the move
+        // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
+        // battlefield.") was still played (CR 305.1, 701.18a): the permanent it became is
+        // the one the card's move onto the battlefield made, even if it has left again
+        // since (Land Equilibrium's "then sacrifices a land of their choice"), as for a
+        // land entering by its own move. That move is the land play as modified (CR
+        // 614.6), so it entered by being played, not "without being played". (It's the
+        // last instruction of the replacement's effect: its event is still waiting to be
+        // checked for triggers.)
+        let new = new.or_else(|| {
+            let mut entered = None;
+            for e in self.events.iter_mut() {
+                if let Event::ZoneChange {
+                    old,
+                    new,
+                    to: Zone::Battlefield,
+                    cause,
+                    ..
+                } = e
+                {
+                    if *old == card {
+                        *cause = MoveCause::PlayLand;
+                        entered = Some(*new);
+                    }
+                }
+            }
+            entered
+        });
         if let Some(n) = new {
             // CR 400.7i: grants to lands played this way apply to the new permanent.
             crate::zones::land_played(self, p, card, n);

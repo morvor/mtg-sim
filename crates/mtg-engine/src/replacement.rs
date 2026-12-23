@@ -62,9 +62,6 @@ pub struct EtbInfo {
     /// have, links included (abilities a copy effect gives are linked per copy effect,
     /// CR 607.5, 707.7).
     pub copy_effect: Option<u32>,
-    /// That copy effect has it enter tapped ("enter tapped as a copy of any land on the
-    /// battlefield", Vesuva).
-    pub copy_tapped: bool,
     /// Copy effects it was to enter with before a later "enter as a copy" replacement chose
     /// something else to copy (Body Double entering as a copy of Vesuvan Shapeshifter,
     /// whose own ability has it enter as a copy of another creature): (copied object, its
@@ -130,35 +127,6 @@ impl EtbInfo {
             self.earlier_copies
                 .push((src, values, self.copy_exceptions.clone(), id));
         }
-    }
-
-    /// What the object was as it was to enter (`before`), for the event its own replacement
-    /// effect put in place of that one ("If you do, put this artifact onto the
-    /// battlefield."): the spell that was cast, the face that's up, and the copy it would
-    /// have been (Phyrexian Metamorph entering as a copy of Mox Diamond), which "enter tapped
-    /// as a copy" makes tapped too. Not how other replacement effects had it enter ("enters
-    /// tapped", register `land-played-this-way-enters-tapped-is-ordered`); what the instruction
-    /// that has it enter says is `zones::ToldEntry`'s.
-    pub(crate) fn same_object(&mut self, before: &EtbInfo) {
-        self.cast = before.cast.clone();
-        self.face = before.face;
-        self.transformed = before.transformed;
-        self.copy_of = before.copy_of;
-        self.copy_exceptions = before.copy_exceptions.clone();
-        self.copy_extras = before.copy_extras.clone();
-        self.copy_values = before.copy_values.clone();
-        self.copy_effect = before.copy_effect;
-        self.copy_tapped = before.copy_tapped;
-        self.earlier_copies = before.earlier_copies.clone();
-        self.copiable_mods = before.copiable_mods.clone();
-        self.tapped |= before.copy_tapped;
-        // "As this artifact enters, you may have it become a copy of ..." (Cursed Mirror).
-        self.as_enters_effects = before
-            .as_enters_effects
-            .iter()
-            .filter(|e| matches!(e.layer1, Some(Layer1::Copy { .. })))
-            .cloned()
-            .collect();
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -464,9 +432,7 @@ impl Game {
         let log = crate::replace_log::begin(self, &ev, "replace");
         // What replacement effects do is part of the event they modify: no trigger check
         // happens in the middle (see `trigger_timing`).
-        let outer = self.zones.told_entry.take();
         let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None));
-        self.zones.told_entry = outer;
         crate::replace_log::end(self, log, &out);
         out
     }
@@ -606,7 +572,6 @@ impl Game {
                 // CR 614.12: which effects modify how a permanent enters, and how, is
                 // determined from the permanent as it would exist on the battlefield.
                 ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                    crate::zones::note_told_entry(self, &m.etb);
                     let m = m.clone();
                     let ev2 = ev.clone();
                     let (mut entry, as_it_would_exist, still_applying) = self
@@ -2571,7 +2536,6 @@ impl Game {
                     // "It enters as a copy of one of those cards" (CR 707.9).
                     if let Some(o) = em.copy_of {
                         m.etb.keep_earlier_copy(self);
-                        m.etb.copy_tapped = false;
                         // CR 707.9e, 707.9g: as for `EnterAsCopy`.
                         m.etb.copy_exceptions = std::mem::take(&mut m.etb.own_copy_exceptions);
                         m.etb.copy_extras = std::mem::take(&mut m.etb.own_copy_extras);
@@ -2656,7 +2620,6 @@ impl Game {
                     m.etb.copy_values = Some((*o, Box::new(self.obj(*o).copiable.clone())));
                     m.etb.copy_effect = Some(self.new_effect_id());
                     // "Enter tapped as a copy of": only as a copy (Vesuva's rulings).
-                    m.etb.copy_tapped = tapped;
                     if tapped {
                         m.etb.tapped = true;
                     }
@@ -3135,19 +3098,13 @@ impl Game {
                     self.post_replacement_effects.push((c, *effect));
                     return vec![];
                 }
-                // What they do with an object whose entering they replace is what its event
-                // becomes.
-                let own = crate::zones::begin_own_event(self, &ev);
                 self.repl_context.push(applied.to_vec());
                 // The instructions effects applied earlier left for after the modified
                 // event wait for it: the events these instructions cause (Heart of
                 // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
                 self.rider_scope(|g| g.exec(&effect, &mut c));
                 self.repl_context.pop();
-                crate::zones::end_own_event(self, own)
-                    .map(ReplEvent::Move)
-                    .into_iter()
-                    .collect()
+                vec![]
             }
             (ReplacementAction::Also(effect), ev) => {
                 let mut c = ctx.clone();

@@ -20,7 +20,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::*;
-use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
+use crate::replacement::{MoveEv, ReplEvent};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
@@ -129,78 +129,6 @@ pub struct ZoneState {
     /// be bestowed with the check's other actions (CR 702.103f, 704.3).
     #[serde(skip)]
     pub sba_unbestow: Vec<ObjectId>,
-    /// While instructions replacing an object's entering are carried out ("If this land
-    /// would enter, sacrifice a Forest instead. If you do, put this land onto the
-    /// battlefield."): that event ([`begin_own_event`]).
-    #[serde(skip)]
-    pub own_event: Option<Box<OwnEvent>>,
-    /// While replacement effects are applied to an object's entering: how what has it enter
-    /// said it would, before any of them ([`ToldEntry`]).
-    #[serde(skip)]
-    pub told_entry: Option<ToldEntry>,
-}
-
-/// What the instruction that has an object enter the battlefield says about how it does:
-/// "tapped", "with a finality counter on it", "It's a 1/1 Spirit creature with flying in
-/// addition to its other types." (CR 611.2e).
-#[derive(Clone, Debug)]
-pub struct ToldEntry {
-    tapped: bool,
-    counters: Vec<(CounterKind, u32)>,
-    attacking: Option<Entity>,
-    blocking: Option<ObjectId>,
-    attach_to: Option<Entity>,
-    attach_specified: bool,
-    with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
-}
-
-impl ToldEntry {
-    fn of(etb: &EtbInfo) -> ToldEntry {
-        ToldEntry {
-            tapped: etb.tapped,
-            counters: etb.counters.clone(),
-            attacking: etb.attacking,
-            blocking: etb.blocking,
-            attach_to: etb.attach_to,
-            attach_specified: etb.attach_specified,
-            with_mods: etb.with_mods.clone(),
-        }
-    }
-
-    fn apply(&self, etb: &mut EtbInfo) {
-        etb.tapped |= self.tapped;
-        etb.counters.extend(self.counters.iter().cloned());
-        etb.attacking = etb.attacking.or(self.attacking);
-        etb.blocking = etb.blocking.or(self.blocking);
-        if !etb.attach_specified && etb.attach_to.is_none() {
-            etb.attach_to = self.attach_to;
-            etb.attach_specified = self.attach_specified;
-        }
-        if etb.with_mods.is_none() {
-            etb.with_mods = self.with_mods.clone();
-        }
-    }
-}
-
-/// `etb` is how an object is to enter as replacement effects are about to be applied to its
-/// entering: noted the first time, before any of them (as proposed, or as an effect that has
-/// it enter instead of going elsewhere says).
-pub(crate) fn note_told_entry(g: &mut Game, etb: &EtbInfo) {
-    if g.zones.told_entry.is_none() {
-        g.zones.told_entry = Some(ToldEntry::of(etb));
-    }
-}
-
-/// An object's entering that instructions replace, some of which move the object itself
-/// ("put this land onto the battlefield", "put it into its owner's graveyard").
-#[derive(Clone, Debug)]
-pub struct OwnEvent {
-    /// How it was to enter.
-    replaced: MoveEv,
-    /// Whether other objects move at the same time.
-    together: bool,
-    /// What the instructions do with the object, once they have.
-    then: Option<MoveEv>,
 }
 
 /// CR 400.6: a state-based action and another effect would move the same object at the
@@ -306,80 +234,6 @@ pub(crate) fn end_redirected_entry(g: &mut Game, before: Option<EnteringBefore>)
         g.entering = entering;
         g.zones.leaving_together = leaving;
     }
-}
-
-/// Instructions are about to replace `ev`, if it's an object entering the battlefield: what
-/// they do with the object itself is what its event becomes (CR 614.6: "A modified event
-/// occurs instead"; [`own_move`]). It happens with the other moves of the event, so the
-/// effects still to be applied to those don't see it on the battlefield ("Replacement
-/// effects, such as that of Sculpting Steel, won’t see the others on the battlefield as they
-/// are being applied.", Saheeli Rai's ruling; "those other lands are not counted", Rockfall
-/// Vale's), and whoever put it there finds the permanent it became ("Return it to your hand
-/// at the beginning of the next end step."). Returns what to restore ([`end_own_event`]).
-pub(crate) fn begin_own_event(g: &mut Game, ev: &ReplEvent) -> Option<Option<Box<OwnEvent>>> {
-    let ReplEvent::Move(m) = ev else {
-        return None;
-    };
-    if m.to != Zone::Battlefield {
-        return None;
-    }
-    let moving = &g.zones.moving_together;
-    let own = OwnEvent {
-        together: moving.len() > 1 && moving.contains(&m.obj),
-        replaced: m.clone(),
-        then: None,
-    };
-    Some(g.zones.own_event.replace(Box::new(own)))
-}
-
-/// The instructions [`begin_own_event`] announced have been carried out: what the event
-/// becomes, if they moved the object itself.
-pub(crate) fn end_own_event(g: &mut Game, before: Option<Option<Box<OwnEvent>>>) -> Option<MoveEv> {
-    let before = before?;
-    std::mem::replace(&mut g.zones.own_event, before)?.then
-}
-
-/// Whether `id` is the object whose entering the instructions being carried out replace.
-pub(crate) fn is_own_event(g: &Game, id: ObjectId) -> bool {
-    g.zones
-        .own_event
-        .as_ref()
-        .is_some_and(|own| own.replaced.obj == id)
-}
-
-/// `moves` made by the instructions replacing an object's entering: whether they're what the
-/// instructions do with the object itself, which is then performed as its event
-/// ([`begin_own_event`]). Put onto the battlefield, it's still the land being played or the
-/// spell that was cast (CR 305.1, 400.7d; register
-/// `land-play-replaced-by-its-own-instead-is-played`), it enters as the copy it was entering
-/// as (register `copy-put-onto-the-battlefield-by-the-instead-it-copied`), and how the
-/// instruction that has it enter says ("tapped": register
-/// `own-instead-keeps-how-the-instruction-has-it-enter`). An object moving alone that they put
-/// somewhere else goes there at once: its event didn't happen (register
-/// `land-play-replaced-into-another-zone`).
-pub(crate) fn own_move(g: &mut Game, moves: &mut [MoveEv]) -> bool {
-    let [m] = moves else {
-        return false;
-    };
-    let zones = &mut g.zones;
-    let Some(own) = zones
-        .own_event
-        .as_deref_mut()
-        .filter(|own| own.replaced.obj == m.obj)
-    else {
-        return false;
-    };
-    if m.to == Zone::Battlefield {
-        m.cause = own.replaced.cause;
-        m.etb.same_object(&own.replaced.etb);
-        if let Some(told) = &zones.told_entry {
-            told.apply(&mut m.etb);
-        }
-    } else if !own.together {
-        return false;
-    }
-    own.then = Some(m.clone());
-    true
 }
 
 /// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
