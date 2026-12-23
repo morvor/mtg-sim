@@ -34,8 +34,7 @@ use crate::types::*;
 /// A cost reduction waiting for every increase to be applied (CR 601.2f).
 #[derive(Clone, Debug)]
 pub enum Reduction {
-    /// {N} less: generic mana (and generic-payable hybrid symbols), then the generic mana
-    /// of a waterbend cost (CR 118.7a).
+    /// {N} less: generic mana, then the generic mana of a waterbend cost (CR 118.7a).
     Generic(u32),
     /// {N} less, keeping at least one mana in the cost.
     GenericMinOne(u32),
@@ -91,7 +90,9 @@ impl CostChanges {
         true
     }
 
-    /// Applies the collected reductions to `cost` (CR 118.7): reductions by an amount of
+    /// Applies the collected reductions to `cost` (CR 118.7), whose hybrid symbols are
+    /// already the halves announced for them where that matters (`hybrid_halves::reduced`,
+    /// CR 601.2b): reductions by an amount of
     /// mana first, then reductions by mana symbols, where `half` chooses the half of a
     /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols reduced
     /// so far).
@@ -117,7 +118,11 @@ impl CostChanges {
             match r {
                 Reduction::Generic(n) => {
                     let left = match cost.mana.as_mut() {
-                        Some(m) => crate::cost_rules::reduce_generic_and_hybrid(m, n),
+                        Some(m) => {
+                            let left = n.saturating_sub(m.generic_amount());
+                            m.reduce_generic(n);
+                            left
+                        }
                         None => n,
                     };
                     // CR 601.2f: then the generic mana of a waterbend cost, part of the
@@ -161,7 +166,7 @@ impl CostChanges {
 
 /// The mana `cost` asks for: its mana component (with X already announced) and the
 /// generic mana of a waterbend cost.
-fn mana_amount(cost: &Cost) -> u32 {
+pub(crate) fn mana_amount(cost: &Cost) -> u32 {
     cost.mana.as_ref().map_or(0, |m| m.mana_value()) + waterbend_generic(cost)
 }
 
@@ -539,10 +544,15 @@ pub fn add_change_for_targets(
         let mut trial = cost.clone();
         let mut ch = changes.clone();
         ch.add(g, &mut trial, change, &ctx);
-        ch.apply(&mut trial, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
+        let reduce = |c: &mut Cost| {
+            let half = |_: usize, cur: &ManaCost, s| crate::cost_rules::default_half(cur, s);
+            ch.clone().apply(c, half)
+        };
+        // Its hybrid symbols paid with the halves that leave the least.
+        let left = crate::costs_export::uncaptured(|| {
+            let ways = crate::hybrid_halves::reduced(g, None, &trial, 0, &reduce).ways;
+            ways.first().map_or(0, |w| mana_amount(&w.cost))
         });
-        let left = mana_amount(&trial);
         if best.as_ref().is_none_or(|(b, _)| left < *b) {
             best = Some((left, ctx));
         }

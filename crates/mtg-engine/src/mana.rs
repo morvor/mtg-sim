@@ -66,7 +66,7 @@ impl ManaType {
 }
 
 /// A mana symbol as it appears in a cost (CR 107.4).
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub enum ManaSymbol {
     /// {0}, {1}, {2}, ...
     Generic(u32),
