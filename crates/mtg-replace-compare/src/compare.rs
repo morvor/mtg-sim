@@ -279,13 +279,10 @@ fn back_to_original(n: N, back: &BTreeMap<u32, u32>) -> N {
     }
 }
 
-/// Ours: the counters a permanent enters with are put by their own events as it enters
-/// (`entering-counters-one-event`); the reference has them in the zone change. The
-/// counter events on a permanent that entered become its zone change's counters.
-fn merge_entering_counters(
-    v: Vec<N>,
-    actual: impl Fn(u32) -> Option<Vec<(String, u32)>>,
-) -> Vec<N> {
+/// Ours: a permanent enters with the counters its entry was worked out with (register
+/// `entering-counters-one-event`), as in the reference. Counters put on it by events of their
+/// own in the same action (an "as this enters" instruction) are counted among them.
+fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
     let entered: Vec<u32> = v
         .iter()
         .filter_map(|n| match n {
@@ -308,50 +305,26 @@ fn merge_entering_counters(
             _ => out.push(n),
         }
     }
-    out.into_iter()
-        .map(|n| match n {
+    let mut with = |obj: u32, own: &mut Vec<(String, u32)>| {
+        let mut all = put.remove(&obj).unwrap_or_default();
+        for (k, n) in own.drain(..).filter(|(_, n)| *n > 0) {
+            *all.entry(k).or_default() += n;
+        }
+        own.extend(all);
+    };
+    for n in &mut out {
+        match n {
             N::Move {
-                obj,
-                to,
-                tapped,
-                controller,
-                copy_of,
-                back,
-                ..
-            } if to == "battlefield" => N::Move {
-                obj,
-                to,
-                tapped,
-                counters: put
-                    .remove(&obj)
-                    .map(|m| m.into_iter().collect())
-                    .or_else(|| actual(obj))
-                    .unwrap_or_default(),
-                controller,
-                copy_of,
-                back,
-            },
-            N::TokenEnters {
-                controller,
-                tapped,
-                obj,
-                counters,
-            } => N::TokenEnters {
-                controller,
-                tapped,
-                // (Without counter events of its own: the counters it has afterwards, if
-                // the game afterwards is logged; the event's own may be ones that couldn't
-                // be put, CR 614.17c.)
-                counters: match put.remove(&obj) {
-                    Some(m) => m.into_iter().collect(),
-                    None => actual(obj)
-                        .unwrap_or_else(|| counters.into_iter().filter(|(_, n)| *n > 0).collect()),
-                },
-                obj: 0,
-            },
-            other => other,
-        })
-        .collect()
+                obj, to, counters, ..
+            } if to == "battlefield" => with(*obj, counters),
+            N::TokenEnters { obj, counters, .. } => {
+                with(*obj, counters);
+                *obj = 0;
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 trait Pipe: Sized {
@@ -691,39 +664,10 @@ fn registered_reading(
     findings: &[Finding],
     ours: &[N],
     theirs: &[N],
-    our_offered: &[(u32, Vec<r::EffectId>)],
-    ref_offered: &[(u32, Vec<r::EffectId>)],
     ref_applied: &[String],
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
-    kinds: &EffectKinds,
     facts: &LabelFacts,
 ) -> Option<&'static str> {
-    // The effects that modify how many counters are put applied to a permanent's entry
-    // after all its "enters with" effects, without a choice between the two kinds (decided
-    // deviation): the reference offered both kinds together.
-    if findings
-        .iter()
-        .all(|f| f.kind == "decision" && f.detail.starts_with("choices among effects"))
-    {
-        let mut expect: Vec<(u32, Vec<r::EffectId>)> = ref_offered
-            .iter()
-            .map(|(c, opts)| {
-                let both = opts.iter().any(|e| kinds.enters_with.contains(e))
-                    && opts.iter().any(|e| kinds.count.contains(e));
-                let kept: Vec<r::EffectId> = opts
-                    .iter()
-                    .copied()
-                    .filter(|e| !both || !kinds.count.contains(e))
-                    .collect();
-                (*c, kept)
-            })
-            .filter(|(_, v)| v.len() >= 2)
-            .collect();
-        expect.sort();
-        if expect.as_slice() == our_offered && expect.as_slice() != ref_offered {
-            return Some("entering-counter-modifiers-after-enters-with");
-        }
-    }
     // A one-use prevention's "gain life equal to the damage prevented this way" over
     // simultaneous damage: ours one life gain of the total, the reference one per damage
     // event (`prevented-this-way-once-per-instance`).
@@ -874,35 +818,6 @@ struct LabelFacts {
     /// source left the battlefield in the group's events (Grumgully, the Generous dying
     /// in the event whose replacement creates Kalitas's Zombie).
     entry_counters_of_a_source_that_left: bool,
-}
-
-/// The reference effects a permanent's entry can involve: "enters with N counters"
-/// effects, and those modifying how many counters are put
-/// (`entering-counter-modifiers-after-enters-with`).
-#[derive(Default)]
-struct EffectKinds {
-    enters_with: Vec<r::EffectId>,
-    count: Vec<r::EffectId>,
-}
-
-impl EffectKinds {
-    fn of(input: &r::Input) -> Self {
-        let mut d = EffectKinds::default();
-        for e in &input.effects {
-            let with_counters = |a: &r::Action| matches!(a, r::Action::EnterWithCounters { .. });
-            if with_counters(&e.action)
-                || matches!(&e.action, r::Action::All { actions } if actions.iter().any(with_counters))
-            {
-                d.enters_with.push(e.id);
-            }
-            if matches!(e.pattern, r::Pattern::PutCounters { .. })
-                && matches!(e.action, r::Action::ModifyCount { .. })
-            {
-                d.count.push(e.id);
-            }
-        }
-        d
-    }
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1199,18 +1114,88 @@ fn color_of(label: &str) -> Option<r::Color> {
     }
 }
 
+/// Several instances of one static ability of one object (modular 1 twice), by the first of
+/// them: as many effects of the reference, but one option of ours, as nothing tells them apart
+/// (register `questions-only-for-a-choice`).
+struct Instances(BTreeMap<r::EffectId, r::EffectId>);
+
+impl Instances {
+    fn of(effects: &[r::Effect]) -> Self {
+        let mut first = BTreeMap::new();
+        for (i, e) in effects.iter().enumerate() {
+            let same = |x: &&r::Effect| {
+                r::Effect {
+                    id: e.id,
+                    ..(*x).clone()
+                } == *e
+            };
+            if matches!(e.origin, r::Origin::Static { .. }) {
+                if let Some(x) = effects[..i].iter().find(same) {
+                    first.insert(e.id, x.id);
+                }
+            }
+        }
+        Instances(first)
+    }
+
+    fn first(&self, e: r::EffectId) -> r::EffectId {
+        self.0.get(&e).copied().unwrap_or(e)
+    }
+
+    /// Whether a choice among these effects is one among instances of one ability only.
+    fn only(&self, options: &[r::EffectId]) -> bool {
+        let first = options.first().map(|e| self.first(*e));
+        options.len() > 1 && options.iter().all(|e| Some(self.first(*e)) == first)
+    }
+
+    /// The choices offered (chooser, options), with each ability once, in a fixed order.
+    fn options(&self, offered: &[(u32, Vec<r::EffectId>)]) -> Vec<(u32, Vec<r::EffectId>)> {
+        let mut v: Vec<(u32, Vec<r::EffectId>)> = offered
+            .iter()
+            .filter(|(_, options)| !self.only(options))
+            .map(|(p, options)| {
+                let mut options: Vec<_> = options.iter().map(|e| self.first(*e)).collect();
+                options.sort();
+                options.dedup();
+                (*p, options)
+            })
+            .collect();
+        v.sort();
+        v
+    }
+}
+
+/// The effects a decision of the reference among them offers (CR 616.1).
+fn effects_offered(d: &r::Decision) -> Vec<r::EffectId> {
+    d.options
+        .iter()
+        .filter_map(|o| match o {
+            OptionValue::Effect(e) => Some(*e),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The answer to `d` from the first unused compatible pick.
-fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answer> {
+fn answer_for(
+    d: &r::Decision,
+    pool: &[Pick],
+    used: &mut [bool],
+    instances: &Instances,
+) -> Option<Answer> {
+    if d.kind == DecisionKind::ApplyEffect && instances.only(&effects_offered(d)) {
+        // (No question of ours.)
+        return Some(Answer::Index(0));
+    }
     for (i, p) in pool.iter().enumerate() {
         if used[i] {
             continue;
         }
         let a = match (&d.kind, p) {
-            (DecisionKind::ApplyEffect, Pick::Effect(e))
-                if d.options.contains(&OptionValue::Effect(*e)) =>
-            {
-                Some(Answer::Value(OptionValue::Effect(*e)))
-            }
+            (DecisionKind::ApplyEffect, Pick::Effect(e)) => effects_offered(d)
+                .into_iter()
+                .find(|x| instances.first(*x) == instances.first(*e))
+                .map(|x| Answer::Value(OptionValue::Effect(x))),
             (DecisionKind::Optional, Pick::Optional(b, who) | Pick::YesNo(b, who))
                 if *who == d.chooser =>
             {
@@ -1296,7 +1281,7 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
 }
 
 /// Runs the reference with our choices, matching each of its decisions to one of ours.
-fn replay(input: &mut r::Input, pool: &[Pick]) -> r::Outcome {
+fn replay(input: &mut r::Input, pool: &[Pick], instances: &Instances) -> r::Outcome {
     let mut answers: Vec<Answer> = Vec::new();
     // Each run fixes at least one more of the reference's decisions in order (the answers
     // are positional; a run on the defaults may ask in another order), so a group with
@@ -1312,23 +1297,8 @@ fn replay(input: &mut r::Input, pool: &[Pick]) -> r::Outcome {
         let mut used = vec![false; pool.len()];
         let mut next: Vec<Answer> = Vec::new();
         for d in &out.decisions {
-            match answer_for(d, pool, &mut used) {
+            match answer_for(d, pool, &mut used, instances) {
                 Some(a) => next.push(a),
-                // A choice among effects ours didn't offer: the order our pipeline applies
-                // them in (registered: "enters with" effects before those modifying the
-                // number of counters, `entering-counter-modifiers-after-enters-with`).
-                None if d.kind == DecisionKind::ApplyEffect => {
-                    let kinds = EffectKinds::of(input);
-                    let first = |set: &[r::EffectId]| {
-                        d.options
-                            .iter()
-                            .position(|o| matches!(o, OptionValue::Effect(e) if set.contains(e)))
-                    };
-                    let i = first(&kinds.enters_with)
-                        .or_else(|| d.chosen.first().copied())
-                        .unwrap_or(0);
-                    next.push(Answer::Index(i))
-                }
                 None => next.push(Answer::Index(d.chosen.first().copied().unwrap_or(0))),
             }
         }
@@ -1404,6 +1374,9 @@ fn end_state_theirs(s: &r::GameState) -> (Vec<(u32, i64)>, Vec<String>) {
 /// The logged definition of one of our candidates (a static ability, an entering
 /// object's own, a resolved effect).
 fn definition_of(g: &Group, cand: &CandSnap) -> Option<serde_json::Value> {
+    if cand.def.is_some() {
+        return cand.def.clone();
+    }
     let mut it = cand.key.split(':');
     match (it.next(), it.next(), it.next()) {
         (Some("static"), Some(o), Some(u)) => {
@@ -1485,7 +1458,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         reading: None,
         untranslated: None,
     };
-    let mut t = match translate::translate(g, &back) {
+    let mut t = match translate::translate(g) {
         Ok(t) => t,
         Err(e) => {
             c.status = Status::Skipped(e);
@@ -1562,7 +1535,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             }
         }
     }
-    let out = replay(&mut t.input, &pool);
+    let instances = Instances::of(&t.input.effects);
+    let out = replay(&mut t.input, &pool, &instances);
     // A life payment the reference makes: our engine replaces paying life outside the
     // pipeline (Ashiok, Wicked Manipulator), so an effect on it must be one the corpus has.
     let pays = out
@@ -1632,36 +1606,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .flatten()
         .filter_map(|e| theirs(e, &t.input.state))
         .collect();
-    // The counters a permanent that entered has in the game afterwards (by the object it
-    // became, CR 400.7).
-    let actual = |o: u32| -> Option<Vec<(String, u32)>> {
-        let a = after?;
-        let now = a
-            .renamed
-            .iter()
-            .filter(|(from, _)| *from == o)
-            .map(|(_, n)| *n)
-            .chain(std::iter::once(o))
-            .find_map(|id| {
-                a.state
-                    .objects
-                    .iter()
-                    .find(|x| x.id == id && x.zone == "battlefield")
-            })?;
-        Some(
-            now.counters
-                .iter()
-                .filter(|(_, n)| **n > 0)
-                .map(|(k, n)| (k.clone(), *n))
-                .collect(),
-        )
-    };
     let ours_v: Vec<N> = fold_counters_put_with_a_move(merge_entering_counters(
         ours_v
             .into_iter()
             .map(|n| back_to_original(n, &back))
             .collect(),
-        actual,
     ));
     // Life a "can't gain/lose life" effect stops: our pipeline passes the event on and
     // the life total doesn't change as it's performed (CR 119.7, 119.8); the reference
@@ -1898,26 +1847,14 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         grouping = Some((ours_seq, theirs_seq));
     }
     // Decisions among effects (CR 616.1): chooser and options.
-    let mut ref_offered: Vec<(u32, Vec<r::EffectId>)> = out
+    let ref_offered: Vec<(u32, Vec<r::EffectId>)> = out
         .decisions
         .iter()
         .filter(|d| d.kind == DecisionKind::ApplyEffect)
-        .map(|d| {
-            let mut v: Vec<r::EffectId> = d
-                .options
-                .iter()
-                .filter_map(|o| match o {
-                    OptionValue::Effect(e) => Some(*e),
-                    _ => None,
-                })
-                .collect();
-            v.sort();
-            (d.chooser, v)
-        })
+        .map(|d| (d.chooser, effects_offered(d)))
         .collect();
-    let mut our_offered = offered.clone();
-    our_offered.sort();
-    ref_offered.sort();
+    let ref_offered = instances.options(&ref_offered);
+    let our_offered = instances.options(&offered);
     if our_offered != ref_offered {
         findings.push(Finding {
             kind: "decision".into(),
@@ -1929,7 +1866,9 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     // Other decisions the reference offered that we have no answer for.
     let mut used = vec![false; pool.len()];
     for d in &out.decisions {
-        if answer_for(d, &pool, &mut used).is_none() && d.kind != DecisionKind::ApplyEffect {
+        if answer_for(d, &pool, &mut used, &instances).is_none()
+            && d.kind != DecisionKind::ApplyEffect
+        {
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!(
@@ -2056,11 +1995,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &findings,
             &ours_v,
             &theirs_v,
-            &our_offered,
-            &ref_offered,
             &c.ref_applied,
             grouping.as_ref(),
-            &EffectKinds::of(&t.input),
             &facts,
         );
     }
@@ -2074,7 +2010,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{registered_reading, EffectKinds, Finding, GroupingShape, LabelFacts, N};
+    use super::{registered_reading, Finding, GroupingShape, LabelFacts, N};
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2184,17 +2120,7 @@ mod tests {
         }];
         let applied = vec!["Kalitas, Traitor of Ghet [616.1e] replaced".to_string()];
         let label = |facts: &LabelFacts| {
-            registered_reading(
-                &findings,
-                &ours,
-                &theirs,
-                &[],
-                &[],
-                &applied,
-                None,
-                &EffectKinds::default(),
-                facts,
-            )
+            registered_reading(&findings, &ours, &theirs, &applied, None, facts)
         };
         let left = LabelFacts {
             entry_counters_of_a_source_that_left: true,
@@ -2229,17 +2155,7 @@ mod tests {
         }];
         let applied = vec!["Breeding Pool [616.1e] replaced".to_string()];
         let label = |facts: &LabelFacts| {
-            registered_reading(
-                &findings,
-                &[],
-                &[],
-                &[],
-                &[],
-                &applied,
-                Some(&groups),
-                &EffectKinds::default(),
-                facts,
-            )
+            registered_reading(&findings, &[], &[], &applied, Some(&groups), facts)
         };
         let cost = LabelFacts {
             entry_cost: true,

@@ -11,6 +11,7 @@ use mtg_engine::game::EventObserver;
 use mtg_engine::mana::ManaCost;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
+use mtg_engine::types::*;
 use mtg_engine::*;
 use std::sync::{Arc, Mutex};
 
@@ -263,6 +264,49 @@ fn a_library_card_revealed_while_attempting_an_action_stays_known() {
     assert_eq!(t.g.player(P0).library, library);
     assert!(!t.g.obj(pilgrim).tapped);
     assert!(t.g.player(P0).mana_pool.mana.is_empty());
+    assert_eq!(t.zone(spell), Zone::Hand(P0));
+}
+
+#[test]
+fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_entered_with() {
+    cr!("734.1", "605.1b", "122.6");
+    interp!("illegal-action-reversal-restores-libraries");
+    let mut t = TestGame::new(2);
+    let grove = custom_card(
+        "Teeming Grove",
+        "Enchantment",
+        None,
+        "Whenever you tap a creature for mana, add an additional {G} and put the top card of your library onto the battlefield.",
+    );
+    t.custom(P0, grove, Zone::Battlefield);
+    // "If an effect would put one or more counters on a permanent you control, it puts twice
+    // that many ..."
+    t.battlefield(P0, "Doubling Season");
+    let pilgrim = t.battlefield(P0, "Avacyn's Pilgrim");
+    // "Spike Feeder enters with two +1/+1 counters on it." (A 0/0.)
+    let feeder = t.library_top(P0, "Spike Feeder");
+    let mut toll = custom_card(
+        "Artifact Toll",
+        "Instant",
+        None,
+        "As an additional cost to cast this spell, sacrifice an artifact.\nYou gain 1 life.",
+    );
+    let cost = ManaCost::parse("{W}").unwrap();
+    toll.faces[0].chars.colors = cost.colors();
+    toll.faces[0].chars.mana_cost = Some(cost);
+    let spell = t.custom(P0, toll, Zone::Hand(P0));
+    // Paying {W} taps the Pilgrim for mana, and the triggered mana ability puts Spike Feeder
+    // onto the battlefield; P0 has no artifact to sacrifice.
+    let r = t.cast(P0, spell).method(CastMethod::Normal).try_go();
+    assert!(r.is_err());
+    // CR 734.1: moving a card out of a library isn't reversed. The Feeder is on the
+    // battlefield with the four counters it entered with, no effect on them applied again.
+    assert_eq!(t.g.reversals.kept, 1);
+    t.settle();
+    let feeder = t.g.current(feeder);
+    assert!(t.on_battlefield(feeder));
+    assert_eq!(t.counters(feeder, counters::PLUS1), 4);
+    assert!(!t.g.obj(pilgrim).tapped);
     assert_eq!(t.zone(spell), Zone::Hand(P0));
 }
 

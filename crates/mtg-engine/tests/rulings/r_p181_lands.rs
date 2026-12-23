@@ -568,8 +568,7 @@ fn up_to_searches_can_find_fewer() {
     let d1 = t.hand(P0, "Grizzly Bears");
     let d2 = t.hand(P0, "Hill Giant");
     lots(&mut t, P0);
-    // "Discard any number of cards": how many, then which.
-    t.answer_choose(P0, &[obj(d1), obj(d2)]);
+    // "Discard any number of cards": one choice.
     t.answer_choose(P0, &[obj(d1), obj(d2)]);
     t.answer_choose(P0, &forests[..1]);
     cast_pool(&mut t, P0, "Rites of Spring", &[]);

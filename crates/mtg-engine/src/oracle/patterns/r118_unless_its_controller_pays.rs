@@ -10,7 +10,8 @@ use crate::oracle::phrases::end;
 
 fn unless_its_controller_pays(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (eff, cost_text) = l.rsplit_once(" unless its controller pays ")?;
+    let (eff, cost_text) =
+        super::delayed_grammar::split_payment(l, " unless its controller pays ")?;
     let cost = resolution_cost(cost_text)?;
     let before = b.targets.len();
     let effect = parse_clause(eff, b)?;

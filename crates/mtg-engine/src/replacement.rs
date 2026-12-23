@@ -33,6 +33,11 @@ pub struct EtbInfo {
     /// Counters it enters with that the effect has a player other than its controller put
     /// on it (CR 122.6a: tribute's chosen opponent, CR 702.104a).
     pub counters_by: Vec<(CounterKind, u32, PlayerId)>,
+    /// Whether every effect on the counters it enters with has been applied, those that
+    /// modify how many are put and the rules' own (loyalty, defense, lore) included
+    /// (`entering_counters.rs`): they're put on it as they are. (A move that didn't go
+    /// through the replacement pipeline hasn't.)
+    pub counters_settled: bool,
     pub controller: Option<PlayerId>,
     /// Enters as a copy of this object's copiable values (CR 707.9).
     pub copy_of: Option<ObjectId>,
@@ -294,16 +299,30 @@ const JUNKYARD_KEY: u64 = u64::MAX - 717;
 const MAX_REPLACEMENT_STEPS: u32 = 4096;
 
 #[derive(Clone, Debug)]
-struct Candidate {
-    key: ReplKey,
-    source: Option<ObjectId>,
+pub(crate) struct Candidate {
+    pub key: ReplKey,
+    pub source: Option<ObjectId>,
     /// The link of the ability generating the effect (CR 607, 614.14).
-    link: u16,
-    controller: PlayerId,
-    def: ReplacementDef,
-    class: u8,
-    text: String,
-    instance: Option<u32>,
+    pub link: u16,
+    pub controller: PlayerId,
+    pub def: ReplacementDef,
+    pub class: u8,
+    pub text: String,
+    pub instance: Option<u32>,
+}
+
+/// An ability of one object, one part of which was applied to an event: the parts it was
+/// compiled into ("enters with ... counters and as a Mutant", Master Biomancer) are one
+/// replacement effect, whose other parts apply next.
+#[derive(Clone)]
+struct PartsOf {
+    /// The object and the ability's text ([`Candidate::text`]).
+    ability: (ObjectId, String),
+    /// The definitions of the parts applied. A candidate with one of them is of another
+    /// instance of the ability (a creature with bloodthirst 3 twice), an effect of its own
+    /// ("each applies separately", CR 702.54c, 702.43b, 702.136b), which another effect can
+    /// be chosen before.
+    applied: Vec<String>,
 }
 
 /// The replacement effects that would modify how a permanent enters the battlefield,
@@ -381,7 +400,7 @@ pub(crate) struct ControllerChanged {
 
 /// Which replacement effects to look for (see [`Game::replacement_candidates`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum CandScope {
+pub(crate) enum CandScope {
     All,
     /// Effects that modify how a permanent enters the battlefield.
     EntryOnly,
@@ -568,39 +587,6 @@ impl Game {
         out
     }
 
-    /// [`Game::replace`] for the counters of one kind that a second (or later) player puts
-    /// on a permanent as it enters (CR 122.6a: tribute's opponent), when `earlier` is the
-    /// event of the same kind of counters another player puts on it then. The permanent is
-    /// given all of them in its one entering event (CR 122.6, 614.1c), so an effect that
-    /// adds to the number of counters put ("that many plus one", Hardened Scales) gets one
-    /// opportunity for all of them (CR 614.5; Hardened Scales' ruling: "If a creature you
-    /// control would enter the battlefield with a number of +1/+1 counters on it, it enters
-    /// with that many plus one instead."): one that could apply to `earlier` doesn't apply
-    /// to this part again. The parts stay apart for the effects that depend on who puts
-    /// the counters (Vorinclex, Monstrous Raider: "If an opponent would put ...").
-    pub(crate) fn replace_later_entering_counters(
-        &mut self,
-        ev: ReplEvent,
-        earlier: &ReplEvent,
-    ) -> Vec<ReplEvent> {
-        let mut applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
-        if self.dirty {
-            self.recompute();
-        }
-        let adders: Vec<ReplKey> = self
-            .replacement_candidates(earlier, &applied, CandScope::All)
-            .into_iter()
-            .filter(|c| matches!(c.def.action, ReplacementAction::Add(_)))
-            .map(|c| c.key)
-            .collect();
-        applied.extend(adders);
-        let log = crate::replace_log::begin(self, &ev, "later_counters");
-        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, Stage::All, None, None));
-        let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
-        crate::replace_log::end(self, log, &out);
-        out
-    }
-
     /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
     /// player ("For each creature target player controls, create a token that's a copy of
     /// that creature.", Clone Legion), when `earlier` are the creation events of the earlier
@@ -687,8 +673,8 @@ impl Game {
         out
     }
 
-    /// `parts_of`: an ability (its source and text) one part of which was applied to the
-    /// event this one modified, whose other parts apply next (see below).
+    /// `parts_of`: an ability one part of which was applied to the event this one modified,
+    /// whose other parts apply next (see below).
     ///
     /// Each step applies (or declines) one effect not yet applied to the event or the
     /// events it became (`applied`, CR 614.5), and the process is repeated "until there are
@@ -705,7 +691,7 @@ impl Game {
         mut depth: u32,
         stage: Stage,
         mut snap: Option<Rc<EntrySnapshot>>,
-        mut parts_of: Option<(ObjectId, String)>,
+        mut parts_of: Option<PartsOf>,
     ) -> Vec<(ReplEvent, Vec<ReplKey>)> {
         loop {
             if depth > MAX_REPLACEMENT_STEPS {
@@ -714,13 +700,15 @@ impl Game {
             if self.dirty {
                 self.recompute();
             }
+            // The effects on the counters an entering permanent is given (`entering_counters.rs`).
+            let mut counter_effects = None;
             let mut cands = match &ev {
                 // CR 614.12: which effects modify how a permanent enters, and how, is
                 // determined from the permanent as it would exist on the battlefield.
                 ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                     let m = m.clone();
                     let ev2 = ev.clone();
-                    let (mut entry, as_it_would_exist, still_applying) = self
+                    let (mut entry, as_it_would_exist, still_applying, counters) = self
                         .with_hypothetical_entry(&m, |g| {
                             let entry =
                                 g.replacement_candidates(&ev2, &applied, CandScope::EntryOnly);
@@ -744,8 +732,11 @@ impl Game {
                                     .collect(),
                                 _ => Vec::new(),
                             };
-                            (entry, Box::new(g.obj(m.obj).chars.clone()), still_applying)
+                            let counters = g.entry_counter_effects(&m, &applied);
+                            let chars = Box::new(g.obj(m.obj).chars.clone());
+                            (entry, chars, still_applying, counters)
                         });
+                    counter_effects = (stage == Stage::All).then_some(counters);
                     // The others are checked where the object is ("and it wasn't cast": it's on
                     // the stack), but what they say of the permanent ("if a nontoken creature
                     // would enter", Containment Priest) is checked against the permanent as it
@@ -849,7 +840,26 @@ impl Game {
                     _ => true,
                 });
             }
+            // The rules' own "enters with counters" effects (loyalty, lore) are listed first
+            // among those of the permanent's entry, and the effects that modify how many
+            // counters are put last: a default answer applies every "enters with" effect
+            // before any of those.
+            let mut cant_be_put = Vec::new();
+            if let Some(c) = counter_effects {
+                let at = cands
+                    .iter()
+                    .position(|c| matches!(c.def.event, ReplacementEvent::EntersBattlefield(_)))
+                    .unwrap_or(cands.len());
+                cands.splice(at..at, c.intrinsic);
+                cands.extend(c.modifiers);
+                cant_be_put = c.cant_be_put;
+            }
             if cands.is_empty() {
+                if let (ReplEvent::Move(m), Stage::All) = (&mut ev, stage) {
+                    if m.to == Zone::Battlefield {
+                        self.settle_entering_counters(m, &cant_be_put);
+                    }
+                }
                 return vec![(ev, applied)];
             }
             // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any
@@ -896,17 +906,23 @@ impl Game {
             // else", Nexus of Fate's), so a default answer applies the card's own effect, as
             // between rebound or buyback and another effect
             // (`keyword_impls::choose_resolved_spell_destination`; register
-            // `default-first-listed-choice`).
+            // `default-first-listed-choice`). The effects that modify how many counters are
+            // put (its own compleated among them) stay last, as they were found.
             if let ReplEvent::Move(m) = &ev {
                 if self.obj(m.obj).zone == Zone::Stack {
-                    cands.sort_by_key(|c| c.source != Some(m.obj));
+                    cands.sort_by_key(|c| {
+                        c.source != Some(m.obj)
+                            || crate::entering_counters::modifies_counters(&c.def)
+                    });
                 }
             }
             let chooser = self.affected_player(&ev);
             // The parts one printed ability of one object was compiled into ("enters with
             // ... counters and as a Mutant", Master Biomancer) are one replacement effect (CR
             // 616.1 chooses among effects): they're one option, and once a part is applied
-            // the others follow before any other effect is chosen.
+            // the others follow before any other effect is chosen. (Several instances of one
+            // ability are one option too, as nothing tells them apart, but the one chosen is
+            // applied alone: see [`PartsOf`].)
             let ability_of = |c: &Candidate| match (c.key, c.source) {
                 (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
                 _ => None,
@@ -918,9 +934,13 @@ impl Game {
                     options_of.push(i);
                 }
             }
-            let next_part = parts_of
-                .as_ref()
-                .and_then(|p| cands.iter().position(|c| ability_of(c).as_ref() == Some(p)));
+            let definition = |c: &Candidate| serde_json::to_string(&c.def).unwrap_or_default();
+            let next_part = parts_of.as_ref().and_then(|p| {
+                cands.iter().position(|c| {
+                    ability_of(c).as_ref() == Some(&p.ability)
+                        && !p.applied.contains(&definition(c))
+                })
+            });
             let pick = if let Some(i) = next_part {
                 i
             } else if options_of.len() == 1 {
@@ -937,11 +957,20 @@ impl Game {
                 let asked = next_part.is_none() && options_of.len() > 1;
                 self.log_step(&ev, &cands, chooser, pick, asked);
             }
-            let cand = cands.swap_remove(pick);
+            let mut cand = cands.swap_remove(pick);
             // The ability whose other parts are applied next: this one's, or the one whose
             // parts were waiting for a choice of an earlier class (CR 616.1a–d).
-            parts_of = match ability_of(&cand) {
-                a @ Some(_) if cands.iter().any(|c| ability_of(c) == a) => a,
+            let ability = ability_of(&cand);
+            let more = ability.is_some() && cands.iter().any(|c| ability_of(c) == ability);
+            parts_of = match ability {
+                Some(ability) if more => {
+                    let mut applied = match parts_of {
+                        Some(p) if next_part.is_some() => p.applied,
+                        _ => Vec::new(),
+                    };
+                    applied.push(definition(&cand));
+                    Some(PartsOf { ability, applied })
+                }
                 _ if next_part.is_none() => parts_of,
                 _ => None,
             };
@@ -970,7 +999,19 @@ impl Game {
                     continue;
                 }
             }
-            let mut results = self.apply_replacement(&cand, ev, &applied);
+            let mut results = match ev {
+                ReplEvent::Move(m) if crate::entering_counters::modifies_counters(&cand.def) => {
+                    let ev = ReplEvent::Move(m.clone());
+                    self.use_up(&cand, &ev, false);
+                    vec![ReplEvent::Move(self.modify_entering_counters(&cand, m))]
+                }
+                ev => {
+                    if let ReplEvent::Move(m) = &ev {
+                        self.choose_entering_lore(&mut cand, m);
+                    }
+                    self.apply_replacement(&cand, ev, &applied)
+                }
+            };
             if let ReplKey::Static(src, uid) = cand.key {
                 crate::structure::record_replacement(self, src, uid);
             }
@@ -1043,6 +1084,8 @@ impl Game {
                 text: c.text.clone(),
                 class: c.class,
                 optional: c.def.optional,
+                def: crate::entering_counters::given_by_the_rules(c.key)
+                    .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
             })
             .collect();
         crate::replace_log::step(self, ev, shown, chooser, pick, asked);
@@ -1183,7 +1226,7 @@ impl Game {
             .is_empty()
     }
 
-    fn replacement_candidates(
+    pub(crate) fn replacement_candidates(
         &self,
         ev: &ReplEvent,
         applied: &[ReplKey],
@@ -1377,6 +1420,28 @@ impl Game {
             } if entering_now(self, *t) => Some(*t),
             _ => None,
         };
+        // The permanent's own (compleated) as it would exist on the battlefield
+        // (`Game::entry_counter_effects`): the effects that exist, `statics`, have those of
+        // the object where it still is.
+        if let Some(t) = entering_target {
+            let o = self.obj(t);
+            for a in o.chars.abilities.iter() {
+                let AbilityKind::Static(s) = &a.kind else {
+                    continue;
+                };
+                if let StaticEffect::Replacement(d) = &s.effect {
+                    let ctx = Ctx::new(Some(t), o.controller);
+                    if crate::entering_counters::modifies_counters(d)
+                        && s.condition.as_ref().is_none_or(|c| self.eval_cond(c, &ctx))
+                        && !sources
+                            .iter()
+                            .any(|(src, _, ab, _)| *src == t && ab.uid == a.uid)
+                    {
+                        sources.push((t, o.controller, a.clone(), d.clone()));
+                    }
+                }
+            }
+        }
         for (src, ctl, a, d) in sources {
             let key = ReplKey::Static(src, a.uid);
             if applied.contains(&key) || !in_scope(&d) {
@@ -1640,7 +1705,7 @@ impl Game {
     /// is a Human, so Grumgully, the Generous's "Each other non-Human creature you control
     /// enters with an additional +1/+1 counter on it." no longer applies to it (as
     /// Grumgully's ruling has a creature entering as a copy of a Human get no counter).
-    fn still_modifies(&self, c: &Candidate, ev: &ReplEvent) -> bool {
+    pub(crate) fn still_modifies(&self, c: &Candidate, ev: &ReplEvent) -> bool {
         let mut ctx = Ctx::new(c.source, c.controller);
         ctx.link = c.link;
         let locked = match c.instance {
@@ -1672,10 +1737,13 @@ impl Game {
 
     /// Evaluates `f` with the object of a move onto the battlefield temporarily put there
     /// as it would exist (CR 614.12, 614.17d): under the player who'll control it, with
-    /// the face, copy effect, counters, and tapped status from replacement effects already
-    /// applied, its own static abilities, and continuous effects that already exist. The
-    /// replacement and restriction effects considered are those that exist now, not ones
-    /// the entering permanent's abilities would create.
+    /// the face, copy effect, and tapped status from replacement effects already applied,
+    /// its own static abilities, and continuous effects that already exist, but without the
+    /// counters it enters with: what depends on those (Arixmethes being a land, an Overlord
+    /// cast for its impending cost not being a creature) isn't so until it has entered
+    /// (`entering-counters-dont-count-as-it-enters`). The replacement and restriction effects
+    /// considered are those that exist now, not ones the entering permanent's abilities
+    /// would create.
     pub(crate) fn with_hypothetical_entry<R>(
         &mut self,
         m: &MoveEv,
@@ -1695,7 +1763,8 @@ impl Game {
         let saved_list = self.zone_list_mut(from).map(|l| l.clone());
         let controller = self.entry_controller(m);
         // CR 122.2: the counters it has where it is don't come with it (unless an ability
-        // keeps them, `counters_remain`); only those it enters with.
+        // keeps them, `counters_remain`). Those it enters with aren't there yet: they don't
+        // count (`entering-counters-dont-count-as-it-enters`).
         let keeps_counters = from == Zone::Battlefield
             || crate::rule_statics::counters_remain::remain(self, id, Zone::Battlefield);
         if let Some(l) = self.zone_list_mut(from) {
@@ -1711,6 +1780,7 @@ impl Game {
             o.controller = controller;
             o.base_controller = controller;
             o.tapped = m.etb.tapped;
+            o.cast = m.etb.cast.clone().map(Box::new);
             o.phased_out = false;
             o.timestamp = saved_next_ts;
             o.face = if m.etb.transformed {
@@ -1733,18 +1803,10 @@ impl Game {
                 o.face_down = true;
                 o.choices.text = Some(m.etb.face_down_way.clone().unwrap_or(k.name().into()));
             }
-            for (k, n) in &m.etb.counters {
-                *o.counters.entry(k.clone()).or_insert(0) += n;
-            }
-            for (k, n, _) in &m.etb.counters_by {
-                *o.counters.entry(k.clone()).or_insert(0) += n;
-            }
         }
         // Timestamps in the order `perform_move` gives them: the permanent's, then the
         // effects its "as this enters" abilities created, the effect that says what it "is"
-        // as it enters, the counters it enters with (each kind its own, CR 613.7c: a
-        // keyword counter's ability is later than that effect), and what "as this enters"
-        // replacements already applied do.
+        // as it enters, and what "as this enters" replacements already applied do.
         let mut ts = saved_next_ts;
         let mut next_ts = || {
             ts += 1;
@@ -1835,24 +1897,6 @@ impl Game {
                 layer1: None,
                 created_turn: self.turn.number,
             });
-        }
-        {
-            let kinds = m
-                .etb
-                .counters
-                .iter()
-                .map(|(k, _)| k)
-                .chain(m.etb.counters_by.iter().map(|(k, _, _)| k));
-            let mut stamped: Vec<CounterKind> = Vec::new();
-            for k in kinds {
-                if !stamped.contains(k) {
-                    stamped.push(k.clone());
-                    let t = next_ts();
-                    self.objects[id.0 as usize]
-                        .counter_timestamps
-                        .insert(k.clone(), t);
-                }
-            }
         }
         // What replacement effects already applied have it enter as ("enters ... as a
         // Mutant in addition to its other types", Master Biomancer; "enters with haste"):
@@ -2325,6 +2369,75 @@ impl Game {
         crate::combat::remove_from_combat(self, obj);
     }
 
+    /// `ev` with its amount multiplied, increased or reduced as `action` says (`None`: an
+    /// action that does something else).
+    pub(crate) fn modified_amount(
+        &self,
+        action: &ReplacementAction,
+        ctx: &Ctx,
+        ev: ReplEvent,
+    ) -> Option<ReplEvent> {
+        // The amount may depend on the event's ("damage equal to ~'s power", "half that
+        // many, rounded down").
+        let mut c = ctx.clone();
+        c.event = Some(event_info_of(&ev));
+        Some(match action {
+            ReplacementAction::Multiply(k) => {
+                scale_event(ev, |n| n.saturating_mul((*k).max(0) as u32))
+            }
+            ReplacementAction::Add(v) => {
+                let d = self.eval_value(v, &c).max(0) as u32;
+                scale_event(ev, |n| n + d)
+            }
+            // "it deals 2 damage instead": the amount minus (the amount minus 2) is 2, even
+            // when that's more than the amount ("If any source would deal 1 or more damage
+            // ..., it deals 2 damage ... instead").
+            ReplacementAction::Subtract(Value::Diff(a, b))
+                if matches!(a.as_ref(), Value::EventAmount)
+                    && matches!(b.as_ref(), Value::Const(_)) =>
+            {
+                let k = self.eval_value(b, &c).max(0) as u32;
+                scale_event(ev, |_| k)
+            }
+            ReplacementAction::Subtract(v) => {
+                let d = self.eval_value(v, &c).max(0) as u32;
+                scale_event(ev, |n| n.saturating_sub(d))
+            }
+            _ => return None,
+        })
+    }
+
+    /// Uses up one application of a limited-use effect applied to `ev`: once for all the
+    /// objects entering the battlefield at the same time.
+    fn use_up(&mut self, cand: &Candidate, ev: &ReplEvent, unpreventable: bool) {
+        if let Some(id) = cand.instance {
+            let batch = match ev {
+                ReplEvent::Move(m) if m.to == Zone::Battlefield => {
+                    self.zones.entry_batch_uses.as_mut()
+                }
+                ReplEvent::Damage { .. } => self.zones.damage_batch_uses.as_mut(),
+                _ => None,
+            };
+            // (Damage that can't be prevented doesn't use up a prevention effect, so it
+            // doesn't count as the event of the batch that used it, CR 615.12.)
+            let again = match batch {
+                Some(used) if used.contains(&id) => true,
+                Some(used) if !unpreventable => {
+                    used.push(id);
+                    false
+                }
+                _ => false,
+            };
+            if !unpreventable && !again {
+                if let Some(inst) = self.replacements.iter_mut().find(|r| r.id == id) {
+                    if let Some(u) = inst.uses.as_mut() {
+                        *u = u.saturating_sub(1);
+                    }
+                }
+            }
+        }
+    }
+
     fn apply_replacement(
         &mut self,
         cand: &Candidate,
@@ -2351,34 +2464,7 @@ impl Game {
             }
             _ => false,
         };
-        // Use up one application of limited-use effects: once for all the objects
-        // entering the battlefield at the same time.
-        if let Some(id) = cand.instance {
-            let batch = match &ev {
-                ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                    self.zones.entry_batch_uses.as_mut()
-                }
-                ReplEvent::Damage { .. } => self.zones.damage_batch_uses.as_mut(),
-                _ => None,
-            };
-            // (Damage that can't be prevented doesn't use up a prevention effect, so it
-            // doesn't count as the event of the batch that used it, CR 615.12.)
-            let again = match batch {
-                Some(used) if used.contains(&id) => true,
-                Some(used) if !unpreventable => {
-                    used.push(id);
-                    false
-                }
-                _ => false,
-            };
-            if !unpreventable && !again {
-                if let Some(inst) = self.replacements.iter_mut().find(|r| r.id == id) {
-                    if let Some(u) = inst.uses.as_mut() {
-                        *u = u.saturating_sub(1);
-                    }
-                }
-            }
-        }
+        self.use_up(cand, &ev, unpreventable);
         let key = numeric_key(cand.key);
         let mut action = cand.def.action.clone();
         // "... instead. When you do, ...": the instruction after the modified event (the
@@ -2912,9 +2998,18 @@ impl Game {
                 }
                 vec![]
             }
-            (ReplacementAction::Multiply(k), ev) => {
-                vec![scale_event(ev, |n| n.saturating_mul(k.max(0) as u32))]
-            }
+            (
+                action @ (ReplacementAction::Multiply(_)
+                | ReplacementAction::Add(_)
+                | ReplacementAction::Subtract(_)),
+                ev,
+            ) => self
+                .modified_amount(&action, &ctx, ev)
+                .filter(|e| {
+                    !matches!(action, ReplacementAction::Subtract(_)) || event_amount(e) != Some(0)
+                })
+                .into_iter()
+                .collect(),
             (
                 ReplacementAction::LifeFloor(v),
                 ReplEvent::LoseLife {
@@ -2942,13 +3037,6 @@ impl Game {
                         from_damage,
                     }]
                 }
-            }
-            (ReplacementAction::Add(v), ev) => {
-                // (The amount may depend on the event's: "damage equal to ~'s power".)
-                let mut c = ctx.clone();
-                c.event = Some(event_info_of(&ev));
-                let d = self.eval_value(&v, &c).max(0) as u32;
-                vec![scale_event(ev, |n| n + d)]
             }
             (
                 ReplacementAction::PlusTokens { spec, count },
@@ -3120,32 +3208,6 @@ impl Game {
                     count,
                     source,
                 }]
-            }
-            (ReplacementAction::Subtract(v), ev) => {
-                // The amount may depend on the event's ("half that many, rounded down").
-                let mut c = ctx.clone();
-                c.event = Some(event_info_of(&ev));
-                let e = match &v {
-                    // "it deals 2 damage instead": the amount minus (the amount minus 2) is
-                    // 2, even when that's more than the amount ("If any source would deal
-                    // 1 or more damage ..., it deals 2 damage ... instead").
-                    Value::Diff(a, b)
-                        if matches!(a.as_ref(), Value::EventAmount)
-                            && matches!(b.as_ref(), Value::Const(_)) =>
-                    {
-                        let k = self.eval_value(b, &c).max(0) as u32;
-                        scale_event(ev, |_| k)
-                    }
-                    _ => {
-                        let d = self.eval_value(&v, &c).max(0) as u32;
-                        scale_event(ev, |n| n.saturating_sub(d))
-                    }
-                };
-                if event_amount(&e) == Some(0) {
-                    vec![]
-                } else {
-                    vec![e]
-                }
             }
             (
                 ReplacementAction::Redirect(sel),
@@ -3389,7 +3451,7 @@ impl crate::eval::View for EnteringView<'_> {
 }
 
 /// The [`repl_class`] of a "can't" effect (CR 614.17).
-const CANT_CLASS: u8 = 1;
+pub(crate) const CANT_CLASS: u8 = 1;
 /// The [`repl_class`] of an effect that changes under whose control an object enters the
 /// battlefield (CR 616.1b).
 const CONTROL_CLASS: u8 = 2;
@@ -3501,7 +3563,7 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
     }
 }
 
-fn event_amount(ev: &ReplEvent) -> Option<u32> {
+pub(crate) fn event_amount(ev: &ReplEvent) -> Option<u32> {
     match ev {
         ReplEvent::Damage { amount, .. }
         | ReplEvent::GainLife { amount, .. }
