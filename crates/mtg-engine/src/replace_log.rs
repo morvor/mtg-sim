@@ -115,6 +115,10 @@ pub struct ObjSnap {
     pub name: String,
     pub owner: u8,
     pub controller: u8,
+    /// A permanent an effect gives its controller control of (Act of Treason): that ends as
+    /// that player leaves the game, while one that entered under their control is exiled then
+    /// (CR 800.4a).
+    pub control_effect: bool,
     /// "battlefield", "graveyard", "library", "hand", "stack", "exile", "command", ...
     pub zone: String,
     /// It has left that zone, or is phased out: the source of an effect or of damage, as it
@@ -1249,6 +1253,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         name: c.name.to_string(),
         owner: o.owner.0,
         controller: o.controller.0,
+        control_effect: o.zone == Zone::Battlefield && o.controller != o.base_controller,
         zone: zone_name(o.zone),
         gone: o.next.is_some() || o.phased_out,
         token: matches!(o.kind, crate::object::ObjKind::Token),

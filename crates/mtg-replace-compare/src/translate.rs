@@ -298,6 +298,7 @@ fn object(o: &ObjSnap) -> r::Object {
         id: o.id,
         owner: o.owner as u32,
         controller: matches!(z, Zone::Battlefield | Zone::Stack).then_some(o.controller as u32),
+        control_effect: o.control_effect,
         // (The source of an effect that has left: as it last existed, but not there to be
         // chosen, copied or counted, nor for its static abilities to work.)
         zone: if o.gone { Zone::Outside } else { z },

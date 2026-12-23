@@ -10,7 +10,7 @@ use mtg_engine::decision::Answer;
 use mtg_engine::game::{GameConfig, GameResult};
 use mtg_engine::testing::{DecisionKind, TestGame, P0, P1, P2, P3};
 use mtg_engine::turn::Step;
-use mtg_engine::types::counters;
+use mtg_engine::types::{counters, Entity};
 
 /// P1's Razorkin Needlehead ("Whenever an opponent draws a card, this creature deals 1
 /// damage to them") and P0, at 2 life, are dealt 2 damage by P0's Earthquake.
@@ -193,6 +193,45 @@ fn draws_that_replace_what_a_replaced_death_does_come_after_a_loss_in_the_same_c
         assert_eq!(t.has_lost(P1), p1_loses);
         let drew = if p1_loses { (2, 0) } else { (0, 2) };
         assert_eq!((t.hand_size(P0), t.hand_size(P1)), drew, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_stolen_notion_thief_is_its_owners_again_as_the_draws_come_after_its_controllers_loss() {
+    // As above, but the Notion Thief is P2's, which P1 gained control of for good: that effect
+    // ends as P1 leaves the game, so P2 draws the cards in P0's place. One that entered under
+    // P1's control is exiled, and P0 draws them.
+    cr!("121.7", "704.3", "800.4a", "109.5");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    for entered_under_p1 in [false, true] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, "The Darkness Crystal");
+        t.battlefield(P0, "Nefarious Lich");
+        t.set_step(P1, Step::PrecombatMain);
+        let (thief, spell) = if entered_under_p1 {
+            // "Put target creature card from a graveyard onto the battlefield under your
+            // control. ..."
+            t.lands(P1, "Swamp", 1);
+            (t.graveyard(P2, "Notion Thief"), t.hand(P1, "Reanimate"))
+        } else {
+            // "When this creature enters, gain control of target permanent."
+            t.lands(P1, "Island", 7);
+            let thief = t.battlefield(P2, "Notion Thief");
+            (thief, t.hand(P1, "Agent of Treachery"))
+        };
+        t.answer_targets(P1, &[Entity::Object(thief)]);
+        t.cast(P1, spell).go();
+        t.resolve_all();
+        let thief = t.g.current(thief);
+        assert_eq!(t.g.obj(thief).controller, P1, "{}", t.dump_log());
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.g.objects[bears.0 as usize].damage = 2;
+        t.g.players[P1.idx()].life = 0;
+        t.settle();
+        assert!(t.has_lost(P1));
+        let drew = if entered_under_p1 { (2, 0) } else { (0, 2) };
+        assert_eq!((t.hand_size(P0), t.hand_size(P2)), drew, "{}", t.dump_log());
+        assert_eq!(t.g.is_live(thief), !entered_under_p1);
     }
 }
 

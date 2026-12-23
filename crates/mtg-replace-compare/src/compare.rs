@@ -1567,32 +1567,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             format!("{name} [{}] {}", a.rule, a.result)
         })
         .collect();
-    // Cards drawn instead of part of the event are drawn after all of it (CR 121.7). A player
-    // who lost the game in it has left by then, with their effects (CR 800.4a: Notion Thief,
-    // as cards are drawn instead of the life The Darkness Crystal has its controller gain);
-    // the reference still has them.
-    let lost: Vec<u32> = g
-        .all()
-        .flat_map(|r| &r.results)
-        .filter_map(|e| match e {
-            EvSnap::LoseGame { player } => Some(u32::from(*player)),
-            _ => None,
-        })
-        .collect();
-    let left = |a: &r::Application| {
-        matches!(a.event, Event::Draw { .. })
-            && (t.input.effects.iter()).any(|e| e.id == a.effect && lost.contains(&e.controller))
-            && !g
-                .steps()
-                .filter_map(|s| s.cands.get(s.picked))
-                .any(|c| t.effect_of(c) == Some(a.effect))
-    };
-    if out.applications.iter().any(left) {
-        c.status = Status::Skipped(
-            "an effect of a player who lost in the event, on cards drawn after it".into(),
-        );
-        return c;
-    }
     // Events. (A destruction that became a zone change is that zone change.)
     let gone = superseded(g);
     let kept = |e: &EvSnap| !matches!(e, EvSnap::Destroy { obj, .. } if gone.contains(obj));

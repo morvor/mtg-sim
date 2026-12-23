@@ -172,6 +172,29 @@ fn give_control(t: &mut TestGame, id: ObjectId, p: PlayerId) {
     t.settle();
 }
 
+/// P1 loses the game as their Grizzly Bears dies, exiled for P0's The Darkness Crystal ("...
+/// instead exile it and you gain 2 life"); P0's Nefarious Lich makes two draws of the life,
+/// after the check (CR 121.7). P1 controls a Notion Thief ("If an opponent would draw a card
+/// ..., instead that player skips that draw and you draw a card") until then: their own, or
+/// `of_p2`: P2's, which entered under P1's control.
+fn losing_with_notion_thief(t: &mut TestGame, of_p2: bool) {
+    *t = TestGame::new(3);
+    stock(t, P0);
+    stock(t, P2);
+    t.battlefield(P0, "The Darkness Crystal");
+    t.battlefield(P0, "Nefarious Lich");
+    if of_p2 {
+        let thief = t.graveyard(P2, "Notion Thief");
+        enter_together(t, &[thief], P1, Some(P1));
+    } else {
+        t.battlefield(P1, "Notion Thief");
+    }
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    no_toughness(t, bears);
+    t.g.players[1].life = 0;
+    t.settle();
+}
+
 /// Thunder-Thrash Elder (devour 3) and Heart of Yavimaya enter together, with Dryad Arbor
 /// the only creature and the only Forest P0 controls: `first` is whose effect is applied
 /// first (0: the Elder's), and each is given the Arbor if it's offered.
@@ -1319,6 +1342,16 @@ pub fn all() -> Vec<Scenario> {
                 t.settle();
                 t.resolve_all();
             },
+        },
+        Scenario {
+            name: "notion_thief_leaving_with_its_player_before_the_draws",
+            mirrors: "leaving_the_game::a_losing_players_effects_dont_apply_to_what_follows_the_step",
+            run: |t| losing_with_notion_thief(t, false),
+        },
+        Scenario {
+            name: "notion_thief_that_entered_under_a_leaving_players_control",
+            mirrors: "reading 24: it's exiled as that player leaves the game",
+            run: |t| losing_with_notion_thief(t, true),
         },
         Scenario {
             name: "lichs_mirror_and_a_creature_dying_together",

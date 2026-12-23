@@ -124,9 +124,9 @@ afterwards).
    controller chooses (CR 400.6, the Mirror's ruling), and the reference has no such choice.
    So is a step in which an instruction moves, as its effect applies, what another event of
    the step moves ("instead sacrifice an enchantment", one that's being destroyed).
-   A step is skipped too when the reference applied, to cards drawn after it (CR 121.7), an
-   effect of a player who lost the game in it: they've left the game with everything they
-   own (CR 800.4a), which the reference doesn't have them do.
+   The reference is told which permanents an effect gives their controller control of: they
+   go back to their owner as that player loses and leaves the game, before the cards drawn
+   instead of part of the step (CR 121.7, 800.4a; its reading 24).
    What enters as a copy of a permanent has the copied permanent's own "If this artifact
    would enter, ... instead" (Mox Diamond, Lotus Vale), also when that effect's own
    instruction puts the copy onto the battlefield.
