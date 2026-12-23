@@ -43,7 +43,8 @@ impl KeywordRules for Fading {
             }),
         );
         Some(vec![
-            AbilityDef::new(AbilityKind::Static(enters), text),
+            // (With its number, which tells several instances apart.)
+            AbilityDef::new(AbilityKind::Static(enters), format!("{text} {n}")),
             AbilityDef::new(AbilityKind::Triggered(upkeep), text),
         ])
     }

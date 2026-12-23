@@ -172,8 +172,8 @@ fn an_opponents_vorinclex_halves_all_the_counters_a_feeder_enters_with_under_mas
     t.battlefield(P1, "Master Biomancer");
     t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
     // Spike Feeder's two and Master Biomancer's two, put by P1 (its controller), halved
-    // by P0's Vorinclex: 2. (The CR would let P1 halve Spike Feeder's two before adding
-    // Master Biomancer's, for 3.)
+    // by P0's Vorinclex, applied last by default: 2. (P1 can have only one of the two
+    // halved, for 3: `r616_002_entering_counter_modifiers.rs`.)
     let feeder = cast_resolve(&mut t, P1, "Spike Feeder", &[]);
     let feeder = t.g.current(feeder);
     assert_eq!(plus_counters(&t, feeder), 2);
