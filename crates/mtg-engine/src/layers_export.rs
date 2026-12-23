@@ -1671,7 +1671,7 @@ impl Tx<'_> {
             }
             // CR 903.3e: the commander's mana value (only a mana cost changes it).
             Value::Custom(name)
-                if name == crate::commander_rules::YOUR_COMMANDER_MANA_VALUE
+                if name == crate::commander_rules::GREATEST_COMMANDER_MANA_VALUE
                     && !self.mana_cost_changes =>
             {
                 json!(self.const_value(v, ctx)?)

@@ -92,12 +92,12 @@ fn counter_unless_scaled(l: &str, b: &mut Builder) -> Option<Effect> {
 fn unless_you_pay_scaled(l: &str, b: &mut Builder) -> Option<Effect> {
     // "~ deals 3 damage to that player unless they pay {1} for each vortex counter on ~"
     // (Energy Vortex): the player the instruction is about decides (CR 118.12a).
-    let (eff, cost, who) = match end(l).rsplit_once(" unless you pay ") {
+    let split = |unless| super::delayed_grammar::split_payment(end(l), unless);
+    let (eff, cost, who) = match split(" unless you pay ") {
         Some((e, c)) => (e, c, PlayerRef::You),
         None => {
-            let (e, c) = end(l)
-                .rsplit_once(" unless they pay ")
-                .or_else(|| end(l).rsplit_once(" unless that player pays "))?;
+            let (e, c) =
+                split(" unless they pay ").or_else(|| split(" unless that player pays "))?;
             if !e.contains("that player") {
                 return None;
             }

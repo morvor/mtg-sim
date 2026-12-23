@@ -102,41 +102,25 @@ pub enum NamedCopy {
     LastKnown,
 }
 
-/// Performs the copy exception extras of a permanent that entered as a copy (`copy`: the
-/// copy effect it entered with). Counters it enters with are added to `counters`; other
-/// effects are returned to be performed as it enters.
-///
-/// `copied` is the object it copies, which the exceptions call "that creature" or "the
-/// copied creature" ([`COPIED`]).
-pub fn apply_copy_extras(
-    g: &mut Game,
+/// The extras of a copy effect that apply to the permanent `id` as it is with the copy effect
+/// alone (CR 707.9f: whether a conditional exception applies is determined from what the
+/// permanent would be if the copy effect applied without it, its other exceptions
+/// included). `copied` is the object it copies, which the exceptions call "that creature"
+/// or "the copied creature" ([`COPIED`]).
+fn applying_extras(
+    g: &Game,
     id: ObjectId,
-    copy: Option<u32>,
     copied: Option<ObjectId>,
     extras: &[CopyExtra],
-    counters: &mut Vec<(CounterKind, u32)>,
-) -> Vec<(Ctx, Effect)> {
-    let Some(eid) = copy else {
-        // Not a copy: the exceptions of a copy effect don't apply.
-        return vec![];
-    };
-    if extras.is_empty() {
-        return vec![];
-    }
-    // CR 707.9f: whether a conditional exception applies is determined from what the
-    // permanent would be if the copy effect applied without it (its other exceptions
-    // included): the characteristics it has now.
+) -> Vec<CopyExtra> {
     let copied_var: Vec<Entity> = copied.map(Entity::Object).into_iter().collect();
-    let extras: Vec<CopyExtra> = extras
+    extras
         .iter()
         .map(|x| {
             let mut x = x.clone();
             x.ctx.set_var(COPIED, copied_var.clone());
             x
         })
-        .collect();
-    let applying: Vec<&CopyExtra> = extras
-        .iter()
         .filter(|x| {
             x.only_if.as_ref().is_none_or(|f| {
                 let ctl = g.obj(id).controller;
@@ -145,11 +129,35 @@ pub fn apply_copy_extras(
                 g.matches(id, f, &c)
             })
         })
-        .collect();
-    let mods: Vec<Modification> = applying.iter().flat_map(|x| x.mods.clone()).collect();
-    // An exception adding an ability that makes it enter with counters ("it has vanishing
-    // 3"): it entered with that ability, so with those counters (CR 702.63a, 614.1c).
-    for m in &mods {
+        .collect()
+}
+
+/// The counters a copy effect's exceptions have a permanent enter with
+/// ([`copy_extra_counters`]).
+#[derive(Default)]
+pub struct CopyExtraCounters {
+    /// Those an exception itself adds ("except it enters with an additional +1/+1 counter on
+    /// it"): an additional effect of the replacement effect that has it enter as a copy
+    /// (CR 707.9e).
+    pub added: Vec<(CounterKind, u32)>,
+    /// Those an ability an exception gives the copy has it enter with ("it has vanishing 3"),
+    /// with that ability's text: the ability is among those of the copy (CR 707.9a), and its
+    /// effect is one of its own (CR 702.63a, 614.1c).
+    pub by_abilities: Vec<(CounterKind, u32, String)>,
+}
+
+/// The counters the copy effect's exceptions have the permanent `id` enter with ("except it
+/// enters with an additional +1/+1 counter on it if it's a creature"), as it exists, or
+/// would exist, on the battlefield with the copy effect (CR 614.12, 707.9f).
+pub fn copy_extra_counters(
+    g: &Game,
+    id: ObjectId,
+    copied: Option<ObjectId>,
+    extras: &[CopyExtra],
+) -> CopyExtraCounters {
+    let applying = applying_extras(g, id, copied, extras);
+    let mut out = CopyExtraCounters::default();
+    for m in applying.iter().flat_map(|x| &x.mods) {
         let abilities = match m {
             Modification::AddKeyword(k) => crate::kw::derived(k),
             Modification::AddAbility(a) => vec![a.clone()],
@@ -164,12 +172,45 @@ pub fn apply_copy_extras(
                 }) = &st.effect
                 {
                     if *n > 0 {
-                        counters.push((kind.clone(), *n as u32));
+                        out.by_abilities
+                            .push((kind.clone(), *n as u32, a.text.clone()));
                     }
                 }
             }
         }
     }
+    for x in &applying {
+        if let Effect::EnterWithCounters { kind, n } = &x.effect {
+            let mut c = x.ctx.clone();
+            c.source = Some(id);
+            let k = g.eval_value(n, &c).max(0) as u32;
+            if k > 0 {
+                out.added.push((kind.clone(), k));
+            }
+        }
+    }
+    out
+}
+
+/// Performs the copy exception extras of a permanent that entered as a copy (`copy`: the
+/// copy effect it entered with), save the counters it enters with
+/// ([`copy_extra_counters`]). Other effects are returned to be performed as it enters.
+pub fn apply_copy_extras(
+    g: &mut Game,
+    id: ObjectId,
+    copy: Option<u32>,
+    copied: Option<ObjectId>,
+    extras: &[CopyExtra],
+) -> Vec<(Ctx, Effect)> {
+    let Some(eid) = copy else {
+        // Not a copy: the exceptions of a copy effect don't apply.
+        return vec![];
+    };
+    if extras.is_empty() {
+        return vec![];
+    }
+    let applying = applying_extras(g, id, copied, extras);
+    let mods: Vec<Modification> = applying.iter().flat_map(|x| x.mods.clone()).collect();
     if !mods.is_empty() {
         if let Some(e) = g.effects.iter_mut().find(|e| e.id == eid) {
             if let Some(Layer1::Copy { exceptions, .. }) = &mut e.layer1 {
@@ -182,7 +223,7 @@ pub fn apply_copy_extras(
     let mut later = Vec::new();
     for x in applying {
         match &x.effect {
-            Effect::Noop => {}
+            Effect::Noop | Effect::EnterWithCounters { .. } => {}
             // "until ~ is turned face down, it becomes a copy ..." (Vesuvan Shapeshifter):
             // the copy effect it enters with lasts that long.
             Effect::Procedure(p) => {
@@ -191,14 +232,6 @@ pub fn apply_copy_extras(
                         e.duration = d.clone();
                     }
                     g.dirty = true;
-                }
-            }
-            Effect::EnterWithCounters { kind, n } => {
-                let mut c = x.ctx.clone();
-                c.source = Some(id);
-                let k = g.eval_value(n, &c).max(0) as u32;
-                if k > 0 {
-                    counters.push((kind.clone(), k));
                 }
             }
             e => later.push((x.ctx.clone(), e.clone())),
@@ -674,7 +707,7 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
             .iter()
             .map(|e| match e {
                 Entity::Object(o) => g.obj(*o).chars.name.to_string(),
-                Entity::Player(p) => format!("{p:?}"),
+                Entity::Player(p) => p.to_string(),
             })
             .collect();
         let order = g.ask_order(ctx.controller, "Choose the order to copy them in", names);

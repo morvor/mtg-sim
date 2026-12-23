@@ -3438,7 +3438,8 @@ impl Renderer<'_> {
                         format!("as {subj} enters, {e}")
                     }
                     A::Prevent => format!("{subj} can't enter the battlefield"),
-                    other @ (A::PreventAmount(_)
+                    other @ (A::AlsoFirst(_)
+                    | A::PreventAmount(_)
                     | A::PreventPerSource(_)
                     | A::PreventPortion(_)
                     | A::Multiply(_)
@@ -4488,6 +4489,10 @@ impl Renderer<'_> {
             A::Also(e) => {
                 let e = self.effect(e);
                 format!("{e} as well")
+            }
+            A::AlsoFirst(e) => {
+                let e = self.effect(e);
+                format!("first {e}")
             }
             A::Then(inner, e) => {
                 let first = self.replacement_then(inner, it);

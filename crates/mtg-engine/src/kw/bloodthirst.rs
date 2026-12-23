@@ -49,10 +49,13 @@ impl KeywordRules for Bloodthirst {
             self_replacement: false,
             optional: false,
         }));
-        Some(vec![AbilityDef::new(
-            AbilityKind::Static(s),
-            KeywordKind::Bloodthirst.name(),
-        )])
+        let number = match kw.n {
+            Some(n) if n < 0 => "X".to_string(),
+            n => n.unwrap_or(0).to_string(),
+        };
+        // (With its number, which tells several instances apart, CR 702.54c.)
+        let text = format!("{} {number}", KeywordKind::Bloodthirst.name());
+        Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])
     }
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {

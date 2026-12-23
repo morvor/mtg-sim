@@ -9,7 +9,7 @@ use crate::oracle::effects::{parse_clause, Builder};
 use crate::oracle::phrases::end;
 
 fn unless_you_sacrifice(l: &str, b: &mut Builder) -> Option<Effect> {
-    let (effect, cost) = end(l).rsplit_once(" unless you sacrifice ")?;
+    let (effect, cost) = super::delayed_grammar::split_payment(end(l), " unless you sacrifice ")?;
     // "For each card drawn this way, discard a card unless you sacrifice a permanent": a
     // choice for each of them (`hand_graveyard_grammar::scale`), not one for all.
     if super::unless_grammar::leading_for_each_this_way(effect) {

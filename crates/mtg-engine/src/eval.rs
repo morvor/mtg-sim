@@ -398,7 +398,7 @@ impl Game {
                 })
             }
             PlayerRel::TriggerPlayer => ctx.event.as_ref().and_then(|e| e.player) == Some(p),
-            PlayerRel::Defending => self.defending_player_for(ctx) == Some(p),
+            PlayerRel::Defending => self.is_defending_player(p, ctx),
             PlayerRel::Active => self.turn.active == p,
             PlayerRel::Teammate => {
                 p != ctx.controller && self.player(p).team == self.player(ctx.controller).team
@@ -432,38 +432,6 @@ impl Game {
     pub fn chosen_player_of_source(&self, ctx: &Ctx) -> Option<PlayerId> {
         ctx.chosen_player
             .or_else(|| self.source_choices(ctx).and_then(|c| c.player))
-    }
-
-    /// Defending player relative to the source (CR 508.5): of an ability that refers to
-    /// both an attacking creature and a defending player, the player that creature is (or
-    /// was, once it's removed from combat) attacking (CR 508.5, 802.2a, 805.10e).
-    pub fn defending_player_for(&self, ctx: &Ctx) -> Option<PlayerId> {
-        let combat = self.combat.as_ref()?;
-        let event = ctx.event.as_ref();
-        let creatures = [
-            // The one whose attack triggered the ability ("whenever a creature you control
-            // attacks").
-            event.and_then(|e| e.object),
-            // The one that dealt the damage that triggered it ("whenever equipped creature
-            // deals damage to a blocking creature").
-            event.and_then(|e| e.other),
-            // The attacking creature a continuous effect applies to ("If that creature is
-            // attacking, X is the number of snow lands defending player controls"),
-            // determined for each attacking creature it applies to (CR 508.5a).
-            ctx.var_objects(vars::AFFECTED).first().copied(),
-            ctx.source,
-            // Of an Aura or Equipment, the creature it's attached to ("whenever enchanted
-            // creature deals combat damage to defending player").
-            ctx.source.and_then(|s| match self.obj(s).attached_to {
-                Some(Entity::Object(o)) => Some(o),
-                _ => None,
-            }),
-        ];
-        creatures
-            .into_iter()
-            .flatten()
-            .find_map(|o| combat.defending_player_of(self, o))
-            .or_else(|| combat.defending_players.first().copied())
     }
 
     pub fn player_filter_matches(&self, f: &PlayerFilter, p: PlayerId, ctx: &Ctx) -> bool {
@@ -513,7 +481,7 @@ impl Game {
                 crate::multiplayer::two_headed::player_counter(self, p, k) as i64,
                 self.eval_value(v, ctx),
             ),
-            PlayerFilter::Defending => self.defending_player_for(ctx) == Some(p),
+            PlayerFilter::Defending => self.is_defending_player(p, ctx),
             // A player whose turn it is ("during their own turns", "it's that player's
             // turn"): with shared team turns, each player on the active team (CR 805.4a,
             // 805.9: "all of the active players").
@@ -1474,7 +1442,10 @@ impl Game {
             (Some(before), ZoneKind::Battlefield) => before.to_vec(),
             _ => self.objects_in_zone_kind(zone),
         };
+        // Not a permanent entering at the same time as the one whose entering is being
+        // modified ("unless you control two or fewer other lands"), though it's there.
         ids.into_iter()
+            .filter(|id| !crate::zones::entered_with_the_others(self, *id))
             .filter(|id| self.matches(*id, f, ctx))
             .collect()
     }

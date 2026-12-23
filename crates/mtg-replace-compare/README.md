@@ -27,10 +27,15 @@ afterwards).
    `followup`s, and an `after` record holds the game once they are done. Off, each hook is
    a thread-local flag check; nothing the engine does changes.
 2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
-   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState`;
+   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState` (the
+   game as the batch's first event was proposed: `Group::objects`, since a permanent that
+   instructions replacing one event of the batch put onto the battlefield is there already
+   when our pipeline logs the next);
    the effects that exist are translated from the permanents' static abilities, the
    entering objects' own abilities (logged as they would exist on the battlefield, with
-   the amount an "enters with X counters" would put) and our resolved effects (shields,
+   the amount an "enters with X counters" would put), the effects by which the rules have a
+   permanent enter with loyalty, defense or lore counters (CR 306.5b, 310.4b, 715.3a;
+   logged with the candidates they are, `CandSnap::def`) and our resolved effects (shields,
    "this turn", "the next time"). `ast.rs` translates any of them by the shape of its
    definition (`ReplacementDef`): the event it watches (zone changes, entering, dying,
    draws, damage and noncombat damage, life gained and lost and lost to damage, counters,
@@ -41,7 +46,9 @@ afterwards).
    regeneration; life floors; instructions instead of the event or after it: draws, life,
    counters, tokens, exiling the top of a library, "your life total becomes N", moving
    everything a player owns in some zones). The parts one printed ability was compiled
-   into are one effect (`Action::All`). "Can't" effects are translated the same way
+   into are one effect (`Action::All`). Several instances of one ability of one object
+   (modular 1 twice) are as many effects, but one option of ours, as nothing tells them
+   apart (`compare::Instances`). "Can't" effects are translated the same way
    (`ast::restriction`: life, losing and winning, entering, sacrifice; "damage can't be
    prevented" is the damage event's own), and so are the effects shield and finality
    counters create (CR 122.1c, 122.1h) and Ashiok's custom effect on paying life.
@@ -126,7 +133,9 @@ afterwards).
    `life-floor-counts-life-gained-in-the-same-damage-event`,
    `damage-counters-put-by-different-players-are-separate-events` (no longer: the
    reference reads it the same since nversion-replacement-4, its reading 6); added by
-   nversion-replacement-3: `entering-counter-modifiers-after-enters-with`,
+   nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
+   since research-settled-1 our engine orders the effects modifying how many counters are
+   put among the "enters with" effects, as the reference does, and the label is gone),
    `land-played-this-way-enters-tapped-is-ordered`,
    `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
    entering together, some with a cost paid as they enter, which ours has enter at the same
@@ -137,15 +146,19 @@ afterwards).
    `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
    `LabelFacts`, since the review: an entering cost the reference applied, an "enters
    with" effect ours applied and the reference didn't whose source left the battlefield in
-   the event, a restriction looking at the card where it is about a type other than land),
+   the event, a restriction looking at the card where it is about a type other than land);
+   added by engine-fixes-dec23-2's review: permanents entering together whose own effects
+   replaced their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at
+   the same time, none of them sacrificed for another, and the reference's reading 3 one
+   after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
+   `LabelFacts::replaced_entries`, and nothing but their moves to differ),
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
    alone, then the rest; the same groups, ordered alike once the replacing sequences'
-   one-exile and one-token groups are left out; only the order offered where ours applies
-   "enters with" effects first, and the replay then follows our order; one life gain of
-   the whole amount against one per recipient), not just the card. (A destruction's
+   one-exile and one-token groups are left out; one life gain of the whole amount against
+   one per recipient), not just the card. (A destruction's
    effects before those on the zone change it is, `destruction-replacements-before-zone-change-replacements`,
    were labelled too until nversion-replacement-3's review found 616.1g decides it and
    fixed the reference, reading 9.) Each disagreement to

@@ -204,7 +204,11 @@ impl KeywordRules for Gift {
         paid: &mut Vec<SmolStr>,
     ) {
         let opps = candidates(g, p);
-        if opps.is_empty() {
+        // "If the gift was promised, instead return two target permanent cards" can't be
+        // promised with one to target.
+        if opps.is_empty()
+            || !crate::cost_choices::leaves_targets(g, p, spell, paid, &GIFT.into(), 1)
+        {
             return;
         }
         let promise = matches!(
@@ -214,6 +218,7 @@ impl KeywordRules for Gift {
                     source: spell,
                     name: GIFT.to_string(),
                     repeatable: false,
+                    max: None,
                 },
             ),
             Answer::Bool(true)

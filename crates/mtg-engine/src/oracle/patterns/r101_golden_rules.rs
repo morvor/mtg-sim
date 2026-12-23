@@ -125,6 +125,7 @@ fn keep_one_of_each(l: &str, _b: &mut Builder) -> Option<Effect> {
                 .map(Filter::Type)
                 .collect(),
             up_to: false,
+            counter: None,
         });
     }
     let r = r.strip_suffix(", then sacrifices the rest")?;
@@ -147,5 +148,6 @@ fn keep_one_of_each(l: &str, _b: &mut Builder) -> Option<Effect> {
         among,
         keep: one_of_each(list)?,
         up_to: false,
+        counter: None,
     })
 }

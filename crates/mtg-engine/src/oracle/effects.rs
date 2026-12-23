@@ -48,6 +48,10 @@ pub struct Builder<'c> {
     /// What "it" referred to before a "sacrifice a [permanent]" instruction made it mean
     /// the sacrificed permanent (see [`Builder::it_is_sacrificed`]).
     pub it_before_sacrifice: Option<Sel>,
+    /// What "it" referred to when the text last created tokens of one kind: "that token"
+    /// is that token even where "it" is still something else (see
+    /// `patterns::created_token_delayed_unless`).
+    pub it_at_creation: Option<Sel>,
     pub ctx: &'c CompileContext<'c>,
 }
 
@@ -74,6 +78,7 @@ impl<'c> Builder<'c> {
             its_is_it: false,
             chose_one_or_more: false,
             it_before_sacrifice: None,
+            it_at_creation: None,
             ctx,
         }
     }
@@ -99,7 +104,12 @@ impl<'c> Builder<'c> {
     }
 
     pub fn add_target(&mut self, mut spec: TargetSpec, text: &str) -> u8 {
-        spec.text = text.to_string();
+        spec.text = match (&spec.what, text) {
+            // From a caller that takes any player phrase.
+            (TargetKind::Player(PlayerFilter::Opponent), "target player") => "target opponent",
+            _ => text,
+        }
+        .to_string();
         // "target creature card with lesser mana value": the object "it" means as the
         // target is described (see `patterns::filters_relational`); left unresolved
         // (and so not understood) if "it" has no antecedent.
@@ -607,6 +617,7 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             x_stored = false;
         }
         last_defines_x = defines_x || (followed_up && last_defines_x);
+        super::patterns::created_token_delayed_unless::note_created(effects.last(), b);
         // "Look at the top four cards of your library.": later sentences may choose "from
         // among them" (`patterns::dig_grammar`).
         super::patterns::dig_grammar::note_source(effects.last(), b);
@@ -1015,6 +1026,9 @@ pub fn object_ref(s: &str, b: &mut Builder) -> Option<(Sel, String)> {
                 return Some((Sel::Target(*slot), rest.to_string()));
             }
         }
+    }
+    if let Some(r) = super::patterns::created_token_delayed_unless::that_token(s, b) {
+        return Some(r);
     }
     for p in [
         "it",

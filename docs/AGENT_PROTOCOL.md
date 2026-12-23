@@ -163,7 +163,7 @@ Fields that would be empty, false, zero or absent are omitted throughout.
 | `choose_modes` | `choose_many` | Only the modes that may be chosen (CR 700.2); with pawprints, each option has a `cost` and the spec a `budget` (CR 700.2i). |
 | `choose_x` | `number` | The value of X (CR 107.3), between the spec's `min` (1 when the text says "X can't be 0", CR 107.3a) and `max`. |
 | `casting_method` | `choose_one` | Ways to cast a spell. |
-| `optional_cost` | `yes_no`, or `number` for a cost that may be paid any number of times (multikicker) | |
+| `optional_cost` | `yes_no`, or `number` for a cost that may be paid any number of times (multikicker) | Asked only if the cost can be paid with the rest of the spell's total cost (CR 118.3) and leaves it enough targets. A `number` goes up to `max`, the most times it can be paid (absent if there's no limit). |
 | `targets` | `choose_many` | Legal targets for one target slot (CR 115). |
 | `divide` | `divide` | Recipients of damage or counters divided as the spell is cast (CR 601.2d). |
 | `yes_no` | `yes_no` | "You may …" |
@@ -386,7 +386,10 @@ see:
   choosing a card to discard) are the ones the player is looking at, and are named.
 
 Prompts and option texts that come from the engine (trigger descriptions to order, the
-names of replacement effects) describe objects the player can see.
+names of replacement effects) describe objects the player can see. They say what the answer
+decides in the words of the cards ("You may sacrifice an artifact or creature. If you do,
+draw two cards."), never in the engine's own notation. The wording isn't part of the
+protocol and may change: decide from `kind`, `options` and the structured fields.
 
 The **omniscient view** (`mtg_api::observe(&game, None)`) shows everything, including
 every library in order and every face-down card, for logging and debugging.
@@ -516,3 +519,10 @@ Compatible additions to version 1:
   fields in the order of the engine's Rust struct (`[null, null, 0]` was
   `{"index": 0}` until `version` was added, then a version 0), which no client could
   rely on.
+* 2026-12-23: a repeatable `optional_cost` carries a `max` (it had none), and an optional
+  cost that can't be paid with the rest of the spell's cost, or that would leave the spell
+  too few targets, isn't asked about; nor is a mode whose cost can't be paid offered
+  (spree, tiered); the `max` of `choose`, `targets` and `choose_modes` is what can be
+  chosen together (cards with different names, targets with different controllers, a total
+  mana value, modes that can be paid for together; it could be more); a question asked for
+  each of several objects or players names the one it's about.

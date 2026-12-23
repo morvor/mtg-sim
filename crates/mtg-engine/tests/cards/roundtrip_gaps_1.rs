@@ -158,6 +158,12 @@ fn newly_worded_nodes_round_trip() {
         "Garruk, Curse Breaker",
         "Reflect Damage",
         "Locket of Yesterdays",
+        // How many the instruction before removed ("that many", "that much").
+        "Give // Take",
+        "Leeches",
+        // The players a creature can't attack, said as a condition.
+        "Mogg Jailer",
+        "Orgg",
         // Parser fixes above.
         "Champion of the Weird",
         "Sauron, the Necromancer",

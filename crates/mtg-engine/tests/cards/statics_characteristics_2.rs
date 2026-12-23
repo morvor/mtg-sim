@@ -972,6 +972,20 @@ fn new_blood_changes_a_creature_type_to_vampire() {
     // The creature types on it are offered first: Bear became Vampire.
     assert!(has_subtype(&mut t, bears, "Vampire"));
     assert!(!has_subtype(&mut t, bears, "Bear"));
+    // Vampire is the only new word on a Human Athlete too: the choices include the creature's
+    // own types, and Athlete is on no list of the rules.
+    let mut t = TestGame::new(2);
+    let baller = t.battlefield(P1, "Jeskai Baller");
+    t.lands(P0, "Swamp", 4);
+    t.battlefield(P0, "Vampire Interloper");
+    let nb = t.hand(P0, "New Blood");
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.cast(P0, nb).target(baller).go();
+    t.resolve_all();
+    assert_eq!(
+        t.g.obj(t.g.current(baller)).chars.subtypes.to_vec(),
+        vec!["Vampire", "Athlete"]
+    );
 }
 
 #[test]

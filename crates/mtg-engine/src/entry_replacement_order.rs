@@ -153,6 +153,7 @@ fn action_reach(a: &ReplacementAction) -> Reach {
         // instead" (Mox Diamond).
         ReplacementAction::Instead(e)
         | ReplacementAction::Also(e)
+        | ReplacementAction::AlsoFirst(e)
         | ReplacementAction::PreventAndThen(_, e) => effect_reach(e).max(Reach::Reads),
         ReplacementAction::Then(a, e) => action_reach(a).max(effect_reach(e)),
         // A copy, control or face-down choice reads the game; an event replaced by another

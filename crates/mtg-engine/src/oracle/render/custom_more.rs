@@ -80,8 +80,8 @@ impl Renderer<'_> {
             }
             "spells_cast_this_turn" => "the number of spells cast this turn".into(),
             "times_descended" => "the number of times you descended this turn".into(),
-            // CR 903.3e: the greatest mana value among them if you have two.
-            crate::commander_rules::YOUR_COMMANDER_MANA_VALUE => {
+            // CR 903.3e.
+            crate::commander_rules::GREATEST_COMMANDER_MANA_VALUE => {
                 "the greatest mana value among your commanders".into()
             }
             "number of targets of the triggering spell" => {
