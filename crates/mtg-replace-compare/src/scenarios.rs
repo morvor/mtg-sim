@@ -850,13 +850,12 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
-            name: "rescuer_sphinx_returns_grumgully",
-            mirrors: "reading 3: Rhythm of the Wild's ruling (2019-05-03), Rescuer Sphinx",
+            name: "elder_devours_grumgully",
+            mirrors: "reading 3: Rhythm of the Wild's ruling (2019-05-03), a source leaving as the cost",
             run: |t| {
                 let g = t.battlefield(P0, "Grumgully, the Generous");
-                t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(g)]);
-                cast(t, P0, "Rescuer Sphinx", "Island", 4, &[]);
+                cast(t, P0, "Thunder-Thrash Elder", "Mountain", 3, &[]);
             },
         },
         Scenario {

@@ -20,7 +20,12 @@ One existing expectation changed:
 effect gives as a later event. 120.4d's example has it in the damage event, so the test uses
 counters now, and `r615_5_life_gained_for_the_damage_prevented_is_in_the_damage_event` is new.
 
-@REFTEST@
+A later commit (c67aa5e4) pins two parts of reading 3 no test caught: draws that follow
+from a cost are judged by the effects there once the cost is paid (121.7, 614.4:
+`draws_that_follow_a_cost_see_the_effects_the_cost_left`), and the costs' own events by those
+that existed as the step was proposed (`creatures_sacrificed_for_two_devour_abilities_leave_in_the_same_step`;
+the clean-room agent calls this one an inference from 614.13 and Rhythm of the Wild's
+ruling: no rule or ruling has the exact case). 206 tests, no warnings.
 
 ## Harness (`crates/mtg-replace-compare`)
 
@@ -34,9 +39,11 @@ counters now, and `r615_5_life_gained_for_the_damage_prevented_is_in_the_damage_
   the reference applies as a changed destination.
 - The old label for that reading accepted any order of the groups when a sequence had moved,
   and so hid an engine bug (below). The new one can't.
-- Five scenarios: Worship with a lifelink blocker, 120.4d's Worship and Awe Strike example,
-  Kalitas and Grumgully dying together, Rescuer Sphinx returning Grumgully, Stunning
-  Reversal with a creature dying in the same check.
+- Seven scenarios: Worship with a lifelink blocker; 120.4d's Worship and Awe Strike example;
+  Kalitas and Grumgully dying together; Thunder-Thrash Elder devouring Grumgully; two Elders
+  entering together, one devouring Samurai of the Pale Curtain; Notion Thief devoured, with
+  the draws its exile causes (The Darkness Crystal, Nefarious Lich); Stunning Reversal with a
+  creature dying in the same check. (Rescuer Sphinx itself isn't translated.)
 
 ## Engine bug found and fixed (1)
 
@@ -51,7 +58,7 @@ all seven draws and killed the player Stunning Reversal had just saved. Now what
 draws (Lich's Mirror's shuffle) is part of the event, and the draws and what follows them
 come after the whole check, or after the other players' losses for a loss an effect causes
 (`Game::lose_game_together`, `Game::finish_losses`, `draw_rules::split_at_draws`).
-Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (@NOFIX@). Found in the log of
+Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (both fail without the fix). Found in the log of
 `r400_examples::a_loss_replacement_that_moves_nothing_applies_though_its_source_dies_at_the_same_time`.
 
 ## Counts
@@ -74,4 +81,15 @@ Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (@NOFIX@). Found
 
 ## Left
 
-@LEFT@
+- `prevented-this-way-once-per-instance` stays provisional for the user. The research of
+  Dec 23 (row 94: a judge-forum answer of Feb 10, 2015 on Channel Harm, topic 15946)
+  supports the engine's single life gain; the reference still gains once per recipient, and
+  could be brought over by a clean-room agent once it's decided.
+- `entry-effects-of-a-leaving-source` stays provisional for the user. The official answers
+  the research found (its row 14: applying an entering effect only chooses, and the
+  sacrifices and returns happen as the permanent enters) also bear on the reference's
+  reading 12, where what an effect looks at is the game after the payment (Land Equilibrium
+  after Heart of Yavimaya's own effect), as in the engine.
+- Out of the reference's scope: the controller's choice when two events of one step move one
+  object to different zones (400.6), and `gain_life` given to it as a separate event of a
+  step, which it doesn't take as part of a damage event.
