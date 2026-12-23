@@ -26,6 +26,7 @@ fn enter_from_exile_shuffled(l: &str, _b: &mut Builder) -> Option<Effect> {
     }
     let mut to = Destination::zone(ZoneKind::Library);
     to.position = LibraryPosition::Shuffled;
+    to.owner_shuffles = true;
     Some(Effect::AddReplacement {
         def: ReplacementDef {
             event: ReplacementEvent::Where {

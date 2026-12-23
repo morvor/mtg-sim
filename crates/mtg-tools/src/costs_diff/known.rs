@@ -13,22 +13,14 @@ pub fn reading(rec: &J, m: &Mismatch) -> Option<&'static str> {
     if m.field != "total cost" {
         return None;
     }
-    if minimum_counts_symbols(rec) {
-        return Some("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
-    }
     if phyrexian_reduced(rec) {
         return Some("phyrexian-symbol-colored-reduction");
     }
     None
 }
 
-/// The totals the reference reaches for `rec`, its minimum total mana given by `min` (for
-/// each announcement), with the engine's totals.
-fn totals(
-    rec: &J,
-    min: impl Fn(&Announcement, &[ManaCost], u64) -> u64,
-) -> Option<(BTreeSet<Key>, BTreeSet<Key>)> {
-    let base_min = rec["minimum"].as_u64().unwrap_or(0);
+/// The totals the reference reaches for `rec`, with the engine's totals.
+fn totals(rec: &J) -> Option<(BTreeSet<Key>, BTreeSet<Key>)> {
     let x_raw = rec["x"].as_u64().unwrap_or(0);
     let probe = subject(rec).ok()?;
     let x = if x_in(&probe.costs) { x_raw } else { 0 };
@@ -41,47 +33,11 @@ fn totals(
     let mut keys = BTreeSet::new();
     for mut a in anns {
         a.alternative = alt;
-        let mut r = rec.clone();
-        r["minimum"] = json!(min(&a, &probe.costs, base_min));
-        let s = subject(&r).ok()?;
-        for t in s.all_totals(&a).ok()? {
+        for t in probe.all_totals(&a).ok()? {
             keys.insert(ref_key(&t));
         }
     }
     Some((engine_keys(&rec["engine"]["total"]).ok()?, keys))
-}
-
-/// `minimum-total-cost-counts-symbols-before-the-ways-are-applied` (provisional): the
-/// minimum total cost (Trinisphere) counts a Phyrexian symbol as one mana and a {2/C}
-/// symbol as two whatever way they're paid. Applied: the minimum is lowered by one for each
-/// Phyrexian symbol announced as 2 life and each monocolored hybrid symbol announced as
-/// its color.
-fn minimum_counts_symbols(rec: &J) -> bool {
-    if rec["minimum"].as_u64().unwrap_or(0) == 0 {
-        return false;
-    }
-    let Some((eng, reached)) = totals(rec, |a, costs, min| {
-        let mut less = a.phyrexian.iter().filter(|p| **p == PhyPay::Life).count() as u64;
-        let mut k = 0;
-        for c in costs {
-            for s in &c.symbols {
-                if let Symbol::Hybrid(HybridHalf::Generic(n), _)
-                | Symbol::Hybrid(_, HybridHalf::Generic(n)) = *s
-                {
-                    if !matches!(a.hybrid.get(k), Some(HybridHalf::Generic(_))) {
-                        less += n.saturating_sub(1);
-                    }
-                }
-                if matches!(s, Symbol::Hybrid(..)) {
-                    k += 1;
-                }
-            }
-        }
-        min.saturating_sub(less)
-    }) else {
-        return false;
-    };
-    eng.is_subset(&reached)
 }
 
 /// The colors a symbol of the reference's model is (or may be paid with).
@@ -174,7 +130,7 @@ fn phyrexian_reduced(rec: &J) -> bool {
     if !flipped {
         return false;
     }
-    let Some((eng, reached)) = totals(&rec, |_, _, m| m) else {
+    let Some((eng, reached)) = totals(&rec) else {
         return false;
     };
     eng.is_subset(&reached)
@@ -184,20 +140,13 @@ fn phyrexian_reduced(rec: &J) -> bool {
 mod tests {
     use super::*;
 
-    fn record(cost: &str, total: &[&str], life: u64, way: &str, minimum: u64, effects: J) -> J {
-        record_ways(cost, total, life, &[("{U/P}", way)], minimum, effects)
+    fn record(cost: &str, total: &[&str], life: u64, way: &str, effects: J) -> J {
+        record_ways(cost, total, life, &[("{U/P}", way)], effects)
     }
 
     /// A doctored record of a sorcery costing `cost`, its Phyrexian symbols announced as
     /// `ways` (symbol, way), and the engine's total `total` and `life`.
-    fn record_ways(
-        cost: &str,
-        total: &[&str],
-        life: u64,
-        ways: &[(&str, &str)],
-        minimum: u64,
-        effects: J,
-    ) -> J {
+    fn record_ways(cost: &str, total: &[&str], life: u64, ways: &[(&str, &str)], effects: J) -> J {
         let phyrexian: Vec<J> = ways
             .iter()
             .map(|(s, w)| json!({"symbol": s, "way": w}))
@@ -222,7 +171,7 @@ mod tests {
             "x": 0,
             "phyrexian": phyrexian,
             "effects": effects,
-            "minimum": minimum,
+            "minimum": 0,
             "engine": {"total": {"symbols": total, "any_type": false, "unpayable": false,
                 "life": life, "loyalty": null, "other": []}, "mana_value": 1}
         })
@@ -238,40 +187,23 @@ mod tests {
     }
 
     #[test]
-    fn trinisphere_counting_a_phyrexian_symbol_paid_with_life_is_explained() {
-        // Gitaxian Probe under Trinisphere, {U/P} announced as 2 life: the engine's {2}
-        // and 2 life (the reading); the reference's {3} and 2 life.
-        let r = record("{U/P}", &["{2}"], 2, "life", 3, json!([]));
-        assert_eq!(
-            reading(&r, &mismatch()),
-            Some("minimum-total-cost-counts-symbols-before-the-ways-are-applied")
-        );
-        // A total the reading doesn't give is not explained.
-        let r = record("{U/P}", &["{1}"], 2, "life", 3, json!([]));
-        assert_eq!(reading(&r, &mismatch()), None);
-        // Nor without a minimum.
-        let r = record("{U/P}", &["{2}"], 2, "life", 0, json!([]));
-        assert_eq!(reading(&r, &mismatch()), None);
-    }
-
-    #[test]
     fn a_colored_reduction_of_a_phyrexian_symbol_announced_as_life_is_explained() {
         // {1}{U/P} announced as 2 life, "costs {U} less": the engine's {1} (the reduction
         // took the symbol, no life); the reference's {1} and 2 life.
         let red =
             json!([{"kind": "reduce_mana", "cost": "{U}", "times": 1, "colored_only": false}]);
-        let r = record("{1}{U/P}", &["{1}"], 0, "life", 0, red.clone());
+        let r = record("{1}{U/P}", &["{1}"], 0, "life", red.clone());
         assert_eq!(
             reading(&r, &mismatch()),
             Some("phyrexian-symbol-colored-reduction")
         );
         // {0} isn't what the reading gives.
-        let r = record("{1}{U/P}", &["{0}"], 0, "life", 0, red);
+        let r = record("{1}{U/P}", &["{0}"], 0, "life", red);
         assert_eq!(reading(&r, &mismatch()), None);
         // A reduction of another color doesn't explain it.
         let other =
             json!([{"kind": "reduce_mana", "cost": "{B}", "times": 1, "colored_only": false}]);
-        let r = record("{1}{U/P}", &["{1}"], 0, "life", 0, other);
+        let r = record("{1}{U/P}", &["{1}"], 0, "life", other);
         assert_eq!(reading(&r, &mismatch()), None);
     }
 
@@ -284,7 +216,7 @@ mod tests {
         // {U/P}{B/P}, both announced as 2 life, "costs {U} less": the reading takes the
         // {U/P} (no life for it) and leaves the {B/P} to 2 life: {0} and 2 life.
         let ways = [("{U/P}", "life"), ("{B/P}", "life")];
-        let r = record_ways("{U/P}{B/P}", &[], 2, &ways, 0, reduce("{U}", false));
+        let r = record_ways("{U/P}{B/P}", &[], 2, &ways, reduce("{U}", false));
         assert_eq!(
             reading(&r, &mismatch()),
             Some("phyrexian-symbol-colored-reduction")
@@ -292,7 +224,7 @@ mod tests {
         // An engine that charged the {B/P} announced as life with mana instead isn't
         // following the reading (re-running the reference with every Phyrexian symbol open
         // would reach {B}).
-        let r = record_ways("{U/P}{B/P}", &["{B}"], 0, &ways, 0, reduce("{U}", false));
+        let r = record_ways("{U/P}{B/P}", &["{B}"], 0, &ways, reduce("{U}", false));
         assert_eq!(reading(&r, &mismatch()), None);
     }
 
@@ -301,16 +233,16 @@ mod tests {
         // {U/P}{U/P}, both announced as 2 life, "costs {U} less": one is taken, the other
         // still costs 2 life.
         let ways = [("{U/P}", "life"), ("{U/P}", "life")];
-        let r = record_ways("{U/P}{U/P}", &[], 2, &ways, 0, reduce("{U}", false));
+        let r = record_ways("{U/P}{U/P}", &[], 2, &ways, reduce("{U}", false));
         assert_eq!(
             reading(&r, &mismatch()),
             Some("phyrexian-symbol-colored-reduction")
         );
         // Charging the other one with mana isn't the reading.
-        let r = record_ways("{U/P}{U/P}", &["{U}"], 0, &ways, 0, reduce("{U}", false));
+        let r = record_ways("{U/P}{U/P}", &["{U}"], 0, &ways, reduce("{U}", false));
         assert_eq!(reading(&r, &mismatch()), None);
         // Nor is taking both with one {U}.
-        let r = record_ways("{U/P}{U/P}", &[], 0, &ways, 0, reduce("{U}", false));
+        let r = record_ways("{U/P}{U/P}", &[], 0, &ways, reduce("{U}", false));
         assert_eq!(reading(&r, &mismatch()), None);
     }
 
@@ -326,7 +258,6 @@ mod tests {
             &["{4}", "{G}"],
             0,
             &ways,
-            0,
             reduce("{G}", true),
         );
         assert_eq!(reading(&r, &mismatch()), None);

@@ -227,6 +227,55 @@ fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>) -> (Vec<ObjectId>, 
     (free, makers)
 }
 
+/// The generic mana of the "waterbend {N}" parts of `cost`: part of the total cost of a
+/// spell or ability (CR 601.2f, 701.67b), whether mana or tapped artifacts and creatures
+/// pay it.
+pub(crate) fn waterbend_generic(g: &Game, cost: &Cost, ctx: &Ctx) -> u32 {
+    cost.parts
+        .iter()
+        .map(|part| match part {
+            CostPart::Effect(e) => match &**e {
+                Effect::KeywordAction {
+                    action: KeywordAction::Waterbend,
+                    n,
+                    ..
+                } => number(g, n, ctx),
+                _ => 0,
+            },
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Whether `cost` has a "waterbend {X}" part.
+pub(crate) fn waterbends_x(cost: &Cost) -> bool {
+    cost.parts.iter().any(|part| {
+        matches!(part, CostPart::Effect(e) if matches!(&**e, Effect::KeywordAction {
+            action: KeywordAction::Waterbend,
+            n: Value::X,
+            ..
+        }))
+    })
+}
+
+/// `cost` with `x` for the X of its "waterbend {X}" parts.
+pub(crate) fn with_waterbend_x(mut cost: Cost, x: u32) -> Cost {
+    for part in cost.parts.iter_mut() {
+        let CostPart::Effect(e) = part else {
+            continue;
+        };
+        if let Effect::KeywordAction {
+            action: KeywordAction::Waterbend,
+            n: n @ Value::X,
+            ..
+        } = &mut **e
+        {
+            *n = Value::Const(x as i32);
+        }
+    }
+    cost
+}
+
 /// The generic mana of the "waterbend {N}" parts of `cost` (`p` waterbending) that `p`'s
 /// untapped artifacts and creatures that couldn't make mana don't pay. In a cost that has
 /// mana too (a spell's mana cost with "As an additional cost to cast this spell, waterbend
@@ -240,21 +289,7 @@ pub(crate) fn waterbend_mana_needed(
     source: Option<ObjectId>,
     ctx: &Ctx,
 ) -> u32 {
-    let n: u32 = cost
-        .parts
-        .iter()
-        .map(|part| match part {
-            CostPart::Effect(e) => match &**e {
-                Effect::KeywordAction {
-                    action: KeywordAction::Waterbend,
-                    n,
-                    ..
-                } => number(g, n, ctx),
-                _ => 0,
-            },
-            _ => 0,
-        })
-        .sum();
+    let n = waterbend_generic(g, cost, ctx);
     if n == 0 {
         return 0;
     }
