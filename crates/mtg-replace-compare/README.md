@@ -151,6 +151,9 @@ afterwards).
    the same time, none of them sacrificed for another, and the reference's reading 3 one
    after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
    `LabelFacts::replaced_entries`, and nothing but their moves to differ),
+   added by user-decisions-dec23-c: Lotus Vale or Scorched Ruins with one untapped land,
+   which ours leaves alone and the reference's reading 4 sacrifices,
+   `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices),
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only

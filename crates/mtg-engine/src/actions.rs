@@ -2463,10 +2463,13 @@ impl Game {
         if combat {
             crate::combat_export::combat_damage_dealt(&dealt);
         }
-        self.put_batched_damage_counters(results.counters);
+        // CR 702.164c: toxic's poison counters are put with the others the damage causes, one
+        // event for each player given them and each player giving them (register
+        // `infect-and-toxic-poison-counters-are-separate-events`).
+        let mut counters = results.counters;
+        counters.extend(crate::keyword_impls::toxic_counters(self, &dealt, combat));
+        self.put_batched_damage_counters(counters);
         crate::excess_damage::record_excess(self, &excess_before, &dealt, combat);
-        // CR 702.164c: toxic's poison counters, one event for each player and controller.
-        crate::keyword_impls::toxic_counters(self, &dealt, combat);
         for (_, p, n) in lifelink_gains {
             self.gain_life(p, n);
         }
@@ -2609,7 +2612,7 @@ impl Game {
     }
 
     /// Puts the counters that damage dealt at the same time caused (CR 510.2, 120.3b,
-    /// 120.3d): those one player puts on the same recipient are put at once, as one
+    /// 120.3d, 120.3g): those one player puts on the same recipient are put at once, as one
     /// event, so a replacement effect modifying "one or more -1/-1 counters" applies to
     /// them once (Vizier of Remedies ruling: "If multiple creatures with wither and/or
     /// infect deal damage to a creature at once, Vizier of Remedies causes only one
@@ -2632,7 +2635,8 @@ impl Game {
         }
     }
 
-    /// Counters that are the result of damage (infect and wither, CR 120.3b, 120.3d),
+    /// Counters that are the result of damage (infect, wither and toxic, CR 120.3b, 120.3d,
+    /// 120.3g),
     /// as modified by replacement effects that interact with them (CR 120.4c).
     fn put_damage_counters(&mut self, target: Entity, kind: &str, n: u32, source: ObjectId) {
         // "You can't get poison counters" stops infect damage's counters too, as it does
@@ -2647,7 +2651,7 @@ impl Game {
         let how = crate::event_causes::CounterPut::damage(self, source);
         // What a replacement effect does right after the modified event ("..., and you
         // can't get additional poison counters this turn", Melira, the Living Cure) is
-        // done before the damage's next counters (another player's, toxic's), as
+        // done before the damage's next counters (another player's), as
         // `put_counters` does it; what the damage itself left to do still waits for it.
         self.rider_scope(|g| {
             for e in g.replace(ReplEvent::AddCounters {

@@ -16,7 +16,20 @@ impl Renderer<'_> {
         else {
             return None;
         };
-        let Effect::Seq(v) = e.as_ref() else {
+        // "Sacrifice two untapped lands instead": only if both can be (CR 118.3).
+        let e = match e.as_ref() {
+            Effect::If {
+                cond: Condition::Compare(Value::Count(f), Cmp::Ge, _),
+                then,
+                ..
+            } if format!("{f:?}")
+                .contains(crate::oracle::patterns::replacement_bodies::CAN_BE_SACRIFICED) =>
+            {
+                then.as_ref()
+            }
+            e => e,
+        };
+        let Effect::Seq(v) = e else {
             return None;
         };
         let [first, Effect::If {

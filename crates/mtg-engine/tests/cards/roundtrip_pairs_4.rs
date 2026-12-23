@@ -66,20 +66,67 @@ fn lake_of_the_dead_sacrifices_a_swamp_without_asking() {
 }
 
 #[test]
-fn lotus_vale_with_one_untapped_land_sacrifices_it_and_never_enters() {
-    cr!("614.12", "609.3");
+fn lotus_vale_with_one_untapped_land_never_enters_and_the_land_stays() {
+    cr!("118.3", "118.12", "614.12");
     interp!("enter-sacrifice-instead-partial");
-    // "Sacrifice two untapped lands instead. If you do, ...": with only one, as much as
-    // possible is done (it's sacrificed), but not all of it, so Lotus Vale goes to the
-    // graveyard.
-    let mut t = TestGame::new(2);
-    let forests = t.lands(P0, "Forest", 2);
-    t.g.tap(forests[0]);
-    let vale = t.hand(P0, "Lotus Vale");
-    t.play_land(P0, vale).unwrap();
-    t.settle();
-    assert!(t.in_graveyard(P0, "Lotus Vale"));
-    assert_eq!(t.named_on_battlefield("Forest"), vec![forests[0]]);
+    ruling!(
+        "Hecatomb",
+        "If you have less than 4 creatures, you do not partially sacrifice."
+    );
+    ruling!(
+        "Egon, God of Death // Throne of Death",
+        "If there's only one card in your graveyard, you won't exile it."
+    );
+    // "Sacrifice two untapped lands instead. If you do, ...": a cost, paid in full or not at
+    // all. With only one untapped land, only ~ goes to the graveyard.
+    for name in ["Lotus Vale", "Scorched Ruins"] {
+        let mut t = TestGame::new(2);
+        let forests = t.lands(P0, "Forest", 2);
+        t.g.tap(forests[0]);
+        let vale = t.hand(P0, name);
+        let from = t.asked().len();
+        t.play_land(P0, vale).unwrap();
+        t.settle();
+        assert!(t.in_graveyard(P0, name));
+        assert_eq!(t.named_on_battlefield("Forest"), forests);
+        assert!(
+            !t.asked()[from..]
+                .iter()
+                .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })),
+            "{name}: nothing to choose"
+        );
+    }
+}
+
+#[test]
+fn lotus_vale_and_scorched_ruins_entering_together_with_three_lands() {
+    cr!("118.3", "118.12", "614.13a");
+    interp!("enter-sacrifice-instead-partial");
+    // Three untapped lands: two are sacrificed for one of them, and the other goes to the
+    // graveyard without the third. One land: both go to the graveyard, and the land stays.
+    for (lands, entered) in [(3, 1), (1, 0), (4, 2)] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", lands);
+        for n in ["Lotus Vale", "Scorched Ruins"] {
+            t.graveyard(P0, n);
+        }
+        let reclaim = t.hand(P0, "Splendid Reclamation");
+        t.g.player_mut(P0)
+            .mana_pool
+            .add_type(mtg_engine::mana::ManaType::G, 4);
+        t.cast(P0, reclaim).go();
+        t.resolve_all();
+        let there = ["Lotus Vale", "Scorched Ruins"]
+            .iter()
+            .filter(|n| !t.named_on_battlefield(n).is_empty())
+            .count();
+        assert_eq!(there, entered, "{lands} lands: {}", t.dump_log());
+        assert_eq!(
+            t.named_on_battlefield("Forest").len(),
+            lands - 2 * entered,
+            "{lands} lands"
+        );
+    }
 }
 
 #[test]

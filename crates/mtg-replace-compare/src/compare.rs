@@ -810,6 +810,30 @@ fn registered_reading(
             return Some("replaced-entry-is-the-entry-as-modified");
         }
     }
+    // "Sacrifice two untapped lands instead" with only one: ours sacrifices nothing, since a
+    // cost isn't paid in part (`enter-sacrifice-instead-partial`); the reference's reading 4
+    // sacrifices what there is. Either way the land goes to the graveyard.
+    {
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let entry_to_graveyard = |v: &[N]| {
+            v.iter().any(|n| {
+                matches!(n, N::Move { obj, to, .. }
+                    if to == "graveyard" && facts.replaced_entries.contains(obj))
+            })
+        };
+        if kinds_in(&["events"])
+            && oa.is_empty()
+            && !ob.is_empty()
+            && ob.iter().all(|n| {
+                matches!(n, N::Move { obj, to, .. }
+                    if to == "graveyard" && !facts.replaced_entries.contains(obj))
+            })
+            && entry_to_graveyard(ours)
+            && entry_to_graveyard(theirs)
+        {
+            return Some("enter-sacrifice-instead-partial");
+        }
+    }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
         return GROUPING_READINGS
@@ -2220,6 +2244,38 @@ mod tests {
         assert_eq!(label(&ours, &other, "events", &[60, 61]), None);
         assert_eq!(label(&both, &ours, "events", &[60, 61]), None);
         assert_eq!(label(&ours, &both, "end state", &[60, 61]), None);
+    }
+
+    #[test]
+    fn the_partial_sacrifice_label_needs_the_entry_in_the_graveyard_on_both_sides() {
+        let applied = vec!["Lotus Vale [616.1e] replaced".to_string()];
+        let label = |ours: &[N], theirs: &[N], replaced: &[u32]| {
+            registered_reading(
+                &[Finding {
+                    kind: "events".into(),
+                    detail: String::new(),
+                }],
+                ours,
+                theirs,
+                &applied,
+                None,
+                &LabelFacts {
+                    replaced_entries: replaced.to_vec(),
+                    ..Default::default()
+                },
+            )
+        };
+        // Lotus Vale (60) with one untapped land (66), which only the reference sacrifices.
+        let ours = [mv(60, "graveyard")];
+        let theirs = [mv(66, "graveyard"), mv(60, "graveyard")];
+        let id = Some("enter-sacrifice-instead-partial");
+        assert_eq!(label(&ours, &theirs, &[60]), id);
+        // Ours sacrifices more, Lotus Vale enters, or its entering wasn't replaced: a finding.
+        assert_eq!(label(&theirs, &ours, &[60]), None);
+        let entered = [mv(60, "battlefield")];
+        let paid = [mv(66, "graveyard"), mv(60, "battlefield")];
+        assert_eq!(label(&entered, &paid, &[60]), None);
+        assert_eq!(label(&ours, &theirs, &[]), None);
     }
 
     #[test]
