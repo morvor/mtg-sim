@@ -9,6 +9,7 @@ use crate::events::{Event, MoveCause};
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::*;
+use crate::once_each_turn::{self, OnceAction};
 use crate::replacement::*;
 use crate::types::*;
 use smol_str::SmolStr;
@@ -1752,14 +1753,19 @@ impl Game {
         }
         // CR 603.2h: once the action has been taken this turn, other instances of the
         // ability already on the stack do nothing as they resolve.
-        let done_once = trig.as_ref().is_some_and(|t| t.do_once_per_turn)
-            && self.objects[src.0 as usize]
-                .triggers_this_turn
-                .get(&(uid | crate::triggers::turn_keys::DONE_ONCE))
-                .is_some_and(|n| *n > 0);
-        if !done_once {
+        let once = trig
+            .as_ref()
+            .is_some_and(|t| t.do_once_per_turn)
+            .then_some(OnceAction::new(src, uid, ctx.controller));
+        if !once.is_some_and(|a| once_each_turn::taken(self, a)) {
             ctx.offer_taken = None;
+            ctx.once_action = once;
             self.exec_chosen(&body, &chosen, &mut ctx);
+            // An action it doesn't offer, but performs.
+            if once.is_some() && ctx.offer_taken.is_none() {
+                let done = ctx.prev_happened;
+                once_each_turn::offered(self, &mut ctx, done);
+            }
         }
         if let StackKind::Triggered { ability, .. } | StackKind::Activated { ability, .. } =
             &si.kind
@@ -1770,20 +1776,8 @@ impl Game {
                 .map_or(&self.obj(src).chars.name, |c| &c.name);
             crate::structure::record(ability, name, "resolved");
         }
-        // CR 603.2h: remember that a "do this only once each turn" action was taken: the
-        // optional one the ability offered, whatever the instructions after it did ("you may
-        // pay X life. If you do, create a token and put X counters on it", with X 0).
-        if trig.as_ref().is_some_and(|t| t.do_once_per_turn)
-            && ctx.offer_taken.unwrap_or(ctx.prev_happened)
-        {
-            *self.objects[src.0 as usize]
-                .triggers_this_turn
-                .entry(uid | crate::triggers::turn_keys::DONE_ONCE)
-                .or_insert(0) += 1;
-        }
         // The last instruction's events are checked for triggers before the ability
-        // leaves the stack (CR 603.2, 608.2n) — after a "do this only once each turn"
-        // action is remembered, so that action's events don't trigger it again.
+        // leaves the stack (CR 603.2, 608.2n).
         self.action_boundary();
         // CR 608.2n: the ability ceases to exist.
         self.remove_from_stack(id);

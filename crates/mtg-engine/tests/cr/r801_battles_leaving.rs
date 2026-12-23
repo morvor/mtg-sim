@@ -1,9 +1,11 @@
 //! CR 801.2d with CR 801.7a: with the limited range of influence option, a battle leaving the
 //! battlefield (or phasing out) is within a player's range through its protector as well as
-//! its controller, as one entering is (work item engine-fixes-dec23-4).
+//! its controller, as one entering is (work item engine-fixes-dec23-4). The owner of what
+//! leaves needn't be within range.
 
 use super::r603_audit_common::supported;
 use super::r800_common::*;
+use mtg_engine::ability::{Duration, Effect, PlayerRef, Sel};
 use mtg_engine::battle::protector;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
@@ -133,5 +135,62 @@ fn a_battle_phasing_out_is_seen_through_its_protector() {
             "{by:?}: {}",
             t.dump_log()
         );
+    }
+}
+
+#[test]
+fn a_battle_leaving_the_game_with_its_owner_is_seen_through_its_protector() {
+    cr!("800.4a", "603.6c", "801.2d", "801.7a");
+    interp!("entering-event-includes-its-controller-for-range");
+    // P2 concedes: the battle leaves the game, and so the battlefield, as they do. P0's Super
+    // Shredder judges it as it last existed there.
+    for (by, counters) in [(P1, 1), (P3, 0)] {
+        let (mut t, battle) = table(by);
+        let shredder = t.battlefield(P0, "Super Shredder");
+        concede(&mut t, P2);
+        t.resolve_all();
+        assert!(!on_bf(&t, battle));
+        let n = t.counters(shredder, "+1/+1");
+        assert_eq!(n, counters, "{by:?}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_permanent_leaving_is_seen_though_its_owner_is_out_of_range() {
+    cr!("801.7", "801.7a", "603.10a");
+    interp!("leaving-event-owner-not-judged-for-range");
+    ruling!(
+        "Viridian Revel",
+        "It doesn’t matter who controlled the artifact while it was on the battlefield, only whose graveyard it was put into."
+    );
+    supported("Viridian Revel");
+    supported("Grim Feast");
+    // P2, out of P0's range, owns an Ornithopter (0/2) that P1, within it, controls, or keeps
+    // it. "Whenever an artifact is put into an opponent's graveyard from the battlefield, you
+    // may draw a card"; "Whenever a creature is put into an opponent's graveyard from the
+    // battlefield, you gain life equal to its toughness."
+    for (lent, seen) in [(true, true), (false, false)] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Viridian Revel");
+        t.battlefield(P0, "Grim Feast");
+        t.library_top(P0, "Island");
+        let hand = t.hand_size(P0);
+        let thopter = t.battlefield(P2, "Ornithopter");
+        if lent {
+            let gain = Effect::GainControl {
+                what: Sel::Target(0),
+                who: PlayerRef::You,
+                duration: Duration::Permanent,
+            };
+            apply(&mut t, P1, gain, &[thopter]);
+            assert_eq!(t.obj_now(thopter).controller, P1);
+        }
+        t.answer_yes(P0, true);
+        t.g.destroy(thopter, None);
+        t.resolve_all();
+        assert_eq!(t.zone(thopter), Zone::Graveyard(P2));
+        let what = format!("lent {lent}: {}", t.dump_log());
+        assert_eq!(t.hand_size(P0), hand + usize::from(seen), "{what}");
+        assert_eq!(t.life(P0), if seen { 22 } else { 20 }, "{what}");
     }
 }

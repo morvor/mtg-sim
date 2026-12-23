@@ -133,7 +133,11 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
-        Effect::Seq(v) => v.iter().all(|x| can_choose(g, x, ctx)),
+        // (A life gain that's one part of what's offered "simply has no effect", Leyline of
+        // Punishment's rulings.)
+        Effect::Seq(v) => v
+            .iter()
+            .all(|x| matches!(x, Effect::GainLife { .. }) || can_choose(g, x, ctx)),
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"
         // is false (Counterbalance with an empty library).
@@ -203,7 +207,25 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     ..
                 },
             ..
+        }
+        // "You may create a token that's a copy of a nonlegendary enchantment you control"
+        // (Calix, Guided by Fate): one to copy.
+        | Effect::CreateTokenCopy {
+            of:
+                Sel::Choose {
+                    filter,
+                    count,
+                    up_to: false,
+                    ..
+                },
+            ..
         } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
+        // CR 608.2d, 119.7: "you may gain that much life" is impossible for a player who can't
+        // gain life, so "if you do" is false (Skyfisher Spider with Leyline of Punishment).
+        Effect::GainLife { who, .. } => {
+            let players = g.eval_players(who, ctx);
+            players.is_empty() || players.into_iter().any(|p| !g.cant_gain_life(p))
+        }
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {

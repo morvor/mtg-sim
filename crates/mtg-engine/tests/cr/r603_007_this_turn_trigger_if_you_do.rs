@@ -4,6 +4,8 @@
 //! resolves.
 
 use crate::r614_audit_common::*;
+use mtg_engine::decision::Answer;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -24,7 +26,7 @@ fn attack_with(t: &mut TestGame, creature: ObjectId, exile: bool) {
 
 #[test]
 fn long_river_lurker_returns_the_creature_it_exiled() {
-    cr!("603.7", "603.7c", "608.2c", "400.7");
+    cr!("603.7", "608.2c", "400.7", "400.7j");
     ruling!(
         "Long River Lurker",
         "Once the exiled permanent returns, it's considered a new object with no relation to the object that it was."
@@ -46,8 +48,54 @@ fn long_river_lurker_returns_the_creature_it_exiled() {
 }
 
 #[test]
-fn long_river_lurkers_ability_triggers_and_returns_each_time_that_creature_deals_damage() {
-    cr!("603.7b", "603.7c", "111.7");
+fn long_river_lurkers_ability_triggers_each_time_that_creature_deals_combat_damage() {
+    cr!("603.7b", "603.7c", "400.7");
+    // Fencing Ace (1/1, double strike) deals combat damage twice: P0 declines to exile it the
+    // first time and exiles it the second.
+    let mut t = TestGame::new(2);
+    let ace = t.battlefield(P0, "Fencing Ace");
+    t.g.obj_mut(ace).summoning_sick = false;
+    t.set_step(P0, Step::PrecombatMain);
+    t.answer_targets(P0, &[obj(ace)]);
+    t.enter(P0, "Long River Lurker");
+    t.resolve_all();
+    t.answer_yes(P0, false);
+    t.answer_yes(P0, true);
+    t.attack(&[(ace, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18, "{}", t.dump_log());
+    let now = t.g.current(ace);
+    assert!(now != ace && t.on_battlefield(now), "{}", t.dump_log());
+    // Exiled the first time instead, it would have returned as a new object that isn't
+    // attacking, and P1 would be at 19.
+}
+
+#[test]
+fn a_creature_that_died_in_response_isnt_exiled_or_returned() {
+    cr!("400.7", "603.7c", "608.2c");
+    supported("Shock");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P0, Step::PrecombatMain);
+    t.answer_targets(P0, &[obj(bears)]);
+    t.enter(P0, "Long River Lurker");
+    t.resolve_all();
+    let attack = Answer::Attackers(vec![(bears, Entity::Player(P1))]);
+    t.answer(P0, DecisionKind::Attackers, attack);
+    t.advance_to(P0, Step::CombatDamage);
+    t.settle();
+    assert_eq!((t.life(P1), t.stack_len()), (18, 1), "{}", t.dump_log());
+    // P1 kills the Bears with the ability on the stack: "it" is a new object in the
+    // graveyard, which the ability doesn't find.
+    t.answer_yes(P0, true);
+    cast(&mut t, P1, "Shock", &[obj(bears)]);
+    t.resolve_all();
+    assert_eq!(t.zone(bears), Zone::Graveyard(P0), "{}", t.dump_log());
+}
+
+#[test]
+fn a_token_long_river_lurker_exiled_doesnt_return() {
+    cr!("111.7", "111.8");
     ruling!(
         "Long River Lurker",
         "If a token is exiled this way, it will cease to exist and won't return to the battlefield."

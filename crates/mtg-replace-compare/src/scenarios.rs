@@ -583,6 +583,19 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            // An "enter as a copy ..., except ..." ability translated by its shape
+            // (`ast::effect_of_parts`): it's an artifact, so Kismet has it enter tapped.
+            name: "copy_artifact_copies_an_artifact_under_kismet",
+            mirrors: "cards_enter::metamorph_copying_a_noncreature_artifact_or_nothing",
+            run: |t| {
+                t.battlefield(P1, "Kismet");
+                let m = t.battlefield(P1, "Memnite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(m)]);
+                cast(t, P0, "Copy Artifact", "Island", 2, &[]);
+            },
+        },
+        Scenario {
             name: "essence_of_the_wild_bear",
             mirrors: "cards_enter::essence_of_the_wild_external_effects_and_two_essences",
             run: |t| {

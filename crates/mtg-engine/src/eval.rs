@@ -56,9 +56,12 @@ pub struct Ctx {
     /// Whether an optional action this resolution offered ("you may [action]", "you may pay
     /// [cost]") was taken, `None` if it offered none: the action "Do this only once each
     /// turn" is about (CR 603.2h), whatever the instructions after it did
-    /// ([`Ctx::note_offer`]).
+    /// (`once_each_turn::offered`).
     #[serde(default)]
     pub offer_taken: Option<bool>,
+    /// While an ability with "Do this only once each turn" resolves: the action it offers.
+    #[serde(default)]
+    pub once_action: Option<crate::once_each_turn::OnceAction>,
     /// Whether an instruction carried out since this was last cleared was done (or records
     /// nothing about it), as `prev_happened` said right after it: one of the instructions of
     /// "you may [A], then [B]" being done is enough for the action to have been taken.
@@ -202,10 +205,6 @@ impl Ctx {
         self.prev_happened = event || started;
         self.only_started = started && !event;
     }
-    /// An optional action was offered, and `taken` or not (`offer_taken`).
-    pub fn note_offer(&mut self, taken: bool) {
-        self.offer_taken = Some(taken || self.offer_taken == Some(true));
-    }
     /// An instruction's number ("that many", "the life lost this way", CR 608.2c): sets
     /// `prev_value` and notes that it was set (`prev_value_set`).
     pub fn set_prev_value(&mut self, n: i64) {
@@ -284,9 +283,15 @@ pub trait View {
     fn face_down(&self, g: &Game, id: ObjectId) -> bool {
         g.obj(id).face_down
     }
-    /// The zone the object is treated as being in.
+    /// The zone the object is treated as being in. A permanent that left the battlefield is
+    /// seen as it last existed there, also one that left the game with its owner, which is in
+    /// no zone now (CR 603.6c, 603.10a, 800.4a).
     fn zone(&self, g: &Game, id: ObjectId) -> Zone {
-        g.obj(id).zone
+        let o = g.obj(id);
+        match o.zone {
+            Zone::Nowhere if o.left_battlefield.is_some() => Zone::Battlefield,
+            z => z,
+        }
     }
 }
 
@@ -899,15 +904,15 @@ impl Game {
             }
             Filter::InZone(z) => o.zone.kind() == Some(*z),
             // Only permanents have status (CR 110.5d).
-            Filter::Tapped => o.zone == Zone::Battlefield && o.tapped,
-            Filter::Untapped => o.zone == Zone::Battlefield && !o.tapped,
+            Filter::Tapped => view.zone(self, id) == Zone::Battlefield && o.tapped,
+            Filter::Untapped => view.zone(self, id) == Zone::Battlefield && !o.tapped,
             // A permanent that left the battlefield: as it last existed there (CR 608.2h).
             Filter::Attacking
             | Filter::Blocking
             | Filter::Blocked
             | Filter::Enchanted
             | Filter::Equipped
-                if o.next.is_some() && o.left_battlefield.is_some() =>
+                if o.left_battlefield.is_some() =>
             {
                 let Some(l) = o.left_battlefield.as_deref() else {
                     return false;
@@ -927,7 +932,7 @@ impl Game {
             Filter::Unblocked => self.combat.as_ref().is_some_and(|cb| cb.is_unblocked(id)),
             // A creature that left the battlefield: as it last existed there (CR 608.2h).
             Filter::AttackingAlone | Filter::BlockingAlone | Filter::AttackingPlayerAlone
-                if o.next.is_some() && o.left_battlefield.is_some() =>
+                if o.left_battlefield.is_some() =>
             {
                 o.left_battlefield
                     .as_deref()
@@ -1178,7 +1183,7 @@ impl Game {
                 // A permanent that left the battlefield: as it last existed there, with the
                 // permanents attached to it then (CR 608.2h).
                 let attached = match o.left_battlefield.as_deref() {
-                    Some(l) if o.next.is_some() => l.attachments.clone(),
+                    Some(l) => l.attachments.clone(),
                     _ => self.attachments_of(Entity::Object(id)),
                 };
                 o.counters.values().any(|n| *n > 0)

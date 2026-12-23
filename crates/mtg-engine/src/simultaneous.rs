@@ -1015,6 +1015,7 @@ fn plan(
             let yes = crate::draw_rules::can_choose(g, effect, ctx)
                 && g.ask_yes_no(asker, ctx.source, &format!("You may: {text}"), true);
             ctx.prev_happened = yes;
+            crate::once_each_turn::offered(g, ctx, yes);
             if yes {
                 plan(g, effect, ctx, p, earlier)
             } else {
@@ -1344,6 +1345,7 @@ fn plan(
                         false,
                     );
                 ctx.prev_happened = pays;
+                crate::once_each_turn::offered(g, ctx, pays);
                 return match cands.filter(|_| pays) {
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
                     None => {
@@ -1378,6 +1380,7 @@ fn plan(
             let cost = Cost::free().with(CostPart::PayLife(Value::Const(n as i32)));
             let pays = can && g.ask_yes_no(q, ctx.source, &format!("Pay {n} life?"), false);
             ctx.prev_happened = pays;
+            crate::once_each_turn::offered(g, ctx, pays);
             if pays {
                 Plan::PayLife { player: q, cost }
             } else {

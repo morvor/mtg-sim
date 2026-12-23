@@ -4,6 +4,7 @@
 //! of your library, ...") nothing is drawn, and the discard still happened.
 
 use crate::r614_audit_common::*;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -31,10 +32,6 @@ fn fiery_encore_deals_damage_though_underrealm_lich_replaced_the_draw() {
     cr!("603.12", "608.2c", "614.6");
     ruling!(
         "Fiery Encore",
-        "As each copy resolves, if you discarded a nonland card, the reflexive triggered ability triggers and you pick a target to be dealt damage"
-    );
-    ruling!(
-        "Fiery Encore",
         "If you have no cards in hand as Fiery Encore resolves, you won’t be able to discard a card, but you will draw a card. No damage will be dealt."
     );
     supported("Fiery Encore");
@@ -54,6 +51,47 @@ fn fiery_encore_deals_damage_though_underrealm_lich_replaced_the_draw() {
             assert_eq!(t.obj_now(wall).damage, damage, "{what}");
             assert_eq!(t.hand_size(P0), 1, "{what}");
         }
+    }
+}
+
+#[test]
+fn each_copy_of_fiery_encore_asks_about_its_own_discard() {
+    cr!("603.12", "608.2c", "702.40a");
+    ruling!(
+        "Fiery Encore",
+        "As each copy resolves, if you discarded a nonland card, the reflexive triggered ability triggers and you pick a target to be dealt damage. That ability will resolve before you deal with the next copy of Fiery Encore."
+    );
+    // After a Shock, storm makes one copy, which resolves first. With Hill Giant discarded to
+    // the copy and Swamp to the original, or the other way around, one of them deals damage.
+    for (first, second, after_the_copy) in [("Hill Giant", "Swamp", 4), ("Swamp", "Hill Giant", 0)]
+    {
+        let mut t = game(true, Some(first));
+        t.hand(P0, second);
+        let wall = t.battlefield(P1, "Colossus of Akros");
+        cast_resolve(&mut t, P0, "Shock", &[Entity::Player(P1)]);
+        for card in [first, second] {
+            let card = t.g.find_in_zone(Zone::Hand(P0), card)[0];
+            t.answer_choose(P0, &[obj(card)]);
+        }
+        t.answer_targets(P0, &[obj(wall)]);
+        cast(&mut t, P0, "Fiery Encore", &[]);
+        t.settle();
+        assert_eq!(t.stack_len(), 2, "storm triggered: {}", t.dump_log());
+        t.resolve();
+        assert_eq!(t.stack_len(), 2, "a copy: {}", t.dump_log());
+        t.resolve();
+        t.settle();
+        let triggered = usize::from(after_the_copy > 0);
+        assert_eq!(t.stack_len(), 1 + triggered, "{first}: {}", t.dump_log());
+        if triggered > 0 {
+            t.resolve();
+        }
+        // The original is still on the stack.
+        assert_eq!(t.stack_len(), 1, "{first}: {}", t.dump_log());
+        assert_eq!(t.obj_now(wall).damage, after_the_copy, "{first}");
+        t.resolve_all();
+        assert_eq!(t.obj_now(wall).damage, 4, "{first}: {}", t.dump_log());
+        assert!(t.in_graveyard(P0, first) && t.in_graveyard(P0, second));
     }
 }
 

@@ -216,12 +216,12 @@ fn permanent_was_in_range(g: &Game, p: PlayerId, id: ObjectId) -> bool {
 /// state before or after the event as appropriate (CR 801.7a). With its last known
 /// information `lki` (given for an ability that looks back in time at it, CR 603.10a), as
 /// it last existed: a permanent that left the battlefield by its controller there (or, a
-/// battle, its protector, CR 801.2d), wherever it went (the command zone too, CR 903.9b, or out of the game with its owner); a card
-/// that left a graveyard by its owner (CR 108.4a), even if it went onto the battlefield or
-/// the stack under another player's control. Otherwise after the event: an object now on
-/// the battlefield or stack (or in the command zone) by its controller; one that left the
-/// stack by its controller there (an ability, which has no owner, whether or not its last
-/// information is given); otherwise by its owner.
+/// battle, its protector, CR 801.2d), wherever it went (the command zone too, CR 903.9b, or
+/// out of the game with its owner); a card that left a graveyard by its owner (CR 108.4a),
+/// even if it went onto the battlefield or the stack under another player's control.
+/// Otherwise after the event: an object now on the battlefield or stack (or in the command
+/// zone) by its controller; one that left the stack by its controller there (an ability,
+/// which has no owner, whether or not its last information is given); otherwise by its owner.
 fn event_object_in_range(g: &Game, p: PlayerId, id: ObjectId, lki: Option<ObjectId>) -> bool {
     let last = lki.and_then(|l| g.try_obj(l));
     if let Some(l) = last.filter(|l| l.id != id && l.zone == Zone::Battlefield) {
@@ -381,7 +381,8 @@ impl Unnamed {
 ///   (`entering-event-includes-its-controller-for-range`).
 /// * A permanent leaving the battlefield (dying, returning to a hand) or phasing in or out:
 ///   likewise the permanent alone, as it last existed there (CR 801.7a), unless the condition
-///   names its controller.
+///   names its controller. Its owner isn't judged ("put into an opponent's graveyard",
+///   `leaving-event-owner-not-judged-for-range`).
 /// * A permanent becoming tapped, being turned face up, having counters removed or being
 ///   lost control of: the permanent alone, not the player who did it, unless the condition
 ///   names that player ("whenever you tap ...": the `PlayerMatches` below).

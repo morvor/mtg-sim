@@ -184,6 +184,10 @@ impl Game {
                     );
                 ctx.prev_happened = yes;
                 let mut taken = yes;
+                let offer = match yes {
+                    true => crate::once_each_turn::chosen(self, ctx),
+                    false => ctx.offer_taken,
+                };
                 if yes {
                     let done_before = std::mem::replace(&mut ctx.any_done, false);
                     let it_before = ctx.vars.get(&vars::IT).cloned();
@@ -306,7 +310,7 @@ impl Game {
                 // Set after the offered instruction ran, so a "you may" inside it doesn't
                 // stand in for this one (`Condition::PrevChosen`).
                 ctx.prev_chosen = yes;
-                ctx.note_offer(taken);
+                crate::once_each_turn::performed(self, ctx, offer, taken);
             }
             Effect::PayOptional {
                 who,
@@ -360,13 +364,13 @@ impl Game {
                 }
                 ctx.cost_has_x = had_x;
                 ctx.prev_happened = paid;
+                crate::once_each_turn::offered(self, ctx, paid);
                 if paid {
                     self.exec(then, ctx);
                 } else {
                     self.exec(otherwise, ctx);
                 }
                 ctx.set_done(paid, false);
-                ctx.note_offer(paid);
             }
             Effect::ForEach { sel, var, effect } => {
                 let items = self.resolve_sel(sel, ctx);
@@ -2260,8 +2264,9 @@ impl Game {
                     crate::mana_abilities::resolve_add_mana(self, who, mana, restriction, ctx);
                 // "~ becomes that color" (Foraging Wickermaw): the colors of the mana added.
                 crate::kw::mana_ability_added::record_added(ctx, &added);
-                // "Add {R}. When you do, ..." (Rubble Rouser): adding mana is done.
-                ctx.prev_happened = true;
+                // "Add {R}. When you do, ..." (Rubble Rouser): adding mana is done, unless
+                // it's no mana ("you may add X mana", with X 0, Carpet of Flowers).
+                ctx.prev_happened = !added.is_empty();
             }
             Effect::AddManaWithSpentTrigger {
                 add,
@@ -2885,7 +2890,7 @@ impl Game {
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
                 if *optional {
-                    ctx.note_offer(ctx.prev_happened);
+                    crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
                 }
                 // CR 400.7h: other parts of the effect can find the spells cast this way.
                 // When none was, "it" still means the cards ("You may cast it without
@@ -2923,7 +2928,7 @@ impl Game {
                 // whether a card was played.
                 ctx.prev_happened = played;
                 if *optional {
-                    ctx.note_offer(played);
+                    crate::once_each_turn::offered(self, ctx, played);
                 }
             }
             Effect::GrantPlayPermission {

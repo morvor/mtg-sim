@@ -15,17 +15,27 @@ use mtg_engine::*;
 /// It's P1's main phase; P0 casts Gather Specimens and it resolves.
 fn specimens() -> TestGame {
     let mut t = TestGame::new(2);
-    t.set_step(P1, Step::PrecombatMain);
-    cast_resolve(&mut t, P0, "Gather Specimens", &[]);
-    t.set_step(P1, Step::PrecombatMain);
+    gather_specimens(&mut t);
     t
+}
+
+fn gather_specimens(t: &mut TestGame) {
+    t.set_step(P1, Step::PrecombatMain);
+    cast_resolve(t, P0, "Gather Specimens", &[]);
+    t.set_step(P1, Step::PrecombatMain);
 }
 
 /// The players asked whether to copy something, or what.
 fn copiers(t: &TestGame) -> Vec<PlayerId> {
+    copiers_since(t, 0)
+}
+
+/// Those asked after the first `n` decisions.
+fn copiers_since(t: &TestGame, n: usize) -> Vec<PlayerId> {
     let mut asked: Vec<PlayerId> = t
         .asked()
         .iter()
+        .skip(n)
         .filter(|(_, d)| matches!(d, Decision::YesNo { .. } | Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)
         .collect();
@@ -39,10 +49,6 @@ fn undercover_operative_gets_a_shield_counter_from_a_creature_of_its_new_control
     ruling!(
         "Gather Specimens",
         "The Gather Specimens replacement effect is applied before any other replacement effects that would also modify how the creature enters."
-    );
-    ruling!(
-        "Gather Specimens",
-        "If Clone would enter under an opponent's control, you choose which creature it copies as it enters under your control."
     );
     // P1 casts it, P0 gets it: "if you control that creature" is about P0.
     for (copied_controller, shields) in [(P0, 1), (P1, 0)] {
@@ -97,7 +103,7 @@ fn superior_spider_mans_new_controller_chooses_and_exiles_the_card() {
 
 #[test]
 fn phyrexian_metamorph_keeps_its_exception_under_gather_specimens() {
-    cr!("616.1b", "616.1c", "707.9b");
+    cr!("616.1b", "616.1c", "707.3", "707.9b");
     ruling!(
         "Gather Specimens",
         "If Clone would enter under an opponent's control, you choose which creature it copies as it enters under your control."
@@ -106,17 +112,30 @@ fn phyrexian_metamorph_keeps_its_exception_under_gather_specimens() {
         "Phyrexian Metamorph",
         "If the chosen creature is copying something else (for example, if the chosen creature is a Clone), then your Phyrexian Metamorph enters as whatever the chosen creature copied, except it's also an artifact."
     );
-    let mut t = specimens();
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    t.answer_yes(P0, true);
-    t.answer_choose(P0, &[obj(bears)]);
-    let m = cast_resolve(&mut t, P1, "Phyrexian Metamorph", &[]);
-    let m = t.g.current(m);
-    assert_eq!(controller(&mut t, m), P0, "{}", t.dump_log());
-    assert_eq!(t.obj_now(m).chars.name.as_str(), "Grizzly Bears");
-    assert!(t.obj_now(m).chars.card_types.contains(CardType::Artifact));
-    assert!(t.obj_now(m).chars.card_types.contains(CardType::Creature));
-    assert_eq!(copiers(&t), vec![P0]);
+    supported("Clone");
+    // P1 has a Clone that's a Grizzly Bears, then casts another Clone and Phyrexian Metamorph
+    // with P0's Gather Specimens: P0 has them copy the first Clone.
+    for (card, artifact) in [("Clone", false), ("Phyrexian Metamorph", true)] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.answer_yes(P1, true);
+        t.answer_choose(P1, &[obj(bears)]);
+        let clone = t.enter(P1, "Clone");
+        t.g.exile_object(bears, None);
+        assert_eq!(t.obj_now(clone).chars.name.as_str(), "Grizzly Bears");
+        gather_specimens(&mut t);
+        let before = t.asked().len();
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(clone)]);
+        let m = cast_resolve(&mut t, P1, card, &[]);
+        let m = t.g.current(m);
+        assert_eq!(controller(&mut t, m), P0, "{}", t.dump_log());
+        let types = &t.obj_now(m).chars.card_types;
+        assert_eq!(t.obj_now(m).chars.name.as_str(), "Grizzly Bears");
+        assert_eq!(types.contains(CardType::Artifact), artifact, "{card}");
+        assert!(types.contains(CardType::Creature));
+        assert_eq!(copiers_since(&t, before), vec![P0]);
+    }
 }
 
 #[test]
