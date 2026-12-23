@@ -50,9 +50,11 @@ fn spells_that_gain_control() {
             let mine = t.battlefield(P0, "Grizzly Bears");
             let three = t.battlefield(P1, "Hill Giant");
             let r = t.battlefield(P1, "Voltaic Key");
+            // A 2/3 Vehicle that's no creature.
+            let skiff = t.battlefield(P1, "Sky Skiff");
             t.g.tap(c);
             cast_resolve(t, P0, n, &[obj(c)]);
-            offers(t, &[obj(mine)], &[obj(three), obj(r)]);
+            offers(t, &[obj(mine)], &[obj(three), obj(r), obj(skiff)]);
             threatened(t, c);
             // Checked again on resolution: with two cards left, power 2 isn't less.
             *t = TestGame::new(2);
@@ -276,6 +278,7 @@ fn modal_spells() {
             let c = t.hand(P0, n);
             t.cast(P0, c).modes(&[0, 1]).target(pl(P1)).target(a).go();
             assert_eq!(untapped_lands(t), 0, "{{2}}{{W}}");
+            assert_eq!(mode_range(t), (1, 2, false));
             t.resolve_all();
             assert!(!tapped(t, x) && kw(t, a, K::DoubleStrike));
         }),
@@ -286,12 +289,14 @@ fn modal_spells() {
             let b = t.battlefield(P0, "Hill Giant");
             let x = t.battlefield(P1, "Hill Giant");
             let r = t.battlefield(P1, "Voltaic Key");
+            let mine = t.battlefield(P0, "Voltaic Key");
             cast_modes(t, n, &[0], &[obj(x)]);
             offers(t, &[obj(a)], &[obj(r)]);
+            assert_eq!(mode_range(t), (1, 1, false));
             assert!(tapped(t, x) && !tapped(t, a));
             assert!(!kw(t, x, K::Hexproof), "choose one");
             cast_modes(t, n, &[1], &[obj(a)]);
-            offers(t, &[obj(b)], &[obj(x), obj(r)]);
+            offers(t, &[obj(b)], &[obj(x), obj(r), obj(mine)]);
             assert!(!tapped(t, a) && !kw(t, b, K::Hexproof));
             assert!(!can_target(t, P1, "Unsummon", obj(a), obj(x)));
             let x = t.battlefield(P1, "Hill Giant");
@@ -317,6 +322,10 @@ fn modal_spells() {
                     for k in kinds {
                         ids.push((p, k, t.battlefield(p, k), t.battlefield(p, k)));
                     }
+                    if mode == 2 {
+                        // A Vehicle with flying that's no creature.
+                        t.battlefield(p, "Sky Skiff");
+                    }
                 }
                 let pick: Vec<_> = ids.iter().filter(|x| x.1 == kinds[mode]).collect();
                 t.answer_choose(P1, &[obj(pick[1].3)]);
@@ -325,6 +334,7 @@ fn modal_spells() {
                 let c = t.hand(P0, n);
                 t.battlefield(P0, "Forest");
                 t.cast(P0, c).modes(&[mode]).go();
+                assert_eq!(mode_range(t), (1, 1, false));
                 t.resolve_all();
                 for p in [P1, P2] {
                     let x = pick[p.idx()];

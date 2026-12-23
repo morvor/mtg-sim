@@ -8,6 +8,7 @@
 use super::structure_activated_2::act;
 use super::vg5_common::*;
 use super::vg5_costs_d::{mana, tap_out, ways};
+use super::vg5_keywords_common::mode_range;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -75,6 +76,7 @@ fn vg5_spells_exiled_with_time_counters() {
             offers(t, &[pl(P1), pl(P2)], &[pl(P0)]);
             let r = |t: &TestGame| t.g.player(P0).mana_pool.count(ManaType::R);
             assert_eq!(r(t), 4, "one for each card in P1's hand");
+            assert_eq!(t.g.player(P1).mana_pool.total(), 0, "for P0 only");
             let card = exiled_with_three(t, n);
             // Other mana is lost as the phase ends; this isn't until the turn ends.
             t.g.players[0].mana_pool.add_type(ManaType::G, 1);
@@ -133,7 +135,9 @@ fn vg5_spells_exiled_with_time_counters() {
             let land = t.library_top(P0, "Island");
             let rest = [t.library_top(P0, "Opt"), t.library_top(P0, "Hill Giant")];
             let size = t.library_size(P0);
+            let theirs = t.library_top(P1, "Forest");
             cast_resolve(t, P0, n, &[]);
+            assert_eq!(top(t, P1), theirs, "your library");
             assert!(t.on_battlefield(land), "the first land card");
             assert_eq!(t.obj_now(land).controller, P0);
             assert!(!tapped(t, land));
@@ -145,6 +149,14 @@ fn vg5_spells_exiled_with_time_counters() {
             }
             let card = exiled_with_three(t, n);
             counts_down(t, card);
+            // Each card is exiled, the land too, and one at a time.
+            let mut t = TestGame::new(2);
+            let laelia = t.battlefield(P0, "Laelia, the Blade Reforged");
+            for c in ["Island", "Opt", "Hill Giant"] {
+                t.library_top(P0, c);
+            }
+            cast_resolve(&mut t, P0, n, &[]);
+            assert_eq!(t.counters(laelia, "+1/+1"), 3);
             // With no land card in the library, no land comes and every card goes back.
             let mut t = TestGame::new(2);
             let size = t.library_size(P0);
@@ -308,8 +320,9 @@ fn vg5_counterspells() {
                 );
                 t.in_graveyard(P1, spell)
             };
-            // Mana values 2, 3, 4 and 5.
+            // Mana values 1 to 5.
             let spells = [
+                "Llanowar Elves",
                 "Grizzly Bears",
                 "Alpine Grizzly",
                 "Hill Giant",
@@ -317,11 +330,11 @@ fn vg5_counterspells() {
             ];
             assert_eq!(
                 spells.map(|s| countered(s, false)),
-                [true, false, false, false]
+                [true, true, false, false, false]
             );
             assert_eq!(
                 spells.map(|s| countered(s, true)),
-                [true, true, true, false]
+                [true, true, true, true, false]
             );
         }),
         ("Dispelling Exhale", |_, n| {
@@ -378,7 +391,7 @@ fn vg5_counterspells() {
 
 #[test]
 fn vg5_poison_spells() {
-    cr!("122.1f", "608.2c");
+    cr!("122.1", "608.2c");
     cases(&[
         ("Noxious Assault", |t, n| {
             // "Creatures you control get +2/+2 until end of turn. Whenever a creature blocks
@@ -422,20 +435,22 @@ fn vg5_poison_spells() {
             // "Target creature you control deals damage equal to its power to target creature
             // you don't control. Each opponent gets a poison counter."
             *t = TestGame::new(3);
-            let mine = t.battlefield(P0, "Hill Giant");
+            let mine = t.battlefield(P0, "Durkwood Boars");
             let other = t.battlefield(P0, "Craw Wurm");
             let a = t.battlefield(P1, "Siege Mastodon");
             let b = t.battlefield(P2, "Siege Mastodon");
             let axe = t.battlefield(P1, "Bonesplitter");
+            let my_axe = t.battlefield(P0, "Bonesplitter");
             cast_resolve(t, P0, n, &[obj(mine), obj(b)]);
             let c = target_choices(t, P0);
             assert_eq!(c.len(), 2);
             let has = |l: &Vec<Entity>, e: ObjectId| l.contains(&obj(e));
             assert!(has(&c[0], mine) && has(&c[0], other));
             assert!(!has(&c[0], a) && !has(&c[0], b), "a creature you control");
+            assert!(!has(&c[0], my_axe), "a creature");
             assert!(has(&c[1], a) && has(&c[1], b));
             assert!(!has(&c[1], mine) && !has(&c[1], other) && !has(&c[1], axe));
-            assert_eq!((damage(t, b), damage(t, a)), (3, 0), "its power, 3");
+            assert_eq!((damage(t, b), damage(t, a)), (4, 0), "its power, 4");
             assert_eq!(damage(t, mine), 0, "it isn't a fight");
             assert_eq!(poisons(t, 3), [0, 1, 1]);
         }),
@@ -528,6 +543,10 @@ fn vg5_pumps_with_counters() {
             cast_resolve(t, P0, n, &[obj(mine)]);
             assert_eq!(pt(t, mine), (5, 7));
             assert_eq!(both(t, mine), (true, true));
+            let two = t.battlefield(P0, "Siege Mastodon");
+            t.g.add_counters(obj(two), "charge", 2, None);
+            cast_resolve(t, P0, n, &[obj(two)]);
+            assert_eq!(both(t, two), (true, true), "two counters");
             after_turn(t);
             assert_eq!((pt(t, plain), pt(t, mine)), ((3, 5), (3, 5)));
             assert_eq!(both(t, mine), (false, false), "until end of turn");
@@ -539,13 +558,14 @@ fn vg5_pumps_with_counters() {
             let mine = with_p1p1(t, P0, "Hill Giant", 1);
             let other = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
+            let axe = t.battlefield(P0, "Bonesplitter");
             let c = t.hand(P0, n);
             // {1}{U}: only that half can be cast with it.
             mana(t, P0, "UC");
             let w = ways(t, P0, c);
             assert_eq!(w.len(), 1);
             t.cast(P0, c).method(w[0].clone()).target(mine).go();
-            offers(t, &[obj(mine), obj(other)], &[obj(theirs)]);
+            offers(t, &[obj(mine), obj(other)], &[obj(theirs), obj(axe)]);
             t.resolve_all();
             assert_eq!(pt(t, mine), (6, 6), "base 5/5 and a +1/+1 counter");
             assert_eq!(t.counters(mine, "flying"), 1);
@@ -703,6 +723,11 @@ fn vg5_spells_that_put_or_use_counters() {
             // Not without the mana; at a player.
             assert!(act(t, P0, other, "remove five", &[pl(P1)]).is_err());
             t.clear_answers();
+            // Only its controller can, at instant speed.
+            t.set_step(P1, Step::Upkeep);
+            mana(t, P1, "RC");
+            assert!(act(t, P1, other, "remove five", &[pl(P0)]).is_err());
+            t.clear_answers();
             mana(t, P0, "RC");
             act(t, P0, other, "remove five", &[pl(P1)]).unwrap();
             t.resolve_all();
@@ -733,6 +758,7 @@ fn vg5_spells_that_put_or_use_counters() {
                 assert_eq!(t.counters(other, "charge"), before);
             }
             cast_modes(t, n, &[1], &[obj(their_axe)]);
+            assert_eq!(mode_range(t), (1, 1, false));
             offers(
                 t,
                 &[obj(craft), obj(theirs), obj(axe), obj(their_axe)],
@@ -749,6 +775,8 @@ fn vg5_spells_that_put_or_use_counters() {
             // spell's mana cost. / Distribute two -2/-1 counters among one or two target
             // creatures."
             cr!("601.2d", "122.1a", "118.9");
+            t.graveyard(P0, "Vampire Nighthawk");
+            t.hand(P1, "Vampire Nighthawk");
             let [a, b, c] = [0; 3].map(|_| t.battlefield(P1, "Siege Mastodon"));
             let mine = t.battlefield(P0, "Siege Mastodon");
             let axe = t.battlefield(P1, "Bonesplitter");
@@ -758,7 +786,8 @@ fn vg5_spells_that_put_or_use_counters() {
             t.resolve_all();
             assert_eq!([a, b, c].map(|x| pt(t, x)), [(1, 4), (1, 4), (3, 5)]);
             assert_eq!([a, b].map(|x| t.counters(x, "-2/-1")), [1, 1]);
-            // Both on one creature; for 1 life and a black card, which the blue one isn't.
+            // Both on one creature; for 1 life and a black card from P0's hand, which the
+            // blue one, the one in P0's graveyard and the one in P1's hand aren't.
             tap_out(t, P0);
             let s = t.hand(P0, n);
             let blue = t.hand(P0, "Divination");
@@ -780,7 +809,7 @@ fn vg5_spells_that_put_or_use_counters() {
             // permanent. It gains haste until end of turn. If it's a Spacecraft, put ten
             // charge counters on it. If you do, remove ten charge counters from it at the
             // beginning of the next end step."
-            cr!("613.1b", "702.10b", "603.7a", "514.2");
+            cr!("613.1b", "702.10b", "603.7a", "514.2", "118.12");
             let wurm = t.battlefield(P1, "Craw Wurm");
             t.g.tap(wurm);
             let axe = t.battlefield(P1, "Bonesplitter");
@@ -803,6 +832,7 @@ fn vg5_spells_that_put_or_use_counters() {
             let craft = t.battlefield(P1, "Wurmwall Sweeper");
             t.g.tap(craft);
             t.g.add_counters(obj(craft), "charge", 3, None);
+            t.g.add_counters(obj(craft), "+1/+1", 11, None);
             assert!(!is_a(&mut t, craft, CardType::Creature));
             cast_resolve(&mut t, P0, n, &[obj(craft)]);
             assert_eq!(t.counters(craft, "charge"), 13);
@@ -813,11 +843,23 @@ fn vg5_spells_that_put_or_use_counters() {
             assert_eq!(t.counters(craft, "charge"), 13);
             p0_end(&mut t);
             assert_eq!(t.counters(craft, "charge"), 3, "ten removed");
+            assert_eq!(t.counters(craft, "+1/+1"), 11, "charge counters");
             after_turn(&mut t);
             assert_eq!(t.obj_now(craft).controller, P1);
             t.advance_to(P1, Step::End);
             t.resolve_all();
             assert_eq!(t.counters(craft, "charge"), 3, "only once");
+
+            // "If you do": counters that can't be put on it (Solemnity) aren't removed.
+            let mut t = TestGame::new(2);
+            let craft = t.battlefield(P1, "Wurmwall Sweeper");
+            t.g.add_counters(obj(craft), "charge", 12, None);
+            t.battlefield(P1, "Solemnity");
+            cast_resolve(&mut t, P0, n, &[obj(craft)]);
+            assert_eq!(t.obj_now(craft).controller, P0);
+            assert_eq!(t.counters(craft, "charge"), 12);
+            p0_end(&mut t);
+            assert_eq!(t.counters(craft, "charge"), 12, "none put, none removed");
         }),
         ("Unbreakable Bond", |t, n| {
             // "Return target creature card from your graveyard to the battlefield with a
@@ -843,9 +885,9 @@ fn vg5_spells_that_put_or_use_counters() {
     ]);
 }
 
+/// "That much" is the number of counters the player lost.
 #[test]
-fn bug_leeches() {
-    // The damage is the number of poison counters lost, 4: the engine deals 0.
+fn as_much_damage_as_the_player_lost_poison_counters() {
     cr!("120.3a", "608.2c");
     cases(&[("Leeches", |t, n| {
         // "Target player loses all poison counters. Leeches deals that much damage to

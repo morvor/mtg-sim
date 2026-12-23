@@ -175,12 +175,16 @@ pub fn commander(t: &mut TestGame, id: ObjectId) {
 }
 
 /// Taps `id` for the granted mana ability with `text`, expecting exactly `n` more mana,
-/// all of type `ty`, at once (it's a mana ability).
+/// all of type `ty`, at once (it's a mana ability), for `p`, who alone can activate it.
 pub fn taps_for(t: &mut TestGame, p: PlayerId, id: ObjectId, text: &str, ty: ManaType, n: usize) {
+    let q = if p == P0 { P1 } else { P0 };
+    assert!(act(t, q, id, text, &[]).is_err(), "not {q:?}'s");
     let before = pool(t, p, ty);
+    let theirs = pool(t, q, ty);
     let stack = t.stack_len();
     act(t, p, id, text, &[]).expect("the mana ability");
     assert_eq!(pool(t, p, ty), (before.0 + n, before.1 + n), "mana added");
+    assert_eq!(pool(t, q, ty), theirs, "none for {q:?}");
     assert_eq!(t.stack_len(), stack, "a mana ability doesn't use the stack");
 }
 
@@ -242,6 +246,10 @@ fn static_keywords_all_slivers_have() {
             assert_eq!(damage(t, p), 0, "all damage is removed");
             // An opponent's Sliver has the ability too, for its controller.
             t.lands(P1, "Wastes", 2);
+            t.g.untap(mine);
+            let e = act(t, P1, mine, "regenerate", &[obj(theirs)]);
+            assert!(e.is_err(), "P0's Sliver");
+            t.clear_answers();
             act(t, P1, theirs, "regenerate", &[obj(theirs)]).unwrap();
             t.resolve_all();
             kill(t, theirs);
@@ -319,6 +327,9 @@ fn static_keywords_all_slivers_have() {
             assert!(!has_act(t, bear, "regenerate"));
             assert!(act(t, P0, sick, "regenerate", &[obj(c)]).is_err(), "sick");
             t.clear_answers();
+            let e = act(t, P1, mine, "regenerate", &[obj(c)]);
+            assert!(e.is_err(), "P0's Sliver");
+            t.clear_answers();
             act(t, P0, mine, "regenerate", &[obj(c)]).unwrap();
             offers(
                 t,
@@ -357,6 +368,9 @@ fn static_keywords_all_slivers_have() {
             let mine_land = t.battlefield(P0, "Forest");
             assert!(!has_act(t, bear, "tap target"));
             assert!(act(t, P0, sick, "tap target", &[obj(land)]).is_err());
+            t.clear_answers();
+            let e = act(t, P1, mine, "tap target", &[obj(ench)]);
+            assert!(e.is_err(), "P0's Sliver");
             t.clear_answers();
             act(t, P0, mine, "tap target", &[obj(ench)]).unwrap();
             // Any permanent, but only permanents.
@@ -534,6 +548,8 @@ fn static_keywords_conditional_shroud_hexproof_protection() {
             targetable(t, P1, &[ring, land], &[]);
             let fourth = t.battlefield(P0, "Ornithopter");
             assert!(kw(t, ring, K::Shroud) && kw(t, fourth, K::Shroud));
+            t.battlefield(P0, "Ornithopter");
+            assert!(kw(t, ring, K::Shroud), "four artifacts");
             leaves(t, a);
             assert!(!kw(t, ring, K::Shroud), "the Archangel left");
         }),
@@ -586,7 +602,9 @@ fn static_keywords_conditional_shroud_hexproof_protection() {
             for s in colored {
                 assert!(!can(t, P1, s), "protection from {s}'s color");
             }
-            assert!(!can(t, P0, "Giant Growth"), "P0's spells too");
+            for s in colored {
+                assert!(!can(t, P0, s), "P0's {s} too: not hexproof");
+            }
             // A colorless spell that isn't an artifact can target it.
             assert!(can(t, P1, "Spatial Contortion"));
             assert!(!ability_targets(t, P1).contains(&obj(a)), "from artifacts");
@@ -685,7 +703,9 @@ fn static_keywords_station_modified_monstrous_renowned() {
             assert!(legal_blocks(t, P1, &[(drake, s)]));
             finish_combat(t);
             assert_eq!(t.life(P1), 14);
-            t.g.remove_counters(obj(s), "charge", 1);
+            t.g.add_counters(obj(s), "charge", 1, None);
+            assert!(is_a(t, s, CardType::Creature) && kw(t, s, K::Flying), "ten");
+            t.g.remove_counters(obj(s), "charge", 2);
             assert!(!is_a(t, s, CardType::Creature) && !kw(t, s, K::Flying));
         }),
         // "As long as this creature is modified, it has '{T}: Add {G}{G}.'"
@@ -727,6 +747,10 @@ fn static_keywords_station_modified_monstrous_renowned() {
             assert!(!has_act(t, k, text));
             assert!(t.g.attach(sword, obj(k)));
             assert!(has_act(t, k, text), "P1's Equipment");
+            // In P1's turn, too.
+            t.set_step(P1, Step::Upkeep);
+            t.g.untap(k);
+            taps_for(t, P0, k, text, ManaType::G, 2);
         }),
         // "{6}{U}: Monstrosity 4. As long as this creature is monstrous, it has hexproof."
         ("Skittering Crustacean", |t, n| {
@@ -969,6 +993,8 @@ fn static_keywords_soulbond_pairs() {
             let untap = "untap ~";
             assert!(act(t, P0, p, untap, &[]).is_err(), "{{2}}{{U}}");
             t.lands(P0, "Island", 1);
+            t.lands(P1, "Island", 3);
+            assert!(act(t, P1, p, untap, &[]).is_err(), "P0's creature");
             act(t, P0, p, untap, &[]).unwrap();
             assert_eq!(untapped(t, P0, "Island"), 0, "paid");
             t.resolve_all();

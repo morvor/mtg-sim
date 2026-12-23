@@ -847,9 +847,13 @@ fn after_removal(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             return false;
         };
         e
-    } else if l.contains(" that many ") {
-        // "Draw that many cards."
-        let Some(e) = crate::oracle::effects::parse_clause(&l.replace(" that many ", " x "), b)
+    } else if l.contains(" that many ") || l.contains(" that much ") {
+        // "Draw that many cards.", "Target player loses all poison counters. ~ deals that
+        // much damage to that player." (Leeches).
+        let clause = l
+            .replace(" that many ", " x ")
+            .replace(" that much ", " x ");
+        let Some(e) = crate::oracle::effects::parse_clause(&clause, b)
             .and_then(|e| super::r107_numbers::substitute_x(&e, &count))
         else {
             return false;

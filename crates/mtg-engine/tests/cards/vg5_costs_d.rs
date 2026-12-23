@@ -296,8 +296,10 @@ fn vg5_costs_less_or_more() {
         ("Temur Battlecrier", |t, n| {
             // "During your turn, spells you cast cost {1} less to cast for each creature you
             // control with power 4 or greater." Itself (4/3) and the Air Elemental (4/4)
-            // count; Watchwolf (3/3) and P1's Air Elemental don't.
+            // count; Watchwolf (3/3), P1's Air Elemental and Heart of Kiran (a 4/4 Vehicle
+            // that's no creature) don't.
             t.battlefield(P0, n);
+            t.battlefield(P0, "Heart of Kiran");
             t.battlefield(P0, "Air Elemental");
             t.battlefield(P0, "Watchwolf");
             t.battlefield(P1, "Air Elemental");
@@ -328,10 +330,6 @@ fn vg5_costs_less_or_more() {
             tap_out(t, P1);
             costs(t, P1, "Rancor", "GCC", &[obj(i)]);
             // One that is both green and white is covered once.
-            ruling!(
-                "Thunderscape Familiar",
-                "If a spell is both black and green, you pay {1} less, not {2} less"
-            );
             t.set_step(P0, Step::PrecombatMain);
             let c = t.hand(P0, "Mirari's Wake");
             cast_for(t, P0, c, "GWCCCCC", &[]);
@@ -410,6 +408,10 @@ fn vg5_costs_less_or_more() {
             let third = t.graveyard(P0, "Introduction to Prophecy");
             costs(t, P0, "Divination", "UC", &[]);
             costs(t, P0, "Hill Giant", "RCCC", &[]);
+            // Four Lessons: still {1} less.
+            let fourth = t.graveyard(P0, "Introduction to Annihilation");
+            costs(t, P0, "Divination", "UC", &[]);
+            gone(t, fourth);
             t.set_step(P1, Step::PrecombatMain);
             costs(t, P1, "Divination", "UCC", &[]);
             t.set_step(P0, Step::PrecombatMain);

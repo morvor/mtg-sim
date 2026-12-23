@@ -158,7 +158,9 @@ fn vg5_enters_with_counters() {
             });
             let mut t = TestGame::new(2);
             let elves = [0; 2].map(|_| t.battlefield(P0, "Elvish Warrior"));
-            // A changeling is an Elf; a Hill Giant and P1's Elves aren't counted.
+            // A changeling is an Elf; an Elf that's no creature, a Hill Giant and P1's Elves
+            // aren't counted.
+            t.battlefield(P0, "Prowess of the Fair");
             let shifter = t.battlefield(P0, "Woodland Changeling");
             let giant = t.battlefield(P0, "Hill Giant");
             let theirs = [0; 2].map(|_| t.battlefield(P1, "Elvish Warrior"));
@@ -237,14 +239,16 @@ fn vg5_abilities_with_enough_counters() {
             t.attack(&[], &[]);
             assert_eq!(could_attack(t), [giant], "not the Wall");
             assert!(kw(t, wall, KeywordKind::Defender));
-            // With a counter of any kind it can, though it still has defender.
-            let mut t = TestGame::new(2);
-            let wall = t.battlefield(P0, n);
-            put(&mut t, wall, "charge", 1);
-            attack_p1(&mut t, &[wall]);
-            assert_eq!(could_attack(&t), [wall]);
-            assert_eq!(t.life(P1), 17);
-            assert!(kw(&mut t, wall, KeywordKind::Defender));
+            // With a counter of any kind (or two) it can, though it still has defender.
+            for k in [1, 2] {
+                let mut t = TestGame::new(2);
+                let wall = t.battlefield(P0, n);
+                put(&mut t, wall, "charge", k);
+                attack_p1(&mut t, &[wall]);
+                assert_eq!(could_attack(&t), [wall]);
+                assert_eq!(t.life(P1), 17);
+                assert!(kw(&mut t, wall, KeywordKind::Defender));
+            }
         }),
         ("Roc Hatchling", |t, n| {
             // "This creature enters with four shell counters on it. / As long as this creature
@@ -298,7 +302,9 @@ fn vg5_abilities_with_enough_counters() {
             assert_eq!(kws(t, theirs, [Deathtouch, Lifelink]), [true; 2], "P1's");
             poison(t, P2, 1);
             assert_eq!(kws(t, s, [Deathtouch, Lifelink]), [true; 2]);
-            t.g.remove_counters(pl(P2), "poison", 1);
+            poison(t, P2, 1);
+            assert_eq!(kws(t, s, [Deathtouch, Lifelink]), [true; 2], "four");
+            t.g.remove_counters(pl(P2), "poison", 2);
             assert_eq!(kws(t, s, [Deathtouch, Lifelink]), [false; 2]);
         }),
         ("Zealot's Conviction", |t, n| {
@@ -317,6 +323,9 @@ fn vg5_abilities_with_enough_counters() {
             assert!(kw(t, c, KeywordKind::FirstStrike));
             assert_eq!(pt(t, other), (3, 3));
             assert!(!kw(t, other, KeywordKind::FirstStrike));
+            poison(t, P1, 1);
+            assert_eq!(pt(t, c), (5, 4), "four counters");
+            assert!(kw(t, c, KeywordKind::FirstStrike));
             gone(t, aura);
             assert_eq!(pt(t, c), (3, 3));
             assert!(!kw(t, c, KeywordKind::FirstStrike));
@@ -453,7 +462,9 @@ fn vg5_as_many_as_the_counters() {
             assert!(color_ability(t), "twenty");
             assert!(!is_a(t, e, CardType::Creature));
             put(t, e, "charge", 2);
-            // White, blue, black, red or green.
+            assert!(act(t, P1, e, "x mana", &[]).is_err(), "P0's");
+            // White, blue, black, red or green (in P1's turn).
+            t.set_step(P1, Step::Upkeep);
             t.answer(P0, DecisionKind::Option, Answer::Index(3));
             act(t, P0, e, "x mana", &[]).unwrap();
             assert_eq!(last_options(t).len(), 5, "a color, not colorless");
@@ -461,6 +472,7 @@ fn vg5_as_many_as_the_counters() {
             let pool = &t.g.player(P0).mana_pool;
             assert_eq!(pool.count(ManaType::R), 22);
             assert_eq!(pool.total(), 22, "of one color");
+            assert_eq!(t.g.player(P1).mana_pool.total(), 0);
             assert!(tapped(t, e));
             assert!(act(t, P0, e, "x mana", &[]).is_err(), "it's tapped");
             take(t, e, "charge", 3);
@@ -501,10 +513,12 @@ fn vg5_as_many_as_the_counters() {
             costs(t, P0, n, "UCC", &[]);
             poison(t, P2, 1);
             costs(t, P0, n, "U", &[]);
+            poison(t, P2, 1);
+            costs(t, P0, n, "U", &[]);
             // Once, not for each opponent (and never the blue mana).
             poison(t, P1, 1);
             costs(t, P0, n, "U", &[]);
-            assert_eq!([P0, P1, P2].map(|p| t.hand_size(p)), [6, 0, 0]);
+            assert_eq!([P0, P1, P2].map(|p| t.hand_size(p)), [8, 0, 0]);
         }),
     ]);
 }

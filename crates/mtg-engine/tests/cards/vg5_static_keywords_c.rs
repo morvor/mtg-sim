@@ -16,7 +16,7 @@ use mtg_engine::*;
 use KeywordKind as K;
 
 /// The number of activated abilities `id` has.
-fn abilities(t: &mut TestGame, id: ObjectId) -> usize {
+pub fn abilities(t: &mut TestGame, id: ObjectId) -> usize {
     t.g.recompute();
     t.obj_now(id)
         .chars
@@ -26,11 +26,15 @@ fn abilities(t: &mut TestGame, id: ObjectId) -> usize {
         .count()
 }
 
-/// Activates the last activated ability of `id` (the granted one), which must exist;
-/// whether that was legal.
-fn use_last(t: &mut TestGame, p: PlayerId, id: ObjectId, targets: &[Entity]) -> bool {
+/// `p` activates the last activated ability of `id` (the granted one), which must exist and
+/// which only `id`'s controller can activate; whether that was legal.
+pub fn use_last(t: &mut TestGame, p: PlayerId, id: ObjectId, targets: &[Entity]) -> bool {
     let n = abilities(t, id);
     assert!(n > 0, "it has an activated ability");
+    if t.obj_now(id).controller == p {
+        let q = if p == P0 { P1 } else { P0 };
+        assert!(t.activate(q, id, n - 1, &[]).is_err(), "not {q:?}'s");
+    }
     let ok = t.activate(p, id, n - 1, targets).is_ok();
     if !ok {
         t.clear_answers();
@@ -38,8 +42,17 @@ fn use_last(t: &mut TestGame, p: PlayerId, id: ObjectId, targets: &[Entity]) -> 
     ok
 }
 
+/// P0 can use the last activated ability of `id` in P1's turn, too.
+pub fn at_instant_speed(t: &mut TestGame, id: ObjectId, targets: &[Entity]) {
+    t.g.untap(id);
+    t.set_step(P1, Step::Upkeep);
+    assert!(use_last(t, P0, id, targets), "in P1's turn");
+    t.resolve_all();
+    t.set_step(P0, Step::PrecombatMain);
+}
+
 /// How many instances of the keyword `k` the object `id` has.
-fn count_kw(t: &mut TestGame, id: ObjectId, k: KeywordKind) -> usize {
+pub fn count_kw(t: &mut TestGame, id: ObjectId, k: KeywordKind) -> usize {
     t.g.recompute();
     t.obj_now(id)
         .chars
@@ -87,7 +100,7 @@ fn defend(t: &mut TestGame, attacker: ObjectId, blocker: ObjectId) {
 }
 
 /// Asserts that `p`'s most recent target choice offered every one of `yes`, none of `no`.
-fn offers_to(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
+pub fn offers_to(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
     let o = target_choices(t, p).pop().expect("no target choice");
     for e in yes {
         assert!(o.contains(&obj(*e)), "{e:?} is a legal target");
@@ -98,20 +111,21 @@ fn offers_to(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
 }
 
 /// `p` casts `name` (paid with the lands `pay` adds) at `target`; it stays on the stack.
-fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, target: Entity) -> ObjectId {
+pub fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, target: Entity) -> ObjectId {
     let c = pay(t, p, name);
     t.cast(p, c).target(target).go()
 }
 
 /// The number of untapped lands `p` controls.
-fn free(t: &TestGame, p: PlayerId) -> usize {
+pub fn free(t: &TestGame, p: PlayerId) -> usize {
     t.g.permanents()
         .filter(|o| o.controller == p && o.is(CardType::Land) && !o.tapped)
         .count()
 }
 
-/// The mana of type `m` in P0's pool.
-fn pool(t: &TestGame, m: ManaType) -> u32 {
+/// The mana of type `m` in P0's pool (P1 has none).
+pub fn pool(t: &TestGame, m: ManaType) -> u32 {
+    assert_eq!(t.g.player(P1).mana_pool.total(), 0, "P1's mana");
     t.g.player(P0).mana_pool.count(m) as u32
 }
 
@@ -233,6 +247,8 @@ fn static_keyword_auras_conditional() {
             assert_eq!(damage(t, c), 2);
             assert!(kw(t, c, K::Shroud), "seven cards");
             assert!(!kw(t, other, K::Shroud));
+            t.graveyard(P0, "Forest");
+            assert!(kw(t, c, K::Shroud), "eight cards");
             // Neither player can target it, and the Aura stays.
             cast_at(t, P0, "Giant Growth", obj(other));
             offers_to(t, P0, &[other], &[c]);
@@ -317,6 +333,7 @@ fn static_keyword_auras() {
             assert!(!t.on_battlefield(drake), "2 first-strike damage to the 2/2");
             assert!(t.on_battlefield(c), "it dealt no damage back");
             assert_eq!(damage(t, c), 0);
+            assert!(kw(t, c, K::FirstStrike) && !kw(t, c, K::DoubleStrike));
             kill(t, a);
             for k in [K::Flying, K::FirstStrike, K::Vigilance] {
                 assert!(!kw(t, c, k), "without the Aura");
@@ -478,6 +495,8 @@ fn static_quoted_abilities_of_auras_on_lands() {
             t.g.untap(l);
             t.activate(P0, l, 0, &[]).unwrap();
             assert_eq!(pool(t, ManaType::R), 1);
+            at_instant_speed(t, l, &[]);
+            assert_eq!(pool(t, ManaType::G), 4);
             let a = t.named_on_battlefield(n)[0];
             kill(t, a);
             assert_eq!(abilities(t, l), 1, "without the Aura");
@@ -531,6 +550,8 @@ fn static_quoted_abilities_of_auras_on_lands() {
             assert_eq!(t.life(P1), 17);
             after_turn(t);
             assert!(!kw(t, c, K::Haste), "until end of turn");
+            at_instant_speed(t, l, &[obj(c)]);
+            assert!(kw(t, c, K::Haste));
             kill(t, a);
             assert_eq!(abilities(t, l), 1, "without the Aura");
         }),
@@ -558,6 +579,8 @@ fn static_quoted_abilities_of_auras_on_lands() {
             assert!(!t.on_battlefield(theirs));
             after_turn(t);
             assert!(!kw(t, c, K::Haste) && !kw(t, c, K::Trample));
+            at_instant_speed(t, l, &[obj(c)]);
+            assert!(kw(t, c, K::Haste) && kw(t, c, K::Trample));
             kill(t, a);
             assert_eq!(abilities(t, l), 1, "without the Aura");
         }),
@@ -574,6 +597,7 @@ fn static_keywords_of_equipment() {
             let other = t.battlefield(P0, "Grizzly Bears");
             let e = on(t, n, c);
             assert!(!t.g.can_attack(c) && t.g.can_attack(other), "defender");
+            assert!(kw(t, c, K::Flying) && !kw(t, other, K::Flying));
             let drake = t.battlefield(P1, "Wind Drake");
             t.set_step(P1, Step::PrecombatMain);
             declare(t, &[(drake, pl(P0))]);
@@ -584,6 +608,7 @@ fn static_keywords_of_equipment() {
             assert!(!t.on_battlefield(drake), "2 first-strike damage to the 2/2");
             assert!(t.on_battlefield(c));
             assert_eq!((damage(t, c), t.life(P0)), (0, 20));
+            assert!(kw(t, c, K::FirstStrike) && !kw(t, c, K::DoubleStrike));
             kill(t, e);
             for k in [K::Defender, K::Flying, K::FirstStrike] {
                 assert!(!kw(t, c, k), "unequipped");
@@ -604,6 +629,7 @@ fn static_keywords_of_equipment() {
             assert!(!t.on_battlefield(drake), "2 first-strike damage to the 2/2");
             assert!(t.on_battlefield(c));
             assert_eq!((damage(t, c), t.life(P1)), (0, 18));
+            assert!(kw(t, c, K::FirstStrike) && !kw(t, c, K::DoubleStrike));
             kill(t, e);
             assert!(!kw(t, c, K::Flying) && !kw(t, c, K::FirstStrike));
         }),
@@ -713,6 +739,7 @@ fn static_quoted_abilities_of_equipment() {
             let theirs = t.battlefield(P1, "Craw Wurm");
             let ring = t.battlefield(P1, "Sol Ring");
             t.lands(P0, "Wastes", 1);
+            t.lands(P1, "Wastes", 2);
             assert!(!use_last(t, P0, c, &[obj(theirs)]), "one mana short");
             t.lands(P0, "Wastes", 1);
             assert!(use_last(t, P0, c, &[obj(theirs)]));
@@ -721,6 +748,10 @@ fn static_quoted_abilities_of_equipment() {
             assert_eq!(free(t, P0), 0);
             t.resolve_all();
             assert!(tapped(t, theirs) && !tapped(t, other));
+            t.g.untap(theirs);
+            t.lands(P0, "Wastes", 2);
+            at_instant_speed(t, c, &[obj(theirs)]);
+            assert!(tapped(t, theirs));
             kill(t, e);
             assert_eq!(abilities(t, c), 0, "unequipped");
             // A creature that came under P0's control this turn can't pay {T}.
@@ -742,8 +773,11 @@ fn static_quoted_abilities_of_equipment() {
             let ench = t.battlefield(P1, "Exploration");
             t.lands(P0, "Wastes", 1);
             assert!(t.activate(P0, c, 0, &[obj(ring)]).is_err(), "one short");
+            t.lands(P1, "Wastes", 2);
+            assert!(t.activate(P1, c, 0, &[obj(ring)]).is_err(), "P0's");
             t.clear_answers();
             t.lands(P0, "Wastes", 1);
+            t.set_step(P1, Step::BeginningOfCombat);
             t.activate(P0, c, 0, &[obj(ring)]).unwrap();
             offers(t, &[obj(ring), obj(drake), obj(e)], &[obj(ench), pl(P1)]);
             assert_eq!(free(t, P0), 0);
@@ -773,9 +807,11 @@ fn static_quoted_abilities_of_equipment() {
                 t.library_top(P0, "Darksteel Colossus");
                 t.library_top(P0, "Forest");
                 let size = t.library_size(P0);
+                t.lands(P1, "Wastes", 8);
                 t.lands(P0, "Wastes", 7);
                 assert!(!use_last(t, P0, c, &[]), "one mana short");
                 t.lands(P0, "Wastes", 1);
+                t.set_step(P0, Step::End);
                 assert!(use_last(t, P0, c, &[]));
                 assert_eq!(free(t, P0), 0);
                 assert!(tapped(t, c));
@@ -999,6 +1035,9 @@ fn static_level_symbols() {
             level_up(t, c, 1, &["Wastes", "Wastes", "Wastes"]);
             assert_eq!(pt(t, c), (4, 2), "LEVEL 3+");
             assert_eq!(count_kw(t, c, K::Flying), 1, "only the third box's flying");
+            level_up(t, c, 1, &["Wastes", "Wastes", "Wastes"]);
+            assert_eq!(pt(t, c), (4, 2), "level 4");
+            assert!(kw(t, c, K::Flying));
             let other = t.battlefield(P0, "Hill Giant");
             let g = t.battlefield(P1, "Hill Giant");
             let d = t.battlefield(P1, "Wind Drake");
@@ -1008,17 +1047,17 @@ fn static_level_symbols() {
         }),
         // "Level up {3} ... LEVEL 4+ 4/4 Flying, vigilance"
         ("Knight of Cliffhaven", |t, n| {
-            for lvl in [3, 4] {
+            for lvl in [3, 4, 5] {
                 *t = TestGame::new(2);
                 let c = t.battlefield(P0, n);
                 assert_eq!(pt(t, c), (2, 2));
                 level_up(t, c, lvl, &["Wastes", "Wastes", "Wastes"]);
-                assert_eq!(pt(t, c), if lvl == 4 { (4, 4) } else { (2, 3) });
+                assert_eq!(pt(t, c), if lvl >= 4 { (4, 4) } else { (2, 3) });
                 let other = t.battlefield(P0, "Hill Giant");
                 let g = t.battlefield(P1, "Hill Giant");
                 let d = t.battlefield(P1, "Wind Drake");
                 blocks(t, &[c, other], &[(g, other), (d, c)], &[(g, c)]);
-                assert_eq!(tapped(t, c), lvl == 3, "vigilance at level 4");
+                assert_eq!(tapped(t, c), lvl == 3, "vigilance from level 4 on");
                 assert!(tapped(t, other));
             }
         }),
@@ -1050,6 +1089,8 @@ fn static_level_symbols() {
             assert!(!kw(t, c, K::Trample));
             level_up(t, c, 1, &["Forest", "Wastes", "Wastes"]);
             assert_eq!(pt(t, c), (6, 6), "LEVEL 4+");
+            level_up(t, c, 1, &["Forest", "Wastes", "Wastes"]);
+            assert_eq!(pt(t, c), (6, 6), "level 5");
             let b = t.battlefield(P1, "Grizzly Bears");
             t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 4]));
             t.attack(&[(c, pl(P1))], &[(b, c)]);

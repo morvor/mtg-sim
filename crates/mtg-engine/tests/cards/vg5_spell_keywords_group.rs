@@ -17,30 +17,30 @@ use KeywordKind as K;
 #[test]
 fn keywords_for_several_targets() {
     cr!(
-        "105.2", "107.3a", "115.3", "508.1d", "509.1b", "514.2", "601.2c", "601.2f", "611.2a",
-        "611.2c", "701.15a", "701.15b", "702.4b", "702.9b", "702.10b", "702.12b", "702.14c",
-        "702.88a", "716.3d"
+        "105.2", "107.3a", "508.1d", "509.1b", "514.2", "601.2c", "601.2f", "611.2a", "611.2c",
+        "701.15a", "701.15b", "702.4b", "702.9b", "702.10b", "702.12b", "702.14c", "702.88a",
+        "716.3d"
     );
     cases(&[
         // "Strive — This spell costs {1}{W} more to cast for each target beyond the first."
         // "Any number of target creatures each gain double strike until end of turn."
         ("Phalanx Formation", |t, n| {
+            // Two targets cost {2}{W} and {1}{W} more: not four mana, nor five with one {W}.
+            for (plains, wastes) in [(2, 2), (1, 4)] {
+                let mut t = TestGame::new(2);
+                let two = [0; 2].map(|_| obj(t.battlefield(P0, "Hill Giant")));
+                t.lands(P0, "Plains", plains);
+                t.lands(P0, "Wastes", wastes);
+                let c = t.hand(P0, n);
+                assert!(t.cast(P0, c).targets(&two).try_go().is_err());
+            }
             let a = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
             let not = t.battlefield(P0, "Hill Giant");
             let r = t.battlefield(P0, "Voltaic Key");
             t.lands(P0, "Plains", 2);
-            t.lands(P0, "Wastes", 2);
+            t.lands(P0, "Wastes", 3);
             let c = t.hand(P0, n);
-            assert!(
-                t.cast(P0, c)
-                    .targets(&[obj(a), obj(theirs)])
-                    .try_go()
-                    .is_err(),
-                "two targets cost {{3}}{{W}}{{W}}"
-            );
-            t.clear_answers();
-            t.lands(P0, "Wastes", 1);
             let s = t.cast(P0, c).targets(&[obj(a), obj(theirs)]).go();
             offers(t, &[obj(not)], &[obj(r)]);
             assert_eq!(target_range(t), (0, 3), "any number");
@@ -137,10 +137,12 @@ fn keywords_for_several_targets() {
             let c = t.battlefield(P0, "Grizzly Bears");
             let not = t.battlefield(P0, "Grizzly Bears");
             t.advance_to(P0, Step::Upkeep);
+            let lands = untapped_lands(t);
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[obj(c)]);
             t.resolve_all();
             assert!(!destroyed(t, c) && destroyed(t, not));
+            assert_eq!(untapped_lands(t), lands, "without paying its mana cost");
             assert!(t.in_graveyard(P0, n), "no second rebound");
         }),
         // "Up to three target creatures can't block this turn. Goad them."
@@ -314,11 +316,11 @@ fn keywords_with_a_chosen_color() {
             offers(t, &[obj(not)], &[obj(r)]);
             assert_eq!(target_range(t), (2, 2), "X targets");
             assert_eq!(options_asked(t), 0, "the color is chosen on resolution");
-            choose_color(t, Color::White);
+            choose_color(t, Color::Green);
             t.resolve_all();
             assert_eq!(last_options(t).len(), 5, "one of the five colors");
-            assert_eq!(protected_from(t, a), vec![Color::White]);
-            assert_eq!(protected_from(t, b), vec![Color::White]);
+            assert_eq!(protected_from(t, a), vec![Color::Green]);
+            assert_eq!(protected_from(t, b), vec![Color::Green]);
             assert!(!kw(t, not, K::Protection));
             after_turn(t);
             assert!(!kw(t, a, K::Protection) && !kw(t, b, K::Protection));
@@ -351,9 +353,17 @@ fn keywords_with_a_chosen_color() {
             assert_eq!(protected_from(t, c), vec![Color::Blue]);
             assert_eq!(protected_from(t, d), vec![Color::Blue]);
             assert!(!kw(t, x, K::Protection), "you control");
+            let land = t.named_on_battlefield("Plains")[0];
+            assert!(!kw(t, land, K::Protection), "creatures");
             after_turn(t);
             assert!(!kw(t, c, K::Protection) && !kw(t, d, K::Protection));
             assert_eq!(pt(t, c), (3, 3));
+            *t = TestGame::new(2);
+            let c = t.battlefield(P0, "Hill Giant");
+            gy_n(t, P0, "Forest", 8);
+            choose_color(t, Color::Blue);
+            cast_resolve(t, P0, n, &[]);
+            assert_eq!(protected_from(t, c), vec![Color::Blue], "eight cards");
         }),
     ]);
 }
@@ -400,6 +410,15 @@ fn keywords_for_everything_a_filter_covers() {
             declared(t, &[k]);
             blocked(t, P1, &[(w, k)]);
             assert!(blockers_of(t, k).is_empty());
+            // Not an opponent's black creature that attacks this turn (cast on P1's turn).
+            *t = TestGame::new(2);
+            t.battlefield(P0, "Leyline of Anticipation");
+            let w = t.battlefield(P0, "Alaborn Trooper");
+            let theirs = t.battlefield(P1, "Felhide Minotaur");
+            t.set_step(P1, Step::PrecombatMain);
+            cast_resolve(t, P0, n, &[]);
+            p1_declared(t, &[theirs]);
+            assert!(t.g.can_block(w, theirs), "you control");
         }),
         // Entropic Cloud: "Creatures you control gain deathtouch until end of turn."
         ("Topaz Dragon // Entropic Cloud", |t, n| {
@@ -423,11 +442,12 @@ fn keywords_for_everything_a_filter_covers() {
         // "Adamant — If at least three white mana was spent to cast this spell, creatures
         // you control gain vigilance until end of turn."
         ("Silverflame Ritual", |t, n| {
-            for white in [2, 3] {
+            for white in [2, 3, 4] {
                 *t = TestGame::new(2);
                 let c = t.battlefield(P0, "Hill Giant");
                 let d = t.battlefield(P0, "Grizzly Bears");
                 let x = t.battlefield(P1, "Hill Giant");
+                let key = t.battlefield(P0, "Voltaic Key");
                 t.lands(P0, "Plains", white);
                 t.lands(P0, "Wastes", 4 - white);
                 let s = t.hand(P0, n);
@@ -436,10 +456,12 @@ fn keywords_for_everything_a_filter_covers() {
                 assert_eq!((pt(t, c), pt(t, d), pt(t, x)), ((4, 4), (3, 3), (3, 3)));
                 assert_eq!(t.counters(c, "+1/+1"), 1);
                 let late = t.battlefield(P0, "Hill Giant");
-                let v = white == 3;
+                let v = white >= 3;
                 assert_eq!(kw(t, c, K::Vigilance), v, "{white} white mana");
                 assert_eq!(kw(t, d, K::Vigilance), v, "{white} white mana");
                 assert!(!kw(t, x, K::Vigilance) && !kw(t, late, K::Vigilance));
+                assert!(!kw(t, key, K::Vigilance), "creatures");
+                assert_eq!(t.counters(key, "+1/+1"), 0, "each creature");
                 declared(t, &[c]);
                 assert_eq!(tapped(t, c), !v);
                 after_turn(t);
@@ -490,6 +512,11 @@ fn keywords_for_everything_a_filter_covers() {
             assert!(blockers_of(t, c).is_empty(), "creatures can't block");
             after_turn(t);
             assert!(t.g.can_block_at_all(x), "this turn");
+            *t = TestGame::new(2);
+            let x = t.battlefield(P1, "Grizzly Bears");
+            gy_n(t, P0, "Forest", 8);
+            cast_resolve(t, P0, n, &[]);
+            assert!(!t.g.can_block_at_all(x), "eight cards");
         }),
         // "Nonland permanents your opponents control lose indestructible until end of
         // turn. Destroy all nonland permanents."
@@ -524,6 +551,9 @@ fn keywords_for_everything_a_filter_covers() {
             let y = t.battlefield(P1, "Grizzly Bears");
             let r = t.battlefield(P0, "Voltaic Key");
             cast_resolve(t, P0, n, &[]);
+            let e = act(t, P1, c, "tap target creature", &[obj(y)]);
+            assert!(e.is_err(), "P0's creature");
+            t.clear_answers();
             act(t, P0, c, "tap target creature", &[obj(y)]).expect("{T}");
             offers(t, &[obj(x), obj(sick)], &[obj(r)]);
             assert!(tapped(t, c) && !tapped(t, y), "a cost, then the effect");
@@ -551,6 +581,7 @@ fn keywords_for_everything_a_filter_covers() {
             let c = t.battlefield(P0, "Grizzly Bears");
             cast_resolve(t, P0, n, &[]);
             let late = t.battlefield(P0, "Wastes");
+            assert!(act(t, P1, w, "any color", &[]).is_err(), "P0's land");
             choose_color(t, Color::Blue);
             act(t, P0, w, "any color", &[]).expect("{T}");
             assert_eq!(last_options(t).len(), 5, "any color");
@@ -562,6 +593,11 @@ fn keywords_for_everything_a_filter_covers() {
             assert!(!gained(t, theirs), "you control");
             assert!(!gained(t, c), "lands");
             assert!(!gained(t, late), "the set is locked in");
+            t.set_step(P0, Step::BeginningOfCombat);
+            choose_color(t, Color::Red);
+            act(t, P0, z, "any color", &[]).expect("in combat, too");
+            assert_eq!(t.g.player(P0).mana_pool.count(ManaType::R), 1);
+            assert_eq!(t.g.player(P1).mana_pool.total(), 0);
             after_turn(t);
             assert!(!gained(t, z), "until end of turn");
         }),
@@ -579,6 +615,9 @@ fn keywords_for_everything_a_filter_covers() {
             assert!(activated(t, late).is_empty(), "the set is locked in");
             let b = pay(t, P1, "Lightning Bolt");
             let s = t.cast(P1, b).target(pl(P0)).go();
+            let e = act(t, P1, w, "counter target spell", &[obj(s)]);
+            assert!(e.is_err(), "P0's Wizard");
+            t.clear_answers();
             act(t, P0, w, "counter target spell", &[obj(s)]).expect("{T}");
             offers(t, &[obj(s)], &[obj(not), obj(theirs)]);
             assert!(tapped(t, w));
@@ -647,23 +686,44 @@ fn keywords_for_everything_a_filter_covers() {
             cast_losing_target(t, n, l);
             assert!(!kw(t, c, K::Hexproof) && !kw(t, c, K::Indestructible));
             assert!(can_target(t, P1, bolt, pl(P0), pl(P1)));
+            // "That land's power", whatever it is: earthbent again, it's 6/6.
+            ruling!(
+                "Earthshape",
+                "You may target a land that is already a creature, perhaps because of a previous earthbend ability."
+            );
+            *t = TestGame::new(2);
+            let l = t.battlefield(P0, "Forest");
+            let six = t.battlefield(P0, "Craw Wurm");
+            let nine = t.battlefield(P0, "Ancient Brontodon");
+            cast_resolve(t, P0, n, &[obj(l)]);
+            assert!(!kw(t, six, K::Hexproof), "power 3");
+            cast_resolve(t, P0, n, &[obj(l)]);
+            assert_eq!(pt(t, l), (6, 6));
+            assert!(kw(t, six, K::Hexproof) && kw(t, six, K::Indestructible));
+            assert!(!kw(t, nine, K::Hexproof));
         }),
     ]);
 }
 
-/// "Threshold — If there are seven or more cards in your graveyard, choose a color.
-/// Creatures you control also gain protection from the chosen color until end of turn."
-/// Without threshold no creature gains an ability: Muraganda Petroglyphs ("Creatures with
-/// no abilities get +2/+2") still sees one that has none.
+/// "Creatures you control also gain protection from the chosen color" with no color chosen
+/// (no threshold): the creatures gain no ability at all, not even an empty protection.
 #[test]
-fn bug_aven_warcraft() {
-    cr!("608.2c");
+fn no_protection_is_gained_when_no_color_was_chosen() {
+    cr!("607.5a", "608.2c");
     supported("Aven Warcraft");
     let mut t = TestGame::new(2);
     let c = t.battlefield(P0, "Hill Giant");
+    // "Creatures with no abilities get +2/+2."
     t.battlefield(P0, "Muraganda Petroglyphs");
     gy_n(&mut t, P0, "Forest", 6);
     assert_eq!(pt(&mut t, c), (3 + 2, 3 + 2));
     cast_resolve(&mut t, P0, "Aven Warcraft", &[]);
+    assert_eq!(options_asked(&t), 0, "no color is chosen");
     assert_eq!(pt(&mut t, c), (3 + 2, 3 + 2 + 2), "still no abilities");
+    assert!(!kw(&mut t, c, K::Protection));
+    // Seven cards now, with the first one: a color is chosen, and it's an ability.
+    choose_color(&mut t, Color::Black);
+    cast_resolve(&mut t, P0, "Aven Warcraft", &[]);
+    assert_eq!(pt(&mut t, c), (3, 3 + 2 + 2), "protection from black");
+    assert!(kw(&mut t, c, K::Protection));
 }

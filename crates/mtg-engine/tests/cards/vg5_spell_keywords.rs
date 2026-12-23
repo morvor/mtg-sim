@@ -20,7 +20,7 @@ fn keywords_for_one_target() {
         "105.2b", "109.5", "113.3b", "115.1a", "205.1b", "400.3", "509.1b", "509.1c", "514.2",
         "603.7a", "608.2c", "611.2a", "701.19a", "702.2b", "702.4b", "702.7b", "702.10b",
         "702.11b", "702.12b", "702.14c", "702.15b", "702.19b", "702.20b", "702.22c", "702.22h",
-        "702.23a", "702.23c", "702.116a", "702.194a", "702.194b", "704.5f", "716.3d"
+        "702.23a", "702.116a", "702.194a", "702.194b", "704.5f", "716.3d"
     );
     cases(&[
         // "Target creature gains shadow until end of turn. Draw a card."
@@ -147,7 +147,7 @@ fn keywords_for_one_target() {
             let theirs = t.battlefield(P1, "Scarwood Goblins");
             let mono = t.battlefield(P0, "Hill Giant");
             let none = t.battlefield(P0, "Stone Golem");
-            let r = t.battlefield(P0, "General's Regalia");
+            let r = t.battlefield(P0, "Firemind's Research");
             cast_resolve(t, P0, n, &[obj(c)]);
             offers(t, &[obj(theirs)], &[obj(mono), obj(none), obj(r)]);
             assert_eq!(t.hand_size(P0), 1, "draws a card");
@@ -239,6 +239,9 @@ fn keywords_for_one_target() {
             blocked(t, P1, &[(b[0], c), (b[1], c), (b[2], c)]);
             t.resolve_all();
             assert_eq!(pt(t, c), (3 + 2, 3 + 2), "+1/+1 twice");
+            // "Cast this spell only before blockers are declared."
+            let s = pay(t, P0, n);
+            assert!(t.cast(P0, s).target(c).try_go().is_err());
         }),
         // "Target creature gains banding until end of turn. Draw a card at the beginning
         // of the next turn's upkeep."
@@ -257,13 +260,14 @@ fn keywords_for_one_target() {
             assert_eq!(blockers_of(t, c), vec![w], "the band is blocked as a group");
             assert_eq!(blockers_of(t, mate), vec![w]);
             assert!(blockers_of(t, alone).is_empty());
+            kill(t, w);
             t.advance_to(P0, Step::End);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 0, "not this turn");
             after_turn(t);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 1, "the next turn's upkeep");
-            assert!(!kw(t, c, K::Banding));
+            assert!(t.on_battlefield(c) && !kw(t, c, K::Banding));
             t.advance_to(P0, Step::Upkeep);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 1, "once");
@@ -313,6 +317,7 @@ fn keywords_for_one_target() {
             declared(t, &[c]);
             assert!(t.g.is_attacking(c) && tapped(t, c), "haste");
             t.g.tap(r);
+            assert!(act(t, P1, c, "untap", &[]).is_err(), "P0's creature");
             act(t, P0, c, "untap", &[]).expect("{0}");
             t.resolve_all();
             assert!(!tapped(t, c) && tapped(t, r));
@@ -338,6 +343,9 @@ fn keywords_for_one_target() {
             offers(t, &[obj(b)], &[obj(r)]);
             assert!(act(t, P0, c, "regenerate", &[]).is_err(), "{{G}}");
             t.lands(P0, "Forest", 1);
+            t.lands(P1, "Forest", 1);
+            t.set_step(P0, Step::BeginningOfCombat);
+            assert!(act(t, P1, c, "regenerate", &[]).is_err(), "P0's creature");
             act(t, P0, c, "regenerate", &[]).expect("{G}");
             t.resolve_all();
             assert_eq!(untapped_lands(t), 0);
@@ -391,6 +399,9 @@ fn keywords_for_one_target() {
                 obj(r),
                 obj(theirs)
             ));
+            let dummy = t.battlefield(P1, "Voltaic Key");
+            let own = can_target(t, P0, "Smash to Smithereens", obj(r), obj(dummy));
+            assert!(own, "hexproof: P0's own spells can");
             assert!(!destroyed(t, r));
             after_turn(t);
             let theirs = t.battlefield(P1, "Voltaic Key");
@@ -411,9 +422,10 @@ fn keywords_for_one_target() {
             let mine = t.battlefield(P0, "Dusk Imp");
             let reach = t.battlefield(P1, "Roc Hunter");
             let b = t.battlefield(P1, "Grizzly Bears");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             let (l0, l1) = (t.library_size(P0), t.library_size(P1));
             cast_resolve(t, P0, n, &[obj(c)]);
-            offers(t, &[obj(mine)], &[obj(reach), obj(b)]);
+            offers(t, &[obj(mine)], &[obj(reach), obj(b), obj(copter)]);
             assert_eq!(t.zone(c), Zone::Library(P0), "its owner's library");
             assert_eq!(t.g.player(P0).library[0], t.g.current(c), "the bottom");
             assert_eq!((t.library_size(P0), t.library_size(P1)), (l0 + 1, l1));

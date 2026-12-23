@@ -3092,7 +3092,7 @@ impl Game {
             // CR 707.7).
             let mut ctx = Ctx::new(Some(src), p);
             ctx.link = a.link;
-            if !self.eval_cond(c, &ctx) {
+            if !crate::defending_player::condition_holds(self, c, &ctx) {
                 let has_x = act.cost.mana.as_ref().is_some_and(|m| m.has_x())
                     || act.cost.parts.iter().any(cost_part_has_x);
                 let max_x = crate::activation_costs::x_bound(self, p, act) as u32

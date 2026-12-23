@@ -35,6 +35,24 @@ pub fn target_range(t: &TestGame) -> (u32, u32) {
         .expect("no target choice")
 }
 
+/// How many modes the most recent choice of modes allowed: at least and at most, and
+/// whether one mode could be chosen more than once.
+pub fn mode_range(t: &TestGame) -> (u32, u32, bool) {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseModes {
+                min,
+                max,
+                allow_repeat,
+                ..
+            } => Some((min, max, allow_repeat)),
+            _ => None,
+        })
+        .expect("no choice of modes")
+}
+
 /// The candidates of the most recent (untargeted) choice among entities asked of `p`.
 pub fn chosen_among(t: &TestGame, p: PlayerId) -> Vec<Entity> {
     t.asked()

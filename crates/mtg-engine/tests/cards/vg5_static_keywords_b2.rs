@@ -104,6 +104,8 @@ fn static_keywords_attack_if_able_and_afflict() {
             for c in [a, giant, theirs, sick] {
                 assert!(kw(t, c, K::DoubleStrike), "all creatures");
             }
+            let vehicle = t.battlefield(P0, "Ovalchase Dragster");
+            assert!(!kw(t, vehicle, K::DoubleStrike), "not a creature");
             ruling!(
                 "Avatar of Slaughter",
                 "a creature is tapped, is affected by a spell or ability that says it can't attack, or hasn't been under that player's control continuously since the turn began (and doesn't have haste), then it doesn't attack."
@@ -138,7 +140,9 @@ fn static_keywords_attack_if_able_and_afflict() {
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Bronze Sable");
             let w: Vec<_> = (0..3).map(|_| t.battlefield(P1, "Craw Wurm")).collect();
+            let ring = t.battlefield(P0, "Sol Ring");
             assert!(!kw(t, theirs, K::Afflict) && !kw(t, bear, K::Afflict));
+            assert!(!kw(t, ring, K::Afflict), "artifact creatures");
             to_blocks(
                 t,
                 &[p, sliver, bear, free],
@@ -354,6 +358,7 @@ fn static_keywords_as_long_as_for_itself() {
             let s = t.battlefield(P0, n);
             // The one that died makes it five: two have to go.
             assert_eq!(count_creature_cards(t, P0), 5);
+            assert!(kw(t, s, K::Menace) && kw(t, s, K::Deathtouch), "five");
             leaves(t, fourth);
             assert!(kw(t, s, K::Menace));
             let last = *gy(t, P0).last().unwrap();
@@ -366,6 +371,7 @@ fn static_keywords_as_long_as_for_itself() {
         // black until end of turn.'"
         ("Teroh's Vanguard", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             for i in 0..6 {
                 t.graveyard(P0, if i % 2 == 0 { "Forest" } else { "Shock" });
@@ -384,6 +390,11 @@ fn static_keywords_as_long_as_for_itself() {
             t.settle();
             assert_eq!(waiting(t), 1, "seven cards");
             t.resolve_all();
+            t.graveyard(P0, "Forest");
+            t.enter(P0, n);
+            t.settle();
+            assert_eq!(waiting(t), 1, "eight cards");
+            t.resolve_all();
             let late = t.battlefield(P0, "Hill Giant");
             // Doom Blade (black) can't target P0's creatures; Shock (red) can.
             let black = pay(t, P1, "Doom Blade");
@@ -394,6 +405,12 @@ fn static_keywords_as_long_as_for_itself() {
             }
             assert!(o.contains(&obj(theirs)), "not an opponent's");
             assert!(o.contains(&obj(late)), "it came later");
+            assert!(!kw(t, ring, K::Protection), "creatures");
+            // Protection, not hexproof: P0's black spells can't target them either.
+            let mine = pay(t, P0, "Doom Blade");
+            t.cast(P0, mine).target(theirs).go();
+            let o = target_choices(t, P0).pop().unwrap();
+            assert!(o.contains(&obj(late)) && !o.contains(&obj(b)));
             let red = pay(t, P1, "Shock");
             t.cast(P1, red).target(b).go();
             t.resolve_all();
@@ -483,6 +500,8 @@ fn static_keywords_as_long_as_for_itself() {
             assert!(!kw(t, h, K::Menace), "the card of the draw step");
             t.g.draw_cards(P0, 1);
             assert!(kw(t, h, K::Menace) && kw(t, h, K::Lifelink));
+            t.g.draw_cards(P0, 1);
+            assert!(kw(t, h, K::Menace) && kw(t, h, K::Lifelink), "three cards");
         }),
     ]);
 }
@@ -520,6 +539,7 @@ fn static_keywords_as_long_as_for_a_group() {
             cast_resolve(t, P0, "Raise the Alarm", &[]);
             let soldiers = subtype_ids(t, P0, "Soldier");
             assert_eq!(soldiers.len(), 4);
+            assert!(kw(t, beast, K::Flying), "five creature tokens");
             let one = soldiers[3];
             kill(t, one);
             // Exactly four now.
@@ -555,6 +575,8 @@ fn static_keywords_as_long_as_for_a_group() {
             let boss = t.battlefield(P0, "Isamaru, Hound of Konda");
             commander(t, boss);
             assert!(kw(t, b, K::Melee) && !kw(t, theirs, K::Melee));
+            let key = t.battlefield(P0, "Voltaic Key");
+            assert!(!kw(t, key, K::Melee), "creatures");
             let steal = t.battlefield(P1, "Control Magic");
             assert!(t.g.attach(steal, obj(boss)));
             assert!(!kw(t, b, K::Melee), "P1 controls it");
@@ -608,6 +630,7 @@ fn static_keywords_as_long_as_for_a_group() {
             for (c, x) in [(ring, 1), (sliver, 1), (ench, 0), (land, 0), (theirs, 0)] {
                 assert_eq!(ward_triggers(t, c), x);
             }
+            assert!(!kw(t, theirs, K::Ward), "you control");
             ward_1(t, giant);
             ruling!(
                 "Thorin Oakenshield",
@@ -631,15 +654,21 @@ fn static_keywords_as_long_as_for_a_group() {
             let jace = t.battlefield(P0, "Jace Beleren");
             t.advance_to(P1, Step::Upkeep);
             let two = t.battlefield(P1, "Grizzly Bears");
+            let one = t.battlefield(P1, "Llanowar Elves");
             let three = t.battlefield(P1, "Hill Giant");
             t.advance_to(P1, Step::BeginningOfCombat);
             assert!(!legal_attack(t, &[(two, pl(P0))]), "power 2");
+            assert!(!legal_attack(t, &[(one, pl(P0))]), "power 1");
             assert!(legal_attack(t, &[(three, pl(P0))]), "power 3");
             assert!(legal_attack(t, &[(two, pl(P2))]), "another player");
             assert!(
                 legal_attack(t, &[(two, obj(jace))]),
                 "a planeswalker isn't you"
             );
+            t.answer_choose(P1, &[pl(P0)]);
+            let siege = t.enter(P1, "Invasion of Segovia");
+            t.resolve_all();
+            assert!(legal_attack(t, &[(two, obj(siege))]), "nor is a battle");
             // Its power counts as it is now.
             t.g.add_counters(obj(two), "+1/+1", 1, None);
             assert!(legal_attack(t, &[(two, pl(P0))]));

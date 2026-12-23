@@ -57,12 +57,22 @@ fn attack_and_block_restrictions() {
                 assert_eq!(may_attack(t, c, obj(pw)), ok, "its controller defends");
                 assert_eq!(attacks(t, c, pl(P1)), ok, "{name}, tapped: {tap}");
             }
+            // Two of them stop it as well.
+            *t = TestGame::new(2);
+            let c = t.battlefield(P0, n);
+            t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P1, "Llanowar Elves");
+            // A battle that P1 protects: P1 is the defending player there too.
+            let siege = t.enter(P0, "Invasion of Segovia");
+            t.resolve_all();
+            assert!(!may_attack(t, c, obj(siege)));
+            assert!(!attacks(t, c, pl(P1)));
         }),
         // "The Lion-Turtle can't attack or block unless there are three or more Lesson
         // cards in your graveyard."
         ("The Lion-Turtle", |t, n| {
-            for lessons in [2, 3] {
-                let ok = lessons == 3;
+            for lessons in [2, 3, 4] {
+                let ok = lessons >= 3;
                 for attacking in [true, false] {
                     *t = TestGame::new(2);
                     let c = t.battlefield(P0, n);
@@ -83,8 +93,8 @@ fn attack_and_block_restrictions() {
         }),
         // "This creature can't attack or block unless you control seven or more lands."
         ("Topiary Stomper", |t, n| {
-            for lands in [6, 7] {
-                let ok = lands == 7;
+            for lands in [6, 7, 8] {
+                let ok = lands >= 7;
                 for attacking in [true, false] {
                     *t = TestGame::new(2);
                     let c = t.battlefield(P0, n);
@@ -113,13 +123,23 @@ fn attack_and_block_restrictions() {
             let e = t.battlefield(P2, "Back to Basics");
             assert!(!may_attack(t, c, pl(P1)));
             assert!(may_attack(t, c, pl(P2)), "a blue noncreature permanent");
+            // The controller of a planeswalker and the protector of a battle defend too.
+            for (p, ok) in [(P1, false), (P2, true)] {
+                let ajani = t.battlefield(p, "Ajani Goldmane");
+                assert_eq!(may_attack(t, c, obj(ajani)), ok, "{p:?}'s planeswalker");
+                t.answer_choose(P0, &[pl(p)]);
+                let siege = t.enter(P0, "Invasion of Segovia");
+                t.resolve_all();
+                assert_eq!(may_attack(t, c, obj(siege)), ok, "a battle {p:?} protects");
+            }
             gone(t, e);
             assert!(!may_attack(t, c, pl(P2)));
             assert!(!attacks(t, c, pl(P1)));
             *t = TestGame::new(2);
             let c = t.battlefield(P0, n);
             t.battlefield(P1, "Fortress Crab");
-            assert!(attacks(t, c, pl(P1)));
+            t.battlefield(P1, "Fortress Crab");
+            assert!(attacks(t, c, pl(P1)), "two blue permanents");
         }),
         // "This creature can't block creatures with power greater than this creature's
         // power."
@@ -151,8 +171,10 @@ fn attack_and_block_restrictions() {
             let w2 = t.battlefield(P1, "Alaborn Trooper");
             let w1 = t.battlefield(P1, "Border Guard");
             let g2 = t.battlefield(P1, "Grizzly Bears");
-            p1_declared(t, &[w2, w1, g2]);
+            let w3 = t.battlefield(P1, "Siege Mastodon");
+            p1_declared(t, &[w2, w1, g2, w3]);
             assert!(!t.g.can_block(c, w2), "white with power 2");
+            assert!(!t.g.can_block(c, w3), "white with power 3");
             assert!(t.g.can_block(c, w1), "power 1");
             assert!(t.g.can_block(c, g2), "not white");
             blocked(t, P0, &[(c, w2)]);
@@ -189,6 +211,12 @@ fn attack_and_block_restrictions() {
             assert!(tapped(t, c));
             p0_next_main(t);
             assert!(!tapped(t, c));
+            // With no storied permanent left, and for another Bombur.
+            gone(t, c);
+            let c = t.battlefield(P0, n);
+            t.g.tap(c);
+            p0_next_main(t);
+            assert!(!tapped(t, c));
         }),
     ]);
 }
@@ -213,6 +241,13 @@ fn evasion_statics() {
             assert!(t.g.can_block(b, c));
             t.battlefield(P1, "Glorious Anthem");
             assert!(!block_happens(t, b, c));
+            // The player it attacks is the defending player, not another opponent.
+            *t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P2, "Glorious Anthem");
+            declared(t, &[c]);
+            assert!(t.g.can_block(b, c), "P2 has it, P1 defends");
         }),
         // "This creature can't be blocked as long as defending player controls an untapped
         // land."
@@ -230,6 +265,13 @@ fn evasion_statics() {
             t.g.recompute();
             assert!(!t.g.can_block(b, c) && t.g.can_block(b, other));
             assert!(!block_happens(t, b, c));
+            // The player it attacks is the defending player, not another opponent.
+            *t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P2, "Forest");
+            declared(t, &[c]);
+            assert!(t.g.can_block(b, c), "P2 has it, P1 defends");
         }),
         // "Ayesha Tanaka can't be blocked as long as defending player controls three or
         // more artifacts."
@@ -245,8 +287,15 @@ fn evasion_statics() {
             assert!(!t.g.can_block(b, c) && t.g.can_block(b, other));
             gone(t, third);
             assert!(t.g.can_block(b, c));
-            t.battlefield(P1, "Voltaic Key");
-            assert!(!block_happens(t, b, c));
+            t.lands(P1, "Voltaic Key", 2);
+            assert!(!block_happens(t, b, c), "four artifacts");
+            // The player she attacks is the defending player, not another opponent.
+            *t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            t.lands(P2, "Voltaic Key", 3);
+            declared(t, &[c]);
+            assert!(t.g.can_block(b, c), "P2 has them, P1 defends");
         }),
         // Watertight Gondola: "Descend 8 — This Vehicle can't be blocked as long as there
         // are eight or more permanent cards in your graveyard."
@@ -276,6 +325,8 @@ fn evasion_statics() {
             assert!(t.g.can_block(b, c), "seven permanent cards");
             t.graveyard(P0, "Voltaic Key");
             assert!(!t.g.can_block(b, c) && t.g.can_block(b, other));
+            t.graveyard(P0, "Forest");
+            assert!(!t.g.can_block(b, c), "nine");
             assert!(!block_happens(t, b, c));
         }),
         // "This creature can't be blocked by creatures with power 2 or greater as long as
@@ -285,6 +336,7 @@ fn evasion_statics() {
             let other = t.battlefield(P0, "Hill Giant");
             let two = t.battlefield(P1, "Grizzly Bears");
             let one = t.battlefield(P1, "Llanowar Elves");
+            let three = t.battlefield(P1, "Hill Giant");
             t.battlefield(P0, "Snow-Covered Forest");
             t.battlefield(P1, "Forest");
             t.battlefield(P1, "Icehide Golem");
@@ -292,6 +344,7 @@ fn evasion_statics() {
             assert!(t.g.can_block(two, c), "your snow land; a snow creature");
             let l = t.battlefield(P1, "Snow-Covered Forest");
             assert!(!t.g.can_block(two, c), "power 2");
+            assert!(!t.g.can_block(three, c), "power 3");
             assert!(t.g.can_block(one, c), "power 1");
             assert!(t.g.can_block(two, other));
             gone(t, l);
@@ -304,6 +357,13 @@ fn evasion_statics() {
             t.battlefield(P1, "Snow-Covered Forest");
             declared(t, &[c]);
             assert!(block_happens(t, one, c));
+            // The player it attacks is the defending player, not another opponent.
+            *t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P2, "Snow-Covered Forest");
+            declared(t, &[c]);
+            assert!(t.g.can_block(b, c), "P2 has it, P1 defends");
         }),
         // "This creature can't be blocked by Knights or Walls."
         ("Rampart Smasher", |t, n| {
@@ -339,6 +399,8 @@ fn evasion_statics() {
             assert!(!t.g.can_block(b, c) && t.g.can_block(b, other));
             gone(t, k);
             assert!(!t.g.can_block(b, c), "it entered this turn, though gone");
+            etb(t, P0, "Voltaic Key");
+            assert!(!t.g.can_block(b, c), "two of them");
             assert!(!block_happens(t, b, c));
             etb(t, P0, "Voltaic Key");
             p0_next_main(t);
@@ -349,23 +411,44 @@ fn evasion_statics() {
     ]);
 }
 
-/// "This creature can't attack if defending player controls an untapped creature with power
-/// 2 or less." With several opponents, the defending player is the one it would attack:
-/// it may attack the one without such a creature, and not the other, whichever of them is
-/// first in turn order.
+/// "This creature can't attack if defending player controls ...": with several opponents it
+/// may attack those who don't control such a creature (CR 802.2a).
 #[test]
-fn bug_mogg_jailer() {
-    cr!("508.1c", "802.2a");
-    supported("Mogg Jailer");
+fn a_creature_cant_attack_just_the_players_who_control_what_stops_it() {
+    cr!("506.2", "508.1c", "508.5a", "802.2a", "802.3a");
+    ruling!(
+        "Orgg",
+        "Whether or not the creatures could attack or block is not important, just whether or not the defending player controls such a creature."
+    );
     let mut wrong = vec![];
-    for (with, without) in [(P1, P2), (P2, P1)] {
-        for (target, ok) in [(without, true), (with, false)] {
+    // (card, a creature that stops it, one that doesn't.) Mogg Jailer: "an untapped
+    // creature with power 2 or less". Orgg and Goblin Mutant: "... with power 3 or greater".
+    for (n, stops, fine) in [
+        ("Mogg Jailer", "Grizzly Bears", "Hill Giant"),
+        ("Orgg", "Hill Giant", "Grizzly Bears"),
+        ("Goblin Mutant", "Hill Giant", "Grizzly Bears"),
+    ] {
+        supported(n);
+        for (with, without) in [(P1, P2), (P2, P1)] {
+            for (target, ok) in [(without, true), (with, false)] {
+                let mut t = TestGame::new(3);
+                let c = t.battlefield(P0, n);
+                t.battlefield(with, stops);
+                t.battlefield(without, fine);
+                if attacks(&mut t, c, pl(target)) != ok {
+                    wrong.push(format!(
+                        "{n}: {with:?}'s {stops}; attacks {target:?}: {}",
+                        !ok
+                    ));
+                }
+            }
+            // Tapped, the creature stops nothing.
             let mut t = TestGame::new(3);
-            let c = t.battlefield(P0, "Mogg Jailer");
-            t.battlefield(with, "Grizzly Bears");
-            t.battlefield(without, "Hill Giant");
-            if attacks(&mut t, c, pl(target)) != ok {
-                wrong.push(format!("{with:?} has a 2/2; attacks {target:?}: {}", !ok));
+            let c = t.battlefield(P0, n);
+            let x = t.battlefield(with, stops);
+            t.g.tap(x);
+            if !attacks(&mut t, c, pl(with)) {
+                wrong.push(format!("{n}: a tapped {stops}"));
             }
         }
     }
@@ -416,7 +499,7 @@ fn conditional_keywords_from_what_is_controlled() {
             let c = t.battlefield(P0, n);
             t.battlefield(P0, "Snow-Covered Forest");
             t.battlefield(P0, "Icehide Golem");
-            t.battlefield(P0, "Forest");
+            t.lands(P0, "Forest", 2);
             t.lands(P1, "Snow-Covered Forest", 3);
             has(t, c, K::Deathtouch, false, "two others");
             let third = t.battlefield(P0, "Snow-Covered Forest");
@@ -424,6 +507,8 @@ fn conditional_keywords_from_what_is_controlled() {
             gone(t, third);
             has(t, c, K::Deathtouch, false, "two others");
             t.battlefield(P0, "Icebind Pillar");
+            t.battlefield(P0, "Snow-Covered Forest");
+            has(t, c, K::Deathtouch, true, "four others");
             let w = t.battlefield(P1, "Canopy Gorger");
             p1_declared(t, &[w]);
             blocked(t, P0, &[(c, w)]);
@@ -466,6 +551,8 @@ fn conditional_keywords_from_what_is_controlled() {
             has(t, c, K::Lifelink, false, "gone");
             t.graveyard(P0, "Desert of the Glorified");
             has(t, c, K::Lifelink, true, "one in your graveyard");
+            t.graveyard(P0, "Desert of the Glorified");
+            has(t, c, K::Lifelink, true, "two in your graveyard");
             ruling!("Solitary Camel", "There is also no extra bonus for both controlling one and having one in your graveyard.");
             t.battlefield(P0, "Desert of the Glorified");
             attack_p1(t, &[c]);
@@ -582,7 +669,9 @@ fn conditional_keywords_from_what_is_controlled() {
             declared(t, &[c]);
             assert!(t.g.is_attacking(c), "haste");
             assert!(!t.g.can_block(b, c), "flying");
-            t.g.remove_counters(obj(c), "charge", 1);
+            t.g.add_counters(obj(c), "charge", 1, None);
+            has(t, c, K::Flying, true, "four counters");
+            t.g.remove_counters(obj(c), "charge", 2);
             has(t, c, K::Flying, false, "two counters");
             assert!(!is_a(t, c, types::CardType::Creature));
         }),
@@ -627,6 +716,8 @@ fn conditional_keywords_from_a_count_or_history() {
             has(t, c, K::DoubleStrike, false, "three types on two cards");
             t.graveyard(P0, "Day of Judgment");
             has(t, c, K::DoubleStrike, true, "four types on three cards");
+            t.graveyard(P0, "Forest");
+            has(t, c, K::DoubleStrike, true, "five types");
             attack_p1(t, &[c]);
             assert_eq!(t.life(P1), 20 - 2 * 2);
         }),
@@ -637,13 +728,16 @@ fn conditional_keywords_from_a_count_or_history() {
             p0_next_main(t);
             etb(t, P0, "Grizzly Bears");
             etb(t, P0, "Forest");
+            etb(t, P0, "Forest");
             etb(t, P1, "Grizzly Bears");
-            has(t, c, K::DoubleStrike, false, "one; a land; an opponent's");
+            has(t, c, K::DoubleStrike, false, "one; lands; an opponent's");
             let k = etb(t, P0, "Voltaic Key");
             has(t, c, K::DoubleStrike, true, "two nonland permanents");
             ruling!("Gallant Pie-Wielder", "The permanents that entered the battlefield don't need to remain on the battlefield or under your control.");
             gone(t, k);
             has(t, c, K::DoubleStrike, true, "one has left");
+            etb(t, P0, "Grizzly Bears");
+            has(t, c, K::DoubleStrike, true, "three");
             attack_p1(t, &[c]);
             assert_eq!(t.life(P1), 20 - 2 * 2);
             after_turn(t);
@@ -665,6 +759,8 @@ fn conditional_keywords_from_a_count_or_history() {
             gone(t, e);
             has(t, c, K::Flying, false, "three again");
             t.graveyard(P0, "Ajani Goldmane");
+            t.graveyard(P0, "Forest");
+            has(t, c, K::Flying, true, "five");
             declared(t, &[c]);
             assert!(!t.g.can_block(b, c), "flying");
         }),
@@ -680,7 +776,8 @@ fn conditional_keywords_from_a_count_or_history() {
             has(t, c, K::Flying, true, "seven");
             gone(t, x);
             has(t, c, K::Flying, false, "six again");
-            t.graveyard(P0, "Forest");
+            gy_n(t, P0, "Forest", 2);
+            has(t, c, K::Flying, true, "eight");
             declared(t, &[c]);
             assert!(!t.g.can_block(b, c), "flying");
         }),

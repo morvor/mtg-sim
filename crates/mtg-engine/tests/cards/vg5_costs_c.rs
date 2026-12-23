@@ -6,6 +6,7 @@
 //! condition.
 
 use super::vg5_common::*;
+use super::vg5_static_keywords_c::{cast_at, free};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::reveal::is_revealed;
@@ -13,13 +14,6 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
-
-/// The number of untapped lands `p` controls.
-fn free(t: &TestGame, p: PlayerId) -> usize {
-    t.g.permanents()
-        .filter(|o| o.controller == p && o.is(CardType::Land) && !o.tapped)
-        .count()
-}
 
 /// Tries to have P0 cast `card`, choosing `slots` (the targets of each target slot);
 /// whether that was legal.
@@ -64,12 +58,6 @@ fn costs(
     *t.g.stack.last().expect("on the stack")
 }
 
-/// `p` casts `name` (paid with the lands `pay` adds) at `target`; it stays on the stack.
-fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, target: Entity) -> ObjectId {
-    let c = pay(t, p, name);
-    t.cast(p, c).target(target).go()
-}
-
 /// Casts the untargeted `name` for `p`; it stays on the stack.
 fn cast_plain(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     let c = pay(t, p, name);
@@ -105,19 +93,22 @@ fn static_cost_reductions_for_each() {
         // "This spell costs {1} less to cast for each Cave you control and each Cave card
         // in your graveyard."
         ("Gargantuan Leech", |t, n| {
+            // Two Caves on the battlefield and four in the graveyard.
             cave(t, P0);
             cave(t, P0);
-            t.graveyard(P0, "Hidden Courtyard");
+            for _ in 0..4 {
+                t.graveyard(P0, "Hidden Courtyard");
+            }
             // Not an opponent's, a Cave in hand, or other lands.
             cave(t, P1);
             t.graveyard(P1, "Hidden Courtyard");
             t.hand(P0, "Hidden Courtyard");
             t.graveyard(P0, "Forest");
-            costs(t, n, &["Swamp"], 4, &[]);
+            costs(t, n, &["Swamp"], 1, &[]);
             t.resolve_all();
             assert_eq!(count_named(t, P0, n), 1);
             // Only the generic mana goes: nine Caves leave {B}.
-            for _ in 0..6 {
+            for _ in 0..3 {
                 cave(t, P0);
             }
             let c = t.hand(P0, n);
@@ -138,10 +129,13 @@ fn static_cost_reductions_for_each() {
                 t.battlefield(P0, "Craw Wurm");
                 t.battlefield(P0, "Durkwood Boars");
                 t.battlefield(P0, "Hill Giant");
+                t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P0, "Heart of Kiran");
                 t.battlefield(P1, "Craw Wurm");
                 let s = cast_at(t, P1, "Shock", pl(P0));
                 t.lands(P1, "Wastes", mana);
-                // {3}{U} less {2}: the Hill Giant's power is 3.
+                // {3}{U} less {2}: the Hill Giant's power is 3 (the Bears' 2), and Heart of
+                // Kiran, a 4/4 Vehicle, isn't a creature.
                 t.lands(P0, "Island", 1);
                 let c = t.hand(P0, n);
                 t.answer(P0, DecisionKind::X, Answer::Number(3));
@@ -195,7 +189,9 @@ fn static_cost_reductions_for_each() {
             t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Giant Spider");
             t.battlefield(P0, "Craw Wurm");
-            // The Spider's and the Wurm's 4, not the Wurm's power 6 or a sum.
+            t.battlefield(P0, "Consulate Dreadnought");
+            // The Spider's and the Wurm's 4, not the Wurm's power 6, a sum or the toughness
+            // of a Vehicle that's no creature (7/11).
             costs(t, n, &["Plains"], 4, &[]);
             t.resolve_all();
             let g = t.named_on_battlefield(n)[0];
@@ -282,6 +278,13 @@ fn static_cost_reductions_for_this_turn() {
                 t.resolve_all();
                 assert!(t.in_hand(P0, "Hill Giant"));
             }
+            // Two of them make it cost {2} less too, once.
+            *t = TestGame::new(2);
+            t.library_top(P0, "Hill Giant");
+            t.library_top(P0, "Grizzly Bears");
+            t.g.mill(P0, 2);
+            let c = gy(t, P0);
+            costs(t, n, &["Swamp"], 1, &[&[obj(c[0]), obj(c[1])]]);
             // Last turn's doesn't count.
             *t = TestGame::new(2);
             let c = t.battlefield(P0, "Hill Giant");
@@ -378,8 +381,10 @@ fn static_cost_reductions_for_this_turn() {
         }),
         // "This spell costs {2} less to cast if you've cast a noncreature spell this turn."
         ("Traxos, Academy Guardian", |t, n| {
-            // Not a creature spell, nor an opponent's noncreature spell.
+            // Not a creature spell, artifact or not, nor an opponent's noncreature spell.
             cast_plain(t, P0, "Memnite");
+            t.resolve_all();
+            cast_plain(t, P0, "Savannah Lions");
             t.resolve_all();
             cast_at(t, P1, "Shock", pl(P0));
             t.resolve_all();
@@ -508,6 +513,9 @@ fn static_cost_reductions_for_permanents() {
             assert_eq!(t.hand_size(P0), hand + 2);
             assert!(is_in(t, b, Zone::Hand(P0)) && is_in(t, c, Zone::Hand(P0)));
             assert_eq!(t.g.player(P0).library[0], t.g.current(a), "on the bottom");
+            // Three are "two or more" too, for the same {1}.
+            t.battlefield(P0, "Yargle, Glutton of Urborg");
+            costs(t, n, &["Island"], 2, &[]);
         }),
     ]);
 }
@@ -706,8 +714,16 @@ fn static_additional_costs_with_a_choice() {
             let giant = t.battlefield(P0, "Hill Giant");
             let bears = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Hill Giant");
-            t.lands(P0, "Island", 2);
+            t.lands(P0, "Island", 1);
             let c = t.hand(P0, n);
+            t.answer(P0, DecisionKind::Option, Answer::Index(0));
+            t.answer_choose(P0, &[obj(giant)]);
+            assert!(
+                !attempt(t, c, &[&[obj(s)]]),
+                "{{U}}{{U}} is still to be paid"
+            );
+            assert_eq!(t.counters(giant, "-1/-1"), 0);
+            t.lands(P0, "Island", 1);
             t.answer(P0, DecisionKind::Option, Answer::Index(0));
             t.answer_choose(P0, &[obj(giant)]);
             assert!(attempt(t, c, &[&[obj(s)]]));
@@ -716,6 +732,7 @@ fn static_additional_costs_with_a_choice() {
             assert!(!o.contains(&obj(theirs)), "a creature you control");
             assert_eq!(t.counters(giant, "-1/-1"), 2, "paid on casting");
             assert_eq!(t.counters(bears, "-1/-1"), 0);
+            assert_eq!(t.counters(theirs, "-1/-1"), 0, "only you blight");
             assert_eq!(free(t, P0), 0);
             t.resolve_all();
             assert_eq!(pt(t, giant), (1, 1));
@@ -788,6 +805,7 @@ fn static_additional_costs_with_a_choice() {
             assert!(o.contains(&obj(bears)) && !o.contains(&obj(a)));
             assert_eq!(free(t, P0), 0);
             assert_eq!(pt(t, giant), (2, 2), "one -1/-1 counter");
+            assert_eq!(t.counters(a, "-1/-1"), 0, "only you blight");
             t.resolve_all();
             assert!(t.in_exile("Trained Armodon"));
             // Pay {3} though it could blight.
@@ -817,8 +835,11 @@ fn static_additional_costs_with_a_choice() {
             let bears = t.hand(P0, "Grizzly Bears");
             let g1 = t.hand(P0, "Raging Goblin");
             let g2 = t.hand(P0, "Mogg Fanatic");
-            t.lands(P0, "Swamp", 2);
+            t.lands(P0, "Swamp", 1);
             let c = t.hand(P0, n);
+            t.answer_choose(P0, &[obj(g2)]);
+            assert!(!attempt(t, c, &[]), "{{1}}{{B}} is still to be paid");
+            t.lands(P0, "Swamp", 1);
             t.answer_choose(P0, &[obj(g2)]);
             assert!(attempt(t, c, &[]));
             assert_eq!(free(t, P0), 0);

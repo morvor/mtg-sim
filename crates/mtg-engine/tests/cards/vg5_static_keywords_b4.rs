@@ -331,7 +331,10 @@ fn static_keywords_cards_in_hand_and_graveyard_and_spells() {
             let bears = t.graveyard(P0, "Grizzly Bears");
             let theirs = t.graveyard(P1, "Metallic Sliver");
             let in_hand = t.hand(P0, "Metallic Sliver");
-            for c in [bears, theirs, in_hand] {
+            // An instant card with changeling is a Sliver card, but no creature card.
+            let swap = t.graveyard(P0, "Crib Swap");
+            assert!(t.obj_now(swap).chars.has_subtype("Sliver"));
+            for c in [bears, theirs, in_hand, swap] {
                 assert!(!has_act(t, c, "encore"), "a Sliver card in P0's graveyard");
             }
             // Mana value 2: {2}, any mana.
@@ -493,6 +496,7 @@ fn static_keywords_each_creature() {
             for (c, x) in [(wurm, 1), (s, 1), (ring, 0), (theirs, 0)] {
                 assert_eq!(ward_triggers(t, c), x);
             }
+            assert!(!kw(t, theirs, K::Ward), "you control");
             ward_1(t, wurm);
             kill(t, s);
             assert_eq!(t.zone(s), Zone::Exile);
@@ -545,6 +549,9 @@ fn static_keywords_each_creature() {
                 assert!(ch.has_subtype("Illusion") && ch.has_subtype("Giant"));
             }
             assert!(!t.obj_now(mine).chars.has_subtype("Illusion"));
+            let ring = t.battlefield(P1, "Sol Ring");
+            t.g.recompute();
+            assert!(!t.obj_now(ring).chars.has_subtype("Illusion"), "creatures");
             // A spell of P0's: the creature is sacrificed before the spell resolves.
             let g = pay(t, P0, "Giant Growth");
             let g = t.cast(P0, g).target(a).go();
@@ -560,6 +567,11 @@ fn static_keywords_each_creature() {
             act(t, P0, icy, "tap target", &[obj(b)]).unwrap();
             t.resolve_all();
             assert_eq!(t.zone(b), Zone::Graveyard(P1), "an ability");
+            t.g.untap(icy);
+            t.battlefield(P0, "Wastes");
+            act(t, P0, icy, "tap target", &[obj(ring)]).unwrap();
+            t.resolve_all();
+            assert!(t.on_battlefield(ring) && tapped(t, ring), "no creature");
             cast_resolve(t, P1, "Giant Growth", &[obj(mine)]);
             assert!(t.on_battlefield(mine), "P0's own creature");
             assert_eq!(pt(t, mine), (6, 6));
@@ -696,6 +708,11 @@ fn static_keywords_enchanted_creature_restrictions() {
             let theirs = t.battlefield(P1, "Craw Wurm");
             let free = t.battlefield(P1, "Craw Wurm");
             on(t, n, theirs);
+            // It can't attack, without threshold too.
+            t.set_step(P1, Step::BeginningOfCombat);
+            assert!(!legal_attack(t, &[(theirs, pl(P0))]));
+            assert!(legal_attack(t, &[(free, pl(P0))]));
+            t.set_step(P0, Step::PrecombatMain);
             for _ in 0..6 {
                 t.graveyard(P0, "Forest");
             }
@@ -784,29 +801,34 @@ fn static_keywords_enchanted_creature_restrictions() {
 /// artifact land." With several defending players, the one meant is determined for each
 /// attacking creature: the player it's attacking (CR 508.5a, 802.2a).
 #[test]
-fn bug_tanglewalker() {
+fn the_defending_player_is_determined_for_each_attacking_creature() {
     cr!("508.5", "508.5a", "802.2a", "509.1b");
-    cases(&[("Tanglewalker", |t, n| {
-        *t = TestGame::new(3);
-        let s = t.battlefield(P0, n);
+    supported("Tanglewalker");
+    for (with, own) in [(P1, P1), (P1, P2), (P2, P1), (P2, P2)] {
+        // One player has an artifact land, the other an artifact and a land. Tanglewalker
+        // itself attacks either of them.
+        let mut t = TestGame::new(3);
+        let s = t.battlefield(P0, "Tanglewalker");
         let a = t.battlefield(P0, "Hill Giant");
         let b = t.battlefield(P0, "Hill Giant");
-        // P2 has an artifact land, P1 doesn't.
-        t.battlefield(P2, "Seat of the Synod");
+        let without = if with == P1 { P2 } else { P1 };
+        t.battlefield(with, "Seat of the Synod");
+        t.battlefield(without, "Sol Ring");
+        t.battlefield(without, "Forest");
         let x = t.battlefield(P1, "Craw Wurm");
         let y = t.battlefield(P2, "Craw Wurm");
-        declare(t, &[(s, pl(P1)), (a, pl(P2)), (b, pl(P1))]);
+        declare(&mut t, &[(s, pl(own)), (a, pl(P1)), (b, pl(P2))]);
         t.advance_to(P0, Step::DeclareAttackers);
         assert_eq!(t.g.attackers().len(), 3);
         let got = [
-            legal_blocks(t, P1, &[(x, s)]),
-            legal_blocks(t, P1, &[(x, b)]),
-            legal_blocks(t, P2, &[(y, a)]),
+            legal_blocks(&mut t, P1, &[(x, a)]),
+            legal_blocks(&mut t, P2, &[(y, b)]),
+            legal_blocks(&mut t, own, &[(if own == P1 { x } else { y }, s)]),
         ];
         assert_eq!(
             got,
-            [true, true, false],
-            "blocks of s, b (at P1), a (at P2)"
+            [with != P1, with != P2, with != own],
+            "{with:?} has the artifact land; Tanglewalker attacks {own:?}"
         );
-    })]);
+    }
 }

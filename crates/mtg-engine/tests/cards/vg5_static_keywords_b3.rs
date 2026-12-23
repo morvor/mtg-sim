@@ -64,7 +64,9 @@ fn static_keywords_attacking_creatures_and_tokens() {
             let g: Vec<_> = (0..2).map(|_| t.battlefield(P1, "Raging Goblin")).collect();
             to_blocks(t, &[toks[0], wizard], &[(g[0], toks[0]), (g[1], wizard)]);
             assert!(kw(t, toks[0], K::FirstStrike));
-            assert!(!kw(t, toks[1], K::FirstStrike), "it isn't attacking");
+            t.g.tap(toks[1]);
+            assert!(!kw(t, toks[1], K::FirstStrike), "tapped, but not attacking");
+            t.g.untap(toks[1]);
             assert!(!kw(t, wizard, K::FirstStrike), "not a token");
             finish_combat(t);
             assert!(!t.on_battlefield(g[0]) && t.on_battlefield(toks[0]));
@@ -117,16 +119,19 @@ fn static_keywords_attacking_creatures_and_tokens() {
             let w: Vec<_> = (0..2).map(|_| t.battlefield(P1, "Craw Wurm")).collect();
             to_blocks(t, &[v, m], &[(w[0], v), (w[1], m)]);
             assert!(kw(t, v, K::Deathtouch) && kw(t, v, K::Lifelink));
+            t.g.tap(c);
             assert!(
                 !kw(t, c, K::Deathtouch) && !kw(t, c, K::Lifelink),
-                "at home"
+                "tapped, but not attacking"
             );
             assert!(!kw(t, m, K::Deathtouch) && !kw(t, m, K::Lifelink));
+            let hand = t.hand_size(P0);
             t.answer_yes(P0, false);
             finish_combat(t);
             assert!(!t.on_battlefield(w[0]), "3 deathtouch damage to a 6/4");
             assert!(t.on_battlefield(w[1]) && damage(t, w[1]) == 3);
             assert_eq!(t.life(P0), 23, "the Vampire's 3 damage only");
+            assert_eq!(t.hand_size(P0), hand, "declined");
             p1_declares(t, &[theirs]);
             assert!(!kw(t, theirs, K::Deathtouch) && !kw(t, theirs, K::Lifelink));
             finish_combat(t);
@@ -135,6 +140,13 @@ fn static_keywords_attacking_creatures_and_tokens() {
             p0_next_turn(t);
             attack_p1(t, &[c]);
             assert_eq!((t.life(P0), t.life(P1)), (25, 15));
+            // Paying 2 life draws a card; an opponent's Vampire dying doesn't ask.
+            let hand = t.hand_size(P0);
+            t.answer_yes(P0, true);
+            kill(t, theirs);
+            assert_eq!((t.life(P0), t.hand_size(P0)), (25, hand));
+            kill(t, c);
+            assert_eq!((t.life(P0), t.hand_size(P0)), (23, hand + 1));
         }),
         // "When Gothmog enters, amass Orcs 1. Creature tokens you control have deathtouch."
         ("Gothmog, Morgul Lieutenant", |t, n| {
@@ -354,9 +366,12 @@ fn static_keywords_chosen_qualities_and_landwalk() {
             let theirs = t.battlefield(P1, "Llanowar Elves");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let their_bear = t.battlefield(P1, "Grizzly Bears");
+            // An Elf that's no creature.
+            let prowess = t.battlefield(P0, "Prowess of the Fair");
             pick_type(t, P0, "Elf");
             let s = t.enter(P0, n);
             let later = t.battlefield(P0, "Woodland Changeling");
+            assert!(!kw(t, prowess, K::Shroud), "creatures");
             for p in [P0, P1] {
                 targetable(t, p, &[bear, their_bear], &[mine, theirs, later]);
             }
@@ -429,6 +444,10 @@ fn static_keywords_creatures_a_player_controls() {
             taps_for(t, P0, c, text, ManaType::G, 1);
             assert!(has_act(t, sick, text));
             assert!(act(t, P0, sick, text, &[]).is_err(), "summoning sick");
+            // In P1's turn, too.
+            t.set_step(P1, Step::Upkeep);
+            t.g.untap(b);
+            taps_for(t, P0, b, text, ManaType::G, 1);
             leaves(t, c);
             assert!(!has_act(t, b, text), "the Hierophants left");
         }),
@@ -445,6 +464,9 @@ fn static_keywords_creatures_a_player_controls() {
             assert!(t.g.attach(aura, obj(h)));
             assert!(kw(t, h, K::Vigilance), "itself too");
             assert!(!kw(t, theirs, K::Vigilance), "not an opponent's");
+            assert!(!kw(t, aura, K::Vigilance));
+            let key = t.battlefield(P0, "Voltaic Key");
+            assert!(!kw(t, key, K::Vigilance), "creatures");
             declared(t, &[h, b]);
             assert!(!tapped(t, h) && !tapped(t, b), "vigilance");
             finish_combat(t);
@@ -466,6 +488,8 @@ fn static_keywords_creatures_a_player_controls() {
             assert!(kw(t, d, K::DoubleStrike) && kw(t, new, K::DoubleStrike));
             assert!(!kw(t, old, K::DoubleStrike), "it entered last turn");
             assert!(!kw(t, theirs, K::DoubleStrike), "an opponent's");
+            let ring = t.enter(P0, "Sol Ring");
+            assert!(!kw(t, ring, K::DoubleStrike), "creatures");
             // It entered this turn, whoever controlled it then.
             on(t, "Control Magic", theirs);
             assert!(kw(t, theirs, K::DoubleStrike));
@@ -491,6 +515,8 @@ fn static_keywords_creatures_a_player_controls() {
             assert!(t.g.attach(r, obj(rancored)));
             let mine = t.battlefield(P0, "Yavimaya Wurm");
             assert!(!kw(t, own, K::Trample), "it loses trample");
+            let vehicle = t.battlefield(P1, "Ovalchase Dragster");
+            assert!(kw(t, vehicle, K::Trample), "it isn't a creature");
             assert!(!kw(t, rancored, K::Trample), "it can't have trample");
             assert_eq!(pt(t, rancored), (4, 2), "Rancor's +2/+0 applies");
             assert!(kw(t, mine, K::Trample), "P0's creatures keep it");

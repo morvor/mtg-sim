@@ -359,7 +359,7 @@ impl Game {
                 })
             }
             PlayerRel::TriggerPlayer => ctx.event.as_ref().and_then(|e| e.player) == Some(p),
-            PlayerRel::Defending => self.defending_player_for(ctx) == Some(p),
+            PlayerRel::Defending => self.is_defending_player(p, ctx),
             PlayerRel::Active => self.turn.active == p,
             PlayerRel::Teammate => {
                 p != ctx.controller && self.player(p).team == self.player(ctx.controller).team
@@ -393,34 +393,6 @@ impl Game {
     pub fn chosen_player_of_source(&self, ctx: &Ctx) -> Option<PlayerId> {
         ctx.chosen_player
             .or_else(|| self.source_choices(ctx).and_then(|c| c.player))
-    }
-
-    /// Defending player relative to the source (CR 508.5).
-    pub fn defending_player_for(&self, ctx: &Ctx) -> Option<PlayerId> {
-        let combat = self.combat.as_ref()?;
-        // An ability that refers to both an attacking creature (the one whose attack
-        // triggered it, "whenever a creature you control attacks") and a defending player
-        // means the player that creature is attacking (CR 802.2a, 805.10e).
-        if let Some(obj) = ctx.event.as_ref().and_then(|e| e.object) {
-            if let Some(p) = combat.defending_player_of(self, obj) {
-                return Some(p);
-            }
-        }
-        // So does a continuous effect on an attacking creature ("If that creature is
-        // attacking, X is the number of snow lands defending player controls"): the player
-        // the creature it's applied to is attacking, determined for each attacking
-        // creature it applies to (CR 508.5, 508.5a).
-        if let Some(obj) = ctx.var_objects(vars::AFFECTED).first().copied() {
-            if let Some(p) = combat.defending_player_of(self, obj) {
-                return Some(p);
-            }
-        }
-        if let Some(src) = ctx.source {
-            if let Some(p) = combat.defending_player_of(self, src) {
-                return Some(p);
-            }
-        }
-        combat.defending_players.first().copied()
     }
 
     pub fn player_filter_matches(&self, f: &PlayerFilter, p: PlayerId, ctx: &Ctx) -> bool {
@@ -470,7 +442,7 @@ impl Game {
                 crate::multiplayer::two_headed::player_counter(self, p, k) as i64,
                 self.eval_value(v, ctx),
             ),
-            PlayerFilter::Defending => self.defending_player_for(ctx) == Some(p),
+            PlayerFilter::Defending => self.is_defending_player(p, ctx),
             // A player whose turn it is ("during their own turns", "it's that player's
             // turn"): with shared team turns, each player on the active team (CR 805.4a,
             // 805.9: "all of the active players").

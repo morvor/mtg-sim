@@ -6,6 +6,9 @@
 //! every qualifier, and the grant in play.
 
 use super::vg5_common::*;
+use super::vg5_static_keywords_c::{
+    abilities, at_instant_speed, cast_at, count_kw, free, offers_to, pool, use_last,
+};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -16,39 +19,6 @@ use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 use KeywordKind as K;
-
-/// The number of activated abilities `id` has.
-fn abilities(t: &mut TestGame, id: ObjectId) -> usize {
-    t.g.recompute();
-    t.obj_now(id)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
-        .count()
-}
-
-/// Activates the last activated ability of `id` (the granted one), which must exist;
-/// whether that was legal.
-fn use_last(t: &mut TestGame, p: PlayerId, id: ObjectId, targets: &[Entity]) -> bool {
-    let n = abilities(t, id);
-    assert!(n > 0, "it has an activated ability");
-    let ok = t.activate(p, id, n - 1, targets).is_ok();
-    if !ok {
-        t.clear_answers();
-    }
-    ok
-}
-
-/// How many instances of the keyword `k` the object `id` has.
-fn count_kw(t: &mut TestGame, id: ObjectId, k: KeywordKind) -> usize {
-    t.g.recompute();
-    t.obj_now(id)
-        .chars
-        .keywords()
-        .filter(|x| x.kind == k)
-        .count()
-}
 
 /// Whether `id` has every keyword of `ks`; asserts that it has all of them or none.
 fn all_kw(t: &mut TestGame, id: ObjectId, ks: &[KeywordKind]) -> bool {
@@ -101,35 +71,6 @@ fn to_blocks(t: &mut TestGame, attackers: &[ObjectId], blocks: &[(ObjectId, Obje
 
 fn blocked(t: &TestGame, id: ObjectId) -> bool {
     t.g.combat.as_ref().expect("combat").is_blocked(id)
-}
-
-/// Asserts that `p`'s most recent target choice offered every one of `yes`, none of `no`.
-fn offers_to(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
-    let o = target_choices(t, p).pop().expect("no target choice");
-    for e in yes {
-        assert!(o.contains(&obj(*e)), "{e:?} is a legal target");
-    }
-    for e in no {
-        assert!(!o.contains(&obj(*e)), "{e:?} isn't a legal target");
-    }
-}
-
-/// `p` casts `name` (paid with the lands `pay` adds) at `target`; it stays on the stack.
-fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, target: Entity) -> ObjectId {
-    let c = pay(t, p, name);
-    t.cast(p, c).target(target).go()
-}
-
-/// The mana of type `m` in P0's pool.
-fn pool(t: &TestGame, m: ManaType) -> u32 {
-    t.g.player(P0).mana_pool.count(m) as u32
-}
-
-/// The number of untapped lands `p` controls.
-fn free(t: &TestGame, p: PlayerId) -> usize {
-    t.g.permanents()
-        .filter(|o| o.controller == p && o.is(CardType::Land) && !o.tapped)
-        .count()
 }
 
 /// Sets `p`'s speed.
@@ -492,12 +433,14 @@ fn static_keywords_of_groups() {
             t.resolve_all();
             assert_eq!(classes::level(&t.g, class), 3);
             assert!(kw(t, c, K::Haste) && !kw(t, theirs, K::Haste));
+            assert!(!kw(t, class, K::Haste), "not a creature");
             attack_p1(t, &[c]);
             assert_eq!(t.life(P1), 17);
             kill(t, class);
             assert!(!kw(t, c, K::Haste), "without the Class");
         }),
-        // "White creatures you control have protection from black."
+        // "White creatures you control have protection from black. Black creatures you
+        // control have protection from white."
         ("Righteous War", |t, n| {
             let e = t.battlefield(P0, n);
             let lion = t.battlefield(P0, "Savannah Lions");
@@ -530,8 +473,29 @@ fn static_keywords_of_groups() {
             assert!(!t.on_battlefield(black), "the 2/1's 2 damage to the 2/2");
             assert!(t.on_battlefield(lion));
             assert_eq!((damage(t, lion), t.life(P0)), (0, 20));
+            // P0's black creature has protection from white, and from nothing else.
+            let corpse = t.battlefield(P0, "Walking Corpse");
+            let bad_moon = t.battlefield(P0, "Bad Moon");
+            assert!(!kw(t, bad_moon, K::Protection), "black, but no creature");
+            // From P0's own white and black spells too.
+            cast_at(t, P0, "Mighty Leap", obj(wurm));
+            offers_to(t, P0, &[lion, wurm], &[corpse]);
+            t.resolve_all();
+            cast_at(t, P0, "Tragic Slip", obj(theirs));
+            offers_to(t, P0, &[corpse, wurm], &[lion]);
+            t.resolve_all();
+            let theirs = t.battlefield(P1, "Savannah Lions");
+            let black = t.battlefield(P1, "Walking Corpse");
+            t.advance_to(P1, Step::PostcombatMain);
+            cast_at(t, P1, "Pacifism", obj(wurm));
+            offers_to(t, P1, &[lion, wurm, black], &[corpse]);
+            t.resolve_all();
+            cast_at(t, P1, "Shock", obj(theirs));
+            offers_to(t, P1, &[lion, corpse], &[]);
+            t.resolve_all();
             kill(t, e);
             assert!(!kw(t, lion, K::Protection), "without the enchantment");
+            assert!(!kw(t, corpse, K::Protection), "without the enchantment");
         }),
         // Back face: "Wolves and Werewolves you control have haste."
         ("Village Watch // Village Reavers", |t, n| {
@@ -661,6 +625,7 @@ fn static_quoted_abilities_of_groups() {
             assert!(use_last(t, P0, ench, &[]));
             assert_eq!((pool(t, ManaType::G), pool(t, ManaType::U)), (1, 1));
             assert!(!use_last(t, P0, sick, &[]), "summoning sick");
+            at_instant_speed(t, elf, &[]);
             kill(t, th);
             assert_eq!(abilities(t, elf), 0, "without Thranduil");
         }),
@@ -696,6 +661,7 @@ fn static_quoted_abilities_of_groups() {
                 assert!(tapped(t, c));
             }
             assert_eq!(pool(t, ManaType::U), 3);
+            at_instant_speed(t, ench, &[]);
             kill(t, e);
             assert_eq!(abilities(t, ench), 0, "without it");
             assert_eq!(abilities(t, land), 1, "the land's own");
@@ -709,6 +675,8 @@ fn static_quoted_abilities_of_groups() {
             let sick = t.battlefield_sick(P0, "Metallic Sliver");
             assert_eq!(count_kw(t, s, K::Outlast), 1, "just its own");
             assert_eq!(count_kw(t, m, K::Outlast), 1);
+            let winged = t.battlefield(P0, "Winged Sliver");
+            assert_eq!(count_kw(t, winged, K::Outlast), 1);
             assert!(!kw(t, bears, K::Outlast) && !kw(t, theirs, K::Outlast));
             t.lands(P0, "Wastes", 1);
             assert!(!use_last(t, P0, m, &[]), "one mana short");
@@ -750,6 +718,14 @@ fn static_quoted_abilities_of_groups() {
                 assert!(!tapped(t, c));
                 assert!(tapped(t, other), "only that creature");
             }
+            // In P1's turn, too, and only for its controller.
+            t.lands(P1, "Wastes", 2);
+            t.lands(P0, "Wastes", 2);
+            t.g.tap(m);
+            t.set_step(P1, Step::Upkeep);
+            assert!(use_last(t, P0, m, &[]));
+            t.resolve_all();
+            assert!(!tapped(t, m));
             kill(t, s);
             assert_eq!(abilities(t, m), 0, "without it");
         }),
@@ -769,6 +745,7 @@ fn static_quoted_abilities_of_groups() {
             }
             assert_eq!(t.stack_len(), 0, "mana abilities");
             assert_eq!((pool(t, ManaType::W), pool(t, ManaType::R)), (1, 1));
+            at_instant_speed(t, m, &[]);
             ruling!(
                 "Manaweft Sliver",
                 "If you change the creature type of a Sliver you control so it’s no longer a Sliver, it will no longer be affected by its own ability. Its ability will continue to affect other Sliver creatures you control."
@@ -823,6 +800,8 @@ fn static_loyalty_abilities_of_planeswalkers() {
             assert_eq!(t.counters(jace, "loyalty"), 5, "empower Jace 5");
             let theirs = t.battlefield(P1, "Kiora, Behemoth Beckoner");
             assert_eq!((abilities(t, jace), abilities(t, theirs)), (3, 1));
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            assert_eq!(abilities(t, bears), 0, "planeswalkers");
             assert!(use_last(t, P0, jace, &[]));
             assert_eq!(t.counters(jace, "loyalty"), 2, "[−3]");
             t.resolve_all();
