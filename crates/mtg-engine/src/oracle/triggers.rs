@@ -557,7 +557,8 @@ fn core_trigger_condition(l: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
                 whose: PlayerRel::Any,
             },
             Sel::This,
-            PlayerRef::ActivePlayer,
+            // (No player is named: "that player" is some other player of the ability.)
+            PlayerRef::NoSinglePlayer,
         ));
     }
     // "At the beginning of ..."

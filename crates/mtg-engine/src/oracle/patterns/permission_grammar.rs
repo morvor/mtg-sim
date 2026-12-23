@@ -2127,7 +2127,9 @@ pub fn to_statics(p: &Perm, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
             q.obj = Obj::Class {
                 what: Filter::and(vec![
                     what.clone(),
-                    Filter::not(Filter::OwnedBy(PlayerRel::Active)),
+                    // (The player using the permission: with shared team turns, there are
+                    // several active players.)
+                    Filter::not(Filter::OwnedBy(PlayerRel::Iterated)),
                 ]),
                 single: true,
             };
