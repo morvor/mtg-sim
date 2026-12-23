@@ -69,6 +69,7 @@ pub fn offer_splices(
                     source: card,
                     name: "splice".to_string(),
                     repeatable: false,
+                    min: 0,
                     max: None,
                 },
             ),

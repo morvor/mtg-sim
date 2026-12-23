@@ -91,6 +91,20 @@ fn x_counts_a_reduction_that_depends_on_the_targets_to_come() {
         t.resolve_all();
         assert_eq!(t.life(P1), if at_creature { 20 } else { 18 });
     }
+    // Two targets, one a creature: {X}{R}, {1} more, then {2} less.
+    for (x, cost) in [(0, 1), (1, 1), (3, 3)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Killian, Ink Duelist");
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        let lands = t.lands(P0, "Mountain", 3);
+        let fireball = t.hand(P0, "Fireball");
+        t.cast(P0, fireball)
+            .x(x)
+            .targets(&[obj(wurm), P1.into()])
+            .go();
+        let tapped = lands.iter().filter(|l| t.obj_now(**l).tapped).count();
+        assert_eq!(tapped, cost, "X = {x}");
+    }
     // Without a creature to target, X is what the mana pays for.
     let mut t = main_phase();
     t.battlefield(P0, "Island");
@@ -164,7 +178,6 @@ fn only_numbers_of_targets_that_can_be_paid_for_are_offered() {
         }
     }
     // Strive: "This spell costs {2}{U} more to cast for each target beyond the first."
-    cr!("207.2c");
     supported("Aerial Formation");
     for (islands, most) in [(1, 1), (3, 1), (4, 2), (7, 3)] {
         let mut t = main_phase();

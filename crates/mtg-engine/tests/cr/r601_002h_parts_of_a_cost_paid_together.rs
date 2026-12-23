@@ -98,6 +98,7 @@ fn psychic_vortex_needs_every_draw_its_age_counters_ask_for() {
     // "Cumulative upkeep—Draw a card." with "Each player can't draw more than one card each
     // turn." and "Each opponent can't draw more than one card each turn."
     cr!("121.2b", "702.24a");
+    interp!("drawing-once-for-each-age-counter-is-drawing-multiple-cards");
     ruling!(
         "Psychic Vortex",
         "Psychic Vortex’s cumulative upkeep ability has you draw cards as a cost"

@@ -67,6 +67,34 @@ pub(crate) fn choose_with_targets(
     }
 }
 
+/// The defending player chosen so far ([`choose_with_targets`]).
+pub(crate) fn chosen(ctx: &Ctx) -> Option<Vec<Entity>> {
+    ctx.vars.get(&CHOSEN_DEFENDER).cloned()
+}
+
+/// [`choose_with_targets`] for all the targets `out` of the slots `specs`, one of which was
+/// replaced (a Flagbearer must be chosen, CR 601.2c): the player chosen with the one that was
+/// isn't chosen, only one chosen `before` these slots.
+pub(crate) fn choose_again(
+    g: &mut Game,
+    specs: &[TargetSpec],
+    out: &[Vec<Entity>],
+    before: Option<Vec<Entity>>,
+    ctx: &mut Ctx,
+    id: ObjectId,
+) {
+    if before.is_some() {
+        return;
+    }
+    ctx.vars.remove(&CHOSEN_DEFENDER);
+    if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
+        si.chosen_values.remove(&DEFENDER_KEY);
+    }
+    for (spec, targets) in specs.iter().zip(out) {
+        choose_with_targets(g, spec, targets, ctx, id);
+    }
+}
+
 /// Has `ctx` mean the defending player chosen with the targets of a spell or ability on the
 /// stack ([`choose_with_targets`]).
 pub(crate) fn chosen_before(si: &StackInfo, ctx: &mut Ctx) {

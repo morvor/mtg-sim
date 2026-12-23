@@ -185,7 +185,9 @@ impl Game {
             }
             // Those offered: modes whose costs could be paid too (CR 118.3, 700.2h).
             let (offered, most, together) = costs
-                .and_then(|(a, extra)| a.payable_modes(self, extra, modal, &available, min, most))
+                .and_then(|(a, extra)| {
+                    a.payable_modes(self, extra, modal, &available, (min, most), ctx)
+                })
                 .unwrap_or_else(|| (available.clone(), most, None));
             let random = match &modal.chooser {
                 ModeChooser::Random => true,
@@ -1052,9 +1054,9 @@ impl Game {
     ) -> Option<(Vec<Vec<Entity>>, Vec<Vec<PlayerId>>)> {
         let mut out: Vec<Vec<Entity>> = vec![vec![]; specs.len()];
         let mut players: Vec<Vec<PlayerId>> = vec![vec![]; specs.len()];
-        // Candidates and maximum per slot, for the "must target" check below.
+        // Candidates per slot, for the "must target" check below.
         let mut slot_cands: Vec<Vec<Entity>> = vec![vec![]; specs.len()];
-        let mut slot_max: Vec<u32> = vec![0; specs.len()];
+        let defender = crate::defending_player::chosen(ctx);
         // CR 601.7b: when the controller and an opponent both choose targets, the
         // controller chooses first.
         let by_other = |s: &TargetSpec| s.chosen_by_opponent || s.chosen_by.is_some();
@@ -1242,7 +1244,7 @@ impl Game {
             // `enforce_must_target`.)
             let legal = cands.clone();
             let mut min = min;
-            let mut unpayable = None;
+            let mut narrowed = None;
             if let Some((costs, earlier)) = costs.filter(|_| {
                 chooser == ctx.controller
                     && !spec.random
@@ -1257,11 +1259,14 @@ impl Game {
                     chosen: &out,
                 };
                 let ctx = &*ctx;
-                if let Some((c, lo, hi)) =
-                    costs.payable_targets(self, ctx, &at, &cands, min, spec_max)
-                {
-                    unpayable = Some((&legal[..], min, spec_max));
-                    (cands, min, spec_max) = (c, lo, hi);
+                if let Some(o) = costs.payable_targets(self, ctx, &at, &cands, min, spec_max) {
+                    narrowed = Some(Narrowed {
+                        legal: &legal,
+                        min,
+                        max: spec_max,
+                        first: o.first,
+                    });
+                    (cands, min, spec_max) = (o.cands, o.min, o.max);
                 }
             }
             // Targets that must have a relationship with each other: a group of the
@@ -1290,7 +1295,6 @@ impl Game {
                 max as usize,
                 ctx,
             ) as u32;
-            slot_max[i] = most;
             let picked = if most == 0 {
                 vec![]
             } else if spec.random {
@@ -1309,7 +1313,7 @@ impl Game {
                     cands.clone(),
                     min,
                     (most, max),
-                    unpayable,
+                    narrowed,
                 )
             };
             slot_cands[i] = legal;
@@ -1337,7 +1341,10 @@ impl Game {
             };
             crate::defending_player::choose_with_targets(self, spec, &out[i], ctx, stack_obj);
         }
-        self.enforce_must_target(specs, &mut out, &slot_cands, &slot_max, ctx, stack_obj);
+        // (The defending player is the one with whom the targets chosen in the end are legal.)
+        if self.enforce_must_target(specs, &mut out, &slot_cands, ctx, stack_obj) {
+            crate::defending_player::choose_again(self, specs, &out, defender, ctx, stack_obj);
+        }
         ctx.targets = out.clone();
         if players.iter().all(|v| v.is_empty()) {
             players.clear();
@@ -1348,10 +1355,9 @@ impl Game {
     /// Asks `chooser` for `min` to `most` of the candidates as targets of `stack_obj`: as
     /// many as can go together. An answer of more, up to `max`, is returned as it is, for
     /// the caller to fit (as `ask_entities_together` does); any other answer is replaced by
-    /// the first ones listed (at least one, if any must be chosen). `legal`: the legal targets,
-    /// and how many of them, when only some are offered as the spell couldn't be paid for with
-    /// the others. Those can be answered too: the casting is then illegal and is reversed
-    /// (CR 601.2h, 734.1).
+    /// the first ones listed (at least one, if any must be chosen). `legal`: the legal targets
+    /// when only some are offered, as the spell couldn't be paid for with the others. Those can
+    /// be answered too: the casting is then illegal and is reversed (CR 601.2h, 734.1).
     #[allow(clippy::too_many_arguments)]
     fn ask_targets(
         &mut self,
@@ -1361,7 +1367,7 @@ impl Game {
         cands: Vec<Entity>,
         min: u32,
         (most, max): (u32, u32),
-        legal: Option<(&[Entity], u32, u32)>,
+        legal: Option<Narrowed<'_>>,
     ) -> Vec<Entity> {
         let from = |v: &[Entity], of: &[Entity], lo: u32, hi: u32| {
             (lo..=hi).contains(&(v.len() as u32)) && v.iter().all(|e| of.contains(e)) && distinct(v)
@@ -1379,33 +1385,36 @@ impl Game {
         match answer {
             Answer::Entities(v)
                 if from(&v, &cands, min, max)
-                    || legal.is_some_and(|(of, lo, hi)| from(&v, of, lo, hi)) =>
+                    || (legal.as_ref()).is_some_and(|l| from(&v, l.legal, l.min, l.max)) =>
             {
                 v
             }
+            _ if legal.is_some() => legal.map(|l| l.first).unwrap_or_default(),
             _ => cands.into_iter().take(min as usize).collect(),
         }
     }
 
     /// CR 601.2c: "If any effects say that an object or player must be chosen as a
     /// target, the player chooses targets so that they obey the maximum possible number of
-    /// such effects". Applies while casting a spell or activating an ability.
+    /// such effects". Applies while casting a spell or activating an ability. How many
+    /// targets there are was announced before them and "doesn't change" (register
+    /// `flagbearer-among-the-announced-number`). Whether any target was replaced.
     fn enforce_must_target(
         &mut self,
         specs: &[TargetSpec],
         out: &mut [Vec<Entity>],
         cands: &[Vec<Entity>],
-        maxes: &[u32],
         ctx: &Ctx,
         stack_obj: ObjectId,
-    ) {
+    ) -> bool {
         let cast_or_activated = matches!(
             self.obj(stack_obj).stack.as_deref().map(|s| &s.kind),
             Some(StackKind::Spell) | Some(StackKind::Activated { .. })
         );
         if !cast_or_activated {
-            return;
+            return false;
         }
+        let mut replaced = false;
         let chooser = ctx.controller;
         let mut reqs: Vec<(Filter, Ctx)> = Vec::new();
         let mut collect = |r: &Restriction, s: Option<ObjectId>, c: PlayerId, g: &Game| {
@@ -1430,6 +1439,9 @@ impl Game {
             }
             // Find a slot that can take a required object ("if able").
             for i in 0..specs.len() {
+                if out[i].is_empty() {
+                    continue;
+                }
                 let Some(e) = cands[i]
                     .iter()
                     .find(|e| fits(self, e) && !out[i].contains(e))
@@ -1440,7 +1452,7 @@ impl Game {
                 // Targets that must go together still do with that one: the player chooses
                 // others for those that can't.
                 if let Some(grp) = &specs[i].together {
-                    let bounds = (self.target_min(&specs[i], ctx), maxes[i] as usize);
+                    let bounds = (out[i].len(), out[i].len());
                     let v = crate::target_groups::including(
                         self,
                         grp,
@@ -1457,18 +1469,19 @@ impl Game {
                         continue;
                     };
                     out[i] = v;
+                    replaced = true;
                     break;
                 }
-                if (out[i].len() as u32) < maxes[i] {
-                    out[i].push(e);
-                } else if let Some(j) = out[i].iter().position(|x| !fits(self, x)) {
+                if let Some(j) = out[i].iter().position(|x| !fits(self, x)) {
                     out[i][j] = e;
                 } else {
                     continue;
                 }
+                replaced = true;
                 break;
             }
         }
+        replaced
     }
 
     fn choose_divisions(
@@ -2429,6 +2442,16 @@ fn filter_mentions_attached(f: &Filter) -> bool {
 pub(crate) fn mentions_target(spec: &TargetSpec, j: usize) -> bool {
     let what = format!("{:?}", spec.what);
     what.contains(&format!("Target({j})")) || what.contains(&format!("TargetOrController({j})"))
+}
+
+/// The targets offered for a slot are fewer than the legal ones (`target_costs`).
+struct Narrowed<'a> {
+    /// The legal targets, and how many of them could be chosen.
+    legal: &'a [Entity],
+    min: u32,
+    max: u32,
+    /// The default answer: some with which the spell can be paid for.
+    first: Vec<Entity>,
 }
 
 fn distinct(v: &[Entity]) -> bool {

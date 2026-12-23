@@ -364,6 +364,7 @@ pub fn announce(
                         source: spell,
                         name: format!("{name} ({from})"),
                         repeatable: true,
+                        min: 0,
                         max,
                     },
                 );
@@ -387,20 +388,8 @@ pub fn announce(
                 }
             }
             CostChange::OptionalAdditionalCost { name, cost } => {
-                if a.may_pay(g, extra, paid, &paid_name(&name, src), &cost)
-                    && matches!(
-                        g.ask(
-                            p,
-                            Decision::OptionalCost {
-                                source: spell,
-                                name: format!("{name} ({from})"),
-                                repeatable: false,
-                                max: None,
-                            }
-                        ),
-                        Answer::Bool(true)
-                    )
-                {
+                let shown = format!("{name} ({from})");
+                if a.offer(g, extra, paid, &paid_name(&name, src), &cost, &shown) {
                     crate::casting::add_cost(extra, &cost);
                     paid.push(paid_name(&name, src));
                 } else {

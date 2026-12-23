@@ -678,8 +678,10 @@ impl<'a> Picker<'a> {
             .find(|(n, _)| *n == name)
             .map_or(&[][..], |(_, with)| with);
         for c in helpers {
-            let i = self.pool.iter().position(|x| x.def.name == **c);
-            let i = i.unwrap_or_else(|| panic!("{c}, to play with {name}, isn't in the pool"));
+            // (One below the tier the sweep is limited to, `--cards`, isn't in the pool.)
+            let Some(i) = self.pool.iter().position(|x| x.def.name == **c) else {
+                continue;
+            };
             mask |= self.pool[i].mask;
             extra_filler.extend(std::iter::repeat_n(self.def(i), 4));
         }

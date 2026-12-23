@@ -133,6 +133,48 @@ fn the_controller_of_a_spell_chooses_the_defending_player_with_its_target() {
 }
 
 #[test]
+fn a_flagbearer_that_must_be_the_target_says_which_defending_player() {
+    // Coalition Honor Guard: "While an opponent is choosing targets as part of casting a spell
+    // they control or activating an ability they control, that player must choose at least one
+    // Flagbearer on the battlefield if able."
+    cr!("508.5a", "601.2c", "608.2b");
+    interp!("flagbearer-among-the-announced-number");
+    supported("Coalition Honor Guard");
+    let (mut t, c, [_, _, x, _]) = two_attacked("Yare", "Plains", Step::DeclareAttackers);
+    let guard = t.battlefield(P2, "Coalition Honor Guard");
+    // P0 chooses P1's creature, but P2's Flagbearer must be chosen: P2 is the defending
+    // player meant, and the target is still legal as Yare resolves.
+    let spell = t.cast(P0, c).target(x).go();
+    let targets = &t.obj(spell).stack.as_ref().unwrap().chosen[0].targets;
+    assert_eq!(*targets, [[obj(guard)]]);
+    t.resolve_all();
+    assert_eq!((t.pt(guard), t.pt(x)), ((2 + 3, 4), (6, 4)));
+}
+
+#[test]
+fn a_copy_means_the_same_defending_player() {
+    // Twincast: "Copy target instant or sorcery spell. You may choose new targets for the
+    // copy."
+    cr!("508.5a", "707.10", "707.10c");
+    interp!("copy-keeps-the-defending-player");
+    supported("Twincast");
+    let (mut t, c, [_, _, x, y]) = two_attacked("Yare", "Plains", Step::DeclareAttackers);
+    let other = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Island", 2);
+    let yare = t.cast(P0, c).target(x).go();
+    let twincast = t.hand(P0, "Twincast");
+    t.cast(P0, twincast).target(yare).go();
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[obj(other)]);
+    t.resolve();
+    // P1's creatures, not P2's.
+    let o = offered(&t, P0);
+    assert!(o.contains(&obj(other)) && !o.contains(&obj(y)), "{o:?}");
+    t.resolve_all();
+    assert_eq!((t.pt(other), t.pt(x), t.pt(y)), ((5, 2), (9, 4), (6, 4)));
+}
+
+#[test]
 fn an_attacking_creatures_own_ability_means_the_player_it_attacks() {
     cr!("508.5", "802.2a");
     // "{R}: This creature deals 1 damage to target creature defending player controls.

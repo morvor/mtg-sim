@@ -120,12 +120,14 @@ fn could_be(
 /// Whether the spell `card` would be with the characteristics `chars` could get a target
 /// `f` describes, while its targets aren't chosen yet: only then may "costs {2} less to cast
 /// if it targets a black permanent" apply. (`ctx`: of the ability that says so.) If that
-/// depends on something else still to be announced (X, another target, text spliced onto the
+/// depends on something else still to be announced (X, if it isn't, another target, text spliced onto the
 /// spell), it's assumed it could.
 fn could_target(g: &Game, card: ObjectId, chars: &Characteristics, f: &Filter, ctx: &Ctx) -> bool {
     let caster = ctx.event.as_ref().and_then(|e| e.player);
     let mut spell = Ctx::new(Some(card), caster.unwrap_or(ctx.controller));
     spell.casting_card = ctx.casting_card;
+    let x = g.obj(card).stack.as_deref().and_then(|si| si.x);
+    spell.x = x.unwrap_or(0);
     let mut specs: Vec<TargetSpec> = Vec::new();
     for a in &chars.abilities {
         if let AbilityKind::Spell(s) = &a.kind {
@@ -138,8 +140,9 @@ fn could_target(g: &Game, card: ObjectId, chars: &Characteristics, f: &Filter, c
     let depends = |s: &TargetSpec| {
         s.per_player.is_some()
             || s.related_to.is_some()
-            || serde_json::to_string(&s.what)
-                .map_or(true, |j| j.contains("\"X\"") || j.contains("\"Target\""))
+            || serde_json::to_string(&s.what).map_or(true, |j| {
+                x.is_none() && j.contains("\"X\"") || j.contains("\"Target\"")
+            })
     };
     chars.has_subtype("Arcane")
         || specs.iter().any(|s| {

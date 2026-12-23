@@ -124,21 +124,26 @@ impl<'a> Announcing<'a> {
     /// recorded as `paid`, with choices still to be made that make it cheapest.
     fn payable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
         let id = self.id;
-        let set = |g: &mut Game, names: Vec<SmolStr>| {
-            g.objects[id.0 as usize]
+        // (How many times it's kicked is how many targets some spells have.)
+        let set = |g: &mut Game, (kicked, names): (u32, Vec<SmolStr>)| {
+            let cast = g.objects[id.0 as usize]
                 .stack
                 .as_mut()
-                .map(|si| std::mem::replace(&mut si.cast.paid, names))
+                .map(|si| &mut si.cast)?;
+            Some((
+                std::mem::replace(&mut cast.times_kicked, kicked),
+                std::mem::replace(&mut cast.paid, names),
+            ))
         };
-        let before = set(g, paid);
+        let before = set(g, (times_kicked(&paid), paid));
         // (Its X, if that has been announced already: as its modes are chosen.)
         let x = g.obj(id).stack.as_deref().and_then(|si| si.x);
         let ok = self.undecided(g, |g| match x {
             Some(x) if x > 0 => g.payable_with_x(self.p, id, self.chars, self.opt, extra, x as u32),
             _ => g.total_cost_payable(self.p, id, self.chars, self.opt, extra),
         });
-        if let Some(names) = before {
-            set(g, names);
+        if let Some(before) = before {
+            set(g, before);
         }
         ok
     }
@@ -187,6 +192,70 @@ impl<'a> Announcing<'a> {
             || (!self.payable(g, extra, paid.to_vec())
                 && g.can_pay_cost_optimistic(self.p, cost, Some(self.id), self.chars)
                 && leaves_targets(g, self.p, self.id, paid, name, 1))
+    }
+
+    /// Whether the spell couldn't be paid for without the additional cost recorded as `name`
+    /// ("This spell costs {2} less to cast if it's bargained"), as far as is known.
+    fn needs(&self, g: &mut Game, extra: &Cost, paid: &[SmolStr], name: &SmolStr) -> bool {
+        self.declines(name);
+        let ok = self.payable(g, extra, paid.to_vec());
+        self.declined.borrow_mut().pop();
+        !ok
+    }
+
+    /// Offers the additional cost `cost`, recorded as `name`, if it can be paid
+    /// ([`Self::may_pay`]): whether its controller chose to pay it. (`shown`: its name in the
+    /// question. By default it's paid only if the spell couldn't be cast otherwise.)
+    pub fn offer(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        name: &SmolStr,
+        cost: &Cost,
+        shown: &str,
+    ) -> bool {
+        if !self.may_pay(g, extra, paid, name, cost) {
+            return false;
+        }
+        let needed =
+            self.needs(g, extra, paid, name) && self.payable_with(g, extra, paid, name, cost, 1);
+        let answer = g.ask(
+            self.p,
+            Decision::OptionalCost {
+                source: self.id,
+                name: shown.to_string(),
+                repeatable: false,
+                min: u32::from(needed),
+                max: None,
+            },
+        );
+        match answer {
+            Answer::Bool(yes) => yes,
+            Answer::Default => needed,
+            _ => false,
+        }
+    }
+
+    /// The fewest times the additional cost `cost`, recorded as `name`, must be paid for the
+    /// spell to be paid for: 0 unless paying it makes the spell cheaper ("costs {2} less to
+    /// cast for each creature sacrificed this way"). `max`: the most ([`Self::most_times`]).
+    pub fn least_times(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        name: &SmolStr,
+        cost: &Cost,
+        max: Option<u32>,
+    ) -> u32 {
+        let own = crate::kw::spell_cost_grammar::repeated_cost(self.chars, name).is_some();
+        let Some(max) = max.filter(|_| own && self.needs(g, extra, paid, name)) else {
+            return 0;
+        };
+        (1..=max)
+            .find(|n| self.payable_with(g, extra, paid, name, cost, *n))
+            .unwrap_or(0)
     }
 
     /// The most times the additional cost `cost`, recorded as `name`, can be paid on top of
@@ -254,24 +323,27 @@ impl<'a> Announcing<'a> {
     /// with the rest of the total cost, and the most of them, up to `most`, that could be
     /// chosen together, escalate's cost for each mode beyond the first (CR 702.120a)
     /// included; and, if not every set of up to that many could be paid for, the sets that
-    /// could. `None` if the modes cost nothing, or if too few (`min`) could be paid for
-    /// (this check could miss a way to pay).
+    /// could, with some of the targets they could have (`ctx`: what those are read in). `None`
+    /// if neither the modes cost anything nor the cost depends on the targets, or if too few
+    /// (`min`) could be paid for (this check could miss a way to pay).
     pub(crate) fn payable_modes(
         &self,
         g: &mut Game,
         extra: &Cost,
         modal: &Modal,
         available: &[usize],
-        min: u32,
-        most: u32,
+        (min, most): (u32, u32),
+        ctx: &Ctx,
     ) -> Option<PayableModes> {
         if modal.modes.iter().all(|m| m.cost.is_none())
             && !self.chars.has_keyword(KeywordKind::Escalate)
+            && !crate::target_costs::depends_on_targets(g, self.chars)
         {
             return None;
         }
         let mut modes = available.to_vec();
         modes.retain(|m| self.payable_with_modes(g, extra, modal, &[*m]));
+        let mut tries = crate::target_costs::TRIES;
         let most = self.most_modes(g, extra, modal, &modes, &mut Vec::new(), most);
         if most < min.max(1) {
             return None;
@@ -288,15 +360,74 @@ impl<'a> Announcing<'a> {
                 let picked = (0..modes.len()).filter(|i| bits & (1 << i) != 0);
                 let mut set: Vec<usize> = picked.map(|i| modes[i]).collect();
                 set.sort_unstable();
-                if self.payable_with_modes(g, extra, modal, &set) {
+                if self.payable_with_modes(g, extra, modal, &set)
+                    && self.mode_targets_payable(g, extra, modal, &set, ctx, &mut tries)
+                {
                     sets.push(set);
                 } else {
                     all = false;
                 }
             }
         }
+        if all {
+            return Some((modes, most, None));
+        }
         sets.sort_by_key(|s| (s.len(), s.clone()));
-        Some((modes, most, (!all).then_some(sets)))
+        modes.retain(|m| sets.iter().any(|s| s.contains(m)));
+        let most = sets.iter().map(|s| s.len() as u32).max()?;
+        Some((modes, most, Some(sets)))
+    }
+
+    /// Whether the spell with its modes `modes` could be paid for with some of the targets it
+    /// could have, for a cost that depends on them (`target_costs`), as far as is known.
+    fn mode_targets_payable(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        modal: &Modal,
+        modes: &[usize],
+        ctx: &Ctx,
+        tries: &mut u32,
+    ) -> bool {
+        let slots = |m: &usize| (Some(*m), modal.modes[*m].targets.clone());
+        let modes = modes.iter().map(slots).collect();
+        crate::target_costs::TargetCosts::new(g, self, extra, Some(modal), modes)
+            .is_none_or(|c| *tries == 0 || c.possible(g, ctx, tries).unwrap_or(true))
+    }
+
+    /// Whether the spell, whose text is `body`, could be paid for with some of the modes and
+    /// targets it could have, for a cost that depends on its targets, as far as is known.
+    pub(crate) fn targets_payable(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        body: &Body,
+        ctx: &Ctx,
+        tries: &mut u32,
+    ) -> bool {
+        if *tries == 0 || !crate::target_costs::depends_on_targets(g, self.chars) {
+            return true;
+        }
+        let Some(modal) = &body.modal else {
+            let modes = vec![(None, body.targets.clone())];
+            return crate::target_costs::TargetCosts::new(g, self, extra, None, modes)
+                .is_none_or(|c| c.possible(g, ctx, tries).unwrap_or(true));
+        };
+        let available: Vec<usize> = (0..modal.modes.len())
+            .filter(|i| g.targets_possible(&modal.modes[*i].targets, ctx, self.id))
+            .collect();
+        if modal.optional || modal.allow_repeat || available.len() > MODES_COMBINED {
+            return true;
+        }
+        let min = g.eval_value(&modal.min, ctx).max(0) as u32;
+        let max = g.eval_value(&modal.max, ctx).max(min as i64) as u32;
+        (0u32..1 << available.len())
+            .filter(|bits| (min..=max).contains(&bits.count_ones()))
+            .any(|bits| {
+                let picked = (0..available.len()).filter(|i| bits & (1 << i) != 0);
+                let set: Vec<usize> = picked.map(|i| available[i]).collect();
+                self.mode_targets_payable(g, extra, modal, &set, ctx, tries)
+            })
     }
 
     /// The most modes, up to `most`, that could be paid for together: `picked` and others
@@ -399,6 +530,13 @@ fn recorded(paid: &[SmolStr], name: &SmolStr, n: u32) -> Vec<SmolStr> {
     names
 }
 
+/// How many times a spell is kicked with the costs recorded as `paid` ([`recorded`]).
+fn times_kicked(paid: &[SmolStr]) -> u32 {
+    let times = |name: &str| paid.iter().filter(|x| *x == name).count() as u32;
+    let multi = times("multikicker");
+    multi + times("kicker").saturating_sub(u32::from(multi > 0))
+}
+
 /// Whether the spell `id` that `p` is casting would still have the modes and targets it
 /// requires (CR 700.2a, 601.2c) with the additional cost named `name` paid `n` times on top
 /// of those recorded as `paid`: with one creature card in their graveyard, a player can't
@@ -422,10 +560,8 @@ fn enough_targets(g: &mut Game, p: PlayerId, id: ObjectId, paid: Vec<SmolStr>) -
     let Some(si) = g.objects[id.0 as usize].stack.as_mut() else {
         return true;
     };
-    let times = |name: &str| paid.iter().filter(|x| *x == name).count() as u32;
-    let multi = times("multikicker");
     let mut cast = si.cast.clone();
-    cast.times_kicked = multi + times("kicker") - u32::from(multi > 0);
+    cast.times_kicked = times_kicked(&paid);
     cast.paid = paid;
     let before = std::mem::replace(&mut si.cast, cast.clone());
     let ok = crate::default_x::spell_x_targets_possible(g, p, id, &cast, 0);
@@ -449,20 +585,7 @@ pub fn announce(
     for change in own_choices(a.chars) {
         match change {
             CostChange::OptionalAdditionalCost { name, cost } => {
-                if a.may_pay(g, extra, paid, &name, &cost)
-                    && matches!(
-                        g.ask(
-                            p,
-                            Decision::OptionalCost {
-                                source: spell,
-                                name: name.to_string(),
-                                repeatable: false,
-                                max: None,
-                            }
-                        ),
-                        Answer::Bool(true)
-                    )
-                {
+                if a.offer(g, extra, paid, &name, &cost, &name) {
                     add_cost(extra, &cost);
                     paid.push(name);
                 } else {

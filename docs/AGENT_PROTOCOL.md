@@ -163,7 +163,7 @@ Fields that would be empty, false, zero or absent are omitted throughout.
 | `choose_modes` | `choose_many` | Only the modes that may be chosen (CR 700.2); with pawprints, each option has a `cost` and the spec a `budget` (CR 700.2i). When modes have costs (spree) and not every set of them could be paid for together, the spec lists the sets that could as `combinations` (CR 118.3, 700.2h). |
 | `choose_x` | `number` | The value of X (CR 107.3), between the spec's `min` (1 when the text says "X can't be 0", CR 107.3a) and `max`. |
 | `casting_method` | `choose_one` | Ways to cast a spell. |
-| `optional_cost` | `yes_no`, or `number` for a cost that may be paid any number of times (multikicker) | Asked only if the cost can be paid with the rest of the spell's total cost (CR 118.3) and leaves it enough targets. A `number` goes up to `max`, the most times it can be paid (absent if there's no limit). |
+| `optional_cost` | `yes_no`, or `number` for a cost that may be paid any number of times (multikicker) | Asked only if the cost can be paid with the rest of the spell's total cost (CR 118.3) and leaves it enough targets. A `number` goes from `min`, the fewest times it must be paid for the spell to be paid for ("costs {2} less to cast for each creature sacrificed this way"), up to `max`, the most times it can be paid (absent if there's no limit). |
 | `targets` | `choose_many` | Legal targets for one target slot (CR 115). |
 | `divide` | `divide` | Recipients of damage or counters divided as the spell is cast (CR 601.2d). |
 | `yes_no` | `yes_no` | "You may …" |
@@ -532,3 +532,4 @@ Compatible additions to version 1:
   targets still to be chosen can give; which cards to discard isn't asked for "discards all
   nonland cards"; "you may pay {1}{G} any number of times" is one
   `choose_number` (it was a yes-or-no question and another for each payment).
+* 2026-12-23: the `min` of a repeatable `optional_cost` can be more than 0 (it was always 0).

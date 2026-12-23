@@ -1603,6 +1603,35 @@ impl Game {
             || self.cast_prohibited_by_effects(p, card, &from_zone)
     }
 
+    /// The modes and targets the spell `id`, being cast with `opt`, has to be given (CR
+    /// 601.2b, 601.2c): those of its text, what an Aura will enchant, and what its keywords
+    /// change.
+    fn proposed_body(&self, id: ObjectId, chars: &Characteristics, opt: &CastOption) -> Body {
+        let mut body = self.spell_body(id);
+        if chars.has_subtype("Aura")
+            && chars.is(CardType::Enchantment)
+            && !opt.method.eq(&CastMethod::FaceDown(KeywordKind::Morph))
+        {
+            // CR 303.4a / 115.1b: an Aura spell targets what it will enchant.
+            if let Some(mut spec) = crate::attach::aura_target_spec(chars) {
+                // "You can't choose an untapped creature as ~'s target as you cast it."
+                if let (Some(no), TargetKind::Object(f)) = (
+                    crate::oracle::patterns::targets_grammar_2::cast_target_forbidden(chars),
+                    &spec.what,
+                ) {
+                    spec.what = TargetKind::Object(Filter::and(vec![f.clone(), Filter::not(no)]));
+                }
+                if body.targets.is_empty() {
+                    body.targets.push(spec);
+                }
+            }
+        }
+        if self.obj(id).face_down {
+            body = Body::default();
+        }
+        crate::keyword_impls::adjust_spell_body(self, id, body)
+    }
+
     /// Runs `f` with the spell `id` on the stack having `x` as its X, as it will once that
     /// value is announced (CR 107.3a), then gives it back the X it had: its mana value
     /// includes that X (CR 202.3e), for the cost changes and prohibitions that look at it
@@ -2239,6 +2268,7 @@ impl Game {
                     announcing.declines(&name);
                     continue;
                 }
+                let min = announcing.least_times(self, &extra, &cast_info.paid, &name, &cost, max);
                 // More times than the player could possibly pay for (each time costs at
                 // least one mana or one permanent) is unpayable whatever the number, so the
                 // number an agent answers is bounded before the cost is built up from it.
@@ -2252,12 +2282,14 @@ impl Game {
                         source: id,
                         name: name.to_string(),
                         repeatable: true,
+                        min,
                         max,
                     },
                 ) {
                     // (Bounded before it's cut to 32 bits: 2³² + 1 isn't once.)
                     Answer::Number(n) if n >= 0 => n.min(most as i64) as u32,
                     Answer::Bool(true) => 1,
+                    Answer::Default => min,
                     _ => 0,
                 };
                 for _ in 0..n {
@@ -2273,20 +2305,7 @@ impl Game {
                     cast_info.times_kicked += n;
                     cast_info.paid.push("kicker".into());
                 }
-            } else if announcing.may_pay(self, &extra, &cast_info.paid, &name, &cost)
-                && matches!(
-                    self.ask(
-                        p,
-                        Decision::OptionalCost {
-                            source: id,
-                            name: name.to_string(),
-                            repeatable: false,
-                            max: None,
-                        }
-                    ),
-                    Answer::Bool(true)
-                )
-            {
+            } else if announcing.offer(self, &extra, &cast_info.paid, &name, &cost, &name) {
                 add_cost(&mut extra, &cost);
                 cast_info.paid.push(name.clone());
                 if name.as_str() == "kicker" || name.as_str() == "multikicker" {
@@ -2323,6 +2342,7 @@ impl Game {
         // this way") bounds the X the mana available could pay for (CR 601.2b, 601.2f).
         if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
             si.cast.paid = cast_info.paid.clone();
+            si.cast.times_kicked = cast_info.times_kicked;
         }
         let base_cost_has_x = crate::default_x::cost_has_x(&chars, &opt, &extra);
         // What the spell's text says about its cost ("X can't be 0", "Spend only black
@@ -2463,8 +2483,14 @@ impl Game {
             // of the Worthy's "Noncreature spells your opponents cast with mana value 4 or
             // greater cost {2} more to cast"; Void Winnower's even mana values). A greater
             // one isn't offered, and it's the default.
-            let feasible = |g: &mut Game, n: i64| {
-                g.with_spell_x(id, n, |g| {
+            // Last, whether some targets it could have leave a cost that could be paid, for a
+            // cost that depends on them (`target_costs`).
+            let body = self.proposed_body(id, &chars, opt);
+            let mut ctx = Ctx::new(Some(id), p);
+            ctx.cast = Some(cast_info.clone());
+            let mut tries = 4 * crate::target_costs::TRIES;
+            let mut feasible = |g: &mut Game, n: i64| {
+                let could_be = g.with_spell_x(id, n, |g| {
                     let alt_payable = match (&x_values, &opt.alt_cost) {
                         (Some(_), Some(c)) => {
                             crate::x_cost_filters::payable_with_x(g, p, Some(id), c, n)
@@ -2476,7 +2502,17 @@ impl Game {
                             g, p, id, &chars, opt, &extra, &cast_info, n,
                         )
                         && !g.proposed_cast_prohibited(p, card, id, n)
-                })
+                });
+                could_be && {
+                    ctx.x = n as i32;
+                    let si = g.objects[id.0 as usize].stack.as_mut();
+                    let before = si.map(|si| si.x.replace(n as i32));
+                    let ok = announcing.targets_payable(g, &extra, &body, &ctx, &mut tries);
+                    if let (Some(si), Some(x)) = (g.objects[id.0 as usize].stack.as_mut(), before) {
+                        si.x = x;
+                    }
+                    ok
+                }
             };
             let greatest = announcing.undecided(self, |g| {
                 let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
@@ -2558,33 +2594,10 @@ impl Game {
         crate::cost_rules::announce_phyrexian(self, p, id, &announced);
 
         // 601.2c–d: modes and targets.
-        let body = self.spell_body(id);
+        let body = self.proposed_body(id, &chars, opt);
         let mut ctx = Ctx::new(Some(id), p);
         ctx.x = x as i32;
         ctx.cast = Some(cast_info.clone());
-        let mut body = body;
-        if chars.has_subtype("Aura")
-            && chars.is(CardType::Enchantment)
-            && !opt.method.eq(&CastMethod::FaceDown(KeywordKind::Morph))
-        {
-            // CR 303.4a / 115.1b: an Aura spell targets what it will enchant.
-            if let Some(mut spec) = crate::attach::aura_target_spec(&chars) {
-                // "You can't choose an untapped creature as ~'s target as you cast it."
-                if let (Some(no), TargetKind::Object(f)) = (
-                    crate::oracle::patterns::targets_grammar_2::cast_target_forbidden(&chars),
-                    &spec.what,
-                ) {
-                    spec.what = TargetKind::Object(Filter::and(vec![f.clone(), Filter::not(no)]));
-                }
-                if body.targets.is_empty() {
-                    body.targets.push(spec);
-                }
-            }
-        }
-        if self.obj(id).face_down {
-            body = Body::default();
-        }
-        body = crate::keyword_impls::adjust_spell_body(self, id, body);
         let costs = Some((&announcing, &extra));
         if !self.choose_spell_modes_and_targets(id, &body, &mut ctx, costs) {
             return Err(Illegal("no legal targets / modes".into()));

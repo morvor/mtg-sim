@@ -362,7 +362,11 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
 /// could target (CR 601.2c).
 pub(crate) fn most_targets(g: &Game, card: ObjectId, t: Option<CardType>) -> i64 {
     let o = g.obj(card);
-    let ctx = Ctx::new(Some(card), o.owner);
+    let mut ctx = Ctx::new(Some(card), o.owner);
+    if let Some(si) = o.stack.as_deref() {
+        ctx.x = si.x.unwrap_or(0);
+        ctx.cast = Some(si.cast.clone());
+    }
     let slots_of = |specs: &[TargetSpec]| -> i64 {
         // (A count that depends on announced choices, "X target creatures", has no limit.)
         let slots = |spec: &TargetSpec| match g.eval_value(&spec.max, &ctx) {

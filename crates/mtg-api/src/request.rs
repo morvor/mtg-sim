@@ -666,6 +666,7 @@ pub fn prepare(
                 source,
                 name,
                 repeatable,
+                min,
                 max,
             } => {
                 let prompt = mtg_engine::prompts::optional_cost(g, *source, name, *repeatable);
@@ -673,7 +674,7 @@ pub fn prepare(
                     (
                         prompt,
                         AnswerSpec::Number {
-                            min: 0,
+                            min: i64::from(*min),
                             max: max.map(i64::from),
                         },
                         (vec![], vec![]),

@@ -1,0 +1,137 @@
+//! Spells that can be cast only with particular targets, modes, values of X or additional
+//! costs are among the priority options an agent gets (CR 117.1a, 601.2b, 601.2c, 601.2h).
+
+use mtg_api::legal::can_take;
+use mtg_engine::card::card;
+use mtg_engine::decision::Action;
+use mtg_engine::object::CastMethod;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+#[test]
+fn a_spell_only_some_choices_can_pay_for_is_offered() {
+    cr!("601.2b", "601.2c", "601.2h", "118.3");
+    interp!("castability-is-optimistic");
+    let half = CastMethod::Half(1);
+    let normal = CastMethod::Normal;
+    let memnites = ["Memnite", "Memnite", "Memnite"];
+    let hinata = ["Hinata, Dawn-Crowned"];
+    type Case<'a> = (
+        &'a str,
+        &'a CastMethod,
+        &'a [&'a str],
+        &'a [&'a str],
+        &'a str,
+    );
+    let cases: [(Case, usize, usize); 8] = [
+        // (Its owner's lands; it's castable with that many, not with fewer.)
+        (
+            ("Extus, Oriq Overlord", &half, &memnites, &[], "Badlands"),
+            2,
+            1,
+        ),
+        (
+            (
+                "Torgaar, Famine Incarnate",
+                &normal,
+                &memnites,
+                &[],
+                "Swamp",
+            ),
+            2,
+            1,
+        ),
+        (
+            ("Hamlet Glutton", &normal, &["Bonesplitter"], &[], "Forest"),
+            5,
+            4,
+        ),
+        (
+            (
+                "Lullmage's Domination",
+                &normal,
+                &[],
+                &["Grizzly Bears", "Craw Wurm"],
+                "Island",
+            ),
+            5,
+            4,
+        ),
+        (
+            (
+                "Repeal",
+                &normal,
+                &[],
+                &["Spellwild Ouphe", "Air Elemental"],
+                "Island",
+            ),
+            1,
+            0,
+        ),
+        (
+            (
+                "Collective Defiance",
+                &normal,
+                &["Elderwood Scion"],
+                &["Grizzly Bears"],
+                "Mountain",
+            ),
+            2,
+            1,
+        ),
+        (
+            (
+                "Magma Opus",
+                &normal,
+                &hinata,
+                &["Grizzly Bears"],
+                "Volcanic Island",
+            ),
+            2,
+            1,
+        ),
+        (
+            (
+                "Forked Bolt",
+                &normal,
+                &[],
+                &["Terror of the Peaks"],
+                "Mountain",
+            ),
+            1,
+            0,
+        ),
+    ];
+    for ((spell, method, mine, theirs, land), enough, too_few) in cases {
+        for (lands, castable) in [(enough, true), (too_few, false)] {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            for (p, names) in [(P0, mine), (P1, theirs)] {
+                for n in names {
+                    assert!(card(n).is_fully_supported(), "{n}");
+                    t.battlefield(p, n);
+                }
+            }
+            t.lands(P0, land, lands);
+            let c = t.hand(P0, spell);
+            t.g.recompute();
+            t.g.turn.priority = Some(P0);
+            let cast = Action::Cast {
+                card: c,
+                method: method.clone(),
+            };
+            assert_eq!(
+                can_take(&t.g, P0, &cast),
+                castable,
+                "{spell}, {lands} {land}"
+            );
+            if castable {
+                assert!(
+                    t.g.legal_actions(P0).contains(&cast),
+                    "{spell}, {lands} {land}"
+                );
+            }
+        }
+    }
+}

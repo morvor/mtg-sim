@@ -218,6 +218,7 @@ impl KeywordRules for Gift {
                     source: spell,
                     name: GIFT.to_string(),
                     repeatable: false,
+                    min: 0,
                     max: None,
                 },
             ),

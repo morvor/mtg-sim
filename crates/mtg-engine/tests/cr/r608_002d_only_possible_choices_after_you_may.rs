@@ -91,7 +91,7 @@ fn lynde_offers_only_opponents_a_curse_can_be_attached_to() {
     // "At the beginning of your upkeep, you may attach a Curse attached to you to one of your
     // opponents. If you do, draw two cards." P1 has protection from the Curse's name (Runed
     // Halo).
-    cr!("608.2d", "701.3a", "702.16c");
+    cr!("608.2d", "701.3a", "702.11c", "702.16c");
     ruling!(
         "Lynde, Cheerful Tormentor",
         "Lynde's last ability doesn't target, so you can use it to attach a Curse to a player who has hexproof."
@@ -112,6 +112,8 @@ fn lynde_offers_only_opponents_a_curse_can_be_attached_to() {
             t.enter(*p, "Runed Halo");
         }
         t.battlefield(P0, "Lynde, Cheerful Tormentor");
+        // (P2 has hexproof: nothing is targeted.)
+        t.battlefield(P2, "Leyline of Sanctity");
         let curse = t.battlefield(P1, "Curse of Exhaustion");
         assert!(t.g.attach(curse, Entity::Player(P0)));
         let from = t.asked().len();

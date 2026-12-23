@@ -42,11 +42,13 @@ impl Agent for CheapestAgent {
     fn decide(&mut self, _g: &Game, _p: PlayerId, d: &Decision) -> Answer {
         match d {
             Decision::ChooseX { min, .. } => Answer::Number((*min).max(0)),
-            Decision::OptionalCost { repeatable, .. } => {
+            Decision::OptionalCost {
+                repeatable, min, ..
+            } => {
                 if *repeatable {
-                    Answer::Number(0)
+                    Answer::Number(i64::from(*min))
                 } else {
-                    Answer::Bool(false)
+                    Answer::Bool(*min > 0)
                 }
             }
             Decision::ChooseTargets {
