@@ -1329,9 +1329,6 @@ impl Game {
             .flatten();
         let costs = self.total_costs_with(p, card, chars, opt, x, extra);
         costs.into_iter().any(|mut cost| {
-            if x > 0 {
-                cost = crate::kwa::bending::with_waterbend_x(cost, x);
-            }
             crate::cost_rules::spend_any_type(self, p, card, &mut cost);
             crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
             crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
@@ -3189,6 +3186,11 @@ impl Game {
                 .reductions
                 .push(crate::activation_costs::Reduction::Generic(n));
         }
+        // That of "waterbend {X}" is part of the total cost too (CR 701.67b; X = 0 is left as
+        // it's written, for what asks whether the cost has one).
+        if x > 0 {
+            cost = crate::kwa::bending::with_waterbend_x(cost, x);
+        }
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&cost);
         let half = |i: usize, cur: &ManaCost, s: ManaSymbol| {
@@ -3601,6 +3603,11 @@ impl Game {
         let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
+        }
+        // That of "waterbend {X}" is part of the total cost too (CR 701.67b; X = 0 is left as
+        // it's written, for what asks whether the cost has one).
+        if x > 0 {
+            cost = crate::kwa::bending::with_waterbend_x(cost, x);
         }
         let mut changes = crate::activation_costs::CostChanges::default();
         let mut any_type = false;

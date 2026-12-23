@@ -276,7 +276,8 @@ pub fn as_paid(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
 
 /// Whether `o` is attached to something still there: an Equipment stays attached to a
 /// creature that a mana ability sacrificed until state-based actions are checked (CR
-/// 704.5n), but nothing is left to unattach it from.
+/// 704.5n), but it can only be attached to, and unattached from, something on the
+/// battlefield (CR 301.5c, 701.3d).
 fn can_be_unattached(g: &Game, o: ObjectId) -> bool {
     g.is_live(o)
         && match g.obj(o).attached_to {
