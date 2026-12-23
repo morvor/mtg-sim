@@ -863,6 +863,12 @@ enum Plan {
         cause: crate::event_causes::Cause,
         no_regen: bool,
     },
+    /// Objects to attach to `to`, attached together with the other parts' (CR 608.2f,
+    /// 701.3).
+    Attach {
+        what: Vec<ObjectId>,
+        to: Option<Entity>,
+    },
     Damage {
         srcs: Vec<ObjectId>,
         evs: Vec<(ObjectId, Entity, u32)>,
@@ -914,6 +920,28 @@ enum Plan {
     Then(Box<Plan>, Vec<Effect>),
 }
 
+impl Plan {
+    /// Whether it does nothing: what a player chose to do turned out to be impossible.
+    fn does_nothing(&self) -> bool {
+        match self {
+            Plan::Nothing => true,
+            Plan::Move { moves, .. } => moves.is_empty(),
+            Plan::Sacrifice { what, .. } => what.is_empty(),
+            Plan::Discard { cards, .. } => cards.is_empty(),
+            Plan::Destroy { what, .. } => what.is_empty(),
+            Plan::Attach { what, to } => what.is_empty() || to.is_none(),
+            Plan::Damage { evs, .. } => evs.is_empty(),
+            Plan::Control(grant) => grant.is_none(),
+            Plan::Tokens { tokens, .. } => tokens.is_empty(),
+            Plan::Counters { what, .. } => what.is_empty(),
+            Plan::Then(plan, _) => plan.does_nothing(),
+            Plan::Search { .. } | Plan::PayLife { .. } | Plan::GainLife { .. } | Plan::Exec(_) => {
+                false
+            }
+        }
+    }
+}
+
 /// What performing a plan did, for the player's results.
 #[derive(Debug, Default)]
 struct Outcome {
@@ -927,6 +955,8 @@ struct Outcome {
     discarded: Vec<ObjectId>,
     /// What the permanents destroyed became (`Plan::Destroy`).
     destroyed: Vec<ObjectId>,
+    /// Whether anything became attached (`Plan::Attach`).
+    attached: bool,
     damage_from: usize,
     damage_to: usize,
     /// The damage events (positions in `Game::events`) that count as this part's: each
@@ -1095,9 +1125,6 @@ fn plan_choice_cost(
 const PLANNED_COUNTERS: Var = vars::USER + 10_141;
 /// The objects a player chose to create token copies of, until the tokens are created.
 const PLANNED_TOKEN_COPIES: Var = vars::USER + 10_142;
-/// The objects a player chose to attach, until they're attached, and to what.
-const PLANNED_ATTACHED: Var = vars::USER + 10_143;
-const PLANNED_RECIPIENT: Var = vars::USER + 10_144;
 /// The permanents a player chose to tap or untap, until they are.
 const PLANNED_TAPPED: Var = vars::USER + 10_145;
 /// The cards a player chose to exile until something happens, until they're exiled.
@@ -1128,10 +1155,14 @@ fn plan_effect(
                 g.ask_yes_no(asker, ctx.source, &prompt, true)
             };
             ctx.prev_happened = yes;
-            crate::once_each_turn::offered(g, ctx, yes);
             if yes {
-                plan(g, effect, ctx, p, earlier)
+                // "Do this only once each turn." (as `Game::exec` notes it).
+                let before = crate::once_each_turn::chosen(g, ctx);
+                let plan = plan(g, effect, ctx, p, earlier);
+                crate::once_each_turn::performed(g, ctx, before, !plan.does_nothing());
+                plan
             } else {
+                crate::once_each_turn::offered(g, ctx, false);
                 Plan::Nothing
             }
         }
@@ -1284,8 +1315,7 @@ fn plan_effect(
                 chosen: false,
             }
         }
-        // Permanents destroyed together with the other parts' (CR 608.2f): Krenko's
-        // Buzzcrusher.
+        // Permanents destroyed together with the other parts' (CR 608.2f): Giant Albatross.
         Effect::Destroy { what, no_regen } => {
             // A permanent chosen as it's destroyed must be one that can be (CR 702.12b).
             let what = &crate::impossible_options::destroyable_choice(what);
@@ -1301,22 +1331,17 @@ fn plan_effect(
         // "For each of those tokens, you may attach an Equipment you control to it"
         // (Goldwardens' Gambit's ruling: "You choose which Equipment to attach to each
         // token, then attach those Equipment all at once."): what's attached and to what is
-        // chosen now, and attached with the other parts' as `Game::exec` attaches it.
+        // chosen as `Game::exec` chooses it.
         Effect::Attach { what, to } => {
             let what = &earlier.narrowed(g, what, ctx);
             let objs = g.resolve_objects(what, ctx);
             earlier.note(g, what, &objs, ctx);
             let to = crate::attach::recipient_for_all(g, to, &objs, ctx);
             let named = g.resolve_sel(&to, ctx);
-            let recipient = crate::attach::choose_recipient(g, named, &objs, ctx);
-            let objs = objs.into_iter().map(Entity::Object).collect();
-            ctx.vars.insert(PLANNED_ATTACHED, objs);
-            ctx.vars
-                .insert(PLANNED_RECIPIENT, recipient.into_iter().collect());
-            Plan::Exec(Effect::Attach {
-                what: Sel::Var(PLANNED_ATTACHED),
-                to: Sel::Var(PLANNED_RECIPIENT),
-            })
+            Plan::Attach {
+                to: crate::attach::choose_recipient(g, named, &objs, ctx),
+                what: objs,
+            }
         }
         // "For each opponent, exile a creature card they revealed this way until ~ leaves the
         // battlefield" (Valki, God of Lies): the cards are chosen first.
@@ -1332,9 +1357,10 @@ fn plan_effect(
             })
         }
         Effect::Tap { what } | Effect::Untap { what } if has_choice(what) => {
+            let what = &earlier.narrowed(g, what, ctx);
             let chosen = g.resolve_sel(what, ctx);
             let objs: Vec<ObjectId> = chosen.iter().filter_map(|e| e.object()).collect();
-            note_choice(g, what, &objs, ctx);
+            earlier.note(g, what, &objs, ctx);
             ctx.vars.insert(PLANNED_TAPPED, chosen);
             let what = Sel::Var(PLANNED_TAPPED);
             Plan::Exec(match e {
@@ -2312,6 +2338,29 @@ fn perform_plans(
     if changed_control {
         g.recompute();
     }
+    // Attachments: at the same time (CR 701.3, 613.7m). An object two players chose is
+    // attached as the first of them, in APNAP order, chose.
+    let mut attach: Vec<(ObjectId, Entity)> = Vec::new();
+    for plan in plans.iter().flatten() {
+        if let Plan::Attach { what, to: Some(to) } = plan {
+            if g.present_entity(*to).is_some() {
+                let present = g.all_present(what.clone());
+                attach.extend(present.into_iter().map(|o| (o, *to)));
+            }
+        }
+    }
+    if !attach.is_empty() {
+        let attached: Vec<(ObjectId, Option<Entity>)> = g
+            .attach_together(attach)
+            .into_iter()
+            .map(|o| (o, g.obj(o).attached_to))
+            .collect();
+        for (i, plan) in plans.iter().enumerate() {
+            if let Some(Plan::Attach { what, to }) = plan {
+                out[i].attached = attached.iter().any(|(o, t)| what.contains(o) && t == to);
+            }
+        }
+    }
     // Damage: dealt at once (CR 120.3f, 702.15e).
     let evs: Vec<(ObjectId, Entity, u32)> = plans
         .iter()
@@ -2554,6 +2603,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(crate::kw::value_results::DESTROYED, lki.collect());
             ctx.set_var(vars::IT, new(&res));
         }
+        // "If you do": as `Game::exec` records attaching.
+        Plan::Attach { .. } => ctx.prev_happened = outcome.attached,
         Plan::Discard { .. } => {
             let discarded: Vec<Entity> =
                 outcome.discarded.into_iter().map(Entity::Object).collect();

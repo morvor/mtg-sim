@@ -503,54 +503,6 @@ impl Game {
             .unwrap_or(o.owner)
     }
 
-    /// The order in which `objs`, becoming attached to `to` at the same time (one effect
-    /// attaching several Auras or Equipment), receive their new timestamps (CR 613.7e): in
-    /// APNAP order, each player's in the order that player chooses (CR 613.7m) — which of
-    /// two Roles one player controls is kept, for example (CR 704.5z; the Role rulings:
-    /// "that player chooses which one to keep"). Objects that won't become attached keep
-    /// their places after the others.
-    pub(crate) fn order_simultaneous_attachments(
-        &mut self,
-        objs: Vec<ObjectId>,
-        to: Entity,
-    ) -> Vec<ObjectId> {
-        if self.dirty {
-            self.recompute();
-        }
-        let attaching: Vec<ObjectId> = objs
-            .iter()
-            .copied()
-            .filter(|o| {
-                self.is_live(*o)
-                    && self.obj(*o).zone == Zone::Battlefield
-                    && !self.obj(*o).phased_out
-                    && self.obj(*o).attached_to != Some(to)
-                    && crate::attach::can_attach_as(self, *o, to, false)
-            })
-            .collect();
-        if attaching.len() < 2 {
-            return objs;
-        }
-        let mut ordered: Vec<ObjectId> = Vec::new();
-        for p in self.apnap() {
-            let mine: Vec<ObjectId> = attaching
-                .iter()
-                .copied()
-                .filter(|o| self.obj(*o).controller == p)
-                .collect();
-            let order: Vec<usize> = if mine.len() >= 2 {
-                let names = mine.iter().map(|o| self.describe(*o)).collect();
-                self.ask_order(p, "Order objects becoming attached (first = oldest)", names)
-            } else {
-                (0..mine.len()).collect()
-            };
-            ordered.extend(order.into_iter().map(|i| mine[i]));
-        }
-        let rest: Vec<ObjectId> = objs.into_iter().filter(|o| !ordered.contains(o)).collect();
-        ordered.extend(rest);
-        ordered
-    }
-
     /// Reorders simultaneous moves onto the battlefield so they receive timestamps in
     /// APNAP order (CR 613.7m): each player's objects in the order that player chooses,
     /// the active player's first. Other moves keep their places.
@@ -2918,21 +2870,75 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        if !self.is_live(obj) || self.obj(obj).zone != Zone::Battlefield {
-            return false;
+        let attaches = self.can_become_attached(obj, to, as_creature);
+        if attaches {
+            self.become_attached(obj, to);
         }
-        // CR 702.26b: a phased-out permanent is treated as though it doesn't exist; an
-        // effect can't attach it (Robe of Stars phased out in response to its equip).
-        if self.obj(obj).phased_out {
-            return false;
+        attaches
+    }
+
+    /// Attaches each of the objects to the object or player beside it, all at the same time
+    /// (CR 701.3; Reckless Crew's ruling: "All Equipment you decide to attach to tokens become
+    /// attached at the same time."). Whether each can be attached is judged before any of them
+    /// is (as for Auras returned together, Retether's ruling), so an Equipment that gives
+    /// protection from white doesn't keep out a white Aura attached with it: a state-based
+    /// action deals with the Aura afterwards (CR 704.5m).
+    ///
+    /// They receive their new timestamps (CR 613.7e) in APNAP order, each player's in the
+    /// order that player chooses (CR 613.7m): which of two Roles one player controls is kept,
+    /// for example (CR 704.5z; the Role rulings: "that player chooses which one to keep").
+    /// An object given twice is attached to the first it's given with. Returns the objects
+    /// that became attached.
+    pub fn attach_together(&mut self, pairs: Vec<(ObjectId, Entity)>) -> Vec<ObjectId> {
+        if self.dirty {
+            self.recompute();
         }
-        if self.obj(obj).attached_to == Some(to) {
+        let mut attaching: Vec<(ObjectId, Entity)> = Vec::new();
+        for (obj, to) in pairs {
+            self.assert_live(obj, "attach");
+            if let Some(o) = to.object() {
+                self.assert_live(o, "attach to");
+            }
+            if attaching.iter().all(|(o, _)| *o != obj) && self.can_become_attached(obj, to, false)
+            {
+                attaching.push((obj, to));
+            }
+        }
+        let mut ordered: Vec<(ObjectId, Entity)> = Vec::new();
+        for p in self.apnap() {
+            let mine: Vec<(ObjectId, Entity)> = attaching
+                .iter()
+                .copied()
+                .filter(|(o, _)| self.obj(*o).controller == p)
+                .collect();
+            let order: Vec<usize> = if mine.len() >= 2 {
+                let names = mine.iter().map(|(o, _)| self.describe(*o)).collect();
+                self.ask_order(p, "Order objects becoming attached (first = oldest)", names)
+            } else {
+                (0..mine.len()).collect()
+            };
+            ordered.extend(order.into_iter().map(|i| mine[i]));
+        }
+        for (obj, to) in &ordered {
+            self.become_attached(*obj, *to);
+        }
+        ordered.into_iter().map(|(obj, _)| obj).collect()
+    }
+
+    /// Whether `obj` would become attached to `to` if it were attached to it now (CR 701.3).
+    fn can_become_attached(&self, obj: ObjectId, to: Entity, as_creature: bool) -> bool {
+        let o = self.obj(obj);
+        self.is_live(obj)
+            && o.zone == Zone::Battlefield
+            // CR 702.26b: a phased-out permanent is treated as though it doesn't exist; an
+            // effect can't attach it (Robe of Stars phased out in response to its equip).
+            && !o.phased_out
             // CR 701.3b: already attached — nothing happens.
-            return false;
-        }
-        if !crate::attach::can_attach_as(self, obj, to, as_creature) {
-            return false;
-        }
+            && o.attached_to != Some(to)
+            && crate::attach::can_attach_as(self, obj, to, as_creature)
+    }
+
+    fn become_attached(&mut self, obj: ObjectId, to: Entity) {
         if let Some(prev) = self.obj(obj).attached_to {
             self.emit(Event::Unattached { obj, from: prev });
         }
@@ -2945,7 +2951,6 @@ impl Game {
         o.timestamp = ts;
         self.dirty = true;
         self.emit(Event::Attached { obj, to });
-        true
     }
 
     pub fn unattach(&mut self, obj: ObjectId) {

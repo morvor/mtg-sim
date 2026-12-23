@@ -1799,12 +1799,9 @@ impl Game {
                     // An object that has left the battlefield isn't attached, and nothing is
                     // attached to one (CR 400.7, 701.3b).
                     if self.present_entity(t).is_some() {
-                        // Several becoming attached at once get their new timestamps in
-                        // the order CR 613.7m gives.
-                        let present = self.all_present(objs);
-                        for o in self.order_simultaneous_attachments(present, t) {
-                            any |= self.attach(o, t);
-                        }
+                        let present = self.all_present(objs).into_iter();
+                        let attached = self.attach_together(present.map(|o| (o, t)).collect());
+                        any = !attached.is_empty();
                     }
                 }
                 ctx.prev_happened = any;

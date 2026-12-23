@@ -8,7 +8,7 @@
 use crate::r_p067_common::{mana, o};
 use crate::r_s01_common::{asked_since, supported, tokens, watch};
 use crate::r_s06_common::attached_to;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::Game;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
@@ -18,6 +18,29 @@ use mtg_engine::*;
 
 fn is_choose(d: &Decision) -> bool {
     matches!(d, Decision::ChooseEntities { .. })
+}
+
+fn is_yes_no(d: &Decision) -> bool {
+    matches!(d, Decision::YesNo { .. })
+}
+
+/// Attaches `a` to `to`.
+fn attach(t: &mut TestGame, a: ObjectId, to: ObjectId) {
+    assert!(t.g.attach(a, o(to)));
+    t.g.recompute();
+}
+
+/// P0 casts Inventory Management, to attach the first two Auras and Equipment it asks about
+/// to `to`.
+fn manage_two(t: &mut TestGame, to: ObjectId) {
+    let im = t.hand(P0, "Inventory Management");
+    mana(t, P0, ManaType::R, 1);
+    mana(t, P0, ManaType::W, 1);
+    for _ in 0..2 {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[o(to)]);
+    }
+    t.cast(P0, im).go();
 }
 
 /// How many attachments are attached to something, and how many cards are in exile.
@@ -96,6 +119,71 @@ fn inventory_management_attaches_everything_at_once() {
 }
 
 #[test]
+fn whether_each_can_be_attached_is_judged_before_any_of_them_is() {
+    cr!("608.2f", "701.3a", "702.16c", "704.5m");
+    interp!("choices-for-each-player-made-in-turn");
+    // Sword of War and Peace (protection from red and from white) and Holy Strength (white)
+    // both go to the Hill Giant at once: neither keeps the other from becoming attached. Then
+    // Holy Strength can't stay there. (One after another, the Sword first, it would have
+    // stayed on the Bears.)
+    let setup = || {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let sword = t.battlefield(P0, "Sword of War and Peace");
+        let holy = t.battlefield(P0, "Holy Strength");
+        attach(&mut t, holy, bears);
+        (t, giant, sword, holy)
+    };
+    let check = |t: &TestGame, giant: ObjectId, sword: ObjectId| {
+        assert_eq!(attached_to(t, sword), Some(o(giant)), "{}", t.dump_log());
+        assert!(t.in_graveyard(P0, "Holy Strength"), "{}", t.dump_log());
+    };
+    // One instruction for each of them.
+    supported("Inventory Management");
+    let (mut t, giant, sword, _) = setup();
+    manage_two(&mut t, giant);
+    t.resolve_all();
+    check(&t, giant, sword);
+    // One instruction that attaches both.
+    supported("Ardenn, Intrepid Archaeologist");
+    let (mut t, giant, sword, holy) = setup();
+    t.battlefield(P0, "Ardenn, Intrepid Archaeologist");
+    t.answer_targets(P0, &[o(giant)]);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(sword), o(holy)]);
+    t.advance_to(P0, mtg_engine::turn::Step::BeginningOfCombat);
+    t.resolve_all();
+    check(&t, giant, sword);
+}
+
+#[test]
+fn attachments_made_at_once_are_timestamped_in_the_order_their_controller_chooses() {
+    cr!("613.7m", "701.3c");
+    interp!("choices-for-each-player-made-in-turn");
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P0, "Hill Giant");
+    let eq = [
+        t.battlefield(P0, "Bonesplitter"),
+        t.battlefield(P0, "Leonin Scimitar"),
+    ];
+    manage_two(&mut t, giant);
+    // P0 has the Scimitar's timestamp be the earlier one.
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
+    let from = t.asked().len();
+    t.resolve_all();
+    let orders = asked_since(&t, from)
+        .iter()
+        .filter(|(p, d)| *p == P0 && matches!(d, Decision::Order { .. }))
+        .count();
+    assert_eq!(orders, 1);
+    for e in eq {
+        assert_eq!(attached_to(&t, e), Some(o(giant)));
+    }
+    assert!(t.g.obj(eq[1]).timestamp < t.g.obj(eq[0]).timestamp);
+}
+
+#[test]
 fn valki_exiles_the_chosen_cards_at_once() {
     cr!("608.2f", "406.1");
     interp!("choices-for-each-player-made-in-turn");
@@ -122,6 +210,109 @@ fn valki_exiles_the_chosen_cards_at_once() {
     t.g.destroy(v, None);
     t.settle();
     assert!(t.in_hand(P1, "Grizzly Bears") && t.in_hand(P2, "Hill Giant"));
+}
+
+#[test]
+fn intellect_devourers_cards_are_all_chosen_before_any_is_exiled() {
+    cr!("101.4", "608.2e");
+    interp!("choices-for-each-player-made-in-turn");
+    supported("Intellect Devourer");
+    // "When this creature enters, each opponent exiles a card from their hand until this
+    // creature leaves the battlefield.": each of them chooses their own.
+    let mut t = TestGame::new(3);
+    let theirs = [(P1, "Grizzly Bears"), (P2, "Hill Giant")].map(|(p, n)| {
+        let c = t.hand(p, n);
+        t.hand(p, "Gray Ogre");
+        t.answer_choose(p, &[o(c)]);
+        c
+    });
+    let seen = [P1, P2].map(|p| watch(&mut t, p, is_choose, attached_and_exiled));
+    let devourer = t.enter(P0, "Intellect Devourer");
+    t.resolve_all();
+    for s in seen {
+        assert_eq!(*s.lock().unwrap(), [(0, 0)]);
+    }
+    for c in theirs {
+        assert_eq!(t.zone(t.g.current(c)), Zone::Exile);
+    }
+    let d = t.g.current(devourer);
+    t.g.destroy(d, None);
+    t.settle();
+    assert!(t.in_hand(P1, "Grizzly Bears") && t.in_hand(P2, "Hill Giant"));
+}
+
+#[test]
+fn giant_albatrosss_killers_are_destroyed_together_after_every_decision() {
+    cr!("101.4", "608.2f", "701.8a", "118.12");
+    interp!("choices-for-each-player-made-in-turn");
+    ruling!(
+        "Giant Albatross",
+        "It seeks out all creatures that damaged it during the turn and causes them to be destroyed."
+    );
+    supported("Giant Albatross");
+    fn killers(g: &Game) -> usize {
+        let names = ["Grizzly Bears", "Hill Giant"];
+        g.permanents()
+            .filter(|x| names.contains(&&*x.chars.name))
+            .count()
+    }
+    // "When this creature dies, you may pay {1}{U}. If you do, for each creature that dealt
+    // damage to this creature this turn, destroy that creature unless its controller pays 2
+    // life. ...": P1 declines, then P2 does, before P1's Bears are destroyed.
+    let mut t = TestGame::new(3);
+    let albatross = t.battlefield(P0, "Giant Albatross");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P2, "Hill Giant");
+    let damage = [(bears, 2), (giant, 3)].map(|(c, n)| (c, o(albatross), n));
+    t.g.deal_damage_batch(damage.to_vec(), false);
+    mana(&mut t, P0, ManaType::U, 2);
+    t.answer_yes(P0, true);
+    for p in [P1, P2] {
+        t.answer_yes(p, false);
+    }
+    let seen = [P1, P2].map(|p| watch(&mut t, p, is_yes_no, killers));
+    t.settle();
+    t.resolve_all();
+    for s in seen {
+        assert_eq!(*s.lock().unwrap(), [2], "{}", t.dump_log());
+    }
+    assert!(t.in_graveyard(P1, "Grizzly Bears") && t.in_graveyard(P2, "Hill Giant"));
+    assert_eq!((t.life(P1), t.life(P2)), (20, 20));
+}
+
+#[test]
+fn siroccos_target_decides_for_every_card_before_paying_or_discarding() {
+    cr!("608.2f", "118.12", "119.4");
+    interp!("choices-for-each-player-made-in-turn");
+    supported("Sirocco");
+    // "Target player reveals their hand. For each blue instant card revealed this way, that
+    // player discards that card unless they pay 4 life."
+    fn hand_and_life(g: &Game) -> (usize, i32) {
+        (g.player(P1).hand.len(), g.player(P1).life)
+    }
+    let cast = |life: i32, answers: [bool; 2]| {
+        let mut t = TestGame::new(2);
+        for c in ["Counterspell", "Opt", "Shock"] {
+            t.hand(P1, c);
+        }
+        t.g.player_mut(P1).life = life;
+        let s = t.hand(P0, "Sirocco");
+        mana(&mut t, P0, ManaType::R, 2);
+        for a in answers {
+            t.answer_yes(P1, a);
+        }
+        t.cast(P0, s).target(P1).go();
+        let seen = watch(&mut t, P1, is_yes_no, hand_and_life);
+        t.resolve_all();
+        let seen = seen.lock().unwrap().clone();
+        (t, seen)
+    };
+    let (t, seen) = cast(20, [false, true]);
+    assert_eq!(seen, [(3, 20), (3, 20)], "{}", t.dump_log());
+    assert_eq!((t.hand_size(P1), t.life(P1)), (2, 16));
+    // 5 life pays for one of the two only.
+    let (t, _) = cast(5, [true, true]);
+    assert_eq!((t.hand_size(P1), t.life(P1)), (2, 1), "{}", t.dump_log());
 }
 
 #[test]

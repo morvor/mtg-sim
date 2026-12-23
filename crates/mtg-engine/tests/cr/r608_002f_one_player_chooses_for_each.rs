@@ -26,10 +26,9 @@ fn yours(zone: ZoneKind) -> Sel {
     ]))
 }
 
-/// How many of P0's test cards are still where they started: named, live objects outside
-/// the zone the row's action would have put them in are all still one of a kind, so it's
-/// enough to count those that haven't become a new object (CR 400.7).
-fn moved(g: &mtg_engine::game::Game, _: PlayerId) -> usize {
+/// How many of the two test cards haven't moved yet: they're still the objects they started
+/// as (CR 400.7).
+fn unmoved(g: &mtg_engine::game::Game, _: PlayerId) -> usize {
     ["Grizzly Bears", "Hill Giant", "Forest", "Island"]
         .iter()
         .filter(|n| {
@@ -134,7 +133,7 @@ fn what_you_act_on_for_one_opponent_isnt_chosen_again_for_the_next() {
         t.answer_choose(P0, &[Entity::Object(objs[0])]);
         t.answer_choose(P0, &[Entity::Object(objs[0])]);
         // Neither has moved as either choice is made.
-        let seen = watch(&mut t, P0, is_choose, moved);
+        let seen = watch(&mut t, P0, is_choose, unmoved);
         cast_body(&mut t, for_each_opponent(e));
         t.resolve_all();
         for (n, o) in names.iter().zip(&objs) {

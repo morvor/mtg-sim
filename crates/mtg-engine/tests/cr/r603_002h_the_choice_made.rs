@@ -364,3 +364,70 @@ fn a_player_who_cant_gain_life_cant_choose_to() {
         }
     }
 }
+
+#[test]
+fn an_action_offered_for_each_opponent_is_taken_if_any_offer_is_accepted() {
+    cr!("603.2h", "608.2f");
+    interp!("choices-for-each-player-made-in-turn");
+    // "Do this only once each turn" with an offer for each opponent, all of them decided
+    // before anything is done.
+    let card = crate::r506_common::custom_card(
+        "Tithe Keeper",
+        "Enchantment",
+        None,
+        "Whenever you gain life, for each opponent, you may have that player lose 1 life. Do this only once each turn.",
+    );
+    let mut t = TestGame::new(3);
+    t.custom(P0, card, Zone::Battlefield);
+    let gain = |t: &mut TestGame, answers: &[bool]| {
+        for a in answers {
+            t.answer_yes(P0, *a);
+        }
+        t.g.gain_life(P0, 1);
+        t.settle();
+        let n = triggers(t, "Tithe Keeper");
+        t.resolve_all();
+        (n, t.life(P1), t.life(P2))
+    };
+    // Declined for both: not taken. Accepted for the first only: taken.
+    assert_eq!(gain(&mut t, &[false, false]), (1, 20, 20));
+    assert_eq!(
+        gain(&mut t, &[true, false]),
+        (1, 19, 20),
+        "{}",
+        t.dump_log()
+    );
+    assert_eq!(gain(&mut t, &[true, true]), (0, 19, 20));
+}
+
+#[test]
+fn an_action_impossible_for_every_opponent_isnt_taken() {
+    cr!("603.2h", "608.2d", "608.2f");
+    interp!("choices-for-each-player-made-in-turn");
+    let card = crate::r506_common::custom_card(
+        "Grave Keeper",
+        "Enchantment",
+        None,
+        "Whenever you gain life, for each opponent, you may exile a creature card from that player's graveyard. Do this only once each turn.",
+    );
+    let mut t = TestGame::new(3);
+    t.custom(P0, card, Zone::Battlefield);
+    let gain = |t: &mut TestGame| {
+        t.clear_answers();
+        t.answer_yes(P0, true);
+        t.answer_yes(P0, true);
+        t.g.gain_life(P0, 1);
+        t.settle();
+        let n = triggers(t, "Grave Keeper");
+        t.resolve_all();
+        n
+    };
+    // There's nothing to exile: it can't be chosen.
+    assert_eq!(gain(&mut t), 1);
+    t.graveyard(P2, "Grizzly Bears");
+    assert_eq!(gain(&mut t), 1);
+    assert!(t.in_exile("Grizzly Bears"), "{}", t.dump_log());
+    t.graveyard(P1, "Hill Giant");
+    assert_eq!(gain(&mut t), 0);
+    assert!(t.in_graveyard(P1, "Hill Giant"));
+}
