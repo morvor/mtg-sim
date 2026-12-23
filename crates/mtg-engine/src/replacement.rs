@@ -132,13 +132,15 @@ impl EtbInfo {
         }
     }
 
-    /// The copy effect it would enter with, and nothing else about how it enters. An effect of
-    /// the copy's own ("If this land would enter, sacrifice two untapped lands instead. If you
-    /// do, put this land onto the battlefield.", Vesuva copying Lotus Vale) that replaces its
-    /// entering puts that same permanent onto the battlefield, still as the copy (register
-    /// `instead-of-entering-keeps-the-copy`).
-    fn copy_part(&self) -> EtbInfo {
+    /// The copy effect it would enter with and the spell it was (CR 400.7d), and nothing else
+    /// about how it enters. An effect of its own, or of what it copies ("If this land would
+    /// enter, sacrifice two untapped lands instead. If you do, put this land onto the
+    /// battlefield.", Vesuva copying Lotus Vale), that replaces its entering puts that same
+    /// permanent onto the battlefield, still as the copy and still cast (register
+    /// `instead-of-entering-keeps-the-copy`, `replaced-entry-is-the-entry-as-modified`).
+    fn kept_through_instead(&self) -> EtbInfo {
         EtbInfo {
+            cast: self.cast.clone(),
             copy_of: self.copy_of,
             copy_exceptions: self.copy_exceptions.clone(),
             copy_extras: self.copy_extras.clone(),
@@ -151,13 +153,16 @@ impl EtbInfo {
         }
     }
 
-    /// Gives the move that puts the object onto the battlefield after all the copy effect it
-    /// was to enter with ([`EtbInfo::copy_part`]).
-    fn restore_copy(&mut self, copy: &EtbInfo) {
-        if self.copy_of.is_some() || copy.copy_of.is_none() {
+    /// Gives the move that puts the object onto the battlefield after all what it was to enter
+    /// with ([`EtbInfo::kept_through_instead`]).
+    fn restore(&mut self, kept: &EtbInfo) {
+        if self.cast.is_none() {
+            self.cast = kept.cast.clone();
+        }
+        if self.copy_of.is_some() || kept.copy_of.is_none() {
             return;
         }
-        let c = copy.clone();
+        let c = kept.clone();
         self.copy_of = c.copy_of;
         self.copy_exceptions = c.copy_exceptions;
         self.copy_extras = c.copy_extras;
@@ -583,16 +588,16 @@ impl Game {
     }
 
     /// The move of an object whose entering an effect replaces, put onto the battlefield by
-    /// that effect after all: as the copy it was to enter as.
+    /// that effect after all: as the copy it was to enter as, and as the spell it was.
     pub(crate) fn with_replaced_entry(&self, mut m: MoveEv) -> MoveEv {
         if m.to == Zone::Battlefield {
-            if let Some((_, copy)) = self
+            if let Some((_, kept)) = self
                 .replaced_entries
                 .iter()
                 .rev()
                 .find(|(o, _)| *o == m.obj)
             {
-                m.etb.restore_copy(copy);
+                m.etb.restore(kept);
             }
         }
         m
@@ -3167,7 +3172,7 @@ impl Game {
                 self.repl_context.push(applied.to_vec());
                 let entry = match &ev {
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                        Some((m.obj, m.etb.copy_part()))
+                        Some((m.obj, m.etb.kept_through_instead()))
                     }
                     _ => None,
                 };

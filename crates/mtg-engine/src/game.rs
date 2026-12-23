@@ -769,7 +769,8 @@ pub struct Game {
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
     /// The objects whose entering the battlefield an effect being carried out right now
     /// replaces ("If this land would enter, sacrifice a Forest instead. If you do, put this
-    /// land onto the battlefield."), with the copy effect each was to enter with.
+    /// land onto the battlefield."), with what each keeps of how it was to enter
+    /// (`EtbInfo::kept_through_instead`).
     pub replaced_entries: Vec<(ObjectId, crate::replacement::EtbInfo)>,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
