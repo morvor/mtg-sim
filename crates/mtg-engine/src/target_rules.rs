@@ -33,10 +33,11 @@ fn still_there(g: &Game, e: Entity) -> bool {
     }
 }
 
-/// Whether a target is an object the text describes ("a spell that targets a creature"): a
-/// description with a card type or subtype but no zone, and without the word "card" or
-/// "spell", means a permanent (CR 109.2), not a creature card in a graveyard or a creature
-/// spell.
+/// Whether a target is an object the text describes ("a spell that targets a creature",
+/// "whenever a creature you control becomes the target of a spell"): a description with a card
+/// type or subtype but no zone, and without the word "card" or "spell", means a permanent (CR
+/// 109.2), not a creature card in a graveyard or a creature spell. So does "a commander you
+/// control" (CR 903.3d).
 pub(crate) fn described_object(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
     fn mentions(f: &Filter, what: fn(&Filter) -> bool) -> bool {
         match f {
@@ -47,7 +48,7 @@ pub(crate) fn described_object(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) ->
     if let Filter::Or(alternatives) = f {
         return alternatives.iter().any(|x| described_object(g, id, x, ctx));
     }
-    let typed = |f: &Filter| matches!(f, Filter::Type(_) | Filter::Subtype(_));
+    let typed = |f: &Filter| matches!(f, Filter::Type(_) | Filter::Subtype(_) | Filter::Commander);
     let elsewhere = |f: &Filter| {
         f.zone().is_some() || matches!(f, Filter::Card | Filter::PermanentCard | Filter::In(_))
     };
