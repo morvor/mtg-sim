@@ -249,7 +249,7 @@ pub fn search_excluding(
         crate::cast_rules::searching_library(g, searcher);
     }
     let portion = crate::search_rules::portion(g, searcher, owner).unwrap_or(usize::MAX);
-    let cands: Vec<ObjectId> = g
+    let mut cands: Vec<ObjectId> = g
         .player(owner)
         .library
         .iter()
@@ -258,6 +258,9 @@ pub fn search_excluding(
         .copied()
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
         .collect();
+    // "Any number of creature cards with total mana value 6 or less": one with mana value 7
+    // can't be among the cards found.
+    crate::target_groups::retain_together(g, filter, &mut cands, 0, n as usize, ctx);
     let n = n.min(cands.len() as u32);
     // CR 701.23b, 701.23d: cards with a stated quality needn't be found; a quantity of
     // cards must be.
