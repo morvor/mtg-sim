@@ -40,8 +40,10 @@ row 93)
 51 (same) `vampiric-embrace-counter-on-the-enchanted-creature`: the counter goes on the enchanted creature: keep, certain (the 1998 printing says so) | 52 (same)
 `sentence-after-a-declined-may-still-applies`: Bringer of the Red Dawn: the target gains haste even if you decline to take it: keep, high | 53 (same) `other-target-than-the-last-of-its-kind`: Rhino, Kinetic
 Ooze and Amy Rose can't choose themselves as "other target creature": keep, high (Wizards' Japanese printings say "not this one")
+54 (added 20:55, from shared-turns-your-turn) `active-player-who-controls-the-target`: Two-Headed Giant, Delirium on the opposing team's turn: any active player's creature can be the target, and its controller is
+"that player" (also Arcum's Whistle, Nettling Imp, Norritt): keep, medium (805.9 read to the letter has the choice made again as the effect is applied; no source on it)
 
-C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
+C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
 
 Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with

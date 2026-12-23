@@ -54,6 +54,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 13 | `conditional-pt-setting-not-cda` | switch: Angry Mob and Gaea's Liege have one characteristic-defining ability, in every zone, layer 7a | "I agree with all recommendations here", Dec 23 |
 | 14 | `full-text-undefined-mana-cost` | switch: Volrath's Shapeshifter has the card's missing mana cost, mana value 0 and its colors only | "I agree with all recommendations here", Dec 23 |
 | 15 | `reflexive-per-counters-put` | switch: fewer than N counters is no trigger; once for every N, rounded down, stays | "I agree with all recommendations here", Dec 23 |
+| 16 | `alteration-host-of-two-types` | switch: Wild Growth on an animated Treetop Village can move with Enchantment Alteration to another creature or another land, the caster's choice | "16-20 all look good", Dec 23 |
+| 17 | `counter-choice-excludes-what-cant-have-them` (bolster only) | switch: a creature that can't have counters can be the creature chosen for bolster (Optimus Prime: it still gains trample); Eye of Doom is item 29 | "16-20 all look good", Dec 23 |
+| 18 | A God returned "as a Zombie" (Rise from the Grave, Heliod) | switch: it's a Zombie whenever it's a creature; permanents already in play stay as decided Nov 19 | "16-20 all look good", Dec 23 |
+| 19 | `jeweled-amulet-several-types` | switch: the type is noted as the cost is paid | "16-20 all look good", Dec 23 |
+| 20 | `if-you-do-any-number-removed`; `impossible-choice-options-not-offered` | switch both: saying yes and choosing zero counts as doing it; "discard two cards" can't be chosen with one card in hand | "16-20 all look good", Dec 23 |
 
 ## Notes
 

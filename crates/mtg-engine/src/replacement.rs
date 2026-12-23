@@ -1013,15 +1013,15 @@ impl Game {
             // the effect that puts the card back into its library, not the one that puts it
             // elsewhere (Helm of Obedience, Leyline of the Void and Darksteel Colossus):
             // that player must make the other choice (`kw/mill_until.rs`).
-            if matches!(ev, ReplEvent::Move(_)) {
-                let returns = |c: &Candidate| {
-                    matches!(
-                        &c.def.action,
-                        ReplacementAction::MoveInstead(d)
-                            | ReplacementAction::RevealAndMoveInstead(d)
-                            if d.zone == ZoneKind::Library
-                    )
-                };
+            let returns = |c: &Candidate| {
+                matches!(
+                    &c.def.action,
+                    ReplacementAction::MoveInstead(d) | ReplacementAction::RevealAndMoveInstead(d)
+                        if d.zone == ZoneKind::Library
+                )
+            };
+            let mut return_is_a_choice = None;
+            if let ReplEvent::Move(m) = &ev {
                 let away = |c: &Candidate| {
                     !c.def.optional
                         && matches!(
@@ -1031,7 +1031,11 @@ impl Game {
                 };
                 if cands.iter().any(returns) && cands.iter().any(away) {
                     self.library_return_was_a_choice = true;
-                    if self.must_not_return_to_library {
+                    return_is_a_choice = Some(m.obj);
+                    // Or a process that repeats itself (`repeat_process.rs`: Grindstone).
+                    if self.must_not_return_to_library
+                        || crate::repeat_process::must_leave(self, m.obj)
+                    {
                         cands.retain(|c| !returns(c));
                     }
                 }
@@ -1102,6 +1106,9 @@ impl Game {
                 self.log_step(&ev, &cands, chooser, pick, asked);
             }
             let mut cand = cands.swap_remove(pick);
+            if let Some(card) = return_is_a_choice {
+                crate::repeat_process::chose(self, card, returns(&cand));
+            }
             // The ability whose other parts are applied next: this one's, or the one whose
             // parts were waiting for a choice of an earlier class (CR 616.1a–d).
             let ability = ability_of(&cand);

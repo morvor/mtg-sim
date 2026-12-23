@@ -1,5 +1,10 @@
 # shared-turns-your-turn: "your turn" for each player of the active team, and what research-settled-2 left (Dec 23)
 
+**Done (Dec 23)**, all five points, with their tests in `tests/cr/r805_004a_your_turn_for_each_player.rs`, `r508_003_who_attacked_with_shared_team_turns.rs`,
+`r701_017c_milled_card_shuffled_back.rs`, `r733_001_library_exceptions.rs` and `mtg-api/tests/hidden_info.rs`. Left: Glen Elendra (a plane, not in the pool): "At end of combat, ... target creature that
+player controls ..." after "each creature that dealt combat damage to a player" isn't compiled (it was compiled as the active player's creature, which is wrong); a loop of mandatory actions still ends at
+a limit instead of a draw (register `endless-process-stops-at-a-limit`).
+
 Found by the review of research-settled-2 (proven at c4310626); each test below fails until fixed. They're written for `tests/cr/` with the
 helpers `thg` and `attack` of `tests/cr/r508_003_who_attacked_with_shared_team_turns.rs`, and `set_library` of `tests/cr/r701_017c_milled_card_shuffled_back.rs`
 where `library` is called.
