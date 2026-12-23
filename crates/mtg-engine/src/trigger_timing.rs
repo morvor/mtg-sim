@@ -72,6 +72,7 @@ pub fn is_sequencing(e: &Effect) -> bool {
             | Effect::If { .. }
             | Effect::May { .. }
             | Effect::PayOptional { .. }
+            | Effect::PayAnyNumberOfTimes { .. }
             | Effect::ForEach { .. }
             | Effect::ForEachPlayer { .. }
             | Effect::InTurnOrder { .. }

@@ -43,7 +43,7 @@ fn keywords_for_several_targets() {
             let c = t.hand(P0, n);
             let s = t.cast(P0, c).targets(&[obj(a), obj(theirs)]).go();
             offers(t, &[obj(not)], &[obj(r)]);
-            assert_eq!(target_range(t), (0, 3), "any number");
+            assert_eq!(target_range(t), (0, 2), "those that can be paid for");
             assert_eq!(untapped_lands(t), 0);
             ruling!("Phalanx Formation", "The mana cost and mana value of strive spells don't change no matter how many targets they have.");
             assert_eq!(t.g.mana_value_of(s), 3);
@@ -54,6 +54,14 @@ fn keywords_for_several_targets() {
             assert_eq!(t.life(P1), 20 - 2 * 3 - 3);
             after_turn(t);
             assert!(!kw(t, a, K::DoubleStrike) && !kw(t, theirs, K::DoubleStrike));
+            // Any number: with seven mana, all three creatures.
+            *t = TestGame::new(2);
+            let all = [0; 3].map(|_| obj(t.battlefield(P0, "Hill Giant")));
+            t.lands(P0, "Plains", 3);
+            t.lands(P0, "Wastes", 4);
+            let c = t.hand(P0, n);
+            t.cast(P0, c).targets(&all).go();
+            assert_eq!((target_range(t), untapped_lands(t)), ((0, 3), 0));
             // One target: only {2}{W}.
             *t = TestGame::new(2);
             let a = t.battlefield(P0, "Hill Giant");

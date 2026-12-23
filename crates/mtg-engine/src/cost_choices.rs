@@ -68,6 +68,13 @@ pub(crate) fn some_choice_payable(
     with_each(&own_choices(chars), &Cost::free(), payable)
 }
 
+/// The modes of a spell that could be paid for, the most of them that could together, and the
+/// sets that could, if not all of those are ([`Announcing::payable_modes`]).
+pub(crate) type PayableModes = (Vec<usize>, u32, Option<Vec<Vec<usize>>>);
+
+/// The most modes whose sets are looked at one by one (no spell has more than five).
+const MODES_COMBINED: usize = 8;
+
 /// The most times a repeatable cost is tried: one that could be paid this often is offered
 /// without a limit.
 const MANY_TIMES: u32 = 1000;
@@ -101,9 +108,20 @@ impl<'a> Announcing<'a> {
         self.declined.borrow_mut().push(name.clone());
     }
 
-    /// Whether the spell could be paid for with the additional costs `extra` and those
-    /// recorded as `paid`, with choices still to be made that make it cheapest
+    /// `f` with the choices still to be made for the spell, those of its optional costs that
+    /// weren't declined included, taken to be the ones that make it cheapest
     /// (`spell_costs::undecided`).
+    pub fn undecided<R>(&self, g: &mut Game, f: impl FnOnce(&mut Game) -> R) -> R {
+        let id = g.special.undecided.replace(self.id);
+        let declined = std::mem::replace(&mut g.special.declined, self.declined.borrow().clone());
+        let r = f(g);
+        g.special.undecided = id;
+        g.special.declined = declined;
+        r
+    }
+
+    /// Whether the spell could be paid for with the additional costs `extra` and those
+    /// recorded as `paid`, with choices still to be made that make it cheapest.
     fn payable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
         let id = self.id;
         let set = |g: &mut Game, names: Vec<SmolStr>| {
@@ -112,12 +130,14 @@ impl<'a> Announcing<'a> {
                 .as_mut()
                 .map(|si| std::mem::replace(&mut si.cast.paid, names))
         };
-        let before = (set(g, paid), g.special.undecided.replace(id));
-        let declined = std::mem::replace(&mut g.special.declined, self.declined.borrow().clone());
-        let ok = g.total_cost_payable(self.p, id, self.chars, self.opt, extra);
-        g.special.undecided = before.1;
-        g.special.declined = declined;
-        if let Some(names) = before.0 {
+        let before = set(g, paid);
+        // (Its X, if that has been announced already: as its modes are chosen.)
+        let x = g.obj(id).stack.as_deref().and_then(|si| si.x);
+        let ok = self.undecided(g, |g| match x {
+            Some(x) if x > 0 => g.payable_with_x(self.p, id, self.chars, self.opt, extra, x as u32),
+            _ => g.total_cost_payable(self.p, id, self.chars, self.opt, extra),
+        });
+        if let Some(names) = before {
             set(g, names);
         }
         ok
@@ -233,9 +253,10 @@ impl<'a> Announcing<'a> {
     /// The modes among `available` whose own costs (CR 700.2h: spree, tiered) could be paid
     /// with the rest of the total cost, and the most of them, up to `most`, that could be
     /// chosen together, escalate's cost for each mode beyond the first (CR 702.120a)
-    /// included. `None` if the modes cost nothing, or if too few (`min`) could be paid for
+    /// included; and, if not every set of up to that many could be paid for, the sets that
+    /// could. `None` if the modes cost nothing, or if too few (`min`) could be paid for
     /// (this check could miss a way to pay).
-    pub fn payable_modes(
+    pub(crate) fn payable_modes(
         &self,
         g: &mut Game,
         extra: &Cost,
@@ -243,7 +264,7 @@ impl<'a> Announcing<'a> {
         available: &[usize],
         min: u32,
         most: u32,
-    ) -> Option<(Vec<usize>, u32)> {
+    ) -> Option<PayableModes> {
         if modal.modes.iter().all(|m| m.cost.is_none())
             && !self.chars.has_keyword(KeywordKind::Escalate)
         {
@@ -252,7 +273,30 @@ impl<'a> Announcing<'a> {
         let mut modes = available.to_vec();
         modes.retain(|m| self.payable_with_modes(g, extra, modal, &[*m]));
         let most = self.most_modes(g, extra, modal, &modes, &mut Vec::new(), most);
-        (most >= min.max(1)).then_some((modes, most))
+        if most < min.max(1) {
+            return None;
+        }
+        // (No modal spell whose modes have costs lets a mode be chosen twice.)
+        let mut sets = Vec::new();
+        let mut all = true;
+        if !modal.allow_repeat && modes.len() <= MODES_COMBINED {
+            for bits in 1u32..1 << modes.len() {
+                let n = bits.count_ones();
+                if n < min || n > most {
+                    continue;
+                }
+                let picked = (0..modes.len()).filter(|i| bits & (1 << i) != 0);
+                let mut set: Vec<usize> = picked.map(|i| modes[i]).collect();
+                set.sort_unstable();
+                if self.payable_with_modes(g, extra, modal, &set) {
+                    sets.push(set);
+                } else {
+                    all = false;
+                }
+            }
+        }
+        sets.sort_by_key(|s| (s.len(), s.clone()));
+        Some((modes, most, (!all).then_some(sets)))
     }
 
     /// The most modes, up to `most`, that could be paid for together: `picked` and others

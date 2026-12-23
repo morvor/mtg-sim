@@ -429,6 +429,7 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 allow_repeat: false,
                 available: vec![0, 1],
                 pawprint_budget: Some(3),
+                combinations: None,
             },
         ),
         (

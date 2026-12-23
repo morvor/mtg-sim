@@ -166,9 +166,7 @@ fn spectral_adversary_phased_out_permanents_dont_exist() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     assert_eq!(t.pt(giant), (4, 4));
-    for yes in [true, true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(2));
     t.answer_targets(P0, &[obj(anthem), obj(bears)]);
     let adv = t.enter(P0, "Spectral Adversary");
     t.settle();

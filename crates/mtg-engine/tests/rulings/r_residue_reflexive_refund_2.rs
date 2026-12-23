@@ -432,8 +432,7 @@ fn bloodthirsty_adversary_originals_stay_in_exile() {
         let mut t = TestGame::new(2);
         let bolt = t.graveyard(P0, "Lightning Bolt");
         t.lands(P0, "Mountain", 3);
-        t.answer_yes(P0, true);
-        t.answer_yes(P0, true);
+        t.answer(P0, DecisionKind::Number, Answer::Number(1));
         t.answer_targets(P0, &[obj(bolt)]);
         t.answer_yes(P0, cast);
         t.answer_targets(P0, &[Entity::Player(P1)]);

@@ -663,15 +663,8 @@ impl Renderer<'_> {
             }
             // "You may pay {1}{U} any number of times" (else read with what follows it,
             // `seq_extra`), as a question of its own.
-            Effect::May {
-                who: PlayerRef::You,
-                effect,
-            } if self.names.is_some()
-                && super::custom_extra::paid_any_number_of_times(effect).is_some() =>
-            {
-                let c = super::custom_extra::paid_any_number_of_times(effect);
-                let c = c.map(|c| self.cost(c)).unwrap_or_default();
-                format!("you may pay {c} any number of times")
+            Effect::PayAnyNumberOfTimes { cost } => {
+                format!("you may pay {} any number of times", self.cost(cost))
             }
             Effect::May { who, effect } => self.may(who, effect),
             // "Then each player who searched their library this way shuffles."

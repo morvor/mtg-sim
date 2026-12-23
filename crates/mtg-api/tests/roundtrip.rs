@@ -56,6 +56,7 @@ fn samples(t: &mut TestGame) -> Vec<(Decision, JsonAnswer, Answer)> {
                 allow_repeat: false,
                 available: vec![0, 2],
                 pawprint_budget: None,
+                combinations: None,
             },
             // Option 1 is the second available mode, mode 2.
             JsonAnswer::indices(vec![1, 0]),

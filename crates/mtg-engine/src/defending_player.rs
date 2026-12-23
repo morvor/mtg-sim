@@ -12,16 +12,68 @@
 //! - "If there are multiple defending players that could be chosen, the controller of the
 //!   spell or ability chooses one", when no attacking creature says which it is: by choosing a
 //!   target ([`Game::is_defending_player`]: "target creature defending player controls",
-//!   Yare), or, for "Activate only if defending player controls a snow land" (Arcum's Sleigh),
-//!   one for whom the condition is true ([`condition_holds`]).
+//!   Yare; that player is remembered, [`choose_with_targets`]), or, for "Activate only if
+//!   defending player controls a snow land" (Arcum's Sleigh), one for whom the condition is
+//!   true ([`condition_holds`]).
 
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::object::StackInfo;
 use crate::types::*;
+
+/// Key in `StackInfo::chosen_values` recording the defending player the controller of a spell
+/// or ability chose with its targets ([`choose_with_targets`]).
+const DEFENDER_KEY: u16 = u16::MAX - 1;
 
 /// The defending player the controller of the ability chose ([`condition_holds`]).
 const CHOSEN_DEFENDER: Var = vars::USER + 31_403;
+
+/// Which defending player the controller of the spell or ability `id` chose by choosing
+/// `targets` for `spec`, when there are several and no attacking creature says which it means
+/// (CR 508.5a, 802.2a): the one with whom they're legal. It's that player from then on, for
+/// the spell's other targets, as its targets' legality is checked again (CR 608.2b) and in its
+/// effects.
+pub(crate) fn choose_with_targets(
+    g: &mut Game,
+    spec: &TargetSpec,
+    targets: &[Entity],
+    ctx: &mut Ctx,
+    id: ObjectId,
+) {
+    let several = g
+        .combat
+        .as_ref()
+        .is_some_and(|c| c.defending_players.len() > 1);
+    if !several || targets.is_empty() || g.attacked_by_subject(ctx).is_some() {
+        return;
+    }
+    if !serde_json::to_string(spec).is_ok_and(|s| s.to_lowercase().contains("defending")) {
+        return;
+    }
+    let players = g.combat.as_ref().map(|c| c.defending_players.clone());
+    let chosen = players.into_iter().flatten().find(|p| {
+        let mut ctx = ctx.clone();
+        ctx.set_var(CHOSEN_DEFENDER, vec![Entity::Player(*p)]);
+        targets
+            .iter()
+            .all(|t| g.is_legal_target(spec, *t, &ctx, id))
+    });
+    if let Some(p) = chosen {
+        ctx.set_var(CHOSEN_DEFENDER, vec![Entity::Player(p)]);
+        if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
+            si.chosen_values.insert(DEFENDER_KEY, i64::from(p.0));
+        }
+    }
+}
+
+/// Has `ctx` mean the defending player chosen with the targets of a spell or ability on the
+/// stack ([`choose_with_targets`]).
+pub(crate) fn chosen_before(si: &StackInfo, ctx: &mut Ctx) {
+    if let Some(p) = si.chosen_values.get(&DEFENDER_KEY) {
+        ctx.set_var(CHOSEN_DEFENDER, vec![Entity::Player(PlayerId(*p as u8))]);
+    }
+}
 
 /// The attacking creatures a restriction on blocking them is about.
 fn attackers(r: &mut Restriction) -> Option<&mut Filter> {

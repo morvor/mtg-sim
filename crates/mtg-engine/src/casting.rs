@@ -1320,7 +1320,7 @@ impl Game {
     /// `x` as its X could be paid ([`Game::total_cost_payable`]), with each of its own
     /// repeatable additional costs still to be announced ("you may sacrifice any number of
     /// creatures") paid some number of times (CR 601.2b).
-    fn payable_with_x(
+    pub(crate) fn payable_with_x(
         &self,
         p: PlayerId,
         card: ObjectId,
@@ -2405,24 +2405,26 @@ impl Game {
                 // (CR 702.51a, 702.126a, 702.66a; Chord of Calling's ruling: "first choose
                 // the value for X ... Then you can tap creatures you control to help pay
                 // that cost"): the mana counted is what they leave to pay.
+                // The targets are chosen after X (CR 601.2b, 601.2c): a reduction that
+                // depends on them counts for those that make the spell cheapest ("Spells
+                // you cast that target a creature cost {2} less to cast").
                 let avail = self.max_mana_available(p) as i64;
-                let mut m = avail;
-                for n in avail + 1..=avail + 64 {
-                    let total = self.with_spell_x(id, n, |g| {
-                        g.total_costs_with(p, id, &chars, opt, n as u32, &extra)
-                            .into_iter()
-                            .map(|mut c| {
-                                crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
-                                c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
-                            })
-                            .min()
-                            .unwrap_or(0)
-                    });
-                    if total <= avail {
-                        m = n;
-                    }
-                }
-                m
+                let least = |g: &Game, n: i64| {
+                    g.total_costs_with(p, id, &chars, opt, n as u32, &extra)
+                        .into_iter()
+                        .map(|mut c| {
+                            crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                            c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
+                        })
+                        .min()
+                        .unwrap_or(0)
+                };
+                announcing.undecided(self, |g| {
+                    (avail + 1..=avail + 64)
+                        .rev()
+                        .find(|n| g.with_spell_x(id, *n, |g| least(g, *n)) <= avail)
+                        .unwrap_or(avail)
+                })
             } else {
                 let mut parts: Vec<&CostPart> = extra.parts.iter().collect();
                 if let Some(c) = &opt.alt_cost {
@@ -2488,12 +2490,8 @@ impl Game {
             // of the Worthy's "Noncreature spells your opponents cast with mana value 4 or
             // greater cost {2} more to cast"; Void Winnower's even mana values). A greater
             // one isn't offered, and it's the default.
-            let mut greatest = None;
-            for n in (x_min..=max).rev() {
-                if !x_ok(n) {
-                    continue;
-                }
-                let feasible = self.with_spell_x(id, n, |g| {
+            let feasible = |g: &mut Game, n: i64| {
+                g.with_spell_x(id, n, |g| {
                     let alt_payable = match (&x_values, &opt.alt_cost) {
                         (Some(_), Some(c)) => {
                             crate::x_cost_filters::payable_with_x(g, p, Some(id), c, n)
@@ -2505,12 +2503,12 @@ impl Game {
                             g, p, id, &chars, opt, &extra, &cast_info, n,
                         )
                         && !g.proposed_cast_prohibited(p, card, id, n)
-                });
-                if feasible {
-                    greatest = Some(n);
-                    break;
-                }
-            }
+                })
+            };
+            let greatest = announcing.undecided(self, |g| {
+                let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
+                values.find(|n| feasible(g, *n))
+            });
             if let Some(n) = greatest {
                 max = n;
             }
@@ -2521,9 +2519,11 @@ impl Game {
             if crate::costs_export::recording() {
                 let n = max + 1;
                 let allowed = x_ok(n) && x_cap.is_none_or(|c| n <= c);
-                crate::costs_export::x_next_spell(
-                    self, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
-                );
+                announcing.undecided(self, |g| {
+                    crate::costs_export::x_next_spell(
+                        g, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
+                    )
+                });
             }
             let answer = self.ask(
                 p,

@@ -301,9 +301,10 @@ fn vg5_spells_about_damage() {
             t.lands(P0, "Wastes", 1);
             assert!(t.cast(P0, c).target(other).try_go().is_err(), "undamaged");
             t.clear_answers();
+            t.lands(P0, "Wastes", 1);
             t.cast(P0, c).target(hurt).go();
             offers(t, &[obj(hurt), obj(other), obj(src)], &[obj(axe), pl(P1)]);
-            assert_eq!(open_mana(t, P0), 2, "{{B}}");
+            assert_eq!(open_mana(t, P0), 3, "{{B}}");
             t.resolve_all();
             assert_eq!(t.zone(hurt), Zone::Graveyard(P1));
             assert!(t.on_battlefield(other));

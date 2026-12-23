@@ -5280,6 +5280,13 @@ pub enum Effect {
         times: Value,
         effect: Box<Effect>,
     },
+    /// "You may pay [cost] any number of times" (CR 608.2d): the controller chooses how many
+    /// times, then pays the cost that often; X is that number for the instructions after it
+    /// and the reflexive abilities it creates ("when you pay this cost one or more times ...
+    /// that many", CR 603.12a). See [`crate::pay_times`].
+    PayAnyNumberOfTimes {
+        cost: Cost,
+    },
     /// "[instructions]. If [condition], repeat this process." / "You may repeat this
     /// process any number of times.": the process (`body`) is performed, and performed
     /// again, with new choices, after each pass in which it performed

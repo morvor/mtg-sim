@@ -213,49 +213,14 @@ fn resolves_for_the_nth_time(l: &str, b: &mut Builder) -> Option<Effect> {
     })
 }
 
-/// Variables used while paying a cost any number of times.
-const PAID_COUNT: Var = vars::USER + 90;
-const PAID_STOP: Var = vars::USER + 91;
-
-/// "pay {cost} any number of times": the player pays it as many times as they choose
-/// (and can); "that many" is the number of payments (bound to X).
+/// "[you may] pay {cost} any number of times": how often is one choice, 0 included (the "you
+/// may" isn't another, `effects::parse_clause`); "that many" is the number of payments
+/// (bound to X).
 fn pay_any_number_of_times(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = l.strip_prefix("pay ")?;
     let c = r.strip_suffix(" any number of times")?;
     let cost = crate::oracle::keywords::parse_keyword_cost(c)?;
-    let pay_once = Effect::If {
-        cond: Condition::Compare(Value::Var(PAID_STOP), Cmp::Eq, Value::c(0)),
-        then: Box::new(Effect::PayOptional {
-            who: PlayerRef::You,
-            cost,
-            then: Box::new(Effect::StoreValue {
-                var: PAID_COUNT,
-                value: Value::Sum(vec![Value::Var(PAID_COUNT), Value::c(1)]),
-            }),
-            otherwise: Box::new(Effect::StoreValue {
-                var: PAID_STOP,
-                value: Value::c(1),
-            }),
-        }),
-        otherwise: Box::new(Effect::Noop),
-    };
-    Some(Effect::Seq(vec![
-        Effect::StoreValue {
-            var: PAID_COUNT,
-            value: Value::c(0),
-        },
-        Effect::StoreValue {
-            var: PAID_STOP,
-            value: Value::c(0),
-        },
-        Effect::Repeat {
-            times: Value::c(30),
-            effect: Box::new(pay_once),
-        },
-        Effect::SetX {
-            value: Value::Var(PAID_COUNT),
-        },
-    ]))
+    Some(Effect::PayAnyNumberOfTimes { cost })
 }
 
 /// "When you pay this cost one or more times, [effect]": a reflexive triggered ability

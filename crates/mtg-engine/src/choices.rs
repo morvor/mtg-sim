@@ -160,6 +160,15 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
             // CR 801.5a: a player within the chooser's range of influence.
             .filter(|q| crate::multiplayer::range::player_in_range(g, p, *q))
             .collect();
+            // CR 608.2d: one that what follows can be done with ("you may attach a Curse
+            // attached to you to one of your opponents").
+            let cands = match ctx.vars.remove(&crate::draw_rules::PLAYERS_LEFT) {
+                Some(left) if cands.iter().any(|q| left.contains(&Entity::Player(*q))) => {
+                    let left = |q: &PlayerId| left.contains(&Entity::Player(*q));
+                    cands.into_iter().filter(left).collect()
+                }
+                _ => cands,
+            };
             // "Choose an opponent", and "an opponent [does something]" (the controller
             // picks the opponent, `choosing_opponent`): offered in turn order from the
             // next opponent, who is the default.

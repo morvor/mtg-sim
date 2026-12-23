@@ -93,6 +93,11 @@ pub enum Decision {
         /// have in total (a mode's pawprints are the `{P}` symbols that begin its text).
         #[serde(default)]
         pawprint_budget: Option<u32>,
+        /// For modes with costs of their own (CR 700.2h), if some sets of the available ones
+        /// couldn't be paid for together with the rest of the spell's cost: the sets that
+        /// could (each in ascending order). `None`: any of them within `min` and `max`.
+        #[serde(default)]
+        combinations: Option<Vec<Vec<usize>>>,
     },
     /// Announce X (CR 107.3). Answer `Number`, from `min` to `max`: the text of the
     /// spell or ability may limit it ("X can't be 0", CR 107.3a).
