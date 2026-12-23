@@ -1252,41 +1252,89 @@ impl Game {
             &given,
             opt.permission.as_ref(),
         );
-        let mana_cost = opt
-            .alt_cost
-            .is_none()
-            .then_some(given.mana_cost.as_ref())
-            .flatten();
+        // With the cost of a mode it must have, for one value of X.
         let payable = |x: u32| {
-            let costs = self.base_total_costs(p, card, &given, opt, x);
-            costs.into_iter().any(|mut cost| {
-                if x > 0 {
-                    cost = crate::kwa::bending::with_waterbend_x(cost, x);
-                }
-                crate::cost_rules::spend_any_type(self, p, card, &mut cost);
-                crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
-                crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
-                crate::kw::payable_otherwise(self, p, card, &given, &opt.method, &mut cost);
-                let perm = opt.permission.as_ref();
-                self.can_pay_spell_cost_with_terms(p, &cost, card, &given, perm, x)
-            })
+            let with = |extra: &Cost| self.payable_with_x(p, card, &given, opt, extra, x);
+            let mut ctx = ctx.clone();
+            ctx.x = x as i32;
+            with(&Cost::free())
+                && crate::cost_choices::some_mode_payable(self, card, &given, &ctx, targets, &with)
         };
         if !zero {
             return others.any(|x| possible(x) && payable(x));
         }
-        if payable(0) {
-            return true;
-        }
-        // Under a minimum total cost (Trinisphere), the X of a "waterbend {X}" cost can make
-        // up the mana the minimum adds to X = 0, and artifacts and creatures can pay it (CR
-        // 601.2f, 701.67b).
-        let costs = self.base_total_costs(p, card, &given, opt, 0);
-        if !costs.iter().any(crate::kwa::bending::waterbends_x) {
-            return false;
-        }
-        let face_down = matches!(opt.method, CastMethod::FaceDown(_));
-        let min = crate::cast_rules::minimum_spell_cost(self, p, card, &given, face_down);
-        (1..=min).any(|x| possible(x) && payable(x))
+        payable(0)
+            || self
+                .xs_within_the_minimum(p, card, &given, opt, &Cost::free())
+                .any(|x| possible(x) && payable(x))
+    }
+
+    /// Whether the total cost of casting `card` with `opt` and the additional costs `extra`
+    /// could be paid (CR 601.2f–h), before X is announced: an optimistic check, never ruling
+    /// out a cost that could.
+    pub(crate) fn total_cost_payable(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+    ) -> bool {
+        let payable = |x: u32| self.payable_with_x(p, card, chars, opt, extra, x);
+        payable(0)
+            || self
+                .xs_within_the_minimum(p, card, chars, opt, extra)
+                .any(payable)
+    }
+
+    /// Under a minimum total cost (Trinisphere), the X of a "waterbend {X}" cost can make up
+    /// the mana the minimum adds to X = 0, and artifacts and creatures can pay it (CR 601.2f,
+    /// 701.67b): the values of X that do.
+    fn xs_within_the_minimum(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+    ) -> std::ops::RangeInclusive<u32> {
+        let costs = self.total_costs_with(p, card, chars, opt, 0, extra);
+        let min = if costs.iter().any(crate::kwa::bending::waterbends_x) {
+            let face_down = matches!(opt.method, CastMethod::FaceDown(_));
+            crate::cast_rules::minimum_spell_cost(self, p, card, chars, face_down)
+        } else {
+            0
+        };
+        1..=min
+    }
+
+    /// Whether the total cost of casting `card` with `opt`, the additional costs `extra` and
+    /// `x` as its X could be paid ([`Game::total_cost_payable`]).
+    fn payable_with_x(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+        x: u32,
+    ) -> bool {
+        let mana_cost = opt
+            .alt_cost
+            .is_none()
+            .then_some(chars.mana_cost.as_ref())
+            .flatten();
+        let costs = self.total_costs_with(p, card, chars, opt, x, extra);
+        costs.into_iter().any(|mut cost| {
+            if x > 0 {
+                cost = crate::kwa::bending::with_waterbend_x(cost, x);
+            }
+            crate::cost_rules::spend_any_type(self, p, card, &mut cost);
+            crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
+            crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
+            crate::kw::payable_otherwise(self, p, card, chars, &opt.method, &mut cost);
+            self.can_pay_spell_cost_with_terms(p, &cost, card, chars, opt.permission.as_ref(), x)
+        })
     }
 
     /// Whether `p` may cast `card` while a spell or ability resolves (CR 608.2g): only the
@@ -2155,8 +2203,18 @@ impl Game {
 
         // 601.2b: optional additional costs (kicker etc.) and X.
         let mut extra = Cost::free();
+        let announcing = crate::cost_choices::Announcing {
+            p,
+            id,
+            chars: &chars,
+            opt,
+        };
         for (name, cost, repeatable) in crate::keyword_impls::optional_additional_costs(self, id) {
             if repeatable {
+                let max = announcing.most_times(self, &extra, &cast_info.paid, &name, &cost);
+                if max == Some(0) {
+                    continue;
+                }
                 // More times than the player could possibly pay for (each time costs at
                 // least one mana or one permanent) is unpayable whatever the number, so the
                 // number an agent answers is bounded before the cost is built up from it.
@@ -2170,6 +2228,7 @@ impl Game {
                         source: id,
                         name: name.to_string(),
                         repeatable: true,
+                        max,
                     },
                 ) {
                     // (Bounded before it's cut to 32 bits: 2³² + 1 isn't once.)
@@ -2187,15 +2246,15 @@ impl Game {
                     cast_info.times_kicked += n;
                     cast_info.paid.push("kicker".into());
                 }
-            } else if (self.can_pay_cost_optimistic(p, &cost, Some(id), &chars)
-                || self.total_payable_with(p, id, &chars, opt, &extra, &cost))
+            } else if announcing.may_pay(self, &extra, &cast_info.paid, &name, &cost)
                 && matches!(
                     self.ask(
                         p,
                         Decision::OptionalCost {
                             source: id,
                             name: name.to_string(),
-                            repeatable: false
+                            repeatable: false,
+                            max: None,
                         }
                     ),
                     Answer::Bool(true)
@@ -2214,7 +2273,7 @@ impl Game {
         }
         // CR 601.2b: the spell's own optional additional costs and choices between
         // additional costs ("you may behold a Dragon", "behold a Kithkin or pay {2}").
-        crate::cost_choices::announce(self, p, id, &chars, &mut extra, &mut cast_info.paid)?;
+        crate::cost_choices::announce(self, &announcing, &mut extra, &mut cast_info.paid)?;
         // CR 601.2b: choices keywords record with the costs (e.g. promising a gift).
         crate::kw::announce_choices(self, p, id, &mut cast_info.paid);
         // CR 601.2b: choices the way it's cast calls for (e.g. emerge's sacrifice).
@@ -2497,7 +2556,8 @@ impl Game {
             body = Body::default();
         }
         body = crate::keyword_impls::adjust_spell_body(self, id, body);
-        if !self.choose_modes_and_targets(id, &body, &mut ctx) {
+        let costs = Some((&announcing, &extra));
+        if !self.choose_spell_modes_and_targets(id, &body, &mut ctx, costs) {
             return Err(Illegal("no legal targets / modes".into()));
         }
 
@@ -2915,7 +2975,8 @@ impl Game {
                     self.eval_value(v, &ctx).max(0) as u32
                 });
                 // "If that spell doesn't target a creature you control, it costs {8} more
-                // to cast this way" (its targets are chosen by now, CR 601.2c).
+                // to cast this way" (its targets are chosen by now, CR 601.2c, unless it's
+                // only being judged whether it could be paid for).
                 let unless = c
                     .terms
                     .cost_increase_unless_targets
@@ -2923,7 +2984,9 @@ impl Game {
                     .map_or(0, |(n, f)| {
                         let ctx = Ctx::new(c.source, p);
                         let targets = Filter::Targets(Box::new(f.clone()));
-                        if self.matches(card, &targets, &ctx) {
+                        if crate::spell_costs::undecided(self, card)
+                            || self.matches(card, &targets, &ctx)
+                        {
                             0
                         } else {
                             *n
@@ -3025,6 +3088,9 @@ impl Game {
                 _ => false,
             };
             if applies {
+                crate::kw::cost_modifier_values::note_undecided_targets(
+                    self, card, &cm.change, &mut ctx,
+                );
                 changes.add(self, &mut cost, &cm.change, &ctx);
             }
         }
@@ -4122,25 +4188,6 @@ impl Game {
 
     /// Optimistic check that a cost could be paid (counts potential mana from untapped
     /// sources without solving colors exactly).
-    /// Whether the total cost of the spell `id` being cast, with the additional costs
-    /// announced so far (`extra`) and `more`, could be paid (optimistically): cost
-    /// reductions apply to the additional costs too (CR 601.2f).
-    fn total_payable_with(
-        &self,
-        p: PlayerId,
-        id: ObjectId,
-        chars: &Characteristics,
-        opt: &CastOption,
-        extra: &Cost,
-        more: &Cost,
-    ) -> bool {
-        let mut with = extra.clone();
-        add_cost(&mut with, more);
-        self.total_costs_with(p, id, chars, opt, 0, &with)
-            .iter()
-            .any(|total| self.can_pay_cost_optimistic(p, total, Some(id), chars))
-    }
-
     pub fn can_pay_cost_optimistic(
         &self,
         p: PlayerId,

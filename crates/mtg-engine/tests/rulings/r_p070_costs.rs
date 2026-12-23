@@ -8,7 +8,7 @@
 
 use crate::r_p070_common::*;
 use mtg_engine::card::card;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType::*;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -97,12 +97,16 @@ fn eye_of_the_storm_copy_of_a_replicate_spell_can_be_replicated() {
     let tot = t.hand(P0, "Train of Thought");
     mana(&mut t, P0, U, 1);
     mana(&mut t, P0, C, 1);
-    // Cast without replicating; its copy is replicated twice ({1}{U} each).
-    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(0));
+    // Replicating it can't be paid for, so it isn't offered (CR 118.3); its copy is
+    // replicated twice ({1}{U} each).
     t.answer_yes(P0, true);
     t.answer(P0, DecisionKind::OptionalCost, Answer::Number(2));
     let hand = t.hand_size(P0);
     t.cast(P0, tot).go();
+    assert!(!t
+        .asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::OptionalCost { .. })));
     mana(&mut t, P0, U, 2);
     mana(&mut t, P0, C, 2);
     t.resolve_all();

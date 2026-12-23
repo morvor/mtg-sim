@@ -377,21 +377,19 @@ fn bargain_only_targets_are_chosen_only_if_bargained() {
     // Brave the Wilds: "If this spell was bargained, target land you control becomes a 3/3
     // Elemental creature with haste that's still a land. Search your library for a basic
     // land card, reveal it, put it into your hand, then shuffle."
-    // P0 controls no land (Llanowar Elves pays {G}): it can't be bargained...
+    // P0 controls no land (Llanowar Elves pays {G}): it can't be bargained, so that isn't
+    // offered, but it can be cast without bargaining: no target is needed.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Llanowar Elves");
     let food = create_token(&mut t, P0, "Food");
     let basic = t.library_top(P0, "Forest");
     let c = t.hand(P0, "Brave the Wilds");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-    t.answer_choose(P0, &[Entity::Object(food)]);
-    assert!(t.cast(P0, c).try_go().is_err());
-    assert!(t.on_battlefield(food));
-    assert_eq!(t.zone(c), Zone::Hand(P0));
-    // ... but it can be cast without bargaining: no target is needed.
-    t.clear_answers();
-    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
     let spell = t.cast(P0, c).go();
+    assert!(!t
+        .asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::OptionalCost { .. })));
     assert!(t.g.obj(spell).stack.as_ref().unwrap().chosen[0]
         .targets
         .iter()
