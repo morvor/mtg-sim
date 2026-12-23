@@ -4756,10 +4756,44 @@ pub fn combat_trigger_matches(
                         g.player_rel_matches(*attacker, *ap, ctx)
                             && g.player_rel_matches(*defender, *dp, ctx)
                     })
-                    .map(|((_, dp), v)| EventInfo {
+                    .map(|((ap, dp), v)| EventInfo {
                         player: Some(dp),
                         amount: v.len() as i32,
                         objects: v,
+                        attacking_player: Some(ap),
+                        ..Default::default()
+                    })
+                    .collect(),
+            )
+        }
+        (
+            TriggerCond::PlayerAttacksRecipient {
+                attacker,
+                recipient,
+            },
+            Event::AttackersDeclared { attackers, .. },
+        ) => {
+            let mut by: Vec<((PlayerId, Entity), Vec<ObjectId>)> = Vec::new();
+            for (a, t) in attackers {
+                let ap = g.obj(*a).controller;
+                if !g.player_rel_matches(*attacker, ap, ctx)
+                    || !recipient_matches(g, recipient, *t, ctx)
+                {
+                    continue;
+                }
+                match by.iter_mut().find(|(k, _)| *k == (ap, *t)) {
+                    Some((_, v)) => v.push(*a),
+                    None => by.push(((ap, *t), vec![*a])),
+                }
+            }
+            Some(
+                by.into_iter()
+                    .map(|((ap, t), v)| EventInfo {
+                        player: Some(entity_defender(g, t)),
+                        other: t.object(),
+                        amount: v.len() as i32,
+                        objects: v,
+                        attacking_player: Some(ap),
                         ..Default::default()
                     })
                     .collect(),

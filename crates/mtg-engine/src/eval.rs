@@ -1511,6 +1511,13 @@ impl Game {
                 .eval_sel(inner, ctx)
                 .into_iter()
                 .map(|e| match e {
+                    // (A milled card that a replacement effect revealed and put into a
+                    // hidden zone is already as it last existed: `Effect::Mill`.)
+                    Entity::Object(o)
+                        if matches!(self.obj(o).zone, Zone::Library(_)) && !self.is_live(o) =>
+                    {
+                        e
+                    }
                     Entity::Object(o) => Entity::Object(self.obj(o).prev.unwrap_or(o)),
                     p => p,
                 })

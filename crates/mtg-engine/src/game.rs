@@ -846,6 +846,13 @@ pub struct Game {
     /// on the battlefield, which "if [a permanent] would enter" effects check (CR 614.12;
     /// `Game::replace_rec`).
     pub(crate) entering_chars: Option<(ObjectId, Box<Characteristics>)>,
+    /// While a process milling a library is about to repeat forever (CR 733.3,
+    /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
+    /// back into the library over one that puts it elsewhere.
+    pub(crate) must_not_return_to_library: bool,
+    /// Whether a card moved since this was last cleared whose owner could choose between
+    /// those two kinds of effects.
+    pub(crate) library_return_was_a_choice: bool,
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
@@ -1043,6 +1050,8 @@ impl Game {
             step_start_actions: vec![],
             entering: vec![],
             entering_chars: None,
+            must_not_return_to_library: false,
+            library_return_was_a_choice: false,
             token_attach: None,
             token_counters: vec![],
             token_attack_options: vec![],

@@ -734,6 +734,7 @@ impl Game {
                     BatchPer::ObjectController => {
                         self.event_object_controller(i).map(Entity::Player)
                     }
+                    BatchPer::AttackingPlayer => i.attacking_player.map(Entity::Player),
                 };
                 let mut groups: Vec<Vec<EventInfo>> = Vec::new();
                 let mut group_extra: Vec<usize> = Vec::new();
@@ -1889,6 +1890,7 @@ impl Game {
                                 player: Some(d),
                                 amount: objects.len() as i32,
                                 objects,
+                                attacking_player: Some(ap),
                                 ..Default::default()
                             });
                         }

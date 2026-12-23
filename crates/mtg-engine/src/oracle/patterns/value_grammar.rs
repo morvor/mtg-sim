@@ -1835,6 +1835,17 @@ fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     if let Some((stat, x)) = stat_word(r) {
         let x = x.strip_prefix(" among ")?;
+        // "the greatest mana value among the milled cards" (Heretic's Punishment): all of
+        // them, one put into a hidden zone instead included (`Effect::Mill`).
+        if let Some(rest) = x.strip_prefix("the milled cards") {
+            if super::dig_grammar::dug(b) && word_end(rest) {
+                let milled = Sel::Matching(Box::new(Sel::Var(vars::IT)), Filter::Card);
+                return Some((
+                    Value::Aggregate(op, stat, Box::new(milled)),
+                    rest.to_string(),
+                ));
+            }
+        }
         let (f, rest) = objects(x, b)?;
         // Several kinds of objects joined by "and" ("other Dragons you control and Dragon
         // cards in your graveyard"): the extreme of either group.

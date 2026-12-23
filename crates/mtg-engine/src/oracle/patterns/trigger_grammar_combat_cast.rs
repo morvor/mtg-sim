@@ -1313,34 +1313,37 @@ fn player_attacks(r: &str) -> Option<Parsed> {
     if who != PlayerRel::Opponent {
         return None;
     }
-    // Attacks on you or your planeswalkers: "that player" is the attacking player.
+    // Attacks on you or your planeswalkers: "that player" is the opponent who attacked, for
+    // each of whom it triggers (CR 508.3e).
     let pw = || {
         Filter::and(vec![
             Filter::Type(CardType::Planeswalker),
             Filter::ControlledBy(PlayerRel::You),
         ])
     };
-    let attacker = PlayerRef::ActivePlayer;
+    let attacker = PlayerRef::AttackingPlayer;
+    let attacks = |recipient| TriggerCond::PlayerAttacksRecipient {
+        attacker: who,
+        recipient,
+    };
     match t {
-        "a planeswalker you control with one or more creatures" => Some((
-            TriggerCond::IsAttacked(DamageRecipient::Object(pw())),
-            Sel::None,
-            attacker,
-        )),
+        "a planeswalker you control with one or more creatures" => {
+            Some((attacks(DamageRecipient::Object(pw())), Sel::None, attacker))
+        }
         "one or more planeswalkers you control" => Some((
             TriggerCond::Batched {
-                trigger: Box::new(TriggerCond::IsAttacked(DamageRecipient::Object(pw()))),
-                per: BatchPer::Batch,
+                trigger: Box::new(attacks(DamageRecipient::Object(pw()))),
+                per: BatchPer::AttackingPlayer,
             },
             Sel::None,
             attacker,
         )),
         "you and/or one or more planeswalkers you control" => Some((
             TriggerCond::Batched {
-                trigger: Box::new(TriggerCond::IsAttacked(
-                    DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You),
-                )),
-                per: BatchPer::Batch,
+                trigger: Box::new(attacks(DamageRecipient::PlayerOrPlaneswalker(
+                    PlayerRel::You,
+                ))),
+                per: BatchPer::AttackingPlayer,
             },
             Sel::None,
             attacker,

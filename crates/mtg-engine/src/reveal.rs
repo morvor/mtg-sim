@@ -81,6 +81,11 @@ pub fn reveal_in(g: &mut Game, p: PlayerId, cards: &[ObjectId], ctx: Option<&Ctx
     }
 }
 
+/// Whether `e` is the card `c` being revealed ([`reveal_in`]).
+pub fn is_reveal_of(e: &Event, c: ObjectId) -> bool {
+    matches!(e, Event::Custom { name, obj, .. } if name == REVEALED && *obj == Some(c))
+}
+
 /// Whether a triggered ability that triggered on `card` being revealed is still waiting to
 /// be put on the stack or is on the stack.
 fn trigger_pending_for(g: &Game, card: ObjectId) -> bool {
