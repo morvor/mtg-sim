@@ -79,7 +79,8 @@ Rows 31, 39, 40, 41, 74 (researched by an agent; not yet put to the user):
   ability ... will trigger" (https://magic.wizards.com/en/news/feature/star-trek-release-notes). Daniel Kitachewsky, L3, Rules NetRep,
   Mar 18, 2013: such an ability isn't a continuous effect, so 514.2 doesn't end it (https://apps.magicjudges.org/forum/topic/3362/).
   Covers delayed triggered abilities only.
-- **40 (keep; costs split).** Nathan Long, NetRep, 2017 (https://apps.magicjudges.org/forum/topic/35701/); Kitachewsky, 2013
+- **40 (keep; costs split).** (Nathan Long's 2017 answer, topic 35701, first cited here, was overtaken by CR 614.16: don't cite it. The half about Hero of Bretagard
+  and Ranar stays provisional and is asked again as item 6 of user-list-dec23.md.) Kitachewsky, 2013
   (https://apps.magicjudges.org/forum/topic/2591/?page=2); Long, 2014 (https://apps.magicjudges.org/forum/topic/11458/): applying a
   replacement effect doesn't make it the cause. For counting costs: Firesong and Sunspeaker's 2018 ruling, "cost or effect".
 - **31 (switch, medium).** "Daxos celestial dawn" thread: Dawn's "only" is a restriction and beats the permission (search):
