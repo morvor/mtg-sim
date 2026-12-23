@@ -80,8 +80,15 @@ pub(crate) fn same_name_groups(
             add(&chars(&first).name, all);
         }
     }
-    // In the order the last permanent of each group is found.
+    // The players choose in APNAP order (CR 101.4), each in the order the last permanent of
+    // each group is found.
+    let turn_order = g.apnap();
     let place = |id: &ObjectId| perms.iter().position(|x| x == id);
-    out.sort_by_key(|(_, _, v)| v.last().map(place));
+    out.sort_by_key(|(p, _, v)| {
+        (
+            turn_order.iter().position(|q| q == p),
+            v.last().and_then(place),
+        )
+    });
     out
 }

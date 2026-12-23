@@ -287,3 +287,29 @@ fn legend_rule_a_permanent_kept_for_every_name_it_shares_stays() {
     assert!(!t.on_battlefield(bears));
     assert!(!t.on_battlefield(giant));
 }
+
+/// Two players each control two legendary permanents with the same name: the active player
+/// chooses first, whoever's permanents have been on the battlefield longer.
+#[test]
+fn legend_rule_choices_of_several_players_are_made_in_apnap_order() {
+    cr!("704.5j", "101.4");
+    interp!("legend-rule-groups-shared-names-transitively");
+    for active in [P0, P1] {
+        let mut t = TestGame::new(2);
+        t.set_step(active, Step::PrecombatMain);
+        for p in [P0, P1] {
+            t.battlefield(p, "Isamaru, Hound of Konda");
+            t.battlefield(p, "Isamaru, Hound of Konda");
+        }
+        let from = t.asked().len();
+        t.settle();
+        let asked: Vec<PlayerId> = t.asked()[from..]
+            .iter()
+            .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
+            .map(|(p, _)| *p)
+            .collect();
+        let other = if active == P0 { P1 } else { P0 };
+        assert_eq!(asked, vec![active, other]);
+        assert_eq!(t.named_on_battlefield("Isamaru, Hound of Konda").len(), 2);
+    }
+}
