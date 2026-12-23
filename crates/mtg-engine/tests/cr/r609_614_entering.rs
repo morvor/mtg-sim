@@ -500,8 +500,11 @@ fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_i
     // graveyard." Overlaid Terrain: "As this enchantment enters, sacrifice all lands you
     // control." Either enters as a Forest returns to its owner's hand: the Forest is still
     // on the battlefield, but it can't be sacrificed.
-    cr!("614.13a", "614.6", "614.1c");
-    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    cr!("614.13a", "614.6", "614.1c", "118.3");
+    interp!(
+        "what-moves-with-an-entering-permanent-isnt-used-for-its-entering",
+        "enter-sacrifice-instead-partial"
+    );
     for name in ["Lotus Vale", "Overlaid Terrain"] {
         for leaving_first in [true, false] {
             // (With one other land, Lotus Vale can't be put onto the battlefield.)
@@ -525,10 +528,16 @@ fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_i
                 t.settle();
                 let case = format!("{name}, {leaving_first}, {others} other lands");
                 assert_eq!(t.zone(t.g.current(forest)), Zone::Hand(P0), "{case}");
-                for l in &lands {
-                    assert_eq!(t.zone(t.g.current(*l)), Zone::Graveyard(P0), "{case}");
-                }
                 let enters = name == "Overlaid Terrain" || others == 2;
+                for l in &lands {
+                    // (One land isn't sacrificed for Lotus Vale, which needs two.)
+                    let zone = if enters {
+                        Zone::Graveyard(P0)
+                    } else {
+                        Zone::Battlefield
+                    };
+                    assert_eq!(t.zone(t.g.current(*l)), zone, "{case}");
+                }
                 assert_eq!(
                     t.named_on_battlefield(name).len(),
                     enters as usize,
