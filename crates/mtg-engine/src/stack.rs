@@ -2070,9 +2070,10 @@ impl Game {
                 cast: Some(si.cast.clone()),
                 ..Default::default()
             };
-            // It enters under the control of the spell's controller, who may not be its
-            // controller by default (CR 608.3a, 110.2b; `Game::default_controller`).
-            etb.controller = Some(o.controller);
+            // The permanent's controller by default is the player who put the spell on the
+            // stack; an effect that gave another player control of the spell keeps
+            // applying to the permanent (CR 110.2b, 112.4).
+            etb.controller = Some(o.base_controller);
             if o.face_down {
                 etb.face_down = Some(match &si.cast.method {
                     CastMethod::FaceDown(k) => *k,
