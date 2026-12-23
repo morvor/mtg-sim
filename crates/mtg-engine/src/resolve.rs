@@ -729,6 +729,7 @@ impl Game {
                     res.retain(|o| self.obj(*o).zone == Zone::Battlefield);
                     self.link_to_creator(ctx, &res);
                 }
+                crate::zones::note_moved_to_hidden(self, ctx, &res);
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "... return it to the battlefield. If you do, ...": whether it moved
                 // (it may not, CR 400.7, 712.11a).

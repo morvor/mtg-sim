@@ -362,6 +362,41 @@ pub fn exiled_card_lki(g: &Game, sel: &Sel, o: ObjectId, ctx: &Ctx) -> ObjectId 
     }
 }
 
+/// The objects the effect being resolved has moved from a public zone to a hidden one, as
+/// the new objects they became there ([`note_moved_to_hidden`]).
+pub const MOVED_TO_HIDDEN: Var = vars::USER + 43501;
+
+/// Records what an instruction moved from a public zone to a hidden zone: a later
+/// instruction that requires information from it uses its last known information ("return
+/// another creature you control to its owner's hand, then put a number of +1/+1 counters
+/// equal to that creature's power on ~", CR 608.2h; read by [`moved_to_hidden_lki`]).
+pub fn note_moved_to_hidden(g: &Game, ctx: &mut Ctx, moved: &[ObjectId]) {
+    let hidden: Vec<Entity> = moved
+        .iter()
+        .filter(|o| {
+            let o = g.obj(**o);
+            !o.zone.is_public() && o.prev.is_some_and(|p| g.obj(p).zone.is_public())
+        })
+        .map(|o| Entity::Object(*o))
+        .collect();
+    if !hidden.is_empty() {
+        ctx.vars.entry(MOVED_TO_HIDDEN).or_default().extend(hidden);
+    }
+}
+
+/// `e` as information is read from it (CR 608.2h): an object the effect being resolved has
+/// moved from a public zone to a hidden zone, as it last existed in the public zone.
+pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
+    let moved = ctx
+        .vars
+        .get(&MOVED_TO_HIDDEN)
+        .is_some_and(|v| v.contains(&e));
+    e.object()
+        .filter(|_| moved)
+        .and_then(|o| g.obj(o).prev)
+        .map_or(e, Entity::Object)
+}
+
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
 /// ("the revealed card"): as they are in the hand, or as they last existed there.
 pub const COST_REVEALED: Var = vars::USER + 7522;
