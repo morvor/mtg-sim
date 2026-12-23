@@ -1633,11 +1633,11 @@ impl Game {
                 )
             })
             .collect();
-        if !milled.is_empty() {
-            self.emit(Event::Milled {
-                player: p,
-                cards: milled.clone(),
-            });
+        // Those revealed and put into a hidden zone were milled too ("whenever an opponent
+        // mills one or more cards").
+        let cards: Vec<ObjectId> = milled.iter().chain(&seen).copied().collect();
+        if !cards.is_empty() {
+            self.emit(Event::Milled { player: p, cards });
         }
         (milled, seen)
     }

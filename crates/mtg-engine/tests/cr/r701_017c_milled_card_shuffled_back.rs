@@ -351,7 +351,7 @@ fn palantir_of_orthanc_counts_a_milled_card_shuffled_back() {
     t.g.recompute();
     t.answer_yes(P1, false);
     t.set_step(P0, Step::PostcombatMain);
-    go_to(&mut t, Step::End);
+    crate::r506_common::go_to(&mut t, Step::End);
     t.resolve_all();
     assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
     // 11 + 4 + 6
@@ -368,9 +368,62 @@ fn rad_counters_count_a_nonland_card_shuffled_back() {
     set_library(&mut t, P0, &["Darksteel Colossus", "Island", "Shock"]);
     t.g.add_counters(Entity::Player(P0), "rad", 3, None);
     t.set_step(P0, Step::Draw);
-    let ok = t.g.run_until(10_000, |g| g.turn.step == Step::BeginningOfCombat);
+    let ok =
+        t.g.run_until(10_000, |g| g.turn.step == Step::BeginningOfCombat);
     assert!(ok);
     assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
     assert_eq!(t.life(P0), 18);
     assert_eq!(t.g.player(P0).counters.get("rad").copied().unwrap_or(0), 1);
+}
+
+/// "Whenever [cards] are milled" and "whenever a player mills [cards]" ask what was milled,
+/// not where it ended up: exiled instead, or revealed and shuffled into the library.
+#[test]
+fn abilities_that_trigger_on_milling_count_a_card_shuffled_back() {
+    cr!("701.17a", "701.17c", "608.2i");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    for (card, creature) in [("Darksteel Colossus", true), ("Nexus of Fate", false)] {
+        // "Whenever one or more nonland cards are milled, draw a card, then put a +1/+1
+        // counter on this creature."
+        let mut t = game(&[card, "Island", "Island"]);
+        let queen = t.battlefield(P0, "Mirelurk Queen");
+        // "Whenever a player mills one or more creature cards, you create a 1/1 black Horror
+        // creature token."
+        t.battlefield(P0, "Zellix, Sanity Flayer");
+        // "Whenever an opponent ... mills one or more cards, put a +1/+1 counter on each
+        // Advisor you control."
+        let advisors = t.battlefield(P0, "Lo and Li, Royal Advisors");
+        t.library_top(P0, "Island");
+        t.g.mill(P1, 1);
+        t.resolve_all();
+        assert_eq!((t.graveyard_size(P1), t.library_size(P1)), (0, 3));
+        assert_eq!(t.counters(queen, "+1/+1"), 1, "{card}");
+        assert_eq!(t.counters(advisors, "+1/+1"), 1, "{card}");
+        let horrors = t.g.permanents().filter(|o| o.is_token()).count();
+        assert_eq!(horrors, usize::from(creature), "{card}");
+    }
+}
+
+/// The Wise Mothman: "... where X is the number of nonland cards milled this way."
+#[test]
+fn the_wise_mothman_counts_the_cards_shuffled_back_and_exiled() {
+    cr!("701.17a", "608.2i");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    for exile in [false, true] {
+        let mut t = game(&["Darksteel Colossus", "Shock", "Island", "Forest"]);
+        let bears = [
+            t.battlefield(P0, "Grizzly Bears"),
+            t.battlefield(P0, "Grizzly Bears"),
+            t.battlefield(P0, "Grizzly Bears"),
+        ];
+        t.battlefield(P0, "The Wise Mothman");
+        if exile {
+            t.battlefield(P0, "Rest in Peace");
+        }
+        t.answer_targets(P0, &bears.map(Entity::Object)[..2]);
+        t.g.mill(P1, 3);
+        t.resolve_all();
+        let n: u32 = bears.iter().map(|b| t.counters(*b, "+1/+1")).sum();
+        assert_eq!(n, 2, "exiled: {exile}");
+    }
 }
