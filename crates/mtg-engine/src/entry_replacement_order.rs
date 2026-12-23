@@ -9,7 +9,11 @@
 //! the replacement effect of any of them.") give that choice to the player, whichever
 //! permanent each effect modifies. Players choose in APNAP order (616.1), each for the
 //! permanents that would enter under their control (`entering-would-be-controller-chooses`):
-//! `Game::move_objects` already handles the moves player by player.
+//! `Game::move_objects` already handles the moves player by player. An effect that changes
+//! under whose control a permanent enters (Gather Specimens) applies before any other
+//! (616.1b), so it has been applied to every one of them by then
+//! (`Game::replace_entering_controller`): the player they now would enter under orders them
+//! (`entry-order-chosen-before-control-changes`; decided by the user, Dec 23).
 //!
 //! Which effects modify how each of them enters is determined as their entering is
 //! proposed, before any of those effects is applied (614.12; [`Game::entry_snapshot`]):
@@ -43,7 +47,7 @@ use crate::ability::{CostPart, Effect, ReplacementAction, Value};
 use crate::decision::{Answer, Decision};
 use crate::game::Game;
 use crate::object::Zone;
-use crate::replacement::{EntrySnapshot, MoveEv, ReplEvent};
+use crate::replacement::{ControllerChanged, EntrySnapshot, MoveEv, ReplEvent};
 use crate::types::PlayerId;
 use std::rc::Rc;
 
@@ -176,8 +180,14 @@ impl EntryOrder {
     /// objects enter the battlefield together, the effects that would modify how each one
     /// enters, and the moves whose effects their controller orders: for each player with
     /// two or more permanents entering whose effects reach beyond themselves, one of which
-    /// changes the game as it's applied (see the module docs).
-    pub(crate) fn new(g: &mut Game, moves: &[MoveEv], order: &[usize]) -> EntryOrder {
+    /// changes the game as it's applied (see the module docs). `changed`: for each move,
+    /// the control-changing effects already applied to it.
+    pub(crate) fn new(
+        g: &mut Game,
+        moves: &[MoveEv],
+        order: &[usize],
+        changed: &[Option<ControllerChanged>],
+    ) -> EntryOrder {
         let entering: Vec<usize> = order
             .iter()
             .copied()
@@ -188,7 +198,7 @@ impl EntryOrder {
         }
         let mut snaps: Vec<Option<Rc<EntrySnapshot>>> = vec![None; moves.len()];
         for i in &entering {
-            snaps[*i] = Some(g.entry_snapshot(&moves[*i]));
+            snaps[*i] = Some(g.entry_snapshot(&moves[*i], changed[*i].as_ref()));
         }
         let mut by_player: Vec<(PlayerId, Vec<usize>)> = Vec::new();
         for i in entering {

@@ -462,6 +462,7 @@ struct Frame {
     vars: BTreeMap<Var, Option<Vec<Entity>>>,
     nums: BTreeMap<Var, Option<i64>>,
     prev_happened: bool,
+    only_started: bool,
     prev_value: i64,
     /// Whether this player's instructions set `prev_value` (an amount they lost, ...).
     prev_set: bool,
@@ -542,6 +543,7 @@ impl Frames {
                     vars: BTreeMap::new(),
                     nums: BTreeMap::new(),
                     prev_happened: ctx.prev_happened,
+                    only_started: ctx.only_started,
                     prev_value: ctx.prev_value(),
                     prev_set: false,
                     prev_affected: ctx.prev_affected.clone(),
@@ -610,6 +612,7 @@ impl Frames {
             ctx.vars.insert(PERFORMED_FOR, vec![e]);
         }
         ctx.prev_happened = f.prev_happened;
+        ctx.only_started = f.only_started;
         ctx.restore_prev_value(f.prev_value);
         // Whether this part sets the number is seen by the flag, not by a change of value:
         // a part setting it to the value it had still counts.
@@ -629,6 +632,7 @@ impl Frames {
     fn leave(&mut self, i: usize, ctx: &mut Ctx, before: Snapshot, shared: bool) {
         let f = &mut self.frames[i];
         f.prev_happened = ctx.prev_happened;
+        f.only_started = ctx.only_started;
         f.prev_set |= ctx.prev_value_set;
         f.prev_value = ctx.prev_value();
         ctx.prev_value_set |= before.prev_value_set;
@@ -836,6 +840,8 @@ enum Plan {
 #[derive(Debug, Default)]
 struct Outcome {
     moved: Vec<Option<ObjectId>>,
+    /// Whether any of the moves was started (`Game::move_objects_started`).
+    started: bool,
     created: Vec<ObjectId>,
     /// What got counters (`Plan::Counters`).
     countered: Vec<Entity>,
@@ -1089,7 +1095,7 @@ fn plan_effect(
             then,
             otherwise,
         } => {
-            if g.eval_cond(cond, ctx) {
+            if g.if_holds(cond, then, ctx) {
                 plan(g, then, ctx, p, earlier)
             } else {
                 // An instruction whose condition didn't hold wasn't done (as in
@@ -1969,9 +1975,10 @@ fn perform_plans(
         ranges[i] = start..moves.len();
     }
     if !moves.is_empty() {
-        let res = g.move_objects(moves);
+        let (res, started) = g.move_objects_started(moves);
         for (i, r) in ranges.into_iter().enumerate() {
-            out[i].moved = res[r].to_vec();
+            out[i].moved = res[r.clone()].to_vec();
+            out[i].started = started[r].contains(&true);
         }
     }
     // Then the searchers shuffle, in APNAP order, each library they searched once: a player
@@ -2211,10 +2218,10 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         } => {
             if as_creation {
                 // As `Effect::CreateToken` records them: "that many" counts every token
-                // made; "if you do" and "when you do" count only the tokens the instruction
-                // specifies, not the ones a replacement effect creates instead (Ajani,
-                // Nacatl Avenger's ruling), and twice as many is creating them twice (CR
-                // 603.12a).
+                // made; "when you do" counts only the tokens the instruction specifies, not
+                // the ones a replacement effect creates instead (Ajani, Nacatl Avenger's
+                // ruling), and twice as many is creating them twice (CR 603.12a); "if you
+                // do" holds whatever tokens were created (CR 118.12).
                 let as_specified = outcome
                     .created
                     .iter()
@@ -2228,7 +2235,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                     })
                     .count() as u32;
                 ctx.set_prev_value(outcome.created.len() as i64);
-                ctx.prev_happened = as_specified > 0;
+                ctx.set_done(as_specified > 0, tokens.iter().any(|(_, _, n, _)| *n > 0));
                 ctx.reflexive_times = match tokens.as_slice() {
                     [(_, _, n, _)] if *n > 0 => Some(as_specified / n),
                     _ => None,
@@ -2278,13 +2285,14 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             }
             if battlefield {
                 // A card put somewhere else instead (Containment Priest, CR 614.6) didn't
-                // enter: "it" and "if they do" refer only to what's on the battlefield (as
-                // in `Game::exec`).
+                // enter: "it" refers only to what's on the battlefield (as in `Game::exec`).
                 res.retain(|o| g.obj(*o).zone == Zone::Battlefield);
                 g.link_to_creator(ctx, &res);
             }
             ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
-            ctx.prev_happened = !res.is_empty();
+            // "If they do": whether the move was started, wherever a replacement effect put
+            // the card (CR 118.12).
+            ctx.set_done(!res.is_empty(), outcome.started);
             ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
         }
         Plan::Sacrifice { what, chosen } => {

@@ -285,8 +285,8 @@ impl Player {
 pub enum Affected {
     /// A fixed set of objects, locked in when the effect began (CR 611.2c).
     Objects(Vec<ObjectId>),
-    /// Objects matching a filter, evaluated continuously (used for effects created by
-    /// static-like resolved abilities such as "creatures you control get +1/+1 for as long as ...").
+    /// Objects matching a filter, evaluated continuously: an effect that isn't locked in
+    /// (a static ability's that goes on after its source left, `kw/lingering_statics.rs`).
     Filter(Filter),
 }
 
@@ -658,14 +658,6 @@ pub struct ActiveStatics {
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
     pub offered_alt_costs: Vec<crate::kw::offered_costs::OfferedAltCost>,
-    /// The objects each static ability's continuous effect applied to in this computation
-    /// (its set is determined as it starts to apply, CR 613.6), by (source, ability uid),
-    /// sorted. Kept in look-back snapshots (`LookbackSnapshot::static_affected`) for an
-    /// effect that outlives its source (Titania's Song). The key is a pair so that debug
-    /// output shows it as `(ObjectId(n), uid)`, which `properties::agent::rename_uids`
-    /// renames: an ability created during a game (the Ring's emblem) has another uid each
-    /// time the game is played.
-    pub continuous_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -1673,6 +1665,17 @@ impl Game {
     /// object into its owner's library ("Shuffle Green Sun's Zenith into its owner's
     /// library", performed by its controller: [`Event::ShuffledByAnother`]).
     pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
+        self.randomize_library(p);
+        if by == p {
+            self.emit(Event::Shuffled { player: p });
+        } else {
+            self.emit(Event::ShuffledByAnother { library: p, by });
+        }
+    }
+
+    /// Puts `p`'s library in a random order, as a shuffle does ([`Self::shuffle_library_by`]
+    /// reports the shuffle).
+    pub(crate) fn randomize_library(&mut self, p: PlayerId) {
         use rand::seq::SliceRandom;
         // CR 701.20d: revealed cards that are reordered stop being revealed and become new
         // objects (a revealed top card included: it's revealed anew, CR 401.6). Which are
@@ -1687,11 +1690,6 @@ impl Game {
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.
         crate::cast_rules::library_shuffled(self, p);
-        if by == p {
-            self.emit(Event::Shuffled { player: p });
-        } else {
-            self.emit(Event::ShuffledByAnother { library: p, by });
-        }
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {

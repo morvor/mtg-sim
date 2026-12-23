@@ -440,6 +440,8 @@ struct State {
     capture: Option<Vec<Record>>,
     /// Open records: the outermost first; nested pipeline calls are noted in it.
     open: Option<Record>,
+    /// Steps made before their event is opened ([`hold_steps`]).
+    held: Option<Vec<StepSnap>>,
     depth: u32,
     next_seq: u64,
     batch: Option<u64>,
@@ -1041,16 +1043,51 @@ pub fn step(
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let depth = s.depth;
-        if let Some(r) = s.open.as_mut() {
-            r.steps.push(StepSnap {
-                depth,
-                event,
-                cands,
-                chooser: chooser.0,
-                picked,
-                asked,
-                declined: false,
-            });
+        let step = StepSnap {
+            depth,
+            event,
+            cands,
+            chooser: chooser.0,
+            picked,
+            asked,
+            declined: false,
+        };
+        let s = &mut *s;
+        if let Some(steps) = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut()) {
+            steps.push(step);
+        }
+    });
+}
+
+/// The steps that follow are the first steps of an event that isn't opened yet
+/// (`Game::replace_entering_controller`): kept for [`held_steps`], unless a record is open
+/// (they're then noted in it as they come).
+pub fn hold_steps() {
+    if enabled() {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.held = s.open.is_none().then(Vec::new);
+        });
+    }
+}
+
+/// The steps kept since [`hold_steps`], to note with [`earlier_steps`] once their event is
+/// opened.
+pub fn held_steps() -> Vec<StepSnap> {
+    if !enabled() {
+        return vec![];
+    }
+    STATE.with(|s| s.borrow_mut().held.take().unwrap_or_default())
+}
+
+/// Steps of the event [`begin`] just opened that were made before it ([`hold_steps`]).
+pub fn earlier_steps(steps: Vec<StepSnap>) {
+    if steps.is_empty() {
+        return;
+    }
+    STATE.with(|s| {
+        if let Some(r) = s.borrow_mut().open.as_mut() {
+            r.steps.extend(steps);
         }
     });
 }
@@ -1061,12 +1098,9 @@ pub fn declined() {
         return;
     }
     STATE.with(|s| {
-        if let Some(st) = s
-            .borrow_mut()
-            .open
-            .as_mut()
-            .and_then(|r| r.steps.last_mut())
-        {
+        let s = &mut *s.borrow_mut();
+        let steps = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut());
+        if let Some(st) = steps.and_then(|v| v.last_mut()) {
             st.declined = true;
         }
     });

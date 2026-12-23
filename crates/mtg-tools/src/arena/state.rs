@@ -69,7 +69,7 @@ impl Annotation {
         }
     }
     /// In an older log's per-message annotations, one describing the state rather than
-    /// an event: effects, counters, attachments, levels.
+    /// an event: effects, counters, attachments, levels, designations.
     pub fn legacy_persistent(&self) -> bool {
         self.types.iter().any(|t| {
             t == "LayeredEffect"
@@ -81,8 +81,11 @@ impl Annotation {
                         | "TextChange"
                         | "ControllerChanged"
                         | "Counter"
+                        | "ReplacementEffect"
                         | "Attachment"
                         | "ClassLevel"
+                        | "Designation"
+                        | "EnteredZoneThisTurn"
                 )
         })
     }
@@ -147,14 +150,28 @@ pub struct ArenaState {
     /// object per message would take hundreds of megabytes for one long log.
     pub objects: BTreeMap<u32, Arc<Value>>,
     pub persistent: BTreeMap<u32, Arc<Annotation>>,
-    /// A message has had `persistentAnnotations`. Older logs don't: each message's
-    /// `annotations` repeat the effects in force, so until one does, the effect-like ones
-    /// of the last message with annotations stand in for the persistent ones.
-    pub seen_persistent: bool,
+    /// The record is of the 2018-19 protocol, without `persistentAnnotations`: each
+    /// message's `annotations` repeat the effects in force, so those describing the state
+    /// ([`Annotation::legacy_persistent`]) of the last message with annotations stand in for
+    /// the persistent ones. Known of a record before its first message is applied.
+    pub older: bool,
     /// Effect id → whether the effect was created by a spell or ability resolving (its
-    /// `LayeredEffectCreated` annotation's affector was an ability or an object on the
-    /// stack, or unknown) rather than by a permanent's static ability.
+    /// `LayeredEffectCreated` annotation's affector was an ability, an instant or sorcery
+    /// spell, or unknown) rather than by a static ability of a permanent or permanent
+    /// spell (a characteristic-defining ability already applies on the stack).
     pub effect_resolved: BTreeMap<u32, bool>,
+    /// What each effect of a resolved spell or ability in force adds to an object's power
+    /// and toughness, by effect number ([`ArenaState::effect_number`]) and object: the
+    /// `PowerToughnessModCreated` annotation of the message the effect came with. `None`
+    /// when the record doesn't say (an effect that sets power and toughness has no such
+    /// annotation, nor has one older than the last full state).
+    pub pt_changes: BTreeMap<(u32, u32), Option<(i64, i64)>>,
+    /// The turn each object on the battlefield entered it, 0 when it was there already in
+    /// the last full state.
+    pub entered: BTreeMap<u32, u32>,
+    /// The record is a 17lands export, which leaves out the annotations of effects that
+    /// give or remove abilities.
+    pub export: bool,
     /// Messages are missing since the last full state (a diff didn't follow the state
     /// before it, or the record starts with a diff): persistent annotations and deletions
     /// may have been lost, so the state isn't checked.
@@ -195,7 +212,8 @@ impl ArenaState {
                 match_id: keep_match.0,
                 game_number: keep_match.1,
                 applied: self.applied,
-                seen_persistent: self.seen_persistent,
+                older: self.older,
+                export: self.export,
                 ..Default::default()
             };
         } else if let Some(prev) = gsm.get("prevGameStateId").and_then(Value::as_u64) {
@@ -274,7 +292,11 @@ impl ArenaState {
                 .and_then(|x| self.objects.get(&x).map(|o| (x, o)))
             {
                 Some((x, o)) => {
-                    obj::kind(o) == "Ability" || self.zone_of(x).is_some_and(|z| z.kind == "Stack")
+                    obj::kind(o) == "Ability"
+                        || self.zone_of(x).is_some_and(|z| z.kind == "Stack")
+                            && obj::strs(o, "cardTypes", "CardType_")
+                                .iter()
+                                .any(|t| t == "Instant" || t == "Sorcery")
                 }
                 None => true,
             };
@@ -290,13 +312,7 @@ impl ArenaState {
         {
             self.objects.remove(&(id as u32));
         }
-        let has_persistent = gsm.get("persistentAnnotations").is_some()
-            || gsm.get("diffDeletedPersistentAnnotationIds").is_some();
-        if has_persistent && !self.seen_persistent {
-            self.seen_persistent = true;
-            self.persistent.clear();
-        }
-        if !self.seen_persistent {
+        if self.older {
             if let Some(anns) = gsm.get("annotations").and_then(Value::as_array) {
                 self.persistent = anns
                     .iter()
@@ -322,8 +338,141 @@ impl ArenaState {
         {
             self.persistent.remove(&(id as u32));
         }
+        self.note_pt_changes(gsm);
+        let here = self.ids_in("Battlefield");
+        self.entered.retain(|x, _| here.contains(x));
+        let turn = if full { 0 } else { self.turn.turn_number };
+        for x in here {
+            self.entered.entry(x).or_insert(turn);
+        }
         self.applied += 1;
         out
+    }
+
+    /// Whether a permanent entered the battlefield this turn, as Arena says (but for
+    /// tokens) or as the states read show.
+    pub fn entered_this_turn(&self, id: u32) -> bool {
+        self.entered.get(&id) == Some(&self.turn.turn_number)
+            || self.persistent.values().any(|a| {
+                a.is("EnteredZoneThisTurn")
+                    && a.affected.contains(&id)
+                    && a.affector
+                        .and_then(|z| self.zones.get(&z))
+                        .is_some_and(|z| z.kind == "Battlefield")
+            })
+    }
+
+    /// Whether the game has ended: a player has left it, whose objects Arena may still
+    /// list (CR 800.4a).
+    pub fn over(&self) -> bool {
+        self.stage.as_deref() == Some("GameOver")
+    }
+
+    /// The number of an annotation's continuous effect: its `effect_id`. The older
+    /// protocol has none; there the affector of a resolved spell's or ability's effect is
+    /// the effect itself.
+    pub fn effect_number(&self, a: &Annotation) -> Option<u32> {
+        match a.int("effect_id") {
+            Some(e) => u32::try_from(e).ok(),
+            None if self.older => a.affector,
+            None => None,
+        }
+    }
+
+    /// Whether an annotation's continuous effect was made by a spell or ability resolving,
+    /// not by a permanent's static ability. Arena names the ability whose resolution
+    /// created an effect (`sourceAbilityGRPID`) and tells what created an effect as it
+    /// begins; in the older protocol the affector isn't a permanent.
+    pub fn resolved_effect(&self, a: &Annotation) -> bool {
+        a.details.contains_key("sourceAbilityGRPID")
+            || match a.int("effect_id") {
+                Some(e) => self.effect_resolved.get(&(e as u32)).copied(),
+                None => None,
+            }
+            .unwrap_or_else(|| {
+                self.older
+                    && !a
+                        .affector
+                        .is_some_and(|x| self.zone_of(x).is_some_and(|z| z.kind == "Battlefield"))
+            })
+    }
+
+    /// Keeps [`ArenaState::pt_changes`] up to date after a message.
+    fn note_pt_changes(&mut self, gsm: &Value) {
+        // The message's changes of power and toughness, by object. Counters put on it have
+        // one too; they are placed as counters.
+        let mut changes: BTreeMap<u32, Vec<(i64, i64)>> = BTreeMap::new();
+        let mut counters: Vec<(u32, (i64, i64))> = Vec::new();
+        for a in gsm["annotations"].as_array().into_iter().flatten() {
+            let a = Annotation::from_json(a);
+            let n = |k: &str| a.int(k).unwrap_or(0);
+            if a.is("PowerToughnessModCreated") {
+                for x in &a.affected {
+                    let of = changes.entry(*x).or_default();
+                    of.push((n("power"), n("toughness")));
+                }
+            } else if a.is("CounterAdded") {
+                let by = match n("counter_type") {
+                    1 => n("transaction_amount"),
+                    2 => n("transaction_amount").saturating_neg(),
+                    _ => continue,
+                };
+                counters.extend(a.affected.iter().map(|x| (*x, (by, by))));
+            }
+        }
+        for (x, by) in counters {
+            if let Some(of) = changes.get_mut(&x) {
+                if let Some(i) = of.iter().position(|c| *c == by) {
+                    of.remove(i);
+                }
+            }
+        }
+        let mut now = BTreeMap::new();
+        let mut new: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for a in self.persistent.values() {
+            if a.is("Counter")
+                || !(a.is("ModifiedPower") || a.is("ModifiedToughness"))
+                || !self.resolved_effect(a)
+            {
+                continue;
+            }
+            let Some(e) = self.effect_number(a) else {
+                continue;
+            };
+            for x in &a.affected {
+                match self.pt_changes.get(&(e, *x)) {
+                    Some(c) => {
+                        now.insert((e, *x), *c);
+                    }
+                    None => {
+                        now.insert((e, *x), None);
+                        new.entry(*x).or_default().push(e);
+                    }
+                }
+            }
+        }
+        for (x, effects) in &new {
+            // As many changes as new effects: they are theirs.
+            let of = changes.get(x).map_or(&[][..], Vec::as_slice);
+            if of.len() == effects.len() {
+                for (e, c) in effects.iter().zip(of) {
+                    now.insert((*e, *x), Some(*c));
+                }
+            }
+        }
+        if self.older {
+            // The older protocol gives a change once for all the objects an effect changes.
+            for (x, effects) in &new {
+                for e in effects {
+                    let mut same = now.iter().filter(|((f, _), c)| f == e && c.is_some());
+                    if let (None, Some((_, c))) = (now[&(*e, *x)], same.next()) {
+                        let c = *c;
+                        now.insert((*e, *x), c);
+                    }
+                }
+            }
+        }
+        self.pt_changes = now;
     }
 
     /// The zone holding an object, by the zones' lists (falling back to its `zoneId`).

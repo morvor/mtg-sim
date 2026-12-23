@@ -60,17 +60,18 @@ impl KeywordRules for AurasToChosenHosts {
             ctx.set_var(HOST, vec![chosen.first().copied().unwrap_or(first)]);
             moves.extend(g.destination_moves(vec![a], &to, ctx));
         }
-        let res: Vec<ObjectId> = if moves.is_empty() {
-            vec![]
+        let (res, started) = if moves.is_empty() {
+            (vec![], vec![])
         } else {
-            g.move_objects(moves).into_iter().flatten().collect()
+            g.move_objects_started(moves)
         };
         let res: Vec<Entity> = res
             .into_iter()
+            .flatten()
             .filter(|o| g.obj(*o).zone == Zone::Battlefield)
             .map(Entity::Object)
             .collect();
-        ctx.prev_happened = !res.is_empty();
+        ctx.set_done(!res.is_empty(), started.contains(&true));
         ctx.set_var(vars::IT, res);
         true
     }

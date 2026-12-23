@@ -679,6 +679,37 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
+/// The objects `objs`, the ones moved, became by moves toward a `to` zone whose results are `moved`
+/// (`Game::move_objects_started`). A land whose own replacement effect puts it onto the
+/// battlefield in place of the move ("If ~ would enter, sacrifice a Forest instead. If you
+/// do, put ~ onto the battlefield.") was put there by the instruction as modified (CR
+/// 614.6): it's among them.
+pub(crate) fn arrivals(
+    g: &Game,
+    objs: &[ObjectId],
+    moved: Vec<Option<ObjectId>>,
+    to: ZoneKind,
+) -> Vec<ObjectId> {
+    let mut out: Vec<ObjectId> = moved.into_iter().flatten().collect();
+    if to == ZoneKind::Battlefield {
+        for o in objs {
+            if g.obj(*o).next.is_none() {
+                continue;
+            }
+            let now = g.current(*o);
+            if g.obj(now).zone == Zone::Battlefield && !out.contains(&now) {
+                out.push(now);
+            }
+        }
+    }
+    out
+}
+
+/// Whether any of `objs` is in a `zone` zone.
+pub(crate) fn any_in_zone(g: &Game, objs: &[ObjectId], zone: ZoneKind) -> bool {
+    objs.iter().any(|o| g.obj(*o).zone.kind() == Some(zone))
+}
+
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -809,7 +840,9 @@ pub fn land_played(g: &mut Game, p: PlayerId, card: ObjectId, land: ObjectId) {
     let Some(from) = g.obj(card).zone.kind() else {
         return;
     };
-    if !g.is_live(land) {
+    // (A land play a replacement effect sent to another zone made no permanent to grant
+    // anything to.)
+    if !g.is_live(land) || g.obj(land).zone != Zone::Battlefield {
         return;
     }
     let mut grants: Vec<(ObjectId, PlayerId, Vec<Modification>)> = Vec::new();
@@ -959,6 +992,29 @@ pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
         .map(|(_, id)| *id)
 }
 
+/// Whether `id` is the top card of a library played with its top card revealed, but isn't
+/// revealed yet: it became the top card while a spell is being cast, an ability activated or
+/// a special action taken (CR 401.5). Meanwhile it gives no abilities (Conspicuous Snoop's
+/// ruling, `ability_grants.rs`) and conditions on the library's top card don't see it
+/// (register `top-card-conditions-read-an-unrevealed-card`).
+pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
+    if g.special.casting == 0 && g.zones.special_actions == 0 {
+        return false;
+    }
+    let Zone::Library(p) = g.obj(id).zone else {
+        return false;
+    };
+    reveals_top(g, p) && revealed_top(g, p) != Some(id)
+}
+
+/// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
+/// card ([`top_not_revealed_yet`]) is then to be computed again.
+fn has_top_to_reveal(g: &Game) -> bool {
+    g.player_ids()
+        .into_iter()
+        .any(|p| reveals_top(g, p) && g.library_top(p) != revealed_top(g, p))
+}
+
 /// Whether `viewer` may look at the card `id` in a library: it's the revealed top card
 /// (anyone), or its owner may look at the top card of their library (CR 401.5). Other
 /// cards in libraries can't be looked at (CR 401.2).
@@ -981,12 +1037,19 @@ pub fn during_special_action<T>(g: &mut Game, f: impl FnOnce(&mut Game) -> T) ->
     let r = f(g);
     g.zones.special_actions = g.zones.special_actions.saturating_sub(1);
     if g.zones.special_actions == 0 {
-        if g.dirty {
-            g.recompute();
-        }
-        update_revealed_tops(g);
+        reveal_new_tops(g);
     }
     r
+}
+
+/// A spell became cast, an ability activated or a special action was finished: a new top
+/// card of a library is revealed now (CR 401.5).
+pub(crate) fn reveal_new_tops(g: &mut Game) {
+    g.dirty |= has_top_to_reveal(g);
+    if g.dirty {
+        g.recompute();
+    }
+    update_revealed_tops(g);
 }
 
 /// Brings the revealed (and looked-at) top cards of libraries up to date. While a spell
