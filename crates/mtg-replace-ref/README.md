@@ -423,6 +423,13 @@ library's cards that are entering aren't milled or exiled (614.13b).
       processed count as they stand.
     - Choices are made one effect at a time, each among what the earlier ones left (614.12b:
       the combined costs must be payable): a cost that nothing is left for can't be paid.
+      So of two Lotus Vales entering together with two other untapped lands, one gets both
+      lands and enters, and the other goes to the graveyard; neither can be sacrificed for
+      the other. The rules leave open which one: the order in which one player's
+      simultaneous events are taken is nowhere given. The reference takes the first in the
+      input and records no decision; a caller who wants the other lists it first. (The lands
+      can't be split so that neither enters: each effect has the player sacrifice as many of
+      the two as possible, 609.3.)
     (Until replace-ref-update only objects entering at the same time were excluded, as
     614.13a had it, and the objects of a cost were chosen as it was paid.)
 23. **"Damage that would reduce your life total to less than N reduces it to N instead"**
