@@ -70,7 +70,8 @@ in the source:
   `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
   instructions that expand into events: `mill`, `exile_top`,
-  `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen` (and `draw` with a
+  `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen`, `set_life`,
+  `move_all` (and `draw` with a
   count above 1, `create_tokens`).
 - `effect.rs` — `Effect` (id, source, controller, timestamp, `origin`: `static`
   (optionally `self_only`: "this permanent ..."), `resolved` (a shield or "this turn"
@@ -150,9 +151,9 @@ For each step:
    effect, CR 614.1c, chosen once among the others, 616.1; added by
    nversion-replacement-3).
 4. When every event of the step has been through this, what its entering permanents need
-   done first (a cost, the objects they move as they enter) happens, all of it together,
-   and those entering events return to the loop with the effects that remain (616.1f;
-   reading 12).
+   done first (a cost, the objects they move as they enter) happens, all of it together.
+   Until then nothing has been done: applying an effect only settles what will be
+   (reading 12).
 5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
    -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink), and
    the life a prevention effect has a player gain (120.4d's example; reading 23), are
@@ -202,31 +203,25 @@ library's cards that are entering aren't milled or exiled (614.13b).
    What an entering permanent needs done first (Breeding Pool's life, devour's sacrifices,
    Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of Yavimaya, Lotus
    Vale and Sheltered Valley) is a group before it: "You have to sacrifice a forest before
-   this card is put onto the battlefield" (Heart of Yavimaya's ruling). Three things about
-   it are this reference's own readings, which no rule or ruling states:
+   this card is put onto the battlefield" (Heart of Yavimaya's ruling). How it's
+   worked out and when it is done is reading 12. This follows from it, or is this
+   reference's own reading:
    - **A cost's own events are judged by the effects that existed as the whole step was
-     proposed**, not by those left as the cost is paid. What a ruling settles is the
-     entering itself: a permanent that leaves as such a cost still has its effects apply to
-     it. Rhythm of the Wild's ruling (2019-05-03): "If Rhythm of the Wild leaves
-     the battlefield at the same time that a nontoken creature enters the battlefield (most
-     likely because that creature has a replacement effect, such as that of Rescuer Sphinx),
-     that creature still gets a +1/+1 counter or haste." Since that takes the cost to happen
-     at the same time as the entering, the reference takes two costs of one entering to
-     happen at the same time too, and an effect whose source the first moves applies to the
-     second (Samurai of the Pale Curtain, devoured with devour 3 before another creature is
-     with devour 5). Heart of Yavimaya's "before" speaks for the other reading.
-   - **All permanents entering at the same time pay at the same time**, whatever the costs,
-     then enter in one group with the step's other events, whether or not they paid
-     anything. The ruling it extends is about devour only ("All creatures devoured this way
-     are sacrificed at the same time", Thunder-Thrash Elder); 614.12b has the choices made
-     with "the combined costs" in view, but doesn't say when they are paid.
-   - **Draws that replace a cost come before the permanent enters.** 121.7 puts draws after
+     proposed**, not by those left as the cost is paid: they are settled with the rest of
+     the step, before anything moves (reading 12). Rhythm of the Wild's ruling (2019-05-03)
+     has such a cost paid "at the same time that" the creature enters: "If Rhythm of the
+     Wild leaves the battlefield at the same time that a nontoken creature enters the
+     battlefield (most likely because that creature has a replacement effect, such as that
+     of Rescuer Sphinx), that creature still gets a +1/+1 counter or haste." So an effect
+     whose source one cost moves applies to the others (Samurai of the Pale Curtain,
+     devoured with devour 3 before another creature is with devour 5).
+   - **Draws that replace a cost come before the permanent enters** (its own reading; no rule
+     or ruling states it). 121.7 puts draws after
      the parts "of the original event that haven't been replaced"; the reference takes the
      original event to be the cost's (the sacrifice, the payment), not the entering it is
      paid for, so that the cost is finished before the permanent enters. Taking the cost for
      a part of the entering, as the first of these readings does for which effects exist,
      would put the draws after it.
-   What a choice made for one entering permanent sees of another's cost is in reading 15.
    What the rules put after the event stays after it: card draws ("if there are any
    parts of the original event that haven't been replaced, those parts occur first, then
    the card draws happen one at a time", 121.7) and what the replacing sequence has after
@@ -305,18 +300,64 @@ library's cards that are entering aren't milled or exiled (614.13b).
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
     which permanent is sacrificed) are made by the instructed player; "first listed"
     picks the first in the state's object order.
-12. **A cost paid while a permanent enters comes first.** The cost an "as enters" or
-    "If this would enter" effect requires is paid before the remaining replacement
-    effects are applied to that permanent (616.1f), once the step's other events have
-    been through the loop. The remaining effects are those that existed as the step was
-    proposed, whatever was paid (reading 3), but what they look at is the game as it is
-    after the payment: Land Equilibrium applied after Heart of Yavimaya's replacement
-    counts the lands without the sacrificed Forest (applied before it, it counts the
-    Forest). Land Equilibrium's ruling ("After applying one, if the other one would
-    still be applicable, it's then applied") leaves the moment open. So do the rules for
-    the costs of other permanents entering at the same time, which are paid with it
-    (reading 3) and so are seen too by an effect applied after the payment; one applied
-    before it doesn't see them (reading 15).
+12. **How every permanent enters is worked out first, then what the effects have players
+    do is done, then the permanents enter.** Applying an effect carries nothing out: every
+    choice, condition and count sees the other objects where they are and the life
+    totals as they are, whatever has been chosen to be sacrificed, discarded, removed
+    or paid. When all the step's events have been worked out, all of that is done together,
+    as a group before the one in which the permanents enter. Judges' answers and rulings
+    have it so (the web pages aren't in `data/`):
+    - "to 'apply' a replacement effect is not to perform the actions it describes, but
+      instead to modify the set of instructions you're about to carry out" (Callum Milne,
+      January 6, 2017, https://apps.magicjudges.org/forum/topic/31843/): Erebos, God of the
+      Dead, having devoured the creatures that make it one, still enters tapped under
+      Imposing Sovereign.
+    - "you first need to lay out exactly how all the involved replacements are going to
+      affect the event that's about to happen, and only after making all of those decisions
+      will anything actually happen and things actually start moving" (Callum Milne, Cranial Insertion,
+      December 8, 2014, https://www.cranial-insertion.com/article/1470): what Mycoloth
+      devours can't be exiled for Sutured Ghoul entering with it, being "still on the
+      battlefield".
+    - "All creatures devoured this way are sacrificed at the same time" (Mycoloth's ruling);
+      "You sacrifice the permanents before Shimatsu enters" (Shimatsu the Bloodcloaked's);
+      Ixidron's, that the other creatures "will be face down before Ixidron enters".
+    - The Mimeoplasm "looks at the power of the creature card as it existed in the
+      graveyard, not the power of the creature card in exile" (Nathan Long, October 23, 2014,
+      https://apps.magicjudges.org/forum/topic/13514/). That fits, but the answer rests on
+      what "those cards" means, comparing Fling, not on when the exile happens.
+
+    It follows that Thromok the Insatiable devouring Corpsejack Menace enters with twice the
+    counters, and that Rescuer Sphinx returning Metallic Mimic gets the Mimic's counter
+    whichever effect is applied first.
+
+    What one effect uses, another can't: an object chosen to be moved (614.13a), life
+    (614.12b), and counters (`enter_remove_counters`: of several Thieves of Blood entering
+    together one "will enter with additional +1/+1 counters due to its own ability and the
+    others will not").
+
+    Two things are this reference's own readings:
+    - **What is done "as this enters" isn't done if the permanent doesn't enter after all**,
+      because an effect applied later puts it elsewhere or it can't enter: Thunder-Thrash
+      Elder, exiled by Containment Priest instead of entering, devours nothing, whichever
+      effect is applied first. It would modify an event that never happens (614.6). What was
+      chosen is then free for permanents worked out later. Against it: the choice was made,
+      and no rule or ruling speaks of the case.
+    - **What is done instead of entering** ("sacrifice a Forest instead. If you do, put this
+      land onto the battlefield": Heart of Yavimaya, Lotus Vale, Mox Diamond, Sheltered
+      Valley) is chosen and waits in the same way, and is done wherever another effect then
+      puts the permanent. So Land Equilibrium, applied after Heart of Yavimaya's effect,
+      still counts the Forest that will be sacrificed, whether the Heart enters alone or
+      with other permanents. For it: the first answer above is about applying any
+      replacement effect, and what else enters shouldn't change what a land's own effects do.
+      Against it: "put this land onto the battlefield" is an instruction after the sacrifice
+      (608.2c), "you have to sacrifice a forest before this card is put onto the
+      battlefield" (Heart of Yavimaya's ruling), and Land Equilibrium's "After applying one,
+      if the other one would still be applicable, it's then applied" may mean that the
+      sacrifice can make it inapplicable (or only that a land which isn't paid for goes to
+      the graveyard).
+
+    (Until replace-ref-update such a cost was paid before the permanent's remaining effects
+    were applied, and they saw the game after it.)
 13. **"The first one they draw."** "If an opponent would draw a card except the first one
     they draw in each of their draw steps" (Notion Thief, Chains of Mephistopheles)
     counts the cards the player has drawn in the step: the exemption lasts until they
@@ -356,24 +397,12 @@ library's cards that are entering aren't milled or exiled (614.13b).
     card revealed from the hand ("If a Plains or Island is entering the battlefield from
     your hand at the same time as Port Town, you may reveal the other land"); nothing
     rules on copies.
-    Likewise, a choice or condition of one entering permanent doesn't see what an effect
-    applied earlier, for another permanent entering at the same time, has sacrificed,
-    discarded or paid: Clone can copy the creature that Thunder-Thrash Elder, entering with
-    it, devours, whichever effect is applied first. (What that effect chose can't be chosen
-    again to be moved, 614.13a.) The rules don't say, and two rulings point different ways:
-    - For it, Lakeside Shack's (2024-09-20): if it enters at the same time as Breeding Pool,
-      "use the life totals of all players before choices are made for that shock land's
-      replacement effect", so it "will enter tapped whether or not you choose to pay life".
-    - Against it, Thief of Blood's (2015-11-04; "As this creature enters, remove all counters
-      from all permanents. This creature enters with a +1/+1 counter on it for each counter
-      removed this way"): of several entering together, "you can apply the replacement effect
-      of any of them. That one will enter with additional +1/+1 counters due to its own
-      ability and the others will not." The first effect applied has done its removing when
-      the next is applied.
-    They don't settle it. Both can hold under this reading: a counter can be removed only
-    once, as an object can be sacrificed only once, so the second Thief has removed none,
-    without looking at a changed game. Neither is about choosing an object that an earlier
-    effect moves. The reference doesn't model Thief of Blood.
+    A permanent chosen to be sacrificed or returned as something enters can be copied too,
+    whichever effect is applied first: it is still on the battlefield (reading 12). Clone
+    can copy the creature that Thunder-Thrash Elder, entering with it, devours. In the same
+    way Lakeside Shack doesn't see the life paid for a Breeding Pool entering with it: "use
+    the life totals of all players before choices are made for that shock land's replacement
+    effect" (its ruling of 2024-09-20).
 16. **Who puts counters when the input doesn't say.** A `put_counters` event without
     `by`: the player controlling the object (its owner if it has none), or the player
     the counters are put on. Counters an effect's instruction puts (a `put_counters`
@@ -531,6 +560,21 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (Until replace-ref-update a loss was only recorded, and the last player left wasn't
     marked as having won.)
 
+25. **An instruction is worked out when it is carried out.** "The controller of the spell or
+    ability follows its instructions in the order written" (608.2c, which the reference
+    takes to hold for the instructions of a replacement effect too). "Your life total becomes
+    N" (`set_life`) gains or loses "the necessary amount of life to end up with the new total"
+    (119.5) given what the instructions before it did: at 0 life with Lich's Mirror, and
+    Words of Worship replacing one of the seven draws, the player gains 5, then 15.
+    `move_all` moves what is in the zones then, cards just drawn included.
+    - Without a draw before it, `set_life` stays a part of the step (reading 3), and counts
+      what the earlier instructions of its sequence do in the step, but not the step's other
+      events, which are simultaneous with it.
+    - `move_all` after another instruction, and `set_life` after damage dealt by an earlier
+      one, follow the step instead: an object moves only once in a step, and the
+      results of damage are worked out last. This is the reference's own arrangement.
+    (Until replace-ref-update both were worked out as the replacement effect was applied.)
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -564,7 +608,12 @@ game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5,
 800.4h (readings 10 and 24; `leaving_the_game`); two "sacrifice a permanent" in one step
 (reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
 "a player has N or less life" (Lakeside Shack):
-`{"kind": "a_player_has_life_at_most", "life": 13}`.
+`{"kind": "a_player_has_life_at_most", "life": 13}`; how all of a step's permanents enter
+worked out before anything is done (reading 12; `worked_out_first`), with Thief of Blood's
+`{"kind": "enter_remove_counters", "filter": {}, "counters_each": ["+1/+1", 1]}` (`filter`:
+the permanents, by default all); instructions worked out in order, CR 119.5, 608.2c
+(reading 25; `in_order`), with the events `{"kind": "set_life", "player": 0, "amount": 20}`
+and `{"kind": "move_all", "player": 0, "zones": ["hand"], "to": "library"}`.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -671,6 +720,10 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 - 101.4d (restarting APNAP order); team play; "as though" effects.
 - "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
   its caller gives the number for the damage in question.
+- "It enters as a copy of one of those cards with ... counters ... equal to the power of the
+  other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
+- "Any target" chosen for damage an effect's instruction deals (`choose_any`) is chosen as
+  the effect is applied, not when that instruction is carried out.
 - Of a player leaving the game: control effects are only what `control_effect` says (after
   one ends, the object is its owner's, not that of an earlier control effect), and the ante
   zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.

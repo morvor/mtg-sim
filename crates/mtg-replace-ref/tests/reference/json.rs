@@ -345,3 +345,29 @@ fn json_forms_of_a_life_condition_and_of_control_by_an_effect() {
         assert_eq!(o.control_effect, by_effect);
     }
 }
+
+#[test]
+fn json_forms_of_instructions_in_order_and_of_removing_counters() {
+    cr!("119.5", "608.2c", "614.1c");
+    let a: Action =
+        serde_json::from_str(r#"{"kind": "enter_remove_counters", "counters_each": ["+1/+1", 1]}"#)
+            .unwrap();
+    assert_eq!(
+        a,
+        Action::EnterRemoveCounters {
+            filter: ObjFilter::any(),
+            counters_each: ("+1/+1".into(), 1),
+        }
+    );
+    // As events of a step.
+    let out = run_json(
+        r#"{"state": {"players": [{"id": 0, "life": 3}],
+                      "objects": [{"id": 5, "owner": 0, "zone": "graveyard"}]},
+            "steps": [[{"kind": "set_life", "player": 0, "amount": 10},
+                       {"kind": "move_all", "player": 0, "zones": ["graveyard"], "to": "exile"}]]}"#,
+    )
+    .unwrap();
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(out["state"]["players"][0]["life"], 10);
+    assert_eq!(out["state"]["objects"][0]["zone"], "exile");
+}

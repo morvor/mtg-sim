@@ -11,7 +11,7 @@ use crate::common::*;
 use crate::cr614::{breeding_pool, devour};
 
 /// The objects that changed zones in each group, sorted.
-fn moved(out: &Outcome) -> Vec<Vec<ObjectId>> {
+pub fn moved(out: &Outcome) -> Vec<Vec<ObjectId>> {
     out.groups
         .iter()
         .map(|g| {
@@ -73,7 +73,7 @@ fn kalitass_zombie_gets_the_counter_of_a_grumgully_dying_at_the_same_time() {
 
 /// Rescuer Sphinx: "As this creature enters, you may return a nonland permanent you control
 /// to its owner's hand. If you do, this creature enters with a +1/+1 counter on it."
-fn rescuer_sphinx(s: &mut S, eff: EffectId, id: ObjectId) {
+pub fn rescuer_sphinx(s: &mut S, eff: EffectId, id: ObjectId) {
     s.add(id, P0, Zone::Stack, creature_chars("Rescuer Sphinx", 3, 2));
     s.eff(Effect::self_ability(
         eff,
@@ -797,8 +797,7 @@ fn creatures_sacrificed_for_two_devour_abilities_leave_in_the_same_step() {
         "Rhythm of the Wild",
         "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken creature enters the battlefield (most likely because that creature has a replacement effect, such as that of Rescuer Sphinx)"
     );
-    // README reading 3, this reference's own reading: the ruling has a cost paid as a
-    // creature enters move objects "at the same time that" it enters, so
+    // README reading 12: nothing is done until how the Elder enters has been worked out, so
     // what Thunder-Thrash Elder devours with devour 3 and with devour 5 (Jund) leaves in one
     // step, and Samurai of the Pale Curtain ("If a permanent would be put into a graveyard,
     // exile it instead."), devoured first, still applies to the Bear.

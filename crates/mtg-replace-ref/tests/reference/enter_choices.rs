@@ -7,14 +7,14 @@ use crate::cards_enter::{forest, heart_of_yavimaya, mox_diamond};
 use crate::common::*;
 use crate::cr614::{devour, regen_shield};
 
-fn elder(s: &mut S, eff: EffectId, id: ObjectId, zone: Zone) {
+pub fn elder(s: &mut S, eff: EffectId, id: ObjectId, zone: Zone) {
     s.add(id, P0, zone, creature_chars("Thunder-Thrash Elder", 1, 1));
     s.eff(devour(eff, id, 3));
 }
 
 /// Sutured Ghoul: "As this creature enters, exile any number of creature cards from your
 /// graveyard."
-fn ghoul(s: &mut S, eff: EffectId, id: ObjectId, zone: Zone) {
+pub fn ghoul(s: &mut S, eff: EffectId, id: ObjectId, zone: Zone) {
     s.add(id, P0, zone, creature_chars("Sutured Ghoul", 0, 0));
     s.eff(Effect::self_ability(
         eff,

@@ -87,7 +87,7 @@ pub fn kalitas(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> 
 
 /// Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile
 /// it instead."
-fn containment_priest(
+pub fn containment_priest(
     s: &mut S,
     eff: EffectId,
     id: ObjectId,
