@@ -426,6 +426,97 @@ fn creature_types() {
     }
 }
 
+/// diff-triage-2: the engine's list is the rule's, word for word. "Athlete", which only
+/// playtest and Un- cards have, isn't on it: a creature type on those cards' type lines, but
+/// not one to choose or one a changeling is counted as having.
+#[test]
+fn the_creature_types_to_choose_and_count_are_the_rules_list() {
+    cr!("205.3e", "205.3m", "702.73a");
+    ruling!(
+        "Etchings of the Chosen",
+        "You must choose an existing creature type, such as Sliver or Warrior"
+    );
+    let text = mtg_data::comprehensive_rules()
+        .get("205.3m")
+        .unwrap()
+        .text
+        .clone();
+    let (two_words, one_word) = text
+        .split_once("One creature type is two words long: ")
+        .and_then(|(_, l)| l.split_once(". All other creature types are one word long: "))
+        .unwrap();
+    let mut rule: Vec<String> = one_word
+        .trim()
+        .trim_end_matches('.')
+        .split(", ")
+        .map(|s| s.strip_prefix("and ").unwrap_or(s))
+        .chain([two_words])
+        .map(|s| s.replace('\u{2019}', "'"))
+        .collect();
+    rule.sort();
+    assert!(rule.len() > 300, "{}", rule.len());
+    let mut engine = subtype_lists().creature.clone();
+    engine.sort();
+    assert_eq!(engine, rule);
+    // The choices for "choose a creature type".
+    let mut t = TestGame::new(2);
+    t.enter(P0, "Etchings of the Chosen");
+    let mut opts = last_options(&t, P0);
+    opts.sort();
+    assert_eq!(opts, rule);
+    // "The number of creature types among creatures you control" with a changeling.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Woodland Changeling");
+    let v = Value::DistinctAmong(
+        Among::CreatureTypes,
+        Box::new(Sel::All(Filter::creature().you_control())),
+    );
+    let ctx = mtg_engine::eval::Ctx::new(None, P0);
+    assert_eq!(t.g.eval_value(&v, &ctx), rule.len() as i64);
+    // The cards that have the obsolete type still have it (205.3f).
+    cr!("205.3f");
+    assert!(is_creature_type("Athlete"));
+    assert_eq!(subtypes_of("Jeskai Baller"), vec!["Human", "Athlete"]);
+}
+
+/// The two boards of the first nightly run's layer disagreements (diff-triage-2), with
+/// creature types the CR of 2026-11-06 added.
+#[test]
+fn creature_types_added_in_2026_are_replaced_and_matched_like_any_other() {
+    cr!("205.1a", "205.3m", "613.7", "613.7b", "702.73a");
+    let choose = |t: &mut TestGame, ty: &str| {
+        let i = subtype_lists()
+            .creature
+            .iter()
+            .position(|s| s == ty)
+            .unwrap();
+        t.answer(
+            P0,
+            DecisionKind::Option,
+            mtg_engine::decision::Answer::Index(i),
+        );
+    };
+    // "{1}: This creature becomes the creature type of your choice until end of turn.":
+    // Android, then Ocampa: the later effect replaces the earlier type.
+    let mut t = TestGame::new(2);
+    let m = t.battlefield(P0, "Mistform Dreamer");
+    t.lands(P0, "Island", 2);
+    for ty in ["Android", "Ocampa"] {
+        choose(&mut t, ty);
+        t.activate(P0, m, 0, &[]).unwrap();
+        t.resolve();
+        assert_eq!(t.obj_now(m).chars.subtypes.to_vec(), vec![ty]);
+    }
+    // "Creatures you control of the chosen type get +1/+1.": a changeling is an El-Aurian,
+    // a Bear isn't.
+    let mut t = TestGame::new(2);
+    let wc = t.battlefield(P0, "Woodland Changeling");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    choose(&mut t, "El-Aurian");
+    t.enter(P0, "Etchings of the Chosen");
+    assert_eq!((t.pt(wc), t.pt(bears)), ((3, 3), (2, 2)));
+}
+
 #[test]
 fn spell_types() {
     cr!("205.3k");
