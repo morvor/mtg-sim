@@ -43,6 +43,47 @@ fn seen(g: &Game, viewer: Viewer, id: ObjectId) -> bool {
     (id.0 as usize) < g.objects.len() && can_see(g, viewer, id)
 }
 
+/// What the object `id` of an event is now, if the viewer could follow it there. They can't
+/// follow one they couldn't see then (a card drawn, or put into a hand or library: where it
+/// is now would tell them which card it was) nor through a zone where they couldn't see it: a
+/// hand, a library, or a face-down pile (Ghastly Conscription shuffles the cards it exiles
+/// before it manifests them). Face-down permanents and spells are told apart by everyone (CR
+/// 708.6).
+fn followed(g: &Game, viewer: Viewer, mut id: ObjectId) -> Option<ObjectId> {
+    while let Some(next) = g.obj(id).next {
+        let public = matches!(g.obj(id).zone, Zone::Battlefield | Zone::Stack);
+        if !public && !seen(g, viewer, id) {
+            return None;
+        }
+        id = next;
+    }
+    Some(id)
+}
+
+/// Where a discarded or cycled card was put, and what the viewer calls it: as it was there,
+/// not where it has gone since. One put into the library instead (Darksteel Colossus) is
+/// named if it was revealed; Library of Leng doesn't reveal it.
+fn discarded(g: &Game, viewer: Viewer, card: ObjectId) -> (ObjectId, String) {
+    // (The event may name the card in the hand it left.)
+    let put = match g.obj(card) {
+        o if matches!(o.zone, Zone::Hand(_)) => o.next.unwrap_or(card),
+        _ => card,
+    };
+    let from = g.obj(put).prev;
+    let revealed = || {
+        from.is_some_and(|c| {
+            let mut events = g.turn_events.iter().chain(&g.events);
+            events.any(|e| mtg_engine::reveal::is_reveal_of(e, c))
+        })
+    };
+    let text = if !seen(g, viewer, put) && revealed() {
+        revealed_name(g, put)
+    } else {
+        object_name(g, viewer, put)
+    };
+    (put, text)
+}
+
 fn cause_text(c: MoveCause) -> &'static str {
     match c {
         MoveCause::Cast => "cast",
@@ -83,19 +124,10 @@ fn zone_owner_text(z: Zone) -> String {
 pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> {
     let name = |id: ObjectId| object_name(g, viewer, id);
     let ent = |e: Entity| entity_name(g, viewer, e);
-    // An object's current id, only if the viewer could know the object in the event:
-    // following a card the viewer couldn't see then (a card drawn, or put into a hand or
-    // library) to where it is now would tell them which card it was.
     let obj_ids = |ids: &[ObjectId]| -> Vec<u32> {
         ids.iter()
             .filter(|i| visible_id(g, viewer, **i).is_some())
-            // Nor which face-down permanent or card one they saw has become (Ghastly
-            // Conscription's shuffled pile).
-            .filter(|i| {
-                let now = g.current(**i);
-                now == **i || seen(g, viewer, now) || !seen(g, viewer, **i)
-            })
-            .filter_map(|i| visible_id(g, viewer, g.current(*i)))
+            .filter_map(|i| visible_id(g, viewer, followed(g, viewer, *i)?))
             .collect()
     };
     let mut v = match e {
@@ -138,10 +170,7 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
                         .unwrap_or_default()
                 ),
             );
-            // A card they saw put somewhere face down is named, so what it is now isn't given.
-            if seen(g, viewer, *new) || !seen(g, viewer, *old) {
-                x.objects = obj_ids(&[*new]);
-            }
+            x.objects = obj_ids(&[*new]);
             x.players = by.iter().map(|p| p.0).collect();
             x
         }
@@ -285,8 +314,8 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
             x
         }
         Event::Drew { player, card, .. } => {
-            let c = g.current(*card);
-            let what = if seen(g, viewer, c) || seen(g, viewer, *card) {
+            // (Not whether it can be seen where it is now: that would tell that it was used.)
+            let what = if seen(g, viewer, *card) {
                 name(*card)
             } else {
                 "a card".into()
@@ -297,13 +326,13 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
             x
         }
         Event::Discarded { player, card, .. } => {
-            let c = g.current(*card);
+            let (put, what) = discarded(g, viewer, *card);
             let mut x = ev(
                 "discard",
-                format!("{} discarded {}", player_name(*player), name(c)),
+                format!("{} discarded {what}", player_name(*player)),
             );
             x.players = vec![player.0];
-            x.objects = obj_ids(&[c]);
+            x.objects = obj_ids(&[put]);
             x
         }
         Event::Milled { player, cards } => {
@@ -421,7 +450,11 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
         }
         Event::Cycled { player, card, .. } => ev(
             "cycle",
-            format!("{} cycled {}", player_name(*player), name(g.current(*card))),
+            format!(
+                "{} cycled {}",
+                player_name(*player),
+                discarded(g, viewer, *card).1
+            ),
         ),
         Event::TurnedFaceUp { obj, .. } => ev(
             "face_up",

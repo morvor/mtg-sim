@@ -152,11 +152,13 @@ pub fn consume_turn_skip(g: &mut Game, p: PlayerId) -> bool {
 }
 
 /// The players whose "skip your next [step/turn]" effects skip `p`'s: `p`, and with shared
-/// team turns, the players on `p`'s team (CR 805.8).
+/// team turns, the players on `p`'s team still in the game (CR 805.8; one who has left has
+/// no step to skip).
 fn skip_holders(g: &Game, p: PlayerId) -> Vec<PlayerId> {
     if g.uses_shared_team_turns() {
         let mut v = vec![p];
-        v.extend(g.team_members(p).into_iter().filter(|q| *q != p));
+        let mates = g.team_members(p).into_iter();
+        v.extend(mates.filter(|q| *q != p && g.player(*q).in_game()));
         v
     } else {
         vec![p]

@@ -515,6 +515,31 @@ fn a_team_skips_the_step_an_effect_makes_either_player_skip() {
     }
 }
 
+/// A player who has left the game has no step to skip, so the rest of the team doesn't.
+#[test]
+fn a_skip_of_a_player_who_left_doesnt_skip_the_teams_step() {
+    cr!("614.10", "805.8");
+    for leaves in [true, false] {
+        // P0 is the archenemy; the heroes P1 and P2 take their turns together.
+        let mut t = TestGame::with_config(3, GameConfig::archenemy_game(vec![0, 1, 1]));
+        // "At the beginning of your upkeep, you may search your library for a basic land card
+        // ... If you do, you skip your draw step this turn."
+        t.battlefield(P2, "Elfhame Sanctuary");
+        t.library_top(P2, "Forest");
+        t.set_step(P0, Step::End);
+        t.answer(P2, DecisionKind::YesNo, Answer::Bool(true));
+        t.advance_to(P1, Step::Upkeep);
+        t.resolve_all();
+        if leaves {
+            t.g.player_loses(P2);
+            t.settle();
+        }
+        let hand = t.hand_size(P1);
+        t.advance_to(P1, Step::PrecombatMain);
+        assert_eq!(t.hand_size(P1) - hand, usize::from(leaves));
+    }
+}
+
 /// "If you would begin your draw step, you may skip that step instead. If you do, you gain 2
 /// life.": the player whose draw step it is about decides, for the team.
 #[test]

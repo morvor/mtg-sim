@@ -203,7 +203,8 @@ fn events_dont_link_a_hidden_draw_to_where_the_card_went() {
     // P0 didn't see which card was drawn: the draw event mustn't point at the exiled card
     // it became.
     assert!(!draw.objects.contains(&now.0), "{draw:?}");
-    assert!(!draw.text.contains("Ancestral Recall"), "{draw:?}");
+    // Nor that it has been used since.
+    assert_eq!(draw.text, "P1 drew a card");
     // P1 saw it.
     let for_p1 = describe_events(&t.g, Some(P1), &events);
     let draw = for_p1.iter().find(|e| e.kind == "draw").unwrap();
@@ -1279,12 +1280,15 @@ fn events_dont_tell_which_manifested_creature_is_which() {
     );
     let mut t = TestGame::new(2);
     t.g.event_feed.enable();
-    for name in ["Grizzly Bears", "Hill Giant"] {
-        t.graveyard(P1, name);
-    }
+    let giant = t.hand(P1, "Hill Giant");
+    t.library_top(P1, "Grizzly Bears");
     t.lands(P0, "Swamp", 7);
     let spell = t.hand(P0, "Ghastly Conscription");
     let before = t.g.event_feed.len();
+    // They're milled and discarded first: those events don't follow the cards either.
+    t.g.mill(P1, 1);
+    t.g.discard(P1, giant, None);
+    t.g.flush_events();
     t.cast(P0, spell).target(Entity::Player(P1)).go();
     t.resolve_all();
     let down: Vec<u32> =
@@ -1300,6 +1304,72 @@ fn events_dont_tell_which_manifested_creature_is_which() {
             named += 1;
             assert!(!e.objects.iter().any(|o| down.contains(o)), "{e:?}");
         }
+        if e.kind == "discard" {
+            assert!(e.text.contains("Hill Giant"), "{e:?}");
+        }
     }
-    assert!(named >= 2, "P1 saw which cards were exiled");
+    assert!(named >= 4, "milled, discarded and exiled");
+}
+
+/// "Each opponent mills X cards. Put all creature cards milled this way onto the battlefield
+/// face down under your control.": nothing is shuffled, so everyone knows which is which.
+#[test]
+fn events_tell_which_face_down_creature_is_which_when_everyone_saw() {
+    cr!("708.6");
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    for name in ["Grizzly Bears", "Hill Giant"] {
+        t.library_top(P1, name);
+    }
+    t.lands(P0, "Island", 4);
+    t.lands(P0, "Swamp", 1);
+    let spell = t.hand(P0, "The Cyber-Controller");
+    let before = t.g.event_feed.len();
+    t.cast(P0, spell).x(2).go();
+    t.resolve_all();
+    let down: Vec<u32> =
+        t.g.permanents()
+            .filter(|o| o.face_down)
+            .map(|o| o.id.0)
+            .collect();
+    assert_eq!(down.len(), 2);
+    let events = t.g.event_feed.since(before);
+    let views = describe_events(&t.g, Some(P1), &events);
+    let of = |name: &str| -> Vec<u32> {
+        let mut v = views.iter();
+        let e = v.find(|e| e.kind == "zone_change" && e.text.contains(name));
+        e.unwrap().objects.clone()
+    };
+    let (bears, giant) = (of("Grizzly Bears"), of("Hill Giant"));
+    assert!(bears.len() == 1 && giant.len() == 1 && bears != giant);
+    assert!(down.contains(&bears[0]) && down.contains(&giant[0]));
+}
+
+/// A discarded card shuffled into the library instead was revealed; one Library of Leng puts on
+/// top wasn't.
+#[test]
+fn a_discarded_card_put_into_the_library_is_named_if_it_was_revealed() {
+    cr!("701.9a", "701.20a");
+    ruling!("Library of Leng", "the card is not revealed");
+    let discard = |leng: bool, name: &str| {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        if leng {
+            t.battlefield(P1, "Library of Leng");
+            t.answer(P1, DecisionKind::YesNo, Answer::Bool(true));
+        }
+        let card = t.hand(P1, name);
+        let library = t.library_size(P1);
+        let before = t.g.event_feed.len();
+        t.g.discard(P1, card, None);
+        t.g.flush_events();
+        assert_eq!(t.library_size(P1), library + 1);
+        let events = t.g.event_feed.since(before);
+        let v = describe_events(&t.g, Some(P0), &events);
+        let e = v.iter().find(|e| e.kind == "discard").unwrap().clone();
+        assert!(e.objects.is_empty(), "{e:?}");
+        e.text
+    };
+    assert!(discard(false, "Progenitus").contains("Progenitus"));
+    assert!(!discard(true, "Grizzly Bears").contains("Grizzly Bears"));
 }

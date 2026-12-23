@@ -509,18 +509,35 @@ impl mtg_engine::decision::Agent for Prefers {
     }
 }
 
+/// P1 shuffles both cards back in the first pass, then only the card named, and counts the
+/// questions.
+struct Keeps(
+    Option<&'static str>,
+    std::sync::Arc<std::sync::Mutex<usize>>,
+);
+
+impl mtg_engine::decision::Agent for Keeps {
+    fn decide(&mut self, _: &mtg_engine::game::Game, _: PlayerId, d: &Decision) -> Answer {
+        let Decision::ChooseReplacement { options } = d else {
+            return Answer::Default;
+        };
+        let mut asked = self.1.lock().unwrap();
+        *asked += 1;
+        let back = *asked <= 2 || self.0.is_none_or(|k| options.iter().any(|o| o.contains(k)));
+        let shuffles = options.iter().position(|o| o.contains("shuffle"));
+        let away = options.iter().position(|o| o.contains("Rest in Peace"));
+        Answer::Index(if back { shuffles } else { away }.unwrap())
+    }
+}
+
 /// The owner isn't asked over and over: the first pass brings the library back to what it
-/// was, so in the second one card goes. Which one is the owner's choice.
+/// was, so in the second one card goes. Which one is the owner's choice, whichever order the
+/// cards are asked about in.
 #[test]
 fn the_owner_chooses_which_card_grindstone_exiles() {
     cr!("733.3", "616.1");
     interp!("repeated-process-exiles-what-could-return-forever");
-    let (t, asked) = grindstone_against("Rest in Peace");
-    // The Island's pass; one with the Forest or both; ...
-    assert_eq!(t.library_size(P1), 1);
-    assert!(asked <= 8, "{asked}");
-    // P1 lets the first card asked about be exiled, or the second.
-    for (exiled_on, left) in [(0, "Progenitus"), (1, "Darksteel Colossus")] {
+    for keep in [Some("Progenitus"), Some("Darksteel Colossus"), None] {
         let mut t = game(&["Darksteel Colossus", "Progenitus"]);
         let blue = Color::ALL.iter().position(|c| *c == Color::Blue).unwrap();
         t.answer(P0, DecisionKind::Option, Answer::Index(blue));
@@ -528,15 +545,18 @@ fn the_owner_chooses_which_card_grindstone_exiles() {
         t.battlefield(P0, "Rest in Peace");
         let stone = t.battlefield(P0, "Grindstone");
         t.lands(P0, "Wastes", 3);
-        for i in 0..50 {
-            let answer = usize::from(i != exiled_on);
-            t.answer(P1, DecisionKind::Replacement, Answer::Index(answer));
-        }
+        let asked: std::sync::Arc<std::sync::Mutex<usize>> = Default::default();
+        t.g.agents.0.lock().unwrap()[P1.idx()] = Box::new(Keeps(keep, asked.clone()));
         t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
         t.resolve_all();
-        // The other was shuffled back, and again when it was milled alone.
-        assert_eq!(library_names(&t, P1), [left]);
-        assert_eq!(replacement_questions(&t), 3);
+        let left = library_names(&t, P1);
+        assert_eq!(left.len(), 1, "{keep:?}");
+        match keep {
+            Some(k) => assert_eq!(left, [k]),
+            // Both in the first pass, the first in the second (the other has no choice left),
+            // and the one kept once more when it's milled alone.
+            None => assert_eq!(*asked.lock().unwrap(), 4),
+        }
     }
 }
 
