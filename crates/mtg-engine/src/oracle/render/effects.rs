@@ -1872,6 +1872,11 @@ impl Renderer<'_> {
                 let w = self.sel(&Sel::Target(*i), Case::Obj);
                 format!("{w}'s controller sacrifices it")
             }
+            // "Sacrifice them": those of them you control (CR 701.21a), which needs no words.
+            Effect::SacrificeObjects { what: Sel::All(f) } if yours_among(f).is_some() => {
+                let w = yours_among(f).map_or(String::new(), |s| self.sel(s, Case::Obj));
+                format!("sacrifice {w}")
+            }
             Effect::SacrificeObjects { what } => {
                 let w = self.sel(what, Case::Obj);
                 // A player sacrifices only permanents they control (CR 701.21a): "you
@@ -10795,6 +10800,21 @@ fn countered_this_way<'a>(effect: &'a Effect, filter: &'a Filter) -> Option<Opti
     match filter {
         f if is_what(f) => Some(None),
         Filter::And(v) if v.len() == 2 && is_what(&v[0]) => Some(Some(&v[1])),
+        _ => None,
+    }
+}
+
+/// The remembered objects of which `f` is those you control ("sacrifice them", see
+/// `patterns::delayed_grammar::sacrifice_yours`; the tokens just created have their own
+/// words, see `Renderer::sel`).
+fn yours_among(f: &Filter) -> Option<&Sel> {
+    let Filter::And(v) = f else {
+        return None;
+    };
+    match v.as_slice() {
+        [Filter::In(s), Filter::ControlledBy(PlayerRel::You)] => {
+            matches!(**s, Sel::Var(x) if x != vars::CREATED).then_some(&**s)
+        }
         _ => None,
     }
 }
