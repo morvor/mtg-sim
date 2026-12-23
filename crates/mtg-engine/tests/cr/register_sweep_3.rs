@@ -377,3 +377,33 @@ fn celestial_dawn_beats_a_permission_to_cast_with_mana_of_any_color() {
     let bears = t.g.current(bears);
     t.cast(P0, bears).go();
 }
+
+#[test]
+fn celestial_dawn_beats_north_stars_permission_for_one_spell() {
+    cr!("101.2", "609.4", "609.4b");
+    interp!("only-as-colorless-before-other-spend-permissions");
+    // North Star: "For one spell this turn, you may spend mana as though it were mana of
+    // any type to pay that spell's mana cost."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Celestial Dawn");
+    let star = t.battlefield(P0, "North Star");
+    t.lands(P0, "Plains", 4);
+    t.activate(P0, star, 0, &[]).unwrap();
+    t.resolve_all();
+    // Mox Emerald's {G} can be spent only as though it were colorless: it can't pay Shock's
+    // {R}, and the permission isn't offered for it.
+    t.battlefield(P0, "Mox Emerald");
+    let shock = t.hand(P0, "Shock");
+    assert!(!offered(&mut t, P0, shock));
+    assert!(t.cast(P0, shock).target(P1).try_go().is_err());
+    // White mana pays {R}, by Celestial Dawn itself; and with the permission, mana of any
+    // type pays Spatial Contortion's {C} ({1}{C}).
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Plains", 1);
+    let contortion = t.hand(P0, "Spatial Contortion");
+    t.cast(P0, contortion).target(bears).go();
+    let shock = t.g.current(shock);
+    t.lands(P0, "Plains", 1);
+    t.cast(P0, shock).target(P1).go();
+}

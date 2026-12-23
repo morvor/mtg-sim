@@ -1190,15 +1190,29 @@ impl Game {
             .is_none()
             .then_some(chars.mana_cost.as_ref())
             .flatten();
-        self.base_total_costs(p, card, &chars, opt, 0)
-            .into_iter()
-            .any(|mut cost| {
-                crate::cost_rules::spend_any_type(self, p, card, &mut cost);
-                crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
-                crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
-                crate::kw::payable_otherwise(self, p, card, &chars, &opt.method, &mut cost);
-                self.can_pay_spell_cost_with_terms(p, &cost, card, &chars, opt.permission.as_ref())
-            })
+        let mut costs = self.base_total_costs(p, card, &chars, opt, 0);
+        // Under a minimum total cost (Trinisphere), the X of a "waterbend {X}" cost can make
+        // up the mana the minimum adds to X = 0, and artifacts and creatures can pay it (CR
+        // 601.2f, 701.67b).
+        if costs.iter().any(crate::kwa::bending::waterbends_x) {
+            let face_down = matches!(opt.method, CastMethod::FaceDown(_));
+            let min = crate::cast_rules::minimum_spell_cost(self, p, card, &chars, face_down);
+            for x in 1..=min {
+                let with_x = self.base_total_costs(p, card, &chars, opt, x);
+                costs.extend(
+                    with_x
+                        .into_iter()
+                        .map(|c| crate::kwa::bending::with_waterbend_x(c, x)),
+                );
+            }
+        }
+        costs.into_iter().any(|mut cost| {
+            crate::cost_rules::spend_any_type(self, p, card, &mut cost);
+            crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
+            crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
+            crate::kw::payable_otherwise(self, p, card, &chars, &opt.method, &mut cost);
+            self.can_pay_spell_cost_with_terms(p, &cost, card, &chars, opt.permission.as_ref())
+        })
     }
 
     /// Whether `p` may cast `card` while a spell or ability resolves (CR 608.2g): only the
@@ -2557,10 +2571,12 @@ impl Game {
             &chars,
             matches!(opt.method, CastMethod::FaceDown(_)),
         );
+        // (The generic mana of a waterbend cost is part of the total cost, CR 701.67b.)
+        let waterbend = crate::kwa::bending::waterbend_generic(self, &total, &ctx);
         crate::cast_rules::apply_minimum(
             self,
             id,
-            min.saturating_sub(mana_as_life),
+            min.saturating_sub(mana_as_life + waterbend),
             &mut total,
             |g, c| {
                 let mut c = c.clone();
@@ -2748,7 +2764,11 @@ impl Game {
             chars,
             matches!(opt.method, CastMethod::FaceDown(_)),
         );
-        crate::cast_rules::raised_to_minimum(&cost, min)
+        // The generic mana of a waterbend cost is part of the total cost (CR 701.67b).
+        let mut ctx = Ctx::new(Some(card), p);
+        ctx.x = x as i32;
+        let waterbend = crate::kwa::bending::waterbend_generic(self, &cost, &ctx);
+        crate::cast_rules::raised_to_minimum(&cost, min.saturating_sub(waterbend))
             .into_iter()
             .map(|(c, _)| c)
             .collect()

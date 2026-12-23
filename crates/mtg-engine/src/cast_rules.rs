@@ -274,15 +274,18 @@ pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteri
 /// "doesn't change that cost", CR 609.4b): a Phyrexian one, one mana of any type or 2 life
 /// (CR 107.4f); a colored or hybrid one, [`ManaSymbol::AnyType`] (life `p` may pay rather
 /// than mana of its color still pays it, K'rrik, Son of Yawgmoth; delve and improvise can't,
-/// CR 702.66a, 702.126a); {C}, [`ManaSymbol::AnyTypeColorless`]. Returns whether anything
-/// changed.
-fn any_type_for(mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+/// CR 702.66a, 702.126a); {C}, [`ManaSymbol::AnyTypeColorless`]. Only {C} for a player who
+/// may spend other mana "only as though it were colorless mana"
+/// ([`crate::kw::spend_rules::limits_other_mana`]). Returns whether anything changed.
+fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+    let limited = crate::kw::spend_rules::limits_other_mana(g, p);
     let Some(m) = cost.mana.as_mut() else {
         return false;
     };
     let mut changed = false;
     for s in mana_cost.symbols.iter() {
         let to = match s.paid_with_any_mana_by() {
+            Some(_) if limited => continue,
             Some(any) => any,
             // {C}: one mana of any type (not generic mana).
             None if *s == ManaSymbol::Colorless => ManaSymbol::AnyTypeColorless,
@@ -314,7 +317,7 @@ fn one_spell_permissions(g: &Game, p: PlayerId) -> Vec<u32> {
 pub fn spend_permission(g: &Game, p: PlayerId, mana_cost: Option<&ManaCost>, cost: &mut Cost) {
     if let Some(mc) = mana_cost {
         if !one_spell_permissions(g, p).is_empty() {
-            any_type_for(mc, cost);
+            any_type_for(g, p, mc, cost);
         }
     }
 }
@@ -336,7 +339,7 @@ pub fn use_spend_permission(
         return;
     };
     let mut with = cost.clone();
-    if !any_type_for(mc, &mut with) {
+    if !any_type_for(g, p, mc, &mut with) {
         return; // nothing for it to do
     }
     let src = g
