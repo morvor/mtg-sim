@@ -122,8 +122,8 @@ pub fn draws_cards(e: &Effect) -> bool {
 /// effect lets them draw — including any card at all for a player who can't draw cards
 /// (CR 121.2b, 121.3, 121.3a). A player with no cards in their library may still choose
 /// to draw (CR 121.3). The same goes for the other actions a player can't choose unless
-/// they can perform them in full (CR 118.3, 118.12): milling, discarding, exiling or
-/// moving chosen cards, beholding, putting or removing counters.
+/// they can perform them in full (CR 118.3, 118.12): milling, discarding, sacrificing,
+/// exiling or moving chosen cards, beholding, putting or removing counters.
 pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     match e {
         Effect::Draw { who, n } => {
@@ -220,6 +220,30 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .filter(|c| g.obj(**c).is_card() && g.matches(**c, filter, ctx))
                     .count() as i64
                     >= n
+            })
+        }
+        // "You may sacrifice two Blood tokens. If you do, ..." (Strefan, Maurer Progenitor):
+        // the sacrifice is a cost (CR 118.12) that can't be paid in part (CR 118.3). (With
+        // nothing to sacrifice the player may still be asked: nothing is sacrificed, so "if
+        // you do" is false either way.)
+        Effect::Sacrifice {
+            who,
+            filter,
+            count: count @ Value::Const(k),
+        } if *k != i32::MAX => {
+            let n = g.eval_value(count, ctx).max(0) as usize;
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
+            g.eval_players(who, ctx).into_iter().all(|p| {
+                let mut pctx = ctx.clone();
+                pctx.iter_player = Some(p);
+                let have = g
+                    .objects_matching(filter, &pctx)
+                    .into_iter()
+                    .filter(|o| {
+                        g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
+                    })
+                    .count();
+                have == 0 || have >= n
             })
         }
         // Putting counters on N objects the player chooses ("put a -1/-1 counter on a
