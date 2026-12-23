@@ -29,8 +29,7 @@ fn activated_index(t: &mut TestGame, card: ObjectId, s: &str) -> usize {
 }
 
 #[test]
-fn celestial_dawns_other_mana_is_colorless_for_a_permission_naming_its_type_not_for_one_naming_any_mana(
-) {
+fn celestial_dawns_other_mana_is_spent_only_as_colorless_whatever_other_permissions_there_are() {
     cr!("609.4", "609.4a", "609.4b");
     interp!("only-as-colorless-before-other-spend-permissions");
     ruling!(
@@ -65,23 +64,24 @@ fn celestial_dawns_other_mana_is_colorless_for_a_permission_naming_its_type_not_
         let mox = t.battlefield(P0, "Mox Sapphire");
         let i = activated_index(&mut t, qe, "{R}");
         let r = t.activate(P0, qe, i, &[]);
-        // Without Mycosynth Lattice, Quicksilver Elemental's permission for blue mana
-        // doesn't reach mana spent only as though it were colorless; Mycosynth Lattice's
-        // for any mana does.
-        assert_eq!(r.is_ok(), lattice, "{r:?}");
+        // Neither Quicksilver Elemental's permission for blue mana nor Mycosynth Lattice's
+        // for any mana reaches mana spent only as though it were colorless.
+        assert!(r.is_err(), "lattice: {lattice}");
+        assert!(!t.obj_now(mox).tapped);
+        // Nor colorless mana (Sol Ring's {C}{C}), itself "other mana".
+        t.battlefield(P0, "Sol Ring");
+        assert!(t.activate(P0, qe, i, &[]).is_err(), "lattice: {lattice}");
+        // White mana pays {R}, by Celestial Dawn itself.
+        t.lands(P0, "Plains", 1);
+        t.activate(P0, qe, i, &[]).unwrap();
         t.resolve_all();
-        assert_eq!(t.obj_now(mox).tapped, lattice);
         t.g.recompute();
-        assert_eq!(t.pt(qe), if lattice { (4, 4) } else { (3, 4) });
-        if lattice {
-            // Colorless mana, too (Sol Ring's {C}{C}: one pays {R}).
-            t.battlefield(P0, "Sol Ring");
-            t.activate(P0, qe, i, &[]).unwrap();
-            t.resolve_all();
-            t.g.recompute();
-            assert_eq!(t.pt(qe), (5, 4));
-            assert_eq!(t.g.player(P0).mana_pool.total(), 1);
-        }
+        assert_eq!(t.pt(qe), (4, 4));
+        // The other mana still pays generic mana: Hill Giant's {3}{R} with one more Plains.
+        t.lands(P0, "Plains", 1);
+        let giant = t.hand(P0, "Hill Giant");
+        t.cast(P0, giant).go();
+        assert!(t.obj_now(mox).tapped);
     }
 }
 
@@ -89,9 +89,15 @@ fn celestial_dawns_other_mana_is_colorless_for_a_permission_naming_its_type_not_
 fn the_pool_payment_reads_mana_spent_only_as_colorless_as_the_planner_does() {
     cr!("609.4a", "609.4b");
     interp!("only-as-colorless-before-other-spend-permissions");
-    // Celestial Dawn's rules: blue, black, red and green mana only as though colorless.
+    // Celestial Dawn's rules: every mana but white only as though colorless.
     let dawn = SpendRules {
-        colorless_only: vec![ManaType::U, ManaType::B, ManaType::R, ManaType::G],
+        colorless_only: vec![
+            ManaType::U,
+            ManaType::B,
+            ManaType::R,
+            ManaType::G,
+            ManaType::C,
+        ],
         ..Default::default()
     };
     let blue = vec![Mana::new(ManaType::U)];
@@ -106,17 +112,21 @@ fn the_pool_payment_reads_mana_spent_only_as_colorless_as_the_planner_does() {
     };
     assert!(find_payment(&blue, &red, &blue_any, 0).is_none());
     assert!(find_payment(&blue, &ManaCost::parse("{1}").unwrap(), &blue_any, 0).is_some());
-    // A permission for any mana (Mycosynth Lattice's) does.
+    // Nor does a permission for any mana (Mycosynth Lattice's).
     let any = SpendContext {
         any_color: ManaType::ALL.to_vec(),
         rules: dawn,
         ..Default::default()
     };
-    assert!(find_payment(&blue, &red, &any, 0).is_some());
+    assert!(find_payment(&blue, &red, &any, 0).is_none());
+    let colorless = vec![Mana::new(ManaType::C)];
+    assert!(find_payment(&colorless, &red, &any, 0).is_none());
+    let white = vec![Mana::new(ManaType::W)];
+    assert!(find_payment(&white, &red, &any, 0).is_some());
 }
 
 #[test]
-fn a_this_turn_delayed_trigger_doesnt_see_a_creature_die_in_cleanup_once_its_pump_ends() {
+fn a_this_turn_delayed_trigger_sees_a_creature_die_in_cleanup_once_its_pump_ends() {
     cr!("514.2", "514.3a", "603.7b", "704.5f");
     interp!("this-turn-delayed-triggers-end-with-until-end-of-turn-effects");
     // Graceful Reprieve: "When target creature dies this turn, return that card to the
@@ -140,11 +150,79 @@ fn a_this_turn_delayed_trigger_doesnt_see_a_creature_die_in_cleanup_once_its_pum
     t.resolve();
     assert_eq!(t.pt(bears), (3, 3));
     assert!(t.g.run_until(20_000, |g| g.turn.active == P1));
-    // The delayed ability ended with the "until end of turn" effects: the Bears stay in
-    // the graveyard (under the other reading, it lasts through the cleanup step and
-    // returns them).
+    // The delayed ability isn't one of the "this turn" effects that ended: it lasts through
+    // the cleanup step and returns the Bears.
+    assert!(!t.in_graveyard(P0, "Grizzly Bears"), "{}", t.dump_log());
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn an_until_end_of_turn_whenever_ability_sees_a_creature_die_in_cleanup() {
+    cr!("514.2", "514.3a", "603.7", "704.5f");
+    interp!("until-end-of-turn-whenever-abilities-last-the-turn");
+    // Infested Thrinax: "When this creature enters, until end of turn, whenever a nontoken
+    // creature you control dies, create a number of 1/1 green Saproling creature tokens equal
+    // to that creature's power."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let rancor = t.battlefield(P0, "Rancor");
+    assert!(t.g.attach(rancor, bears.into()));
+    t.enter(P0, "Infested Thrinax");
+    t.settle();
+    t.resolve_all();
+    // Rancor (+2/+0), Giant Growth and two -1/-1 counters: a 5/3 that becomes a 2/0 as Giant
+    // Growth ends.
+    t.lands(P0, "Forest", 1);
+    let growth = t.hand(P0, "Giant Growth");
+    t.cast(P0, growth).target(bears).go();
+    t.resolve();
+    t.g.put_counters(
+        Entity::Object(bears),
+        "-1/-1",
+        2,
+        mtg_engine::event_causes::CounterPut::rule(P0),
+    );
+    t.settle();
+    assert_eq!(t.pt(bears), (5, 3));
+    assert!(t.g.run_until(20_000, |g| g.turn.active == P1));
     assert!(t.in_graveyard(P0, "Grizzly Bears"), "{}", t.dump_log());
-    assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
+    assert_eq!(
+        t.named_on_battlefield("Saproling Token").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
+    // It's over with the turn.
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.g.destroy(giant, None);
+    t.settle();
+    t.resolve_all();
+    assert_eq!(
+        t.named_on_battlefield("Saproling Token").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
+}
+
+#[test]
+fn a_this_turn_delayed_trigger_doesnt_outlast_the_turn() {
+    cr!("603.7b", "514.3a");
+    interp!("this-turn-delayed-triggers-end-with-until-end-of-turn-effects");
+    // Graceful Reprieve's target lives through the turn and dies in the next.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Plains", 2);
+    let reprieve = t.hand(P0, "Graceful Reprieve");
+    t.cast(P0, reprieve).target(bears).go();
+    t.resolve();
+    t.advance_to(P1, Step::Upkeep);
+    t.g.destroy(bears, None);
+    t.settle();
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Grizzly Bears"));
 }
 
 #[test]
@@ -252,4 +330,80 @@ fn a_departed_players_last_turn_can_be_found_only_until_their_next_turn_would_ha
         !offered(&mut t, P0, avenge),
         "P1's next turn would have begun: P1's last turn can't be found"
     );
+}
+
+#[test]
+fn celestial_dawn_beats_a_permission_to_cast_with_mana_of_any_color() {
+    cr!("101.2", "609.4", "609.4b");
+    interp!("only-as-colorless-before-other-spend-permissions");
+    // Oath of Nissa: "You may spend mana as though it were mana of any color to cast
+    // planeswalker spells." Chandra Nalaar costs {3}{R}{R}.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Celestial Dawn");
+    t.battlefield(P0, "Oath of Nissa");
+    for mox in [
+        "Mox Sapphire",
+        "Mox Emerald",
+        "Mox Jet",
+        "Mox Ruby",
+        "Mox Sapphire",
+    ] {
+        t.battlefield(P0, mox);
+    }
+    let chandra = t.hand(P0, "Chandra Nalaar");
+    assert!(t.cast(P0, chandra).try_go().is_err());
+    // White mana pays the two {R}, by Celestial Dawn itself.
+    t.lands(P0, "Island", 2);
+    let chandra = t.g.current(chandra);
+    t.cast(P0, chandra).go();
+
+    // Hostage Taker: "you may cast that card for as long as it remains exiled, and mana of
+    // any type can be spent to cast that spell." Grizzly Bears costs {1}{G}.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Celestial Dawn");
+    t.battlefield(P0, "Mox Sapphire");
+    t.battlefield(P0, "Mox Emerald");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    t.enter(P0, "Hostage Taker");
+    t.settle();
+    t.resolve_all();
+    let bears = t.g.current(bears);
+    assert_eq!(t.g.obj(bears).zone, mtg_engine::object::Zone::Exile);
+    assert!(t.cast(P0, bears).try_go().is_err());
+    t.lands(P0, "Island", 1);
+    let bears = t.g.current(bears);
+    t.cast(P0, bears).go();
+}
+
+#[test]
+fn celestial_dawn_beats_north_stars_permission_for_one_spell() {
+    cr!("101.2", "609.4", "609.4b");
+    interp!("only-as-colorless-before-other-spend-permissions");
+    // North Star: "For one spell this turn, you may spend mana as though it were mana of
+    // any type to pay that spell's mana cost."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Celestial Dawn");
+    let star = t.battlefield(P0, "North Star");
+    t.lands(P0, "Plains", 4);
+    t.activate(P0, star, 0, &[]).unwrap();
+    t.resolve_all();
+    // Mox Emerald's {G} can be spent only as though it were colorless: it can't pay Shock's
+    // {R}, and the permission isn't offered for it.
+    t.battlefield(P0, "Mox Emerald");
+    let shock = t.hand(P0, "Shock");
+    assert!(!offered(&mut t, P0, shock));
+    assert!(t.cast(P0, shock).target(P1).try_go().is_err());
+    // White mana pays {R}, by Celestial Dawn itself; and with the permission, mana of any
+    // type pays Spatial Contortion's {C} ({1}{C}).
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Plains", 1);
+    let contortion = t.hand(P0, "Spatial Contortion");
+    t.cast(P0, contortion).target(bears).go();
+    let shock = t.g.current(shock);
+    t.lands(P0, "Plains", 1);
+    t.cast(P0, shock).target(P1).go();
 }

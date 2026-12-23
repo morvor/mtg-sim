@@ -1,7 +1,8 @@
 //! Arena card ids (`grpId`) → our cards.
 //!
 //! Sources, in order:
-//! 1. `--grp-map` files: TSV (`grpId<TAB>card name`, `#` comments) or JSON (an object
+//! 1. `--grp-map` files: TSV (`grpId<TAB>card name[<TAB>set code]`, `#` comments; made from
+//!    Scryfall's per-printing data by `scripts/arena_grp_map.py`) or JSON (an object
 //!    `{"grpId_to_card": {"<id>": {"card_name": ...}}}`, entries marked `"synthetic": true`
 //!    skipped; `{"tokens": {"<id>": {"kind": "copy", "name": ...}}}` for token copies of
 //!    cards; `{"arena_only_cards": {"<id>": {"resolves_to": ...}}}`; or a flat
@@ -13,7 +14,8 @@
 
 use super::state::obj;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// How an id was mapped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,8 +28,11 @@ pub enum Via {
     OtherFace,
     /// A predefined token (Treasure, Food, Clue, ..., CR 111.10) by its subtype.
     Predefined,
-    /// A token with no abilities, from Arena's characteristics.
+    /// A token with no abilities but keywords, from Arena's characteristics.
     Vanilla,
+    /// Such a token that something has changed, from the characteristics it was seen with
+    /// when nothing had.
+    KnownToken,
 }
 
 #[derive(Default)]
@@ -41,6 +46,13 @@ pub struct CardMap {
     /// Title id → card name (from directly mapped objects); `None` when two names
     /// conflict.
     pub titles: HashMap<u64, Option<String>>,
+    /// The (card id, title id) pairs of the card and token objects seen.
+    seen: BTreeSet<(u32, u64)>,
+    /// The set code of each id a `--grp-map` TSV gives one for.
+    pub sets: BTreeMap<u32, String>,
+    /// Token id → the token as it was seen with nothing changing it; `None` when two
+    /// sightings differ (a token created with a power and toughness of its own).
+    pub tokens: BTreeMap<u32, Option<Arc<Value>>>,
 }
 
 impl CardMap {
@@ -70,12 +82,15 @@ impl CardMap {
                 if line.trim().is_empty() || line.starts_with('#') {
                     continue;
                 }
-                let mut it = line.splitn(2, '\t');
+                let mut it = line.split('\t');
                 let (Some(id), Some(name)) = (it.next(), it.next()) else {
                     continue;
                 };
                 if let Ok(id) = id.trim().parse::<u32>() {
                     self.extra.insert(id, name.trim().to_string());
+                    if let Some(set) = it.next().map(str::trim).filter(|s| !s.is_empty()) {
+                        self.sets.insert(id, set.to_string());
+                    }
                 }
             }
         }
@@ -125,6 +140,22 @@ impl CardMap {
         }
     }
 
+    /// The set of an id: its own, or, for an id no map has, the set of the nearest ids that
+    /// have one (Arena numbers a set's cards together), `a..b` when they differ. `None`
+    /// without a map with sets.
+    pub fn set_of(&self, grp: u32) -> Option<String> {
+        if let Some(s) = self.sets.get(&grp) {
+            return Some(s.clone());
+        }
+        let below = self.sets.range(..grp).next_back().map(|(_, s)| s.as_str());
+        let above = self.sets.range(grp..).next().map(|(_, s)| s.as_str());
+        match (below, above) {
+            (Some(a), Some(b)) if a == b => Some(a.to_string()),
+            (None, None) => None,
+            (a, b) => Some(format!("{}..{}", a.unwrap_or(""), b.unwrap_or(""))),
+        }
+    }
+
     /// A directly mapped id (1, 2).
     pub fn direct(&self, grp: u32) -> Option<(&str, Via)> {
         if let Some(n) = self.extra.get(&grp) {
@@ -133,39 +164,52 @@ impl CardMap {
         self.scryfall.get(&grp).map(|n| (n.as_str(), Via::Scryfall))
     }
 
-    /// Learns title ids from the objects of a record (call for every record before
-    /// resolving).
-    pub fn learn(&mut self, objects: &[&Value]) {
-        for o in objects {
-            let (Some(g), Some(t)) = (obj::grp(o), o.get("name").and_then(Value::as_u64)) else {
+    /// Notes an object's title id (every record's objects, before [`CardMap::infer`]).
+    pub fn observe(&mut self, o: &Value) {
+        if !matches!(obj::kind(o), "Card" | "Token") {
+            return;
+        }
+        if let (Some(g), Some(t)) = (obj::grp(o), o.get("name").and_then(Value::as_u64)) {
+            self.seen.insert((g, t));
+        }
+    }
+
+    /// Notes a token seen with nothing changing its characteristics.
+    pub fn observe_token(&mut self, o: &Arc<Value>) {
+        use super::build::{ability_numbers, arena_chars};
+        let Some(g) = obj::grp(o) else { return };
+        let same = |a: &Value| {
+            arena_chars(a) == arena_chars(o) && ability_numbers(a) == ability_numbers(o)
+        };
+        match self.tokens.get(&g) {
+            None => self.tokens.insert(g, Some(o.clone())),
+            Some(Some(a)) if !same(a) => self.tokens.insert(g, None),
+            _ => None,
+        };
+    }
+
+    /// Infers names from the title ids observed (before resolving).
+    pub fn infer(&mut self) {
+        for (g, t) in &self.seen {
+            let Some(name) = self.direct(*g).map(|(n, _)| n.to_string()) else {
                 continue;
             };
-            if !matches!(obj::kind(o), "Card" | "Token") {
-                continue;
-            }
-            let Some((name, _)) = self.direct(g) else {
-                continue;
-            };
-            let name = name.to_string();
-            match self.titles.get(&t) {
+            match self.titles.get(t) {
                 None => {
-                    self.titles.insert(t, Some(name));
+                    self.titles.insert(*t, Some(name));
                 }
                 Some(Some(n)) if *n != name => {
-                    self.titles.insert(t, None);
+                    self.titles.insert(*t, None);
                 }
                 _ => {}
             }
         }
-        for o in objects {
-            let (Some(g), Some(t)) = (obj::grp(o), o.get("name").and_then(Value::as_u64)) else {
-                continue;
-            };
-            if self.direct(g).is_some() {
+        for (g, t) in &self.seen {
+            if self.direct(*g).is_some() {
                 continue;
             }
-            if let Some(Some(n)) = self.titles.get(&t) {
-                self.inferred.insert(g, n.clone());
+            if let Some(Some(n)) = self.titles.get(t) {
+                self.inferred.insert(*g, n.clone());
             }
         }
     }

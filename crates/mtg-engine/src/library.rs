@@ -402,14 +402,20 @@ pub fn dig(
         .copied()
         .filter(|c| !taken.contains(c))
         .collect();
-    let moved = g.move_to_destination(taken, take_to, ctx);
+    let moves = g.destination_moves(taken, take_to, ctx);
+    let moving: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+    let (moved, started) = g.move_objects_started(moves);
+    let moved = crate::zones::arrivals(g, &moving, moved, take_to.zone);
     // "Look at the top four cards ..., exile one of them face down".
     crate::zones::looked_then_exiled(g, ctx.controller, &moved);
     ctx.set_var(vars::IT, moved.iter().map(|o| Entity::Object(*o)).collect());
     ctx.prev_affected = moved.iter().map(|o| Entity::Object(*o)).collect();
-    // "If you didn't put a card into your hand this way, ...": whether a card was taken.
+    // "You may put a land card from among them onto the battlefield tapped. If you don't,
+    // ...": whether a card began to move (CR 118.12); "if you didn't put a card into your
+    // hand this way" (`Condition::PutThisWay`): whether one got there.
     if take > 0 {
-        ctx.prev_happened = !moved.is_empty();
+        let event = crate::zones::any_in_zone(g, &moved, take_to.zone);
+        ctx.set_done(event, started.contains(&true));
     }
     if take == 0 {
         // "Look at the top N cards": the looked-at cards are "them" for what follows.

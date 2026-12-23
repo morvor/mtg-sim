@@ -50,11 +50,13 @@ pub(crate) fn spell_x_cost_payable(
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
     ctx.cast = Some(cast.clone());
-    let mut cost = g.total_cost_with(p, id, chars, opt, n.max(0) as u32, extra);
-    crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+    let costs = g.total_costs_with(p, id, chars, opt, n.max(0) as u32, extra);
     let mut pay = ctx;
     pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
+    costs.into_iter().any(|mut cost| {
+        crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+        g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
+    })
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes

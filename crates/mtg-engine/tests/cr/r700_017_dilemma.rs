@@ -223,3 +223,98 @@ fn faced_a_dilemma_this_turn_resets_each_turn() {
     );
     assert!(c.is_fully_supported(), "{:?}", c.unsupported_text());
 }
+
+#[test]
+fn a_triggered_ability_removed_after_its_modes_were_chosen_is_a_dilemma() {
+    cr!("700.17", "700.2b", "603.3d", "601.7a");
+    interp!("who-faces-a-dilemma");
+    // "When this artifact enters, choose one — • Destroy target creature of an opponent's
+    // choice they control. • You gain 1 life." with three players: P1 controls a creature
+    // and P2 doesn't, so P0 can choose the first mode. P0 then has P2 choose the target;
+    // P2 can't, and the ability is removed from the stack. P0 chose a mode all the same:
+    // P0's Seven of Nine draws a card. (With P1 choosing, the ability stays and the same
+    // happens.)
+    let gate = oracle_card(
+        "Two Fates",
+        "Artifact",
+        "{0}",
+        None,
+        "When this artifact enters, choose one —\n• Destroy target creature of an opponent's choice they control.\n• You gain 1 life.",
+    );
+    assert!(gate.is_fully_supported(), "{:?}", gate.unsupported_text());
+    for (chooser, stays) in [(P1, true), (P2, false)] {
+        let mut t = TestGame::new(3);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, SEVEN);
+        t.library_top(P0, "Island");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let artifact = t.custom(P0, gate.clone(), Zone::Hand(P0));
+        t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
+        t.answer_choose(P0, &[Entity::Player(chooser)]);
+        t.cast(P0, artifact).go();
+        t.resolve();
+        let hand = t.hand_size(P0);
+        t.settle();
+        // Seven of Nine's trigger, and the modal ability if it wasn't removed.
+        assert_eq!(t.stack_len(), 1 + usize::from(stays), "{chooser}");
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(bears), !stays, "{chooser}");
+        assert_eq!(t.life(P0), 20, "{chooser}");
+        assert_eq!(dilemmas(&mut t, P0), 1, "{chooser}");
+        assert_eq!(t.hand_size(P0), hand + 1, "{chooser}");
+    }
+}
+
+#[test]
+fn nobody_faces_a_dilemma_for_a_copy() {
+    cr!("700.17", "700.2g");
+    interp!("who-faces-a-dilemma");
+    // Boros Charm copied by Reverberate ("Copy target instant or sorcery spell. You may
+    // choose new targets for the copy."): the copy's mode is copied, not chosen.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, SEVEN);
+    t.battlefield(P1, SEVEN);
+    t.lands(P0, "Mountain", 1);
+    t.lands(P0, "Plains", 1);
+    t.lands(P1, "Mountain", 2);
+    let charm = t.hand(P0, "Boros Charm");
+    let copier = t.hand(P1, "Reverberate");
+    let hand = (t.hand_size(P0), t.hand_size(P1));
+    let spell = t
+        .cast(P0, charm)
+        .modes(&[0])
+        .targets(&[Entity::Player(P1)])
+        .go();
+    t.g.turn.priority = Some(P1);
+    t.cast(P1, copier).targets(&[Entity::Object(spell)]).go();
+    t.resolve_all();
+    // The spell and its copy each dealt 4 damage.
+    assert_eq!(t.life(P0) + t.life(P1), 32);
+    assert_eq!((dilemmas(&mut t, P0), dilemmas(&mut t, P1)), (1, 0));
+    assert_eq!((t.hand_size(P0), t.hand_size(P1)), (hand.0, hand.1 - 1));
+}
+
+#[test]
+fn a_reversed_modal_spell_is_no_dilemma() {
+    cr!("700.17", "734.1");
+    interp!("who-faces-a-dilemma");
+    // P0 proposes Boros Charm, chooses its mode and target, and can't pay for it: the
+    // whole action is reversed, and nothing triggers.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, SEVEN);
+    let charm = t.hand(P0, "Boros Charm");
+    let hand = t.hand_size(P0);
+    let result = t
+        .cast(P0, charm)
+        .modes(&[0])
+        .targets(&[Entity::Player(P1)])
+        .try_go();
+    assert!(result.is_err());
+    t.settle();
+    assert_eq!(t.stack_len(), 0);
+    assert_eq!(t.hand_size(P0), hand);
+    assert_eq!(dilemmas(&mut t, P0), 0);
+    assert!(!faced(&mut t, P0));
+}

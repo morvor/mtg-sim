@@ -190,3 +190,20 @@ fn an_event_observer_is_told_when_an_illegal_action_is_reversed() {
     assert_eq!(rollbacks.load(Ordering::Relaxed), 1);
     assert!(t.in_hand(P0, "Lightning Bolt"));
 }
+
+#[test]
+fn a_test_can_jump_to_the_first_strike_damage_step() {
+    // The regular combat damage step follows it, and no second first-strike one even though
+    // the attacker has double strike.
+    cr!("510.4");
+    let mut t = TestGame::new(2);
+    let ace = t.battlefield(P0, "Fencing Ace"); // 1/1 double strike
+    t.set_step(P0, Step::FirstStrikeDamage);
+    assert!(mtg_engine::combat::make_attacking(
+        &mut t.g,
+        ace,
+        Entity::Player(P1)
+    ));
+    t.advance_to_step(Step::CombatDamage);
+    assert_eq!((t.g.turn.active, t.life(P1)), (P0, 19));
+}

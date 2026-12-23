@@ -687,9 +687,10 @@ impl Renderer<'_> {
                 _ => ("{alt:that much|that many|X}".into(), None),
             };
         }
-        // A number stored earlier: "that many", or the X the text already defined.
+        // A number stored earlier: "that many" ("that much damage"), or the X the text
+        // already defined.
         if matches!(v, Value::Var(n) if *n != vars::EXCESS) {
-            return ("{alt:that many|X}".into(), None);
+            return ("{alt:that much|that many|X}".into(), None);
         }
         if Self::is_simple(v) {
             return (self.value(v), None);
@@ -1265,6 +1266,8 @@ impl Renderer<'_> {
             Condition::CostPaid(name) => self.cost_paid(name),
             Condition::WasCast => "you cast it".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you do".into(),
+            Condition::PutThisWay(ZoneKind::Hand) => "you put a card into your hand this way".into(),
+            Condition::PutThisWay(_) => "you put a card onto the battlefield this way".into(),
             Condition::PrevAffectedAny => "a card was affected this way".into(),
             // "If this spell was cast from a graveyard" (the zone it was cast from, CR
             // 601.2a); cards casting their own card say "if you cast it from your ...".
@@ -1357,6 +1360,12 @@ impl Renderer<'_> {
             Condition::YourTurn => "it's not your turn".into(),
             Condition::NotYourTurn => "it's your turn".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you don't".into(),
+            Condition::PutThisWay(ZoneKind::Hand) => {
+                "you {alt:didn't|don't} put a card into your hand this way".into()
+            }
+            Condition::PutThisWay(_) => {
+                "you {alt:didn't|don't} put a card onto the battlefield this way".into()
+            }
             // "if ~ didn't attack this turn".
             Condition::SelMatches(s, Filter::AttackedThisTurn) => {
                 let subj = self.sel(s, Case::Subj);

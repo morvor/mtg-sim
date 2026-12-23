@@ -4,7 +4,7 @@
 //! * While a spell's total cost is determined, a cost change another object makes for the
 //!   spells a player casts sees the spell as "it" (`Sel::TriggerObject`) and its caster as
 //!   "that player" / "its controller" (`PlayerRef::TriggerPlayer`); see
-//!   `Game::base_total_cost`.
+//!   `Game::total_cost_and_x`.
 //! * [`SECOND_THIS_TURN`]: the spell is the second spell its caster casts this turn ("The
 //!   second spell you cast each turn costs {1} less to cast." — Monk Class; a spell being
 //!   cast isn't cast yet, CR 601.2i, and a copy was never cast). [`CASTER_NOT_ACTIVE`]:
