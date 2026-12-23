@@ -1,4 +1,4 @@
-# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-25 (and later answers)
+# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-30 (and later answers)
 
 The answers with the user's words are in docs/agents/items/user-decisions-dec23.md, "answered in fives" (never edit it; implement every row there that no earlier item has, items 1-5 and 8-10 being
 user-decisions-dec23-c's); the evidence, the "cleaner form" and the reach are in docs/agents/reports/online-research-dec23-2/ (skeptic files, then arch files). Set each entry to "Decided by the user, Dec 23"
@@ -11,7 +11,7 @@ with their words and the sources; keep the old reading under Alternatives.
     layers-diff disagrees, a clean-room subagent decides which side is wrong.
 14. `full-text-undefined-mana-cost` (skeptic_1, case 3; arch_2): Volrath's Shapeshifter has the card's missing mana cost, mana value 0 and its colors only.
 15. `reflexive-per-counters-put` (skeptic_2, case 6a): fewer than N counters is no trigger; once for every N, rounded down, stays.
-16. `alteration-host-of-two-types` (skeptic_2, case 7a). 17. Bolster (skeptic_2, case 5b): bolster only; Eye of Doom and Mikey & Mona wait for item 29.
+16. `alteration-host-of-two-types` (skeptic_2, case 7a). 17. Bolster (skeptic_2, case 5b): with Eye of Doom and Mikey & Mona (item 29).
 18. A God returned "as a Zombie" (skeptic_4, case 4b), in the narrower form given there. 19. `jeweled-amulet-several-types` (out_d4, case 16).
 20. `if-you-do-any-number-removed` (skeptic_2, case 3, the narrower form) and `impossible-choice-options-not-offered` (skeptic_2, case 5c).
 21. Rootweaver Druid's cards enter at once for all players, as Círdan's do (skeptic_3, case 4d). Log both cards' own rulings in docs/RULING_DISCREPANCIES.md.
@@ -21,4 +21,8 @@ with their words and the sources; keep the old reading under Alternatives.
 25. Bludgeon Brawl: Equipment replaces the artifact's other artifact subtypes (205.1a; skeptic_5, case 7), so no Treasure, Food or Vehicle; its abilities stay. The user chose this against the recommendation: register it, log the
     ruling of 2011-06-01 in docs/RULING_DISCREPANCIES.md as contradicting 205.1a, and change row 43's Darksteel Garrison example and its test. Check every other effect that sets an artifact subtype without "in
     addition to its other types"; Dan Lewis, Arterial Alchemy and Armed with Proof have those words and stay.
+26. Rows 1 and 63 stay as they are, "Decided by the user", marked **unresolvable by the current rules**: add that as a field or phrase the register's index can list (a short section in docs/INTERPRETATIONS.md of entries no
+    current rule settles), so a later CR update or ruling makes someone look at them again (mention it in docs/NEW_SET.md's CR step).
+27. Counters put by different players at once (skeptic_1, case 6b): one event with a part for each player. 28. Norn's Decree (skeptic_1, case 7): the player whose attack caused the trigger.
+29. Eye of Doom and Mikey & Mona (skeptic_2, case 5b). 30. Brazen Cannonade without a combat (skeptic_2, case 6b): ends as the postcombat main phase begins.
 Merge user-decisions-dec23-c first if it has landed. Reviewer at effort max. Land in chunks. Re-sweep the cards touched (`--names`, --threads 2). Notify.
