@@ -134,7 +134,7 @@ pub fn payable_with_fed_cards(
 
 /// `f` without its zone conditions ("... from your graveyard" names the zone the cards
 /// will be in).
-fn anywhere(f: &Filter) -> Filter {
+pub(crate) fn anywhere(f: &Filter) -> Filter {
     match f {
         Filter::And(v) => Filter::And(
             v.iter()

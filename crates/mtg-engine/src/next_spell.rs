@@ -5,6 +5,9 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::*;
+use crate::keywords::KeywordKind;
+use crate::mana::CostNeed;
+use crate::object::{Characteristics, GameObject, Zone};
 use crate::types::*;
 
 /// A continuous effect waiting for the next matching spell its controller casts
@@ -422,6 +425,41 @@ pub fn recheck_static_cast_grants(g: &mut Game, spell: ObjectId) {
     }
 }
 
+/// What the automatic payment keeps on the battlefield while mana abilities are activated
+/// for `spell`, cast by `p` with the characteristics `chars`, when the keywords `kinds` pay
+/// part of its total cost: for each it has only from permanents ("Spells you cast have
+/// delve.", Teval, Arbiter of Virtue), one of those. The spell must still have the keyword
+/// as that cost is paid (CR 601.2g-h, 611.3b), so Ashnod's Altar sacrifices another creature
+/// for the mana.
+pub fn cast_grant_needs(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    chars: &Characteristics,
+    kinds: &[KeywordKind],
+) -> Vec<CostNeed> {
+    let mut out = Vec::new();
+    for kind in kinds {
+        // Its own, or one it keeps whatever happens (an emblem's, one gained "as you cast").
+        let mut stays = g.obj(spell).copiable.has_keyword(*kind);
+        let mut pool = Vec::new();
+        for_each_cast_grant(g, p, spell, Some(chars), |o, s, m| {
+            if matches!(m, Modification::AddKeyword(k) if k.kind == *kind) {
+                stays |= s.as_cast || o.zone != Zone::Battlefield;
+                pool.push(o.id);
+            }
+        });
+        if !stays && !pool.is_empty() {
+            out.push(CostNeed {
+                pool,
+                count: 1,
+                taps: false,
+            });
+        }
+    }
+    out
+}
+
 /// Whether a granted ability, or a granted keyword's abilities, function on the
 /// battlefield (CR 400.7b): offspring's and evoke's triggered abilities, blitz's haste and
 /// "draw a card", whatever its cost ("The blitz cost is equal to its mana cost.",
@@ -472,6 +510,31 @@ fn cast_grant_keywords_with(
     chars: Option<&crate::object::Characteristics>,
 ) -> Vec<crate::keywords::Keyword> {
     let mut out = Vec::new();
+    for_each_cast_grant(g, p, card, chars, |_, _, m| match m {
+        Modification::AddKeyword(k) => out.push(k.clone()),
+        // "The emerge cost is equal to its mana cost."
+        Modification::AddKeywordOwnCost(k, reduce) => out.push(crate::layers::own_cost_keyword(
+            k,
+            *reduce,
+            &chars
+                .cloned()
+                .unwrap_or_else(|| g.characteristics_to_cast(card)),
+        )),
+        _ => {}
+    });
+    out
+}
+
+/// Each modification the static abilities of objects `p` controls make to `card` as `p`
+/// casts it ([`is_cast_grant`]), with the object and its ability; `chars` as in
+/// [`cast_grant_keywords_as`].
+fn for_each_cast_grant(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: Option<&Characteristics>,
+    mut f: impl FnMut(&GameObject, &StaticAbility, &Modification),
+) {
     for id in g.live_objects() {
         let o = g.obj(id);
         if o.controller != p {
@@ -500,22 +563,8 @@ fn cast_grant_keywords_with(
                 continue;
             }
             for m in mods {
-                match m {
-                    Modification::AddKeyword(k) => out.push(k.clone()),
-                    // "The emerge cost is equal to its mana cost."
-                    Modification::AddKeywordOwnCost(k, reduce) => {
-                        out.push(crate::layers::own_cost_keyword(
-                            k,
-                            *reduce,
-                            &chars
-                                .cloned()
-                                .unwrap_or_else(|| g.characteristics_to_cast(card)),
-                        ))
-                    }
-                    _ => {}
-                }
+                f(o, s, m);
             }
         }
     }
-    out
 }

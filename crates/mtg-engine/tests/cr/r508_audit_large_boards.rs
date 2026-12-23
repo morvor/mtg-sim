@@ -5,6 +5,7 @@
 
 use crate::r506_audit_common::*;
 use crate::r506_common::{declare, go_to};
+use mtg_engine::combat::{attack_declaration_legal, attack_options};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -130,4 +131,60 @@ fn many_goaded_creatures_split_their_attacks_under_crawlspace() {
             .count()
     };
     assert_eq!((at(P1), at(P2)), (10, 2));
+}
+
+#[test]
+fn many_different_creatures_attack_together_as_far_as_a_limit_allows() {
+    cr!("508.1c", "508.1d");
+    interp!("conditional-attack-requirements-in-force");
+    interp!("requirement-search-budget");
+    supported("War's Toll");
+    // War's Toll: "If a creature an opponent controls attacks, all creatures that opponent
+    // controls attack if able." Crawlspace: "No more than two creatures can attack you each
+    // combat." Crazed Goblin: "This creature attacks each combat if able." No two of the
+    // creatures are interchangeable.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "War's Toll");
+    t.battlefield(P1, "Crawlspace");
+    let others = [
+        "Air Elemental",
+        "Bog Wraith",
+        "Craw Wurm",
+        "Earth Elemental",
+        "Fire Elemental",
+        "Fugitive Wizard",
+        "Giant Spider",
+        "Gray Ogre",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Mesa Pegasus",
+        "Obsianus Golem",
+        "Ornithopter",
+        "Pearled Unicorn",
+        "Raging Goblin",
+        "Savannah Lions",
+        "Scathe Zombies",
+        "Serra Angel",
+        "Shivan Dragon",
+        "War Mammoth",
+        "Watchwolf",
+        "Water Elemental",
+    ]
+    .map(|n| t.battlefield(P0, n));
+    let goblin = t.battlefield(P0, "Crazed Goblin");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.g.recompute();
+    let options = attack_options(&t.g);
+    let legal = |attackers: &[ObjectId]| {
+        let decl: Vec<_> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
+        attack_declaration_legal(&t.g, &options, &decl)
+    };
+    // The Goblin attacks, and one of the others with it, whichever it is.
+    assert!(!legal(&[]) && !legal(&[goblin]));
+    for o in others {
+        assert!(legal(&[goblin, o]));
+    }
+    assert!(!legal(&others[..1]) && !legal(&others[..2]));
+    assert!(!legal(&[goblin, others[0], others[1]]));
 }
