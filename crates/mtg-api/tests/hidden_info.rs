@@ -1025,10 +1025,13 @@ fn the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden() {
     assert_eq!(feeds[0], feeds[1]);
 }
 
-/// An agent that records, at every decision, the library cards its player's observation
-/// shows, accepts optional costs and chooses the objects it was given when offered them.
+/// The library cards P0's and P1's observations show.
+type LibrarySeen = [Vec<String>; 2];
+
+/// An agent that records, at every decision, the library cards the observations show,
+/// accepts optional costs and chooses the objects it was given when offered them.
 struct LibraryPeeker {
-    seen: std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>>,
+    seen: std::sync::Arc<std::sync::Mutex<Vec<LibrarySeen>>>,
     choose: Vec<ObjectId>,
 }
 
@@ -1036,10 +1039,11 @@ impl mtg_engine::decision::Agent for LibraryPeeker {
     fn decide(
         &mut self,
         game: &mtg_engine::game::Game,
-        player: PlayerId,
+        _player: PlayerId,
         decision: &Decision,
     ) -> mtg_engine::decision::Answer {
-        self.seen.lock().unwrap().push(library_shown(game, player));
+        let seen = [P0, P1].map(|p| library_shown(game, p));
+        self.seen.lock().unwrap().push(seen);
         match decision {
             Decision::OptionalCost { .. } => mtg_engine::decision::Answer::Bool(true),
             Decision::ChooseEntities { candidates, .. } => {
@@ -1065,22 +1069,16 @@ fn library_shown(g: &mtg_engine::game::Game, viewer: PlayerId) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_looked_at_top_card_isnt_seen_once_the_library_is_shuffled_as_a_spell_is_cast() {
-    cr!("401.2", "401.5", "701.20d", "701.20e");
-    ruling!(
-        "Bolas's Citadel",
-        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you can't look at the new top card until you finish doing so."
-    );
-    // P0 may look at the top card of their library any time (Bolas's Citadel). They cast
-    // Thrill of Possibility, which Silverquill gives casualty: sacrificing Darksteel Colossus
-    // shuffles it into their library before they choose the card to discard. The card that
-    // was on top is somewhere in the library: the observation used to go on showing it, with
-    // its position.
+/// P0, with `seer` and Silverquill on the battlefield and Ancestral Recall on top of their
+/// library, casts Thrill of Possibility, which Silverquill gives casualty: they sacrifice
+/// `creature`, which goes to their library instead of dying, before they choose the card to
+/// discard. What the observations show of the library at each of the decisions (casualty or
+/// not, the creature to sacrifice, the card to discard) and once the spell is cast.
+fn library_seen_as_a_spell_is_cast(seer: &str, creature: &str) -> Vec<LibrarySeen> {
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Bolas's Citadel");
+    t.battlefield(P0, seer);
     t.battlefield(P0, "Silverquill, the Disputant");
-    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    let creature = t.battlefield(P0, creature);
     t.lands(P0, "Mountain", 2);
     for n in ["Forest", "Swamp", "Island", "Ancestral Recall"] {
         t.library_top(P0, n);
@@ -1090,26 +1088,65 @@ fn a_looked_at_top_card_isnt_seen_once_the_library_is_shuffled_as_a_spell_is_cas
     t.hand(P0, "Forest");
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
     t.g.recompute();
-    assert_eq!(library_shown(&t.g, P0), ["0 Ancestral Recall"]);
-    assert!(library_shown(&t.g, P1).is_empty());
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let agent = LibraryPeeker {
         seen: seen.clone(),
-        choose: vec![colossus, discarded],
+        choose: vec![creature, discarded],
     };
     t.g.set_agent(P0, Box::new(agent));
     t.cast(P0, thrill).go();
-    assert!(!t.on_battlefield(colossus));
-    // The decisions: casualty or not, the creature to sacrifice, the card to discard.
-    let seen = seen.lock().unwrap().clone();
+    assert!(!t.on_battlefield(creature));
+    let mut seen = seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 3, "{seen:?}");
-    assert_eq!(seen[0], ["0 Ancestral Recall"]);
-    assert_eq!(seen[1], ["0 Ancestral Recall"]);
-    assert!(seen[2].is_empty(), "{seen:?}");
+    seen.push([P0, P1].map(|p| library_shown(&t.g, p)));
+    seen
+}
+
+#[test]
+fn a_looked_at_top_card_isnt_seen_once_the_library_is_shuffled_as_a_spell_is_cast() {
+    cr!("401.2", "401.5", "701.20d", "701.20e");
+    ruling!(
+        "Bolas's Citadel",
+        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you can't look at the new top card until you finish doing so."
+    );
+    // P0 may look at the top card of their library any time (Bolas's Citadel). Sacrificing
+    // Darksteel Colossus shuffles it into their library. The card that was on top is
+    // somewhere in the library: the observation used to go on showing it, with its position.
+    let seen = library_seen_as_a_spell_is_cast("Bolas's Citadel", "Darksteel Colossus");
+    assert!(seen.iter().all(|s| s[1].is_empty()), "{seen:?}");
+    assert_eq!(seen[0][0], ["0 Ancestral Recall"]);
+    assert_eq!(seen[1][0], ["0 Ancestral Recall"]);
+    assert!(seen[2][0].is_empty(), "{seen:?}");
     // Once the spell is cast, the new top card is seen.
-    let shown = library_shown(&t.g, P0);
-    assert_eq!(shown.len(), 1);
-    assert!(shown[0].starts_with("0 "), "{shown:?}");
+    assert_eq!(seen[3][0].len(), 1);
+    assert!(seen[3][0][0].starts_with("0 "), "{seen:?}");
+}
+
+#[test]
+fn a_top_card_isnt_seen_once_it_is_covered_as_a_spell_is_cast() {
+    cr!("401.2", "401.5");
+    ruling!(
+        "Future Sight",
+        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability (most likely because that top card is the card you're playing), the new top card won't be revealed until you finish doing so."
+    );
+    // Gravebane Zombie is put on top of the library instead of dying. Neither it nor the card
+    // now under it is seen until the spell is cast, by P0 alone (Bolas's Citadel) or by both
+    // players ("Play with the top card of your library revealed", Future Sight).
+    let top = |name: &str| vec![format!("0 {name}")];
+    let expected = [
+        top("Ancestral Recall"),
+        top("Ancestral Recall"),
+        vec![],
+        top("Gravebane Zombie"),
+    ];
+    for (seer, both) in [("Bolas's Citadel", false), ("Future Sight", true)] {
+        let all = library_seen_as_a_spell_is_cast(seer, "Gravebane Zombie");
+        for (seen, expected) in all.iter().zip(&expected) {
+            assert_eq!(&seen[0], expected, "{seer}: {all:?}");
+            let others = if both { expected.clone() } else { vec![] };
+            assert_eq!(seen[1], others, "{seer}: {all:?}");
+        }
+    }
 }
 
 #[test]

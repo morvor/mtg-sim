@@ -495,3 +495,15 @@ index: `docs/INTERPRETATIONS.md`.
 - Affects: Vesuva, Copy Land, Echoing Deeps, Sculpting Steel, Phyrexian Metamorph and token copies, of Lotus Vale, Scorched Ruins, Heart of Yavimaya, Balduvian Trading Post, Kjeldoran Outpost, Lake of the Dead, Soldevi Excavations, Sheltered Valley and Mox Diamond.
 - Code: `crates/mtg-engine/src/replacement.rs` (`EtbInfo::copy_part`, `EtbInfo::restore_copy`, `Game::with_replaced_entry`, the `ReplacementAction::Instead` arm); `crates/mtg-engine/src/resolve.rs` (`destination_moves`); `crates/mtg-engine/src/actions.rs` (`move_objects`, `enter_tokens`).
 - Tests: `tests/cr/r614_006_copy_kept_through_an_instead.rs`.
+
+## other-damage-already-dealt-excludes-simultaneous-damage: "All other damage already dealt to him is healed" heals what was marked before the damage, not damage dealt at the same time
+- Kind: interpretation
+- Status: provisional
+- Rules: Wolverine, Fierce Fighter: "If damage would be dealt to Wolverine, instead that damage is dealt, but all other damage already dealt to him is healed." / 510.2 "Second, all combat damage that’s been assigned is dealt simultaneously. ..." / 701.69a "To heal damage already dealt to a permanent, remove that marked damage from that permanent. If an effect states that damage already dealt to a permanent “is healed,” that permanent’s controller removes all marked damage from that permanent." / 120.3d "Damage dealt to a creature by a source with wither and/or infect causes that source’s controller to put that many -1/-1 counters on that creature."
+- Question: Two creatures blocking Wolverine deal him damage at the same time, and the effect applies to the damage from each. Is the damage from one of them "other damage already dealt" for the other, so that only one creature's damage stays marked?
+- Decision: Provisional (registered by the review of work item engine-fixes-dec23-2, Dec 23). No: what's healed is the damage marked on him just before the damage is dealt, and all the damage dealt at one time stays marked, so two 3/3 blockers destroy him (he's 3/5). The new damage needn't be marked itself: damage from a source with wither or infect heals all that's marked too.
+- Alternatives: The damage from each source heals that from the others, so only one source's damage stays marked and two 3/3 blockers don't destroy him (the engine until Dec 23, which healed after the damage had been dealt).
+- Why: Damage dealt at the same time as "that damage" isn't "already dealt" as it's dealt (510.2). The card has no ruling, and a web search for one (Dec 23) found none, hence provisional.
+- Affects: Wolverine, Fierce Fighter.
+- Code: `crates/mtg-engine/src/ability.rs` (`ReplacementAction::AlsoFirst`); `crates/mtg-engine/src/replacement.rs` (its arm); `crates/mtg-engine/src/oracle/patterns/a701_bending.rs` (`heal_other_damage`).
+- Tests: `tests/actions/a701_069_heal.rs` (`damage_dealt_at_the_same_time_isnt_healed`, `damage_that_isnt_marked_heals_all_that_is`).

@@ -74,6 +74,7 @@ fn all_other_damage_already_dealt_is_healed() {
 #[test]
 fn damage_dealt_at_the_same_time_isnt_healed() {
     cr!("701.69a", "510.2");
+    interp!("other-damage-already-dealt-excludes-simultaneous-damage");
     // "... all other damage already dealt to him is healed": what's marked on Wolverine
     // before the damage is dealt, not what another source deals at the same time.
     for (blocker, survives) in [("Grizzly Bears", true), ("Hill Giant", false)] {
@@ -96,6 +97,7 @@ fn damage_dealt_at_the_same_time_isnt_healed() {
 #[test]
 fn damage_that_isnt_marked_heals_all_that_is() {
     cr!("701.69a", "120.3d");
+    interp!("other-damage-already-dealt-excludes-simultaneous-damage");
     // Glistener Elf (1/1 with infect) puts a -1/-1 counter on him instead of marking damage.
     let mut t = TestGame::new(2);
     let wolverine = t.battlefield(P0, "Wolverine, Fierce Fighter");
