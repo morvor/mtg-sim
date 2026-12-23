@@ -29,10 +29,9 @@ impl KeywordRules for Absorb {
             self_replacement: false,
             optional: false,
         }));
-        Some(vec![AbilityDef::new(
-            AbilityKind::Static(s),
-            KeywordKind::Absorb.name(),
-        )])
+        // (With its number, which tells several instances apart, CR 702.64c.)
+        let text = format!("{} {n}", KeywordKind::Absorb.name());
+        Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])
     }
 }
 

@@ -55,27 +55,46 @@ pub fn has_read_ahead(o: &GameObject) -> bool {
     o.chars.has_keyword(KeywordKind::ReadAhead)
 }
 
-/// The lore counters the permanent `id` enters with: one for a Saga without read ahead
-/// (CR 715.3a); for one with read ahead, the number between one and its final chapter
-/// number its controller chooses as it enters (CR 715.3b, 702.155b). Zero for anything
-/// else.
-pub fn entering_lore_counters(g: &mut Game, id: ObjectId) -> u32 {
+/// The lore counters a permanent enters with ([`entering_lore`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnteringLore {
+    /// A Saga without read ahead: one (CR 715.3a).
+    One,
+    /// One with read ahead: from one to its final chapter number, as the player who controls
+    /// it chooses (CR 715.3b, 702.155b).
+    ReadAhead { chooser: PlayerId, max: u32 },
+}
+
+impl EnteringLore {
+    pub fn choose(self, g: &mut Game, id: ObjectId) -> u32 {
+        match self {
+            EnteringLore::One => 1,
+            EnteringLore::ReadAhead { chooser, max } => g.ask_number(
+                chooser,
+                Some(id),
+                "Read ahead: choose a number of lore counters",
+                1,
+                max as i64,
+            ) as u32,
+        }
+    }
+}
+
+/// The lore counters the permanent `id` enters with, as it exists on the battlefield (or
+/// would, CR 614.12): `None` for anything but a Saga.
+pub fn entering_lore(g: &Game, id: ObjectId) -> Option<EnteringLore> {
     let o = g.obj(id);
     if !o.chars.has_subtype("Saga") || o.face_down {
-        return 0;
+        return None;
     }
-    if !has_read_ahead(o) {
-        return 1;
-    }
-    let max = final_chapter(o).unwrap_or(0).max(1);
-    let ctl = o.controller;
-    g.ask_number(
-        ctl,
-        Some(id),
-        "Read ahead: choose a number of lore counters",
-        1,
-        max as i64,
-    ) as u32
+    Some(if has_read_ahead(o) {
+        EnteringLore::ReadAhead {
+            chooser: o.controller,
+            max: final_chapter(o).unwrap_or(0).max(1),
+        }
+    } else {
+        EnteringLore::One
+    })
 }
 
 /// CR 702.155a: a chapter ability of a Saga with read ahead can't trigger the turn the
