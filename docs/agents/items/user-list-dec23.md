@@ -1,0 +1,25 @@
+# The list sent to the user on Dec 23, 09:15 UTC (after research round 2)
+
+Numbers as in chat; evidence in docs/agents/reports/online-research-dec23-2/ (skeptic files first). "Now -> recommended", with how sure. Answers go in user-decisions-dec23.md.
+
+A. Outside evidence contradicts the user's decision (recommend changing):
+1 `hybrid-half-for-a-reduction` announce halves first (certain; skeptic_2 1) | 2 `choices-for-each-player-made-in-turn` choose all, act at once (90; skeptic_1 4) | 3 `reversal-kept-library-actions-trigger`
+mana ability that touched a library stands (97; skeptic_1 1) | 4 `enter-sacrifice-instead-partial` Lotus Vale, one land: keep it (95; skeptic_1 5) | 5 `infect-and-toxic-...-separate-events` one event (75;
+skeptic_1 6a) | 6 row 40, Hero of Bretagard and Ranar: your Rest in Peace counts (80; skeptic_2 8) | 7 Catalyst Stone, both entries: only the flashback cost (85; skeptic_4 1; Auriok Steelshaper too) |
+8 `phased-out-source-still-acts` last known information (95; skeptic_4 2) | 9 Reanimate when nothing arrives: lose the life (95; skeptic_4 3a) | 10 Deicide: the exiled card's name (95; skeptic_4 3b) |
+11 `cast-grant-have-after-cast` Shadow the Hedgehog (certain; skeptic_2 2; leave blitz) | 12 Priority Boarding reflexive (95; skeptic_2 5a) | 13 `conditional-pt-setting-not-cda` Angry Mob, Gaea's Liege (90;
+skeptic_1 2) | 14 `full-text-undefined-mana-cost` / row 109 (88; skeptic_1 3, arch_2) | 15 `reflexive-per-counters-put` shortfall (90; skeptic_2 6a) | 16 `alteration-host-of-two-types` (90; skeptic_2 7a) |
+17 bolster (85; skeptic_2 5b) | 18 God returned "as a Zombie" (80; skeptic_4 4b) | 19 `jeweled-amulet-several-types` noted as paid (out_d4 16) | 20 no card today: `if-you-do-any-number-removed` zero counts (90),
+`impossible-choice-options-not-offered` "discard two" with one card (95) (skeptic_2 3, 5c)
+
+B. Judgment calls:
+21 Rootweaver Druid and Círdan: at once for both (60; skeptic_3 4d) | 22 Tempt with Immortality together (60; skeptic_1 4) | 23 Liesa one payment (60; skeptic_5 6, arch_1) | 24 Season of the Witch with Silent
+Arbiter: spare (70; skeptic_3 5c) | 25 Bludgeon Brawl: keep the other subtypes (60 keep; skeptic_5 7) | 26 rows 1 and 63: keep (even; skeptic_5 2, arch_1) | 27 `damage-counters-put-by-different-players...`
+one event (65; skeptic_1 6b) | 28 Norn's Decree in 2HG: the player who attacked (75; skeptic_1 7) | 29 Eye of Doom, Mikey & Mona: can be chosen (65; skeptic_2 5b) | 30 Brazen Cannonade without combat: ends with
+the first main phase (80; skeptic_2 6b) | 31 row 22, Hardened Scales with tribute: keep (70; skeptic_3 4b)
+
+C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
+unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
+
+Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with
+Torpor Orb (withdrawn ruling); Burning-Rune Demon; Faebloom Trick with Doubling Season; Twilight Diviner; number guesses.
