@@ -3,7 +3,7 @@
 //! loss that is a state-based action, that's the rest of the check (CR 704.3, a single
 //! event): a creature dying in it isn't there any more as the cards are drawn.
 
-use mtg_data::{cr, ruling};
+use mtg_data::{cr, interp, ruling};
 use mtg_engine::testing::{TestGame, P0, P1};
 
 /// P1's Razorkin Needlehead ("Whenever an opponent draws a card, this creature deals 1
@@ -24,6 +24,7 @@ fn earthquake(t: &mut TestGame) {
 #[test]
 fn stunning_reversal_draws_after_the_creatures_dying_with_its_player() {
     cr!("121.7", "704.3", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
     ruling!(
         "Stunning Reversal",
         "Stunning Reversal’s effect applies any time you would lose the game, even if you’re not losing due to your life total being 0 or less."
@@ -47,6 +48,7 @@ fn lichs_mirror_shuffles_with_the_check_and_draws_after_it() {
     // "... instead shuffle your hand, your graveyard, and all permanents you own into your
     // library, then draw seven cards": the shuffle is part of the event, the draws aren't.
     cr!("121.7", "704.3", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Lich's Mirror");
     earthquake(&mut t);

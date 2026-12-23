@@ -50,7 +50,7 @@ ruling: no rule or ruling has the exact case). 206 tests, no warnings.
 **A replaced loss of the game drew its cards before the rest of the state-based check** (CR
 121.7, 704.3, 614.6). "The next time you would lose the game this turn, instead draw seven
 cards and your life total becomes 1" (Stunning Reversal), Nira, Hellkite Duelist and Lich's
-Mirror. 121.7: "if there are any parts of the original event that haven’t been replaced,
+Mirror (Nira is legal in no format). 121.7: "if there are any parts of the original event that haven’t been replaced,
 those parts occur first, then the card draws happen one at a time", and a check's actions
 are "a single event" (704.3). Ours drew first, so an opponent's Razorkin Needlehead ("Whenever
 an opponent draws a card, this creature deals 1 damage to them") dying in the same check saw
@@ -70,14 +70,14 @@ Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (both fail witho
 ## Register
 
 - `life-floor-counts-life-gained-in-the-same-damage-event`: provisional → **decided by the
-  rules** (120.4d's example is the case). Engine unchanged.
-- `first-draw-in-draw-step-is-a-card-drawn`: provisional → **decided by the rules** (121.1,
-  121.4, 104.3c). Engine unchanged. No ruling or answer speaks of the empty library itself;
-  it follows from the definition of drawing. Easy to set back to provisional.
+  rules** (120.4d's Worship example: the damage event as a whole). Engine unchanged.
+- `first-draw-in-draw-step-is-a-card-drawn`: stays **provisional**, with the sources for and
+  against it added. The reference now reads it as the engine does. (The worker had moved it
+  to decided; the review put it back: no rule or ruling speaks of the attempt itself.)
 - `replacing-instructions-run-as-the-effect-applies`: stays decided; the reference now reads
   it our way, and the entry covers the draws after a replaced loss.
 - `as-enters-choices-that-move-nothing-may-take-leaving-objects`: stays **provisional**;
-  sources added, and the reference independently reads 614.13a the same way.
+  sources added; the reference reads 614.13a the same way (its reading 22).
 
 ## Left
 
