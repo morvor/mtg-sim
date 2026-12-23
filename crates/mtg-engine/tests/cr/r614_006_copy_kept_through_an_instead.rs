@@ -5,8 +5,10 @@
 //! `instead-of-entering-keeps-the-copy`).
 
 use mtg_engine::events::MoveCause;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
 
@@ -199,6 +201,43 @@ fn a_token_copy_of_lotus_vale_is_put_onto_the_battlefield_if_the_lands_are_sacri
             assert_eq!(t.g.history.tokens_created.get(&P0), Some(&1));
         } else {
             assert!(tokens.is_empty(), "{}", t.dump_log());
+        }
+    }
+}
+
+#[test]
+fn cursed_mirror_that_became_lotus_vale_as_it_enters_is_lotus_vale_until_end_of_turn() {
+    // "As this artifact enters, you may have it become a copy of any creature on the
+    // battlefield until end of turn, except it has haste."
+    cr!("614.6", "614.12", "616.2", "707.9a");
+    ruling!(
+        "Cursed Mirror",
+        "Any \"As [this creature] enters the battlefield\" or \"[This creature] enters the battlefield with\" abilities of the copied creature will also work."
+    );
+    interp!("instead-of-entering-keeps-the-copy");
+    // Living Plane makes all lands creatures.
+    for untapped in [2, 1] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Living Plane");
+        let vale = t.battlefield(P1, "Lotus Vale");
+        t.lands(P0, "Plains", untapped);
+        let mirror = t.hand(P0, "Cursed Mirror");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(vale)]);
+        t.g.move_object(mirror, Zone::Battlefield, MoveCause::Effect, Some(P0));
+        t.resolve_all();
+        if untapped == 2 {
+            assert!(t.on_battlefield(mirror), "{}", t.dump_log());
+            let now = t.obj_now(mirror);
+            assert_eq!(now.chars.name.as_str(), "Lotus Vale");
+            assert!(now.chars.has_keyword(KeywordKind::Haste));
+            assert!(!now.tapped);
+            assert_eq!(t.named_on_battlefield("Plains").len(), 0);
+            t.advance_to(P1, Step::Upkeep);
+            assert_eq!(t.obj_now(mirror).chars.name.as_str(), "Cursed Mirror");
+        } else {
+            assert_eq!(t.obj_now(mirror).zone, Zone::Graveyard(P0));
+            assert_eq!(t.obj_now(mirror).chars.name.as_str(), "Cursed Mirror");
         }
     }
 }

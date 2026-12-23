@@ -293,32 +293,11 @@ impl Game {
                 _ => None,
             })
             .collect();
-        // Attachments leaving the battlefield while still attached to something (an object
-        // leaving at the same time counts): their last known information.
-        let still_attached: Vec<ObjectId> = finals
-            .iter()
-            .filter_map(|(_, e)| match e {
-                ReplEvent::Move(m) if m.to != Zone::Battlefield => Some(m.obj),
-                _ => None,
-            })
-            .filter(|id| {
-                let o = self.obj(*id);
-                o.zone == Zone::Battlefield
-                    && o.attached_to.is_some_and(|a| match a {
-                        Entity::Player(_) => true,
-                        // A permanent, or a card in the zone the Aura's enchant ability
-                        // names (Spellweaver Volute).
-                        Entity::Object(x) => {
-                            self.is_live(x)
-                                && crate::attach::can_be_attached_where_it_is(self, *id, x)
-                        }
-                    })
-            })
-            .collect();
         // Each permanent leaving as it was before any of them left (CR 603.10, 608.2h),
         // whichever of them the moves below take first: an Aura or Equipment leaving at the
         // same time was still attached to it (it was enchanted or equipped), and it was
-        // attacking or blocking alone (CR 506.5) and part of its blocks.
+        // attacking or blocking alone (CR 506.5) and part of its blocks. (An attachment was
+        // still attached to an object leaving at the same time.)
         let status_before: Vec<(ObjectId, LeftBattlefield)> = finals
             .iter()
             .filter_map(|(_, e)| match e {
@@ -364,11 +343,6 @@ impl Game {
         for (o, status) in status_before {
             if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
                 **lb = status;
-            }
-        }
-        for o in still_attached {
-            if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
-                lb.attached = true;
             }
         }
         crate::zones::face_down_exiled(
@@ -686,8 +660,9 @@ impl Game {
     }
 
     /// The status of permanent `id` now, kept as its last known information when it leaves
-    /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, its blocks.
-    fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
+    /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, whether it's
+    /// attached to something, its blocks.
+    pub(crate) fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
         let attachments = self.attachments_of(Entity::Object(id));
         let has = |s: &str| {
             attachments
@@ -700,7 +675,14 @@ impl Game {
             blocked: self.combat.as_ref().is_some_and(|c| c.is_blocked(id)),
             enchanted: has("Aura"),
             equipped: has("Equipment"),
-            attached: false,
+            attached: self.obj(id).attached_to.is_some_and(|a| match a {
+                Entity::Player(_) => true,
+                // A permanent, or a card in the zone the Aura's enchant ability names
+                // (Spellweaver Volute).
+                Entity::Object(x) => {
+                    self.is_live(x) && crate::attach::can_be_attached_where_it_is(self, id, x)
+                }
+            }),
             alone: crate::combat::alone_status(self, id),
             blocks: self
                 .combat
@@ -889,76 +871,23 @@ impl Game {
                         n.attached_to = Some(to);
                     }
                 }
-                // Copy effects a later "enter as a copy" replacement overrode
-                // (`EtbInfo::earlier_copies`), applied before the one it enters with.
-                for (_, values, exceptions, id) in m.etb.earlier_copies.iter().cloned() {
-                    let ts = self.obj(new_id).timestamp;
-                    self.effects.push(ContinuousEffect {
-                        id,
-                        source: Some(new_id),
-                        controller,
-                        timestamp: ts,
-                        duration: Duration::Permanent,
-                        affected: Affected::Objects(vec![new_id]),
-                        mods: vec![],
-                        layer1: Some(Layer1::Copy { values, exceptions }),
-                        created_turn: self.turn.number,
-                    });
-                }
-                let mut copy_effect = None;
-                if let Some(src) = m.etb.copy_of {
-                    let values = Box::new(m.etb.copied_values(self, src).clone());
-                    let id = m.etb.copy_effect.unwrap_or_else(|| self.new_effect_id());
-                    copy_effect = Some(id);
-                    let ts = self.obj(new_id).timestamp;
-                    self.effects.push(ContinuousEffect {
-                        id,
-                        source: Some(new_id),
-                        controller: controller,
-                        timestamp: ts,
-                        duration: Duration::Permanent,
-                        affected: Affected::Objects(vec![new_id]),
-                        mods: vec![],
-                        layer1: Some(Layer1::Copy {
-                            values,
-                            exceptions: m
-                                .etb
-                                .copy_exceptions
-                                .iter()
-                                .chain(&m.etb.copiable_mods)
-                                .cloned()
-                                .collect(),
-                        }),
-                        created_turn: self.turn.number,
-                    });
-                } else if !m.etb.copiable_mods.is_empty() {
-                    // CR 707.2, 613.2a: an "as this enters" ability that sets power and
-                    // toughness modifies its copiable values (its own, when it isn't a
-                    // copy).
-                    let id = self.new_effect_id();
-                    let ts = self.obj(new_id).timestamp;
-                    self.effects.push(ContinuousEffect {
-                        id,
-                        source: Some(new_id),
-                        controller,
-                        timestamp: ts,
-                        duration: Duration::Permanent,
-                        affected: Affected::Objects(vec![new_id]),
-                        mods: vec![],
-                        layer1: Some(Layer1::Copiable(m.etb.copiable_mods.clone())),
-                        created_turn: self.turn.number,
-                    });
-                }
-                // Effects its "as this enters" abilities created as it entered apply to
-                // the permanent, from whatever zone it entered (CR 614.1c, 614.12), after
-                // the copy effect it enters with (a token copy of Cursed Mirror becomes a
-                // copy of the creature it chose, CR 613.2a, 613.7b).
-                for mut e in m.etb.as_enters_effects.iter().cloned() {
-                    e.affected = Affected::Objects(vec![new_id]);
-                    if e.source == Some(old_id) {
-                        e.source = Some(new_id);
+                // The copy effects it enters with, and the effects its "as this enters"
+                // abilities created as it entered, which apply to the permanent from whatever
+                // zone it entered (CR 614.1c, 614.12; `EtbInfo::entry_effects`).
+                let copy_effect = m
+                    .etb
+                    .copy_of
+                    .map(|_| m.etb.copy_effect.unwrap_or_else(|| self.new_effect_id()));
+                m.etb.copy_effect = copy_effect;
+                for (mut e, later) in m.etb.entry_effects(self, old_id, new_id, controller) {
+                    if e.id == 0 {
+                        e.id = self.new_effect_id();
                     }
-                    e.timestamp = self.new_timestamp();
+                    e.timestamp = if later {
+                        self.new_timestamp()
+                    } else {
+                        self.obj(new_id).timestamp
+                    };
                     self.effects.push(e);
                 }
                 self.battlefield.push(new_id);
@@ -2355,11 +2284,21 @@ impl Game {
             self.recompute();
         }
         let mut finals = Vec::new();
-        // CR 120.8 / 614.7a: 0 damage isn't dealt.
-        let mut events: Vec<(ObjectId, Entity, u32)> = events
-            .into_iter()
-            .filter(|(_, t, a)| *a > 0 && self.valid_damage_recipient(*t))
-            .collect();
+        // CR 120.8 / 614.7a: 0 damage isn't dealt. All that a source would deal to one
+        // recipient at the same time is one event ("4 damage to any target and 2 damage to
+        // you", targeting yourself: 6 damage, of which Urza's Armor prevents 1; register
+        // `one-source-one-recipient-at-once-is-one-damage-event`).
+        let mut proposed: Vec<(ObjectId, Entity, u32)> = Vec::new();
+        for (s, t, a) in events {
+            if a == 0 || !self.valid_damage_recipient(t) {
+                continue;
+            }
+            match proposed.iter_mut().find(|e| e.0 == s && e.1 == t) {
+                Some(e) => e.2 += a,
+                None => proposed.push((s, t, a)),
+            }
+        }
+        let mut events = proposed;
         // Replacement effects that change the source or recipient first ("if it would deal
         // damage or be dealt damage, instead it's turned face up and ...").
         if !events.is_empty() {

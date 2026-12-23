@@ -4,14 +4,22 @@
 //! can't be blocked this turn."). The ability triggers only if the preceding instruction
 //! discarded a card with that quality; it has its own targets, chosen as it's put on the
 //! stack. "That card" in it refers to the discarded card.
+//!
+//! "Discard a card, then draw a card. When you discard a nonland card this way, ..." (Fiery
+//! Encore): the instruction after the discard has an outcome of its own, which says nothing
+//! about the discard (a draw replaced by Underrealm Lich's "look at the top three cards
+//! ..." doesn't undo it), so the ability asks what was discarded
+//! ([`crate::discard_rules::DISCARDED`]), not whether the last instruction was done.
 
 use super::r600_triggers::reflexive_body;
-use super::EffectPattern;
+use super::{EffectPattern, FollowupPattern};
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::{end, parse_object_phrase};
 
-fn when_you_discard_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
+/// The quality the discarded card has to have ("a nonland card"; none for "a card"), and the
+/// reflexive ability.
+fn parse(l: &str, b: &mut Builder) -> Option<(Option<Filter>, Body)> {
     let r = end(l).strip_prefix("when you discard ")?;
     let (card, effect) = r.split_once(" this way, ")?;
     let card = card
@@ -36,7 +44,11 @@ fn when_you_discard_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
     b.its_is_it = saved || rewritten;
     let body = reflexive_body(&effect, b);
     b.its_is_it = saved;
-    let body = body?;
+    Some((filter, body?))
+}
+
+fn when_you_discard_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
+    let (filter, body) = parse(l, b)?;
     // The discard just performed stored the discarded cards as "it" and recorded whether
     // anything was discarded (an optional discard that was declined discards nothing).
     let discarded = Sel::Var(vars::IT);
@@ -57,3 +69,61 @@ fn when_you_discard_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "reflexive: when you discard a card this way", priority: 0, parse: when_you_discard_this_way } }
+
+/// Whether `e` is "discard a card, then [other instructions]": a discard by you that is
+/// performed whenever `e` is (so it always records what it discarded), with an instruction
+/// after it.
+fn discards_then_continues(e: &Effect) -> bool {
+    let Effect::Seq(v) = e else {
+        return false;
+    };
+    let discard = v.iter().rposition(|x| {
+        matches!(
+            x,
+            Effect::Discard {
+                who: PlayerRef::You,
+                ..
+            }
+        )
+    });
+    discard.is_some_and(|i| {
+        v[i + 1..]
+            .iter()
+            .any(|x| !crate::trigger_timing::is_bookkeeping(x))
+    })
+}
+
+/// "Discard a card, then draw a card. When you discard a [quality] card this way, ...".
+fn when_you_discard_before_the_last(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    if !discards_then_continues(prev) {
+        return false;
+    }
+    let Some((filter, body)) = parse(l, b) else {
+        return false;
+    };
+    let discarded = Sel::Var(crate::discard_rules::DISCARDED);
+    let mut conds = vec![Condition::SelNonEmpty(discarded.clone())];
+    if let Some(f) = filter {
+        conds.push(Condition::SelMatches(discarded.clone(), f));
+    }
+    let reflexive = Effect::If {
+        cond: Condition::And(conds),
+        // "That card" in the ability is the discarded one, not what a later instruction
+        // moved.
+        then: Box::new(Effect::Seq(vec![
+            Effect::Store {
+                var: vars::IT,
+                sel: discarded,
+            },
+            Effect::Reflexive {
+                body: Box::new(body),
+            },
+        ])),
+        otherwise: Box::new(Effect::Noop),
+    };
+    let old = std::mem::take(prev);
+    *prev = Effect::seq(vec![old, reflexive]);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "reflexive: when you discard a card this way (discard, then ...)", priority: 0, apply: when_you_discard_before_the_last } }
