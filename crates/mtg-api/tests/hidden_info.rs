@@ -1069,20 +1069,23 @@ fn library_shown(g: &mtg_engine::game::Game, viewer: PlayerId) -> Vec<String> {
         .collect()
 }
 
-/// P0, with `seer` and Silverquill on the battlefield and Ancestral Recall on top of their
+/// P0, with `seer` and Silverquill on the battlefield and Ancestral Recall alone in their
 /// library, casts Thrill of Possibility, which Silverquill gives casualty: they sacrifice
 /// `creature`, which goes to their library instead of dying, before they choose the card to
 /// discard. What the observations show of the library at each of the decisions (casualty or
 /// not, the creature to sacrifice, the card to discard) and once the spell is cast.
-fn library_seen_as_a_spell_is_cast(seer: &str, creature: &str) -> Vec<LibrarySeen> {
-    let mut t = TestGame::new(2);
+fn library_seen_as_a_spell_is_cast(seer: &str, creature: &str, seed: u64) -> Vec<LibrarySeen> {
+    let config = mtg_engine::game::GameConfig {
+        seed,
+        ..Default::default()
+    };
+    let mut t = TestGame::with_config(2, config);
     t.battlefield(P0, seer);
     t.battlefield(P0, "Silverquill, the Disputant");
     let creature = t.battlefield(P0, creature);
     t.lands(P0, "Mountain", 2);
-    for n in ["Forest", "Swamp", "Island", "Ancestral Recall"] {
-        t.library_top(P0, n);
-    }
+    t.g.players[0].library.clear();
+    t.library_top(P0, "Ancestral Recall");
     let thrill = t.hand(P0, "Thrill of Possibility");
     let discarded = t.hand(P0, "Plains");
     t.hand(P0, "Forest");
@@ -1110,16 +1113,24 @@ fn a_looked_at_top_card_isnt_seen_once_the_library_is_shuffled_as_a_spell_is_cas
         "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you can't look at the new top card until you finish doing so."
     );
     // P0 may look at the top card of their library any time (Bolas's Citadel). Sacrificing
-    // Darksteel Colossus shuffles it into their library. The card that was on top is
-    // somewhere in the library: the observation used to go on showing it, with its position.
-    let seen = library_seen_as_a_spell_is_cast("Bolas's Citadel", "Darksteel Colossus");
-    assert!(seen.iter().all(|s| s[1].is_empty()), "{seen:?}");
-    assert_eq!(seen[0][0], ["0 Ancestral Recall"]);
-    assert_eq!(seen[1][0], ["0 Ancestral Recall"]);
-    assert!(seen[2][0].is_empty(), "{seen:?}");
-    // Once the spell is cast, the new top card is seen.
-    assert_eq!(seen[3][0].len(), 1);
-    assert!(seen[3][0][0].starts_with("0 "), "{seen:?}");
+    // Darksteel Colossus shuffles it into their library. Wherever the card that was on top is
+    // now, P0 can't see it until the spell is cast, even if it's on top again. (The
+    // observation used to go on showing it, with its position.)
+    let mut on_top_again = 0;
+    for seed in 0..12 {
+        let seen = library_seen_as_a_spell_is_cast("Bolas's Citadel", "Darksteel Colossus", seed);
+        assert!(seen.iter().all(|s| s[1].is_empty()), "{seen:?}");
+        assert_eq!(seen[0][0], ["0 Ancestral Recall"]);
+        assert_eq!(seen[1][0], ["0 Ancestral Recall"]);
+        assert!(seen[2][0].is_empty(), "{seen:?}");
+        // Once the spell is cast, the new top card is seen.
+        match seen[3][0][..] {
+            [ref c] if c == "0 Ancestral Recall" => on_top_again += 1,
+            [ref c] => assert_eq!(c, "0 Darksteel Colossus"),
+            _ => panic!("{seen:?}"),
+        }
+    }
+    assert!((1..12).contains(&on_top_again), "{on_top_again}");
 }
 
 #[test]
@@ -1140,7 +1151,7 @@ fn a_top_card_isnt_seen_once_it_is_covered_as_a_spell_is_cast() {
         top("Gravebane Zombie"),
     ];
     for (seer, both) in [("Bolas's Citadel", false), ("Future Sight", true)] {
-        let all = library_seen_as_a_spell_is_cast(seer, "Gravebane Zombie");
+        let all = library_seen_as_a_spell_is_cast(seer, "Gravebane Zombie", 0);
         for (seen, expected) in all.iter().zip(&expected) {
             assert_eq!(&seen[0], expected, "{seer}: {all:?}");
             let others = if both { expected.clone() } else { vec![] };
