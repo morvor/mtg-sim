@@ -113,6 +113,18 @@ pub struct EtbInfo {
     /// a static ability, the controller of the object it's on, CR 109.5, or its owner if it
     /// has no controller, CR 108.4a; register `shuffle-instead-shuffled-by-the-owner`).
     pub shuffled_by: Option<PlayerId>,
+    /// For a move into a library a replacement effect has its owner shuffle it into with
+    /// the other objects of the event ("their owners shuffle them into their libraries
+    /// instead", Don't Blink; `shuffle_rules::owners_shuffle_once`).
+    pub owners_shuffle: bool,
+    /// For a move into a library an effect shuffles it into together with an object put
+    /// there just before (the other components of a merged permanent, CR 731.3; the other
+    /// objects with [`EtbInfo::owners_shuffle`]): that is one shuffle.
+    pub shuffled_along: bool,
+    /// A library an effect would have shuffled it into, had another effect not moved it
+    /// somewhere else (a commander put into the command zone instead, CR 903.9b), and the
+    /// player who shuffles that library all the same (CR 701.24c).
+    pub still_shuffled: Option<(PlayerId, PlayerId)>,
     /// For a move to exile caused by a replacement effect: the link id of the ability
     /// whose replacement effect exiles the object, so the object is "exiled with" that
     /// ability's source (CR 607.2b, 614.14).
@@ -244,14 +256,22 @@ pub(crate) struct DamageEffect {
     pub remaining: Option<u32>,
 }
 
-/// The player who shuffles an object into its owner's library as a replacement effect
-/// controlled by `controller` moves it to `dest` instead ([`EtbInfo::shuffled_by`]); `None`
-/// if it isn't shuffled in, or if the text has the library's owner do it.
-fn instead_shuffled_by(dest: &Destination, controller: PlayerId) -> Option<PlayerId> {
-    (dest.zone == ZoneKind::Library
-        && dest.position == LibraryPosition::Shuffled
-        && !dest.owner_shuffles)
-        .then_some(controller)
+/// The player who shuffles an object of `owner` into their library as a replacement effect
+/// controlled by `controller` moves it to `dest` instead ([`EtbInfo::shuffled_by`]):
+/// `controller`, or `owner` if the text has the library's owner do it; `None` if it isn't
+/// shuffled in.
+fn instead_shuffled_by(
+    dest: &Destination,
+    controller: PlayerId,
+    owner: PlayerId,
+) -> Option<PlayerId> {
+    (dest.zone == ZoneKind::Library && dest.position == LibraryPosition::Shuffled).then_some(
+        if dest.owner_shuffles {
+            owner
+        } else {
+            controller
+        },
+    )
 }
 
 /// Identifies a replacement effect for the "only once per event" rule (CR 614.5).
@@ -2241,11 +2261,11 @@ impl Game {
         // instead"), then the event is modified as any other move elsewhere.
         if let (ReplacementAction::RevealAndMoveInstead(dest), ReplEvent::Move(m)) = (&action, &ev)
         {
-            let who =
-                instead_shuffled_by(dest, cand.controller).unwrap_or(match self.obj(m.obj).zone {
-                    Zone::Hand(p) | Zone::Library(p) | Zone::Graveyard(p) => p,
-                    _ => self.obj(m.obj).controller,
-                });
+            let o = self.obj(m.obj);
+            let who = instead_shuffled_by(dest, cand.controller, o.owner).unwrap_or(match o.zone {
+                Zone::Hand(p) | Zone::Library(p) | Zone::Graveyard(p) => p,
+                _ => o.controller,
+            });
             crate::reveal::reveal_in(self, who, &[m.obj], Some(&ctx));
             action = ReplacementAction::MoveInstead(dest.clone());
         }
@@ -2696,8 +2716,12 @@ impl Game {
                 // under whose control, with counters, your choice of position, ...).
                 let owner = self.obj(m.obj).owner;
                 let prepared = self.prepare_destination(&dest, &mut ctx);
+                if let (Zone::Library(p), LibraryPosition::Shuffled) = (m.to, m.pos) {
+                    m.etb.still_shuffled = Some((p, crate::actions::shuffled_by(&m, p)));
+                }
                 self.redirect_move(&prepared, &mut m, owner, &ctx);
-                m.etb.shuffled_by = instead_shuffled_by(&dest, cand.controller);
+                m.etb.shuffled_by = instead_shuffled_by(&dest, cand.controller, owner);
+                m.etb.owners_shuffle |= dest.owner_shuffles;
                 // CR 607.2b, 614.14: a card exiled by a replacement effect is exiled with
                 // (linked to) the effect's source. What caused the move still did (CR
                 // 614.6): a discard an opponent's spell causes is still that spell's doing
@@ -2714,7 +2738,7 @@ impl Game {
                 let owner = self.obj(obj).owner;
                 let prepared = self.prepare_destination(&dest, &mut ctx);
                 let mut etb = self.destination_etb(&prepared, owner, &ctx);
-                etb.shuffled_by = instead_shuffled_by(&dest, cand.controller);
+                etb.shuffled_by = instead_shuffled_by(&dest, cand.controller, owner);
                 vec![ReplEvent::Move(MoveEv {
                     obj,
                     to: prepared.zone(owner),

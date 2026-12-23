@@ -1630,6 +1630,17 @@ impl Game {
     /// object into its owner's library ("Shuffle Green Sun's Zenith into its owner's
     /// library", performed by its controller: [`Event::ShuffledByAnother`]).
     pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
+        self.randomize_library(p);
+        if by == p {
+            self.emit(Event::Shuffled { player: p });
+        } else {
+            self.emit(Event::ShuffledByAnother { library: p, by });
+        }
+    }
+
+    /// Puts `p`'s library in a random order, as a shuffle does ([`Self::shuffle_library_by`]
+    /// reports the shuffle).
+    pub(crate) fn randomize_library(&mut self, p: PlayerId) {
         use rand::seq::SliceRandom;
         // CR 701.20d: revealed cards that are reordered stop being revealed and become new
         // objects (a revealed top card included: it's revealed anew, CR 401.6). Which are
@@ -1644,11 +1655,6 @@ impl Game {
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.
         crate::cast_rules::library_shuffled(self, p);
-        if by == p {
-            self.emit(Event::Shuffled { player: p });
-        } else {
-            self.emit(Event::ShuffledByAnother { library: p, by });
-        }
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {
