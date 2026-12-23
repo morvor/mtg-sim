@@ -1266,3 +1266,40 @@ fn a_hand_looked_at_isnt_seen_once_its_cards_are_shuffled_away() {
     assert!(o.players[1].hand.is_empty());
     assert!(o.players[1].library_known.is_empty());
 }
+
+/// "Exile all creature cards from target player's graveyard in a face-down pile, shuffle that
+/// pile, then manifest those cards.": the events name the cards exiled, but don't say which
+/// face-down creature each is.
+#[test]
+fn events_dont_tell_which_manifested_creature_is_which() {
+    cr!("708.5", "701.40a");
+    ruling!(
+        "Ghastly Conscription",
+        "The pile is shuffled to disguise from your opponents which manifested creature is which."
+    );
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    for name in ["Grizzly Bears", "Hill Giant"] {
+        t.graveyard(P1, name);
+    }
+    t.lands(P0, "Swamp", 7);
+    let spell = t.hand(P0, "Ghastly Conscription");
+    let before = t.g.event_feed.len();
+    t.cast(P0, spell).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    let down: Vec<u32> =
+        t.g.permanents()
+            .filter(|o| o.face_down)
+            .map(|o| o.id.0)
+            .collect();
+    assert_eq!(down.len(), 2);
+    let events = t.g.event_feed.since(before);
+    let mut named = 0;
+    for e in describe_events(&t.g, Some(P1), &events) {
+        if e.text.contains("Grizzly Bears") || e.text.contains("Hill Giant") {
+            named += 1;
+            assert!(!e.objects.iter().any(|o| down.contains(o)), "{e:?}");
+        }
+    }
+    assert!(named >= 2, "P1 saw which cards were exiled");
+}

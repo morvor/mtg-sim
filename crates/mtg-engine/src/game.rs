@@ -432,6 +432,8 @@ pub struct DeclaredAttack {
     pub defender: PlayerId,
     /// It attacked a planeswalker (not a battle or a player).
     pub planeswalker: bool,
+    /// Which combat phase of the turn it was declared in.
+    pub combat: u32,
 }
 
 /// Facts about the current turn used by abilities that look back ("if a creature died
@@ -1222,6 +1224,8 @@ impl Game {
             .collect()
     }
 
+    /// The active player, with shared team turns the first of them only: to ask whether it's a
+    /// player's turn, use [`Game::is_active_player`] (CR 805.4a).
     pub fn active_player(&self) -> PlayerId {
         self.turn.active
     }

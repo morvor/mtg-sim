@@ -89,6 +89,12 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
     let obj_ids = |ids: &[ObjectId]| -> Vec<u32> {
         ids.iter()
             .filter(|i| visible_id(g, viewer, **i).is_some())
+            // Nor which face-down permanent or card one they saw has become (Ghastly
+            // Conscription's shuffled pile).
+            .filter(|i| {
+                let now = g.current(**i);
+                now == **i || seen(g, viewer, now) || !seen(g, viewer, **i)
+            })
             .filter_map(|i| visible_id(g, viewer, g.current(*i)))
             .collect()
     };
@@ -132,7 +138,10 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
                         .unwrap_or_default()
                 ),
             );
-            x.objects = obj_ids(&[*new]);
+            // A card they saw put somewhere face down is named, so what it is now isn't given.
+            if seen(g, viewer, *new) || !seen(g, viewer, *old) {
+                x.objects = obj_ids(&[*new]);
+            }
             x.players = by.iter().map(|p| p.0).collect();
             x
         }

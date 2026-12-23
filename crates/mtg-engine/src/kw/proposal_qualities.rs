@@ -9,7 +9,7 @@
 //!
 //! Also "the spell's caster is the active player" ([`CASTER_IS_ACTIVE`]: "The first spell
 //! each player casts during each of their turns", Weftwalking): its controller on the
-//! stack, its owner (who would cast it) elsewhere.
+//! stack, the player it is evaluated for elsewhere.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;

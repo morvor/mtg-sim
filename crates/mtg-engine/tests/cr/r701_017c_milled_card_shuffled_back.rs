@@ -519,9 +519,8 @@ fn the_owner_chooses_which_card_grindstone_exiles() {
     // The Island's pass; one with the Forest or both; ...
     assert_eq!(t.library_size(P1), 1);
     assert!(asked <= 8, "{asked}");
-    // P1 lets Darksteel Colossus be exiled when asked about it, and keeps Progenitus.
-    let mut kept = std::collections::BTreeSet::new();
-    for exile_first in [false, true] {
+    // P1 lets the first card asked about be exiled, or the second.
+    for (exiled_on, left) in [(0, "Progenitus"), (1, "Darksteel Colossus")] {
         let mut t = game(&["Darksteel Colossus", "Progenitus"]);
         let blue = Color::ALL.iter().position(|c| *c == Color::Blue).unwrap();
         t.answer(P0, DecisionKind::Option, Answer::Index(blue));
@@ -529,25 +528,16 @@ fn the_owner_chooses_which_card_grindstone_exiles() {
         t.battlefield(P0, "Rest in Peace");
         let stone = t.battlefield(P0, "Grindstone");
         t.lands(P0, "Wastes", 3);
-        if exile_first {
-            t.answer(P1, DecisionKind::Replacement, Answer::Index(0));
-        }
-        for _ in 0..50 {
-            t.answer(P1, DecisionKind::Replacement, Answer::Index(1));
+        for i in 0..50 {
+            let answer = usize::from(i != exiled_on);
+            t.answer(P1, DecisionKind::Replacement, Answer::Index(answer));
         }
         t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
         t.resolve_all();
-        let left = library_names(&t, P1);
-        assert_eq!(left.len(), 1);
-        if exile_first {
-            // Only the first card was exiled: the other was shuffled back, and again when it
-            // was milled alone.
-            assert_eq!(left, ["Progenitus"]);
-            assert_eq!(replacement_questions(&t), 3);
-        }
-        kept.extend(left);
+        // The other was shuffled back, and again when it was milled alone.
+        assert_eq!(library_names(&t, P1), [left]);
+        assert_eq!(replacement_questions(&t), 3);
     }
-    assert!(kept.contains("Progenitus"));
 }
 
 /// Two blue cards without Painter's Servant: "If Nexus of Fate would be put into a graveyard
@@ -591,14 +581,15 @@ fn a_library_its_owner_keeps_putting_on_the_bottom_is_exiled_in_the_end() {
         t.battlefield(P0, "Rest in Peace");
         let stone = t.battlefield(P0, "Grindstone");
         t.lands(P0, "Wastes", 3);
-        t.g.agents.0.lock().unwrap()[P1.idx()] = Box::new(Prefers(|o| o.contains("bottom")));
+        // (The first option, and the default answer, is the Wheel's.)
         t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
         t.resolve_all();
         // The last Shock is milled alone.
         assert_eq!(t.library_size(P1), 1, "of {n}");
         assert_eq!(t.g.exile.len(), n - 1);
-        // P1 wasn't asked hundreds of times: the library was rotated a few times at most.
-        assert!(t.g.turn_events.len() < 40 * n * n + 200);
+        // For each card exiled the library goes around a few times at most.
+        let asked = replacement_questions(&t);
+        assert!((n..=4 * n * n).contains(&asked), "of {n}: {asked}");
     }
 }
 

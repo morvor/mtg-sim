@@ -193,6 +193,8 @@ fn set_combat(b: &mut Built, s: &ArenaState, c: &ArenaCombat) {
             Some(Entity::Player(p)) => p,
             _ => PlayerId(1 - b.t.g.turn.active.0),
         };
+        let attacker = b.t.g.obj(our);
+        let declared_by = (attacker.controller, attacker.chars.power.unwrap_or(0));
         let combat = b.t.g.combat.as_mut().unwrap();
         combat.attackers.push(mtg_engine::combat::AttackerInfo {
             id: our,
@@ -204,7 +206,10 @@ fn set_combat(b: &mut Built, s: &ArenaState, c: &ArenaCombat) {
             band: None,
             defending_player: Some(defending),
         });
-        combat.declared_attackers.extend(target.map(|t| (our, t)));
+        if let Some(t) = target {
+            combat.declared_attackers.push((our, t));
+            combat.declared_by.push(declared_by);
+        }
     }
     for (x, ats) in &c.blockers {
         let Some(our) = b.ours.get(x).copied() else {

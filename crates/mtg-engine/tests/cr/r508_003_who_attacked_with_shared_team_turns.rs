@@ -386,7 +386,7 @@ fn offered(t: &mut TestGame, p: PlayerId, f: impl Fn(&Action) -> bool) -> bool {
     t.g.legal_actions(p).iter().any(f)
 }
 
-/// `kw/hideaway.rs` (`ATTACKERS_THIS_TURN`): Boros Strike-Captain, Minas Tirith, Ojer Taq,
+/// "If you attacked with two or more creatures this turn": Boros Strike-Captain, Minas Tirith, Ojer Taq,
 /// Wedding Announcement, Windbrisk Heights.
 #[test]
 fn creatures_you_attacked_with_include_one_someone_took() {

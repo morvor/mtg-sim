@@ -6,6 +6,7 @@
 use crate::r506_common::go_to;
 
 use mtg_engine::decision::{Action, Decision, SpecialAction};
+use mtg_engine::events::Event;
 use mtg_engine::game::GameConfig;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -334,7 +335,7 @@ fn share_the_spoils_lets_each_player_of_the_active_team_play_a_card() {
 /// way, draw a card."
 #[test]
 fn keranos_reveals_the_first_draw_of_either_player_of_the_active_team() {
-    cr!("121.8", "805.4a", "805.4b");
+    cr!("121.1", "805.4a", "805.4b");
     let drawn = |who: PlayerId| {
         let mut t = thg();
         t.battlefield(who, "Keranos, God of Storms");
@@ -406,8 +407,8 @@ fn that_player_of_enchanted_players_upkeep_is_the_enchanted_player() {
     }
 }
 
-/// "At the beginning of the upkeep of enchanted creature's controller, that player loses 1
-/// life.", whichever player of the active team they are.
+/// "At the beginning of the upkeep of enchanted creature's controller, that player draws
+/// a card.", whichever player of the active team they are.
 #[test]
 fn that_player_of_the_upkeep_of_enchanted_creatures_controller_is_that_controller() {
     cr!("503.1a", "805.4a");
@@ -429,7 +430,7 @@ fn that_player_of_the_upkeep_of_enchanted_creatures_controller_is_that_controlle
 /// additional upkeep step after this step.": the team takes it.
 #[test]
 fn paradox_haze_gives_the_team_of_the_enchanted_player_an_upkeep() {
-    cr!("503.2", "805.4a", "805.8");
+    cr!("500.9", "805.4a", "805.8");
     for enchanted in [P0, P1] {
         let mut t = thg();
         let haze = t.battlefield(P2, "Paradox Haze");
@@ -461,6 +462,16 @@ fn delirium_can_target_a_creature_of_each_player_of_the_active_team() {
         t.resolve_all();
         assert!(t.g.obj(giant).tapped);
         assert_eq!(t.life(who), life - 3);
+        // Teammates share their life total (CR 810.4): it's that player who was dealt it.
+        let dealt: Vec<Entity> =
+            t.g.turn_events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Damage { target, .. } => Some(*target),
+                    _ => None,
+                })
+                .collect();
+        assert_eq!(dealt, [Entity::Player(who)]);
         assert!(!asked_to_choose_a_player(&t));
     }
 }
@@ -486,4 +497,80 @@ fn an_added_combat_phase_is_the_teams() {
     t.resolve_all();
     assert!(!t.g.obj(bears).tapped);
     assert!(!asked_to_choose_a_player(&t));
+}
+
+/// "Skip your draw step.": the team of the player skips it, whichever of its players that is.
+#[test]
+fn a_team_skips_the_step_an_effect_makes_either_player_skip() {
+    cr!("614.10", "805.8");
+    for (who, skipped) in [(P0, true), (P1, true), (P2, false)] {
+        let mut t = thg();
+        t.battlefield(who, "Necropotence");
+        t.set_step(P2, Step::End);
+        let hands = [P0, P1].map(|p| t.hand_size(p));
+        t.advance_to(P0, Step::PrecombatMain);
+        let drew = [t.hand_size(P0) - hands[0], t.hand_size(P1) - hands[1]];
+        let each = usize::from(!skipped);
+        assert_eq!(drew, [each, each], "{who:?}");
+    }
+}
+
+/// "If you would begin your draw step, you may skip that step instead. If you do, you gain 2
+/// life.": the player whose draw step it is about decides, for the team.
+#[test]
+fn the_player_who_may_skip_a_step_decides_for_the_team() {
+    cr!("614.10", "805.8");
+    for who in [P0, P1] {
+        for skip in [true, false] {
+            let mut t = thg();
+            t.battlefield(who, "Fasting");
+            t.set_step(P2, Step::End);
+            t.answer(who, DecisionKind::YesNo, Answer::Bool(skip));
+            let (hand, life) = (t.hand_size(P0), t.life(P0));
+            t.advance_to(P0, Step::PrecombatMain);
+            let asked: Vec<PlayerId> = t
+                .asked()
+                .iter()
+                .filter(
+                    |(_, d)| matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("Skip")),
+                )
+                .map(|(p, _)| *p)
+                .collect();
+            assert_eq!(asked, [who]);
+            assert_eq!(t.hand_size(P0) - hand, usize::from(!skip), "{who:?}");
+            assert_eq!(t.life(P0) - life, if skip { 2 } else { 0 });
+        }
+    }
+}
+
+/// "{3}, {T}: Choose target non-Wall creature the active player has controlled continuously
+/// since the beginning of the turn. That player may pay {X} ...": the creature's controller
+/// is asked.
+#[test]
+fn arcums_whistle_asks_the_active_player_who_controls_the_target() {
+    cr!("805.4a", "805.9");
+    interp!("active-player-who-controls-the-target");
+    for who in [P0, P1] {
+        let mut t = thg();
+        let giant = t.battlefield(who, "Hill Giant");
+        let whistle = t.battlefield(P2, "Arcum's Whistle");
+        t.lands(P2, "Wastes", 3);
+        for p in [P0, P1] {
+            t.lands(p, "Wastes", 4);
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        t.g.turn.priority = Some(P2);
+        let before = t.asked().len();
+        t.activate(P2, whistle, 0, &[Entity::Object(giant)])
+            .unwrap();
+        t.resolve_all();
+        let asked: Vec<PlayerId> = t.asked()[before..]
+            .iter()
+            .filter(|(p, d)| !matches!(d, Decision::Priority { .. }) && [P0, P1].contains(p))
+            .map(|(p, _)| *p)
+            .collect();
+        assert!(asked.contains(&who), "{who:?}: {asked:?}");
+        assert!(asked.iter().all(|p| *p == who), "{asked:?}");
+        assert!(!asked_to_choose_a_player(&t));
+    }
 }

@@ -115,6 +115,7 @@ impl KeywordRules for BlockHistory {
                         planeswalker: t
                             .object()
                             .is_some_and(|o| g.obj(o).is(CardType::Planeswalker)),
+                        combat: g.turn.combat_phases,
                     };
                     g.history.attacks.push(attack);
                 }

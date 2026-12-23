@@ -501,12 +501,14 @@ impl Game {
                 other,
                 past,
                 planeswalkers,
+                this_combat,
             } => {
                 // (attacking player, attacked player, attacked directly) pairs.
                 let pairs: Vec<(PlayerId, PlayerId, bool)> = if *past {
                     self.history
                         .attacks
                         .iter()
+                        .filter(|a| !this_combat || a.combat == self.turn.combat_phases)
                         .map(|a| (a, matches!(a.target, Entity::Player(_))))
                         // A battle isn't a player or a planeswalker of theirs.
                         .filter(|(a, direct)| *direct || a.planeswalker)
