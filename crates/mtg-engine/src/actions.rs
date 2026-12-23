@@ -353,7 +353,8 @@ impl Game {
         // An object moved by the instructions that replaced its move (CR 614.6) is what they
         // made of it: "instead exile that card and create a 2/2 black Zombie creature token"
         // (Kalitas, Traitor of Ghet; the creature was destroyed all the same, Fumigate's
-        // ruling).
+        // ruling); so is a melded or merged commander split up as it goes to the command zone
+        // (CR 903.9c, [`crate::commander_rules::command_zone_instead`]).
         for (i, m) in moves.iter().enumerate() {
             if out[i].is_none() && started[i] {
                 out[i] = self.obj(m.obj).next;

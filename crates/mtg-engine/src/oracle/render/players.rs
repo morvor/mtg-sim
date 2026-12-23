@@ -802,6 +802,9 @@ impl Renderer<'_> {
             Sel::TriggerPlayer => decline("that player".into(), case),
             Sel::AttachedTo => {
                 let n = self.attached_noun();
+                if self.attached_damager_trigger && matches!(case, Case::Obj) {
+                    return format!("{{alt:{n}|that-object}}");
+                }
                 decline(n, case)
             }
             Sel::AttachedToThis => decline("each permanent attached to ~".into(), case),

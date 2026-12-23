@@ -750,6 +750,8 @@ impl Game {
                     res.retain(|o| self.obj(*o).zone == Zone::Battlefield);
                     self.link_to_creator(ctx, &res);
                 }
+                let to_hidden = matches!(to.zone, ZoneKind::Hand | ZoneKind::Library);
+                crate::zones::note_moved_to_hidden(self, ctx, &res, to_hidden);
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "... return it to the battlefield. If you do, ...": whether it began to
                 // move (it may not, CR 400.7, 712.11a), even if a replacement effect then
@@ -2449,6 +2451,7 @@ impl Game {
                     ctx,
                     Some(ctx.controller),
                 );
+                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
                 let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
                 // What was shuffled in, as for `ShuffleIntoLibrary`.
                 ctx.set_prev_value(moved.len() as i64);
@@ -2467,6 +2470,7 @@ impl Game {
                         let objs = self.resolve_objects(what, ctx);
                         crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx, None)
                     };
+                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
                 let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
                 ctx.set_prev_value(moved.len() as i64);
                 ctx.set_done(!moved.is_empty(), started);
