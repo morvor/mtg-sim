@@ -311,6 +311,16 @@ pub struct CandSnap {
     pub def: Option<serde_json::Value>,
 }
 
+/// The process that would go on forever if a player kept choosing to have a card put back into
+/// its library ([`StepSnap::no_return`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoReturn {
+    /// Cards milled until something is (Helm of Obedience, `kw/mill_until.rs`).
+    MillUntil,
+    /// "Repeat this process" (Grindstone, `repeat_process.rs`).
+    RepeatedProcess,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StepSnap {
@@ -325,8 +335,9 @@ pub struct StepSnap {
     /// The player was asked (several options).
     pub asked: bool,
     /// The effects that would put the card back into its library weren't offered beside the
-    /// others: its player may not choose them forever (CR 733.3, `kw/mill_until.rs`).
-    pub no_return: bool,
+    /// others: its player may not choose them forever (CR 733.3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_return: Option<NoReturn>,
     /// An optional effect its controller declined.
     pub declined: bool,
 }
@@ -1048,6 +1059,7 @@ pub fn step(
     chooser: PlayerId,
     picked: usize,
     asked: bool,
+    no_return: Option<NoReturn>,
 ) {
     let event = ev_snap(g, ev);
     STATE.with(|s| {
@@ -1060,7 +1072,7 @@ pub fn step(
             chooser: chooser.0,
             picked,
             asked,
-            no_return: g.must_not_return_to_library && !asked,
+            no_return,
             declined: false,
         };
         let s = &mut *s;

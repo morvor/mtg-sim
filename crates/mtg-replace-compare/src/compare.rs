@@ -904,12 +904,19 @@ fn registered_reading(
         return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     }
     // A card milled again and again, as its owner chooses the effect that puts it back into
-    // the library, not the one that exiles it (Helm of Obedience with Leyline of the Void and
-    // Darksteel Colossus): once no other card is left, ours has them make the other choice
-    // (CR 733.3, `mill-until-exiles-what-could-return-forever`), the reference, which has
-    // only this event, offers both.
-    if kinds_in(&["decision"]) && findings.len() == 1 && facts.return_to_library_not_offered {
-        return Some("mill-until-exiles-what-could-return-forever");
+    // the library, not the one that exiles it (Leyline of the Void and Darksteel Colossus,
+    // with Helm of Obedience or Grindstone): in the end ours has them make the other choice
+    // (CR 733.3), the reference, which has only this event, offers both.
+    if kinds_in(&["decision"]) && findings.len() == 1 {
+        match facts.return_to_library_not_offered {
+            Some(NoReturn::MillUntil) => {
+                return Some("mill-until-exiles-what-could-return-forever")
+            }
+            Some(NoReturn::RepeatedProcess) => {
+                return Some("repeated-process-exiles-what-could-return-forever")
+            }
+            None => {}
+        }
     }
     // A permanent spell another player gained control of, which an effect would have enter
     // under someone else's control (Gather Specimens, Captive Audience's own): ours leaves it
@@ -986,9 +993,10 @@ struct LabelFacts {
     offered_what_entered: bool,
     /// The spells another player has gained control of (CR 110.2b).
     taken_spells: Vec<u32>,
-    /// Ours didn't offer the choice among effects that differs, since one of them would have
-    /// repeated a process forever (`StepSnap::no_return`), and offered no other.
-    return_to_library_not_offered: bool,
+    /// The choices among effects differ only in those that would put a card back into its
+    /// library, which ours didn't offer since they'd have repeated a process forever
+    /// (`StepSnap::no_return`), and in which process.
+    return_to_library_not_offered: Option<NoReturn>,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1275,6 +1283,15 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
         out.extend(g.all().flat_map(|rec| shields_used(rec, t)));
         out.push(Pick::NoShield);
     }
+    // What's left when a card can't be put back into its library any more: applied without
+    // asking, where the reference asks.
+    out.extend(
+        g.steps()
+            .filter(|s| s.no_return.is_some() && !s.asked)
+            .filter_map(|s| s.cands.get(s.picked).and_then(|c| t.effect_of(c)))
+            .filter(|e| *e != 0)
+            .map(Pick::Effect),
+    );
     let offered = asked
         .iter()
         .map(|s| {
@@ -1506,9 +1523,9 @@ fn replay(input: &mut r::Input, pool: &[Pick], instances: &Instances) -> r::Outc
     r::run(input)
 }
 
-fn multiset_diff(a: &[N], b: &[N]) -> (Vec<N>, Vec<N>) {
+fn multiset_diff<T: Clone + PartialEq>(a: &[T], b: &[T]) -> (Vec<T>, Vec<T>) {
     let mut only_a = Vec::new();
-    let mut rest: Vec<Option<&N>> = b.iter().map(Some).collect();
+    let mut rest: Vec<Option<&T>> = b.iter().map(Some).collect();
     for x in a {
         match rest.iter().position(|y| *y == Some(x)) {
             Some(i) => rest[i] = None,
@@ -2307,9 +2324,15 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             replaced_entries,
             offered_what_entered: findings.iter().filter(|f| f.kind == "decision").count()
                 == offered_what_entered,
-            return_to_library_not_offered: our_offered.is_empty()
-                && !ref_offered.is_empty()
-                && g.steps().any(|s| s.no_return),
+            return_to_library_not_offered: {
+                let steps: Vec<&StepSnap> = g.steps().filter(|s| s.no_return.is_some()).collect();
+                let asked = steps.iter().filter(|s| s.asked).count();
+                let (only_ours, only_ref) = multiset_diff(&our_offered, &ref_offered);
+                steps
+                    .first()
+                    .filter(|_| only_ref.len() == steps.len() && only_ours.len() == asked)
+                    .and_then(|s| s.no_return)
+            },
             taken_spells: g
                 .all()
                 .flat_map(|r| r.state.objects.iter())
@@ -2336,7 +2359,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{registered_reading, Finding, GroupingShape, LabelFacts, N};
+    use super::{registered_reading, Finding, GroupingShape, LabelFacts, NoReturn, N};
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2476,19 +2499,29 @@ mod tests {
             detail: String::new(),
         };
         let exiled = [mv(60, "exile")];
-        let label = |findings: &[Finding], not_offered: bool| {
+        let label = |findings: &[Finding], not_offered: Option<NoReturn>| {
             let facts = LabelFacts {
                 return_to_library_not_offered: not_offered,
                 ..Default::default()
             };
             registered_reading(findings, &exiled, &exiled, &[], None, &facts)
         };
-        assert_eq!(
-            label(&[finding("decision")], true),
-            Some("mill-until-exiles-what-could-return-forever")
-        );
-        assert_eq!(label(&[finding("decision")], false), None);
-        assert_eq!(label(&[finding("decision"), finding("events")], true), None);
+        for (process, id) in [
+            (
+                NoReturn::MillUntil,
+                "mill-until-exiles-what-could-return-forever",
+            ),
+            (
+                NoReturn::RepeatedProcess,
+                "repeated-process-exiles-what-could-return-forever",
+            ),
+        ] {
+            let process = Some(process);
+            assert_eq!(label(&[finding("decision")], process), Some(id));
+            let both = [finding("decision"), finding("events")];
+            assert_eq!(label(&both, process), None);
+        }
+        assert_eq!(label(&[finding("decision")], None), None);
     }
 
     #[test]

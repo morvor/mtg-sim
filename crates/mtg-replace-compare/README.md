@@ -172,9 +172,10 @@ afterwards).
    sacrificed for the permanent's own "instead" (Heart of Yavimaya and a Grumgully that is a
    Forest), which ours applies before anything moves and the reference's reading 3 no longer
    finds, `entry-effects-of-a-leaving-source`; the choice among effects ours doesn't offer
-   when one of them would repeat a process forever (Helm of Obedience with Leyline of the
-   Void and Darksteel Colossus, `StepSnap::no_return`),
-   `mill-until-exiles-what-could-return-forever`),
+   when one of them would repeat a process forever (Darksteel Colossus milled into Leyline of
+   the Void, `StepSnap::no_return`), with Helm of Obedience
+   `mill-until-exiles-what-could-return-forever`, with Grindstone
+   `repeated-process-exiles-what-could-return-forever`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand

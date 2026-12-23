@@ -11,6 +11,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::Color;
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -1045,6 +1046,27 @@ pub fn all() -> Vec<Scenario> {
                 }
                 t.answer(P0, DecisionKind::X, Answer::Number(1));
                 let _ = t.activate(P0, helm, 0, &[pl(P1)]);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
+            mirrors: "tests/cr/r701_017c_milled_card_shuffled_back.rs",
+            run: |t| {
+                let blue = Color::ALL.iter().position(|c| *c == Color::Blue);
+                t.answer(P0, DecisionKind::Option, Answer::Index(blue.unwrap_or(0)));
+                t.enter(P0, "Painter's Servant");
+                t.battlefield(P0, "Leyline of the Void");
+                let stone = t.battlefield(P0, "Grindstone");
+                t.lands(P0, "Wastes", 3);
+                t.g.player_mut(P1).library.clear();
+                for c in ["Darksteel Colossus", "Progenitus"] {
+                    t.library_top(P1, c);
+                }
+                for _ in 0..20 {
+                    pick(t, P1, 1);
+                }
+                let _ = t.activate(P0, stone, 0, &[pl(P1)]);
                 t.resolve();
             },
         },

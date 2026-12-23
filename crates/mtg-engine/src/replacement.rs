@@ -14,6 +14,7 @@ use crate::events::MoveCause;
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::*;
+use crate::replace_log::NoReturn;
 use crate::types::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1021,6 +1022,7 @@ impl Game {
                 )
             };
             let mut return_is_a_choice = None;
+            let mut no_return = None;
             if let ReplEvent::Move(m) = &ev {
                 let away = |c: &Candidate| {
                     !c.def.optional
@@ -1032,10 +1034,13 @@ impl Game {
                 if cands.iter().any(returns) && cands.iter().any(away) {
                     self.library_return_was_a_choice = true;
                     return_is_a_choice = Some(m.obj);
-                    // Or a process that repeats itself (`repeat_process.rs`: Grindstone).
-                    if self.must_not_return_to_library
-                        || crate::repeat_process::must_leave(self, m.obj)
-                    {
+                    if self.must_not_return_to_library {
+                        no_return = Some(NoReturn::MillUntil);
+                    } else if crate::repeat_process::must_leave(self, m.obj) {
+                        // Or a process that repeats itself (`repeat_process.rs`: Grindstone).
+                        no_return = Some(NoReturn::RepeatedProcess);
+                    }
+                    if no_return.is_some() {
                         cands.retain(|c| !returns(c));
                     }
                 }
@@ -1103,7 +1108,7 @@ impl Game {
             };
             if crate::replace_log::enabled() {
                 let asked = next_part.is_none() && options_of.len() > 1;
-                self.log_step(&ev, &cands, chooser, pick, asked);
+                self.log_step(&ev, &cands, chooser, pick, asked, no_return);
             }
             let mut cand = cands.swap_remove(pick);
             if let Some(card) = return_is_a_choice {
@@ -1221,6 +1226,7 @@ impl Game {
         chooser: PlayerId,
         pick: usize,
         asked: bool,
+        no_return: Option<NoReturn>,
     ) {
         let shown = cands
             .iter()
@@ -1239,7 +1245,7 @@ impl Game {
                     .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
             })
             .collect();
-        crate::replace_log::step(self, ev, shown, chooser, pick, asked);
+        crate::replace_log::step(self, ev, shown, chooser, pick, asked, no_return);
     }
 
     /// The options of a choice among replacement effects (CR 616.1): their texts.
