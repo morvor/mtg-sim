@@ -36,26 +36,23 @@ The repository's default branch is `main`; all work lands on the development bra
   already fixed. By hand (the "Run workflow" button, `gh workflow run`, the
   `workflow_dispatch` API), a run can pick any branch, with that branch's workflow file.
 
-**Scheduled runs so far: none** (checked December 23, 07:39 UTC, with
-`gh api 'repos/morvor/mtg-sim/actions/runs?event=schedule'`). The first due was the nightly
-of December 23, 03:17 UTC, three and a half hours after the files reached `main`; the weekly
-comparisons are first due on Saturday, December 26, and the every-card sweep on Sunday,
-December 27. Nothing found is wrong with the files: GitHub lists the four workflows as
-`active` (the three scheduled ones registered December 22, 23:46:32 UTC), `main` has the same
-files as the development branch had, their cron lines are valid (`actionlint`), and `ci.yml`
-runs on `main`'s pushes.
-GitHub hasn't started the run. Its documentation says scheduled runs can be delayed when
-Actions is busy and that some are dropped then; users on its forum report that a schedule new
-on the default branch can miss its first slots (both read through a web search: the
-documentation site can't be reached from the build machine). If the night of December 24
-starts nothing either, a run by hand (Actions, Nightly, "Run workflow") shows whether the
-workflow itself works, and disabling and enabling it there is what forum answers suggest for
-the schedule (others there say it didn't help them).
+**Scheduled runs so far: one** (checked December 23, 12:55 UTC, with
+`gh api 'repos/morvor/mtg-sim/actions/runs?event=schedule'`). The first due, the nightly of
+December 23, 03:17 UTC, three and a half hours after the files reached `main`, started seven
+hours late, at 10:20 UTC, on `main`'s commit `ef9788b`, and took 1 h 53 m (the `fuzz` job).
+Five of its jobs passed and two failed: `costs-diff` on the two disagreements known from that
+seed (engine bugs fixed by diff-triage-1, below), `layers-diff` on 55 states because the
+reference's lists of subtypes were older than the CR in `data/` (diff-triage-2). GitHub's
+documentation says scheduled runs can be delayed when Actions is busy and that some are
+dropped then (read through a web search: the documentation site can't be reached from the
+build machine). The weekly comparisons are first due on Saturday, December 26, and the
+every-card sweep on Sunday, December 27.
 
-What the first scheduled runs on `main` will show until the open pull request is merged: no
-`stack-diff`; `costs-diff` failing if its seed is the first night's (fixed by diff-triage-1,
-below); and the weekly job failing on one settle loop the harness now recognizes (its fifth
-run, below).
+What the scheduled runs on `main` will show until the open pull request is merged: no
+`stack-diff`; `layers-diff` failing if one of its games turns on a creature type the CR of
+2026-11-06 added, and `costs-diff` if one reaches a bug diff-triage-1 fixed (the seeds are new
+every night); and the weekly job failing on one settle loop the harness now recognizes (its
+fifth run, below).
 
 `scripts/land.sh` exits 5 ("push refused") with the server's message when a push is
 refused for a reason retrying can't fix, such as a workflow file without the `workflow`
@@ -232,7 +229,7 @@ timeout with neither.
 |---|---|---:|---:|
 | `properties` | `mtg-sim --properties --games 200 --jobs 4` (seat symmetry, snapshots, rollback, determinism, replay: docs/PROPERTIES.md) | 180 min | ~20 min: build ~8, run ~10 s of property time a game × 200 / 4 jobs ≈ 8–11 |
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
-| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error, a panic or a HANG (a game past `--game-timeout`), and prints how to reproduce it; the disagreeing states (and `hang_seed_N.json` files) are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
+| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 52 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error, a panic or a HANG (a game past `--game-timeout`), and prints how to reproduce it; the disagreeing states (and `hang_seed_N.json` files) are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing; the first night itself, with the CR of 2026-11-06, disagreed on 55 of 193,853 states because the reference's subtype lists were older (diff-triage-2), and with those updated the seeds 1,000,000 and 2,000,000 agree on all 193,800 and 191,647 states and the 52 boards) |
 | `combat-diff` | `mtg-tools combat-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/combat-diff`: the engine's combat (CR 506–511) against the clean-room reference `crates/mtg-combat-ref` on the reference's own scenarios built with real cards, and at every declaration of attackers and blockers and every combat damage step of 1,000 random combat-heavy games (docs/agents/reports/nversion-combat-2.md); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`combat-diff --games 1 --seed N` for a game the summary or a HANG line names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `combat-diff`. Then (ci-5; docs/agents/reports/nversion-combat-3.md) the multiplayer and requirement configurations, 200 games of each (the `combat_variant_games` input), the same seeds: `--players 3`, `--players 4` (free-for-all, attack multiple players, CR 806.2b), `--2hg` (Two-Headed Giant), and requirement-mix decks with brawling agents (`--mix requirements --brawl`) in two-player, `--players 4` and `--2hg` games; each with `--jobs 2 --game-timeout 300 --quiet --dump target/combat-diff-configs/<name>`, every configuration run, the step failing if one did (after a failed default run too), the reproduce command (with the configuration's options) in its error line and the dumps in the same `combat-diff` artifact | 150 min (seven runs, each of which HANGs can lengthen by up to ~15 min, 3 of 300 s: room for all of them to end with their summaries and artifacts if a bug hangs games in every one) | ~18 min: build ~8, the default run 1.5, the configurations 6 (measured here: 91 s with the first night's seed, 1,000,000: 136 scenario records and 15,574 game records, all agreeing; the six configurations 368 s with that seed at 200 games each: 3 players 49 s, 4 players 78 s, Two-Headed Giant 61 s, requirement mix 37 s, 4 players with the requirement mix 76 s, Two-Headed Giant with it 67 s; 31,390 records, all agreeing; slowest game 5.7 s) |
 | `costs-diff` | `mtg-tools costs-diff --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff` (ci-5): the engine's costs (CR 601.2b–h, 602.2b, 118, 107.3, 202.3) against the clean-room reference `crates/mtg-costs-ref` at every spell cast and ability activated in 1,000 random games of cost-heavy decks: the total cost, the order of reductions, the mana value, the greatest X offered, payability, and the engine's payment replayed through the reference (docs/agents/reports/nversion-costs-2.md, "Nightly CI recommendation"; the reference's own scenarios, its run (b), are in `cargo test`); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`costs-diff --games 1 --seed N` for a game the summary or a HANG line names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `costs-diff` | 60 min | ~11 min: build ~8, run 1.5 (measured here: 88–108 s with the first night's seed, 1,000,000: 17,751 records, 99,208 checks, slowest game 1.0 s; 2 disagreements then, none since diff-triage-1, below) |
 | `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop that did something in 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison, or a HANG), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary or a HANG line names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
@@ -282,7 +279,9 @@ which the cache keeps), at most `oracle` 10,000, `protocol` 2,000, `game` 2,500 
 most (estimates from the README's rates; the step prints each corpus's size before and its
 disk use after, so the first nights' logs can check them). The committed seeds are always
 read too. Caches count against the repository's 10 GB (least recently used evicted); a
-corpus is tens of MB. Not run on GitHub yet; the step was stub-tested locally (pruning 3,000 inputs to 2,500, every
+corpus is tens of MB. The first scheduled night (December 23) found no corpus to restore and
+saved one for each target (9 to 16 MB); restoring and cutting one hasn't run on GitHub yet.
+The step was stub-tested locally (pruning 3,000 inputs to 2,500, every
 target run after a failing one, the failure kept; the pruning is NUL-delimited, checked with
 names holding spaces, quotes and newlines).
 
