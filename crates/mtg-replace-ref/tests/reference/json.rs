@@ -347,8 +347,18 @@ fn json_forms_of_a_life_condition_and_of_control_by_an_effect() {
 }
 
 #[test]
-fn json_forms_of_instructions_in_order() {
-    cr!("119.5", "608.2c");
+fn json_forms_of_instructions_in_order_and_of_removing_counters() {
+    cr!("119.5", "608.2c", "614.1c");
+    let a: Action =
+        serde_json::from_str(r#"{"kind": "enter_remove_counters", "counters_each": ["+1/+1", 1]}"#)
+            .unwrap();
+    assert_eq!(
+        a,
+        Action::EnterRemoveCounters {
+            filter: ObjFilter::any(),
+            counters_each: ("+1/+1".into(), 1),
+        }
+    );
     // As events of a step.
     let out = run_json(
         r#"{"state": {"players": [{"id": 0, "life": 3}],

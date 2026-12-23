@@ -484,6 +484,15 @@ pub enum Action {
         #[serde(default)]
         counters_each: Option<(String, u32)>,
     },
+    /// "As this enters, remove all counters from [permanents matching `filter`]. It enters
+    /// with N [counter] counters for each counter removed this way." (Thief of Blood).
+    /// Counters another such effect removes as something else enters at the same time
+    /// aren't removed again (its ruling).
+    EnterRemoveCounters {
+        #[serde(default)]
+        filter: ObjFilter,
+        counters_each: (String, u32),
+    },
     /// "As this enters, you may [cost]. If you don't, it enters tapped." (Breeding Pool)
     /// Objects the cost moves are chosen as `enter_move_chosen`'s (614.13a).
     EnterOptionalCost {
