@@ -101,6 +101,54 @@ fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Replacement, Answer::Index(index));
 }
 
+/// Mox Diamond is a creature Grumgully gives a counter.
+const CREATURE_MOX: [(PlayerId, &str); 2] = [
+    (P0, "March of the Machines"),
+    (P0, "Grumgully, the Generous"),
+];
+
+/// P0 casts Mox Diamond, discarding a land card for it, with `others` on the battlefield;
+/// the effect with index `first` is applied first.
+fn mox_diamond_with(t: &mut TestGame, others: &[(PlayerId, &str)], first: usize) {
+    for (p, c) in others {
+        t.battlefield(*p, c);
+    }
+    let f = t.hand(P0, "Forest");
+    pick(t, P0, first);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(f)]);
+    cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+}
+
+/// P0 plays Heart of Yavimaya, sacrificing a Forest, with Root Maze ("Artifacts and lands
+/// enter tapped.") and Spelunking ("Lands you control enter untapped."), applying the
+/// effects named `first` before the third.
+fn heart_with_root_maze_and_spelunking(t: &mut TestGame, first: [&str; 2]) {
+    t.battlefield(P0, "Root Maze");
+    t.battlefield(P0, "Spelunking");
+    let f = t.battlefield(P0, "Forest");
+    let h = t.hand(P0, "Heart of Yavimaya");
+    // The options are in the order Root Maze's, Spelunking's, Heart of Yavimaya's.
+    let mut left = vec!["Root Maze", "Spelunking", "Heart of Yavimaya"];
+    for name in first {
+        let i = left.iter().position(|l| *l == name).expect("an option");
+        left.remove(i);
+        pick(t, P0, i);
+    }
+    t.answer_choose(P0, &[o(f)]);
+    let _ = t.play_land(P0, h);
+}
+
+/// P1 casts `spell` and P0 gains control of it with `with`, paid for with `islands`. The
+/// spell is still on the stack.
+fn take(t: &mut TestGame, spell: &str, with: &str, islands: usize) {
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Forest", 2);
+    let c = t.hand(P1, spell);
+    let id = t.cast(P1, c).go();
+    cast(t, P0, with, "Island", islands, &[o(id)]);
+}
+
 pub fn all() -> Vec<Scenario> {
     vec![
         // ---- zones: Rest in Peace, Leyline of the Void, Anafenza, Kalitas, Containment
@@ -841,6 +889,107 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(f)]);
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        // What was settled about an entry its own "instead" replaces (register
+        // `settled-entry-survives-its-own-instead`): in each order.
+        Scenario {
+            name: "mox_diamond_tapped_by_manglehorn_before_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &[(P1, "Manglehorn")], 0),
+        },
+        Scenario {
+            name: "mox_diamond_tapped_by_manglehorn_after_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &[(P1, "Manglehorn")], 1),
+        },
+        Scenario {
+            name: "creature_mox_diamond_given_grumgullys_counter_before_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &CREATURE_MOX, 0),
+        },
+        Scenario {
+            name: "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &CREATURE_MOX, 1),
+        },
+        Scenario {
+            name: "gather_specimens_takes_a_creature_mox_diamond",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| {
+                t.battlefield(P0, "March of the Machines");
+                t.battlefield(P1, "Grumgully, the Generous");
+                cast(t, P1, "Gather Specimens", "Island", 6, &[]);
+                let f = t.hand(P1, "Forest");
+                t.answer_yes(P1, true);
+                t.answer_choose(P1, &[o(f)]);
+                cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_tapped_untapped_then_paid_for",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| heart_with_root_maze_and_spelunking(t, ["Root Maze", "Spelunking"]),
+        },
+        Scenario {
+            name: "heart_of_yavimaya_untapped_paid_for_then_tapped",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| heart_with_root_maze_and_spelunking(t, ["Spelunking", "Heart of Yavimaya"]),
+        },
+        // An entry sent to another zone takes nothing of how it was to enter there.
+        Scenario {
+            name: "manifested_card_exiled_by_containment_priest",
+            mirrors: "cr614: an entry replaced by a move elsewhere",
+            run: |t| {
+                t.battlefield(P1, "Containment Priest");
+                t.library_top(P0, "Runeclaw Bear");
+                cast(t, P0, "Soul Summons", "Plains", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "loyal_cathar_returned_into_containment_priests_exile",
+            mirrors: "cr614: an entry replaced by a move elsewhere",
+            run: |t| {
+                let cathar = t.battlefield(P0, "Loyal Cathar");
+                t.battlefield(P1, "Containment Priest");
+                bolt(t, P0, cathar);
+                t.advance_to(P0, Step::End);
+                t.resolve_all();
+            },
+        },
+        // A permanent spell another player gained control of enters as theirs (CR 110.2b).
+        Scenario {
+            name: "commandeered_mox_diamond_under_its_casters_manglehorn",
+            mirrors: "reading 7: the player who will control it",
+            run: |t| {
+                t.battlefield(P1, "Manglehorn");
+                take(t, "Mox Diamond", "Commandeer", 7);
+                let f = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(f)]);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "taken_bears_with_both_players_grumgullys",
+            mirrors: "reading 7: the player who will control it",
+            run: |t| {
+                for p in [P0, P1] {
+                    t.battlefield(p, "Grumgully, the Generous");
+                    t.battlefield(p, "Doubling Season");
+                }
+                take(t, "Grizzly Bears", "Aethersnatch", 6);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "taken_bears_gather_specimens_would_take",
+            mirrors: "reading 7: the player who will control it",
+            run: |t| {
+                t.battlefield(P0, "Grumgully, the Generous");
+                take(t, "Grizzly Bears", "Aethersnatch", 6);
+                cast(t, P1, "Gather Specimens", "Island", 6, &[]);
+                t.resolve();
             },
         },
         Scenario {

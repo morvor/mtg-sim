@@ -132,6 +132,9 @@ pub struct ObjSnap {
     pub merged: bool,
     /// A copy of a card or of a spell (CR 707.10, 707.12): neither a card nor a token.
     pub copy: bool,
+    /// A spell another player gained control of than the one who controls it by default
+    /// (CR 110.2b).
+    pub taken: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
     /// Its static replacement abilities (for an entering permanent as it would exist, and
@@ -203,8 +206,8 @@ fn own_repls(g: &Game, id: ObjectId) -> Vec<ReplSnap> {
 /// Whether the condition of an "as this enters, if [condition], [do something]" definition
 /// of the entering object holds (`None`: another action), evaluated in the context the
 /// pipeline runs the instruction in (`Game::replace`'s `AsEnters`: the entering object as
-/// its source, the spell's X), in the game as it is (the permanent not yet on the
-/// battlefield).
+/// its source, the spell's X; `controller`: who'll control it), in the game as it is (the
+/// permanent not yet on the battlefield).
 fn enter_if_holds(
     g: &Game,
     d: &crate::ability::ReplacementDef,
@@ -217,8 +220,7 @@ fn enter_if_holds(
     match &d.action {
         crate::ability::ReplacementAction::AsEnters(e) => match e.as_ref() {
             crate::ability::Effect::If { cond, .. } => {
-                let mut ctx =
-                    crate::eval::Ctx::new(Some(m.obj), m.etb.controller.unwrap_or(controller));
+                let mut ctx = crate::eval::Ctx::new(Some(m.obj), controller);
                 ctx.cast = m.etb.cast.clone();
                 ctx.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
                 ctx.entering = Some(crate::eval::EntryMods::default());
@@ -1249,6 +1251,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             o.kind,
             crate::object::ObjKind::CardCopy | crate::object::ObjKind::SpellCopy
         ),
+        taken: o.zone == Zone::Stack && o.controller != o.base_controller,
         texts: vec![],
         repls: vec![],
     }
@@ -1376,7 +1379,12 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
                     *acc.entry(k).or_insert(0) += n;
                     acc
                 }),
-            controller: m.etb.controller.map(|p| p.0),
+            // (Who'll control a permanent spell another player gained control of: that
+            // player, CR 110.2b.)
+            controller: m.etb.controller.map(|p| match m.to {
+                Zone::Battlefield => g.entering_controller(m).0,
+                _ => p.0,
+            }),
             copy_of: m.etb.copy_of.map(|o| o.0),
             transformed: m.etb.transformed,
             face_down: m.etb.face_down.is_some(),

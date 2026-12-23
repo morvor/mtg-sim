@@ -241,13 +241,30 @@ impl EtbInfo {
     /// `replaced-entry-is-the-entry-as-modified`), by a copy effect
     /// (`instead-of-entering-keeps-the-copy`) or by another replacement effect
     /// (`settled-entry-survives-its-own-instead`), and with what that effect's own instruction
-    /// says of it (`said`; "put this land onto the battlefield": only who puts it there).
-    pub(crate) fn put_there_instead(mut self, said: EtbInfo) -> EtbInfo {
+    /// to `you` says of it (`said`). "Put this land onto the battlefield" names no player: it
+    /// enters under the control of the one it was to enter under, which for a permanent spell
+    /// another player gained control of is by default the one who cast it (CR 110.2b).
+    pub(crate) fn put_there_instead(mut self, said: EtbInfo, you: PlayerId) -> EtbInfo {
         self.tapped |= said.tapped;
         self.counters.extend(said.counters);
         self.counters_by.extend(said.counters_by);
-        self.controller = said.controller.or(self.controller);
+        if self.controller.is_none() || said.controller.is_some_and(|p| p != you) {
+            self.controller = said.controller;
+        }
         self
+    }
+
+    /// What's left of it once a replacement effect has the object put into another zone
+    /// instead: nothing of how it was to enter (CR 614.6: it never enters). A card that was
+    /// to enter face down is exiled face up (CR 406.3, 110.5d), and one that was to enter
+    /// with its back face up is its front face there (CR 712.6a). A library it was to be
+    /// shuffled into before that is still shuffled (CR 701.24c).
+    pub(crate) fn put_elsewhere_instead(self) -> EtbInfo {
+        EtbInfo {
+            still_shuffled: self.still_shuffled,
+            owners_shuffle: self.owners_shuffle,
+            ..EtbInfo::default()
+        }
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -444,7 +461,8 @@ struct PartsOf {
 pub(crate) struct EntrySnapshot {
     obj: ObjectId,
     copy_of: Option<ObjectId>,
-    controller: Option<PlayerId>,
+    /// The player who would control it ([`Game::entering_controller`]).
+    controller: PlayerId,
     face: Option<FaceState>,
     transformed: bool,
     face_down: Option<KeywordKind>,
@@ -460,13 +478,14 @@ impl EntrySnapshot {
             .map(|c| (c.text.as_str(), &c.def.action, c.source == Some(self.obj)))
     }
 
-    /// Whether `m` moves the object these effects were determined for onto the
-    /// battlefield the same way: not once a copy, control, back-face, or face-down effect
-    /// has changed what applies (CR 616.1b–d, 616.1f).
-    fn enters_the_same_way(&self, m: &MoveEv) -> bool {
+    /// Whether `m`, which would have the object enter under the control of `controller`,
+    /// moves the object these effects were determined for onto the battlefield the same way:
+    /// not once a copy, control, back-face, or face-down effect has changed what applies (CR
+    /// 616.1b–d, 616.1f).
+    fn enters_the_same_way(&self, m: &MoveEv, controller: PlayerId) -> bool {
         self.obj == m.obj
             && self.copy_of == m.etb.copy_of
-            && self.controller == m.etb.controller
+            && self.controller == controller
             && self.face == m.etb.face
             && self.transformed == m.etb.transformed
             && self.face_down == m.etb.face_down
@@ -757,7 +776,7 @@ impl Game {
         Rc::new(EntrySnapshot {
             obj: m.obj,
             copy_of: m.etb.copy_of,
-            controller: m.etb.controller,
+            controller: self.entering_controller(m),
             face: m.etb.face,
             transformed: m.etb.transformed,
             face_down: m.etb.face_down,
@@ -824,6 +843,7 @@ impl Game {
                     if !self.entering.contains(&m.obj) {
                         self.entering.push(m.obj);
                     }
+                    let controller = self.entering_controller(&m);
                     let (mut entry, as_it_would_exist, still_applying, counters) = self
                         .with_hypothetical_entry(&m, |g| {
                             let entry =
@@ -835,7 +855,7 @@ impl Game {
                             // `entry_actions.rs`). But each must still apply to the permanent as
                             // it would now exist (CR 614.12, 616.1f). See [`EntrySnapshot`].
                             let still_applying: Vec<Candidate> = match snap.as_deref() {
-                                Some(sn) if sn.enters_the_same_way(&m) => sn
+                                Some(sn) if sn.enters_the_same_way(&m, controller) => sn
                                     .cands
                                     .iter()
                                     .filter(|c| {
@@ -897,7 +917,7 @@ impl Game {
                     snap = Some(Rc::new(EntrySnapshot {
                         obj: m.obj,
                         copy_of: m.etb.copy_of,
-                        controller: m.etb.controller,
+                        controller,
                         face: m.etb.face,
                         transformed: m.etb.transformed,
                         face_down: m.etb.face_down,
@@ -1871,7 +1891,8 @@ impl Game {
         let saved_events = self.events.len();
         let from = self.obj(id).zone;
         let saved_list = self.zone_list_mut(from).map(|l| l.clone());
-        let controller = self.entry_controller(m);
+        let default_controller = self.entry_controller(m);
+        let controller = self.entering_controller(m);
         // CR 122.2: the counters it has where it is don't come with it (unless an ability
         // keeps them, `counters_remain`). Those it enters with aren't there yet: they don't
         // count (`entering-counters-dont-count-as-it-enters`).
@@ -1888,7 +1909,7 @@ impl Game {
             }
             o.zone = Zone::Battlefield;
             o.controller = controller;
-            o.base_controller = controller;
+            o.base_controller = default_controller;
             o.tapped = m.etb.tapped;
             o.cast = m.etb.cast.clone().map(Box::new);
             o.phased_out = false;
@@ -2395,10 +2416,19 @@ impl Game {
         self.eval_value(v, &c).max(0) as u32
     }
 
-    /// The player who will control a permanent entering the battlefield (the one
-    /// `perform_move` puts it under the control of).
+    /// The player who will control a permanent entering the battlefield: the one
+    /// `perform_move` puts it under the control of ([`Game::entry_controller`]), or the one
+    /// an effect gave control of the permanent spell, who also controls the permanent it
+    /// becomes (Commandeer; CR 110.2b, 400.7a, 608.3a). That player is the "you" of its text
+    /// (CR 109.5) and makes the choices for it as it enters.
     pub fn entering_controller(&self, m: &MoveEv) -> PlayerId {
-        self.entry_controller(m)
+        let o = self.obj(m.obj);
+        match o.zone {
+            // As it would exist there (`with_hypothetical_entry`), or as it now does.
+            Zone::Battlefield => o.controller,
+            Zone::Stack if o.controller != o.base_controller => o.controller,
+            _ => self.entry_controller(m),
+        }
     }
 
     /// Whether the limited-use replacement effect `id` was used up by another object
@@ -2780,7 +2810,7 @@ impl Game {
                 // modifications ("it enters tapped") are applied to this event.
                 let mut c = ctx.clone();
                 c.source = Some(m.obj);
-                c.controller = m.etb.controller.unwrap_or(cand.controller);
+                c.controller = self.entering_controller(&m);
                 c.cast = m.etb.cast.clone();
                 c.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
                 c.entering = Some(crate::eval::EntryMods::default());
@@ -2851,7 +2881,7 @@ impl Game {
                         // CR 614.1c: it goes to its owner's graveyard instead, as it is.
                         let owner = self.obj(m.obj).owner;
                         m.to = Zone::Graveyard(owner);
-                        m.etb = EtbInfo::default();
+                        m.etb = m.etb.put_elsewhere_instead();
                         return vec![ReplEvent::Move(m)];
                     }
                     // "It enters as a copy of one of those cards" (CR 707.9).
@@ -2912,7 +2942,7 @@ impl Game {
                 // the control of (CR 109.5), who chooses before it enters (CR 614.12a),
                 // e.g. each player for their own card put onto the battlefield by Show
                 // and Tell.
-                let chooser = m.etb.controller.or(m.by).unwrap_or(cand.controller);
+                let chooser = self.entering_controller(&m);
                 let min = if optional { 0 } else { 1 };
                 let chosen = self.ask_objects(
                     chooser,

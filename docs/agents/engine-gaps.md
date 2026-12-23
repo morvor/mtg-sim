@@ -2487,7 +2487,10 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   known information. Jaya's Phoenix / Leori stay unsupported only because "copy the next loyalty ability you
   activate this turn" isn't parsed (a delayed `AbilityActivated` trigger + copy is expressible).
 - Gaining control of a spell on the stack: works (Aethersnatch, Commandeer supported; tests
-  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). No card gains control of an ability.
+  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). A permanent spell enters as its new
+  controller's: that player makes the choices for it and their effects apply to it, not the
+  caster's (fixed Dec 23, review of research-settled-1's point 2;
+  tests/cr/r110_002b_taken_permanent_spell_enters.rs). No card gains control of an ability.
 - Which player put counters: confirmed gap, G08.
 - Per-object controller for multi-object effects (Rakdos Charm): expressible today (`Effect::ForEach` +
   `DealDamage { source: Sel::Var, to: ControllerOf(Var) }`), so the card itself is a parsing gap; the

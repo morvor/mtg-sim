@@ -871,6 +871,32 @@ fn registered_reading(
     {
         return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     }
+    // A permanent spell another player gained control of, which an effect would have enter
+    // under someone else's control (Gather Specimens, Captive Audience's own): ours leaves it
+    // with the player who took it, and that player's effects and choices with it, the
+    // reference has it enter under the other's (`taken-spell-stays-with-its-taker`).
+    let taken = |v: &[N]| -> Option<BTreeMap<u32, Option<u32>>> {
+        v.iter()
+            .map(|n| match n {
+                N::Move { obj, to, controller, .. }
+                    if to == "battlefield" && facts.taken_spells.contains(obj) =>
+                {
+                    Some((*obj, *controller))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    if kinds_in(&["events", "decision"])
+        && ref_applied.iter().any(|a| a.ends_with("[616.1b] modified"))
+        && taken(&oa).zip(taken(&ob)).is_some_and(|(o, t)| {
+            !o.is_empty()
+                && o.keys().eq(t.keys())
+                && o.iter().all(|(obj, p)| p.is_some() && *p != t[obj])
+        })
+    {
+        return Some("taken-spell-stays-with-its-taker");
+    }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
         return GROUPING_READINGS
@@ -915,6 +941,8 @@ struct LabelFacts {
     /// The only decisions that differ are choices of objects only the reference offered, each
     /// with a permanent among them that entered in the group's events.
     offered_what_entered: bool,
+    /// The spells another player has gained control of (CR 110.2b).
+    taken_spells: Vec<u32>,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -2231,6 +2259,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             replaced_entries,
             offered_what_entered: findings.iter().filter(|f| f.kind == "decision").count()
                 == offered_what_entered,
+            taken_spells: g
+                .all()
+                .flat_map(|r| r.state.objects.iter())
+                .filter(|o| o.taken)
+                .map(|o| o.id)
+                .collect(),
         };
         c.reading = registered_reading(
             &findings,
@@ -2343,6 +2377,44 @@ mod tests {
         assert!(!EntriesSplit.matches(&pools_ours, &other_ref));
         assert!(!EntriesSplit.matches(&together, &split));
         assert!(!EntriesSplit.matches(&pools_ref, &pools_ours));
+    }
+
+    #[test]
+    fn the_taken_spell_label_needs_a_taken_spell_that_an_effect_gives_to_someone_else() {
+        // Grizzly Bears P0 took, which P1's Gather Specimens would have enter under P1's
+        // control: P0's in ours, with P0's Grumgully's counter.
+        let enters = |obj, controller, counters: &[(&str, u32)]| N::Move {
+            obj,
+            to: "battlefield".into(),
+            tapped: false,
+            counters: counters.iter().map(|(k, n)| (k.to_string(), *n)).collect(),
+            controller: Some(controller),
+            copy_of: None,
+            back: false,
+        };
+        let ours = [enters(64, 0, &[("+1/+1", 1)])];
+        let theirs = [enters(64, 1, &[])];
+        let findings = vec![Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        let specimens = vec!["Gather Specimens [616.1b] modified".to_string()];
+        let label = |theirs: &[N], applied: &[String], taken: &[u32]| {
+            let facts = LabelFacts {
+                taken_spells: taken.to_vec(),
+                ..Default::default()
+            };
+            registered_reading(&findings, &ours, theirs, applied, None, &facts)
+        };
+        assert_eq!(
+            label(&theirs, &specimens, &[64]),
+            Some("taken-spell-stays-with-its-taker")
+        );
+        // Not of another spell, nor a difference in how it enters under the same control,
+        // nor without an effect on whose control it enters under.
+        assert_eq!(label(&theirs, &specimens, &[63]), None);
+        assert_eq!(label(&[enters(64, 0, &[])], &specimens, &[64]), None);
+        assert_eq!(label(&theirs, &[], &[64]), None);
     }
 
     #[test]

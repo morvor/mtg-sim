@@ -142,7 +142,8 @@ impl Game {
 
     /// Has a proposed zone change go to the prepared destination instead (CR 614.6): the
     /// modified event moves the object to that zone and position, entering the way the
-    /// destination says.
+    /// destination says. One that was to enter the battlefield and goes elsewhere takes
+    /// nothing of how it was to enter there ([`EtbInfo::put_elsewhere_instead`]).
     pub(crate) fn redirect_move(
         &mut self,
         d: &PreparedDestination,
@@ -150,11 +151,8 @@ impl Game {
         owner: PlayerId,
         ctx: &Ctx,
     ) {
-        // The counters it would have entered the battlefield with don't go elsewhere with it
-        // (CR 614.6: it never enters).
         if m.to == Zone::Battlefield && d.zone != ZoneKind::Battlefield {
-            m.etb.counters.clear();
-            m.etb.counters_by.clear();
+            m.etb = std::mem::take(&mut m.etb).put_elsewhere_instead();
         }
         m.to = d.zone(owner);
         m.pos = d.pos;

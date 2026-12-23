@@ -163,7 +163,12 @@ afterwards).
    `LabelFacts::replaced_entries`, and nothing but their moves to differ; or, since
    research-settled-1, one that enters, or goes elsewhere, with other objects in ours and
    apart from them in the reference, with nothing else to differ but when what's sacrificed
-   for it moves and that the reference offers what entered before it for that)),
+   for it moves and that the reference offers what entered before it for that));
+   added by the review of research-settled-1's point 2: a permanent spell another player
+   gained control of (`ObjSnap::taken`), which ours leaves with that player when Gather
+   Specimens or its own text would have it enter under someone else's control, and the
+   reference, which is told only who would control it, doesn't,
+   `taken-spell-stays-with-its-taker`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
