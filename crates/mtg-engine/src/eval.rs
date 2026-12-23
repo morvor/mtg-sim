@@ -40,7 +40,19 @@ pub struct Ctx {
     pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
+    /// Whether the last instruction was done, as "If [a player] [does, doesn't, or can't]"
+    /// asks (`Condition::PrevHappened`): whether the player chose to do it, or started to,
+    /// "regardless of what events actually occurred" (CR 118.12). A move, tokens or
+    /// counters a replacement effect changed (Containment Priest exiling the card instead)
+    /// were still done; an action that couldn't start (no card to move, a "can't" effect)
+    /// wasn't.
     pub prev_happened: bool,
+    /// `prev_happened` holds only because the action was started: a replacement effect made
+    /// its event another one, so "When you do", which triggers on the event itself (CR
+    /// 603.12, Ajani, Nacatl Avenger's ruling), didn't happen. Cleared by every other
+    /// instruction (`Game::exec`).
+    #[serde(default)]
+    pub only_started: bool,
     /// Whether the previous "you may" was taken (`Condition::PrevChosen`).
     #[serde(default)]
     pub prev_chosen: bool,
@@ -171,6 +183,13 @@ impl Ctx {
             controller,
             ..Default::default()
         }
+    }
+    /// Records an action whose event a replacement effect can change: `event` (its event
+    /// happened as called for) and `started` (it could begin, CR 118.12; see
+    /// `prev_happened`).
+    pub fn set_done(&mut self, event: bool, started: bool) {
+        self.prev_happened = event || started;
+        self.only_started = started && !event;
     }
     /// An instruction's number ("that many", "the life lost this way", CR 608.2c): sets
     /// `prev_value` and notes that it was set (`prev_value_set`).
@@ -2271,6 +2290,7 @@ impl Game {
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
             Condition::PrevHappened => ctx.prev_happened,
+            Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
             Condition::PrevAffectedAny => !ctx.prev_affected.is_empty(),
             Condition::CastFrom(z) => self

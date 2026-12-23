@@ -2367,6 +2367,11 @@ pub enum Condition {
     WasCast,
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
+    /// "You put a card onto the battlefield / into your hand this way", about the previous
+    /// instruction, which put cards into that zone: whether a card got there, not whether
+    /// the player started to put it (`PrevHappened`; register
+    /// `put-a-card-this-way-asks-where-it-went`).
+    PutThisWay(ZoneKind),
     /// The previous "you may" in this resolution was taken, whether or not what it offered
     /// then happened: the choice to apply a "you may [do this] instead" self-replacement
     /// (CR 614.1a, 614.15) is final, so the replaced instruction is done only when the
