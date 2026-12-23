@@ -318,12 +318,11 @@ pub fn paid_name(name: &str, src: ObjectId) -> SmolStr {
 /// entry `x-announced-beyond-a-million-is-unpayable`).
 pub fn announce(
     g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    chars: &Characteristics,
+    a: &crate::cost_choices::Announcing<'_>,
     extra: &mut Cost,
     paid: &mut Vec<SmolStr>,
 ) -> Result<(), Illegal> {
+    let (p, spell) = (a.p, a.id);
     let offers: Vec<(ObjectId, CostChange)> = g
         .statics
         .cost_modifiers
@@ -352,12 +351,19 @@ pub fn announce(
             CostChange::OptionalAdditionalCost { name, cost }
                 if cost.parts.is_empty() && cost.mana.as_ref().is_some_and(|m| m.has_x()) =>
             {
+                let paid_as = paid_name(&name, src);
+                let one = Cost::mana(crate::mana::ManaCost::generic(1));
+                let max = a.most_times(g, extra, paid, &paid_as, &one);
+                if max == Some(0) {
+                    continue;
+                }
                 let answer = g.ask(
                     p,
                     Decision::OptionalCost {
                         source: spell,
                         name: format!("{name} ({from})"),
                         repeatable: true,
+                        max,
                     },
                 );
                 // Not stopped at the mana the player has: what they can pay is decided as
@@ -374,12 +380,11 @@ pub fn announce(
                 };
                 if n > 0 {
                     crate::casting::add_cost(extra, &Cost::mana(crate::mana::ManaCost::generic(n)));
-                    let paid_as = paid_name(&name, src);
                     paid.extend(std::iter::repeat_n(paid_as, n as usize));
                 }
             }
             CostChange::OptionalAdditionalCost { name, cost } => {
-                if g.can_pay_cost_optimistic(p, &cost, Some(spell), chars)
+                if a.may_pay(g, extra, paid, &paid_name(&name, src), &cost)
                     && matches!(
                         g.ask(
                             p,
@@ -387,6 +392,7 @@ pub fn announce(
                                 source: spell,
                                 name: format!("{name} ({from})"),
                                 repeatable: false,
+                                max: None,
                             }
                         ),
                         Answer::Bool(true)
@@ -399,7 +405,7 @@ pub fn announce(
             CostChange::AdditionalCostChoice(options) => {
                 let payable: Vec<(SmolStr, Cost)> = options
                     .iter()
-                    .filter(|(_, c)| g.can_pay_cost_optimistic(p, c, Some(spell), chars))
+                    .filter(|(n, c)| a.may_pay(g, extra, paid, &paid_name(n, src), c))
                     .cloned()
                     .collect();
                 let pool = if payable.is_empty() { options } else { payable };

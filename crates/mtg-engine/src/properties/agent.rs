@@ -521,9 +521,12 @@ impl AgentState {
             Decision::ChooseCastingMethod { options, .. } => {
                 Answer::Index(self.rng.gen_range(0..options.len().max(1)))
             }
-            Decision::OptionalCost { repeatable, .. } => {
+            Decision::OptionalCost {
+                repeatable, max, ..
+            } => {
                 if *repeatable {
-                    Answer::Number(self.rng.gen_range(0..=2))
+                    let most = max.map_or(2, |m| i64::from(m).min(2));
+                    Answer::Number(self.rng.gen_range(0..=most))
                 } else {
                     Answer::Bool(self.rng.gen_bool(0.5))
                 }
