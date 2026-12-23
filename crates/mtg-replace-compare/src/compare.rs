@@ -1869,60 +1869,46 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 last = n.batch;
             }
         }
-        // The batches after the primary one (`first`: its own events, which the zone changes
-        // destructions become, and the others of a check of state-based actions, join), each
-        // as that one: what its replacements did as they applied (nested pipeline calls, by
-        // the batch each belongs to), then its own events. What was done instead of one of a
-        // batch's events once the others had happened (`Record::instead_of`: Kalitas's
-        // Zombie) is part of it, unless something else happened in between.
+        // The step each record belongs to: the primary batch's (which the zone changes
+        // destructions become, and the others of a check of state-based actions, join) or its
+        // own batch's. What was done instead of one of a batch's events once the others had
+        // happened (`Record::instead_of`: Kalitas's Zombie) is part of that batch's.
+        #[derive(Clone, Copy, PartialEq)]
+        enum Step {
+            Primary,
+            Batch(u64),
+            Alone(u64),
+        }
+        let step_moves = translate::step_moves(g);
+        let mut steps: BTreeMap<u64, Step> =
+            g.primary.iter().map(|r| (r.seq, Step::Primary)).collect();
+        for r in &g.later {
+            let instead_of = r.instead_of.and_then(|seq| steps.get(&seq).copied());
+            let step = instead_of.unwrap_or(match r.batch {
+                Some(_) if r.batch == step_moves => Step::Primary,
+                Some(b) => Step::Batch(b),
+                None => Step::Alone(r.seq),
+            });
+            steps.insert(r.seq, step);
+        }
+        // The steps after the primary one (`first`: its own events), each as that one: what
+        // its replacements did as they applied (nested pipeline calls, by the batch each
+        // belongs to), then its own events. Another step's event in between splits a step in
+        // two, unless it's one not compared here (life gained as a result of the damage,
+        // CR 120.3f, which ours performs before what's done instead of other damage).
         struct Batch {
-            id: Option<u64>,
-            records: Vec<u64>,
+            step: Step,
             nested: Vec<Simultaneous>,
             own: Vec<N>,
         }
         let later_groups = |pre: bool, first: Option<Vec<N>>| {
-            let mut out: Vec<Simultaneous> = Vec::new();
-            let mut cur = first.map(|own| Batch {
-                id: translate::step_moves(g),
-                records: g.primary.iter().map(|r| r.seq).collect(),
+            let mut batches: Vec<Batch> = Vec::from_iter(first.map(|own| Batch {
+                step: Step::Primary,
                 nested: vec![],
                 own,
-            });
-            let flush = |cur: &mut Option<Batch>, out: &mut Vec<Simultaneous>| {
-                if let Some(batch) = cur.take() {
-                    out.extend(batch.nested);
-                    out.push(Simultaneous {
-                        instead_of: None,
-                        first: false,
-                        events: batch.own,
-                    });
-                }
-            };
+            }));
             for (i, rec) in g.later.iter().enumerate().filter(|(_, r)| r.pre == pre) {
-                let same = cur.as_ref().is_some_and(|b| {
-                    rec.batch.is_some() && b.id == rec.batch
-                        || rec.instead_of.is_some_and(|seq| b.records.contains(&seq))
-                });
-                if !same {
-                    flush(&mut cur, &mut out);
-                    cur = Some(Batch {
-                        id: rec.batch,
-                        records: vec![],
-                        nested: vec![],
-                        own: vec![],
-                    });
-                }
-                let Some(Batch {
-                    records,
-                    nested,
-                    own,
-                    ..
-                }) = cur.as_mut()
-                else {
-                    continue;
-                };
-                records.push(rec.seq);
+                let mut nested: Vec<Simultaneous> = Vec::new();
                 let mut last: Option<u64> = None;
                 for n in &rec.nested {
                     let ns: Vec<N> = n.results.iter().filter_map(|e| ours(e, rec)).collect();
@@ -1937,9 +1923,28 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     last = n.batch;
                 }
                 let results = rec.results.iter().filter(|e| kept(e));
-                own.extend(results.filter_map(|e| ours(e, rec)));
+                let own: Vec<N> = results.filter_map(|e| ours(e, rec)).collect();
+                if !nested.iter().flat_map(|x| &x.events).chain(&own).any(main) {
+                    continue;
+                }
+                let step = steps[&rec.seq];
+                match batches.last_mut() {
+                    Some(b) if b.step == step => {
+                        b.nested.extend(nested);
+                        b.own.extend(own);
+                    }
+                    _ => batches.push(Batch { step, nested, own }),
+                }
             }
-            flush(&mut cur, &mut out);
+            let mut out: Vec<Simultaneous> = Vec::new();
+            for b in batches {
+                out.extend(b.nested);
+                out.push(Simultaneous {
+                    instead_of: None,
+                    first: false,
+                    events: b.own,
+                });
+            }
             out
         };
         let paid = later_groups(true, None);

@@ -903,6 +903,17 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "kalitas_and_two_creatures_dying_in_one_check",
+            mirrors: "CR 704.3: the state-based actions of one check are one event",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P1, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                cast(t, P0, "Sweltering Suns", "Mountain", 3, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
             name: "imposing_sovereign_dying_alone_to_kalitas",
             mirrors: "reading 3, for the step's only event (the judge forum's topic 40342)",
             run: |t| {
@@ -960,6 +971,20 @@ pub fn all() -> Vec<Scenario> {
                 umbra_and_giant(t);
                 cast(t, P0, "Sweltering Suns", "Mountain", 3, &[]);
                 t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "crumbling_sanctuary_with_a_lifelink_blocker",
+            mirrors: "CR 510.2, 614.6: cards exiled instead of damage, life gained for other damage",
+            run: |t| {
+                for _ in 0..3 {
+                    t.library_top(P1, "Forest");
+                }
+                t.battlefield(P0, "Crumbling Sanctuary");
+                let child = t.battlefield(P1, "Child of Night");
+                let giant = t.battlefield(P0, "Hill Giant");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.attack(&[(giant, pl(P1)), (bears, pl(P1))], &[(child, giant)]);
             },
         },
         Scenario {
