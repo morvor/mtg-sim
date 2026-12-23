@@ -1884,7 +1884,8 @@ card sets it up).
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
 Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
 the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
-(both provisional then; the first decided by the user on Dec 23: the ability's controller shuffles; with P1's Vorinclex doubling the tribute part, the part does change the total: 4 counters where
+(both provisional then; the first decided by the user on Dec 23: the replacement effect's "you" shuffles; with P1's Vorinclex
+doubling the tribute part, the part does change the total: 4 counters where
 the controller choosing the part could have 5).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
@@ -1934,7 +1935,7 @@ latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed pl
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
-  in a swept passage; now the provisional `modified-event-caused-only-by-a-resolving-spell-or-ability`, with Kalitas,
+  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with Kalitas,
   Traitor of Ghet and Hero of Bretagard, and Lich's Mirror, read the same way): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:

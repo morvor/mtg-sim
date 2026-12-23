@@ -121,6 +121,32 @@ fn a_creature_that_could_attack_only_by_paying_is_spared() {
         t.resolve_all();
         assert!(t.on_battlefield(bears), "{lands} lands");
     }
+    // So is a cost to attack anything at all: Exalted Dragon "can't attack unless you
+    // sacrifice a land".
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    let dragon = t.battlefield(P0, "Exalted Dragon");
+    t.lands(P0, "Plains", 1);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(dragon));
+}
+
+#[test]
+fn a_creature_that_could_attack_only_by_paying_zero_is_spared() {
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
+    interp!("combat-tax-of-zero-is-a-cost");
+    cr!("118.5", "508.1d");
+    // Collective Restraint: "Creatures can't attack you unless their controller pays {X} for
+    // each creature they control that's attacking you, where X is the number of basic land
+    // types among lands you control." P1 controls no lands: {0} is still a cost.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    t.battlefield(P1, "Collective Restraint");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(bears));
 }
 
 #[test]
@@ -145,6 +171,14 @@ fn a_creature_that_could_have_attacked_something_without_paying_isnt_spared() {
         t.resolve_all();
         assert!(!t.on_battlefield(bears), "planeswalker: {planeswalker}");
     }
+    // A cost that's optional isn't needed to attack: "You may exert this creature as it
+    // attacks." (Glory-Bound Initiate)
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    let initiate = t.battlefield(P0, "Glory-Bound Initiate");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(!t.on_battlefield(initiate));
 }
 
 #[test]

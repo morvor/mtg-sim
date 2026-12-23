@@ -126,6 +126,41 @@ fn targets_that_must_go_together_are_completed_from_the_players_answer() {
 }
 
 #[test]
+fn up_to_targets_with_a_total_keep_those_that_fit_in_the_order_chosen() {
+    // Patch Up: "Return up to three target creature cards with total mana value 3 or less
+    // from your graveyard to the battlefield." The Bears (2) are kept, the Ogre (3) would
+    // make 5 and isn't, the Memnite (0) still fits; nothing more has to be chosen, so
+    // nothing more is asked.
+    cr!("601.2c", "115.1");
+    interp!("together-targets-replaced-by-the-first-group");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Plains", 3);
+    let [bears, ogre, memnite, vanguard] =
+        ["Grizzly Bears", "Gray Ogre", "Memnite", "Elite Vanguard"].map(|n| t.graveyard(P0, n));
+    let patch = t.hand(P0, "Patch Up");
+    let of = |v: &[ObjectId]| -> Vec<Entity> { v.iter().map(|o| Entity::Object(*o)).collect() };
+    t.answer(
+        P0,
+        DecisionKind::Targets,
+        Answer::Entities(of(&[bears, ogre, memnite])),
+    );
+    let from = t.asked().len();
+    let spell = t.cast(P0, patch).go();
+    let targets = &t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets[0];
+    assert_eq!(targets, &of(&[bears, memnite]));
+    let asked = t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::ChooseTargets { .. }))
+        .count();
+    assert_eq!(asked, 1);
+    t.resolve();
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    assert_eq!(t.named_on_battlefield("Memnite").len(), 1);
+    assert_eq!(t.zone(ogre), t.zone(vanguard));
+}
+
+#[test]
 fn a_default_answer_for_targets_that_go_together_follows_turn_order_not_seats() {
     // Found by seat symmetry: the group chosen for a default answer was the first among the
     // candidates in seat order. They're listed in APNAP order.

@@ -33,9 +33,20 @@ fn ability_ids_created_during_a_game_are_renamed_in_the_whole_games_text() {
         t.battlefield(P0, "Grizzly Bears");
         mtg_engine::kwa::ring::tempt(&mut t.g, P0, None);
         t.g.recompute();
-        mtg_engine::properties::agent::full_text(&t.g)
+        let emblem = t.g.command.iter().find_map(|o| {
+            let abilities = &t.g.obj(*o).chars.abilities;
+            abilities.first().map(|a| a.uid)
+        });
+        (
+            emblem.expect("the Ring's emblem has abilities"),
+            mtg_engine::properties::agent::full_text(&t.g),
+        )
     };
-    let (a, b) = (text(), text());
+    let ((id_a, a), (id_b, b)) = (text(), text());
+    assert_ne!(
+        id_a, id_b,
+        "the emblem's ability has another id in each game"
+    );
     let at = a.bytes().zip(b.bytes()).position(|(x, y)| x != y);
     assert!(
         a == b,
