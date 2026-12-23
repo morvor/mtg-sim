@@ -865,6 +865,12 @@ impl Renderer<'_> {
                 let r = self.recipient(recipient);
                 Ev::new(obj(self, attacker), format!("attacks {r}"))
             }
+            // "Whenever one or more of your opponents are attacked": once for the declaration.
+            TriggerCond::IsAttacked(DamageRecipient::Player(PlayerRel::Opponent))
+                if self.batch_once =>
+            {
+                Ev::new("one or more of your opponents", "are attacked")
+            }
             TriggerCond::IsAttacked(rec) => {
                 let r = self.recipient(rec);
                 Ev::new(r, "is attacked")
@@ -1516,6 +1522,17 @@ impl Renderer<'_> {
                     w,
                     format!("draw {p} {} card {{alt:each turn|in a turn}}", ordinal_word(*n as u32)),
                 )
+            }
+            // "Whenever enchanted player is attacked".
+            TriggerCond::Where {
+                trigger,
+                cond: Condition::PlayerMatches(PlayerRef::TriggerPlayer, f),
+            } if matches!(
+                trigger.as_ref(),
+                TriggerCond::IsAttacked(DamageRecipient::Player(PlayerRel::Any))
+            ) =>
+            {
+                Ev::new(self.player_filter_object(f), "is attacked")
             }
             // "Whenever ~ and at least two Zombies attack": the others attacking with it
             // (CR 508.3a).

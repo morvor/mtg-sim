@@ -187,7 +187,13 @@ pub fn choose_attacking_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
     if !g.uses_shared_team_turns() || ctx.vars.contains_key(&ATTACKING_PLAYER_VAR) {
         return;
     }
-    let mentions = serde_json::to_string(body).is_ok_and(|j| j.contains("\"AttackingPlayer\""));
+    // `PlayerRef::AttackingPlayer`, a bare string; `Filter::AttackingPlayer(..)` ("attacking
+    // [a player]"), a key, refers to no attacking player.
+    let name = "\"AttackingPlayer\"";
+    let mentions = serde_json::to_string(body).is_ok_and(|j| {
+        j.match_indices(name)
+            .any(|(i, _)| !j[i + name.len()..].starts_with(':'))
+    });
     if !mentions {
         return;
     }

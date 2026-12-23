@@ -1258,7 +1258,16 @@ fn player_attacks(r: &str) -> Option<Parsed> {
             if who != PlayerRel::You {
                 return None;
             }
-            return attacks_with_others(&format!("~ and {y} attack"));
+            // "You attack with" your creatures only, not a teammate's (CR 508.3c, 805.10a).
+            let (mut t, it, p) = attacks_with_others(&format!("~ and {y} attack"))?;
+            if let TriggerCond::Where {
+                cond: Condition::Compare(Value::Count(Filter::And(v)), ..),
+                ..
+            } = &mut t
+            {
+                v.push(Filter::ControlledBy(PlayerRel::You));
+            }
+            return Some((t, it, p));
         }
         // "you attack with a creature an opponent owns": once for each such creature;
         // "that player" is its owner.
@@ -2749,6 +2758,8 @@ fn attack_player_or_planeswalker_with(r: &str) -> Option<Parsed> {
     let with = Value::Count(Filter::and(vec![
         f,
         Filter::creature(),
+        // Yours, not a teammate's (CR 508.3c, 805.10a).
+        Filter::ControlledBy(PlayerRel::You),
         Filter::In(Box::new(Sel::TriggerObjects)),
     ]));
     Some((
@@ -2756,11 +2767,7 @@ fn attack_player_or_planeswalker_with(r: &str) -> Option<Parsed> {
             trigger: Box::new(TriggerCond::IsAttacked(
                 DamageRecipient::PlayerOrPlaneswalker(PlayerRel::Any),
             )),
-            // You're the attacking (active) player.
-            cond: Condition::And(vec![
-                Condition::YourTurn,
-                Condition::Compare(with, Cmp::Ge, Value::c(1)),
-            ]),
+            cond: Condition::Compare(with, Cmp::Ge, Value::c(1)),
         },
         Sel::TriggerObjects,
         PlayerRef::TriggerPlayer,

@@ -466,9 +466,7 @@ impl Game {
             // turn"): with shared team turns, each player on the active team (CR 805.4a,
             // 805.9: "all of the active players").
             PlayerFilter::Active => self.is_active_player(p),
-            PlayerFilter::AttackedThisTurn => {
-                self.turn.active == p && !self.history.attackers.is_empty()
-            }
+            PlayerFilter::AttackedThisTurn => self.history.attacking_players.contains(&p),
             PlayerFilter::CastSpellThisTurn => {
                 self.history.spells_cast.iter().any(|(q, _)| *q == p)
             }

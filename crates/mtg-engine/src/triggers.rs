@@ -929,7 +929,14 @@ impl Game {
                 let colors = o.stack.as_deref().and_then(|si| si.cast.announced_colors);
                 self.history.last_spell_colors = Some(colors.unwrap_or(o.chars.colors));
             }
-            Event::AttackersDeclared { attackers, .. } => {
+            Event::AttackersDeclared {
+                player,
+                attackers,
+                as_declared,
+            } => {
+                for (p, _) in attackers_by_player(attackers, *player, as_declared) {
+                    self.history.attacking_players.insert(p);
+                }
                 for (a, t) in attackers {
                     self.history.attackers.push(*a);
                     if let Entity::Player(p) = t {

@@ -178,7 +178,7 @@ fn jolene_triggers_once_for_each_player_who_attacked() {
 
 #[test]
 fn cunning_rhetoric_exiles_from_the_library_of_the_player_who_attacked() {
-    cr!("508.3b", "508.3e", "805.10a");
+    cr!("508.3e", "805.10a");
     interp!("attacking-player-with-shared-team-turns");
     // "Whenever an opponent attacks you and/or one or more planeswalkers you control, exile
     // the top card of that player's library."
@@ -209,7 +209,7 @@ fn cunning_rhetoric_exiles_from_the_library_of_the_player_who_attacked() {
 
 #[test]
 fn oath_of_kaya_damages_the_player_who_attacked_the_planeswalker() {
-    cr!("508.3b", "508.3e", "805.10a");
+    cr!("508.3e", "805.10a");
     interp!("attacking-player-with-shared-team-turns");
     ruling!(
         "Oath of Kaya",

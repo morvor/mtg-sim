@@ -311,3 +311,66 @@ fn a_card_shuffled_back_cant_be_moved_or_cast() {
         assert!(!offered, "{card} offers a card it can't find");
     }
 }
+
+/// "If the player doesn't, you mill three cards, then this creature deals damage to that
+/// player equal to the total mana value of those cards."
+#[test]
+fn combustible_gearhulk_counts_a_milled_card_shuffled_back() {
+    cr!("701.17a", "608.2i");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    set_library(
+        &mut t,
+        P0,
+        &["Darksteel Colossus", "Hill Giant", "Craw Wurm"],
+    );
+    t.answer_yes(P1, false);
+    t.enter(P0, "Combustible Gearhulk");
+    t.resolve_all();
+    assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
+    // 11 + 4 + 6
+    assert_eq!(t.life(P1), 20 - 21);
+}
+
+/// "If that player doesn't, you mill X cards, where X is the number of influence counters on
+/// Palantír of Orthanc, and that player loses life equal to the total mana value of those
+/// cards."
+#[test]
+fn palantir_of_orthanc_counts_a_milled_card_shuffled_back() {
+    cr!("701.17a", "608.2i");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    let mut t = TestGame::new(2);
+    set_library(
+        &mut t,
+        P0,
+        &["Darksteel Colossus", "Hill Giant", "Craw Wurm"],
+    );
+    let stone = t.battlefield(P0, "Palantír of Orthanc");
+    t.g.add_counters(Entity::Object(stone), "influence", 2, None);
+    t.g.recompute();
+    t.answer_yes(P1, false);
+    t.set_step(P0, Step::PostcombatMain);
+    go_to(&mut t, Step::End);
+    t.resolve_all();
+    assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
+    // 11 + 4 + 6
+    assert_eq!(t.life(P1), 20 - 21);
+}
+
+/// Rad counters: "mills that many cards. For each nonland card milled this way, that player
+/// loses 1 life and removes one rad counter from themselves."
+#[test]
+fn rad_counters_count_a_nonland_card_shuffled_back() {
+    cr!("729.1", "608.2i");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    let mut t = TestGame::new(2);
+    set_library(&mut t, P0, &["Darksteel Colossus", "Island", "Shock"]);
+    t.g.add_counters(Entity::Player(P0), "rad", 3, None);
+    t.set_step(P0, Step::Draw);
+    let ok = t.g.run_until(10_000, |g| g.turn.step == Step::BeginningOfCombat);
+    assert!(ok);
+    assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
+    assert_eq!(t.life(P0), 18);
+    assert_eq!(t.g.player(P0).counters.get("rad").copied().unwrap_or(0), 1);
+}

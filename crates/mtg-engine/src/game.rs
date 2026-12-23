@@ -452,6 +452,10 @@ pub struct TurnHistory {
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
     pub players_attacked: BTreeSet<PlayerId>,
     pub attackers: Vec<ObjectId>,
+    /// The players who controlled a creature as it was declared as an attacker (CR 508.3d):
+    /// with shared team turns, not always the one player whose turn it is.
+    #[serde(default)]
+    pub attacking_players: BTreeSet<PlayerId>,
     /// The creatures that could have been declared as attackers during this turn's
     /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
     #[serde(default)]
