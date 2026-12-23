@@ -1224,13 +1224,7 @@ pub(crate) fn delayed_removal(
             face_down: false,
             link: false,
         },
-        // "Sacrifice it": only its controller can sacrifice it, so nothing happens if
-        // you no longer control it (CR 701.21a).
-        ("sacrifice", "") => Effect::If {
-            cond: Condition::SelMatches(delayed.clone(), Filter::ControlledBy(PlayerRel::You)),
-            then: Box::new(Effect::SacrificeObjects { what: delayed }),
-            otherwise: Box::new(Effect::Noop),
-        },
+        ("sacrifice", "") => super::delayed_grammar::sacrifice_yours(delayed),
         // "Return it to your hand": a card goes to its owner's hand (CR 400.3).
         (
             "return",
@@ -1377,12 +1371,9 @@ inventory::submit! { FollowupPattern { name: "damage_removal: delayed after crea
 fn delayed_sacrifice(e: &mut Effect) -> Option<&mut Effect> {
     match e {
         Effect::Seq(v) => v.last_mut().and_then(delayed_sacrifice),
-        Effect::AtNext { effect, .. } => match &mut **effect {
-            Effect::If { then, .. } if matches!(**then, Effect::SacrificeObjects { .. }) => {
-                Some(&mut **then)
-            }
-            _ => None,
-        },
+        Effect::AtNext { effect, .. } => {
+            matches!(**effect, Effect::SacrificeObjects { .. }).then_some(&mut **effect)
+        }
         _ => None,
     }
 }

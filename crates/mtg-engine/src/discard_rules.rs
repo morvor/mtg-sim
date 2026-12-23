@@ -34,6 +34,13 @@ pub fn custom_filter(g: &Game, name: &str, _id: ObjectId, _ctx: &Ctx) -> Option<
     }
 }
 
+/// Whether an instruction to discard `n` cards matching `filter` names cards chosen before
+/// it ("discard up to two cards" is a choice, then the discard), so that all of `cards`,
+/// the ones in the hand, are discarded and there's nothing left to choose.
+pub fn already_chosen(filter: &Filter, n: u32, cards: &[ObjectId]) -> bool {
+    matches!(filter, Filter::In(_)) && n as usize == cards.len()
+}
+
 /// Whether a filter asks nothing about the object's characteristics ("a card").
 fn asks_nothing(f: &Filter) -> bool {
     match f {

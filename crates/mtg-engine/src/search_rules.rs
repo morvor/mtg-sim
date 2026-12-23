@@ -389,12 +389,16 @@ fn choose(
                     .iter()
                     .all(|x| !g.obj(o).chars.shares_name_with(&g.obj(*x).chars))
         };
-        let pc: Vec<ObjectId> = cands
+        let mut pc: Vec<ObjectId> = cands
             .iter()
             .copied()
             .filter(|o| !chosen.contains(o) && g.matches(*o, &part.filter, ctx))
             .filter(|o| named_ok(g, *o, &chosen))
             .collect();
+        // "Any number of creature cards with total mana value 6 or less": one with mana value
+        // 7 can't be among the cards found.
+        let least = if part.exactly { asked } else { 0 };
+        crate::target_groups::retain_together(g, &part.filter, &mut pc, least, asked, ctx);
         if pc.is_empty() || asked == 0 {
             continue;
         }

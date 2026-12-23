@@ -92,7 +92,41 @@ pub fn cast_modes(t: &mut TestGame, name: &str, modes: &[usize], targets: &[Enti
         t.answer_targets(P0, &[*e]);
     }
     t.cast(P0, c).modes(modes).go();
+    // How many modes the card lets its caster choose, for the wordings without a condition.
+    let texts: Vec<String> = (mtg_data::cards().by_name(name).expect("a card").faces())
+        .into_iter()
+        .filter_map(|f| f.oracle_text)
+        .collect();
+    for (words, range) in [
+        ("Choose one —", (1, 1)),
+        ("Choose two —", (2, 2)),
+        ("Choose one or both —", (1, 2)),
+    ] {
+        if (texts.iter()).any(|x| x.lines().any(|l| l == words) && !x.contains("Entwine")) {
+            assert_eq!(mode_range(t), range, "{words}");
+        }
+    }
     t.resolve_all();
+}
+
+/// The fewest and most modes of the most recent choice of modes.
+pub fn mode_range(t: &TestGame) -> (u32, u32) {
+    (t.asked().into_iter().rev())
+        .find_map(|(_, d)| match d {
+            Decision::ChooseModes { min, max, .. } => Some((min, max)),
+            _ => None,
+        })
+        .expect("no choice of modes")
+}
+
+/// The fewest and most objects of the most recent choice of objects that aren't targets.
+pub fn choice_range(t: &TestGame) -> (u32, u32) {
+    (t.asked().into_iter().rev())
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { min, max, .. } => Some((min, max)),
+            _ => None,
+        })
+        .expect("no choice of objects")
 }
 
 /// Casts `name` with X = `x` (paid with `x` extra Wastes), one target per slot, and
@@ -316,7 +350,8 @@ fn keyword_works(t: &mut TestGame, id: ObjectId, k: KeywordKind) {
             assert!(b.iter().all(|b| t.g.is_blocking(*b)), "by two creatures");
         }
         K::Vigilance | K::Haste | K::Lifelink | K::DoubleStrike => {
-            assert_eq!(tapped(t, id), k != K::Vigilance, "{k:?}: attacking taps it");
+            let taps = !kw(t, id, K::Vigilance);
+            assert_eq!(tapped(t, id), taps, "{k:?}: attacking taps it");
             t.advance_to(me, Step::EndOfCombat);
             let times = if k == K::DoubleStrike { 2 } else { 1 };
             assert_eq!(t.life(foe), theirs - times * power, "{k:?}: unblocked");

@@ -6,6 +6,7 @@
 //! may pay; if they don't, the effect happens. X is determined as the ability resolves.
 
 use super::counters_resources_pay::resolution_cost;
+use super::delayed_grammar::split_payment;
 use super::EffectPattern;
 use crate::ability::*;
 use crate::mana::ManaCost;
@@ -21,10 +22,10 @@ fn unless_that_player_pays(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     // "unless they pay": read here only for a target spell's controller (below); other
     // "they"s are read where "they" names a player mentioned before.
-    let (eff, cost_text, they) = match main.rsplit_once(" unless that player pays ") {
+    let (eff, cost_text, they) = match split_payment(main, " unless that player pays ") {
         Some((e, c)) => (e, c, false),
         None => {
-            let (e, c) = main.rsplit_once(" unless they pay ")?;
+            let (e, c) = split_payment(main, " unless they pay ")?;
             if !super::oracle_hardening_referents::is_no_player_referent(&b.it_player) {
                 return None;
             }
