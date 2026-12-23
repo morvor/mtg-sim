@@ -126,7 +126,7 @@ mana ability activated at most once per mana in the total cost.
 
 ## Tests
 
-`tests/costs/` (one test binary, 122 tests):
+`tests/costs/` (one test binary, 125 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -147,7 +147,9 @@ mana ability activated at most once per mana in the total cost.
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
   Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
-  Ashling, Rimebound, Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
+  Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
+  Fiery Temper or Darksteel Colossus among them, does or doesn't reach the graveyard),
+  Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
   announced before a reduction of {1} or {2} applies: 601.2b, 601.2f, 118.7).
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
@@ -186,6 +188,19 @@ mana ability activated at most once per mana in the total cost.
   (Fluctuator; Eldrazi Temple's ruling on such abilities), sticker kicker (702.33h), Security
   Rhox's "spend only mana produced by Treasures to cast it this way" (an
   alternative-cost-level restriction), teams beyond the active-team check, Drain Power.
+- Where a card discarded or a permanent sacrificed as a cost goes when a replacement effect
+  moves it somewhere other than a graveyard (614.6: Rest in Peace, madness, Darksteel
+  Colossus). The model doesn't know such effects; the caller says that they apply:
+  - a card: `Card::discard_misses_graveyard` (default `false`). It is listed in
+    `PaymentShape::discarded`, but then it is in no zone of the game returned, and nothing
+    says where it went. 701.9c (a card discarded into a hidden zone without being revealed
+    can't pay for a discard that asks for a characteristic) isn't checked.
+  - a permanent: there is no flag. A sacrificed nontoken permanent goes to the graveyard of
+    its `owner`, a token nowhere. `Permanent::owner` is used for nothing else (filters and
+    costs look at `controller`), so a caller expresses a permanent that would be exiled
+    instead by an `owner` who isn't in the game: it is listed in `PaymentShape::sacrificed`
+    and then leaves the model. (`token: true` would do the same, but filters that ask for a
+    nontoken permanent see it.)
 - New object identities on zone changes (CR 400.7): a sacrificed nontoken permanent's card
   keeps the permanent's id in the graveyard, for traceability, with its types, subtypes,
   colors, snow and power, and its mana value as a generic mana cost.
@@ -231,8 +246,10 @@ the comparison item (nversion-costs-2):
    `{T}`-like costs, convoke or improvise and then sacrificed (Inspiring Statuary's ruling);
    then sacrifices, discards and exiles from the hand; then exiles from the graveyard as a
    cost; then delve and mana. So a card discarded, or a nontoken permanent sacrificed, for the
-   same spell can then be exiled by delve or a graveyard-exile cost (no ruling addresses it;
-   601.2h orders nothing among these costs). Tokens don't reach the graveyard in the model (a
+   same spell can then be exiled by delve or a graveyard-exile cost (601.2h orders nothing
+   among these costs; Underworld Breach's ruling says so for escape, no ruling for delve). A
+   discarded card that a replacement effect puts elsewhere (`Card::discard_misses_graveyard`)
+   can't: it pays only the discard. Tokens don't reach the graveyard in the model (a
    token isn't a card, so delve could never exile it).
 7. **The emerge creature** (and any permanent to be sacrificed) may be tapped for mana in
    601.2g (Elder Deep-Fiend's ruling), or tapped for convoke, before it is sacrificed.
