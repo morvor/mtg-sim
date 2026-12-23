@@ -717,6 +717,37 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
+/// The objects `objs`, the ones moved, became by moves toward a `to` zone whose results are `moved`
+/// (`Game::move_objects_started`). A land whose own replacement effect puts it onto the
+/// battlefield in place of the move ("If ~ would enter, sacrifice a Forest instead. If you
+/// do, put ~ onto the battlefield.") was put there by the instruction as modified (CR
+/// 614.6): it's among them.
+pub(crate) fn arrivals(
+    g: &Game,
+    objs: &[ObjectId],
+    moved: Vec<Option<ObjectId>>,
+    to: ZoneKind,
+) -> Vec<ObjectId> {
+    let mut out: Vec<ObjectId> = moved.into_iter().flatten().collect();
+    if to == ZoneKind::Battlefield {
+        for o in objs {
+            if g.obj(*o).next.is_none() {
+                continue;
+            }
+            let now = g.current(*o);
+            if g.obj(now).zone == Zone::Battlefield && !out.contains(&now) {
+                out.push(now);
+            }
+        }
+    }
+    out
+}
+
+/// Whether any of `objs` is in a `zone` zone.
+pub(crate) fn any_in_zone(g: &Game, objs: &[ObjectId], zone: ZoneKind) -> bool {
+    objs.iter().any(|o| g.obj(*o).zone.kind() == Some(zone))
+}
+
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -843,7 +874,9 @@ pub fn land_played(g: &mut Game, p: PlayerId, card: ObjectId, land: ObjectId) {
     let Some(from) = g.obj(card).zone.kind() else {
         return;
     };
-    if !g.is_live(land) {
+    // (A land play a replacement effect sent to another zone made no permanent to grant
+    // anything to.)
+    if !g.is_live(land) || g.obj(land).zone != Zone::Battlefield {
         return;
     }
     let mut grants: Vec<(ObjectId, PlayerId, Vec<Modification>)> = Vec::new();
