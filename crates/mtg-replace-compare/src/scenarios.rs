@@ -1377,6 +1377,20 @@ pub fn all() -> Vec<Scenario> {
                 t.settle();
             },
         },
+        Scenario {
+            name: "two_vesuvas_entering_together_from_the_graveyard",
+            mirrors: "CR 616.1c: each one's copy effect applies to its own entering, once",
+            run: |t| {
+                let vale = t.battlefield(P1, "Lotus Vale");
+                let lands = t.lands(P0, "Island", 2);
+                let a = t.graveyard(P0, "Vesuva");
+                let b = t.graveyard(P0, "Vesuva");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(vale)]);
+                t.answer_choose(P0, &[o(lands[0]), o(lands[1])]);
+                enter_together(t, &[a, b], P0, None);
+            },
+        },
         // ---- entering with a permanent whose own effect puts it onto the battlefield ----
         Scenario {
             name: "vesuva_entering_with_heart_of_yavimaya",

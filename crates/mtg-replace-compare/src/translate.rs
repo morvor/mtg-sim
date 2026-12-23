@@ -1293,13 +1293,20 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }
     // Cards in a graveyard or in exile a permanent may enter as a copy of (Body Double,
     // Echoing Deeps, the log gives them with their replacement abilities): their "this
-    // permanent ..." effects, which a copy of one has as it enters (CR 707.2, 614.12).
+    // permanent ..." effects, which a copy of one has as it enters (CR 707.2, 614.12). (Not
+    // those of a card that's entering itself, which are given below: they're the same
+    // abilities, and would apply to its entering twice.)
     let mut copy_keys: Vec<KeyMap> = Vec::new();
+    let enters = |x: u32| {
+        g.primary.iter().any(|r| {
+            r.entering.is_some() && matches!(&r.event, EvSnap::Move { obj, .. } if *obj == x)
+        })
+    };
     for o in first
         .state
         .objects
         .iter()
-        .filter(|o| o.zone != "battlefield" && !o.repls.is_empty())
+        .filter(|o| o.zone != "battlefield" && !o.repls.is_empty() && !enters(o.id))
     {
         let own = o.repls.iter().filter(|x| !x.conditional);
         for (_, parts) in &by_ability(own, |x| (&x.text, &x.def)) {
