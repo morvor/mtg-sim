@@ -179,6 +179,50 @@ fn owners_of_commanders_that_died_together_choose_in_apnap_order() {
     }
 }
 
+#[test]
+fn owners_of_commanders_that_died_one_after_the_other_choose_in_apnap_order() {
+    cr!("101.4", "704.3", "704.6d", "903.9a");
+    ruling!(
+        "Casualties of War",
+        "Each target permanent is destroyed in the order specified."
+    );
+    supported("Casualties of War");
+    // It destroys one player's artifact, then the other's creature. The state-based actions
+    // that follow find both commanders at once: the active player decides first, whichever
+    // went first.
+    for (turn_order, [artifact, creature]) in active_and_first() {
+        let mut t = TestGame::with_config(
+            2,
+            GameConfig {
+                variant: Variant::Commander,
+                ..Default::default()
+            },
+        );
+        let karn = t.battlefield(artifact, "Karn, Silver Golem");
+        let dog = t.battlefield(creature, "Isamaru, Hound of Konda");
+        for id in [karn, dog] {
+            t.g.objects[id.0 as usize].is_commander = true;
+        }
+        let caster = turn_order[0];
+        mana(&mut t, caster, 3);
+        let spell = t.hand(caster, "Casualties of War");
+        t.set_step(caster, Step::PrecombatMain);
+        t.cast(caster, spell)
+            .modes(&[0, 1])
+            .target(karn)
+            .target(dog)
+            .go();
+        let from = t.asked().len();
+        t.answer_yes(artifact, true);
+        t.answer_yes(creature, false);
+        t.resolve();
+        let order = who_was_asked(&t, from, |d| matches!(d, Decision::YesNo { .. }));
+        assert_eq!(order, turn_order, "{artifact:?} first: {}", t.dump_log());
+        assert!(!t.in_graveyard(artifact, "Karn, Silver Golem"));
+        assert!(t.in_graveyard(creature, "Isamaru, Hound of Konda"));
+    }
+}
+
 // --- 7. The player who attacked, with shared team turns ----------------------------------------
 
 /// A Two-Headed Giant game in which P2, the monarch, controls Emberwilde Captain, and P0
