@@ -40,6 +40,15 @@ fn life_lost(t: &TestGame, p: PlayerId) -> u32 {
     t.g.history.life_lost.get(&p).copied().unwrap_or(0) as u32
 }
 
+/// How many Gold tokens each player controls.
+fn golds_of(t: &TestGame) -> [usize; 4] {
+    [P0, P1, P2, P3].map(|p| {
+        t.permanents()
+            .filter(|o| o.controller == p && o.chars.has_subtype("Gold"))
+            .count()
+    })
+}
+
 /// Whether someone was asked which player "the attacking player" is since the `from`th
 /// decision.
 fn asked_which_attacker(t: &TestGame, from: usize) -> bool {
@@ -199,6 +208,58 @@ fn that_player_is_the_one_who_attacked_whatever_becomes_of_the_attacking_creatur
 }
 
 #[test]
+fn an_attack_on_a_battle_you_protect_isnt_an_attack_on_you() {
+    cr!("508.3b", "508.3e", "310.9b", "805.10a");
+    // P0 attacks a Siege that P2 protects, and P1 attacks P2, their planeswalker or only
+    // their teammate. "Whenever an opponent attacks you while you're the monarch" (Emberwilde
+    // Captain, damage equal to the cards in that player's hand), "... a planeswalker you
+    // control" (Oath of Kaya, 2 damage) and "... you and/or one or more planeswalkers you
+    // control" (Cunning Rhetoric, that player's top card) see P1's attack alone, as does
+    // "Whenever enchanted player is attacked" (P3's Curse of Opulence, a Gold for P3 and
+    // each opponent attacking that player).
+    for (whom, triggers, lost, exiled, golds) in [
+        ("P2", 3, 3, 1, [0, 1, 0, 1]),
+        ("Jace", 2, 2, 1, [0; 4]),
+        ("P3", 0, 0, 0, [0; 4]),
+    ] {
+        let mut t = thg();
+        t.enter(P2, "Emberwilde Captain");
+        t.resolve_all();
+        for name in ["Oath of Kaya", "Cunning Rhetoric"] {
+            t.battlefield(P2, name);
+        }
+        let curse = t.battlefield(P3, "Curse of Opulence");
+        t.g.attach(curse, Entity::Player(P2));
+        let jace = planeswalker(&mut t, P2, "Jace Beleren");
+        let siege = t.battlefield(P0, "Invasion of Azgol");
+        t.g.obj_mut(siege).counters.insert("defense".into(), 4);
+        set_protector(&mut t, siege, P2);
+        for (p, cards) in [(P0, 1), (P1, 3)] {
+            t.g.players[p.idx()].hand.clear();
+            for _ in 0..cards {
+                t.hand(p, "Island");
+            }
+            t.library_top(p, "Forest");
+        }
+        let theirs = match whom {
+            "P2" => Entity::Player(P2),
+            "P3" => Entity::Player(P3),
+            _ => Entity::Object(jace),
+        };
+        let a = attacker(&mut t, P0, Entity::Object(siege));
+        let b = attacker(&mut t, P1, theirs);
+        assert_eq!(attacks(&mut t, &[a, b]), triggers, "{whom}");
+        assert_eq!(attack_target(&t, a.0), Some(Entity::Object(siege)));
+        assert_eq!(attack_target(&t, b.0), Some(theirs));
+        t.resolve_all();
+        assert_eq!((life_lost(&t, P0), life_lost(&t, P1)), (0, lost), "{whom}");
+        let owners: Vec<PlayerId> = t.g.exile.iter().map(|o| t.obj(*o).owner).collect();
+        assert_eq!(owners, vec![P1; exiled], "{whom}");
+        assert_eq!(golds_of(&t), golds, "{whom}");
+    }
+}
+
+#[test]
 fn a_teammates_attack_isnt_yours() {
     cr!("508.3e", "805.10a");
     // "Whenever you attack a player or planeswalker with one or more creatures with power 1
@@ -295,11 +356,6 @@ fn an_attacked_players_curse_triggers_once_whoever_attacks_them() {
         let v = [attacker(&mut t, P0, p2), attacker(&mut t, P1, theirs)];
         assert_eq!(attacks(&mut t, &v), 1);
         t.resolve_all();
-        let count = |p: PlayerId| {
-            t.permanents()
-                .filter(|o| o.controller == p && o.chars.has_subtype("Gold"))
-                .count()
-        };
-        assert_eq!([P0, P1, P2, P3].map(count), golds);
+        assert_eq!(golds_of(&t), golds);
     }
 }
