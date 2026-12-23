@@ -74,7 +74,10 @@ fn replacement_effects_see_a_taken_permanent_spell_enter_under_its_new_controlle
     assert_eq!(counters("Jace Beleren", "loyalty", [season, &[]]), 3);
     assert_eq!(counters("Jace Beleren", "loyalty", [&[], season]), 6);
     // Manglehorn: "Artifacts your opponents control enter tapped."
-    for (others, tapped) in [([&["Manglehorn"][..], &[]], true), ([&[], &["Manglehorn"]], false)] {
+    for (others, tapped) in [
+        ([&["Manglehorn"][..], &[]], true),
+        ([&[], &["Manglehorn"]], false),
+    ] {
         let mut t = game(2, others[0], others[1]);
         let ring = take(&mut t, "Sol Ring", "Commandeer");
         t.resolve_all();

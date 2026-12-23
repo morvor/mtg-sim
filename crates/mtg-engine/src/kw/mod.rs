@@ -1358,7 +1358,7 @@ pub fn modified_keyword_cost(g: &Game, p: PlayerId, kind: KeywordKind, cost: &Co
 /// (interpretations `keyword-cost-reduction-on-an-alternative-cost-after-increases` and,
 /// for the additional costs, `alternative-keyword-cost-reduction-reduces-additional-costs`).
 /// The increases are added to the cost here; the reduction is `opt.alt_cost_reduction`,
-/// which the total cost takes off (`Game::total_cost_and_x`), an X in the cost included.
+/// which the total cost takes off (`Game::total_cost_reduced`), an X in the cost included.
 pub fn set_alternative_keyword_cost(
     g: &Game,
     p: PlayerId,

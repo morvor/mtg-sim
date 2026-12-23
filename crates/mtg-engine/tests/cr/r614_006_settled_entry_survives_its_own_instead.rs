@@ -69,7 +69,12 @@ fn mox_diamond_enters_tapped_under_an_opponents_manglehorn_in_either_order() {
         // Without the discard it's put into its owner's graveyard, in either order too.
         let (t, mox) = cast_mox(&[(P1, "Manglehorn")], &[first], false);
         assert_eq!(orders(&t).len(), 1);
-        assert_eq!(t.zone(mox), Zone::Graveyard(P0), "{} first", asked[0][first]);
+        assert_eq!(
+            t.zone(mox),
+            Zone::Graveyard(P0),
+            "{} first",
+            asked[0][first]
+        );
         assert!(!t.obj_now(mox).tapped);
         assert!(t.in_hand(P0, "Forest"));
     }
@@ -286,7 +291,11 @@ fn mox_diamond_entering_as_a_creature_keeps_what_riot_gave_it() {
             let mox = t.hand(P0, "Mox Diamond");
             t.g.recompute();
             // The two questions come in the order the effects are applied.
-            let answers = if first == "Riot" { [counter, true] } else { [true, counter] };
+            let answers = if first == "Riot" {
+                [counter, true]
+            } else {
+                [true, counter]
+            };
             for a in answers {
                 t.answer_yes(P0, a);
             }
@@ -321,7 +330,11 @@ fn mox_diamond_entering_as_a_creature_keeps_master_biomancers_counters_and_type(
         let asked = orders(&t);
         assert_eq!(asked.len(), 1, "{asked:?}");
         assert_eq!(plus_counters(&t, mox), 2, "{} first", asked[0][first]);
-        assert!(t.obj_now(mox).chars.has_subtype("Mutant"), "{} first", asked[0][first]);
+        assert!(
+            t.obj_now(mox).chars.has_subtype("Mutant"),
+            "{} first",
+            asked[0][first]
+        );
     }
 }
 
@@ -351,7 +364,9 @@ fn a_token_copy_of_mox_diamond_enters_tapped_under_manglehorn_or_not_at_all() {
                 .filter(|o| *o != mox)
                 .collect();
             assert_eq!(tokens.len(), usize::from(discards), "{first}");
-            assert!(tokens.iter().all(|o| t.obj(*o).is_token() && t.obj(*o).tapped));
+            assert!(tokens
+                .iter()
+                .all(|o| t.obj(*o).is_token() && t.obj(*o).tapped));
             assert_eq!(t.in_hand(P0, "Forest"), !discards);
         }
     }
@@ -386,7 +401,11 @@ fn a_copy_of_mox_diamond_put_onto_the_battlefield_attacking_enters_tapped_and_at
         t.resolve_all();
         assert_eq!(t.in_graveyard(P0, "Forest"), discards);
         if !discards {
-            assert!(t.in_graveyard(P0, "Phyrexian Metamorph"), "{}", t.dump_log());
+            assert!(
+                t.in_graveyard(P0, "Phyrexian Metamorph"),
+                "{}",
+                t.dump_log()
+            );
             continue;
         }
         let now = t.g.current(meta);
@@ -431,7 +450,11 @@ fn heart_of_yavimaya_keeps_the_counter_of_the_grumgully_it_has_you_sacrifice() {
         assert!(asked[0][i].starts_with(first), "{asked:?}");
         assert!(!t.g.is_live(grumgully), "sacrificed");
         assert!(t.on_battlefield(heart));
-        assert_eq!(plus_counters(&t, heart), 1, "{first} first, played {played}");
+        assert_eq!(
+            plus_counters(&t, heart),
+            1,
+            "{first} first, played {played}"
+        );
     };
     // (Played, or put onto the battlefield by an effect.)
     for played in [true, false] {
@@ -471,7 +494,10 @@ fn what_a_permanents_other_abilities_settled_survives_its_own_instead() {
     };
     let red = || Some("Red".to_string());
     assert_eq!(enters("As ~ enters, choose a color."), [(red(), 0)].into());
-    assert_eq!(enters("~ enters with two +1/+1 counters on it."), [(None, 2)].into());
+    assert_eq!(
+        enters("~ enters with two +1/+1 counters on it."),
+        [(None, 2)].into()
+    );
     assert_eq!(
         enters("As ~ enters, choose a color.\n~ enters with two +1/+1 counters on it."),
         [(red(), 2)].into()
@@ -520,7 +546,10 @@ fn a_mox_diamond_gather_specimens_takes_enters_under_its_casters_control() {
     assert_eq!(asked.len(), 1, "{asked:?}");
     let (who, options) = &asked[0];
     assert_eq!((*who, options.len()), (P0, 2), "{asked:?}");
-    assert!(!options.iter().any(|o| o.contains("Gather Specimens")), "{asked:?}");
+    assert!(
+        !options.iter().any(|o| o.contains("Gather Specimens")),
+        "{asked:?}"
+    );
     let decisions = t.asked()[from..].to_vec();
     let p1s = |(p, d): &&(PlayerId, Decision)| *p == P1 && !matches!(d, Decision::Priority { .. });
     assert_eq!(decisions.iter().filter(p1s).count(), 0, "{decisions:?}");
@@ -547,8 +576,6 @@ fn an_aura_spell_whose_entering_its_own_instead_replaces_enters_attached_to_its_
     assert!(t.in_graveyard(P0, "Forest"));
     assert_eq!(t.obj_now(aura).attached_to, Some(obj(bears)));
     assert_eq!(t.pt(bears), (4, 4));
-    let creatures = |(_, d): &&(PlayerId, Decision)| {
-        matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.contains(&obj(bears)))
-    };
+    let creatures = |(_, d): &&(PlayerId, Decision)| matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.contains(&obj(bears)));
     assert_eq!(t.asked()[from..].iter().filter(creatures).count(), 0);
 }

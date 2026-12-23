@@ -878,9 +878,12 @@ fn registered_reading(
     let taken = |v: &[N]| -> Option<BTreeMap<u32, Option<u32>>> {
         v.iter()
             .map(|n| match n {
-                N::Move { obj, to, controller, .. }
-                    if to == "battlefield" && facts.taken_spells.contains(obj) =>
-                {
+                N::Move {
+                    obj,
+                    to,
+                    controller,
+                    ..
+                } if to == "battlefield" && facts.taken_spells.contains(obj) => {
                     Some((*obj, *controller))
                 }
                 _ => None,
