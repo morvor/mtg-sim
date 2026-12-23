@@ -2,7 +2,7 @@
 //! should have (the heavy runs are the CLI's, README.md).
 
 use mtg_replace_compare::compare::Status;
-use mtg_replace_compare::{compare_records, scenarios};
+use mtg_replace_compare::{compare_records, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
     let s = scenarios::all()
@@ -46,6 +46,8 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "lichs_mirror_shuffles_another_players_mirror_away",
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
+        "plague_drone_dying_alone_to_the_darkness_crystal",
+        "giant_cindermaw_dying_alone_to_the_darkness_crystal",
     ] {
         agrees(name);
     }
@@ -129,5 +131,26 @@ fn a_comparison_that_panics_is_counted_and_the_run_goes_on() {
     assert_eq!(
         sum.agree + sum.disagree + sum.trivial + sum.skipped.values().sum::<usize>(),
         compared
+    );
+}
+
+#[test]
+fn an_effect_the_reference_isnt_given_is_counted() {
+    // Nefarious Lich's "If damage would be dealt to you, exile that many cards from your
+    // graveyard instead" isn't translated. Nobody is dealt damage here; were our engine to
+    // miss it where it applies, only this count would show it.
+    let name = "notion_thief_devoured_and_the_draws_its_exile_causes";
+    let all = scenarios::all();
+    let s = all.iter().find(|s| s.name == name).expect(name);
+    let mut summary = Summary::default();
+    for c in compare_records(&scenarios::run(s)) {
+        summary.add(&c);
+    }
+    assert_eq!(summary.left_out.0, 1);
+    let effects: Vec<&String> = summary.effects_left_out.keys().collect();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert!(
+        effects[0].starts_with("Nefarious Lich: If damage would be dealt to you"),
+        "{effects:?}"
     );
 }

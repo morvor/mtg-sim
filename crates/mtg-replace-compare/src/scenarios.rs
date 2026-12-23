@@ -893,6 +893,47 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "imposing_sovereign_dying_alone_to_kalitas",
+            mirrors: "reading 3, for the step's only event (the judge forum's topic 40342)",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                let sovereign = t.battlefield(P1, "Imposing Sovereign");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(sovereign)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "plague_drone_dying_alone_to_the_darkness_crystal",
+            mirrors: "reading 3, for the step's only event: the life gained instead",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let drone = t.battlefield(P1, "Plague Drone");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(drone)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "giant_cindermaw_dying_alone_to_the_darkness_crystal",
+            mirrors: "CR 614.17a: a \"can't\" effect that existed before the event",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let maw = t.battlefield(P1, "Giant Cindermaw");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(maw)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "giant_cindermaw_and_a_bear_dying_to_the_darkness_crystal",
+            mirrors: "CR 614.17a: a \"can't\" effect that existed before the event",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                t.battlefield(P1, "Giant Cindermaw");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
             name: "elder_devours_grumgully",
             mirrors: "reading 3: Rhythm of the Wild's ruling (2019-05-03), a source leaving as the cost",
             run: |t| {
@@ -954,6 +995,19 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         // ---- losing the game: what replaces it happens with the rest of the check ----
+        Scenario {
+            name: "stunning_reversal_draws_each_replaced_by_underrealm_lich",
+            mirrors: "CR 121.2, 121.7; cards_draw::underrealm_lich_rulings",
+            run: |t| {
+                for _ in 0..3 {
+                    stock(t, P0);
+                }
+                t.battlefield(P0, "Underrealm Lich");
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
         Scenario {
             name: "stunning_reversal_and_everyone_else_losing",
             mirrors: "CR 104.2a, 704.3: the game is over before the draws",
@@ -1078,6 +1132,113 @@ pub fn all() -> Vec<Scenario> {
                 let vesuva = t.hand(P0, "Vesuva");
                 t.play_land(P0, vesuva).unwrap();
                 t.settle();
+            },
+        },
+        // ---- entering with a permanent whose own effect puts it onto the battlefield ----
+        Scenario {
+            name: "vesuva_entering_with_heart_of_yavimaya",
+            mirrors: "CR 614.6, 614.12: it isn't on the battlefield yet to be copied",
+            run: |t| {
+                let forest = t.battlefield(P0, "Forest");
+                let wastes = t.battlefield(P0, "Wastes");
+                let heart = t.graveyard(P0, "Heart of Yavimaya");
+                let vesuva = t.graveyard(P0, "Vesuva");
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(wastes)]);
+                enter_together(t, &[heart, vesuva], P0, None);
+            },
+        },
+        Scenario {
+            name: "metamorph_entering_with_mox_diamond",
+            mirrors: "CR 614.6, 614.12: it isn't on the battlefield yet to be copied",
+            run: |t| {
+                let ring = t.battlefield(P0, "Sol Ring");
+                let forest = t.hand(P0, "Forest");
+                let mox = t.graveyard(P0, "Mox Diamond");
+                let metamorph = t.graveyard(P0, "Phyrexian Metamorph");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(ring)]);
+                enter_together(t, &[mox, metamorph], P0, None);
+            },
+        },
+        Scenario {
+            name: "echoing_deeps_entering_with_mox_diamond",
+            mirrors: "simultaneous-entries-ordered-by-controller: the land card just discarded",
+            run: |t| {
+                let wastes = t.graveyard(P0, "Wastes");
+                let forest = t.hand(P0, "Forest");
+                let mox = t.graveyard(P0, "Mox Diamond");
+                let deeps = t.graveyard(P0, "Echoing Deeps");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(wastes)]);
+                enter_together(t, &[mox, deeps], P0, None);
+            },
+        },
+        Scenario {
+            name: "blackcleave_cliffs_entering_with_heart_of_yavimaya",
+            mirrors: "reading 12: what an effect looks at is the game after the payment",
+            run: |t| {
+                t.battlefield(P0, "Forest");
+                t.lands(P0, "Wastes", 2);
+                let heart = t.graveyard(P0, "Heart of Yavimaya");
+                let cliffs = t.graveyard(P0, "Blackcleave Cliffs");
+                enter_together(t, &[heart, cliffs], P0, None);
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_and_a_devourer_each_with_its_own_sacrifice",
+            mirrors: "reading 3: permanents entering at the same time pay at the same time",
+            run: |t| {
+                let forest = t.battlefield(P0, "Forest");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let elder = t.graveyard(P0, "Thunder-Thrash Elder");
+                let heart = t.graveyard(P0, "Heart of Yavimaya");
+                pick(t, P0, 1);
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(bears)]);
+                enter_together(t, &[elder, heart], P0, None);
+            },
+        },
+        Scenario {
+            name: "splendid_reclamation_returning_lotus_vale",
+            mirrors: "own-instead-puts-it-onto-the-battlefield-without-the-rest: tapped",
+            run: |t| {
+                // (Two of the six are left for Lotus Vale.)
+                t.lands(P0, "Forest", 6);
+                t.graveyard(P0, "Lotus Vale");
+                let spell = t.hand(P0, "Splendid Reclamation");
+                t.cast(P0, spell).go();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "perennation_returning_mox_diamond",
+            mirrors: "own-instead-puts-it-onto-the-battlefield-without-the-rest: counters",
+            run: |t| {
+                t.lands(P0, "Plains", 1);
+                t.lands(P0, "Swamp", 1);
+                t.lands(P0, "Forest", 4);
+                let forest = t.hand(P0, "Forest");
+                let mox = t.graveyard(P0, "Mox Diamond");
+                let spell = t.hand(P0, "Perennation");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                t.cast(P0, spell).target(mox).go();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "splendid_reclamation_against_land_equilibrium",
+            mirrors: "Land Equilibrium: the land enters as the instruction has it, tapped",
+            run: |t| {
+                t.battlefield(P1, "Land Equilibrium");
+                t.lands(P0, "Forest", 4);
+                t.graveyard(P0, "Plains");
+                let spell = t.hand(P0, "Splendid Reclamation");
+                t.cast(P0, spell).go();
+                t.resolve_all();
             },
         },
     ]

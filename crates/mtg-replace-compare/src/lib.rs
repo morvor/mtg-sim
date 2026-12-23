@@ -26,6 +26,9 @@ pub fn compare_records(records: &[Record]) -> Vec<Comparison> {
         .collect()
 }
 
+/// How many of the effects left out a summary names.
+const LEFT_OUT_SHOWN: usize = 10;
+
 /// Counts of a run: compared (agreeing / disagreeing), trivial, skipped by reason.
 #[derive(Default, Debug)]
 pub struct Summary {
@@ -38,6 +41,10 @@ pub struct Summary {
     /// Groups whose comparison panicked (counted, not compared: the run fails on any), by
     /// label and message.
     pub panicked: BTreeMap<String, usize>,
+    /// Groups with an effect that existed and that neither side had
+    /// (`Comparison::left_out`), compared and trivial ones, and how many by effect.
+    pub left_out: (usize, usize),
+    pub effects_left_out: BTreeMap<String, usize>,
 }
 
 impl Summary {
@@ -65,6 +72,18 @@ impl Summary {
     }
 
     pub fn add(&mut self, c: &Comparison) {
+        if !c.left_out.is_empty() && !matches!(c.status, Status::Skipped(_)) {
+            match c.status {
+                Status::Trivial => self.left_out.1 += 1,
+                _ => self.left_out.0 += 1,
+            }
+            if std::env::var_os("MTG_REPLACE_COMPARE_DEBUG").is_some() {
+                eprintln!("left out {} {:?}: {:?}", c.label, c.left_out, c.ours);
+            }
+            for e in &c.left_out {
+                *self.effects_left_out.entry(e.clone()).or_insert(0) += 1;
+            }
+        }
         match &c.status {
             Status::Agree => self.agree += 1,
             Status::Disagree(_) => {
@@ -95,6 +114,18 @@ impl Summary {
         );
         for (r, n) in &self.readings {
             println!("  reading {n:6}  {r}");
+        }
+        if self.left_out != (0, 0) {
+            println!(
+                "  groups with an effect that exists, isn't translated and wasn't offered: {} compared, {} trivial",
+                self.left_out.0, self.left_out.1
+            );
+            let mut v: Vec<(&String, &usize)> = self.effects_left_out.iter().collect();
+            v.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+            for (e, n) in v.iter().take(LEFT_OUT_SHOWN) {
+                let e: String = e.chars().take(100).collect();
+                println!("  left out {n:5}  {e}");
+            }
         }
         if !self.panicked.is_empty() {
             println!(

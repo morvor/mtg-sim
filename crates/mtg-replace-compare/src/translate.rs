@@ -96,6 +96,10 @@ pub struct Translated {
     pub keymap: Vec<KeyMap>,
     /// Names of the corpus cards whose effects were given to the reference.
     pub cards: Vec<String>,
+    /// The replacement and prevention effects that existed as the first event was proposed
+    /// and that the reference isn't given, being outside the translation: each one's source
+    /// and text. (Not what a permanent's own entering does: it has entered.)
+    pub left_out: Vec<String>,
 }
 
 impl Translated {
@@ -203,7 +207,9 @@ fn object(o: &ObjSnap) -> r::Object {
         id: o.id,
         owner: o.owner as u32,
         controller: matches!(z, Zone::Battlefield | Zone::Stack).then_some(o.controller as u32),
-        zone: z,
+        // (The source of an effect that has left: as it last existed, but not there to be
+        // chosen, copied or counted, nor for its static abilities to work.)
+        zone: if o.gone { Zone::Outside } else { z },
         // (A copy of a spell or card isn't a card either: the reference's only "not a
         // card" is a token.)
         token: o.token || o.copy,
@@ -858,13 +864,22 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         return Err(format!("untranslated restriction: {}", r.source_name));
     }
     // The game as the first event was proposed, with the objects the later events of the
-    // step name.
+    // step name (not those an instruction of the step made of an object already there).
     let mut objects: Vec<r::Object> = Vec::new();
     for rec in &g.primary {
         for o in &rec.state.objects {
-            if !objects.iter().any(|x| x.id == o.id) {
+            if !objects.iter().any(|x| x.id == o.id) && !back.contains_key(&o.id) {
                 objects.push(object(o));
             }
+        }
+    }
+    // A snapshot has the top cards of a library as objects. Those further down that the step
+    // gets to (Stunning Reversal's seven draws, each replaced by Underrealm Lich's "look at
+    // the top three cards of your library") are as the later records have them there.
+    let library = |id: u32| first.state.players.iter().any(|p| p.library.contains(&id));
+    for o in g.later.iter().flat_map(|rec| &rec.state.objects) {
+        if o.zone == "library" && library(o.id) && !objects.iter().any(|x| x.id == o.id) {
+            objects.push(object(o));
         }
     }
     let players: Vec<r::Player> = first
@@ -1789,9 +1804,40 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         steps: vec![steps],
         policy: r::Policy::FirstListed,
     };
-    Ok(Translated {
+    let mut t = Translated {
         input,
         keymap,
         cards,
-    })
+        left_out: vec![],
+    };
+    let own_entering = serde_json::json!({ "EntersBattlefield": "Source" });
+    let statics = first
+        .statics
+        .iter()
+        .filter(|st| st.def["event"] != own_entering)
+        .map(|st| {
+            let key = format!("static:{}:{}", st.source, st.uid);
+            (key, format!("{}: {}", st.source_name, st.text))
+        });
+    let instances = first.instances.iter().map(|i| {
+        let event = &i.def["event"];
+        let event = event.as_object().and_then(|o| o.keys().next());
+        let event = event.map_or("", |k| k.as_str());
+        let text = format!("{}: (an effect on {event})", i.source_name);
+        (format!("instance:{}", i.id), text)
+    });
+    for (key, text) in statics.chain(instances) {
+        let c = CandSnap {
+            key,
+            source: None,
+            controller: 0,
+            text,
+            class: 0,
+            optional: false,
+        };
+        if t.effect_of(&c).is_none() && !t.left_out.contains(&c.text) {
+            t.left_out.push(c.text);
+        }
+    }
+    Ok(t)
 }

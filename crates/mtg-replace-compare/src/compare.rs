@@ -8,7 +8,7 @@ use mtg_engine::replace_log::*;
 use mtg_replace_ref as r;
 use mtg_replace_ref::{Answer, DecisionKind, Event, OptionValue, Target, Zone};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A normalized event, the same for both sides.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -488,6 +488,10 @@ pub struct Comparison {
     /// For a group skipped for an effect outside the translation: that effect's
     /// definition as logged (for `logs --shapes`).
     pub untranslated: Option<serde_json::Value>,
+    /// Effects that existed and that the reference wasn't given (`Translated::left_out`).
+    /// Our pipeline didn't offer them, or the group would be skipped: if one should have
+    /// applied, neither side shows it.
+    pub left_out: Vec<String>,
 }
 
 /// Disagreements that come from a corpus card at a reading registered in
@@ -537,7 +541,9 @@ enum GroupingShape {
     /// (`replacing-instructions-run-as-the-effect-applies`). Events that weren't replaced
     /// are one group in both, and so is what one instruction does, so ours splitting
     /// either, or following the events with some the reference has with them, isn't that
-    /// reading.
+    /// reading. Nor is a card entering before the step's other events: one whose own effect
+    /// puts it onto the battlefield (Heart of Yavimaya) enters with those entering with it,
+    /// which could see it there otherwise.
     OneStep,
 }
 
@@ -576,6 +582,7 @@ impl GroupingShape {
                 // objects to (none if it has tokens enter).
                 let instruction = |g: &Simultaneous| -> Option<(usize, Option<String>)> {
                     let to = |n: &N| match n {
+                        N::Move { to, .. } if to == "battlefield" => None,
                         N::Move { to, .. } => Some(Some(to.clone())),
                         N::TokenEnters { .. } => Some(None),
                         _ => None,
@@ -634,20 +641,75 @@ fn life_lost(v: &[N]) -> BTreeMap<u32, (u32, usize)> {
     m
 }
 
+/// How the finding begins that a choice of objects offered others than ours.
+const OFFERED: &str = "objects offered";
+
+/// The simultaneous groups of each side, for the grouping readings.
+struct Grouping {
+    /// Ours, with the payments made before the step's events (devour's sacrifices) in two
+    /// places. First before what replacing effects' instructions did as the effects
+    /// applied, for the instructions that the reference has in the step the payments are
+    /// for (its readings 3 and 12: Kalitas's exile). Then after it, as it happened, for
+    /// those it has with the payments: what a permanent's own effect needs for it to enter
+    /// (Heart of Yavimaya's "sacrifice a Forest instead").
+    ours: [Vec<Simultaneous>; 2],
+    theirs: Vec<Vec<N>>,
+}
+
+/// A permanent an instruction was to put onto the battlefield tapped or with counters.
+struct PutWith {
+    obj: u32,
+    name: String,
+    tapped: bool,
+    counters: Vec<(String, u32)>,
+}
+
+/// The differences found, and what a registered reading that explains them goes by.
+struct Differences<'a> {
+    findings: &'a [Finding],
+    ours: &'a [N],
+    theirs: &'a [N],
+    /// The choices among effects (chooser, options).
+    our_offered: &'a [(u32, Vec<r::EffectId>)],
+    ref_offered: &'a [(u32, Vec<r::EffectId>)],
+    ref_applied: &'a [String],
+    /// (If they were compared.)
+    groups: Option<&'a Grouping>,
+    kinds: &'a EffectKinds,
+    /// The objects that only one side's choices offered had all been moved by the
+    /// instructions of effects applied before.
+    moved_only: bool,
+    put_with: &'a [PutWith],
+}
+
 /// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`,
 /// and `damage-life-loss-per-source`: ours has a life loss event for each source's
 /// damage, the reference one for each player, with the same totals; and so it offers an
 /// order among the same effects once for each).
-fn registered_reading(
-    findings: &[Finding],
-    ours: &[N],
-    theirs: &[N],
-    our_offered: &[(u32, Vec<r::EffectId>)],
-    ref_offered: &[(u32, Vec<r::EffectId>)],
-    ref_applied: &[String],
-    groups: Option<&(Vec<Simultaneous>, Vec<Vec<N>>)>,
-    kinds: &EffectKinds,
-) -> Option<&'static str> {
+fn registered_reading(d: &Differences) -> Option<&'static str> {
+    let Differences {
+        findings,
+        ours,
+        theirs,
+        our_offered,
+        ref_offered,
+        ref_applied,
+        groups,
+        kinds,
+        moved_only,
+        ..
+    } = *d;
+    // A choice a permanent entering with others makes, its player having applied another's
+    // effect first: ours offers what's there after that effect's instructions (Vesuva
+    // can't copy the Forest sacrificed for Heart of Yavimaya), the reference what was there
+    // before every such cost, its readings 3 and 15. Only for what they had moved.
+    if moved_only
+        && findings
+            .iter()
+            .all(|f| f.kind == "decision" && f.detail.starts_with(OFFERED))
+    {
+        return Some("simultaneous-entries-ordered-by-controller");
+    }
     // The effects that modify how many counters are put applied to a permanent's entry
     // after all its "enters with" effects, without a choice between the two kinds (decided
     // deviation): the reference offered both kinds together.
@@ -706,6 +768,12 @@ fn registered_reading(
                 return Some("prevented-this-way-once-per-instance");
             }
         }
+    }
+    // A permanent put onto the battlefield tapped or with counters, whose own effect
+    // replaced that and put it there itself: ours without them, the reference's modified
+    // event carried on (`own-instead-puts-it-onto-the-battlefield-without-the-rest`).
+    if findings.iter().all(|f| f.kind == "events") && own_instead_without_the_rest(d) {
+        return Some("own-instead-puts-it-onto-the-battlefield-without-the-rest");
     }
     // A land played with a permission whose terms say it enters tapped, whose own effect
     // replaced the play after the tapped term was applied: ours untapped, the reference's
@@ -767,12 +835,13 @@ fn registered_reading(
     // reference's reading 3 is one simultaneous step now, so a difference there is a
     // finding.)
     if findings.len() == 1 && findings[0].kind == "grouping" {
-        let (o, t) = groups?;
+        let g = groups?;
+        let has = |shape: GroupingShape| g.ours.iter().any(|o| shape.matches(o, &g.theirs));
         // "If this creature would be destroyed, exile it instead": the reference's effect
         // changes the destruction's zone change ("modified"), ours exiles the creature as
         // the effect applies to the destruction, before the other creatures destroyed with
         // it are put into the graveyard (`replacing-instructions-run-as-the-effect-applies`).
-        if GroupingShape::OneStep.matches(o, t)
+        if has(GroupingShape::OneStep)
             && kinds.moved_instead_of_destroyed.iter().any(|name| {
                 ref_applied
                     .iter()
@@ -787,11 +856,54 @@ fn registered_reading(
                 ref_applied
                     .iter()
                     .any(|a| a.starts_with(card) || (card.starts_with(']') && a.contains(card)))
-                    && shape.matches(o, t)
+                    && has(*shape)
             })
             .map(|(_, id, _)| *id);
     }
     None
+}
+
+/// Whether the events differ only in what the instructions that put permanents onto the
+/// battlefield had them enter with (tapped, counters), each permanent's own effect having
+/// replaced that: the reference's have it, ours don't.
+fn own_instead_without_the_rest(d: &Differences) -> bool {
+    let (only_ours, only_theirs) = multiset_diff(d.ours, d.theirs);
+    !only_ours.is_empty()
+        && only_ours.len() == only_theirs.len()
+        && only_ours.iter().all(|n| {
+            let N::Move {
+                obj,
+                to,
+                tapped,
+                counters,
+                controller,
+                copy_of,
+                back,
+            } = n
+            else {
+                return false;
+            };
+            let Some(put) = d.put_with.iter().find(|p| p.obj == *obj) else {
+                return false;
+            };
+            let own_replaced = d
+                .ref_applied
+                .iter()
+                .any(|a| a.starts_with(&format!("{} [", put.name)) && a.ends_with("] replaced"));
+            let mut with = [counters.as_slice(), put.counters.as_slice()].concat();
+            with.sort();
+            to == "battlefield"
+                && own_replaced
+                && only_theirs.contains(&N::Move {
+                    obj: *obj,
+                    to: to.clone(),
+                    tapped: *tapped || put.tapped,
+                    counters: with,
+                    controller: *controller,
+                    copy_of: *copy_of,
+                    back: *back,
+                })
+        })
 }
 
 /// The reference effects a permanent's entry can involve: "enters with N counters"
@@ -841,7 +953,12 @@ enum Pick {
     /// (Answer, the player asked.)
     Optional(bool, u32),
     YesNo(bool, u32),
-    Objects(Vec<u32>),
+    Objects {
+        chosen: Vec<u32>,
+        offered: Vec<u32>,
+        /// What the instructions of the effects applied before had moved by then.
+        moved: Vec<u32>,
+    },
     Players(Vec<u32>),
     Label(String),
     Targets(Vec<Target>),
@@ -880,6 +997,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
     let asked: Vec<&StepSnap> = g.steps().filter(|s| s.asked).collect();
     let mut k = 0;
     let mut out = Vec::new();
+    let mut moved: Vec<u32> = Vec::new();
     for rec in g.all() {
         for d in &rec.decisions {
             let kind = d
@@ -963,11 +1081,13 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                                 .unwrap_or_default()
                         }
                     };
-                    let objs: Vec<u32> = es
-                        .iter()
-                        .filter_map(|e| e.get("Object").and_then(|n| n.as_u64()))
-                        .map(|n| n as u32)
-                        .collect();
+                    let objects = |v: &[serde_json::Value]| -> Vec<u32> {
+                        v.iter()
+                            .filter_map(|e| e.get("Object").and_then(|n| n.as_u64()))
+                            .map(|n| n as u32)
+                            .collect()
+                    };
+                    let objs = objects(&es);
                     let players: Vec<u32> = es
                         .iter()
                         .filter_map(|e| e.get("Player").and_then(|n| n.as_u64()))
@@ -983,7 +1103,11 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                     } else if objs.is_empty() && !players.is_empty() {
                         out.push(Pick::Players(players));
                     } else {
-                        out.push(Pick::Objects(objs));
+                        out.push(Pick::Objects {
+                            chosen: objs,
+                            offered: cands.map(|c| objects(c)).unwrap_or_default(),
+                            moved: moved.clone(),
+                        });
                     }
                 }
                 Some("Order")
@@ -1099,6 +1223,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                 _ => {}
             }
         }
+        moved.extend(moved_within(rec));
     }
     let offered = asked
         .iter()
@@ -1149,14 +1274,14 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
                     OptionValue::No
                 }))
             }
-            (DecisionKind::CopyChoice, Pick::Objects(os)) if os.len() == 1 => {
-                let v = OptionValue::Object(os[0]);
+            (DecisionKind::CopyChoice, Pick::Objects { chosen, .. }) if chosen.len() == 1 => {
+                let v = OptionValue::Object(chosen[0]);
                 d.options.contains(&v).then_some(Answer::Value(v))
             }
             (DecisionKind::CopyChoice, Pick::Optional(false, _)) => {
                 Some(Answer::Value(OptionValue::No))
             }
-            (DecisionKind::CopyChoice, Pick::Objects(os)) if os.is_empty() => {
+            (DecisionKind::CopyChoice, Pick::Objects { chosen, .. }) if chosen.is_empty() => {
                 Some(Answer::Value(OptionValue::No))
             }
             (DecisionKind::ShieldAmount, Pick::Divide(split)) if d.rule == "614.9" => {
@@ -1194,8 +1319,8 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
                 let first = order.first().copied() == source;
                 return Some(Answer::Index(if first { 0 } else { d.options.len() - 1 }));
             }
-            (DecisionKind::ChooseObjects, Pick::Objects(os)) => {
-                let vs: Vec<OptionValue> = os.iter().map(|o| OptionValue::Object(*o)).collect();
+            (DecisionKind::ChooseObjects, Pick::Objects { chosen, .. }) => {
+                let vs: Vec<OptionValue> = chosen.iter().map(|o| OptionValue::Object(*o)).collect();
                 vs.iter()
                     .all(|v| d.options.contains(v))
                     .then_some(Answer::Values(vs))
@@ -1361,6 +1486,17 @@ fn definition_of(g: &Group, cand: &CandSnap) -> Option<serde_json::Value> {
     }
 }
 
+/// The objects the instructions of the effects applied to a record's event moved.
+fn moved_within(rec: &Record) -> Vec<u32> {
+    let results = rec.nested.iter().flat_map(|n| &n.results);
+    results
+        .filter_map(|e| match e {
+            EvSnap::Move { obj, .. } => Some(*obj),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The objects whose destruction (a primary event's result) became a zone change that
 /// follows from it in the group: the zone change stands for it.
 fn superseded(g: &Group) -> Vec<u32> {
@@ -1383,16 +1519,23 @@ fn superseded(g: &Group) -> Vec<u32> {
 pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     // Objects our engine made of the events' objects (CR 400.7), named back as those; not
     // an object the reference already knows under its own id (one that moved before the
-    // group's events, such as a card that died and returns).
-    let known: Vec<u32> = g
-        .primary
-        .iter()
-        .flat_map(|r| r.state.objects.iter().map(|o| o.id))
-        .collect();
+    // group's events, such as a card that died and returns). What an instruction of the step
+    // moved is another object in the records after it, but the same card: the land card just
+    // discarded for a Mox Diamond, as a permanent entering with it sees it in the graveyard.
+    let renamed = after.map(|a| a.renamed.as_slice()).unwrap_or_default();
+    let mut moved: Vec<u32> = Vec::new();
+    let mut known: Vec<u32> = Vec::new();
+    for r in &g.primary {
+        let made = |id: &u32| renamed.iter().any(|(o, n)| n == id && moved.contains(o));
+        let ids: Vec<u32> = r.state.objects.iter().map(|o| o.id).collect();
+        let ids = ids.into_iter().filter(|id| !made(id));
+        known.extend(ids.collect::<Vec<_>>());
+        moved.extend(moved_within(r));
+    }
     // (An object two of the events' objects became — a creature that died and the card
     // returned from the graveyard — is named as the latest of them, the one it came from.)
     let mut back: BTreeMap<u32, u32> = BTreeMap::new();
-    for (o, n) in after.map(|a| a.renamed.as_slice()).unwrap_or_default() {
+    for (o, n) in renamed {
         if !known.contains(n) {
             let e = back.entry(*n).or_insert(*o);
             *e = (*e).max(*o);
@@ -1413,6 +1556,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         input: None,
         reading: None,
         untranslated: None,
+        left_out: vec![],
     };
     let mut t = match translate::translate(g, &back) {
         Ok(t) => t,
@@ -1422,6 +1566,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         }
     };
     c.cards = t.cards.clone();
+    c.left_out = t.left_out.clone();
     // Every effect our pipeline offered must be one the reference has.
     for s in g.steps() {
         for cand in &s.cands {
@@ -1485,8 +1630,13 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     let (mut pool, offered) = picks(g, &t);
     for p in pool.iter_mut() {
-        if let Pick::Objects(os) = p {
-            for o in os.iter_mut() {
+        if let Pick::Objects {
+            chosen,
+            offered,
+            moved,
+        } = p
+        {
+            for o in chosen.iter_mut().chain(offered).chain(moved) {
                 *o = back.get(o).copied().unwrap_or(*o);
             }
         }
@@ -1664,8 +1814,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         return c;
     }
     let mut findings = Vec::new();
-    // The simultaneous groups of each side, when they were compared (ours, reference).
-    let mut grouping: Option<(Vec<Simultaneous>, Vec<Vec<N>>)> = None;
+    // The simultaneous groups of each side, when they were compared.
+    let mut grouping: Option<Grouping> = None;
     let (only_ours, only_theirs) = multiset_diff(&ours_v, &theirs_v);
     if !only_ours.is_empty() || !only_theirs.is_empty() {
         findings.push(Finding {
@@ -1853,10 +2003,10 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 ),
             });
         }
-        // (For the grouping readings: what a replacing effect's instructions did as the
-        // effect applied, before the payments, belongs to the step after them, as the
-        // reference has it, its readings 3 and 12.)
-        grouping = Some((sequence([&paid, &replacing, &own]), theirs_seq));
+        grouping = Some(Grouping {
+            ours: [sequence([&paid, &replacing, &own]), ours_seq],
+            theirs: theirs_seq,
+        });
     }
     // Decisions among effects (CR 616.1): chooser and options.
     let mut ref_offered: Vec<(u32, Vec<r::EffectId>)> = out
@@ -1887,10 +2037,42 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             ),
         });
     }
-    // Other decisions the reference offered that we have no answer for.
+    // Other decisions the reference offered that we have no answer for, and choices of
+    // objects that offered others than ours did.
     let mut used = vec![false; pool.len()];
+    let mut moved_only = true;
     for d in &out.decisions {
-        if answer_for(d, &pool, &mut used).is_none() && d.kind != DecisionKind::ApplyEffect {
+        let before = used.clone();
+        let answer = answer_for(d, &pool, &mut used);
+        let answered = (0..pool.len()).find(|i| used[*i] && !before[*i]);
+        if let Some(Pick::Objects { offered, moved, .. }) = answered.map(|i| &pool[i]) {
+            let ours: BTreeSet<u32> = offered.iter().copied().collect();
+            let theirs: BTreeSet<u32> = d
+                .options
+                .iter()
+                .filter_map(|o| match o {
+                    OptionValue::Object(o) => Some(*o),
+                    _ => None,
+                })
+                .collect();
+            if ours != theirs {
+                moved_only &= ours
+                    .symmetric_difference(&theirs)
+                    .all(|o| moved.contains(o));
+                findings.push(Finding {
+                    kind: "decision".into(),
+                    detail: format!(
+                        "{OFFERED} to P{} ({:?}, {}): only ours {:?}, only reference {:?}",
+                        d.chooser,
+                        d.kind,
+                        d.rule,
+                        ours.difference(&theirs).collect::<Vec<_>>(),
+                        theirs.difference(&ours).collect::<Vec<_>>()
+                    ),
+                });
+            }
+        }
+        if answer.is_none() && d.kind != DecisionKind::ApplyEffect {
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!(
@@ -1966,16 +2148,43 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     c.input = Some(t.input.clone());
     if !findings.is_empty() {
-        c.reading = registered_reading(
-            &findings,
-            &ours_v,
-            &theirs_v,
-            &our_offered,
-            &ref_offered,
-            &c.ref_applied,
-            grouping.as_ref(),
-            &EffectKinds::of(&t.input),
-        );
+        let put_with: Vec<PutWith> = g
+            .primary
+            .iter()
+            .filter_map(|rec| match &rec.event {
+                EvSnap::Move {
+                    obj,
+                    to,
+                    tapped,
+                    counters,
+                    ..
+                } if to == "battlefield" && (*tapped || !counters.is_empty()) => Some(PutWith {
+                    obj: *obj,
+                    name: rec
+                        .state
+                        .objects
+                        .iter()
+                        .find(|o| o.id == *obj)?
+                        .name
+                        .clone(),
+                    tapped: *tapped,
+                    counters: counters.iter().map(|(k, n)| (k.clone(), *n)).collect(),
+                }),
+                _ => None,
+            })
+            .collect();
+        c.reading = registered_reading(&Differences {
+            findings: &findings,
+            ours: &ours_v,
+            theirs: &theirs_v,
+            our_offered: &our_offered,
+            ref_offered: &ref_offered,
+            ref_applied: &c.ref_applied,
+            groups: grouping.as_ref(),
+            kinds: &EffectKinds::of(&t.input),
+            moved_only,
+            put_with: &put_with,
+        });
         // A card put onto the battlefield face down, which a "can't enter" effect looking at
         // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
         // as the face-down card the effect makes it (Yedora, Grave Gardener's face-down
@@ -2038,7 +2247,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{GroupingShape, Simultaneous, N};
+    use super::*;
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2085,6 +2294,81 @@ mod tests {
     /// The reference's one group with all of `ours`.
     fn one(ours: &[Simultaneous]) -> Vec<N> {
         sorted(ours.iter().flat_map(|g| g.events.clone()).collect())
+    }
+
+    #[test]
+    fn only_what_the_replaced_entering_was_to_have_is_labelled() {
+        // Lotus Vale put onto the battlefield tapped, Mox Diamond with a counter.
+        let enters = |obj: u32, tapped: bool, counters: &[(&str, u32)]| N::Move {
+            obj,
+            to: "battlefield".into(),
+            tapped,
+            counters: counters.iter().map(|(k, n)| (k.to_string(), *n)).collect(),
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let put_with = [
+            PutWith {
+                obj: 1,
+                name: "Lotus Vale".into(),
+                tapped: true,
+                counters: vec![],
+            },
+            PutWith {
+                obj: 2,
+                name: "Mox Diamond".into(),
+                tapped: false,
+                counters: vec![("hexproof".into(), 1)],
+            },
+        ];
+        let label = |ours: &[N], theirs: &[N], applied: &[&str]| {
+            let applied: Vec<String> = applied.iter().map(|a| a.to_string()).collect();
+            registered_reading(&Differences {
+                findings: &[Finding {
+                    kind: "events".into(),
+                    detail: String::new(),
+                }],
+                ours,
+                theirs,
+                our_offered: &[],
+                ref_offered: &[],
+                ref_applied: &applied,
+                groups: None,
+                kinds: &EffectKinds::default(),
+                moved_only: false,
+                put_with: &put_with,
+            })
+        };
+        let entry = Some("own-instead-puts-it-onto-the-battlefield-without-the-rest");
+        let own = [
+            "Lotus Vale [616.1e] replaced",
+            "Mox Diamond [616.1e] replaced",
+        ];
+        let ours = [enters(1, false, &[]), enters(2, false, &[])];
+        let theirs = [enters(1, true, &[]), enters(2, false, &[("hexproof", 1)])];
+        assert_eq!(label(&ours, &theirs, &own), entry);
+        assert_eq!(label(&ours[..1], &theirs[..1], &own[..1]), entry);
+        // (An effect that applied to the entering that followed has them both tapped.)
+        let ours_tapped = [enters(2, true, &[])];
+        let theirs_tapped = [enters(2, true, &[("hexproof", 1)])];
+        assert_eq!(label(&ours_tapped, &theirs_tapped, &own), entry);
+        assert_eq!(label(&ours_tapped, &theirs[1..], &own), None);
+        // Not when the permanent's own effect wasn't applied, the reference has something
+        // the instruction didn't say, or ours has it and the reference doesn't; nor with
+        // another difference.
+        assert_eq!(label(&ours, &theirs, &own[..1]), None);
+        assert_eq!(
+            label(&ours[..1], &theirs[..1], &["Lotus Vale [616.1e] modified"]),
+            None
+        );
+        let more = [enters(1, true, &[("stun", 1)])];
+        assert_eq!(label(&ours[..1], &more, &own), None);
+        assert_eq!(label(&theirs, &ours, &own), None);
+        let another = [enters(3, false, &[]), enters(3, true, &[])];
+        assert_eq!(label(&another[..1], &another[1..], &own), None);
+        let dies = [ours[0].clone(), mv(4, "graveyard")];
+        assert_eq!(label(&dies, &theirs[..1], &own), None);
     }
 
     #[test]
@@ -2142,6 +2426,18 @@ mod tests {
         assert!(!OneStep.matches(&lands, &[one(&lands)]));
         let vale = [&lands[..], &[own(vec![mv(4, "battlefield")])]].concat();
         assert!(!OneStep.matches(&vale, &[one(&vale)]));
+        // Nor a land its own effect puts onto the battlefield (Heart of Yavimaya) before
+        // the land entering with it, which could copy it then (Vesuva).
+        let forest = instead(0, vec![mv(1, "graveyard")]);
+        let heart = instead(0, vec![mv(2, "battlefield")]);
+        let vesuva = own(vec![mv(3, "battlefield")]);
+        let before = [forest.clone(), heart.clone(), vesuva.clone()];
+        let together = [one(&before[..1]), one(&before[1..])];
+        assert!(!OneStep.matches(&before, &together));
+        // (Two costs of the one step, both sides having the lands enter together, are.)
+        let devoured = own(vec![mv(4, "graveyard")]);
+        let costs = [forest, devoured, own(together[1].clone())];
+        assert!(OneStep.matches(&costs, &[one(&costs[..2]), together[1].clone()]));
         // Nor the step's own events split apart, with or without something replaced in it,
         // and whatever zones they go to.
         let deaths = [
