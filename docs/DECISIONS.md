@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (12): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (89): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (91): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (92): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (83): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-315 register entries: 123 decided by the user, 12 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 91 provisional, 0 needing a source line.
+316 register entries: 123 decided by the user, 12 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 92 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -833,6 +833,9 @@ Awaiting the user.
   - The user: "I am really not sure here"
   - Question: Norn's Decree: "Whenever one or more creatures an opponent controls deal combat damage to you, that opponent gets a poison counter." Coveted Jewel: "Whenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards and gains control of this artifact. Untap it." …
   - Reading proposed: Provisional (the user, Nov 19: "I am really not sure here"; research item ruling-research-2 found no source that decides it). …
+- **`other-than-damaged-and-equipped-creature`**: "Each other creature" in an Equipment's "whenever equipped creature deals damage to a [creature]" ability means neither the damaged creature nor the equipped creature (interpretation, [triggers-durations](interpretations/triggers-durations.md#other-than-damaged-and-equipped-creature-each-other-creature-in-an-equipments-whenever-equipped-creature-deals-damage-to-a-creature-ability-means-neither-the-damaged-creature-nor-the-equipped-creature))
+  - Question: Kusari-Gama (an Equipment) reads "Whenever equipped creature deals damage to a blocking creature, this Equipment deals that much damage to each other creature defending player controls." "Other" usually means other than the object with the ability, which is no creature here. …
+  - Reading proposed: Provisional (work item verified-gap-4, Dec 23). Both: the sentence is about two creatures, and "each other creature" is neither. The blocking creature isn't dealt the damage a second time; and when the defending player controls the equipped creature (it changed control, or the Equipment was attached to it by an effect) and it deals damage to one of that player's blocking creatures, it isn't dealt damage either.
 - **`delayed-abilities-arent-abilities-of-permanents`**: A delayed triggered ability isn't one of the "abilities of permanents" that trigger-modifying statics name (interpretation, [triggers-durations](interpretations/triggers-durations.md#delayed-abilities-arent-abilities-of-permanents-a-delayed-triggered-ability-isnt-one-of-the-abilities-of-permanents-that-trigger-modifying-statics-name))
   - Question: Is a delayed triggered ability whose source is a permanent (created by that permanent's ability, 603.7e) one of the "abilities of permanents your opponents control" that Elesh Norn's second ability stops? …
   - Reading proposed: No, as 603.2d reads "a triggered ability of an object" for the first: a permanent's abilities are those it has (113.1a), and no permanent has a delayed triggered ability, though one may be its source (113.7, 603.7e). …

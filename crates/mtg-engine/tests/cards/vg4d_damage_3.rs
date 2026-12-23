@@ -21,15 +21,15 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
         // card."
         ("Curiosity Crafter", |t, n| {
             let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Grizzly Bears");
             let mine = makes_tokens(t, P0, "Raise the Alarm");
             let theirs = makes_tokens(t, P1, "Raise the Alarm");
             let w = t.battlefield(P1, "Craw Wurm");
             next_main(t, P0);
-            let h = t.hand_size(P0);
-            swing(t, P1, &[c, b, mine[0], mine[1]]);
-            assert_eq!(t.life(P1), 13);
-            assert_eq!(t.hand_size(P0), h + 2, "each of the two tokens");
+            let (h, h1) = (t.hand_size(P0), t.hand_size(P1));
+            swing(t, P1, &[c, mine[0], mine[1]]);
+            assert_eq!(t.life(P1), 15);
+            assert_eq!(t.hand_size(P0), h + 2, "two tokens, one other creature");
+            assert_eq!(t.hand_size(P1), h1, "you draw");
             p1_swings(t, &theirs);
             assert_eq!((t.life(P0), t.hand_size(P0)), (18, h + 2), "theirs");
             // Noncombat damage; combat damage to a creature.
@@ -37,7 +37,9 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             let h = t.hand_size(P0);
             hits(t, mine[0], pl(P1), 1);
             combat(t, &[(mine[0], pl(P1))], &[(w, mine[0])]);
-            assert_eq!((t.life(P1), t.hand_size(P0)), (12, h));
+            assert_eq!((t.life(P1), t.hand_size(P0)), (14, h));
+            combat_hits_you(t, mine[1], 1);
+            assert_eq!(t.hand_size(P0), h + 1, "a player: you too");
         }),
         // "Whenever an enchanted creature you control deals combat damage to a player, draw a
         // card."
@@ -45,7 +47,7 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             t.battlefield(P0, n);
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
-            let plain = t.battlefield(P0, "Fencing Ace");
+            let plain = t.battlefield(P0, "Elite Vanguard");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
             let e = t.battlefield(P0, "Holy Strength");
@@ -57,15 +59,20 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             attach(t, e, plain);
             let e = t.battlefield(P0, "Holy Strength");
             attach(t, e, theirs);
+            hits(t, a, pl(P1), 1);
+            assert_eq!(t.hand_size(P0), 0, "noncombat damage");
             swing(t, P1, &[a, b, plain]);
-            assert_eq!(t.life(P1), 7, "3 + 4 + twice 3");
+            assert_eq!(t.life(P1), 19 - 11, "3 + 4 + 4");
             assert_eq!(t.hand_size(P0), 2, "the two enchanted ones");
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             p1_swings(t, &[theirs]);
             assert_eq!((t.life(P0), t.hand_size(P0)), (17, 2), "you control");
             next_main(t, P0);
             let h = t.hand_size(P0);
             combat(t, &[(b, pl(P1))], &[(w, b)]);
             assert_eq!(t.hand_size(P0), h, "damage to a creature");
+            combat_hits_you(t, a, 1);
+            assert_eq!(t.hand_size(P0), h + 1, "a player: you too");
         }),
         // "Whenever a creature you control with power greater than its base power deals combat
         // damage to a player, draw a card. This ability triggers only once each turn."
@@ -79,8 +86,11 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             etb(t, P0, n);
             offers(t, &[obj(a), obj(g), obj(theirs)], &[pl(P0)]);
             assert_eq!(t.pt(a), (4, 2));
+            hits(t, a, pl(P1), 1);
+            assert_eq!(t.hand_size(P0), 0, "noncombat damage");
             swing(t, P1, &[a, g]);
-            assert_eq!((t.life(P1), t.hand_size(P0)), (13, 1));
+            assert_eq!((t.life(P1), t.hand_size(P0)), (19 - 7, 1));
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             // Neither has more than its base power: the Mirror Entity makes that 3.
             next_main(t, P0);
             let me = t.battlefield(P0, "Mirror Entity");
@@ -91,7 +101,7 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             assert_eq!(t.pt(a), (3, 3));
             let h = t.hand_size(P0);
             swing(t, P1, &[a, g]);
-            assert_eq!((t.life(P1), t.hand_size(P0)), (7, h), "its base power");
+            assert_eq!((t.life(P1), t.hand_size(P0)), (12 - 6, h), "its base power");
             // Both have more: once each turn.
             next_main(t, P0);
             for c in [a, g, theirs] {
@@ -121,6 +131,8 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             let h = t2.hand_size(P0);
             combat(&mut t2, &[(a, pl(P1))], &[(w2, a)]);
             assert_eq!(t2.hand_size(P0), h, "damage to a creature");
+            combat_hits_you(&mut t2, a, 1);
+            assert_eq!(t2.hand_size(P0), h + 1, "a player: you too");
         }),
         // "Whenever a Snake you control deals combat damage to a player, you may draw a card."
         // "Other Snake creatures you control get +2/+2."
@@ -132,19 +144,25 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             let theirs = t.battlefield(P1, "Coiled Tinviper");
             let w = t.battlefield(P1, "Craw Wurm");
             assert_eq!((t.pt(s), t.pt(v), t.pt(theirs)), ((3, 4), (4, 3), (2, 1)));
+            hits(t, v, pl(P1), 1);
+            assert_eq!(asked_yes(t, P0), 0, "noncombat damage");
             t.answer_yes(P0, true);
             t.answer_yes(P0, true);
             swing(t, P1, &[s, v, b]);
-            assert_eq!(t.life(P1), 11);
+            assert_eq!(t.life(P1), 19 - 9);
             assert_eq!((asked_yes(t, P0), t.hand_size(P0)), (2, 2), "not the Bears");
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             p1_swings(t, &[theirs]);
             assert_eq!((t.life(P0), asked_yes(t, P0)), (18, 2), "you control");
             next_main(t, P0);
-            let h = t.hand_size(P0);
+            let h = t.hand_size(P0) + 1;
+            t.answer_yes(P0, true);
+            combat_hits_you(t, v, 1);
+            assert_eq!(t.hand_size(P0), h, "a player: you too");
             t.answer_yes(P0, false);
             combat(t, &[(v, pl(P1)), (s, pl(P1))], &[(w, s)]);
-            assert_eq!(asked_yes(t, P0), 3, "the unblocked one");
-            assert_eq!((t.life(P1), t.hand_size(P0)), (7, h), "declined");
+            assert_eq!(asked_yes(t, P0), 4, "the unblocked one");
+            assert_eq!((t.life(P1), t.hand_size(P0)), (10 - 4, h), "declined");
         }),
         // "Whenever a Sliver deals combat damage to a player, its controller may draw a card."
         ("Synapse Sliver", |t, n| {
@@ -153,9 +171,11 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Metallic Sliver");
             let w = t.battlefield(P1, "Craw Wurm");
+            hits(t, s, pl(P1), 1);
+            assert_eq!(asked_yes(t, P0), 0, "noncombat damage");
             t.answer_yes(P0, true);
             swing(t, P1, &[s, b]);
-            assert_eq!(t.life(P1), 15);
+            assert_eq!(t.life(P1), 19 - 5);
             assert_eq!((asked_yes(t, P0), t.hand_size(P0)), (1, 1), "not the Bears");
             // An opponent's Sliver: that player may draw.
             next_main(t, P1);
@@ -189,6 +209,7 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
                 (1, 3),
                 "the Giant's 3 only"
             );
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             p1_swings(t, &[theirs]);
             assert_eq!((t.life(P0), asked_yes(t, P0)), (18, 1), "you control");
             next_main(t, P0);
@@ -199,6 +220,9 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             swing(t, P1, &[s]);
             assert_eq!((t.life(P1), t.hand_size(P0)), (9, h), "declined");
             assert_eq!(asked_yes(t, P0), 2);
+            t.answer_yes(P0, true);
+            combat_hits_you(t, g, 2);
+            assert_eq!(t.hand_size(P0), h + 2, "a player: you too");
         }),
         // "Whenever a Ninja you control deals combat damage to a player, reveal the top card of
         // your library and put that card into your hand. Each opponent loses life equal to that
@@ -220,6 +244,8 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             assert_eq!(lives(t), [20, 8, 13]);
             assert!(is_in(t, wurm, Zone::Hand(P0)) && is_in(t, x, Zone::Hand(P0)));
             assert!(revealed(t, wurm) && revealed(t, x));
+            assert!(!revealed(t, third), "one card for each Ninja");
+            assert_eq!((t.hand_size(P1), t.hand_size(P2)), (0, 0));
             assert_eq!(t.hand_size(P0), 2, "not for the Bears");
             assert!(is_in(t, third, Zone::Library(P0)));
             p1_swings(t, &[theirs]);
@@ -229,6 +255,19 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             let h = t.hand_size(P0);
             combat(t, &[(c, pl(P1))], &[(w, c)]);
             assert_eq!((t.hand_size(P0), lives(t)), (h, vec![18, 8, 13]));
+            hits(t, y, pl(P1), 1);
+            assert_eq!(
+                (t.hand_size(P0), lives(t)),
+                (h, vec![18, 7, 13]),
+                "noncombat damage"
+            );
+            t.library_top(P0, "Craw Wurm");
+            combat_hits_you(t, y, 1);
+            assert_eq!(
+                (t.hand_size(P0), lives(t)),
+                (h + 1, vec![17, 1, 7]),
+                "a player: you too"
+            );
         }),
         // "Whenever enchanted creature deals combat damage to an opponent, you may draw a card."
         // "Enchanted creature has fear."
@@ -254,6 +293,7 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
                 (16, 1),
                 "the enchanted one's"
             );
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             // The enchanted creature is P1's: you aren't an opponent of yours, P2 is.
             p1_swings(t, &[theirs]);
             assert_eq!((t.life(P0), asked_yes(t, P0)), (17, 1));
@@ -270,8 +310,10 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             swing(t, P1, &[b]);
             assert_eq!((asked_yes(t, P0), t.hand_size(P0)), (3, h), "declined");
             next_main(t, P0);
+            hits(t, b, pl(P1), 1);
+            assert_eq!(asked_yes(t, P0), 3, "noncombat damage");
             combat(t, &[(b, pl(P1))], &[(black, b)]);
-            assert_eq!(asked_yes(t, P0), 3);
+            assert_eq!(asked_yes(t, P0), 3, "a creature");
         }),
         // "Whenever equipped creature deals combat damage to a player, draw a card, then discard
         // a card." / "Equipped creature has flying."
@@ -284,20 +326,30 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             attach(t, z, b);
             assert!(kw(t, b, K::Flying) && !kw(t, other, K::Flying));
             let kept = t.hand(P0, "Forest");
+            t.hand(P1, "Forest");
             let drawn = t.library_top(P0, "Island");
+            hits(t, b, pl(P1), 1);
+            assert_eq!(
+                (t.hand_size(P0), t.graveyard_size(P0)),
+                (1, 0),
+                "noncombat damage"
+            );
             t.answer_choose_moved(P0, &[obj(drawn)]);
             swing(t, P1, &[b, other]);
-            assert_eq!(t.life(P1), 16);
+            assert_eq!(t.life(P1), 19 - 4);
             assert_eq!(last_offered(t).len(), 2, "the card just drawn too");
             assert!(is_in(t, drawn, Zone::Graveyard(P0)));
             assert!(is_in(t, kept, Zone::Hand(P0)));
             assert_eq!((t.hand_size(P0), t.graveyard_size(P0)), (1, 1), "once");
+            assert_eq!((t.hand_size(P1), t.graveyard_size(P1)), (1, 0), "only you");
             // Blocked: nothing.
             next_main(t, P0);
+            combat_hits_you(t, b, 1);
+            assert_eq!(gy(t, P0).len(), 2, "a player: you too");
             let h = t.hand_size(P0);
             combat(t, &[(b, pl(P1))], &[(s, b)]);
             assert_eq!(t.hand_size(P0), h);
-            assert_eq!(gy(t, P0).len(), 2, "only the Bears");
+            assert_eq!(gy(t, P0).len(), 3, "only the Bears");
         }),
         // "When equipped creature deals combat damage to a player, sacrifice this Equipment. If
         // you do, draw three cards."
@@ -316,10 +368,10 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
                 "noncombat; to a creature; another creature"
             );
             next_main(t, P0);
-            let h = t.hand_size(P0);
+            let (h, h1) = (t.hand_size(P0), t.hand_size(P1));
             swing(t, P1, &[b]);
             assert_eq!(t.zone(k), Zone::Graveyard(P0));
-            assert_eq!(t.hand_size(P0), h + 3);
+            assert_eq!((t.hand_size(P0), t.hand_size(P1)), (h + 3, h1));
             // It's gone as the ability resolves: it can't be sacrificed.
             let k = t.battlefield(P0, n);
             attach(t, k, b);
@@ -331,6 +383,10 @@ fn draws_when_a_creature_you_control_deals_combat_damage_to_a_player() {
             assert_eq!(t.stack_len(), 1);
             moves(t, k, Zone::Exile);
             assert_eq!((t.life(P1), t.hand_size(P0)), (13, h), "if you do");
+            let k = t.battlefield(P0, n);
+            attach(t, k, b);
+            combat_hits_you(t, b, 1);
+            assert_eq!(t.hand_size(P0), h + 3, "a player: you too");
         }),
     ]);
 }
@@ -361,6 +417,8 @@ fn life_when_a_creature_you_control_deals_combat_damage() {
             assert_eq!(lives(t), [23, 11, 15], "X is 3 as it resolves");
             p1_swings(t, &[theirs]);
             assert_eq!(lives(t), [21, 11, 15], "you control");
+            combat_hits_you(t, b, 2);
+            assert_eq!(lives(t), [20, 11, 15], "a player, you too: 1 life");
         }),
         // "Whenever a creature you control deals combat damage, you gain that much life."
         ("Noble Purpose", |t, n| {
@@ -380,6 +438,17 @@ fn life_when_a_creature_you_control_deals_combat_damage() {
             let ox = t.battlefield(P0, "Giant Spider");
             combat(t, &[(other, pl(P0)), (other2, pl(P0))], &[(ox, other)]);
             assert_eq!(lives(t), [27, 16], "less 4, and your blocker's 2");
+            // A trampler hits a creature and a player at once: one trigger, for all of it.
+            next_main(t, P0);
+            let d = t.battlefield(P0, "Colossal Dreadmaw");
+            let small = t.battlefield(P1, "Grizzly Bears");
+            declare(t, &[(d, pl(P1))]);
+            block(t, P1, &[(small, d)]);
+            t.advance_to(P0, Step::CombatDamage);
+            t.settle();
+            assert_eq!((t.stack_len(), t.life(P1)), (1, 12));
+            t.resolve_all();
+            assert_eq!(lives(t), [33, 12], "2 to the Bears and 4 to P1");
         }),
     ]);
 }
@@ -400,6 +469,7 @@ fn when_a_permanent_is_dealt_damage() {
                 "Fall of Cair Andros",
                 "Then you choose an Army creature you control and put N +1/+1 counters on it."
             );
+            *t = TestGame::new(3);
             t.battlefield(P0, n);
             let w = t.battlefield(P0, "Craw Wurm");
             let g = t.battlefield(P1, "Hill Giant");
@@ -434,7 +504,7 @@ fn when_a_permanent_is_dealt_damage() {
             assert!(t.obj_now(a).chars.has_subtype("Army"));
             assert_eq!(t.counters(a, "+1/+1"), 1);
             // 7 on a 2/2: 5 more counters on that Army.
-            let b = t.battlefield(P1, "Grizzly Bears");
+            let b = t.battlefield(P2, "Grizzly Bears");
             let f = t.named_on_battlefield(n)[0];
             t.lands(P0, "Mountain", 8);
             act(t, P0, f, "deals 7 damage", &[obj(b)]).expect("its ability");
@@ -491,6 +561,19 @@ fn when_a_permanent_is_dealt_damage() {
             t.answer_yes(P0, true);
             hits(t, src, obj(s), 4);
             assert_eq!((aimed(t), damage(t, theirs)), (3, 4));
+            // Damage from two blockers at once: one trigger, for the total.
+            next_main(t, P0);
+            let x = t.battlefield(P1, "Hill Giant");
+            let y = t.battlefield(P1, "Grizzly Bears");
+            declare(t, &[(w, pl(P1))]);
+            block(t, P1, &[(x, w), (y, w)]);
+            t.answer_targets(P0, &[pl(P1)]);
+            t.answer_yes(P0, true);
+            t.advance_to(P0, Step::CombatDamage);
+            t.settle();
+            assert_eq!((damage(t, w), t.stack_len()), (5, 1));
+            t.resolve_all();
+            assert_eq!(t.life(P1), 12, "3 and 2");
         }),
         // Howlpack Avenger: "Whenever a permanent you control is dealt damage, this creature deals
         // that much damage to any target." / "Nightbound"
@@ -539,11 +622,35 @@ fn when_a_permanent_is_dealt_damage() {
             hits(t, src, obj(siege), 4);
             assert_eq!(t.counters(siege, "defense"), 1);
             assert_eq!(damage(t, theirs), 5, "a battle: 4 more");
+            // Two sources at once: one trigger, for the total.
+            let x = t.battlefield(P1, "Hill Giant");
+            let y = t.battlefield(P1, "Grizzly Bears");
+            set_life(t, P1, 20);
+            declare(t, &[(w, pl(P1))]);
+            block(t, P1, &[(x, w), (y, w)]);
+            t.answer_targets(P0, &[pl(P1)]);
+            t.advance_to(P0, Step::CombatDamage);
+            t.settle();
+            assert_eq!(t.stack_len(), 1);
+            t.resolve_all();
+            assert_eq!((aimed(t), t.life(P1)), (4, 15), "3 and 2");
             // Damage that kills it.
             t.answer_targets(P0, &[pl(P1)]);
             hits(t, src, obj(a), 5);
             assert!(!t.on_battlefield(a));
-            assert_eq!((aimed(t), t.life(P1)), (4, 10));
+            assert_eq!((aimed(t), t.life(P1)), (5, 10));
+            // The front face, by day, is dealt damage that kills it.
+            let mut t = TestGame::new(2);
+            t.g.set_day(true);
+            let c = t.battlefield(P0, n);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let src = t.battlefield(P1, "Rod of Ruin");
+            hits(&mut t, src, obj(b), 1);
+            assert_eq!(aimed(&t), 0, "another permanent of yours");
+            t.answer_targets(P0, &[pl(P1)]);
+            hits(&mut t, src, obj(c), 5);
+            assert!(!t.on_battlefield(c));
+            assert_eq!((aimed(&t), lives(&t)), (1, vec![20, 15]));
         }),
         // "As this enchantment enters, choose black or red."
         // "Whenever a creature of the chosen color deals damage to you or a white creature you
@@ -584,6 +691,14 @@ fn when_a_permanent_is_dealt_damage() {
             );
             bolt(t, P1, pl(P0));
             assert_eq!(lives(t), [13, 19], "a red spell isn't a creature");
+            let chandra = t.battlefield(P1, "Chandra Nalaar");
+            hits(t, chandra, obj(white), 1);
+            hits(t, chandra, pl(P0), 1);
+            assert_eq!(t.counters(chandra, "loyalty"), 6, "nor a red planeswalker");
+            set_life(t, P0, 13);
+            let ajani = t.battlefield(P0, "Ajani Goldmane");
+            hits(t, red, obj(ajani), 1);
+            assert_eq!(damage(t, red), 5, "nor is a white planeswalker");
             // Your upkeep: paid, then declined.
             t.battlefield(P0, "Plains");
             t.battlefield(P0, "Wastes");
@@ -621,6 +736,7 @@ fn when_a_permanent_is_dealt_damage() {
                 (1, 0),
                 "paid {{2}}"
             );
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             next_main(t, P0);
             let a = t.battlefield(P0, "Elvish Archers");
             let q = asked_yes(t, P0);
@@ -628,10 +744,12 @@ fn when_a_permanent_is_dealt_damage() {
             hits(t, b, obj(w), 1);
             hits(t, theirs, obj(w), 1);
             hits(t, a, pl(P1), 1);
+            let pw = t.battlefield(P1, "Ajani Goldmane");
+            hits(t, a, obj(pw), 1);
             assert_eq!(
                 asked_yes(t, P0),
                 q,
-                "not an Archer; not yours; damage to a player"
+                "not an Archer; not yours; damage to a player or a planeswalker"
             );
             t.answer_yes(P0, false);
             hits(t, a, obj(b), 1);
@@ -640,6 +758,17 @@ fn when_a_permanent_is_dealt_damage() {
                 (t.hand_size(P0), untapped(t, P0, "Wastes")),
                 (h, 2),
                 "declined"
+            );
+            // {2} can't be paid with one land.
+            let w1 = t.named_on_battlefield("Wastes")[0];
+            t.g.tap(w1);
+            t.answer_yes(P0, true);
+            hits(t, a, obj(w), 1);
+            t.clear_answers();
+            assert_eq!(
+                (t.hand_size(P0), untapped(t, P0, "Wastes")),
+                (h, 1),
+                "it can't be paid"
             );
         }),
     ]);
@@ -666,7 +795,7 @@ fn when_a_source_you_control_deals_noncombat_damage_to_an_opponent() {
             bolt(t, P0, obj(g));
             swing(t, P1, &[v]);
             assert_eq!(lives(t), [17, 12, 15]);
-            assert_eq!(t.hand_size(P0), 5);
+            assert_eq!([P0, P1, P2].map(|p| t.hand_size(p)), [5, 0, 0]);
         }),
         // "Whenever a source you control deals noncombat damage to an opponent, this creature
         // deals that much damage to target creature or planeswalker that player controls."
@@ -678,28 +807,31 @@ fn when_a_source_you_control_deals_noncombat_damage_to_an_opponent() {
             let w1 = t.battlefield(P1, "Ancient Brontodon");
             let u1 = t.battlefield(P1, "Ugin, the Spirit Dragon");
             let w2 = t.battlefield(P2, "Ancient Brontodon");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_targets(P0, &[obj(w1)]);
             cast_resolve(t, P0, "Lightning Bolt", &[]);
             // (The Bolt's own target choice was the first.)
-            offers(t, &[obj(w1), obj(u1)], &[obj(w2), obj(i), pl(P1)]);
+            offers(t, &[obj(w1), obj(u1)], &[obj(w2), obj(i), obj(r), pl(P1)]);
             assert_eq!((aimed(t), damage(t, w1)), (2, 3));
             t.answer_targets(P0, &[obj(u1)]);
             hits(t, i, pl(P1), 2);
             assert_eq!(t.counters(u1, "loyalty"), 5);
             // An attacking creature's ability deals noncombat damage; then its combat damage.
-            let e = t.battlefield(P0, "Prodigal Pyromancer");
-            declare(t, &[(i, pl(P2))]);
+            let e = t.battlefield(P0, "Shivan Hellkite");
+            t.lands(P0, "Mountain", 2);
+            declare(t, &[(i, pl(P2)), (e, pl(P2))]);
             t.advance_to(P0, Step::DeclareAttackers);
             t.answer_targets(P0, &[pl(P2)]);
             t.answer_targets(P0, &[obj(w2)]);
-            t.activate(P0, e, 0, &[]).expect("the Pyromancer");
+            assert!(t.g.is_attacking(e));
+            t.activate(P0, e, 0, &[]).expect("the Hellkite");
             t.resolve_all();
             offers(t, &[obj(w2)], &[obj(w1), obj(u1)]);
             assert_eq!(damage(t, w2), 1);
             let k = aimed(t);
             at(t, P0, Step::EndOfCombat);
-            assert_eq!((t.life(P2), aimed(t)), (13, k), "combat damage");
+            assert_eq!((t.life(P2), aimed(t)), (19 - 11, k), "combat damage");
             bolt(t, P1, pl(P2));
             hits(t, i, pl(P0), 1);
             hits(t, i, obj(w1), 1);
@@ -751,7 +883,7 @@ fn damage_when_a_creature_attacks_or_becomes_tapped() {
             let other = t.battlefield(P0, "Craw Wurm");
             let w1 = t.battlefield(P1, "Ancient Brontodon");
             let w2 = t.battlefield(P2, "Ancient Brontodon");
-            let pw = t.battlefield(P1, "Ajani Goldmane");
+            let pw = t.battlefield(P2, "Ajani Goldmane");
             t.lands(P0, "Wastes", 2);
             // The Hero is an Elf: "Equip Elf {2}".
             t.activate(P0, bl, 0, &[obj(a)]).expect("equip Elf");
@@ -759,12 +891,12 @@ fn damage_when_a_creature_attacks_or_becomes_tapped() {
             offers(t, &[obj(a)], &[obj(other), obj(w1)]);
             assert_eq!(untapped(t, P0, "Wastes"), 0);
             t.g.add_counters(obj(a), "+1/+1", 1, None);
-            t.answer_targets(P0, &[obj(w1)]);
-            declare(t, &[(a, pl(P1)), (other, pl(P2))]);
+            t.answer_targets(P0, &[obj(w2)]);
+            declare(t, &[(a, pl(P2)), (other, pl(P1))]);
             at(t, P0, Step::DeclareAttackers);
-            offers(t, &[obj(w1)], &[obj(w2), obj(other), obj(pw), pl(P1)]);
+            offers(t, &[obj(w2)], &[obj(w1), obj(other), obj(pw), pl(P2)]);
             assert_eq!(aimed(t), 2, "one trigger: the equipped creature");
-            assert_eq!(damage(t, w1), 5, "its power");
+            assert_eq!(damage(t, w2), 5, "its power");
             assert_eq!(lives(t), [25, 20, 20], "it deals the damage: lifelink");
         }),
         // "Whenever equipped creature becomes tapped, it deals 1 damage to each opponent."

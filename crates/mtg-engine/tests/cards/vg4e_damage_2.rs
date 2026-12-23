@@ -4,8 +4,6 @@
 //! case provokes its trigger, checks the damage exactly, and provokes a near miss for every
 //! qualifier.
 
-use super::vg3_common::*;
-use super::vg4a_common::*;
 use super::vg4e_common::*;
 use mtg_engine::*;
 
@@ -46,7 +44,7 @@ fn attacks_and_isnt_blocked_instead_of_combat_damage() {
             t.answer_yes(P0, true);
             let v = [(c, pl(P1)), (bears, pl(P1))];
             assert_eq!(attack_to(t, &v, &[], BLOCKS), 1);
-            offered_targets(t, &[obj(ring), obj(gnomes)], &no);
+            offers(t, &[obj(ring), obj(gnomes)], &no);
             t.resolve_all();
             assert_eq!(t.obj_now(ring).controller, P0);
             at(t, P0, Step::EndOfCombat);
@@ -72,6 +70,9 @@ fn attacks_and_isnt_blocked_instead_of_combat_damage() {
             exile_it(&mut t, ring);
             at(&mut t, P0, Step::EndOfCombat);
             assert_eq!(t.life(P1), 18, "the target is gone");
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
         // "Whenever this creature attacks and isn't blocked, you may have it deal damage
         // equal to its power to target creature. If you do, this creature assigns no combat
@@ -86,7 +87,7 @@ fn attacks_and_isnt_blocked_instead_of_combat_damage() {
             t.answer_yes(P0, true);
             let v = [(c, pl(P1)), (bears, pl(P1))];
             assert_eq!(attack_to(t, &v, &[], BLOCKS), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b), obj(bears), obj(c)],
                 &[obj(ring), pl(P1), pl(P0)],
@@ -126,6 +127,7 @@ fn attacks_and_isnt_blocked_instead_of_combat_damage() {
             at(t, P0, Step::EndOfCombat);
             assert!(t.on_battlefield(g), "the top creature card");
             assert_eq!((t.obj_now(g).controller, t.obj_now(g).owner), (P0, P1));
+            assert!(!tapped(t, g) && !t.obj_now(g).face_down);
             assert_eq!(lives(t), [20, 18, 20], "only the Bears dealt damage");
             assert!(t.named_on_battlefield("Air Elemental").is_empty());
             next_turn_it_hits(t, c, 2);
@@ -144,6 +146,9 @@ fn attacks_and_isnt_blocked_instead_of_combat_damage() {
             t.answer_yes(P0, true);
             swing(&mut t, &[c]);
             assert_eq!(t.life(P1), 18);
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
     ]);
 }
@@ -177,6 +182,13 @@ fn damage_when_it_attacks() {
             my_next_main(t);
             assert_eq!(attack_to(t, &[(c, pl(P1))], &[], ATTACKS), 0);
             assert_eq!(aims(t, P0), 1, "not saddled anymore");
+            // Another creature attacks while it's saddled.
+            my_next_main(t);
+            t.answer_choose(P0, &[obj(r)]);
+            act(t, P0, c, "saddle", &[]).expect("saddle 3");
+            t.resolve_all();
+            let o = t.battlefield(P0, "Hill Giant");
+            assert_eq!(attack_to(t, &[(o, pl(P1))], &[], ATTACKS), 0);
         }),
         // "Whenever this creature attacks, defending player may pay {U}. If that player does,
         // prevent all combat damage that would be dealt by this creature this turn."
@@ -198,12 +210,21 @@ fn damage_when_it_attacks() {
             assert_eq!(lives(t), [20, 20, 18], "only the Bears' damage");
             hits_player(t, c, P2, 1);
             assert_eq!(t.life(P2), 17, "only combat damage is prevented");
+            t.g.deal_damage(c, pl(P0), 1, true);
+            assert_eq!(t.life(P0), 20, "all of it");
             // The next turn: declined.
             my_next_main(t);
             t.answer_yes(P2, false);
             combat(t, &[(c, pl(P2))], &[]);
             assert_eq!(yes_asked(t, P2), 2);
             assert_eq!(lives(t), [20, 20, 15]);
+            // Blocked: the damage it would deal to the blocker is prevented too.
+            my_next_main(t);
+            let w = t.battlefield(P2, "Wall of Stone");
+            t.answer_yes(P2, true);
+            combat(t, &[(c, pl(P2))], &[(w, c)]);
+            assert_eq!((yes_asked(t, P2), damage(t, w)), (3, 0));
+            another_attacks(t);
             // {U} can't be paid with other mana.
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, n);
@@ -234,6 +255,7 @@ fn damage_when_it_attacks() {
             b.any_target(&t);
             t.resolve_all();
             assert_eq!(damage(&t, b.theirs), 2);
+            another_attacks(&mut t);
             // The Chandra is gone as it resolves.
             let (mut t, b, p, k) = game(Some((P0, CH)));
             assert_eq!(k, 1);
@@ -250,13 +272,14 @@ fn damage_when_it_attacks() {
             let p2s = t.battlefield(P2, "Ancient Brontodon");
             t.answer_targets(P0, &[obj(p2s)]);
             assert_eq!(attack_to(t, &[(c, pl(P1))], &[], ATTACKS), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b.theirs), obj(p2s)],
                 &[obj(b.mine), obj(c), obj(b.walker), obj(b.ring), pl(P1)],
             );
             t.resolve_all();
             assert_eq!((damage(t, p2s), damage(t, b.theirs)), (1, 0));
+            another_attacks(t);
         }),
         // "Whenever this creature attacks, it deals 1 damage to target creature defending
         // player controls. If that creature is a Zombie, this creature deals 2 damage to it
@@ -270,7 +293,7 @@ fn damage_when_it_attacks() {
             let p2s = t.battlefield(P2, "Rotting Mastodon");
             t.answer_targets(P0, &[obj(b.theirs)]);
             assert_eq!(attack_to(t, &[(c, pl(P1))], &[], ATTACKS), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b.theirs), obj(z)],
                 &[obj(b.mine), obj(p2s), obj(b.walker), pl(P1)],
@@ -283,6 +306,9 @@ fn damage_when_it_attacks() {
             t.resolve_all();
             assert_eq!(damage(t, z), 2, "a Zombie: 2 instead");
             assert_eq!(damage(t, b.theirs), 0);
+            another_attacks(t);
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Void Shields — Protection from mana value 3 or less. Gatling Blaster — Whenever
         // this Vehicle attacks, it deals 5 damage to each opponent. Crew 4."
@@ -305,6 +331,7 @@ fn damage_when_it_attacks() {
                 "each opponent, though it was blocked"
             );
             assert_eq!(noncombat_by(t, v, pl(P2)), 5);
+            another_attacks(t);
             my_next_main(t);
             t.g.objects[g.0 as usize].tapped = false;
             crew(t, v, &[g]);
@@ -317,7 +344,7 @@ fn damage_when_it_attacks() {
         ("Eivor, Battle-Ready", |t, n| {
             *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
-            let w = t.battlefield(P1, "Ancient Brontodon");
+            let w = t.battlefield(P1, "Wall of Stone");
             t.battlefield(P1, "Bonesplitter");
             t.battlefield(P0, "Sol Ring");
             for e in ["Bonesplitter", "Leonin Scimitar", "Bonesplitter"] {
@@ -326,6 +353,8 @@ fn damage_when_it_attacks() {
             combat(t, &[(c, pl(P1))], &[(w, c)]);
             assert_eq!(lives(t), [20, 17, 17], "three Equipment of yours");
             assert_eq!(noncombat_by(t, c, pl(P1)), 3);
+            another_attacks(t);
+            assert!(t.on_battlefield(c));
         }),
         // "Bushido 1. Whenever this creature attacks, you may have it deal 1 damage to each
         // creature defending player controls."
@@ -347,6 +376,10 @@ fn damage_when_it_attacks() {
             combat(t, &[(c, pl(P1))], &[]);
             assert_eq!(yes_asked(t, P0), 2);
             assert_eq!(all.map(|x| damage(t, x)), [0; 5], "declined");
+            another_attacks(t);
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
     ]);
 }
@@ -419,6 +452,20 @@ fn becomes_blocked_or_becomes_tapped() {
             assert_eq!(t.life(P1), 19, "only combat damage");
             swing_next_turn(t, &[c]);
             assert_eq!(t.life(P1), 16, "not blocked, another turn");
+            // Another attacker becomes blocked, and it doesn't.
+            my_next_main(t);
+            let v = [(c, pl(P1)), (bears, pl(P1))];
+            assert_eq!(attack_to(t, &v, &[(w2, bears)], BLOCKS), 0);
+            at(t, P0, Step::EndOfCombat);
+            assert_eq!(t.life(P1), 13);
+            // With trample: the damage to the player is prevented too, whoever it is.
+            my_next_main(t);
+            let rage = t.battlefield(P0, "Primal Rage");
+            let o = t.battlefield(P1, "Ornithopter");
+            combat(t, &[(c, pl(P1))], &[(o, c)]);
+            assert_eq!(fires(t, c, pl(P0), 1, true), 0);
+            assert_eq!((t.on_battlefield(o), lives(t)), (true, vec![20, 13]));
+            exile_it(t, rage);
             // Damage dealt to it isn't prevented.
             my_next_main(t);
             let g = t.battlefield(P1, "Hill Giant");
@@ -437,11 +484,23 @@ fn becomes_blocked_or_becomes_tapped() {
             assert_eq!((damage(t, c), damage(t, g)), (0, 0));
             assert!(t.on_battlefield(c) && t.on_battlefield(g));
             assert_eq!(t.life(P1), 20, "the unblocked Bears' damage too");
+            t.g.deal_damage(bears, pl(P0), 1, true);
+            assert_eq!(
+                t.life(P0),
+                20,
+                "all combat damage, whoever would be dealt it"
+            );
             hits_player(t, c, P1, 1);
             assert_eq!(t.life(P1), 19, "only combat damage");
             my_next_main(t);
             swing(t, &[c, bears]);
             assert_eq!(t.life(P1), 13, "unblocked, another turn: 4 and 2");
+            // Another attacker becomes blocked, and it doesn't.
+            my_next_main(t);
+            let v = [(c, pl(P1)), (bears, pl(P1))];
+            assert_eq!(attack_to(t, &v, &[(g, bears)], BLOCKS), 0);
+            at(t, P0, Step::EndOfCombat);
+            assert_eq!((t.life(P1), t.on_battlefield(bears)), (9, false));
         }),
         // "Reach, first strike. Trick Arrows — Whenever Hawkeye becomes tapped, you may pay
         // {1} up to three times. When you do, choose up to that many — • Net — Target
@@ -453,7 +512,8 @@ fn becomes_blocked_or_becomes_tapped() {
             let run = |t: &mut TestGame, k: usize, ms: &[usize]| {
                 t.lands(P0, "Wastes", 4);
                 let free = untapped(t, P0, "Wastes");
-                for _ in 0..k {
+                // Three times at most, though {1} could be paid once more.
+                for _ in 0..if k == 3 { 4 } else { k } {
                     t.answer_yes(P0, true);
                 }
                 if k < 3 {
@@ -474,8 +534,13 @@ fn becomes_blocked_or_becomes_tapped() {
             };
             t.battlefield(P0, n);
             let w = t.battlefield(P1, "Wall of Stone");
+            let w2 = t.battlefield(P1, "Wall of Stone");
             let bears = t.battlefield(P0, "Grizzly Bears");
             let ring = t.battlefield(P1, "Sol Ring");
+            t.g.tap(bears);
+            t.settle();
+            assert_eq!(t.stack_len(), 0, "another creature becomes tapped");
+            t.g.objects[bears.0 as usize].tapped = false;
             run(t, 0, &[]);
             assert_eq!((yes_asked(t, P0), modes_asked(t)), (1, 0), "declined");
             // Paid once: up to one mode.
@@ -486,7 +551,10 @@ fn becomes_blocked_or_becomes_tapped() {
             assert_eq!(lives(t), [20, 18]);
             // Paid three times: all three modes, in order.
             let pitch = t.hand(P0, "Memnite");
+            t.hand(P0, "Island");
+            t.hand(P1, "Island");
             let next = t.library_top(P0, "Forest");
+            t.answer_choose(P0, &[obj(pitch)]);
             t.answer_targets(P0, &[obj(w)]);
             t.answer_targets(P0, &[pl(P1)]);
             run(t, 3, &[0, 1, 2]);
@@ -498,11 +566,19 @@ fn becomes_blocked_or_becomes_tapped() {
             let c = &target_choices(t, P0)[1];
             assert!(c.contains(&obj(w)) && c.contains(&obj(bears)));
             assert!(!c.contains(&obj(ring)) && !c.contains(&pl(P1)));
+            assert_eq!(bounds(t), [(1, 1); 3], "one target each");
             assert_eq!(lives(t), [20, 16]);
             assert_eq!(t.zone(pitch), Zone::Graveyard(P0));
-            assert_eq!(hand_names(t, P0), ["Forest"]);
+            assert_eq!(hand_names(t, P0), ["Forest", "Island"], "one card");
             assert_eq!(t.zone(next), Zone::Hand(P0), "discard, then draw");
+            only_you(t, 1);
             assert!(!blocks(t, bears, w), "it can't block this turn");
+            let able = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+                Decision::DeclareBlockers { options } => Some(options),
+                _ => None,
+            });
+            let able: Vec<ObjectId> = able.unwrap().into_iter().map(|o| o.0).collect();
+            assert_eq!(able, [w2], "only the target can't");
             assert_eq!(t.life(P1), 14);
             my_next_main(t);
             assert!(blocks(t, bears, w), "it can again");
@@ -516,7 +592,7 @@ fn becomes_blocked_or_becomes_tapped() {
             assert_eq!(attack_to(t, &[(h, pl(P1))], &[], ATTACKS), 1);
             t.resolve_all();
             assert_eq!(last_modes(t).2, 2, "up to that many");
-            assert_eq!((t.life(P1), hand_names(t, P0).len()), (14, 2 + 1));
+            assert_eq!((t.life(P1), hand_names(t, P0).len()), (14, 2 + 2));
         }),
     ]);
 }
@@ -530,13 +606,19 @@ fn deals_combat_damage_to_a_creature() {
             ("creature", true, 1),
             ("creature", false, 0),
             ("player", true, 0),
+            ("planeswalker", true, 0),
             ("another's", true, 0),
         ] {
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, n);
             let g = t.battlefield(P0, "Hill Giant");
             let w = t.battlefield(P1, "Wall of Stone");
-            let to = if what == "player" { pl(P1) } else { obj(w) };
+            let pw = t.battlefield(P1, "Ajani Goldmane");
+            let to = match what {
+                "player" => pl(P1),
+                "planeswalker" => obj(pw),
+                _ => obj(w),
+            };
             let src = if what == "another's" { g } else { c };
             assert_eq!(fires(&mut t, src, to, 1, combat), k, "{what}, {combat}");
         }
@@ -567,15 +649,17 @@ fn deals_combat_damage_to_a_creature() {
             cr!("118.12a");
             only(n);
             for (lands, pays, life) in [(2, true, 20), (2, false, 22), (1, true, 22)] {
-                let mut t = TestGame::new(2);
+                let mut t = TestGame::new(3);
                 let c = t.battlefield(P0, n);
-                let w = t.battlefield(P1, "Wall of Stone");
-                let ls = t.lands(P1, "Wastes", lands);
+                let w = t.battlefield(P2, "Wall of Stone");
+                let ls = t.lands(P2, "Wastes", lands);
                 t.lands(P0, "Wastes", 2);
-                t.answer_yes(P1, pays);
-                combat(&mut t, &[(c, pl(P1))], &[(w, c)]);
-                assert_eq!(lives(&t), [life, 20], "{lands} lands, pays: {pays}");
-                assert_eq!(yes_asked(&t, P1), (lands == 2) as usize, "P1 decides");
+                t.lands(P1, "Wastes", 2);
+                t.answer_yes(P1, true);
+                t.answer_yes(P2, pays);
+                combat(&mut t, &[(c, pl(P2))], &[(w, c)]);
+                assert_eq!(lives(&t), [life, 20, 20], "{lands} lands, pays: {pays}");
+                assert_eq!(yes_asked(&t, P2), (lands == 2) as usize, "P2 decides");
                 let used = ls.iter().filter(|l| tapped(&t, **l)).count();
                 assert_eq!(used, if life == 20 { 2 } else { 0 });
             }
@@ -592,7 +676,7 @@ fn deals_damage_to_an_opponent_or_to_anything() {
         ("Mindscour Dragon", |t, n| {
             cr!("701.17a", "115.1");
             only_combat_damage(OPPONENT, &|| {
-                let mut t = TestGame::new(2);
+                let mut t = TestGame::new(3);
                 let c = t.battlefield(P0, n);
                 (t, c)
             });
@@ -600,6 +684,7 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             t.answer_targets(P0, &[pl(P0)]);
             assert_eq!(connect(t, &[c]), 1);
             assert_eq!(target_choices(t, P0)[0], [pl(P0), pl(P1)]);
+            assert_eq!(target_bounds(t), (1, 1));
             t.resolve_all();
             assert_eq!((gy(t, P0).len(), gy(t, P1).len()), (4, 0));
             my_next_main(t);
@@ -640,6 +725,16 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             attack_to(t, &[(c, pl(P1)), (bears, pl(P1))], &[(w, bears)], BLOCKS);
             assert_eq!(fires(t, c, pl(P1), 1, false), 0);
             assert_eq!(fires(t, elf, pl(P1), 1, true), 0);
+            assert_eq!(fires(t, c, pl(P0), 1, true), 0, "not the defending player");
+            let mut t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            attack_to(&mut t, &[(c, pl(P2))], &[], BLOCKS);
+            assert_eq!(fires(&mut t, c, pl(P1), 1, true), 0, "the other opponent");
+            assert_eq!(
+                fires(&mut t, c, pl(P2), 1, true),
+                1,
+                "the player it attacks"
+            );
         }),
         // "Prowess. {R/W}: first strike. Whenever Aisha deals combat damage, you may cast a
         // sorcery spell from your hand with mana value less than or equal to that damage
@@ -661,6 +756,8 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             let w = t.battlefield(P1, "Wall of Stone");
             let w2 = t.battlefield(P1, "Wall of Stone");
             let (four, no, old) = hand(t);
+            let less = t.hand(P0, "Divination");
+            let theirs = t.hand(P1, "Divination");
             t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![3, 1]));
             let k = connect_with(t, &[(c, pl(P1))], &[(w, c), (w2, c)]);
             assert_eq!((damage(t, w), damage(t, w2)), (3, 1));
@@ -669,12 +766,19 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             t.answer_choose(P0, &[obj(four)]);
             t.resolve();
             t.settle();
+            // Not the Tidings (mana value 5), an instant, a creature, or the graveyard's.
+            offered_choice(
+                t,
+                &[obj(four), obj(less)],
+                &[no[0], no[1], no[2], old, theirs].map(obj),
+            );
+            assert_eq!((yes_asked(t, P0), choice_max(t, P0)), (1, 1), "a spell");
             assert_eq!(t.g.obj(t.g.stack[0]).chars.name.as_str(), "Concentrate");
             assert_eq!(t.stack_len(), 2, "and prowess: it was cast");
             t.resolve_all();
             assert_eq!(t.pt(c), (5, 3));
             assert_eq!(t.zone(four), Zone::Graveyard(P0));
-            assert_eq!(t.hand_size(P0), 3 + 3, "Concentrate drew three cards");
+            assert_eq!(t.hand_size(P0), 4 + 3, "Concentrate drew three cards");
             assert!(no.iter().all(|x| t.zone(*x) == Zone::Hand(P0)));
             assert_eq!(t.zone(old), Zone::Graveyard(P0), "from your hand");
             // 3 damage isn't enough for it; nothing else fits, so nothing is cast. Then
@@ -683,19 +787,24 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             let c = t.battlefield(P0, n);
             let (four, ..) = hand(&mut t);
             assert_eq!(fires(&mut t, c, pl(P1), 4, false), 0, "noncombat");
+            let g = t.battlefield(P0, "Hill Giant");
+            assert_eq!(fires(&mut t, g, pl(P1), 4, true), 0, "another creature's");
             assert_eq!(fires(&mut t, c, pl(P1), 3, true), 1);
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(four)]);
             t.resolve_all();
             t.clear_answers();
             assert_eq!(t.zone(four), Zone::Hand(P0), "mana value 4 > 3");
+            assert_eq!((t.hand_size(P0), t.stack_len()), (4, 0), "nothing was cast");
             assert_eq!(connect(&mut t, &[c]), 1);
+            let q = yes_asked(&t, P0);
             t.answer_yes(P0, false);
             t.answer_choose(P0, &[]);
             t.resolve_all();
             t.clear_answers();
+            assert_eq!(yes_asked(&t, P0), q + 1);
             assert_eq!(t.zone(four), Zone::Hand(P0), "declined");
-            assert_eq!(t.life(P1), 20 - 4 - 3 - 4);
+            assert_eq!(t.life(P1), 20 - 4 - 4 - 3 - 4);
         }),
         // "{T}: This creature deals 1 damage to target creature with flying. Whenever this
         // creature deals damage to a creature, tap that creature and it doesn't untap during
@@ -717,8 +826,11 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             at(t, P0, Step::Upkeep);
             at(t, P1, Step::Upkeep);
             assert!(!tapped(t, f), "only the next one");
-            // Combat damage too; not damage to a player or another creature's damage.
+            // Combat damage too; not damage to a player or a planeswalker, or another
+            // creature's damage.
             assert_eq!(fires(t, c, pl(P1), 1, true), 0);
+            let pw = t.battlefield(P1, "Ajani Goldmane");
+            assert_eq!(fires(t, c, obj(pw), 1, true), 0);
             assert_eq!(fires(t, other, obj(f), 1, false), 0);
             my_next_main(t);
             let w = t.battlefield(P1, "Wall of Stone");
@@ -763,10 +875,12 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             act(t, P0, c, "+2/-2", &[]).expect("{1}{U}");
             t.resolve_all();
             let old = t.hand(P0, "Memnite");
+            t.hand(P1, "Island");
             t.library_top(P0, "Forest");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(old)]);
             swing(t, &[c]);
+            only_you(t, 1);
             assert_eq!(t.life(P1), 17);
             assert_eq!(offered_names(t, P0), ["Forest", "Memnite"], "drawn first");
             assert_eq!(hand_names(t, P0), ["Forest"]);
@@ -777,6 +891,9 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             t.resolve_all();
             assert_eq!(yes_asked(t, P0), 2);
             assert_eq!((hand_names(t, P0).len(), gy(t, P0).len()), (1, 1));
+            let mut t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            assert_eq!(fires(&mut t, c, pl(P2), 1, false), 1, "any opponent");
         }),
     ]);
 }
@@ -826,6 +943,14 @@ fn enters_or_attacks_and_is_dealt_damage() {
             t.answer_targets(P0, &[pl(P1)]);
             swing(t, &[c]);
             assert_eq!(t.life(P1), 16 - 2 - 4, "attacking, with no cards in hand");
+            // Another creature enters, and attacks, with no cards in hand.
+            my_next_main(t);
+            for h in hand_ids(t, P0) {
+                exile_it(t, h);
+            }
+            another_enters(t);
+            let o = t.battlefield(P0, "Hill Giant");
+            assert_eq!(attack_to(t, &[(o, pl(P1))], &[], ATTACKS), 0);
             // A card in hand as it enters or attacks: no trigger.
             my_next_main(t);
             assert!(t.hand_size(P0) > 0);
@@ -853,7 +978,7 @@ fn enters_or_attacks_and_is_dealt_damage() {
                 obj(b.forest),
                 pl(P1),
             ];
-            offered_targets(t, &[obj(b.walker), obj(b.theirs), obj(p2s)], &no);
+            offers(t, &[obj(b.walker), obj(b.theirs), obj(p2s)], &no);
             t.resolve_all();
             assert_eq!(t.counters(b.walker, "loyalty"), 1, "4 - 3");
             let c = t.g.current(c);
@@ -868,6 +993,8 @@ fn enters_or_attacks_and_is_dealt_damage() {
             assert_eq!(attack_to(t, &[(c, pl(P1))], &[], ATTACKS), 1);
             t.resolve_all();
             assert_eq!((damage(t, p2s), damage(t, b.theirs)), (3, 0));
+            another_enters(t);
+            another_attacks(t);
         }),
         // "Enrage — Whenever this creature is dealt damage, it deals 5 damage to target
         // creature an opponent controls."
@@ -885,7 +1012,7 @@ fn enters_or_attacks_and_is_dealt_damage() {
             );
             t.answer_targets(P0, &[obj(p2s)]);
             assert_eq!(fires(t, b.mine, obj(c), 1, false), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b.theirs), obj(p2s)],
                 &[obj(b.mine), obj(c), obj(b.walker), pl(P1)],
@@ -958,7 +1085,7 @@ fn prevents_damage_or_goads() {
             let c = t.enter(P0, n);
             t.settle();
             assert_eq!(t.stack_len(), 1, "itself");
-            offered_targets(t, &[obj(mine), obj(theirs), obj(c)], &[obj(ring), pl(P0)]);
+            offers(t, &[obj(mine), obj(theirs), obj(c)], &[obj(ring), pl(P0)]);
             t.resolve_all();
             for (to, combat, n) in [(theirs, false, 0), (theirs, true, 0), (mine, false, 2)] {
                 assert_eq!(fires(t, src, obj(to), 2, combat), 0);
@@ -1004,6 +1131,7 @@ fn prevents_damage_or_goads() {
                 t.battlefield(P1, "Craw Wurm"),
             ];
             let p2s = t.battlefield(P2, "Hill Giant");
+            let ring = t.battlefield(P1, "Sol Ring");
             let goaded = |t: &TestGame, x: ObjectId| t.obj_now(x).goaded_by.clone();
             // The Armor itself.
             swing(t, &[e]);
@@ -1011,7 +1139,7 @@ fn prevents_damage_or_goads() {
             for x in theirs {
                 assert_eq!(goaded(t, x), [P0]);
             }
-            for x in [p2s, c, e] {
+            for x in [p2s, c, e, ring] {
                 assert!(goaded(t, x).is_empty(), "only creatures P1 controls");
             }
             // P1's creatures must attack, and not P0: no attack is declared.

@@ -3,8 +3,6 @@
 //! checks what sets the ability off (`only_combat_damage`), runs a combat and checks the
 //! result exactly, with a near miss for every condition.
 
-use super::vg3_common::*;
-use super::vg4a_common::*;
 use super::vg4e_common::*;
 use mtg_engine::events::Event;
 use mtg_engine::*;
@@ -124,8 +122,7 @@ fn combat_damage_to_a_player_or_battle() {
             );
             t.answer_targets(P0, &[obj(yes[1])]);
             assert_eq!(connect(t, &[c]), 1);
-            offered_targets(t, &yes.map(obj), &no.map(obj));
-            assert_eq!(target_bounds(t), (0, 1), "up to one");
+            offers_n(t, (0, 1), &yes.map(obj), &no.map(obj));
             t.resolve_all();
             assert!(t.on_battlefield(yes[1]));
             assert_eq!(
@@ -133,6 +130,7 @@ fn combat_damage_to_a_player_or_battle() {
                 P1,
                 "under its owner's control"
             );
+            assert!(!tapped(t, yes[1]) && !t.obj_now(yes[1]).face_down);
             assert_eq!(gys(t), [4, 2]);
             // None.
             my_next_main(t);
@@ -141,6 +139,12 @@ fn combat_damage_to_a_player_or_battle() {
             assert_eq!(aims(t, P0), 2);
             assert_eq!(gys(t), [4, 2]);
             assert_eq!(t.life(P1), 16);
+            // A card of yours.
+            my_next_main(t);
+            t.answer_targets(P0, &[obj(yes[0])]);
+            swing(t, &[c]);
+            assert_eq!(t.obj_now(yes[0]).controller, P0, "its owner");
+            assert!(t.on_battlefield(yes[0]));
             // Blocking him: power 2, but not 3.
             let bear = t.battlefield(P1, "Grizzly Bears");
             my_next_main(t);
@@ -170,11 +174,15 @@ fn combat_damage_to_a_player_or_battle() {
             cast_resolve(t, P0, "Raise the Alarm", &[]);
             let soldier = all_tokens(t, P0)[2];
             assert!(!t.obj_now(inc[0]).chars.is_creature());
+            // A card that's a copy of an Incubator isn't a token.
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(inc[1])]);
+            let copy = cast_resolve(t, P0, "Copy Artifact", &[]);
+            assert!(t.obj_now(copy).chars.has_subtype("Incubator"));
             t.answer_targets(P0, &[obj(inc[0])]);
             assert_eq!(connect(t, &[c]), 1);
-            let no = [theirs, soldier, bears, c].map(obj);
-            offered_targets(t, &[obj(inc[0]), obj(inc[1])], &no);
-            assert_eq!(target_bounds(t), (0, 1));
+            let no = [theirs, soldier, bears, c, t.g.current(copy)].map(obj);
+            offers_n(t, (0, 1), &[obj(inc[0]), obj(inc[1])], &no);
             t.resolve_all();
             is_tok(t, P0, inc[0], "3/3 Phyrexian artifact creature");
             assert!(t.obj_now(inc[1]).chars.has_subtype("Incubator"), "one");
@@ -182,7 +190,7 @@ fn combat_damage_to_a_player_or_battle() {
             my_next_main(t);
             t.answer_targets(P0, &[]);
             assert_eq!(connect(t, &[c]), 1);
-            offered_targets(t, &[obj(inc[1])], &[obj(inc[0])]);
+            offers_n(t, (0, 1), &[obj(inc[1])], &[obj(inc[0])]);
             t.resolve_all();
             assert!(!t.obj_now(inc[1]).chars.is_creature(), "up to one");
         }),
@@ -204,9 +212,10 @@ fn combat_damage_draws_cards() {
                 let mut t = TestGame::new(2);
                 let c = old_perm(&mut t, n);
                 enters(&mut t);
-                let h = t.hand_size(P0);
+                let (h, h1) = (t.hand_size(P0), t.hand_size(P1));
                 assert_eq!(connect(&mut t, &[c]), 1);
                 t.resolve_all();
+                assert_eq!(t.hand_size(P1), h1, "you draw");
                 t.hand_size(P0) - h
             };
             assert_eq!(run(&|_| ()), 0);
@@ -221,16 +230,20 @@ fn combat_damage_draws_cards() {
             );
             assert_eq!(
                 run(&|t| {
-                    etb(t, P0, "Grizzly Bears");
-                    let b = etb(t, P0, "Memnite");
-                    etb(t, P0, "Memnite");
-                    kill(t, b);
-                    let c = t.named_on_battlefield("Memnite")[0];
-                    kill(t, c);
+                    for _ in 0..2 {
+                        let b = etb(t, P0, "Grizzly Bears");
+                        kill(t, b);
+                    }
                 }),
                 1,
-                "three entered, though two are gone"
+                "two entered, though they are gone"
             );
+            let three = |t: &mut TestGame| {
+                for _ in 0..3 {
+                    etb(t, P0, "Grizzly Bears");
+                }
+            };
+            assert_eq!(run(&three), 1, "or more");
             // Two that entered in the turn before.
             etb(t, P0, "Grizzly Bears");
             etb(t, P0, "Grizzly Bears");
@@ -245,7 +258,7 @@ fn combat_damage_draws_cards() {
         ("Shoreline Looter", |_, n| {
             cr!("701.9b");
             plain_trigger(n);
-            for (k, left) in [(6, 1), (7, 2)] {
+            for (k, left) in [(6, 1), (7, 2), (8, 2)] {
                 let mut t = TestGame::new(2);
                 let c = t.battlefield(P0, n);
                 for _ in 0..k {
@@ -255,11 +268,13 @@ fn combat_damage_draws_cards() {
                     t.graveyard(P1, "Forest");
                 }
                 let old = t.hand(P0, "Memnite");
+                t.hand(P1, "Memnite");
                 t.library_top(P0, "Island");
                 t.answer_choose(P0, &[obj(old)]);
                 swing(&mut t, &[c]);
                 assert_eq!(t.hand_size(P0), left, "{k} cards in the graveyard");
-                assert_eq!(t.graveyard_size(P0), 7);
+                assert_eq!(t.graveyard_size(P0), k.max(7));
+                assert_eq!((t.hand_size(P1), t.graveyard_size(P1)), (1, 9));
                 if k == 6 {
                     assert_eq!(offered_names(&t, P0), ["Island", "Memnite"]);
                     assert_eq!(hand_names(&t, P0), ["Island"], "draw, then discard");
@@ -306,6 +321,7 @@ fn combat_damage_draws_cards() {
             plain_trigger(n);
             let c = with_p1p1(t, P0, n, 1);
             let old = t.hand(P0, "Memnite");
+            t.hand(P1, "Memnite");
             stack_library(t, P0, &["Forest", "Island", "Swamp", "Plains"]);
             assert_eq!(connect(t, &[c]), 1);
             t.g.add_counters(obj(c), "+1/+1", 1, None);
@@ -318,6 +334,7 @@ fn combat_damage_draws_cards() {
             );
             assert_eq!(hand_names(t, P0), ["Forest", "Island", "Swamp"]);
             assert_eq!(t.zone(old), Zone::Graveyard(P0));
+            only_you(t, 1);
         }),
         // "Deathtouch, ascend. Whenever this creature deals combat damage to a player, if you
         // have the city's blessing, draw a card."
@@ -354,10 +371,10 @@ fn combat_damage_draws_cards() {
                 exile_it(t, l);
             }
             t.settle();
-            let h = t.hand_size(P0);
+            let (h, h1) = (t.hand_size(P0), t.hand_size(P1));
             assert_eq!(connect(t, &[c]), 1);
             t.resolve_all();
-            assert_eq!(t.hand_size(P0), h + 1);
+            assert_eq!((t.hand_size(P0), t.hand_size(P1)), (h + 1, h1));
         }),
         // "Flying. Whenever this creature deals combat damage to a player, roll a d20. Draw
         // cards equal to the result. You have no maximum hand size for the rest of the game."
@@ -368,10 +385,15 @@ fn combat_damage_draws_cards() {
             t.g.dice.loaded.push_back(13);
             swing(t, &[c]);
             let rolls = t.g.turn_events.iter().filter_map(|e| match e {
-                Event::DieRolled { sides, result, .. } => Some((*sides, *result)),
+                Event::DieRolled {
+                    player,
+                    sides,
+                    result,
+                    ..
+                } => Some((*player, *sides, *result)),
                 _ => None,
             });
-            assert_eq!(rolls.collect::<Vec<_>>(), [(20, 13)]);
+            assert_eq!(rolls.collect::<Vec<_>>(), [(P0, 20, 13)]);
             assert_eq!(hands(t), [13, 0]);
             // The rest of the game, though the Dragon is gone; only you.
             kill(t, c);
@@ -415,13 +437,13 @@ fn combat_damage_makes_players_lose_life_or_discard() {
             *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
             for a in ["Sol Ring", "Memnite", "Darksteel Citadel"] {
-                t.battlefield(P1, a);
+                t.battlefield(P2, a);
             }
-            t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P2, "Grizzly Bears");
             t.lands(P0, "Sol Ring", 4);
-            t.lands(P2, "Sol Ring", 5);
-            swing(t, &[c]);
-            assert_eq!(lives(t), [20, 20 - 2 - 3, 20]);
+            t.lands(P1, "Sol Ring", 5);
+            combat(t, &[(c, pl(P2))], &[]);
+            assert_eq!(lives(t), [20, 20, 20 - 2 - 3]);
         }),
         // "Flying. Whenever this creature deals combat damage to a player, that player loses
         // life equal to the number of creatures they control unless they sacrifice a creature
@@ -455,6 +477,9 @@ fn combat_damage_makes_players_lose_life_or_discard() {
             assert_eq!(yes_asked(&t, P1), 1);
             assert!(t.on_battlefield(a) && t.on_battlefield(b));
             assert_eq!(lives(&t), [20, 15 - 3], "three creatures");
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P2, true);
+            only_p2(&mut t, c);
         }),
         // "Flying. When this creature enters, return a blue or black creature you control to
         // its owner's hand. Whenever this creature deals combat damage to a player, look at
@@ -479,6 +504,8 @@ fn combat_damage_makes_players_lose_life_or_discard() {
                     .iter()
                     .any(|e| matches!(e, Event::Discarded { player, .. } if *player == P1));
             assert!(discarded, "P1 discards it");
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Whenever this creature deals combat damage to a player, that player discards a card
         // and you draw a card."
@@ -502,6 +529,8 @@ fn combat_damage_makes_players_lose_life_or_discard() {
             let h = t.hand_size(P0);
             swing(t, &[c]);
             assert_eq!(hands(t), [h + 1, 0]);
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "First strike. Whenever this creature deals combat damage to a player, that player
         // discards a card at random. {B}: Regenerate this creature."
@@ -528,6 +557,8 @@ fn combat_damage_makes_players_lose_life_or_discard() {
                 }
             }
             assert_eq!(seen.len(), 2, "either card");
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Flying. Hellbent — Whenever this creature deals combat damage to a player, if you
         // have no cards in hand, that player discards a card at random."
@@ -554,6 +585,8 @@ fn combat_damage_makes_players_lose_life_or_discard() {
             t.hand(P0, "Island");
             t.resolve_all();
             assert_eq!(t.hand_size(P1), h + 1, "it drew for its turn, no discard");
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
     ]);
 }
@@ -600,6 +633,13 @@ fn combat_damage_moves_library_cards() {
             exile_it(t, m);
             t.resolve_all();
             assert_eq!(gys(t), [0, 4, 0], "two as it resolves");
+            my_next_main(t);
+            t.lands(P0, "Sol Ring", 2);
+            swing(t, &[c]);
+            assert_eq!(gys(t), [0, 8, 0], "four artifacts: three or more");
+            my_next_main(t);
+            combat(t, &[(c, pl(P2))], &[]);
+            assert_eq!(gys(t), [0, 8, 4], "that player");
         }),
         // "Menace. Whenever this Vehicle deals combat damage to a player, mill four cards. You
         // may put a permanent card from among them onto the battlefield. Crew 2."
@@ -632,10 +672,13 @@ fn combat_damage_moves_library_cards() {
                 assert_eq!(t.zone(lib[4]), Zone::Library(P0), "four cards");
                 assert_eq!(t.on_battlefield(lib[1]), take);
                 assert_eq!(t.graveyard_size(P0), 5 - take as usize, "taken: {take}");
+                only_you(&t, 0);
                 if take {
                     // One permanent card of those milled this way.
                     assert_eq!(offered_names(&t, P0), ["Forest", "Hill Giant", "Sol Ring"]);
+                    assert_eq!(choice_max(&t, P0), 1);
                     assert_eq!(t.obj_now(lib[1]).controller, P0);
+                    assert!(!tapped(&t, lib[1]));
                 }
             }
         }),
@@ -676,6 +719,7 @@ fn combat_damage_moves_library_cards() {
             assert_eq!(t.pt(c), (2, 2));
             swing(t, &[c]);
             assert_eq!(surveils(t), [3]);
+            only_you(t, 0);
             assert_eq!(
                 (t.zone(l[0]), t.zone(l[2])),
                 (Zone::Graveyard(P0), Zone::Graveyard(P0))
@@ -703,6 +747,8 @@ fn combat_damage_moves_library_cards() {
             assert_eq!(t.zone(l[1]), Zone::Graveyard(P1));
             assert_eq!(t.g.current(l[0]), top(t, P1), "the other stays on top");
             assert_eq!(gys(t), [0, 1]);
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Flying. Whenever this creature deals combat damage to a player, you gain 1 life and
         // surveil 1. Disguise {4}{B}."
@@ -715,6 +761,7 @@ fn combat_damage_moves_library_cards() {
             swing(t, &[c]);
             assert_eq!(lives(t), [21, 17]);
             assert_eq!(surveils(t), [1]);
+            only_you(t, 0);
             assert_eq!(t.zone(l[0]), Zone::Graveyard(P0));
             assert_eq!(top(t, P0), l[1]);
         }),
@@ -746,6 +793,8 @@ fn combat_damage_takes_or_creates_permanents() {
             my_next_main(t);
             assert!(theirs.iter().all(|x| t.obj_now(*x).controller == P0));
             assert_eq!(t.obj_now(late).controller, P1);
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Whenever this creature deals combat damage to a player, that player sacrifices a
         // permanent of their choice."
@@ -766,6 +815,8 @@ fn combat_damage_takes_or_creates_permanents() {
             );
             assert_eq!(t.zone(f), Zone::Graveyard(P1));
             assert_eq!(gys(t), [0, 1], "one permanent");
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Menace. Whenever this creature deals combat damage to a player, open an
         // Attraction."
@@ -857,7 +908,7 @@ fn combat_damage_takes_or_creates_permanents() {
             );
             for x in &l[..2] {
                 let o = t.obj_now(*x);
-                assert!(t.on_battlefield(*x) && o.face_down);
+                assert!(t.on_battlefield(*x) && o.face_down && !o.tapped);
                 assert_eq!((o.controller, o.owner), (P0, P1), "under your control");
                 assert_eq!(t.pt(*x), (2, 2));
                 assert_eq!(o.chars.subtypes.iter().collect::<Vec<_>>(), ["Cyberman"]);
@@ -886,6 +937,10 @@ fn combat_damage_takes_or_creates_permanents() {
             assert_eq!(o.controller, P0);
             kill(t, l[0]);
             assert_eq!(t.zone(l[0]), Zone::Graveyard(P1), "its owner's graveyard");
+            let (mut t, v) = two_opponents(n);
+            let w = t.battlefield(P0, "Craw Wurm");
+            crew(&mut t, v, &[w]);
+            only_p2(&mut t, v);
         }),
     ]);
 }
@@ -910,6 +965,7 @@ fn combat_damage_with_other_effects() {
                 (m.count(ManaType::U), m.count(ManaType::G), m.total())
             };
             assert_eq!(pool(t), (3, 1, 4), "that much blue mana");
+            assert_eq!(t.g.player(P1).mana_pool.total(), 0);
             at(t, P0, Step::EndOfCombat);
             assert_eq!(pool(t), (3, 0, 3), "other mana is lost");
             at(t, P0, Step::End);
@@ -930,21 +986,21 @@ fn combat_damage_with_other_effects() {
             plain_trigger(n);
             *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
-            let theirs = t.battlefield(P1, "Grizzly Bears");
-            let p2s = t.battlefield(P2, "Grizzly Bears");
+            let theirs = t.battlefield(P2, "Grizzly Bears");
+            let p1s = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Grizzly Bears");
-            swing(t, &[c]);
-            for x in [theirs, p2s, mine] {
+            combat(t, &[(c, pl(P2))], &[]);
+            for x in [theirs, p1s, mine] {
                 t.g.tap(x);
             }
             at(t, P1, Step::Upkeep);
-            assert!(tapped(t, theirs), "skipped");
+            assert!(!tapped(t, p1s), "that player only");
             at(t, P2, Step::Upkeep);
-            assert!(!tapped(t, p2s), "that player only");
+            assert!(tapped(t, theirs), "skipped");
             at(t, P0, Step::Upkeep);
             assert!(!tapped(t, mine));
             assert!(!t.on_battlefield(c), "the only Snake");
-            at(t, P1, Step::Upkeep);
+            at(t, P2, Step::Upkeep);
             assert!(!tapped(t, theirs), "only the next one");
         }),
         // "Flying, vigilance. Ceaseless Tempest — Whenever Storm deals combat damage to a
@@ -1057,8 +1113,9 @@ fn combat_damage_with_other_effects() {
                 t.answer_choose(P0, &[obj(bears)]);
                 swing(&mut t, &[c]);
                 t.clear_answers();
-                let tk = t.g.player(P0).counter(mtg_engine::types::counters::TICKET);
-                assert_eq!(yes_asked(&t, P0), 1);
+                let tickets = |p| t.g.player(p).counter(mtg_engine::types::counters::TICKET);
+                let tk = tickets(P0);
+                assert_eq!((yes_asked(&t, P0), tickets(P1)), (1, 0));
                 if accept {
                     offered_choice(&t, &[obj(bears), obj(c)], &[obj(land), obj(theirs)]);
                     assert_eq!((t.pt(bears), tk), ((6, 5), 0));
@@ -1105,6 +1162,10 @@ fn combat_damage_with_other_effects() {
             t.answer_yes(P0, true);
             t.resolve_all();
             assert_eq!((yes_asked(t, P0), t.graveyard_size(P1)), (2, 1), "no Swamp");
+            let (mut t, c) = two_opponents(n);
+            t.battlefield(P0, "Swamp");
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
         // "Whenever this creature deals combat damage to a player, if you control an Island,
         // you may draw a card."
@@ -1122,10 +1183,10 @@ fn combat_damage_with_other_effects() {
             assert_eq!(connect(t, &[c]), 0, "an opponent's Island, not yours");
             my_next_main(t);
             let i = t.battlefield(P0, "Island");
-            let h = t.hand_size(P0);
+            let (h, h1) = (t.hand_size(P0), t.hand_size(P1));
             t.answer_yes(P0, true);
             swing(t, &[c]);
-            assert_eq!(t.hand_size(P0), h + 1);
+            assert_eq!((t.hand_size(P0), t.hand_size(P1)), (h + 1, h1));
             my_next_main(t);
             t.answer_yes(P0, false);
             swing(t, &[c]);
