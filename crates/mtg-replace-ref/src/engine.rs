@@ -802,6 +802,11 @@ impl<'a> Engine<'a> {
                 n as u32 >= *at_least
             }
             Condition::YourLibraryEmpty => self.library_top(cx.you, usize::MAX).is_empty(),
+            Condition::APlayerHasLifeAtMost { life } => self
+                .state
+                .players
+                .iter()
+                .any(|p| !p.left_game && p.life <= *life),
             Condition::YourLibraryAtLeastEventAmount => {
                 self.library_top(cx.you, usize::MAX).len() as u32 >= ev.amount()
             }

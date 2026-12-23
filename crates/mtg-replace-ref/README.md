@@ -188,7 +188,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
    possible. A player's own simultaneous events are taken in input order.
 3. **One simultaneous step.** What replaces one of several simultaneous events is part of
    that simultaneous event (614.6: the replaced event "never happens. A modified event
-   occurs instead"): Kalitas's exile and Zombie, umbra armor's removal of damage and
+   occurs instead"). For a single event an official answer says so: when Thalia, Heretic
+   Cathar would die and Kalitas replaces that, "Thalia ends up exiled and the token that was
+   created enters the battlefield tapped" by Thalia's ability (Nathan Long, Magic Rules
+   NetRep, January 4, 2018, https://apps.magicjudges.org/forum/topic/40342/; not in
+   `data/`). For several events at once: Kalitas's exile and Zombie, umbra armor's removal of damage and
    destruction of the Aura, and the other creatures dying are one group. So the effects
    that apply to any of it are those that existed as the step was proposed (614.4:
    "Replacement effects must exist before the appropriate event occurs"): Kalitas's Zombie
@@ -222,6 +226,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
      paid for, so that the cost is finished before the permanent enters. Taking the cost for
      a part of the entering, as the first of these readings does for which effects exist,
      would put the draws after it.
+   What a choice made for one entering permanent sees of another's cost is in reading 15.
    What the rules put after the event stays after it: card draws ("if there are any
    parts of the original event that haven't been replaced, those parts occur first, then
    the card draws happen one at a time", 121.7) and what the replacing sequence has after
@@ -308,7 +313,10 @@ library's cards that are entering aren't milled or exiled (614.13b).
     after the payment: Land Equilibrium applied after Heart of Yavimaya's replacement
     counts the lands without the sacrificed Forest (applied before it, it counts the
     Forest). Land Equilibrium's ruling ("After applying one, if the other one would
-    still be applicable, it's then applied") leaves the moment open.
+    still be applicable, it's then applied") leaves the moment open. So do the rules for
+    the costs of other permanents entering at the same time, which are paid with it
+    (reading 3) and so are seen too by an effect applied after the payment; one applied
+    before it doesn't see them (reading 15).
 13. **"The first one they draw."** "If an opponent would draw a card except the first one
     they draw in each of their draw steps" (Notion Thief, Chains of Mephistopheles)
     counts the cards the player has drawn in the step: the exemption lasts until they
@@ -348,6 +356,24 @@ library's cards that are entering aren't milled or exiled (614.13b).
     card revealed from the hand ("If a Plains or Island is entering the battlefield from
     your hand at the same time as Port Town, you may reveal the other land"); nothing
     rules on copies.
+    Likewise, a choice or condition of one entering permanent doesn't see what an effect
+    applied earlier, for another permanent entering at the same time, has sacrificed,
+    discarded or paid: Clone can copy the creature that Thunder-Thrash Elder, entering with
+    it, devours, whichever effect is applied first. (What that effect chose can't be chosen
+    again to be moved, 614.13a.) The rules don't say, and two rulings point different ways:
+    - For it, Lakeside Shack's (2024-09-20): if it enters at the same time as Breeding Pool,
+      "use the life totals of all players before choices are made for that shock land's
+      replacement effect", so it "will enter tapped whether or not you choose to pay life".
+    - Against it, Thief of Blood's (2015-11-04; "As this creature enters, remove all counters
+      from all permanents. This creature enters with a +1/+1 counter on it for each counter
+      removed this way"): of several entering together, "you can apply the replacement effect
+      of any of them. That one will enter with additional +1/+1 counters due to its own
+      ability and the others will not." The first effect applied has done its removing when
+      the next is applied.
+    They don't settle it. Both can hold under this reading: a counter can be removed only
+    once, as an object can be sacrificed only once, so the second Thief has removed none,
+    without looking at a changed game. Neither is about choosing an object that an earlier
+    effect moves. The reference doesn't model Thief of Blood.
 16. **Who puts counters when the input doesn't say.** A `put_counters` event without
     `by`: the player controlling the object (its owner if it has none), or the player
     the counters are put on. Counters an effect's instruction puts (a `put_counters`
@@ -416,12 +442,17 @@ library's cards that are entering aren't milled or exiled (614.13b).
       So it is an effect that modifies how the permanent enters, and applying it has the
       player choose an object that will change zones. (Read otherwise, a Forest that is
       being destroyed in the same event could be sacrificed too, two moves of one object,
-      400.6.) An official answer applies 614.13a to such a cost (Callum Milne, Rules NetRep,
-      August 4, 2015, https://apps.magicjudges.org/forum/topic/19866/; not in `data/`):
+      400.6.) An official answer, which names no rule, has it so for such a cost (Callum
+      Milne, August 4, 2015, https://apps.magicjudges.org/forum/topic/19866/; not in `data/`):
       Loxodon Smiter is discarded to Mind Rot together with a land card and is put onto the
       battlefield instead, entering as a copy of Mox Diamond. "The land has already been
       chosen to be discarded to Mind Rot, and so cannot also be chosen to be discarded for
-      the Moxodon's ability."
+      the Moxodon's ability." Another treats such an ability as 614.12 does those that modify
+      how a permanent enters: asked whether Scorched Ruins ("If this land would enter,
+      sacrifice two untapped lands instead") needs the sacrifice under Blood Sun, it answers
+      that "if the land will not have one of the abilities printed on it once it's on the
+      battlefield, that ability does not apply as that land is entering the battlefield"
+      (Callum Milne, January 23, 2018, https://apps.magicjudges.org/forum/topic/41038/).
     - Choices that move nothing aren't restricted: what to copy (reading 15), a color or a
       player, what to reveal (Port Town's ruling: a land entering at the same time).
       Neither are the choices of other instructions in the step ("each player sacrifices a
@@ -531,7 +562,9 @@ the same damage event, CR 120.4d with both its examples (reading 23; `life_floor
 attempted draw isn't a card drawn, CR 121.1 (reading 13); a player losing and leaving the
 game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5, 800.4a–b,
 800.4h (readings 10 and 24; `leaving_the_game`); two "sacrifice a permanent" in one step
-(reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`).
+(reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
+"a player has N or less life" (Lakeside Shack):
+`{"kind": "a_player_has_life_at_most", "life": 13}`.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
