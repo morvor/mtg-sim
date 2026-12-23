@@ -117,6 +117,17 @@ pub fn draws_cards(e: &Effect) -> bool {
     }
 }
 
+/// Whether there are `count` objects matching `filter` that can be chosen to be moved (CR
+/// 614.13a: not those that already change zones as a permanent enters).
+fn enough_to_move(g: &Game, filter: &Filter, count: &Value, ctx: &Ctx) -> bool {
+    let there = g
+        .objects_matching(filter, ctx)
+        .into_iter()
+        .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
+        .count();
+    there as i64 >= g.eval_value(count, ctx)
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
@@ -180,7 +191,7 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     ..
                 },
             ..
-        } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
+        } => enough_to_move(g, filter, count, ctx),
         // Exiling, or choosing to reveal or discard, N cards the player chooses ("you may
         // exile two cards from your graveyard. If you do, ...") needs N to choose from: an
         // action that can't be performed in full isn't offered (as for moving them).
@@ -193,8 +204,8 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     ..
                 },
             ..
-        }
-        | Effect::Store {
+        } => enough_to_move(g, filter, count, ctx),
+        Effect::Store {
             sel:
                 Sel::Choose {
                     filter,

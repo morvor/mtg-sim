@@ -8,6 +8,7 @@
 use crate::ability::*;
 use crate::card::CardDef;
 use crate::decision::{Answer, Decision};
+use crate::entry_actions::InsteadOfEntering;
 use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::*;
@@ -714,10 +715,9 @@ impl Game {
                                 g.replacement_candidates(&ev2, &applied, CandScope::EntryOnly);
                             // Effects that applied to the permanent at an earlier step (as the
                             // event was proposed, or after another one made them applicable)
-                            // still apply, whatever happened to what generated them meanwhile:
-                            // applying another one removed it (an "as this enters, return a
-                            // permanent" choice returning Rhythm of the Wild) or turned it face
-                            // down (Ixidron's). But each must still apply to the permanent as
+                            // still apply, whatever happens to what generated them (what the
+                            // effects have players do is done only once all are applied, see
+                            // `entry_actions.rs`). But each must still apply to the permanent as
                             // it would now exist (CR 614.12, 616.1f). See [`EntrySnapshot`].
                             let still_applying: Vec<Candidate> = match snap.as_deref() {
                                 Some(sn) if sn.enters_the_same_way(&m) => sn
@@ -1371,7 +1371,10 @@ impl Game {
         // black Zombie creature token" carried out for a Kalitas, Traitor of Ghet dying with
         // another: the other's effect still applies to the creatures dying at the same
         // time, as Kalitas's ruling has it for a Kalitas dying with them).
-        if let Some(batch) = &self.zones.batch_statics {
+        // Likewise the abilities of an object leaving in an event that happens alone, for
+        // the instructions that replace it (`ZoneState::instead_statics`).
+        let batches = [&self.zones.batch_statics, &self.zones.instead_statics];
+        for batch in batches.into_iter().flatten() {
             for (s, c, _, a, d) in batch {
                 if !self.is_live(*s)
                     && !sources
@@ -2719,16 +2722,19 @@ impl Game {
                 let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
                     (
                         std::mem::take(&mut self.zones.leaving_together),
-                        std::mem::take(&mut self.zones.entry_sacrifices),
+                        self.zones.hide_claimed_objects(),
                     )
                 });
                 // What it does happens as the permanent enters, before the instructions
                 // other effects left for after its entering (CR 614.6).
+                // What it says to do is only recorded (`entry_actions.rs`).
+                let recording = self.zones.recording_entry.replace(m.obj);
                 self.rider_scope(|g| g.exec(&e, &mut c));
-                if let Some((leaving, sacrifices)) = unmoved {
+                self.zones.recording_entry = recording;
+                if let Some((leaving, hidden)) = unmoved {
                     self.zones.leaving_together = leaving;
-                    let added = std::mem::replace(&mut self.zones.entry_sacrifices, sacrifices);
-                    self.zones.entry_sacrifices.extend(added);
+                    let shown = std::mem::replace(&mut self.zones.entry_actions, hidden);
+                    self.zones.entry_actions.extend(shown);
                 }
                 let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.effects)
                     .into_iter()
@@ -3315,12 +3321,23 @@ impl Game {
                     self.post_replacement_effects.push((c, *effect));
                     return vec![];
                 }
-                self.repl_context.push(applied.to_vec());
-                // The instructions effects applied earlier left for after the modified
-                // event wait for it: the events these instructions cause (Heart of
-                // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
-                self.rider_scope(|g| g.exec(&effect, &mut c));
-                self.repl_context.pop();
+                // The object whose own destruction or zone change is replaced.
+                let own = match &ev {
+                    ReplEvent::Move(m) => Some(m.obj),
+                    ReplEvent::Destroy { obj, .. } => Some(*obj),
+                    _ => None,
+                };
+                // What's done instead of a permanent's entering is done once how those
+                // entering with it enter is worked out (`entry_actions.rs`).
+                let entering = matches!(&ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
+                match self.zones.entry_insteads.as_mut() {
+                    Some(later) if entering => later.push(InsteadOfEntering {
+                        ctx: c,
+                        effect: *effect,
+                        applied: applied.to_vec(),
+                    }),
+                    _ => self.do_instead(c, &effect, applied.to_vec(), own),
+                }
                 vec![]
             }
             (ReplacementAction::Also(effect), ev) => {
@@ -3331,6 +3348,48 @@ impl Game {
             }
             (_, ev) => vec![ev],
         }
+    }
+
+    /// Carries out the instructions that replace an event. `applied`: the effects already
+    /// applied to it (CR 614.5). `own`: the object whose destruction or zone change it is.
+    /// They're part of the event, also of one that happens alone: that object's replacement
+    /// effects, which exist as it's proposed, apply to them (CR 614.4, 614.6;
+    /// [`ZoneState::instead_statics`]), so Kalitas's Zombie enters tapped when the creature
+    /// dying alone is Thalia, Heretic Cathar. (Those of another permanent the instructions
+    /// move don't: Lich's Mirror shuffles a Nefarious Lich into the library, "then" the
+    /// player draws seven cards and their life total becomes 20.)
+    pub(crate) fn do_instead(
+        &mut self,
+        mut c: Ctx,
+        effect: &Effect,
+        applied: Vec<ReplKey>,
+        own: Option<ObjectId>,
+    ) {
+        let prev_batch = self.open_batch_statics(false);
+        let alone = self.zones.batch_statics.is_none() && self.zones.instead_statics.is_none();
+        if alone {
+            if self.dirty {
+                self.recompute();
+            }
+            self.zones.instead_statics = Some(
+                self.statics
+                    .replacements
+                    .iter()
+                    .filter(|b| Some(b.0) == own)
+                    .cloned()
+                    .collect(),
+            );
+        }
+        self.repl_context.push(applied);
+        // The instructions effects applied earlier left for after the modified event wait
+        // for it: the events these instructions cause (Heart of Yavimaya's Forest sacrifice)
+        // don't run them (CR 614.6, 616.1).
+        self.rider_scope(|g| g.exec(effect, &mut c));
+        self.repl_context.pop();
+        if alone {
+            self.zones.instead_statics = None;
+        }
+        self.zones.batch_statics = prev_batch;
     }
 
     /// `amount` of the damage `source` would deal to `from` is dealt to `to` instead (CR

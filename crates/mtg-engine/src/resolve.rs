@@ -28,7 +28,10 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        if ctx.entering.is_some() && self.effect_on_entering_object(e, ctx) {
+        if ctx.entering.is_some()
+            && (self.effect_on_entering_object(e, ctx)
+                || crate::entry_actions::instruct(self, e, ctx))
+        {
             return;
         }
         // CR 611.2b: the "for as long as" duration of the continuous effect this

@@ -85,6 +85,7 @@ pub mod duration_refs;
 pub mod duration_windows;
 pub mod end_turn;
 pub mod entering_counters;
+pub mod entry_actions;
 pub mod entry_costs;
 pub mod entry_replacement_order;
 pub mod eval;

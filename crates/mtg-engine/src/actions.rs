@@ -91,6 +91,12 @@ impl Game {
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
         let mut moves = crate::zones::contradictory_moves(self, moves);
+        // What an "as this enters" effect being applied has players move moves as the
+        // permanent enters.
+        if let Some(recorded) = crate::entry_actions::moved(self, &moves) {
+            let started = recorded.iter().map(|o| o.is_some()).collect();
+            return (recorded, started);
+        }
         // Apply replacement effects to each move individually.
         let mut finals: Vec<(usize, ReplEvent)> = Vec::new();
         let mut started = vec![false; moves.len()];
@@ -116,7 +122,9 @@ impl Game {
         };
         let prev_leaving_together =
             std::mem::replace(&mut self.zones.leaving_together, leaving_together);
-        let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
+        let prev_recording = self.zones.recording_entry.take();
+        let prev_entry_actions = std::mem::take(&mut self.zones.entry_actions);
+        let prev_insteads = self.zones.entry_insteads.replace(vec![]);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
         // CR 614.4: the static replacement effects that exist as these events are proposed
@@ -214,19 +222,26 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
-        self.zones.batch_statics = prev_batch_statics;
         self.zones.leaving_together = prev_leaving_together;
         let log = crate::replace_log::batch_end(&log);
+        // How they enter is worked out, with every other object still where it is: what
+        // that has players do is done now, as they enter (`entry_actions.rs`).
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
         let payments = std::mem::replace(&mut self.zones.entry_payments, prev_entry_payments);
-        crate::entry_costs::pay_deferred(self, payments);
-        // Permanents sacrificed as these objects enter (devour) are sacrificed at the same
-        // time, before any of them enters (CR 702.82a).
-        let sacrifices = std::mem::replace(&mut self.zones.entry_sacrifices, prev_entry_sacrifices);
-        if !sacrifices.is_empty() {
-            self.sacrifice_simultaneously(&sacrifices);
+        // (The instructions effects left for after the objects enter wait for it.)
+        self.rider_scope(|g| crate::entry_costs::pay_deferred(g, payments, &finals));
+        // Permanents sacrificed as these objects enter (devour), cards exiled, ... all move
+        // at the same time, before any of them enters (CR 702.82a).
+        let acts = std::mem::replace(&mut self.zones.entry_actions, prev_entry_actions);
+        self.rider_scope(|g| crate::entry_actions::perform(g, acts, &mut finals));
+        // Then what's done instead of some of them entering.
+        let insteads = std::mem::replace(&mut self.zones.entry_insteads, prev_insteads);
+        for i in insteads.into_iter().flatten() {
+            self.do_instead(i.ctx, &i.effect, i.applied, None);
         }
+        self.zones.recording_entry = prev_recording;
+        self.zones.batch_statics = prev_batch_statics;
         // CR 613.7m: objects entering the battlefield simultaneously get timestamps in
         // APNAP order.
         self.order_simultaneous_entries(&mut finals);
@@ -1524,6 +1539,12 @@ impl Game {
         if moves.is_empty() {
             return out;
         }
+        if let Some(recorded) = crate::entry_actions::discarded(self, &moves, cause) {
+            for (i, card) in moved.into_iter().zip(recorded) {
+                out[i] = card;
+            }
+            return out;
+        }
         let news = self.move_objects(moves);
         for (i, new) in moved.into_iter().zip(news) {
             // The card is discarded even if a replacement effect puts it elsewhere
@@ -2079,6 +2100,9 @@ impl Game {
             Entity::Object(o) => self.obj(o).counter(kind),
             Entity::Player(p) => self.player(p).counter(kind),
         };
+        if let Some(k) = crate::entry_actions::counters_removed(self, target, kind, have, n, by) {
+            return k;
+        }
         let k = have.min(n);
         if k == 0 {
             return 0;

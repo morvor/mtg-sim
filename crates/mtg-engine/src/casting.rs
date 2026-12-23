@@ -4467,6 +4467,7 @@ impl Game {
                 self.objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| self.obj(*o).controller == p)
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .count()
                     >= n
             }
@@ -5135,6 +5136,7 @@ impl Game {
                     .objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| self.obj(*o).controller == p)
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 let pick =
                     self.ask_objects(p, src, "Choose permanents to return (cost)", cands, n, n);

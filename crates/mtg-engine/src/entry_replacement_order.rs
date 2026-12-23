@@ -28,25 +28,25 @@
 //! away from one, whichever is applied first. (What such an effect counts, Master
 //! Biomancer's power, is still counted as it's applied.)
 //!
-//! The order matters only when applying one permanent's effects can change what another's
-//! do: one of them acts on the game as it's applied (Thief of Blood removes every
-//! counter, Sutured Ghoul exiles cards from a graveyard, Ixidron turns creatures face
-//! down, Lotus Vale's "sacrifice two untapped lands instead") and another one reads the
-//! game or acts on it too (Golgari Grave-Troll counts the creature cards in its owner's
-//! graveyard, Clone chooses a creature to copy, a second Thief of Blood, an effect another
-//! permanent generates, which can count something about that permanent). Choices,
-//! conditions and life or energy payments (paid once all the choices are made, CR 614.12b,
-//! `entry_costs.rs`) change nothing as they're made, so
-//! permanents with only such effects, or only effects that read the game, are applied in
-//! the order of the moves without a question. When the order can matter, the player is
-//! asked, before each of those permanents' effects are applied, which of the remaining
-//! ones comes next (616.1f: "this process is repeated"), with the next one in the order
-//! of the moves as the default (interpretation `simultaneous-entries-ordered-by-controller`).
+//! Applying one of them changes nothing in the game: what it says to do is done as the
+//! permanents enter, once how all of them enter is worked out (`entry_actions.rs`). So a
+//! Golgari Grave-Troll counts the creature cards a Sutured Ghoul entering with it exiles,
+//! and a Clone can copy a creature Ixidron turns face down, whichever is applied first. The
+//! order matters only when two or more of the permanents use something up: one that a first
+//! one's effect is to sacrifice, exile, discard or return, or a counter it's to remove,
+//! can't be used by the next one's (CR 614.13a; two Thieves of Blood, Lotus Vale and
+//! Scorched Ruins with three untapped lands). Then the player is asked, before each of
+//! those permanents' effects are applied, which of the remaining ones comes next (616.1f:
+//! "this process is repeated"), with the next one in the order of the moves as the default
+//! (interpretation `simultaneous-entries-ordered-by-controller`). The same goes for an
+//! effect the engine doesn't know to change nothing as it's applied, with any other that
+//! reads the game.
 
 use crate::ability::{CostPart, Effect, ReplacementAction, Value};
 use crate::decision::{Answer, Decision};
 use crate::game::Game;
 use crate::object::Zone;
+use crate::procedures::Procedure;
 use crate::replacement::{ControllerChanged, EntrySnapshot, MoveEv, ReplEvent};
 use crate::types::PlayerId;
 use std::rc::Rc;
@@ -66,8 +66,11 @@ enum Reach {
     /// number of additional +1/+1 counters on it equal to Master Biomancer's power") can
     /// depend on that permanent too.
     Reads,
-    /// Changes the game as it's applied: removes counters, exiles or sacrifices objects,
-    /// returns a permanent to its owner's hand, turns permanents face down.
+    /// Uses up objects or counters another one could use: removes counters, exiles,
+    /// sacrifices or discards objects, returns a permanent to its owner's hand (as the
+    /// permanents enter, `entry_actions.rs`).
+    Claims,
+    /// May change the game as it's applied.
     Acts,
 }
 
@@ -96,8 +99,8 @@ fn effect_reach(e: &Effect) -> Reach {
             .unwrap_or(Reach::Plain)
             .max(Reach::Reads),
         // Life and energy are paid once every entering permanent's choices are made
-        // (CR 614.12b); revealing a card changes nothing. Other costs are paid as they're
-        // chosen (`entry_costs.rs`).
+        // (CR 614.12b); revealing a card changes nothing. Other costs use up what they're
+        // paid with (`entry_costs.rs`).
         Effect::PayOptional {
             cost,
             then,
@@ -113,7 +116,11 @@ fn effect_reach(e: &Effect) -> Reach {
                             | CostPart::RevealFromHand { .. }
                     )
                 });
-            let own = if deferred { Reach::Reads } else { Reach::Acts };
+            let own = if deferred {
+                Reach::Reads
+            } else {
+                Reach::Claims
+            };
             own.max(effect_reach(then)).max(effect_reach(otherwise))
         }
         // Remembering a choice or a number, and effects on the entering permanent itself
@@ -129,6 +136,30 @@ fn effect_reach(e: &Effect) -> Reach {
         | Effect::SetX { .. }
         | Effect::OnEntry(_) => Reach::Reads,
         Effect::EnterCopyExtra { effect, .. } => effect_reach(effect).max(Reach::Reads),
+        // Done as the permanents enter; nothing another one's effects use.
+        Effect::TurnFaceDown { .. }
+        | Effect::AddCounters { .. }
+        | Effect::Mill { .. }
+        | Effect::LoseLife { .. }
+        | Effect::AddPlayerCounters { .. }
+        | Effect::CreateEmblem { .. }
+        | Effect::SetDayNight { .. } => Reach::Reads,
+        Effect::Custom(name)
+            if name == crate::kw::pay_any_amount_of_life::PAY_ANY_LIFE
+                || name == crate::kw::hand_graveyard_actions::RECORD_THAT_MANY =>
+        {
+            Reach::Reads
+        }
+        Effect::SacrificeObjects { .. }
+        | Effect::Sacrifice { .. }
+        | Effect::Exile { .. }
+        | Effect::Discard { .. }
+        | Effect::DiscardHand { .. }
+        | Effect::RemoveCounters { .. } => Reach::Claims,
+        Effect::Procedure(p) if matches!(**p, Procedure::EnterAsCopyOfOneExiled { .. }) => {
+            Reach::Claims
+        }
+        Effect::Custom(name) if crate::kw::devour::is_devour(name) => Reach::Claims,
         _ => Reach::Acts,
     }
 }
@@ -147,13 +178,14 @@ fn action_reach(a: &ReplacementAction) -> Reach {
         ReplacementAction::EnterTapped | ReplacementAction::EnterUntapped => Reach::Plain,
         ReplacementAction::EnterWithCounters(_, n) => value_reach(n),
         ReplacementAction::AsEnters(e) => effect_reach(e),
-        // What's done instead of (or besides) entering is done as the effect is applied:
-        // "If this land would enter, sacrifice two untapped lands instead. If you do, put
-        // this land onto the battlefield." (Lotus Vale), "you may discard a land card
-        // instead" (Mox Diamond).
-        ReplacementAction::Instead(e)
-        | ReplacementAction::Also(e)
-        | ReplacementAction::PreventAndThen(_, e) => effect_reach(e).max(Reach::Reads),
+        // What's done instead of entering ("If this land would enter, sacrifice two
+        // untapped lands instead. If you do, put this land onto the battlefield.", Lotus
+        // Vale; "you may discard a land card instead", Mox Diamond) is done once how every
+        // one of them enters is worked out, in the order they were applied.
+        ReplacementAction::Instead(_) => Reach::Claims,
+        ReplacementAction::Also(e) | ReplacementAction::PreventAndThen(_, e) => {
+            effect_reach(e).max(Reach::Reads)
+        }
         ReplacementAction::Then(a, e) => action_reach(a).max(effect_reach(e)),
         // A copy, control or face-down choice reads the game; an event replaced by another
         // (exiled instead) doesn't change it as it's chosen.
@@ -179,9 +211,10 @@ impl EntryOrder {
     /// For the moves (indices into `moves`, processed in `order`): when two or more
     /// objects enter the battlefield together, the effects that would modify how each one
     /// enters, and the moves whose effects their controller orders: for each player with
-    /// two or more permanents entering whose effects reach beyond themselves, one of which
-    /// changes the game as it's applied (see the module docs). `changed`: for each move,
-    /// the control-changing effects already applied to it.
+    /// two or more permanents entering whose effects use something up, or whose effects
+    /// reach beyond themselves while one of them may change the game as it's applied (see
+    /// the module docs). `changed`: for each move, the control-changing effects already
+    /// applied to it.
     pub(crate) fn new(
         g: &mut Game,
         moves: &[MoveEv],
@@ -214,6 +247,7 @@ impl EntryOrder {
                 continue;
             }
             let mut reaching = Vec::new();
+            let mut claiming = Vec::new();
             let mut acts = false;
             for i in mine {
                 let reach = snaps[i]
@@ -234,9 +268,14 @@ impl EntryOrder {
                     reaching.push(i);
                     acts |= reach == Reach::Acts;
                 }
+                if reach == Reach::Claims {
+                    claiming.push(i);
+                }
             }
             if reaching.len() >= 2 && acts {
                 choosers.push((p, reaching.clone(), reaching));
+            } else if claiming.len() >= 2 {
+                choosers.push((p, claiming.clone(), claiming));
             }
         }
         EntryOrder { snaps, choosers }

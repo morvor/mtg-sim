@@ -54,13 +54,21 @@ pub struct ZoneState {
     pub piles: Vec<(ObjectId, u32)>,
     #[serde(default)]
     pub next_pile: u32,
-    /// Permanents chosen to be sacrificed as the objects of the move being performed enter
-    /// the battlefield ("as this enters, you may sacrifice ...", devour, CR 702.82a), with
-    /// the player sacrificing each. They're all sacrificed at the same time once every
-    /// entering object's replacement effects have been applied (see
-    /// [`Game::move_objects`]).
-    #[serde(default)]
-    pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
+    /// What's to be done as the objects of the move being performed enter the battlefield
+    /// ("as this enters, you may sacrifice ...", devour, CR 702.82a), all together once
+    /// every entering object's replacement effects have been applied (see
+    /// [`crate::entry_actions`] and [`Game::move_objects`]).
+    #[serde(skip)]
+    pub entry_actions: Vec<crate::entry_actions::EntryAction>,
+    /// The entering object whose "as this enters" effect is being applied: what it says to
+    /// do is recorded in [`Self::entry_actions`], not done yet.
+    #[serde(skip)]
+    pub recording_entry: Option<ObjectId>,
+    /// What's done instead of the entering of objects of that move, after
+    /// [`Self::entry_actions`] (`None` outside of [`Game::move_objects`]' working out of
+    /// how they enter).
+    #[serde(skip)]
+    pub entry_insteads: Option<Vec<crate::entry_actions::InsteadOfEntering>>,
     /// The objects of the move being performed that leave their zone without entering the
     /// battlefield, while others of its objects enter it: effects modifying how those enter
     /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
@@ -90,6 +98,13 @@ pub struct ZoneState {
     /// See [`Game::open_batch_statics`].
     #[serde(skip)]
     pub batch_statics: Option<Vec<BatchStatic>>,
+    /// While the instructions that replace an event happening alone are carried out (see
+    /// [`Game::do_instead`]): the static replacement abilities, as the event was proposed,
+    /// of the object whose event it is. They still apply to the instructions' other events
+    /// (Thalia, Heretic Cathar dying alone to an opponent's Kalitas, Traitor of Ghet: the
+    /// Zombie enters tapped).
+    #[serde(skip)]
+    pub instead_statics: Option<Vec<BatchStatic>>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -177,8 +192,8 @@ pub const PUT_ON_BOTTOM: &str = "put on the bottom of a library";
 pub const PUT_FROM_TOP: &str = "put into a library from the top";
 
 /// Whether `id` is entering the battlefield, or leaving a zone, in the move whose entering
-/// permanents' replacement effects are being applied, or was chosen to be sacrificed as one
-/// of them enters (devour, [`ZoneState::entry_sacrifices`]): such an effect can't choose it
+/// permanents' replacement effects are being applied, or is to be sacrificed, exiled, ... as
+/// one of them enters (devour, [`ZoneState::entry_actions`]): such an effect can't choose it
 /// among the objects that will also change zones (CR 614.13a: "While applying an effect
 /// that modifies how a permanent enters the battlefield, you may have to choose a number of
 /// objects that will also change zones. You can’t choose the object that will become that
@@ -189,7 +204,7 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
         || g.zones.leaving_together.contains(&id)
-        || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id)
+        || g.zones.claimed_by_entry(id)
 }
 
 /// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
@@ -206,6 +221,8 @@ pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
         | Effect::EnterAs(_)
         | Effect::EnterWithCounters { .. }
         | Effect::AddCounters { .. }
+        | Effect::RemoveCounters { .. }
+        | Effect::TurnFaceDown { .. }
         | Effect::Choose { .. }
         | Effect::ChooseSource { .. }
         | Effect::Store { .. }
