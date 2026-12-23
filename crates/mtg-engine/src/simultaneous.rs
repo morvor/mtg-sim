@@ -2066,8 +2066,9 @@ fn perform_plans(
 /// counts for each part. The damage from one source to one recipient is one event however
 /// many parts dealt it (`Game::deal_damage_batch` merges it), so it's shared out: each part
 /// that planned damage from that source to that recipient, in APNAP order, counts up to the
-/// damage it planned; damage a replacement effect added counts for the first of them, and
-/// damage prevented is taken from the last ones. The excess damage dealt to a recipient
+/// damage it planned, and damage prevented is taken from the last ones; damage a replacement
+/// effect added is shared in proportion to what each planned (doubled, each part's is
+/// doubled), what can't be shared evenly going 1 to each from the first on. The excess damage dealt to a recipient
 /// counts for the first part with damage counted to it (CR 120.10: what "those sources
 /// together" dealt). So "the damage dealt this way" of the parts together is the damage
 /// dealt, each part's own is what it dealt (register
@@ -2105,14 +2106,24 @@ fn claim_damage(
                 if parts.is_empty() {
                     continue;
                 }
+                let total: u64 = parts.iter().map(|(_, a)| u64::from(*a)).sum();
+                let more = u64::from(*amount) > total;
                 let mut left = *amount;
                 let mut shares: Vec<(usize, u32)> = Vec::new();
                 for (i, a) in &parts {
-                    let share = left.min(*a);
+                    // (No more than `amount`, as `a` is no more than `total`.)
+                    let share = if more {
+                        (u64::from(*amount) * u64::from(*a) / total) as u32
+                    } else {
+                        left.min(*a)
+                    };
                     left -= share;
                     shares.push((*i, share));
                 }
-                shares[0].1 += left;
+                // The rounding leaves less than 1 for each part.
+                for (_, share) in shares.iter_mut().take(left as usize) {
+                    *share += 1;
+                }
                 for (i, share) in shares {
                     if share > 0 {
                         out[i].push((k, share));

@@ -140,7 +140,7 @@ pub fn custom_value(g: &Game, name: &str, ctx: &Ctx) -> i64 {
     if let Some(v) = crate::spell_costs::custom_value(g, name, ctx) {
         return v;
     }
-    // "Your commander's mana value" (CR 903.3e).
+    // "The greatest mana value among your commanders" (CR 903.3e).
     if let Some(v) = crate::commander_rules::custom_value(g, name, ctx) {
         return v;
     }

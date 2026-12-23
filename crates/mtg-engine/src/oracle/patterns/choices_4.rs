@@ -828,7 +828,9 @@ const VOWED: Var = vars::USER + 41015;
 /// "Each player puts a vow counter on a creature they control and sacrifices the rest.
 /// Each of those creatures can't attack you or planeswalkers you control for as long as it
 /// has a vow counter on it." (Promise of Loyalty): each player chooses a creature to keep
-/// (CR 101.4), it gets the counter, and the rest are sacrificed at the same time.
+/// (CR 101.4), puts the counter on it, and the rest are sacrificed at the same time. Each
+/// player is the one who puts their creature's counter (CR 122.6; "If an opponent would put
+/// one or more counters ...", Vorinclex, Monstrous Raider), all at once (CR 608.2f).
 fn puts_counter_on_one_and_sacrifices_the_rest(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("each player puts a ")?;
@@ -849,10 +851,16 @@ fn puts_counter_on_one_and_sacrifices_the_rest(l: &str, b: &mut Builder) -> Opti
     b.named.push(("those creatures".into(), kept.clone()));
     Some(Effect::seq(vec![
         keep,
-        Effect::AddCounters {
-            what: kept,
-            kind: kind.into(),
-            n: Value::c(1),
+        Effect::ForEachPlayer {
+            who: PlayerRef::EachPlayer,
+            effect: Box::new(Effect::AsPlayer {
+                who: PlayerRef::Iterated,
+                effect: Box::new(Effect::AddCounters {
+                    what: Sel::Matching(Box::new(kept), Filter::ControlledBy(PlayerRel::You)),
+                    kind: kind.into(),
+                    n: Value::c(1),
+                }),
+            }),
         },
     ]))
 }

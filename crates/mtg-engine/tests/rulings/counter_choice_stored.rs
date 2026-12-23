@@ -196,3 +196,38 @@ fn bolster_with_only_a_creature_that_cant_have_counters_at_the_least_toughness_d
     assert_eq!(t.counters(keepers, counters::PLUS1), 0);
     assert_eq!(t.counters(wurm, counters::PLUS1), 1, "{}", t.dump_log());
 }
+
+#[test]
+fn promise_of_loyalty_keeps_the_chosen_creature_though_vorinclex_leaves_it_no_counter() {
+    cr!("122.6", "608.2c", "614.1a", "701.21a");
+    interp!("kept-for-counters-none-able-all-sacrificed");
+    ruling!(
+        "Promise of Loyalty",
+        "Each player, including you, must put a vow counter on a creature they control if able. They can't choose to opt out and sacrifice all of their creatures."
+    );
+    ruling!(
+        "Vorinclex, Monstrous Raider",
+        "Unlike many similar effects, Vorinclex cares deeply about who is putting the counters on the permanent or player to determine which of its two last abilities applies."
+    );
+    supported("Promise of Loyalty");
+    supported("Vorinclex, Monstrous Raider");
+    // P0's Vorinclex halves (rounded down) the vow counter each of its controller's
+    // opponents would put on a creature: P1 can choose a creature for it (nothing says it
+    // can't have counters), puts none on it, and sacrifices the rest, not that creature.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let vorinclex = t.battlefield(P0, "Vorinclex, Monstrous Raider");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer_choose(P1, &[obj(giant)]);
+    let from = t.asked().len();
+    cast_new(&mut t, P0, "Promise of Loyalty", &[]);
+    t.resolve_all();
+    let (giant_offered, _) = offered(&t, P1, from, giant);
+    assert!(giant_offered, "{}", t.dump_log());
+    assert!(t.on_battlefield(giant), "{}", t.dump_log());
+    assert_eq!(t.counters(giant, "vow"), 0);
+    assert!(!t.on_battlefield(bears), "the rest are sacrificed");
+    assert!(t.on_battlefield(vorinclex));
+    assert_eq!(t.counters(vorinclex, "vow"), 2, "P0's own is doubled");
+}

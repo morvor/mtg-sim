@@ -501,45 +501,51 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
     })
 }
 
-/// A choice of one card to put onto the battlefield without saying what it's attached to
-/// ("each player may put a permanent card from their hand onto the battlefield"): an Aura
-/// with nothing it could legally enchant can't be chosen (CR 303.4g; Thieves' Auction
-/// ruling). A choice of several cards put onto the battlefield together is left as it is:
-/// an Aura among them may be chosen and then stays where it is if it can't enchant
-/// anything else (Eerie Ultimatum ruling). Other selections are returned as they are.
+/// A choice of cards to put onto the battlefield without saying what they're attached to
+/// ("each player may put a permanent card from their hand onto the battlefield", "return any
+/// number of permanent cards ... to the battlefield", "for each permanent type, return up to
+/// one card of that type"): an Aura with nothing it could legally enchant can't be chosen
+/// (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura can't legally be attached to
+/// anything, you can't choose to put it onto the battlefield"; register
+/// `unenterable-aura-not-chosen`), however many cards are chosen. Other selections are
+/// returned as they are.
 pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
-    let Sel::Choose {
-        chooser,
-        filter,
-        count,
-        up_to,
-        store,
-    } = what
-    else {
-        return what.clone();
-    };
-    if to.zone != ZoneKind::Battlefield
-        || to.attached_to.is_some()
-        || !matches!(count, Value::Const(1))
-    {
+    if to.zone != ZoneKind::Battlefield || to.attached_to.is_some() {
         return what.clone();
     }
-    let controller = to
-        .controller
-        .as_ref()
-        .and_then(|p| g.eval_player(p, ctx))
-        .unwrap_or(ctx.controller);
-    let cands = g.objects_matching(filter, ctx);
-    let ok: Vec<ObjectId> = cands
-        .into_iter()
-        .filter(|o| could_enter_unspecified(g, *o, controller))
-        .collect();
-    Sel::Choose {
-        chooser: chooser.clone(),
-        filter: Filter::and(vec![filter.clone(), Filter::Objects(ok)]),
-        count: count.clone(),
-        up_to: *up_to,
-        store: *store,
+    match what {
+        Sel::Choose {
+            chooser,
+            filter,
+            count,
+            up_to,
+            store,
+        } => {
+            let controller = to
+                .controller
+                .as_ref()
+                .and_then(|p| g.eval_player(p, ctx))
+                .unwrap_or(ctx.controller);
+            let cands = g.objects_matching(filter, ctx);
+            let ok: Vec<ObjectId> = cands
+                .into_iter()
+                .filter(|o| could_enter_unspecified(g, *o, controller))
+                .collect();
+            Sel::Choose {
+                chooser: chooser.clone(),
+                filter: Filter::and(vec![filter.clone(), Filter::Objects(ok)]),
+                count: count.clone(),
+                up_to: *up_to,
+                store: *store,
+            }
+        }
+        Sel::Union(parts) => Sel::Union(
+            parts
+                .iter()
+                .map(|s| only_enterable(g, s, to, ctx))
+                .collect(),
+        ),
+        _ => what.clone(),
     }
 }
 

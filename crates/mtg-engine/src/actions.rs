@@ -64,7 +64,7 @@ impl Game {
             .into_iter()
             .map(|mut m| {
                 m.to = crate::zones::owners_zone(self, m.obj, m.to);
-                m
+                self.with_replaced_entry(m)
             })
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
@@ -2732,7 +2732,16 @@ impl Game {
     /// token on the battlefield (if it got there).
     fn enter_tokens(&mut self, moves: Vec<(PlayerId, MoveEv)>) -> Vec<Option<ObjectId>> {
         let (controllers, moves): (Vec<PlayerId>, Vec<MoveEv>) = moves.into_iter().unzip();
-        let entered = self.move_objects(moves);
+        let tokens: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+        let mut entered = self.move_objects(moves);
+        // A token whose entering was replaced may have been put onto the battlefield by the
+        // effect that replaced it (a token copy of Lotus Vale).
+        for (new, tok) in entered.iter_mut().zip(tokens) {
+            let now = self.current(tok);
+            if new.is_none() && now != tok && self.obj(now).zone == Zone::Battlefield {
+                *new = Some(now);
+            }
+        }
         for (controller, new) in controllers.into_iter().zip(&entered) {
             if let Some(new) = *new {
                 *self.history.tokens_created.entry(controller).or_insert(0) += 1;

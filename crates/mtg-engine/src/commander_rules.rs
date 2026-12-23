@@ -14,8 +14,8 @@ use crate::replacement::MoveEv;
 use crate::types::*;
 use std::sync::Arc;
 
-/// `Value::Custom` name: "your commander's mana value" (CR 903.3e).
-pub const YOUR_COMMANDER_MANA_VALUE: &str = "your commander's mana value";
+/// `Value::Custom` name: "the greatest mana value among your commanders" (CR 903.3e).
+pub const GREATEST_COMMANDER_MANA_VALUE: &str = "greatest mana value among your commanders";
 /// `Effect::Custom` name prefix: a merged or melded commander that would be put into its
 /// owner's hand or library goes to the command zone split up (CR 903.9c); the original
 /// destination follows as JSON.
@@ -424,11 +424,47 @@ pub fn commanders_of(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .collect()
 }
 
-/// Values referring to "your commander" (CR 903.3e): its current characteristics, as
-/// modified by continuous effects, in whatever zone it's in. With two commanders, the
-/// greater value; 0 if the player has no commander.
+/// "Your commander's mana value": the mana value of the commander you own, in whatever zone
+/// it's in (CR 903.3e: "it can find the appropriate player's commander and see its current
+/// characteristics, as modified by continuous effects and other rules, in all zones,
+/// including that player's library and hand"). With two, you choose one of them as the
+/// effect resolves (CR 702.124e; You Will Know True Suffering's ruling), once for the whole
+/// effect ([`Value::OfChosen`]).
+pub fn your_commanders_mana_value() -> Value {
+    Value::OfChosen {
+        filter: your_commander(),
+        of: Box::new(Value::ManaValueOf(Box::new(Sel::Var(vars::TESTED)))),
+        store: vars::CHOSEN_FOR_VALUE,
+    }
+}
+
+/// A commander you own, in any zone ([`commanders_of`]).
+pub fn your_commander() -> Filter {
+    Filter::And(vec![
+        Filter::Commander,
+        Filter::OwnedBy(PlayerRel::You),
+        Filter::Or(
+            [
+                ZoneKind::Battlefield,
+                ZoneKind::Command,
+                ZoneKind::Stack,
+                ZoneKind::Graveyard,
+                ZoneKind::Exile,
+                ZoneKind::Hand,
+                ZoneKind::Library,
+                ZoneKind::Ante,
+            ]
+            .into_iter()
+            .map(Filter::InZone)
+            .collect(),
+        ),
+    ])
+}
+
+/// "The greatest mana value among your commanders", wherever they are (CR 903.3e); 0 if the
+/// player has no commander.
 pub fn custom_value(g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
-    if name != YOUR_COMMANDER_MANA_VALUE {
+    if name != GREATEST_COMMANDER_MANA_VALUE {
         return None;
     }
     Some(

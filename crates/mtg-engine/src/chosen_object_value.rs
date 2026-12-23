@@ -9,7 +9,8 @@
 //! characteristic of that object. Stinging
 //! Study's ruling (2021-04-16): "If you own multiple commanders on the battlefield and/or in
 //! the command zone, you choose one of them as Stinging Study resolves to determine the
-//! value of X." Decided by the user, Nov 10 (interpretation `a-commander-you-own-is-chosen`).
+//! value of X." "Your commander's mana value" (You Will Know True Suffering) is the same
+//! choice, among your commanders in any zone (CR 903.3e; its ruling). Decided by the user, Nov 10 (interpretation `a-commander-you-own-is-chosen`).
 //!
 //! Values are evaluated without changing the game ([`Game::eval_value`]), so the choice is
 //! made first, by the instruction that defines X ("where X is ...", the shape every such
@@ -116,10 +117,11 @@ pub fn is_choice_marker(e: &Effect) -> bool {
 }
 
 /// Whether the block `text` may hold an `OfChosen` value ("the power of a creature you
-/// control"): a cheap test before the abilities are serialized.
+/// control", "your commander's mana value"): a cheap test before the abilities are
+/// serialized.
 fn may_hold(text: &str) -> bool {
     let t = text.to_lowercase();
-    t.contains(" of a ") || t.contains(" of an ")
+    t.contains(" of a ") || t.contains(" of an ") || t.contains("your commander's ")
 }
 
 /// The pass over a face's compiled abilities described in the module docs: each `OfChosen`

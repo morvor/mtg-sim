@@ -944,8 +944,15 @@ fn looks_at_others_top(g: &Game, viewer: PlayerId) -> Vec<PlayerId> {
     out
 }
 
-/// The card on top of `p`'s library that's revealed because of an effect, if any.
+/// The card on top of `p`'s library that's revealed because of an effect, if any. (One no
+/// longer on top isn't, even before [`update_revealed_tops`] can bring the new top card up
+/// to date, CR 401.5.)
 pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
+    last_revealed_top(g, p).filter(|id| g.library_top(p) == Some(*id))
+}
+
+/// The card last revealed as the top card of `p`'s library, wherever it is now.
+fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
     g.zones
         .revealed_top
         .iter()
@@ -955,12 +962,14 @@ pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
 
 /// Whether `viewer` may look at the card `id` in a library: it's the revealed top card
 /// (anyone), or its owner may look at the top card of their library (CR 401.5). Other
-/// cards in libraries can't be looked at (CR 401.2).
+/// cards in libraries can't be looked at (CR 401.2): one that was on top until another
+/// card was put above it included, even while the new top card can't be looked at yet
+/// (as a spell is being cast).
 pub fn can_see_in_library(g: &Game, viewer: PlayerId, id: ObjectId) -> bool {
     let Zone::Library(owner) = g.obj(id).zone else {
         return false;
     };
-    if !g.is_live(id) {
+    if !g.is_live(id) || g.library_top(owner) != Some(id) {
         return false;
     }
     revealed_top(g, owner) == Some(id)
@@ -1010,7 +1019,7 @@ pub fn update_revealed_tops(g: &mut Game) {
             g.zones.looked_top.push((p, t));
         }
         let top = if reveals_top(g, p) { lib_top } else { None };
-        let prev = revealed_top(g, p);
+        let prev = last_revealed_top(g, p);
         if prev == top {
             continue;
         }
@@ -1058,9 +1067,22 @@ pub fn update_revealed_tops(g: &mut Game) {
     g.zones.unrevealed = live;
 }
 
-/// A library was shuffled: its revealed top card stops being revealed (CR 401.6).
+/// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no
+/// player can look at a card of it any more, the one that was on top included (CR 401.2,
+/// 701.20d, 701.20e). Whether they can look at the new top card is up to
+/// [`update_revealed_tops`]: not while a spell is being cast (CR 401.5).
 pub fn library_shuffled(g: &mut Game, p: PlayerId) {
-    if let Some(top) = revealed_top(g, p) {
+    let in_library = |id: ObjectId| g.obj(id).zone == Zone::Library(p);
+    let by: Vec<(PlayerId, ObjectId)> = g
+        .zones
+        .looked_top_by
+        .iter()
+        .copied()
+        .filter(|(_, t)| !in_library(*t))
+        .collect();
+    g.zones.looked_top_by = by;
+    g.zones.looked_top.retain(|(q, _)| *q != p);
+    if let Some(top) = last_revealed_top(g, p) {
         g.zones.revealed_top.retain(|(q, _)| *q != p);
         if g.is_live(top) {
             g.zones.unrevealed.push(top);

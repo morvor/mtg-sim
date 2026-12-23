@@ -4062,7 +4062,10 @@ impl Game {
         to: &Destination,
         ctx: &mut Ctx,
     ) -> Vec<MoveEv> {
-        let objs: Vec<ObjectId> = objs.into_iter().filter(|o| self.is_live(*o)).collect();
+        let objs: Vec<ObjectId> = objs
+            .into_iter()
+            .filter(|o| self.is_live(*o) || self.entry_being_replaced(*o))
+            .collect();
         if objs.is_empty() {
             return vec![];
         }

@@ -450,13 +450,7 @@ fn word_of_command_can_have_swamps_pay_for_crystal_quarry() {
     assert_eq!(lands_offered(&t), (6, vec![obj(quarry)]));
     assert_eq!(tapped(&t, &swamps), 5);
     assert!(t.g.obj(quarry).tapped);
-    let mut left: Vec<ManaType> =
-        t.g.player(P1)
-            .mana_pool
-            .mana
-            .iter()
-            .map(|m| m.ty)
-            .collect();
+    let mut left: Vec<ManaType> = t.g.player(P1).mana_pool.mana.iter().map(|m| m.ty).collect();
     left.sort();
     let mut others = vec![ManaType::W, ManaType::U, ManaType::R, ManaType::G];
     others.sort();

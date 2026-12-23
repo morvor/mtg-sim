@@ -334,14 +334,15 @@ pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u3
                 | CostChange::Rule(_)
         )
     };
-    let depends = g.statics.cost_modifiers.iter().any(|(_, _, cm)| {
-        matches!(cm.applies_to, CostTarget::Spells(_)) && increase(&cm.change)
-    }) || !crate::kw::optional_costs(g, card).is_empty()
-        || fusable_from_hand(g, p, card)
-        || g.player(p)
-            .hand
-            .iter()
-            .any(|c| g.obj(*c).has_keyword(KeywordKind::Splice));
+    let depends =
+        g.statics.cost_modifiers.iter().any(|(_, _, cm)| {
+            matches!(cm.applies_to, CostTarget::Spells(_)) && increase(&cm.change)
+        }) || !crate::kw::optional_costs(g, card).is_empty()
+            || fusable_from_hand(g, p, card)
+            || g.player(p)
+                .hand
+                .iter()
+                .any(|c| g.obj(*c).has_keyword(KeywordKind::Splice));
     if depends {
         return None;
     }

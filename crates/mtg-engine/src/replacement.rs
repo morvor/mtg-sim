@@ -62,6 +62,9 @@ pub struct EtbInfo {
     /// have, links included (abilities a copy effect gives are linked per copy effect,
     /// CR 607.5, 707.7).
     pub copy_effect: Option<u32>,
+    /// It enters tapped because the effect having it enter as a copy says so ("enter tapped as
+    /// a copy of", Vesuva).
+    pub copy_tapped: bool,
     /// Copy effects it was to enter with before a later "enter as a copy" replacement chose
     /// something else to copy (Body Double entering as a copy of Vesuvan Shapeshifter,
     /// whose own ability has it enter as a copy of another creature): (copied object, its
@@ -127,6 +130,42 @@ impl EtbInfo {
             self.earlier_copies
                 .push((src, values, self.copy_exceptions.clone(), id));
         }
+    }
+
+    /// The copy effect it would enter with, and nothing else about how it enters. An effect of
+    /// the copy's own ("If this land would enter, sacrifice two untapped lands instead. If you
+    /// do, put this land onto the battlefield.", Vesuva copying Lotus Vale) that replaces its
+    /// entering puts that same permanent onto the battlefield, still as the copy (register
+    /// `instead-of-entering-keeps-the-copy`).
+    fn copy_part(&self) -> EtbInfo {
+        EtbInfo {
+            copy_of: self.copy_of,
+            copy_exceptions: self.copy_exceptions.clone(),
+            copy_extras: self.copy_extras.clone(),
+            copy_values: self.copy_values.clone(),
+            copy_effect: self.copy_effect,
+            copy_tapped: self.copy_tapped,
+            tapped: self.tapped && self.copy_tapped,
+            earlier_copies: self.earlier_copies.clone(),
+            ..Default::default()
+        }
+    }
+
+    /// Gives the move that puts the object onto the battlefield after all the copy effect it
+    /// was to enter with ([`EtbInfo::copy_part`]).
+    fn restore_copy(&mut self, copy: &EtbInfo) {
+        if self.copy_of.is_some() || copy.copy_of.is_none() {
+            return;
+        }
+        let c = copy.clone();
+        self.copy_of = c.copy_of;
+        self.copy_exceptions = c.copy_exceptions;
+        self.copy_extras = c.copy_extras;
+        self.copy_values = c.copy_values;
+        self.copy_effect = c.copy_effect;
+        self.copy_tapped = c.copy_tapped;
+        self.tapped |= c.tapped;
+        self.earlier_copies = c.earlier_copies;
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -533,6 +572,28 @@ impl Game {
             face_down: m.etb.face_down,
             cands,
         })
+    }
+
+    /// Whether an effect that replaces the entering of `obj` ("... instead") is being carried
+    /// out: `obj` may be a token that isn't anywhere yet.
+    pub(crate) fn entry_being_replaced(&self, obj: ObjectId) -> bool {
+        self.replaced_entries.iter().any(|(o, _)| *o == obj)
+    }
+
+    /// The move of an object whose entering an effect replaces, put onto the battlefield by
+    /// that effect after all: as the copy it was to enter as.
+    pub(crate) fn with_replaced_entry(&self, mut m: MoveEv) -> MoveEv {
+        if m.to == Zone::Battlefield {
+            if let Some((_, copy)) = self
+                .replaced_entries
+                .iter()
+                .rev()
+                .find(|(o, _)| *o == m.obj)
+            {
+                m.etb.restore_copy(copy);
+            }
+        }
+        m
     }
 
     /// Runs only self-replacement effects on an event that can't happen (CR 614.17c).
@@ -2619,6 +2680,7 @@ impl Game {
                     // "Enter tapped as a copy of": only as a copy (Vesuva's rulings).
                     if tapped {
                         m.etb.tapped = true;
+                        m.etb.copy_tapped = true;
                     }
                 } else {
                     // It copies nothing this way: the exceptions of the copy effect this
@@ -3096,10 +3158,19 @@ impl Game {
                     return vec![];
                 }
                 self.repl_context.push(applied.to_vec());
+                let entry = match &ev {
+                    ReplEvent::Move(m) if m.to == Zone::Battlefield => {
+                        Some((m.obj, m.etb.copy_part()))
+                    }
+                    _ => None,
+                };
+                let entries = self.replaced_entries.len();
+                self.replaced_entries.extend(entry);
                 // The instructions effects applied earlier left for after the modified
                 // event wait for it: the events these instructions cause (Heart of
                 // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
                 self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.replaced_entries.truncate(entries);
                 self.repl_context.pop();
                 vec![]
             }
