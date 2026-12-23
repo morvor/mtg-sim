@@ -1402,31 +1402,36 @@ impl Game {
             CandScope::NotEntry => !matches!(d.event, ReplacementEvent::EntersBattlefield(_)),
         };
         // Static abilities of objects (CR 614.12: include the entering object's own
-        // abilities for ETB replacements).
-        let mut sources: Vec<(ObjectId, PlayerId, Ability, ReplacementDef)> = self
-            .statics
-            .replacements
+        // abilities for ETB replacements). CR 614.4: to the events of a simultaneous batch,
+        // the ones that existed as it was proposed (`ZoneState::batch_statics`), "you" being
+        // who controlled their source then (CR 109.5), whatever an earlier event's
+        // replacement has moved or changed since: Kalitas, Traitor of Ghet dying with
+        // another, the first one's "instead exile that card and create a 2/2 black Zombie
+        // creature token" carried out, still replaces the creatures dying at the same time,
+        // and a Grumgully, the Generous controlled because of a Sower of Temptation dying
+        // with them still gives the Zombie its counter. Not one whose source an earlier
+        // event's replacement put onto the battlefield (or gave the ability), save the
+        // event's own object's abilities (CR 614.12, below).
+        let own = match ev {
+            ReplEvent::Move(m) => Some(m.obj),
+            ReplEvent::AddCounters {
+                target: Entity::Object(t),
+                ..
+            } => Some(*t),
+            _ => None,
+        };
+        let batch = self.zones.batch_statics.as_ref();
+        let existed = batch.map_or(&self.statics.replacements, |b| &b.replacements);
+        let its_own = self.statics.replacements.iter().filter(|r| {
+            batch.is_some()
+                && Some(r.0) == own
+                && !existed.iter().any(|b| b.0 == r.0 && b.3.uid == r.3.uid)
+        });
+        let mut sources: Vec<(ObjectId, PlayerId, Ability, ReplacementDef)> = existed
             .iter()
+            .chain(its_own)
             .map(|(s, c, _, a, d)| (*s, *c, a.clone(), d.clone()))
             .collect();
-        // CR 614.4: in a simultaneous batch, only the static abilities that existed as it was
-        // proposed apply to its events (`ZoneState::batch_statics`): not one whose source an
-        // earlier event's replacement put onto the battlefield (or gave the ability), save
-        // the event's own object's abilities (CR 614.12, below).
-        if let Some(batch) = &self.zones.batch_statics {
-            let own = match ev {
-                ReplEvent::Move(m) => Some(m.obj),
-                ReplEvent::AddCounters {
-                    target: Entity::Object(t),
-                    ..
-                } => Some(*t),
-                _ => None,
-            };
-            sources.retain(|(s, _, a, _)| {
-                let existed = |b: &crate::zones::BatchStatic| b.0 == *s && b.3.uid == a.uid;
-                Some(*s) == own || batch.replacements.iter().any(existed)
-            });
-        }
         if let ReplEvent::Move(m) = ev {
             if m.to == Zone::Battlefield {
                 let o = self.obj(m.obj);
@@ -1544,23 +1549,6 @@ impl Game {
                     .any(|(src, _, ab, _)| *src == own.0 && ab.uid == own.2.uid)
                 {
                     sources.push(own);
-                }
-            }
-        }
-        // CR 614.4: the static replacement abilities that existed as a simultaneous batch of
-        // zone changes was proposed apply to all its events, also once an earlier event's
-        // replacement has moved their source ("instead exile that card and create a 2/2
-        // black Zombie creature token" carried out for a Kalitas, Traitor of Ghet dying with
-        // another: the other's effect still applies to the creatures dying at the same
-        // time, as Kalitas's ruling has it for a Kalitas dying with them).
-        if let Some(batch) = &self.zones.batch_statics {
-            for (s, c, _, a, d) in &batch.replacements {
-                if !self.is_live(*s)
-                    && !sources
-                        .iter()
-                        .any(|(src, _, ab, _)| src == s && ab.uid == a.uid)
-                {
-                    sources.push((*s, *c, a.clone(), d.clone()));
                 }
             }
         }

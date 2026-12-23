@@ -11,7 +11,10 @@
 //! damage and destructions by nversion-replacement-4 (Kill-Suit Cultist with Torbran,
 //! Dralnu with Furnace of Rath), batches inside batches by its review.
 
-use crate::r614_audit_common::{option_index, pick_replacements, replacement_choices};
+use crate::r614_audit_common::{
+    cast_resolve, controller, is_tapped, option_index, pick_replacements, plus_counters,
+    replacement_choices, supported,
+};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -533,6 +536,46 @@ fn an_effect_of_the_only_creature_dying_applies_to_the_zombie_created_instead() 
         tapped.sort();
         assert_eq!(tapped, [false, true], "{name}");
     }
+}
+
+/// P0's Sower of Temptation gives them control of P1's `stolen`. Then Pyroclasm destroys the
+/// Sower and P1's Grizzly Bears, which P0's Kalitas exiles instead: whether the Zombie P0
+/// creates instead entered tapped, and its +1/+1 counters.
+fn zombie_as_a_sower_dies(stolen: &str) -> (bool, u32) {
+    supported("Sower of Temptation");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Kalitas, Traitor of Ghet");
+    let stolen = t.battlefield(P1, stolen);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.answer_targets(P0, &[Entity::Object(stolen)]);
+    let sower = t.enter(P0, "Sower of Temptation");
+    t.settle();
+    t.resolve_all();
+    assert_eq!(controller(&mut t, stolen), P0);
+    cast_resolve(&mut t, P0, "Pyroclasm", &[]);
+    assert!(!t.on_battlefield(sower) && !t.on_battlefield(bears));
+    assert_eq!(controller(&mut t, stolen), P1);
+    let zombies = t.named_on_battlefield("Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    (is_tapped(&t, zombies[0]), plus_counters(&t, zombies[0]))
+}
+
+#[test]
+fn an_effect_is_its_controllers_as_the_event_began_though_control_changes_in_it() {
+    cr!("614.4", "109.5", "616.1");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Sower of Temptation: "When this creature enters, gain control of target creature for as
+    // long as this creature remains on the battlefield." It leaves with the creature Kalitas
+    // replaces the death of, so the stolen creature is P1's again after the event, but it was
+    // P0's as the event began, with its effect ("you" is its controller, CR 109.5).
+    // Grumgully, the Generous: "Each other non-Human creature you control enters with an
+    // additional +1/+1 counter on it."
+    assert_eq!(
+        zombie_as_a_sower_dies("Grumgully, the Generous"),
+        (false, 1)
+    );
+    // Kinjalli's Sunwing: "Creatures your opponents control enter tapped."
+    assert_eq!(zombie_as_a_sower_dies("Kinjalli's Sunwing"), (false, 0));
 }
 
 #[test]
