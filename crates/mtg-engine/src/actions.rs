@@ -176,8 +176,11 @@ impl Game {
         // CR 401.4, 404.3: the owner arranges cards put into a library position or a
         // graveyard at the same time (for "in any order", the player the effect instructs).
         crate::zones::order_simultaneous(self, &mut finals);
-        // CR 701.24g: a position in a library that's shuffled at the same time.
-        crate::shuffle_rules::positions_after_shuffles(self, &mut finals);
+        crate::shuffle_rules::owners_shuffle_once(&mut finals);
+        // CR 701.24c, 701.24g: libraries shuffled though another effect moves the object
+        // somewhere else, and positions in a library that's shuffled at the same time.
+        let (positioned, mut shuffles) =
+            crate::shuffle_rules::positions_after_shuffles(&mut finals);
         // Look back in time for leaves-the-battlefield triggers and other zone-change
         // triggers that look back (CR 603.10a): leaving the battlefield, a graveyard, or
         // the stack, or a public object being put into a hand or library.
@@ -254,7 +257,12 @@ impl Game {
             })
             .collect();
         crate::replace_log::batch_performed(&log);
-        for (i, e) in finals {
+        for (n, (i, e)) in finals.into_iter().enumerate() {
+            if n == positioned {
+                for (library, by) in shuffles.drain(..) {
+                    self.shuffle_library_by(library, by);
+                }
+            }
             match e {
                 ReplEvent::Move(m) => {
                     let r = self.perform_move(m, lookback.clone());
@@ -264,6 +272,9 @@ impl Game {
                 }
                 other => self.execute_repl_event(other),
             }
+        }
+        for (library, by) in shuffles {
+            self.shuffle_library_by(library, by);
         }
         self.entering = prev_entering;
         for (o, status) in status_before {
@@ -587,7 +598,6 @@ impl Game {
                 .cloned()
                 .collect(),
             trigger_suppressions: crate::kw::torpor::snapshot(self),
-            static_affected: self.statics.continuous_affected.clone(),
         }
     }
 
@@ -760,6 +770,12 @@ impl Game {
             if let Some(card) = n.card.clone() {
                 n.base = card.characteristics(n.face);
             }
+        }
+        // CR 701.24c: the library an effect would have shuffled it into is shuffled even
+        // though another effect moves it somewhere else, before it's put into a position of
+        // that library (CR 701.24g). (`move_objects` does so for all the objects it moves.)
+        if let Some((library, by)) = m.etb.still_shuffled {
+            self.shuffle_library_by(library, by);
         }
         match m.to {
             Zone::Battlefield => {
@@ -1026,7 +1042,7 @@ impl Game {
             // zone until it ceases to exist, but it isn't among the library's cards: it's
             // never revealed, drawn or counted as one (the library is still shuffled).
             Zone::Library(p) if self.objects[new_id.0 as usize].kind == ObjKind::Token => {
-                if m.pos == LibraryPosition::Shuffled {
+                if m.pos == LibraryPosition::Shuffled && !m.etb.shuffled_along {
                     self.shuffle_library_by(p, shuffled_by(&m, p));
                 }
             }
@@ -1043,7 +1059,11 @@ impl Game {
                     }
                     LibraryPosition::Shuffled => {
                         lib.push(new_id);
-                        self.shuffle_library_by(p, shuffled_by(&m, p));
+                        if m.etb.shuffled_along {
+                            self.randomize_library(p);
+                        } else {
+                            self.shuffle_library_by(p, shuffled_by(&m, p));
+                        }
                     }
                 }
             }
@@ -2858,10 +2878,14 @@ impl Game {
 /// shuffled into its owner's library is shuffled in by its controller, who performs its
 /// move (CR 721.3d: "As an Omen spell resolves, its controller shuffles it into its owner's
 /// library instead of putting it into its owner's graveyard as it resolves."; register
-/// `shuffle-into-owners-library-by-the-instructions-player`), so another player's library
-/// is then not shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's
-/// owner.
-fn shuffled_by(m: &MoveEv, library: PlayerId) -> PlayerId {
+/// `shuffle-into-owners-library-by-the-instructions-player`), and an object a replacement
+/// effect shuffles in instead by the player who follows that effect's instruction
+/// ([`crate::replacement::EtbInfo::shuffled_by`]); another player's library is then not
+/// shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's owner.
+pub(crate) fn shuffled_by(m: &MoveEv, library: PlayerId) -> PlayerId {
+    if let Some(p) = m.etb.shuffled_by {
+        return p;
+    }
     match (m.cause, m.by) {
         (MoveCause::Resolve, Some(by)) => by,
         _ => library,
