@@ -647,6 +647,66 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer_choose_moved(P0, &[o(b)]);
             let _ = t.activate(P0, r, 0, &[]);
         }),
+        // The same with nothing in the graveyard: the payment is planned with the Barbarian's
+        // card (item leftovers-dec23-1).
+        (BARBARIAN_FED, |t| {
+            main_phase(t, P0);
+            let r = t.battlefield(P0, "Vault Robber");
+            t.battlefield(P0, "Reckless Barbarian");
+            let _ = t.activate(P0, r, 0, &[]);
+        }),
+        // A card discarded for the spell's own cost can be exiled for escape (Underworld
+        // Breach's ruling of 2020-01-24), but not one with madness (CR 702.35a: discarded
+        // into exile): then there's no third card.
+        (
+            "Tormenting Voice's escape cost and the card discarded",
+            |t| {
+                escape_tormenting_voice(t, "Grizzly Bears");
+            },
+        ),
+        (
+            "Tormenting Voice's escape cost and a discarded card with madness",
+            |t| escape_tormenting_voice(t, "Fiery Temper"),
+        ),
+        // The same with delve (Teval, Arbiter of Virtue: "Spells you cast have delve."): the
+        // {1} can't be paid by exiling the card discarded.
+        (MADNESS_DELVE, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Teval, Arbiter of Virtue");
+            t.lands(P0, "Mountain", 1);
+            t.hand(P0, "Fiery Temper");
+            let c = t.hand(P0, "Tormenting Voice");
+            cast(t, P0, c, &[]);
+        }),
+        // The halves of hybrid symbols are announced before the reductions (CR 601.2b, f;
+        // the engine's reading `hybrid-half-for-a-reduction`): with "costs {1} less",
+        // {2/U}{2/R}{2/W} can be {U}{R}{1}.
+        (SWEEP, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Stormcatch Mentor");
+            t.lands(P0, "Island", 2);
+            t.lands(P0, "Mountain", 2);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            let c = t.hand(P0, "Riverwheel Sweep");
+            cast(t, P0, c, &[o(b)]);
+        }),
+        // No reduction: every announcement is open.
+        (SWEEP_UNREDUCED, |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Island", 3);
+            t.lands(P0, "Mountain", 2);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            let c = t.hand(P0, "Riverwheel Sweep");
+            cast(t, P0, c, &[o(b)]);
+        }),
+        // A colored reduction ("cost {B}{R} less") takes one {R/W}.
+        ("Ragemonger and Boros Reckoner", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Ragemonger");
+            t.lands(P0, "Plains", 2);
+            let c = t.hand(P0, "Boros Reckoner");
+            cast(t, P0, c, &[]);
+        }),
         // Which mana a creature convokes is its controller's choice (CR 702.51a): Fallaji
         // Wayfarer (all colors) pays the {W} the Mountain can't.
         ("Lightning Helix with a Mountain and convoke", |t| {
@@ -672,6 +732,31 @@ const VASSAL_DELVED: &str = "Empty the Pits's X with a Blood Vassal";
 
 /// A permanent sacrificed for its mana, its card then exiled for another part of the cost.
 const BARBARIAN_EXILED: &str = "Vault Robber exiling what its mana sacrificed";
+
+/// The same with no other card in the graveyard.
+const BARBARIAN_FED: &str = "Vault Robber with an empty graveyard";
+
+const MADNESS_DELVE: &str = "Tormenting Voice with delve and a discarded card with madness";
+
+/// Hybrid symbols with a generic half and a generic reduction, and without one.
+const SWEEP: &str = "Riverwheel Sweep with Stormcatch Mentor";
+const SWEEP_UNREDUCED: &str = "Riverwheel Sweep";
+
+/// Tries Tormenting Voice ("As an additional cost to cast this spell, discard a card.")
+/// with Underworld Breach's escape (three other cards from the graveyard), two other cards
+/// there and `hand` in hand.
+fn escape_tormenting_voice(t: &mut TestGame, hand: &str) {
+    main_phase(t, P0);
+    t.battlefield(P0, "Underworld Breach");
+    t.lands(P0, "Mountain", 2);
+    let c = t.graveyard(P0, "Tormenting Voice");
+    for _ in 0..2 {
+        t.graveyard(P0, "Forest");
+    }
+    t.hand(P0, hand);
+    let m = CastMethod::Keyword(KeywordKind::Escape);
+    let _ = t.cast(P0, c).method(m).try_go();
+}
 
 /// Casts Empty the Pits ({X}{X}{B}{B}{B}{B}, delve) with three Forests, two Swamps and a
 /// Blood Vassal `owner` owns.
@@ -814,6 +899,55 @@ mod tests {
         );
     }
 
+    /// A discarded card that something puts elsewhere than into the graveyard is exported so:
+    /// without the mark the reference would exile it for delve and call the cost payable.
+    #[test]
+    fn a_discarded_card_with_madness_doesnt_reach_the_graveyard() {
+        let rec = record(MADNESS_DELVE);
+        assert_eq!(
+            rec["players"][0]["hand"][0]["not_to_graveyard"],
+            json!(true)
+        );
+        assert_eq!(rec["engine"]["can_pay"], json!(false));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let mut r = rec.clone();
+        r["players"][0]["hand"][0]["not_to_graveyard"] = json!(false);
+        assert_eq!(mismatches(&r), ["payable", "paid"]);
+    }
+
+    /// The registered readings the comparison explains disagreements with.
+    fn readings(rec: &serde_json::Value) -> Vec<&'static str> {
+        let out = super::super::compare(rec).unwrap_or_else(|_| panic!("not compared"));
+        out.known.into_iter().map(|(_, r)| r).collect()
+    }
+
+    /// Every announcement of the hybrid halves must be offered: the engine's fault with a
+    /// reduction is seen, and explained by the registered reading exactly.
+    #[test]
+    fn hybrid_halves_the_engine_doesnt_offer_are_reported() {
+        let field = [super::super::HYBRID_FIELD];
+        let known = ["hybrid-half-for-a-reduction"];
+        let rec = record(SWEEP);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        assert_eq!(readings(&rec), known);
+        let open = |rec: &serde_json::Value, symbols: serde_json::Value| {
+            let mut r = rec.clone();
+            r["engine"]["total_open"]["symbols"] = symbols;
+            r
+        };
+        // Another of the symbols taken is the reading too; two taken by one {1} isn't.
+        let r = open(&rec, json!(["{2/U}", "{1}", "{2/W}"]));
+        assert_eq!((mismatches(&r).len(), readings(&r)), (0, known.to_vec()));
+        let r = open(&rec, json!(["{1}", "{R}", "{2/W}"]));
+        assert_eq!(mismatches(&r), field);
+        // Without a reduction nothing explains a half that isn't offered.
+        let rec = record(SWEEP_UNREDUCED);
+        assert_eq!((mismatches(&rec).len(), readings(&rec).len()), (0, 0));
+        let r = open(&rec, json!(["{U}", "{2/R}", "{2/W}"]));
+        assert_eq!(mismatches(&r), field);
+        assert_eq!(readings(&r), [""; 0]);
+    }
+
     /// Every scenario is recorded and the engine agrees with the reference on it, except
     /// where a registered reading explains the difference (the nversion-costs-2 report).
     #[test]
@@ -832,14 +966,18 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
-        // The disagreement a registered reading explains (the nversion-costs-2 report):
-        // Morophon reducing Vault Skirge's {B/P} announced as life.
+        // The disagreements a registered reading explains: Morophon reducing Vault Skirge's
+        // {B/P} announced as life (the nversion-costs-2 report); the halves Stormcatch
+        // Mentor's and Ragemonger's reductions take the choice of.
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![("phyrexian-symbol-colored-reduction", 1)]
+            vec![
+                ("hybrid-half-for-a-reduction", 2),
+                ("phyrexian-symbol-colored-reduction", 1)
+            ]
         );
     }
 }

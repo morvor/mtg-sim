@@ -1216,11 +1216,7 @@ impl Game {
                 // modes with legal targets (CR 700.2a), as `choose_modes_and_targets`
                 // requires when it's cast.
                 Some(modal) => {
-                    let min = self.eval_value(&modal.min, &ctx).max(0) as usize;
-                    let possible = |m: &&Mode| self.targets_possible(&m.targets, &ctx, card);
-                    let available = modal.modes.iter().filter(possible).count();
-                    let needed = if modal.allow_repeat { min.min(1) } else { min };
-                    modal.optional || available >= needed
+                    crate::mode_players::choosable(self, modal, &ctx, card, (card, None)).is_some()
                 }
             })
         };
@@ -3347,8 +3343,9 @@ impl Game {
                 .as_ref()
                 .is_none_or(|cond| self.eval_cond(cond, c))
         };
+        // A modal ability needs as many modes that can be chosen as it must have (CR 700.2a).
         let targets =
-            |c: &Ctx| act.body.modal.is_some() || self.targets_possible(&act.body.targets, c, src);
+            |c: &Ctx| crate::mode_players::ability_targets_possible(self, &act.body, c, src, a.uid);
         let mut ctx = Ctx::new(Some(src), p);
         ctx.link = a.link;
         if let Some(x) = least_x {
@@ -3800,8 +3797,9 @@ impl Game {
                         );
                         crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut cost);
                         holds(self, *x)
-                            && (act.body.modal.is_some()
-                                || self.targets_possible(&act.body.targets, &c, src))
+                            && crate::mode_players::ability_targets_possible(
+                                self, &act.body, &c, src, a.uid,
+                            )
                             && self.can_pay_cost_optimistic_in(p, &cost, Some(src), &src_chars, &c)
                     })
                     .unwrap_or(min),
@@ -4288,6 +4286,9 @@ impl Game {
         if !described_payable {
             return false;
         }
+        // An "exile ... from your graveyard" part that only a permanent sacrificed for the
+        // cost's mana could make payable (CR 601.2g-h): see below.
+        let mut short = false;
         for part in &cost.parts {
             if !crate::x_cost_filters::part_has_x_filter(part)
                 && !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx)
@@ -4302,7 +4303,14 @@ impl Game {
                         ctx,
                     ))
             {
-                return false;
+                if short
+                    || cost.mana.is_none()
+                    || crate::cost_order::mana_permanents_for(self, p, part, src, chars, ctx)
+                        .is_empty()
+                {
+                    return false;
+                }
+                short = true;
             }
         }
         if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx) {
@@ -4327,7 +4335,7 @@ impl Game {
                     .iter()
                     .any(|s| matches!(s, ManaSymbol::Colorless | ManaSymbol::Colored(_)))
             {
-                return true;
+                return !short;
             }
             let spend = SpendContext {
                 any_color: src
@@ -4372,15 +4380,29 @@ impl Game {
             } else {
                 None
             };
-            let spend = SpendContext {
+            let mut spend = SpendContext {
                 reserve_may_tap: !cost.has_tap(),
-                // What the cost's other parts take once the mana abilities are activated
-                // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
-                cost_needs: crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx),
                 ..spend
             };
+            let parts: Vec<&CostPart> = cost.parts.iter().collect();
+            let fed = |spend: &SpendContext| {
+                crate::cost_order::plan_with_fed_cards(
+                    self, p, &need, &parts, src, chars, spend, reserve, ctx,
+                )
+                .is_some()
+            };
+            if short {
+                return fed(&spend);
+            }
+            // What the cost's other parts take once the mana abilities are activated
+            // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
+            let needs = crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx);
+            let without = std::mem::replace(&mut spend.cost_needs, needs);
             let plan = crate::mana_abilities::plan_payment(self, p, &need, &spend, reserve);
-            return plan.is_some();
+            return plan.is_some() || {
+                spend.cost_needs = without;
+                fed(&spend)
+            };
         }
         true
     }
@@ -4942,6 +4964,7 @@ impl Game {
             } else {
                 None
             };
+            let without_needs = spend.cost_needs.clone();
             let spend = &SpendContext {
                 reserve_may_tap: !cost.has_tap(),
                 // "Spend this mana only to ... pay a cost that contains {C}" (still {C}
@@ -4976,8 +4999,28 @@ impl Game {
             // be sacrificed for this mana (two Wild Cantors can't both pay {2} and be
             // tapped as Humans).
             let tapped_first = paid.tapped.clone();
+            let parts: Vec<&CostPart> = cost.parts.iter().filter(|c| !first(c)).collect();
             let spent = self
                 .with_paid_otherwise(&tapped_first, |g| {
+                    // CR 601.2g-h: a permanent sacrificed for this mana first may be one of
+                    // the cards an "exile ... from your graveyard" part then takes, where
+                    // the graveyard lacks them (Vault Robber with a Reckless Barbarian).
+                    if parts
+                        .iter()
+                        .any(|c| crate::cost_order::exiles_from_graveyard(c))
+                    {
+                        let chars = src.map(|s| g.obj(s).chars.clone()).unwrap_or_default();
+                        let without = SpendContext {
+                            cost_needs: without_needs,
+                            ..spend.clone()
+                        };
+                        let feeding = crate::cost_order::plan_with_fed_cards(
+                            g, p, m, &parts, src, &chars, &without, reserve, ctx,
+                        );
+                        for (source, types) in feeding.into_iter().flatten() {
+                            crate::mana_abilities::activate_planned(g, p, &source, types, reserve);
+                        }
+                    }
                     crate::mana_abilities::pay_mana(g, p, m, spend, reserve)
                 })
                 .ok_or_else(|| Illegal("can't pay mana".into()))?;

@@ -67,7 +67,8 @@ pub struct ManaSource {
     /// [`repeat_bound`]); the planner uses them in order.
     pub repeat: u32,
     /// In a plan: this ability sacrifices its permanent, whose card is then exiled for
-    /// delve rather than pay a generic mana of the cost ([`SpendContext::fed`]).
+    /// delve rather than pay a generic mana of the cost, or for another part of the cost
+    /// ([`SpendContext::fed`]).
     pub delved: bool,
 }
 
@@ -2644,6 +2645,9 @@ pub fn potential_mana_count(g: &Game, p: PlayerId, reserve: Option<ObjectId>) ->
 
 #[derive(Clone, Copy, Debug)]
 enum Req {
+    /// Not mana but the card of a permanent sacrificed for its own mana, which another part
+    /// of the cost exiles from the graveyard ([`FedToDelve::needed`]).
+    Card,
     Colored(Color),
     Colorless,
     Snow,
@@ -2713,7 +2717,7 @@ impl Req {
                 (x, y) => x.or(y),
             },
             Req::AnyType(c, None) => of(c),
-            Req::Colorless | Req::Snow | Req::Generic | Req::XOf(_) => None,
+            Req::Card | Req::Colorless | Req::Snow | Req::Generic | Req::XOf(_) => None,
         }
     }
 }
@@ -2760,7 +2764,7 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
     }
     // Generic symbols come last: once only they remain, any usable unit pays each.
     v.sort_by_key(|r| match r {
-        Req::Colored(_) | Req::Colorless => 0,
+        Req::Card | Req::Colored(_) | Req::Colorless => 0,
         Req::Hybrid(..) | Req::ColorlessHybrid(_) => 1,
         Req::Snow | Req::XOf(_) => 2,
         Req::TwoHybrid(_)
@@ -2822,8 +2826,9 @@ struct Unit {
     /// It's one of its source's units of one type ([`ManaSource::one_type`]): they pay
     /// only as one type between them.
     one_type: bool,
-    /// Not mana but the card of the permanent its source sacrifices, exiled for delve
-    /// ([`SpendContext::fed`]): it has no type and pays only for generic mana.
+    /// Not mana but the card of the permanent its source sacrifices, exiled for delve or
+    /// for another part of the cost ([`SpendContext::fed`]): it has no type and pays only for
+    /// generic mana or [`Req::Card`].
     card: bool,
 }
 
@@ -2836,7 +2841,8 @@ pub fn plan_payment(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
 ) -> Option<Vec<(ManaSource, Vec<ManaType>)>> {
-    let reqs = expand(cost, spend.x_spend)?;
+    let mut reqs = vec![Req::Card; spend.fed.needed];
+    reqs.extend(expand(cost, spend.x_spend)?);
     // No mana may be spent: neither the pool's nor any mana ability's (only life pays).
     if spend.no_mana {
         return solve_payment(g, p, &reqs, spend, &[], &[]).map(|x| x.0);
@@ -3139,7 +3145,7 @@ fn solve_payment(
     let mut planner = Planner::new(reqs, &units, sources, life, need_infos(spend));
     planner.life_for = crate::payment_rules::life_for_mana(g, p);
     planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
-    planner.cards_left = spend.fed.generic;
+    planner.cards_left = spend.fed.generic + spend.fed.needed;
     // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
     // `rule_statics::payment`).
     planner.phyrexian_life = !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
@@ -3822,6 +3828,7 @@ impl<'a> Planner<'a> {
             |u: &Unit, a: ManaType, b: ManaType| [has(u, a).then_some(a), has(u, b).then_some(b)];
         let req = self.reqs[i];
         let paid = match req {
+            Req::Card => self.try_each(i, &|u| [u.card.then_some(ManaType::C), None]),
             Req::Colored(c) => self.try_each(i, &|u| one(u, col(c))),
             Req::Colorless => self.try_each(i, &|u| one(u, ManaType::C)),
             Req::Snow => self.try_each(i, &|u| {

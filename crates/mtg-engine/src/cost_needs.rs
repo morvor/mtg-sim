@@ -94,16 +94,21 @@ fn need_of(
             // The source of an activated ability may pay for its own ability (CR 602.2b);
             // a spell can't (it's on the stack, CR 601.2a).
             let own = matches!(ctx.cost_of, Some(CostOf::Ability | CostOf::ManaAbility));
-            removed(
-                g.exile_cost_cards(p, *zone, filter, ctx)
-                    .into_iter()
-                    .filter(|c| {
-                        (Some(*c) != src || own)
-                            && crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
-                    })
-                    .collect(),
-                n(count),
-            )
+            let pool: Vec<ObjectId> = g
+                .exile_cost_cards(p, *zone, filter, ctx)
+                .into_iter()
+                .filter(|c| {
+                    (Some(*c) != src || own)
+                        && crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
+                })
+                .collect();
+            // Cards the graveyard lacks are those that the cost's discard and sacrifice parts
+            // put there (`cost_order::payable_with_fed_cards`).
+            let count = match zone {
+                ZoneKind::Graveyard => n(count).min(pool.len()),
+                _ => n(count),
+            };
+            removed(pool, count)
         }
         // Discarded at random: as many cards are needed, whichever they are.
         CostPart::Discard { filter, count, .. }

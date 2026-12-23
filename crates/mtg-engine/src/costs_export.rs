@@ -33,11 +33,14 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, PaidCost};
+use crate::cost_order::put_elsewhere;
 use crate::eval::Ctx;
+use crate::events::MoveCause;
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::mana::{ManaCost, ManaSymbol, ManaType};
 use crate::object::{CastMethod, GameObject, Zone};
+use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 use serde_json::{json, Map, Value as J};
 use std::cell::{Cell, RefCell};
@@ -607,18 +610,40 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
                     .collect();
                 // A permanent sacrificed for its own mana first is among the cards there as
                 // the cost is paid (Reckless Barbarian for Vault Robber's {1}, CR 601.2g-h).
-                // Only when the graveyard has enough without it: the engine doesn't offer a
-                // payment that needs it (docs/agents/engine-gaps.md).
-                if *zone == ZoneKind::Graveyard && objs.len() as u64 >= count_of(g, count, ctx)? {
-                    let f = crate::cost_order::anywhere(filter);
-                    objs.extend(g.battlefield.iter().copied().filter(|o| {
-                        let ob = g.obj(*o);
-                        ob.owner == p
-                            && ob.controller == p
-                            && !ob.is_token()
-                            && sacrificed_for_its_mana(g, *o)
-                            && g.matches(*o, &f, ctx)
-                    }));
+                // Where the graveyard has enough without it, any such permanent the payment
+                // may sacrifice; otherwise those the engine plans a payment with (register
+                // `default-cost-helpers` says which it doesn't).
+                if *zone == ZoneKind::Graveyard {
+                    let mut c = ctx.clone();
+                    let on_stack = |s: ObjectId| g.is_in_zone(s, Zone::Stack);
+                    c.cost_of = Some(if ctx.source.is_some_and(on_stack) {
+                        CostOf::Spell
+                    } else {
+                        CostOf::Ability
+                    });
+                    let chars = ctx.source.map(|s| g.obj(s).chars.clone());
+                    let mut fed = crate::cost_order::mana_permanents_for(
+                        g,
+                        p,
+                        part,
+                        ctx.source,
+                        &chars.unwrap_or_default(),
+                        &c,
+                    );
+                    if objs.len() as u64 >= count_of(g, count, ctx)? {
+                        let f = crate::cost_order::anywhere(filter);
+                        fed.extend(g.battlefield.iter().copied().filter(|o| {
+                            let ob = g.obj(*o);
+                            ob.owner == p
+                                && ob.controller == p
+                                && !ob.is_token()
+                                && sacrificed_for_its_mana(g, *o)
+                                && crate::cost_order::matches_as_card(g, ob, &f, ctx)
+                        }));
+                    }
+                    fed.sort();
+                    fed.dedup();
+                    objs.extend(fed);
                 }
                 let t = tags.tag(objs);
                 let key = if *zone == ZoneKind::Hand {
@@ -695,6 +720,9 @@ fn colors(c: &crate::object::Characteristics) -> Vec<String> {
     c.colors.iter().map(|x| x.letter().to_string()).collect()
 }
 
+/// `not_to_graveyard`: something would put the card somewhere else than into its owner's
+/// graveyard if it were discarded, or the permanent if it were sacrificed (Rest in Peace,
+/// madness; CR 614.6): no part of the cost can then exile it from there.
 fn export_card(g: &Game, id: ObjectId, tags: &Tags) -> J {
     let o = g.obj(id);
     let c = &o.chars;
@@ -708,6 +736,8 @@ fn export_card(g: &Game, id: ObjectId, tags: &Tags) -> J {
         "colors": colors(c),
         "snow": c.has_supertype(Supertype::Snow),
         "power": c.power.unwrap_or(0),
+        "not_to_graveyard": matches!(o.zone, Zone::Hand(_))
+            && put_elsewhere(g, o.owner, id, MoveCause::Discard),
     })
 }
 
@@ -826,22 +856,6 @@ fn mana_ability(
     })))
 }
 
-/// Whether something would put `o` somewhere else than into its owner's graveyard if `p`
-/// sacrificed it now (Rest in Peace, CR 614.6): no part of the cost can then exile its card
-/// from there.
-fn put_elsewhere_if_sacrificed(g: &Game, p: PlayerId, o: &GameObject) -> bool {
-    use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
-    g.has_replacement_for(&ReplEvent::Move(MoveEv {
-        obj: o.id,
-        to: Zone::Graveyard(o.owner),
-        pos: LibraryPosition::Top,
-        cause: crate::events::MoveCause::Sacrifice,
-        by: Some(p),
-        etb: EtbInfo::default(),
-        source: None,
-    }))
-}
-
 fn export_permanent(
     g: &Game,
     p: PlayerId,
@@ -891,7 +905,7 @@ fn export_permanent(
         "snow": c.has_supertype(Supertype::Snow),
         "token": o.is_token(),
         "owner": pid(o.owner),
-        "not_to_graveyard": put_elsewhere_if_sacrificed(g, p, o),
+        "not_to_graveyard": put_elsewhere(g, p, o.id, MoveCause::Sacrifice),
         "mana_value": g.mana_value_of(o.id),
         "power": o.power(),
         "tapped": o.tapped,

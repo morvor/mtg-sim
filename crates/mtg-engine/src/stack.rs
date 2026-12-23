@@ -169,19 +169,14 @@ impl Game {
             let min = self.eval_value(&modal.min, ctx).max(0) as u32;
             let max = self.eval_value(&modal.max, ctx).max(min as i64) as u32;
             let modes: Vec<String> = modal.modes.iter().map(|m| m.text.clone()).collect();
-            // Only modes with legal targets can be chosen (CR 700.2a... via 601.2c legality).
-            // "Choose one that hasn't been chosen": modes chosen before can't be.
-            let available: Vec<usize> = (0..modal.modes.len())
-                .filter(|i| self.targets_possible(&modal.modes[*i].targets, ctx, id))
-                .filter(|i| crate::modal_history::may_choose(self, id, &modal.chooser, *i))
-                .collect();
-            // The most of them that can be chosen together (CR 700.2d).
-            let most = crate::mode_players::most_together(self, modal, &available, max, ctx, id);
-            // No mode, or too few, can be chosen: nobody is asked; the spell can't be cast
-            // and a triggered ability is removed from the stack (CR 700.2a, 700.2b).
-            if min > 0 && (available.is_empty() || most < min && !modal.optional) {
+            // Only modes with legal targets can be chosen (CR 700.2a). No mode, or too few, can
+            // be chosen: nobody is asked; the spell can't be cast and a triggered ability is
+            // removed from the stack (CR 700.2a, 700.2b).
+            let Some((available, most)) =
+                crate::mode_players::choosable(self, modal, ctx, id, (id, None))
+            else {
                 return false;
-            }
+            };
             // Those offered: modes whose costs could be paid too (CR 118.3, 700.2h).
             let (offered, most) = costs
                 .and_then(|(a, extra)| a.payable_modes(self, extra, modal, &available, min, most))

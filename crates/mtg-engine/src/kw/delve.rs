@@ -19,6 +19,7 @@
 use super::{cast_method, spend_context, KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::Illegal;
+use crate::cost_order;
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::events::MoveCause;
@@ -28,7 +29,7 @@ use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, ManaType};
 use crate::mana_abilities::{activate_planned, plan_payment_by, ManaSource};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
-use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
+use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
 use std::collections::BTreeSet;
 
@@ -183,61 +184,26 @@ fn exiled_for_delve(g: &Game, p: PlayerId, spell: ObjectId, n: u32) -> CostNeed 
 }
 
 /// The permanents whose card their own mana ability would put into `p`'s graveyard, for the
-/// delve of a spell with the characteristics `chars` to exile ("Sacrifice this creature: Add
-/// {B}{B}."): nontoken permanents `p` owns (a token isn't a card and ceases to exist, CR
-/// 111.7; a card goes to its owner's graveyard, CR 400.3) that nothing would put somewhere
-/// else instead (Rest in Peace, CR 614.6). Left out, so that a cast that needs them isn't
-/// offered (register `default-cost-helpers`): an ability that costs mana itself (Chromatic
-/// Star) or takes other objects, and a permanent sacrificed to another one's ability
-/// (Phyrexian Altar); every one of them for a spell that something other than mana and
-/// delve may help pay for, one whose mana is restricted by its own text, and one cast "if
-/// able" as something resolves, whose caster is asked about mana abilities later.
+/// delve of a spell with the characteristics `chars` to exile
+/// ([`cost_order::sacrificed_for_own_mana`]). None for a spell that something other than mana
+/// and delve may help pay for, one whose mana is restricted by its own text, and one cast "if
+/// able" as something resolves, whose caster is asked about mana abilities later (register
+/// `default-cost-helpers`).
 fn fed_by_mana_abilities(
     g: &Game,
     p: PlayerId,
     chars: &Characteristics,
     method: &CastMethod,
 ) -> Vec<ObjectId> {
-    const PAY_TOO: [KeywordKind; 5] = [
-        KeywordKind::Assist,
-        KeywordKind::Convoke,
-        KeywordKind::Harmonize,
-        KeywordKind::Improvise,
-        KeywordKind::Offering,
-    ];
     let rules = payment_rules::spell_rules_for(chars, method);
-    if PAY_TOO.iter().any(|k| chars.has_keyword(*k))
+    if cost_order::PAY_TOO.iter().any(|k| chars.has_keyword(*k))
         || payment_rules::no_mana(&rules)
         || payment_rules::x_spend(&rules, 1).is_some()
         || g.special.casting_if_able == Some(p)
     {
         return Vec::new();
     }
-    let sacrifices_itself = |a: &Ability| {
-        matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
-            && act.cost.mana.as_ref().is_none_or(|m| m.is_zero())
-            && act.cost.parts.iter().any(|c| matches!(c, CostPart::SacrificeSelf)))
-    };
-    g.permanents()
-        .filter(|o| {
-            o.controller == p
-                && o.owner == p
-                && !o.is_token()
-                && o.chars.abilities.iter().any(sacrifices_itself)
-        })
-        .map(|o| o.id)
-        .filter(|o| {
-            !g.has_replacement_for(&ReplEvent::Move(MoveEv {
-                obj: *o,
-                to: Zone::Graveyard(p),
-                pos: LibraryPosition::Top,
-                cause: MoveCause::Sacrifice,
-                by: Some(p),
-                etb: EtbInfo::default(),
-                source: None,
-            }))
-        })
-        .collect()
+    cost_order::sacrificed_for_own_mana(g, p)
 }
 
 /// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles the `there` cards of
@@ -272,19 +238,11 @@ fn plan_with_fed_cards(
     spend.fed = FedToDelve {
         permanents,
         generic: left as usize,
+        needed: 0,
     };
-    let mut plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
-    let exiled: Vec<ObjectId> = plan
-        .iter()
-        .filter(|(s, _)| s.delved)
-        .map(|x| x.0.obj)
-        .collect();
-    // Another ability of such a permanent that the payment uses comes before its sacrifice
-    // ("{T}: Add {B}. Sacrifice this artifact: Add {B}.", Skull of Ramos).
-    plan.retain(|(s, _)| exiled.contains(&s.obj));
-    let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;
-    (!exiled.is_empty() && plan.iter().all(|(s, _)| simple(s)))
-        .then_some((plan, exiled.len() as u32))
+    let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
+    let exiled = plan.iter().filter(|(s, _)| s.delved).count() as u32;
+    cost_order::feeding_activations(plan).map(|plan| (plan, exiled))
 }
 
 /// The default choice: no cards if the cost can be paid otherwise; else the fewest cards
