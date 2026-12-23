@@ -408,6 +408,16 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
     }
 }
 
+/// Whether the mana ability being activated was planned for a pending payment (CR 601.2g,
+/// 605.3a), which counts on its mana: `Game::mana_hint` names the types planned (it names
+/// none when an effect has the player activate mana abilities, with no payment pending).
+/// The choices the ability asks for are then those the plan made: a player chosen to add
+/// the mana ("A player of your choice adds {C}", "Choose a player. That player adds ...")
+/// is the player paying (register `planned-mana-goes-to-the-player-paying`).
+pub(crate) fn planned_for_a_payment(g: &Game) -> bool {
+    g.mana_hint.as_ref().is_some_and(|h| !h.is_empty())
+}
+
 /// Among the options of a "choose one" effect that each add mana ("Add {W}{W}, {W}{U}, or
 /// {U}{U}"), the first whose mana covers every type a pending payment planned for the
 /// ability (`Game::mana_hint`, one type per unit of mana): each hinted type is matched to
