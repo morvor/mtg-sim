@@ -179,6 +179,11 @@ pub enum Condition {
     },
     /// The effect's controller's library has no cards in it.
     YourLibraryEmpty,
+    /// Some player in the game has this much life or less ("unless a player has 13 or less
+    /// life", Lakeside Shack).
+    APlayerHasLifeAtMost {
+        life: i64,
+    },
     /// The effect's controller's library has at least as many cards as the event's
     /// amount (Ashiok). Cards that are entering the battlefield don't count (CR 614.13b).
     YourLibraryAtLeastEventAmount,

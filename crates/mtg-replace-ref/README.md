@@ -55,7 +55,9 @@ permanent while `discard` and `move_chosen` default to one). The types are docum
 in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
-  cards drawn this step), `Object` (owner, controller, zone, token, `chars`, tapped,
+  `won`, `lost`, `left_game`, cards drawn this step), `Object` (owner, controller,
+  `control_effect`: an effect gives that player control, default false, reading 24; zone,
+  token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
   choices).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
@@ -186,7 +188,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
    possible. A player's own simultaneous events are taken in input order.
 3. **One simultaneous step.** What replaces one of several simultaneous events is part of
    that simultaneous event (614.6: the replaced event "never happens. A modified event
-   occurs instead"): Kalitas's exile and Zombie, umbra armor's removal of damage and
+   occurs instead"). For a single event an official answer says so: when Thalia, Heretic
+   Cathar would die and Kalitas replaces that, "Thalia ends up exiled and the token that was
+   created enters the battlefield tapped" by Thalia's ability (Nathan Long, Magic Rules
+   NetRep, January 4, 2018, https://apps.magicjudges.org/forum/topic/40342/; not in
+   `data/`). For several events at once: Kalitas's exile and Zombie, umbra armor's removal of damage and
    destruction of the Aura, and the other creatures dying are one group. So the effects
    that apply to any of it are those that existed as the step was proposed (614.4:
    "Replacement effects must exist before the appropriate event occurs"): Kalitas's Zombie
@@ -220,6 +226,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
      paid for, so that the cost is finished before the permanent enters. Taking the cost for
      a part of the entering, as the first of these readings does for which effects exist,
      would put the draws after it.
+   What a choice made for one entering permanent sees of another's cost is in reading 15.
    What the rules put after the event stays after it: card draws ("if there are any
    parts of the original event that haven't been replaced, those parts occur first, then
    the card draws happen one at a time", 121.7) and what the replacing sequence has after
@@ -234,7 +241,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
    other is `ignored` without effects applying to it. This is a simplification: if they are
    contradictory, the object's controller (or its owner, if it has no controller) chooses
    (400.6). An event that takes cards from the top of a library takes other cards than the
-   step's earlier events do.
+   step's earlier events do, and an instruction to sacrifice, discard or move a number of
+   objects takes others than the step's earlier such instructions chose: Dralnu, Lich Lord
+   dealt damage by two sources has its controller sacrifice for each, and one permanent
+   can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
+   destroyed say (reading 22), which the rules don't exclude.
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
@@ -285,8 +296,12 @@ library's cards that are entering aren't milled or exiled (614.13b).
    under 616.1e, and an effect replacing the death with a sequence of events, Kalitas's
    exile and Zombie, chosen first ended the destruction: the shield went unused, against
    616.1g and those rulings. Found by the comparison with our engine.)
-10. **The game ending.** Once a player wins (or all but one lose), nothing more is
-    processed (104.1; Laboratory Maniac's ruling).
+10. **The game ending.** Once a player wins, or all but one have lost (that one then wins,
+    whatever says they can't, 104.2a) or all have (a draw, 104.4a), nothing more is
+    processed (104.1; Laboratory Maniac's ruling), nor what would follow the step: with
+    Stunning Reversal, "you win the game as soon as everyone else has lost the game", before
+    drawing (its ruling). A player who would both win and lose loses (104.3f). See
+    reading 24 for a loss that doesn't end the game.
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
     which permanent is sacrificed) are made by the instructed player; "first listed"
     picks the first in the state's object order.
@@ -298,7 +313,10 @@ library's cards that are entering aren't milled or exiled (614.13b).
     after the payment: Land Equilibrium applied after Heart of Yavimaya's replacement
     counts the lands without the sacrificed Forest (applied before it, it counts the
     Forest). Land Equilibrium's ruling ("After applying one, if the other one would
-    still be applicable, it's then applied") leaves the moment open.
+    still be applicable, it's then applied") leaves the moment open. So do the rules for
+    the costs of other permanents entering at the same time, which are paid with it
+    (reading 3) and so are seen too by an effect applied after the payment; one applied
+    before it doesn't see them (reading 15).
 13. **"The first one they draw."** "If an opponent would draw a card except the first one
     they draw in each of their draw steps" (Notion Thief, Chains of Mephistopheles)
     counts the cards the player has drawn in the step: the exemption lasts until they
@@ -338,6 +356,24 @@ library's cards that are entering aren't milled or exiled (614.13b).
     card revealed from the hand ("If a Plains or Island is entering the battlefield from
     your hand at the same time as Port Town, you may reveal the other land"); nothing
     rules on copies.
+    Likewise, a choice or condition of one entering permanent doesn't see what an effect
+    applied earlier, for another permanent entering at the same time, has sacrificed,
+    discarded or paid: Clone can copy the creature that Thunder-Thrash Elder, entering with
+    it, devours, whichever effect is applied first. (What that effect chose can't be chosen
+    again to be moved, 614.13a.) The rules don't say, and two rulings point different ways:
+    - For it, Lakeside Shack's (2024-09-20): if it enters at the same time as Breeding Pool,
+      "use the life totals of all players before choices are made for that shock land's
+      replacement effect", so it "will enter tapped whether or not you choose to pay life".
+    - Against it, Thief of Blood's (2015-11-04; "As this creature enters, remove all counters
+      from all permanents. This creature enters with a +1/+1 counter on it for each counter
+      removed this way"): of several entering together, "you can apply the replacement effect
+      of any of them. That one will enter with additional +1/+1 counters due to its own
+      ability and the others will not." The first effect applied has done its removing when
+      the next is applied.
+    They don't settle it. Both can hold under this reading: a counter can be removed only
+    once, as an object can be sacrificed only once, so the second Thief has removed none,
+    without looking at a changed game. Neither is about choosing an object that an earlier
+    effect moves. The reference doesn't model Thief of Blood.
 16. **Who puts counters when the input doesn't say.** A `put_counters` event without
     `by`: the player controlling the object (its owner if it has none), or the player
     the counters are put on. Counters an effect's instruction puts (a `put_counters`
@@ -406,12 +442,17 @@ library's cards that are entering aren't milled or exiled (614.13b).
       So it is an effect that modifies how the permanent enters, and applying it has the
       player choose an object that will change zones. (Read otherwise, a Forest that is
       being destroyed in the same event could be sacrificed too, two moves of one object,
-      400.6.) An official answer applies 614.13a to such a cost (Callum Milne, Rules NetRep,
-      August 4, 2015, https://apps.magicjudges.org/forum/topic/19866/; not in `data/`):
+      400.6.) An official answer, which names no rule, has it so for such a cost (Callum
+      Milne, August 4, 2015, https://apps.magicjudges.org/forum/topic/19866/; not in `data/`):
       Loxodon Smiter is discarded to Mind Rot together with a land card and is put onto the
       battlefield instead, entering as a copy of Mox Diamond. "The land has already been
       chosen to be discarded to Mind Rot, and so cannot also be chosen to be discarded for
-      the Moxodon's ability."
+      the Moxodon's ability." Another treats such an ability as 614.12 does those that modify
+      how a permanent enters: asked whether Scorched Ruins ("If this land would enter,
+      sacrifice two untapped lands instead") needs the sacrifice under Blood Sun, it answers
+      that "if the land will not have one of the abilities printed on it once it's on the
+      battlefield, that ability does not apply as that land is entering the battlefield"
+      (Callum Milne, January 23, 2018, https://apps.magicjudges.org/forum/topic/41038/).
     - Choices that move nothing aren't restricted: what to copy (reading 15), a color or a
       player, what to reveal (Port Town's ruling: a land entering at the same time).
       Neither are the choices of other instructions in the step ("each player sacrifices a
@@ -423,6 +464,13 @@ library's cards that are entering aren't milled or exiled (614.13b).
       processed count as they stand.
     - Choices are made one effect at a time, each among what the earlier ones left (614.12b:
       the combined costs must be payable): a cost that nothing is left for can't be paid.
+      So of two Lotus Vales entering together with two other untapped lands, one gets both
+      lands and enters, and the other goes to the graveyard; neither can be sacrificed for
+      the other. The rules leave open which one: the order in which one player's
+      simultaneous events are taken is nowhere given. The reference takes the first in the
+      input and records no decision; a caller who wants the other lists it first. (The lands
+      can't be split so that neither enters: each effect has the player sacrifice as many of
+      the two as possible, 609.3.)
     (Until replace-ref-update only objects entering at the same time were excluded, as
     614.13a had it, and the objects of a cost were chosen as it was paid.)
 23. **"Damage that would reduce your life total to less than N reduces it to N instead"**
@@ -463,6 +511,25 @@ library's cards that are entering aren't milled or exiled (614.13b).
       (counters, draws, damage), which is a step after it.
     (Until replace-ref-update it looked at the life loss alone, and the life gained for
     prevented damage came in a group after the damage.)
+24. **A player who loses leaves the game at once** (104.5, 800.4a), when the step in which
+    they lose has happened: what follows the step finds neither them nor their permanents.
+    P0 loses in the check in which P0's creature is exiled for P1's The Darkness Crystal,
+    and P1's Nefarious Lich turns the 2 life P1 gains into two draws, which come after the
+    step (121.7): P0's Notion Thief has left, and P1 draws both (if a third player is still
+    in the game; otherwise P1 has won, reading 10). The effects of the player's permanents
+    did apply to the step itself, simultaneous with the loss (704.3).
+    - Every object they own goes to `outside`, and their library is emptied. An object of
+      another player they control returns to its owner's control if `control_effect` says an
+      effect gave them control, else it is exiled, as a group of its own that nothing
+      replaces (this reference's own reading: 800.4a is no effect or state-based action, and
+      says nothing about replacing it).
+    - Nothing later is done by, given to or enters under the control of that player
+      (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
+      shield) stay; a choice one gives them is made by the next player in turn order
+      (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
+      controller choose who makes it, which isn't modeled).
+    (Until replace-ref-update a loss was only recorded, and the last player left wasn't
+    marked as having won.)
 
 ## What it covers
 
@@ -492,7 +559,12 @@ Added by replace-ref-update: one simultaneous step (reading 3; `simultaneous`), 
 614.6, 121.7; 614.13a as it is worded now, objects leaving any zone at the same time
 included (reading 22; `enter_choices`); a floor on a life total and the life gained in
 the same damage event, CR 120.4d with both its examples (reading 23; `life_floor`); an
-attempted draw isn't a card drawn, CR 121.1 (reading 13).
+attempted draw isn't a card drawn, CR 121.1 (reading 13); a player losing and leaving the
+game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5, 800.4a–b,
+800.4h (readings 10 and 24; `leaving_the_game`); two "sacrifice a permanent" in one step
+(reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
+"a player has N or less life" (Lakeside Shack):
+`{"kind": "a_player_has_life_at_most", "life": 13}`.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -597,6 +669,11 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
+- "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
+  its caller gives the number for the damage in question.
+- Of a player leaving the game: control effects are only what `control_effect` says (after
+  one ends, the object is its owner's, not that of an earlier control effect), and the ante
+  zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so

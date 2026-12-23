@@ -704,7 +704,7 @@ fn a_cost_replaced_by_draws_is_finished_before_the_permanent_enters() {
 /// The Darkness Crystal: "If a nontoken creature an opponent controls would die, instead
 /// exile it and you gain 2 life." Nefarious Lich: "If you would gain life, draw that many
 /// cards instead."
-fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: [ObjectId; 2]) {
+pub fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: [ObjectId; 2]) {
     s.bf(ids[0], P1, chars("The Darkness Crystal", &[Artifact]));
     s.eff(Effect::static_ability(
         effs[0],
@@ -871,4 +871,209 @@ fn damage_that_replaces_a_result_of_damage_doesnt_restart_the_effect() {
     assert_eq!(out.applied(), vec![1]);
     assert_eq!(life(&out, P0), 17);
     assert_eq!(out.groups.len(), 1);
+}
+
+/// Dralnu, Lich Lord: "If damage would be dealt to Dralnu, sacrifice that many permanents
+/// instead.", for damage of 1.
+fn dralnu(s: &mut S, eff: EffectId, id: ObjectId) {
+    s.creature(id, P0, "Dralnu, Lich Lord", 3, 3);
+    s.eff(Effect::self_ability(
+        eff,
+        id,
+        P0,
+        Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
+        Action::ReplaceWith {
+            events: vec![Template::Sacrifice {
+                player: PlayerExpr::You,
+                filter: ObjFilter::any(),
+                count: Some(1),
+            }],
+        },
+    ));
+}
+
+#[test]
+fn two_sacrifices_in_a_step_take_two_permanents() {
+    cr!("701.21a", "400.6", "609.3");
+    ruling!(
+        "Dralnu, Lich Lord",
+        "Dralnu may be one of the permanents you sacrifice while applying its replacement effect."
+    );
+    ruling!(
+        "Dralnu, Lich Lord",
+        "If Dralnu would be dealt more damage than the number of permanents you control, instead you sacrifice all permanents you control."
+    );
+    // Two sources deal 1 damage each to Dralnu: P0 sacrifices a permanent for each, and the
+    // one chosen for the first can't be sacrificed again for the second.
+    for others in [vec![21, 22], vec![21], vec![]] {
+        let mut s = S::new(2);
+        dralnu(&mut s, 1, 20);
+        for id in &others {
+            s.bf(*id, P0, chars("Relic", &[Artifact]));
+        }
+        for id in [30, 31] {
+            s.creature(id, P1, "Pinger", 1, 1);
+        }
+        s.step(vec![
+            Event::damage(30, Target::Object(20), 1),
+            Event::damage(31, Target::Object(20), 1),
+        ]);
+        s.script(vec![pick(0), pick(0)]);
+        let out = s.run();
+        let gone = moved(&out).concat();
+        match others.len() {
+            0 => assert_eq!(gone, vec![20]),
+            _ => assert_eq!(gone, vec![20, 21]),
+        }
+        if others.len() == 2 {
+            let left: Vec<OptionValue> = [21, 22].map(OptionValue::Object).to_vec();
+            assert_eq!(out.decisions[1].options, left);
+        }
+        assert!(damage_dealt(&out).is_empty());
+        assert_eq!(out.groups.len(), 1);
+    }
+}
+
+#[test]
+fn two_discards_in_a_step_take_two_cards() {
+    cr!("400.6", "701.9a", "609.3");
+    let discard = || Event::Discard {
+        player: P0,
+        filter: ObjFilter::any(),
+        count: 1,
+    };
+    let mut s = S::new(2);
+    for id in [10, 11, 12] {
+        s.add(id, P0, Zone::Hand, chars("Card", &[Sorcery]));
+    }
+    s.step(vec![discard(), discard()]);
+    s.script(vec![pick(0), pick(0)]);
+    let out = s.run();
+    assert_eq!(moved(&out), vec![vec![10, 11]]);
+}
+
+#[test]
+fn thalia_dying_taps_the_zombie_kalitas_creates_for_her() {
+    cr!("614.4", "614.6", "614.12");
+    // One event: Kalitas replaces Thalia's death with her exile and a Zombie, and "Creatures
+    // and nonbasic lands your opponents control enter tapped" applies to the Zombie (README
+    // reading 3: the Rules NetRep's answer).
+    let mut s = S::new(2);
+    kalitas(&mut s, 1, 20, P0);
+    s.creature(10, P1, "Thalia, Heretic Cathar", 3, 2);
+    s.eff(Effect::static_ability(
+        2,
+        10,
+        P1,
+        Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+        Action::EnterTapped { tapped: true },
+    ));
+    s.step(vec![Event::destroy(10)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 10), Zone::Exile);
+    assert!(zombie(&out).tapped);
+}
+
+#[test]
+fn a_choice_for_one_entering_permanent_doesnt_see_what_another_will_cost() {
+    cr!("614.12a", "614.12");
+    // README reading 15: Clone, entering with Thunder-Thrash Elder, can copy the creature the
+    // Elder devours, whichever effect is applied first.
+    for elder_first in [true, false] {
+        let mut s = S::new(2);
+        s.add(
+            10,
+            P0,
+            Zone::Hand,
+            creature_chars("Thunder-Thrash Elder", 1, 1),
+        );
+        s.eff(devour(1, 10, 3));
+        s.add(11, P0, Zone::Hand, creature_chars("Clone", 0, 0));
+        s.eff(Effect::self_ability(
+            2,
+            11,
+            P0,
+            Pattern::enters(ObjFilter::this()),
+            Action::EnterAsCopy {
+                of: ObjFilter::typed(Creature),
+                optional: true,
+                add_types: vec![],
+                tapped: false,
+            },
+        ));
+        s.creature(20, P0, "Bear", 2, 2);
+        let mut step = vec![
+            Event::enter(10, Zone::Hand, P0),
+            Event::enter(11, Zone::Hand, P0),
+        ];
+        let mut answers = vec![pick_object(20), pick_object(20)];
+        if !elder_first {
+            step.reverse();
+            answers.reverse();
+        }
+        s.step(step);
+        s.script(answers);
+        let out = s.run();
+        assert_eq!(zone_of(&out, 20), Zone::Graveyard);
+        assert_eq!(plus_one(&out, 10), 3);
+        assert_eq!(out.state.obj(11).unwrap().chars.name, "Bear");
+    }
+}
+
+#[test]
+fn lakeside_shack_doesnt_see_the_life_paid_for_a_breeding_pool_entering_with_it() {
+    cr!("614.12a", "614.12");
+    ruling!(
+        "Lakeside Shack",
+        "the Lakeside Shack will enter tapped whether or not you choose to pay life as Breeding Pool enters."
+    );
+    // "This land enters tapped unless a player has 13 or less life.", at 14 life.
+    for pay in [true, false] {
+        for pool_first in [true, false] {
+            let mut s = S::new(2);
+            s.player(P0).life = 14;
+            breeding_pool(&mut s, 1, 10, P0, Zone::Library);
+            s.add(11, P0, Zone::Library, chars("Lakeside Shack", &[Land]));
+            s.eff(
+                Effect::self_ability(
+                    2,
+                    11,
+                    P0,
+                    Pattern::enters(ObjFilter::this()),
+                    Action::EnterTapped { tapped: true },
+                )
+                .when(Condition::Not {
+                    condition: Box::new(Condition::APlayerHasLifeAtMost { life: 13 }),
+                }),
+            );
+            let mut step = vec![
+                Event::enter(10, Zone::Library, P0),
+                Event::enter(11, Zone::Library, P0),
+            ];
+            if !pool_first {
+                step.reverse();
+            }
+            s.step(step);
+            // Played after them, a second Shack sees the life paid.
+            s.add(12, P0, Zone::Hand, chars("Lakeside Shack", &[Land]));
+            s.eff(
+                Effect::self_ability(
+                    3,
+                    12,
+                    P0,
+                    Pattern::enters(ObjFilter::this()),
+                    Action::EnterTapped { tapped: true },
+                )
+                .when(Condition::Not {
+                    condition: Box::new(Condition::APlayerHasLifeAtMost { life: 13 }),
+                }),
+            );
+            s.step(vec![Event::enter(12, Zone::Hand, P0)]);
+            s.script(vec![if pay { yes() } else { no() }]);
+            let out = s.run();
+            assert_eq!(life(&out, P0), if pay { 12 } else { 14 });
+            assert!(out.state.obj(11).unwrap().tapped);
+            assert_eq!(out.state.obj(12).unwrap().tapped, !pay);
+        }
+    }
 }

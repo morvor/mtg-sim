@@ -329,3 +329,19 @@ fn json_harms_way_and_dauthi_voidwalker_run() {
     assert_eq!(last[0]["kind"], "zone_change");
     assert_eq!(last[0]["with_counters"], serde_json::json!({"void": 1}));
 }
+
+#[test]
+fn json_forms_of_a_life_condition_and_of_control_by_an_effect() {
+    cr!("614.1c", "800.4a");
+    let c: Condition =
+        serde_json::from_str(r#"{"kind": "a_player_has_life_at_most", "life": 13}"#).unwrap();
+    assert_eq!(c, Condition::APlayerHasLifeAtMost { life: 13 });
+    // Left out, `control_effect` is false.
+    for (text, by_effect) in [("", false), (r#", "control_effect": true"#, true)] {
+        let o: Object = serde_json::from_str(&format!(
+            r#"{{"id": 1, "owner": 0, "controller": 1{text}}}"#
+        ))
+        .unwrap();
+        assert_eq!(o.control_effect, by_effect);
+    }
+}

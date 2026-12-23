@@ -17,5 +17,6 @@ mod cr615;
 mod cr616;
 mod enter_choices;
 mod json;
+mod leaving_the_game;
 mod life_floor;
 mod simultaneous;

@@ -603,29 +603,30 @@ fn mox_diamond_discard_or_never_enter() {
     assert_eq!(zone_of(&out, 20), Zone::Exile);
 }
 
+fn sheltered_valley(s: &mut S, eff: EffectId, id: ObjectId, zone: Zone) {
+    s.add(id, P0, zone, chars("Sheltered Valley", &[Land]));
+    s.eff(Effect::self_ability(
+        eff,
+        id,
+        P0,
+        Pattern::enters(ObjFilter::this()),
+        Action::Before {
+            events: vec![Template::Sacrifice {
+                player: PlayerExpr::You,
+                filter: ObjFilter::any().named("Sheltered Valley").other(),
+                count: None,
+            }],
+        },
+    ));
+}
+
 #[test]
 fn sheltered_valley_sacrifices_the_others_first() {
     cr!("614.1a");
     let mut s = S::new(2);
-    let valley = |s: &mut S, id: ObjectId, zone: Zone| {
-        s.add(id, P0, zone, chars("Sheltered Valley", &[Land]));
-        s.eff(Effect::self_ability(
-            id,
-            id,
-            P0,
-            Pattern::enters(ObjFilter::this()),
-            Action::Before {
-                events: vec![Template::Sacrifice {
-                    player: PlayerExpr::You,
-                    filter: ObjFilter::any().named("Sheltered Valley").other(),
-                    count: None,
-                }],
-            },
-        ));
-    };
-    valley(&mut s, 10, Zone::Battlefield);
-    valley(&mut s, 11, Zone::Battlefield);
-    valley(&mut s, 12, Zone::Hand);
+    sheltered_valley(&mut s, 10, 10, Zone::Battlefield);
+    sheltered_valley(&mut s, 11, 11, Zone::Battlefield);
+    sheltered_valley(&mut s, 12, 12, Zone::Hand);
     s.step(vec![Event::play_land(12, P0)]);
     let out = s.run();
     assert_eq!(
@@ -806,4 +807,107 @@ fn breeding_pool_paid_by_the_player_who_will_control_it() {
     let pool = out.state.obj(10).unwrap();
     assert_eq!(pool.controller, Some(P0));
     assert!(!pool.tapped);
+}
+
+fn lotus_vale(s: &mut S, eff: EffectId, id: ObjectId) {
+    s.add(id, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
+    s.eff(if_you_do(
+        eff,
+        id,
+        P0,
+        false,
+        Template::Sacrifice {
+            player: PlayerExpr::You,
+            filter: ObjFilter::typed(Land).tapped(false),
+            count: Some(2),
+        },
+    ));
+}
+
+#[test]
+fn lotus_vales_entering_together_dont_share_the_lands() {
+    cr!("614.13a", "614.13", "609.3");
+    // Two Lotus Vales enter together. No land pays for both, and neither Vale can be
+    // sacrificed for the other. Which one is paid for first is the order of the input
+    // (README reading 22).
+    for (first, second) in [(10, 11), (11, 10)] {
+        // For each number of other untapped lands: how many Vales enter, and how many of
+        // those lands are sacrificed (as many as possible, README reading 4).
+        for (lands, enter, gone) in [(2, 1, 2), (3, 1, 3), (4, 2, 4), (5, 2, 4)] {
+            let mut s = S::new(2);
+            lotus_vale(&mut s, 1, 10);
+            lotus_vale(&mut s, 2, 11);
+            let others: Vec<ObjectId> = (20..20 + lands).collect();
+            for id in &others {
+                forest(&mut s, *id, P0);
+            }
+            s.step(vec![
+                Event::enter(first, Zone::Hand, P0),
+                Event::enter(second, Zone::Hand, P0),
+            ]);
+            let out = s.run();
+            assert_eq!(zone_of(&out, first), Zone::Battlefield, "{lands}");
+            assert_eq!(
+                zone_of(&out, second),
+                [Zone::Graveyard, Zone::Battlefield][usize::from(enter == 2)],
+                "{lands}"
+            );
+            let sacrificed = |out: &Outcome| -> Vec<ObjectId> {
+                let mut v: Vec<ObjectId> = zone_changes(out)
+                    .iter()
+                    .filter(|z| z.cause == Cause::Sacrifice)
+                    .map(|z| z.object)
+                    .collect();
+                v.sort();
+                v
+            };
+            let paid = sacrificed(&out);
+            assert_eq!(paid.len(), gone, "{lands}");
+            assert!(paid.iter().all(|o| others.contains(o)), "{paid:?}");
+            // Neither Vale is ever offered.
+            for d in &out.decisions {
+                for v in [10, 11] {
+                    assert!(!d.options.contains(&OptionValue::Object(v)));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sheltered_valleys_entering_together_both_enter() {
+    cr!("614.12", "614.13", "110.1");
+    // Two Sheltered Valleys enter together: neither is a permanent as the other's effect has
+    // its controller sacrifice "each other permanent named Sheltered Valley you control".
+    // One that was already there is sacrificed (once), and both enter.
+    for there in [false, true] {
+        let mut s = S::new(2);
+        for (eff, id, zone) in [
+            (1, 10, Zone::Hand),
+            (2, 11, Zone::Hand),
+            (
+                3,
+                12,
+                if there {
+                    Zone::Battlefield
+                } else {
+                    Zone::Exile
+                },
+            ),
+        ] {
+            sheltered_valley(&mut s, eff, id, zone);
+        }
+        s.step(vec![
+            Event::enter(10, Zone::Hand, P0),
+            Event::enter(11, Zone::Hand, P0),
+        ]);
+        let out = s.run();
+        assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+        assert_eq!(zone_of(&out, 11), Zone::Battlefield);
+        assert_eq!(
+            zone_of(&out, 12),
+            if there { Zone::Graveyard } else { Zone::Exile }
+        );
+        assert_eq!(zone_changes(&out).len(), 2 + usize::from(there));
+    }
 }
