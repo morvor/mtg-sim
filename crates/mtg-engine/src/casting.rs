@@ -2508,6 +2508,8 @@ impl Game {
                 if let Some(m) = c.mana.as_mut() {
                     *m = m.with_x(x as u32);
                 }
+                let mana_cost = chars.mana_cost.as_ref().filter(|_| opt.alt_cost.is_none());
+                crate::cast_rules::spend_permission(g, p, mana_cost, &mut c);
                 crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
                 g.can_pay_cost_optimistic(p, &c, Some(id), &chars)
             },

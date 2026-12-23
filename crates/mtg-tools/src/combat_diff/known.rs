@@ -5,8 +5,8 @@
 use super::Mismatch;
 use mtg_combat_ref::{
     check_attackers, validate, Ability, AssignmentRequest, AttackDeclaration, CardType, Combat,
-    DamageStep, Effect, Filter, ObjectId, OverPlaneswalker, Role, SourceAssignment,
-    State, Target, Targets,
+    DamageStep, Effect, Filter, ObjectId, OverPlaneswalker, Role, SourceAssignment, State, Target,
+    Targets,
 };
 use serde_json::Value as J;
 
@@ -21,7 +21,7 @@ pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
     None
 }
 
-/// `conditional-attack-requirements-in-force` (provisional): the engine judges a
+/// `conditional-attack-requirements-in-force`: the engine judges a
 /// declaration by the conditional requirements ("if a creature you control attacks, this
 /// creature also attacks if able") it brings into force, like any other requirement but
 /// after the unconditional ones; the reference counts one as disobeyed only if its creature

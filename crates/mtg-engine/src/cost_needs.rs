@@ -59,6 +59,18 @@ pub fn cost_needs<'a>(
                 });
             }
         }
+        // "Unattach this Equipment" (Sunforger): the creature it's attached to must be.
+        if let (CostPart::Effect(e), Some(s)) = (part, src) {
+            if let (Effect::Unattach { what: Sel::This }, Some(Entity::Object(on))) =
+                (&**e, g.obj(s).attached_to)
+            {
+                out.push(CostNeed {
+                    pool: vec![on],
+                    count: 1,
+                    taps: false,
+                });
+            }
+        }
     }
     out
 }
