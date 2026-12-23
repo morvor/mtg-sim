@@ -26,10 +26,7 @@ pub fn heal(g: &mut Game, obj: ObjectId, n: Option<u32>) -> u32 {
         return 0;
     }
     let o = &mut g.objects[obj.0 as usize];
-    o.damage -= healed;
-    if o.damage == 0 {
-        o.deathtouch_damage = false;
-    }
+    o.remove_damage(healed);
     g.dirty = true;
     g.log(|g| format!("{healed} damage on {} is healed", g.describe(obj)));
     healed

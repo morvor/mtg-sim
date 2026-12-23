@@ -2141,8 +2141,7 @@ impl Game {
     /// Regenerates `obj` (CR 701.19a): all damage removed, tapped, removed from combat.
     pub(crate) fn regenerate_now(&mut self, obj: ObjectId) {
         let o = &mut self.objects[obj.0 as usize];
-        o.damage = 0;
-        o.deathtouch_damage = false;
+        o.remove_all_damage();
         self.tap(obj);
         crate::combat::remove_from_combat(self, obj);
     }

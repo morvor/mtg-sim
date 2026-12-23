@@ -2452,7 +2452,7 @@ impl Game {
                         );
                     } else {
                         // CR 120.3e
-                        self.objects[o.0 as usize].damage += amount;
+                        self.objects[o.0 as usize].mark_damage(source, amount);
                     }
                     if deathtouch {
                         self.objects[o.0 as usize].deathtouch_damage = true;

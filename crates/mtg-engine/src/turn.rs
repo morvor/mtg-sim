@@ -1085,8 +1085,7 @@ impl Game {
                 continue;
             }
             let o = &mut self.objects[id.0 as usize];
-            o.damage = 0;
-            o.deathtouch_damage = false;
+            o.remove_all_damage();
             // Saddled "until end of turn" (CR 702.171b).
             o.saddled = false;
         }

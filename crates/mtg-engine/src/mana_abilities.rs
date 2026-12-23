@@ -1304,6 +1304,7 @@ fn add_mana_with(
             persistent: false,
             until_end_of_combat: false,
             turn: 0,
+            activation: g.player_control.current_activation,
             // A separate delayed triggered ability for each mana (CR 106.6a).
             rider: rider.as_ref().map(|r| {
                 Box::new(ManaRider {
@@ -4191,13 +4192,15 @@ pub fn pay_mana(
     let spend = &adjusted;
     // Prefer paying from the pool if possible (without life for Phyrexian if mana suffices).
     let try_pool = |g: &Game, allow_life: u32| {
-        find_payment_with(
-            &g.player(p).mana_pool.mana,
-            cost,
-            spend,
-            allow_life,
-            &usable_pool(g, p, spend),
-        )
+        let pool = &g.player(p).mana_pool.mana;
+        let usable = usable_pool(g, p, spend);
+        let plan = find_payment_with(pool, cost, spend, allow_life, &usable)?;
+        // Word of Command: some mana of each activation is to be spent, if it can be.
+        let groups = crate::player_control::unspent_activations(g, p);
+        if groups.is_empty() {
+            return Some(plan);
+        }
+        find_payment_covering(pool, cost, spend, allow_life, &usable, &groups).or(Some(plan))
     };
     let plan_now = try_pool(g, 0);
     if plan_now.is_none() {
@@ -4316,6 +4319,7 @@ pub fn pay_mana(
             snow_types.push(m.ty);
         }
         sources.extend(m.source);
+        crate::player_control::note_mana_spent(g, m.activation);
         if let Some(r) = m.rider {
             riders.push(r);
         }
