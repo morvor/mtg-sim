@@ -18,15 +18,48 @@ Regenerate with `mtg-tools interpretations --write`.
 | 95 | `together-targets-replaced-by-the-first-group` | switch: keep the first targets chosen that can fit and ask the player to complete the group | "Accept all five", Dec 23 |
 | 29 | `minimum-total-cost-counts-symbols-before-the-ways-are-applied` | switch: a symbol announced as 2 life isn't mana for Trinisphere's minimum (Gitaxian Probe: {3} and 2 life); a {2/G} paid with {G} counts as one | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
 | 42 | `legend-rule-groups-shared-names-transitively` | switch: by name; for each shared name one permanent is kept, and one not kept for every name it shares goes | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
-| 45 | `shuffle-instead-shuffled-by-the-owner` | **keep**: the card's owner shuffles it into their library | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 45 | `shuffle-instead-shuffled-by-the-owner` | **switch** (changed from "keep" the same day): the replacement effect's "you", the controller of the permanent it is on (109.5), reveals the card and shuffles it into its owner's library, as other "shuffle ... into its owner's library" instructions work; not a shuffle of "their library" by the owner | "I may have been wrong about 45 then - let's change it to follow the same pattern as other shuffle effects. We can just extrapolate the logic from how other shuffle effects work and from who \"you\" refers to in other replacement effects that are similar.", Dec 23 |
 | 83 | `range-player-damage-events` | switch: only the damaged player must be in range, as for permanents | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
 | 82 | `range-damage-received-events` | keep (presented as confirmed by row 83) | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
 | 12 | `entering-event-includes-its-controller-for-range` | switch: only the entering permanent must be in range (a battle through its protector) | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 16 | `entry-order-chosen-before-control-changes` | switch: the player they now enter under (the Gather Specimens player) picks the order | "on #16 I'm fairly confident that you choose", Dec 23 |
+| 22 | `entering-counter-addition-goes-to-the-controllers-part` | **deferred**: decide with `entering-counter-modifiers-after-enters-with` ("Revisit later") | "let's wait until the revisit and handle these together", Dec 23 |
 
 ## Notes
 
-- **Row 45.** The reason given ("a player may only shuffle their own library") is recorded as the reason for this
-  row only. It isn't true in general: CR 721.3d (an Omen spell's controller "shuffles it into its owner's
-  library") and the rulings of Green Sun's Zenith (2016-06-08) and Elixir of Immortality (2011-09-22) have a player
-  shuffle another player's library. So `shuffle-into-owners-library-by-the-instructions-player` (row 52) doesn't
-  change unless the user says so. Told the user on Dec 23.
+- **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
+  rulings of Green Sun's Zenith and Elixir of Immortality have a player shuffle another player's library, the user
+  changed it.
+- **Research online (user, Dec 23):** "we really should be researching online as part of the resolution. I've been able
+  to find concrete answers online for some of these." Every remaining question is researched online before it is
+  put to the user, and the sources are given with it.
+
+## Online research (Dec 23)
+
+Read directly unless marked (search): those pages were seen only through web search summaries, because the site refuses
+automated reads or the environment doesn't allow it. Forum answers are secondary sources.
+
+- **29 (confirms the switch).** Paying life isn't paying mana for Trinisphere: Gitaxian Probe costs {3} and 2 life. Nathan Long,
+  Magic Rules NetRep, Jan 21, 2019 (https://apps.magicjudges.org/forum/topic/48018); Judges' Rules Tips, Aug 31, 2012
+  (https://blogs.magicjudges.org/rulestips/2012/08/how-trinisphere-works-with-phyrexian-mana/); Cranial Insertion, May 16, 2011
+  (https://www.cranial-insertion.com/article/332); Name the Rule, May 2, 2025
+  (https://blogs.magicjudges.org/nametherule/?p=671).
+- **93 (confirms the switch).** Simultaneous combat damage is one life-loss event, so Exquisite Blood and Mindcrank trigger once;
+  lifelink stays one gain for each source (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/540011-exquisite-blood-archangel-of-thune
+  and .../493313-mindcrank.
+- **104 (weak support).** Forum answer: "you took the action of playing a land and that's what City of Traitors cares about" (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/281016-lotus-vale. No official answer.
+- **5 (against the brief's lean).** Several answers agree that a creature whose Propaganda cost isn't paid "couldn't attack", so Season
+  of the Witch spares it, unless it could have attacked another player or a planeswalker without paying (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/803901-season-of-the-witch-and-taxing-effects,
+  https://tappedout.net/mtg-questions/ghostly-prison-nullifies-season-of-the-witch-ability/,
+  https://tappedout.net/mtg-questions/how-does-season-of-the-witch-work-with-propaganda-and-crawlspace/,
+  https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/oBi0FnO1xqw.
+- **6.** No answer about menace. A thread on Tromokratis and Sorrow's Path says only that a declared block can't become illegal (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/557526-tromokratis-and-sorrows-path.
+- **2.** No judge answer. Another hobby engine locks the set, citing 611.2c, which covers resolved spells and abilities, not static ones:
+  https://github.com/fil-donadoni/tolaria/pull/3763 (search).
+- **45.** Only a 2006 forum thread, where most posters assume the owner shuffles and one argues for the controller (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/254932-the-wording-of-darksteel-colossus-is-wrong.
+- **42, 46, 16.** Nothing on point found.
