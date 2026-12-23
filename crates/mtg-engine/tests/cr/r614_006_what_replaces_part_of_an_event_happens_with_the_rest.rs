@@ -711,6 +711,67 @@ fn permanents_sacrificed_instead_of_damage_leave_as_the_other_damage_is_dealt() 
 }
 
 #[test]
+fn a_player_loses_life_once_as_permanents_are_sacrificed_instead_of_other_damage() {
+    cr!("120.3a", "120.4c", "510.2", "614.4", "614.6");
+    ruling!(
+        "Dralnu, Lich Lord",
+        "Any abilities of the sacrificed permanents that would trigger on that damage don't trigger, but abilities of other permanents that trigger on that damage do."
+    );
+    interp!(
+        "damage-life-loss-per-source",
+        "replacing-instructions-run-as-the-effect-applies"
+    );
+    // Vilis, Broker of Blood: "Whenever you lose life, draw that many cards. (Damage causes
+    // loss of life.)" Creatures of P1's deal 2 and 3 damage to P0 as another deals 1 to
+    // Dralnu, for which P0 sacrifices Vilis or an Island: P0 loses 5 life at once, and Vilis
+    // doesn't see it if it was sacrificed as the damage was dealt.
+    for sacrifice_vilis in [true, false] {
+        for order in [[0, 1, 2], [1, 0, 2], [1, 2, 0]] {
+            let mut t = TestGame::new(2);
+            let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
+            let vilis = t.battlefield(P0, "Vilis, Broker of Blood");
+            let island = t.battlefield(P0, "Island");
+            let names = ["Llanowar Elves", "Grizzly Bears", "Hill Giant"];
+            let [elves, bears, giant] = names.map(|c| t.battlefield(P1, c));
+            let sacrificed = if sacrifice_vilis { vilis } else { island };
+            t.answer_choose(P0, &[o(sacrificed)]);
+            let hand = t.hand_size(P0);
+            let damage = [
+                (elves, o(dralnu), 1),
+                (bears, Entity::Player(P0), 2),
+                (giant, Entity::Player(P0), 3),
+            ];
+            combat_damage(&mut t, damage, order);
+            t.settle();
+            let case = format!("sacrifice_vilis={sacrifice_vilis}, {order:?}");
+            assert!(!t.on_battlefield(sacrificed), "{case}");
+            assert_eq!(t.life(P0), 15, "{case}");
+            assert_eq!(t.stack_len(), usize::from(!sacrifice_vilis), "{case}");
+            t.resolve_all();
+            let drawn = if sacrifice_vilis { 0 } else { 5 };
+            assert_eq!(t.hand_size(P0), hand + drawn, "{case}");
+        }
+    }
+    // Bloodletter of Aclazotz: "If an opponent would lose life during your turn, they lose
+    // twice that much life instead." Sacrificed as P0's Hill Giant deals 3 damage to P1, it
+    // was there before the damage.
+    for order in [[0, 1], [1, 0]] {
+        let mut t = TestGame::new(2);
+        let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
+        let bloodletter = t.battlefield(P0, "Bloodletter of Aclazotz");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let elves = t.battlefield(P1, "Llanowar Elves");
+        t.set_step(P0, Step::CombatDamage);
+        t.answer_choose(P0, &[o(bloodletter)]);
+        let damage = [(elves, o(dralnu), 1), (giant, Entity::Player(P1), 3)];
+        combat_damage(&mut t, damage, order);
+        t.settle();
+        assert!(!t.on_battlefield(bloodletter), "{order:?}");
+        assert_eq!(t.life(P1), 14, "{order:?}");
+    }
+}
+
+#[test]
 fn damage_from_two_sources_is_replaced_with_sacrifices_at_the_same_time() {
     cr!("510.2", "614.6", "603.10a");
     ruling!(
