@@ -54,6 +54,16 @@ fn wants_wastes(def: &CardDef, text: &str) -> bool {
         })
 }
 
+/// The `i`th land of a deck of `colors` (at least one): in turn a basic land of each color,
+/// every third land being Wastes if the deck wants them.
+fn land_name(i: usize, basics: [&'static str; 5], colors: &[usize], wastes: bool) -> &'static str {
+    match wastes {
+        true if i % 3 == 2 => "Wastes",
+        true => basics[colors[(i - i / 3) % colors.len()]],
+        false => basics[colors[i % colors.len()]],
+    }
+}
+
 /// A card of the pool.
 pub struct PoolCard {
     pub def: Arc<CardDef>,
@@ -577,13 +587,7 @@ impl<'a> Picker<'a> {
         }
         extra_filler.extend(self.synergy(x, mask, rng));
         let colors: Vec<usize> = (0..5).filter(|c| mask & (1 << c) != 0).collect();
-        let land = |i: usize| -> SmolStr {
-            if wastes && i % 3 == 2 {
-                SmolStr::new("Wastes")
-            } else {
-                SmolStr::new(basics[colors[i % colors.len()]])
-            }
-        };
+        let land = |i: usize| SmolStr::new(land_name(i, basics, &colors, wastes));
         if x.text.contains(" ante") || x.text.starts_with("ante") {
             config.ante = true;
         }
@@ -1305,6 +1309,34 @@ fn exit_code(failed_games: usize, aborted: bool) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every third land is Wastes for a deck that wants them, and the others go through all
+    /// the deck's colors: Titans' Nest ({1}{B}{G}{U}, "Add {C}") gets Forests too.
+    #[test]
+    fn a_deck_with_wastes_gets_the_basic_lands_of_all_its_colors() {
+        assert!(wastes_for("Titans' Nest"));
+        let lands = |n: usize, colors: &[usize], wastes: bool| -> Vec<&str> {
+            (0..n)
+                .map(|i| land_name(i, BASICS, colors, wastes))
+                .collect()
+        };
+        assert_eq!(
+            lands(6, &[1, 2, 4], true),
+            ["Island", "Swamp", "Wastes", "Forest", "Island", "Wastes"]
+        );
+        assert_eq!(
+            lands(4, &[1, 2, 4], false),
+            ["Island", "Swamp", "Forest", "Island"]
+        );
+        for colors in 1..=5 {
+            let all: Vec<usize> = (0..colors).collect();
+            let v = lands(22, &all, true);
+            for c in &all {
+                let n = v.iter().filter(|l| **l == BASICS[*c]).count();
+                assert!(n >= 15 / colors, "{colors} colors: {n} {}", BASICS[*c]);
+            }
+        }
+    }
 
     /// A sweep stopped early must not pass for one with failing cards: CI keeps going
     /// on exit code 1 (the failures are what the report is for), not on 2.
