@@ -74,9 +74,10 @@ in the source:
   `move_all` (and `draw` with a
   count above 1, `create_tokens`).
 - `effect.rs` — `Effect` (id, source, controller, timestamp, `origin`: `static`
-  (optionally `self_only`: "this permanent ..."), `resolved` (a shield or "this turn"
-  effect) or `self_replacement` of a resolving spell; `pattern`: which events;
-  `condition`; `action`: what it does; `uses` for "the next time ..."; `shield` for
+  (optionally `self_only`: "this permanent ..."; its "you" is whoever controls `source`
+  at the time, CR 109.5, not `controller`), `resolved` (a shield or "this turn" effect;
+  its "you" is always `controller`) or `self_replacement` of a resolving spell (likewise);
+  `pattern`: which events; `condition`; `action`: what it does; `uses` for "the next time ..."; `shield` for
   "prevent the next N" and "the next N damage ... is dealt to ... instead"),
   `Restriction` ("can't"), and the filter language.
 - `decision.rs` — `Policy` (`"first_listed"` or `{"scripted": [answers]}`) and the
@@ -552,9 +553,18 @@ library's cards that are entering aren't milled or exiled (614.13b).
       effect gave them control, else it is exiled, as a group of its own that nothing
       replaces (this reference's own reading: 800.4a is no effect or state-based action, and
       says nothing about replacing it).
+    - A static ability of an object returned to its owner is then its owner's: its "you" is
+      "the current controller of the object it's on" (109.5) as the step it would apply to is
+      proposed (614.4), for replacement, prevention and "can't" effects. P1, who controls
+      P2's Notion Thief because of an effect, loses in the check in which P1's creature is
+      exiled for P0's The Darkness Crystal: the two draws P0's Nefarious Lich makes come after
+      the check, when P0 is an opponent of the Thief's controller P2, so P2 draws both. For
+      the check itself the Thief was P1's.
     - Nothing later is done by, given to or enters under the control of that player
       (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
-      shield) stay; a choice one gives them is made by the next player in turn order
+      shield, or a "can't") stay, and "you" in them is still that player, whoever controls
+      their source now: 800.4a ends only effects that give control, and theirs last "as long
+      as stated" (611.2a). A choice one gives them is made by the next player in turn order
       (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
       controller choose who makes it, which isn't modeled).
     (Until replace-ref-update a loss was only recorded, and the last player left wasn't
@@ -605,8 +615,10 @@ included (reading 22; `enter_choices`); a floor on a life total and the life gai
 the same damage event, CR 120.4d with both its examples (reading 23; `life_floor`); an
 attempted draw isn't a card drawn, CR 121.1 (reading 13); a player losing and leaving the
 game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5, 800.4a–b,
-800.4h (readings 10 and 24; `leaving_the_game`); two "sacrifice a permanent" in one step
-(reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
+800.4h (readings 10 and 24; `leaving_the_game`); a static ability's "you" as the current
+controller of its object, CR 109.5 (reading 24; `leaving_the_game`); two "sacrifice a
+permanent" in one step (reading 3;
+`simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
 "a player has N or less life" (Lakeside Shack):
 `{"kind": "a_player_has_life_at_most", "life": 13}`; how all of a step's permanents enter
 worked out before anything is done (reading 12; `worked_out_first`), with Thief of Blood's

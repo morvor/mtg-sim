@@ -629,6 +629,11 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// Whom "you" in an effect (or restriction) means. For a static ability it's the current
+    /// controller of the object it's on, or its owner if it has no controller (CR 109.5), as
+    /// the step was proposed (614.4), whoever controlled it earlier: a permanent goes back to
+    /// its owner when the player an effect gave control of it leaves the game (800.4a). The
+    /// controller of any other effect doesn't change.
     fn effect_you(
         &self,
         eff_controller: PlayerId,
@@ -636,21 +641,18 @@ impl<'a> Engine<'a> {
         this: Option<ObjectId>,
         ev: &Event,
     ) -> PlayerId {
-        if let (
-            Origin::Static {
-                self_only: true, ..
-            },
-            Some(t),
-        ) = (origin, this)
-        {
+        let (Origin::Static { self_only, .. }, Some(t)) = (origin, this) else {
+            return eff_controller;
+        };
+        if *self_only {
             if let Some(z) = ev.entering().filter(|z| z.object == t) {
                 return self.would_be_controller(z);
             }
-            return self
-                .known(t)
-                .map_or(eff_controller, |o| o.controller_or_owner());
         }
-        eff_controller
+        self.frames
+            .last()
+            .and_then(|f| f.before.obj(t))
+            .map_or(eff_controller, |o| o.controller_or_owner())
     }
 
     fn pattern_matches(&self, pat: &Pattern, ev: &Event, cx: Ctx) -> bool {
@@ -1767,7 +1769,7 @@ impl<'a> Engine<'a> {
             }
             Action::EnterUnderYourControl => {
                 if let Event::ZoneChange(z) = &mut p.ev {
-                    z.enter.controller = Some(eff.controller);
+                    z.enter.controller = Some(cx.you);
                 }
                 Applied::Continue
             }

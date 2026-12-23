@@ -610,6 +610,8 @@ pub struct Effect {
     pub name: String,
     #[serde(default)]
     pub source: Option<ObjectId>,
+    /// "You" in the effect, but not in a static ability's: there it's whoever controls the
+    /// `source` at the time, or its owner if it has no controller (CR 109.5).
     pub controller: PlayerId,
     #[serde(default)]
     pub timestamp: u64,
@@ -638,6 +640,7 @@ pub struct Restriction {
     pub name: String,
     #[serde(default)]
     pub source: Option<ObjectId>,
+    /// As [`Effect::controller`].
     pub controller: PlayerId,
     pub origin: Origin,
     pub pattern: Pattern,
