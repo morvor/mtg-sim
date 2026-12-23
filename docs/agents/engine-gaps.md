@@ -2734,29 +2734,22 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   zones. The engine follows the CR of 2026-11-06 (`zones::changing_zones_with_entering`,
   `zones::as_enters_moves_objects`; register `entering-cards-may-be-revealed`). A separate clean-room update (from
   the CR text only) so that `mtg-replace-compare` agrees with the engine on leaving objects.
-- **614.13a for "as enters" costs** (S-M). An "as this enters, you may [cost]. If you do, ..." cost paid through
-  `entry_costs::pay` → `Game::pay_cost` (sacrifice, discard, exile from a graveyard, return to hand) chooses its
-  objects in `casting.rs` `pay_cost_part` / `cost_part_payable`, which don't exclude the objects entering or
-  leaving a zone at the same time (`zones::changing_zones_with_entering`). Each object-choosing cost part (and
-  its payability check) needs the filter while `ctx.entering` is set.
-- **614.13a for a batch whose only battlefield entry comes from a replacement redirect** (S). `Game::move_objects`
-  (`actions.rs`) records `ZoneState::leaving_together` only when one of the proposed moves goes to the
-  battlefield; a move a replacement effect redirects to the battlefield ("put it onto the battlefield instead")
-  enters while the batch's other objects leave, but they aren't recorded, so its "as enters" choices can take them.
-- **Round-trip rendering** (S): assimilate (`KeywordAction::Assimilate`, Borg Queen, Perfection Manifest), the
-  903.5e deck-construction static (`commander_rules::ANY_IDENTITY`, Seluma, Light of Aysen and The Everforger) and
-  the "if you've faced a dilemma this turn" condition (`kw::dilemma::faced_this_turn`) render as gaps. The cards
-  are legal in no format (docs/DEFERRED.md), so it doesn't cost a verified card today. ("Whenever you face a
-  dilemma" now renders.)
+- **614.13a for "as enters" costs, and for a batch whose only battlefield entry comes from a replacement redirect.**
+  **Fixed (engine-fixes-dec23, Dec 23):** the costs that choose objects to sacrifice, discard, exile, return to hand or
+  put on a library leave out what changes zones with the entering permanent (`casting.rs`, `cost_sets.rs`), and a move
+  redirected to the battlefield is an entry of its batch (`zones::redirected_entry`). Tests:
+  `tests/cr/r614_013a_costs_and_redirected_entries.rs`.
+- **Round-trip rendering.** **Fixed (engine-fixes-dec23, Dec 23):** assimilate, the 903.5e static and "if you've faced a
+  dilemma this turn" render (`tests/cards/roundtrip_cr_2026_11.rs`).
 - **Dilemmas: untested paths** (S). `kw::dilemma::retract` (a triggered ability removed after its modes were
   chosen, when its targets then fail) and "nobody faces a dilemma for a copy" (700.2g) have no test (register
   `who-faces-a-dilemma`); `modal_history::record` ("choose one that hasn't been chosen") isn't undone either when
   such a trigger is removed (pre-existing).
-- **A merged permanent with a double-faced token component** (S, pre-existing). `merge.rs` `new_component` rebuilds a
-  token component without its card and `has_double_faced_component` counts only cards, so a mutating creature over a
-  double-faced token (a copy of a transforming DFC) can be turned face down, against 731.2j and 712.13.
-- **`zones::as_enters_moves_objects` duplicates `entry_replacement_order::effect_reach`'s list** (S): the two
-  lists of effects that move nothing can drift apart; the `ENTER_ATTACHED_TO_CHOSEN` exception has no test.
+- **A merged permanent with a double-faced token component.** **Fixed (engine-fixes-dec23, Dec 23):** the component keeps
+  both faces (`merge::double_faced_card`), so the permanent can't be turned face down and the component transforms
+  (`tests/cr/r730_merging.rs`).
+- **`zones::as_enters_moves_objects` duplicating `entry_replacement_order::effect_reach`'s list.** **Fixed
+  (engine-fixes-dec23, Dec 23):** one list, `entry_replacement_order::Reach` (`moves_objects`).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.

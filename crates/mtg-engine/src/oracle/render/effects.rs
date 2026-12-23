@@ -10320,6 +10320,7 @@ impl Renderer<'_> {
                     K::Convert => "convert",
                     K::Harness => "harness",
                     K::Airbend => "airbend",
+                    K::Assimilate => "assimilate",
                     K::Earthbend => "earthbend",
                     K::Waterbend => "waterbend",
                     K::Behold => "behold",

@@ -30,7 +30,7 @@ fn s_as_transforms(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
             ReplacementDef {
                 event: ReplacementEvent::Transforms,
                 action: ReplacementAction::AsEnters(Box::new(e)),
-                self_replacement: true,
+                self_replacement: false,
                 optional: false,
             },
         ))),

@@ -204,6 +204,50 @@ fn a_players_supplementary_decks_are_shuffled_with_their_own_randomness() {
 }
 
 #[test]
+fn a_random_order_on_the_bottom_of_a_library_uses_that_players_own_randomness() {
+    // A harness option, not a rule, as for the shuffles above: with per-player streams, the
+    // order doesn't depend on the game's randomness (which the other players use too).
+    interp!("seeded-randomness");
+    use mtg_engine::testing::*;
+    // Cards that leave the cards in the library as they're looked at (`library::place_rest`,
+    // `dig_steps::rearrange`) and that exile them first (discover, cascade), so that they're
+    // put into the library (`zones.rs`).
+    let bottom = |spell: &str, mana: (&str, usize), seed: u64| -> Vec<String> {
+        let mut t = TestGame::with_config(
+            2,
+            game::GameConfig {
+                seed,
+                player_rng_keys: Some(vec![11, 12]),
+                ..Default::default()
+            },
+        );
+        t.lands(P0, mana.0, mana.1);
+        t.library_top(P0, "Grizzly Bears");
+        for c in ["Forest", "Island", "Swamp", "Plains", "Mountain", "Wastes"] {
+            t.library_top(P0, c);
+        }
+        let s = t.hand(P0, spell);
+        t.cast(P0, s).go();
+        t.resolve_all();
+        let lib = &t.g.player(P0).library;
+        lib.iter()
+            .take(5)
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect()
+    };
+    for (spell, mana) in [
+        ("Once Upon a Time", ("Forest", 2)),
+        ("Bloodbraid Elf", ("Taiga", 4)),
+        ("Geological Appraiser", ("Mountain", 4)),
+    ] {
+        let first = bottom(spell, mana, 1);
+        for seed in 2..5 {
+            assert_eq!(bottom(spell, mana, seed), first, "{spell}");
+        }
+    }
+}
+
+#[test]
 fn cards_from_a_single_graveyard_are_completed_whatever_the_seats() {
     // Jötun Grunt's cumulative upkeep (CR 702.24a), "Put two cards from a single graveyard
     // on the bottom of their owner's library": the property agent, which doesn't know the

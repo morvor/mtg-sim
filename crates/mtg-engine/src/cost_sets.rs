@@ -51,7 +51,9 @@ impl Game {
                     .exile_cost_cards(p, *zone, filter, ctx)
                     .into_iter()
                     .filter(|c| {
-                        Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                        Some(*c) != src
+                            && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 Some((cands, filter, true))
@@ -65,6 +67,7 @@ impl Game {
                             && self.may_sacrifice_for_cost(*o, ctx)
                             && Some(*o) != self.mana_reserve
                             && !self.mana_keep.contains(o)
+                            && !crate::zones::changing_zones_with_entering(self, *o)
                     })
                     .collect();
                 Some((cands, filter, false))

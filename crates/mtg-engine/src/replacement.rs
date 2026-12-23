@@ -794,7 +794,9 @@ impl Game {
                     continue;
                 }
             }
+            let redirected = crate::zones::redirected_entry(self, &ev);
             let mut results = self.apply_replacement(&cand, ev, &applied);
+            crate::zones::end_redirected_entry(self, redirected);
             if let ReplKey::Static(src, uid) = cand.key {
                 crate::structure::record_replacement(self, src, uid);
             }
@@ -2479,7 +2481,7 @@ impl Game {
                 // zones: an effect that moves nothing it chooses ("put a counter on an
                 // artifact you control") may choose an object leaving a zone at the same
                 // time, or one another entering permanent devours.
-                let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
+                let unmoved = (!crate::entry_replacement_order::moves_objects(&e)).then(|| {
                     (
                         std::mem::take(&mut self.zones.leaving_together),
                         std::mem::take(&mut self.zones.entry_sacrifices),
@@ -3202,6 +3204,18 @@ impl crate::eval::View for EnteringView<'_> {
     }
 }
 
+/// Whether an "as this enters" instruction has the entering permanent become a copy of
+/// another object (CR 616.1c).
+fn becomes_a_copy(e: &Effect) -> bool {
+    match e {
+        Effect::BecomeCopy { what, .. } | Effect::BecomeCopyExcept { what, .. } => {
+            matches!(what, Sel::This)
+        }
+        Effect::May { effect, .. } => becomes_a_copy(effect),
+        _ => false,
+    }
+}
+
 /// The [`repl_class`] of a "can't" effect (CR 614.17).
 const CANT_CLASS: u8 = 1;
 
@@ -3237,6 +3251,9 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
                 ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
                     return 3
                 }
+                // "As ~ enters, you may have it become a copy of any creature on the
+                // battlefield until end of turn" (Cursed Mirror): so does this.
+                ReplacementAction::AsEnters(e) if becomes_a_copy(e) => return 3,
                 ReplacementAction::EnterTransformed => return 4,
                 _ => {}
             }

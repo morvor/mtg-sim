@@ -93,6 +93,10 @@ impl Game {
         };
         let prev_leaving_together =
             std::mem::replace(&mut self.zones.leaving_together, leaving_together);
+        let prev_moving_together = std::mem::replace(
+            &mut self.zones.moving_together,
+            moves.iter().map(|m| m.obj).collect(),
+        );
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
@@ -159,6 +163,7 @@ impl Game {
         self.zones.entry_batch_uses = prev_batch_uses;
         self.zones.batch_statics = prev_batch_statics;
         self.zones.leaving_together = prev_leaving_together;
+        self.zones.moving_together = prev_moving_together;
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
@@ -1171,7 +1176,14 @@ impl Game {
         // Where in the library it went, for every player to know (Tolarian Contempt's
         // ruling; `zones::library_position_event`).
         if let Zone::Library(p) = m.to {
-            if let Some(e) = crate::zones::library_position_event(p, new_id, m.pos) {
+            // CR 401.7: the bottom, if the library had too few cards.
+            let pos = match m.pos {
+                LibraryPosition::FromTop(n) if self.player(p).library.len() <= n as usize => {
+                    LibraryPosition::Bottom
+                }
+                pos => pos,
+            };
+            if let Some(e) = crate::zones::library_position_event(p, new_id, pos) {
                 self.emit(e);
             }
         }

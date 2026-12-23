@@ -81,14 +81,11 @@ pub fn discover(g: &mut Game, p: PlayerId, n: u32, ctx: &mut Ctx) -> Option<Obje
         };
     }
     // The rest go to the bottom in a random order.
-    let mut rest: Vec<ObjectId> = exiled
+    let rest: Vec<ObjectId> = exiled
         .into_iter()
         .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Exile)
         .collect();
-    {
-        use rand::seq::SliceRandom;
-        rest.shuffle(&mut g.rng);
-    }
+    let rest = crate::library::random_order(g, p, &rest);
     // One at a time, so the random order isn't the owner's to arrange (CR 401.4).
     for c in rest {
         let owner = g.obj(c).owner;

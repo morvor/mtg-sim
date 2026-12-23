@@ -655,6 +655,9 @@ impl Game {
     /// Whether `t` could currently be attacked by a creature entering attacking or having
     /// its attack reselected: a defending player in the game, or a planeswalker a
     /// defending player controls / battle a defending player protects (CR 506.3c, 508.4a).
+    /// That a permanent "can't be attacked" doesn't matter: it's a restriction on the
+    /// declaration of attackers (CR 508.4c, 508.7b; register
+    /// `player-cant-be-attacked-at-declaration`).
     pub fn valid_attack_target(&self, t: Entity) -> bool {
         let defending = self
             .combat
@@ -665,11 +668,7 @@ impl Game {
             Entity::Player(p) => self.player(p).in_game() && defending.contains(&p),
             Entity::Object(o) => {
                 let ob = self.obj(o);
-                if !self.is_live(o)
-                    || ob.zone != Zone::Battlefield
-                    || ob.phased_out
-                    || crate::game_rules::cant_be_attacked(self, o)
-                {
+                if !self.is_live(o) || ob.zone != Zone::Battlefield || ob.phased_out {
                     return false;
                 }
                 (ob.is(CardType::Planeswalker) && defending.contains(&ob.controller))
@@ -755,8 +754,21 @@ pub fn begin_combat(g: &mut Game) {
     });
 }
 
-/// Possible attack targets for creatures of the attacking player (CR 508.1b).
+/// What creatures of the attacking player may be declared as attacking (CR 508.1b),
+/// without the permanents that can't be attacked ([`crate::game_rules::cant_be_attacked`],
+/// CR 508.1c).
 pub fn attack_targets(g: &Game) -> Vec<Entity> {
+    let mut targets = possible_attack_targets(g);
+    targets.retain(|t| {
+        t.object()
+            .is_none_or(|o| !crate::game_rules::cant_be_attacked(g, o))
+    });
+    targets
+}
+
+/// What a creature can be attacking (CR 506.3c): the defending players, the planeswalkers
+/// they control and the battles they protect.
+fn possible_attack_targets(g: &Game) -> Vec<Entity> {
     let Some(c) = &g.combat else { return vec![] };
     let mut out = Vec::new();
     for p in &c.defending_players {
@@ -765,9 +777,6 @@ pub fn attack_targets(g: &Game) -> Vec<Entity> {
         }
         out.push(Entity::Player(*p));
         for o in g.permanents() {
-            if crate::game_rules::cant_be_attacked(g, o.id) {
-                continue;
-            }
             if o.is(CardType::Planeswalker) && o.controller == *p {
                 out.push(Entity::Object(o.id));
             }
@@ -4014,9 +4023,10 @@ pub fn choose_attack_target_for_new_attacker(g: &mut Game, controller: PlayerId)
 
 /// What a creature put onto the battlefield attacking may attack (CR 508.4): a defending
 /// player, a planeswalker a defending player controls, or a battle a defending player
-/// protects, with `preferred` (if it can be attacked) first.
+/// protects, with `preferred` (if it can be attacked) first. Restrictions on the
+/// declaration of attackers don't apply (CR 508.4c), one on what can be attacked included.
 pub fn attack_target_options(g: &Game, preferred: Option<Entity>) -> Vec<Entity> {
-    let mut targets: Vec<Entity> = attack_targets(g)
+    let mut targets: Vec<Entity> = possible_attack_targets(g)
         .into_iter()
         .filter(|t| g.valid_attack_target(*t))
         .collect();

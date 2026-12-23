@@ -1024,3 +1024,95 @@ fn the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden() {
     assert_ne!(bottoms[0], bottoms[1], "P1 arranged them differently");
     assert_eq!(feeds[0], feeds[1]);
 }
+
+/// The texts of the "library_position" events `viewer` is told of, and the same with the
+/// objects named.
+fn positions(t: &TestGame, viewer: PlayerId, before: usize) -> Vec<String> {
+    let views = describe_events(&t.g, Some(viewer), &t.g.event_feed.since(before));
+    let at: Vec<_> = views
+        .into_iter()
+        .filter(|e| e.kind == "library_position")
+        .collect();
+    assert!(at.iter().all(|e| e.objects.is_empty()), "{at:?}");
+    at.into_iter().map(|e| e.text).collect()
+}
+
+#[test]
+fn every_player_is_told_where_cards_rearranged_in_a_library_go() {
+    // Cards put in a position of the library they're already in don't change zones, but
+    // every player sees how many go to the bottom and how many stay on top; not which
+    // cards they are, nor in which order (CR 401.4).
+    cr!("401.4", "701.22a", "401.7");
+    let top = "a hidden card was put on the top of P0's library";
+    let bottom = "a hidden card was put on the bottom of P0's library";
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    // Opt: "Scry 1."
+    let mut feeds = Vec::new();
+    for keep in [true, false] {
+        t.library_top(P0, "Forest");
+        let card = t.library_top(P0, "Counterspell");
+        let split = if keep {
+            (vec![card], vec![])
+        } else {
+            (vec![], vec![card])
+        };
+        t.answer(
+            P0,
+            DecisionKind::Scry,
+            mtg_engine::decision::Answer::Split(split.0, split.1),
+        );
+        let before = t.g.event_feed.len();
+        mtg_engine::library::scry(&mut t.g, P0, 1);
+        t.g.flush_events();
+        for v in [P0, P1] {
+            feeds.push(positions(&t, v, before));
+        }
+    }
+    assert_eq!(feeds, [[top], [top], [bottom], [bottom]]);
+    // Impulse: "Look at the top four cards of your library. Put one of them into your hand
+    // and the rest on the bottom of your library in any order." Whatever the order, the
+    // other player is told the same.
+    let mut told = Vec::new();
+    for order in [vec![0, 1, 2], vec![2, 1, 0]] {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        t.lands(P0, "Island", 2);
+        for c in ["Time Walk", "Ancestral Recall", "Mox Sapphire", "Forest"] {
+            t.library_top(P0, c);
+        }
+        let impulse = t.hand(P0, "Impulse");
+        t.cast(P0, impulse).go();
+        t.answer(
+            P0,
+            DecisionKind::Order,
+            mtg_engine::decision::Answer::Indices(order),
+        );
+        let before = t.g.event_feed.len();
+        t.resolve();
+        assert_eq!(positions(&t, P1, before), [bottom; 3]);
+        let all = json(&describe_events(
+            &t.g,
+            Some(P1),
+            &t.g.event_feed.since(before),
+        ));
+        for c in ["Time Walk", "Ancestral Recall", "Mox Sapphire"] {
+            assert!(!all.contains(c), "{all}");
+        }
+        told.push(all);
+    }
+    assert_eq!(told[0], told[1]);
+    // "Nth from the top" of a library too small is its bottom (CR 401.7).
+    let lib = t.g.player(P0).library.clone();
+    let before = t.g.event_feed.len();
+    mtg_engine::library::put_from_top(&mut t.g, P0, &lib[..1], 2);
+    mtg_engine::library::put_from_top(&mut t.g, P0, &lib[..1], 200);
+    t.g.flush_events();
+    assert_eq!(
+        positions(&t, P1, before),
+        [
+            "a hidden card was put on position 3 from the top of P0's library",
+            bottom
+        ]
+    );
+}

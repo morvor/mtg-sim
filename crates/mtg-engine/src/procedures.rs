@@ -664,14 +664,11 @@ fn color_pair_picks(g: &mut Game, n: u32, ctx: &mut Ctx) {
         g.move_objects(moves);
     }
     // The rest on the bottom in a random order.
-    let mut rest: Vec<ObjectId> = cards
+    let rest: Vec<ObjectId> = cards
         .into_iter()
         .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Library(you))
         .collect();
-    for i in (1..rest.len()).rev() {
-        let j = g.random_range(0, i as u32) as usize;
-        rest.swap(i, j);
-    }
+    let rest = crate::library::random_order(g, you, &rest);
     crate::library::put_on_bottom(g, you, &rest);
 }
 

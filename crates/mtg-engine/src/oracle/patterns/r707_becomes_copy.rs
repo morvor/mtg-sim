@@ -210,7 +210,7 @@ fn as_enters_become_copy_until(
                     who: PlayerRef::You,
                     effect: Box::new(e),
                 })),
-                self_replacement: true,
+                self_replacement: false,
                 optional: false,
             },
         ))),

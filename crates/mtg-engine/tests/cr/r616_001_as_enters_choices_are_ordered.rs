@@ -102,3 +102,46 @@ fn outpost_siege_entering_under_orb_of_dreams_orders_its_choice_with_orbs_effect
         );
     }
 }
+
+/// Cursed Mirror: "As this artifact enters, you may have it become a copy of any creature on
+/// the battlefield until end of turn, except it has haste." It's a static ability's effect
+/// (614.1c), not a self-replacement effect (614.15), and one that makes the object a copy
+/// as it enters (616.1c): an effect that changes under whose control it enters is applied
+/// first (616.1b), and then its new controller chooses.
+#[test]
+fn cursed_mirror_taken_by_gather_specimens_copies_what_its_new_controller_chooses() {
+    cr!("614.1c", "614.12", "614.15", "616.1b", "616.1c");
+    ruling!(
+        "Gather Specimens",
+        "If Clone would enter under an opponent's control, you choose which creature it copies as it enters under your control."
+    );
+    for name in ["Cursed Mirror", "Gather Specimens", "March of the Machines"] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    // March of the Machines ("Each noncreature artifact is an artifact creature with power
+    // and toughness each equal to its mana value.") makes Cursed Mirror a creature as it
+    // would exist on the battlefield, so Gather Specimens ("If a creature would enter the
+    // battlefield under an opponent's control this turn, it enters under your control
+    // instead.") applies from the start.
+    t.battlefield(P0, "March of the Machines");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.lands(P1, "Island", 6);
+    let gather = t.hand(P1, "Gather Specimens");
+    t.cast(P1, gather).go();
+    t.resolve();
+    t.lands(P0, "Mountain", 3);
+    let mirror = t.hand(P0, "Cursed Mirror");
+    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[Entity::Object(giant)]);
+    // (What P0 would choose, if P0 were asked.)
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    let mirror = t.cast(P0, mirror).go();
+    t.resolve();
+    let m = t.obj_now(mirror);
+    assert_eq!(m.controller, P1, "{}", t.dump_log());
+    assert_eq!(m.chars.name, "Hill Giant", "{}", t.dump_log());
+    assert!(m.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+}

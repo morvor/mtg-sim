@@ -62,14 +62,26 @@ enum Reach {
     /// number of additional +1/+1 counters on it equal to Master Biomancer's power") can
     /// depend on that permanent too.
     Reads,
-    /// Changes the game as it's applied: removes counters, exiles or sacrifices objects,
-    /// returns a permanent to its owner's hand, turns permanents face down.
+    /// Changes the game as it's applied, but moves no object to another zone: puts a
+    /// counter on an artifact, taps permanents to pay a cost.
     Acts,
+    /// May move objects it chooses to another zone as it's applied: exiles or sacrifices
+    /// objects, returns a permanent to its owner's hand (CR 614.13a restricts what it can
+    /// choose, [`moves_objects`]).
+    Moves,
+}
+
+/// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
+/// 614.13a restricts only choices of "objects that will also change zones"). Unknown
+/// effects may: only effects known to move nothing (choosing and remembering, counters,
+/// what it enters with or as, the host it enters attached to) don't.
+pub(crate) fn moves_objects(e: &Effect) -> bool {
+    effect_reach(e) == Reach::Moves
 }
 
 /// How far an effect performed while a permanent enters reaches (see [`Reach`]). Unknown
-/// effects act: asking needlessly costs a question, not asking when it matters costs the
-/// player a choice.
+/// effects move objects: asking needlessly costs a question, not asking when it matters
+/// costs the player a choice.
 fn effect_reach(e: &Effect) -> Reach {
     match e {
         Effect::Noop
@@ -91,31 +103,33 @@ fn effect_reach(e: &Effect) -> Reach {
             .max()
             .unwrap_or(Reach::Plain)
             .max(Reach::Reads),
-        // Life and energy are paid once every entering permanent's choices are made
-        // (CR 614.12b); revealing a card changes nothing. Other costs are paid as they're
-        // chosen (`entry_costs.rs`).
+        // Costs other than life and energy are paid as they're chosen (`entry_costs.rs`).
         Effect::PayOptional {
             cost,
             then,
             otherwise,
             ..
         } => {
-            let deferred = cost.mana.is_none()
-                && cost.parts.iter().all(|p| {
-                    matches!(
-                        p,
-                        CostPart::PayLife(_)
-                            | CostPart::PayEnergy(_)
-                            | CostPart::RevealFromHand { .. }
-                    )
-                });
-            let own = if deferred { Reach::Reads } else { Reach::Acts };
+            let own = if cost.mana.is_some() {
+                Reach::Moves
+            } else {
+                cost.parts
+                    .iter()
+                    .map(cost_part_reach)
+                    .max()
+                    .unwrap_or(Reach::Reads)
+            };
             own.max(effect_reach(then)).max(effect_reach(otherwise))
         }
-        // Remembering a choice or a number, and effects on the entering permanent itself
-        // performed as it enters.
+        Effect::ChooseCounterKind { then, .. } => effect_reach(then).max(Reach::Reads),
+        // The host it enters attached to: it changes only how it enters.
+        Effect::Custom(name) if name == crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN => {
+            Reach::Reads
+        }
+        Effect::AddCounters { .. } => Reach::Acts,
+        // Remembering a choice or a number, and effects on the entering permanent itself,
+        // performed once it has entered.
         Effect::Choose { .. }
-        | Effect::ChooseCounterKind { .. }
         | Effect::ChooseSource { .. }
         | Effect::Store { .. }
         | Effect::StoreValue { .. }
@@ -125,7 +139,24 @@ fn effect_reach(e: &Effect) -> Reach {
         | Effect::SetX { .. }
         | Effect::OnEntry(_) => Reach::Reads,
         Effect::EnterCopyExtra { effect, .. } => effect_reach(effect).max(Reach::Reads),
-        _ => Reach::Acts,
+        _ => Reach::Moves,
+    }
+}
+
+/// How far paying part of a cost as a permanent enters reaches.
+fn cost_part_reach(p: &CostPart) -> Reach {
+    match p {
+        // Life and energy are paid once every entering permanent's choices are made
+        // (CR 614.12b); revealing a card changes nothing.
+        CostPart::PayLife(_) | CostPart::PayEnergy(_) | CostPart::RevealFromHand { .. } => {
+            Reach::Reads
+        }
+        CostPart::TapUntapped { .. }
+        | CostPart::UntapTapped { .. }
+        | CostPart::RemoveCountersFromAmong { .. }
+        | CostPart::RemoveCountersFromOne { .. }
+        | CostPart::PayPlayerCounters { .. } => Reach::Acts,
+        _ => Reach::Moves,
     }
 }
 
@@ -222,7 +253,7 @@ impl EntryOrder {
                     .unwrap_or(Reach::Plain);
                 if reach > Reach::Plain {
                     reaching.push(i);
-                    acts |= reach == Reach::Acts;
+                    acts |= reach >= Reach::Acts;
                 }
             }
             if reaching.len() >= 2 && acts {

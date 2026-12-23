@@ -72,10 +72,8 @@ has landed). `cargo test --workspace` passes; yield row; notify.
    Lost in the Woods, Memories Returning, Temporal Aperture, clash.
 
 Left: cards only looked at (701.20e) aren't tracked, so they never become new objects when reordered
-(part (3) of the register entry, provisional); a search that leaves found cards in the library and is
-repeated before a shuffle by a construct other than Winds of Abandon's would still be able to find a card
-twice (none compiles that way today; `search_rules` could exclude cards found earlier in the same open
-search).
+(part (3) of the register entry, provisional). (A card found twice by one search made of several
+instructions: fixed by engine-fixes-dec23, Dec 23, `search_rules::already_found`.)
 
 ## Review (library-reveal-fixes, Dec 12)
 
@@ -115,8 +113,10 @@ search).
   failures, 106/106 cast: the same report as the implementer's sweep, so the tier file stands).
 - Merged after cr-update-2026-11 landed: this item's one moved citation renumbered (733.1 -> 734.1,
   `scripts/cr_renumber.py apply --since`); every other rule it cites kept its number and text.
-- Left: cards only looked at never become new objects (`looked-at-library-cards-stay-the-same-objects`);
-  rearrangements inside a library emit no position event for observers (scry never did; the in-library
-  `Effect::Move` cards no longer show "a card was put on the bottom" in mtg-api's events, as they did as
-  zone changes); the random bottom order of `place_rest` and `dig_steps::rearrange` uses the game's shared
-  randomness, not the player's (pre-existing).
+- Left: cards only looked at never become new objects (`looked-at-library-cards-stay-the-same-objects`).
+- Fixed by engine-fixes-dec23 (Dec 23): rearrangements inside a library tell every player where the cards
+  went (`library::tell_position`, the events a zone change into a library has; mtg-api's
+  "library_position"; test `every_player_is_told_where_cards_rearranged_in_a_library_go` in
+  `crates/mtg-api/tests/hidden_info.rs`), and a random order on the bottom of a library uses that
+  player's randomness (`library::random_order`: `place_rest`, `dig_steps::rearrange`, cards put there
+  from other zones, discover, a procedure).

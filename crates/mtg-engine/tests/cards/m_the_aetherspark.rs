@@ -72,3 +72,56 @@ fn plus_one_attaches_it_and_minus_ten_adds_ten_mana() {
     t.resolve_all();
     assert_eq!(t.g.player(P0).mana_pool.total(), 10);
 }
+
+/// "Can't be attacked" restricts the declaration of attackers (508.1c). A creature put onto
+/// the battlefield attacking isn't affected by such restrictions (508.4c), nor is one whose
+/// attack is reselected (508.7b).
+#[test]
+fn a_creature_entering_attacking_or_reselected_may_attack_it_while_attached() {
+    cr!("508.4", "508.4c", "508.7b");
+    interp!("player-cant-be-attacked-at-declaration");
+    ruling!(
+        "Hero of Bladehold",
+        "You choose which opponent or planeswalker an opponent controls that each token is attacking when it is put onto the battlefield."
+    );
+    ruling!(
+        "Portal Mage",
+        "Reselecting which player or planeswalker a creature is attacking ignores all requirements, restrictions, and costs associated with attacking."
+    );
+    // Hero of Bladehold: "Whenever this creature attacks, create two 1/1 white Soldier
+    // creature tokens that are tapped and attacking."
+    let mut t = TestGame::new(2);
+    let spark = t.battlefield(P1, "The Aetherspark");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.g.attach(spark, Entity::Object(bear));
+    let hero = t.battlefield(P0, "Hero of Bladehold");
+    let loyalty = t.counters(spark, "loyalty");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    // It can't be declared as attacking The Aetherspark (508.1c).
+    let options = mtg_engine::combat::attack_options(&t.g);
+    assert_eq!(options, vec![(hero, vec![Entity::Player(P1)])]);
+    t.answer_choose(P0, &[Entity::Object(spark)]);
+    t.answer_choose(P0, &[Entity::Player(P1)]);
+    t.attack(&[(hero, Entity::Player(P1))], &[]);
+    // One token (2/1 with battle cry, or 1/1, as its triggers are stacked) attacked each.
+    let lost = loyalty - t.counters(spark, "loyalty");
+    assert!((1..=2).contains(&lost), "{lost}: {}", t.dump_log());
+    assert_eq!(t.life(P1), 20 - 3 - lost as i32, "{}", t.dump_log());
+
+    // Portal Mage: "When this creature enters during the declare attackers step, you may
+    // reselect which player or permanent target attacking creature is attacking."
+    let mut t = TestGame::new(2);
+    let spark = t.battlefield(P1, "The Aetherspark");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.g.attach(spark, Entity::Object(bear));
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        mtg_engine::decision::Answer::Attackers(vec![(giant, Entity::Player(P1))]),
+    );
+    t.advance_to_step(Step::DeclareAttackers);
+    let options = mtg_engine::kw::reselect_attack::reselect_options(&t.g, giant);
+    assert_eq!(options, vec![Entity::Object(spark)]);
+}

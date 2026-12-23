@@ -2206,6 +2206,7 @@ const ABILITY_WORDS: &[&str] = &[
     "renew",
     "repartee",
     "revolt",
+    "rulebreaker",
     "secret council",
     "spell mastery",
     "strive",

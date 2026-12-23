@@ -11,3 +11,13 @@ Every one is written up; fix each with a regression test on real cards where one
    attackers" rulings say restrictions on declaring don't apply); Cursed Mirror's "As this artifact enters, you may have it become a copy ..." and "As ~ is turned face up / transforms" are still
    compiled as self-replacement effects (docs/agents/reports/nversion-replacement-4.md, left).
 Reviewer at effort max on every fix. Re-sweep the cards touched (`--names`, --threads 2). Yield row; notify.
+
+## Done (Dec 23)
+
+All five parts are fixed, each struck from the list that named it. What's left, new or found on the way:
+- `docs/agents/engine-gaps.md`: "What's left of the mana that pays a filter's cost" and the two type-dependent triggered mana
+  abilities on a source with more than 16 ways (both underestimates of the payment planner, both there before).
+- The position event for a revealed card put back into a library names a hidden card, the new object, and not the card that
+  was revealed.
+- Random choices other than a random order in a library still use the game's randomness, not a player's own (a random card
+  taken by a dig, a random order in a graveyard).

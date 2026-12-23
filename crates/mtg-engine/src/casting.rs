@@ -4302,7 +4302,10 @@ impl Game {
                     .objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| {
-                        self.obj(*o).controller == p && self.may_sacrifice_for_cost(*o, ctx)
+                        self.obj(*o).controller == p
+                            && self.may_sacrifice_for_cost(*o, ctx)
+                            // CR 614.13a, here and for the other costs that move objects.
+                            && !crate::zones::changing_zones_with_entering(self, *o)
                     })
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
@@ -4323,7 +4326,9 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|c| {
-                        Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                        Some(*c) != src
+                            && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
@@ -4342,6 +4347,7 @@ impl Game {
                     .filter(|c| {
                         exile_cost_may_use_source(*c, src, ctx)
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
@@ -4350,7 +4356,10 @@ impl Game {
                 let n = self.eval_value(count, ctx).max(0) as usize;
                 self.objects_matching(filter, ctx)
                     .into_iter()
-                    .filter(|o| self.obj(*o).controller == p)
+                    .filter(|o| {
+                        self.obj(*o).controller == p
+                            && !crate::zones::changing_zones_with_entering(self, *o)
+                    })
                     .count()
                     >= n
             }
@@ -4488,6 +4497,7 @@ impl Game {
                     .filter(|c| {
                         Some(**c) != src
                             && crate::draw_rules::usable_for_cost(self, **c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, **c)
                     })
                     .count()
                     >= n
@@ -4868,7 +4878,9 @@ impl Game {
                     .objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| {
-                        self.obj(*o).controller == p && self.may_sacrifice_for_cost(*o, ctx)
+                        self.obj(*o).controller == p
+                            && self.may_sacrifice_for_cost(*o, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *o)
                     })
                     // A mana ability activated to pay another cost doesn't sacrifice the
                     // object that cost is for (see `Game::mana_reserve`), nor what the
@@ -4924,7 +4936,9 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|c| {
-                        Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                        Some(*c) != src
+                            && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     // Nor, for a mana ability activated to pay another cost, the card that
                     // cost is for or what the payment needs later (`Game::mana_keep`).
@@ -4981,6 +4995,7 @@ impl Game {
                     .filter(|c| {
                         exile_cost_may_use_source(*c, src, ctx)
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                             && Some(*c) != self.mana_reserve
                             && !self.mana_keep.contains(c)
                     })
@@ -5013,7 +5028,10 @@ impl Game {
                 let cands: Vec<ObjectId> = self
                     .objects_matching(filter, ctx)
                     .into_iter()
-                    .filter(|o| self.obj(*o).controller == p)
+                    .filter(|o| {
+                        self.obj(*o).controller == p
+                            && !crate::zones::changing_zones_with_entering(self, *o)
+                    })
                     .collect();
                 let pick =
                     self.ask_objects(p, src, "Choose permanents to return (cost)", cands, n, n);
@@ -5315,7 +5333,9 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|c| {
-                        Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                        Some(*c) != src
+                            && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 let pick = self.ask_objects(
