@@ -402,14 +402,14 @@ pub fn dig(
     let (moved, started) = g.move_objects_started(moves);
     let moved: Vec<ObjectId> = moved.into_iter().flatten().collect();
     // "Look at the top four cards ..., exile one of them face down".
-    crate::zones::looked_then_exiled(g, ctx.controller, &moved);
+    crate::one_move::looked_then_exiled(g, ctx.controller, &moved);
     ctx.set_var(vars::IT, moved.iter().map(|o| Entity::Object(*o)).collect());
     ctx.prev_affected = moved.iter().map(|o| Entity::Object(*o)).collect();
     // "You may put a land card from among them onto the battlefield tapped. If you don't,
     // ...": whether a card began to move (CR 118.12); "if you didn't put a card into your
     // hand this way" (`Condition::PutThisWay`): whether one got there.
     if take > 0 {
-        let event = crate::zones::any_in_zone(g, &moved, take_to.zone);
+        let event = crate::one_move::got_there(g, &moved, take_to.zone);
         ctx.set_done(event, started.contains(&true));
     }
     if take == 0 {
@@ -417,6 +417,9 @@ pub fn dig(
         ctx.set_var(vars::IT, cards.iter().map(|o| Entity::Object(*o)).collect());
     }
     crate::dig_steps::note_placed(ctx, &moved);
+    if rest_to.zone != ZoneKind::Library && !moved.is_empty() {
+        crate::one_move::next_action(g);
+    }
     let placed = place_rest(g, p, rest, rest_to, ctx);
     crate::dig_steps::note_placed(ctx, &placed);
 }
@@ -558,6 +561,9 @@ pub fn reveal_until(
         dug.extend(revealed.iter().map(|o| Entity::Object(*o)));
         place_rest(g, p, revealed, rest_to, ctx);
     } else {
+        if !dug.is_empty() {
+            crate::one_move::next_action(g);
+        }
         // A later instruction can find the other cards ("put the rest on the bottom of
         // your library in a random order" after exiling them).
         let moved = g.move_to_destination(revealed, rest_to, ctx);

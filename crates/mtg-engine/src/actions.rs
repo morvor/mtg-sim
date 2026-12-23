@@ -92,6 +92,11 @@ impl Game {
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
         let mut moves = crate::zones::contradictory_moves(self, moves);
+        // The objects one instruction moves to several places move together.
+        if let Some(recorded) = crate::one_move::recorded(self, &moves) {
+            let started = recorded.iter().map(|o| o.is_some()).collect();
+            return (recorded, started);
+        }
         // What an effect being applied to how a permanent enters has players move moves as
         // the permanent enters.
         if let Some(recorded) = crate::entry_actions::moved(self, &moves) {

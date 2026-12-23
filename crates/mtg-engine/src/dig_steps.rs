@@ -197,6 +197,7 @@ pub(crate) fn rearrange_in_libraries(
     }
     let (in_library, elsewhere): (Vec<ObjectId>, Vec<ObjectId>) = cards
         .into_iter()
+        .filter(|o| !crate::one_move::already_put(g, *o))
         .partition(|o| g.is_live(*o) && g.obj(*o).zone == Zone::Library(g.obj(*o).owner));
     let mut out = Vec::new();
     let mut owners: Vec<PlayerId> = in_library.iter().map(|o| g.obj(*o).owner).collect();
@@ -410,7 +411,7 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     // "Look at the top three cards of your library. Exile one face down ...": the player
     // who looked at it may go on looking at it (CR 406.3).
     if !reveal {
-        crate::zones::looked_then_exiled(g, p, &placed);
+        crate::one_move::looked_then_exiled(g, p, &placed);
     }
     // Not part of "the rest" (`DigStep::Rest`), even if they stay in the library.
     let mut taken = ctx.vars.get(&vars::DUG_TAKEN).cloned().unwrap_or_default();
@@ -419,7 +420,7 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     ctx.set_prev_value(n as i64);
     // Whether any was chosen (CR 118.12), and whether one got there
     // (`Condition::PutThisWay`).
-    let event = in_place(to) || crate::zones::any_in_zone(g, &placed, to.zone);
+    let event = crate::one_move::got_there(g, &placed, to.zone) || in_place(to);
     ctx.set_done(n > 0 && event, n > 0);
     ctx.prev_affected = entities(&placed);
     // "for each card you put into your hand this way".

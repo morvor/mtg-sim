@@ -1168,6 +1168,8 @@ impl Renderer<'_> {
             // "... If [condition], repeat this process." (CR 608.2c)
             Effect::RepeatProcess { body } => self.effect(body),
             Effect::RepeatThisProcess => "repeat this process".into(),
+            // Rendered as the instructions in it (`one_move::unjoined`).
+            Effect::OneMove(e) => self.effect(e),
             Effect::Repeat { times, effect } => {
                 // "For each card drawn this way, discard a card unless you sacrifice a
                 // permanent": a choice made once for each (what's counted is named

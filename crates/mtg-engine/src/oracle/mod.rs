@@ -173,7 +173,9 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
             Some(mut abilities) => {
                 // A static permission and its "this way" rider (CR 607.2h).
                 patterns::played_this_way::link_riders(&mut abilities, bi);
-                out.abilities.append(&mut abilities)
+                // "... and the rest ..." with one verb: one move (CR 608.2f).
+                out.abilities
+                    .append(&mut crate::one_move::join(abilities, &block))
             }
             None => {
                 out.unsupported.push(block.clone());

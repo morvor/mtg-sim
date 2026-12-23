@@ -378,6 +378,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: summoning sickness applies to Valki after it becomes a copy (it can't attack or use {T} abilities the turn it entered) unless the copy has haste.
 - Recorded: no exemption: the ruling stays cited for a copied creature without haste; test `tests/rulings/r_p022_valki.rs` (`valki_copying_the_turn_it_entered_cant_attack_or_tap`, which also pins the haste case).
 
+### Collision of Realms: "Then all other cards are put on the bottom" for one action
+- Kind: narrower than stated
+- Status: open for review
+- Ruling, Collision of Realms (2022-02-18): "All creatures are shuffled into their owners' libraries at the same time. Then all players who shuffled nontoken creatures into their library this way reveal cards. Then all creature cards revealed this way enter the battlefield at the same time. Then all other cards are put on the bottom of their owners' libraries. Any abilities that triggered during this process are then put on the stack, starting by those controlled by the active player in an order of that player's choice, then continuing with each other player's abilities in turn order. The last player to put their abilities on the stack will be the first player to have their abilities resolve. A player who controls no creatures or who controls only creature tokens will still shuffle their library."
+- Conflicts with: Mark Gottlieb, rules manager, on Oath of Druids, whose last sentence is built the same way (January 2010 Update Bulletin, Jan 28, 2010, https://archive.ormos.uk/en/articles/feature/2010/01-28-january-2010-update-bulletin-5): "the last sentence has one instance of the word "puts," meaning all the putting is a single simultaneous action." The card: "Each player who shuffled a nontoken creature into their library this way reveals cards from the top of their library until they reveal a creature card, then puts that card onto the battlefield and the rest on the bottom of their library in a random order."
+- Evidence: the ruling's last "Then" has the other cards move after the creatures enter, where the card has one verb for both. Nothing visible depends on it on this card: a card that stays in its library doesn't change zones (CR 400.7), and nothing sees it move. Read as a general rule for "[put] that card there and the rest here" it would be wrong. Found by the online research of Dec 23 (docs/agents/reports/online-research-dec23-2/skeptic_3.md, 3a) and logged by work item research-settled-1.
+- Engine: the creature cards enter at the same time, and the others end on the bottom of the libraries; the same either way.
+- Recorded: no exemption: the ruling stays cited; register `dig-chosen-then-rest-separate-moves`.
+
 ### The Phasing of Zhalfir: "while the Saga is on the battlefield" for "for as long as you control this Saga"
 - Kind: narrower than stated
 - Status: open for review

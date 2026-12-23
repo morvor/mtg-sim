@@ -96,6 +96,10 @@ pub struct ZoneState {
     /// [`Game::open_batch_statics`].
     #[serde(skip)]
     pub batch_statics: Option<EventStatics>,
+    /// While an instruction that moves objects to several places is performed
+    /// (`Effect::OneMove`): the moves so far, all to be done together.
+    #[serde(skip)]
+    pub one_move: Option<crate::one_move::OneMove>,
     /// While the instructions that replace an event happening alone are carried out (see
     /// [`Game::do_instead`]): the static replacement abilities and "can't" effects, as the
     /// event was proposed, of the object whose event it is. They still apply to the

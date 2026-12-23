@@ -689,6 +689,7 @@ fn effect_now(e: &Effect, now: &mut Now) {
         | Effect::WithPlayTerms { effect, .. }
         | Effect::EnterCopyExtra { effect, .. }
         | Effect::OnEntry(effect)
+        | Effect::OneMove(effect)
         | Effect::PersistentMana(effect)
         | Effect::CombatMana(effect) => effect_now(effect, now),
         Effect::RepeatProcess { body } => effect_now(body, now),

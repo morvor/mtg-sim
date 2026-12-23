@@ -5294,6 +5294,10 @@ pub enum Effect {
         times: Value,
         effect: Box<Effect>,
     },
+    /// "Put that card onto the battlefield and the rest into your graveyard.": one verb, so
+    /// everything the instructions in it move moves at the same time (CR 608.2c, 608.2f;
+    /// see `one_move.rs`).
+    OneMove(Box<Effect>),
     /// "[instructions]. If [condition], repeat this process." / "You may repeat this
     /// process any number of times.": the process (`body`) is performed, and performed
     /// again, with new choices, after each pass in which it performed

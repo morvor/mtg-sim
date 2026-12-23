@@ -468,12 +468,6 @@ pub struct Comparison {
 /// the other way: the order of the simultaneous groups differs, nothing else, and in the
 /// way that reading has it (the card, the register entry, the shape of the difference).
 const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
-    // The chosen card is put into the hand, then the rest are put into the graveyard.
-    (
-        "Underrealm Lich",
-        "dig-chosen-then-rest-separate-moves",
-        GroupingShape::ChosenThenRest,
-    ),
     // The exile and the token happen as the effect applies, before the other events
     // (Kalitas; and any effect replacing an event with instructions, translated by shape:
     // the reference's application "replaced").
@@ -504,9 +498,6 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
 /// How the simultaneous groups of a registered grouping reading differ.
 #[derive(Clone, Copy)]
 enum GroupingShape {
-    /// Where the reference has one group, ours has two in a row that make it up: a card
-    /// put into a hand alone, then the rest (`dig-chosen-then-rest-separate-moves`).
-    ChosenThenRest,
     /// The same groups in another order, and in the same order once the groups of one
     /// exile or one token entering (a replacing sequence's steps) are left out
     /// (`replacing-instructions-run-as-the-effect-applies`).
@@ -525,30 +516,6 @@ enum GroupingShape {
 impl GroupingShape {
     fn matches(self, ours: &[Vec<N>], theirs: &[Vec<N>]) -> bool {
         match self {
-            GroupingShape::ChosenThenRest => {
-                let (mut i, mut j, mut splits) = (0, 0, 0);
-                while i < ours.len() && j < theirs.len() {
-                    if ours[i] == theirs[j] {
-                        i += 1;
-                        j += 1;
-                        continue;
-                    }
-                    let alone_to_hand = matches!(ours[i].as_slice(),
-                        [N::Move { to, .. }] if to == "hand");
-                    let Some(rest) = ours.get(i + 1) else {
-                        return false;
-                    };
-                    let mut both: Vec<N> = ours[i].iter().chain(rest).cloned().collect();
-                    both.sort();
-                    if !alone_to_hand || both != theirs[j] {
-                        return false;
-                    }
-                    splits += 1;
-                    i += 2;
-                    j += 1;
-                }
-                splits > 0 && i == ours.len() && j == theirs.len()
-            }
             GroupingShape::LoneFirst => {
                 let (mut i, mut j, mut splits) = (0, 0, 0);
                 while i < ours.len() && j < theirs.len() {
@@ -2390,27 +2357,9 @@ mod tests {
     #[test]
     fn a_grouping_reading_labels_only_its_own_shape() {
         use GroupingShape::*;
-        // Underrealm Lich: the chosen card alone into the hand, then the rest.
-        let lich_ours = vec![
-            vec![mv(1, "hand")],
-            vec![mv(2, "graveyard"), mv(3, "graveyard")],
-        ];
-        let lich_ref = vec![sorted(vec![
-            mv(1, "hand"),
-            mv(2, "graveyard"),
-            mv(3, "graveyard"),
-        ])];
-        assert!(ChosenThenRest.matches(&lich_ours, &lich_ref));
-        // Not a card put into a hand first: another grouping difference.
+        // A grouping difference no reading explains.
         let split = vec![vec![mv(2, "graveyard")], vec![mv(3, "graveyard")]];
         let together = vec![sorted(vec![mv(2, "graveyard"), mv(3, "graveyard")])];
-        assert!(!ChosenThenRest.matches(&split, &together));
-        // The same split, but another group differs too.
-        let mut more = lich_ours.clone();
-        more.push(vec![mv(4, "exile")]);
-        let mut other = lich_ref.clone();
-        other.push(vec![mv(4, "graveyard")]);
-        assert!(!ChosenThenRest.matches(&more, &other));
         // Kalitas: its exile and token as it applies, before the other deaths.
         let kalitas_ours = vec![
             vec![mv(61, "exile")],

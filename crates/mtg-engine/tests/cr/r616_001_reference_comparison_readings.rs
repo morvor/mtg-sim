@@ -81,9 +81,11 @@ fn mox_diamond_enters_when_rest_in_peace_exiles_the_discarded_land() {
 }
 
 #[test]
-fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_graveyard() {
-    cr!("608.2c", "614.11");
+fn underrealm_lich_puts_the_chosen_card_and_the_rest_away_at_the_same_time() {
+    cr!("608.2c", "608.2f", "614.11");
     interp!("dig-chosen-then-rest-separate-moves");
+    // "... then put one into your hand and the rest into your graveyard.": one verb, one
+    // action.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Underrealm Lich");
     let top: Vec<ObjectId> = t.g.players[0]
@@ -111,10 +113,7 @@ fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_gra
     let (hand, graveyard) = (batch_of("hand"), batch_of("graveyard"));
     assert_eq!((hand.len(), graveyard.len()), (1, 2), "{:?}", rec.nested);
     assert_eq!(graveyard[0], graveyard[1], "the rest move together");
-    assert_ne!(
-        hand[0], graveyard[0],
-        "the chosen card moves first, on its own"
-    );
+    assert_eq!(hand[0], graveyard[0], "and with the chosen card");
     assert_eq!(t.hand_size(P0), 1);
     assert_eq!(t.graveyard_size(P0), 2);
 }

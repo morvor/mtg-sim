@@ -42,6 +42,10 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "mox_diamond_discard_with_rest_in_peace",
         "two_devourers_entering_together",
         "copy_artifact_copies_an_artifact_under_kismet",
+        // `dig-chosen-then-rest-separate-moves`: "put one into your hand and the rest into
+        // your graveyard" is one move on both sides.
+        "underrealm_lich_draw",
+        "underrealm_lich_and_rest_in_peace",
     ] {
         agrees(name);
     }
@@ -116,17 +120,17 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
 
 #[test]
 fn a_registered_reading_shows_as_a_disagreement() {
-    // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
-    // the reference moves them together.
+    // `replacing-instructions-run-as-the-effect-applies`: ours exiles a creature and creates
+    // Kalitas's token as the effect applies; the reference does with the other events.
     let s = scenarios::all()
         .into_iter()
-        .find(|s| s.name == "underrealm_lich_draw")
+        .find(|s| s.name == "kalitas_dying_at_the_same_time")
         .unwrap();
     let cs = compare_records(&scenarios::run(&s));
     assert!(
         cs.iter().any(|c| matches!(&c.status, Status::Disagree(f)
             if f.iter().any(|x| x.kind == "grouping"))
-            && c.reading == Some("dig-chosen-then-rest-separate-moves")),
+            && c.reading == Some("replacing-instructions-run-as-the-effect-applies")),
         "{:?}",
         cs.iter().map(|c| &c.status).collect::<Vec<_>>()
     );

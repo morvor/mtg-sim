@@ -446,6 +446,7 @@ impl Game {
                     ctx.resolving_controller = saved_resolving;
                 }
             }
+            Effect::OneMove(inner) => crate::one_move::run(self, inner, ctx),
             Effect::Repeat { times, effect } => {
                 let n = self.eval_value(times, ctx).max(0);
                 // "For each opponent, you create a ... token": one creation (one instruction,
@@ -765,7 +766,7 @@ impl Game {
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
                 let mut res = crate::merge::found_all(self, res);
-                if to.zone == ZoneKind::Battlefield {
+                if to.zone == ZoneKind::Battlefield && !crate::one_move::note_entering(self, &res) {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
                     // didn't enter: "it" refers only to what's on the battlefield.
                     res.retain(|o| self.obj(*o).zone == Zone::Battlefield);
@@ -779,7 +780,7 @@ impl Game {
                 // put it somewhere else (CR 118.12). "When you do" and "this way" ask whether
                 // it got there (CR 603.12, 614.6): not a commander put into the command
                 // zone instead of its owner's hand (CR 903.9b).
-                let event = crate::zones::any_in_zone(self, &res, to.zone);
+                let event = crate::one_move::got_there(self, &res, to.zone);
                 ctx.set_done(event, !res.is_empty() || started.contains(&true));
                 ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
             }
