@@ -2,8 +2,8 @@
 
 **Done (Dec 23)**, in two chunks: point 1 (`hybrid_halves.rs`), then points 2 (`simultaneous.rs`), 3 (`kept_mana_abilities.rs`, `reversal.rs`), 4 (`kw/whole_sacrifice.rs`), 5 (`Game::deal_damage_batch`),
 8 (`kw/phasing.rs`), 9 (`oracle/patterns/r608_moved_card_info.rs`) and 10 (`oracle/patterns/conditions_referents.rs`). The entries mark what goes beyond the user's words. Left: Tempt with Immortality (item 22 of
-the user's list) and counters put by different players (item 27) wait for the user's answers; two older gaps the review found are in `docs/agents/engine-gaps.md` ("Left by the review of user-decisions-dec23-c,
-chunk 2").
+the user's list) and counters put by different players (item 27), which the user has answered since, are user-decisions-dec23-d's; two older gaps the review found are in `docs/agents/engine-gaps.md` ("Left by
+the review of user-decisions-dec23-c, chunk 2").
 
 The answers with the user's words are in docs/agents/items/user-decisions-dec23.md, "answered in fives" (never edit it); the evidence, the "cleaner form" to implement and the reach are in
 docs/agents/reports/online-research-dec23-2/ (skeptic files, then arch_2.md). Set each entry to "Decided by the user, Dec 23" with their words and the sources; keep the old reading under Alternatives.
