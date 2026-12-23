@@ -139,7 +139,7 @@ fn a_suspended_card_dauthi_voidwalker_exiles_again_has_the_void_counter_only() {
 
 /// Hyena Umbra enchanting `creature`: "Umbra armor (If enchanted creature would be
 /// destroyed, instead remove all damage from it and destroy this Aura.)" (CR 702.89a).
-fn umbra(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, creature: ObjectId) {
+pub fn umbra(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, creature: ObjectId) {
     s.bf(id, controller, chars("Hyena Umbra", &[Enchantment]));
     s.obj(id).chars.subtypes = vec!["Aura".into()];
     s.eff(

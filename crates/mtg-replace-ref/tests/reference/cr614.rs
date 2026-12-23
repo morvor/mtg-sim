@@ -700,7 +700,7 @@ fn r614_13a_cant_choose_objects_entering_at_the_same_time() {
     assert_eq!(zone_of(&out, 10), Zone::Battlefield);
 }
 
-fn devour(eff: EffectId, source: ObjectId, n: u32) -> Effect {
+pub fn devour(eff: EffectId, source: ObjectId, n: u32) -> Effect {
     Effect::self_ability(
         eff,
         source,

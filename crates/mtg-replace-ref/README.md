@@ -84,6 +84,10 @@ The events of one step happen at the same time; steps happen in order.
 ### Output (`Outcome`)
 
 - `groups` — the events that happened, in order; each group happened at the same time.
+  One step is one group, with what replaced its events; before it, if a permanent
+  entering in it required something first, a group of those costs (one per part of a
+  cost with several parts, and the draws a cost was replaced with); after it, a group for
+  each draw, "then" and additional effect of a prevention that follows it (reading 3).
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount` (also how much damage
   a `redirect_next` takes from an event, rule `614.9`), `choose_target`), the
@@ -120,9 +124,9 @@ For each step:
    never happens and no effect applies to it (614.7).
 2. For each event, the effects that apply are found (an effect exists if it's a resolved
    effect; a self-replacement of the spell that produced the event; or a static ability
-   whose source is on the battlefield before the event — except "this permanent ..."
-   abilities, which also apply as their own permanent (or a copy of it) enters,
-   614.12). An event that can't happen (a restriction) is open only to self-replacement
+   whose source is on the battlefield as the step is proposed, 614.4 — except "this
+   permanent ..." abilities, which also apply as their own permanent (or a copy of it)
+   enters, 614.12). An event that can't happen (a restriction) is open only to self-replacement
    effects (614.17c). The candidates are narrowed by 616.1g (a destruction's effects
    before those on the zone change it is, reading 9) and 616.1a–d (self-replacement;
    control of an entering object; copy as it enters; back face up), and one is chosen — a
@@ -136,17 +140,27 @@ For each step:
    instruction or a replacement produces keep the effects already applied (614.5:
    Thought Reflection's "draw two cards instead" isn't doubled again).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
-   or replaces it with a sequence of new events, processed the same way. One effect may
-   modify the event in several ways at once (`all`: "This creature enters tapped with
-   three stun counters on it" is one replacement effect, CR 614.1c, chosen once among the
-   others, 616.1; added by nversion-replacement-3).
-4. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
+   or replaces it with a sequence of new events. Those are part of the same step (614.6)
+   and join its other events, to be processed the same way, up to the first card draw:
+   the draws, one at a time, and what the sequence has after them follow the step
+   (121.7; reading 3). One effect may modify the event in several ways at once (`all`:
+   "This creature enters tapped with three stun counters on it" is one replacement
+   effect, CR 614.1c, chosen once among the others, 616.1; added by
+   nversion-replacement-3).
+4. When every event of the step has been through this, what its entering permanents need
+   done first (a cost, the objects they move as they enter) happens, all of it together,
+   and those entering events return to the loop with the effects that remain (616.1f;
+   reading 12).
+5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
    -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink) are
-   part of the same event: they go through steps 1–3 after the step's other events, so
-   the effects that exist as the step happens modify them (Ali from Cairo destroyed at
-   the same time still applies). The surviving events happen together, the zone changes
+   part of the same event: they go through steps 1–3 last, so the effects that exist as
+   the step happens modify them (Ali from Cairo destroyed at the same time still
+   applies). The surviving events happen together, as one group, the zone changes
    last (damage to a creature destroyed at the same time is dealt); restrictions are
-   checked against the game before any of them. Then the replacing sequences run.
+   checked against the game before any of them. Then what follows the step happens, each
+   as a step of its own, to which the effects that exist by then apply: the draws, what a
+   text puts after the event with "then" (Land Equilibrium's sacrifice), and the
+   additional effects of prevention effects (615.5).
 
 "Enters" effects see the permanent as it would exist on the battlefield (614.12: a copy
 effect already applied changes it; `enter.chars` lets the caller give an effect that
@@ -168,30 +182,42 @@ cards that are entering aren't milled or exiled (614.13b).
    chooses how much of the shield to spend here (`shield_amount`), between what the
    other damage can't absorb and all of it. The first listed option spends as much as
    possible. A player's own simultaneous events are taken in input order.
-3. **Simultaneous events replaced by sequences.** When some events of a step are
-   replaced by a sequence of events (Kalitas: exile and create a token), the unreplaced
-   and modified events of the step happen first, together, then each sequence in APNAP
-   order (as CR 121.7 has it for draws). The rules say all of it happens "instead" at
-   that moment; the reference linearizes it. The same holds for a permanent whose
-   entering requires paying or moving something (Breeding Pool's life, devour's
-   sacrifices, Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of
-   Yavimaya, Lotus Vale and Sheltered Valley): its cost happens, then it enters, after
-   the permanents entering at the same time without one, and such permanents one after
-   another. The exception, following Thunder-Thrash Elder's ruling that, when two
-   creatures with devour enter together, "All creatures devoured this way are
-   sacrificed at the same time": the objects that permanents entering at the same time
-   move as they enter ("as enters" choices of objects: devour's sacrifices, Sutured
-   Ghoul's exile) move at the same time, then those permanents enter together (until
-   nversion-replacement-2 each moved in a step of its own).
-   A known defect of this linearization (found by nversion-replacement-2's review, not
-   fixed: it needs the restructure into one simultaneous step): a static ability of a
-   permanent that leaves in the step no longer applies to what a replacing sequence puts
-   onto the battlefield, against CR 614.4 and Rhythm of the Wild's ruling (2019-05-03,
-   "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken
-   creature enters the battlefield ..., that creature still gets a +1/+1 counter or
-   haste."): Kalitas's Zombie gets no counter from a Grumgully, the Generous destroyed at
-   the same time (our engine gives it one; register
-   `replacing-instructions-run-as-the-effect-applies`).
+3. **One simultaneous step.** What replaces one of several simultaneous events is part of
+   that simultaneous event (614.6: the replaced event "never happens. A modified event
+   occurs instead"): Kalitas's exile and Zombie, umbra armor's removal of damage and
+   destruction of the Aura, and the other creatures dying are one group. So the effects
+   that apply to any of it are those that existed as the step was proposed (614.4:
+   "Replacement effects must exist before the appropriate event occurs"): Kalitas's Zombie
+   gets the counter of a Grumgully, the Generous dying at the same time, and an effect
+   whose source arrives in the step applies to none of its events (614.12 lets the
+   entering permanent's own "this permanent" abilities apply to its own entering).
+   What an entering permanent needs done first is part of the step too, though it is a
+   group before it (Breeding Pool's life, devour's sacrifices, Sutured Ghoul's exile, Mox
+   Diamond's discard, the sacrifices of Heart of Yavimaya, Lotus Vale and Sheltered
+   Valley): "You have to sacrifice a forest before this card is put onto the
+   battlefield" (Heart of Yavimaya's ruling). All permanents entering at the same time
+   pay at the same time ("All creatures devoured this way are sacrificed at the same
+   time", Thunder-Thrash Elder's ruling), then enter in one group with the step's other
+   events, whether or not they paid anything. A permanent that leaves as such a cost
+   still has its effects apply to the whole step: Rhythm of the Wild's ruling
+   (2019-05-03), "If Rhythm of the Wild leaves the battlefield at the same time that a
+   nontoken creature enters the battlefield (most likely because that creature has a
+   replacement effect, such as that of Rescuer Sphinx), that creature still gets a +1/+1
+   counter or haste."
+   What the rules put after the event stays after it: card draws ("if there are any
+   parts of the original event that haven't been replaced, those parts occur first, then
+   the card draws happen one at a time", 121.7) and what the replacing sequence has after
+   them (Lich's Mirror: "then draw seven cards and your life total becomes 20"), "then"
+   (Land Equilibrium) and the additional effects of prevention effects (615.5). There the
+   effects that exist by then apply. Draws replacing a cost come before the permanent
+   enters (they are how it was paid). What replaces one of several players' draws isn't
+   simultaneous with the other draws either (121.2, 121.2c).
+   Two events of the step can't both move one object (400.6): the first one processed
+   does, and the other is `ignored` without effects applying to it. An event that takes
+   cards from the top of a library takes other cards than the step's earlier events do.
+   (Until replace-ref-update the step's unreplaced events happened first and then each
+   replacing sequence, and each permanent with a cost entered after the others, as steps
+   of their own: an effect whose source left in the step didn't apply to them.)
 4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
    even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
    payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
@@ -224,10 +250,11 @@ cards that are entering aren't milled or exiled (614.13b).
    owner while it has no controller; the reference looks at the permanent as it would
    exist on the battlefield, as 614.12 has replacement effects look at it).
 8. **Leaving and arriving permanents.** A static ability of a permanent applies to the
-   event that moves that permanent off the battlefield (Rest in Peace destroyed is
-   exiled; Kalitas dying with other creatures exiles them) but not to a permanent
-   entering at the same time as it (Containment Priest, Vizier of Remedies, Spelunking,
-   Solemnity, Orb of Dreams), following the rulings.
+   events of the step in which that permanent leaves the battlefield (Rest in Peace
+   destroyed is exiled; Kalitas dying with other creatures exiles them) but not to those
+   of the step in which it arrives, a permanent entering at the same time as it included
+   (Containment Priest, Vizier of Remedies, Spelunking, Solemnity, Orb of Dreams),
+   following 614.4 and the rulings (reading 3).
 9. **A destruction and the zone change it is.** Destroying a permanent is moving it to
    its owner's graveyard (701.8a), worded as creating a token is putting it onto the
    battlefield (701.7a), which 616.1g's example calls "an event contained within the event
@@ -246,8 +273,10 @@ cards that are entering aren't milled or exiled (614.13b).
     which permanent is sacrificed) are made by the instructed player; "first listed"
     picks the first in the state's object order.
 12. **A cost paid while a permanent enters comes first.** The cost an "as enters" or
-    "If this would enter" effect requires is paid as soon as that effect is applied, and
-    the remaining replacement effects are then applied (616.1f) to the game as it is
+    "If this would enter" effect requires is paid before the remaining replacement
+    effects are applied to that permanent (616.1f), once the step's other events have
+    been through the loop. The remaining effects are those that existed as the step was
+    proposed, whatever was paid (reading 3), but what they look at is the game as it is
     after the payment: Land Equilibrium applied after Heart of Yavimaya's replacement
     counts the lands without the sacrificed Forest (applied before it, it counts the
     Forest). Land Equilibrium's ruling ("After applying one, if the other one would
@@ -292,7 +321,7 @@ cards that are entering aren't milled or exiled (614.13b).
     Island card from your hand", or behold) happens as the effect applies, records no
     decision for which card and no event (nothing moves, CR 701.20b); the permanent then
     enters with the step's other events, as nothing has to happen first (unlike the
-    costs of reading 3). The entering card itself is never revealed.
+    costs of reading 12). The entering card itself is never revealed.
 19. **"Can't enter the battlefield" (614.17d) and 614.17c.** An entering event is
     checked against "can't" effects as modified so far, each time an effect is to be
     chosen, and once more as it would happen: once it can't happen, only
@@ -306,12 +335,11 @@ cards that are entering aren't milled or exiled (614.13b).
     libraries" (Grafdigger's Cage) look at the card where it is (`object_in_from_zone`),
     following its ruling.
 20. **Umbra armor's instructions.** "Remove all damage marked on it and destroy this
-    Aura" happens in that order, after the step's other events (reading 3). The Aura is
+    Aura" happens with the step's other events (reading 3). The Aura is
     destroyed by what was destroying the creature (its ruling: the spell, or the
     state-based action for lethal damage): it has that destruction's `cause` and
-    `produced_by`. When the Aura is destroyed at the same time as the creature, that
-    destruction happens with the step and the umbra's later one finds it gone (CR 400.7)
-    — "the result is the same as destroying it once".
+    `produced_by`. When the Aura is destroyed at the same time as the creature, its two
+    destructions are one (CR 400.6) — "the result is the same as destroying it once".
 21. **A card changing zones off the battlefield keeps no counters.** It is a new object
     (CR 400.7) with only the counters it is put there with (`with_counters`, Dauthi
     Voidwalker's void counter). Until nversion-replacement-4 a card moving between
@@ -337,7 +365,11 @@ and Essence of the Wild, Soul-Scar Mage, Breeding Pool, Mending Hands, Thought
 Reflection, Black Vise, Thunder-Thrash Elder, Fortune Thief (Progenitus and Kitchen
 Finks modeled without rulings); added by nversion-replacement-4: Vesuva, Body Double,
 Grafdigger's Cage, Vorinclex, Monstrous Raider, Harm's Way, Dauthi Voidwalker,
-Grumgully, the Generous, Hyena Umbra, Port Town (Theorist's Sanctum without rulings).
+Grumgully, the Generous, Hyena Umbra, Port Town (Theorist's Sanctum without rulings);
+added by replace-ref-update: Rhythm of the Wild (with Rescuer Sphinx).
+
+Added by replace-ref-update: one simultaneous step (reading 3; `simultaneous`), CR 614.4,
+614.6, 121.7.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);

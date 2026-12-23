@@ -446,7 +446,7 @@ fn if_you_do(
     )
 }
 
-fn heart_of_yavimaya(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone) {
+pub fn heart_of_yavimaya(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone) {
     s.add(id, owner, zone, chars("Heart of Yavimaya", &[Land]));
     s.eff(if_you_do(
         eff,
@@ -461,7 +461,7 @@ fn heart_of_yavimaya(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zo
     ));
 }
 
-fn forest(s: &mut S, id: ObjectId, controller: PlayerId) {
+pub fn forest(s: &mut S, id: ObjectId, controller: PlayerId) {
     s.bf(
         id,
         controller,
@@ -552,7 +552,7 @@ fn lotus_vale_never_enters_without_the_sacrifice() {
     );
 }
 
-fn mox_diamond(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId) {
+pub fn mox_diamond(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId) {
     s.add(id, owner, Zone::Stack, chars("Mox Diamond", &[Artifact]));
     s.eff(if_you_do(
         eff,
@@ -643,7 +643,7 @@ fn sheltered_valley_sacrifices_the_others_first() {
 /// Land Equilibrium: "If an opponent who controls at least as many lands as you do
 /// would put a land onto the battlefield, that player instead puts that land onto the
 /// battlefield then sacrifices a land of their choice."
-fn land_equilibrium(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
+pub fn land_equilibrium(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
     s.bf(id, controller, chars("Land Equilibrium", &[Enchantment]));
     s.eff(
         Effect::static_ability(

@@ -54,7 +54,7 @@ fn anafenza(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> Eff
 
 /// Kalitas, Traitor of Ghet: "If a nontoken creature an opponent controls would die,
 /// instead exile that card and create a 2/2 black Zombie creature token."
-fn kalitas(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn kalitas(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Kalitas, Traitor of Ghet", 3, 4);
     s.eff(Effect::static_ability(
         eff,

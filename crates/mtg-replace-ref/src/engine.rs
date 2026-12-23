@@ -11,12 +11,19 @@
 //!    each effect applying at most once to an event and the events that replace it
 //!    (614.5).
 //! 2. An effect either modifies the event (it stays in the loop) or replaces it with a
-//!    *plan*: a sequence of steps of new events, which inherit the set of effects
-//!    already applied (614.5) and are processed the same way.
-//! 3. The results of the damage that will be dealt (120.3, 120.4c) are part of the same
-//!    event: they go through the loop too, after the step's other events. The events
-//!    that end the loop unreplaced happen together (one output group, zone changes
-//!    last), then each plan runs, in APNAP order.
+//!    sequence of new events, which inherit the set of effects already applied (614.5).
+//!    They are part of the same step ("A modified event occurs instead", 614.6) and join
+//!    its other events in the loop, up to the first card draw: draws, and what the
+//!    sequence has after them, follow the step (121.7).
+//! 3. What an entering permanent needs done first (a cost, the objects it moves as it
+//!    enters) happens once the step's other events have been through the loop, all of it
+//!    together; then the entering event returns to the loop (616.1f).
+//! 4. The results of the damage that will be dealt (120.3, 120.4c) go through the loop
+//!    last. The events that end it unreplaced happen together (one output group, zone
+//!    changes last), then what follows them (draws, "then", 615.5), as steps of their own.
+//!
+//! The effects of static abilities (and "can't" effects) that apply to a step are those
+//! whose sources were there as the step was proposed (614.4); see [`Frame`].
 
 use crate::decision::*;
 use crate::effect::*;
@@ -106,17 +113,14 @@ pub fn run(input: &Input) -> Outcome {
         next_answer: 0,
         out: Outcome::default(),
         entering: vec![],
-        chosen_for_enter: BTreeSet::new(),
-        life_committed: BTreeMap::new(),
+        frames: vec![],
+        lineages: 0,
         game_over: false,
         thens: vec![],
         split_off: vec![],
     };
     for step in &input.steps {
-        let pend = step.iter().map(|ev| Pending::new(ev.clone())).collect();
-        e.run_batch(pend);
-        e.chosen_for_enter.clear();
-        e.life_committed.clear();
+        e.run_step(step.iter().map(|ev| Pending::new(ev.clone())).collect());
     }
     e.out.state = e.state;
     e.out.effects = e.effects;
@@ -135,11 +139,17 @@ struct Pending {
     /// Effects that already had their opportunity on this event or the event it
     /// replaced (CR 614.5).
     applied: BTreeSet<EffectId>,
-    /// Steps to run after this event (or whatever replaced it) happens.
+    /// Steps to run after the step this event (or whatever replaced it) happens in.
     after: Vec<Vec<Pending>>,
     /// The life this "as enters" payment committed when it was chosen (CR 614.12b),
     /// released as the payment is made (or replaced).
     commits: Option<(PlayerId, i64)>,
+    /// Which of its step's proposed events this one is, or comes from (see
+    /// [`Frame::moved`]; 0: not in a step yet).
+    lineage: usize,
+    /// It is a result of damage, or replaces one: damage dealt instead of a result has
+    /// results on which the effects already applied get no new opportunity (CR 614.5).
+    of_result: bool,
 }
 
 impl Pending {
@@ -149,38 +159,83 @@ impl Pending {
             applied: BTreeSet::new(),
             after: vec![],
             commits: None,
+            lineage: 0,
+            of_result: false,
         }
     }
+    /// An event that replaces this one, or is a part of it.
     fn child(&self, ev: Event) -> Self {
         Pending {
             ev,
             applied: self.applied.clone(),
             after: vec![],
             commits: None,
+            lineage: self.lineage,
+            of_result: self.of_result,
         }
+    }
+    fn is_draw(&self) -> bool {
+        matches!(self.ev, Event::Draw { .. })
     }
 }
 
 enum Resolution {
-    /// The event happens (as modified), then the plan runs. The set: the effects that
-    /// had their opportunity on it (CR 614.5), which an instruction's events inherit.
-    Happens(Event, BTreeSet<EffectId>, Vec<Vec<Pending>>),
-    /// The event doesn't happen; the plan runs instead.
-    Replaced(Vec<Vec<Pending>>),
-    /// An entering permanent's "as enters" moves of other objects (devour's sacrifices,
-    /// CR 614.13): the moves, the permanent entering after them, and the plan after it.
-    /// The moves of all the permanents of one step happen at the same time, then those
-    /// permanents enter together (Thunder-Thrash Elder's ruling: "All creatures devoured
-    /// this way are sacrificed at the same time.").
-    EntryMoves(Vec<Pending>, Pending, Vec<Vec<Pending>>),
+    /// The event happens, as modified (an instruction: is carried out).
+    Happens(Pending),
+    /// The event doesn't happen. The first list happens instead, as a part of the same
+    /// step (CR 614.6: "A modified event occurs instead"); the steps follow it.
+    Replaced(Vec<Pending>, Vec<Vec<Pending>>),
+    /// An entering permanent whose entering needs something done first (a cost, or the
+    /// objects it moves as it enters, CR 614.13): those steps, and the entering event,
+    /// which is offered again to the remaining effects once they have happened (616.1f).
+    Waits(Vec<Vec<Pending>>, Pending),
 }
 
 enum Applied {
     Continue,
-    Plan(Vec<Vec<Pending>>),
-    /// See [`Resolution::EntryMoves`].
-    EntryMoves(Vec<Pending>, Pending),
+    /// Replaced by a sequence of steps.
+    Replaced(Vec<Vec<Pending>>),
+    /// See [`Resolution::Waits`].
+    Waits(Vec<Vec<Pending>>, Pending),
     Gone,
+}
+
+/// A simultaneous step being processed. The events that replace its events are part of
+/// it (CR 614.6), and so are the costs its entering permanents pay, although those
+/// happen first.
+struct Frame {
+    /// The game as the step was proposed. A static ability applies to all of the step's
+    /// events if its source was there then, even if it leaves in the step, and to none
+    /// of them if it arrives in it (CR 614.4).
+    before: GameState,
+    /// "The next time ..." effects this step uses up (CR 615.8: once, by everything they
+    /// apply to in it).
+    used: BTreeSet<EffectId>,
+    /// What each prevention effect prevented in the step (CR 615.13).
+    prevented: BTreeMap<EffectId, Prevented>,
+    /// The objects changing zones in the step, with the proposed event ([`Pending::lineage`])
+    /// that moves each: nothing else can move them in it (CR 400.6, 400.7).
+    moved: BTreeMap<ObjectId, usize>,
+    /// Objects already chosen to change zones by an "as enters" effect (614.13a).
+    chosen: BTreeSet<ObjectId>,
+    /// Library cards an event of the step takes from the top of the library.
+    taken: BTreeSet<ObjectId>,
+    /// Life committed to "as enters" payments not yet made (614.12b).
+    life_committed: BTreeMap<PlayerId, i64>,
+}
+
+impl Frame {
+    fn new(state: &GameState) -> Frame {
+        Frame {
+            before: state.clone(),
+            used: BTreeSet::new(),
+            prevented: BTreeMap::new(),
+            moved: BTreeMap::new(),
+            chosen: BTreeSet::new(),
+            taken: BTreeSet::new(),
+            life_committed: BTreeMap::new(),
+        }
+    }
 }
 
 struct Engine<'a> {
@@ -192,14 +247,15 @@ struct Engine<'a> {
     out: Outcome,
     /// Objects in the middle of entering the battlefield (CR 614.13a, 614.13b).
     entering: Vec<ObjectId>,
-    /// Objects already chosen to change zones by an "as enters" effect (614.13a).
-    chosen_for_enter: BTreeSet<ObjectId>,
-    /// Life committed to "as enters" payments not yet made (614.12b).
-    life_committed: BTreeMap<PlayerId, i64>,
+    /// The step being processed (last); below it, the steps in which a cost is being paid
+    /// that led to a step of its own.
+    frames: Vec<Frame>,
+    /// The last [`Pending::lineage`] given out.
+    lineages: usize,
     /// A player won or lost: nothing more happens (CR 104.1).
     game_over: bool,
     /// The additional effects of prevention effects (CR 615.5) waiting for the rest of
-    /// each step (innermost step last): one per effect and recipient, for all the damage
+    /// the step (innermost last): one per effect and recipient, for all the damage
     /// it prevented to that recipient in the step (Undergrowth Champion's, Oathsworn
     /// Knight's and Phantom Tiger's rulings: damage from several sources at once, "its
     /// prevention effect will apply once to all that damage").
@@ -280,8 +336,37 @@ fn filter_matches(f: &ObjFilter, v: &View, cx: Ctx) -> bool {
 impl<'a> Engine<'a> {
     // ------------------------------------------------------------------ views
 
+    /// The object, as it last existed on the battlefield if it left it earlier in the step
+    /// being processed (as a cost an entering permanent required): the step's other
+    /// events happen at the same time as its leaving.
+    fn known(&self, id: ObjectId) -> Option<&Object> {
+        let now = self.state.obj(id)?;
+        self.frames
+            .last()
+            .and_then(|f| f.before.obj(id))
+            .filter(|b| b.zone == Zone::Battlefield && now.zone != Zone::Battlefield)
+            .or(Some(now))
+    }
+
+    /// Whether the object left the battlefield earlier in the step being processed.
+    fn has_left(&self, id: ObjectId) -> bool {
+        self.state
+            .obj(id)
+            .is_some_and(|o| o.zone != Zone::Battlefield)
+            && self.known(id).is_some_and(|o| o.zone == Zone::Battlefield)
+    }
+
+    /// Whether the object was on the battlefield as the step being processed was proposed
+    /// (one that arrived in it is entering "at the same time").
+    fn was_on_battlefield(&self, id: ObjectId) -> bool {
+        self.frames
+            .last()
+            .and_then(|f| f.before.obj(id))
+            .is_some_and(|o| o.zone == Zone::Battlefield)
+    }
+
     fn view(&self, id: ObjectId) -> Option<View<'_>> {
-        let o = self.state.obj(id)?;
+        let o = self.known(id)?;
         Some(View {
             id,
             chars: &o.chars,
@@ -335,11 +420,7 @@ impl<'a> Engine<'a> {
     fn holder_player(&self, t: Target) -> PlayerId {
         match t {
             Target::Player(p) => p,
-            Target::Object(o) => self
-                .state
-                .obj(o)
-                .map(|o| o.controller_or_owner())
-                .unwrap_or(0),
+            Target::Object(o) => self.known(o).map_or(0, |o| o.controller_or_owner()),
         }
     }
 
@@ -398,12 +479,7 @@ impl<'a> Engine<'a> {
 
     /// The player who chooses among effects for this event (CR 616.1).
     fn affected_player(&self, ev: &Event) -> PlayerId {
-        let obj_ctrl = |id: ObjectId| {
-            self.state
-                .obj(id)
-                .map(|o| o.controller_or_owner())
-                .unwrap_or(0)
-        };
+        let obj_ctrl = |id: ObjectId| self.known(id).map_or(0, |o| o.controller_or_owner());
         match ev {
             Event::ZoneChange(z) => {
                 if ev.entering().is_some() {
@@ -469,6 +545,9 @@ impl<'a> Engine<'a> {
             }
             Origin::Static { self_only, zones } => {
                 let src = source?;
+                // A static ability's effect exists while its source is where it works, as
+                // the step was proposed (CR 614.4).
+                let before = &self.frames.last()?.before;
                 if *self_only {
                     // As the object (or a copy of it) enters (CR 614.12).
                     if let Some(z) = ev.entering() {
@@ -477,8 +556,7 @@ impl<'a> Engine<'a> {
                         }
                     }
                     // Otherwise whatever has the ability, in a zone where it works.
-                    let holders: Vec<ObjectId> = self
-                        .state
+                    let holders: Vec<ObjectId> = before
                         .objects
                         .iter()
                         .filter(|o| {
@@ -494,8 +572,8 @@ impl<'a> Engine<'a> {
                         .or(holders.first())
                         .map(|h| Some(*h))
                 } else {
-                    let o = self.state.obj(src)?;
-                    (zones.contains(&o.zone) && !self.entering.contains(&src)).then_some(Some(src))
+                    let o = before.obj(src)?;
+                    zones.contains(&o.zone).then_some(Some(src))
                 }
             }
         }
@@ -519,10 +597,8 @@ impl<'a> Engine<'a> {
                 return self.would_be_controller(z);
             }
             return self
-                .state
-                .obj(t)
-                .map(|o| o.controller_or_owner())
-                .unwrap_or(eff_controller);
+                .known(t)
+                .map_or(eff_controller, |o| o.controller_or_owner());
         }
         eff_controller
     }
@@ -722,19 +798,16 @@ impl<'a> Engine<'a> {
     }
 
     /// The effects that could apply to this event now, with their "this" object.
-    fn applicable(
-        &self,
-        ev: &Event,
-        applied: &BTreeSet<EffectId>,
-        used_this_step: &BTreeSet<EffectId>,
-    ) -> Vec<(usize, Ctx)> {
+    fn applicable(&self, ev: &Event, applied: &BTreeSet<EffectId>) -> Vec<(usize, Ctx)> {
+        // Uses spent by the enclosing steps (this one's are still available to all of it).
+        let outer = &self.frames[..self.frames.len().saturating_sub(1)];
         let mut out = vec![];
         for (i, e) in self.effects.iter().enumerate() {
             if applied.contains(&e.id) {
                 continue;
             }
-            let _ = used_this_step;
-            if e.uses == Some(0) {
+            let spent = outer.iter().filter(|f| f.used.contains(&e.id)).count();
+            if e.uses.is_some_and(|u| u as usize <= spent) {
                 continue;
             }
             if matches!(
@@ -860,132 +933,199 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ the loop
 
-    fn run_batch(&mut self, mut pend: Vec<Pending>) {
-        if self.game_over {
+    /// Process events that would happen at the same time, then what follows them.
+    fn run_step(&mut self, pend: Vec<Pending>) {
+        if self.game_over || pend.is_empty() {
             return;
         }
-        let mut pushed: Vec<ObjectId> = pend
-            .iter()
-            .filter_map(|p| p.ev.entering().map(|z| z.object))
-            .collect();
-        self.entering.extend(&pushed);
-        // An "as enters" payment being made now no longer counts as committed.
-        for p in &pend {
-            if let Some((pl, n)) = p.commits {
-                if let Some(c) = self.life_committed.get_mut(&pl) {
+        self.frames.push(Frame::new(&self.state));
+        let later = self.run_events(pend);
+        if let Some(f) = self.frames.pop() {
+            // "The next time ..." effects are used up (CR 615.8: by everything they
+            // applied to in this step).
+            for id in &f.used {
+                if let Some(e) = self.effects.iter_mut().find(|e| e.id == *id) {
+                    if let Some(u) = e.uses.as_mut() {
+                        *u = u.saturating_sub(1);
+                    }
+                }
+            }
+            self.out
+                .prevented
+                .extend(f.prevented.into_values().filter(|p| p.amount > 0));
+        }
+        for step in later {
+            self.run_step(step);
+        }
+    }
+
+    /// Put events with the ones of the step still to be processed: in APNAP order of the
+    /// player who makes their choices (CR 616.1, 101.4), after that player's others.
+    fn join(&self, queue: &mut std::collections::VecDeque<Pending>, evs: Vec<Pending>) {
+        let mut all: Vec<Pending> = queue.drain(..).chain(evs).collect();
+        all.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
+        queue.extend(all);
+    }
+
+    /// Process events of the step being processed that happen together (all of them, or
+    /// the costs its entering permanents require), and return the steps that follow.
+    fn run_events(&mut self, mut pend: Vec<Pending>) -> Vec<Vec<Pending>> {
+        let mut pushed: Vec<ObjectId> = vec![];
+        for p in &mut pend {
+            if p.lineage == 0 {
+                self.lineages += 1;
+                p.lineage = self.lineages;
+            }
+            // An "as enters" payment being made now no longer counts as committed.
+            if let (Some((pl, n)), Some(f)) = (p.commits.take(), self.frames.last_mut()) {
+                if let Some(c) = f.life_committed.get_mut(&pl) {
                     *c -= n;
                 }
             }
         }
-        // Choices in APNAP order of the choosing player (CR 616.1, 101.4).
-        pend.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
+        self.note_entering(&pend, &mut pushed);
 
-        let mut used = BTreeSet::new();
-        let mut prevented: BTreeMap<EffectId, Prevented> = BTreeMap::new();
         self.thens.push(vec![]);
         let mut happens: Vec<Event> = vec![];
-        let mut plans: Vec<Vec<Vec<Pending>>> = vec![];
-        let mut entry_moves: Vec<(Vec<Pending>, Pending, Vec<Vec<Pending>>)> = vec![];
-        let mut queue: std::collections::VecDeque<Pending> = pend.into();
-        let mut results_added = false;
+        let mut later: Vec<Vec<Pending>> = vec![];
+        let mut waiting: Vec<(Vec<Vec<Pending>>, Pending)> = vec![];
+        // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
+        // what replaces one of several isn't simultaneous with the others.
+        let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
+        let mut queue = std::collections::VecDeque::new();
+        self.join(&mut queue, pend);
+        // How many of `happens` had their damage's results added.
+        let mut resulted = 0;
+        // The effects applied to damage that replaced a result of damage.
+        let mut had: BTreeSet<EffectId> = BTreeSet::new();
         loop {
             while let Some(p) = queue.pop_front() {
-                let rest: Vec<&Pending> = queue.iter().collect();
-                let rest_events: Vec<Event> = rest.iter().map(|p| p.ev.clone()).collect();
-                let res = self.resolve(p, &rest_events, &mut used, &mut prevented);
+                let rest: Vec<Event> = queue.iter().map(|p| p.ev.clone()).collect();
+                let one_of_several_draws = several_draws && p.is_draw();
+                let res = self.resolve(p, &rest);
                 for q in std::mem::take(&mut self.split_off).into_iter().rev() {
                     queue.push_front(q);
                 }
                 match res {
-                    Resolution::Happens(ev, applied, plan) => {
-                        if ev.is_instruction() {
-                            if let Some(r) = self.restricted_by(&ev) {
-                                self.out.ignored.push(Ignored {
-                                    event: ev,
-                                    reason: format!("can't happen (restriction {r}, CR 614.17)"),
-                                });
-                                continue;
-                            }
-                            let mut expansion = self.expand(&ev, &applied);
-                            if expansion.len() == 1 && !matches!(ev, Event::Draw { .. }) {
-                                // One simultaneous step (each player's sacrifice, the milled
-                                // cards, the tokens): its events happen with the rest of this
-                                // step, their choices in APNAP order (CR 101.4). Draws stay
-                                // one at a time (121.2).
-                                let evs = expansion.pop().unwrap_or_default();
-                                for q in &evs {
-                                    if let Some(z) = q.ev.entering() {
-                                        self.entering.push(z.object);
-                                        pushed.push(z.object);
-                                    }
-                                }
-                                let mut all: Vec<Pending> = queue.drain(..).chain(evs).collect();
-                                all.sort_by_key(|p| {
-                                    self.state.apnap_rank(self.affected_player(&p.ev))
-                                });
-                                queue.extend(all);
-                                if matches!(ev, Event::CreateTokens { .. }) {
-                                    happens.push(ev);
-                                }
-                                if !plan.is_empty() {
-                                    plans.push(plan);
-                                }
-                                continue;
-                            }
-                            expansion.extend(plan);
-                            plans.push(expansion);
+                    Resolution::Happens(mut p) if p.ev.is_instruction() => {
+                        if let Some(r) = self.restricted_by(&p.ev) {
+                            self.out.ignored.push(Ignored {
+                                event: p.ev,
+                                reason: format!("can't happen (restriction {r}, CR 614.17)"),
+                            });
+                            continue;
+                        }
+                        if let Event::Draw {
+                            player,
+                            count,
+                            produced_by,
+                        } = p.ev
+                        {
+                            // One at a time (CR 121.2), after the rest of the step.
+                            later.extend((0..count).map(|_| {
+                                vec![p.child(Event::Draw {
+                                    player,
+                                    count: 1,
+                                    produced_by,
+                                })]
+                            }));
                         } else {
-                            happens.push(ev);
-                            if !plan.is_empty() {
-                                plans.push(plan);
+                            // One simultaneous step (each player's sacrifice, the milled
+                            // cards, the tokens): its events happen with the rest of this
+                            // step, their choices in APNAP order (CR 101.4).
+                            let evs = self.expand(&p);
+                            self.note_entering(&evs, &mut pushed);
+                            self.join(&mut queue, evs);
+                            if matches!(p.ev, Event::CreateTokens { .. }) {
+                                happens.push(p.ev);
                             }
                         }
+                        later.append(&mut p.after);
                     }
-                    Resolution::Replaced(plan) => {
-                        if !plan.is_empty() {
-                            plans.push(plan);
+                    Resolution::Happens(mut p) => {
+                        self.note_move(&p.ev, p.lineage);
+                        if p.of_result && matches!(p.ev, Event::Damage { .. }) {
+                            had.extend(&p.applied);
                         }
+                        later.append(&mut p.after);
+                        happens.push(p.ev);
                     }
-                    Resolution::EntryMoves(moves, cont, after) => {
-                        entry_moves.push((moves, cont, after));
+                    Resolution::Replaced(now, mut then) if one_of_several_draws => {
+                        later.push(now);
+                        later.append(&mut then);
+                    }
+                    Resolution::Replaced(now, mut then) => {
+                        // The cards an event takes from the top of a library are settled as
+                        // it replaces another, before the step's next event is looked at.
+                        let mut evs = vec![];
+                        for q in now {
+                            match q.ev {
+                                Event::Mill { .. } | Event::ExileTop { .. }
+                                    if self.restricted_by(&q.ev).is_none() =>
+                                {
+                                    evs.extend(self.expand(&q))
+                                }
+                                _ => evs.push(q),
+                            }
+                        }
+                        let now = evs;
+                        self.note_entering(&now, &mut pushed);
+                        self.join(&mut queue, now);
+                        later.append(&mut then);
+                    }
+                    Resolution::Waits(costs, p) => waiting.push((costs, p)),
+                }
+            }
+            // The costs the step's entering permanents require are paid at the same time
+            // (Thunder-Thrash Elder's ruling: "All creatures devoured this way are
+            // sacrificed at the same time."), before anything else of the step happens;
+            // then the remaining effects are applied to those permanents (CR 616.1f), which
+            // enter with the rest of the step.
+            if !waiting.is_empty() {
+                let mut costs: Vec<Vec<Pending>> = vec![];
+                let mut entering = vec![];
+                for (steps, p) in std::mem::take(&mut waiting) {
+                    for (i, step) in steps.into_iter().enumerate() {
+                        if costs.len() <= i {
+                            costs.push(vec![]);
+                        }
+                        costs[i].extend(step);
+                    }
+                    entering.push(p);
+                }
+                for cost in costs {
+                    for step in self.run_events(cost) {
+                        self.run_step(step);
                     }
                 }
+                if self.game_over {
+                    happens.clear();
+                    later.clear();
+                    break;
+                }
+                self.join(&mut queue, entering);
+                continue;
             }
             // The results of the damage dealt (CR 120.3, 120.4c) belong to the same
             // event: they are offered to the effects that exist now (Ali from Cairo
             // destroyed at the same time still applies) and happen with the damage.
-            if results_added {
-                break;
-            }
-            results_added = true;
-            let dealt: Vec<Event> = happens
+            let dealt: Vec<Event> = happens[resulted..]
                 .iter()
                 .filter(|e| self.damage_is_dealt(e))
                 .cloned()
                 .collect();
-            let mut results: Vec<Pending> = self
-                .damage_results(&dealt)
-                .into_iter()
-                .map(Pending::new)
-                .collect();
+            resulted = happens.len();
+            let results = self.damage_results(&dealt);
             if results.is_empty() {
                 break;
             }
-            results.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
-            queue.extend(results);
+            let results = results.into_iter().map(|ev| Pending {
+                applied: had.clone(),
+                of_result: true,
+                ..Pending::new(ev)
+            });
+            self.join(&mut queue, results.collect());
         }
-        // "The next time ..." effects are used up (CR 615.8: by everything they applied
-        // to in this step).
-        for id in &used {
-            if let Some(e) = self.effects.iter_mut().find(|e| e.id == *id) {
-                if let Some(u) = e.uses.as_mut() {
-                    *u = u.saturating_sub(1);
-                }
-            }
-        }
-        self.out
-            .prevented
-            .extend(prevented.into_values().filter(|p| p.amount > 0));
         // The prevention effects' additional effects, right after the step (CR 615.5),
         // each once for what it prevented to each recipient.
         for t in self.thens.pop().unwrap_or_default() {
@@ -994,12 +1134,8 @@ impl<'a> Engine<'a> {
             else {
                 continue;
             };
-            let steps: Vec<Vec<Pending>> = then
-                .iter()
-                .map(|tm| self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)))
-                .collect();
-            if !steps.is_empty() {
-                plans.push(steps);
+            for tm in then {
+                later.push(self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)));
             }
         }
 
@@ -1020,8 +1156,13 @@ impl<'a> Engine<'a> {
         }
         // They happen at the same time: the zone changes last, so that damage and its
         // results find the objects where they were (a creature destroyed as it is dealt
-        // damage is dealt that damage).
-        ready.sort_by_key(|e| matches!(e, Event::ZoneChange(_)));
+        // damage is dealt that damage), and any damage they mark before it's all removed.
+        let marks = ready.iter().any(|e| matches!(e, Event::MarkDamage { .. }));
+        ready.sort_by_key(|e| match e {
+            Event::ZoneChange(_) => 2,
+            Event::RemoveAllDamage { .. } if marks => 1,
+            _ => 0,
+        });
         let mut group = vec![];
         for ev in ready {
             if let Some(done) = self.execute(ev) {
@@ -1031,66 +1172,68 @@ impl<'a> Engine<'a> {
         if !group.is_empty() {
             self.out.groups.push(group);
         }
-        // The objects the step's entering permanents move as they enter (devour) move at
-        // the same time, then those permanents enter together.
-        if !entry_moves.is_empty() {
-            let mut moves = vec![];
-            let mut conts = vec![];
-            let mut afters = vec![];
-            for (m, c, a) in entry_moves {
-                moves.extend(m);
-                conts.push(c);
-                afters.push(a);
-            }
-            self.run_batch(moves);
-            self.run_batch(conts);
-            for plan in afters {
-                for step in plan {
-                    if !step.is_empty() {
-                        self.run_batch(step);
-                    }
-                }
-            }
-        }
-        for plan in plans {
-            for step in plan {
-                if !step.is_empty() {
-                    self.run_batch(step);
-                }
-            }
-        }
         for id in pushed {
             if let Some(i) = self.entering.iter().position(|x| *x == id) {
                 self.entering.remove(i);
             }
         }
+        later
     }
 
-    fn resolve(
-        &mut self,
-        mut p: Pending,
-        rest: &[Event],
-        used: &mut BTreeSet<EffectId>,
-        prevented: &mut BTreeMap<EffectId, Prevented>,
-    ) -> Resolution {
+    /// The objects among these events' that are entering the battlefield are, until the
+    /// step has happened (CR 614.13a, 614.13b); `pushed` collects them.
+    fn note_entering(&mut self, evs: &[Pending], pushed: &mut Vec<ObjectId>) {
+        for z in evs.iter().filter_map(|p| p.ev.entering()) {
+            self.entering.push(z.object);
+            pushed.push(z.object);
+        }
+    }
+
+    /// An event of this lineage moves its object in the step.
+    fn note_move(&mut self, ev: &Event, lineage: usize) {
+        if let Event::ZoneChange(z) = ev {
+            if self.restricted_by(ev).is_none() {
+                if let Some(f) = self.frames.last_mut() {
+                    f.moved.entry(z.object).or_insert(lineage);
+                }
+            }
+        }
+    }
+
+    fn resolve(&mut self, mut p: Pending, rest: &[Event]) -> Resolution {
         // A zone change of an object that isn't in that zone (any more) never happens:
-        // replacement effects have nothing to replace (CR 614.7, 400.7).
+        // replacement effects have nothing to replace (CR 614.7, 400.7). Neither does a
+        // second one of an object another event of the step moves (CR 400.6; Hyena Umbra's
+        // ruling: destroyed "in two different ways at the same time, but the result is the
+        // same as destroying it once").
         if let Event::ZoneChange(z) = &p.ev {
-            if self.state.obj(z.object).is_none_or(|o| o.zone != z.from) {
+            let reason = if self.state.obj(z.object).is_none_or(|o| o.zone != z.from) {
+                Some("object is no longer in that zone (CR 400.7, 614.7)")
+            } else if self
+                .frames
+                .last()
+                .and_then(|f| f.moved.get(&z.object))
+                .is_some_and(|l| *l != p.lineage)
+            {
+                Some("object already changes zones at the same time (CR 400.6)")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
                 self.out.ignored.push(Ignored {
                     event: p.ev.clone(),
-                    reason: "object is no longer in that zone (CR 400.7, 614.7)".into(),
+                    reason: reason.into(),
                 });
-                return Resolution::Replaced(std::mem::take(&mut p.after));
+                return Resolution::Replaced(vec![], p.after);
             }
         }
         loop {
             if is_nothing(&p.ev) {
                 // CR 614.7a, 119.10: no event to replace.
-                return Resolution::Replaced(std::mem::take(&mut p.after));
+                return Resolution::Replaced(vec![], p.after);
             }
             let impossible = self.restricted_by(&p.ev).is_some();
-            let mut cands = self.applicable(&p.ev, &p.applied, used);
+            let mut cands = self.applicable(&p.ev, &p.applied);
             if impossible {
                 // CR 614.17c: only self-replacement effects can modify it.
                 cands.retain(|(i, _)| self.effects[*i].tier() == Tier::SelfReplacement);
@@ -1107,8 +1250,7 @@ impl<'a> Engine<'a> {
                 cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
             if cands.is_empty() {
-                let after = std::mem::take(&mut p.after);
-                return Resolution::Happens(p.ev, p.applied, after);
+                return Resolution::Happens(p);
             }
             let tier = cands
                 .iter()
@@ -1137,25 +1279,27 @@ impl<'a> Engine<'a> {
             p.applied.insert(eff.id);
             let before = p.ev.clone();
             let riders = p.after.len();
-            let result = self.apply(&eff, cx, &mut p, rest, prevented);
+            let result = self.apply(&eff, cx, &mut p, rest);
             // Whether it prevented or replaced anything: a prevention's additional effect
             // on damage it couldn't prevent doesn't count (CR 615.12).
             let changed = match result {
                 Applied::Continue => {
                     p.ev != before || (!eff.is_prevention() && p.after.len() != riders)
                 }
-                Applied::Gone | Applied::Plan(_) | Applied::EntryMoves(..) => true,
+                Applied::Gone | Applied::Replaced(_) | Applied::Waits(..) => true,
             };
             // "The next time ..." is used up only by an event it changed: "If for any
             // reason the shield prevents no damage or replaces no damage, the shield isn't
             // used up" (CR 609.7b, 615.12, 614.9).
             if eff.uses.is_some() && changed {
-                used.insert(eff.id);
+                if let Some(f) = self.frames.last_mut() {
+                    f.used.insert(eff.id);
+                }
             }
             let label = match (&result, eff.is_prevention()) {
                 (Applied::Gone, true) => "prevented",
                 (Applied::Gone, false) => "replaced",
-                (Applied::Plan(_) | Applied::EntryMoves(..), _) => "replaced",
+                (Applied::Replaced(_) | Applied::Waits(..), _) => "replaced",
                 (Applied::Continue, _) if changed => "modified",
                 (Applied::Continue, _) => "no effect",
             };
@@ -1167,28 +1311,38 @@ impl<'a> Engine<'a> {
             });
             match result {
                 Applied::Continue => continue,
-                Applied::Gone => return Resolution::Replaced(std::mem::take(&mut p.after)),
-                Applied::Plan(mut plan) => {
-                    plan.extend(std::mem::take(&mut p.after));
-                    return Resolution::Replaced(plan);
+                Applied::Gone => return Resolution::Replaced(vec![], p.after),
+                Applied::Replaced(mut steps) => {
+                    // What replaces the event is part of the step (CR 614.6), up to the
+                    // first draw: "if there are any parts of the original event that
+                    // haven't been replaced, those parts occur first, then the card draws
+                    // happen one at a time" (121.7), and what follows a draw follows it.
+                    let draw = steps
+                        .iter()
+                        .position(|s| s.iter().any(Pending::is_draw))
+                        .unwrap_or(steps.len());
+                    let mut then = steps.split_off(draw);
+                    let now: Vec<Pending> = steps.into_iter().flatten().collect();
+                    if let Event::ZoneChange(z) = &p.ev {
+                        // "Instead exile it and ...": the object moves in the step.
+                        if now
+                            .iter()
+                            .any(|q| matches!(&q.ev, Event::ZoneChange(m) if m.object == z.object))
+                        {
+                            self.note_move(&p.ev, p.lineage);
+                        }
+                    }
+                    then.extend(p.after);
+                    return Resolution::Replaced(now, then);
                 }
-                Applied::EntryMoves(moves, cont) => {
-                    return Resolution::EntryMoves(moves, cont, std::mem::take(&mut p.after));
-                }
+                Applied::Waits(costs, entering) => return Resolution::Waits(costs, entering),
             }
         }
     }
 
     // ------------------------------------------------------------ applying
 
-    fn apply(
-        &mut self,
-        eff: &Effect,
-        cx: Ctx,
-        p: &mut Pending,
-        rest: &[Event],
-        prevented: &mut BTreeMap<EffectId, Prevented>,
-    ) -> Applied {
+    fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
         let chooser_you = cx.you;
         match &eff.action {
             Action::ChangeDestination { to, counters } => {
@@ -1212,21 +1366,14 @@ impl<'a> Engine<'a> {
                     .iter()
                     .map(|t| self.instantiate(t, eff, cx, p, None, None))
                     .collect();
-                Applied::Plan(plan)
+                Applied::Replaced(plan)
             }
             Action::Before { events } => {
-                let mut plan: Vec<Vec<Pending>> = events
+                let first = events
                     .iter()
                     .map(|t| self.instantiate(t, eff, cx, p, None, None))
                     .collect();
-                let cont = Pending {
-                    ev: p.ev.clone(),
-                    applied: p.applied.clone(),
-                    after: vec![],
-                    commits: None,
-                };
-                plan.push(vec![cont]);
-                Applied::Plan(plan)
+                Applied::Waits(first, p.clone())
             }
             Action::After { events } => {
                 let steps: Vec<Vec<Pending>> = events
@@ -1253,28 +1400,21 @@ impl<'a> Engine<'a> {
                     );
                     doing = i == 0;
                 }
-                let mut plan: Vec<Vec<Pending>> = vec![];
+                let mut steps: Vec<Vec<Pending>> = vec![];
                 if doing || !*optional {
                     // A mandatory cost that can't be paid in full is still paid as far as
                     // possible (CR 609.3); "if you do" is then false.
                     for t in cost {
-                        let step = self.instantiate(t, eff, cx, p, None, None);
-                        plan.push(step);
+                        steps.push(self.instantiate(t, eff, cx, p, None, None));
                     }
                 }
-                let mut next = p.ev.clone();
+                let mut next = p.clone();
                 if !doing {
-                    if let Event::ZoneChange(z) = &mut next {
+                    if let Event::ZoneChange(z) = &mut next.ev {
                         z.to = *otherwise_to;
                     }
                 }
-                plan.push(vec![Pending {
-                    ev: next,
-                    applied: p.applied.clone(),
-                    after: vec![],
-                    commits: None,
-                }]);
-                Applied::Plan(plan)
+                Applied::Waits(steps, next)
             }
             Action::EnterTapped { tapped } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
@@ -1323,7 +1463,7 @@ impl<'a> Engine<'a> {
                             // Not a permanent entering at the same time (CR 614.12;
                             // Clone's ruling). A card elsewhere is still there as the
                             // choice is made (README reading 15).
-                            && !(o.zone == Zone::Battlefield && self.entering.contains(&o.id))
+                            && (o.zone != Zone::Battlefield || self.was_on_battlefield(o.id))
                     })
                     .filter(|o| filter_matches(of, &self.view(o.id).unwrap(), cx))
                     .map(|o| OptionValue::Object(o.id))
@@ -1421,7 +1561,8 @@ impl<'a> Engine<'a> {
                         o.zone == *from
                             && o.id != me
                             && !self.entering.contains(&o.id)
-                            && !self.chosen_for_enter.contains(&o.id)
+                            && (o.zone != Zone::Battlefield || self.was_on_battlefield(o.id))
+                            && self.frames.last().is_none_or(|f| !f.chosen.contains(&o.id))
                     })
                     .filter(|o| filter_matches(filter, &self.view(o.id).unwrap(), cx))
                     .map(|o| o.id)
@@ -1443,7 +1584,9 @@ impl<'a> Engine<'a> {
                     );
                     idx.into_iter().map(|i| cands[i]).collect()
                 };
-                self.chosen_for_enter.extend(&chosen);
+                if let Some(f) = self.frames.last_mut() {
+                    f.chosen.extend(&chosen);
+                }
                 if let (Some((k, n)), Event::ZoneChange(z)) = (counters_each, &mut p.ev) {
                     let add = n.saturating_mul(chosen.len() as u32);
                     if add > 0 {
@@ -1462,13 +1605,7 @@ impl<'a> Engine<'a> {
                         p.child(Event::ZoneChange(m))
                     })
                     .collect();
-                let cont = Pending {
-                    ev: p.ev.clone(),
-                    applied: p.applied.clone(),
-                    after: vec![],
-                    commits: None,
-                };
-                Applied::EntryMoves(moves, cont)
+                Applied::Waits(vec![moves], p.clone())
             }
             Action::EnterOptionalCost { cost } => {
                 let possible = cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
@@ -1497,7 +1634,9 @@ impl<'a> Engine<'a> {
                     for q in &mut step {
                         if let Event::PayLife { player, amount } = q.ev {
                             // Committed until it's paid (CR 614.12b).
-                            *self.life_committed.entry(player).or_default() += amount as i64;
+                            if let Some(f) = self.frames.last_mut() {
+                                *f.life_committed.entry(player).or_default() += amount as i64;
+                            }
                             q.commits = Some((player, amount as i64));
                         }
                     }
@@ -1508,13 +1647,7 @@ impl<'a> Engine<'a> {
                     // reading 18).
                     return Applied::Continue;
                 }
-                plan.push(vec![Pending {
-                    ev: p.ev.clone(),
-                    applied: p.applied.clone(),
-                    after: vec![],
-                    commits: None,
-                }]);
-                Applied::Plan(plan)
+                Applied::Waits(plan, p.clone())
             }
             Action::MultiplyDamage { factor } => {
                 if let Event::Damage { amount, .. } = &mut p.ev {
@@ -1556,14 +1689,16 @@ impl<'a> Engine<'a> {
                         e.shield = Some(e.shield.unwrap_or(0).saturating_sub(n));
                     }
                 }
-                let rec = prevented.entry(eff.id).or_insert(Prevented {
-                    effect: eff.id,
-                    amount: 0,
-                    recipients: vec![],
-                });
-                rec.amount = rec.amount.saturating_add(n);
-                if n > 0 && !rec.recipients.contains(&recipient) {
-                    rec.recipients.push(recipient);
+                if let Some(f) = self.frames.last_mut() {
+                    let rec = f.prevented.entry(eff.id).or_insert(Prevented {
+                        effect: eff.id,
+                        amount: 0,
+                        recipients: vec![],
+                    });
+                    rec.amount = rec.amount.saturating_add(n);
+                    if n > 0 && !rec.recipients.contains(&recipient) {
+                        rec.recipients.push(recipient);
+                    }
                 }
                 if let Event::Damage { amount, .. } = &mut p.ev {
                     *amount -= n;
@@ -1614,16 +1749,7 @@ impl<'a> Engine<'a> {
                 // CR 614.9: the effect does nothing if the new recipient can't be dealt
                 // damage, or a player involved has left the game.
                 let left = |t: Target| matches!(t, Target::Player(pl) if self.state.player(pl).is_none_or(|x| x.left_game));
-                let ok = match *to {
-                    Target::Player(_) => !left(*to),
-                    Target::Object(o) => self.state.obj(o).is_some_and(|o| {
-                        o.zone == Zone::Battlefield
-                            && [CardType::Creature, CardType::Planeswalker, CardType::Battle]
-                                .iter()
-                                .any(|t| o.chars.has_type(*t))
-                    }),
-                } && !left(recipient);
-                if ok {
+                if self.can_be_dealt_damage(*to) && !left(recipient) {
                     if let Event::Damage { recipient, .. } = &mut p.ev {
                         *recipient = *to;
                     }
@@ -1738,7 +1864,7 @@ impl<'a> Engine<'a> {
                 if self.state.obj(o).is_some_and(|x| x.in_combat) {
                     step.push(p.child(Event::RemoveFromCombat { object: o }));
                 }
-                Applied::Plan(vec![step])
+                Applied::Replaced(vec![step])
             }
             Action::All { actions } => {
                 for a in actions {
@@ -1746,7 +1872,7 @@ impl<'a> Engine<'a> {
                         action: a.clone(),
                         ..eff.clone()
                     };
-                    match self.apply(&part, cx, p, rest, prevented) {
+                    match self.apply(&part, cx, p, rest) {
                         Applied::Continue => {}
                         other => return other,
                     }
@@ -1829,7 +1955,12 @@ impl<'a> Engine<'a> {
             Template::PayLife { player, amount } => {
                 let p = self.player_expr(*player, cx, ev, None);
                 let n = self.amount_expr(*amount, ev, None) as i64;
-                let committed = self.life_committed.get(&p).copied().unwrap_or(0);
+                let committed = self
+                    .frames
+                    .last()
+                    .and_then(|f| f.life_committed.get(&p))
+                    .copied()
+                    .unwrap_or(0);
                 n == 0
                     || self
                         .state
@@ -1902,7 +2033,7 @@ impl<'a> Engine<'a> {
             .filter(|o| match o.zone {
                 Zone::Hand => o.owner == p,
                 Zone::Battlefield => {
-                    behold && o.controller_or_owner() == p && !self.entering.contains(&o.id)
+                    behold && o.controller_or_owner() == p && self.was_on_battlefield(o.id)
                 }
                 _ => false,
             })
@@ -1924,6 +2055,7 @@ impl<'a> Engine<'a> {
             .objects
             .iter()
             .filter(|o| o.zone == zone && !self.entering.contains(&o.id))
+            .filter(|o| zone != Zone::Battlefield || self.was_on_battlefield(o.id))
             .filter(|o| match zone {
                 Zone::Battlefield => o.controller_or_owner() == p,
                 Zone::Hand | Zone::Graveyard | Zone::Library => o.owner == p,
@@ -2251,8 +2383,19 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ expansion
 
+    /// The top `n` cards of a player's library, for an event that moves them.
+    fn take_top(&mut self, p: PlayerId, n: u32) -> Vec<ObjectId> {
+        let cards = self.library_top(p, n as usize);
+        if let Some(f) = self.frames.last_mut() {
+            f.taken.extend(&cards);
+        }
+        cards
+    }
+
     fn library_top(&self, p: PlayerId, n: usize) -> Vec<ObjectId> {
-        // Cards entering the battlefield from the library aren't included (CR 614.13b).
+        // Cards entering the battlefield from the library aren't included (CR 614.13b), nor
+        // are those another event of the step already takes from it.
+        let taken = self.frames.last().map(|f| &f.taken);
         self.state
             .player(p)
             .map(|pl| {
@@ -2260,45 +2403,25 @@ impl<'a> Engine<'a> {
                     .iter()
                     .copied()
                     .filter(|c| !self.entering.contains(c))
+                    .filter(|c| taken.is_none_or(|t| !t.contains(c)))
                     .take(n)
                     .collect()
             })
             .unwrap_or_default()
     }
 
-    /// Expand an instruction into the steps of events it consists of. They are the
-    /// instruction's own events: an effect that already had its opportunity on it (or
-    /// on the event it replaced) gets none on them (CR 614.5; Thought Reflection's
-    /// "draw two cards instead" isn't doubled again).
-    fn expand(&mut self, ev: &Event, applied: &BTreeSet<EffectId>) -> Vec<Vec<Pending>> {
-        let part = |ev: Event| Pending {
-            ev,
-            applied: applied.clone(),
-            after: vec![],
-            commits: None,
-        };
+    /// Expand an instruction (other than draws) into the events it consists of, all at the
+    /// same time. They are the instruction's own events: an effect that already had its
+    /// opportunity on it (or on the event it replaced) gets none on them (CR 614.5; Thought
+    /// Reflection's "draw two cards instead" isn't doubled again).
+    fn expand(&mut self, p: &Pending) -> Vec<Pending> {
+        let ev = &p.ev;
         let zc = |o: ObjectId, from: Zone, to: Zone, cause: Cause, by: PlayerId| {
             let mut z = ZoneChange::new(o, from, to, cause);
             z.by = Some(by);
-            part(Event::ZoneChange(z))
+            p.child(Event::ZoneChange(z))
         };
         match ev {
-            Event::Draw {
-                player,
-                count,
-                produced_by,
-            } => {
-                // CR 121.2: one at a time.
-                (0..*count)
-                    .map(|_| {
-                        vec![part(Event::Draw {
-                            player: *player,
-                            count: 1,
-                            produced_by: *produced_by,
-                        })]
-                    })
-                    .collect()
-            }
             Event::CreateTokens {
                 controller,
                 count,
@@ -2326,26 +2449,26 @@ impl<'a> Engine<'a> {
                     z.enter.tapped = token.tapped;
                     z.enter.attacking = token.attacking;
                     z.enter.copy_of = token.copy_of;
-                    step.push(part(Event::ZoneChange(z)));
+                    step.push(p.child(Event::ZoneChange(z)));
                 }
-                vec![step]
+                step
             }
             Event::Mill { player, count } => {
-                let cards = self.library_top(*player, *count as usize);
-                vec![cards
+                let cards = self.take_top(*player, *count);
+                cards
                     .into_iter()
                     .map(|c| zc(c, Zone::Library, Zone::Graveyard, Cause::Mill, *player))
-                    .collect()]
+                    .collect()
             }
             Event::ExileTop { player, count } => {
-                let cards = self.library_top(*player, *count as usize);
-                vec![cards
+                let cards = self.take_top(*player, *count);
+                cards
                     .into_iter()
                     .map(|c| zc(c, Zone::Library, Zone::Exile, Cause::Effect, *player))
-                    .collect()]
+                    .collect()
             }
             Event::LookAtTopPutOneInHand { player, count } => {
-                let cards = self.library_top(*player, *count as usize);
+                let cards = self.take_top(*player, *count);
                 if cards.is_empty() {
                     return vec![];
                 }
@@ -2361,7 +2484,7 @@ impl<'a> Engine<'a> {
                         opts,
                     )
                 };
-                let step = cards
+                cards
                     .iter()
                     .enumerate()
                     .map(|(j, c)| {
@@ -2373,8 +2496,7 @@ impl<'a> Engine<'a> {
                             *player,
                         )
                     })
-                    .collect();
-                vec![step]
+                    .collect()
             }
             Event::Sacrifice {
                 player,
@@ -2383,7 +2505,7 @@ impl<'a> Engine<'a> {
             } => {
                 let cands = self.choosable(*player, Zone::Battlefield, filter, None);
                 let chosen = self.choose_objects(*player, cands, *count, ev);
-                vec![chosen
+                chosen
                     .into_iter()
                     .map(|o| {
                         zc(
@@ -2394,7 +2516,7 @@ impl<'a> Engine<'a> {
                             *player,
                         )
                     })
-                    .collect()]
+                    .collect()
             }
             Event::Discard {
                 player,
@@ -2403,10 +2525,10 @@ impl<'a> Engine<'a> {
             } => {
                 let cands = self.choosable(*player, Zone::Hand, filter, None);
                 let chosen = self.choose_objects(*player, cands, Some(*count), ev);
-                vec![chosen
+                chosen
                     .into_iter()
                     .map(|o| zc(o, Zone::Hand, Zone::Graveyard, Cause::Discard, *player))
-                    .collect()]
+                    .collect()
             }
             Event::MoveChosen {
                 player,
@@ -2417,10 +2539,10 @@ impl<'a> Engine<'a> {
             } => {
                 let cands = self.choosable(*player, *zone, filter, None);
                 let chosen = self.choose_objects(*player, cands, Some(*count), ev);
-                vec![chosen
+                chosen
                     .into_iter()
                     .map(|o| zc(o, *zone, *to, Cause::Effect, *player))
-                    .collect()]
+                    .collect()
             }
             _ => vec![],
         }
@@ -2505,6 +2627,26 @@ impl<'a> Engine<'a> {
             });
             None
         };
+        // What happens to a permanent that left as a cost of the step happens to it as it
+        // left: the object it has become (CR 400.7) isn't affected.
+        if let Event::PutCounters {
+            target: Target::Object(object),
+            ..
+        }
+        | Event::RemoveCounters {
+            target: Target::Object(object),
+            ..
+        }
+        | Event::MarkDamage { object, .. }
+        | Event::Tap { object }
+        | Event::Untap { object }
+        | Event::RemoveAllDamage { object }
+        | Event::RemoveFromCombat { object } = &ev
+        {
+            if self.has_left(*object) {
+                return Some(ev);
+            }
+        }
         match &ev {
             Event::ZoneChange(z) => {
                 let Some(o) = self.state.obj(z.object) else {
@@ -2720,7 +2862,7 @@ impl<'a> Engine<'a> {
     fn can_be_dealt_damage(&self, t: Target) -> bool {
         match t {
             Target::Player(p) => self.state.player(p).is_some_and(|x| !x.left_game),
-            Target::Object(o) => self.state.obj(o).is_some_and(|o| {
+            Target::Object(o) => self.known(o).is_some_and(|o| {
                 o.zone == Zone::Battlefield
                     && [CardType::Creature, CardType::Planeswalker, CardType::Battle]
                         .iter()
@@ -2757,7 +2899,7 @@ impl<'a> Engine<'a> {
             else {
                 continue;
             };
-            let src = self.state.obj(*source);
+            let src = self.known(*source);
             let kw = |k: &str| src.is_some_and(|o| o.chars.has_keyword(k));
             // The source's controller puts the counters (CR 120.3b, 120.3d).
             let putter = src.map(|o| o.controller_or_owner()).unwrap_or(0);
@@ -2771,7 +2913,7 @@ impl<'a> Engine<'a> {
                     }
                 }
                 Target::Object(o) => {
-                    let Some(obj) = self.state.obj(*o) else {
+                    let Some(obj) = self.known(*o) else {
                         continue;
                     };
                     if obj.chars.has_type(CardType::Planeswalker) {
