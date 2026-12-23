@@ -1,11 +1,11 @@
 //! CR 614.12: a replacement effect that modifies how a permanent enters applies if the
 //! permanent as it would exist on the battlefield fits it. The permanent as it would exist
 //! (`Game::with_hypothetical_entry`) has the characteristics it will have once it's there:
-//! the effects and counters it enters with in the order they'll have there (a keyword
-//! counter it enters with is later than the effect that says what it "is", CR 613.7b,
-//! 613.7c), the characteristics listed for a permanent put onto the battlefield face down
-//! as its face-down characteristics (layer 1b, CR 708.2, 613.2b), and the face-down
-//! characteristics of the way it's put there face down (disguise's ward {2}, CR 702.168a).
+//! the effects it enters with in the order they'll have there, the characteristics listed
+//! for a permanent put onto the battlefield face down as its face-down characteristics
+//! (layer 1b, CR 708.2, 613.2b), and the face-down characteristics of the way it's put there
+//! face down (disguise's ward {2}, CR 702.168a). It doesn't have the counters it enters
+//! with, nor what they'll give it (register `entering-counters-dont-count-as-it-enters`).
 //! GI17's parts (docs/agents/engine-gaps.md; mutation-2/replacement, batch 4).
 
 use crate::r105_util::card_from_text;
@@ -44,14 +44,14 @@ fn return_with(counters: Vec<(&str, i32)>, mods: Vec<Modification>, face_down: b
 /// A creature card returned with a flying counter by an effect that says it loses flying:
 /// the counter is put on it after the effect is created, so it has flying on the
 /// battlefield (CR 613.7b, 613.7c; no rule orders the two, register
-/// `entering-counters-after-what-the-effect-says-it-is`), and "Creatures with flying enter tapped." applies to it
-/// as it would exist there. Before, the hypothetical permanent's counter had the
-/// permanent's own timestamp, earlier than the effect's, so it entered untapped with
-/// flying.
+/// `entering-counters-after-what-the-effect-says-it-is`). "Creatures with flying enter
+/// tapped." doesn't apply to it: the counters it enters with don't count until it has
+/// entered (register `entering-counters-dont-count-as-it-enters`).
 #[test]
 fn a_keyword_counter_it_enters_with_is_later_than_the_effect_it_enters_with() {
     cr!("614.12", "613.7b", "613.7c", "122.1b");
     interp!("entering-counters-after-what-the-effect-says-it-is");
+    interp!("entering-counters-dont-count-as-it-enters");
     for counter in [true, false] {
         let mut t = TestGame::new(2);
         enchantment(
@@ -78,8 +78,23 @@ fn a_keyword_counter_it_enters_with_is_later_than_the_effect_it_enters_with() {
             counter,
             "counter {counter}"
         );
-        assert_eq!(t.obj_now(b).tapped, counter, "counter {counter}");
+        assert!(!t.obj_now(b).tapped, "counter {counter}");
     }
+    // The counter alone doesn't make a creature enter tapped either; flying of its own does.
+    let mut t = TestGame::new(2);
+    enchantment(
+        &mut t,
+        P1,
+        "Grounded Gate",
+        "Creatures with flying enter tapped.",
+    );
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    let drake = t.graveyard(P0, "Wind Drake");
+    cast_body(&mut t, return_with(vec![("flying", 1)], vec![], false));
+    t.resolve_all();
+    let bears = t.obj_now(t.g.current(bears));
+    assert!(bears.has_keyword(KeywordKind::Flying) && !bears.tapped);
+    assert!(t.obj_now(t.g.current(drake)).tapped);
 }
 
 /// A card put onto the battlefield face down as a 4/4 ("It's a 4/4 creature."): the
