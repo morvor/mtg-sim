@@ -518,7 +518,8 @@ Compatible additions to version 1:
   rely on.
 * 2026-12-23: a repeatable `optional_cost` carries a `max` (it had none), and an optional
   cost that can't be paid with the rest of the spell's cost, or that would leave the spell
-  too few targets, isn't asked about; the `max` of `choose`, `targets` and `choose_modes`
-  is what can be chosen together (cards with different names, targets with different
-  controllers, a total mana value; it could be more); a question asked for each of several
-  objects or players names the one it's about.
+  too few targets, isn't asked about; nor is a mode whose cost can't be paid offered
+  (spree, tiered); the `max` of `choose`, `targets` and `choose_modes` is what can be
+  chosen together (cards with different names, targets with different controllers, a total
+  mana value, modes that can be paid for together; it could be more); a question asked for
+  each of several objects or players names the one it's about.

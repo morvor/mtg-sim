@@ -3168,19 +3168,20 @@ impl Game {
                 crate::player_control::visible_choices(self, p, &mut cands);
                 crate::target_groups::order_together_candidates(self, filter, &mut cands);
                 // As many as can be chosen together ("with different names").
-                let n = crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
-                    as u32;
-                let min = if *up_to { 0 } else { n };
+                let most =
+                    crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
+                        as u32;
+                let min = if *up_to { 0 } else { most };
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.
-                let chosen = crate::zones::choose_objects(
+                let chosen = crate::zones::choose_objects_together(
                     self,
                     p,
                     ctx.source,
                     "Choose",
                     cands.clone(),
                     min,
-                    n,
+                    (most, n),
                 );
                 // "Choose any number of ... tokens you control with different names": the
                 // objects chosen must have the relationship (the player chooses again what

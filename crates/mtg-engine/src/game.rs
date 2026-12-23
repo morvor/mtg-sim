@@ -1505,9 +1505,26 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<Entity> {
+        self.ask_entities_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities`] of entities that must go together, of which at most `most` can
+    /// (`target_groups::most_together`): that many are offered. An answer of more, up to
+    /// `max`, is returned as it is, for the caller to keep what goes together of it
+    /// (`target_groups::fit_together`; register `together-choice-completed-by-the-player`).
+    pub fn ask_entities_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let max = max.min(candidates.len() as u32);
-        let min = min.min(max);
-        if candidates.is_empty() || max == 0 {
+        let most = most.min(max);
+        let min = min.min(most);
+        if candidates.is_empty() || most == 0 {
             return vec![];
         }
         let ans = self.ask(
@@ -1517,7 +1534,7 @@ impl Game {
                 prompt: prompt.to_string(),
                 candidates: candidates.clone(),
                 min,
-                max,
+                max: most,
             },
         );
         if let Answer::Entities(v) = ans {
@@ -1541,8 +1558,21 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<ObjectId> {
+        self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities_together`] of objects.
+    pub fn ask_objects_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        most_and_max: (u32, u32),
+    ) -> Vec<ObjectId> {
         let c = candidates.into_iter().map(Entity::Object).collect();
-        self.ask_entities(player, source, prompt, c, min, max)
+        self.ask_entities_together(player, source, prompt, c, min, most_and_max)
             .into_iter()
             .filter_map(Entity::object)
             .collect()

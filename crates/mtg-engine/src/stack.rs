@@ -132,7 +132,19 @@ impl Game {
     /// Chooses modes and targets for a stack object as it's put on the stack. Returns
     /// false if a required choice can't be made (e.g. no legal targets).
     pub fn choose_modes_and_targets(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
-        let ok = self.choose_modes_and_targets_inner(id, body, ctx);
+        self.choose_spell_modes_and_targets(id, body, ctx, None)
+    }
+
+    /// [`Self::choose_modes_and_targets`] of a spell being cast, whose modes may have costs
+    /// to be paid with the others announced for it (`cost_choices::Announcing`).
+    pub(crate) fn choose_spell_modes_and_targets(
+        &mut self,
+        id: ObjectId,
+        body: &Body,
+        ctx: &mut Ctx,
+        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+    ) -> bool {
+        let ok = self.choose_modes_and_targets_inner(id, body, ctx, costs);
         // The differential harness's record of the announcement (inert unless recording).
         if crate::stack_export::recording() {
             crate::stack_export::announced(self, id, body, ctx, ok);
@@ -140,7 +152,13 @@ impl Game {
         ok
     }
 
-    fn choose_modes_and_targets_inner(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
+    fn choose_modes_and_targets_inner(
+        &mut self,
+        id: ObjectId,
+        body: &Body,
+        ctx: &mut Ctx,
+        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+    ) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
         if !crate::kw::choose_with_targets(self, id, body, ctx) {
@@ -164,6 +182,10 @@ impl Game {
             if min > 0 && (available.is_empty() || most < min && !modal.optional) {
                 return false;
             }
+            // Those offered: modes whose costs could be paid too (CR 118.3, 700.2h).
+            let (offered, most) = costs
+                .and_then(|(a, extra)| a.payable_modes(self, extra, modal, &available, min, most))
+                .unwrap_or_else(|| (available.clone(), most));
             let random = match &modal.chooser {
                 ModeChooser::Random => true,
                 ModeChooser::RandomUnless(c) => !self.eval_cond(c, ctx),
@@ -198,7 +220,7 @@ impl Game {
                         min: if modal.optional { 0 } else { min },
                         max: if most < min { 0 } else { most },
                         allow_repeat: modal.allow_repeat,
-                        available: available.clone(),
+                        available: offered.clone(),
                         pawprint_budget: match modal.chooser {
                             ModeChooser::Pawprints(budget) => Some(budget),
                             _ => None,
@@ -237,7 +259,7 @@ impl Game {
                         // 700.2b).
                         let want = min.max(1).min(max) as usize;
                         let mut v: Vec<usize> = Vec::new();
-                        for m in available.iter().copied() {
+                        for m in offered.iter().copied() {
                             if v.len() >= want {
                                 break;
                             }
@@ -256,7 +278,7 @@ impl Game {
                         if modal.allow_repeat && !modal.different_players && !v.is_empty() {
                             let mut i = 0;
                             while (v.len() as u32) < min {
-                                v.push(available[i % available.len()]);
+                                v.push(offered[i % offered.len()]);
                                 i += 1;
                             }
                         }
@@ -1161,7 +1183,8 @@ impl Game {
                     })
                 });
             }
-            let mut max = spec_max.min(cands.len() as u32);
+            let max = spec_max.min(cands.len() as u32);
+            let mut most = max;
             if (cands.len() as u32) < min {
                 return None;
             }
@@ -1170,11 +1193,12 @@ impl Game {
             if let Some(grp) = &spec.together {
                 crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
                 let groups = std::slice::from_ref(grp);
-                max = crate::target_groups::most_of(self, groups, &cands, max as usize, ctx) as u32;
+                most =
+                    crate::target_groups::most_of(self, groups, &cands, max as usize, ctx) as u32;
             }
             slot_cands[i] = cands.clone();
-            slot_max[i] = max;
-            let picked = if max == 0 {
+            slot_max[i] = most;
+            let picked = if most == 0 {
                 vec![]
             } else if spec.random {
                 // "target ... chosen at random": nobody chooses.
@@ -1182,7 +1206,7 @@ impl Game {
                 let mut v = cands.clone();
                 self.sort_apnap(&mut v);
                 v.shuffle(&mut self.rng);
-                v.truncate(max as usize);
+                v.truncate(most as usize);
                 v
             } else {
                 match self.ask(
@@ -1192,9 +1216,10 @@ impl Game {
                         text: spec.text.clone(),
                         candidates: cands.clone(),
                         min,
-                        max,
+                        max: most,
                     },
                 ) {
+                    // (More than can go together are fitted below.)
                     Answer::Entities(v)
                         if v.len() as u32 >= min
                             && v.len() as u32 <= max

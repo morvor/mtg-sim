@@ -1186,6 +1186,7 @@ impl Game {
             opt.permission.as_ref(),
         );
         self.total_cost_payable(p, card, &chars, opt, &Cost::free())
+            && crate::cost_choices::some_mode_payable(self, p, card, &chars, opt, &ctx, targets)
     }
 
     /// Whether the total cost of casting `card` with `opt` and the additional costs `extra`
@@ -2433,7 +2434,8 @@ impl Game {
             body = Body::default();
         }
         body = crate::keyword_impls::adjust_spell_body(self, id, body);
-        if !self.choose_modes_and_targets(id, &body, &mut ctx) {
+        let costs = Some((&announcing, &extra));
+        if !self.choose_spell_modes_and_targets(id, &body, &mut ctx, costs) {
             return Err(Illegal("no legal targets / modes".into()));
         }
 
