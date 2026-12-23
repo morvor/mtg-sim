@@ -2875,6 +2875,17 @@ impl Game {
         }
     }
 
+    /// `obj` is no longer attached to anything, though nothing triggers on it: it phased in
+    /// after what it was attached to had gone (CR 702.26i-j).
+    pub(crate) fn unattach_quietly(&mut self, obj: ObjectId) {
+        let o = &mut self.objects[obj.0 as usize];
+        o.attached_to = None;
+        o.last_attached_to = None;
+        o.unattached_while = None;
+        self.dirty = true;
+        crate::kw::became_unattached(self, obj);
+    }
+
     // ------------------------------------------------------------------
     // Mana
     // ------------------------------------------------------------------

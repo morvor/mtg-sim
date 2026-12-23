@@ -3616,6 +3616,7 @@ impl Game {
             self.exec(&body.effect, &mut ctx);
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
+            self.mana_own_hint = None;
             let added: Vec<(PlayerId, Vec<crate::mana::ManaType>)> = self
                 .players
                 .iter()

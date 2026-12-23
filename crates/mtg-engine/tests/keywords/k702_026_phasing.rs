@@ -398,6 +398,66 @@ fn phasing_doesnt_trigger_attach_or_unattach_abilities() {
     assert_eq!(pt(&mut t, bears), (4, 4));
 }
 
+/// Item engine-fixes-dec23: an Equipment whose creature left while it was phased out was
+/// phased in still attached to it, and the next check then unattached it with the event, so
+/// its "becomes unattached" ability triggered.
+#[test]
+fn an_attachment_phasing_in_unattached_triggers_nothing() {
+    cr!("702.26i", "702.26j");
+    // Grafted Wargear: "Whenever this Equipment becomes unattached from a permanent,
+    // sacrifice that permanent."
+    for equipment in ["Grafted Wargear", "Grafted Exoskeleton"] {
+        assert_supported(equipment);
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let eq = t.battlefield(P0, equipment);
+        t.g.attach(eq, Entity::Object(bears));
+        ripple(&mut t, P0, eq);
+        // Its creature leaves the battlefield while it's phased out.
+        t.g.destroy(bears, None);
+        t.settle();
+        assert_eq!(t.stack_len(), 0);
+        next_turn(&mut t, P0);
+        assert!(!phased_out(&t, eq) && t.on_battlefield(eq));
+        assert_eq!(t.obj_now(eq).attached_to, None);
+        assert_eq!(t.stack_len(), 0, "{equipment}: {}", t.dump_log());
+        // Phased in, it triggers as its creature leaves (CR 701.3d).
+        let ogre = t.battlefield(P0, "Gray Ogre");
+        t.g.attach(eq, Entity::Object(ogre));
+        t.g.destroy(ogre, None);
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "{equipment}");
+    }
+}
+
+/// A bestowed Aura that phases in unattached is a creature (CR 702.103g).
+#[test]
+fn a_bestowed_aura_phasing_in_unattached_ceases_to_be_bestowed() {
+    cr!("702.26i", "702.103g");
+    assert_supported("Hopeful Eidolon");
+    assert_supported("Clever Concealment");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Plains", 8);
+    let eidolon = t.hand(P0, "Hopeful Eidolon");
+    t.cast(P0, eidolon)
+        .method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Bestow))
+        .target(bears)
+        .go();
+    t.resolve_all();
+    let eidolon = t.g.current(eidolon);
+    assert_eq!(t.obj_now(eidolon).attached_to, Some(Entity::Object(bears)));
+    let conceal = t.hand(P0, "Clever Concealment");
+    t.cast(P0, conceal).targets(&[Entity::Object(eidolon)]).go();
+    t.resolve_all();
+    assert!(phased_out(&t, eidolon));
+    t.g.destroy(bears, None);
+    next_turn(&mut t, P0);
+    assert!(!phased_out(&t, eidolon) && t.on_battlefield(eidolon));
+    assert_eq!(t.obj_now(eidolon).attached_to, None);
+    assert!(t.g.obj(eidolon).is_creature());
+}
+
 #[test]
 fn phased_out_permanents_leave_with_their_owner() {
     cr!("702.26k");

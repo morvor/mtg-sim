@@ -2422,23 +2422,15 @@ Work item register-sweep-7 reads every "Remaining", "Left", "Not done", "Found, 
 Found by the review of work item layers-perf-1 (payment planner and triggered mana; details in
 docs/agents/items/layers-perf-1.md, Review), not fixed there.
 
-- **Multiplied mana of chosen types in the payment planner** (pre-existing). CR 106.12b: "A replacement effect
-  that applies if a permanent “is tapped for mana” or tapped for mana of a specific type and/or amount modifies the
-  mana production event while such an ability is resolving and producing mana or the specified type and/or amount of
-  mana."; Mana Reflection: "If you tap a permanent for mana, it produces twice as much of that mana instead."
-  (1) Overestimate: a source whose units are "in any combination" with few ways (Relic of Sauron, "{T}: Add two
-  mana in any combination of {U}, {B}, and/or {R}.", 9 ways) is planned per way and multiplied ({U}{U}{B}{B}), but
-  the payment's hint lists the multiplied units, so the ability's own choice takes the first two types ({U}{U}) and
-  makes {U}{U}{U}{U}: {U}{U}{B}{B} is planned and then not paid. (2) Underestimate: with more than 16 ways listed
-  unit by unit (`replaced_units`, `each_choice`) the units aren't multiplied at all: Gilded Lotus ("three mana of
-  any one color") and Sage of the Maze ("two mana in any combination of colors") under Mana Reflection are planned
-  at 3 and 2 mana, not 6 and 4. Approach: list the ways with `each_type_choice` (the "one type" units as one
-  choice, alike units as multisets: the Lotus 5 ways, Sage 15) and give the payment each alternative's own choice
-  before multiplying for the ability, apart from the types planned for triggered mana abilities (a `ManaSource`
-  field read by `pay_mana`, and `add_mana_with`'s consumption of the hint). The review tried the listing alone:
-  Sage's plan then failed like the Relic's. Cards: Mana Reflection, Nyxbloom Ancient (verified), with Gilded
-  Lotus, Lotus Field, Lotus Vale, Zaxara, Coveted Jewel, Relic of Sauron, Sage of the Maze, Axebane Guardian and
-  the other sources of several mana of chosen types. Size: S.
+- **Multiplied mana of chosen types in the payment planner.** **Fixed (engine-fixes-dec23, Dec 23):** the planner
+  keeps units of one type together as runs (`Production`, `OneType`), so Relic of Sauron, Gilded Lotus, Sage of the
+  Maze, Axebane Guardian and the rest are multiplied exactly, and the ability's own choice follows the plan
+  (`ManaSource::own_types`, `Game::mana_own_hint`). Tests: `tests/cr/r106_012b_multiplied_mana_payment_plans.rs`.
+- **What's left of the mana that pays a filter's cost** (pre-existing; found by engine-fixes-dec23). `plan_with_filter`
+  plans the filter's cost and the rest of the payment apart, and mana left over from the sources tapped for the
+  first isn't counted for the second: with Mana Reflection, a Plains and Mystic Gate make {W}{W} and then
+  {W}{W}{U}{U} for one of those {W}, but {W}{W}{W}{U}{U} isn't planned (an underestimate; no plan has mana that
+  can't be made). The same goes for any source of several mana paying a filter's cost. Size: S.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different

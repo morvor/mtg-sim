@@ -425,7 +425,7 @@ impl Game {
                 // A mana ability that chooses what to add ("Add {W}{W}, {W}{U}, or {U}{U}")
                 // activated for a pending payment (CR 601.2g, 605.3a): the option that
                 // makes the mana the payment planned is chosen for the player.
-                let hinted = self.mana_hint.clone().and_then(|hint| {
+                let hinted = self.mana_choice_hint().and_then(|hint| {
                     crate::mana_abilities::option_making(self, options, &hint, ctx)
                 });
                 let i = match hinted {
@@ -4470,18 +4470,27 @@ impl Game {
         opts: &[ManaType],
         k: usize,
     ) -> Vec<ManaType> {
-        let mut hint = self.mana_hint.clone().unwrap_or_default();
+        let mut hint = self.mana_choice_hint().unwrap_or_default();
         let mut out = Vec::with_capacity(k);
         for _ in 0..k {
             if let Some(i) = hint.iter().position(|t| opts.contains(t)) {
                 out.push(hint.remove(i));
                 continue;
             }
-            let saved = self.mana_hint.take();
+            let saved = (self.mana_hint.take(), self.mana_own_hint.take());
             out.push(self.choose_mana_color(p, ctx, opts));
-            self.mana_hint = saved;
+            (self.mana_hint, self.mana_own_hint) = saved;
         }
         out
+    }
+
+    /// The types a pending payment planned for the mana whose type is being chosen: those
+    /// of the ability's own mana while it's made, if a replacement effect multiplies it
+    /// (`mana_own_hint`), otherwise those of the mana the payment gets.
+    fn mana_choice_hint(&self) -> Option<Vec<ManaType>> {
+        self.mana_own_hint
+            .clone()
+            .or_else(|| self.mana_hint.clone())
     }
 
     pub(crate) fn choose_mana_color(
@@ -4495,8 +4504,9 @@ impl Game {
         }
         // A pending payment may hint which type is needed.
         if let Some(hint) = self
-            .mana_hint
+            .mana_own_hint
             .as_ref()
+            .or(self.mana_hint.as_ref())
             .and_then(|h| h.iter().find(|t| opts.contains(t)).copied())
         {
             return hint;

@@ -64,6 +64,19 @@ pub fn triggers_on_an_ability_triggering(a: &AbilityDef) -> bool {
     matches!(&a.kind, AbilityKind::Triggered(t) if cond(&t.trigger))
 }
 
+/// Those of `sources` that trigger on another ability triggering (`EventInfo::seen_by`).
+fn watching_abilities_trigger(
+    sources: &[(ObjectId, PlayerId, Ability)],
+) -> Arc<Vec<(ObjectId, PlayerId, Ability)>> {
+    Arc::new(
+        sources
+            .iter()
+            .filter(|(_, _, a)| triggers_on_an_ability_triggering(a))
+            .cloned()
+            .collect(),
+    )
+}
+
 /// Extra keys used in [`GameObject::triggers_this_turn`] besides plain ability uids
 /// (ability uids are small counters, so the high bits are free).
 pub mod turn_keys {
@@ -556,6 +569,7 @@ impl Game {
                 }
             }
         }
+        let seen_by = watching_abilities_trigger(&sources);
         let mut found: Vec<PendingTrigger> = Vec::new();
         for (src, ctl, a) in sources {
             let AbilityKind::Triggered(t) = &a.kind else {
@@ -882,7 +896,8 @@ impl Game {
                     // (register `once-each-turn-caps-additional-triggers`).
                     let wanted = if t.once_per_turn { 1 } else { 1 + extra };
                     let times = crate::trigger_limits::allowed(self, src, a.uid, t.limit, wanted);
-                    let info = self.seen_as_triggered(info);
+                    let mut info = self.seen_as_triggered(info);
+                    info.seen_by = Some(seen_by.clone());
                     for _ in 0..times {
                         self.trigger_order += 1;
                         found.push(PendingTrigger {
@@ -1115,6 +1130,24 @@ impl Game {
             // Keywords' sourceless triggered abilities (e.g. speed's, CR 702.179d).
             crate::kw::on_event(self, ev);
         }
+        // CR 603.2, 603.3a: an ability that triggers on another ability triggering does so
+        // when that ability triggers, under the control of the player who controls its source
+        // then: those recorded then (their source may have left since), not those that
+        // function as the ability is put on the stack.
+        let seen_by = ability_that_triggered(self, ev).and_then(|(a, _)| {
+            self.obj(a)
+                .stack
+                .as_deref()?
+                .event
+                .as_ref()?
+                .seen_by
+                .clone()
+        });
+        if let Some(seen_by) = seen_by {
+            sources.retain(|(_, _, a)| !triggers_on_an_ability_triggering(a));
+            sources.extend(seen_by.iter().cloned());
+        }
+        let seen_by = watching_abilities_trigger(&sources);
         let mut found: Vec<PendingTrigger> = Vec::new();
         for (src, ctl, a) in sources {
             let AbilityKind::Triggered(t) = &a.kind else {
@@ -1206,7 +1239,8 @@ impl Game {
                 // would trigger, additional times included (Acrobatic Cheerleader's
                 // rulings).
                 let times = crate::trigger_limits::allowed(self, src, a.uid, t.limit, times);
-                let info = self.seen_as_triggered(info);
+                let mut info = self.seen_as_triggered(info);
+                info.seen_by = Some(seen_by.clone());
                 for _ in 0..times {
                     self.trigger_order += 1;
                     found.push(PendingTrigger {
@@ -3093,8 +3127,9 @@ impl Game {
         // (Historian's Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension). The
         // engine sees them trigger as that ability is put on the stack (or removed from it
         // for want of a legal target, 603.3d, or not put there because its controller left
-        // the game, 800.4d), so they're waiting now: each player in APNAP
-        // order puts theirs on the stack before state-based actions are checked again.
+        // the game, 800.4d): those that functioned as it triggered (`EventInfo::seen_by`). So
+        // they're waiting now: each player in APNAP order puts theirs on the stack before
+        // state-based actions are checked again.
         // Abilities that triggered on anything else meanwhile (an ability becoming the
         // target of one being put on the stack: ward, heroic) wait for that check ("then
         // abilities that triggered during this process go on the stack").

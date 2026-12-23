@@ -223,17 +223,16 @@ reference's reading 26 exposed an engine bug no corpus reached; see "Review".)
   reference doesn't recompute.
 - **Delayed and reflexive triggers; conditions about the trigger event:** these need event data
   the reference takes as a value.
-- **The step 1 fix finds abilities that trigger on an ability triggering only when the dropped
-  ability is processed, not at the original trigger time.** An Aboleth Spawn owned by the
-  leaving player but controlled by another player would have triggered by 603.2/603.3a, but it
-  leaves with its owner before the engine looks. That case remains open.
+- ~~The step 1 fix finds abilities that trigger on an ability triggering only when the dropped ability is
+  processed, not at the original trigger time (an Aboleth Spawn owned by the leaving player but controlled by
+  another player).~~ **Fixed (engine-fixes-dec23):** those abilities are recorded as the ability they watch
+  triggers (`EventInfo::seen_by`), under their controllers then (603.2, 603.3a). Tests:
+  `tests/cr/r800_004d_trigger_of_a_player_who_left.rs`.
 - **Grand Melee's several stacks; Vanguard.**
-- **A directly phased-out Aura or Equipment whose object left** (review, round 2): 702.26i has
-  it phase in unattached and 702.26j keeps "becomes unattached" abilities from triggering; the
-  engine phases it in still recorded as attached and the next check unattaches it with the event,
-  so those abilities trigger (704.5n did the same before). The four in the pool (Grafted
-  Wargear, Grafted Exoskeleton, Stitcher's Graft, Captain's Hook) act on the departed permanent
-  and do nothing then.
+- ~~A directly phased-out Aura or Equipment whose object left (review, round 2) phases in still recorded as
+  attached, so "becomes unattached" abilities trigger.~~ **Fixed (engine-fixes-dec23):** it phases in unattached,
+  with no event (702.26i-j; `kw/phasing.rs` `phase_in`, `Game::unattach_quietly`). Tests:
+  `tests/keywords/k702_026_phasing.rs`.
 
 ## Tests
 

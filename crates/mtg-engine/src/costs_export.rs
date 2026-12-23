@@ -764,19 +764,15 @@ fn mana_ability(
     // Mana an effect makes the permanent produce instead (Ritual of Subdual): each way the
     // replacement effects can apply is an output.
     let mut all_outputs: Vec<Vec<ManaType>> = Vec::new();
-    for units in crate::mana_abilities::replaced_units(g, o.id, units) {
-        let one = one.min(units.len());
+    let made = crate::mana_abilities::Production::new(units, one);
+    for made in crate::mana_abilities::replaced_units(g, o.id, made) {
         let mut outputs: Vec<Vec<ManaType>> = vec![vec![]];
-        if one >= 2 {
-            let first = units[0].clone();
-            outputs = first.iter().map(|t| vec![*t; one]).collect();
-        }
-        for u in &units[if one >= 2 { one } else { 0 }..] {
+        for (start, len, _) in made.choices() {
             let mut next = Vec::new();
             for o in &outputs {
-                for t in u {
+                for t in &made.units[start] {
                     let mut v = o.clone();
-                    v.push(*t);
+                    v.extend(std::iter::repeat_n(*t, len));
                     next.push(v);
                 }
             }
