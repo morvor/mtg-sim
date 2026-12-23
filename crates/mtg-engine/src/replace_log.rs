@@ -302,6 +302,11 @@ pub struct CandSnap {
     /// CR 616.1b–d, 5 = any other).
     pub class: u8,
     pub optional: bool,
+    /// The definition of an effect the rules give an entering permanent (its loyalty,
+    /// defense or lore counters, CR 306.5b, 310.4b, 715.3a), which no ability or effect in
+    /// the snapshot has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub def: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1051,6 +1056,22 @@ pub fn step(
                 asked,
                 declined: false,
             });
+        }
+    });
+}
+
+/// The effect the last step picked, one the rules give the entering permanent
+/// ([`CandSnap::def`]), does what its player chose: `def` (a Saga with read ahead's lore
+/// counters, CR 702.155b).
+pub fn picked_def(def: &crate::ability::ReplacementDef) {
+    if !enabled() {
+        return;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let step = s.open.as_mut().and_then(|r| r.steps.last_mut());
+        if let Some(c) = step.and_then(|st| st.cands.get_mut(st.picked)) {
+            c.def = serde_json::to_value(def).ok();
         }
     });
 }

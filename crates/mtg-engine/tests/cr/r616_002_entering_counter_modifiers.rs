@@ -4,7 +4,7 @@
 //! is applied once to the whole entry (614.5), to counters of every kind it applies to.
 //!
 //! Each scenario is played once for every sequence of answers to the choices among
-//! replacement effects ([`outcomes`]), so the tests pin every number the player can choose.
+//! replacement effects (`outcomes`), so the tests pin every number the player can choose.
 
 use crate::r614_audit_common::*;
 use mtg_engine::decision::Answer;
@@ -12,61 +12,6 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 use std::collections::BTreeSet;
-
-/// What `play` returns for every way of answering the choices among replacement effects it
-/// asks. `play` sets up a new game and applies the answers it's given, in order.
-fn outcomes<R: Ord + Clone>(play: impl Fn(&[usize]) -> (TestGame, R)) -> BTreeSet<R> {
-    let mut found = BTreeSet::new();
-    let mut to_play: Vec<Vec<usize>> = vec![vec![]];
-    while let Some(answers) = to_play.pop() {
-        let (t, result) = play(&answers);
-        found.insert(result);
-        // The default answer is the first option: branch where one was given.
-        let asked = replacement_choices(&t);
-        let mut path = answers.clone();
-        for (_, options) in asked.iter().skip(answers.len()) {
-            for i in 1..options.len() {
-                let mut other = path.clone();
-                other.push(i);
-                to_play.push(other);
-            }
-            path.push(0);
-        }
-    }
-    found
-}
-
-/// `p` casts `spell` with `mine` and `theirs` (an opponent's) on the battlefield, answering
-/// the choices with `answers`; the counters of `kinds` it enters with.
-fn enters_with(
-    p: PlayerId,
-    spell: &str,
-    mine: &[&str],
-    theirs: &[&str],
-    kinds: &[&str],
-    answers: &[usize],
-) -> (TestGame, Vec<u32>) {
-    let mut t = TestGame::new(2);
-    for c in mine {
-        supported(c);
-        t.battlefield(p, c);
-    }
-    for c in theirs {
-        supported(c);
-        t.battlefield(PlayerId(1 - p.0), c);
-    }
-    t.set_step(p, mtg_engine::turn::Step::PrecombatMain);
-    for i in answers {
-        t.answer(p, DecisionKind::Replacement, Answer::Index(*i));
-    }
-    let id = cast_resolve(&mut t, p, spell, &[]);
-    let id = t.g.current(id);
-    let n = kinds
-        .iter()
-        .map(|k| t.obj_now(id).counters.get(*k).copied().unwrap_or(0))
-        .collect();
-    (t, n)
-}
 
 fn set(v: &[&[u32]]) -> BTreeSet<Vec<u32>> {
     v.iter().map(|x| x.to_vec()).collect()
@@ -179,6 +124,230 @@ fn a_planeswalkers_loyalty_is_one_of_the_effects_ordered() {
     };
     assert_eq!(outcomes(play), set(&[&[10], &[9], &[6]]));
     assert_eq!(play(&[]).1, [10]);
+}
+
+#[test]
+fn compleated_is_ordered_with_the_others_and_applied_last_by_default() {
+    cr!("616.1e", "616.1f", "306.5b", "702.150a");
+    interp!("compleated-is-ordered-with-other-replacements");
+    interp!("entering-counter-modifiers-after-enters-with");
+    ruling!(
+        "Vraska, Betrayal's Sting",
+        "Other replacement effects that would change the number of loyalty counters Vraska enters with will apply as normal."
+    );
+    // Vraska, Betrayal's Sting (loyalty 6), cast paying 2 life for her {B/P}: two fewer.
+    let vraska = |mine: &'static [&'static str]| {
+        move |a: &[usize]| {
+            let mut t = TestGame::new(2);
+            supported("Vraska, Betrayal's Sting");
+            for c in mine {
+                supported(c);
+                t.battlefield(P0, c);
+            }
+            t.lands(P0, "Swamp", 5);
+            for i in a {
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+            }
+            let card = t.hand(P0, "Vraska, Betrayal's Sting");
+            let spell = t.cast(P0, card).go();
+            assert_eq!(t.life(P0), 18, "2 life paid for {{B/P}}");
+            t.resolve_all();
+            let n = vec![t.counters(t.g.current(spell), counters::LOYALTY)];
+            (t, n)
+        }
+    };
+    // 6 x 2 - 2 or (6 - 2) x 2. An answer naming no order leaves her own effect last among
+    // those that modify the number, so with the most counters here.
+    let play = vraska(&["Doubling Season"]);
+    assert_eq!(outcomes(play), set(&[&[8], &[10]]));
+    assert_eq!(play(&[]).1, [10]);
+    // With Oath of Gideon's additional counter: (6 + 1) x 2 - 2 = 12; 6 x 2 + 1 - 2 = 11;
+    // (6 + 1 - 2) x 2 = 10; (6 - 2) x 2 + 1 = 9; and 6 when the Oath's counter is the only
+    // one there is to be doubled (1 x 2 + 6 - 2).
+    let play = vraska(&["Doubling Season", "Oath of Gideon"]);
+    assert_eq!(outcomes(play), set(&[&[6], &[9], &[10], &[11], &[12]]));
+    assert_eq!(play(&[]).1, [12]);
+}
+
+/// P0 casts `copier` (which enters as a copy) with `mine` on the battlefield, copying P0's
+/// own `copied`; the counters of `kinds` it enters with.
+fn copies(
+    copier: &str,
+    copied: &str,
+    mine: &[&str],
+    kinds: &[&str],
+    answers: &[usize],
+) -> (TestGame, Vec<u32>) {
+    let mut t = TestGame::new(2);
+    for c in [copier, copied].iter().chain(mine) {
+        supported(c);
+    }
+    for c in mine {
+        t.battlefield(P0, c);
+    }
+    let original = t.battlefield(P0, copied);
+    // (Spike Feeder is a 0/0.)
+    t.g.objects[original.0 as usize]
+        .counters
+        .insert(counters::PLUS1.into(), 1);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(original)]);
+    for i in answers {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    let copy = cast_resolve(&mut t, P0, copier, &[]);
+    let copy = t.g.current(copy);
+    assert!(t.on_battlefield(copy));
+    assert_eq!(t.obj_now(copy).chars.name, copied);
+    let n = kinds.iter().map(|k| t.counters(copy, k)).collect();
+    (t, n)
+}
+
+#[test]
+fn the_counters_a_copy_exception_adds_come_with_the_copy_effect() {
+    cr!("707.9e", "616.1c", "616.1e", "616.2");
+    interp!("entering-counter-modifiers-after-enters-with");
+    ruling!(
+        "Spark Double",
+        "If it copies a planeswalker, Spark Double enters with the appropriate number of loyalty counters as printed on the card plus one. If it copies a creature, Spark Double enters with a +1/+1 counter on it, plus any counters that will be put on it from abilities it copied and other abilities of other objects."
+    );
+    // Spark Double's exception ("except it enters with an additional +1/+1 counter on it if
+    // it's a creature ...") is an additional effect of its copy effect, so its counter is
+    // there once that is applied: Doubling Season doubles it alone (1 x 2 + 2) or with
+    // Spike Feeder's two ((1 + 2) x 2), and never the Feeder's two alone (2 x 2 + 1).
+    let feeder = |a: &[usize]| {
+        copies(
+            "Spark Double",
+            "Spike Feeder",
+            &["Doubling Season"],
+            &[counters::PLUS1],
+            a,
+        )
+    };
+    assert_eq!(outcomes(feeder), set(&[&[4], &[6]]));
+    let (t, n) = feeder(&[]);
+    assert_eq!(n, [6]);
+    // The one question is about the Feeder's ability and Doubling Season.
+    let asked = replacement_choices(&t);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].1.len(), 2, "{asked:?}");
+    assert!(asked[0].1[0].starts_with("Spike Feeder: "), "{asked:?}");
+    assert!(asked[0].1[1].starts_with("Doubling Season: "), "{asked:?}");
+    // Ajani Goldmane's loyalty is 4: 1 x 2 + 4 or (1 + 4) x 2, never 4 x 2 + 1.
+    let ajani = |a: &[usize]| {
+        copies(
+            "Spark Double",
+            "Ajani Goldmane",
+            &["Doubling Season"],
+            &[counters::LOYALTY],
+            a,
+        )
+    };
+    assert_eq!(outcomes(ajani), set(&[&[6], &[10]]));
+}
+
+#[test]
+fn the_counters_of_an_ability_a_copy_exception_gives_are_ordered_as_the_abilitys_own() {
+    cr!("707.9a", "702.63a", "616.1e", "616.1f");
+    interp!("entering-counter-modifiers-after-enters-with");
+    // Flesh Duplicate: "... except it has vanishing 3 if that creature doesn't have
+    // vanishing." The copy of Spike Feeder has both abilities: "enters with three time
+    // counters on it" and "enters with two +1/+1 counters on it", in either order, and
+    // Doubling Season after the first or both.
+    let play = |a: &[usize]| {
+        copies(
+            "Flesh Duplicate",
+            "Spike Feeder",
+            &["Doubling Season"],
+            &["time", counters::PLUS1],
+            a,
+        )
+    };
+    assert_eq!(outcomes(play), set(&[&[6, 4], &[6, 2], &[3, 4]]));
+}
+
+#[test]
+fn a_modifier_goes_between_two_instances_of_one_keyword() {
+    cr!("616.1e", "616.1f", "702.43b", "702.136b");
+    interp!("entering-counter-modifiers-after-enters-with");
+    interp!("questions-only-for-a-choice");
+    // Blaster, Combat DJ: "Other nontoken artifact creatures and Vehicles you control have
+    // modular 1." Arcbound Worker has it twice: 1 + 1, doubled, or 1, doubled, and 1.
+    let blaster = "Blaster, Combat DJ // Blaster, Morale Booster";
+    let worker = |a: &[usize]| {
+        enters_with(
+            P0,
+            "Arcbound Worker",
+            &[blaster, "Doubling Season"],
+            &[],
+            &[counters::PLUS1],
+            a,
+        )
+    };
+    assert_eq!(outcomes(worker), set(&[&[3], &[4]]));
+    // The two are one option, as nothing tells them apart: alone, there's no question.
+    assert_eq!(replacement_choices(&worker(&[]).0)[0].1.len(), 2);
+    let (t, n) = enters_with(
+        P0,
+        "Arcbound Worker",
+        &[blaster],
+        &[],
+        &[counters::PLUS1],
+        &[],
+    );
+    assert_eq!(n, [2]);
+    assert!(replacement_choices(&t).is_empty());
+    // Rhythm of the Wild: "Nontoken creatures you control have riot." Zhur-Taa Goblin has
+    // riot already, and P0 chooses the counter both times.
+    let goblin = |a: &[usize]| {
+        enters_with(
+            P0,
+            "Zhur-Taa Goblin",
+            &["Rhythm of the Wild", "Doubling Season"],
+            &[],
+            &[counters::PLUS1],
+            a,
+        )
+    };
+    assert_eq!(outcomes(goblin), set(&[&[3], &[4]]));
+}
+
+#[test]
+fn instances_of_a_keyword_with_different_numbers_are_different_options() {
+    cr!("616.1e", "616.1f", "702.54c");
+    interp!("entering-counter-modifiers-after-enters-with");
+    ruling!(
+        "Bloodlord of Vaasgoth",
+        "Multiple instances of bloodthirst are cumulative"
+    );
+    for c in [
+        "Bloodlord of Vaasgoth",
+        "Vampire Outcasts",
+        "Doubling Season",
+    ] {
+        supported(c);
+    }
+    // P1 was dealt damage. Vampire Outcasts has bloodthirst 2, and Bloodlord of Vaasgoth
+    // gives it bloodthirst 3 as it's cast: 2 x 2 + 3, 3 x 2 + 2, or 5 x 2.
+    let play = |a: &[usize]| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Bloodlord of Vaasgoth");
+        t.battlefield(P0, "Doubling Season");
+        cast_resolve(&mut t, P0, "Shock", &[Entity::Player(P1)]);
+        for i in a {
+            t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+        }
+        let v = cast_resolve(&mut t, P0, "Vampire Outcasts", &[]);
+        let v = t.g.current(v);
+        let n = plus_counters(&t, v);
+        (t, n)
+    };
+    assert_eq!(outcomes(play).into_iter().collect::<Vec<_>>(), [7, 8, 10]);
+    let (t, _) = play(&[]);
+    let options = &replacement_choices(&t)[0].1;
+    for text in ["Bloodthirst 2", "Bloodthirst 3"] {
+        assert!(options.iter().any(|o| o.ends_with(text)), "{options:?}");
+    }
 }
 
 #[test]

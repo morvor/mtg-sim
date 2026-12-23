@@ -132,6 +132,20 @@ fn applying_extras(
         .collect()
 }
 
+/// The counters a copy effect's exceptions have a permanent enter with
+/// ([`copy_extra_counters`]).
+#[derive(Default)]
+pub struct CopyExtraCounters {
+    /// Those an exception itself adds ("except it enters with an additional +1/+1 counter on
+    /// it"): an additional effect of the replacement effect that has it enter as a copy
+    /// (CR 707.9e).
+    pub added: Vec<(CounterKind, u32)>,
+    /// Those an ability an exception gives the copy has it enter with ("it has vanishing 3"),
+    /// with that ability's text: the ability is among those of the copy (CR 707.9a), and its
+    /// effect is one of its own (CR 702.63a, 614.1c).
+    pub by_abilities: Vec<(CounterKind, u32, String)>,
+}
+
 /// The counters the copy effect's exceptions have the permanent `id` enter with ("except it
 /// enters with an additional +1/+1 counter on it if it's a creature"), as it exists, or
 /// would exist, on the battlefield with the copy effect (CR 614.12, 707.9f).
@@ -140,11 +154,9 @@ pub fn copy_extra_counters(
     id: ObjectId,
     copied: Option<ObjectId>,
     extras: &[CopyExtra],
-) -> Vec<(CounterKind, u32)> {
+) -> CopyExtraCounters {
     let applying = applying_extras(g, id, copied, extras);
-    let mut counters: Vec<(CounterKind, u32)> = Vec::new();
-    // An exception adding an ability that makes it enter with counters ("it has vanishing
-    // 3"): it entered with that ability, so with those counters (CR 702.63a, 614.1c).
+    let mut out = CopyExtraCounters::default();
     for m in applying.iter().flat_map(|x| &x.mods) {
         let abilities = match m {
             Modification::AddKeyword(k) => crate::kw::derived(k),
@@ -160,7 +172,8 @@ pub fn copy_extra_counters(
                 }) = &st.effect
                 {
                     if *n > 0 {
-                        counters.push((kind.clone(), *n as u32));
+                        out.by_abilities
+                            .push((kind.clone(), *n as u32, a.text.clone()));
                     }
                 }
             }
@@ -172,11 +185,11 @@ pub fn copy_extra_counters(
             c.source = Some(id);
             let k = g.eval_value(n, &c).max(0) as u32;
             if k > 0 {
-                counters.push((kind.clone(), k));
+                out.added.push((kind.clone(), k));
             }
         }
     }
-    counters
+    out
 }
 
 /// Performs the copy exception extras of a permanent that entered as a copy (`copy`: the

@@ -9,8 +9,10 @@
 //!   which the pipeline finds as it finds any other effect;
 //! - the same effects the rules give a permanent ([`EntryCounters::intrinsic`]): a
 //!   planeswalker's loyalty (CR 306.5b), a battle's defense (CR 310.4), a Saga's lore
-//!   counters (CR 715.3a–b), and what an "enter as a copy, except it enters with ..."
-//!   exception adds (CR 707.9);
+//!   counters (CR 715.3a–b), and those of an ability a copy effect's exception gives it ("it
+//!   has vanishing 3"). (What an "enter as a copy, except it enters with ..." exception adds
+//!   isn't ordered among them: it's part of the copy effect, CR 707.9e, applied before any
+//!   of them, CR 616.1c);
 //! - effects that modify how many counters are put ([`EntryCounters::modifiers`]: Hardened
 //!   Scales, Doubling Season, Vorinclex, compleated). Each becomes applicable once the
 //!   permanent would enter with counters it applies to (CR 616.2), and is applied once to
@@ -33,16 +35,35 @@ use crate::types::*;
 const LOYALTY_KEY: u64 = u64::MAX - 306;
 const DEFENSE_KEY: u64 = u64::MAX - 310;
 const LORE_KEY: u64 = u64::MAX - 715;
-/// A copy exception's counters: this minus their position.
+/// The counters a copy effect's exceptions have it enter with: this minus their position.
 const COPY_EXTRA_KEY: u64 = u64::MAX - 7_090;
 
+/// The class (`repl_class`) of an "enters with" effect: any of those that apply may be chosen
+/// (CR 616.1e).
+const ENTERS_WITH_CLASS: u8 = 5;
+/// The class of the counters a copy effect's own exception adds ("except it enters with an
+/// additional +1/+1 counter on it"): they're part of that effect (CR 707.9e), so they're
+/// there once no other copy effect is left to apply, before any effect of the class above.
+const COPY_EXCEPTION_CLASS: u8 = 4;
+
 /// Counters one player puts on an entering permanent (CR 122.6a): kind, number, player.
-type Part = (CounterKind, u32, PlayerId);
+pub(crate) type Part = (CounterKind, u32, PlayerId);
 
 /// The effects on an entering permanent's counters that apply now.
 pub(crate) struct EntryCounters {
     pub intrinsic: Vec<Candidate>,
     pub modifiers: Vec<Candidate>,
+    /// The counters it would be given now that can't be put on it (CR 614.17).
+    pub cant_be_put: Vec<Part>,
+}
+
+/// Whether an effect is one of those the rules give an entering permanent
+/// ([`EntryCounters::intrinsic`]), rather than an ability's or a resolved effect.
+pub(crate) fn given_by_the_rules(key: ReplKey) -> bool {
+    matches!(
+        key,
+        ReplKey::Static(_, LOYALTY_KEY | DEFENSE_KEY | LORE_KEY)
+    )
 }
 
 /// Whether the effect modifies how many counters are put (rather than how a permanent
@@ -111,10 +132,12 @@ impl Game {
     /// on the battlefield as it would exist there (`Game::with_hypothetical_entry`).
     pub(crate) fn entry_counter_effects(&self, m: &MoveEv, applied: &[ReplKey]) -> EntryCounters {
         let mut modifiers: Vec<Candidate> = Vec::new();
+        let mut cant_be_put: Vec<Part> = Vec::new();
         for part in parts(self, m) {
             let ev = part_event(m.obj, &part);
             let found = self.replacement_candidates(&ev, applied, CandScope::All);
             if found.iter().any(|c| c.class == CANT_CLASS) {
+                cant_be_put.push(part);
                 continue;
             }
             for c in found {
@@ -134,13 +157,30 @@ impl Game {
         EntryCounters {
             intrinsic: self.intrinsic_entry_counters(m, applied),
             modifiers,
+            cant_be_put,
         }
     }
 
     /// The "enters with counters" effects the rules give the entering permanent.
     fn intrinsic_entry_counters(&self, m: &MoveEv, applied: &[ReplKey]) -> Vec<Candidate> {
         let o = self.obj(m.obj);
-        let mut found: Vec<(u64, CounterKind, u32, &str)> = Vec::new();
+        let controller = self.entering_controller(m);
+        let effect = |key: u64, class: u8, kind: CounterKind, n: u32, text: &str| Candidate {
+            key: ReplKey::Static(m.obj, key),
+            source: Some(m.obj),
+            link: 0,
+            controller,
+            def: ReplacementDef {
+                event: ReplacementEvent::EntersBattlefield(Filter::Source),
+                action: ReplacementAction::EnterWithCounters(kind, Value::Const(n as i32)),
+                self_replacement: false,
+                optional: false,
+            },
+            class,
+            text: format!("{}: {text}", o.chars.name),
+            instance: None,
+        };
+        let mut out: Vec<Candidate> = Vec::new();
         if o.is(CardType::Planeswalker) {
             // A printed loyalty of X: the X of the spell that became it (CR 107.3m; a copy
             // of a spell has the original's, 707.10), 0 if it didn't enter as a spell
@@ -151,21 +191,36 @@ impl Game {
                 o.chars.loyalty.map_or(0, |l| l as i64)
             };
             if loyalty > 0 {
-                let text = "enters with loyalty counters";
-                found.push((LOYALTY_KEY, counters::LOYALTY.into(), loyalty as u32, text));
+                out.push(effect(
+                    LOYALTY_KEY,
+                    ENTERS_WITH_CLASS,
+                    counters::LOYALTY.into(),
+                    loyalty as u32,
+                    "enters with loyalty counters",
+                ));
             }
         }
         if o.is(CardType::Battle) {
             let defense = o.chars.defense.map_or(0, |d| d as i64);
             if defense > 0 {
-                let text = "enters with defense counters";
-                found.push((DEFENSE_KEY, counters::DEFENSE.into(), defense as u32, text));
+                out.push(effect(
+                    DEFENSE_KEY,
+                    ENTERS_WITH_CLASS,
+                    counters::DEFENSE.into(),
+                    defense as u32,
+                    "enters with defense counters",
+                ));
             }
         }
         // (The number for a Saga with read ahead is chosen as the effect is applied.)
         if crate::saga::entering_lore(self, m.obj).is_some() {
-            let text = "enters with lore counters";
-            found.push((LORE_KEY, counters::LORE.into(), 1, text));
+            out.push(effect(
+                LORE_KEY,
+                ENTERS_WITH_CLASS,
+                counters::LORE.into(),
+                1,
+                "enters with lore counters",
+            ));
         }
         if let (Some(copied), false) = (m.etb.copy_of, m.etb.copy_extras.is_empty()) {
             let extra = crate::copy_rules::copy_extra_counters(
@@ -174,31 +229,20 @@ impl Game {
                 Some(copied),
                 &m.etb.copy_extras,
             );
-            for (i, (k, n)) in extra.into_iter().enumerate() {
+            let added = extra.added.into_iter().map(|(k, n)| {
                 let text = "enters with the counters its copy effect's exception adds";
-                found.push((COPY_EXTRA_KEY - i as u64, k, n, text));
+                (COPY_EXCEPTION_CLASS, k, n, text.to_string())
+            });
+            let by_abilities = extra
+                .by_abilities
+                .into_iter()
+                .map(|(k, n, text)| (ENTERS_WITH_CLASS, k, n, text));
+            for (i, (class, k, n, text)) in added.chain(by_abilities).enumerate() {
+                out.push(effect(COPY_EXTRA_KEY - i as u64, class, k, n, &text));
             }
         }
-        let controller = self.entering_controller(m);
-        found
-            .into_iter()
-            .map(|(key, kind, n, text)| Candidate {
-                key: ReplKey::Static(m.obj, key),
-                source: Some(m.obj),
-                link: 0,
-                controller,
-                def: ReplacementDef {
-                    event: ReplacementEvent::EntersBattlefield(Filter::Source),
-                    action: ReplacementAction::EnterWithCounters(kind, Value::Const(n as i32)),
-                    self_replacement: false,
-                    optional: false,
-                },
-                class: 5,
-                text: format!("{}: {text}", o.chars.name),
-                instance: None,
-            })
-            .filter(|c| !applied.contains(&c.key))
-            .collect()
+        out.retain(|c| !applied.contains(&c.key));
+        out
     }
 
     /// As the effect that gives a Saga its lore counters is applied: with read ahead, its
@@ -214,6 +258,7 @@ impl Game {
         };
         c.def.action =
             ReplacementAction::EnterWithCounters(counters::LORE.into(), Value::Const(n as i32));
+        crate::replace_log::picked_def(&c.def);
     }
 
     /// Applies `c`, an effect that modifies how many counters are put, to the counters the
@@ -258,18 +303,10 @@ impl Game {
     /// Once nothing more modifies how the permanent `m` moves enters: the counters it's
     /// given are those worked out, without the ones that can't be put on it (CR 614.17), and
     /// `perform_move` puts exactly those.
-    pub(crate) fn settle_entering_counters(&mut self, m: &mut MoveEv) {
-        let mut all = parts(self, m);
-        if !all.is_empty() {
-            let ev = m.clone();
-            all = self.with_hypothetical_entry(&ev, |g| {
-                all.into_iter()
-                    .filter(|p| !g.would_be_prevented(&part_event(ev.obj, p)))
-                    .collect()
-            });
-        }
-        let ctl = self.entering_controller(m);
-        set_parts(m, ctl, all);
+    pub(crate) fn settle_entering_counters(&self, m: &mut MoveEv, cant_be_put: &[Part]) {
+        let mut given = parts(self, m);
+        given.retain(|p| !cant_be_put.contains(p));
+        set_parts(m, self.entering_controller(m), given);
         m.etb.counters_settled = true;
     }
 }

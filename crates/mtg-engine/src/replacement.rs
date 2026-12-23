@@ -311,6 +311,20 @@ pub(crate) struct Candidate {
     pub instance: Option<u32>,
 }
 
+/// An ability of one object, one part of which was applied to an event: the parts it was
+/// compiled into ("enters with ... counters and as a Mutant", Master Biomancer) are one
+/// replacement effect, whose other parts apply next.
+#[derive(Clone)]
+struct PartsOf {
+    /// The object and the ability's text ([`Candidate::text`]).
+    ability: (ObjectId, String),
+    /// The definitions of the parts applied. A candidate with one of them is of another
+    /// instance of the ability (a creature with bloodthirst 3 twice), an effect of its own
+    /// ("each applies separately", CR 702.54c, 702.43b, 702.136b), which another effect can
+    /// be chosen before.
+    applied: Vec<String>,
+}
+
 /// The replacement effects that would modify how a permanent enters the battlefield,
 /// determined as the event is first proposed and again at each step of its replacement,
 /// from the permanent as it would exist there with the effects applied so far (CR 614.12,
@@ -553,8 +567,8 @@ impl Game {
         out
     }
 
-    /// `parts_of`: an ability (its source and text) one part of which was applied to the
-    /// event this one modified, whose other parts apply next (see below).
+    /// `parts_of`: an ability one part of which was applied to the event this one modified,
+    /// whose other parts apply next (see below).
     ///
     /// Each step applies (or declines) one effect not yet applied to the event or the
     /// events it became (`applied`, CR 614.5), and the process is repeated "until there are
@@ -568,7 +582,7 @@ impl Game {
         mut depth: u32,
         self_only: bool,
         mut snap: Option<Rc<EntrySnapshot>>,
-        mut parts_of: Option<(ObjectId, String)>,
+        mut parts_of: Option<PartsOf>,
     ) -> Vec<ReplEvent> {
         loop {
             if depth > MAX_REPLACEMENT_STEPS {
@@ -719,7 +733,9 @@ impl Game {
             }
             // The rules' own "enters with counters" effects (loyalty, lore) are listed first
             // among those of the permanent's entry, and the effects that modify how many
-            // counters are put last, so a default answer gives it the most counters.
+            // counters are put last: a default answer applies every "enters with" effect
+            // before any of those.
+            let mut cant_be_put = Vec::new();
             if let Some(c) = counter_effects {
                 let at = cands
                     .iter()
@@ -727,11 +743,12 @@ impl Game {
                     .unwrap_or(cands.len());
                 cands.splice(at..at, c.intrinsic);
                 cands.extend(c.modifiers);
+                cant_be_put = c.cant_be_put;
             }
             if cands.is_empty() {
                 if let (ReplEvent::Move(m), false) = (&mut ev, self_only) {
                     if m.to == Zone::Battlefield {
-                        self.settle_entering_counters(m);
+                        self.settle_entering_counters(m, &cant_be_put);
                     }
                 }
                 return vec![ev];
@@ -750,17 +767,23 @@ impl Game {
             // else", Nexus of Fate's), so a default answer applies the card's own effect, as
             // between rebound or buyback and another effect
             // (`keyword_impls::choose_resolved_spell_destination`; register
-            // `default-first-listed-choice`).
+            // `default-first-listed-choice`). The effects that modify how many counters are
+            // put (its own compleated among them) stay last, as they were found.
             if let ReplEvent::Move(m) = &ev {
                 if self.obj(m.obj).zone == Zone::Stack {
-                    cands.sort_by_key(|c| c.source != Some(m.obj));
+                    cands.sort_by_key(|c| {
+                        c.source != Some(m.obj)
+                            || crate::entering_counters::modifies_counters(&c.def)
+                    });
                 }
             }
             let chooser = self.affected_player(&ev);
             // The parts one printed ability of one object was compiled into ("enters with
             // ... counters and as a Mutant", Master Biomancer) are one replacement effect (CR
             // 616.1 chooses among effects): they're one option, and once a part is applied
-            // the others follow before any other effect is chosen.
+            // the others follow before any other effect is chosen. (Several instances of one
+            // ability are one option too, as nothing tells them apart, but the one chosen is
+            // applied alone: see [`PartsOf`].)
             let ability_of = |c: &Candidate| match (c.key, c.source) {
                 (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
                 _ => None,
@@ -772,9 +795,13 @@ impl Game {
                     options_of.push(i);
                 }
             }
-            let next_part = parts_of
-                .as_ref()
-                .and_then(|p| cands.iter().position(|c| ability_of(c).as_ref() == Some(p)));
+            let definition = |c: &Candidate| serde_json::to_string(&c.def).unwrap_or_default();
+            let next_part = parts_of.as_ref().and_then(|p| {
+                cands.iter().position(|c| {
+                    ability_of(c).as_ref() == Some(&p.ability)
+                        && !p.applied.contains(&definition(c))
+                })
+            });
             let pick = if let Some(i) = next_part {
                 i
             } else if options_of.len() == 1 {
@@ -794,8 +821,17 @@ impl Game {
             let mut cand = cands.swap_remove(pick);
             // The ability whose other parts are applied next: this one's, or the one whose
             // parts were waiting for a choice of an earlier class (CR 616.1a–d).
-            parts_of = match ability_of(&cand) {
-                a @ Some(_) if cands.iter().any(|c| ability_of(c) == a) => a,
+            let ability = ability_of(&cand);
+            let more = ability.is_some() && cands.iter().any(|c| ability_of(c) == ability);
+            parts_of = match ability {
+                Some(ability) if more => {
+                    let mut applied = match parts_of {
+                        Some(p) if next_part.is_some() => p.applied,
+                        _ => Vec::new(),
+                    };
+                    applied.push(definition(&cand));
+                    Some(PartsOf { ability, applied })
+                }
                 _ if next_part.is_none() => parts_of,
                 _ => None,
             };
@@ -909,6 +945,8 @@ impl Game {
                 text: c.text.clone(),
                 class: c.class,
                 optional: c.def.optional,
+                def: crate::entering_counters::given_by_the_rules(c.key)
+                    .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
             })
             .collect();
         crate::replace_log::step(self, ev, shown, chooser, pick, asked);
@@ -1560,10 +1598,13 @@ impl Game {
 
     /// Evaluates `f` with the object of a move onto the battlefield temporarily put there
     /// as it would exist (CR 614.12, 614.17d): under the player who'll control it, with
-    /// the face, copy effect, counters, and tapped status from replacement effects already
-    /// applied, its own static abilities, and continuous effects that already exist. The
-    /// replacement and restriction effects considered are those that exist now, not ones
-    /// the entering permanent's abilities would create.
+    /// the face, copy effect, and tapped status from replacement effects already applied,
+    /// its own static abilities, and continuous effects that already exist, but without the
+    /// counters it enters with: what depends on those (Arixmethes being a land, an Overlord
+    /// cast for its impending cost not being a creature) isn't so until it has entered
+    /// (`entering-counters-dont-count-as-it-enters`). The replacement and restriction effects
+    /// considered are those that exist now, not ones the entering permanent's abilities
+    /// would create.
     pub(crate) fn with_hypothetical_entry<R>(
         &mut self,
         m: &MoveEv,
@@ -1583,7 +1624,8 @@ impl Game {
         let saved_list = self.zone_list_mut(from).map(|l| l.clone());
         let controller = self.entry_controller(m);
         // CR 122.2: the counters it has where it is don't come with it (unless an ability
-        // keeps them, `counters_remain`); only those it enters with.
+        // keeps them, `counters_remain`). Those it enters with aren't there yet: they don't
+        // count (`entering-counters-dont-count-as-it-enters`).
         let keeps_counters = from == Zone::Battlefield
             || crate::rule_statics::counters_remain::remain(self, id, Zone::Battlefield);
         if let Some(l) = self.zone_list_mut(from) {
@@ -1622,18 +1664,10 @@ impl Game {
                 o.face_down = true;
                 o.choices.text = Some(m.etb.face_down_way.clone().unwrap_or(k.name().into()));
             }
-            for (k, n) in &m.etb.counters {
-                *o.counters.entry(k.clone()).or_insert(0) += n;
-            }
-            for (k, n, _) in &m.etb.counters_by {
-                *o.counters.entry(k.clone()).or_insert(0) += n;
-            }
         }
         // Timestamps in the order `perform_move` gives them: the permanent's, then the
         // effects its "as this enters" abilities created, the effect that says what it "is"
-        // as it enters, the counters it enters with (each kind its own, CR 613.7c: a
-        // keyword counter's ability is later than that effect), and what "as this enters"
-        // replacements already applied do.
+        // as it enters, and what "as this enters" replacements already applied do.
         let mut ts = saved_next_ts;
         let mut next_ts = || {
             ts += 1;
@@ -1724,24 +1758,6 @@ impl Game {
                 layer1: None,
                 created_turn: self.turn.number,
             });
-        }
-        {
-            let kinds = m
-                .etb
-                .counters
-                .iter()
-                .map(|(k, _)| k)
-                .chain(m.etb.counters_by.iter().map(|(k, _, _)| k));
-            let mut stamped: Vec<CounterKind> = Vec::new();
-            for k in kinds {
-                if !stamped.contains(k) {
-                    stamped.push(k.clone());
-                    let t = next_ts();
-                    self.objects[id.0 as usize]
-                        .counter_timestamps
-                        .insert(k.clone(), t);
-                }
-            }
         }
         // What replacement effects already applied have it enter as ("enters ... as a
         // Mutant in addition to its other types", Master Biomancer; "enters with haste"):
