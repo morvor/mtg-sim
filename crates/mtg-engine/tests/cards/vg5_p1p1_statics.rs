@@ -515,7 +515,9 @@ fn granted_abilities_that_put_counters() {
             kill(t, tale);
             tap(t, b.mine);
             assert_eq!(plus(t, b.mine), 2, "it's gone");
-            // Tapped for the first time before it had the ability.
+            // Tapped for the first time before it had the ability: "for the first time each
+            // turn" is about the event, not the ability (as the rulings on Gourmand's Talent
+            // and Botanical Brawler say of the same words).
             t.battlefield(P0, n);
             t.g.recompute();
             tap(t, b.mine);

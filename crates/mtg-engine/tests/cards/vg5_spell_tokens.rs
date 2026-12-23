@@ -484,6 +484,11 @@ fn a_token_with_an_ability_or_a_group_pump() {
             kill(t, d);
             t.advance_to(P1, Step::Upkeep);
             assert_eq!(t.obj_now(stone).controller, P0);
+            // "Flashback {6}{B}{R}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            flash_back(t, n, "6BR", &[]);
+            assert_eq!(ntok(t, P0), 1);
         }),
         // "Create a 2/1 black Villain creature token with menace, then creatures you control
         // get +1/+0 until end of turn."
@@ -576,6 +581,11 @@ fn a_token_gone_at_the_next_end_step() {
             t.resolve_all();
             assert!(!t.on_battlefield(v) && was_sacrificed(t, P0, v));
             assert!(t.on_battlefield(other), "only it");
+            // "Flashback {1}{B}{R}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            flash_back(t, n, "1BR", &[]);
+            assert_eq!(ntok(t, P0), 1);
         }),
         // "Create a 5/5 blue Wall creature token with defender. Sacrifice it at the
         // beginning of the next end step."

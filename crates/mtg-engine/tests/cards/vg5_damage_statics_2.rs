@@ -402,6 +402,24 @@ fn vg5_popular_entertainer() {
             assert!(target_choices(t, P0).is_empty());
             offers_to(t, P1, &[obj(a)], &[obj(x), obj(z)]);
             assert_eq!(goaded(t, a), [P1]);
+            // Combat damage to two players at once: a trigger for each of them, about that
+            // player's creatures.
+            let [cmd, a, b, x, y, z] = setup(t);
+            commander(t, cmd);
+            t.answer_targets(P0, &[obj(y)]);
+            t.answer_targets(P0, &[obj(z)]);
+            t.attack(&[(a, pl(P1)), (b, pl(P2))], &[]);
+            t.resolve_all();
+            assert_eq!((t.life(P1), t.life(P2)), (17, 18));
+            assert_eq!(
+                target_choices(t, P0),
+                [vec![obj(x), obj(y)], vec![obj(z)]],
+                "each player's creatures"
+            );
+            assert_eq!(
+                [x, y, z].map(|c| goaded(t, c)),
+                [vec![], vec![P0], vec![P0]]
+            );
         },
     )]);
 }

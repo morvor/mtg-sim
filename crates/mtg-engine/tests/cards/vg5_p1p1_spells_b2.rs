@@ -460,6 +460,76 @@ fn vg5_counters_on_target_with_a_count() {
             t.battlefield(P0, "Hardened Scales");
             cast_resolve(t, P0, n, &[obj(mine)]);
             assert_eq!(plus(t, mine), 9);
+            // "Flashback {8}{G}{G}. This spell costs {X} less to cast this way, where X is
+            // the greatest mana value of a commander you own on the battlefield or in the
+            // command zone."
+            cr!("702.34a", "118.7a");
+            ruling!(
+                "Visions of Dominance",
+                "If your commander is under the control of another player"
+            );
+            ruling!(
+                "Visions of Dominance",
+                "It can't reduce any colored mana required to cast the spell."
+            );
+            let commander = |t: &mut TestGame, id: ObjectId| {
+                t.g.objects[id.0 as usize].is_commander = true;
+                t.g.recompute();
+            };
+            // P0's commander (a Hill Giant under P1's control, or a card in the command
+            // zone), then the lands: one too few, then just enough.
+            let table: &[(&str, bool, &[&str], &str)] = &[
+                (
+                    "Hill Giant",
+                    true,
+                    &["Forest", "Forest", "Wastes", "Wastes", "Wastes"],
+                    "Wastes",
+                ),
+                (
+                    "Craw Wurm",
+                    false,
+                    &["Forest", "Forest", "Wastes"],
+                    "Wastes",
+                ),
+                (
+                    "Autochthon Wurm",
+                    false,
+                    &["Forest", "Wastes", "Wastes"],
+                    "Forest",
+                ),
+            ];
+            for (name, lent, lands, last) in table {
+                let mut t = TestGame::new(2);
+                let target = t.battlefield(P1, "Grizzly Bears");
+                // Not counted: another card, P1's commander, one in P0's graveyard.
+                t.battlefield(P0, "Colossus of Sardia");
+                for id in [
+                    t.battlefield(P1, "Colossus of Sardia"),
+                    t.graveyard(P0, "Colossus of Sardia"),
+                ] {
+                    commander(&mut t, id);
+                }
+                let mine = if *lent {
+                    owned_by(&mut t, P0, P1, name)
+                } else {
+                    place_card(&mut t.g, P0, mtg_engine::card::card(name), Zone::Command)
+                };
+                commander(&mut t, mine);
+                for l in *lands {
+                    t.battlefield(P0, l);
+                }
+                let c = t.graveyard(P0, n);
+                let r = t.cast(P0, c).method(flashback()).target(target).try_go();
+                assert!(r.is_err(), "{name}: one short");
+                t.clear_answers();
+                t.battlefield(P0, last);
+                t.cast(P0, c).method(flashback()).target(target).go();
+                let left = if *name == "Autochthon Wurm" { 2 } else { 0 };
+                assert_eq!(open_mana(&t, P0), left, "{name}");
+                t.resolve_all();
+                assert_eq!(plus(&t, target), 2);
+                assert!(t.in_exile(n));
+            }
         }),
         ("Study the Classics", |t, n| {
             // "Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on
@@ -726,6 +796,26 @@ fn vg5_counters_on_each_creature() {
                 assert!(!kw(&mut t, mine, k));
                 assert_eq!(theirs.map(|x| plus(&t, x)), [1, 1]);
             }
+            // "Flashback {1}{W}"
+            cr!("702.34a");
+            let mut t = TestGame::new(2);
+            let mine = t.battlefield(P0, "Hill Giant");
+            let c = t.graveyard(P0, n);
+            t.battlefield(P0, "Plains");
+            for enough in [false, true] {
+                t.answer_targets(P0, &[pl(P0)]);
+                t.answer_targets(P0, &[obj(mine)]);
+                let r = t.cast(P0, c).method(flashback()).try_go();
+                assert_eq!(r.is_ok(), enough, "{{1}}{{W}}");
+                if !enough {
+                    t.clear_answers();
+                    t.battlefield(P0, "Wastes");
+                }
+            }
+            assert_eq!(open_mana(&t, P0), 0);
+            t.resolve_all();
+            assert_eq!(plus(&t, mine), 1);
+            assert!(t.in_exile(n) && !t.in_graveyard(P0, n), "exiled afterward");
         }),
         ("Wild Onslaught", |_, n| {
             // {3}{G} "Kicker {4} / Put a +1/+1 counter on each creature you control. If this spell

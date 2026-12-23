@@ -6,6 +6,7 @@
 
 use super::vg5_common::*;
 use super::vg5_spell_damage::*;
+use super::vg5_spell_tokens::flash_back;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind as K;
@@ -348,6 +349,12 @@ fn damage_set_by_a_reveal_or_mana_spent() {
                 x => panic!("revealed {x}"),
             };
             assert_eq!(hurts(t, &[pl(P0), pl(P1), obj(d.0)]), vec![0, mv, 0]);
+            assert!(
+                !t.asked()
+                    .iter()
+                    .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. })),
+                "nobody chooses the card"
+            );
             assert_eq!(t.hand_size(P1), 4, "it stays in hand");
             assert!(revealed_by(t, P0).is_empty());
             // An empty hand: no damage.
@@ -440,6 +447,25 @@ fn damage_set_by_a_reveal_or_mana_spent() {
             assert_eq!((t.life(P0), t.life(P1)), (28, 15));
             cast(t, n, &["Wastes"; 6], pl(P0), pl(P1));
             assert_eq!((t.hand_size(P0), t.life(P0), t.life(P1)), (5, 28, 15));
+            // A copy of one cast with a single color: no mana was spent to cast the copy.
+            ruling!(
+                "Together as One",
+                "no mana was spent to cast the copy, so the number of colors of mana spent to cast the spell will be zero"
+            );
+            *t = TestGame::new(2);
+            t.lands(P0, "Island", 6);
+            let c = t.hand(P0, n);
+            t.cast(P0, c).target(pl(P0)).target(pl(P1)).go();
+            let spell = t.g.current(c);
+            let copier = pay(t, P0, "Twincast");
+            t.cast(P0, copier).target(spell).go();
+            t.resolve();
+            let state = |t: &TestGame| (t.stack_len(), t.hand_size(P0), t.life(P0), t.life(P1));
+            assert_eq!(state(t), (2, 0, 20, 20), "a copy");
+            t.resolve();
+            assert_eq!(state(t), (1, 0, 20, 20), "the copy's X is 0");
+            t.resolve();
+            assert_eq!(state(t), (0, 1, 21, 19), "the original's is 1");
         }),
     ]);
 }
@@ -554,6 +580,12 @@ fn damage_by_choice_chance_or_trigger() {
             t.g.set_day(true);
             cast_resolve(t, P0, n, &[obj(bears)]);
             assert_eq!(t.g.day, Some(false));
+            // "Flashback {2}{R}{G}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            flash_back(t, n, "2RG", &[obj(bears)]);
+            assert_eq!((t.g.day, pt(t, bears)), (Some(false), (3, 2)));
         }),
         // "Split second. Untap target creature. Until end of turn, it gains reach, hexproof,
         // and \"Whenever this creature becomes tapped, it deals damage equal to its power to

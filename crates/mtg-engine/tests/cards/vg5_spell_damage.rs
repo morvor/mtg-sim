@@ -72,6 +72,18 @@ pub fn has(o: &[Entity], yes: &[Entity], no: &[Entity]) {
     }
 }
 
+/// The fewest and the most objects the most recent choice of objects could take.
+pub fn last_range(t: &TestGame) -> (u32, u32) {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { min, max, .. } => Some((min, max)),
+            _ => None,
+        })
+        .expect("no choice was asked")
+}
+
 /// The untapped lands `p` controls.
 pub fn open_lands(t: &TestGame, p: PlayerId) -> usize {
     t.g.battlefield
@@ -251,10 +263,26 @@ fn spree_outlaws() {
                 t.battlefield(P0, "Wastes");
                 t.cast(P0, c).modes(modes).go();
                 assert_eq!(open_lands(t, P0), 0, "{{1}} for each mode");
+                let choice = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+                    Decision::ChooseModes {
+                        min,
+                        max,
+                        allow_repeat,
+                        ..
+                    } => Some((min, max, allow_repeat)),
+                    _ => None,
+                });
+                assert_eq!(choice, Some((1, 2, false)), "one or both, each once");
                 t.resolve_all();
                 check(t, &o, &not, a, b);
                 assert_eq!(hurt(t, obj(pw)), 0);
             }
+            // Without {1} for a mode it can't be cast at all.
+            *t = TestGame::new(2);
+            setup(t);
+            let c = pay(t, P0, n);
+            assert!(t.cast(P0, c).modes(&[]).try_go().is_err(), "no mode");
+            assert_eq!(open_lands(t, P0), 2, "nothing was paid");
         }),
     ]);
 }
@@ -327,13 +355,13 @@ fn damage_to_any_target() {
             assert!(is_a(t, tok, CardType::Creature) && is_a(t, tok, CardType::Artifact));
             assert!(t.obj_now(tok).chars.has_subtype("Phyrexian"));
             assert_eq!(pt(t, tok), (1, 1), "0/0 with its counter");
-            // Two attackers: the Brontodon can't block, the other creature does.
+            // The Brontodon can't block; the other creature could.
             let a = t.battlefield(P0, "Hill Giant");
-            let b = t.battlefield(P0, "Hill Giant");
             assert!(!t.g.can_block_at_all(d.0) && t.g.can_block_at_all(other));
-            t.attack(&[(a, pl(P1)), (b, pl(P1))], &[(d.0, a), (other, b)]);
+            t.attack(&[(a, pl(P1))], &[(d.0, a)]);
             t.resolve_all();
             assert!(t.on_battlefield(a), "not blocked by the Brontodon");
+            assert_eq!(hurt(t, pl(P1)), 3);
             next_turn(t);
             assert!(t.g.can_block_at_all(d.0), "only this turn");
             // A player: nothing is kept from blocking; it still incubates.
@@ -411,6 +439,9 @@ fn damage_to_any_target() {
             cast_resolve(t, P0, "Mending Hands", &[pl(P1)]);
             cast_resolve(t, P0, n, &[pl(P1)]);
             assert_eq!(hurt(t, pl(P1)), 2 + 5, "a player too");
+            cast_resolve(t, P0, "Mending Hands", &[obj(d.1)]);
+            cast_resolve(t, P0, n, &[obj(d.1)]);
+            assert_eq!(hurt(t, obj(d.1)), 5, "and a planeswalker");
             // You attacked in an earlier turn.
             p0_next_main(t);
             cast_resolve(t, P0, n, &[obj(d.0)]);
@@ -570,17 +601,18 @@ fn damage_to_each() {
             cast_kicked(t, n, 2, &[]);
             assert_eq!(open_lands(t, P0), 0, "kicked: {{2}} more");
             assert_eq!(hurts(t, &es), vec![4, 4, 0, 0, 4, 4]);
-            // One land too few to kick it.
+            // One land too few to kick it: the casting is reversed, and it can be cast
+            // without the kicker.
             *t = TestGame::new(2);
             let es = setup(t);
             let c = pay(t, P0, n);
             t.battlefield(P0, "Wastes");
-            if t.cast(P0, c).kicked(true).try_go().is_err() {
-                t.clear_answers();
-                t.cast(P0, c).kicked(false).go();
-            }
+            assert!(t.cast(P0, c).kicked(true).try_go().is_err(), "{{2}} more");
+            t.clear_answers();
+            assert_eq!(open_lands(t, P0), 3, "nothing was paid");
+            t.cast(P0, c).kicked(false).go();
             t.resolve_all();
-            assert_eq!(hurts(t, &es), vec![1, 1, 0, 0, 1, 1], "can't be kicked");
+            assert_eq!(hurts(t, &es), vec![1, 1, 0, 0, 1, 1], "not kicked");
         }),
         // "Shadowstorm deals 2 damage to each creature with shadow."
         ("Shadowstorm", |t, n| {

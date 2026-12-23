@@ -196,6 +196,11 @@ fn draw_discard_and_create() {
             let ts = toks(t, P0, 4, tok(&["Zombie", "Druid"], (2, 2), &[Black], &[]));
             assert!(ts.iter().all(|x| tapped(t, *x)), "tapped");
             assert_eq!((ntok(t, P1), t.life(P1)), (0, 20));
+            // "Flashback {5}{B}": only the discarded card was put there from the hand.
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            flash_back(t, n, "5B", &[]);
+            assert_eq!((t.hand_size(P0), t.life(P0), ntok(t, P0)), (1, 18, 1));
         }),
     ]);
 }
@@ -234,6 +239,18 @@ fn a_token_for_each_card_or_permanent_of_each_player() {
             assert!(t.on_battlefield(mine));
             let ts = predefined(t, P0, 3, "Treasure");
             spend_treasure(t, *ts.iter().find(|x| **x != tr).unwrap());
+            // "Flashback {8}{R}{R}. This spell costs {X} less to cast this way, where X is
+            // the greatest mana value of a commander you own on the battlefield or in the
+            // command zone."
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            t.battlefield(P1, "Sol Ring");
+            for (p, name) in [(P0, "Craw Wurm"), (P1, "Darksteel Colossus")] {
+                let id = t.battlefield(p, name);
+                t.g.objects[id.0 as usize].is_commander = true;
+            }
+            flash_back(t, n, "2RR", &[]);
+            predefined(t, P0, 1, "Treasure");
         }),
         // "Parley — Each player reveals the top card of their library. For each nonland card
         // revealed this way, you create a 1/1 white Spirit creature token with flying. Then
@@ -577,6 +594,19 @@ fn steal_and_create() {
             assert_eq!((t.life(P1), damage(&t, wall)), (20, 6), "blocked");
             assert_eq!(ntok(&t, P0), 1, "for the battle");
             predefined(&t, P0, 1, "Treasure");
+            // To a planeswalker; and noncombat damage to a player.
+            let mut t = TestGame::new(2);
+            let pw = t.battlefield(P1, "Karn Liberated");
+            let a = t.battlefield(P1, "Hill Giant");
+            cast_resolve(&mut t, P0, n, &[obj(a)]);
+            t.g.deal_damage(a, pl(P1), 3, false);
+            swing(&mut t, &[(a, obj(pw))], &[]);
+            assert_eq!((t.life(P1), t.counters(pw, "loyalty")), (17, 3));
+            assert_eq!(
+                ntok(&t, P0),
+                0,
+                "neither is combat damage to a player or battle"
+            );
         }),
         // "One or two target creatures each gain haste until end of turn. For each of those
         // creatures, create a Monster Role token attached to it."
@@ -806,6 +836,15 @@ fn a_creature_changed_and_a_token() {
             assert_eq!(ntok(t, P0), 1);
             let f = predefined(t, P0, 1, "Food")[0];
             eat(t, f);
+            // P0's creature is gone: no damage, but still a Food.
+            *t = TestGame::new(2);
+            let g = t.battlefield(P0, "Hill Giant");
+            let c = t.battlefield(P1, "Craw Wurm");
+            let s = pay(t, P0, n);
+            t.cast(P0, s).target(g).target(c).go();
+            kill(t, g);
+            t.resolve();
+            assert_eq!((damage(t, c), ntok(t, P0)), (0, 1));
         }),
         // "Target creature you control gains hexproof until end of turn. Create a Royal Role
         // token attached to that creature."

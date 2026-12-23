@@ -156,6 +156,12 @@ fn a_token_for_each() {
             assert_eq!(ntok(t, P0), 2, "creature cards in your graveyard");
             let ts = toks(t, P0, 2, tok(&["Rat"], (1, 1), &[Black], &[]));
             assert!(ts.iter().all(|x| tapped(t, *x)), "tapped");
+            // "Flashback {2}{B}{B}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            t.graveyard(P0, "Memnite");
+            flash_back(t, n, "2BB", &[]);
+            assert_eq!(ntok(t, P0), 1);
         }),
         // "Create X 1/1 white Pegasus creature tokens with flying, where X is your life
         // total."
@@ -585,6 +591,11 @@ fn tokens_with_abilities_and_riders() {
             assert_eq!((red(t), t.life(P1)), (2, 16), "until end of combat");
             t.advance_to(P0, Step::PostcombatMain);
             assert_eq!(red(t), 0);
+            // "Flashback {8}{R}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            flash_back(t, n, "8R", &[]);
+            assert_eq!(ntok(t, P0), 2);
         }),
         // "Create three 2/2 colorless Wizard Soldier creature tokens named Cadet. Empower
         // Jace 2."

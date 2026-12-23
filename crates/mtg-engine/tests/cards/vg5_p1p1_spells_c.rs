@@ -6,6 +6,7 @@
 //! targeted, both sides of every condition and "up to one" declined.
 
 use super::vg5_p1p1_common::*;
+use super::vg5_spell_tokens::flash_back;
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -125,6 +126,12 @@ fn counters_and_keywords_until_end_of_turn() {
                     K::Haste,
                 ],
             );
+            // "Flashback {2}{R}{W}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            let b = board(t);
+            flash_back(t, n, "2RW", &[obj(b.mine)]);
+            assert_eq!((plus(t, b.mine), kw(t, b.mine, K::Haste)), (2, true));
         }),
         // "Put two +1/+1 counters on target creature. / Infusion — If you gained life this
         // turn, that creature also gains trample and indestructible until end of turn."
@@ -218,6 +225,30 @@ fn counters_and_keywords_until_end_of_turn() {
             );
             assert_eq!(plus(t, b.mine), 0);
             assert!(kw(t, b.mine, K::Trample), "it gains trample anyway");
+            // No mana was spent to cast a copy.
+            ruling!(
+                "Infuse with the Elements",
+                "no mana was spent to cast the copy, so the number of colors of mana spent to cast the spell will be zero"
+            );
+            *t = TestGame::new(2);
+            let b = board(t);
+            t.lands(P0, "Forest", 4);
+            let c = t.hand(P0, n);
+            t.cast(P0, c).target(b.mine).go();
+            let spell = t.g.current(c);
+            let copier = pay(t, P0, "Twincast");
+            t.cast(P0, copier).target(spell).go();
+            t.resolve();
+            assert_eq!((t.stack_len(), plus(t, b.mine)), (2, 0), "a copy");
+            t.resolve();
+            assert_eq!(
+                (t.stack_len(), plus(t, b.mine)),
+                (1, 0),
+                "the copy's X is 0"
+            );
+            assert!(kw(t, b.mine, K::Trample));
+            t.resolve();
+            assert_eq!(plus(t, b.mine), 1, "the original's is 1");
         }),
     ]);
 }
@@ -322,6 +353,12 @@ fn counters_with_other_effects_and_up_to_one_target() {
             assert!(plus(t, b.mine) == 0 && tapped(t, b.theirs));
             cast_slots(t, n, &[&[obj(b.other)], &[]]);
             assert_eq!((plus(t, b.mine), plus(t, b.other)), (0, 1));
+            // "Flashback {1}{G}{U}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            let b = board(t);
+            flash_back(t, n, "1GU", &[obj(b.mine), obj(b.theirs)]);
+            assert!(plus(t, b.mine) == 1 && tapped(t, b.theirs));
         }),
         // "Put two +1/+1 counters on target creature you control. It deals damage equal to
         // its power to up to one other target creature."
@@ -677,6 +714,12 @@ fn returned_creatures_with_counters() {
             let servant = t.graveyard(P0, "Servant of the Scale");
             cast_slots(t, n, &[&[obj(servant)]]);
             assert_eq!((plus(t, servant), pt(t, servant)), (2, (2, 2)));
+            // "Flashback {4}{W}"
+            cr!("702.34a");
+            *t = TestGame::new(2);
+            let three = t.graveyard(P0, "Centaur Courser");
+            flash_back(t, n, "4W", &[obj(three)]);
+            assert!(t.on_battlefield(three) && plus(t, three) == 1);
         }),
         // "Return target creature or Vehicle card from your graveyard to the battlefield.
         // Then put two +1/+1 counters on that permanent if you control an artifact and an
@@ -696,6 +739,8 @@ fn returned_creatures_with_counters() {
                 // The returned Vehicle is the artifact.
                 (&["Propaganda"], &[], "Smuggler's Copter", 2),
                 (&["Voltaic Key"], &[], "Smuggler's Copter", 0),
+                // One permanent that is both.
+                (&["Whip of Erebos"], &[], "Grizzly Bears", 2),
             ];
             for (mine, theirs, back, want) in table {
                 *t = TestGame::new(2);
@@ -764,29 +809,20 @@ fn returned_creatures_with_counters() {
             assert!(t.on_battlefield(ballista));
             assert_eq!((plus(t, ballista), pt(t, ballista)), (1, (1, 1)));
             assert_eq!(plus(t, mine), 0);
-            // A total mana value of 4 isn't allowed, on two cards or one; 3 is.
-            for one in [true, false] {
+            // A card with mana value 4 can't be a target, whatever else is. Two cards with
+            // mana value 1 and 3 can't both be: the second isn't kept.
+            for (two, back) in [(true, false), (false, true)] {
                 *t = TestGame::new(2);
                 let elves = t.graveyard(P0, "Llanowar Elves");
                 let courser = t.graveyard(P0, "Centaur Courser");
                 let giant = t.graveyard(P0, "Hill Giant");
-                let four = if one {
-                    vec![giant]
-                } else {
-                    vec![elves, courser]
-                };
-                let es: Vec<Entity> = four.iter().map(|c| obj(*c)).collect();
-                let c = pay(t, P0, n);
-                let _ = t.cast(P0, c).targets(&es).try_go();
-                t.resolve_all();
-                assert!(!four.iter().all(|c| t.on_battlefield(*c)), "4 in total");
+                let first = [obj(elves), obj(courser)];
+                cast_slots(t, n, &[if two { &first } else { &first[1..] }]);
+                offers(t, &first, &[obj(giant)]);
+                assert_eq!(t.on_battlefield(elves), two);
+                assert_eq!(t.on_battlefield(courser), back, "a total of 3, not 4");
+                assert_eq!(plus(t, if two { elves } else { courser }), 1);
             }
-            *t = TestGame::new(2);
-            let elves = t.graveyard(P0, "Llanowar Elves");
-            let courser = t.graveyard(P0, "Centaur Courser");
-            cast_slots(t, n, &[&[obj(courser)]]);
-            assert!(t.on_battlefield(courser) && !t.on_battlefield(elves));
-            assert_eq!(plus(t, courser), 1);
         }),
     ]);
 }

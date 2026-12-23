@@ -401,7 +401,7 @@ fn vg5_modal_counter_spells() {
             cast_modes(&mut t, n, &[2], &[]);
             assert_eq!([P0, P1, P2].map(|p| t.life(p)), [23, 17, 17]);
         }),
-        ("Graceful Restoration", |t, n| {
+        ("Graceful Restoration", |_, n| {
             // "Choose one — / • Return target creature card from your graveyard to the
             // battlefield with an additional +1/+1 counter on it. / • Return up to two target
             // creature cards with power 2 or less from your graveyard to the battlefield."
@@ -461,7 +461,8 @@ fn vg5_modal_counter_spells() {
                 [P0, P1].map(|p| (t.hand_size(p), t.life(p))),
                 [(1, 23), (0, 20)]
             );
-            let fight = |gone: bool| {
+            // `gone`: 1, P0's creature is exiled first; 2, P1's is.
+            let fight = |gone: u8| {
                 let mut t = TestGame::new(2);
                 let mine = t.battlefield(P0, "Hill Giant");
                 let theirs = t.battlefield(P1, "Alpine Grizzly");
@@ -474,17 +475,22 @@ fn vg5_modal_counter_spells() {
                 assert_eq!(slots.len(), 2);
                 assert_eq!(slots[0], [obj(mine)], "a creature you control");
                 offers(&t, &[obj(theirs), obj(wurm)], &[obj(mine), pl(P1)]);
-                if gone {
-                    t.g.move_object(wurm, Zone::Exile, events::MoveCause::Effect, None);
-                }
+                match gone {
+                    1 => {
+                        t.g.move_object(mine, Zone::Exile, events::MoveCause::Effect, None)
+                    }
+                    2 => {
+                        t.g.move_object(wurm, Zone::Exile, events::MoveCause::Effect, None)
+                    }
+                    _ => None,
+                };
                 t.g.resolve_top();
-                assert_eq!(plus(&t, mine), 1);
                 assert_eq!(damage(&t, theirs), 0);
-                let to_wurm = if gone { 0 } else { damage(&t, wurm) };
-                (damage(&t, mine), to_wurm)
+                [mine, wurm].map(|c| (plus(&t, c), damage(&t, c)))
             };
-            assert_eq!(fight(false), (6, 4), "power 4 with the counter");
-            assert_eq!(fight(true), (0, 0), "the counter, but no fight");
+            assert_eq!(fight(0), [(1, 6), (0, 4)], "power 4 with the counter");
+            assert_eq!(fight(1), [(0, 0), (0, 0)], "no counter and no fight");
+            assert_eq!(fight(2), [(1, 0), (0, 0)], "the counter, but no fight");
         }),
         ("Light of Hope", |t, n| {
             // "Choose one — / • You gain 4 life. / • Destroy target enchantment. / • Put a +1/+1
@@ -683,7 +689,17 @@ fn vg5_draconautics_engineer() {
             assert!(refused(t, P0, c, text, &[]), "only once, ever");
             act(t, P0, c, "4/4 red", &[]).expect("{3}{R}");
             t.resolve_all();
-            assert_eq!(tokens(t, P0, "Dinosaur").len(), 1);
+            let red = &[types::Color::Red];
+            let tok = assert_tokens(
+                t,
+                P0,
+                1,
+                "Dinosaur",
+                Some((4, 4)),
+                red,
+                types::CardType::Creature,
+            )[0];
+            assert!(t.obj_now(tok).chars.has_subtype("Dragon") && kw(t, tok, K::Flying));
             // Exiled and returned, it's a new object.
             cast_resolve(t, P0, "Cloudshift", &[obj(c)]);
             let again = t.g.current(c);

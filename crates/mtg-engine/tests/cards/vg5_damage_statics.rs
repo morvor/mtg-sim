@@ -25,8 +25,14 @@ fn vg5_granted_damage_abilities_lords() {
             let mine = t.battlefield(P0, "Metallic Sliver");
             let theirs = t.battlefield(P1, "Venser's Sliver");
             let bears = t.battlefield(P0, "Grizzly Bears");
+            // A Sliver that is no creature (a kindred artifact with changeling).
+            let core = t.battlefield(P0, "Firdoch Core");
             let (giant, wall) = skirmish(t);
             assert_eq!(activated(t, bears).len(), 0, "not a Sliver");
+            assert!(
+                has_act(t, core, "1 damage"),
+                "all Slivers, not all creatures"
+            );
             act(t, P0, mine, "1 damage", &[obj(wall)]).expect("a Sliver");
             offers(
                 t,
@@ -51,6 +57,7 @@ fn vg5_granted_damage_abilities_lords() {
             assert_eq!(activated(t, mine).len(), 1);
             kill(t, second);
             assert_eq!(activated(t, mine).len(), 0);
+            assert!(!has_act(t, core, "1 damage"));
         }),
         ("Bladeback Sliver", |t, n| {
             // "Hellbent — As long as you have no cards in hand, Sliver creatures you control
@@ -64,6 +71,8 @@ fn vg5_granted_damage_abilities_lords() {
             let have =
                 |t: &mut TestGame| [me, mine, theirs, bears].map(|id| activated(t, id).len());
             assert_eq!(have(t), [1, 1, 0, 0], "P1's hand doesn't matter");
+            let core = t.battlefield(P0, "Firdoch Core");
+            assert!(!has_act(t, core, "1 damage"), "a Sliver, but no creature");
             act(t, P0, mine, "1 damage", &[obj(jace)]).expect("hellbent");
             offers(
                 t,
@@ -328,6 +337,12 @@ fn vg5_granted_damage_abilities_conditional() {
             assert_eq!(damage(t, wurm), 1);
             t.g.add_counters(obj(c), "level", 1, None);
             assert_eq!(state(t), ((2, 4), false, true), "level 3");
+            t.g.untap(c);
+            act(t, P0, c, "3 damage", &[obj(wurm)]).expect("{T}");
+            offers(t, &[pl(P0), pl(P1), obj(wurm), obj(c)], &[obj(axe)]);
+            assert!(tapped(t, c));
+            t.resolve_all();
+            assert_eq!(damage(t, wurm), 1 + 3);
             t.g.remove_counters(obj(c), "level", 1);
             assert_eq!(state(t), ((2, 3), true, false), "level 2 again");
             assert!(has_act(t, c, "level up"));
@@ -354,9 +369,11 @@ fn vg5_granted_damage_abilities_conditional() {
             t.answer_targets(P0, &[pl(P1)]);
             etb(t, P0, "Muscle Sliver");
             assert_eq!((t.life(P0), t.life(P1)), (24, 18));
-            // Not a Sliver; an opponent's Sliver; no Lavabelly Sliver.
+            // Not a Sliver; a Sliver that is no creature; an opponent's Sliver; no
+            // Lavabelly Sliver.
             let asked = target_choices(t, P0).len();
             etb(t, P0, "Grizzly Bears");
+            etb(t, P0, "Firdoch Core");
             etb(t, P1, "Metallic Sliver");
             kill(t, me);
             etb(t, P0, "Metallic Sliver");

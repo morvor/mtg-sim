@@ -76,7 +76,7 @@ fn vg5_spells_granting_damage_abilities() {
             after_turn(t);
             assert!(!has_act(t, mine, text));
         }),
-        ("Commando Raid", |t, n| {
+        ("Commando Raid", |_, n| {
             // "Until end of turn, target creature you control gains "When this creature deals
             // combat damage to a player, you may have it deal damage equal to its power to
             // target creature that player controls.""

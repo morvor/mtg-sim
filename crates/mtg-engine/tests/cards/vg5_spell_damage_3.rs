@@ -38,13 +38,14 @@ pub fn next_n(t: &mut TestGame, src: ObjectId, to: Entity, n: u32, others: &[Ent
 }
 
 /// Asserts that P0's most recent mode choice was among `n` modes, one of them or up to
-/// `max`, of which `available` could be chosen.
+/// `max` different ones, of which `available` could be chosen.
 fn chose_modes(t: &TestGame, n: usize, max: u32, available: &[usize]) {
     let c = t.asked().into_iter().rev().find_map(|(p, d)| match d {
         Decision::ChooseModes {
             modes,
             min,
             max,
+            allow_repeat: false,
             available,
             ..
         } if p == P0 => Some((modes.len(), min, max, available)),
@@ -182,11 +183,15 @@ fn modal_damage_or_cards_or_life() {
                 t.answer_choose(P0, &es);
                 let lib = t.library_size(P0);
                 cast_modes(t, n, &[1], &[]);
-                let max = t.asked().into_iter().find_map(|(_, d)| match d {
-                    Decision::ChooseEntities { min, max, .. } => Some((min, max)),
-                    _ => None,
-                });
-                assert_eq!(max, Some((0, 2)), "up to two");
+                let asked: Vec<_> = t
+                    .asked()
+                    .into_iter()
+                    .filter_map(|(_, d)| match d {
+                        Decision::ChooseEntities { min, max, .. } => Some((min, max)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(asked, [(0, 2)], "up to two, chosen once");
                 for (i, h) in hand.iter().enumerate() {
                     let z = if i < k {
                         Zone::Graveyard(P0)
@@ -317,6 +322,8 @@ fn modal_damage_or_pump_or_tap() {
             cast_modes(t, n, &[0], &[]);
             chose_modes(t, 3, 1, &[0, 1, 2]);
             assert_eq!((pt(t, d.0), pt(t, mine)), ((7, 9), (4, 4)));
+            let late = t.battlefield(P1, "Hill Giant");
+            assert_eq!(pt(t, late), (3, 3), "it wasn't there");
             assert!(!tapped(t, d.0) && !tapped(t, mine));
             assert_eq!(deal(t, mine, pl(P1), 1), 1, "no shield");
             after_turn(t);
@@ -367,6 +374,9 @@ fn modal_damage_or_pump_or_tap() {
             cast_modes(t, n, &[2], &[]);
             assert_eq!((pt(t, mine), pt(t, d.0)), ((7, 5), (9, 9)));
             assert!(kw(t, mine, K::Lifelink) && !kw(t, d.0, K::Lifelink));
+            let late = t.battlefield(P0, "Hill Giant");
+            assert_eq!(pt(t, late), (3, 3), "it wasn't there");
+            assert!(!kw(t, late, K::Lifelink));
             assert_eq!(deal(t, mine, obj(d.0), 3), 3);
             assert_eq!(t.life(P0), 23, "lifelink");
             after_turn(t);

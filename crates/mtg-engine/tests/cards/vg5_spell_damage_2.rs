@@ -6,6 +6,8 @@
 
 use super::vg5_common::*;
 use super::vg5_spell_damage::*;
+use mtg_engine::ability::Duration;
+use mtg_engine::casting::grant_play_permission;
 use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::object::{CastMethod, Zone};
@@ -44,7 +46,8 @@ fn damage_equal_to_the_sacrificed_creatures_power() {
                 &[obj(d.0), obj(d.2), obj(e)],
             );
             has(&last_offered(t), &[obj(g), obj(e)], &[obj(d.0)]);
-            assert!(!t.on_battlefield(g) && t.on_battlefield(e), "exactly one");
+            assert_eq!(last_range(t), (1, 1), "exactly one");
+            assert!(!t.on_battlefield(g) && t.on_battlefield(e));
             t.resolve_all();
             assert_eq!(hurts(t, &[pl(P1), obj(d.0), obj(d.1)]), vec![4, 0, 0]);
             assert_eq!(t.life(P0), 24, "its power on the battlefield was 4");
@@ -84,7 +87,8 @@ fn damage_equal_to_the_sacrificed_creatures_power() {
                 &[pl(P0), obj(d.0), obj(d.2), obj(e)],
             );
             has(&last_offered(t), &[obj(g), obj(e)], &[obj(d.0)]);
-            assert!(!t.on_battlefield(g) && t.on_battlefield(e), "exactly one");
+            assert_eq!(last_range(t), (1, 1), "exactly one");
+            assert!(!t.on_battlefield(g) && t.on_battlefield(e));
             t.resolve_all();
             assert_eq!(hurts(t, &[pl(P0), pl(P1), pl(P2)]), vec![0, 0, 4]);
             t.answer_choose(P0, &[obj(e)]);
@@ -320,6 +324,44 @@ fn x_damage_to_a_target() {
             t.resolve_all();
             assert_eq!(hurt(t, pl(P1)), 5);
             assert!(t.in_exile(n), "exiled instead");
+            // No mana was spent to cast a copy, or a spell cast without paying its cost.
+            ruling!(
+                "Kaleidoscorch",
+                "no mana was spent to cast the copy, so the number of colors of mana spent to cast the spell will be zero"
+            );
+            ruling!(
+                "Kaleidoscorch",
+                "If you cast a spell with converge without spending any mana to cast it"
+            );
+            *t = TestGame::new(2);
+            for l in ["Mountain", "Island"] {
+                t.battlefield(P0, l);
+            }
+            let c = t.hand(P0, n);
+            t.cast(P0, c).target(pl(P1)).go();
+            let spell = t.g.current(c);
+            let copier = pay(t, P0, "Twincast");
+            t.cast(P0, copier).target(spell).go();
+            t.resolve();
+            assert_eq!((t.stack_len(), hurt(t, pl(P1))), (2, 0), "a copy");
+            t.resolve();
+            assert_eq!(
+                (t.stack_len(), hurt(t, pl(P1))),
+                (1, 0),
+                "the copy's X is 0"
+            );
+            t.resolve();
+            assert_eq!(
+                (t.stack_len(), hurt(t, pl(P1))),
+                (0, 2),
+                "the original's is 2"
+            );
+            let c = t.exile(P0, n);
+            grant_play_permission(&mut t.g, P0, vec![c], Duration::EndOfTurn, true, None);
+            t.cast(P0, c).method(CastMethod::Free).target(pl(P1)).go();
+            t.resolve_all();
+            assert!(t.g.find_in_zone(Zone::Graveyard(P0), n).len() == 2);
+            assert_eq!(hurt(t, pl(P1)), 2, "cast for free: X is 0");
         }),
         // "Roku's Mastery deals X damage to target creature. If X is 4 or more, scry 2."
         ("Roku's Mastery", |t, n| {
