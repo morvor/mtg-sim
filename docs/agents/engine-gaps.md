@@ -2836,3 +2836,29 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+
+## Left by diff-triage-1 (Dec 23)
+
+- **A graveyard-exile cost only a permanent sacrificed for mana can pay** (S). "Exile a creature card from your
+  graveyard" (Vault Robber, "{1}, {T}, Exile a creature card from your graveyard: Create a Treasure token.") with no
+  creature card there and Reckless Barbarian ("Sacrifice this creature: Add {R}{R}."): the Barbarian sacrificed for the
+  {1} is in the graveyard by the time the cost is paid (CR 601.2g-h, 602.2b), so the cost is payable, but
+  `Game::cost_part_payable` and `cost_order::payable_with_fed_cards` count only the cards there and those the cost's own
+  discards and sacrifices add. Under-offered: the player can activate the mana ability with priority first. The costs
+  comparison doesn't look for it (`costs_export.rs` tags such permanents only when the graveyard has enough cards).
+- **The costs export doesn't say that a card discarded for a cost would be exiled instead** (S, harness only). Under Rest
+  in Peace a card discarded for one part of a cost never reaches the graveyard, so no other part can exile it from there
+  (CR 614.6); `costs_export.rs` marks permanents so (`not_to_graveyard`) but not the cards in hand, and `mtg-tools
+  costs-diff` could then report a cost as payable that isn't. No record compared so far has shown it.
+- **A modal activated ability is listed even when none of its modes has a target** (S, pre-existing). `Game::can_activate`
+  doesn't look at a modal ability's modes: Phoenix Down ("{1}{W}, {T}, Exile this artifact: Choose one — • Return target
+  creature card with mana value 4 or less from your graveyard to the battlefield tapped. • Exile target Skeleton, Spirit,
+  or Zombie.") with nothing to target is among `Game::legal_actions`, and activating it is reversed (CR 700.2a, 734.1;
+  register `castability-is-optimistic`). For a modal spell `can_begin_cast_checking` already counts the modes that can be
+  chosen.
+- **A three-color card whose decks get Wastes never has its third color's lands in the every-card sweep** (S, tooling only).
+  In `mtg-sim`'s `every_card.rs`, `setup`'s `land(i)` is Wastes for every third `i` and otherwise `colors[i %
+  colors.len()]`, so with three colors the third never comes up. Titans' Nest ({1}{B}{G}{U}, with {C} in its text) had
+  only Islands, Swamps and Wastes in its two regular games here and was reported as never legal to cast, though it's
+  verified; with 40 games it was cast. A sweep that covers it could take it off the verified list. Counting only the other
+  lands (`colors[(i - i / 3) % colors.len()]`) would fix it, and changes the decks of two-color cards with Wastes too.
