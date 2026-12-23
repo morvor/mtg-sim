@@ -726,14 +726,15 @@ pub(crate) fn several_kinds(e: &Effect) -> bool {
 }
 
 /// Whether `e` creates tokens anywhere.
-fn has_create(e: &Effect) -> bool {
+pub(crate) fn has_create(e: &Effect) -> bool {
     match e {
         Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
             // Populate creates a token copy (CR 701.36a); "the token created this way".
             | Effect::KeywordAction { action: KeywordAction::Populate, .. } => true,
         Effect::Seq(v) => v.iter().any(has_create),
         Effect::If { then, .. } | Effect::PayOptional { then, .. } => has_create(then),
-        Effect::May { effect, .. } => has_create(effect),
+        // "Create a token ... The token enters tapped and attacking that player."
+        Effect::May { effect, .. } | Effect::TokensJoinCombat { effect, .. } => has_create(effect),
         _ => false,
     }
 }
@@ -745,6 +746,11 @@ pub(crate) fn append_after_create(e: &mut Effect, new: Effect) -> bool {
         Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
             // Populate creates a token copy (CR 701.36a); "the token created this way".
             | Effect::KeywordAction { action: KeywordAction::Populate, .. } => {
+            let c = std::mem::take(e);
+            *e = Effect::Seq(vec![c, new]);
+            true
+        }
+        Effect::TokensJoinCombat { effect, .. } if has_create(effect) => {
             let c = std::mem::take(e);
             *e = Effect::Seq(vec![c, new]);
             true

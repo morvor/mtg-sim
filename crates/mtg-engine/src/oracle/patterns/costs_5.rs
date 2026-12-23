@@ -153,7 +153,7 @@ fn unless_you_pay_its_mana_cost(
     l: &str,
     b: &mut crate::oracle::effects::Builder,
 ) -> Option<Effect> {
-    let (eff, cost) = end(l).rsplit_once(" unless you pay ")?;
+    let (eff, cost) = super::delayed_grammar::split_payment(end(l), " unless you pay ")?;
     let (who, rest) = cost.split_once(" mana cost")?;
     let sel = match who {
         "its" => {

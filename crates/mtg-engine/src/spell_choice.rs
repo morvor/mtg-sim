@@ -114,6 +114,14 @@ pub fn choose_cards_to_cast(
             faces.push((o, castable));
         }
     }
+    // "Any number of spells with total mana value 10 or less" (Primeval Spawn): no spell
+    // with a greater mana value can be among them.
+    if let Some(limit) = total_mana_value_limit(g, what, ctx) {
+        for (card, f) in &mut faces {
+            *f = faces_within_total(g, limit, 0, *card, std::mem::take(f), &[]);
+        }
+        faces.retain(|(_, f)| !f.is_empty());
+    }
     let mut cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
     // CR 724.4: a controlled player can't be made to choose cards from outside the game.
     crate::player_control::visible_choices(g, p, &mut cands);
