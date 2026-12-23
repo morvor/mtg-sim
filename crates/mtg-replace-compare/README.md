@@ -121,7 +121,7 @@ afterwards).
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
-   `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
+   `dig-chosen-then-rest-separate-moves`,
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event`,
    `damage-counters-put-by-different-players-are-separate-events` (no longer: the

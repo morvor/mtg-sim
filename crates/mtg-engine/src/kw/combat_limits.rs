@@ -9,6 +9,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::types::*;
+use std::collections::BTreeSet;
 
 /// `Filter::Custom`: the creature is goaded (CR 701.15).
 pub const GOADED: &str = "restrictions:goaded";
@@ -16,22 +17,6 @@ pub const GOADED: &str = "restrictions:goaded";
 /// `Filter::Custom`: the object's mana value is even / odd (CR 202.3).
 pub const EVEN_MANA_VALUE: &str = "restrictions:even_mana_value";
 pub const ODD_MANA_VALUE: &str = "restrictions:odd_mana_value";
-
-/// Whether an attack against `target` counts for a restriction on the number of attackers
-/// against some players or permanents ([`Restriction::MaxAttackersAgainst`]).
-pub(crate) fn counts_against(
-    g: &Game,
-    target: Entity,
-    player: &Option<PlayerFilter>,
-    object: &Option<Filter>,
-    ctx: &Ctx,
-) -> bool {
-    match (target, player, object) {
-        (Entity::Player(p), Some(pf), _) => g.player_filter_matches(pf, p, ctx),
-        (Entity::Object(o), _, Some(f)) => g.matches(o, f, ctx),
-        _ => false,
-    }
-}
 
 pub struct CombatLimits;
 
@@ -88,14 +73,14 @@ impl KeywordRules for CombatLimits {
                             continue;
                         }
                         let ac = g.obj(a).controller;
-                        let others: Vec<ObjectId> = creatures
+                        let triggers: Vec<ObjectId> = creatures
                             .iter()
                             .copied()
-                            .filter(|o| *o != a && g.matches(*o, triggers, &ctx))
+                            .filter(|o| g.matches(*o, triggers, &ctx))
                             .filter(|o| !same_controller || g.obj(*o).controller == ac)
                             .collect();
-                        if !others.is_empty() {
-                            out.push(AttackRequirement::AttacksIfAnyAttacks(a, others));
+                        if !triggers.is_empty() {
+                            out.push(AttackRequirement::AttacksIfAnyAttacks(a, triggers));
                         }
                     }
                 }
@@ -134,19 +119,13 @@ impl KeywordRules for CombatLimits {
                         return false;
                     }
                 }
-                Restriction::MaxAttackersAgainst { player, object, n } => {
-                    let count = decl
-                        .iter()
-                        .filter(|(_, t)| counts_against(g, *t, player, object, &ctx))
-                        .count();
-                    if count > *n as usize {
-                        return false;
-                    }
-                }
                 _ => {}
             }
         }
-        true
+        let targets = decl.iter().map(|(_, t)| *t).collect();
+        limits_by_target(g, &targets)
+            .iter()
+            .all(|(ts, n)| decl.iter().filter(|(_, t)| ts.contains(t)).count() <= *n)
     }
 
     fn block_declaration_ok(
@@ -178,6 +157,28 @@ impl KeywordRules for CombatLimits {
         }
         true
     }
+}
+
+/// "No more than N creatures can attack [you, ~] each combat" (CR 508.1c): of `targets`,
+/// those each such restriction limits the attackers of together, and its N.
+pub fn limits_by_target(g: &Game, targets: &BTreeSet<Entity>) -> Vec<(Vec<Entity>, usize)> {
+    let mut out = Vec::new();
+    for (s, c, r, _) in g.all_restrictions() {
+        let Restriction::MaxAttackersAgainst { player, object, n } = &r else {
+            continue;
+        };
+        let ctx = Ctx::new(s, c);
+        let limited = |t: &&Entity| match (t, player, object) {
+            (Entity::Player(p), Some(pf), _) => g.player_filter_matches(pf, *p, &ctx),
+            (Entity::Object(o), _, Some(f)) => g.matches(*o, f, &ctx),
+            _ => false,
+        };
+        out.push((
+            targets.iter().filter(limited).copied().collect(),
+            *n as usize,
+        ));
+    }
+    out
 }
 
 inventory::submit! { KeywordRegistration(&CombatLimits) }

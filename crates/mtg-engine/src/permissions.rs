@@ -1038,8 +1038,10 @@ pub fn land_played_with(g: &mut Game, perm: Option<&CastPermission>, land: Objec
             link: c.link,
             ability: c.ability,
         });
-        // "If you do, it gains \"...\"" (CR 400.7i).
-        if let Some(e) = &c.terms.on_land {
+        // "If you do, it gains \"...\"" (CR 400.7i): the permanent, not a card a replacement
+        // effect put into another zone instead.
+        let entered = g.obj(land).zone == crate::object::Zone::Battlefield;
+        if let Some(e) = c.terms.on_land.as_ref().filter(|_| entered) {
             let mut ctx = Ctx::new(c.source, g.obj(land).controller);
             ctx.set_var(vars::IT, vec![Entity::Object(land)]);
             g.exec(e, &mut ctx);

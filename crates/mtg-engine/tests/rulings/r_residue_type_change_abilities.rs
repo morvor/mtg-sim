@@ -232,7 +232,7 @@ fn conditional_requirements_of_creatures_that_cant_attack_ask_nothing() {
 #[test]
 fn wars_toll_with_an_attack_tax_or_a_limit_on_attackers() {
     cr!("508.1d", "508.1c");
-    interp!("requirements-of-creatures-unable-to-attack");
+    interp!("conditional-attack-requirements-in-force");
     let (p1, p2) = (Entity::Player(P1), Entity::Player(P2));
     // War's Toll and Ghostly Prison ("Creatures can't attack you unless their controller pays
     // {2} for each creature they control that's attacking you."): any number may attack P1.
@@ -273,7 +273,7 @@ fn wars_toll_with_an_attack_tax_or_a_limit_on_attackers() {
 #[test]
 fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() {
     cr!("508.1d", "508.1c");
-    interp!("requirements-of-creatures-unable-to-attack");
+    interp!("conditional-attack-requirements-in-force");
     let p1 = Entity::Player(P1);
     for (leader, follower) in [
         // "If a creature you control attacks, this creature also attacks if able."
@@ -290,8 +290,12 @@ fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() 
             t.g.recompute();
             let opts = attack_options(&t.g);
             for d in [&[][..], &[(a, p1)], &[(b, p1)]] {
-                assert!(
+                // (With room for one attacker, it goes to Ekundu Cyclops, which would have to
+                // join the Bears, not to them: the entry's provisional sentence.)
+                let ok = (leader, limit) != ("Grizzly Bears", "Silent Arbiter") || d != [(a, p1)];
+                assert_eq!(
                     attack_declaration_legal(&t.g, &opts, d),
+                    ok,
                     "{leader}, {follower}, {limit}: {d:?}"
                 );
             }
@@ -302,7 +306,7 @@ fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() 
 #[test]
 fn a_creature_that_must_attack_under_wars_toll_takes_the_others_along() {
     cr!("508.1d");
-    interp!("requirements-of-creatures-unable-to-attack");
+    interp!("conditional-attack-requirements-in-force");
     // A creature that must attack, and War's Toll: all of them attack, on a wide board too.
     let p1 = Entity::Player(P1);
     let mut t = TestGame::new(2);

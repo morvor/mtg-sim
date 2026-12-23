@@ -797,8 +797,9 @@ pub enum AttackRequirement {
     AttacksPlayer(ObjectId, PlayerId),
     /// "[creature] attacks [planeswalker or battle] if able" (Gideon Jura).
     AttacksObject(ObjectId, ObjectId),
-    /// "if one of [others] attacks, [creature] attacks if able": disobeyed only if one of
-    /// the others attacks, it doesn't, and it could have joined them ([`AttackCheck`]).
+    /// "if one of [triggers] attacks, [creature] attacks if able": a requirement only of a
+    /// declaration in which one of them attacks ([`requirements_in_force`]). The creature is
+    /// one of them if its own attack meets the condition (War's Toll, Viashino Bey itself).
     AttacksIfAnyAttacks(ObjectId, Vec<ObjectId>),
     /// "[player] must attack [you or a planeswalker you control] with at least one creature
     /// if able": obeyed if a creature that player controls attacks (one of `targets`, if
@@ -822,8 +823,10 @@ impl AttackRequirement {
             AttackRequirement::AttacksWithAny { .. } => None,
         }
     }
-    /// Whether `decl` obeys the requirement, taking a creature that stays home for able to
-    /// join it (see [`AttackCheck::obeys`]).
+    /// Whether the requirement is one only of a declaration that meets its condition.
+    fn conditional(&self) -> bool {
+        matches!(self, AttackRequirement::AttacksIfAnyAttacks(..))
+    }
     fn obeyed_in(&self, g: &Game, decl: &[(ObjectId, Entity)]) -> bool {
         match self {
             AttackRequirement::AttacksWithAny { player, targets } => decl.iter().any(|(a, t)| {
@@ -834,7 +837,10 @@ impl AttackRequirement {
     }
     fn obeyed(&self, decl: &[(ObjectId, Entity)]) -> bool {
         match self {
-            AttackRequirement::Attacks(c) => decl.iter().any(|(a, _)| a == c),
+            // A conditional requirement: once in force.
+            AttackRequirement::Attacks(c) | AttackRequirement::AttacksIfAnyAttacks(c, _) => {
+                decl.iter().any(|(a, _)| a == c)
+            }
             AttackRequirement::AttacksPlayerOtherThan(c, ps) => decl
                 .iter()
                 .any(|(a, t)| a == c && matches!(t, Entity::Player(p) if !ps.contains(p))),
@@ -843,9 +849,6 @@ impl AttackRequirement {
             }
             AttackRequirement::AttacksObject(c, o) => {
                 decl.iter().any(|(a, t)| a == c && *t == Entity::Object(*o))
-            }
-            AttackRequirement::AttacksIfAnyAttacks(c, others) => {
-                decl.iter().any(|(a, _)| a == c) || !decl.iter().any(|(a, _)| others.contains(a))
             }
             // Needs the game (`obeyed_in`).
             AttackRequirement::AttacksWithAny { .. } => false,
@@ -955,45 +958,60 @@ pub fn attack_requirements(g: &Game) -> Vec<AttackRequirement> {
     out
 }
 
-/// What counting the requirements a declaration of attackers obeys looks at (CR 508.1d).
-#[derive(Clone, Copy)]
-struct AttackCheck<'a> {
-    g: &'a Game,
-    rules: &'a AttackRules,
-    options: &'a [(ObjectId, Vec<Entity>)],
-    /// What each creature can attack without a cost the declaration doesn't pay.
-    free: &'a [(ObjectId, Vec<Entity>)],
+/// A requirement a declaration is judged by, and what obeying it counts for.
+type JudgedBy = (AttackRequirement, u32);
+
+/// The requirements `decl` is judged by (CR 508.1d): the unconditional ones, and each
+/// conditional one ("if a creature you control attacks, [it] also attacks if able") whose
+/// condition `decl` meets. One whose condition it doesn't meet asks nothing of it, and
+/// obeying a conditional one never makes up for disobeying an unconditional one, which
+/// applies whatever attacks: each unconditional one counts for more than all the
+/// conditional ones together. Register `conditional-attack-requirements-in-force`.
+fn requirements_in_force(reqs: &[AttackRequirement], decl: &[(ObjectId, Entity)]) -> Vec<JudgedBy> {
+    let in_force: Vec<&AttackRequirement> = reqs
+        .iter()
+        .filter(|r| match r {
+            AttackRequirement::AttacksIfAnyAttacks(_, triggers) => {
+                decl.iter().any(|(a, _)| triggers.contains(a))
+            }
+            _ => true,
+        })
+        .collect();
+    let conditional = in_force.iter().filter(|r| r.conditional()).count() as u32;
+    in_force
+        .into_iter()
+        .map(|r| (r.clone(), if r.conditional() { 1 } else { conditional + 1 }))
+        .collect()
 }
 
-impl AttackCheck<'_> {
-    /// Whether `decl` obeys `r`. "If [another] attacks, [creature] attacks if able" is
-    /// disobeyed only by a creature that could have joined the attack: it can attack
-    /// something without paying a cost the declaration doesn't pay (Ghostly Prison) and
-    /// without breaking a restriction (Silent Arbiter). Register
-    /// `requirements-of-creatures-unable-to-attack`.
-    fn obeys(&self, r: &AttackRequirement, decl: &[(ObjectId, Entity)]) -> bool {
-        r.obeyed_in(self.g, decl)
-            || matches!(r, AttackRequirement::AttacksIfAnyAttacks(c, _)
-                if !self.could_join(*c, decl))
-    }
+/// What the requirements of `judged_by` that `decl` obeys count for together.
+fn obeyed_count(g: &Game, judged_by: &[JudgedBy], decl: &[(ObjectId, Entity)]) -> u32 {
+    judged_by
+        .iter()
+        .filter(|(r, _)| r.obeyed_in(g, decl))
+        .map(|(_, n)| n)
+        .sum()
+}
 
-    /// Whether `c`, not in `decl`, could attack too.
-    fn could_join(&self, c: ObjectId, decl: &[(ObjectId, Entity)]) -> bool {
-        let Some((_, targets)) = self.free.iter().find(|(x, _)| *x == c) else {
-            return false;
-        };
-        let mut joined = decl.to_vec();
-        targets.iter().any(|t| {
-            joined.truncate(decl.len());
-            joined.push((c, *t));
-            attack_restrictions_ok(self.g, self.rules, self.options, &joined)
+/// The creatures that had to attack in `decl` (CR 506.7): those a requirement applied to
+/// as attackers were declared, a conditional one only if another creature's attack met its
+/// condition.
+fn creatures_that_had_to_attack(
+    reqs: &[AttackRequirement],
+    decl: &[(ObjectId, Entity)],
+) -> Vec<ObjectId> {
+    let mut v: Vec<ObjectId> = reqs
+        .iter()
+        .filter(|r| match r {
+            AttackRequirement::AttacksIfAnyAttacks(c, triggers) => {
+                decl.iter().any(|(a, _)| a != c && triggers.contains(a))
+            }
+            _ => true,
         })
-    }
-
-    /// How many of `reqs` `decl` obeys.
-    fn obeyed(&self, reqs: &[AttackRequirement], decl: &[(ObjectId, Entity)]) -> u32 {
-        reqs.iter().filter(|r| self.obeys(r, decl)).count() as u32
-    }
+        .filter_map(|r| r.creature())
+        .collect();
+    v.dedup();
+    v
 }
 
 /// Restrictions that apply to the declaration as a whole (CR 508.1c).
@@ -1002,6 +1020,33 @@ struct AttackRules {
     /// "can't attack unless at least N other creatures attack": the greatest N for each.
     min_others: BTreeMap<ObjectId, u32>,
     max: Option<usize>,
+    /// Everything some creature can attack.
+    targets: BTreeSet<Entity>,
+    /// "No more than N creatures can attack you each combat" (`kw::combat_limits`).
+    limits: Vec<(Vec<Entity>, usize)>,
+}
+
+impl AttackRules {
+    /// At most how many more creatures could attack beside those of `decl`; `None` if it
+    /// already has more than some limit allows (more attackers can't make it legal again).
+    fn room(&self, decl: &[(ObjectId, Entity)]) -> Option<usize> {
+        let room = self
+            .max
+            .map_or(Some(usize::MAX), |m| m.checked_sub(decl.len()))?;
+        let left = self
+            .limits
+            .iter()
+            .map(|(ts, n)| n.checked_sub(decl.iter().filter(|(_, t)| ts.contains(t)).count()))
+            .collect::<Option<Vec<usize>>>()?;
+        let by_target = self.targets.iter().map(|t| {
+            let limits = self.limits.iter().zip(&left);
+            let on_it = limits
+                .filter(|((ts, _), _)| ts.contains(t))
+                .map(|(_, n)| *n);
+            on_it.min().unwrap_or(usize::MAX)
+        });
+        Some(room.min(by_target.fold(0, usize::saturating_add)))
+    }
 }
 
 fn attack_rules(g: &Game, options: &[(ObjectId, Vec<Entity>)]) -> AttackRules {
@@ -1023,10 +1068,13 @@ fn attack_rules(g: &Game, options: &[(ObjectId, Vec<Entity>)]) -> AttackRules {
             _ => None,
         })
         .min();
+    let targets = options.iter().flat_map(|(_, ts)| ts).copied().collect();
     AttackRules {
         cant_alone,
         min_others,
         max,
+        limits: crate::kw::combat_limits::limits_by_target(g, &targets),
+        targets,
     }
 }
 
@@ -1257,31 +1305,63 @@ pub fn total_attack_cost(g: &Game, decl: &[(ObjectId, Entity)]) -> Cost {
     total
 }
 
-/// Searches for a declaration obeying the maximum number of requirements without
-/// disobeying restrictions and without paying any costs (CR 508.1d). Returns (the maximum,
-/// a declaration achieving it with as few attackers as the search finds).
+/// Searches for a legal declaration that needs no payment (CR 508.1c-d). Returns the most
+/// unconditional requirements a declaration can obey without disobeying restrictions and
+/// without paying any costs, and a declaration obeying that many, with as few attackers as
+/// the search finds, that also obeys as many as it can of the conditional requirements its
+/// own attackers bring into force.
 pub fn best_attack(
     g: &Game,
     options: &[(ObjectId, Vec<Entity>)],
     reqs: &[AttackRequirement],
 ) -> (u32, Vec<(ObjectId, Entity)>) {
-    best_attack_paying(g, options, reqs, &[])
+    let unconditional = requirements_in_force(reqs, &[]);
+    let (max, mut decl) = better_attack(g, options, &unconditional, &[], Vec::new());
+    // Each round obeys more of the requirements the last declaration had in force. The
+    // creatures it adds can bring others into force, so it is judged again by its own.
+    for _ in 0..reqs.len() {
+        let judged_by = requirements_in_force(reqs, &decl);
+        if obeys_each_conditional(g, &judged_by, &decl) {
+            break;
+        }
+        let count = obeyed_count(g, &judged_by, &decl);
+        let (more, better) = better_attack(g, options, &judged_by, &[], decl.clone());
+        if more <= count {
+            break;
+        }
+        decl = better;
+    }
+    (max, decl)
 }
 
-/// A creature declared attacking for a cost (CR 508.1h), as [`best_attack_paying`]
-/// counts it: what it attacks, and the restrictions it pays whatever it attacks (its
-/// costs to attack at all), as indices in [`Game::all_restrictions`].
+/// Whether `decl` obeys every conditional requirement of `judged_by`, so that no other
+/// declaration can obey more of them.
+fn obeys_each_conditional(g: &Game, judged_by: &[JudgedBy], decl: &[(ObjectId, Entity)]) -> bool {
+    judged_by
+        .iter()
+        .all(|(r, _)| !r.conditional() || r.obeyed_in(g, decl))
+}
+
+/// A creature declared attacking for a cost (CR 508.1h), as [`better_attack`] counts it:
+/// what it attacks, and the restrictions it pays whatever it attacks (its costs to attack
+/// at all), as indices in [`Game::all_restrictions`].
 type PaidAttack = (ObjectId, Entity, Vec<usize>);
 
-/// What each creature can attack without a cost (a creature isn't required to attack for
-/// one, CR 508.1d), each creature of `paid` also what its paid attack allows (see
-/// [`best_attack_paying`]).
-fn free_attacks(
+/// Searches for a declaration that disobeys no restriction and obeys more of `reqs` than
+/// `start` does (itself one disobeying none), each creature attacking only what needs no
+/// cost, but for those of `paid`, also free to make their paid attack, or to attack
+/// whatever needs no cost beyond their costs to attack at all. Returns what the best found
+/// (`start` if none obeys more) obeys, and that declaration.
+fn better_attack(
     g: &Game,
     options: &[(ObjectId, Vec<Entity>)],
+    reqs: &[JudgedBy],
     paid: &[PaidAttack],
-) -> Vec<(ObjectId, Vec<Entity>)> {
-    options
+    start: Vec<(ObjectId, Entity)>,
+) -> (u32, Vec<(ObjectId, Entity)>) {
+    let rules = attack_rules(g, options);
+    // Creatures that can't attack without paying a cost aren't required to (CR 508.1d).
+    let free: Vec<(ObjectId, Vec<Entity>)> = options
         .iter()
         .map(|(c, ts)| {
             let paying = paid.iter().find(|(p, _, _)| p == c);
@@ -1299,25 +1379,8 @@ fn free_attacks(
                     .collect::<Vec<_>>(),
             )
         })
-        .collect()
-}
-
-/// How many of `reqs` a declaration of no attackers obeys.
-fn obeyed_nobody(g: &Game, reqs: &[AttackRequirement]) -> u32 {
-    reqs.iter().filter(|r| r.obeyed_in(g, &[])).count() as u32
-}
-
-/// [`best_attack`], with each creature of `paid` also free to make its paid attack, or to
-/// attack whatever needs no cost beyond its costs to attack at all.
-fn best_attack_paying(
-    g: &Game,
-    options: &[(ObjectId, Vec<Entity>)],
-    reqs: &[AttackRequirement],
-    paid: &[PaidAttack],
-) -> (u32, Vec<(ObjectId, Entity)>) {
-    let rules = attack_rules(g, options);
-    let free = free_attacks(g, options, paid);
-    let mut best = (obeyed_nobody(g, reqs), Vec::new());
+        .collect();
+    let mut best = (obeyed_count(g, reqs, &start), start);
     // On a large board, interchangeable creatures side by side: the search tries each way
     // of splitting them among what they can attack once (see `attacker_keys`).
     let (free, same) = if free
@@ -1339,25 +1402,13 @@ fn best_attack_paying(
     // ("No more than one creature can attack each combat"), the maximum must still be
     // found, or a declaration obeying fewer requirements (even none) would be accepted
     // (CR 508.1d).
-    // They're also where the search starts with "if [another] attacks, [creature] attacks
-    // if able" requirements, whose bound is loose (`AttackSearch::bound`).
     let limited = space > 100_000.0;
-    let check = AttackCheck {
-        g,
-        rules: &rules,
-        options,
-        free: &free,
-    };
-    if limited
-        || reqs
-            .iter()
-            .any(|r| matches!(r, AttackRequirement::AttacksIfAnyAttacks(..)))
-    {
+    if limited {
         for decl in [
             greedy_attack(&free, reqs),
             greedy_legal_attack(g, &rules, options, &free, reqs),
         ] {
-            let n = check.obeyed(reqs, &decl);
+            let n = obeyed_count(g, reqs, &decl);
             if n > best.0 && attack_restrictions_ok(g, &rules, options, &decl) {
                 best = (n, decl);
             }
@@ -1367,16 +1418,23 @@ fn best_attack_paying(
     // creature's own requirements its best choice obeys. Requirements on a player's
     // declaration as a whole are counted as the search goes, while a creature left could
     // still obey them (`AttackSearch::open_whole`).
+    let bounds: Vec<u32> = free
+        .iter()
+        .map(|(c, ts)| attack_bound(reqs, *c, ts))
+        .collect();
     let mut suffix = vec![0; free.len() + 1];
     for i in (0..free.len()).rev() {
-        suffix[i] = suffix[i + 1] + attack_bound(reqs, free[i].0, &free[i].1);
+        suffix[i] = suffix[i + 1] + bounds[i];
     }
     let search = AttackSearch {
-        check,
+        g,
+        rules: &rules,
+        options,
+        free: &free,
         same: &same,
         reqs,
+        bounds: &bounds,
         suffix: &suffix,
-        limits: declaration_limits(g, &free),
     };
     let mut budget = if limited { SEARCH_BUDGET } else { u64::MAX };
     search.dfs(
@@ -1397,37 +1455,36 @@ const SEARCH_BUDGET: u64 = 200_000;
 /// interchangeable creatures.
 const GROUPING_THRESHOLD: f64 = 4096.0;
 
-/// What the creature's own requirements its best choice obeys: attacking one of
-/// `targets`, or not attacking ("if one of [others] attacks, [it] attacks if able" is
-/// obeyed then if none of them does).
-fn attack_bound(reqs: &[AttackRequirement], c: ObjectId, targets: &[Entity]) -> u32 {
-    let mine: Vec<&AttackRequirement> = reqs.iter().filter(|r| r.creature() == Some(c)).collect();
-    let obeyed = |d: &[(ObjectId, Entity)]| mine.iter().filter(|r| r.obeyed(d)).count() as u32;
+/// What the own requirements of `c` that attacking `t` obeys count for together.
+fn obeyed_by_attacking(reqs: &[JudgedBy], c: ObjectId, t: Entity) -> u32 {
+    reqs.iter()
+        .filter(|(r, _)| r.creature() == Some(c) && r.obeyed(&[(c, t)]))
+        .map(|(_, n)| n)
+        .sum()
+}
+
+/// What the creature's own requirements its best choice of `targets` obeys count for (none
+/// is obeyed by not attacking).
+fn attack_bound(reqs: &[JudgedBy], c: ObjectId, targets: &[Entity]) -> u32 {
     targets
         .iter()
-        .map(|t| obeyed(&[(c, *t)]))
-        .chain(std::iter::once(obeyed(&[])))
+        .map(|t| obeyed_by_attacking(reqs, c, *t))
         .max()
         .unwrap_or(0)
 }
 
 /// A greedy declaration: every creature with requirements attacks what obeys the most of
 /// them.
-fn greedy_attack(
-    free: &[(ObjectId, Vec<Entity>)],
-    reqs: &[AttackRequirement],
-) -> Vec<(ObjectId, Entity)> {
+fn greedy_attack(free: &[(ObjectId, Vec<Entity>)], reqs: &[JudgedBy]) -> Vec<(ObjectId, Entity)> {
     let mut decl = Vec::new();
     for (c, ts) in free {
-        let mine: Vec<&AttackRequirement> =
-            reqs.iter().filter(|r| r.creature() == Some(*c)).collect();
-        if mine.is_empty() {
+        if !reqs.iter().any(|(r, _)| r.creature() == Some(*c)) {
             continue;
         }
         let t = ts
             .iter()
             .copied()
-            .max_by_key(|t| mine.iter().filter(|r| r.obeyed(&[(*c, *t)])).count());
+            .max_by_key(|t| obeyed_by_attacking(reqs, *c, *t));
         if let Some(t) = t {
             decl.push((*c, t));
         }
@@ -1436,31 +1493,29 @@ fn greedy_attack(
 }
 
 /// A greedy declaration that breaks no restriction: each creature with requirements in
-/// turn attacks, of what it can attack, what obeys the most of them while the declaration
-/// so far breaks no restriction ("No more than two creatures can attack you each combat":
-/// the third attacks another player), or doesn't attack; those left out are tried once
-/// more after the others ("can't attack alone").
+/// turn, those whose requirements count for most first, attacks, of what it can attack,
+/// what obeys the most of them while the declaration so far breaks no restriction ("No
+/// more than two creatures can attack you each combat": the third attacks another player),
+/// or doesn't attack; those left out are tried once more after the others ("can't attack
+/// alone").
 fn greedy_legal_attack(
     g: &Game,
     rules: &AttackRules,
     options: &[(ObjectId, Vec<Entity>)],
     free: &[(ObjectId, Vec<Entity>)],
-    reqs: &[AttackRequirement],
+    reqs: &[JudgedBy],
 ) -> Vec<(ObjectId, Entity)> {
     let mut decl = Vec::new();
     let mut left: Vec<usize> = (0..free.len())
-        .filter(|i| reqs.iter().any(|r| r.creature() == Some(free[*i].0)))
+        .filter(|i| reqs.iter().any(|(r, _)| r.creature() == Some(free[*i].0)))
         .collect();
+    left.sort_by_key(|i| std::cmp::Reverse(attack_bound(reqs, free[*i].0, &free[*i].1)));
     for _ in 0..2 {
         let mut skipped = Vec::new();
         for i in left {
             let (c, ts) = &free[i];
-            let mine: Vec<&AttackRequirement> =
-                reqs.iter().filter(|r| r.creature() == Some(*c)).collect();
             let mut ts = ts.clone();
-            ts.sort_by_key(|t| {
-                std::cmp::Reverse(mine.iter().filter(|r| r.obeyed(&[(*c, *t)])).count())
-            });
+            ts.sort_by_key(|t| std::cmp::Reverse(obeyed_by_attacking(reqs, *c, *t)));
             let placed = ts.into_iter().any(|t| {
                 decl.push((*c, t));
                 attack_restrictions_ok(g, rules, options, &decl) || {
@@ -1537,14 +1592,14 @@ fn chars_key(g: &Game, id: ObjectId) -> String {
 /// obeyed nor whether a restriction is disobeyed), so the search tries each way of
 /// splitting them among what they can attack once (CR 508.1d). Equal keys need the same
 /// controller, characteristics, counters, choices, requirements and restrictions. A
-/// creature with something attached to it, one making a paid attack, and one in an "if
-/// one of [others] attacks, [it] attacks if able" requirement each get a key of their own.
+/// creature with something attached to it and one making a paid attack each get a key of
+/// their own.
 fn attacker_keys(
     g: &Game,
     rules: &AttackRules,
     options: &[(ObjectId, Vec<Entity>)],
     free: &[(ObjectId, Vec<Entity>)],
-    reqs: &[AttackRequirement],
+    reqs: &[JudgedBy],
     paid: &[PaidAttack],
 ) -> Vec<String> {
     // The restrictions on the declaration as a whole that apply to particular creatures.
@@ -1561,25 +1616,24 @@ fn attacker_keys(
     free.iter()
         .map(|(c, ts)| {
             let unique = paid.iter().any(|(p, _, _)| p == c)
-                || !g.attachments_of(Entity::Object(*c)).is_empty()
-                || reqs.iter().any(|r| {
-                    matches!(r, AttackRequirement::AttacksIfAnyAttacks(x, others)
-                        if x == c || others.contains(c))
-                });
+                || !g.attachments_of(Entity::Object(*c)).is_empty();
             if unique {
                 return format!("#{}", c.0);
             }
             let mut mine: Vec<String> = reqs
                 .iter()
-                .filter(|r| r.creature() == Some(*c))
-                .map(|r| match r {
-                    AttackRequirement::Attacks(_) => "attacks".to_string(),
-                    AttackRequirement::AttacksPlayerOtherThan(_, ps) => {
-                        format!("other than {ps:?}")
+                .filter(|(r, _)| r.creature() == Some(*c))
+                .map(|(r, n)| match r {
+                    // The conditional ones are in force: "[it] attacks", for less.
+                    AttackRequirement::Attacks(_) | AttackRequirement::AttacksIfAnyAttacks(..) => {
+                        format!("{n}: attacks")
                     }
-                    AttackRequirement::AttacksPlayer(_, p) => format!("player {p:?}"),
-                    AttackRequirement::AttacksObject(_, o) => format!("object {o:?}"),
-                    other => format!("{other:?}"),
+                    AttackRequirement::AttacksPlayerOtherThan(_, ps) => {
+                        format!("{n}: other than {ps:?}")
+                    }
+                    AttackRequirement::AttacksPlayer(_, p) => format!("{n}: player {p:?}"),
+                    AttackRequirement::AttacksObject(_, o) => format!("{n}: object {o:?}"),
+                    AttackRequirement::AttacksWithAny { .. } => format!("{n}: {r:?}"),
                 })
                 .collect();
             mine.sort();
@@ -1623,95 +1677,49 @@ fn attacker_keys(
         .collect()
 }
 
-/// The restrictions on a declaration of attackers that adding attackers can't mend: of the
-/// attacks of `attacks`, no more than `most` can be made together.
-struct DeclarationLimit {
-    attacks: std::collections::BTreeSet<(ObjectId, Entity)>,
-    most: usize,
-    /// "~ can only attack alone": the limit counts every attacker once one of `attacks`
-    /// is among them.
-    alone: bool,
-}
-
-/// Those restrictions, for the attacks the creatures of `free` can make: "No more than
-/// two creatures can attack you each combat" (Crawlspace) and "~ can only attack alone"
-/// (as `kw::combat_limits` checks them on a finished declaration).
-fn declaration_limits(g: &Game, free: &[(ObjectId, Vec<Entity>)]) -> Vec<DeclarationLimit> {
-    let attacks = |counts: &dyn Fn(ObjectId, Entity) -> bool| {
-        free.iter()
-            .flat_map(|(c, ts)| ts.iter().map(|t| (*c, *t)))
-            .filter(|(c, t)| counts(*c, *t))
-            .collect::<std::collections::BTreeSet<_>>()
-    };
-    g.all_restrictions()
-        .into_iter()
-        .filter_map(|(s, c, r, locked)| {
-            let ctx = Ctx::new(s, c);
-            match &r {
-                Restriction::AttackOnlyAlone(f) => Some(DeclarationLimit {
-                    attacks: attacks(&|a, _| g.restriction_applies(a, f, &ctx, &locked)),
-                    most: 1,
-                    alone: true,
-                }),
-                Restriction::MaxAttackersAgainst { player, object, n } => Some(DeclarationLimit {
-                    attacks: attacks(&|_, t| {
-                        crate::kw::combat_limits::counts_against(g, t, player, object, &ctx)
-                    }),
-                    most: *n as usize,
-                    alone: false,
-                }),
-                _ => None,
-            }
-        })
-        .filter(|l| !l.attacks.is_empty())
-        .collect()
-}
-
-impl DeclarationLimit {
-    /// Whether `decl` breaks it, knowing that it didn't without its last attack.
-    fn broken(&self, decl: &[(ObjectId, Entity)]) -> bool {
-        if !self.alone && decl.last().is_none_or(|a| !self.attacks.contains(a)) {
-            return false;
-        }
-        let n = decl.iter().filter(|a| self.attacks.contains(a)).count();
-        if self.alone {
-            n > 0 && decl.len() > self.most
-        } else {
-            n > self.most
-        }
-    }
-}
-
 /// A search for the declaration of attackers obeying the most requirements (CR 508.1d).
 struct AttackSearch<'a> {
-    /// Its `free` has interchangeable creatures side by side.
-    check: AttackCheck<'a>,
+    g: &'a Game,
+    rules: &'a AttackRules,
+    options: &'a [(ObjectId, Vec<Entity>)],
+    /// Each creature with what it can attack without a cost, interchangeable creatures
+    /// side by side.
+    free: &'a [(ObjectId, Vec<Entity>)],
     /// Whether each creature is interchangeable with the one before it.
     same: &'a [bool],
-    reqs: &'a [AttackRequirement],
-    /// What the own requirements of the creatures from index i on can still obey.
+    reqs: &'a [JudgedBy],
+    /// What the own requirements each creature can obey count for.
+    bounds: &'a [u32],
+    /// What those of the creatures from index i on count for together.
     suffix: &'a [u32],
-    /// Limits checked as the search goes, not only on finished declarations: "if one
-    /// attacks, all attack" requirements make the bound loose (War's Toll), so without
-    /// this a limit on the attackers against each player (Crawlspace) left nothing to cut.
-    limits: Vec<DeclarationLimit>,
 }
 
 impl AttackSearch<'_> {
-    /// The requirements on a player's declaration as a whole ("each opponent must attack
-    /// you or a planeswalker you control with at least one creature if able") that `cur`
-    /// doesn't obey and a creature from index `i` on could still obey (CR 508.1d). No
+    /// What the own requirements of the creatures from index `i` on can count for with
+    /// `room` of them attacking at most (`AttackRules::room`).
+    fn open_own(&self, i: usize, room: usize) -> u32 {
+        if room >= self.free.len() - i {
+            return self.suffix[i];
+        }
+        let mut most = self.bounds[i..].to_vec();
+        most.sort_unstable_by(|a, b| b.cmp(a));
+        most[..room].iter().sum()
+    }
+
+    /// What the requirements on a player's declaration as a whole ("each opponent must
+    /// attack you or a planeswalker you control with at least one creature if able") count
+    /// for that `cur` doesn't obey and a creature from index `i` on could still obey. No
     /// greedy start places a creature for them, so the bound counts one only while a
     /// creature left could obey it; counted always, the budget went on the declarations
     /// in which a creature early in the search that alone could obey it doesn't attack.
     fn open_whole(&self, i: usize, cur: &[(ObjectId, Entity)]) -> u32 {
         self.reqs
             .iter()
-            .filter(|r| match r {
+            .filter(|(r, _)| match r {
                 AttackRequirement::AttacksWithAny { player, targets } => {
-                    !r.obeyed_in(self.check.g, cur)
-                        && self.check.free[i..].iter().any(|(c, ts)| {
-                            self.check.g.obj(*c).controller == *player
+                    !r.obeyed_in(self.g, cur)
+                        && self.free[i..].iter().any(|(c, ts)| {
+                            self.g.obj(*c).controller == *player
                                 && ts
                                     .iter()
                                     .any(|t| targets.as_ref().is_none_or(|v| v.contains(t)))
@@ -1719,24 +1727,8 @@ impl AttackSearch<'_> {
                 }
                 _ => false,
             })
-            .count() as u32
-    }
-
-    /// The most requirements a declaration can obey that extends `cur` with creatures from
-    /// index `i` on. "If [another] attacks, [creature] attacks if able" always counts for a
-    /// creature already passed over: with more attackers it may be unable to join them.
-    fn bound(&self, i: usize, cur: &[(ObjectId, Entity)]) -> u32 {
-        let left = &self.check.free[i..];
-        let passed = self
-            .reqs
-            .iter()
-            .filter(|r| match r.creature() {
-                Some(c) if left.iter().any(|(x, _)| *x == c) => false,
-                _ if matches!(r, AttackRequirement::AttacksIfAnyAttacks(..)) => true,
-                _ => r.obeyed_in(self.check.g, cur),
-            })
-            .count() as u32;
-        passed + self.suffix[i] + self.open_whole(i, cur)
+            .map(|(_, n)| n)
+            .sum()
     }
 
     /// Tries the choices of the creatures from `i` on (`chosen[j]`: 0 for not attacking,
@@ -1753,32 +1745,22 @@ impl AttackSearch<'_> {
             return;
         }
         *budget -= 1;
-        // More attackers than a "no more than N creatures can attack" restriction allows:
-        // adding attackers can't make it legal again.
-        if self.check.rules.max.is_some_and(|m| cur.len() > m)
-            || self.limits.iter().any(|l| l.broken(cur))
-        {
+        let Some(room) = self.rules.room(cur) else {
             return;
-        }
-        // Prune branches that can't beat the best found (the empty declaration is always a
-        // candidate, so `best` is always a legal declaration).
-        if self.bound(i, cur) <= best.0 {
-            return;
-        }
-        let AttackCheck {
-            g,
-            rules,
-            options,
-            free,
-        } = self.check;
-        if i == free.len() {
-            let n = self.check.obeyed(self.reqs, cur);
-            if n > best.0 && attack_restrictions_ok(g, rules, options, cur) {
-                *best = (n, cur.clone());
+        };
+        let now = obeyed_count(self.g, self.reqs, cur);
+        if i == self.free.len() {
+            if now > best.0 && attack_restrictions_ok(self.g, self.rules, self.options, cur) {
+                *best = (now, cur.clone());
             }
             return;
         }
-        let (c, ts) = &free[i];
+        // Prune branches that can't beat the best found (which disobeys no restriction: the
+        // search starts from a declaration that disobeys none).
+        if now + self.open_own(i, room) + self.open_whole(i, cur) <= best.0 {
+            return;
+        }
+        let (c, ts) = &self.free[i];
         // The interchangeable creature before it made choice `lo`: it makes that one or a
         // later one, so each split of the group is tried once.
         let lo = if self.same[i] { chosen[i - 1] } else { 0 };
@@ -1818,14 +1800,7 @@ pub(crate) fn attack_declaration_legal_with(
     if !attack_restrictions_ok(g, &rules, options, decl) {
         return false;
     }
-    let obeyed = AttackCheck {
-        g,
-        rules: &rules,
-        options,
-        free: &free_attacks(g, options, &[]),
-    }
-    .obeyed(reqs, decl);
-    if obeyed < max {
+    if obeyed_count(g, &requirements_in_force(reqs, &[]), decl) < max {
         return false;
     }
     // A player isn't required to pay a cost to obey a requirement (CR 508.1d), so `max`
@@ -1856,7 +1831,15 @@ pub(crate) fn attack_declaration_legal_with(
         }
         paid.push((*a, *t, at_all.unwrap_or_default()));
     }
-    paid.is_empty() || obeyed >= best_attack_paying(g, options, reqs, &paid).0
+    // The conditional requirements its attackers bring into force ("if a creature you
+    // control attacks, [it] also attacks if able") bind it the same way: no declaration
+    // paying no other cost may obey more of them (and as many unconditional ones).
+    let judged_by = requirements_in_force(reqs, decl);
+    if paid.is_empty() && obeys_each_conditional(g, &judged_by, decl) {
+        return true;
+    }
+    let (most, _) = better_attack(g, options, &judged_by, &paid, decl.to_vec());
+    obeyed_count(g, &judged_by, decl) >= most
 }
 
 /// Declare attackers step turn-based action (CR 508.1).
@@ -1914,11 +1897,7 @@ pub fn declare_attackers_step(g: &mut Game) {
             _ => best.clone(),
         }
     };
-    let had_to: Vec<ObjectId> = {
-        let mut v: Vec<ObjectId> = reqs.iter().filter_map(|r| r.creature()).collect();
-        v.dedup();
-        v
-    };
+    let had_to = creatures_that_had_to_attack(&reqs, &declared);
     // Costs may fail to be paid; keep a snapshot to return to (CR 508.1).
     let may_cost = !total_attack_cost(g, &declared).is_free()
         || declared.iter().any(|(a, _)| {
@@ -1933,6 +1912,7 @@ pub fn declare_attackers_step(g: &mut Game) {
             // CR 508.1j / 734: the costs couldn't be paid; return to the moment before the
             // declaration and declare a legal attack that needs no payment.
             g.roll_back(snapshot);
+            let had_to = creatures_that_had_to_attack(&reqs, &best);
             perform_attack_declaration(g, ap, best, &had_to, false);
         }
     }

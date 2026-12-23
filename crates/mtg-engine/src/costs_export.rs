@@ -612,11 +612,26 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
                 } else {
                     &g.players[p.idx()].graveyard
                 };
-                let objs: Vec<ObjectId> = list
+                let mut objs: Vec<ObjectId> = list
                     .iter()
                     .copied()
                     .filter(|o| g.matches(*o, filter, ctx))
                     .collect();
+                // A permanent sacrificed for its own mana first is among the cards there as
+                // the cost is paid (Reckless Barbarian for Vault Robber's {1}, CR 601.2g-h).
+                // Only when the graveyard has enough without it: the engine doesn't offer a
+                // payment that needs it (docs/agents/engine-gaps.md).
+                if *zone == ZoneKind::Graveyard && objs.len() as u64 >= count_of(g, count, ctx)? {
+                    let f = crate::cost_order::anywhere(filter);
+                    objs.extend(g.battlefield.iter().copied().filter(|o| {
+                        let ob = g.obj(*o);
+                        ob.owner == p
+                            && ob.controller == p
+                            && !ob.is_token()
+                            && sacrificed_for_its_mana(g, *o)
+                            && g.matches(*o, &f, ctx)
+                    }));
+                }
                 let t = tags.tag(objs);
                 let key = if *zone == ZoneKind::Hand {
                     "exile_hand"
@@ -646,6 +661,14 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
         m.insert("other".into(), json!(other));
     }
     Ok(J::Object(m))
+}
+
+/// Whether `o` has a mana ability that costs sacrificing it.
+fn sacrificed_for_its_mana(g: &Game, o: ObjectId) -> bool {
+    g.obj(o).chars.abilities.iter().any(|a| {
+        matches!(&a.kind, AbilityKind::Activated(x)
+            if x.is_mana_ability && x.cost.parts.iter().any(|c| matches!(c, CostPart::SacrificeSelf)))
+    })
 }
 
 /// A cost a cost-changing effect adds (an increase): only mana, life and loyalty (objects
@@ -815,6 +838,22 @@ fn mana_ability(
     })))
 }
 
+/// Whether something would put `o` somewhere else than into its owner's graveyard if `p`
+/// sacrificed it now (Rest in Peace, CR 614.6): no part of the cost can then exile its card
+/// from there.
+fn put_elsewhere_if_sacrificed(g: &Game, p: PlayerId, o: &GameObject) -> bool {
+    use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
+    g.has_replacement_for(&ReplEvent::Move(MoveEv {
+        obj: o.id,
+        to: Zone::Graveyard(o.owner),
+        pos: LibraryPosition::Top,
+        cause: crate::events::MoveCause::Sacrifice,
+        by: Some(p),
+        etb: EtbInfo::default(),
+        source: None,
+    }))
+}
+
 fn export_permanent(
     g: &Game,
     p: PlayerId,
@@ -863,6 +902,8 @@ fn export_permanent(
         "colors": colors(c),
         "snow": c.has_supertype(Supertype::Snow),
         "token": o.is_token(),
+        "owner": pid(o.owner),
+        "not_to_graveyard": put_elsewhere_if_sacrificed(g, p, o),
         "mana_value": g.mana_value_of(o.id),
         "power": o.power(),
         "tapped": o.tapped,
@@ -1655,6 +1696,23 @@ fn payment_json(
         .filter(|o| !pl.graveyard.contains(o))
         .map(|o| oid(*o))
         .collect();
+    // Cards the payment put into the payer's graveyard and then exiled from it (Blood
+    // Vassal sacrificed for mana, then exiled for delve; a card discarded for one part of
+    // the cost, then exiled for another; CR 601.2g-h), by the permanent or the card in hand
+    // each was.
+    let next = |o: ObjectId| g.obj(o).next;
+    let fed_gone: Vec<u32> = pd
+        .perms
+        .keys()
+        .chain(&pd.hand)
+        .filter(|o| {
+            next(**o).is_some_and(|c| {
+                g.obj(c).zone == Zone::Graveyard(p)
+                    && next(c).is_some_and(|e| g.obj(e).zone == Zone::Exile)
+            })
+        })
+        .map(|o| oid(*o))
+        .collect();
     let mut j = json!({
         "ok": paid.is_ok(),
         "mana_abilities": activated,
@@ -1665,6 +1723,7 @@ fn payment_json(
         "untapped": untapped,
         "hand_gone": hand_gone,
         "graveyard_gone": gy_gone,
+        "fed_gone": fed_gone,
         "life_lost": pd.life - pl.life,
         "pool_after": pl.mana_pool.mana.iter().map(|m| mana_type(m.ty)).collect::<Vec<_>>(),
     });
