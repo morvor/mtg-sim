@@ -1874,7 +1874,7 @@ impl Game {
             .map(|c| crate::kw::play_permission_terms::lands_enter_tapped(self, card, c.source, p));
         crate::permissions::record_use(self, permission);
         self.play_grants.retain(|g| g.object != card);
-        let mut new = self.move_object_ev(MoveEv {
+        let new = self.move_object_ev(MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: LibraryPosition::Top,
@@ -1890,36 +1890,12 @@ impl Game {
         if let Some(id) = tapped {
             crate::kw::play_permission_terms::end_lands_enter_tapped(self, id);
         }
-        // A land whose own replacement puts it onto the battlefield in place of the move
-        // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
-        // battlefield.") was still played (CR 305.1, 701.18a): the permanent it became is
-        // the one the card's move onto the battlefield made, even if it has left again
-        // since (Land Equilibrium's "then sacrifices a land of their choice"), as for a
-        // land entering by its own move. That move is the land play as modified (CR
-        // 614.6), so it entered by being played, not "without being played". (It's the
-        // last instruction of the replacement's effect: its event is still waiting to be
-        // checked for triggers.)
-        for e in self.events.iter_mut() {
-            if let Event::ZoneChange {
-                old,
-                new: entered,
-                to: Zone::Battlefield,
-                cause,
-                ..
-            } = e
-            {
-                if *old == card {
-                    *cause = MoveCause::PlayLand;
-                    new = Some(*entered);
-                }
-            }
-        }
         // The land was played wherever a replacement put it instead: by changing where the
         // move goes (Containment Priest's "exile it instead"), by its own instructions ("If
         // you don't, put it into its owner's graveyard"). "Plays a land" abilities trigger and
         // "if you played a land this turn" holds, as the land play is used up (CR 116.2a,
         // 305.2a; register `land-play-replaced-into-another-zone`).
-        let Some(new) = new.or(self.obj(card).next) else {
+        let Some(new) = new else {
             // It couldn't be moved at all, so no land was played (CR 734.1). A fallback:
             // `land_play_prohibited` keeps such a land from being chosen, and here the land
             // play is spent.
@@ -4710,6 +4686,7 @@ impl Game {
                     .filter(|o| {
                         self.obj(*o).controller == p && self.may_sacrifice_for_cost(*o, ctx)
                     })
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
             }
@@ -4749,6 +4726,7 @@ impl Game {
                     .filter(|c| {
                         cost_may_use_source(*c, src, ctx)
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
@@ -4758,6 +4736,7 @@ impl Game {
                 self.objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| self.obj(*o).controller == p)
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .count()
                     >= n
             }
@@ -5298,6 +5277,7 @@ impl Game {
                         !(self.paid_otherwise.contains(o)
                             && src.is_some_and(|s| self.is_in_zone(s, Zone::Battlefield)))
                     })
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)
                 {
@@ -5404,6 +5384,7 @@ impl Game {
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                             && Some(*c) != self.mana_reserve
                             && !self.mana_keep.contains(c)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 // ("Exile two cards from a single graveyard": they must be chosen together,
@@ -5435,6 +5416,7 @@ impl Game {
                     .objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| self.obj(*o).controller == p)
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 let pick =
                     self.ask_objects(p, src, "Choose permanents to return (cost)", cands, n, n);

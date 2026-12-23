@@ -470,10 +470,10 @@ impl Game {
         let mut swapped: Vec<crate::object::GameObject> = Vec::new();
         if let Some(app) = self.lookback_appearance.clone() {
             // The permanents still on the battlefield, and those that left in a later batch
-            // of the same events (an "instead" instruction in the middle of an event splits
-            // it, `Game::end_event_batch`): seen as they were immediately before this batch,
-            // not as they last existed when they left. (Those that left in this batch keep
-            // their last known information: `appearance_before` leaves them out.)
+            // of the same events (the instructions of one atomic action are a batch each,
+            // `Game::end_event_batch`): seen as they were immediately before this batch, not
+            // as they last existed when they left. (Those that left in this batch keep their
+            // last known information: `appearance_before` leaves them out.)
             for o in app.iter() {
                 let i = o.id.0 as usize;
                 if self.battlefield.contains(&o.id) {
