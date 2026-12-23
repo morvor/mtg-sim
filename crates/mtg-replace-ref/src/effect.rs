@@ -461,8 +461,8 @@ pub enum Action {
     },
     /// "As this enters, [sacrifice/exile] any number of ..." (devour, Sutured Ghoul,
     /// CR 614.13). Candidates are objects in `from` matching `filter` (its "you" is the
-    /// entering permanent's controller), never objects entering at the same time, nor
-    /// objects already chosen for another such effect.
+    /// entering permanent's controller), never objects entering or leaving any zone at
+    /// the same time, nor objects already chosen for another such effect (614.13a).
     EnterMoveChosen {
         #[serde(default)]
         filter: ObjFilter,
@@ -478,6 +478,7 @@ pub enum Action {
         counters_each: Option<(String, u32)>,
     },
     /// "As this enters, you may [cost]. If you don't, it enters tapped." (Breeding Pool)
+    /// Objects the cost moves are chosen as `enter_move_chosen`'s (614.13a).
     EnterOptionalCost {
         cost: Vec<Template>,
     },

@@ -2,7 +2,7 @@
 
 use crate::common::*;
 
-fn regen_shield(eff: EffectId, controller: PlayerId, obj: ObjectId) -> Effect {
+pub fn regen_shield(eff: EffectId, controller: PlayerId, obj: ObjectId) -> Effect {
     Effect::resolved(
         eff,
         None,

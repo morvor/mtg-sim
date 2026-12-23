@@ -15,5 +15,6 @@ mod common;
 mod cr614;
 mod cr615;
 mod cr616;
+mod enter_choices;
 mod json;
 mod simultaneous;

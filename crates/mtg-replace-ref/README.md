@@ -164,9 +164,10 @@ For each step:
 
 "Enters" effects see the permanent as it would exist on the battlefield (614.12: a copy
 effect already applied changes it; `enter.chars` lets the caller give an effect that
-would apply there). "As enters" choices are made before it enters (614.12a), never
-choosing objects entering at the same time or already chosen (614.13a), and a library's
-cards that are entering aren't milled or exiled (614.13b).
+would apply there). "As enters" choices are made before it enters (614.12a). A choice of
+objects that will change zones never includes an object entering or leaving any zone in
+the same step, or already chosen for such an effect (614.13a; reading 22), and a
+library's cards that are entering aren't milled or exiled (614.13b).
 
 ## Readings where the rules leave room (judgment calls)
 
@@ -344,12 +345,49 @@ cards that are entering aren't milled or exiled (614.13b).
     (CR 400.7) with only the counters it is put there with (`with_counters`, Dauthi
     Voidwalker's void counter). Until nversion-replacement-4 a card moving between
     zones other than the battlefield kept its counters.
+22. **What can't be chosen as a permanent enters (614.13a).** "While applying an effect
+    that modifies how a permanent enters the battlefield, you may have to choose a number
+    of objects that will also change zones. You can't choose the object that will become
+    that permanent or any other object entering or leaving any zone at the same time that
+    object is entering."
+    - It covers every way such an effect has a player choose objects that will move: the
+      objects moved "as this enters" (`enter_move_chosen`: devour, Sutured Ghoul) and the
+      costs that sacrifice, discard, exile or return objects (`enter_optional_cost`,
+      `if_you_do`, `before`). A cost for which too few objects can be chosen can't be
+      paid in full (so an optional one isn't offered, 608.2d; a mandatory one is paid as
+      far as possible, reading 4).
+    - "If this land would enter, sacrifice a Forest instead. If you do, put this land onto
+      the battlefield" (Heart of Yavimaya, Lotus Vale, Mox Diamond) is such an effect,
+      though 614.12 points to 614.1c–d ("enters with", "as ... enters", "enters ...") and
+      it is worded with "instead" (614.1a), which decides whether the permanent enters.
+      An ability of a card functions only on the battlefield unless a rule says otherwise
+      (113.6), and the only one that makes this ability function where the card is
+      entering from ("no matter how it is put onto the battlefield", its ruling) is
+      113.6h: "An object's ability that modifies how that particular object enters the
+      battlefield functions as that object is entering the battlefield. See rule 614.12."
+      So it is an effect that modifies how the permanent enters, and applying it has the
+      player choose an object that will change zones. (Read otherwise, a Forest that is
+      being destroyed in the same event could be sacrificed too, two moves of one object,
+      400.6.)
+    - Choices that move nothing aren't restricted: what to copy (reading 15), a color or a
+      player, what to reveal (Port Town's ruling: a land entering at the same time).
+      Neither are the choices of other instructions in the step ("each player sacrifices a
+      creature").
+    - An object leaves at the same time only if its move happens as such: a creature whose
+      destruction regeneration or umbra armor replaces stays and can be chosen. So the
+      choice is made after the step's other events of the choosing player that may move
+      such objects have been through the effects; those of other players still to be
+      processed count as they stand.
+    - Choices are made one effect at a time, each among what the earlier ones left (614.12b:
+      the combined costs must be payable): a cost that nothing is left for can't be paid.
+    (Until replace-ref-update only objects entering at the same time were excluded, as
+    614.13a had it, and the objects of a cost were chosen as it was paid.)
 
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
 regeneration, 614.9 redirection, 614.10 skips and 614.10a–b, 614.11/614.11a draws,
-614.12 and 614.12a–c, 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
+614.12 and 614.12a–c, 614.13 and 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
 615.1 through 615.13; 616.1, 616.1a–g, 616.2; and the replacement effects of counters
 (122.1c–d, 122.1h, 122.6a), 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
 701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
@@ -369,7 +407,8 @@ Grumgully, the Generous, Hyena Umbra, Port Town (Theorist's Sanctum without ruli
 added by replace-ref-update: Rhythm of the Wild (with Rescuer Sphinx).
 
 Added by replace-ref-update: one simultaneous step (reading 3; `simultaneous`), CR 614.4,
-614.6, 121.7.
+614.6, 121.7; 614.13a as it is worded now, objects leaving any zone at the same time
+included (reading 22; `enter_choices`).
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -491,5 +530,5 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   permanent it enchants (`{"is": id}`).
 
 Not in this edition of the CR: the work item mentions 616.3–616.5 and "614.16 (if you
-do)"; the CR effective 2026-09-25 has only 616.1–616.2, and 614.16 is about tokens and
-counters created by replacement effects. "If you do" is covered under reading 4.
+do)"; the CR effective November 6, 2026 has only 616.1–616.2, and 614.16 is about tokens
+and counters created by replacement effects. "If you do" is covered under reading 4.
