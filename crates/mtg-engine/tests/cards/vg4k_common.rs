@@ -7,7 +7,7 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4a_common::castable;
+pub use super::vg4a_common::{castable, use_predefined};
 pub use super::vg4i_common::{are, blocks_n, board, is, my_next, over, Board};
 pub use super::vg4j_common::*;
 
@@ -143,12 +143,6 @@ pub fn undamaged_by_red(t: &mut TestGame, to: ObjectId) -> bool {
     r
 }
 
-/// How many instances of the keyword `k` the object `id` has.
-pub fn instances(t: &TestGame, id: ObjectId, k: K) -> usize {
-    let c = &t.obj_now(id).chars;
-    c.keywords().filter(|x| x.kind == k).count()
-}
-
 /// In P0's declare attackers step, nothing on the stack: P1's `b` blocks `a`, and P0 would
 /// assign it `lethal` damage and the rest to P1. Combat ends. The damage P1 was dealt.
 pub fn trampled(t: &mut TestGame, a: ObjectId, b: ObjectId, lethal: i64) -> i32 {
@@ -164,4 +158,15 @@ pub fn trampled(t: &mut TestGame, a: ObjectId, b: ObjectId, lethal: i64) -> i32 
 /// Whether each of `ids` has the keyword `k`.
 pub fn have<const N: usize>(t: &TestGame, k: K, ids: [ObjectId; N]) -> [bool; N] {
     ids.map(|i| kw(t, i, k))
+}
+
+/// The coins flipped this turn: who flipped each.
+pub fn coin_flippers(t: &TestGame) -> Vec<PlayerId> {
+    t.g.turn_events
+        .iter()
+        .filter_map(|e| match e {
+            Event::CoinFlipped { player, .. } => Some(*player),
+            _ => None,
+        })
+        .collect()
 }

@@ -36,6 +36,11 @@ fn pumps_when_it_attacks_with_others_alone_or_a_battle() {
                     (b.theirs, (3, 3)),
                 ],
             );
+            // They keep it when they don't attack any more.
+            let life = t.life(P1);
+            end_combat(t);
+            assert_eq!(t.life(P1), life - 8);
+            are(t, &[(b.mine, (3, 2)), (ox, (3, 4)), (home, (6, 4))]);
             over(t, c, (1, 1), &[K::FirstStrike]);
             are(t, &[(b.mine, (2, 2)), (ox, (2, 4))]);
         }),
@@ -137,7 +142,7 @@ fn pumps_when_it_attacks_with_others_alone_or_a_battle() {
         // "Skulk. Whenever this creature attacks and isn't blocked, it gets +X/+0 until end of
         // turn, where X is the number of attacking artifact creatures."
         ("Cybermat", |t, n| {
-            cr!("509.3g", "608.2h");
+            cr!("506.4", "509.3g", "608.2h");
             let c = t.battlefield(P0, n);
             let b = board(t);
             let art = t.battlefield(P0, "Memnite");
@@ -157,6 +162,20 @@ fn pumps_when_it_attacks_with_others_alone_or_a_battle() {
             end_combat(t);
             assert_eq!(t.life(P1), life - 5, "4 and the Memnite's 1");
             over(t, c, (2, 1), &[K::Skulk]);
+            // Alone.
+            my_next(t);
+            attack_n(t, &[c], 0);
+            blocks_n(t, &[], 1);
+            t.resolve_all();
+            is(t, c, (3, 1), &[K::Skulk]);
+            // P1 gains control of it first ("That creature gains haste until end of turn"), so
+            // it's removed from combat: X is 0.
+            my_next(t);
+            attack_n(t, &[c], 0);
+            blocks_n(t, &[], 1);
+            cast_n(t, P1, "Ray of Command", &[obj(c)], 0);
+            t.resolve_all();
+            is(t, c, (2, 1), &[K::Skulk, K::Haste]);
         }),
     ]);
 }
@@ -194,20 +213,26 @@ fn pumps_when_it_attacks_or_blocks() {
             assert!(!t.obj_now(c).is_creature());
             crew(t, c, &[b.mine]);
             is(t, c, (3, 3), &[K::Trample]);
-            // Another creature attacks.
+            // Another creature attacks, and another one blocks.
             attack_n(t, &[s2], 0);
+            next_main(t, P1);
+            let giant = t.battlefield(P1, "Hill Giant");
+            attack_n(t, &[giant], 0);
+            blocks_n(t, &[(s1, giant)], 0);
         }),
         // "Whenever this creature attacks or blocks, it gets +X/+X until end of turn, where X is
         // the greatest power and/or toughness among other creatures you control."
         ("Freelance Muscle", |t, n| {
+            set_life(t, P1, 50);
             let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Ancient Brontodon");
             attacks(t, &[c], 1);
             is(t, c, (4, 4), &[]);
             my_next(t);
-            // The greatest is a toughness (an 0/8 among a 6/4).
+            // The greatest is a toughness (an 0/8 among a 6/4); a 7/11 isn't a creature.
             let wall = t.battlefield(P0, "Wall of Stone");
-            t.battlefield(P0, "Craw Wurm");
+            let wurm = t.battlefield(P0, "Craw Wurm");
+            t.battlefield(P0, "Consulate Dreadnought");
             attacks(t, &[c], 1);
             is(t, c, (12, 12), &[]);
             is(t, wall, (0, 8), &[K::Defender]);
@@ -220,6 +245,14 @@ fn pumps_when_it_attacks_or_blocks() {
             t.resolve_all();
             is(t, c, (10, 10), &[]);
             is(t, theirs, (9, 9), &[]);
+            // Another creature attacks, and another one blocks.
+            my_next(t);
+            attack_n(t, &[wurm], 0);
+            next_main(t, P1);
+            let giant = t.battlefield(P1, "Hill Giant");
+            let blocker = t.battlefield(P0, "Craw Wurm");
+            attack_n(t, &[giant], 0);
+            blocks_n(t, &[(blocker, giant)], 0);
         }),
     ]);
 }
@@ -376,7 +409,8 @@ fn pumps_when_it_attacks_while_something_is_true() {
             cr!("603.4", "611.2c");
             let c = t.battlefield(P0, n);
             let b = board(t);
-            let ls = t.lands(P0, "Forest", 7);
+            let ls = t.lands(P0, "Forest", 6);
+            let factory = t.battlefield(P0, "Mishra's Factory");
             t.lands(P1, "Forest", 8);
             attack_n(t, &[c], 0);
             my_next(t);
@@ -387,6 +421,7 @@ fn pumps_when_it_attacks_while_something_is_true() {
             are(t, &[(c, (6, 5)), (b.mine, (4, 4)), (b.theirs, (3, 3))]);
             let later = t.battlefield(P0, "Hill Giant");
             is(t, later, (3, 3), &[]);
+            wakes_unchanged(t, factory);
             over(t, c, (4, 3), &[]);
             is(t, b.mine, (2, 2), &[]);
             // Seven as it resolves.
@@ -523,7 +558,7 @@ fn pumps_itself_when_it_attacks() {
             is(t, c, (0, 1), &KS);
             attack_n(t, &[c, b.mine], 1);
             // Counted as it resolves, and only once.
-            t.battlefield(P0, "Memnite");
+            let m = t.battlefield(P0, "Memnite");
             t.resolve_all();
             is(t, c, (4, 1), &KS);
             moves(t, ox, Zone::Exile);
@@ -532,6 +567,14 @@ fn pumps_itself_when_it_attacks() {
             over(t, c, (0, 1), &KS);
             my_next(t);
             attack_n(t, &[b.mine], 0);
+            // P1 gains control of it first, and P0 has no creature left: X is 0.
+            my_next(t);
+            attack_n(t, &[c], 1);
+            vanish(t, b.mine);
+            vanish(t, m);
+            cast_n(t, P1, "Ray of Command", &[obj(c)], 0);
+            t.resolve_all();
+            is(t, c, (0, 1), &KS);
         }),
         // "Whenever this creature attacks, it gets +X/+X until end of turn, where X is the number
         // of Clerics on the battlefield."
@@ -539,9 +582,7 @@ fn pumps_itself_when_it_attacks() {
             cr!("608.2h", "109.2");
             let c = t.battlefield(P0, n);
             let b = board(t);
-            t.battlefield(P0, "Benevolent Bodyguard");
-            t.battlefield(P1, "Benevolent Bodyguard");
-            t.battlefield(P1, "Benevolent Bodyguard");
+            let clerics = [P0, P1, P1].map(|p| t.battlefield(p, "Benevolent Bodyguard"));
             t.graveyard(P0, "Benevolent Bodyguard");
             t.hand(P0, "Benevolent Bodyguard");
             attacks(t, &[c, b.mine], 1);
@@ -549,6 +590,22 @@ fn pumps_itself_when_it_attacks() {
             over(t, c, (2, 2), &[]);
             my_next(t);
             attack_n(t, &[b.mine], 0);
+            // "Target creature becomes that type until end of turn": alone, and no Cleric any
+            // more, so X is 0.
+            my_next(t);
+            for x in clerics {
+                vanish(t, x);
+            }
+            let i = t.battlefield(P0, "Imagecrafter");
+            attack_n(t, &[c], 1);
+            t.answer(
+                P0,
+                DecisionKind::Option,
+                Answer::Index(creature_type("Elf")),
+            );
+            act(t, P0, i, "becomes that type", &[obj(c)]).expect("in response");
+            t.resolve_all();
+            is(t, c, (2, 2), &[]);
         }),
         // "Whenever Imaryll attacks, it gets +X/+X until end of turn, where X is the number of
         // other Elves you control."
@@ -557,13 +614,22 @@ fn pumps_itself_when_it_attacks() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let e = t.battlefield(P0, "Llanowar Elves");
-            t.battlefield(P0, "Elvish Warrior");
+            let e2 = t.battlefield(P0, "Elvish Warrior");
             t.battlefield(P1, "Elvish Warrior");
+            // An Elf that isn't a creature counts too.
+            let e3 = t.battlefield(P0, "Prowess of the Fair");
             attacks(t, &[c, b.mine], 1);
-            are(t, &[(c, (5, 5)), (b.mine, (2, 2)), (e, (1, 1))]);
+            are(t, &[(c, (6, 6)), (b.mine, (2, 2)), (e, (1, 1))]);
             over(t, c, (3, 3), &[]);
             my_next(t);
             attack_n(t, &[e], 0);
+            // No other Elves: X is 0.
+            my_next(t);
+            for x in [e, e2, e3] {
+                moves(t, x, Zone::Exile);
+            }
+            attacks(t, &[c], 1);
+            is(t, c, (3, 3), &[]);
         }),
         // "Sneak Attack — Whenever this creature attacks, roll a d20. 1—9 | This creature gains
         // deathtouch until end of turn. 10—19 | It gets +1/+0 and gains deathtouch until end of
@@ -589,6 +655,7 @@ fn pumps_itself_when_it_attacks() {
                 assert_eq!(t.g.dice.loaded.len(), 1, "rolled as it resolves");
                 t.resolve();
                 assert_eq!((t.g.dice.loaded.len(), t.stack_len()), (0, 0));
+                assert_eq!(die_rolls(t), [(P0, 20)]);
                 is(t, c, (p, 1), ks);
                 is(t, b.mine, (2, 2), &[]);
                 over(t, c, (2, 1), &[]);
@@ -629,6 +696,18 @@ fn pumps_itself_when_it_attacks() {
             trigger_at(t, P0, Step::End, 1);
             clear_stack(t);
             over(t, c, (2, 4), &[]);
+            trigger_at(t, P1, Step::End, 0);
+            // Under P1's control by then, it can't be sacrificed.
+            my_next(t);
+            t.answer_yes(P0, true);
+            attacks(t, &[c], 1);
+            // ("Untap target creature an opponent controls and gain control of it until end of
+            // turn. That creature gains haste until end of turn.")
+            casts(t, P1, "Ray of Command", &[obj(c)], 0);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            is(t, c, (6, 4), &[K::Haste]);
+            assert_eq!(t.obj_now(c).controller, P1);
         }),
     ]);
 }
@@ -651,6 +730,7 @@ fn pumps_itself_for_a_payment_when_it_attacks() {
             );
             let c = etb(t, P0, n);
             assert_eq!(energy(t), 2);
+            tempt_p1(t);
             let b = board(t);
             my_next(t);
             t.answer_yes(P0, true);
@@ -672,6 +752,7 @@ fn pumps_itself_for_a_payment_when_it_attacks() {
             t.answer_yes(P0, true);
             attacks(t, &[c], 1);
             is(t, c, (3, 2), &[]);
+            p1_unasked(t);
         }),
         // "Trample. When this creature enters, you get {E}{E}. Whenever this creature attacks,
         // you may pay {E}{E}. If you do, it gets +2/+2 until end of turn."
@@ -684,6 +765,7 @@ fn pumps_itself_for_a_payment_when_it_attacks() {
             let c = etb(t, P0, n);
             let b = board(t);
             assert_eq!(energy(t), 2);
+            tempt_p1(t);
             my_next(t);
             t.answer_yes(P0, false);
             attacks(t, &[c], 1);
@@ -705,6 +787,7 @@ fn pumps_itself_for_a_payment_when_it_attacks() {
             attacks(t, &[c], 1);
             assert_eq!(energy(t), 1);
             is(t, c, (4, 4), &[K::Trample]);
+            p1_unasked(t);
         }),
         // "Whenever this creature attacks, you may tap another untapped Citizen you control. If
         // you do, this creature gets +1/+0 and gains lifelink until end of turn."
@@ -739,6 +822,7 @@ fn pumps_itself_for_a_payment_when_it_attacks() {
             assert_eq!(asked_yes(t, P0), asked + 1);
             assert!(!tapped(t, z1) && !tapped(t, z2));
             is(t, c, (2, 3), &[K::Vigilance]);
+            assert_eq!(asked_yes(t, P1), 0, "nor is P1 asked to tap a Citizen");
             my_next(t);
             attack_n(t, &[z2], 0);
             // No other untapped Citizen.

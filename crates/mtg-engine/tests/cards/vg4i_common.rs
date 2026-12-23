@@ -7,9 +7,10 @@
 #![allow(dead_code)]
 
 pub use super::vg4a_common::{last_modes, offered_choice, target_bounds};
-pub use super::vg4b_common::mutate;
+pub use super::vg4b_common::{creature_type, die_rolls, mutate};
 pub use super::vg4f_common::{give, tap, untap};
 pub use super::vg4g_common::*;
+pub use super::vg4h_common::{p1_unasked, tempt_p1, vanish, wakes_unchanged};
 
 /// The keywords [`is`] looks at.
 const SHOWN: [K; 16] = [

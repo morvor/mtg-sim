@@ -7,6 +7,7 @@
 #![allow(dead_code)]
 
 pub use super::vg4b_common::{creature_type, mode_choices, tap_for};
+pub use super::vg4f_common::give;
 pub use super::vg4g_common::*;
 
 pub const COMBAT: Step = Step::BeginningOfCombat;
@@ -56,10 +57,19 @@ pub fn wears_off(t: &mut TestGame, id: ObjectId, now: (i32, i32), after: (i32, i
     wear_off(t, &[(id, now, after, kws)]);
 }
 
-/// Asserts that P0's last target choice offered exactly the objects `ids`.
+/// Asserts that P0's last target choice was of exactly one target, and offered exactly the
+/// objects `ids`.
+#[track_caller]
 pub fn only_targets(t: &TestGame, ids: &[ObjectId]) {
+    only_targets_of(t, (1, 1), ids);
+}
+
+/// As [`only_targets`], for a choice of `n.0` to `n.1` targets ("up to").
+#[track_caller]
+pub fn only_targets_of(t: &TestGame, n: (u32, u32), ids: &[ObjectId]) {
+    assert_eq!(bounds(t), n, "how many targets");
     let want: Vec<Entity> = ids.iter().map(|i| obj(*i)).collect();
-    let c = last_targets(t);
+    let c = target_choices(t, P0).pop().expect("no target was chosen");
     let names: Vec<String> = c
         .iter()
         .map(|e| match e {
@@ -80,6 +90,53 @@ pub fn bounds(t: &TestGame) -> (u32, u32) {
             _ => None,
         })
         .expect("no target choice")
+}
+
+/// `id` leaves the battlefield for exile now, without anything resolving.
+pub fn vanish(t: &mut TestGame, id: ObjectId) {
+    let cur = t.g.current(id);
+    t.g.move_object(cur, Zone::Exile, MoveCause::Effect, None);
+    t.g.recompute();
+}
+
+/// A noncreature permanent isn't one of the "creatures" an ability changes: `id`, a Mishra's
+/// Factory (or a Firdoch Core, which has every creature type) that was there as the ability
+/// resolved, becomes a creature later in the turn, a plain 2/2 (or 4/4) (CR 611.2c).
+#[track_caller]
+pub fn wakes_unchanged(t: &mut TestGame, id: ObjectId) {
+    let p = t.obj_now(id).controller;
+    let (mana, n) = if t.obj_now(id).is(CardType::Land) {
+        (1, 2)
+    } else {
+        (4, 4)
+    };
+    t.g.player_mut(p).mana_pool.add_type(ManaType::C, mana);
+    act(t, p, id, &format!("becomes a {n}/{n}"), &[]).expect("it's animated");
+    t.resolve_all();
+    assert!(t.obj_now(id).is_creature());
+    assert_eq!(t.pt(id), (n, n), "it wasn't a creature");
+    for k in [
+        K::FirstStrike,
+        K::DoubleStrike,
+        K::Flying,
+        K::Haste,
+        K::Lifelink,
+        K::Trample,
+        K::Vigilance,
+    ] {
+        assert!(!kw(t, id, k), "{k:?}: it wasn't a creature");
+    }
+}
+
+/// P1 gets energy too (setup), so that a "you may pay {E}" wrongly asked of P1 shows.
+pub fn tempt_p1(t: &mut TestGame) {
+    t.g.add_counters(pl(P1), "energy", 5, None);
+}
+
+/// After [`tempt_p1`]: P1 was never asked to pay, and kept its energy.
+#[track_caller]
+pub fn p1_unasked(t: &TestGame) {
+    assert_eq!((asked_yes(t, P1), t.g.player(P1).counter("energy")), (0, 5));
 }
 
 pub fn energy(t: &TestGame, p: PlayerId) -> u32 {

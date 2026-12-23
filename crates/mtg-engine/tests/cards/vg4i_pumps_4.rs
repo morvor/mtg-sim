@@ -26,18 +26,18 @@ fn changes_when_it_blocks_or_becomes_blocked() {
             is(t, dragon, (5, 5), &[K::Flying]);
             t.g.destroy(thopter, None);
             my_next(t);
-            let c = if t.on_battlefield(c) {
-                c
-            } else {
-                t.battlefield(P0, n)
-            };
+            assert!(!t.on_battlefield(c), "the Shivan Dragon's 5 damage");
+            let c = t.battlefield(P0, n);
             attack_n(t, &[c, b.mine], 0);
-            blocks_n(t, &[(drake, c), (spider, c), (b.theirs, b.mine)], 2);
+            let hawk = t.battlefield(P1, "Suntail Hawk");
+            let v = [(drake, c), (spider, c), (hawk, c), (b.theirs, b.mine)];
+            blocks_n(t, &v, 3);
             // Half of the power each has as its ability resolves: 5 and 2.
             with_p1p1_on(t, drake, 2);
             t.resolve_all();
             is(t, drake, (3, 5), &[K::Flying]);
             is(t, spider, (1, 4), &[K::Reach]);
+            is(t, hawk, (1, 1), &[K::Flying]);
             is(t, c, (4, 4), &[K::Flying]);
             is(t, b.theirs, (3, 3), &[]);
             with_p1p1_on(t, spider, 2);
@@ -127,11 +127,8 @@ fn changes_when_it_blocks_or_becomes_blocked() {
             is(t, thopter, (1, 3), &[K::Flying]);
             is(t, c, (2, 3), &[K::Flying]);
             over(t, spider, (2, 4), &[K::Reach]);
-            let c = if t.on_battlefield(c) {
-                c
-            } else {
-                t.battlefield(P0, n)
-            };
+            assert!(!t.on_battlefield(c), "3 and 1 damage");
+            let c = t.battlefield(P0, n);
             let wurm = t.battlefield(P1, "Craw Wurm");
             let ox = t.battlefield(P0, "Pillarfield Ox");
             next_main(t, P1);
@@ -185,6 +182,7 @@ fn pumps_another_when_it_becomes_tapped() {
             t.g.tap(c);
             stacked(t, 0, "no other Merfolk of yours");
             let m = t.battlefield(P0, "Merfolk of the Pearl Trident");
+            let m2 = t.battlefield(P0, "Merfolk of the Pearl Trident");
             let theirs = t.battlefield(P1, "Merfolk of the Pearl Trident");
             // Already tapped; another creature becomes tapped; it becomes untapped.
             t.g.tap(c);
@@ -197,8 +195,8 @@ fn pumps_another_when_it_becomes_tapped() {
             t.g.tap(c);
             stacked(t, 1, "it became tapped");
             t.resolve_all();
-            offers(t, &[obj(m)], &[obj(c), obj(theirs), obj(b.mine)]);
-            are(t, &[(m, (3, 1)), (theirs, (1, 1))]);
+            offers(t, &[obj(m), obj(m2)], &[obj(c), obj(theirs), obj(b.mine)]);
+            are(t, &[(m, (3, 1)), (m2, (1, 1)), (theirs, (1, 1))]);
             is(t, c, (1, 3), &[K::Flying]);
             over(t, m, (1, 1), &[]);
             // Attacking taps it.
@@ -221,6 +219,7 @@ fn pumps_another_when_it_becomes_tapped() {
             );
             let c = t.battlefield(P0, n);
             let b = board(t);
+            let ox = t.battlefield(P0, "Pillarfield Ox");
             for l in ["Tundra", "Forest", "Forest", "Boros Guildgate", "Desert"] {
                 t.battlefield(P0, l);
             }
@@ -229,8 +228,12 @@ fn pumps_another_when_it_becomes_tapped() {
             aim(t, b.mine);
             attack_n(t, &[c], 1);
             t.resolve_all();
-            offers(t, &[obj(b.mine)], &[obj(c), obj(b.theirs), obj(b.ring)]);
-            are(t, &[(b.mine, (5, 5)), (c, (3, 3))]);
+            offers(
+                t,
+                &[obj(b.mine), obj(ox)],
+                &[obj(c), obj(b.theirs), obj(b.ring)],
+            );
+            are(t, &[(b.mine, (5, 5)), (ox, (2, 4)), (c, (3, 3))]);
             // Counted once.
             t.battlefield(P0, "Swamp");
             is(t, b.mine, (5, 5), &[]);
@@ -243,6 +246,13 @@ fn pumps_another_when_it_becomes_tapped() {
             stacked(t, 1, "it became tapped");
             t.resolve_all();
             is(t, b.mine, (6, 6), &[]);
+            // Without lands X is 0.
+            let mut t = TestGame::new(2);
+            let c = t.battlefield(P0, n);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            aim(&mut t, b);
+            attacks(&mut t, &[c], 1);
+            is(&t, b, (2, 2), &[]);
         }),
     ]);
 }
@@ -271,6 +281,7 @@ fn changes_when_something_enters_or_mutates() {
             is(t, c, (4, 4), &KS);
             is(t, b.mine, (3, 2), &[K::Deathtouch]);
             is(t, b.theirs, (3, 3), &[]);
+            assert!(!kw(t, b.ring, K::Deathtouch), "it isn't a creature");
             // One that enters later isn't affected, and doesn't make it trigger.
             let ox = enters(t, P0, "Pillarfield Ox", 0);
             is(t, ox, (2, 4), &[]);
@@ -292,6 +303,7 @@ fn changes_when_something_enters_or_mutates() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let wurm = t.battlefield(P1, "Craw Wurm");
+            let rock = t.battlefield(P1, "Sol Ring");
             // Another creature mutates.
             mutate(t, "Dreamtail Heron", "Island", 4, b.mine, true);
             assert_eq!(t.hand_size(P0), 1, "the Heron's own ability");
@@ -304,7 +316,7 @@ fn changes_when_something_enters_or_mutates() {
             offers(
                 t,
                 &[obj(wurm), obj(b.theirs)],
-                &[obj(b.mine), obj(c), obj(b.ring)],
+                &[obj(b.mine), obj(c), obj(b.ring), obj(rock)],
             );
             is(t, c, (3, 4), &[K::Flying]);
             are(t, &[(wurm, (4, 2)), (b.theirs, (3, 3))]);
@@ -319,13 +331,18 @@ fn changes_when_something_enters_or_mutates() {
             let b = board(t);
             aim(t, b.mine);
             let c = enters(t, P0, n, 1);
-            assert_eq!(target_bounds(t), (0, 1));
-            offers(t, &[obj(b.mine)], &[obj(b.theirs), obj(b.ring)]);
+            offers_n(t, (0, 1), &[obj(b.mine)], &[obj(b.theirs), obj(b.ring)]);
             is(t, b.mine, (3, 2), &[K::Haste]);
             enters(t, P1, "Memnite", 0);
-            enters(t, P0, "Pillarfield Ox", 0);
+            let ox = enters(t, P0, "Pillarfield Ox", 0);
             t.answer_targets(P0, &[]);
             let m = enters(t, P0, "Memnite", 1);
+            offers_n(
+                t,
+                (0, 1),
+                &[obj(b.mine), obj(ox), obj(m)],
+                &[obj(b.theirs), obj(b.ring)],
+            );
             is(t, m, (1, 1), &[]);
             is(t, b.mine, (3, 2), &[K::Haste]);
             assert!(t.obj_now(c).is(CardType::Artifact), "three artifacts");
@@ -340,7 +357,8 @@ fn changes_when_something_enters_or_mutates() {
             t.battlefield(P0, "Memnite");
             t.resolve_all();
             assert!(t.obj_now(c).is(CardType::Artifact), "didn't resolve");
-            // No target chosen: it transforms.
+            // Exactly four; no target chosen: it transforms.
+            moves(t, b.ring, Zone::Exile);
             t.answer_targets(P0, &[]);
             enters(t, P0, "Memnite", 1);
             is(t, g, (1, 3), &[]);
@@ -387,6 +405,10 @@ fn changes_when_something_enters_or_mutates() {
             let s = cast_card_as(t, P0, g, CastMethod::Normal, &[], 0);
             let crawler = arrives(t, s, 1);
             is(t, crawler, (4, 1), &[K::Haste]);
+            // A noncreature permanent cast from exile.
+            let e = impulse(t, "Sol Ring");
+            let s = cast_card_as(t, P0, e, CastMethod::Normal, &[], 0);
+            arrives(t, s, 0);
             over(t, c, (1, 3), &[]);
             is(t, giant, (3, 3), &[]);
             // An opponent's creature, cast from their graveyard.
@@ -441,6 +463,7 @@ fn changes_when_something_enters_or_mutates() {
             let b = board(t);
             let wurm = t.battlefield(P2, "Craw Wurm");
             let brute = t.battlefield(P2, "Memnite");
+            let land = t.battlefield(P2, "Mishra's Factory");
             let c = enters(t, P0, n, 1);
             are(
                 t,
@@ -452,6 +475,7 @@ fn changes_when_something_enters_or_mutates() {
                 ],
             );
             assert!(!t.on_battlefield(brute));
+            wakes_unchanged(t, land);
             // An opponent's enchantment; a creature that isn't one.
             enters(t, P1, "Glorious Anthem", 0);
             let late = enters(t, P1, "Pillarfield Ox", 0);
@@ -495,6 +519,7 @@ fn a_duration_named_once_is_that_of_both_changes() {
             let red = t.battlefield(P0, "Hill Giant");
             let white = t.battlefield(P0, "Pillarfield Ox");
             let home = t.battlefield(P0, "Hill Giant");
+            let idle = t.battlefield(P0, "Pillarfield Ox");
             let green = t.battlefield(P0, "Grizzly Bears");
             attacks(t, &[c, red, white, green], 1);
             are(
@@ -505,6 +530,7 @@ fn a_duration_named_once_is_that_of_both_changes() {
                     (white, (2, 6)),
                     (green, (2, 2)),
                     (home, (3, 3)),
+                    (idle, (2, 4)),
                 ],
             );
             over(t, c, (3, 3), &[]);
@@ -514,20 +540,35 @@ fn a_duration_named_once_is_that_of_both_changes() {
         // turn. That creature gets -4/-4 instead if you control a creature named Bogbrew Witch."
         ("Festering Newt", |t, n| {
             cr!("614.1a", "608.2c");
+            let b = board(t);
             let wurm = t.battlefield(P1, "Ancient Brontodon");
-            t.battlefield(P1, "Bogbrew Witch");
-            for (witch, pt) in [(false, (8, 8)), (true, (5, 5))] {
+            let p1s = t.battlefield(P1, "Bogbrew Witch");
+            let rock = t.battlefield(P1, "Sol Ring");
+            let dies = |t: &mut TestGame, pt: (i32, i32)| {
                 let c = t.battlefield(P0, n);
-                if witch {
-                    t.battlefield(P0, "Bogbrew Witch");
-                }
+                let other = t.battlefield(P0, "Memnite");
+                dying(t, other, 0);
                 aim(t, wurm);
-                kill(t, c);
+                t.g.destroy(c, None);
+                stacked(t, 1, "it died");
+                offers(
+                    t,
+                    &[obj(wurm), obj(p1s), obj(b.theirs)],
+                    &[obj(b.mine), obj(b.ring), obj(rock)],
+                );
                 t.resolve_all();
                 is(t, wurm, pt, &[]);
                 over(t, wurm, (9, 9), &[]);
                 my_next(t);
-            }
+            };
+            dies(t, (8, 8));
+            let witch = t.battlefield(P0, "Bogbrew Witch");
+            dies(t, (5, 5));
+            // It keeps its name, but isn't a creature any more.
+            let moon = t.battlefield(P0, "Imprisoned in the Moon");
+            attach(t, moon, witch);
+            assert!(!t.obj_now(witch).is_creature());
+            dies(t, (8, 8));
         }),
     ]);
 }

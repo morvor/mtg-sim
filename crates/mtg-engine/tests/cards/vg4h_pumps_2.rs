@@ -17,6 +17,7 @@ fn pumps_when_you_cycle_or_plot_the_card() {
             let g = t.battlefield(P0, "Hill Giant");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Craw Wurm");
+            let land = t.battlefield(P1, "Mishra's Factory");
             discards_plainly(t, n);
             cycle(t, n, &["Wastes", "Wastes", "Wastes", "Swamp", "Swamp"]);
             assert_eq!(t.stack_len(), 2);
@@ -28,6 +29,7 @@ fn pumps_when_you_cycle_or_plot_the_card() {
             assert_eq!(t.hand_size(P0), 1, "drew a card");
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(t.pt(late), (3, 3), "it wasn't there");
+            wakes_unchanged(t, land);
             wear_off(
                 t,
                 &[(g, (1, 1), (3, 3), &[]), (theirs, (4, 2), (6, 4), &[])],
@@ -126,6 +128,10 @@ fn pumps_when_you_cycle_or_plot_the_card() {
             assert_eq!(lives(t), [20, 18], "trample");
             assert!(!t.on_battlefield(theirs) && t.on_battlefield(b));
             wears_off(t, b, (5, 4), (2, 2), &[K::Trample]);
+            // Another card becomes plotted while this one is.
+            next_main(t, P0);
+            let coyote = pay(t, P0, "Cunning Coyote");
+            special_n(t, P0, SpecialAction::Plot { card: coyote }, 0);
         }),
     ]);
 }
@@ -179,8 +185,7 @@ fn pumps_a_target_when_it_enters() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[]);
             let e = enters(t, P0, n, 1);
-            only_targets(t, &[b, theirs, e]);
-            assert_eq!(bounds(t), (0, 1));
+            only_targets_of(t, (0, 1), &[b, theirs, e]);
             assert_eq!(pts(t, [b, theirs, e]), [(2, 2), (2, 2), (5, 4)]);
             aim(t, theirs);
             enters(t, P0, n, 1);
@@ -204,15 +209,18 @@ fn pumps_a_target_when_it_enters() {
         ("Cunning Coyote", |t, n| {
             cr!("702.10b", "302.6");
             let b = t.battlefield_sick(P0, "Grizzly Bears");
+            let sick = t.battlefield_sick(P0, "Hill Giant");
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Grizzly Bears");
             assert!(!legal_attack(t, &[(b, pl(P1))]));
             aim(t, b);
             let c = enters(t, P0, n, 1);
-            only_targets(t, &[b]);
+            only_targets(t, &[b, sick]);
             assert_eq!(t.pt(c), (2, 2));
+            assert!(legal_attack(t, &[(b, pl(P1))]) && !legal_attack(t, &[(sick, pl(P1))]));
             swing(t, P1, &[b]);
             assert_eq!(lives(t), [20, 17]);
+            enters(t, P0, "Grizzly Bears", 0);
             wears_off(t, b, (3, 3), (2, 2), &[K::Haste]);
         }),
         // "When this creature enters, another target creature you control with toxic gets +1/+1
@@ -220,15 +228,19 @@ fn pumps_a_target_when_it_enters() {
         ("Flensing Raptor", |t, n| {
             cr!("702.9b");
             let s = t.battlefield(P0, "Branchblight Stalker");
+            let s2 = t.battlefield(P0, "Branchblight Stalker");
+            // A creature without toxic, and a Vehicle with it.
             t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Ribskiff");
             t.battlefield(P1, "Branchblight Stalker");
             let giant = t.battlefield(P1, "Hill Giant");
             aim(t, s);
             let r = enters(t, P0, n, 1);
-            only_targets(t, &[s]);
-            assert_eq!(t.pt(r), (2, 2));
+            only_targets(t, &[s, s2]);
+            assert_eq!(pts(t, [r, s2]), [(2, 2), (3, 1)]);
             assert!(!could_block(t, s, giant), "flying");
             assert_eq!((lives(t), poison(t, P1)), (vec![20, 16], 2));
+            enters(t, P0, "Grizzly Bears", 0);
             wears_off(t, s, (4, 2), (3, 1), &[K::Flying]);
         }),
         // "When this creature enters, choose one — • Target creature gets +2/+2 and gains
@@ -278,6 +290,7 @@ fn pumps_a_target_when_it_enters() {
             t.g.destroy(theirs, None);
             t.settle();
             assert!(t.on_battlefield(theirs), "indestructible");
+            enters(t, P0, "Grizzly Bears", 0);
             wears_off(t, theirs, (3, 2), (2, 2), &[K::Indestructible]);
             dying(t, theirs, 0);
         }),
@@ -302,6 +315,7 @@ fn pumps_a_target_when_it_enters() {
                 !t.on_battlefield(giant) && t.on_battlefield(b),
                 "first strike"
             );
+            enters(t, P0, "Forest", 0);
             wears_off(t, b, (3, 3), (2, 2), &[K::FirstStrike]);
         }),
         // "When this creature enters, target creature gets +2/+0 and gains first strike until
@@ -320,6 +334,7 @@ fn pumps_a_target_when_it_enters() {
                 !t.on_battlefield(giant) && t.on_battlefield(b),
                 "first strike"
             );
+            enters(t, P0, "Grizzly Bears", 0);
             wears_off(t, b, (4, 2), (2, 2), &[K::FirstStrike]);
         }),
         // "When this Vehicle enters, target creature or Vehicle gets +2/+0 until end of turn."
@@ -356,6 +371,7 @@ fn pumps_a_target_when_it_enters() {
             let p = enters(t, P0, n, 1);
             only_targets(t, &[b, p]);
             assert_eq!(t.pt(p), (2, 2));
+            enters(t, P0, "Grizzly Bears", 0);
             wears_off(t, b, (4, 2), (2, 2), &[]);
         }),
         // "When this creature enters, up to two target creatures each get +1/+0 and gain
@@ -368,8 +384,7 @@ fn pumps_a_target_when_it_enters() {
             t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b), obj(theirs)]);
             let k = enters(t, P0, n, 1);
-            only_targets(t, &[b, g, theirs, k]);
-            assert_eq!(bounds(t), (0, 2));
+            only_targets_of(t, (0, 2), &[b, g, theirs, k]);
             assert_eq!(pts(t, [g, k]), [(3, 3), (4, 4)]);
             assert!(!kw(t, g, K::Indestructible));
             wrath(t, &[b, g, theirs]);
@@ -403,21 +418,22 @@ fn pumps_an_attacker_when_it_enters_with_flash() {
         ("Dire Fleet Poisoner", |t, n| {
             cr!("702.2b");
             let p = t.battlefield(P0, "Swab Goblin");
+            let p2 = t.battlefield(P0, "Swab Goblin");
             t.battlefield(P0, "Talas Merchant");
             let b = t.battlefield(P0, "Grizzly Bears");
             let ox = t.battlefield(P1, "Yoked Ox");
             let theirs = t.battlefield(P1, "Swab Goblin");
             enters(t, P0, n, 0);
             assert_eq!(aimed(t), 0, "no Pirate is attacking");
-            attack_as(t, &[(p, pl(P1)), (b, pl(P1))], 0);
+            attack_as(t, &[(p, pl(P1)), (p2, pl(P1)), (b, pl(P1))], 0);
             aim(t, p);
             enters(t, P0, n, 1);
-            only_targets(t, &[p]);
-            assert_eq!(t.pt(b), (2, 2));
+            only_targets(t, &[p, p2]);
+            assert_eq!(pts(t, [p2, b]), [(2, 2), (2, 2)]);
             block_n(t, &[(ox, p)], 0);
             end_combat(t);
             assert!(!t.on_battlefield(ox), "3 damage with deathtouch to a 0/4");
-            assert_eq!(lives(t), [20, 18]);
+            assert_eq!(lives(t), [20, 16]);
             wears_off(t, p, (3, 3), (2, 2), &[K::Deathtouch]);
             // An attacking Pirate an opponent controls.
             next_main(t, P1);
@@ -538,6 +554,7 @@ fn weakens_an_opponents_creature_when_it_enters() {
                 exactly(&c[q + 1], &[obj(b), obj(r), obj(r2)]),
                 "you control"
             );
+            assert_eq!(super::vg4d_common::bounds(t)[q..], [(1, 1), (1, 1)]);
             assert_eq!(pts(t, [r, r2, g]), [(5, 5), (5, 5), (3, 3)]);
             wear_off(t, &[(w, (4, 2), (6, 4), &[]), (b, (4, 4), (2, 2), &[])]);
             // One target is gone: the other is still affected.
@@ -561,16 +578,18 @@ fn pumps_your_creatures_when_it_enters() {
         ("Craterclaw Colossus", |t, n| {
             cr!("608.2h", "702.19b");
             // Sol Ring, Memnite and itself.
-            t.battlefield(P0, "Sol Ring");
+            let ring = t.battlefield(P0, "Sol Ring");
             let m = t.battlefield(P0, "Memnite");
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Sol Ring");
             let theirs = t.battlefield(P1, "Hill Giant");
             let c = enters(t, P0, n, 1);
-            t.battlefield(P0, "Bonesplitter");
-            let late = t.battlefield(P0, "Grizzly Bears");
+            let axe = t.battlefield(P0, "Bonesplitter");
+            let late = enters(t, P0, "Grizzly Bears", 0);
             assert_eq!(pts(t, [late, theirs]), [(2, 2), (3, 3)]);
-            assert!(!kw(t, late, K::Trample) && !kw(t, theirs, K::Trample));
+            for x in [late, theirs, ring] {
+                assert!(!kw(t, x, K::Trample));
+            }
             combat(t, &[(c, pl(P1))], &[(theirs, c)]);
             assert_eq!(lives(t), [20, 15], "8 damage to a 3/3 with trample");
             wear_off(
@@ -581,6 +600,16 @@ fn pumps_your_creatures_when_it_enters() {
                     (b, (5, 2), (2, 2), &[K::Trample]),
                 ],
             );
+            // No artifact is left as the ability resolves: X is 0.
+            next_main(t, P0);
+            let c2 = t.enter(P0, n);
+            stacked(t, 1, "another Colossus");
+            for x in [ring, m, c, axe, c2] {
+                vanish(t, x);
+            }
+            t.resolve_all();
+            assert_eq!(t.pt(b), (2, 2));
+            assert!(kw(t, b, K::Trample));
         }),
         // "When this creature enters, creatures you control get +1/+0 until end of turn.
         // Kithkin creatures you control also gain first strike until end of turn."
@@ -589,12 +618,17 @@ fn pumps_your_creatures_when_it_enters() {
             let k = t.battlefield(P0, "Kithkin Shielddare");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Ballyrush Banneret");
+            // Noncreature permanents, one of them a Kithkin too.
+            let land = t.battlefield(P0, "Mishra's Factory");
+            let core = t.battlefield(P0, "Firdoch Core");
             let f = enters(t, P0, n, 1);
             assert_eq!(t.pt(theirs), (2, 1));
             assert!(!kw(t, b, K::FirstStrike) && !kw(t, theirs, K::FirstStrike));
-            let late = t.battlefield(P0, "Kithkin Shielddare");
+            let late = enters(t, P0, "Kithkin Shielddare", 0);
             assert_eq!(t.pt(late), (1, 1));
             assert!(!kw(t, late, K::FirstStrike));
+            wakes_unchanged(t, land);
+            wakes_unchanged(t, core);
             combat(t, &[(k, pl(P1))], &[(theirs, k)]);
             assert!(
                 t.on_battlefield(k) && !t.on_battlefield(theirs),
@@ -619,7 +653,7 @@ fn pumps_your_creatures_when_it_enters() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Elite Vanguard");
             let c = enters(t, P0, n, 1);
-            let late = t.battlefield(P0, "Elite Vanguard");
+            let late = enters(t, P0, "Elite Vanguard", 0);
             assert_eq!(
                 pts(t, [c, b, theirs, late]),
                 [(3, 3), (2, 2), (2, 1), (2, 1)]

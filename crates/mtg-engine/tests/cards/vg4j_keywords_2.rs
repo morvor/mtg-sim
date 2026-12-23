@@ -41,7 +41,8 @@ fn most(n: &str, unit: &str, not: &str, own: usize) {
     trigger_at(&mut t, P2, Step::Upkeep, 1);
     t.resolve_all();
     assert_eq!(whose(&t, c), P0, "back to P0, who has the most");
-    // Its controller having the most, nothing changes.
+    // Its controller having the most, nothing changes. (The others tie.)
+    t.lands(P1, unit, 2);
     trigger_at(&mut t, P0, Step::Upkeep, 1);
     t.resolve_all();
     assert_eq!(whose(&t, c), P0);
@@ -107,7 +108,8 @@ fn an_upkeep_begins_and_control_changes() {
         // "At the beginning of your upkeep, you may untap target creature and gain control of
         // it until end of turn. That creature gains haste until end of turn."
         ("Bringer of the Red Dawn", |t, n| {
-            cr!("603.5", "115.1d", "702.10b", "514.2");
+            cr!("603.5", "115.1d", "608.2c", "702.10b", "514.2");
+            interp!("sentence-after-a-declined-may-still-applies");
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Sol Ring");
@@ -120,8 +122,11 @@ fn an_upkeep_begins_and_control_changes() {
             t.resolve_all();
             only_targets(t, &[c, b, g]);
             assert_eq!(asked_yes(t, P0), 1);
+            // "You may" covers the first sentence only.
             assert_eq!((whose(t, g), tapped(t, g)), (P1, true), "declined");
+            assert!(kw(t, g, K::Haste) && !kw(t, b, K::Haste) && !kw(t, c, K::Haste));
             trigger_at(t, P1, Step::Upkeep, 0);
+            assert!(!kw(t, g, K::Haste));
             t.advance_to(P1, Step::PrecombatMain);
             tap(t, g);
             aim(t, g);
@@ -153,6 +158,8 @@ fn a_chapter_or_a_visit_grants_keywords() {
             let g = t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Sol Ring");
+            // (An uncrewed Vehicle, 8/6, isn't a creature.)
+            t.battlefield(P0, "Aradara Express");
             t.battlefield(P1, "Craw Wurm");
             let theirs = t.battlefield(P1, "Hill Giant");
             aim(t, g);
@@ -198,6 +205,8 @@ fn a_chapter_or_a_visit_grants_keywords() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let one = t.battlefield(P0, "Memnite");
             let g = t.battlefield(P0, "Hill Giant");
+            // (An uncrewed Vehicle, 2/3, isn't a creature.)
+            let ship = t.battlefield(P0, "Cargo Ship");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             for r in [1, 3, 4, 5] {
                 visit(t, r);
@@ -206,8 +215,8 @@ fn a_chapter_or_a_visit_grants_keywords() {
             visit(t, 2);
             let late = t.battlefield(P0, "Memnite");
             with_p1p1_on(t, b, 1);
-            let has = [b, one, g, theirs, late].map(|x| kw(t, x, K::Horsemanship));
-            assert_eq!(has, [true, true, false, false, false]);
+            let has = [b, one, g, ship, theirs, late].map(|x| kw(t, x, K::Horsemanship));
+            assert_eq!(has, [true, true, false, false, false, false]);
             let shu = t.battlefield(P1, "Shu Cavalry");
             combat(t, &[(b, pl(P1)), (g, pl(P1))], &[(theirs, g)]);
             assert!(!block_offered(t, theirs, b), "horsemanship");
@@ -247,6 +256,7 @@ fn a_card_is_cast_or_cycled_and_creatures_gain_keywords() {
             only_targets(t, &[w, b, mine, f]);
             t.resolve();
             assert_eq!(t.zone(s), Zone::Stack, "the spell is still there");
+            cast_n(t, P0, "Opt", &[], 0);
             assert_eq!((whose(t, w), tapped(t, w)), (P0, false));
             assert_eq!(t.pt(w), (11, 11), "10/10 and a +1/+1 counter");
             t.resolve_all();
@@ -313,6 +323,8 @@ fn a_card_is_cast_or_cycled_and_creatures_gain_keywords() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Tolarian Scholar");
             let g = t.battlefield(P1, "Hill Giant");
+            // (A noncreature Wizard.)
+            let core = t.battlefield(P0, "Firdoch Core");
             discards_plainly(t, n);
             let h = t.hand_size(P0);
             cycle(t, n, &["Island", "Wastes", "Wastes"]);
@@ -324,8 +336,8 @@ fn a_card_is_cast_or_cycled_and_creatures_gain_keywords() {
             t.resolve();
             assert_eq!((t.stack_len(), t.hand_size(P0)), (1, h));
             let late = t.battlefield(P0, "Fugitive Wizard");
-            let has = [w, theirs, b, g, late].map(|x| kw(t, x, K::Flying));
-            assert_eq!(has, [true, true, false, false, false]);
+            let has = [w, theirs, b, g, late, core].map(|x| kw(t, x, K::Flying));
+            assert_eq!(has, [true, true, false, false, false, false]);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), h + 1);
             combat(t, &[(w, pl(P1))], &[(theirs, w)]);
@@ -347,24 +359,15 @@ fn a_card_is_cast_or_cycled_and_creatures_gain_keywords() {
 }
 
 /// "When this creature is turned face up, [target] ...": counts what triggers when `n` is
-/// turned face up for its cost (`up`) and for the near misses: it enters face up (`entered`
-/// abilities trigger) or face down, another permanent is turned face up, it dies face down.
-/// Leaves the ability of the `n` returned on the stack, targeting `at`.
-fn turned_up(
-    t: &mut TestGame,
-    n: &str,
-    k: K,
-    up: &[&str],
-    at: ObjectId,
-    entered: usize,
-) -> ObjectId {
-    if entered == 0 {
-        let c = enters(t, P0, n, 0);
-        vanish(t, c);
-    }
+/// turned face up for its cost (`up`) and for the near misses: it enters face up or face
+/// down, another permanent is turned face up, it dies face down. Leaves the ability of the
+/// `n` returned on the stack, targeting `at`.
+fn turned_up(t: &mut TestGame, n: &str, k: K, up: &[&str], at: ObjectId) -> ObjectId {
+    let c = enters(t, P0, n, 0);
     let other = face_down(t, "Scornful Egotist", K::Morph, 0);
     turn_up(t, P0, other, &["Island"], 0);
     vanish(t, other);
+    vanish(t, c);
     let f = face_down(t, n, k, 0);
     dying(t, f, 0);
     let f = face_down(t, n, k, 0);
@@ -385,7 +388,7 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             let g = t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Grizzly Bears");
-            let c = turned_up(t, n, K::Disguise, &["Plains", "Swamp"], b, 0);
+            let c = turned_up(t, n, K::Disguise, &["Plains", "Swamp"], b);
             only_targets(t, &[b, g]);
             assert_eq!(t.pt(c), (2, 1));
             t.resolve_all();
@@ -399,13 +402,13 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
         ("Essence of Antiquity", |t, n| {
             cr!("702.168d", "702.11b", "611.2c");
             let c = enters(t, P0, n, 0);
-            vanish(t, c);
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let other = face_down(t, "Scornful Egotist", K::Morph, 0);
             turn_up(t, P0, other, &["Island"], 0);
+            vanish(t, c);
             let c = face_down(t, n, K::Disguise, 0);
             for x in [b, ring, theirs, c] {
                 tap(t, x);
@@ -439,7 +442,7 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
-            let c = turned_up(t, n, K::Morph, &["Wastes", "Wastes", "Plains"], b, 0);
+            let c = turned_up(t, n, K::Morph, &["Wastes", "Wastes", "Plains"], b);
             only_targets(t, &[b, theirs, c]);
             t.resolve_all();
             assert!(!kw(t, c, K::FirstStrike));
@@ -462,7 +465,7 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             let g = t.battlefield_sick(P0, "Hill Giant");
             t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
-            let c = turned_up(t, n, K::Morph, &["Mountain"], b, 0);
+            let c = turned_up(t, n, K::Morph, &["Mountain"], b);
             only_targets(t, &[b, g, theirs, c]);
             assert!(!legal_attack(t, &[(b, pl(P1))]));
             t.resolve_all();
@@ -493,7 +496,7 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             t.battlefield(P0, "Sol Ring");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let up = ["Wastes", "Wastes", "Forest", "Forest"];
-            let c = turned_up(t, n, K::Morph, &up, g, 0);
+            let c = turned_up(t, n, K::Morph, &up, g);
             only_targets(t, &[g, bear, c]);
             t.resolve_all();
             assert_eq!(t.pt(c), (3, 3));
@@ -532,6 +535,8 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             wears_off(t, g, (3, 3), (3, 3), &[K::Trample]);
             next_main(t, P0);
             enters(t, P0, n, 0);
+            let other = face_down(t, "Scornful Egotist", K::Morph, 0);
+            turn_up(t, P0, other, &["Island"], 0);
         }),
         // "When this creature is turned face up, target creature you control gains hexproof
         // until end of turn." (Morph {2}{U})
@@ -542,7 +547,7 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Grizzly Bears");
             let up = ["Wastes", "Wastes", "Island"];
-            let c = turned_up(t, n, K::Morph, &up, b, 0);
+            let c = turned_up(t, n, K::Morph, &up, b);
             only_targets(t, &[b, g, c]);
             t.resolve_all();
             is_hexproof(t, b, P1);
@@ -588,7 +593,7 @@ fn a_creature_is_turned_face_up_and_a_target_gains_a_keyword() {
             let red = t.battlefield(P1, "Hill Giant");
             let green = t.battlefield(P1, "Runeclaw Bear");
             let up = ["Wastes", "Wastes", "Wastes", "Plains"];
-            let c = turned_up(t, n, K::Morph, &up, b, 0);
+            let c = turned_up(t, n, K::Morph, &up, b);
             only_targets(t, &[b, g, c]);
             pick_color(t, "red");
             t.resolve_all();

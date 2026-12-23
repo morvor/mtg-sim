@@ -136,8 +136,8 @@ fn you_attack_or_an_equipped_or_saddled_creature_does() {
             my_next(t);
             let x = t.library_top(P0, "Memnite");
             aim(t, wizard);
-            attack_n(t, &[wizard, b.mine], 1);
-            only_targets(t, &[wizard]);
+            attack_n(t, &[wizard, home, b.mine], 1);
+            only_targets(t, &[wizard, home]);
             may(t, true);
             t.resolve_all();
             is(t, wizard, (2, 2), &[]);
@@ -217,8 +217,8 @@ fn you_attack_or_an_equipped_or_saddled_creature_does() {
             t.resolve_all();
             let late = t.battlefield(P0, "Savannah Lions");
             assert_eq!(
-                have(t, K::Trample, [c, b.mine, ox, b.theirs, late]),
-                [true, true, true, false, false]
+                have(t, K::Trample, [c, b.mine, ox, b.theirs, late, b.ring]),
+                [true, true, true, false, false, false]
             );
             let m = t.battlefield(P1, "Memnite");
             assert_eq!(
@@ -251,6 +251,9 @@ fn you_attack_or_an_equipped_or_saddled_creature_does() {
                 "Creatures with saddle can attack or block as normal even if they aren’t saddled."
             );
             assert!(tapped(t, c));
+            my_next(t);
+            saddle(t, c, &[wurm]);
+            attack_n(t, &[b.mine], 0);
             my_next(t);
             for x in [b.mine, b.theirs, b.ring] {
                 tap(t, x);
@@ -307,6 +310,18 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             assert_eq!(asked_yes(t, P0), 1);
             assert!(t.on_battlefield(c));
             assert_eq!(whose(t, b.theirs), P1);
+            // It has left the battlefield: there's nothing to sacrifice, so no choice.
+            my_next(t);
+            attack_n(t, &[c], 0);
+            aim(t, b.theirs);
+            blocks_n(t, &[], 1);
+            vanish(t, c);
+            may(t, true);
+            t.resolve_all();
+            assert_eq!(asked_yes(t, P0), 1);
+            t.clear_answers();
+            assert_eq!(whose(t, b.theirs), P1);
+            let c = t.battlefield(P0, n);
             my_next(t);
             attack_n(t, &[c], 0);
             aim(t, b.theirs);
@@ -334,16 +349,29 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             end_combat(t);
             // It attacks: P0 wins the flip.
             my_next(t);
-            t.g.dice.loaded_coins.push_back(true);
+            // (One coin, though a second one would be lost.)
+            t.g.dice.loaded_coins.extend([true, false]);
             attacks(t, &[c], 1);
             t.advance_to(P0, Step::CombatDamage);
             stacked(t, 0, "not before the end of combat");
-            assert_eq!(t.g.dice.loaded_coins.len(), 1);
+            assert_eq!(t.g.dice.loaded_coins.len(), 2);
             t.advance_to(P0, Step::EndOfCombat);
             stacked(t, 1, "the end of combat");
             t.resolve_all();
-            assert!(t.g.dice.loaded_coins.is_empty());
+            assert_eq!(t.g.dice.loaded_coins.len(), 1);
+            assert_eq!(coin_flippers(t), [P0]);
             assert_eq!(whose(t, c), P0);
+            // Another combat of that turn.
+            t.g.dice.loaded_coins.clear();
+            jump(t, P0);
+            attack_n(t, &[b.mine], 0);
+            t.advance_to(P0, Step::EndOfCombat);
+            stacked(t, 0, "it triggered already");
+            // Another creature blocks.
+            next_main(t, P1);
+            untap(t, b.mine);
+            attack_n(t, &[b.theirs], 0);
+            block_n(t, &[(b.mine, b.theirs)], 0);
             // It blocks: P0 loses the flip.
             next_main(t, P1);
             untap(t, c);
@@ -383,11 +411,11 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             vanish(t, lion);
             let lion = t.battlefield(P1, "Savannah Lions");
             my_next(t);
-            let c = if t.on_battlefield(c) {
-                c
-            } else {
-                t.battlefield(P0, n)
-            };
+            assert!(
+                !t.on_battlefield(c),
+                "without first strike against the Memnite"
+            );
+            let c = t.battlefield(P0, n);
             attack_n(t, &[c], 0);
             block_n(t, &[(lion, c)], 1);
             is(t, c, (1, 1), &[K::Vigilance]);
@@ -404,8 +432,12 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             attack_n(t, &[b.theirs], 0);
             block_n(t, &[(c, b.theirs), (guard, b.theirs)], 0);
             vanish(t, b.theirs);
+            // Another creature blocks a white one.
             next_main(t, P1);
             let lion = t.battlefield(P1, "Savannah Lions");
+            attack_n(t, &[lion], 0);
+            block_n(t, &[(guard, lion)], 0);
+            next_main(t, P1);
             attack_n(t, &[lion], 0);
             block_n(t, &[(c, lion)], 1);
             t.resolve_all();
@@ -462,6 +494,8 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             let ls = [t.battlefield(P0, "Forest"), t.battlefield(P0, "Wastes")];
             let lion = t.battlefield(P1, "Savannah Lions");
             let idle = t.battlefield(P1, "Memnite");
+            // P1 could pay too.
+            t.lands(P1, "Forest", 4);
             // Not blocked; another creature is.
             attack_n(t, &[c, b.mine], 0);
             block_n(t, &[(idle, b.mine)], 0);
@@ -484,6 +518,7 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             // Paid: only the Slug.
             my_next(t);
             let c = t.battlefield(P0, n);
+            tap(t, b.ring);
             attack_n(t, &[c], 0);
             block_n(t, &[(lion, c)], 1);
             may(t, true);
@@ -519,6 +554,7 @@ fn it_blocks_becomes_blocked_or_isnt_blocked() {
             may(t, true);
             t.resolve_all();
             assert_eq!(have(t, K::FirstStrike, [c, lion]), [true, false]);
+            assert_eq!(asked_yes(t, P1), 0);
         }),
     ]);
 }
@@ -542,6 +578,8 @@ fn it_attacks_and_attacking_creatures_gain_a_keyword() {
             is(t, b.mine, (2, 2), &[K::Trample]);
             are(t, &[(home, (3, 3)), (b.theirs, (3, 3))]);
             assert_eq!(trampled(t, b.mine, m, 1), 5, "4 and 1 of 2");
+            is(t, c, (4, 6), &[K::Trample]);
+            is(t, b.mine, (2, 2), &[K::Trample]);
             over(t, c, (4, 6), &[]);
             is(t, b.mine, (2, 2), &[]);
         }),
@@ -577,6 +615,9 @@ fn it_attacks_and_attacking_creatures_gain_a_keyword() {
             );
             end_combat(t);
             assert_eq!(t.life(P1), 45 - 2 * (5 + 4 + 5) - (3 + 5 + 3));
+            // It keeps it when it's neither attacking nor modified any more.
+            vanish(t, e);
+            is(t, equipped, (3, 3), &[K::DoubleStrike]);
             t.advance_to(P1, Step::Upkeep);
             assert_eq!(
                 have(t, K::DoubleStrike, [equipped, counter, enchanted]),
@@ -651,11 +692,20 @@ fn it_attacks_and_attacking_creatures_gain_a_keyword() {
                 airborne(t, x, wall, hawk);
             }
             assert!(legal_block(t, &[(wall, cursed)]) && legal_block(t, &[(wall, plain)]));
+            end_combat(t);
+            assert_eq!(
+                have(t, K::Flying, [equipped, counter, enchanted]),
+                [true; 3],
+                "not only while they attack"
+            );
             t.advance_to(P1, Step::Upkeep);
             assert_eq!(
                 have(t, K::Flying, [equipped, counter, enchanted]),
                 [false; 3]
             );
+            // Another creature attacks.
+            my_next(t);
+            attack_n(t, &[equipped, counter], 0);
         }),
     ]);
 }
@@ -672,6 +722,8 @@ fn it_attacks_and_creatures_you_control_gain_a_keyword() {
             let b = board(t);
             let w = t.battlefield(P0, "Goblin Piker");
             let p1w = t.battlefield(P1, "Goblin Piker");
+            // (A Warrior, but not a creature.)
+            let core = t.battlefield(P0, "Firdoch Core");
             attack_n(t, &[w], 0);
             my_next(t);
             attacks(t, &[c, b.mine], 1);
@@ -679,6 +731,7 @@ fn it_attacks_and_creatures_you_control_gain_a_keyword() {
             is(t, c, (2, 2), &[K::Menace]);
             is(t, w, (2, 1), &[K::Menace]);
             are(t, &[(b.mine, (2, 2)), (p1w, (2, 1)), (late, (2, 1))]);
+            assert!(!kw(t, core, K::Menace));
             menacing(t, c, b.theirs, p1w);
             assert!(legal_block(t, &[(b.theirs, b.mine)]));
             over(t, c, (2, 2), &[]);
@@ -697,7 +750,7 @@ fn it_attacks_and_creatures_you_control_gain_a_keyword() {
             attacks(t, &[c, b.mine], 1);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(have(t, K::Deathtouch, [c, b.mine, home]), [true; 3]);
-            assert_eq!(have(t, K::Deathtouch, [late, wurm]), [false; 2]);
+            assert_eq!(have(t, K::Deathtouch, [late, wurm, b.ring]), [false; 3]);
             fight(t, &[(wurm, b.mine)]);
             assert!(!t.on_battlefield(wurm), "2 damage to a 6/4");
             over(t, c, (2, 4), &[]);
@@ -718,6 +771,7 @@ fn it_attacks_and_creatures_you_control_gain_a_keyword() {
             is(t, c, (2, 2), &[K::Haste, K::FirstStrike, K::Deathtouch]);
             is(t, home, (3, 3), &[K::FirstStrike, K::Deathtouch]);
             are(t, &[(late, (3, 3)), (wurm, (6, 4))]);
+            assert!(!kw(t, b.ring, K::FirstStrike) && !kw(t, b.ring, K::Deathtouch));
             fight(t, &[(wurm, b.mine)]);
             assert!(!t.on_battlefield(wurm));
             assert_eq!(damage(t, b.mine), 0, "it died before dealing damage");
@@ -737,7 +791,7 @@ fn it_attacks_and_creatures_you_control_gain_a_keyword() {
             attacks(t, &[c, b.mine], 1);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(have(t, K::Menace, [c, b.mine, home]), [true; 3]);
-            assert_eq!(have(t, K::Menace, [late, b.theirs]), [false; 2]);
+            assert_eq!(have(t, K::Menace, [late, b.theirs, b.ring]), [false; 3]);
             menacing(t, c, b.theirs, m);
             menacing(t, b.mine, b.theirs, m);
             over(t, c, (1, 1), &[]);
@@ -779,7 +833,10 @@ fn it_attacks_and_creatures_you_control_gain_a_keyword() {
             attacks(t, &[c, b.mine], 1);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(have(t, K::DoubleStrike, [b.mine, home]), [true; 2]);
-            assert_eq!(have(t, K::DoubleStrike, [b.theirs, late]), [false; 2]);
+            assert_eq!(
+                have(t, K::DoubleStrike, [b.theirs, late, b.ring]),
+                [false; 3]
+            );
             assert_eq!(instances(t, c, K::DoubleStrike), 1, "others");
             end_combat(t);
             assert_eq!(t.life(P1), 18 - 6 - 4);

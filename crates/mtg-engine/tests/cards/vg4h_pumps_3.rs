@@ -20,6 +20,7 @@ fn pumps_when_it_exploits_a_creature() {
             let ox = t.battlefield(P1, "Pillarfield Ox");
             let g = t.battlefield(P2, "Hill Giant");
             t.battlefield(P1, "Memnite");
+            let land = t.battlefield(P1, "Mishra's Factory");
             t.answer_choose(P0, &[]);
             let p = enters(t, P0, n, 1);
             assert!(exactly(&last_offered(t), &[obj(m), obj(b), obj(p)]));
@@ -35,6 +36,7 @@ fn pumps_when_it_exploits_a_creature() {
             assert_eq!(pts(t, [b, p, p2]), [(2, 2), (2, 3), (2, 3)]);
             let late = t.battlefield(P1, "Pillarfield Ox");
             assert_eq!(t.pt(late), (2, 4));
+            wakes_unchanged(t, land);
             wear_off(t, &[(ox, (1, 3), (2, 4), &[]), (g, (2, 2), (3, 3), &[])]);
             // Another creature's exploit ability: only that creature's own ability triggers.
             next_main(t, P0);
@@ -84,6 +86,8 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             let a = t.battlefield(P0, "Leatherback Baloth");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Rumbling Baloth");
+            // It has every creature type, but isn't a creature.
+            let core = t.battlefield(P0, "Firdoch Core");
             let h = face_down(t, n, K::Morph, 0);
             let up = [
                 "Wastes", "Wastes", "Wastes", "Wastes", "Wastes", "Wastes", "Mountain",
@@ -93,6 +97,7 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             t.resolve_all();
             let late = t.battlefield(P0, "Leatherback Baloth");
             assert_eq!(pts(t, [b, theirs, late]), [(2, 2), (4, 4), (4, 5)]);
+            wakes_unchanged(t, core);
             wear_off(t, &[(h, (6, 4), (3, 4), &[]), (a, (7, 5), (4, 5), &[])]);
         }),
         // "Morph {X}{B}{B}"
@@ -109,6 +114,7 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             let g = t.battlefield(P0, "Hill Giant");
             let b = t.battlefield(P1, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
+            let land = t.battlefield(P1, "Mishra's Factory");
             let f = face_down(t, n, K::Morph, 0);
             t.answer(P0, DecisionKind::X, Answer::Number(2));
             turn_up(t, P0, f, &["Wastes", "Wastes", "Swamp", "Swamp"], 1);
@@ -117,6 +123,7 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             assert!(!t.on_battlefield(b), "a 0/0");
             let late = t.battlefield(P1, "Hill Giant");
             assert_eq!(t.pt(late), (3, 3));
+            wakes_unchanged(t, land);
             wear_off(
                 t,
                 &[
@@ -135,6 +142,8 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             let g = t.battlefield(P0, "Goblin Piker");
             let elf = t.battlefield(P0, "Elvish Ranger");
             let theirs = t.battlefield(P1, "Goblin Assailant");
+            // It has every creature type, but isn't a creature.
+            let core = t.battlefield(P0, "Firdoch Core");
             let f = face_down(t, n, K::Morph, 0);
             turn_up(t, P0, f, &["Wastes", "Forest"], 1);
             t.answer(
@@ -149,6 +158,7 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             assert!(!kw(t, f, K::Trample) && !kw(t, elf, K::Trample));
             let late = t.battlefield(P0, "Goblin Piker");
             assert_eq!(t.pt(late), (2, 1));
+            wakes_unchanged(t, core);
             let ape = t.battlefield(P1, "Grizzly Bears");
             combat(t, &[(g, pl(P1))], &[(ape, g)]);
             assert_eq!(lives(t), [20, 18], "4 damage to a 2/2 with trample");
@@ -167,11 +177,13 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             only_when_itself_turned_up(n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let land = t.battlefield(P0, "Mishra's Factory");
             let f = face_down(t, n, K::Morph, 0);
             turn_up(t, P0, f, &["Plains", "Plains"], 1);
             t.resolve_all();
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [theirs, late]), [(2, 2), (2, 2)]);
+            wakes_unchanged(t, land);
             wear_off(t, &[(f, (2, 6), (2, 4), &[]), (b, (2, 4), (2, 2), &[])]);
         }),
         // "When this creature is turned face up, creatures you control get +2/+2 until end of
@@ -180,6 +192,7 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             only_when_itself_turned_up(n);
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let land = t.battlefield(P0, "Mishra's Factory");
             let f = face_down(t, n, K::Morph, 0);
             turn_up(
                 t,
@@ -191,6 +204,7 @@ fn pumps_a_group_when_it_is_turned_face_up() {
             t.resolve_all();
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [theirs, late]), [(2, 2), (2, 2)]);
+            wakes_unchanged(t, land);
             wear_off(t, &[(f, (4, 4), (2, 2), &[]), (g, (5, 5), (3, 3), &[])]);
         }),
     ]);
@@ -223,10 +237,9 @@ fn pumps_one_creature_when_it_is_turned_face_up() {
             // P0's next turn is skipped, and only that one.
             let mut order = vec![];
             for _ in 0..4 {
+                t.advance_to_step(Step::PrecombatMain);
                 order.push(t.g.turn.active);
-                let ap = t.g.turn.active;
-                t.advance_to(ap, Step::End);
-                t.advance_to_step(Step::Upkeep);
+                t.advance_to_step(Step::End);
             }
             assert_eq!(order, [P1, P1, P0, P1]);
         }),
@@ -359,6 +372,7 @@ fn pumps_an_attacking_creature() {
             let home = t.battlefield(P0, "Hill Giant");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Chardalyn Dragon");
+            let land = t.battlefield(P0, "Mishra's Factory");
             set_life(t, P1, 100);
             attacks(t, &[b], 0);
             assert_eq!(pts(t, [k, b]), [(4, 5), (2, 2)]);
@@ -369,6 +383,7 @@ fn pumps_an_attacking_creature() {
             attacks(t, &[k, d], 2);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [late, theirs]), [(2, 2), (4, 4)]);
+            wakes_unchanged(t, land);
             wear_off(
                 t,
                 &[
@@ -550,6 +565,9 @@ fn pumps_when_the_enchanted_creature_is_in_combat() {
             );
             t.resolve_all();
             assert_eq!(pts(t, [b, ox, home]), [(3, 3), (2, 4), (1, 1)]);
+            // They keep it when they don't attack any more.
+            end_combat(t);
+            assert_eq!(lives(t), [20, 13, 13]);
             wear_off(t, &[(g, (4, 4), (3, 3), &[]), (w, (7, 5), (6, 4), &[])]);
             // Not when only another creature attacks.
             moves(t, aura, Zone::Exile);
@@ -559,6 +577,7 @@ fn pumps_when_the_enchanted_creature_is_in_combat() {
             let aura = t.battlefield(P0, n);
             attach(t, aura, x);
             t.advance_to(P1, Step::PrecombatMain);
+            assert!(legal_attack(t, &[(x, pl(P2))]));
             assert!(!legal_attack(t, &[(y, pl(P2))]), "goaded: it attacks");
             ruling!("Martial Impetus", "it must attack a player other than the controller of the spell or ability that goaded it if able.");
             assert!(!legal_attack(t, &[(x, pl(P0))]), "and not you");
@@ -581,15 +600,17 @@ fn pumps_when_the_enchanted_creature_is_in_combat() {
             let aura = t.battlefield(P0, n);
             attach(t, aura, b);
             let other = t.battlefield(P0, "Boros Recruit");
+            // {W} doesn't count.
+            t.battlefield(P0, "Elite Vanguard");
             t.battlefield(P1, "Hill Giant");
             attacks(t, &[other], 0);
             next_main(t, P0);
             attack_n(t, &[b, other], 1);
-            t.battlefield(P0, "Hill Giant");
+            let g = t.battlefield(P0, "Hill Giant");
             t.resolve_all();
             assert_eq!(t.pt(other), (1, 1));
             // Determined once.
-            t.battlefield(P0, "Hill Giant");
+            let g2 = t.battlefield(P0, "Hill Giant");
             wears_off(t, b, (5, 2), (2, 2), &[]);
             // Without the Aura as the ability resolves: {R/W}, {3}{R} and {3}{R}.
             next_main(t, P0);
@@ -598,6 +619,16 @@ fn pumps_when_the_enchanted_creature_is_in_combat() {
             assert_eq!(t.pt(b), (5, 2));
             next_main(t, P0);
             attacks(t, &[b], 0);
+            // No red mana symbol is left: X is 0.
+            next_main(t, P0);
+            let aura = t.battlefield(P0, n);
+            attach(t, aura, b);
+            attack_n(t, &[b], 1);
+            for x in [aura, other, g, g2] {
+                vanish(t, x);
+            }
+            t.resolve_all();
+            assert_eq!(t.pt(b), (2, 2));
         }),
         // "When this Aura enters, draw a card at the beginning of the next turn's upkeep."
         // "Whenever enchanted creature becomes blocked, it gets +4/+0 and gains trample until

@@ -163,6 +163,7 @@ fn you_cast_a_noncreature_spell() {
             is(t, c, (3, 4), &[K::Flying, K::Lifelink]);
             is(t, b.mine, (2, 2), &[K::Lifelink]);
             are(t, &[(b.theirs, (3, 3)), (late, (2, 1))]);
+            assert!(!kw(t, b.ring, K::Lifelink), "it isn't a creature");
             swing(t, P1, &[b.mine, late]);
             assert_eq!(lives(t), [22, 16]);
             over(t, c, (3, 4), &[K::Flying]);
@@ -257,6 +258,8 @@ fn you_cast_a_noncreature_spell() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let ls = [t.battlefield(P0, "Mountain"), t.battlefield(P0, "Plains")];
+            // P1 could pay too.
+            t.lands(P1, "Plateau", 4);
             ruling!("Shu Yun, the Silent Tempest", "If a spell has multiple types, and one of those types is creature (such as an artifact creature), casting it won’t cause prowess to trigger.");
             t.g.objects[ls[0].0 as usize].tapped = true;
             t.g.objects[ls[1].0 as usize].tapped = true;
@@ -308,6 +311,7 @@ fn you_cast_a_noncreature_spell() {
             t.clear_answers();
             is(t, b.theirs, (3, 3), &[]);
             is(t, c, (4, 3), &[]);
+            assert_eq!(asked_yes(t, P1), 0);
         }),
         // "Firebending 1. Whenever you cast a noncreature spell, Zuko gains first strike until
         // end of turn. Whenever Zuko deals combat damage to a player, put a +1/+1 counter on
@@ -400,6 +404,31 @@ fn you_cast_a_noncreature_spell() {
             over(t, c, (3, 3), &[K::Reach]);
         }),
     ]);
+}
+
+/// More of "Whenever you cast or copy an instant or sorcery spell": it triggers for a copied
+/// instant, but neither for P1's copy of it nor for a copied creature spell.
+#[track_caller]
+fn copies(t: &mut TestGame) {
+    let s = cast_n(t, P0, "Reach Through Mists", &[], 1);
+    t.resolve();
+    cast_n(t, P0, "Twincast", &[obj(s)], 1);
+    t.resolve();
+    t.resolve();
+    stacked(t, 3, "the instant, its copy and an ability");
+    t.resolve_all();
+    let s = cast_n(t, P0, "Reach Through Mists", &[], 1);
+    t.resolve();
+    cast_n(t, P1, "Twincast", &[obj(s)], 0);
+    t.resolve();
+    stacked(t, 2, "the instant and P1's copy");
+    t.resolve_all();
+    let s = cast_n(t, P0, "Memnite", &[], 0);
+    cast_n(t, P0, "Double Major", &[obj(s)], 1);
+    t.resolve();
+    t.resolve();
+    stacked(t, 2, "the creature spell and its copy");
+    t.resolve_all();
 }
 
 #[test]
@@ -500,6 +529,8 @@ fn you_cast_or_copy_a_certain_spell_or_commit_a_crime() {
             );
             t.resolve_all();
             assert_eq!(lives(t), [20, 13]);
+            my_next(t);
+            copies(t);
         }),
         // "Magecraft — Whenever you cast or copy an instant or sorcery spell, this creature
         // gains your choice of flying or lifelink until end of turn."
@@ -540,6 +571,7 @@ fn you_cast_or_copy_a_certain_spell_or_commit_a_crime() {
             stacked(t, 3, "the spell, its copy and the ability");
             t.resolve_all();
             is(t, c, (3, 1), &[K::Flying, K::Lifelink]);
+            copies(t);
         }),
         // "When this creature enters, exile the top card of your library. Until the end of your
         // next turn, you may play that card. Flurry — Whenever you cast your second spell each
@@ -706,6 +738,9 @@ fn a_card_is_cycled_a_creature_is_targeted_or_untapped() {
             t.resolve_all();
             is(t, c, (5, 5), &[]);
             assert_eq!([whose(t, other), whose(t, a)], [P0; 2]);
+            // The spell of the Aura's controller.
+            casts(t, P0, "Giant Growth", &[obj(c)], 1);
+            assert_eq!(whose(t, c), P0);
             // P1's activated ability.
             let g = t.battlefield(P1, "Ghost Warden");
             t.activate(P1, g, 0, &[obj(c)]).expect("its ability");

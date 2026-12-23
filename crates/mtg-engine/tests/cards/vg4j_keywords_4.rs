@@ -57,11 +57,19 @@ fn a_creature_attacks_and_gains_keywords() {
             assert_eq!(lives(t), [22, 18], "a Samurai");
             wears_off(t, s, (2, 2), (2, 2), &[K::Lifelink]);
             next_main(t, P0);
+            let r = t.battlefield(P0, "Devoted Retainer");
+            attack_as(t, &[(r, pl(P1))], 1);
+            t.resolve_all();
+            assert!(!kw(t, s, K::Lifelink));
+            end_combat(t);
+            assert_eq!(lives(t), [23, 17], "another Samurai");
+            wears_off(t, r, (1, 1), (1, 1), &[K::Lifelink]);
+            next_main(t, P0);
             attack_as(t, &[(w, pl(P1))], 1);
             t.resolve_all();
             assert!(!kw(t, s, K::Lifelink));
             end_combat(t);
-            assert_eq!(lives(t), [24, 16], "a Warrior");
+            assert_eq!(lives(t), [25, 15], "a Warrior");
             wears_off(t, w, (2, 1), (2, 1), &[K::Lifelink]);
             next_main(t, P0);
             attack_as(t, &[(b, pl(P1))], 0);
@@ -635,13 +643,21 @@ fn control_passes_whenever_something_happens() {
             t.resolve_all();
             assert!(t.on_battlefield(m));
             assert_eq!(lives(&t), [20, 10, 20], "Shock and 8 life");
-            // "Another": its own going there.
+            // It goes to its owner's graveyard, not its controller's.
             trigger_at(&mut t, P2, Step::End, 1);
             t.resolve_all();
             assert_eq!(
                 (t.zone(m), lives(&t)),
                 (Zone::Graveyard(P0), vec![20, 10, 12])
             );
+            // "Another": its own going to its controller's graveyard.
+            let mut t = TestGame::new(3);
+            let m = t.battlefield(P0, n);
+            trigger_at(&mut t, P0, Step::End, 1);
+            t.resolve();
+            assert_eq!(t.zone(m), Zone::Graveyard(P0));
+            stacked(&mut t, 0, "its own going there");
+            assert_eq!(lives(&t), [12, 20, 20]);
         }),
     ]);
 }

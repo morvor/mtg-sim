@@ -166,7 +166,9 @@ fn an_equipment_or_aura_enters_and_its_creature_gains_a_keyword() {
                 );
             }
             // Another Aura.
-            casts(t, P0, "Holy Strength", &[obj(x.g)], 0);
+            cast_n(t, P0, "Holy Strength", &[obj(x.g)], 0);
+            t.resolve();
+            stacked(t, 0, "another Aura entered");
             assert!(!kw(t, x.g, K::Trample));
             assert_eq!(tramples(t, x.b, x.theirs, 2), 2, "trample");
             assert!(!t.on_battlefield(x.theirs) && t.on_battlefield(x.b));
@@ -332,6 +334,11 @@ fn it_enters_and_control_of_a_creature_changes() {
             assert_eq!(whose(t, x.theirs), P0, "it has no duration");
             swing(t, P1, &[x.theirs]);
             assert_eq!(lives(t), [20, 18]);
+            // Another creature enters while a Siren whose tribute wasn't paid is there.
+            t.answer_yes(P1, false);
+            aim(t, x.b);
+            enters(t, P0, n, 1);
+            enters(t, P0, "Memnite", 0);
         }),
         // "When this creature enters, if you control two or more Gates, gain control of target
         // creature an opponent controls until end of turn. Untap that creature. It gains haste
@@ -442,7 +449,7 @@ fn it_enters_and_if_its_casting_was_special_it_gains_haste() {
         // "When this creature enters, if mana from a Treasure was spent to cast it, it gains
         // first strike and haste until end of turn."
         ("Jaded Sell-Sword", |t, n| {
-            cr!("702.7b", "106.6");
+            cr!("702.7b", "106.3");
             enters(t, P0, n, 0);
             cast_resolve(t, P0, "Strike It Rich", &[]);
             let treasure = all_tokens(t, P0)[0];
@@ -466,6 +473,15 @@ fn it_enters_and_if_its_casting_was_special_it_gains_haste() {
             assert!(!legal_attack(t, &[(s, pl(P1))]));
             t.resolve_all();
             assert!(!kw(t, c, K::Haste) && !kw(t, c, K::FirstStrike));
+            // Another creature cast with mana from a Treasure.
+            cast_resolve(t, P0, "Strike It Rich", &[]);
+            let treasure = all_tokens(t, P0)[0];
+            spend_a_treasure(t, treasure);
+            t.lands(P0, "Mountain", 1);
+            let piker = t.hand(P0, "Goblin Piker");
+            t.cast(P0, piker).go();
+            t.resolve();
+            stacked(t, 0, "another creature entered");
             let giant = t.battlefield(P1, "Hill Giant");
             assert_eq!(
                 clash(t, s, giant),
@@ -497,6 +513,7 @@ fn it_enters_and_if_its_casting_was_special_it_gains_haste() {
             stacked(&mut t, 1, "tribute wasn't paid");
             assert!(!legal_attack(&mut t, &[(c, pl(P1))]));
             t.resolve_all();
+            enters(&mut t, P0, "Grizzly Bears", 0);
             assert!(legal_attack(&mut t, &[(c, pl(P1))]));
             assert!(!legal_attack(&mut t, &[(paid, pl(P1))]));
             swing(&mut t, P1, &[c]);
@@ -522,6 +539,9 @@ fn it_enters_and_if_its_casting_was_special_it_gains_haste() {
             assert!(!legal_attack(t, &[(c, pl(P1))]));
             t.resolve_all();
             assert!(!legal_attack(t, &[(a, pl(P1))]));
+            cast_n(t, P0, "Goblin Piker", &[], 0);
+            t.resolve();
+            stacked(t, 0, "another creature, {R} spent to cast it");
             swing(t, P1, &[c]);
             assert_eq!(lives(t), [20, 17]);
             wears_off(t, c, (3, 2), (3, 2), &[K::Haste]);
@@ -748,7 +768,7 @@ fn it_enters_and_a_target_gains_a_keyword() {
                 t.clear_answers();
                 t.g.current(c)
             };
-            cast(t, 0);
+            let first = cast(t, 0);
             t.answer_targets(P0, &[obj(x.b)]);
             t.resolve_all();
             t.clear_answers();
@@ -757,8 +777,8 @@ fn it_enters_and_a_target_gains_a_keyword() {
             t.answer_targets(P0, &[obj(x.b), obj(giant)]);
             t.resolve();
             stacked(t, 1, "it entered");
-            assert_eq!(bounds(t), (0, 2));
-            assert!(last_targets(t).len() == 6 && !last_targets(t).contains(&obj(x.ring)));
+            let [first, c] = [first, c].map(|i| t.g.current(i));
+            only_targets_of(t, (0, 2), &[x.b, x.g, x.theirs, giant, first, c]);
             t.resolve_all();
             assert_eq!(
                 [x.b, x.g, x.theirs, giant].map(|i| kw(t, i, K::Flying)),
@@ -885,12 +905,16 @@ fn it_enters_or_is_turned_face_up_or_something_dies() {
             cr!("702.55a", "702.55b", "702.55c", "613.4b", "613.4c", "611.2c");
             let x = board(t);
             with_p1p1_on(t, x.b, 2);
+            let skiff = t.battlefield(P0, "Sky Skiff");
             let c = enters(t, P0, n, 1);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(
                 pts(t, [c, x.b, x.g, x.theirs, late]),
                 [(4, 4), (3, 3), (1, 1), (1, 1), (3, 3)]
             );
+            // (Crew 1. The Vehicle wasn't a creature as the ability resolved.)
+            crew(t, skiff, &[late]);
+            assert_eq!(t.pt(skiff), (2, 3));
             ruling!(
                 "Graven Dominator",
                 "nor will it overwrite effects that set power and toughness which come into existence after the ability resolves."
@@ -916,7 +940,8 @@ fn it_enters_or_is_turned_face_up_or_something_dies() {
             dying(t, late, 0);
             assert_eq!(t.pt(x.g), (3, 3));
             dying(t, x.theirs, 1);
-            assert_eq!(pts(t, [x.b, x.g]), [(3, 3), (1, 1)]);
+            crew(t, skiff, &[x.g]);
+            assert_eq!(pts(t, [x.b, x.g, skiff]), [(3, 3), (1, 1), (2, 3)]);
             wear_off(t, &[(x.b, (3, 3), (4, 4), &[]), (x.g, (1, 1), (3, 3), &[])]);
             // "All creatures get -1/-1."
             ruling!(
@@ -1057,10 +1082,10 @@ fn it_enters_and_you_may_or_you_choose() {
         }),
         // "When this creature has flying, flip it." Flipped: "Creatures you control have
         // flying."
-        ("Student of Elements // Tobita, Master of Winds", |t, _| {
+        ("Student of Elements // Tobita, Master of Winds", |t, n| {
             cr!("603.8", "710.2", "710.4", "702.9b");
             let x = board(t);
-            let s = t.battlefield(P0, "Student of Elements");
+            let s = t.battlefield(P0, n);
             casts(t, P0, "Jump", &[obj(x.b)], 0);
             stacked(t, 0, "another creature has flying");
             assert_eq!(t.pt(s), (1, 1));
@@ -1084,7 +1109,7 @@ fn it_enters_and_you_may_or_you_choose() {
             assert!(!could_block(t, x.g, x.theirs), "flying");
             // It has flying only as the ability triggers, not as it resolves.
             let mut t = TestGame::new(2);
-            let s = t.battlefield(P0, "Student of Elements");
+            let s = t.battlefield(P0, n);
             let f = t.battlefield(P0, "Flight");
             attach(&mut t, f, s);
             stacked(&mut t, 1, "it has flying");

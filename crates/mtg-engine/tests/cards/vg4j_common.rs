@@ -82,16 +82,15 @@ pub fn counter_top(t: &mut TestGame) {
     t.g.counter(top, None);
 }
 
-/// `id` leaves the battlefield for exile now, without anything resolving.
-pub fn vanish(t: &mut TestGame, id: ObjectId) {
-    let cur = t.g.current(id);
-    t.g.move_object(cur, Zone::Exile, MoveCause::Effect, None);
-    t.g.recompute();
-}
-
 /// Who controls `id`.
 pub fn whose(t: &TestGame, id: ObjectId) -> PlayerId {
     t.obj_now(id).controller
+}
+
+/// How many instances of the keyword `k` the object `id` has.
+pub fn instances(t: &TestGame, id: ObjectId, k: K) -> usize {
+    let c = &t.obj_now(id).chars;
+    c.keywords().filter(|x| x.kind == k).count()
 }
 
 /// Queues P0's choice of the option `i` (from 0).
@@ -135,26 +134,6 @@ pub fn legal_block(t: &mut TestGame, decl: &[(ObjectId, ObjectId)]) -> bool {
 /// Whether the Equipment or Aura `e` is attached to `to`.
 pub fn attached(t: &TestGame, e: ObjectId, to: ObjectId) -> bool {
     t.obj_now(e).attached_to == Some(obj(t.g.current(to)))
-}
-
-/// Whether the active player's creatures could attack exactly like this in a combat phase
-/// starting now (CR 508.1), all opponents being defending players.
-pub fn legal_attack(t: &mut TestGame, decl: &[(ObjectId, Entity)]) -> bool {
-    use mtg_engine::combat::{attack_declaration_legal, attack_options, CombatState};
-    t.g.recompute();
-    let mut g = t.g.clone();
-    if g.combat.is_none() {
-        let ap = g.turn.active;
-        g.combat = Some(CombatState {
-            attacking_player: Some(ap),
-            attacking_players: vec![ap],
-            defending_players: g.opponents(ap),
-            ..Default::default()
-        });
-    }
-    let decl: Vec<_> = decl.iter().map(|(a, e)| (g.current(*a), *e)).collect();
-    let options = attack_options(&g);
-    attack_declaration_legal(&g, &options, &decl)
 }
 
 /// P0 cycles a new `name`, its mana cost paid by lands already there; it's on the stack below

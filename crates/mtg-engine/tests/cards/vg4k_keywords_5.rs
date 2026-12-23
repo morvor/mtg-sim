@@ -26,11 +26,13 @@ fn it_attacks_and_if_a_condition_is_true() {
             let hawk = t.battlefield(P1, "Suntail Hawk");
             my_next(t);
             // It entered this turn itself; so did a noncreature and a creature of P1's.
-            let c = t.battlefield(P0, n);
+            let fervor = t.battlefield(P0, "Fervor");
+            let c = enters(t, P0, n, 0);
             enters(t, P0, "Sol Ring", 0);
             enters(t, P1, "Memnite", 0);
             attack_n(t, &[c], 0);
             assert!(legal_block(t, &[(b.theirs, c)]));
+            vanish(t, fervor);
             my_next(t);
             let m = enters(t, P0, "Memnite", 0);
             attack_n(t, &[b.mine], 0);
@@ -55,6 +57,8 @@ fn it_attacks_and_if_a_condition_is_true() {
             let b = board(t);
             t.battlefield(P1, "Craw Wurm");
             t.battlefield(P0, "Memnite");
+            // (An uncrewed Vehicle, 8/6, isn't a creature.)
+            t.battlefield(P0, "Aradara Express");
             // 4 + 2 + 1.
             attack_n(t, &[c], 0);
             my_next(t);
@@ -97,7 +101,8 @@ fn it_attacks_and_if_a_condition_is_true() {
             my_next(t);
             attack_as(t, &[(c, obj(walker))], 0);
             my_next(t);
-            // P2 controls none.
+            // P2 controls none. (A Firdoch Core is a Glimmer, but not a creature.)
+            t.battlefield(P2, "Firdoch Core");
             attack_as(t, &[(c, pl(P2)), (b.mine, pl(P2))], 1);
             t.resolve_all();
             is(t, c, (5, 5), &[K::Menace, K::Deathtouch]);
@@ -249,6 +254,8 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             cr!("702.12b");
             let c = t.battlefield(P0, n);
             let b = board(t);
+            // P1 could pay too.
+            t.battlefield(P1, "Wastes");
             tap(t, b.ring);
             attacks(t, &[c], 1);
             is(t, c, (4, 2), &[]);
@@ -274,6 +281,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             fight(t, &[(b.theirs, c)]);
             assert!(t.on_battlefield(c), "3 damage to a 4/2");
             assert!(!t.on_battlefield(b.theirs));
+            assert_eq!(asked_yes(t, P1), 0);
             over(t, c, (4, 2), &[]);
         }),
         // "Devoid. Flying. Whenever this creature attacks, you may pay {C}. If you do, another
@@ -283,6 +291,8 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             vanish(t, b.ring);
+            // P1 could pay too.
+            t.battlefield(P1, "Wastes");
             let hawk = t.battlefield(P1, "Suntail Hawk");
             someone_else(t, b.mine);
             // Colored mana doesn't pay for {C}.
@@ -311,6 +321,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             is(t, b.mine, (2, 2), &[K::Flying]);
             is(t, b.theirs, (3, 3), &[]);
             airborne(t, b.mine, b.theirs, hawk);
+            assert_eq!(asked_yes(t, P1), 0);
             over(t, b.mine, (2, 2), &[]);
         }),
         // "Flying. When this creature enters, you get {E}{E}. Whenever this creature attacks,
@@ -320,6 +331,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             cr!("603.3d", "107.14", "702.9b", "608.2b");
             let c = enters(t, P0, n, 1);
             assert_eq!(energy(t, P0), 2);
+            tempt_p1(t);
             let b = board(t);
             let giant = t.battlefield(P0, "Hill Giant");
             let home = t.battlefield(P0, "Hill Giant");
@@ -375,6 +387,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             );
             is(t, b.mine, (2, 2), &[]);
             assert_eq!(energy(t, P0), 0);
+            p1_unasked(t);
         }),
         // "When this creature enters, you get {E}{E}. Whenever this creature attacks, you may
         // pay {E}. If you do, another target attacking creature gains indestructible until end
@@ -383,6 +396,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             cr!("603.3d", "107.14", "702.12b", "608.2b");
             let c = enters(t, P0, n, 1);
             assert_eq!(energy(t, P0), 2);
+            tempt_p1(t);
             let b = board(t);
             let giant = t.battlefield(P0, "Hill Giant");
             let home = t.battlefield(P0, "Hill Giant");
@@ -434,6 +448,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
                 "You can't pay more energy counters than you have."
             );
             is(t, b.mine, (2, 2), &[]);
+            p1_unasked(t);
         }),
         // "When this creature enters, you get {E}{E}. Whenever this creature attacks, you may
         // pay {E}{E}. If you do, it gains first strike until end of turn. Whenever this creature
@@ -442,6 +457,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             cr!("107.14", "702.7b");
             let c = enters(t, P0, n, 1);
             assert_eq!(energy(t, P0), 2);
+            tempt_p1(t);
             let b = board(t);
             let bear = t.battlefield(P1, "Grizzly Bears");
             let wall = t.battlefield(P1, "Wall of Stone");
@@ -471,6 +487,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             assert!(!t.on_battlefield(bear));
             assert_eq!(damage(t, c), 0, "a 2/1 beats a 2/2");
             over(t, c, (2, 1), &[]);
+            p1_unasked(t);
         }),
         // "When this Vehicle enters, you get {E}{E}{E}{E}. Whenever this Vehicle attacks, you
         // may pay {E}{E}. When you do, target instant or sorcery card in your graveyard gains
@@ -480,6 +497,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             set_life(t, P1, 50);
             let c = enters(t, P0, n, 1);
             assert_eq!(energy(t, P0), 4);
+            tempt_p1(t);
             let b = board(t);
             let shock = t.graveyard(P0, "Shock");
             let shock2 = t.graveyard(P0, "Shock");
@@ -549,6 +567,7 @@ fn it_attacks_and_you_may_pay_mana_or_energy() {
             assert!(castable(t, P0, shock2, JUMP_START));
             my_next(t);
             assert!(!castable(t, P0, shock2, JUMP_START));
+            p1_unasked(t);
         }),
     ]);
 }
@@ -607,6 +626,7 @@ fn it_attacks_and_you_may_sacrifice() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let ox = t.battlefield(P0, "Pillarfield Ox");
+            let skiff = t.battlefield(P0, "Sky Skiff");
             someone_else(t, b.mine);
             may_sac(t, None);
             attacks(t, &[c], 1);
@@ -625,6 +645,9 @@ fn it_attacks_and_you_may_sacrifice() {
             let late = t.battlefield(P0, "Savannah Lions");
             are(t, &[(c, (6, 6)), (b.mine, (7, 7)), (ox, (6, 6))]);
             are(t, &[(b.theirs, (3, 3)), (late, (2, 1))]);
+            // (Crew 1. The Vehicle wasn't a creature as the ability resolved.)
+            crew(t, skiff, &[late]);
+            assert_eq!(t.pt(skiff), (2, 3));
             let life = t.life(P1);
             end_combat(t);
             assert_eq!(t.life(P1), life - 13);
@@ -689,6 +712,7 @@ fn it_attacks_and_you_may_sacrifice() {
             t.hand(P0, "Memnite");
             let v = t.hand(P0, "Barony Vampire");
             let v2 = t.hand(P0, "Vampire Noble");
+            t.hand(P1, "Vampire Noble");
             // P0 loses 2 life and gains 3; P1 loses life.
             casts(t, P0, "Shock", &[pl(P0)], 0);
             casts(t, P0, "Healing Salve", &[pl(P0)], 0);
@@ -710,8 +734,21 @@ fn it_attacks_and_you_may_sacrifice() {
             at(t, P0, Step::End);
             let ts = all_tokens(t, P0);
             assert_eq!(ts.len(), 3);
-            // Sacrificed for a Vampire card, which attacks P2.
+            // Sacrificed for a Vampire card, which attacks P2. (Neither P1's Blood tokens nor
+            // P0's other token and its artifact that's a copy of a Blood token.)
             my_next(t);
+            let p1s = [0; 2].map(|_| {
+                enters(t, P1, "Blood Fountain", 1);
+                *all_tokens(t, P1).last().unwrap()
+            });
+            cast_resolve(t, P0, "Strike It Rich", &[]);
+            let mut new = all_tokens(t, P0).into_iter().filter(|x| !ts.contains(x));
+            let treasure = new.next().unwrap();
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(two[0])]);
+            let steel = enters(t, P0, "Sculpting Steel", 0);
+            assert!(t.obj_now(steel).chars.has_subtype("Blood"));
+            t.clear_answers();
             may(t, true);
             t.answer_choose(P0, &[obj(two[0]), obj(ts[2])]);
             may(t, true);
@@ -719,6 +756,11 @@ fn it_attacks_and_you_may_sacrifice() {
             attack_as(t, &[(c, pl(P1)), (b.mine, pl(P1))], 1);
             t.answer_choose(P0, &[pl(P2)]);
             t.resolve_all();
+            assert!([p1s[0], p1s[1], treasure, steel]
+                .iter()
+                .all(|x| t.on_battlefield(*x)));
+            vanish(t, treasure);
+            vanish(t, steel);
             assert_eq!(all_tokens(t, P0), [two[1]]);
             let offers: Vec<Vec<Entity>> = t
                 .asked()
@@ -783,14 +825,24 @@ fn you_may_sacrifice_two_isnt_done_with_one() {
         // "You may sacrifice two Foods. If you do, create a 7/7 green Giant creature token.
         // Otherwise, create three Food tokens."
         ("Giant Opportunity", |t, n| {
-            let food = t.battlefield(P0, "Golden Egg");
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Golden Egg");
+            // None.
+            may(t, true);
+            casts(t, P0, n, &[], 0);
+            t.clear_answers();
+            for f in assert_tokens(t, P0, 3, "Food", None, &[], CardType::Artifact) {
+                vanish(t, f);
+            }
+            // One.
+            let food = t.battlefield(P0, "Golden Egg");
             may(t, true);
             casts(t, P0, n, &[], 0);
             t.clear_answers();
             assert!(t.on_battlefield(food));
+            assert_eq!(asked_yes(t, P0), 0);
             let foods = assert_tokens(t, P0, 3, "Food", None, &[], CardType::Artifact);
+            use_predefined(t, foods[1]);
             may(t, true);
             t.answer_choose(P0, &[obj(food), obj(foods[0])]);
             casts(t, P0, n, &[], 0);
@@ -801,6 +853,10 @@ fn you_may_sacrifice_two_isnt_done_with_one() {
             let giant = ts.into_iter().find(|x| !foods.contains(x)).unwrap();
             assert!(has_types(t, giant, &[CardType::Creature], &["Giant"]));
             is(t, giant, (7, 7), &[]);
+            assert!(!tapped(t, giant));
+            let green: Vec<Color> = t.obj_now(giant).chars.colors.iter().collect();
+            assert_eq!(green, [Color::Green]);
+            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [1, 0]);
         }),
         // "This creature enters tapped and doesn't untap during your untap step. At the
         // beginning of your upkeep, you may sacrifice two Islands. If you do, untap this
@@ -816,12 +872,170 @@ fn you_may_sacrifice_two_isnt_done_with_one() {
             t.resolve_all();
             t.clear_answers();
             assert!(t.on_battlefield(i) && tapped(t, c));
-            t.advance_to(P1, Step::Upkeep);
+            trigger_at(t, P1, Step::Upkeep, 0);
             let i2 = t.battlefield(P0, "Island");
             may(t, true);
             trigger_at(t, P0, Step::Upkeep, 1);
             t.resolve_all();
             assert!(!t.on_battlefield(i) && !t.on_battlefield(i2) && !tapped(t, c));
+            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [1, 0]);
+        }),
+        // "At the beginning of your end step, target opponent may sacrifice two nonland,
+        // nontoken permanents of their choice. If they don't, you draw two cards."
+        ("Rakdos, Patron of Chaos", |t, n| {
+            cr!("701.21a");
+            t.battlefield(P0, n);
+            t.battlefield(P0, "Sol Ring");
+            // One such permanent, a land and two tokens.
+            let ring = t.battlefield(P1, "Sol Ring");
+            t.battlefield(P1, "Forest");
+            soldiers(t, P1);
+            // An end step of P0's, P1 answering `yes`: how many times P1 was asked, and how
+            // many cards P0 drew.
+            let end = |t: &mut TestGame, yes: bool| {
+                let (q, h) = (asked_yes(t, P1), t.hand_size(P0));
+                t.answer_yes(P1, yes);
+                trigger_at(t, P0, Step::End, 1);
+                t.resolve_all();
+                t.clear_answers();
+                jump(t, P0);
+                (asked_yes(t, P1) - q, t.hand_size(P0) - h)
+            };
+            assert_eq!(end(t, true), (0, 2));
+            assert!(t.on_battlefield(ring));
+            // "Equipped creature ... can't be sacrificed": the Equipment is the only one.
+            vanish(t, ring);
+            let bear = t.battlefield(P1, "Grizzly Bears");
+            let suit = t.battlefield(P1, "Assault Suit");
+            attach(t, suit, bear);
+            assert_eq!(end(t, true), (0, 2));
+            assert!(t.on_battlefield(suit));
+            // Two: declined, then sacrificed.
+            let ring = t.battlefield(P1, "Sol Ring");
+            assert_eq!(end(t, false), (1, 2));
+            assert!(t.on_battlefield(suit) && t.on_battlefield(ring));
+            assert_eq!(end(t, true), (1, 0));
+            assert!(!t.on_battlefield(suit) && !t.on_battlefield(ring));
+            assert!(t.on_battlefield(bear));
+            assert_eq!(all_tokens(t, P1).len(), 2);
+            trigger_at(t, P1, Step::End, 0);
+        }),
+        // "At the beginning of your end step, you may sacrifice three other nonland
+        // permanents. If you do, return a creature card from your graveyard to the
+        // battlefield with a finality counter on it." (Level 3.)
+        ("Scavenger's Talent", |t, n| {
+            let c = t.battlefield(P0, n);
+            t.g.obj_mut(c).class_level = 3;
+            t.g.recompute();
+            let b = board(t);
+            t.battlefield(P0, "Forest");
+            let wurm = t.graveyard(P0, "Craw Wurm");
+            // Two others.
+            may(t, true);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            t.clear_answers();
+            assert!(t.on_battlefield(b.mine) && t.on_battlefield(b.ring));
+            assert_eq!(t.zone(wurm), Zone::Graveyard(P0));
+            // Three.
+            jump(t, P0);
+            let m = t.battlefield(P0, "Memnite");
+            may(t, true);
+            t.answer_choose(P0, &[obj(b.mine), obj(b.ring), obj(m)]);
+            t.answer_choose(P0, &[obj(wurm)]);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            assert!([b.mine, b.ring, m].iter().all(|x| !t.on_battlefield(*x)));
+            let w = t.g.current(wurm);
+            assert!(t.on_battlefield(w) && t.on_battlefield(c));
+            assert_eq!(t.counters(w, "finality"), 1);
+        }),
+        // "When this creature enters, any player may sacrifice two creatures of their choice.
+        // If a player does, sacrifice this creature."
+        ("Prowling Pangolin", |t, n| {
+            interp!("any-player-may-after-a-payment");
+            t.battlefield(P0, "Sol Ring");
+            t.battlefield(P1, "Sol Ring");
+            let bear = t.battlefield(P1, "Grizzly Bears");
+            // Each player, answering `yes`: how many times they were asked.
+            let enter = |t: &mut TestGame, yes: [bool; 2]| {
+                let before = [asked_yes(t, P0), asked_yes(t, P1)];
+                t.answer_yes(P0, yes[0]);
+                t.answer_yes(P1, yes[1]);
+                let c = enters(t, P0, n, 1);
+                t.clear_answers();
+                (
+                    c,
+                    asked_yes(t, P0) - before[0],
+                    asked_yes(t, P1) - before[1],
+                )
+            };
+            // One creature each: P0's is the Pangolin.
+            let (c, q0, q1) = enter(t, [true, true]);
+            assert_eq!((q0, q1), (0, 0));
+            assert!(t.on_battlefield(c) && t.on_battlefield(bear));
+            // Two each: P0 declines, P1 doesn't.
+            let m = t.battlefield(P1, "Memnite");
+            let (d, q0, q1) = enter(t, [false, true]);
+            assert_eq!((q0, q1), (1, 1));
+            assert!(!t.on_battlefield(d) && !t.on_battlefield(bear) && !t.on_battlefield(m));
+            assert!(t.on_battlefield(c));
+            // P0 sacrifices the two Pangolins; P1, with two again, is asked as well.
+            t.battlefield(P1, "Memnite");
+            t.battlefield(P1, "Memnite");
+            let (d, q0, q1) = enter(t, [true, false]);
+            assert_eq!((q0, q1), (1, 1));
+            assert!(!t.on_battlefield(d) && !t.on_battlefield(c));
+            // Both decline.
+            t.battlefield(P0, "Memnite");
+            let (d, q0, q1) = enter(t, [false, false]);
+            assert_eq!((q0, q1), (1, 1));
+            assert!(t.on_battlefield(d));
+        }),
+        // "At the beginning of each upkeep, any player may sacrifice two lands of their choice
+        // or have this enchantment deal 5 damage to that player. If a player does either,
+        // destroy this enchantment."
+        ("Worms of the Earth", |t, n| {
+            interp!("any-player-may-after-a-payment");
+            let c = t.battlefield(P0, n);
+            let own = t.battlefield(P0, "Forest");
+            let l = t.battlefield(P1, "Forest");
+            t.battlefield(P1, "Sol Ring");
+            // Nobody has two lands to sacrifice: the damage is the only choice, declined.
+            t.answer_yes(P0, false);
+            t.answer_yes(P1, false);
+            trigger_at(t, P1, Step::Upkeep, 1);
+            t.resolve_all();
+            assert_eq!((asked_yes(t, P0), asked_yes(t, P1)), (1, 1));
+            assert!(t.on_battlefield(c));
+            assert_eq!(lives(t), [20, 20]);
+            // P0 takes the damage. Destroyed.
+            t.answer_yes(P0, true);
+            t.answer_yes(P1, false);
+            trigger_at(t, P0, Step::Upkeep, 1);
+            t.resolve_all();
+            assert!(!t.on_battlefield(c));
+            assert_eq!(lives(t), [15, 20]);
+            assert_eq!(asked_yes(t, P1), 2, "P1 is asked all the same");
+            assert!(t.on_battlefield(own) && t.on_battlefield(l));
+            // P1 sacrifices two lands.
+            let c = t.battlefield(P0, n);
+            let l2 = t.battlefield(P1, "Forest");
+            t.answer_yes(P0, false);
+            t.answer_yes(P1, true);
+            trigger_at(t, P1, Step::Upkeep, 1);
+            t.resolve_all();
+            assert!(!t.on_battlefield(c));
+            assert!(!t.on_battlefield(l) && !t.on_battlefield(l2) && t.on_battlefield(own));
+            assert_eq!(lives(t), [15, 20]);
+            // P1 takes the damage.
+            let c = t.battlefield(P0, n);
+            t.answer_yes(P0, false);
+            t.answer_yes(P1, true);
+            trigger_at(t, P0, Step::Upkeep, 1);
+            t.resolve_all();
+            assert!(!t.on_battlefield(c) && t.on_battlefield(own));
+            assert_eq!(lives(t), [15, 15]);
         }),
     ]);
 }

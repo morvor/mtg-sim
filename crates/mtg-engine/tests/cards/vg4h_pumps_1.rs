@@ -16,6 +16,7 @@ fn combat_begins_and_a_target_gets_bigger() {
             cr!("702.111b");
             t.battlefield(P0, n);
             let m = t.battlefield(P0, "Memnite");
+            let thopter = t.battlefield(P0, "Ornithopter");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Memnite");
@@ -23,7 +24,8 @@ fn combat_begins_and_a_target_gets_bigger() {
             let wurm = t.battlefield(P1, "Craw Wurm");
             aim(t, m);
             combat_n(t, P0, 1);
-            only_targets(t, &[m]);
+            only_targets(t, &[m, thopter]);
+            assert_eq!(t.pt(thopter), (0, 2));
             assert!(!could_block(t, m, giant), "one blocker isn't enough");
             assert_eq!(lives(t), [20, 17]);
             wears_off(t, m, (3, 3), (1, 1), &[K::Menace]);
@@ -62,24 +64,30 @@ fn combat_begins_and_a_target_gets_bigger() {
         // "At the beginning of combat on your turn, another target creature you control gets
         // +X/+0 until end of turn, where X is War Machine's power."
         ("War Machine, Legacy of Iron", |t, n| {
-            cr!("608.2h");
+            cr!("107.1b", "608.2h");
             // A 1/3, a 2/4 with a counter as the ability triggers and a 4/6 as it resolves.
             let w = t.battlefield(P0, n);
             with_p1p1_on(t, w, 1);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let g = t.battlefield(P0, "Hill Giant");
             t.battlefield(P1, "Grizzly Bears");
             t.battlefield(P0, "Sol Ring");
             aim(t, b);
             trigger_at(t, P0, COMBAT, 1);
-            only_targets(t, &[b]);
+            only_targets(t, &[b, g]);
             with_p1p1_on(t, w, 2);
             t.resolve_all();
-            assert_eq!(pts(t, [b, w]), [(6, 2), (4, 6)]);
+            assert_eq!(pts(t, [b, w, g]), [(6, 2), (4, 6), (3, 3)]);
             // X was determined as the ability resolved.
             with_p1p1_on(t, w, 1);
             assert_eq!(t.pt(w), (5, 7));
             wears_off(t, b, (6, 2), (2, 2), &[]);
             combat_n(t, P1, 0);
+            // X is 0 when his power is -1.
+            t.g.add_counters(obj(w), "-1/-1", 6, None);
+            aim(t, b);
+            combat_n(t, P0, 1);
+            assert_eq!(pts(t, [w, b]), [(-1, 1), (2, 2)]);
         }),
         // "At the beginning of combat on your turn, choose one — • Target creature you control
         // gets +2/+0 until end of turn. • Target creature you control gains menace and haste
@@ -223,8 +231,7 @@ fn combat_begins_and_a_target_gets_bigger() {
             let theirs = t.battlefield(P1, "Hill Giant");
             aim(t, b);
             combat_n(t, P0, 1);
-            only_targets(t, &[b, theirs]);
-            assert_eq!(bounds(t), (0, 1));
+            only_targets_of(t, (0, 1), &[b, theirs]);
             ruling!(
                 "Fire Nation Turret",
                 "Firebending abilities aren't mana abilities. They use the stack and can be responded to."
@@ -345,6 +352,16 @@ fn combat_begins_and_you_may() {
             t.resolve_all();
             assert_eq!(t.zone(s), Zone::Graveyard(P0), "sacrificed");
             assert!(t.on_battlefield(b) && t.on_battlefield(g));
+            // Under P1's control by then, it can't be sacrificed; the rest is over next turn.
+            next_main(t, P0);
+            aim(t, g);
+            t.answer_yes(P0, true);
+            combat_n(t, P0, 1);
+            give(t, g, P1);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            assert!(t.on_battlefield(g));
+            wears_off(t, g, (5, 3), (3, 3), &[K::Haste]);
         }),
         // "At the beginning of combat on your turn, you may pay {E}. If you do, another target
         // creature you control gets +1/+0 and gains haste until end of turn."
@@ -353,14 +370,17 @@ fn combat_begins_and_you_may() {
             // "When this creature enters, you get {E}{E}."
             let c = enters(t, P0, n, 1);
             assert_eq!((energy(t, P0), energy(t, P1)), (2, 0));
+            tempt_p1(t);
             let b = t.battlefield_sick(P0, "Grizzly Bears");
+            let ox = t.battlefield(P0, "Pillarfield Ox");
             t.battlefield(P1, "Grizzly Bears");
             t.battlefield(P0, "Sol Ring");
             aim(t, b);
             t.answer_yes(P0, true);
             combat_n(t, P0, 1);
-            only_targets(t, &[b]);
-            assert_eq!((energy(t, P0), t.pt(c)), (1, (2, 2)));
+            only_targets(t, &[b, ox]);
+            assert_eq!(energy(t, P0), 1);
+            assert_eq!(pts(t, [c, ox]), [(2, 2), (2, 4)]);
             swing(t, P1, &[b]);
             assert_eq!(lives(t), [20, 17], "a 3/2 with haste");
             wears_off(t, b, (3, 2), (2, 2), &[K::Haste]);
@@ -396,6 +416,7 @@ fn combat_begins_and_you_may() {
             t.answer_yes(P0, true);
             combat_n(t, P0, 1);
             assert_eq!((energy(t, P0), t.pt(g)), (0, (3, 3)), "it can't be paid");
+            p1_unasked(t);
         }),
         // "At the beginning of combat on your turn, you may pay {E}{E}. When you do, choose one
         // — • This creature gains vigilance and lifelink until end of turn. • Other creatures
@@ -405,8 +426,9 @@ fn combat_begins_and_you_may() {
             // "When this creature enters, you get {E}{E}{E}."
             next_main(t, P1);
             let a = enters(t, P0, n, 1);
-            assert_eq!(energy(t, P0), 3);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            assert_eq!((energy(t, P0), energy(t, P1)), (3, 0));
+            let b = enters(t, P0, "Grizzly Bears", 0);
+            tempt_p1(t);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             next_main(t, P0);
             t.answer_yes(P0, true);
@@ -441,12 +463,15 @@ fn combat_begins_and_you_may() {
             next_main(t, P0);
             t.answer_yes(P0, true);
             mode(t, 1);
+            let land = t.battlefield(P0, "Mishra's Factory");
             combat_n(t, P0, 1);
             assert_eq!(energy(t, P0), 1);
+            wakes_unchanged(t, land);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [a, theirs, late]), [(4, 4), (2, 2), (2, 2)]);
             assert!(!kw(t, a, K::Lifelink));
             wears_off(t, b, (3, 3), (2, 2), &[]);
+            p1_unasked(t);
         }),
     ]);
 }
@@ -501,6 +526,9 @@ fn combat_begins_under_a_condition() {
             let w = t.battlefield(P0, n);
             t.battlefield(P0, "Hill Giant");
             t.battlefield(P1, "Craw Wurm");
+            // An 8/6, but not a creature.
+            t.battlefield(P0, "Aradara Express");
+            let wall = t.battlefield(P0, "Wall of Stone");
             combat_n(t, P0, 0);
             assert!(!legal_attack(t, &[(w, pl(P1))]));
             next_main(t, P0);
@@ -508,6 +536,7 @@ fn combat_begins_under_a_condition() {
             combat_n(t, P0, 1);
             assert_eq!(pts(t, [w, four]), [(3, 3), (4, 4)]);
             assert!(kw(t, w, K::Defender), "as though it didn't have defender");
+            assert!(legal_attack(t, &[(w, pl(P1))]) && !legal_attack(t, &[(wall, pl(P1))]));
             swing(t, P1, &[w]);
             assert_eq!(lives(t), [20, 17]);
             wears_off(t, w, (3, 3), (2, 3), &[]);
@@ -533,8 +562,8 @@ fn combat_begins_under_a_condition() {
             let l = t.battlefield(P0, "Black Widow, Natasha Romanoff");
             combat_n(t, P0, 1);
             assert_eq!(pts(t, [s, l]), [(2, 3), (2, 2)]);
-            assert!(!could_block(t, s, ox), "it can't be blocked");
-            assert_eq!(lives(t), [20, 18]);
+            assert_eq!(blockable(t, [s, l], ox), [false, true]);
+            assert_eq!(lives(t), [20, 16]);
             wears_off(t, s, (2, 3), (1, 3), &[]);
             combat_n(t, P1, 0);
             next_main(t, P0);
@@ -553,6 +582,8 @@ fn combat_begins_under_a_condition() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Memnite");
+            // An 8/6, but not a creature.
+            t.battlefield(P0, "Aradara Express");
             combat_n(t, P0, 0);
             next_main(t, P0);
             ruling!(
@@ -560,11 +591,13 @@ fn combat_begins_under_a_condition() {
                 "They do not, however, need to be the same set of creatures in both cases."
             );
             let m = t.battlefield(P0, "Memnite");
+            let land = t.battlefield(P0, "Mishra's Factory");
             trigger_at(t, P0, COMBAT, 1);
             let wurm = t.battlefield(P0, "Craw Wurm");
             moves(t, m, Zone::Exile);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [theirs, late]), [(1, 1), (2, 2)]);
+            wakes_unchanged(t, land);
             wear_off(
                 t,
                 &[
@@ -597,7 +630,10 @@ fn combat_begins_and_creatures_change() {
             let ox = t.battlefield(P0, "Pillarfield Ox");
             let spider = t.battlefield(P0, "Leatherback Baloth");
             let theirs = t.battlefield(P1, "Pillarfield Ox");
+            // An 8/6, but not a creature.
+            let car = t.battlefield(P0, "Aradara Express");
             combat_n(t, P0, 1);
+            assert!(!kw(t, car, K::Vigilance));
             assert_eq!(pts(t, [g, theirs]), [(4, 3), (2, 4)]);
             assert!(!kw(t, g, K::Vigilance) && !kw(t, theirs, K::Vigilance));
             let late = t.battlefield(P0, "Pillarfield Ox");
@@ -625,7 +661,9 @@ fn combat_begins_and_creatures_change() {
             let theirs = t.battlefield(P1, "Goblin Assailant");
             let mem = t.battlefield(P1, "Memnite");
             let ox = t.battlefield(P2, "Pillarfield Ox");
+            let land = t.battlefield(P1, "Mishra's Factory");
             combat_n(t, P0, 1);
+            wakes_unchanged(t, land);
             assert_eq!(pts(t, [bolg, b]), [(6, 6), (2, 2)]);
             assert!(!t.on_battlefield(mem), "a 0/0");
             wear_off(
@@ -660,6 +698,7 @@ fn pumps_at_the_beginning_of_an_upkeep() {
             *t = TestGame::new(3);
             let mine = t.battlefield(P0, "Pillarfield Ox");
             let p1s = t.battlefield(P1, "Pillarfield Ox");
+            let giant = t.battlefield(P1, "Hill Giant");
             let p2s = t.battlefield(P2, "Pillarfield Ox");
             t.battlefield(P2, "Sol Ring");
             // Four cards, but three card types.
@@ -673,7 +712,7 @@ fn pumps_at_the_beginning_of_an_upkeep() {
             // until end of turn."
             aim(t, p1s);
             enters(t, P0, n, 1);
-            only_targets(t, &[p1s, p2s]);
+            only_targets(t, &[p1s, giant, p2s]);
             wears_off(t, p1s, (1, 3), (2, 4), &[]);
             stacked(t, 0, "P1's upkeep");
             trigger_at(t, P2, Step::Upkeep, 0);
@@ -681,9 +720,9 @@ fn pumps_at_the_beginning_of_an_upkeep() {
             let witch = t.graveyard(P0, "Wicker Witch");
             aim(t, p1s);
             trigger_at(t, P1, Step::Upkeep, 1);
-            only_targets(t, &[p1s]);
+            only_targets(t, &[p1s, giant]);
             t.resolve_all();
-            assert_eq!(pts(t, [mine, p2s]), [(2, 4), (2, 4)]);
+            assert_eq!(pts(t, [mine, giant, p2s]), [(2, 4), (3, 3), (2, 4)]);
             wears_off(t, p1s, (1, 3), (2, 4), &[]);
             aim(t, p2s);
             stacked(t, 1, "P2's upkeep");
@@ -726,6 +765,16 @@ fn pumps_at_the_beginning_of_an_upkeep() {
             t.resolve_all();
             assert_eq!(t.zone(b), Zone::Graveyard(P0), "sacrificed");
             assert!(t.on_battlefield(g));
+            // Under P1's control by then, it can't be sacrificed; the rest is over next turn.
+            aim(t, g);
+            t.answer_yes(P0, true);
+            trigger_at(t, P0, Step::Upkeep, 1);
+            t.resolve_all();
+            give(t, g, P1);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            assert!(t.on_battlefield(g));
+            wears_off(t, g, (6, 6), (3, 3), &[]);
         }),
     ]);
 }
@@ -770,7 +819,9 @@ fn pumps_as_chapter_abilities() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let land = t.battlefield(P0, "Mishra's Factory");
             let s = enters(t, P0, n, 1);
+            wakes_unchanged(t, land);
             for chapter in 1..=4 {
                 if chapter < 4 {
                     assert_eq!((t.counters(s, "lore"), t.pt(s)), (chapter, (3, 3)));
@@ -797,8 +848,7 @@ fn pumps_as_chapter_abilities() {
             t.battlefield(P0, "Sol Ring");
             aim(t, theirs);
             let saga = enters(t, P0, n, 1);
-            only_targets(t, &[b, e, theirs, giant]);
-            assert_eq!(bounds(t), (0, 1));
+            only_targets_of(t, (0, 1), &[b, e, theirs, giant]);
             assert_eq!(t.zone(theirs), Zone::Exile);
             aim(t, b);
             next_main(t, P0);

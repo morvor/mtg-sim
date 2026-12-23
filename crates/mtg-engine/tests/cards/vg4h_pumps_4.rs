@@ -55,16 +55,19 @@ fn pumps_whenever_a_land_enters() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let land = t.battlefield(P0, "Mishra's Factory");
             enters(t, P1, "Swamp", 0);
             enters(t, P0, "Sol Ring", 0);
             enters(t, P0, "Forest", 1);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [o, theirs, late]), [(3, 4), (2, 2), (2, 2)]);
+            wakes_unchanged(t, land);
             wear_off(t, &[(b, (3, 2), (2, 2), &[]), (g, (4, 3), (3, 3), &[])]);
             next_main(t, P0);
             // A nonbasic Swamp.
             enters(t, P0, "Bayou", 1);
             assert_eq!(pts(t, [o, theirs, b]), [(3, 4), (2, 2), (4, 2)]);
+            wakes_unchanged(t, land);
             enters(t, P0, "Swamp", 1);
             wear_off(t, &[(b, (6, 2), (2, 2), &[]), (g, (7, 3), (3, 3), &[])]);
         }),
@@ -137,6 +140,20 @@ fn pumps_whenever_a_permanent_is_turned_face_up() {
             assert_eq!(t.pt(b), (2, 2));
             wears_off(t, f, (3, 3), (1, 1), &[]);
             next_main(t, P0);
+            // "If it's a creature" is checked again as the ability resolves: in response, it
+            // "becomes an enchantment and loses all abilities until a player casts a creature
+            // spell".
+            let s = t.battlefield(P1, "Soul Sculptor");
+            t.lands(P1, "Plains", 2);
+            t.answer_yes(P0, false);
+            let g = face_down(t, "Scornful Egotist", K::Morph, 1);
+            turn_up(t, P0, g, &["Island"], 1);
+            act(t, P1, s, "becomes an enchantment", &[obj(g)]).expect("in response");
+            t.resolve();
+            assert!(!t.obj_now(g).is_creature());
+            t.resolve_all();
+            casts(t, P0, "Memnite", &[], 0);
+            assert_eq!(t.pt(g), (1, 1));
             // A land with morph: not a creature once it's face up.
             t.answer_yes(P0, false);
             let c = face_down(t, "Zoetic Cavern", K::Morph, 1);
@@ -361,6 +378,9 @@ fn pumps_whenever_another_permanent_enters() {
             assert_eq!(t.pt(a), (1, 5));
             let b = enters(t, P0, "Pillarfield Ox", 1);
             assert_eq!(pts(t, [a, b]), [(3, 5), (2, 4)]);
+            // A 0/8: X is 0.
+            enters(t, P0, "Wall of Stone", 1);
+            assert_eq!(t.pt(a), (3, 5));
             // Its power as the ability resolves; determined once.
             let g = t.enter(P0, "Hill Giant");
             stacked(t, 1, "a creature entered");
@@ -390,6 +410,7 @@ fn pumps_whenever_you_attack() {
             let s = t.lands(P0, "Glory Seeker", 5);
             let b = t.battlefield(P0, "Grizzly Bears");
             let home = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.lands(P1, "Glory Seeker", 5);
             let ox = t.battlefield(P1, "Yoked Ox");
             // Five creatures, four of them Soldiers.
@@ -398,7 +419,9 @@ fn pumps_whenever_you_attack() {
             attacks(t, &[s[0], s[1], s[2], s[3], h], 1);
             let late = t.battlefield(P0, "Glory Seeker");
             assert_eq!(pts(t, [theirs[0], ox, late]), [(2, 2), (0, 4), (2, 2)]);
-            assert!(!kw(t, late, K::Flying) && !kw(t, theirs[0], K::Flying));
+            for x in [late, theirs[0], ring] {
+                assert!(!kw(t, x, K::Flying));
+            }
             wear_off(
                 t,
                 &[
@@ -439,6 +462,9 @@ fn pumps_whenever_you_attack() {
             unlock_n(t, P0, r, 1, "Mountain", 0);
             attacks(t, &[b, g], 1);
             assert_eq!(pts(t, [home, theirs]), [(3, 3), (2, 2)]);
+            // They keep it when they don't attack any more.
+            end_combat(t);
+            assert_eq!(lives(t), [20, 18 - 3 - 4]);
             wear_off(t, &[(b, (3, 2), (2, 2), &[]), (g, (4, 3), (3, 3), &[])]);
             t.advance_to(P1, Step::PrecombatMain);
             attacks(t, &[theirs], 0);
@@ -452,9 +478,11 @@ fn pumps_whenever_you_attack() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let land = t.battlefield(P0, "Mishra's Factory");
             attacks(t, &[b, g], 1);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pts(t, [theirs, late]), [(2, 2), (2, 2)]);
+            wakes_unchanged(t, land);
             wear_off(
                 t,
                 &[

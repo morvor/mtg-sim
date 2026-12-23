@@ -23,6 +23,10 @@ fn pumps_a_group_when_it_attacks() {
             is(t, f, (3, 3), &[K::Flanking]);
             is(t, home, (2, 2), &[K::Flanking]);
             is(t, b.mine, (2, 2), &[]);
+            // They keep it when they don't attack any more.
+            end_combat(t);
+            is(t, c, (3, 3), &[K::Flanking]);
+            is(t, home, (2, 2), &[K::Flanking]);
             over(t, c, (2, 2), &[K::Flanking]);
             is(t, f, (2, 2), &[K::Flanking]);
             my_next(t);
@@ -72,7 +76,7 @@ fn pumps_a_group_when_it_attacks() {
         // "Flying, first strike, ward {1}. Whenever Captain America attacks, each other Hero you
         // control gets +X/+X until end of turn, where X is Captain America's toughness."
         ("Captain America, Wings of Freedom", |t, n| {
-            cr!("608.2h");
+            cr!("107.1b", "608.2h");
             let c = t.battlefield(P0, n);
             let b = board(t);
             let h1 = t.battlefield(P0, "Luke Cage, Power Man");
@@ -82,18 +86,27 @@ fn pumps_a_group_when_it_attacks() {
             is(t, h2, p2, &ks2);
             attack_n(t, &[c, b.mine], 1);
             // X is as the ability resolves; later changes don't matter.
-            with_p1p1_on(t, c, 1);
+            with_p1p1_on(t, c, 2);
             t.resolve_all();
-            is(t, h1, (4, 7), &[]);
-            is(t, h2, (p2.0 + 2, p2.1 + 2), &ks2);
-            is(t, c, (4, 2), &[K::Flying, K::FirstStrike]);
+            is(t, h1, (5, 8), &[]);
+            is(t, h2, (p2.0 + 3, p2.1 + 3), &ks2);
+            is(t, c, (5, 3), &[K::Flying, K::FirstStrike]);
             is(t, theirs, (2, 5), &[]);
             is(t, b.mine, (2, 2), &[]);
             with_p1p1_on(t, c, 1);
-            is(t, h1, (4, 7), &[]);
+            is(t, h1, (5, 8), &[]);
             over(t, h1, (2, 5), &[]);
             my_next(t);
             attack_n(t, &[b.mine, h2], 0);
+            // He dies first, a 1/-1 as he last existed: X is 0.
+            my_next(t);
+            attack_n(t, &[c, b.mine], 1);
+            t.g.add_counters(obj(c), "-1/-1", 5, None);
+            t.settle();
+            assert!(!t.on_battlefield(c));
+            t.resolve_all();
+            is(t, h1, (2, 5), &[]);
+            is(t, h2, p2, &ks2);
         }),
         // "First strike. Renown 1. Whenever this creature attacks, if it's renowned, other
         // attacking creatures you control get +1/+1 until end of turn."
@@ -189,7 +202,8 @@ fn pumps_a_group_when_it_attacks() {
         // "Flying. Whenever Firebird attacks, other attacking creatures get +X/+0 until end of
         // turn, where X is Firebird's power."
         ("Firebird, Blazing Ranger", |t, n| {
-            cr!("608.2h");
+            cr!("107.1b", "608.2h");
+            set_life(t, P1, 60);
             let c = t.battlefield(P0, n);
             let b = board(t);
             let ox = t.battlefield(P0, "Pillarfield Ox");
@@ -208,6 +222,13 @@ fn pumps_a_group_when_it_attacks() {
             moves(t, c, Zone::Exile);
             t.resolve_all();
             is(t, b.mine, (5, 2), &[]);
+            // X is 0 when its power is -1.
+            my_next(t);
+            let c = t.battlefield(P0, n);
+            t.g.add_counters(obj(c), "-1/-1", 2, None);
+            attacks(t, &[c, b.mine], 1);
+            is(t, c, (-1, 1), &[K::Flying]);
+            is(t, b.mine, (2, 2), &[]);
         }),
         // "When this creature enters, create a Food token. Whenever this creature attacks, you
         // may sacrifice a Food. If you do, attacking creatures get +1/+1 and gain trample until
@@ -295,14 +316,18 @@ fn pumps_another_target_when_it_attacks() {
             attack_n(t, &[c], 0);
             my_next(t);
             let e = t.battlefield(P0, "Elvish Warrior");
+            let e2 = t.battlefield(P0, "Elvish Warrior");
             let theirs = t.battlefield(P1, "Elvish Warrior");
             tap(t, theirs);
             attack_n(t, &[e], 0);
             my_next(t);
             aim(t, e);
             attacks(t, &[c], 1);
-            offers(t, &[obj(e)], &[obj(c), obj(theirs), obj(mine)]);
-            are(t, &[(e, (4, 4)), (c, (4, 2)), (theirs, (2, 3))]);
+            offers(t, &[obj(e), obj(e2)], &[obj(c), obj(theirs), obj(mine)]);
+            are(
+                t,
+                &[(e, (4, 4)), (e2, (2, 3)), (c, (4, 2)), (theirs, (2, 3))],
+            );
             over(t, e, (2, 3), &[]);
         }),
         // "First strike, haste. Whenever this creature attacks, another target attacking Knight
@@ -311,15 +336,17 @@ fn pumps_another_target_when_it_attacks() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let k = t.battlefield(P0, "Benalish Cavalry");
+            let k2 = t.battlefield(P0, "Benalish Cavalry");
             let home = t.battlefield(P0, "Benalish Cavalry");
             attack_n(t, &[c, b.mine], 0);
             my_next(t);
             attack_n(t, &[k], 0);
             my_next(t);
             aim(t, k);
-            attacks(t, &[c, b.mine, k], 1);
-            offers(t, &[obj(k)], &[obj(c), obj(b.mine), obj(home)]);
+            attacks(t, &[c, b.mine, k, k2], 1);
+            offers(t, &[obj(k), obj(k2)], &[obj(c), obj(b.mine), obj(home)]);
             is(t, k, (3, 2), &[K::Flanking]);
+            is(t, k2, (2, 2), &[K::Flanking]);
             is(t, c, (1, 1), &[K::FirstStrike, K::Haste]);
             over(t, k, (2, 2), &[K::Flanking]);
             // It isn't attacking as the ability resolves.
@@ -410,7 +437,8 @@ fn pumps_another_target_when_it_attacks() {
         // one other target attacking creature gets +X/+0 until end of turn, where X is Amy Rose's
         // power."
         ("Amy Rose", |t, n| {
-            cr!("115.6", "608.2c", "608.2h", "701.3a");
+            cr!("107.1b", "115.6", "608.2c", "608.2h", "701.3a");
+            interp!("other-target-than-the-last-of-its-kind");
             set_life(t, P1, 60);
             let c = t.battlefield(P0, n);
             let b = board(t);
@@ -431,9 +459,10 @@ fn pumps_another_target_when_it_attacks() {
             is(t, b.mine, (5, 2), &[]);
             my_next(t);
             // Both: her power counts the Equipment.
+            let ox = t.battlefield(P0, "Pillarfield Ox");
             aim(t, e);
             aim(t, b.mine);
-            attacks(t, &[c, b.mine], 1);
+            attacks(t, &[c, b.mine, ox], 1);
             among(
                 t,
                 &choice_back(t, 1),
@@ -443,13 +472,13 @@ fn pumps_another_target_when_it_attacks() {
             among(
                 t,
                 &choice_back(t, 0),
-                &[obj(b.mine)],
-                // (Whether "other" excludes Amy Rose herself isn't settled here.)
-                &[obj(home), obj(e)],
+                &[obj(b.mine), obj(ox)],
+                &[obj(c), obj(home), obj(e)],
             );
-            assert_eq!(target_bounds(t), (0, 1));
+            let n = super::vg4d_common::bounds(t);
+            assert_eq!(n[n.len() - 2..], [(0, 1), (0, 1)], "up to one each");
             is(t, c, (5, 3), &[K::Haste]);
-            are(t, &[(b.mine, (7, 2)), (home, (3, 3))]);
+            are(t, &[(b.mine, (7, 2)), (ox, (2, 4)), (home, (3, 3))]);
             over(t, b.mine, (2, 2), &[]);
             is(t, c, (5, 3), &[K::Haste]);
             // An opponent's Equipment, and nothing else.
@@ -462,6 +491,17 @@ fn pumps_another_target_when_it_attacks() {
             assert_eq!(t.obj_now(theirs).controller, P1);
             my_next(t);
             attack_n(t, &[b.mine], 0);
+            // "Target creature gets -4/-0 until end of turn": X is 0 when her power is -1.
+            my_next(t);
+            vanish(t, theirs);
+            attach(t, e, home);
+            t.answer_targets(P0, &[]);
+            aim(t, b.mine);
+            attack_n(t, &[c, b.mine], 1);
+            cast_n(t, P0, "Befuddle", &[obj(c)], 0);
+            t.resolve_all();
+            is(t, c, (-1, 3), &[K::Haste]);
+            is(t, b.mine, (2, 2), &[]);
         }),
         // "Menace. When this creature enters, you get {E}{E}. Whenever this creature attacks, you
         // may pay {E}. If you do, another target attacking creature gets +1/+0 and gains menace
@@ -475,16 +515,23 @@ fn pumps_another_target_when_it_attacks() {
             let c = etb(t, P0, n);
             let b = board(t);
             let home = t.battlefield(P0, "Hill Giant");
+            let ox = t.battlefield(P0, "Pillarfield Ox");
             assert_eq!(energy(t), 2);
+            tempt_p1(t);
             my_next(t);
             attack_n(t, &[c], 0);
             my_next(t);
             t.answer_yes(P0, true);
             aim(t, b.mine);
-            attacks(t, &[c, b.mine], 1);
-            offers(t, &[obj(b.mine)], &[obj(c), obj(home), obj(b.theirs)]);
+            attacks(t, &[c, b.mine, ox], 1);
+            offers(
+                t,
+                &[obj(b.mine), obj(ox)],
+                &[obj(c), obj(home), obj(b.theirs)],
+            );
             assert_eq!((energy(t), asked_yes(t, P0)), (1, 1));
             is(t, b.mine, (3, 2), &[K::Menace]);
+            is(t, ox, (2, 4), &[]);
             is(t, c, (1, 3), &[K::Menace]);
             over(t, b.mine, (2, 2), &[]);
             my_next(t);
@@ -503,6 +550,7 @@ fn pumps_another_target_when_it_attacks() {
             moves(t, b.mine, Zone::Exile);
             t.resolve_all();
             assert_eq!((energy(t), asked_yes(t, P0)), (1, 2), "not asked");
+            p1_unasked(t);
         }),
     ]);
 }
@@ -514,7 +562,7 @@ fn changes_a_target_when_it_attacks() {
         // "Prototype {2}{G}{G} — 2/5. Whenever this creature attacks, target attacking creature
         // gets +X/+0 until end of turn, where X is this creature's power."
         ("Iron-Craw Crusher", |t, n| {
-            cr!("608.2h", "702.160a");
+            cr!("107.1b", "608.2h", "702.160a");
             set_life(t, P1, 60);
             let c = t.battlefield(P0, n);
             let b = board(t);
@@ -534,6 +582,12 @@ fn changes_a_target_when_it_attacks() {
             attacks(t, &[c, b.mine], 1);
             are(t, &[(b.mine, (2, 2)), (c, (8, 6))]);
             over(t, c, (4, 6), &[]);
+            // X is 0 when its power is -1 (CR 107.1b).
+            my_next(t);
+            t.g.add_counters(obj(c), "-1/-1", 5, None);
+            aim(t, b.mine);
+            attacks(t, &[c, b.mine], 1);
+            are(t, &[(b.mine, (2, 2)), (c, (-1, 1))]);
             my_next(t);
             attack_n(t, &[b.mine], 0);
             // Cast prototyped: a green 2/5.
@@ -557,13 +611,14 @@ fn changes_a_target_when_it_attacks() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let theirs = t.battlefield(P2, "Craw Wurm");
+            let rock = t.battlefield(P2, "Sol Ring");
             aim(t, theirs);
             charge(t, &[(c, pl(P1)), (b.mine, pl(P1))], 1);
             t.resolve_all();
             offers(
                 t,
                 &[obj(theirs), obj(b.theirs)],
-                &[obj(c), obj(b.mine), obj(b.ring)],
+                &[obj(c), obj(b.mine), obj(b.ring), obj(rock)],
             );
             are(t, &[(theirs, (5, 3)), (b.theirs, (3, 3)), (c, (3, 4))]);
             over(t, theirs, (6, 4), &[]);
@@ -583,7 +638,7 @@ fn changes_a_target_when_it_attacks() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let wurm = t.battlefield(P1, "Craw Wurm");
-            t.battlefield(P1, "Sol Ring");
+            let rock = t.battlefield(P1, "Sol Ring");
             aim(t, wurm);
             attack_n(t, &[c, b.mine], 1);
             // Itself, the Sol Ring and this one, counted as it resolves.
@@ -592,7 +647,7 @@ fn changes_a_target_when_it_attacks() {
             offers(
                 t,
                 &[obj(wurm), obj(b.theirs)],
-                &[obj(c), obj(b.mine), obj(b.ring)],
+                &[obj(c), obj(b.mine), obj(b.ring), obj(rock)],
             );
             are(t, &[(wurm, (3, 4)), (b.theirs, (3, 3)), (c, (2, 1))]);
             moves(t, egg, Zone::Exile);
@@ -600,6 +655,24 @@ fn changes_a_target_when_it_attacks() {
             over(t, wurm, (6, 4), &[]);
             my_next(t);
             attack_n(t, &[b.mine], 0);
+            // A power below 0: it deals no damage.
+            my_next(t);
+            let m = t.battlefield(P1, "Memnite");
+            aim(t, m);
+            attacks(t, &[c], 1);
+            is(t, m, (-1, 1), &[]);
+            blocks_n(t, &[(m, c)], 0);
+            end_combat(t);
+            assert!(!t.on_battlefield(m));
+            assert_eq!(damage(t, c), 0);
+            // P0 controls no artifact any more: X is 0.
+            my_next(t);
+            aim(t, wurm);
+            attack_n(t, &[c], 1);
+            away(t, c);
+            away(t, b.ring);
+            t.resolve_all();
+            is(t, wurm, (6, 4), &[]);
         }),
         // "Whenever this creature attacks, target creature defending player controls gets -3/-0
         // until end of turn."
@@ -609,13 +682,18 @@ fn changes_a_target_when_it_attacks() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let wurm = t.battlefield(P2, "Craw Wurm");
+            let ox = t.battlefield(P2, "Pillarfield Ox");
             let walker = t.battlefield(P2, "Ajani Goldmane");
             // P2's planeswalker is attacked: P2 is the defending player for the Splasher.
             aim(t, wurm);
             charge(t, &[(c, obj(walker)), (b.mine, pl(P1))], 1);
             t.resolve_all();
-            offers(t, &[obj(wurm)], &[obj(b.theirs), obj(b.mine), obj(c)]);
-            are(t, &[(wurm, (3, 4)), (b.theirs, (3, 3))]);
+            offers(
+                t,
+                &[obj(wurm), obj(ox)],
+                &[obj(b.theirs), obj(b.mine), obj(c), obj(walker)],
+            );
+            are(t, &[(wurm, (3, 4)), (ox, (2, 4)), (b.theirs, (3, 3))]);
             over(t, wurm, (6, 4), &[]);
             my_next(t);
             aim(t, b.theirs);
@@ -638,9 +716,9 @@ fn changes_a_target_when_it_attacks() {
             let left = t.battlefield(P1, "Hill Giant");
             t.answer_targets(P0, &[b.mine, ox, wurm, m, c].map(obj));
             attacks(t, &[c], 1);
-            assert_eq!(target_bounds(t), (0, 5));
-            offers(
+            offers_n(
                 t,
+                (0, 5),
                 &[obj(c), obj(b.theirs), obj(left)],
                 &[obj(b.ring), pl(P1)],
             );
@@ -672,9 +750,9 @@ fn changes_a_target_when_it_attacks() {
             let b = board(t);
             aim(t, b.theirs);
             attacks(t, &[c, b.mine], 1);
-            assert_eq!(target_bounds(t), (0, 1));
-            offers(
+            offers_n(
                 t,
+                (0, 1),
                 &[obj(b.theirs), obj(b.mine), obj(c)],
                 &[obj(b.ring), pl(P1)],
             );
@@ -696,6 +774,7 @@ fn changes_a_target_when_it_attacks() {
 fn exerts(t: &mut TestGame, n: &str, was: ((i32, i32), &[K]), now: ((i32, i32), &[K]), all: bool) {
     let c = t.battlefield(P0, n);
     let b = board(t);
+    let land = t.battlefield(P0, "Mishra's Factory");
     t.answer_yes(P0, false);
     attack_n(t, &[c, b.mine], 0);
     assert_eq!(asked_yes(t, P0), 1);
@@ -714,7 +793,9 @@ fn exerts(t: &mut TestGame, n: &str, was: ((i32, i32), &[K]), now: ((i32, i32), 
     t.resolve_all();
     is(t, c, now.0, now.1);
     let bears = if all { (3, 3) } else { (2, 2) };
-    are(t, &[(b.mine, bears), (b.theirs, (3, 3))]);
+    let late = t.battlefield(P0, "Grizzly Bears");
+    are(t, &[(b.mine, bears), (b.theirs, (3, 3)), (late, (2, 2))]);
+    wakes_unchanged(t, land);
     over(t, c, was.0, was.1);
     is(t, b.mine, (2, 2), &[]);
     // It doesn't untap in the next untap step, and does in the one after.

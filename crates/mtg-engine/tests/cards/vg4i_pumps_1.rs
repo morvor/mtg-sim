@@ -167,11 +167,12 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             p1_casts(t, "Bosk Banneret", &[], 0);
             assert_eq!(asked_yes(t, P0), 1);
             // Declined. A Treefolk spell needn't be a creature spell: this one is every type.
+            aim(t, b.theirs);
             t.answer_yes(P0, false);
             let s = cast_n(t, P0, "Nameless Inversion", &[obj(wurm)], 1);
             t.resolve();
             assert_eq!(asked_yes(t, P0), 2);
-            are(t, &[(wurm, (9, 1))]);
+            are(t, &[(wurm, (9, 1)), (b.theirs, (3, 3))]);
             counter_it(t, s);
             over(t, wurm, (6, 4), &[]);
         }),
@@ -196,6 +197,18 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             p1_casts(t, "Merfolk of the Pearl Trident", &[], 0);
             is(t, c, (3, 3), &[]);
             casts(t, P0, "Opt", &[], 1);
+            is(t, c, (4, 4), &[]);
+            // "If Hydro-Man is a creature" is checked again as the ability resolves: in
+            // response, he "becomes an enchantment and loses all abilities until a player casts
+            // a creature spell".
+            let s = t.battlefield(P1, "Soul Sculptor");
+            t.lands(P1, "Plains", 2);
+            cast_n(t, P0, "Opt", &[], 1);
+            act(t, P1, s, "becomes an enchantment", &[obj(c)]).expect("in response");
+            t.resolve();
+            assert!(!t.obj_now(c).is_creature());
+            t.resolve_all();
+            casts(t, P0, "Grizzly Bears", &[], 0);
             is(t, c, (4, 4), &[]);
             tap(t, c);
             t.advance_to(P0, Step::End);
@@ -233,6 +246,9 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             casts(t, P0, "Mind Stone", &[], 1);
+            is(t, c, (4, 4), &[K::Trample]);
+            // A {0} artifact: X is 0.
+            casts(t, P0, "Memnite", &[], 1);
             is(t, c, (4, 4), &[K::Trample]);
             casts(t, P0, "Isamaru, Hound of Konda", &[], 1);
             is(t, c, (5, 5), &[K::Trample]);
@@ -294,6 +310,7 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             cr!("611.2c");
             let c = t.battlefield(P0, n);
             let b = board(t);
+            let land = t.battlefield(P0, "Mishra's Factory");
             casts(t, P0, "Opt", &[], 1);
             are(t, &[(c, (4, 3)), (b.mine, (3, 2)), (b.theirs, (3, 3))]);
             // An artifact creature spell isn't a noncreature spell.
@@ -302,6 +319,7 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             are(t, &[(later, (1, 1)), (b.mine, (3, 2))]);
             casts(t, P0, "Mind Stone", &[], 1);
             are(t, &[(later, (2, 1)), (b.mine, (4, 2)), (c, (5, 3))]);
+            wakes_unchanged(t, land);
             over(t, b.mine, (2, 2), &[]);
             are(t, &[(c, (3, 3)), (later, (1, 1))]);
         }),
@@ -334,6 +352,10 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             casts(t, P0, "Hill Giant", &[], 0);
             p1_casts(t, "Divination", &[], 0);
             are(t, &[(b.theirs, (6, 3))]);
+            // A {0} artifact: X is 0.
+            aim(t, b.mine);
+            casts(t, P0, "Tormod's Crypt", &[], 1);
+            is(t, b.mine, (2, 2), &[]);
             // {X}{R} with X = 4 has mana value 5 on the stack.
             t.lands(P0, "Wastes", 4);
             let blaze = pay(t, P0, "Blaze");
@@ -356,6 +378,8 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             tap(t, b.ring);
             // Declined with the mana available.
             let w = t.battlefield(P0, "Wastes");
+            // P1 could pay {1} too.
+            t.battlefield(P1, "Wastes");
             t.answer_yes(P0, false);
             casts(t, P0, "Opt", &[], 1);
             assert_eq!(asked_yes(t, P0), 1);
@@ -367,6 +391,8 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             is(t, c, (4, 3), &[K::Haste]);
             is(t, b.mine, (2, 2), &[K::Haste]);
             is(t, b.theirs, (3, 3), &[]);
+            assert!(!kw(t, b.ring, K::Haste), "it isn't a creature");
+            assert_eq!(asked_yes(t, P1), 0);
             // Creatures entering later aren't affected; a creature spell; an opponent's spell.
             t.battlefield(P0, "Wastes");
             let later = casts(t, P0, "Memnite", &[], 0);
@@ -383,17 +409,18 @@ fn pumps_whenever_you_cast_a_spell_of_a_kind() {
             let c = t.battlefield(P0, n);
             let b = board(t);
             let wurm = t.battlefield(P2, "Craw Wurm");
+            let rock = t.battlefield(P1, "Sol Ring");
             // Your own turn; an opponent's spell in their turn.
             casts(t, P0, "Opt", &[], 0);
             t.advance_to(P1, Step::PrecombatMain);
             casts(t, P1, "Opt", &[], 0);
             aim(t, wurm);
             casts(t, P0, "Opt", &[], 1);
-            assert_eq!(target_bounds(t), (0, 1));
-            offers(
+            offers_n(
                 t,
+                (0, 1),
                 &[obj(wurm), obj(b.theirs)],
-                &[obj(b.mine), obj(c), obj(b.ring)],
+                &[obj(b.mine), obj(c), obj(b.ring), obj(rock)],
             );
             are(t, &[(wurm, (5, 3)), (b.theirs, (3, 3))]);
             t.answer_targets(P0, &[]);
@@ -484,6 +511,9 @@ fn pumps_whenever_you_cast_an_instant_or_sorcery() {
             t.resolve_all();
             is(t, c, (3, 3), &[]);
             assert_eq!(t.life(P1), 15);
+            // An instant.
+            casts(t, P0, "Opt", &[], 1);
+            is(t, c, (4, 4), &[]);
         }),
         // "Opus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until
         // end of turn. If five or more mana was spent to cast that spell, this creature gets
@@ -512,6 +542,9 @@ fn pumps_whenever_you_cast_an_instant_or_sorcery() {
             t.battlefield(P0, "Goblin Electromancer");
             casts(t, P0, "Lava Axe", &[pl(P1)], 1);
             is(t, c, (5, 5), &[]);
+            // An instant.
+            casts(t, P0, "Opt", &[], 1);
+            is(t, c, (6, 6), &[]);
         }),
         // "Whenever you cast your first instant or sorcery spell each turn, this creature gets
         // +2/+0 until end of turn."
@@ -642,8 +675,10 @@ fn pumps_whenever_you_cycle_expend_or_sacrifice() {
             let b = board(t);
             // A permanent that isn't a creature.
             let land = t.battlefield(P0, "Forest");
+            let factory = t.battlefield(P0, "Mishra's Factory");
             sacs(t, P0, land, 1);
             are(t, &[(c, (4, 4)), (b.mine, (3, 2)), (b.theirs, (3, 3))]);
+            wakes_unchanged(t, factory);
             let later = t.battlefield(P0, "Hill Giant");
             is(t, later, (3, 3), &[]);
             let gnomes = t.battlefield(P0, "Bottle Gnomes");

@@ -267,8 +267,7 @@ fn combat_begins_and_a_target_gains_a_keyword() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             aim(t, b);
             combat_n(t, P0, 1);
-            only_targets(t, &[s, b, theirs]);
-            assert_eq!(bounds(t), (0, 1));
+            only_targets_of(t, (0, 1), &[s, b, theirs]);
             assert_eq!(clash(t, b, theirs), (true, false), "first strike");
             assert!(!tapped(t, b), "vigilance");
             assert!(!kw(t, s, K::FirstStrike) && !kw(t, s, K::Vigilance));
@@ -630,7 +629,7 @@ fn combat_begins_and_each_of_your_creatures_of_a_kind_gains_keywords() {
         // first strike, trample, lifelink, and haste until end of turn."
         ("Cosmic Spider-Man", |t, n| {
             cr!("702.9b", "702.7b", "702.19b", "702.15b", "702.10b", "302.6");
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let s = t.battlefield_sick(P0, "Giant Spider");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Giant Spider");
@@ -646,6 +645,7 @@ fn combat_begins_and_each_of_your_creatures_of_a_kind_gains_keywords() {
                     [true, false, false, false],
                     "{k:?}"
                 );
+                assert_eq!(instances(t, c, k), 1, "\"other Spiders\": {k:?}");
             }
             // The Hawk dies before it deals damage, and 1 of 2 damage tramples over.
             assert_eq!(tramples(t, s, hawk, 1), 1);

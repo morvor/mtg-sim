@@ -9,14 +9,27 @@ use super::vg4k_common::*;
 const FLASHBACK: CastMethod = CastMethod::Keyword(K::Flashback);
 
 /// P0 attacks P1 with `attackers`; one ability triggers, offers exactly `offered` as targets
-/// and gives `to` the keyword `k` (one instance of it), and nothing to the others. Stays in
-/// the declare attackers step.
+/// (one of them) and gives `to` the keyword `k` (one instance of it), and nothing to the
+/// others. Stays in the declare attackers step.
 #[track_caller]
 fn lends(t: &mut TestGame, attackers: &[ObjectId], to: ObjectId, offered: &[ObjectId], k: K) {
+    lends_of(t, (1, 1), attackers, to, offered, k);
+}
+
+/// As [`lends`], for a choice of `count.0` to `count.1` targets.
+#[track_caller]
+fn lends_of(
+    t: &mut TestGame,
+    count: (u32, u32),
+    attackers: &[ObjectId],
+    to: ObjectId,
+    offered: &[ObjectId],
+    k: K,
+) {
     let n: Vec<usize> = offered.iter().map(|x| instances(t, *x, k)).collect();
     aim(t, to);
     attack_n(t, attackers, 1);
-    only_targets(t, offered);
+    only_targets_of(t, count, offered);
     t.resolve_all();
     for (x, n) in offered.iter().zip(n) {
         let want = n + usize::from(*x == to);
@@ -154,19 +167,13 @@ fn it_attacks_and_another_target_gains_a_keyword() {
             let b = board(t);
             let hawk = t.battlefield(P1, "Suntail Hawk");
             someone_else(t, b.mine);
-            lends(
-                t,
-                &[c, b.mine],
-                b.mine,
-                &[b.mine, b.theirs, hawk],
-                K::Flying,
-            );
-            assert_eq!(bounds(t), (0, 1));
+            let others = [b.mine, b.theirs, hawk];
+            lends_of(t, (0, 1), &[c, b.mine], b.mine, &others, K::Flying);
             airborne(t, b.mine, b.theirs, hawk);
             assert!(legal_block(t, &[(b.theirs, c)]));
             over(t, b.mine, (2, 2), &[]);
             my_next(t);
-            lends(t, &[c], b.theirs, &[b.mine, b.theirs, hawk], K::Flying);
+            lends_of(t, (0, 1), &[c], b.theirs, &others, K::Flying);
             my_next(t);
             t.answer_targets(P0, &[]);
             attacks(t, &[c, b.mine], 1);
@@ -290,9 +297,12 @@ fn it_attacks_and_a_target_creature_gains_a_keyword() {
             lends(t, &[c], c, &[c], K::FirstStrike);
         }),
         // "Flying. Whenever Gwaihir attacks, target attacking creature gains flying until end of
-        // turn. ..."
+        // turn. At the beginning of each end step, if you gained 3 or more life this turn, create
+        // a 3/3 white Bird creature token with flying and "Whenever this token attacks, target
+        // attacking creature gains flying until end of turn.""
         ("Gwaihir, Greatest of the Eagles", |t, n| {
             cr!("702.9b");
+            set_life(t, P1, 50);
             let c = t.battlefield(P0, n);
             let b = board(t);
             let giant = t.battlefield(P0, "Hill Giant");
@@ -310,6 +320,35 @@ fn it_attacks_and_a_target_creature_gains_a_keyword() {
             airborne(t, b.mine, b.theirs, hawk);
             assert!(legal_block(t, &[(b.theirs, giant)]));
             over(t, b.mine, (2, 2), &[]);
+            // Not after gaining 2 life; after gaining 3, at the end step of P1's turn.
+            my_next(t);
+            t.g.gain_life(P0, 2);
+            trigger_at(t, P0, Step::End, 0);
+            next_main(t, P1);
+            t.g.gain_life(P0, 3);
+            trigger_at(t, P1, Step::End, 1);
+            t.resolve_all();
+            let bird = assert_tokens(
+                t,
+                P0,
+                1,
+                "Bird",
+                Some((3, 3)),
+                &[Color::White],
+                CardType::Creature,
+            )[0];
+            is(t, bird, (3, 3), &[K::Flying]);
+            assert!(!tapped(t, bird));
+            my_next(t);
+            let all = [bird, b.mine, giant];
+            lends(t, &all, giant, &all, K::Flying);
+            over(t, giant, (3, 3), &[]);
+            // After gaining 7, at the end step of P0's: one Bird more.
+            my_next(t);
+            t.g.gain_life(P0, 7);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            assert_eq!(all_tokens(t, P0).len(), 2);
         }),
         // "Whenever this creature attacks, target attacking creature gains trample until end of
         // turn."

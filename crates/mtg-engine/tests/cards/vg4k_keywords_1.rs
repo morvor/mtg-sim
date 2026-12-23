@@ -22,6 +22,7 @@ fn another_creature_of_yours_enters() {
             enters(t, P0, n, 0);
             enters(t, P0, "Sol Ring", 0);
             let p1s = enters(t, P1, "Memnite", 0);
+            t.battlefield(P1, "Sol Ring");
             aim(t, b.theirs);
             enters(t, P0, "Memnite", 1);
             only_targets(t, &[b.theirs, ox, hawk, p1s]);
@@ -88,6 +89,7 @@ fn another_creature_of_yours_enters() {
             }
             is(t, m3, (1, 1), &[]);
             is(t, b.theirs, (3, 3), &[]);
+            assert!(!kw(t, b.ring, K::Deathtouch), "it isn't a creature");
             assert_eq!(clash(t, b.mine, wurm), (false, false), "2 damage to a 6/4");
             over(t, c, (2, 2), &[]);
             are(t, &[(m, (1, 1)), (m2, (1, 1))]);
@@ -150,6 +152,7 @@ fn rally(t: &mut TestGame, n: &str, pt: (i32, i32), k: K) -> (ObjectId, Board, O
     is(t, c, pt, &[k]);
     is(t, b.mine, (2, 2), &[k]);
     are(t, &[(b.theirs, (3, 3)), (late, (2, 1))]);
+    assert!(!kw(t, b.ring, k), "it isn't a creature");
     over(t, c, pt, &[]);
     is(t, b.mine, (2, 2), &[]);
     my_next(t);
@@ -264,6 +267,8 @@ fn allies(t: &mut TestGame, n: &str, pt: (i32, i32), k: K) -> [ObjectId; 4] {
     let b = board(t);
     let ally = t.battlefield(P0, "Expedition Envoy");
     let p1s = t.battlefield(P1, "Expedition Envoy");
+    // (An Ally, but not a creature.)
+    let core = t.battlefield(P0, "Firdoch Core");
     may(t, true);
     let c = t.enter(P0, n);
     stacked(t, 1, "it entered");
@@ -275,6 +280,7 @@ fn allies(t: &mut TestGame, n: &str, pt: (i32, i32), k: K) -> [ObjectId; 4] {
     is(t, ally, (2, 1), &[k]);
     is(t, before, (2, 2), &[k]);
     are(t, &[(after, (2, 2)), (b.mine, (2, 2)), (p1s, (2, 1))]);
+    assert!(!kw(t, core, k), "it isn't a creature");
     over(t, c, pt, &[]);
     are(t, &[(ally, (2, 1)), (before, (2, 2))]);
     my_next(t);
@@ -367,6 +373,7 @@ fn it_or_another_human_or_enchantment_of_yours_enters() {
             is(t, c, (5, 5), &[K::Trample]);
             is(t, b.mine, (2, 2), &[K::Trample]);
             are(t, &[(b.theirs, (3, 3)), (late, (2, 1))]);
+            assert!(!kw(t, b.ring, K::Trample), "it isn't a creature");
             over(t, c, (5, 5), &[]);
             is(t, b.mine, (2, 2), &[]);
             my_next(t);
@@ -536,6 +543,7 @@ fn it_enters_or_attacks() {
             stacked(t, 1, "it entered, and wasn't declared as an attacker");
             t.resolve_all();
             is(t, ox, (2, 4), &[K::Deathtouch]);
+            enters(t, P0, "Memnite", 0);
         }),
         // "Flying. Whenever Appa enters or attacks, choose one — • Target creature you control
         // gains flying until end of turn. • Airbend another target nonland permanent you
@@ -600,6 +608,8 @@ fn it_enters_or_attacks() {
             attack_n(t, &[c], 1);
             assert_eq!(mode_choices(t).last(), Some(&vec![0]));
             only_targets(t, &[c]);
+            t.resolve_all();
+            enters(t, P0, "Memnite", 0);
         }),
     ]);
 }
