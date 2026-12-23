@@ -147,9 +147,11 @@ fn a_reversed_cast_reverses_its_mana_abilities() {
 }
 
 /// "Whenever you tap a creature for mana, add an additional {G} and mill a card." (a mana
-/// ability, CR 605.1b), and Zellix, Sanity Flayer ("Whenever a player mills one or more
-/// creature cards, you create a 1/1 black Horror creature token.").
-fn mills_for_mana(t: &mut TestGame) {
+/// ability, CR 605.1b), and P1's Zellix, Sanity Flayer ("Whenever a player mills one or more
+/// creature cards, you create a 1/1 black Horror creature token.") and Lo and Li, Royal
+/// Advisors, which are returned ("Whenever an opponent discards a card or mills one or more
+/// cards, put a +1/+1 counter on each Advisor you control.").
+fn mills_for_mana(t: &mut TestGame) -> ObjectId {
     let insight = custom_card(
         "Withering Insight",
         "Enchantment",
@@ -158,6 +160,7 @@ fn mills_for_mana(t: &mut TestGame) {
     );
     t.custom(P0, insight, Zone::Battlefield);
     t.battlefield(P1, "Zellix, Sanity Flayer");
+    t.battlefield(P1, "Lo and Li, Royal Advisors")
 }
 
 /// A mill kept by a reversal, with the mana ability that did it, still makes "whenever a
@@ -183,7 +186,7 @@ fn a_reversed_action_keeps_a_mill_of_a_card_shuffled_back() {
     };
     for top in ["Darksteel Colossus", "Grizzly Bears"] {
         let mut t = TestGame::new(2);
-        mills_for_mana(&mut t);
+        let advisors = mills_for_mana(&mut t);
         let pilgrim = t.battlefield(P0, "Avacyn's Pilgrim");
         let card = t.library_top(P0, top);
         let library = t.library_size(P0);
@@ -199,7 +202,7 @@ fn a_reversed_action_keeps_a_mill_of_a_card_shuffled_back() {
         assert_eq!(t.library_size(P0), library - 1 + back);
         t.resolve_all();
         let horrors = t.g.permanents().filter(|o| o.is_token()).count();
-        assert_eq!(horrors, 1, "{top}");
+        assert_eq!((horrors, t.counters(advisors, "+1/+1")), (1, 1), "{top}");
     }
 }
 
@@ -212,7 +215,7 @@ fn a_mill_kept_without_its_mana_ability_counts_a_card_shuffled_back() {
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     for top in ["Darksteel Colossus", "Grizzly Bears"] {
         let mut t = TestGame::new(2);
-        mills_for_mana(&mut t);
+        let advisors = mills_for_mana(&mut t);
         let acolyte = custom_card(
             "Tainted Acolyte",
             "Creature — Cleric",
@@ -247,6 +250,6 @@ fn a_mill_kept_without_its_mana_ability_counts_a_card_shuffled_back() {
         t.settle();
         t.resolve_all();
         let horrors = t.g.permanents().filter(|o| o.is_token()).count();
-        assert_eq!(horrors, 1, "{top}");
+        assert_eq!((horrors, t.counters(advisors, "+1/+1")), (1, 1), "{top}");
     }
 }

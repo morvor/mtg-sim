@@ -315,6 +315,107 @@ fn a_mana_ability_that_returned_what_a_kept_one_used_stays_alone_with_it() {
 }
 
 #[test]
+fn a_kept_mana_ability_uses_a_permanent_another_kept_one_blinked() {
+    cr!("734.1", "605.3b");
+    interp!("reversal-undoes-mana-abilities");
+    // The Colossus leaves the battlefield and comes back for the Loom's mana. It's there to be
+    // sacrificed next, in the attempt and again in the restored game, and is shuffled into its
+    // owner's library.
+    let mut t = TestGame::new(2);
+    let text = "{T}: Add {G}. Exile a creature you control, then return it to the battlefield \
+                under its owner's control.";
+    let loom = custom_card("Shifting Loom", "Artifact", None, text);
+    let loom = t.custom(P0, loom, Zone::Battlefield);
+    let altar = t.battlefield(P0, "Phyrexian Altar");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    t.answer_choose(P0, &[Entity::Object(colossus)]);
+    t.answer_choose_moved(P0, &[Entity::Object(colossus)]);
+    let before = t.g.clone();
+    for source in [loom, altar] {
+        t.activate(P0, source, 0, &[]).unwrap();
+    }
+    let mana = pool(&t);
+    assert_eq!(mana.len(), 2);
+    t.g.roll_back(before);
+    let log = t.dump_log();
+    assert_eq!(t.zone(t.g.current(colossus)), Zone::Library(P0), "{log}");
+    assert!(t.g.obj(loom).tapped && t.on_battlefield(bears), "{log}");
+    assert_eq!((pool(&t), t.g.reversals.kept_abilities), (mana, 2), "{log}");
+}
+
+#[test]
+fn a_kept_mana_ability_spares_what_the_payment_it_was_for_needed() {
+    cr!("601.2g", "601.2h", "602.2b", "734.1");
+    interp!("reversal-undoes-mana-abilities");
+    // "{T}, Sacrifice a creature: Add {R}." pays for a spell that has an Elf sacrificed for it,
+    // and for Anaba Shaman's "{R}, {T}: This creature deals 1 damage to any target.": the
+    // creature sacrificed for the mana can't be the one the rest of the cost needs. It's the
+    // same one again in the restored game, with nothing being paid for.
+    for spared in ["Llanowar Elves", "Anaba Shaman"] {
+        let mut t = TestGame::new(2);
+        insight(&mut t, "artifact");
+        let text = "{T}, Sacrifice a creature: Add {R}.";
+        let altar = custom_card("Hungry Altar", "Artifact", None, text);
+        let altar = t.custom(P0, altar, Zone::Battlefield);
+        let creature = t.battlefield(P0, spared);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let hand = t.hand_size(P0);
+        let before = t.g.clone();
+        let from = t.asked().len();
+        if spared == "Anaba Shaman" {
+            t.g.objects[creature.0 as usize].summoning_sick = false;
+            t.activate(P0, creature, 0, &[Entity::Player(P1)]).unwrap();
+        } else {
+            let text = "As an additional cost to cast this spell, sacrifice an Elf.\n\
+                        You gain 1 life.";
+            let mut toll = custom_card("Elf Toll", "Instant", None, text);
+            toll.faces[0].chars.mana_cost = ManaCost::parse("{R}");
+            let toll = t.custom(P0, toll, Zone::Hand(P0));
+            t.cast(P0, toll).method(CastMethod::Normal).go();
+        }
+        assert!(!t.on_battlefield(bears), "{spared}");
+        let offered = t.asked()[from..].iter().find_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                source, candidates, ..
+            } if *source == Some(altar) => Some(candidates.clone()),
+            _ => None,
+        });
+        assert_eq!(offered, Some(vec![Entity::Object(bears)]), "{spared}");
+        t.g.roll_back(before);
+        let log = t.dump_log();
+        assert!(
+            t.on_battlefield(creature) && !t.on_battlefield(bears),
+            "{log}"
+        );
+        assert_eq!(pool(&t), [ManaType::R, ManaType::G], "{log}");
+        assert_eq!(t.hand_size(P0), hand + 1, "{log}");
+    }
+}
+
+#[test]
+fn a_kept_mana_ability_adds_its_mana_for_the_same_player() {
+    cr!("601.2g", "605.3b", "734.1");
+    interp!("reversal-undoes-mana-abilities");
+    interp!("planned-mana-goes-to-the-player-paying");
+    // Victory Chimes: "{T}: A player of your choice adds {C}." Activated to pay for a spell, it
+    // gives the mana to the player paying without asking, and the same again.
+    for active in [P0, P1] {
+        let mut t = TestGame::new(2);
+        insight(&mut t, "artifact");
+        let chimes = t.battlefield(P0, "Victory Chimes");
+        let spell = dragon_toll(&mut t, "{1}", Zone::Hand(P0));
+        t.set_step(active, mtg_engine::turn::Step::PrecombatMain);
+        let hand = t.hand_size(P0);
+        try_to_cast(&mut t, spell);
+        assert!(t.g.obj(chimes).tapped);
+        assert_eq!(pool(&t), [ManaType::G, ManaType::C], "{}", t.dump_log());
+        assert_eq!(t.g.player(P1).mana_pool.total(), 0);
+        assert_eq!(t.hand_size(P0), hand + 1);
+    }
+}
+
+#[test]
 fn a_spell_cast_from_the_top_of_a_library_goes_back_there_above_what_was_drawn() {
     cr!("734.1", "601.2a", "121.1");
     interp!("reversal-undoes-mana-abilities");

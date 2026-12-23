@@ -335,6 +335,67 @@ fn a_choice_you_make_for_an_opponent_isnt_recorded_as_that_opponents() {
 }
 
 #[test]
+fn another_player_may_choose_what_one_has_already_chosen() {
+    cr!("101.4", "101.4b", "608.2f", "701.8a");
+    interp!("choices-for-each-player-made-in-turn");
+    // "Each player destroys a creature of their choice.": only a player who chooses more than
+    // once can't pick the same creature again. (Druid of Purification's ruling says so of
+    // permanents its players choose before they're destroyed.)
+    let mut t = TestGame::new(2);
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    for p in [P0, P1] {
+        t.answer_choose(p, &[Entity::Object(wurm)]);
+    }
+    let creature = Filter::and(vec![
+        Filter::creature(),
+        Filter::InZone(ZoneKind::Battlefield),
+    ]);
+    let destroy = Effect::Destroy {
+        what: you_choose(creature),
+        no_regen: false,
+    };
+    cast_body(&mut t, each_player(destroy));
+    t.resolve_all();
+    assert_eq!(t.zone(t.g.current(wurm)), Zone::Graveyard(P1));
+    assert!(t.on_battlefield(bears), "{}", t.dump_log());
+}
+
+#[test]
+fn what_was_destroyed_this_way_is_counted_for_each_opponent() {
+    cr!("608.2c", "608.2f", "701.8a");
+    interp!("choices-for-each-player-made-in-turn");
+    // "For each opponent, destroy a creature that player controls. That player loses life equal
+    // to the number of creatures destroyed this way."
+    let theirs = Filter::and(vec![
+        Filter::creature(),
+        Filter::InZone(ZoneKind::Battlefield),
+        Filter::ControlledByPlayer(Box::new(PlayerRef::Iterated)),
+    ]);
+    let destroyed = Sel::Var(mtg_engine::kw::value_results::DESTROYED);
+    let body = for_each_opponent(Effect::Seq(vec![
+        Effect::Destroy {
+            what: you_choose(theirs),
+            no_regen: false,
+        },
+        Effect::LoseLife {
+            who: PlayerRef::Iterated,
+            n: Value::CountSel(Box::new(destroyed)),
+        },
+    ]));
+    let mut t = TestGame::new(4);
+    for (p, name) in [(P1, "Grizzly Bears"), (P2, "Hill Giant")] {
+        t.battlefield(p, name);
+    }
+    cast_body(&mut t, body);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears") && t.in_graveyard(P2, "Hill Giant"));
+    // The fourth player had no creature.
+    let life = [P1, P2, PlayerId(3)].map(|p| t.life(p));
+    assert_eq!(life, [19, 19, 20], "{}", t.dump_log());
+}
+
+#[test]
 fn if_you_do_is_about_what_was_attached_for_that_opponent() {
     cr!("608.2c", "608.2f", "701.3b");
     interp!("choices-for-each-player-made-in-turn");

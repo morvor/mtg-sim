@@ -280,11 +280,11 @@ fn a_library_card_revealed_while_attempting_an_action_stays_known() {
     assert_eq!(t.zone(spell), Zone::Hand(P0));
 }
 
-#[test]
-fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_entered_with() {
-    cr!("734.1", "605.1b", "122.6");
-    interp!("illegal-action-reversal-restores-libraries");
-    let mut t = TestGame::new(2);
+/// "Whenever you tap a creature for mana, add an additional {G} and put the top card of your
+/// library onto the battlefield." (a mana ability, CR 605.1b), and Doubling Season ("If an
+/// effect would put one or more counters on a permanent you control, it puts twice that many
+/// ...").
+fn teeming_grove(t: &mut TestGame) {
     let grove = custom_card(
         "Teeming Grove",
         "Enchantment",
@@ -292,9 +292,15 @@ fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_ent
         "Whenever you tap a creature for mana, add an additional {G} and put the top card of your library onto the battlefield.",
     );
     t.custom(P0, grove, Zone::Battlefield);
-    // "If an effect would put one or more counters on a permanent you control, it puts twice
-    // that many ..."
     t.battlefield(P0, "Doubling Season");
+}
+
+#[test]
+fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_entered_with() {
+    cr!("734.1", "605.1b", "122.6");
+    interp!("illegal-action-reversal-restores-libraries");
+    let mut t = TestGame::new(2);
+    teeming_grove(&mut t);
     let pilgrim = t.battlefield(P0, "Avacyn's Pilgrim");
     // "Spike Feeder enters with two +1/+1 counters on it." (A 0/0.)
     let feeder = t.library_top(P0, "Spike Feeder");
@@ -321,6 +327,34 @@ fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_ent
     assert_eq!(t.counters(feeder, counters::PLUS1), 4);
     assert!(t.g.obj(pilgrim).tapped);
     assert_eq!(t.zone(spell), Zone::Hand(P0));
+}
+
+#[test]
+fn a_permanent_that_stays_without_its_mana_ability_keeps_the_counters_it_entered_with() {
+    cr!("734.1", "605.1b", "122.6");
+    interp!("illegal-action-reversal-restores-libraries");
+    // The Acolyte's ability can't be performed again (the test's doing: the Swamp it needs is
+    // there in the attempt only), so only what it did with the library stays.
+    let mut t = TestGame::new(2);
+    teeming_grove(&mut t);
+    let acolyte = custom_card(
+        "Tainted Acolyte",
+        "Creature — Cleric",
+        Some((1, 1)),
+        "{T}: Add {B}. Activate only if you control a Swamp.",
+    );
+    let acolyte = t.custom(P0, acolyte, Zone::Battlefield);
+    let feeder = t.library_top(P0, "Spike Feeder");
+    let before = t.g.clone();
+    t.lands(P0, "Swamp", 1);
+    t.activate(P0, acolyte, 0, &[]).unwrap();
+    assert_eq!(t.counters(t.g.current(feeder), counters::PLUS1), 4);
+    t.g.roll_back(before);
+    assert!(!t.g.obj(acolyte).tapped && pool(&t).is_empty());
+    t.settle();
+    let feeder = t.g.current(feeder);
+    assert!(t.on_battlefield(feeder), "{}", t.dump_log());
+    assert_eq!(t.counters(feeder, counters::PLUS1), 4);
 }
 
 #[test]
