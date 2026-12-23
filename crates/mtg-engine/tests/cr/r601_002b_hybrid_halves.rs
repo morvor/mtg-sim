@@ -308,7 +308,7 @@ fn the_minimum_applies_to_the_announced_and_reduced_cost() {
 #[test]
 fn a_symbol_whose_half_changes_nothing_is_chosen_as_the_cost_is_paid() {
     cr!("601.2b", "118.13a", "118.7a");
-    // Convention: {3} more generic mana than the reduction takes, or nothing to reduce:
+    // No symbol the reduction can take:
     // Kitchen Finks {1}{G/W}{G/W} with Helm of Awakening costs {G/W}{G/W}, one question for
     // each symbol and any mix of the two colors.
     for lands in ["GG", "GW", "WW"] {

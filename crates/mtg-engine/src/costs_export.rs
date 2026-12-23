@@ -75,6 +75,9 @@ struct Recorder {
     /// The total cost before the ways of paying its hybrid and Phyrexian symbols are
     /// announced (CR 118.13a, `choose_payment_ways_for`).
     total_open: Option<Cost>,
+    /// The player chose an order of the reductions that costs more than the cheapest
+    /// (`activation_costs::choose_total`).
+    dearer_order: bool,
     /// Started by the snapshot variable (written when its `TestGame` is dropped).
     from_env: bool,
 }
@@ -159,7 +162,7 @@ pub fn take() -> Vec<J> {
 }
 
 // ---------------------------------------------------------------------------
-// Capture of the cost changes (hooks in `total_cost_and_x`, `CostChanges::add`, the
+// Capture of the cost changes (hooks in `total_cost_reduced`, `CostChanges::add`, the
 // keyword reductions)
 // ---------------------------------------------------------------------------
 
@@ -179,6 +182,7 @@ pub(crate) fn begin_total() {
         r.own.clear();
         r.change_skip = None;
         r.total_open = None;
+        r.dearer_order = false;
     });
     CAPTURE.with(|c| c.set(true));
 }
@@ -197,12 +201,20 @@ pub(crate) fn uncaptured<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// The total cost just determined, before the ways of paying its hybrid and Phyrexian
-/// symbols are announced (CR 118.13a): the order of the reductions is compared on it.
+/// symbols are announced (CR 118.13a): that the reductions' default order is the cheapest
+/// is checked on it, so it's left out when the player chose another order.
 pub(crate) fn total_open(total: &Cost) {
     if !recording() {
         return;
     }
-    with_rec(|r| r.total_open = Some(total.clone()));
+    with_rec(|r| r.total_open = (!r.dearer_order).then(|| total.clone()));
+}
+
+/// The player chose the order of the reductions; `dearer`: not the default one.
+pub(crate) fn reductions_ordered(dearer: bool) {
+    if recording() {
+        with_rec(|r| r.dearer_order = dearer);
+    }
 }
 
 fn take_total_open(g: &Game, ctx: &Ctx) -> J {
@@ -1211,7 +1223,7 @@ pub(crate) fn cast_determined(
             note(Err("commander tax".into()));
         }
         // The changes the way it's cast brings: generic increases and reductions applied
-        // with the others (`total_cost_and_x`).
+        // with the others (`total_cost_reduced`).
         let mut changes = changes;
         // (The same for X one more than offered, `x_next`.)
         let mut way: Vec<J> = Vec::new();

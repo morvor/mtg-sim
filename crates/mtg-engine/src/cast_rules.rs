@@ -294,6 +294,23 @@ fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) ->
         if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
             *t = to;
             changed = true;
+            continue;
+        }
+        // A hybrid symbol of the mana cost whose half was announced before the cost
+        // reductions applied (`hybrid_halves`).
+        let mut halves = crate::cost_rules::halves(*s).into_iter().flatten();
+        let half = halves.find_map(|h| {
+            let h = crate::cost_rules::half_symbol(h);
+            let to = match h {
+                ManaSymbol::Colorless => ManaSymbol::AnyTypeColorless,
+                h => h.paid_with_any_mana_by()?,
+            };
+            let at = m.symbols.iter().position(|t| *t == h)?;
+            Some((at, to))
+        });
+        if let Some((at, to)) = half {
+            m.symbols[at] = to;
+            changed = true;
         }
     }
     changed

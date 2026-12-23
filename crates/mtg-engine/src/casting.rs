@@ -1344,9 +1344,6 @@ impl Game {
             .is_none()
             .then_some(chars.mana_cost.as_ref())
             .flatten();
-        if x > 0 {
-            cost = crate::kwa::bending::with_waterbend_x(cost, x);
-        }
         crate::cost_rules::spend_any_type(self, p, card, &mut cost);
         crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
         crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
@@ -2305,7 +2302,7 @@ impl Game {
         // kicker costs (sticker kicker included, CR 702.33h) has been kicked.
         crate::kw::kicker::record_kicked(&mut cast_info.paid);
         // (Additional costs required by the casting method itself are part of
-        // `total_cost_and_x`.)
+        // `total_cost_reduced`.)
         // CR 702.47a: splice (the spell gains text, CR 612.10). Splice affordability
         // accounts for the total cost with every additional cost chosen so far, including
         // the casting method's own, and the cost increases and reductions.
@@ -2558,7 +2555,8 @@ impl Game {
                 if !targets_chosen {
                     g.special.undecided = Some(id);
                 }
-                let costs = g.total_cost_reduced(p, id, Some(id), &chars, opt, x as u32, extra);
+                let x = x as u32;
+                let costs = g.total_cost_reduced(p, id, Some(id), &chars, opt, x, extra, true);
                 g.special.undecided = undecided;
                 costs
             });
@@ -2645,24 +2643,28 @@ impl Game {
         // (A half that matters only now that the targets are chosen.)
         announce_halves(self, true, &extra);
         crate::costs_export::begin_total();
-        let ways = self.total_cost_ways(p, id, &chars, opt, x as u32, &extra);
+        let ways = self
+            .total_cost_reduced(p, id, Some(id), &chars, opt, x as u32, &extra, true)
+            .ways;
         crate::costs_export::end_total();
+        // Whether a total cost could be paid, once the minimum total cost has raised it.
+        let raised = |g: &Game, c: &Cost| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c);
+        let payable =
+            |g: &Game, c: &Cost| g.total_cost_payable_as(p, id, &chars, opt, x as u32, c.clone());
         // The halves left to the automatic payment are settled now: those of the first total
-        // cost that can be paid, the minimum total cost included.
-        let floor = self.minimum_for_total(p, id, &chars, opt);
-        let settled = crate::hybrid_halves::settle(ways, |w| {
-            self.raised_to_floor(p, id, x as u32, floor, &w.cost)
-                .into_iter()
-                .any(|c| self.total_cost_payable_as(p, id, &chars, opt, x as u32, c))
+        // cost that can be paid.
+        let totals = crate::hybrid_halves::settle(ways, |w| {
+            raised(self, &w.cost).iter().any(|c| payable(self, c))
         });
-        let (mut total, mut x_left) = (settled.cost, settled.x_left);
+        let (mut total, mut x_left) =
+            crate::activation_costs::choose_total(self, p, Some(id), totals, raised, payable);
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
         }
         // The differential harness's record: the total cost whatever halves were announced.
         let mut open_total = crate::costs_export::recording().then(|| {
             let g = &*self;
-            let r = g.total_cost_reduced(p, id, None, &chars, opt, x as u32, &extra);
+            let r = g.total_cost_reduced(p, id, None, &chars, opt, x as u32, &extra, false);
             r.ways.into_iter().next().map(|w| w.cost)
         });
         // "Spend only black mana on X": mana of any type, or as though it were mana of any
@@ -2950,35 +2952,30 @@ impl Game {
         x: u32,
         extra: &Cost,
     ) -> Vec<Cost> {
-        let min = self.minimum_for_total(p, card, chars, opt);
         self.total_cost_ways(p, card, chars, opt, x, extra)
             .into_iter()
-            .flat_map(|w| self.raised_to_floor(p, card, x, min, &w.cost))
+            .flat_map(|w| self.raised_to_minimum_total(p, card, chars, opt, x, &w.cost))
             .collect()
     }
 
-    /// The minimum total mana that applies to casting `card` with `opt` (0 if none).
-    fn minimum_for_total(
+    /// `cost`, a total cost of the spell `card`, with the minimum total cost that applies to
+    /// it (Trinisphere), for each way of paying it depends on.
+    fn raised_to_minimum_total(
         &self,
         p: PlayerId,
         card: ObjectId,
         chars: &Characteristics,
         opt: &CastOption,
-    ) -> u32 {
-        let face_down = matches!(opt.method, CastMethod::FaceDown(_));
-        crate::cast_rules::minimum_spell_cost(self, p, card, chars, face_down)
-    }
-
-    /// `cost`, a total cost of `card` with `x` as its X, raised to the minimum `min` for each
-    /// way of paying its symbols that changes how much that adds.
-    fn raised_to_floor(
-        &self,
-        p: PlayerId,
-        card: ObjectId,
         x: u32,
-        min: u32,
         cost: &Cost,
     ) -> Vec<Cost> {
+        let min = crate::cast_rules::minimum_spell_cost(
+            self,
+            p,
+            card,
+            chars,
+            matches!(opt.method, CastMethod::FaceDown(_)),
+        );
         // The generic mana of a waterbend cost is part of the total cost (CR 701.67b).
         let mut ctx = Ctx::new(Some(card), p);
         ctx.x = x as i32;
@@ -3005,12 +3002,13 @@ impl Game {
         x: u32,
         extra: &Cost,
     ) -> Vec<crate::hybrid_halves::HalfWay> {
-        self.total_cost_reduced(p, card, Some(card), chars, opt, x, extra)
+        self.total_cost_reduced(p, card, Some(card), chars, opt, x, extra, false)
             .ways
     }
 
     /// [`Self::total_cost_ways`], with the hybrid symbols paid as announced for `announced`
-    /// (the spell, if any).
+    /// (the spell, if any), and with `every_order` also the total costs the reductions give
+    /// in other orders (CR 601.2f, see `CostChanges::totals`).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn total_cost_reduced(
         &self,
@@ -3021,6 +3019,7 @@ impl Game {
         opt: &CastOption,
         x: u32,
         extra: &Cost,
+        every_order: bool,
     ) -> crate::hybrid_halves::Reduced {
         let mut cost = match &opt.alt_cost {
             Some(c) => c.clone(),
@@ -3223,21 +3222,44 @@ impl Game {
                 .reductions
                 .push(crate::activation_costs::Reduction::Generic(n));
         }
-        crate::hybrid_halves::reduced(self, announced, &cost, x_part, &|cost| {
-            changes.clone().apply(cost, |i, cur, s| {
-                crate::cost_rules::chosen_half(self, card, i, cur, s)
-            });
+        // That of "waterbend {X}" is part of the total cost too (CR 701.67b; X = 0 is left as
+        // it's written, for what asks whether the cost has one).
+        if x > 0 {
+            cost = crate::kwa::bending::with_waterbend_x(cost, x);
+        }
+        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        let half = |i: usize, cur: &ManaCost, s: ManaSymbol| {
+            crate::cost_rules::chosen_half(self, card, i, cur, s)
+        };
+        let finish = |before: u32, mut cost: Cost| {
             crate::keyword_impls::cost_reductions_from_keywords(
                 self,
                 p,
                 card,
                 chars,
                 &opt.method,
-                cost,
+                &mut cost,
                 x,
             );
+            let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
             // Changes applied after all others.
-            crate::kw::global_spell_cost(self, p, card, cost);
+            crate::kw::global_spell_cost(self, p, card, &mut cost);
+            (cost, x_left)
+        };
+        crate::hybrid_halves::reduced(self, announced, &cost, &|cost| {
+            let reduced = if every_order {
+                changes.totals(cost, half)
+            } else {
+                vec![changes.least(cost, half)]
+            };
+            let before = generic(cost);
+            // (The harness captures the keywords' reductions once.)
+            let mut reduced = reduced.into_iter();
+            let least = reduced.next().map(|c| finish(before, c));
+            let others = crate::costs_export::uncaptured(|| {
+                reduced.map(|c| finish(before, c)).collect::<Vec<_>>()
+            });
+            least.into_iter().chain(others).collect()
         })
     }
 
@@ -3602,7 +3624,7 @@ impl Game {
         x: u32,
         alt: Option<&Cost>,
     ) -> Vec<Cost> {
-        self.ability_total_cost_reduced(p, src, a, act, stack, stack, x, alt)
+        self.ability_total_cost_reduced(p, src, a, act, stack, stack, x, alt, false)
             .ways
             .into_iter()
             .map(|w| w.cost)
@@ -3612,7 +3634,8 @@ impl Game {
     /// The total costs of an activated ability, with its hybrid symbols paid as announced for
     /// `announced` (the ability on the stack, if any); `stack`: the same once its targets are
     /// chosen. With each, how much of its generic mana X still represents once the reductions
-    /// apply (see `payment_rules::x_left`).
+    /// apply (see `payment_rules::x_left`). With `every_order`, also the total costs the
+    /// reductions give in other orders (CR 601.2f, see `CostChanges::totals`).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn ability_total_cost_reduced(
         &self,
@@ -3624,6 +3647,7 @@ impl Game {
         stack: Option<ObjectId>,
         x: u32,
         alt: Option<&Cost>,
+        every_order: bool,
     ) -> crate::hybrid_halves::Reduced {
         let mut cost = match alt {
             Some(c) => crate::activation_costs::with_alternative(self, src, a, act, c),
@@ -3634,6 +3658,11 @@ impl Game {
         let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
+        }
+        // That of "waterbend {X}" is part of the total cost too (CR 701.67b; X = 0 is left as
+        // it's written, for what asks whether the cost has one).
+        if x > 0 {
+            cost = crate::kwa::bending::with_waterbend_x(cost, x);
         }
         let mut changes = crate::activation_costs::CostChanges::default();
         let mut any_type = false;
@@ -3682,12 +3711,23 @@ impl Game {
             cost.parts
                 .insert(0, CostPart::Loyalty(loyalty.iter().sum()));
         }
-        let mut costs = crate::hybrid_halves::reduced(self, announced, &cost, x_part, &|cost| {
-            changes.clone().apply(cost, |_, cur, s| {
-                crate::cost_rules::default_half(cur, s)
-            });
-            // Keyword rules that change the cost (power-up, CR 702.193a).
-            crate::kw::activation_cost(self, p, src, a, cost);
+        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        let half =
+            |_: usize, cur: &ManaCost, s: ManaSymbol| crate::cost_rules::default_half(cur, s);
+        let mut costs = crate::hybrid_halves::reduced(self, announced, &cost, &|cost| {
+            let reduced = if every_order {
+                changes.totals(cost, half)
+            } else {
+                vec![changes.least(cost, half)]
+            };
+            let before = generic(cost);
+            let finish = |mut cost: Cost| {
+                // Keyword rules that change the cost (power-up, CR 702.193a).
+                crate::kw::activation_cost(self, p, src, a, &mut cost);
+                let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
+                (cost, x_left)
+            };
+            reduced.into_iter().map(finish).collect()
         });
         if any_type {
             for w in &mut costs.ways {
@@ -3944,12 +3984,29 @@ impl Game {
             // would: the first total cost that can be paid.)
             ctx.cost_of = Some(crate::rule_statics::payment::CostOf::ManaAbility);
             let ways = self
-                .ability_total_cost_reduced(p, src, a, act, None, None, x as u32, alt.as_ref())
+                .ability_total_cost_reduced(
+                    p,
+                    src,
+                    a,
+                    act,
+                    None,
+                    None,
+                    x as u32,
+                    alt.as_ref(),
+                    true,
+                )
                 .ways;
-            let settled = crate::hybrid_halves::settle(ways, |w| {
+            let totals = crate::hybrid_halves::settle(ways, |w| {
                 self.activation_payable(p, src, a, &src_chars, vec![w.cost.clone()], &ctx)
             });
-            let (cost, x_left) = (settled.cost, settled.x_left);
+            let (cost, x_left) = crate::activation_costs::choose_total(
+                self,
+                p,
+                Some(src),
+                totals,
+                |_, c| vec![c.clone()],
+                |_, _| true,
+            );
             let spend = SpendContext {
                 is_ability: true,
                 card_types: src_chars.card_types,
@@ -4083,12 +4140,17 @@ impl Game {
         // And the half each hybrid symbol will be paid with, where a cost reduction makes it
         // matter.
         crate::hybrid_halves::announce(self, p, id, |g| {
-            g.ability_total_cost_reduced(p, src, a, act, Some(id), None, x as u32, alt.as_ref())
+            let x = x as u32;
+            g.ability_total_cost_reduced(p, src, a, act, Some(id), None, x, alt.as_ref(), true)
         });
         // 602.2b: modes, targets.
         if !self.choose_modes_and_targets(id, &act.body, &mut ctx) {
             return Err(Illegal("no legal targets".into()));
         }
+        // An amount to divide that what a cost will unattach sets (CR 601.2d, 601.5).
+        let mut held = act.clone();
+        self.divide_before_costs(id, &mut held.cost, &ctx)?;
+        let act = &held;
         // Costs (CR 601.2f: with the targets chosen).
         let total = |g: &Game, announced: Option<ObjectId>| {
             g.ability_total_cost_reduced(
@@ -4100,6 +4162,7 @@ impl Game {
                 Some(id),
                 x as u32,
                 alt.as_ref(),
+                true,
             )
         };
         // (A half that matters only now that the targets are chosen.)
@@ -4107,13 +4170,21 @@ impl Game {
         crate::costs_export::begin_total();
         let ways = total(self, Some(id)).ways;
         crate::costs_export::end_total();
+        let payable = |g: &Game, c: &Cost| {
+            let mut ctx = ctx.clone();
+            ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+            g.activation_payable(p, src, a, &src_chars, vec![c.clone()], &ctx)
+        };
         // The halves left to the automatic payment are settled now.
-        let settled = crate::hybrid_halves::settle(ways, |w| {
-            let mut c = ctx.clone();
-            c.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-            self.activation_payable(p, src, a, &src_chars, vec![w.cost.clone()], &c)
-        });
-        let (mut cost, x_left) = (settled.cost, settled.x_left);
+        let totals = crate::hybrid_halves::settle(ways, |w| payable(self, &w.cost));
+        let (mut cost, x_left) = crate::activation_costs::choose_total(
+            self,
+            p,
+            Some(id),
+            totals,
+            |_, c| vec![c.clone()],
+            payable,
+        );
         if crate::costs_export::recording() {
             crate::costs_export::total_open(&total(self, None).ways[0].cost);
         }

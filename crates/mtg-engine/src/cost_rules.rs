@@ -50,8 +50,9 @@ pub fn halves(s: ManaSymbol) -> Option<[Half; 2]> {
 /// hybrid symbol still in it isn't reduced. A Phyrexian symbol of color `c` is, when the
 /// cost has no plain `c` symbol: it's a colored mana symbol (CR 107.4f) whose controller is
 /// taken to have announced paying it with mana rather than 2 life (interpretation
-/// `phyrexian-symbol-colored-reduction`).
-pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bool) {
+/// `phyrexian-symbol-colored-reduction`). Returns the generic mana it would still reduce the
+/// cost by, but `cost` hasn't: 1 or 0.
+pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bool) -> u32 {
     let phyrexian_with_c = |s: &ManaSymbol| match *s {
         ManaSymbol::PhyrexianHybrid(a, b) => a == c || b == c,
         ManaSymbol::Phyrexian(a) => a == c,
@@ -64,22 +65,35 @@ pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bo
         .or_else(|| cost.symbols.iter().position(phyrexian_with_c))
     {
         cost.symbols.remove(i);
+        0
     } else if !colored_only {
         // CR 118.7b, 118.7c: the generic component is reduced instead.
-        cost.reduce_generic(1);
+        reduce_generic_component(cost, 1)
+    } else {
+        0
     }
 }
 
-fn reduce_one_colorless(cost: &mut ManaCost, colored_only: bool) {
+/// Reduces the generic component of `cost` by `n` (CR 118.7a); returns what it didn't have.
+pub(crate) fn reduce_generic_component(cost: &mut ManaCost, n: u32) -> u32 {
+    let left = n.saturating_sub(cost.generic_amount());
+    cost.reduce_generic(n);
+    left
+}
+
+fn reduce_one_colorless(cost: &mut ManaCost, colored_only: bool) -> u32 {
     if let Some(i) = cost
         .symbols
         .iter()
         .position(|s| *s == ManaSymbol::Colorless)
     {
         cost.symbols.remove(i);
+        0
     } else if !colored_only {
         // CR 118.7b, 118.7d.
-        cost.reduce_generic(1);
+        reduce_generic_component(cost, 1)
+    } else {
+        0
     }
 }
 
@@ -102,18 +116,20 @@ pub fn default_half(cost: &ManaCost, s: ManaSymbol) -> Half {
 /// Reduces `cost` by the mana symbols of `by` (CR 118.7a–g). `half` gives the half the
 /// player chose for the i-th hybrid symbol of `by` (CR 118.7e). With `colored_only`
 /// ("This effect reduces only the amount of colored mana you pay"), colored reductions
-/// don't reduce the generic component.
+/// don't reduce the generic component. Returns the generic mana it would still reduce the
+/// cost by, but `cost` hasn't (the rest of a total cost may, `kwa::bending`).
 pub fn reduce_by(
     cost: &mut ManaCost,
     by: &ManaCost,
     colored_only: bool,
     mut half: impl FnMut(usize, &ManaCost, ManaSymbol) -> Half,
-) {
+) -> u32 {
     let mut hybrid_index = 0;
+    let mut left = 0;
     for s in by.symbols.iter().copied() {
-        match s {
+        left += match s {
             // CR 118.7a: generic reductions affect only the generic component.
-            ManaSymbol::Generic(n) => cost.reduce_generic(n),
+            ManaSymbol::Generic(n) => reduce_generic_component(cost, n),
             // CR 118.7b, 118.7c; CR 118.7f: a Phyrexian symbol reduces the cost by one
             // mana of its color.
             ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => {
@@ -122,7 +138,7 @@ pub fn reduce_by(
             // CR 118.7b, 118.7d.
             ManaSymbol::Colorless => reduce_one_colorless(cost, colored_only),
             // CR 118.7g: snow symbols reduce the generic component.
-            ManaSymbol::Snow => cost.reduce_generic(1),
+            ManaSymbol::Snow => reduce_generic_component(cost, 1),
             // CR 118.7e: the player chooses one half of a hybrid symbol.
             ManaSymbol::Hybrid(..)
             | ManaSymbol::TwoHybrid(_)
@@ -133,17 +149,18 @@ pub fn reduce_by(
                 match h {
                     Half::Color(c) => reduce_one_colored(cost, c, colored_only),
                     Half::Colorless => reduce_one_colorless(cost, colored_only),
-                    Half::Generic(n) => cost.reduce_generic(n),
+                    Half::Generic(n) => reduce_generic_component(cost, n),
                 }
             }
-            ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
+            ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => 0,
             // Only in a total cost being paid, never in a reduction.
             ManaSymbol::Infinity
             | ManaSymbol::PhyrexianAny(..)
             | ManaSymbol::AnyType(..)
-            | ManaSymbol::AnyTypeColorless => {}
-        }
+            | ManaSymbol::AnyTypeColorless => 0,
+        };
     }
+    left
 }
 
 fn half_label(h: Half) -> String {
@@ -163,7 +180,7 @@ pub(crate) fn half_symbol(h: Half) -> ManaSymbol {
 }
 
 /// The hybrid reduction symbols that apply to casting `spell`, in the order
-/// [`Game::total_cost_and_x`] applies them.
+/// [`Game::total_cost_reduced`] applies them.
 fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaSymbol> {
     let mut out = Vec::new();
     let o = g.obj(spell);
@@ -181,7 +198,7 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
             ) = &s.effect
             {
                 // Only a reduction that applies (its condition, CR 601.2f), as in
-                // `total_cost_and_x`.
+                // `total_cost_reduced`.
                 let ctx = Ctx::new(Some(spell), p);
                 if crate::spell_costs::own_change_applies(g, spell, &o.chars, s, cm, &ctx) {
                     push(mana);
@@ -206,7 +223,7 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
 
 /// CR 118.7e, 601.2f: as the total cost of `spell` is determined, its controller chooses
 /// a half of each hybrid mana symbol by which the cost is reduced. The choices are
-/// recorded on the spell for [`Game::total_cost_and_x`].
+/// recorded on the spell for [`Game::total_cost_reduced`].
 pub fn choose_reduction_halves(g: &mut Game, p: PlayerId, spell: ObjectId) {
     for (i, s) in hybrid_reduction_symbols(g, p, spell)
         .into_iter()

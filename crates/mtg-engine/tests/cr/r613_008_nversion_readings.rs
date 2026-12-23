@@ -25,13 +25,13 @@ fn saproling(t: &mut TestGame, p: PlayerId) -> ObjectId {
 }
 
 #[test]
-fn a_dependency_loop_waits_for_an_effect_outside_it_as_a_whole() {
+fn a_dependency_loop_waits_for_what_its_oldest_member_depends_on() {
     // Life and Limb and Blood Moon depend on each other (Tropical Island is a nonbasic
-    // Forest; the opponent's Saproling becomes a nonbasic land), and Life and Limb depends on
-    // Prismatic Omen, which makes Gavony Township a Forest. The loop waits for the Omen as a
-    // whole, then applies in timestamp order: Omen, Life and Limb, Blood Moon.
+    // Forest; the opponent's Saproling becomes a nonbasic land), and Life and Limb, the older,
+    // depends on Prismatic Omen, which makes Gavony Township a Forest. The loop waits for the
+    // Omen, then applies in timestamp order: Omen, Life and Limb, Blood Moon.
     cr!("613.8a", "613.8b", "613.8c", "305.7");
-    interp!("dependency-loop-waits-as-a-whole");
+    interp!("dependency-loop-starts-with-its-oldest-member");
     // Blood Moon, last in the loop's timestamp order, takes the other land types away.
     ruling!(
         "Blood Moon",
@@ -58,6 +58,77 @@ fn a_dependency_loop_waits_for_an_effect_outside_it_as_a_whole() {
     // The Saproling became a Forest land (Life and Limb), then a Mountain (Blood Moon).
     assert!(is_type(&t, sap, CardType::Land));
     assert!(has_subtype(&t, sap, "Mountain") && !has_subtype(&t, sap, "Forest"));
+}
+
+/// The choice of creature type `ty` as a permanent of P0's enters.
+fn choose_creature_type(t: &mut TestGame, ty: &str) {
+    let i = mtg_engine::types::subtype_lists()
+        .creature
+        .iter()
+        .position(|c| c == ty)
+        .expect("a creature type");
+    t.answer(P0, DecisionKind::Option, Answer::Index(i));
+}
+
+#[test]
+fn an_older_member_of_a_dependency_loop_doesnt_wait_for_what_a_younger_one_depends_on() {
+    // Conspiracy naming Saproling and Life and Limb depend on each other (Life and Limb makes
+    // Stomping Ground a creature; Conspiracy makes the Kobolds Saprolings), and Life and Limb
+    // also depends on Blood Moon (Stomping Ground stops being a Forest). Conspiracy, the
+    // oldest, depends on nothing outside the loop, so it applies first; then Life and Limb,
+    // then Blood Moon.
+    cr!("613.8a", "613.8b", "613.8c", "305.7");
+    interp!("dependency-loop-starts-with-its-oldest-member");
+    ruling!(
+        "Blood Moon",
+        "Nonbasic lands will lose any other land types and abilities they had."
+    );
+    let mut t = TestGame::new(2);
+    choose_creature_type(&mut t, "Saproling");
+    t.enter(P0, "Conspiracy");
+    t.battlefield(P0, "Life and Limb");
+    t.battlefield(P0, "Blood Moon");
+    let ground = t.battlefield(P0, "Stomping Ground");
+    let kobolds = t.battlefield(P0, "Crimson Kobolds");
+    t.g.recompute();
+    for id in [ground, kobolds] {
+        assert!(is_type(&t, id, CardType::Creature) && is_type(&t, id, CardType::Land));
+        assert!(has_subtype(&t, id, "Saproling") && has_subtype(&t, id, "Mountain"));
+        assert!(!has_subtype(&t, id, "Forest"));
+        assert_eq!(t.pt(id), (1, 1));
+    }
+}
+
+#[test]
+fn maskwood_nexus_life_and_limb_and_a_newer_yavimaya() {
+    // Maskwood Nexus (your creatures are every creature type) and Life and Limb depend on each
+    // other; Life and Limb also depends on Yavimaya, Cradle of Growth ("Each land is a Forest
+    // in addition to its other land types."). Nexus, Life and Limb, Yavimaya: the Plains is a
+    // Forest only once Life and Limb has applied, so it's no creature, whether or not a basic
+    // Forest is there.
+    cr!("613.8a", "613.8b", "613.8c");
+    interp!("dependency-loop-starts-with-its-oldest-member");
+    ruling!(
+        "Life and Limb",
+        "Each Forest and Saproling will have the card types creature and land, and the subtypes Forest and Saproling."
+    );
+    for basic_forest in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Maskwood Nexus");
+        t.battlefield(P0, "Life and Limb");
+        t.battlefield(P0, "Yavimaya, Cradle of Growth");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let plains = t.battlefield(P0, "Plains");
+        if basic_forest {
+            t.battlefield(P0, "Forest");
+        }
+        t.g.recompute();
+        assert!(!is_type(&t, plains, CardType::Creature), "{basic_forest}");
+        assert!(has_subtype(&t, plains, "Plains") && has_subtype(&t, plains, "Forest"));
+        assert!(is_type(&t, bears, CardType::Land) && has_subtype(&t, bears, "Forest"));
+        assert!(has_subtype(&t, bears, "Goblin"));
+        assert_eq!(t.pt(bears), (1, 1));
+    }
 }
 
 #[test]

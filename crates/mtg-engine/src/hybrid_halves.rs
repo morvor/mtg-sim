@@ -15,7 +15,8 @@
 //!   that matters ([`announce`]); the answers are recorded on it and restrict the costs.
 //! * A symbol left to the automatic payment ("either way", the default answer) is settled as
 //!   the total cost is determined: the first of the costs that can be paid, the least mana
-//!   first.
+//!   first. Its controller then chooses the order of the reductions, if that changes the
+//!   total cost (`activation_costs::choose_total`).
 //!
 //! Phyrexian symbols, hybrid ones ({G/U/P}) included, aren't part of this: a colored
 //! reduction reduces them as `phyrexian-symbol-colored-reduction` says.
@@ -86,6 +87,9 @@ pub(crate) fn left_either_way(g: &Game, stack_obj: Option<ObjectId>, s: ManaSymb
 /// One total cost the announcements allow.
 #[derive(Clone, Debug)]
 pub struct HalfWay {
+    /// Which halves its hybrid symbols are paid with: the same for the total costs different
+    /// orders of the reductions give (CR 601.2f).
+    halves: usize,
     /// The cost once reduced; its hybrid symbols still open are paid either way.
     pub cost: Cost,
     /// How much of its generic mana X still represents (`payment_rules::x_left`).
@@ -154,20 +158,22 @@ fn parts_text(parts: &[CostPart]) -> String {
 
 /// Applies the reductions `reduce` to `cost` (every increase in it already, CR 601.2f),
 /// with its hybrid symbols paid as announced for `stack_obj` and the others with each half
-/// (see the module's documentation). `x_part`: how much of its generic mana X represents.
+/// (see the module's documentation). `reduce` gives the costs the reductions leave of a cost
+/// (in one order or in every one, the least mana first), each with how much of its generic
+/// mana X still represents.
 pub(crate) fn reduced(
     g: &Game,
     stack_obj: Option<ObjectId>,
     cost: &Cost,
-    x_part: u32,
-    reduce: &dyn Fn(&mut Cost),
+    reduce: &dyn Fn(&Cost) -> Vec<(Cost, u32)>,
 ) -> Reduced {
-    let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
-    let run = |mut c: Cost| {
-        let before = generic(&c);
-        reduce(&mut c);
-        let x_left = crate::payment_rules::x_left(x_part, before, generic(&c));
-        HalfWay { cost: c, x_left }
+    let run = |halves: usize, c: &Cost| -> Vec<HalfWay> {
+        let way = |(cost, x_left)| HalfWay {
+            halves,
+            cost,
+            x_left,
+        };
+        reduce(c).into_iter().map(way).collect()
     };
     // The hybrid symbols by kind, in the order they first appear.
     let mut kinds: Vec<(ManaSymbol, u32)> = Vec::new();
@@ -181,7 +187,7 @@ pub(crate) fn reduced(
     }
     if kinds.is_empty() {
         return Reduced {
-            ways: vec![run(cost.clone())],
+            ways: run(0, cost),
             unannounced: None,
         };
     }
@@ -228,9 +234,10 @@ pub(crate) fn reduced(
             parts: cost.parts.clone(),
         }
     };
-    let after = run(plenty.clone()).cost;
-    let nothing_reduced = canonical(&after) == canonical(&plenty)
-        && parts_text(&after.parts) == parts_text(&plenty.parts);
+    let nothing_reduced = run(0, &plenty).iter().all(|after| {
+        canonical(&after.cost) == canonical(&plenty)
+            && parts_text(&after.cost.parts) == parts_text(&plenty.parts)
+    });
     crate::costs_export::uncaptured(|| {
         if nothing_reduced || open.is_empty() {
             let symbols: Vec<ManaSymbol> = fixed
@@ -241,7 +248,7 @@ pub(crate) fn reduced(
                 )
                 .collect();
             return Reduced {
-                ways: vec![run(with_symbols(cost, symbols))],
+                ways: run(0, &with_symbols(cost, symbols)),
                 unannounced: None,
             };
         }
@@ -260,22 +267,39 @@ pub(crate) fn reduced(
                 })
                 .collect();
         }
-        let results: Vec<HalfWay> = assignments
+        let results: Vec<Vec<HalfWay>> = assignments
             .iter()
-            .map(|a| {
+            .enumerate()
+            .map(|(n, a)| {
                 let mut symbols = fixed.clone();
                 for (o, k) in open.iter().zip(a) {
                     symbols.extend(std::iter::repeat_n(o.first, (o.count - k) as usize));
                     symbols.extend(std::iter::repeat_n(o.second, *k as usize));
                 }
-                run(with_symbols(cost, symbols))
+                run(n, &with_symbols(cost, symbols))
             })
             .collect();
-        let keys: Vec<(u32, Vec<ManaSymbol>)> =
-            results.iter().map(|r| canonical(&r.cost)).collect();
-        let parts: Vec<String> = results.iter().map(|r| parts_text(&r.cost.parts)).collect();
+        // Each cost found, in a form that can be compared; `less`: one such symbol less in
+        // each (`None` if one has none).
+        type Key = ((u32, Vec<ManaSymbol>), String, u32);
+        let keys: Vec<Vec<Key>> = results
+            .iter()
+            .map(|ways| {
+                let key = |w: &HalfWay| (canonical(&w.cost), parts_text(&w.cost.parts), w.x_left);
+                let mut keys: Vec<Key> = ways.iter().map(key).collect();
+                keys.sort_unstable();
+                keys
+            })
+            .collect();
+        let less = |keys: &[Key], s: ManaSymbol| -> Option<Vec<Key>> {
+            let one = |(mana, parts, x): &Key| Some((without(mana, s)?, parts.clone(), *x));
+            let mut v = keys.iter().map(one).collect::<Option<Vec<Key>>>()?;
+            v.sort_unstable();
+            Some(v)
+        };
         // A kind's half doesn't matter if, whatever the others are, paying one more symbol
-        // with its second half only puts that half in the reduced cost in place of the first.
+        // with its second half only puts that half in the reduced costs in place of the
+        // first.
         let mut stride = assignments.len();
         let matters: Vec<bool> = open
             .iter()
@@ -286,43 +310,35 @@ pub(crate) fn reduced(
                     if assignments[n][i] == o.count {
                         return false;
                     }
-                    let m = n + stride;
-                    let same = match (without(&keys[n], o.first), without(&keys[m], o.second)) {
-                        (Some(x), Some(y)) => x == y,
-                        _ => false,
-                    };
-                    !same
-                        || parts[n] != parts[m]
-                        || results[n].x_left != results[m].x_left
+                    let first = less(&keys[n], o.first);
+                    first.is_none() || first != less(&keys[n + stride], o.second)
                 })
             })
             .collect();
         let mut ways: Vec<HalfWay> = Vec::new();
-        let mut seen: Vec<((u32, Vec<ManaSymbol>), &String, u32)> = Vec::new();
+        let mut seen: Vec<&Vec<Key>> = Vec::new();
         for (n, a) in assignments.iter().enumerate() {
             // The kinds whose half doesn't matter stay open.
-            if a.iter().zip(&matters).any(|(k, m)| *k > 0 && !m) {
+            if a.iter().zip(&matters).any(|(k, m)| *k > 0 && !m) || seen.contains(&&keys[n]) {
                 continue;
             }
-            let key = (keys[n].clone(), &parts[n], results[n].x_left);
-            if seen.contains(&key) {
-                continue;
-            }
-            seen.push(key);
-            let mut way = results[n].clone();
-            if let Some(m) = way.cost.mana.as_mut() {
-                for (o, _) in open.iter().zip(&matters).filter(|(_, m)| !**m) {
-                    let mut left = o.count;
-                    for s in m.symbols.iter_mut() {
-                        if left > 0 && *s == o.first {
-                            *s = o.symbol;
-                            left -= 1;
+            seen.push(&keys[n]);
+            for mut way in results[n].iter().cloned() {
+                if let Some(m) = way.cost.mana.as_mut() {
+                    for (o, _) in open.iter().zip(&matters).filter(|(_, m)| !**m) {
+                        let mut left = o.count;
+                        for s in m.symbols.iter_mut() {
+                            if left > 0 && *s == o.first {
+                                *s = o.symbol;
+                                left -= 1;
+                            }
                         }
                     }
                 }
+                ways.push(way);
             }
-            ways.push(way);
         }
+        // (A stable sort: the costs of the same halves stay in their order.)
         ways.sort_by_key(|w| {
             let colored = w.cost.mana.iter().flat_map(|m| m.symbols.iter());
             (
@@ -379,12 +395,19 @@ pub(crate) fn announce(
     }
 }
 
-/// The way to pay settled as the total cost is determined: the first of `ways` that
-/// `payable` accepts (the first of all if none).
-pub(crate) fn settle(mut ways: Vec<HalfWay>, payable: impl Fn(&HalfWay) -> bool) -> HalfWay {
-    let pick = match ways.len() {
-        1 => 0,
-        _ => ways.iter().position(payable).unwrap_or(0),
+/// The halves left to the automatic payment, settled as the total cost is determined: those
+/// of the first of `ways` that `payable` accepts (the first of all if none). Returns the
+/// total costs they allow, one for each order of the reductions that makes a different one
+/// (with how much of its generic mana X still represents).
+pub(crate) fn settle(ways: Vec<HalfWay>, payable: impl Fn(&HalfWay) -> bool) -> Vec<(Cost, u32)> {
+    let halves = |w: &HalfWay| w.halves;
+    let first = halves(&ways[0]);
+    let settled = match ways.iter().all(|w| w.halves == first) {
+        true => first,
+        false => ways.iter().find(|w| payable(w)).map_or(first, halves),
     };
-    ways.swap_remove(pick)
+    ways.into_iter()
+        .filter(|w| w.halves == settled)
+        .map(|w| (w.cost, w.x_left))
+        .collect()
 }

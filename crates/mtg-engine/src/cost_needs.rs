@@ -49,8 +49,45 @@ pub fn cost_needs<'a>(
                 out.push(n);
             }
         }
+        // "Unattach an Equipment from ~": ~ must still be there too.
+        if let (Some(_), Some(s)) = (unattached(part), src) {
+            if g.is_in_zone(s, Zone::Battlefield) {
+                out.push(CostNeed {
+                    pool: vec![s],
+                    count: 1,
+                    taps: false,
+                });
+            }
+        }
+        // "Unattach this Equipment" (Sunforger): the creature it's attached to must be.
+        if let (CostPart::Effect(e), Some(s)) = (part, src) {
+            if let (Effect::Unattach { what: Sel::This }, Some(Entity::Object(on))) =
+                (&**e, g.obj(s).attached_to)
+            {
+                out.push(CostNeed {
+                    pool: vec![on],
+                    count: 1,
+                    taps: false,
+                });
+            }
+        }
     }
     out
+}
+
+/// The filter and number of the attached objects an "Unattach an Equipment from ~" cost
+/// part unattaches (the one chosen already, once an amount to divide is known by it:
+/// `Game::divide_before_costs`).
+fn unattached(part: &CostPart) -> Option<(&Filter, usize)> {
+    let CostPart::Effect(e) = part else {
+        return None;
+    };
+    match &**e {
+        Effect::Unattach {
+            what: Sel::Choose { filter, .. } | Sel::All(filter),
+        } => Some((filter, 1)),
+        _ => None,
+    }
 }
 
 /// What one cost part takes, if it takes objects other than the source.
@@ -130,6 +167,12 @@ fn need_of(
             count: n(count),
             taps: true,
         }),
+        // "Unattach an Equipment from ~" (Captain America, First Avenger): the Equipment
+        // stays on the battlefield, but must be there, attached, as the cost is paid.
+        CostPart::Effect(_) => {
+            let (filter, count) = unattached(part)?;
+            removed(g.objects_matching(filter, ctx), count)
+        }
         _ => None,
     }
 }

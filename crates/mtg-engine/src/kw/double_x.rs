@@ -1,7 +1,7 @@
 //! "Whenever you cast a permanent spell with a mana cost that contains {X}, double the
 //! value of X." (Unbound Flourishing): the instruction [`DOUBLE_X`] doubles the X of the
 //! spell the ability triggered on while it's still on the stack — its mana value there
-//! (CR 202.3e, register `changed-x-on-the-stack-counts-in-mana-value`, provisional) and the
+//! (CR 202.3e, register `changed-x-on-the-stack-counts-in-mana-value`) and the
 //! X its permanent enters with (CR 107.3m) — without any more mana being paid (rulings).
 //! If the spell has left the stack, nothing happens. Several instances multiply (×4, ×8,
 //! ...). Parsed in `oracle/patterns/cast_double_x.rs`.
