@@ -1935,8 +1935,9 @@ latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed pl
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
-  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with Kalitas,
-  Traitor of Ghet and Hero of Bretagard, and Lich's Mirror, read the same way): "Whenever a spell or ability causes a
+  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
+  Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
+  `exile-by-your-replacement-effect-isnt-your-ability-exiling`, provisional): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
