@@ -7,8 +7,14 @@
 //! planned and then not made (the Relic's choice took {U}{U}), and sources with more ways to
 //! choose than the planner listed (Gilded Lotus, Sage of the Maze) were planned as if
 //! nothing multiplied their mana.
+//!
+//! With several replacement effects the player chooses one that applies to the mana as it is
+//! by then, until none does (616.1f): a Forest doubled by Mana Reflection is tapped for two
+//! mana, and so makes {C} under Damping Sphere. (The review of the same item: the engine
+//! offered effects that didn't apply yet, and applied them to no effect.)
 
 use mtg_engine::card::card;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::{ManaCost, ManaType, SpendContext, XSpend};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
 use mtg_engine::testing::*;
@@ -435,4 +441,210 @@ fn many_multiplied_choices_are_planned_fast() {
         "{:?}",
         start.elapsed()
     );
+}
+
+/// P0 taps `name` for mana on a board of these cards, choosing `pick` if there's a choice among
+/// replacement effects: the mana made, and how many such choices there were.
+fn tapped(cards: &[(PlayerId, &str)], name: &str, pick: usize) -> (Vec<ManaType>, usize) {
+    let mut t = board(cards);
+    let source = t.named_on_battlefield(name)[0];
+    t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
+    t.activate(P0, source, 0, &[]).expect("tap it for mana");
+    let choices = t
+        .asked()
+        .iter()
+        .filter(|(p, d)| *p == P0 && matches!(d, Decision::ChooseReplacement { .. }))
+        .count();
+    (pool(&t), choices)
+}
+
+#[test]
+fn a_mana_replacement_applies_only_once_the_mana_is_what_it_replaces() {
+    use ManaType::C;
+    cr!("106.12b", "614.5", "616.1", "616.1f");
+    ruling!(
+        "Damping Sphere",
+        "If multiple replacement effects would modify the mana an ability you control produces, choose one to apply. After that, determine if any others are applicable. A replacement effect can’t apply to the same event more than once."
+    );
+    // Damping Sphere: "If a land is tapped for two or more mana, it produces {C} instead of any
+    // other type and amount."; Mana Reflection: "If you tap a permanent for mana, it produces
+    // twice as much of that mana instead." Whichever has been on the battlefield longer:
+    for [a, b] in [
+        ["Damping Sphere", "Mana Reflection"],
+        ["Mana Reflection", "Damping Sphere"],
+    ] {
+        // A Forest's {G} isn't two or more mana, so there's nothing to choose: Mana Reflection
+        // makes it {G}{G}, which is, and Damping Sphere makes that {C}.
+        let forest = [(P0, a), (P0, b), (P0, "Forest")];
+        assert_eq!(tapped(&forest, "Forest", 0), (vec![C], 0), "{a}, {b}");
+        check(&board(&forest), &["{1}", "{C}"], &["{G}", "{2}"]);
+        // Ancient Tomb's {C}{C} is: with Damping Sphere's effect applied first it makes {C},
+        // then {C}{C}; with Mana Reflection's first {C}{C}{C}{C}, then {C}. A payment that
+        // needs both mana gets them.
+        let tomb = [(P0, a), (P0, b), (P0, "Ancient Tomb")];
+        let mut made: Vec<_> = (0..2).map(|k| tapped(&tomb, "Ancient Tomb", k)).collect();
+        made.sort();
+        assert_eq!(made, [(vec![C], 1), (vec![C, C], 1)], "{a}, {b}");
+        check(&board(&tomb), &["{1}", "{2}", "{C}{C}"], &["{3}"]);
+    }
+}
+
+#[test]
+fn a_payment_gets_the_order_of_mana_replacements_that_makes_enough() {
+    cr!("106.12b", "616.1", "616.1e");
+    // Contamination: "If a land is tapped for mana, it produces {B} instead of any other type
+    // and amount." Applied before Mana Reflection it makes {B}{B}, after it {B}.
+    for [a, b] in [
+        ["Contamination", "Mana Reflection"],
+        ["Mana Reflection", "Contamination"],
+    ] {
+        let t = board(&[(P0, a), (P0, b), (P0, "Forest")]);
+        check(&t, &["{B}{B}", "{1}{B}", "{B}"], &["{B}{B}{1}", "{G}"]);
+    }
+    // With both multipliers after it: {B} six times.
+    let t = board(&[
+        (P0, "Nyxbloom Ancient"),
+        (P0, "Mana Reflection"),
+        (P0, "Contamination"),
+        (P0, "Forest"),
+    ]);
+    check(&t, &["{B}{B}{B}{B}{B}{B}", "{6}"], &["{7}", "{G}"]);
+}
+
+#[test]
+fn the_color_chosen_for_its_amount_follows_the_plan() {
+    cr!("106.12b", "601.2g", "605.3a", "700.5");
+    ruling!(
+        "Nykthos, Shrine to Nyx",
+        "you count the number of mana symbols of that color among the mana costs of permanents you control as the ability resolves."
+    );
+    ruling!(
+        "Infernal Darkness",
+        "This effect changes the type of mana produced, but not the amount."
+    );
+    // Nyx Lotus: "{T}: Choose a color. Add an amount of mana of that color equal to your devotion
+    // to that color." P0's devotion: {G}{G} (Kalonian Tusker) and {W} (Savannah Lions).
+    let t = board(&[
+        (P0, "Nyx Lotus"),
+        (P0, "Kalonian Tusker"),
+        (P0, "Savannah Lions"),
+    ]);
+    check(
+        &t,
+        &["{W}", "{G}{G}", "{1}{G}", "{1}", "{2}"],
+        &["{W}{G}", "{1}{W}", "{3}", "{U}"],
+    );
+    // Nykthos, Shrine to Nyx: "{2}, {T}: Choose a color. ..." with a devotion to green of 5 and
+    // Infernal Darkness, "If a land is tapped for mana, it produces {B} instead of any other
+    // type.": P0's devotion to black is 0, and the five {B} are made by choosing green.
+    let t = board(&[
+        (P0, "Nykthos, Shrine to Nyx"),
+        (P0, "Leatherback Baloth"),
+        (P0, "Kalonian Tusker"),
+        (P0, "Mountain"),
+        (P0, "Mountain"),
+        (P1, "Infernal Darkness"),
+    ]);
+    check(
+        &t,
+        &["{B}{B}{B}", "{B}{B}{B}{B}{B}", "{4}{B}"],
+        &["{G}", "{5}{B}"],
+    );
+}
+
+#[test]
+fn mana_a_lands_ability_causes_you_to_add_is_planned() {
+    cr!("601.2g", "605.1b", "605.4a");
+    ruling!(
+        "Caged Sun",
+        "An ability that triggers from the resolution of an activated mana ability is also a mana ability."
+    );
+    // Caged Sun: "Whenever a land's ability causes you to add one or more mana of the chosen
+    // color, add an additional one mana of that color." (black).
+    let with_sun = |cards: &[(PlayerId, &str)]| {
+        let mut t = board(cards);
+        let sun = t.battlefield(P0, "Caged Sun");
+        t.g.obj_mut(sun).choices.color = Some(Color::Black);
+        t.g.recompute();
+        t
+    };
+    let t = with_sun(&[(P0, "Badlands")]);
+    check(
+        &t,
+        &["{B}{B}", "{1}{B}", "{R}"],
+        &["{B}{R}", "{1}{R}", "{B}{B}{B}"],
+    );
+    // What the land makes is replaced first ("it produces {B} instead of any other type").
+    let t = with_sun(&[(P0, "Forest"), (P1, "Infernal Darkness")]);
+    check(&t, &["{B}{B}"], &["{G}", "{3}"]);
+    // Not a land's ability.
+    let t = with_sun(&[(P0, "Charcoal Diamond")]);
+    check(&t, &["{B}"], &["{B}{B}"]);
+}
+
+#[test]
+fn an_abilitys_own_choices_arent_taken_for_those_of_the_mana_triggers_add() {
+    cr!("106.12a", "601.2g", "605.3a", "605.4a", "616.1");
+    ruling!(
+        "Mirari's Wake",
+        "If tapping a land produces more than one type of mana, you choose one type that was produced and add one mana of that type."
+    );
+    // Mystic Gate: "{W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}." Mirari's Wake adds "one mana of
+    // any type that land produced".
+    let t = board(&[(P0, "Mirari's Wake"), (P0, "Mystic Gate"), (P0, "Island")]);
+    check(
+        &t,
+        &["{W}{W}{W}", "{W}{W}{U}", "{W}{U}{U}", "{U}{U}{U}"],
+        &["{W}{B}", "{W}{W}{W}{W}{W}"],
+    );
+    // Naked Singularity: "If tapped for mana, ... Swamps produce {W}, ... and Forests produce {B}
+    // instead of any other type." Crypt Ghast: "Whenever you tap a Swamp for mana, add an
+    // additional {B}." A Bayou makes {W}{B} or {B}{B}.
+    let t = board(&[
+        (P0, "Naked Singularity"),
+        (P0, "Crypt Ghast"),
+        (P0, "Bayou"),
+    ]);
+    check(&t, &["{W}{B}", "{B}{B}", "{1}{W}"], &["{W}{W}", "{G}"]);
+}
+
+#[test]
+fn every_order_of_many_mana_replacements_is_looked_at() {
+    cr!("106.12b", "616.1", "616.1f");
+    ruling!(
+        "Naked Singularity",
+        "If a land has more than one basic land type, the player tapping the land for mana can choose to produce mana of either color."
+    );
+    // Ziatora's Proving Ground is a Swamp Mountain Forest: Naked Singularity has it make {W}, {U}
+    // or {B}, Mana Reflection twice as much, and Damping Sphere {C} "instead of any other type and
+    // amount" once it's two mana, which an effect of Naked Singularity not applied yet can then
+    // change.
+    let t = board(&[
+        (P0, "Naked Singularity"),
+        (P0, "Mana Reflection"),
+        (P0, "Damping Sphere"),
+        (P0, "Ziatora's Proving Ground"),
+    ]);
+    check(&t, &["{C}", "{W}", "{U}", "{B}"], &["{R}", "{G}", "{2}"]);
+}
+
+#[test]
+fn mana_that_depends_on_what_is_sacrificed_is_multiplied_too() {
+    cr!("106.12a", "106.12b", "601.2g", "605.3a");
+    ruling!(
+        "Kinnan, Bonder Prodigy",
+        "You’re “tapping a permanent for mana” only if you’re activating a mana ability of that permanent that includes the {T} symbol in its cost."
+    );
+    // Soldevi Adnate (black, mana value 2): "{T}, Sacrifice a black or artifact creature: Add an
+    // amount of {B} equal to the sacrificed creature's mana value." Hypnotic Specter's is 3.
+    let cards = [
+        (P0, "Mana Reflection"),
+        (P0, "Soldevi Adnate"),
+        (P0, "Hypnotic Specter"),
+    ];
+    let t = board(&cards);
+    check(&t, &["{B}{B}{B}{B}{B}{B}", "{4}"], &["{7}", "{1}{R}"]);
+    // Kinnan's mana isn't of the permanent tapped, so it isn't doubled.
+    let t = board(&[&cards[..], &[(P0, "Kinnan, Bonder Prodigy")]].concat());
+    check(&t, &["{4}{B}{B}{B}"], &["{8}"]);
 }

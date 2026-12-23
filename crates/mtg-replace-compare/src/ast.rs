@@ -1071,10 +1071,11 @@ pub fn effect(
     from: From<'_>,
 ) -> Option<Effect> {
     let (mut pattern, self_only) = pattern(&def.event, cx)?;
-    // A self-replacement effect of a resolving spell (CR 614.15) is the spell's. A
-    // permanent's own "as this enters" effect our ability language marks as one (to have it
-    // applied first, 616.1a) is a static ability of the permanent for the rules, translated
-    // as such: where the order matters, the comparison shows it.
+    // A self-replacement effect of a resolving spell (CR 614.15) is the spell's. The parts of
+    // a permanent's own "enter as a copy" ability that our ability language keeps as "as this
+    // enters" effects marked as ones, to have them applied before the copy effect they
+    // complete ("except ...", "if you do, it ..."), are static abilities of the permanent for
+    // the rules, translated as such.
     if def.self_replacement
         && !(matches!(from, From::Static)
             && self_only

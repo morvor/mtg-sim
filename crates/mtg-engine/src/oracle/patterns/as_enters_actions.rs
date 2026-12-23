@@ -113,7 +113,7 @@ const EXILED_AS_ENTERED: Var = vars::USER + 52011;
 /// exactly that many cards (other than itself) or it doesn't enter; a counter of a kind
 /// chosen for each card exiled (CR 614.1c, 614.12).
 fn as_enters_exile_or_graveyard(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    use crate::kw::enters_attached::ENTER_GRAVEYARD_INSTEAD;
+    use crate::kw::enters_attached::{ENTER_GRAVEYARD_INSTEAD, MAY_BE_TAKEN};
     use crate::oracle::phrases::{end, parse_number, parse_object_phrase};
     if !ctx.is_permanent() || block.contains('\n') {
         return None;
@@ -171,8 +171,9 @@ fn as_enters_exile_or_graveyard(block: &str, ctx: &CompileContext) -> Option<Vec
     if options.len() < 2 {
         return None;
     }
+    let enough = Filter::and(vec![filter.clone(), Filter::Custom(MAY_BE_TAKEN.into())]);
     let body = Effect::If {
-        cond: Condition::Compare(Value::Count(filter.clone()), Cmp::Ge, n.clone()),
+        cond: Condition::Compare(Value::Count(enough), Cmp::Ge, n.clone()),
         then: Box::new(Effect::seq(vec![
             Effect::Exile {
                 what: Sel::Choose {

@@ -219,3 +219,232 @@ fn a_card_discarded_with_one_that_enters_instead_cant_be_chosen_as_it_enters() {
         }
     }
 }
+
+#[test]
+fn a_copy_may_be_of_a_creature_leaving_as_it_enters() {
+    // Copying a creature doesn't move it either, whether the permanent enters as a copy (Clone)
+    // or becomes one as it enters (Cursed Mirror).
+    cr!("614.13a", "614.12a");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    ruling!(
+        "Clone",
+        "If Clone somehow enters at the same time as another creature, Clone can't become a copy of that creature. You may choose only a creature that's already on the battlefield."
+    );
+    ruling!(
+        "Cursed Mirror",
+        "If Cursed Mirror somehow enters the battlefield at the same time as a creature, it can't become a copy of that creature. You may choose only a creature that's already on the battlefield."
+    );
+    for name in ["Clone", "Cursed Mirror"] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        let copier = t.hand(P0, name);
+        let entering = t.hand(P0, "Bottle Gnomes");
+        let leaving = t.battlefield(P0, "Hill Giant");
+        let staying = t.battlefield(P0, "Grizzly Bears");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(leaving)]);
+        t.g.move_objects(vec![
+            move_to(leaving, Zone::Graveyard(P0), P0),
+            move_to(copier, Zone::Battlefield, P0),
+            move_to(entering, Zone::Battlefield, P0),
+        ]);
+        let mut asked = candidates(&t);
+        asked[0].sort();
+        assert_eq!(
+            asked,
+            vec![vec![Entity::Object(leaving), Entity::Object(staying)]],
+            "{name}: {}",
+            t.dump_log()
+        );
+        assert_eq!(graveyard(&t, P0), vec!["Hill Giant"]);
+        t.g.recompute();
+        let copy = t.named_on_battlefield("Hill Giant");
+        assert_eq!(copy.len(), 1, "{name}: {}", t.dump_log());
+        assert_eq!(t.g.current(copier), copy[0]);
+    }
+}
+
+#[test]
+fn sin_may_remove_the_counters_of_a_creature_leaving_as_it_enters() {
+    // "As Sin enters, remove all counters from any number of artifacts, creatures, and
+    // enchantments. Sin enters with X +1/+1 counters on it, where X is twice the number of
+    // counters removed this way." moves none of them, so an object leaving may be chosen.
+    cr!("614.13a", "614.1c", "614.12a");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    supported("Sin, Unending Cataclysm");
+    let mut t = TestGame::new(2);
+    let sin = t.hand(P0, "Sin, Unending Cataclysm");
+    let entering = t.hand(P0, "Bottle Gnomes");
+    let leaving = t.battlefield(P1, "Hill Giant");
+    let staying = t.battlefield(P0, "Grizzly Bears");
+    for (o, n) in [(leaving, 2), (staying, 1)] {
+        t.g.obj_mut(o).counters.insert("+1/+1".into(), n);
+    }
+    t.g.recompute();
+    t.answer_choose(P0, &[Entity::Object(leaving)]);
+    t.g.move_objects(vec![
+        move_to(leaving, Zone::Hand(P1), P1),
+        move_to(sin, Zone::Battlefield, P0),
+        move_to(entering, Zone::Battlefield, P0),
+    ]);
+    let mut asked = candidates(&t);
+    asked[0].sort();
+    assert_eq!(
+        asked,
+        vec![vec![Entity::Object(leaving), Entity::Object(staying)]],
+        "{}",
+        t.dump_log()
+    );
+    let sin = t.g.current(sin);
+    assert_eq!(t.counters(sin, "+1/+1"), 4, "{}", t.dump_log());
+    assert_eq!(t.counters(staying, "+1/+1"), 1);
+    assert!(t.in_hand(P1, "Hill Giant"));
+}
+
+/// A permanent whose entering has its controller choose objects that change zones.
+struct Taker {
+    name: &'static str,
+    /// A card it can take, and the zone it takes it from.
+    takes: &'static str,
+    from: Zone,
+    /// How many it takes, or 0 for any number.
+    n: usize,
+    /// X, for a spell cast with one.
+    x: Option<i32>,
+    /// Without them it's put into its owner's graveyard instead of entering.
+    needs_them: bool,
+}
+
+/// `taker` enters with one object it could take entering and another leaving the zone it takes
+/// them from, and `staying` more that stay there. Returns whether it entered.
+fn enter_taking(k: &Taker, staying: usize) -> bool {
+    let what = format!("{} with {staying} {} staying", k.name, k.takes);
+    let mut t = TestGame::new(2);
+    // Cards in exile are P1's (Ulamog's Despoiler: "cards your opponents own from exile").
+    let owner = if k.from == Zone::Exile { P1 } else { P0 };
+    // Not where it would go if it were taken.
+    let out = match k.from {
+        Zone::Hand(_) => Zone::Exile,
+        _ => Zone::Hand(owner),
+    };
+    let taker = t.hand(P0, k.name);
+    // (Living Lore's instant can't enter.)
+    let enters = k.takes != "Shock";
+    let mut others: Vec<ObjectId> = (0..staying + 1 + usize::from(enters))
+        .map(|_| t.place_def(owner, card(k.takes), k.from))
+        .collect();
+    let leaving = others.remove(0);
+    let entering = enters.then(|| others.remove(0));
+    let mut enter = move_to(taker, Zone::Battlefield, P0);
+    enter.etb.cast = k.x.map(|x| CastInfo {
+        x: Some(x),
+        was_cast: true,
+        ..Default::default()
+    });
+    let mut moves = vec![move_to(leaving, out, owner), enter];
+    if let Some(o) = entering {
+        moves.push(move_to(o, Zone::Battlefield, P0));
+    }
+    t.answer_yes(P0, true);
+    t.g.move_objects(moves);
+    let staying: Vec<Entity> = others.iter().map(|o| Entity::Object(*o)).collect();
+    let asked = candidates(&t);
+    // The first choice is of what it takes; with any number to take, or more than it takes,
+    // there's one.
+    if staying.len() > k.n {
+        assert!(!asked.is_empty(), "{what}: {}", t.dump_log());
+    }
+    if let Some(first) = asked.first() {
+        let mut first = first.clone();
+        first.sort();
+        assert_eq!(first, staying, "{what}: {}", t.dump_log());
+    }
+    assert_eq!(
+        t.zone(t.g.current(leaving)),
+        out,
+        "{what}: {}",
+        t.dump_log()
+    );
+    if let Some(o) = entering {
+        let at = t.g.current(o);
+        assert!(t.on_battlefield(at), "{what}: {}", t.dump_log());
+    }
+    t.on_battlefield(t.g.current(taker))
+}
+
+#[test]
+fn no_object_entering_or_leaving_with_a_permanent_is_taken_as_it_enters() {
+    cr!("614.13a", "614.1a", "614.1c");
+    ruling!(
+        "Devouring Hellion",
+        "If Devouring Hellion somehow enters the battlefield at the same time as another creature or planeswalker, you can’t sacrifice that creature or planeswalker."
+    );
+    ruling!(
+        "Shimatsu the Bloodcloaked",
+        "you can't sacrifice any creatures that enter at the same time it does"
+    );
+    let taker = |name, takes, from, n| Taker {
+        name,
+        takes,
+        from,
+        n,
+        x: None,
+        needs_them: false,
+    };
+    let field = |name, takes, n| taker(name, takes, Zone::Battlefield, n);
+    let land = |name, takes, n| Taker {
+        needs_them: true,
+        ..field(name, takes, n)
+    };
+    let grave = |name, takes, n| taker(name, takes, Zone::Graveyard(P0), n);
+    let takers = [
+        // "As this creature enters, (you may) sacrifice any number of ..."
+        field("Devouring Hellion", "Grizzly Bears", 0),
+        field("Dracoplasm", "Grizzly Bears", 0),
+        field("Shimatsu the Bloodcloaked", "Grizzly Bears", 0),
+        field("Thunder-Thrash Elder", "Grizzly Bears", 0),
+        field("Famished Worldsire", "Forest", 0),
+        field("Wood Elemental", "Forest", 0),
+        // "If this land would enter, sacrifice ... instead. If you do, put this land onto the
+        // battlefield. If you don't, put it into its owner's graveyard."
+        land("Lotus Vale", "Forest", 2),
+        land("Scorched Ruins", "Forest", 2),
+        land("Balduvian Trading Post", "Mountain", 1),
+        land("Heart of Yavimaya", "Forest", 1),
+        land("Kjeldoran Outpost", "Plains", 1),
+        land("Lake of the Dead", "Swamp", 1),
+        land("Soldevi Excavations", "Island", 1),
+        // "..., you may discard a land card instead."
+        Taker {
+            from: Zone::Hand(P0),
+            ..land("Mox Diamond", "Forest", 1)
+        },
+        // "As Indominus Rex enters, discard any number of creature cards."
+        taker("Indominus Rex, Alpha", "Grizzly Bears", Zone::Hand(P0), 0),
+        // "As this ... enters, (you may) exile ... from your graveyard" / "from graveyards".
+        grave("Living Lore", "Shock", 1),
+        grave("Sutured Ghoul", "Grizzly Bears", 0),
+        grave("Dermotaxi", "Grizzly Bears", 1),
+        grave("The Mimeoplasm", "Grizzly Bears", 2),
+        Taker {
+            x: Some(2),
+            ..grave("Mimeoplasm, Revered One", "Grizzly Bears", 0)
+        },
+        Taker {
+            x: Some(2),
+            needs_them: true,
+            ..grave("Frankenstein's Monster", "Grizzly Bears", 2)
+        },
+        // "As this creature enters, you may put two cards your opponents own from exile into
+        // their owners' graveyards."
+        taker("Ulamog's Despoiler", "Grizzly Bears", Zone::Exile, 2),
+    ];
+    for k in &takers {
+        supported(k.name);
+        assert!(enter_taking(k, k.n + 1), "{}", k.name);
+        if k.n > 0 {
+            // One too few: the two others don't count.
+            assert_eq!(enter_taking(k, k.n - 1), !k.needs_them, "{}", k.name);
+        }
+    }
+}

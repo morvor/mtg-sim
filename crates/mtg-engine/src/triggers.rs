@@ -545,6 +545,10 @@ impl Game {
         crate::monarch_initiative::detect_batch(self, batch);
         let mut sources = self.current_trigger_sources();
         sources.retain(|(id, _, _)| !born_later.contains(id));
+        // An ability that triggers on an ability triggering doesn't look back in time (CR
+        // 603.10): one whose permanent left in this batch (Strict Proctor devoured by the
+        // creature entering) doesn't see what the batch triggers.
+        let seen_by = watching_abilities_trigger(&sources);
         // Leaves-the-battlefield look back in time (CR 603.10a): the abilities that existed
         // immediately before the batch's events still see those that look back, whether
         // their permanent left in this batch (it keeps its last known information, zone
@@ -569,7 +573,6 @@ impl Game {
                 }
             }
         }
-        let seen_by = watching_abilities_trigger(&sources);
         let mut found: Vec<PendingTrigger> = Vec::new();
         for (src, ctl, a) in sources {
             let AbilityKind::Triggered(t) = &a.kind else {

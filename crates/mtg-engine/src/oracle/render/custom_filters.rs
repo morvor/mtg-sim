@@ -130,6 +130,8 @@ pub(crate) fn custom_rel(name: &str) -> Option<CustomQuality> {
         // "a creature you control it could be attached to": said or not.
         crate::attach::SOURCE_CAN_ATTACH => rel("{opt:it could be attached to}"),
         crate::kw::attach_each::CAN_ATTACH_IT => Some(Implied),
+        // CR 614.13a.
+        crate::kw::enters_attached::MAY_BE_TAKEN => Some(Implied),
         n if n.starts_with(hga::PUT_THERE_THIS_TURN) => {
             match &n[hga::PUT_THERE_THIS_TURN.len()..] {
                 "" => rel("{alt:that was put there this turn|that were put there this turn|that was put there from anywhere this turn|that were put there from anywhere this turn}"),

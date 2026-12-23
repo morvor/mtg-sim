@@ -385,6 +385,141 @@ fn could_produce_accounts_for_replacement_effects() {
     assert_eq!(pool_total(&t, P0), 1);
 }
 
+#[test]
+fn could_produce_counts_the_mana_an_ability_would_make() {
+    cr!("106.7", "106.12b", "616.1f");
+    ruling!(
+        "Exotic Orchard",
+        "takes into account any applicable replacement effects that would apply to those lands' mana abilities (such as Contamination's effect, for example). If there are more than one, consider them in any possible order."
+    );
+    // The types of mana P1's land could produce, which are what P0's Exotic Orchard ("{T}: Add
+    // one mana of any color that a land an opponent controls could produce.") goes by.
+    let types = |others: &[(PlayerId, &str)], land: &str| {
+        let mut t = TestGame::new(2);
+        for (p, name) in others {
+            t.battlefield(*p, name);
+        }
+        let land = t.battlefield(P1, land);
+        t.settle();
+        let mut v = mtg_engine::mana_abilities::could_produce(&t.g, land);
+        v.sort();
+        let orchard = t.battlefield(P0, "Exotic Orchard");
+        t.activate(P0, orchard, 0, &[]).unwrap();
+        let any_color = v.iter().any(|x| *x != C);
+        assert_eq!(pool_total(&t, P0), usize::from(any_color), "{others:?}");
+        v
+    };
+    // Damping Sphere: "If a land is tapped for two or more mana, it produces {C} instead of any
+    // other type and amount." One mana, be it of any of five colors, isn't two or more.
+    let sphere = (P0, "Damping Sphere");
+    assert_eq!(types(&[sphere], "City of Brass"), [W, U, B, R, G]);
+    assert_eq!(types(&[sphere], "Tropical Island"), [U, G]);
+    // Two mana ({G}{U}), and three of any one color.
+    assert_eq!(types(&[sphere], "Simic Growth Chamber"), [C]);
+    assert_eq!(types(&[sphere], "Lotus Field"), [C]);
+    assert_eq!(types(&[], "Lotus Field"), [W, U, B, R, G]);
+    // Mana Reflection (P1's: "If you tap a permanent for mana, it produces twice as much of that
+    // mana instead.") makes two mana of a Forest's one, whichever entered first.
+    let reflection = (P1, "Mana Reflection");
+    assert_eq!(types(&[sphere, reflection], "Forest"), [C]);
+    assert_eq!(types(&[reflection, sphere], "Forest"), [C]);
+    // Contamination ("If a land is tapped for mana, it produces {B} instead of any other type
+    // and amount.") applied last makes {B}; Damping Sphere's effect applied last makes {C}.
+    let contamination = (P0, "Contamination");
+    assert_eq!(
+        types(&[sphere, reflection, contamination], "Forest"),
+        [B, C]
+    );
+    assert_eq!(types(&[sphere, contamination], "Forest"), [B]);
+}
+
+#[test]
+fn could_produce_ignores_what_x_in_a_cost_could_be() {
+    cr!("106.7");
+    ruling!(
+        "Reflecting Pool",
+        "Reflecting Pool checks the effects of all mana-producing abilities of lands you control, but it doesn't check their costs."
+    );
+    // The types of mana P0's Reflecting Pool ("{T}: Add one mana of any type that a land you
+    // control could produce.") can make beside a land without a storage counter, or a Goat.
+    let types = |land: &str, sphere: bool| {
+        let mut t = TestGame::new(2);
+        if sphere {
+            t.battlefield(P1, "Damping Sphere");
+        }
+        t.battlefield(P0, land);
+        let pool = t.battlefield(P0, "Reflecting Pool");
+        t.settle();
+        let mut v = mtg_engine::mana_abilities::could_produce(&t.g, pool);
+        v.sort();
+        t.activate(P0, pool, 0, &[]).unwrap();
+        assert_eq!(pool_total(&t, P0), 1, "{land}");
+        v
+    };
+    // "{T}: Add {C}." and "{1}, Remove X storage counters from this land: Add X mana in any
+    // combination of {U} and/or {B}."
+    assert_eq!(types("Dreadship Reef", false), [U, B, C]);
+    // "{T}: Add {C}." and "{T}, Sacrifice X Goats: Add X mana of any one color. You gain X life."
+    assert_eq!(types("Springjack Pasture", false), [W, U, B, R, G, C]);
+    // "{T}, Remove any number of storage counters from this land: Add {R} for each storage
+    // counter removed this way."
+    assert_eq!(types("Mercadian Bazaar", false), [R]);
+    // Damping Sphere: "If a land is tapped for two or more mana, it produces {C} instead of any
+    // other type and amount."
+    assert_eq!(types("Mercadian Bazaar", true), [R, C]);
+}
+
+#[test]
+fn could_produce_is_what_an_ability_would_make_if_it_resolved_now() {
+    cr!("106.7");
+    ruling!(
+        "River of Tears",
+        "River of Tears produces {B} only after you've played a land, not after you've put a land onto the battlefield (such as with Evolving Wilds)."
+    );
+    // River of Tears: "{T}: Add {U}. If you played a land this turn, add {B} instead."
+    let mut t = TestGame::new(2);
+    let pool_land = t.battlefield(P0, "Reflecting Pool");
+    let river = t.battlefield(P0, "River of Tears");
+    t.settle();
+    assert_eq!(mtg_engine::mana_abilities::could_produce(&t.g, river), [U]);
+    let bastion = t.hand(P0, "Karn's Bastion");
+    t.play_land(P0, bastion).unwrap();
+    assert_eq!(mtg_engine::mana_abilities::could_produce(&t.g, river), [B]);
+    // Reflecting Pool: {B} from the River or {C} from Karn's Bastion.
+    let mut v = mtg_engine::mana_abilities::could_produce(&t.g, pool_land);
+    v.sort();
+    assert_eq!(v, [B, C]);
+
+    // Rhystic Cave: "{T}: Choose a color. Add one mana of that color unless any player pays {1}.
+    // Activate only as an instant." Nykthos, Shrine to Nyx: "{T}: Add {C}." and "{2}, {T}: Choose
+    // a color. Add an amount of mana of that color equal to your devotion to that color.", with
+    // Kalonian Tusker ({G}{G}) and Savannah Lions ({W}).
+    let mut t = TestGame::new(2);
+    let cave = t.battlefield(P0, "Rhystic Cave");
+    let nykthos = t.battlefield(P0, "Nykthos, Shrine to Nyx");
+    t.battlefield(P0, "Kalonian Tusker");
+    t.battlefield(P0, "Savannah Lions");
+    t.settle();
+    for (land, types) in [(cave, vec![W, U, B, R, G]), (nykthos, vec![W, G, C])] {
+        let mut v = mtg_engine::mana_abilities::could_produce(&t.g, land);
+        v.sort();
+        assert_eq!(v, types);
+    }
+
+    // Empowered Autogenerator: "{T}: Put a charge counter on this artifact. Add X mana of any
+    // one color, where X is the number of charge counters on this artifact": one mana, though
+    // there's no counter on it yet. A creature by March of the Machines, it's a Forest land by
+    // Ashaya, Soul of the Wild.
+    let mut t = TestGame::new(2);
+    let generator = t.battlefield(P0, "Empowered Autogenerator");
+    t.battlefield(P0, "March of the Machines");
+    t.battlefield(P0, "Ashaya, Soul of the Wild");
+    t.settle();
+    let mut v = mtg_engine::mana_abilities::could_produce(&t.g, generator);
+    v.sort();
+    assert_eq!(v, [W, U, B, R, G]);
+}
+
 /// A permanent whose mana cost exercises every kind of mana symbol.
 fn fancy_cost() -> CardDef {
     card_with(

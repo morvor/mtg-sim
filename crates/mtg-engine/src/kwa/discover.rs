@@ -16,7 +16,6 @@
 
 use super::*;
 use crate::events::MoveCause;
-use crate::replacement::{EtbInfo, MoveEv};
 
 /// `Event::Custom` name reported when a player discovers; the amount is N.
 pub const DISCOVERED_EVENT: &str = "discover";
@@ -80,25 +79,14 @@ pub fn discover(g: &mut Game, p: PlayerId, n: u32, ctx: &mut Ctx) -> Option<Obje
             None => Some(g.current(card)),
         };
     }
-    // The rest go to the bottom in a random order.
+    // The rest go to the bottom at the same time, in a random order no player is told.
     let rest: Vec<ObjectId> = exiled
         .into_iter()
         .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Exile)
         .collect();
-    let rest = crate::library::random_order(g, p, &rest);
-    // One at a time, so the random order isn't the owner's to arrange (CR 401.4).
-    for c in rest {
-        let owner = g.obj(c).owner;
-        g.move_object_ev(MoveEv {
-            obj: c,
-            to: Zone::Library(owner),
-            pos: LibraryPosition::Bottom,
-            cause: MoveCause::Effect,
-            by: Some(p),
-            etb: EtbInfo::default(),
-            source: ctx.source,
-        });
-    }
+    let mut bottom = Destination::zone(ZoneKind::Library);
+    bottom.position = LibraryPosition::BottomRandom;
+    g.move_to_destination(rest, &bottom, ctx);
     ctx.set_var(
         kvars::DISCOVERED,
         discovered.map(Entity::Object).into_iter().collect(),

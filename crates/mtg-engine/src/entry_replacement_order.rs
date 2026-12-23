@@ -126,7 +126,9 @@ fn effect_reach(e: &Effect) -> Reach {
         Effect::Custom(name) if name == crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN => {
             Reach::Reads
         }
-        Effect::AddCounters { .. } => Reach::Acts,
+        // "As Sin enters, remove all counters from any number of artifacts, creatures, and
+        // enchantments" moves none of them.
+        Effect::AddCounters { .. } | Effect::RemoveCounters { .. } => Reach::Acts,
         // Remembering a choice or a number, and effects on the entering permanent itself,
         // performed once it has entered.
         Effect::Choose { .. }
@@ -139,6 +141,10 @@ fn effect_reach(e: &Effect) -> Reach {
         | Effect::SetX { .. }
         | Effect::OnEntry(_) => Reach::Reads,
         Effect::EnterCopyExtra { effect, .. } => effect_reach(effect).max(Reach::Reads),
+        // "As this artifact enters, you may have it become a copy of any creature on the
+        // battlefield until end of turn" (Cursed Mirror): like Clone's, the copied object
+        // stays where it is.
+        Effect::BecomeCopy { .. } | Effect::BecomeCopyExcept { .. } => Reach::Reads,
         _ => Reach::Moves,
     }
 }

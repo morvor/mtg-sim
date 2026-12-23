@@ -65,9 +65,10 @@ afterwards).
    left out (nothing the reference's events show); "choose odd or even", a card name or a
    number are choices (the last two as one placeholder: our engine asks them as decisions
    the replay doesn't match, and what's chosen changes nothing the events show); "you gain
-   that much life plus N"; "sacrifice a [permanent]" instructions; a permanent's own "as
-   this enters" effect our ability language marks as a self-replacement (to apply it
-   first) is translated as the static ability it is; "enter as a copy ..., except
+   that much life plus N"; "sacrifice a [permanent]" instructions; the parts of a
+   permanent's own "enter as a copy" ability our ability language marks as
+   self-replacements (to apply them before the copy effect they complete: "if you do, it
+   ...") are translated as the static abilities they are; "enter as a copy ..., except
    [exceptions]" is one copy effect with the card types the exceptions add (subtypes,
    supertypes, keywords and abilities added change nothing the events show; other
    exceptions aren't translated); a token copy of a permanent that enters after the event

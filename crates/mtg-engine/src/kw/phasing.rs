@@ -149,8 +149,8 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
 /// Phases a permanent in (CR 702.26c) along with everything that phased out indirectly
 /// with it. An Aura, Equipment, or Fortification that phased out directly phases in
 /// attached to what it was attached to; if that's gone, it phases in unattached, and
-/// state-based actions deal with it (CR 702.26i). Phasing in doesn't cause attach or zone-change triggers (CR 702.26d,
-/// 702.26j).
+/// state-based actions deal with it (CR 702.26i). Phasing in doesn't cause attach or
+/// zone-change triggers (CR 702.26d, 702.26j).
 pub fn phase_in(g: &mut Game, id: ObjectId) {
     if !g.obj(id).phased_out {
         return;

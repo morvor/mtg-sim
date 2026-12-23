@@ -2964,6 +2964,38 @@ impl Game {
         out
     }
 
+    /// Whether it's the turn and step an ability `p` activates may be activated in ("Activate
+    /// only during your turn", "only during combat", CR 602.5b). Not whether a sorcery or an
+    /// instant could be cast (CR 602.5d-e).
+    pub(crate) fn is_activation_turn_and_step(
+        &self,
+        p: PlayerId,
+        timing: ActivationTiming,
+    ) -> bool {
+        match timing {
+            ActivationTiming::Instant | ActivationTiming::Sorcery | ActivationTiming::AsInstant => {
+                true
+            }
+            ActivationTiming::YourUpkeep => {
+                self.is_active_player(p) && self.turn.step == crate::turn::Step::Upkeep
+            }
+            ActivationTiming::Combat => self.turn.step.is_combat(),
+            ActivationTiming::YourTurn => self.is_active_player(p),
+            ActivationTiming::OpponentsTurn => !self.is_active_player(p),
+            // CR 506.8, 506.8g: combat timing windows.
+            ActivationTiming::CombatWindow(t) => crate::combat::combat_timing_ok(self, t),
+            // CR 506.8b, 506.8d–e, 506.8g: "only before blockers are declared".
+            ActivationTiming::BeforeBlockers => crate::combat::combat_timing_ok(
+                self,
+                CombatTiming {
+                    point: CombatPoint::BlockersDeclared,
+                    after: false,
+                    during_combat: false,
+                },
+            ),
+        }
+    }
+
     pub fn can_activate(
         &self,
         p: PlayerId,
@@ -3023,33 +3055,8 @@ impl Game {
         {
             return false;
         }
-        match act.timing {
-            ActivationTiming::YourUpkeep
-                if !(self.is_active_player(p) && self.turn.step == crate::turn::Step::Upkeep) =>
-            {
-                return false
-            }
-            ActivationTiming::Combat if !self.turn.step.is_combat() => return false,
-            ActivationTiming::YourTurn if !self.is_active_player(p) => return false,
-            ActivationTiming::OpponentsTurn if self.is_active_player(p) => return false,
-            // CR 506.8, 506.8g: combat timing windows.
-            ActivationTiming::CombatWindow(t) if !crate::combat::combat_timing_ok(self, t) => {
-                return false
-            }
-            // CR 506.8b, 506.8d–e, 506.8g: "only before blockers are declared".
-            ActivationTiming::BeforeBlockers
-                if !crate::combat::combat_timing_ok(
-                    self,
-                    CombatTiming {
-                        point: CombatPoint::BlockersDeclared,
-                        after: false,
-                        during_combat: false,
-                    },
-                ) =>
-            {
-                return false
-            }
-            _ => {}
+        if !self.is_activation_turn_and_step(p, act.timing) {
+            return false;
         }
         // Loyalty abilities: once per turn per permanent (CR 606.3), unless an effect
         // allows more.
@@ -3616,7 +3623,10 @@ impl Game {
             self.exec(&body.effect, &mut ctx);
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
-            self.mana_own_hint = None;
+            // The types left to choose are of the triggered mana abilities (CR 605.4a).
+            if let Some(planned) = self.mana_planned.take() {
+                self.mana_hint = Some(planned.triggered);
+            }
             let added: Vec<(PlayerId, Vec<crate::mana::ManaType>)> = self
                 .players
                 .iter()

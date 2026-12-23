@@ -1023,8 +1023,9 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   castable-spells list still assumes every convoke or improvise candidate is tapped and none is also
   sacrificed for mana, and counts restricted mana for any spell (`castability-is-optimistic`); a
   per-object source's mana is planned without the replacement effects and triggered mana abilities
-  of tapping it; "Add one mana of each of two different colors" (`ManaProduction::DistinctColors`)
-  is planned as units of any colors, the same color twice included.
+  of tapping it (**fixed, engine-fixes-dec23**); "Add one mana of each of two different colors"
+  (`ManaProduction::DistinctColors`) is planned as units of any colors, the same color twice included
+  (**fixed, engine-fixes-dec23's review**: `production_ways`).
 
 ### Handed over by register-sweep-2 (Dec 2): plain bugs its sweep found, not fixed there
 
@@ -1855,9 +1856,9 @@ says; nothing else of the list.
 - **GI24. The payment planner and repeatable mana abilities**: fixed by small-fixes-7 and small-fixes-8 (the entry
   "Residual: a repeatable mana ability is planned at most once per payment" above). What small-fixes-8 left (a chain
   of consumers in another order than `exec_key`'s; an object tapped for one planned cost and sacrificed for a later
-  one; "Add one mana of each of two different colors" planned as any colors; per-object sources planned without the
-  replacement effects and triggered mana abilities of tapping them; the castable list's convoke and restricted-mana
-  optimism, `castability-is-optimistic`): open, under that entry.
+  one; the castable list's convoke and restricted-mana optimism, `castability-is-optimistic`): open, under that entry
+  ("Add one mana of each of two different colors" planned as any colors, and per-object sources planned without the
+  replacement effects and triggered mana abilities of tapping them: fixed by engine-fixes-dec23).
 - **GI25. "At the beginning of the next turn's upkeep"** compiled like "the next upkeep" (57 cards, 40 verified:
   Heal, Portent, Urza's Bauble, ...): fixed by small-fixes-7 (a delayed trigger of its own;
   `tests/cr/r603_007b_next_turns_upkeep.rs`; register `next-turns-upkeep-is-the-next-turns-first`, provisional).
@@ -2425,7 +2426,7 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
 - **Multiplied mana of chosen types in the payment planner.** **Fixed (engine-fixes-dec23, Dec 23):** the planner
   keeps units of one type together as runs (`Production`, `OneType`), so Relic of Sauron, Gilded Lotus, Sage of the
   Maze, Axebane Guardian and the rest are multiplied exactly, and the ability's own choice follows the plan
-  (`ManaSource::own_types`, `Game::mana_own_hint`). Tests: `tests/cr/r106_012b_multiplied_mana_payment_plans.rs`.
+  (`ManaSource::planned`, `Game::mana_planned`). Tests: `tests/cr/r106_012b_multiplied_mana_payment_plans.rs`.
 - **What's left of the mana that pays a filter's cost** (pre-existing; found by engine-fixes-dec23). `plan_with_filter`
   plans the filter's cost and the rest of the payment apart, and mana left over from the sources tapped for the
   first isn't counted for the second: with Mana Reflection, a Plains and Mystic Gate make {W}{W} and then
@@ -2435,6 +2436,19 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
+- **Mana abilities the payment never activates** (pre-existing; engine-fixes-dec23's review, which compared the mana
+  the planner expects of every kind of mana ability, at most two cards of each, with the mana it makes, under 38 sets of
+  effects that change or add mana). An agent has to activate them with priority first, and a spell only they could pay
+  for isn't offered: those of cards in a hand or a graveyard (Elvish Spirit Guide, Simian Spirit Guide,
+  Jack-o'-Lantern; `sources_inner` lists permanents only), those whose cost has X or "any number of" (Fountain of
+  Cho, Calciform Pools, Crucible of the Spirit Dragon, Blue Mana Battery, Haruspex, Kyren Toy, Hazel of the Rootbloom,
+  Rasputin, the Oneiromancer), and those whose cost collects evidence, forages or untaps another permanent (Cryptex,
+  Thornvault Forager, Benthic Explorers). Size: S each. ("Activate only as an instant" and "only as a sorcery" can't be
+  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.)
+- **An effect that changes only some of the types an ability chooses among** (pre-existing; the same comparison):
+  Processing Plant's "{W}, {U}, {B}, or {C}" under Hall of Gemstone ("instead of any other color") is planned as the
+  chosen color, without its {C}; likewise a Plains that adds one mana of any color (Chromatic Lantern) targeted by
+  Quarum Trench Gnomes ("colorless mana instead of white mana") as {C} alone (`mana_change::apply_units`). Size: S.
 
 ### Cleanup (dead code named by mutation reports)
 
@@ -2732,7 +2746,7 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   (`engine.rs`, the `cands` filter on `self.entering` / `self.chosen_for_enter`, ~l.1335-1342), but not objects
   *leaving* a zone at the same time, nor does it narrow the restriction to choices of objects that will change
   zones. The engine follows the CR of 2026-11-06 (`zones::changing_zones_with_entering`,
-  `zones::as_enters_moves_objects`; register `entering-cards-may-be-revealed`). A separate clean-room update (from
+  `entry_replacement_order::moves_objects`; register `entering-cards-may-be-revealed`). A separate clean-room update (from
   the CR text only) so that `mtg-replace-compare` agrees with the engine on leaving objects.
 - **614.13a for "as enters" costs, and for a batch whose only battlefield entry comes from a replacement redirect.**
   **Fixed (engine-fixes-dec23, Dec 23):** the costs that choose objects to sacrifice, discard, exile, return to hand or

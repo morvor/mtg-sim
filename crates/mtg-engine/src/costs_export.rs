@@ -757,15 +757,22 @@ fn mana_ability(
     if crate::mana_abilities::effect_restriction(effect).is_some() {
         return fail("mana with a spend restriction".into());
     }
-    let Some(units) = crate::mana_abilities::production_units(g, effect, &ctx) else {
+    let Some(ways) = crate::mana_abilities::production_ways(g, effect, &ctx) else {
         return fail("mana ability whose mana isn't known in advance".into());
     };
     let one = crate::mana_abilities::one_type_units(g, effect, &ctx);
     // Mana an effect makes the permanent produce instead (Ritual of Subdual): each way the
     // replacement effects can apply is an output.
     let mut all_outputs: Vec<Vec<ManaType>> = Vec::new();
-    let made = crate::mana_abilities::Production::new(units, one);
-    for made in crate::mana_abilities::replaced_units(g, o.id, made) {
+    let made = ways.into_iter().flat_map(|(units, _)| {
+        let made = crate::mana_abilities::Production::new(units, one);
+        if taps {
+            crate::mana_abilities::replaced_units(g, o.id, made)
+        } else {
+            vec![made]
+        }
+    });
+    for made in made {
         let mut outputs: Vec<Vec<ManaType>> = vec![vec![]];
         for (start, len, _) in made.choices() {
             let mut next = Vec::new();

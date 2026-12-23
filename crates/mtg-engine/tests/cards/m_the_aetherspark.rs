@@ -124,4 +124,14 @@ fn a_creature_entering_attacking_or_reselected_may_attack_it_while_attached() {
     t.advance_to_step(Step::DeclareAttackers);
     let options = mtg_engine::kw::reselect_attack::reselect_options(&t.g, giant);
     assert_eq!(options, vec![Entity::Object(spark)]);
+    let loyalty = t.counters(spark, "loyalty");
+    t.lands(P0, "Island", 3);
+    let mage = t.hand(P0, "Portal Mage");
+    t.answer_targets(P0, &[Entity::Object(giant)]);
+    t.answer_choose(P0, &[Entity::Object(spark)]);
+    t.cast(P0, mage).go();
+    t.resolve_all();
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.counters(spark, "loyalty"), loyalty - 3);
+    assert_eq!(t.life(P1), 20);
 }
