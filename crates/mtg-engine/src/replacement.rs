@@ -2633,7 +2633,7 @@ impl Game {
                 let mut cands: Vec<ObjectId> = self
                     .objects_matching(&filter, &c)
                     .into_iter()
-                    .filter(|o| *o != m.obj)
+                    .filter(|o| *o != m.obj && !crate::zones::entered_with_the_others(self, *o))
                     .collect();
                 // A permanent locked in as the effect was created ("they enter as copies of
                 // the chosen creature") that has left the battlefield: its copiable values

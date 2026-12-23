@@ -1736,7 +1736,7 @@ impl Game {
             .map(|c| crate::kw::play_permission_terms::lands_enter_tapped(self, card, c.source, p));
         crate::permissions::record_use(self, permission);
         self.play_grants.retain(|g| g.object != card);
-        let new = self.move_object_ev(MoveEv {
+        let mut new = self.move_object_ev(MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: LibraryPosition::Top,
@@ -1761,25 +1761,21 @@ impl Game {
         // 614.6), so it entered by being played, not "without being played". (It's the
         // last instruction of the replacement's effect: its event is still waiting to be
         // checked for triggers.)
-        let new = new.or_else(|| {
-            let mut entered = None;
-            for e in self.events.iter_mut() {
-                if let Event::ZoneChange {
-                    old,
-                    new,
-                    to: Zone::Battlefield,
-                    cause,
-                    ..
-                } = e
-                {
-                    if *old == card {
-                        *cause = MoveCause::PlayLand;
-                        entered = Some(*new);
-                    }
+        for e in self.events.iter_mut() {
+            if let Event::ZoneChange {
+                old,
+                new: entered,
+                to: Zone::Battlefield,
+                cause,
+                ..
+            } = e
+            {
+                if *old == card {
+                    *cause = MoveCause::PlayLand;
+                    new = Some(*entered);
                 }
             }
-            entered
-        });
+        }
         if let Some(n) = new {
             // CR 400.7i: grants to lands played this way apply to the new permanent.
             crate::zones::land_played(self, p, card, n);
@@ -4386,6 +4382,7 @@ impl Game {
                     .filter(|c| {
                         Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                     })
+                    .filter(|c| !self.entering.contains(c))
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
             }
@@ -4990,6 +4987,9 @@ impl Game {
                     // Nor, for a mana ability activated to pay another cost, the card that
                     // cost is for or what the payment needs later (`Game::mana_keep`).
                     .filter(|c| Some(*c) != self.mana_reserve && !self.mana_keep.contains(c))
+                    // CR 614.13a: nor, as a permanent enters (Mox Diamond), a card entering at
+                    // the same time.
+                    .filter(|c| !self.entering.contains(c))
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)
                 {

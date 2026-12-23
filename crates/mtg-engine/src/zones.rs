@@ -66,6 +66,12 @@ pub struct ZoneState {
     /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
+    /// The permanents an effect that replaced their entering has put onto the battlefield
+    /// already ("If this land would enter, sacrifice two untapped lands instead. If you do,
+    /// put this land onto the battlefield."), while the effects modifying how the other
+    /// objects of their move enter are still being applied (see [`entered_with_the_others`]).
+    #[serde(default)]
+    pub entered_early: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -188,8 +194,19 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
+        || entered_with_the_others(g, id)
         || g.zones.leaving_together.contains(&id)
         || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id)
+}
+
+/// Whether `id` is on the battlefield already ([`ZoneState::entered_early`]) though it enters
+/// at the same time as the permanent whose replacement effects are being applied: they can't
+/// copy it, move it or have a player choose it (CR 614.13a; Vesuva's ruling, 2021-03-19: "If
+/// Vesuva somehow enters the battlefield at the same time as another land, Vesuva can't
+/// become a copy of that land. You may choose only a land that's already on the
+/// battlefield."; register `replaced-entry-is-the-entry-as-modified`).
+pub fn entered_with_the_others(g: &Game, id: ObjectId) -> bool {
+    g.zones.entered_early.contains(&id)
 }
 
 /// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
