@@ -2930,3 +2930,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
   by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
   (Naga Fleshcrafter): log that it's gone.
+
+## Left by the review of research-settled-1, point 2 (Dec 23)
+
+- **A player is asked to choose objects when there's only one way to choose them** (S in the engine; it changes the questions agents see and the
+  tests that answer one). `Game::ask_entities_together` (`game.rs`; also behind `ask_entities` and `ask_objects`) asks `ChooseEntities` even when as
+  many must be chosen as there are: Heart of Yavimaya with one Forest, Lotus Vale with two untapped lands, Mox Diamond's discard with one land card
+  in hand, Diabolic Edict on a player with one creature. Register `questions-only-for-a-choice` (decided) has the engine ask nothing with at most
+  one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
+- **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
+  battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
+  one is from the stack: "put Mox Diamond onto the battlefield".
+- **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
+  records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
+  tests/cr/r614_006_countered_this_way.rs alone.
