@@ -162,13 +162,13 @@ pub fn p1_can_target(t: &mut TestGame, id: ObjectId) -> bool {
         .contains(&obj(id))
 }
 
-/// Checks that `id` has the keywords `ks` and `decoy` has none of them, with what
-/// indestructible and hexproof do; that they end with the turn; and that `id`'s +1/+1
+/// Checks that `id` has the keywords `ks`, which work, and `decoy` has none of them, with
+/// what indestructible and hexproof do; that they end with the turn; and that `id`'s +1/+1
 /// counters stay.
 pub fn until_eot(t: &mut TestGame, id: ObjectId, decoy: ObjectId, ks: &[KeywordKind]) {
     let n = plus(t, id);
+    works(t, id, ks);
     for k in ks {
-        assert!(kw(t, id, *k), "gains {k:?}");
         assert!(!kw(t, decoy, *k), "only the target gains {k:?}");
     }
     let hexproof = ks.contains(&KeywordKind::Hexproof);

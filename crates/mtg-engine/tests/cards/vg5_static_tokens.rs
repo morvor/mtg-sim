@@ -54,7 +54,8 @@ fn an_aura_giving_a_creature_a_token_trigger() {
             let other = t.battlefield(P0, "Grizzly Bears");
             let aura = on(t, n, b);
             assert_eq!((pt(t, b), pt(t, other)), ((4, 4), (2, 2)));
-            assert!(kw(t, b, K::FirstStrike) && !kw(t, other, K::FirstStrike));
+            works(t, b, &[K::FirstStrike]);
+            assert!(!kw(t, other, K::FirstStrike));
             swing(t, &[(b, pl(P1)), (other, pl(P1))], &[]);
             assert_eq!(t.life(P1), 14);
             assert_eq!((ntok(t, P0), ntok(t, P1)), (1, 0), "enchanted creature");
@@ -351,6 +352,7 @@ fn a_station_symbol_with_a_token_ability() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let ring = t.battlefield(P0, "Mox Ruby");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             t.g.tap(ring);
             t.g.add_counters(obj(k), "charge", 11, None);
             assert!(!has_act(t, k, "robot"), "11 charge counters");
@@ -384,6 +386,8 @@ fn a_station_symbol_with_a_token_ability() {
             )[0];
             assert_eq!((pt(t, b), pt(t, theirs)), ((3, 2), (2, 2)));
             assert!(kw(t, b, K::Haste) && !kw(t, theirs, K::Haste));
+            assert!(!kw(t, ring, K::Haste), "not a creature");
+            crewed_later(t, copter);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert!(pt(t, late) == (2, 2) && !kw(t, late, K::Haste));
             swing(t, &[(r, pl(P1))], &[]);
@@ -416,6 +420,12 @@ fn a_background_giving_commander_creatures_a_token_trigger() {
             let b = t.battlefield(P0, "Hill Giant");
             let their = t.battlefield(P1, "Isamaru, Hound of Konda");
             commander(t, their);
+            // The Background is a commander too, but no creature.
+            ruling!(
+                "Feywild Visitor",
+                "If a card refers to a commander creature you own, a Background won't usually be counted or included for that effect."
+            );
+            commander(t, v);
             // No commander creature of yours: nothing (and P1's isn't yours).
             swing(t, &[(a, pl(P1))], &[]);
             assert_eq!((t.life(P1), ntok(t, P0), ntok(t, P1)), (18, 0, 0));

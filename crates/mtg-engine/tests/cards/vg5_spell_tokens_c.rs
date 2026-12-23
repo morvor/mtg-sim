@@ -5,9 +5,10 @@
 //! abilities do, and keywords that end with the turn.
 
 use super::vg5_p1p1_common::*;
+use super::vg5_spell_tokens::cast_for;
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
@@ -52,6 +53,12 @@ fn tokens_with_damage_or_costs() {
             t.activate(P0, g, 1, &[]).expect("another turn");
             t.resolve_all();
             made(t, 2, "Wolf", (2, 2), &[Green]);
+            // "When Garruk has two or fewer loyalty counters on him, transform him."
+            let giant = t.battlefield(P1, "Hill Giant");
+            hit(t, giant, obj(g), 1);
+            t.resolve_all();
+            assert_eq!(t.counters(g, "loyalty"), 2);
+            assert_eq!(t.obj_now(g).chars.name, "Garruk, the Veil-Cursed");
         }),
         // "Spree / + {3} — Create a 2/2 white Spirit creature token with flying. / + {1} —
         // Counter target spell unless its controller pays {2}."
@@ -66,7 +73,7 @@ fn tokens_with_damage_or_costs() {
             assert_eq!(untapped_lands(t, P0), 0);
             t.resolve_all();
             let s = made(t, 1, "Spirit", (2, 2), &[White]);
-            assert!(kw(t, s[0], K::Flying));
+            works(t, s[0], &[K::Flying]);
             // P1's Shock at P0, with this many other lands: paid for, not paid for though
             // P1 could, and P1 can't.
             for (lands, pays, life) in [(2, true, 18), (2, false, 20), (1, true, 20)] {
@@ -290,7 +297,7 @@ fn choose_damage_or_tokens() {
             let e = made(t, 1, "Elemental", (3, 3), &[Blue, Red]);
             assert!(t.g.can_attack(e[0]), "haste");
             until_eot(t, e[0], b.mine, &[K::Haste]);
-            assert!(kw(t, e[0], K::Flying), "not only this turn");
+            works(t, e[0], &[K::Flying]); // not only this turn
         }),
         // "Choose one — • Mardu Charm deals 4 damage to target creature. • Create two 1/1
         // white Warrior creature tokens. They gain first strike until end of turn. • Target
@@ -374,11 +381,14 @@ fn choose_damage_or_tokens() {
             by_creatures_you_control(t, n);
             *t = TestGame::new(2);
             let b = board(t);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[1], &[]);
+            crewed_later(t, copter);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((pt(t, b.mine), pt(t, b.other)), ((3, 3), (4, 4)));
             assert_eq!((pt(t, b.theirs), pt(t, late)), ((3, 3), (2, 2)));
             assert!(kw(t, b.other, K::Trample) && !kw(t, late, K::Trample));
+            assert!(!kw(t, b.rock, K::Trample), "not a creature");
             assert!(all_tokens(t, P0).is_empty());
             until_eot(t, b.mine, b.theirs, &[K::Trample]);
             assert_eq!((pt(t, b.mine), pt(t, b.other)), ((2, 2), (3, 3)));
@@ -510,6 +520,16 @@ fn choose_to_destroy_or_create_tokens() {
             assert_eq!((pt(t, m[0]), pt(t, m[1])), ((2, 2), (2, 2)), "prowess");
             after_turn(t);
             assert_eq!(pt(t, m[0]), (1, 1));
+            // "This spell costs {2} less to cast if you've cast another spell this turn."
+            *t = TestGame::new(2);
+            cast_resolve(t, P0, "Ornithopter", &[]);
+            next_main(t, P0);
+            cast_resolve(t, P1, "Shock", &[pl(P0)]);
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "3W", &[]);
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "1W", &[]);
+            made(t, 4, "Monk", (1, 1), &[White]);
         }),
         // "Choose one — • Destroy target creature with flying. • Destroy target enchantment.
         // • Create a 2/2 black and green Elf creature token."

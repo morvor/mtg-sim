@@ -219,6 +219,7 @@ fn prevents_all_damage_to_some_recipients() {
                 &[obj(a), obj(b), obj(d.0)],
                 &[pl(P0), pl(P1), obj(d.1), obj(d.2)],
             );
+            assert_eq!(target_range(t), (0, 2), "up to two");
             for combat in [false, true] {
                 for (e, k) in [(obj(a), 0), (obj(d.0), 0), (obj(b), 1), (pl(P0), 1)] {
                     assert_eq!(deal_as(t, d.2, e, 1, combat), k, "{e:?}, {combat}");

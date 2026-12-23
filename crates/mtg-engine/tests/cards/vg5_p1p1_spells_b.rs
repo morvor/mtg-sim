@@ -30,9 +30,9 @@ pub struct Boost {
 }
 
 /// P0 casts `n` at one of two tapped Hill Giants (P0's and P1's): the target gets the
-/// counters and the keywords and is untapped or not as `b` says, the other Hill Giant gets
-/// nothing, only creatures (that P0 controls) are offered. Then `during` checks what the
-/// turn is for, and on the next turn the counters are left and the keywords gone.
+/// counters and the keywords, which work, and is untapped or not as `b` says, the other Hill
+/// Giant gets nothing, only creatures (that P0 controls) are offered. Then `during` checks
+/// what the turn is for, and on the next turn the counters are left and the keywords gone.
 pub fn boost(t: &mut TestGame, n: &str, b: Boost, during: impl Fn(&mut TestGame, &Board)) {
     let mine = t.battlefield(P0, "Hill Giant");
     let theirs = t.battlefield(P1, "Hill Giant");
@@ -61,8 +61,8 @@ pub fn boost(t: &mut TestGame, n: &str, b: Boost, during: impl Fn(&mut TestGame,
     assert_eq!((pt(t, target), pt(t, other)), ((3 + k, 3 + k), (3, 3)));
     assert_eq!(tapped(t, target), !b.untaps, "untapped or not");
     assert!(tapped(t, other));
+    works(t, target, b.keywords);
     for w in b.keywords {
-        assert!(kw(t, target, *w), "{w:?}");
         assert!(!kw(t, other, *w), "{w:?} only for the target");
     }
     during(
@@ -152,12 +152,14 @@ fn vg5_modal_counter_spells() {
             cr!("611.2c");
             let [a, b] = ["Hill Giant", "Grizzly Bears"].map(|x| t.battlefield(P0, x));
             let theirs = t.battlefield(P1, "Hill Giant");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[0], &[]);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(
                 [a, b, theirs, late].map(|x| pt(t, x)),
                 [(5, 3), (4, 2), (3, 3), (3, 3)]
             );
+            crewed_later(t, copter);
             assert!(!kw(t, a, K::FirstStrike) && plus(t, a) == 0);
             after_turn(t);
             assert_eq!([a, b].map(|x| pt(t, x)), [(3, 3), (2, 2)]);
@@ -169,7 +171,8 @@ fn vg5_modal_counter_spells() {
             offers(&t, &[obj(mine), obj(theirs)], &[obj(axe), pl(P1)]);
             assert_eq!([mine, theirs].map(|x| pt(&mut t, x)), [(3, 3), (6, 4)]);
             assert_eq!([mine, theirs].map(|x| plus(&t, x)), [0, 1]);
-            assert!(kw(&mut t, theirs, K::FirstStrike) && !kw(&mut t, mine, K::FirstStrike));
+            works(&mut t, theirs, &[K::FirstStrike]);
+            assert!(!kw(&mut t, mine, K::FirstStrike));
             after_turn(&mut t);
             assert_eq!(pt(&mut t, theirs), (4, 4), "the counter stays");
             assert!(!kw(&mut t, theirs, K::FirstStrike));
@@ -423,13 +426,18 @@ fn vg5_modal_counter_spells() {
                 let mut t = TestGame::new(2);
                 let [a, b, big] = ["Grizzly Bears", "Wall of Ice", "Balduvian Barbarians"]
                     .map(|x| t.graveyard(P0, x));
+                let third = t.graveyard(P0, "Llanowar Elves");
                 let theirs = t.graveyard(P1, "Grizzly Bears");
                 let axe = t.graveyard(P0, "Bonesplitter");
                 let s = pay(&mut t, P0, n);
                 t.answer_targets(P0, &[obj(a), obj(b)][..k]);
                 t.cast(P0, s).modes(&[1]).go();
                 assert_eq!(target_range(&t), (0, 2));
-                offers(&t, &[obj(a), obj(b)], &[obj(big), obj(theirs), obj(axe)]);
+                offers(
+                    &t,
+                    &[obj(a), obj(b), obj(third)],
+                    &[obj(big), obj(theirs), obj(axe)],
+                );
                 t.resolve_all();
                 assert_eq!([a, b].map(|x| t.on_battlefield(x)), [k > 0, k > 1]);
                 assert_eq!([a, b].map(|x| plus(&t, x)), [0, 0], "no counters");
@@ -560,6 +568,7 @@ fn vg5_modal_counter_spells() {
                 }
                 assert!(t.on_battlefield(upright) && t.on_battlefield(own_axe));
                 assert_eq!(plus(&t, upright), 0, "you control");
+                assert_eq!(plus(&t, own_axe), 0, "creatures only");
                 (
                     !t.on_battlefield(axe),
                     !t.on_battlefield(tapped),
@@ -617,6 +626,9 @@ fn vg5_trash_the_town() {
                 assert!(!kw(&mut t, other, K::Trample));
                 let k = plus(&t, giant);
                 let trample = kw(&mut t, giant, K::Trample);
+                if trample {
+                    works(&mut t, giant, &[K::Trample]);
+                }
                 attack_p1(&mut t, &[giant, other]);
                 assert_eq!(t.life(P1), 20 - 3 - 3 - k as i32);
                 let drawn = t.hand_size(P0);
@@ -668,7 +680,7 @@ fn vg5_draconautics_engineer() {
             let c = t.battlefield(P0, n);
             let [a, b] = ["Hill Giant", "Craw Wurm"].map(|x| t.battlefield(P0, x));
             let theirs = t.battlefield(P1, "Hill Giant");
-            t.battlefield(P0, "Forest");
+            let forest = t.battlefield(P0, "Forest");
             assert!(refused(t, P0, c, text, &[]), "{{R}}");
             t.lands(P0, "Mountain", 1);
             act(t, P0, c, text, &[]).expect("{R}");
@@ -679,6 +691,8 @@ fn vg5_draconautics_engineer() {
                 [a, b, c, theirs, late].map(|x| kw(t, x, K::Haste)),
                 [true, true, false, false, false]
             );
+            works(t, a, &[K::Haste]);
+            assert!(!kw(t, forest, K::Haste), "not a creature");
             assert_eq!([a, b, c, theirs].map(|x| plus(t, x)), [0, 0, 1, 0]);
             // Only once, on a later turn too; the other exhaust ability is a different one.
             t.lands(P0, "Mountain", 5);
@@ -699,7 +713,8 @@ fn vg5_draconautics_engineer() {
                 red,
                 types::CardType::Creature,
             )[0];
-            assert!(t.obj_now(tok).chars.has_subtype("Dragon") && kw(t, tok, K::Flying));
+            assert!(t.obj_now(tok).chars.has_subtype("Dragon"));
+            works(t, tok, &[K::Flying]);
             // Exiled and returned, it's a new object.
             cast_resolve(t, P0, "Cloudshift", &[obj(c)]);
             let again = t.g.current(c);

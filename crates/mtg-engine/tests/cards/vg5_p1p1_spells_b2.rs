@@ -183,7 +183,7 @@ fn vg5_counter_and_keywords_on_target() {
             // The counters' keywords don't end with the turn.
             let theirs = t.named_on_battlefield("Hill Giant");
             let target = theirs.into_iter().find(|x| plus(t, *x) == 1).unwrap();
-            assert!(kw(t, target, K::Reach) && kw(t, target, K::Deathtouch));
+            works(t, target, &[K::Reach, K::Deathtouch]);
         }),
         ("Kick in the Door", |t, n| {
             // "Put a +1/+1 counter on target creature. That creature gains haste until end of turn
@@ -416,12 +416,13 @@ fn vg5_counters_on_target_with_a_count() {
                 let mut t = TestGame::new(2);
                 let target = t.battlefield(P0, "Hill Giant");
                 let theirs = t.battlefield(P1, "Oreskos Swiftclaw");
+                let axe = t.battlefield(P0, "Bonesplitter");
                 for c in creatures {
                     t.battlefield(P0, c);
                 }
                 t.graveyard(P0, "Oreskos Swiftclaw");
                 cast_resolve(&mut t, P0, n, &[obj(target)]);
-                offers(&t, &[obj(target)], &[obj(theirs), pl(P0)]);
+                offers(&t, &[obj(target)], &[obj(theirs), obj(axe), pl(P0)]);
                 assert_eq!(plus(&t, theirs), 0);
                 plus(&t, target)
             };
@@ -601,7 +602,10 @@ fn vg5_counters_on_each_creature() {
             assert_eq!(t.zone(fodder), Zone::Graveyard(P0), "a cost");
             t.resolve_all();
             let late = t.battlefield(P0, "Hill Giant");
-            assert_eq!([a, b, theirs, late].map(|x| plus(t, x)), [1, 1, 0, 0]);
+            assert_eq!(
+                [a, b, theirs, late, axe].map(|x| plus(t, x)),
+                [1, 1, 0, 0, 0]
+            );
             assert_eq!(
                 [a, b, theirs, late, axe].map(|x| kw(t, x, K::Indestructible)),
                 [true, true, false, false, false]
@@ -628,13 +632,17 @@ fn vg5_counters_on_each_creature() {
                 let mut t = TestGame::new(2);
                 let mine = ["Hill Giant", "Craw Wurm"].map(|x| t.battlefield(P0, x));
                 let theirs = t.battlefield(P1, "Hill Giant");
+                let copter = t.battlefield(P0, "Smuggler's Copter");
                 t.g.dice.loaded.push_back(roll);
                 cast_resolve(&mut t, P0, n, &[]);
                 assert!(t.g.dice.loaded.is_empty(), "one d20");
                 for k in [K::Vigilance, K::Trample] {
                     assert_eq!(mine.map(|x| kw(&mut t, x, k)), [true, true]);
-                    assert!(!kw(&mut t, theirs, k));
+                    assert!(!kw(&mut t, theirs, k) && !kw(&mut t, copter, k));
                 }
+                assert_eq!(plus(&t, copter), 0, "creatures only");
+                crewed_later(&mut t, copter);
+                works(&mut t, mine[1], &[K::Vigilance, K::Trample]);
                 assert_eq!((pt(&mut t, theirs), plus(&t, theirs)), ((3, 3), 0));
                 let now = pt(&mut t, mine[0]);
                 assert_eq!(pt(&mut t, mine[1]), (now.0 + 3, now.1 + 1));
@@ -678,7 +686,7 @@ fn vg5_counters_on_each_creature() {
             t.resolve_all();
             assert!(!t.on_battlefield(ring));
             assert_eq!(theirs.map(|x| plus(t, x)), [1, 1]);
-            assert_eq!(plus(t, mine), 0);
+            assert_eq!([mine, land].map(|x| plus(t, x)), [0, 0]);
             // P0 and one of P1's creatures.
             cast_resolve(t, P0, n, &[obj(theirs[0]), pl(P0)]);
             assert_eq!(theirs.map(|x| t.on_battlefield(x)), [false, true]);
@@ -697,7 +705,7 @@ fn vg5_counters_on_each_creature() {
                 let bears = t.battlefield(P0, "Grizzly Bears");
                 let wurm = t.battlefield(P0, "Craw Wurm");
                 let theirs = ["Grizzly Bears", "Hill Giant"].map(|x| t.battlefield(P1, x));
-                let axe = t.battlefield(P0, "Bonesplitter");
+                let copter = t.battlefield(P0, "Smuggler's Copter");
                 let c = pay(&mut t, P0, n);
                 t.battlefield(P0, "Forest");
                 t.answer_choose(P0, &[obj(bears)]);
@@ -708,6 +716,7 @@ fn vg5_counters_on_each_creature() {
                 assert!(!t.on_battlefield(theirs[0]));
                 assert_eq!(pt(&mut t, theirs[1]), (1, 1));
                 assert_eq!((pt(&mut t, wurm), plus(&t, wurm)), ((4, 2), 0));
+                crewed_later(&mut t, copter);
                 let chosen = t
                     .asked()
                     .iter()
@@ -716,7 +725,7 @@ fn vg5_counters_on_each_creature() {
                 if kicked {
                     let o = last_offered(&t);
                     assert!(o.contains(&obj(bears)) && o.contains(&obj(wurm)));
-                    assert!(!o.contains(&obj(theirs[1])) && !o.contains(&obj(axe)));
+                    assert!(!o.contains(&obj(theirs[1])) && !o.contains(&obj(copter)));
                     assert_eq!((pt(&mut t, bears), plus(&t, bears)), ((1, 1), 1));
                 }
                 let alive = t.on_battlefield(bears);
@@ -769,6 +778,7 @@ fn vg5_counters_on_each_creature() {
                 let theirs = ["Hill Giant", "Craw Wurm"].map(|x| t.battlefield(P1, x));
                 let mine = t.battlefield(P0, "Hill Giant");
                 let axe = t.battlefield(P0, "Bonesplitter");
+                let ring = t.battlefield(P1, "Sol Ring");
                 let c = pay(&mut t, P0, n);
                 t.answer_targets(P0, &[pl(P1)]);
                 t.answer_targets(P0, &[obj(mine)]);
@@ -784,7 +794,7 @@ fn vg5_counters_on_each_creature() {
                 t.resolve_all();
                 assert_eq!(last_options(&t).len(), 2);
                 assert_eq!(theirs.map(|x| plus(&t, x)), [1, 1]);
-                assert_eq!(plus(&t, mine), 0);
+                assert_eq!([mine, ring].map(|x| plus(&t, x)), [0, 0]);
                 for x in [K::DoubleStrike, K::Lifelink] {
                     assert_eq!(kw(&mut t, mine, x), x == k, "{x:?}");
                     assert!(!kw(&mut t, theirs[0], x));
@@ -829,13 +839,14 @@ fn vg5_counters_on_each_creature() {
                 let mut t = TestGame::new(2);
                 let mine = ["Hill Giant", "Craw Wurm"].map(|x| t.battlefield(P0, x));
                 let theirs = t.battlefield(P1, "Hill Giant");
+                let axe = t.battlefield(P0, "Bonesplitter");
                 let c = pay(&mut t, P0, n);
                 t.lands(P0, "Wastes", 4);
                 t.cast(P0, c).kicked(kicked).go();
                 assert_eq!(open_mana(&t, P0), if kicked { 0 } else { 4 }, "{{4}}");
                 t.resolve_all();
                 assert_eq!(mine.map(|x| plus(&t, x)), [k, k]);
-                assert_eq!(plus(&t, theirs), 0);
+                assert_eq!([theirs, axe].map(|x| plus(&t, x)), [0, 0]);
             }
         }),
         ("Pledge of Unity", |t, n| {
@@ -844,10 +855,11 @@ fn vg5_counters_on_each_creature() {
             cr!("119.3");
             let mine = ["Hill Giant", "Craw Wurm", "Grizzly Bears"].map(|x| t.battlefield(P0, x));
             let theirs = [0, 1].map(|_| t.battlefield(P1, "Hill Giant"));
-            t.battlefield(P0, "Bonesplitter");
+            let axe = t.battlefield(P0, "Bonesplitter");
             cast_resolve(t, P0, n, &[]);
             assert_eq!(mine.map(|x| plus(t, x)), [1, 1, 1]);
             assert_eq!(theirs.map(|x| plus(t, x)), [0, 0]);
+            assert_eq!(plus(t, axe), 0, "creatures only");
             assert_eq!((t.life(P0), t.life(P1)), (23, 20));
         }),
     ]);
