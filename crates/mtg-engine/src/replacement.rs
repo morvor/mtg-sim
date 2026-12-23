@@ -3484,13 +3484,19 @@ impl Game {
     }
 
     /// Does what an effect has happen instead of an event, and leaves the draws for after
-    /// the event.
+    /// the event. In what's done of a batch it's one event with the rest of it (CR 614.6), so
+    /// it doesn't find what that has put somewhere.
     pub(crate) fn carry_out_instead(&mut self, instead: Instead) {
         let mut c = instead.ctx;
+        let batch = self.zones.batch_statics.as_ref();
+        let before = batch.and_then(|b| b.before.as_ref());
+        c.arrived_meanwhile = before.map(|b| b.objects..self.objects.len() as u32);
         if let Some(effect) = &instead.effect {
             self.exec_replacing(effect, &mut c, &instead.applied);
         }
         if let Some(rest) = instead.after {
+            // (Which finds everything the event has put somewhere.)
+            c.arrived_meanwhile = None;
             c.repl_applied = instead.applied;
             self.post_replacement_effects.push((c, rest));
         }

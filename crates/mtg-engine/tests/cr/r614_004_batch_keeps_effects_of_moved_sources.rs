@@ -117,8 +117,8 @@ fn a_kalitas_exiled_by_the_other_still_applies_to_the_creatures_dying_with_it() 
 }
 
 // Damage dealt at the same time (CR 510.2, 120.2) and permanents destroyed at the same time
-// ("destroy all", CR 701.8b) are batches too: their replacements' instructions also run as
-// the effect applies (nversion-replacement-4).
+// ("destroy all", CR 701.8b) are batches too: what replaces one of them happens with the rest
+// (nversion-replacement-4, replace-ref-update).
 
 /// P0 controls Torbran, Thane of Red Fell and Raging Goblin; P1's Kill-Suit Cultist has
 /// made the next damage that would be dealt to Torbran this turn destroy it instead. P1's

@@ -1548,6 +1548,9 @@ pub struct BeforeBatch {
     /// The permanents: one that leaves in the rest of the batch last existed on the
     /// battlefield like this (CR 608.2h), with this status (`GameObject::left_battlefield`).
     permanents: Vec<(GameObject, LeftBattlefield)>,
+    /// How many objects there had been: those the batch has put somewhere since are
+    /// numbered from this ([`crate::eval::Ctx::arrived_meanwhile`]).
+    pub(crate) objects: u32,
 }
 
 impl BeforeBatch {
@@ -1636,6 +1639,7 @@ impl Game {
         let before = Arc::new(BeforeBatch {
             permanents: permanents.collect(),
             lookback: Arc::new(self.lookback_snapshot()),
+            objects: self.objects.len() as u32,
         });
         if let Some(b) = &mut self.zones.batch_statics {
             b.before = Some(before);

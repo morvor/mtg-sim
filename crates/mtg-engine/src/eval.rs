@@ -38,6 +38,13 @@ pub struct Ctx {
     /// these instead of the permanents now.
     #[serde(skip)]
     pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
+    /// For what's done instead of one of several simultaneous events: the objects, by
+    /// number, that the event's other parts have put where they are. It's one event (CR
+    /// 614.6), so it doesn't find them there: Nefarious Lich's "exile that many cards from
+    /// your graveyard instead" doesn't find a card milled instead of other damage
+    /// (`Game::carry_out_instead`).
+    #[serde(skip)]
+    pub arrived_meanwhile: Option<std::ops::Range<u32>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
     /// Whether the last instruction was done, as "If [a player] [does, doesn't, or can't]"
@@ -1429,6 +1436,10 @@ impl Game {
                     .collect();
             }
         }
+        let there = |id: &ObjectId| {
+            let new = ctx.arrived_meanwhile.as_ref();
+            new.is_none_or(|new| !new.contains(&id.0))
+        };
         // "All cards from target player's hand and graveyard": several zones.
         if f.zone().is_none() {
             if let Some(mut zones) = alternative_zones(f) {
@@ -1441,7 +1452,7 @@ impl Game {
                 return zones
                     .into_iter()
                     .flat_map(|z| self.objects_in_zone_kind(z))
-                    .filter(|id| self.matches(*id, f, ctx))
+                    .filter(|id| there(id) && self.matches(*id, f, ctx))
                     .collect();
             }
         }
@@ -1451,7 +1462,7 @@ impl Game {
             _ => self.objects_in_zone_kind(zone),
         };
         ids.into_iter()
-            .filter(|id| self.matches(*id, f, ctx))
+            .filter(|id| there(id) && self.matches(*id, f, ctx))
             .collect()
     }
 

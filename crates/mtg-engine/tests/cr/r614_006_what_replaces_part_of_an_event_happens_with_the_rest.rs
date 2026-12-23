@@ -457,6 +457,133 @@ fn cards_drawn_instead_of_lifes_gained_for_lifelink_are_drawn_after_the_damage_e
     }
 }
 
+/// P0 attacks P1 with Szadek, Lord of Secrets ("If Szadek would deal combat damage to a
+/// player, instead put that many +1/+1 counters on Szadek and that player mills that many
+/// cards") and Grizzly Bears, whose damage is offered in the order `order`. If another effect
+/// would replace Szadek's 5 damage too, P1 applies Szadek's.
+fn szadek_and_bears_deal_combat_damage(t: &mut TestGame, order: [usize; 2]) {
+    let szadek = t.battlefield(P0, "Szadek, Lord of Secrets");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    pick_replacements(t, P1, &[1]);
+    let damage = [
+        (szadek, Entity::Player(P1), 5),
+        (bears, Entity::Player(P1), 2),
+    ];
+    combat_damage(t, damage, order);
+    t.settle();
+    let choices = replacement_choices(t);
+    assert_eq!(option_index(&choices[0].1, "Szadek"), 1, "{order:?}");
+    assert_eq!(t.counters(szadek, "+1/+1"), 5, "{order:?}");
+}
+
+#[test]
+fn cards_milled_instead_of_damage_arent_exiled_instead_of_the_damage_dealt_with_it() {
+    cr!("510.2", "614.6", "701.17a", "104.3e");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Nefarious Lich: "If damage would be dealt to you, exile that many cards from your
+    // graveyard instead. If you can't, you lose the game." The five cards Szadek mills are put
+    // into the graveyard as the two for the Bears' damage are exiled from it: those have to be
+    // there before.
+    for order in [[0, 1], [1, 0]] {
+        for cards in [1, 2] {
+            let mut t = TestGame::new(2);
+            for _ in 0..cards {
+                t.graveyard(P1, "Island");
+            }
+            for _ in 0..5 {
+                t.library_top(P1, "Forest");
+            }
+            t.battlefield(P1, "Nefarious Lich");
+            szadek_and_bears_deal_combat_damage(&mut t, order);
+            assert_eq!(t.has_lost(P1), cards < 2, "{order:?}, {cards} cards");
+            if cards == 2 {
+                let graveyard = &t.g.players[P1.idx()].graveyard;
+                assert_eq!(graveyard.len(), 5, "{order:?}");
+                assert!(graveyard.iter().all(|c| t.g.obj(*c).chars.name == "Forest"));
+                assert_eq!(t.g.exile.len(), 2, "{order:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn cards_milled_in_the_event_arent_shuffled_away_instead_of_a_loss_in_it() {
+    cr!("510.2", "614.6", "701.17a");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    ruling!(
+        "Lich's Mirror",
+        "If the creature is put into your graveyard, it isn't shuffled into your library."
+    );
+    // P1 can't exile two cards for Nefarious Lich, so P1 would lose the game, and does what
+    // Lich's Mirror says instead: the Island in P1's graveyard is shuffled into the library,
+    // the five cards put there in the same event aren't.
+    for order in [[0, 1], [1, 0]] {
+        let mut t = TestGame::new(2);
+        t.graveyard(P1, "Island");
+        t.battlefield(P1, "Nefarious Lich");
+        t.battlefield(P1, "Lich's Mirror");
+        let library = t.g.player(P1).library.len();
+        szadek_and_bears_deal_combat_damage(&mut t, order);
+        assert!(!t.has_lost(P1), "{order:?}");
+        assert_eq!(t.g.players[P1.idx()].graveyard.len(), 5, "{order:?}");
+        // The Island, the Lich and the Mirror; five cards milled, seven drawn.
+        assert_eq!(t.g.player(P1).library.len(), library + 3 - 5 - 7);
+        assert_eq!(t.hand_size(P1), 7, "{order:?}");
+    }
+}
+
+#[test]
+fn what_follows_the_event_finds_what_it_put_somewhere() {
+    cr!("121.7", "510.2", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // The Island is exiled in the event that puts the cards milled for Szadek into the
+    // graveyard; those are exiled after the draw, which comes once all of the event has
+    // happened. (No card has this effect.)
+    let text = "If damage would be dealt to you, instead exile all cards from your graveyard, \
+                then draw a card, then exile all cards from your graveyard.";
+    let shell = || custom_card("Probe Shell 614", "Enchantment", None, text);
+    for order in [[0, 1], [1, 0]] {
+        let mut t = TestGame::new(2);
+        t.graveyard(P1, "Island");
+        t.custom(P1, shell(), Zone::Battlefield);
+        szadek_and_bears_deal_combat_damage(&mut t, order);
+        assert_eq!(t.hand_size(P1), 1, "{order:?}");
+        assert!(t.g.players[P1.idx()].graveyard.is_empty(), "{order:?}");
+        assert_eq!(t.g.exile.len(), 6, "{order:?}");
+    }
+}
+
+#[test]
+fn a_token_created_in_the_event_isnt_sacrificed_instead_of_damage_in_it() {
+    cr!("510.2", "614.6", "701.21a");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // P0's Kill-Suit Cultist has Hill Giant destroyed instead of being dealt damage, so P1's
+    // Kalitas creates a Zombie as P1's Dralnu, dealt damage at the same time, has P1
+    // sacrifice two permanents: Kalitas and Dralnu, as the Zombie isn't there yet.
+    for order in [[0, 1], [1, 0]] {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P0, "Hill Giant");
+        let cultist = t.battlefield(P0, "Kill-Suit Cultist");
+        t.lands(P0, "Swamp", 1);
+        t.activate(P0, cultist, 0, &[o(giant)]).unwrap();
+        t.resolve();
+        let dralnu = t.battlefield(P1, "Dralnu, Lich Lord");
+        let kalitas = t.battlefield(P1, "Kalitas, Traitor of Ghet");
+        let damage = [(kalitas, o(giant), 3), (giant, o(dralnu), 2)];
+        combat_damage(&mut t, damage, order);
+        t.settle();
+        for (p, d) in t.asked() {
+            if let Decision::ChooseEntities { candidates, .. } = d {
+                assert_eq!((p, candidates.len()), (P1, 2), "{order:?}");
+            }
+        }
+        assert_eq!(t.zone(t.g.current(giant)), Zone::Exile, "{order:?}");
+        assert!(!t.on_battlefield(dralnu) && !t.on_battlefield(kalitas));
+        let zombies = t.named_on_battlefield("Zombie Token").len();
+        assert_eq!(zombies, 1, "{order:?}");
+    }
+}
+
 #[test]
 fn what_happens_instead_isnt_there_as_the_others_are_replaced() {
     // An effect that replaces another of the events finds the game as it was before them, so
