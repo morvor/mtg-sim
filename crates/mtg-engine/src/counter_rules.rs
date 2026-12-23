@@ -437,7 +437,9 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut crate::eval::Ctx) -> bo
     let div = ctx.divided.get(slot).cloned().unwrap_or_default();
     for (i, t) in targets.into_iter().enumerate() {
         let n = div.get(i).copied().unwrap_or(0);
-        if n > 0 {
+        // One that an earlier instruction moved is no longer there (CR 400.7).
+        let there = g.present_entity(t).is_some();
+        if n > 0 && there {
             let put = g.put_counters(t, kind, n, crate::event_causes::CounterPut::of(ctx));
             // "For each +1/+1 counter you put on a creature this way" (Bounty of the Hunt).
             crate::kw::counters_put_this_way::record(ctx, t, put);

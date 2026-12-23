@@ -2266,9 +2266,9 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             );
         }
         Plan::Move {
+            moves,
             battlefield,
             exiled,
-            ..
         } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -2303,6 +2303,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 res.retain(|o| g.obj(*o).zone == Zone::Battlefield);
                 g.link_to_creator(ctx, &res);
             }
+            let to_hidden = moves.iter().any(|m| !m.to.is_public());
+            crate::zones::note_moved_to_hidden(g, ctx, &res, to_hidden);
             ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
             // "If they do": whether the move was started, wherever a replacement effect put
             // the card (CR 118.12).

@@ -33,6 +33,28 @@ Regenerate with `mtg-tools interpretations --write`.
 | 74 | `copy-exception-adding-a-color-copies-color-defining-abilities` | **keep** (the suggestion was to switch): a color indicator and devoid are still copied; Ratadrabik's Rograkh is black and red | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
 | 41 | `top-card-conditions-read-an-unrevealed-card` | switch: the condition doesn't see the top card until it's revealed, as decided for Conspicuous Snoop (Nov 20) | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
 
+## The list of Dec 23 (docs/agents/items/user-list-dec23.md), answered in fives
+
+Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first).
+
+| Item | Entry | Result | The user's words |
+|---|---|---|---|
+| 1 | `hybrid-half-for-a-reduction` | switch: the halves of hybrid symbols are chosen before reductions apply (with row 29's Trinisphere) | "Change all five", Dec 23 |
+| 2 | `choices-for-each-player-made-in-turn` | switch: one chooser for several players makes every choice first (never one object twice), then all of it happens at once; the half about players searching at once stays | "Change all five", Dec 23 |
+| 3 | `reversal-kept-library-actions-trigger` (with `reversal-undoes-mana-abilities`, `illegal-action-reversal-restores-libraries`) | switch: a mana ability that moved cards to or from a library isn't reversed: cost, mana and triggers stand; a spell's own payments stay as decided | "Change all five", Dec 23 |
+| 4 | `enter-sacrifice-instead-partial` | switch: Lotus Vale with one untapped land: only Lotus Vale goes | "Change all five", Dec 23 |
+| 5 | `infect-and-toxic-poison-counters-are-separate-events` | switch: one event for each recipient and each player giving the counters | "Change all five", Dec 23 |
+| 6 | `exile-by-your-replacement-effect-isnt-your-ability-exiling` | switch: an ability whose replacement effect does the exiling exiles it (Hero of Bretagard, Ranar with your own Rest in Peace or Kalitas); "causes" cards stay as row 40 | "I'm not sure about #6 - does a replacement effect count as an ability?"; after the answer: "I agree with all recommendations here", Dec 23 |
+| 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep for now: the user wants to read the 2009 bulletin first | "#7 I think should stay - could you point me to the rules manager post so I can read it?", Dec 23 |
+| 8 | `phased-out-source-still-acts` | switch: last known information of the phased-out source | "I agree with 8,9,10", Dec 23 |
+| 9 | `returned-card-values-by-wording` (Reanimate) | switch: the life is lost though the creature never arrives | "I agree with 8,9,10", Dec 23 |
+| 10 | `returned-card-values-by-wording` (Deicide) | switch: the name of the card in exile | "I agree with 8,9,10", Dec 23 |
+| 11 | `cast-grant-have-after-cast` | switch: ends when Shadow the Hedgehog leaves, and reaches spells already on the stack; blitz stays whole | "I agree with all recommendations here", Dec 23 |
+| 12 | Priority Boarding (premise of `linked-this-way-includes-copies`) | switch: a reflexive trigger, which works after the enchantment has left | "I agree with all recommendations here", Dec 23 |
+| 13 | `conditional-pt-setting-not-cda` | switch: Angry Mob and Gaea's Liege have one characteristic-defining ability, in every zone, layer 7a | "I agree with all recommendations here", Dec 23 |
+| 14 | `full-text-undefined-mana-cost` | switch: Volrath's Shapeshifter has the card's missing mana cost, mana value 0 and its colors only | "I agree with all recommendations here", Dec 23 |
+| 15 | `reflexive-per-counters-put` | switch: fewer than N counters is no trigger; once for every N, rounded down, stays | "I agree with all recommendations here", Dec 23 |
+
 ## Notes
 
 - **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
