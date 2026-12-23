@@ -2448,6 +2448,30 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
 
+### Handed over by verified-gap-4 chunk 2's review (Dec 23)
+
+Found by the review of work item verified-gap-4's damage triggers as it fixed the defending player of an Aura's or
+Equipment's ability (`62138bd`; `tests/cr/r508_005_defending_player_of_attachments.rs`), not fixed there.
+
+- **The first defending player, where the spell's or ability's controller chooses one** (pre-existing). CR 508.5a: "In
+  a multiplayer game, any rule, object, or effect that refers to a “defending player” refers to one specific defending
+  player, not to all of the defending players. ... If there are multiple defending players that could be chosen, the
+  controller of the spell or ability chooses one."; 802.2a and 805.10e end with the same sentence. When the spell or
+  ability refers to no attacking creature, `Game::defending_player_for` (eval.rs; read by `PlayerRef::DefendingPlayer`
+  and `PlayerRel::Defending`) takes the first of `CombatState::defending_players`, and nothing asks. In a three-player
+  game in which only the second defending player controls a snow land, Arcum's Sleigh ("Activate only during combat
+  and only if defending player controls a snow land.") can't be activated; when only that player controls a creature,
+  Yare, False Orders and Blaze of Glory ("target creature defending player controls") can't be cast; and Kusari-Gama,
+  when the equipped creature isn't attacking but deals damage to a creature blocking for the second defending player,
+  damages the first one's creatures (each checked by a probe). Kjeldoran Guard ("only if defending player controls no
+  snow lands") is the same by reading. No other card in the pool is affected: every other text with "defending player"
+  (492 cards) refers to an attacking creature too, or to each defending player. Nor is a two-player game, or one whose
+  active player chooses one defending player (CR 506.2a). Approach: a condition on casting or activating, or a target
+  requirement, is met if some defending player meets it; the controller is asked for the player as the choice is first
+  needed (default: the first who fits), and the answer is kept with the spell or ability and read by
+  `defending_player_for` before its fallback. Cards: the six above (Arcum's Sleigh, Blaze of Glory and Kjeldoran Guard
+  are verified). Size: S.
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
