@@ -70,7 +70,7 @@ pub struct EtbInfo {
     /// 707.2; a face-down Body Double is then a face-down Vesuvan Shapeshifter).
     pub earlier_copies: Vec<(ObjectId, Box<Characteristics>, Vec<Modification>, u32)>,
     /// The copy effect it enters with has it enter tapped ("enter tapped as a copy of",
-    /// Vesuva): part of that effect ([`EtbInfo::copy_alone`]).
+    /// Vesuva): part of that effect ([`EtbInfo::kept_by_instead`]).
     pub tapped_as_copy: bool,
     /// Modifications to its copiable values from "as this enters" abilities that set
     /// power and toughness (CR 707.2), applied after any copy effect it enters with.
@@ -132,15 +132,24 @@ impl EtbInfo {
         }
     }
 
-    /// The copy effect it would enter with, alone: how it still enters once one of the
-    /// abilities it copies replaces its entering and puts it onto the battlefield itself
-    /// ("If this artifact would enter, you may discard a land card instead. If you do, put
-    /// this artifact onto the battlefield", Mox Diamond). That effect applies because the
-    /// permanent would enter as a copy (CR 614.12, 616.1c): the permanent it puts there is
-    /// that copy (register `copy-effect-stays-through-the-copys-own-instead`).
-    fn copy_alone(&self) -> Option<EtbInfo> {
-        self.copy_of?;
-        Some(EtbInfo {
+    /// What stays of how it would enter once an effect has replaced that with instructions
+    /// that put it onto the battlefield themselves ("If this artifact would enter, you may
+    /// discard a land card instead. If you do, put this artifact onto the battlefield", Mox
+    /// Diamond):
+    /// - how it was cast: it's the permanent the resolving spell becomes (CR 608.3a, 400.7d);
+    /// - the copy effect it would enter with, alone. The ability of the permanent copied
+    ///   applies because it would enter as that copy (CR 614.12, 616.1c), and what the
+    ///   ability puts there is that copy (register
+    ///   `copy-effect-stays-through-the-copys-own-instead`).
+    fn kept_by_instead(&self) -> EtbInfo {
+        let kept = EtbInfo {
+            cast: self.cast.clone(),
+            ..Default::default()
+        };
+        if self.copy_of.is_none() {
+            return kept;
+        }
+        EtbInfo {
             tapped: self.tapped && self.tapped_as_copy,
             tapped_as_copy: self.tapped_as_copy,
             copy_of: self.copy_of,
@@ -149,25 +158,29 @@ impl EtbInfo {
             copy_values: self.copy_values.clone(),
             copy_effect: self.copy_effect,
             earlier_copies: self.earlier_copies.clone(),
-            ..Default::default()
-        })
+            ..kept
+        }
     }
 
-    /// Enters with the copy effect `copy` ([`EtbInfo::copy_alone`]), unless it already
-    /// enters as a copy.
-    pub(crate) fn enter_with_copy(&mut self, copy: EtbInfo) {
-        if self.copy_of.is_some() {
+    /// Enters with what an effect that replaced its entering kept of it
+    /// ([`EtbInfo::kept_by_instead`]): `kept`'s copy effect, unless it already enters as a
+    /// copy, and how it was cast.
+    pub(crate) fn enter_with(&mut self, kept: EtbInfo) {
+        if self.cast.is_none() {
+            self.cast = kept.cast;
+        }
+        if self.copy_of.is_some() || kept.copy_of.is_none() {
             return;
         }
         *self = EtbInfo {
-            tapped: self.tapped || copy.tapped,
-            tapped_as_copy: copy.tapped_as_copy,
-            copy_of: copy.copy_of,
-            copy_exceptions: copy.copy_exceptions,
-            copy_extras: copy.copy_extras,
-            copy_values: copy.copy_values,
-            copy_effect: copy.copy_effect,
-            earlier_copies: copy.earlier_copies,
+            tapped: self.tapped || kept.tapped,
+            tapped_as_copy: kept.tapped_as_copy,
+            copy_of: kept.copy_of,
+            copy_exceptions: kept.copy_exceptions,
+            copy_extras: kept.copy_extras,
+            copy_values: kept.copy_values,
+            copy_effect: kept.copy_effect,
+            earlier_copies: kept.earlier_copies,
             ..std::mem::take(self)
         };
     }
@@ -3158,20 +3171,20 @@ impl Game {
                     return vec![];
                 }
                 self.repl_context.push(applied.to_vec());
-                // "If you do, put this artifact onto the battlefield": as the copy it
-                // would enter as (`EtbInfo::copy_alone`).
-                let as_copy = match &ev {
+                // "If you do, put this artifact onto the battlefield": as the permanent the
+                // spell becomes, and the copy it would enter as (`EtbInfo::kept_by_instead`).
+                let kept = match &ev {
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                        m.etb.copy_alone().map(|e| (m.obj, Box::new(e)))
+                        Some((m.obj, Box::new(m.etb.kept_by_instead())))
                     }
                     _ => None,
                 };
-                let outer = std::mem::replace(&mut self.zones.entering_as_copy, as_copy);
+                let outer = std::mem::replace(&mut self.zones.entering_instead, kept);
                 // The instructions effects applied earlier left for after the modified
                 // event wait for it: the events these instructions cause (Heart of
                 // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
                 self.rider_scope(|g| g.exec(&effect, &mut c));
-                self.zones.entering_as_copy = outer;
+                self.zones.entering_instead = outer;
                 self.repl_context.pop();
                 vec![]
             }

@@ -64,11 +64,11 @@ impl Game {
             .into_iter()
             .map(|mut m| {
                 m.to = crate::zones::owners_zone(self, m.obj, m.to);
-                // A copy whose own ability puts it onto the battlefield enters as the copy
-                // (`ZoneState::entering_as_copy`).
-                if let Some((o, copy)) = &self.zones.entering_as_copy {
+                // One whose own ability puts it onto the battlefield enters as the copy it
+                // would have entered as, and was cast (`ZoneState::entering_instead`).
+                if let Some((o, kept)) = &self.zones.entering_instead {
                     if *o == m.obj && m.to == Zone::Battlefield {
-                        m.etb.enter_with_copy((**copy).clone());
+                        m.etb.enter_with((**kept).clone());
                     }
                 }
                 m

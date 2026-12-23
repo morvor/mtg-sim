@@ -70,10 +70,10 @@ pub struct ZoneState {
     pub leaving_together: Vec<ObjectId>,
     /// While an effect replacing a permanent's entering with instructions is applied ("If
     /// this artifact would enter, you may discard a land card instead. If you do, put this
-    /// artifact onto the battlefield"): the object, and the copy effect it would enter with
-    /// (see [`crate::replacement::EtbInfo::enter_with_copy`]).
+    /// artifact onto the battlefield"): the object, and what it still enters with if they
+    /// put it onto the battlefield (see [`crate::replacement::EtbInfo::enter_with`]).
     #[serde(skip)]
-    pub entering_as_copy: Option<(ObjectId, Box<crate::replacement::EtbInfo>)>,
+    pub entering_instead: Option<(ObjectId, Box<crate::replacement::EtbInfo>)>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
