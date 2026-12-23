@@ -338,6 +338,13 @@ impl Takes {
         ways.any(|w| w.fed_by_mana() == 0 && self.met(&w))
     }
 
+    /// Whether a part that doesn't take cards from the graveyard could take one of `objs`.
+    fn could_take(&self, objs: &[ObjectId]) -> bool {
+        let feeders = self.feeders.iter().map(|f| &f.pool);
+        let mut pools = feeders.chain(self.others.iter().map(|n| &n.pool)).flatten();
+        pools.any(|o| objs.contains(o))
+    }
+
     /// What's left to take once `chosen` have been taken for the part `now`.
     fn once_chosen(&self, now: &Feeder, chosen: &[ObjectId]) -> Self {
         let mut out = self.clone();
@@ -682,10 +689,12 @@ pub(crate) fn spend_with_fed_cards(
 
 /// `p`'s choice of the `n` objects `part` of a cost takes among `cands` as it's paid, the
 /// parts `later` after it. Where some of those take cards from the graveyard
-/// ([`judged_together`]), only what leaves them payable is offered, and an answer that
-/// doesn't is completed by `p` among what does, as for objects that must be chosen together
-/// (`target_groups::fit_together`): with Underworld Breach and two other cards in the
-/// graveyard, the card discarded for Tormenting Voice is one that goes there.
+/// ([`judged_together`]) or could take one of `cands`, only what leaves them payable is
+/// offered, and an answer that doesn't is completed by `p` among what does, as for objects
+/// that must be chosen together (`target_groups::fit_together`): with Underworld Breach and
+/// two other cards in the graveyard, the card discarded for Tormenting Voice is one that goes
+/// there; for "Sacrifice a Swamp and a Forest" (Jarad, Golgari Lich Lord) with a Swamp and an
+/// Overgrown Tomb, the Swamp is the Swamp.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn choose(
     g: &mut Game,
@@ -702,10 +711,13 @@ pub(crate) fn choose(
     let any = |g: &mut Game, cands: Vec<ObjectId>| {
         choose_together(g, p, src, prompt, filter, cands, n, n, ctx)
     };
-    if !later.iter().any(|c| judged_together(c)) || !together_of(filter).is_empty() {
+    if later.is_empty() || !together_of(filter).is_empty() {
         return any(g, cands);
     }
     let rest = Takes::of(g, p, later, src, None, ctx);
+    if !later.iter().any(|c| judged_together(c)) && !rest.could_take(&cands) {
+        return any(g, cands);
+    }
     let exiling = later.iter().filter(|c| judged_together(c));
     let now = Feeder {
         pool: cands.clone(),

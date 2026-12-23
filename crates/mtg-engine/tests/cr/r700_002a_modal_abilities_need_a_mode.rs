@@ -2,10 +2,12 @@
 //! legal targets, can't activate it: it isn't among their legal actions
 //! (leftovers-dec23-1; found by item diff-triage-1).
 
+use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::{Action, Answer};
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -150,4 +152,28 @@ fn a_mode_without_targets_is_enough() {
     t.activate(P0, atalya, 0, &[]).unwrap();
     t.resolve();
     assert_eq!(t.life(P0), life + 2);
+}
+
+/// A mode whose targets depend on the X of the cost (a made-up ability: no card has one)
+/// counts for the values of X that can be paid, and the X announced by default is one that
+/// leaves a mode to choose.
+#[test]
+fn a_mode_whose_target_depends_on_x_counts_for_the_values_that_can_be_paid() {
+    cr!("700.2a", "601.2b", "601.2c", "602.2b", "107.3a");
+    interp!("castability-is-optimistic");
+    interp!("default-numbers");
+    let text = "{X}, {T}: Choose one —\n• Destroy target creature with mana value X.\n• Destroy target artifact with mana value X.";
+    let device = card_from_text("Test Device", "{2}", "Enchantment", None, text);
+    // Grizzly Bears has mana value 2.
+    for (lands, listed) in [(1, false), (2, true), (4, true)] {
+        let mut t = main_phase();
+        let device = t.custom(P0, device.clone(), Zone::Battlefield);
+        t.lands(P0, "Swamp", lands);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        assert_eq!(offered(&mut t, device), listed, "{lands} lands");
+        assert_eq!(t.activate(P0, device, 0, &[]).is_ok(), listed);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(bears), !listed);
+        assert_eq!(untapped_lands(&t, P0), lands - if listed { 2 } else { 0 });
+    }
 }

@@ -694,6 +694,23 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.lands(P0, "Forest", 2);
             cast(t, P0, c, &[]);
         }),
+        // With delve too, the engine doesn't plan to sacrifice Blood Vassal for the {B} and
+        // exile it as the third card (register `default-cost-helpers`); the reference does.
+        (VASSAL_NOT_PLANNED, |t| {
+            main_phase(t, P0);
+            for name in [
+                "Underworld Breach",
+                "Teval, Arbiter of Virtue",
+                "Blood Vassal",
+                "Grizzly Bears",
+            ] {
+                t.battlefield(P0, name);
+            }
+            t.graveyard(P0, "Forest");
+            let c = t.graveyard(P0, "Village Rites");
+            let m = CastMethod::Keyword(KeywordKind::Escape);
+            let _ = t.cast(P0, c).method(m).try_go();
+        }),
         // The same with delve (Teval, Arbiter of Virtue: "Spells you cast have delve."): the
         // {1} can't be paid by exiling the card discarded.
         (MADNESS_DELVE, |t| {
@@ -773,6 +790,9 @@ const BARBARIAN_FED: &str = "Vault Robber with an empty graveyard";
 
 const MADNESS_DELVE: &str = "Tormenting Voice with delve and a discarded card with madness";
 const MADNESS_ESCAPE: &str = "Tormenting Voice's escape cost and a discarded card with madness";
+
+/// A cost that only the reference calls payable.
+const VASSAL_NOT_PLANNED: &str = "Village Rites's escape cost with delve and a Blood Vassal";
 
 /// A made-up ability whose sacrifice feeds its graveyard-exile part, and a spell whose can't.
 const ALTAR: &str = "An ability that exiles the creature it sacrifices";
@@ -999,6 +1019,21 @@ mod tests {
             out.partial,
             ["paid: the player's convoke, improvise or delve choices left the cost unpayable"]
         );
+    }
+
+    /// That the engine doesn't offer a cost it plans no payment for is left out of the
+    /// comparison, but only where the export says the reference may find such a payment.
+    #[test]
+    fn a_cost_the_engine_plans_no_payment_for_is_left_out() {
+        let rec = record(VASSAL_NOT_PLANNED);
+        assert_eq!(rec["graveyard_widened"], json!(true));
+        assert_eq!(rec["engine"]["can_pay"], json!(false));
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert!(out.mismatches.is_empty());
+        assert_eq!(out.partial, ["payable: graveyard-exile candidates widened"]);
+        let mut r = rec.clone();
+        r["graveyard_widened"] = json!(false);
+        assert_eq!(mismatches(&r), ["payable"]);
     }
 
     /// The tags name what a graveyard-exile part of an ability takes, the cards its own

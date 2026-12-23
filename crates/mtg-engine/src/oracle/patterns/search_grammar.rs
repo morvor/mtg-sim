@@ -1982,6 +1982,13 @@ mod tests {
             .then(|| format!("{:?}", c.abilities))
     }
 
+    /// A land type with a capital inside a word (CR 205.3i: "Power-Plant") is one too.
+    #[test]
+    fn land_types_with_capitals_inside() {
+        assert!(is_land_type("power-plant") && is_land_type("locus"));
+        assert!(!is_land_type("jem'hadar"));
+    }
+
     #[test]
     fn grammar_composes_parts_zones_and_searchers() {
         // Several parts with their own articles.

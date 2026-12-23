@@ -2,9 +2,9 @@
 //! graveyard can be paid exactly when some way of using the mana abilities there, and of
 //! choosing what the cost's other parts sacrifice and discard, pays for it: a permanent
 //! sacrificed for its own mana, a permanent sacrificed or a card discarded for another part
-//! may be among the cards exiled, and no card or permanent pays for two parts. Foraging and
-//! collecting evidence exile cards from there too. A cost that's offered is paid, by default
-//! and with random choices. What each permanent and each cost needs is written out by hand
+//! may be among the cards exiled, and no card or permanent pays for two parts (nor for two
+//! that sacrifice). Foraging and collecting evidence exile cards from there too. A cost that's
+//! offered is paid, by default and with random choices. What each permanent and each cost needs is written out by hand
 //! ([`ways`], [`COSTS`]) and every combination is tried; nothing of the engine's payment
 //! planner is used. MTG_EXILE_SEED and MTG_EXILE_BOARDS try other boards.
 
@@ -153,7 +153,7 @@ struct Cost {
     how: How,
     symbols: &'static str,
     generic: usize,
-    sacrifice: Option<(usize, Is)>,
+    sacrifice: &'static [(usize, Is)],
     discard: usize,
     /// Discarded at random: that's paid last (CR 601.2h), so none of those cards is exiled.
     at_random: bool,
@@ -168,7 +168,7 @@ const fn cost(
     name: &'static str,
     how: How,
     (symbols, generic): (&'static str, usize),
-    sacrifice: Option<(usize, Is)>,
+    sacrifice: &'static [(usize, Is)],
     discard: usize,
     exile: &'static [(usize, Is)],
 ) -> Cost {
@@ -186,40 +186,40 @@ const fn cost(
     }
 }
 
-const ONE_CREATURE: Option<(usize, Is)> = Some((1, Is::Creature));
+const ONE_CREATURE: &[(usize, Is)] = &[(1, Is::Creature)];
 
-const COSTS: [Cost; 39] = [
-    cost("Vault Robber", How::Ability, ("", 1), None, 0, &[(1, Is::Creature)]),
-    cost("Cryptwailing", How::Ability, ("", 1), None, 0, &[(2, Is::Creature)]),
-    cost("Drudge Spell", How::Ability, ("B", 0), None, 0, &[(2, Is::Creature)]),
-    cost("Bearscape", How::Ability, ("G", 1), None, 0, &[(2, Is::Any)]),
-    cost("Rust Harvester", How::Ability, ("", 2), None, 0, &[(1, Is::Artifact)]),
-    cost("Stonerise Spirit", How::Ability, ("", 4), None, 0, &[(1, Is::Any)]),
-    cost("Skaab Ruinator", How::Cast, ("UU", 1), None, 0, &[(3, Is::Creature)]),
-    cost("Makeshift Mauler", How::Cast, ("U", 3), None, 0, &[(1, Is::Creature)]),
-    cost("Lightning Bolt", How::Breach, ("R", 0), None, 0, &[(3, Is::Any)]),
-    cost("Hill Giant", How::Breach, ("R", 3), None, 0, &[(3, Is::Any)]),
+const COSTS: [Cost; 42] = [
+    cost("Vault Robber", How::Ability, ("", 1), &[], 0, &[(1, Is::Creature)]),
+    cost("Cryptwailing", How::Ability, ("", 1), &[], 0, &[(2, Is::Creature)]),
+    cost("Drudge Spell", How::Ability, ("B", 0), &[], 0, &[(2, Is::Creature)]),
+    cost("Bearscape", How::Ability, ("G", 1), &[], 0, &[(2, Is::Any)]),
+    cost("Rust Harvester", How::Ability, ("", 2), &[], 0, &[(1, Is::Artifact)]),
+    cost("Stonerise Spirit", How::Ability, ("", 4), &[], 0, &[(1, Is::Any)]),
+    cost("Skaab Ruinator", How::Cast, ("UU", 1), &[], 0, &[(3, Is::Creature)]),
+    cost("Makeshift Mauler", How::Cast, ("U", 3), &[], 0, &[(1, Is::Creature)]),
+    cost("Lightning Bolt", How::Breach, ("R", 0), &[], 0, &[(3, Is::Any)]),
+    cost("Hill Giant", How::Breach, ("R", 3), &[], 0, &[(3, Is::Any)]),
     cost("Village Rites", How::Breach, ("B", 0), ONE_CREATURE, 0, &[(3, Is::Any)]),
     cost(
         "Costly Plunder",
         How::Breach,
         ("B", 1),
-        Some((1, Is::ArtifactOrCreature)),
+        &[(1, Is::ArtifactOrCreature)],
         0,
         &[(3, Is::Any)],
     ),
-    cost("Tormenting Voice", How::Breach, ("R", 1), None, 1, &[(3, Is::Any)]),
-    cost("Cathartic Reunion", How::Breach, ("R", 1), None, 2, &[(3, Is::Any)]),
+    cost("Tormenting Voice", How::Breach, ("R", 1), &[], 1, &[(3, Is::Any)]),
+    cost("Cathartic Reunion", How::Breach, ("R", 1), &[], 2, &[(3, Is::Any)]),
     Cost {
         at_random: true,
-        ..cost("Sonic Burst", How::Breach, ("R", 1), None, 1, &[(3, Is::Any)])
+        ..cost("Sonic Burst", How::Breach, ("R", 1), &[], 1, &[(3, Is::Any)])
     },
     // Two parts exile cards, no card for both of them (CR 118.3).
     cost(
         "Cobbled Lancer",
         How::Breach,
         ("U", 0),
-        None,
+        &[],
         0,
         &[(1, Is::Creature), (3, Is::Any)],
     ),
@@ -227,7 +227,7 @@ const COSTS: [Cost; 39] = [
         "Makeshift Mauler",
         How::Breach,
         ("U", 3),
-        None,
+        &[],
         0,
         &[(1, Is::Creature), (3, Is::Any)],
     ),
@@ -235,12 +235,12 @@ const COSTS: [Cost; 39] = [
         "Skaab Ruinator",
         How::Breach,
         ("UU", 1),
-        None,
+        &[],
         0,
         &[(3, Is::Creature), (3, Is::Any)],
     ),
-    cost("Underworld Rage-Hound", How::Escape, ("R", 3), None, 0, &[(3, Is::Any)]),
-    cost("Sentinel's Eyes", How::Escape, ("W", 0), None, 0, &[(2, Is::Any)]),
+    cost("Underworld Rage-Hound", How::Escape, ("R", 3), &[], 0, &[(3, Is::Any)]),
+    cost("Sentinel's Eyes", How::Escape, ("W", 0), &[], 0, &[(2, Is::Any)]),
     cost(
         "Test Altar",
         How::Text("{1}, Sacrifice a creature, Exile two creature cards from your graveyard: You gain 1 life."),
@@ -253,7 +253,7 @@ const COSTS: [Cost; 39] = [
         "Test Pyre",
         How::Text("{B}, Sacrifice two creatures, Exile three creature cards from your graveyard: You gain 1 life."),
         ("B", 0),
-        Some((2, Is::Creature)),
+        &[(2, Is::Creature)],
         0,
         &[(3, Is::Creature)],
     ),
@@ -261,7 +261,7 @@ const COSTS: [Cost; 39] = [
         "Test Crypt",
         How::Text("{2}, Discard a card, Exile two creature cards from your graveyard: You gain 1 life."),
         ("", 2),
-        None,
+        &[],
         1,
         &[(2, Is::Creature)],
     ),
@@ -269,7 +269,7 @@ const COSTS: [Cost; 39] = [
         "Test Forge",
         How::Text("{2}, Sacrifice an artifact, Exile an artifact card from your graveyard: You gain 1 life."),
         ("", 2),
-        Some((1, Is::Artifact)),
+        &[(1, Is::Artifact)],
         0,
         &[(1, Is::Artifact)],
     ),
@@ -294,7 +294,7 @@ const COSTS: [Cost; 39] = [
         "Test Shrine",
         How::Text("Exile a creature card from your graveyard: You gain 1 life."),
         ("", 0),
-        None,
+        &[],
         0,
         &[(1, Is::Creature)],
     ),
@@ -310,13 +310,13 @@ const COSTS: [Cost; 39] = [
         "Test Well",
         How::Text("{U}{U}, Exile four cards from your graveyard: You gain 1 life."),
         ("UU", 0),
-        None,
+        &[],
         0,
         &[(4, Is::Any)],
     ),
     Cost {
         forage: true,
-        ..cost("Camellia, the Seedmiser", How::Ability, ("", 2), None, 0, &[])
+        ..cost("Camellia, the Seedmiser", How::Ability, ("", 2), &[], 0, &[])
     },
     Cost {
         forage: true,
@@ -324,7 +324,7 @@ const COSTS: [Cost; 39] = [
             "Test Oven",
             How::Text("{2}, Sacrifice an artifact, Forage: You gain 1 life."),
             ("", 2),
-            Some((1, Is::Artifact)),
+            &[(1, Is::Artifact)],
             0,
             &[],
         )
@@ -335,22 +335,22 @@ const COSTS: [Cost; 39] = [
             "Test Thicket",
             How::Text("{1}, Discard a card, Exile a creature card from your graveyard, Forage: You gain 1 life."),
             ("", 1),
-            None,
+            &[],
             1,
             &[(1, Is::Creature)],
         )
     },
     Cost {
         forage: true,
-        ..cost("Stitched Drake", How::Adept, ("UU", 1), None, 0, &[(1, Is::Creature)])
+        ..cost("Stitched Drake", How::Adept, ("UU", 1), &[], 0, &[(1, Is::Creature)])
     },
     Cost {
         evidence: 3,
-        ..cost("Polygraph Orb", How::Ability, ("", 2), None, 0, &[])
+        ..cost("Polygraph Orb", How::Ability, ("", 2), &[], 0, &[])
     },
     Cost {
         evidence: 6,
-        ..cost("Kylox's Voltstrider", How::Ability, ("", 0), None, 0, &[])
+        ..cost("Kylox's Voltstrider", How::Ability, ("", 0), &[], 0, &[])
     },
     Cost {
         evidence: 4,
@@ -358,7 +358,7 @@ const COSTS: [Cost; 39] = [
             "Test Archive",
             How::Text("{1}, Exile two cards from your graveyard, Collect evidence 4: You gain 1 life."),
             ("", 1),
-            None,
+            &[],
             0,
             &[(2, Is::Any)],
         )
@@ -381,7 +381,7 @@ const COSTS: [Cost; 39] = [
             "Test Den",
             How::Text("{1}, Forage, Collect evidence 2: You gain 1 life."),
             ("", 1),
-            None,
+            &[],
             0,
             &[],
         )
@@ -393,11 +393,36 @@ const COSTS: [Cost; 39] = [
             "Test Warren",
             How::Text("Exile a creature card from your graveyard, Forage, Collect evidence 4: You gain 1 life."),
             ("", 0),
-            None,
+            &[],
             0,
             &[(1, Is::Creature)],
         )
     },
+    // Two parts sacrifice permanents, no permanent for both of them (CR 118.3).
+    cost(
+        "Test Kiln",
+        How::Text("{1}, Sacrifice an artifact and a creature: You gain 1 life."),
+        ("", 1),
+        &[(1, Is::Artifact), (1, Is::Creature)],
+        0,
+        &[],
+    ),
+    cost(
+        "Test Furnace",
+        How::Text("Sacrifice two creatures and an artifact: You gain 1 life."),
+        ("", 0),
+        &[(2, Is::Creature), (1, Is::Artifact)],
+        0,
+        &[],
+    ),
+    cost(
+        "Test Barrow",
+        How::Text("{B}, Sacrifice a creature and an artifact, Exile three cards from your graveyard: You gain 1 life."),
+        ("B", 0),
+        &[(1, Is::Creature), (1, Is::Artifact)],
+        0,
+        &[(3, Is::Any)],
+    ),
 ];
 
 /// A small deterministic generator (xorshift).
@@ -580,16 +605,14 @@ impl Board {
     /// `gone`, sacrificed for mana, in the graveyard.
     fn rest_payable(&self, gone: &[&Perm], left: &[&Perm]) -> bool {
         let c = self.cost;
-        let (n, what) = c.sacrifice.unwrap_or((0, Is::Any));
-        let can_be: Vec<&Perm> = left.iter().copied().filter(|s| is(s.name, what)).collect();
         let foods = left.iter().filter(|s| is(s.name, Is::Food)).count();
         let mut foraging = c.exile.to_vec();
         foraging.push((3, Is::Any));
         let mut reach: Vec<(&str, bool)> = self.graveyard.iter().map(|n| (*n, true)).collect();
         let card = |s: &&Perm| (s.card && !self.rest_in_peace).then_some((s.name, false));
         reach.extend(gone.iter().filter_map(card));
-        subsets(can_be.len(), n).iter().any(|sacrificed| {
-            let sacrificed = sacrificed.iter().map(|&i| can_be[i]);
+        sacrifices(c.sacrifice, left).iter().any(|sacrificed| {
+            let sacrificed = sacrificed.iter().copied();
             // (The card of a Food sacrificed to forage isn't among those to exile: register
             // `default-cost-helpers`.)
             let eaten = sacrificed.clone().filter(|s| is(s.name, Is::Food)).count();
@@ -683,7 +706,7 @@ impl Board {
             .filter(|s| !self.t.on_battlefield(s.id))
             .count();
         // (Another permanent, one of `others`, may be what the cost sacrificed.)
-        let sacrificed = self.cost.sacrifice.map_or(0, |(n, _)| n);
+        let sacrificed: usize = self.cost.sacrifice.iter().map(|(n, _)| n).sum();
         // A Food makes no mana. Foraging exiles three cards unless it sacrifices one.
         let gone_food = |s: &&Perm| is(s.name, Is::Food) && !self.t.on_battlefield(s.id);
         let foods = self.perms.iter().filter(gone_food).count();
@@ -692,9 +715,10 @@ impl Board {
             .exile
             .iter()
             .filter(|c| g.obj(**c).name() != "Fiery Temper");
-        let eaten = match self.cost.sacrifice {
-            None => foods,
-            Some(_) => usize::from(self.cost.forage && exiled.count() < 3),
+        let eaten = if self.cost.sacrifice.is_empty() {
+            foods
+        } else {
+            usize::from(self.cost.forage && exiled.count() < 3)
         };
         Ok(gone.saturating_sub(sacrificed + eaten))
     }
@@ -710,6 +734,25 @@ fn subsets(of: usize, n: usize) -> Vec<Vec<usize>> {
         for mut v in subsets(last, n - 1) {
             v.push(last);
             out.push(v);
+        }
+    }
+    out
+}
+
+/// The ways to sacrifice different ones of `left` for `parts`.
+fn sacrifices<'a>(parts: &[(usize, Is)], left: &[&'a Perm]) -> Vec<Vec<&'a Perm>> {
+    let Some(((n, what), later)) = parts.split_first() else {
+        return vec![vec![]];
+    };
+    let can_be: Vec<&Perm> = left.iter().copied().filter(|s| is(s.name, *what)).collect();
+    let mut out = Vec::new();
+    for v in subsets(can_be.len(), *n) {
+        let now: Vec<&Perm> = v.iter().map(|&i| can_be[i]).collect();
+        let other = |s: &&Perm| !now.iter().any(|o| o.id == s.id);
+        let rest: Vec<&Perm> = left.iter().copied().filter(other).collect();
+        for mut w in sacrifices(later, &rest) {
+            w.extend(now.iter().copied());
+            out.push(w);
         }
     }
     out

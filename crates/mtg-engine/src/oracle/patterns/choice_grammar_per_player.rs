@@ -778,3 +778,27 @@ fn if_it_doesnt_that_player(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
 }
 
 inventory::submit! { super::FollowupPattern { name: "if it doesn't, that player (per player)", priority: 20, apply: if_it_doesnt_that_player } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Listed subtypes with a capital inside a word (CR 205.3m), which the compiler reads in
+    /// lowercase, are found as the rule prints them.
+    #[test]
+    fn listed_subtypes_with_capitals_inside() {
+        let one_of = |list: &str| match word_choice(word_list(list).unwrap()) {
+            ChoiceKind::OneOf(words) => words,
+            kind => panic!("{kind:?}"),
+        };
+        assert_eq!(
+            one_of("human, jem'hadar, or elf"),
+            ["Human", "Jem'Hadar", "Elf"]
+        );
+        assert_eq!(
+            one_of("blue camarid or black vau-n'akat"),
+            ["blue Camarid", "black Vau-N'Akat"]
+        );
+        assert!(word_list("human or jem'cromulent").is_none());
+    }
+}
