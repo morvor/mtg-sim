@@ -423,8 +423,9 @@ fn kicked_inscription_chooses_any_number_of_modes() {
     t.hand(P1, "Hill Giant");
     t.hand(P1, "Hill Giant");
     let hand = t.hand_size(P1);
-    // Kicked: "Target opponent discards two cards" and "Destroy target creature with mana
-    // value 3 or less".
+    // Kicked, with a target for each mode: "Target opponent discards two cards" and
+    // "Destroy target creature with mana value 3 or less".
+    t.graveyard(P0, "Grizzly Bears");
     let ins = t.hand(P0, "Inscription of Ruin");
     let s = t
         .cast(P0, ins)

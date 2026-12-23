@@ -84,8 +84,9 @@ pub enum Decision {
         min: u32,
         max: u32,
         allow_repeat: bool,
-        /// The modes that may be chosen (by index): the others have no legal targets or
-        /// were chosen before ("choose one that hasn't been chosen", CR 700.2).
+        /// The modes that may be chosen (by index): the others have no legal targets, a
+        /// cost that can't be paid with the rest of the spell's (CR 700.2h), or were chosen
+        /// before ("choose one that hasn't been chosen", CR 700.2).
         #[serde(default)]
         available: Vec<usize>,
         /// For modes with pawprints (CR 700.2i): the most pawprints the chosen modes may
@@ -107,11 +108,15 @@ pub enum Decision {
         options: Vec<String>,
     },
     /// Pay an optional additional cost (kicker, buyback, ...). Answer `Bool` (or `Number`
-    /// for multikicker: how many times).
+    /// for multikicker: how many times). Asked only if it could be paid with the rest of
+    /// the spell's total cost (CR 118.3); `max` is the most times a repeatable one could
+    /// be, if there's a limit.
     OptionalCost {
         source: ObjectId,
         name: String,
         repeatable: bool,
+        #[serde(default)]
+        max: Option<u32>,
     },
     /// Choose targets for one target slot. Answer `Entities`.
     ChooseTargets {

@@ -623,19 +623,18 @@ fn serah_farron_reduces_only_generic_mana_of_the_total_cost() {
     t.lands(P0, "Plains", 2);
     let brimaz = t.hand(P0, "Brimaz, King of Oreskos");
     assert!(t.cast(P0, brimaz).try_go().is_ok());
-    // Josu Vess kicked: {2}{B}{B} plus {5}{B}, less {2}: eight mana; mana value 4.
-    for (wastes, ok) in [(4, false), (5, true)] {
+    // Josu Vess kicked: {2}{B}{B} plus {5}{B}, less {2}: eight mana (with seven, kicking
+    // it isn't offered); mana value 4.
+    for (wastes, kicked) in [(4, 0), (5, 1)] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Serah Farron // Crystallized Serah");
         t.lands(P0, "Swamp", 3);
         t.lands(P0, "Wastes", wastes);
         let josu = t.hand(P0, "Josu Vess, Lich Knight");
-        let r = t.cast(P0, josu).kicked(true).try_go();
-        assert_eq!(r.is_ok(), ok, "{wastes}");
-        if let Ok(spell) = r {
-            assert_eq!(t.g.mana_value_of(spell), 4);
-            assert_eq!(t.g.obj(spell).stack.as_ref().unwrap().cast.times_kicked, 1);
-        }
+        let spell = t.cast(P0, josu).kicked(true).go();
+        assert_eq!(t.g.mana_value_of(spell), 4);
+        let cast = &t.g.obj(spell).stack.as_ref().unwrap().cast;
+        assert_eq!(cast.times_kicked, kicked, "{wastes}");
     }
 }
 
@@ -780,13 +779,15 @@ fn kethis_casts_from_the_graveyard_paying_all_costs() {
         t.resolve_all();
         (t, c)
     }
-    // Josu Vess kicked from the graveyard: {2}{B}{B} + {5}{B}, less Kethis's {1}.
-    for (wastes, ok) in [(5, false), (6, true)] {
+    // Josu Vess kicked from the graveyard: {2}{B}{B} + {5}{B}, less Kethis's {1} (with a
+    // mana less, kicking it isn't offered).
+    for (wastes, kicked) in [(5, 0), (6, 1)] {
         let (mut t, josu) = game("Josu Vess, Lich Knight");
         t.lands(P0, "Swamp", 3);
         t.lands(P0, "Wastes", wastes);
-        let r = t.cast(P0, josu).kicked(true).try_go();
-        assert_eq!(r.is_ok(), ok, "{wastes}");
+        let spell = t.cast(P0, josu).kicked(true).go();
+        let cast = &t.g.obj(spell).stack.as_ref().unwrap().cast;
+        assert_eq!(cast.times_kicked, kicked, "{wastes}");
     }
     // Ragavan's dash (an alternative cost) from the graveyard: {1}{R} less {1}.
     let (mut t, ragavan) = game("Ragavan, Nimble Pilferer");

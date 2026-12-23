@@ -292,23 +292,22 @@ fn modal_damage_or_pump_or_tap() {
             assert_eq!(hurts(t, &[obj(f), obj(w)]), vec![5, 0]);
             after_turn(t);
             assert_eq!(pt(t, w), (6, 4), "until end of turn");
-            // Entwined: both, for {2}{G} more.
+            // Entwined: both, for {2}{G} more. It isn't offered with one mana less.
             *t = TestGame::new(2);
             let (f, w, _) = setup(t);
             let c = pay(t, P0, n);
             t.lands(P0, "Forest", 2);
-            let both = |t: &mut TestGame| {
-                t.cast(P0, c)
-                    .kicked(true)
-                    .target(obj(f))
-                    .target(obj(w))
-                    .try_go()
-                    .is_ok()
-            };
-            assert!(!both(t), "one mana short");
-            t.clear_answers();
-            t.battlefield(P0, "Forest");
-            assert!(both(t));
+            t.cast(P0, c).modes(&[0]).target(obj(f)).go();
+            assert!(!extra_cost_offered(t), "one mana short");
+            t.resolve_all();
+            assert_eq!(pt(t, w), (6, 4), "one mode only");
+            *t = TestGame::new(2);
+            let (f, w, _) = setup(t);
+            let c = pay(t, P0, n);
+            t.lands(P0, "Forest", 3);
+            let both = t.cast(P0, c).kicked(true).target(obj(f));
+            both.target(obj(w)).go();
+            assert!(extra_cost_offered(t));
             assert_eq!(open_lands(t, P0), 0, "{{2}}{{G}} more");
             t.resolve_all();
             assert_eq!(hurts(t, &[obj(f), obj(w)]), vec![5, 0]);

@@ -201,11 +201,12 @@ fn run(g: &mut Game, search: &SameNameSearch, ctx: &mut Ctx) {
             if cands.is_empty() {
                 continue;
             }
+            let prompt = crate::prompts::search(g, searcher, &filter, (0, cands.len()), ctx);
             let ans = g.ask(
                 searcher,
                 Decision::ChooseEntities {
                     source: ctx.source,
-                    prompt: "Search: choose cards".into(),
+                    prompt,
                     candidates: cands.iter().map(|c| Entity::Object(*c)).collect(),
                     min: 0,
                     max: cands.len() as u32,

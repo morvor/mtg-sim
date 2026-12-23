@@ -103,7 +103,14 @@ pub fn cast_modes(t: &mut TestGame, name: &str, modes: &[usize], targets: &[Enti
         ("Choose one or both —", (1, 2)),
     ] {
         if (texts.iter()).any(|x| x.lines().any(|l| l == words) && !x.contains("Entwine")) {
-            assert_eq!(mode_range(t), range, "{words}");
+            // (No more than there are modes that can be chosen.)
+            let can = modes_offered(t);
+            let most = u32::min(range.1, can.len() as u32);
+            assert_eq!(
+                mode_range(t),
+                (range.0, most),
+                "{words} of the modes {can:?}"
+            );
         }
     }
     t.resolve_all();
@@ -117,6 +124,22 @@ pub fn mode_range(t: &TestGame) -> (u32, u32) {
             _ => None,
         })
         .expect("no choice of modes")
+}
+
+/// The modes that could be chosen in the most recent choice of modes.
+pub fn modes_offered(t: &TestGame) -> Vec<usize> {
+    (t.asked().into_iter().rev())
+        .find_map(|(_, d)| match d {
+            Decision::ChooseModes { available, .. } => Some(available),
+            _ => None,
+        })
+        .expect("no choice of modes")
+}
+
+/// Whether P0 was offered to pay an optional cost (a kicker, entwine) of a spell: only one
+/// that can be paid with the rest of its cost is.
+pub fn extra_cost_offered(t: &TestGame) -> bool {
+    (t.asked().iter()).any(|(p, d)| *p == P0 && matches!(d, Decision::OptionalCost { .. }))
 }
 
 /// The fewest and most objects of the most recent choice of objects that aren't targets.

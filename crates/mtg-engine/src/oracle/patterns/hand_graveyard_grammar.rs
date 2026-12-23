@@ -1346,6 +1346,12 @@ fn p_put_object(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     }
+    // "It", "that card" afterwards: what the player chose, not the cards they chose it
+    // among ("Reveal the top three cards of your library and put one of them into your
+    // hand. You gain life equal to that card's mana value.").
+    if matches!(what, Sel::Choose { .. }) {
+        b.it = Sel::Var(vars::IT);
+    }
     Some(Effect::Move { what, to })
 }
 

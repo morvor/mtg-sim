@@ -102,19 +102,25 @@ fn a_mana_ability_activated_by_an_effect_leaves_its_choice_of_mana_to_the_player
     assert_eq!(pool_count(&t, P0, ManaType::U), 2);
     assert_eq!(pool_count(&t, P0, ManaType::W), 0);
     assert_eq!(pool_total(&t, P1), 0);
-    let asked: Vec<String> = t
+    let asked: Vec<Vec<String>> = t
         .asked()
-        .iter()
+        .into_iter()
         .filter_map(|(q, d)| match d {
-            mtg_engine::decision::Decision::ChooseOption { prompt, .. } if *q == P1 => {
-                Some(prompt.clone())
+            mtg_engine::decision::Decision::ChooseOption { options, .. } if q == P1 => {
+                Some(options)
             }
             _ => None,
         })
         .collect();
     assert_eq!(
         asked,
-        vec!["Choose a mana ability to activate", "Choose one"],
+        [
+            vec![
+                "{T}: Add {C}.",
+                "{W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}."
+            ],
+            vec!["Add {W}{W}", "Add {W}{U}", "Add {U}{U}"],
+        ],
         "P1 chose the ability and what it adds"
     );
 }

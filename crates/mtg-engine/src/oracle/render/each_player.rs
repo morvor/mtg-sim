@@ -56,7 +56,7 @@ fn is_opt_in(e: &Effect) -> bool {
 }
 
 /// The base form of a verb phrase in the third person ("scries 1" → "scry 1").
-fn base_form(vp: &str) -> String {
+pub(super) fn base_form(vp: &str) -> String {
     let (verb, rest) = match vp.split_once(' ') {
         Some((v, r)) => (v, format!(" {r}")),
         None => (vp, String::new()),

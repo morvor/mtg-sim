@@ -39,18 +39,14 @@ fn without_buyback_the_spell_goes_to_the_graveyard() {
 
 #[test]
 fn buyback_is_an_additional_cost_added_to_the_total_cost() {
-    cr!("702.27a", "601.2b", "601.2f", "601.2h");
+    cr!("702.27a", "118.3", "601.2b", "601.2f", "601.2h");
     let mut t = TestGame::new(2);
-    // {U} + {5} buyback can't be paid with five lands: announcing the buyback makes the
-    // total cost unpayable, so the casting is illegal and undone.
+    // {U} + {5} buyback can't be paid with five lands: paying the buyback isn't offered,
+    // and the spell costs only its mana cost.
     t.lands(P0, "Island", 5);
     let w = t.hand(P0, "Whispers of the Muse");
-    assert!(t.cast(P0, w).kicked(true).try_go().is_err());
-    assert!(t.in_hand(P0, "Whispers of the Muse"));
-    assert_eq!(untapped_lands(&t, P0), 5);
-    // Without the buyback it costs only its mana cost.
-    t.clear_answers();
-    let spell = t.cast(P0, w).kicked(false).go();
+    let spell = t.cast(P0, w).kicked(true).go();
+    assert!(optional_costs_offered(&t, P0).is_empty());
     assert_eq!(untapped_lands(&t, P0), 4);
     // The mana value of the spell is still that of its mana cost.
     assert_eq!(t.obj_now(spell).chars.mana_value(), 1);

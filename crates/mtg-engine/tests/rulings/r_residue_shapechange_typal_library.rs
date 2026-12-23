@@ -94,17 +94,18 @@ fn conspicuous_snoop_casts_goblins_from_the_library_with_normal_timing_and_costs
     t.cast(P0, tar).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
-    // Kicker (an additional cost) paid for Goblin Bushwhacker cast from the library.
-    let mut t = main_phase(2);
-    t.battlefield(P0, "Conspicuous Snoop");
-    let bush = t.library_top(P0, "Goblin Bushwhacker");
-    t.lands(P0, "Mountain", 1);
-    assert!(t.cast(P0, bush).kicked(true).try_go().is_err());
-    t.lands(P0, "Mountain", 1);
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.cast(P0, bush).kicked(true).go();
-    t.resolve_all();
-    assert_eq!(pt_now(&mut t, bears), (3, 2));
+    // Kicker (an additional cost) paid for Goblin Bushwhacker cast from the library: with
+    // one Mountain, only the mana cost can be paid.
+    for (lands, power) in [(1, 2), (2, 3)] {
+        let mut t = main_phase(2);
+        t.battlefield(P0, "Conspicuous Snoop");
+        let bush = t.library_top(P0, "Goblin Bushwhacker");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.lands(P0, "Mountain", lands);
+        t.cast(P0, bush).kicked(true).go();
+        t.resolve_all();
+        assert_eq!(pt_now(&mut t, bears), (power, 2), "{lands}");
+    }
     // Dash (an alternative cost) for Goblin Heelcutter.
     let mut t = main_phase(2);
     t.battlefield(P0, "Conspicuous Snoop");

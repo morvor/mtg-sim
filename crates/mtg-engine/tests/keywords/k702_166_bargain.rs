@@ -215,11 +215,10 @@ fn targets_needed_only_if_bargained_are_chosen_only_if_it_was() {
     t.g.players[P0.idx()].mana_pool.add_type(ManaType::G, 1);
     let spell = t.hand(P0, "Brave the Wilds");
     pay_with(&mut t, P0, &[thopter]);
-    assert!(t.cast(P0, spell).try_go().is_err());
-    assert!(t.on_battlefield(thopter));
-    t.clear_answers();
-    pay_optional(&mut t, P0, false);
     assert!(t.cast(P0, spell).try_go().is_ok());
+    let offered = asked_matching(&t, P0, |d| matches!(d, Decision::OptionalCost { .. }));
+    assert_eq!(offered, 0, "bargaining it");
+    assert!(t.on_battlefield(thopter));
 }
 
 #[test]

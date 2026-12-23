@@ -150,8 +150,10 @@ pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveE
                 _ => o.owner,
             };
             let q = format!(
-                "{}: move it to {:?} rather than to {:?} (state-based action)?",
-                o.chars.name, m.to, sba_to
+                "{}: {} rather than {} (state-based action)?",
+                o.chars.name,
+                crate::prompts::moved_to(m.to),
+                crate::prompts::moved_to(sba_to)
             );
             if g.ask_yes_no(who, Some(m.obj), &q, true) {
                 m
@@ -766,7 +768,11 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         }
         let key = match m.to {
             Zone::Graveyard(_) => (m.to, None),
-            Zone::Library(_) if !matches!(m.pos, LibraryPosition::Shuffled) => (m.to, Some(m.pos)),
+            Zone::Library(_)
+                if !matches!(m.pos, LibraryPosition::Shuffled) && !m.etb.then_shuffled =>
+            {
+                (m.to, Some(m.pos))
+            }
             _ => continue,
         };
         match groups.iter_mut().find(|(k, _)| *k == key) {
@@ -1409,12 +1415,25 @@ pub fn choose_objects(
     min: u32,
     max: u32,
 ) -> Vec<ObjectId> {
+    choose_objects_together(g, p, source, prompt, cands, min, (max, max))
+}
+
+/// [`choose_objects`] of objects that must go together (`Game::ask_entities_together`).
+pub fn choose_objects_together(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    cands: Vec<ObjectId>,
+    min: u32,
+    most_and_max: (u32, u32),
+) -> Vec<ObjectId> {
     let hidden = |g: &Game, id: ObjectId| {
         let o = g.obj(id);
         o.zone == Zone::Exile && o.face_down && !may_look(g, p, id)
     };
     if !cands.iter().any(|c| hidden(g, *c)) {
-        return g.ask_objects(p, source, prompt, cands, min, max);
+        return g.ask_objects_together(p, source, prompt, cands, min, most_and_max);
     }
     // Each pile is offered once, represented by one of its cards.
     let mut offered: Vec<ObjectId> = Vec::new();
@@ -1434,7 +1453,7 @@ pub fn choose_objects(
         }
     }
     let min = min.min(offered.len() as u32);
-    let chosen = g.ask_objects(p, source, prompt, offered, min, max);
+    let chosen = g.ask_objects_together(p, source, prompt, offered, min, most_and_max);
     let mut out = Vec::new();
     for c in chosen {
         match piles.iter_mut().find(|(r, _, _)| *r == c) {

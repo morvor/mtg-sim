@@ -368,7 +368,10 @@ fn change_targets_among_inner(
             chooser,
             Decision::ChooseTargets {
                 source: id,
-                text: format!("New target instead of {:?}", entity_at(&orig, instances[k])),
+                text: format!(
+                    "New target instead of {}",
+                    crate::prompts::entity(g, chooser, entity_at(&orig, instances[k]))
+                ),
                 candidates: cands.clone(),
                 min: if optional { 0 } else { 1 },
                 max: 1,
@@ -404,7 +407,8 @@ fn change_targets_among_inner(
                 _ => {
                     let labels = options
                         .iter()
-                        .map(|k| format!("Change {:?}", entity_at(&orig, instances[*k])))
+                        .map(|k| entity_at(&orig, instances[*k]))
+                        .map(|e| format!("Change {}", crate::prompts::entity(g, chooser, e)))
                         .collect();
                     let pick = g.ask_option(chooser, Some(id), "Change which target?", labels);
                     options[pick.min(options.len() - 1)]
