@@ -123,27 +123,24 @@ afterwards).
    rules differently, is labelled with the entry (`compare::registered_reading`:
    `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
    `replacing-instructions-run-as-the-effect-applies`,
-   `life-floor-counts-life-gained-in-the-same-damage-event`,
+   `life-floor-counts-life-gained-in-the-same-damage-event` (no longer: the reference
+   reads it the same since replace-ref-update, its reading 23),
    `damage-counters-put-by-different-players-are-separate-events` (no longer: the
    reference reads it the same since nversion-replacement-4, its reading 6); added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with`,
    `land-played-this-way-enters-tapped-is-ordered`,
-   `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
-   entering together, some with a cost paid as they enter, which ours has enter at the same
-   time and the reference's reading 3 one after another, and Kalitas's Zombie with the
-   counter of a Grumgully dying in the same event, which the reference's reading 3 has
-   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; a
+   `prevented-this-way-once-per-instance`; added by nversion-replacement-4: a
    face-down card the reference's Grafdigger's Cage stops and ours lets enter,
-   `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
-   `LabelFacts`, since the review: an entering cost the reference applied, an "enters
-   with" effect ours applied and the reference didn't whose source left the battlefield in
-   the event, a restriction looking at the card where it is about a type other than land),
+   `face-down-entry-checked-as-the-face-down-card`, only when a restriction looks at the
+   card where it is about a type other than land; its two other labels, permanents entering
+   with one that paid a cost and Kalitas's Zombie with a dying Grumgully's counter, went
+   when replace-ref-update made the reference's reading 3 one simultaneous step),
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
-   reading's shape (the same events and totals with the life lost split per source; only
-   the life lost to a player who gains life in the same event; a card put into a hand
-   alone, then the rest; the same groups, ordered alike once the replacing sequences'
-   one-exile and one-token groups are left out; only the order offered where ours applies
+   reading's shape (the same events and totals with the life lost split per source; a
+   card put into a hand alone, then the rest; consecutive groups of ours that make up one group of the
+   reference, all but at most one of them a replacing instruction's, moves to one zone or
+   tokens entering; only the order offered where ours applies
    "enters with" effects first, and the replay then follows our order; one life gain of
    the whole amount against one per recipient), not just the card. (A destruction's
    effects before those on the zone change it is, `destruction-replacements-before-zone-change-replacements`,
@@ -153,9 +150,9 @@ afterwards).
    (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first run).
 
    What the translation can't show: the snapshot gives the reference our count of the
-   cards a player drew in their draw step, so reference reading 13 (an attempted draw from
-   an empty library counts as "the first one they draw") never shows as a disagreement
-   (register `first-draw-in-draw-step-is-a-card-drawn`); damage marked, counters removed,
+   cards a player drew in their draw step, so how the reference counts "the first one they
+   draw" itself (its reading 13; the same as ours since replace-ref-update, register
+   `first-draw-in-draw-step-is-a-card-drawn`) is never compared; damage marked, counters removed,
    tapping and life paid are compared through the game afterwards, which only a batch has
    (since nversion-replacement-4 a life gain, a life loss and counters put outside any
    batch are batches of their own, so they have one too; a draw doesn't: the

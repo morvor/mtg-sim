@@ -740,6 +740,19 @@ fn registered_reading(
     // finding.)
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
+        // "If this creature would be destroyed, exile it instead": the reference's effect
+        // changes the destruction's zone change ("modified"), ours exiles the creature as
+        // the effect applies to the destruction, before the other creatures destroyed with
+        // it are put into the graveyard (`replacing-instructions-run-as-the-effect-applies`).
+        if GroupingShape::OneStep.matches(o, t)
+            && kinds.moved_instead_of_destroyed.iter().any(|name| {
+                ref_applied
+                    .iter()
+                    .any(|a| a.starts_with(&format!("{name} [")) && a.ends_with("] modified"))
+            })
+        {
+            return Some("replacing-instructions-run-as-the-effect-applies");
+        }
         return GROUPING_READINGS
             .iter()
             .find(|(card, _, shape)| {
@@ -755,11 +768,14 @@ fn registered_reading(
 
 /// The reference effects a permanent's entry can involve: "enters with N counters"
 /// effects, and those modifying how many counters are put
-/// (`entering-counter-modifiers-after-enters-with`).
+/// (`entering-counter-modifiers-after-enters-with`); and, by name, the effects that move
+/// what would be destroyed elsewhere instead ("If this creature would be destroyed, exile
+/// it instead").
 #[derive(Default)]
 struct EffectKinds {
     enters_with: Vec<r::EffectId>,
     count: Vec<r::EffectId>,
+    moved_instead_of_destroyed: Vec<String>,
 }
 
 impl EffectKinds {
@@ -776,6 +792,14 @@ impl EffectKinds {
                 && matches!(e.action, r::Action::ModifyCount { .. })
             {
                 d.count.push(e.id);
+            }
+            let destruction = matches!(&e.pattern, r::Pattern::ZoneChange { causes, .. }
+            if !causes.is_empty()
+                && causes.iter().all(|c| {
+                    matches!(c, r::Cause::Destroy | r::Cause::StateBasedDestroy)
+                }));
+            if destruction && matches!(e.action, r::Action::ChangeDestination { .. }) {
+                d.moved_instead_of_destroyed.push(e.name.clone());
             }
         }
         d

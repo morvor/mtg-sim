@@ -595,9 +595,12 @@ impl Game {
         let (replaced, losers): (Vec<PlayerId>, Vec<PlayerId>) = losers
             .into_iter()
             .partition(|p| self.loss_would_be_replaced(*p));
+        let mut after_losses = None;
         if !replaced.is_empty() {
             self.zones.sba_moves = moves.clone();
-            self.lose_game_simultaneously(&replaced);
+            // "... instead draw seven cards": the draws come after the check's other
+            // actions, the parts of the event that weren't replaced (CR 121.7, 704.3).
+            after_losses = Some(self.lose_game_together(&replaced));
             self.zones.sba_moves.clear();
             // An object the replacement moved instead wasn't destroyed or sacrificed.
             let chosen = std::mem::take(&mut self.zones.sba_moves_chosen);
@@ -642,7 +645,9 @@ impl Game {
                 self.regenerate_now(id);
             }
         }
-        crate::replace_log::followup_end(self, log);
+        if after_losses.is_none() {
+            crate::replace_log::followup_end(self, log);
+        }
         start_speeds(self, &speed_starts);
         crate::variants::variant_sbas(self);
         // Unattaching and removing counters happen at the same time as the zone changes
@@ -676,6 +681,10 @@ impl Game {
         // event (`Game::rider_scope`).
         if self.result.is_none() {
             self.run_post_replacement_effects();
+        }
+        if let Some(after) = after_losses {
+            self.finish_losses(after);
+            crate::replace_log::followup_end(self, log);
         }
         self.recompute();
         true

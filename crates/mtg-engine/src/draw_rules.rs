@@ -117,6 +117,23 @@ pub fn draws_cards(e: &Effect) -> bool {
     }
 }
 
+/// The instructions of `e` before the first one that draws cards, if there are any, and the
+/// rest (CR 121.7: an event's parts that aren't card draws happen before the card draws a
+/// replacement effect makes).
+pub fn split_at_draws(e: Effect) -> (Option<Effect>, Effect) {
+    let Effect::Seq(mut v) = e else {
+        return (None, e);
+    };
+    let Some(i) = v.iter().position(draws_cards) else {
+        return (None, Effect::Seq(v));
+    };
+    let mut rest = v.split_off(i);
+    let (first, inner) = split_at_draws(std::mem::replace(&mut rest[0], Effect::Noop));
+    rest[0] = inner;
+    v.extend(first);
+    ((!v.is_empty()).then_some(Effect::Seq(v)), Effect::Seq(rest))
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards

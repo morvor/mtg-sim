@@ -382,7 +382,8 @@ for the replacement comparison's triage (nversion-replacement-3 or a follow-up),
 `scripts/replace_compare.sh` reproduces them. Triaged by nversion-replacement-3's review
 (Dec 11; docs/agents/reports/nversion-replacement-3.md, "Review"): the three Worship groups
 are the registered reading `life-floor-counts-life-gained-in-the-same-damage-event` (the
-reference's floor reduced the loss to nothing, which the harness's label now takes); the
+reference's floor reduced the loss to nothing, which the harness's label then took; since
+replace-ref-update, Dec 23, the reference reads CR 120.4d as we do and the label is gone); the
 Clone and Phyrexian Metamorph ones the harness's replay of our choices stopping before it
 had matched every one of their 35 and 85 choices among copy effects (fixed); the Kalitas
 ones an engine bug (fixed: a static replacement effect whose source a replacement's

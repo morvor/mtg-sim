@@ -810,6 +810,100 @@ pub fn all() -> Vec<Scenario> {
                 cast(t, P1, "Opt", "Island", 1, &[]);
             },
         },
+        // ---- replace-ref-update: the reference's one-step reading 3, its reading 22 (what
+        // can't be chosen as a permanent enters) and 23 (life floors) ----
+        Scenario {
+            name: "worship_with_a_lifelink_blocker",
+            mirrors: "CR 120.4d (reading 23): the life the same damage event gains",
+            run: |t| {
+                t.battlefield(P1, "Worship");
+                let child = t.battlefield(P1, "Child of Night");
+                t.g.players[1].life = 3;
+                let maw = t.battlefield(P0, "Colossal Dreadmaw");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.attack(&[(maw, pl(P1)), (bears, pl(P1))], &[(child, bears)]);
+            },
+        },
+        Scenario {
+            name: "worship_and_awe_strike",
+            mirrors: "CR 120.4d's example: two 5/5s, 2 life, Awe Strike on one",
+            run: |t| {
+                t.battlefield(P1, "Worship");
+                t.battlefield(P1, "Memnite");
+                t.g.players[1].life = 2;
+                let a = t.battlefield(P0, "Shivan Dragon");
+                let b = t.battlefield(P0, "Shivan Dragon");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(b)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "kalitas_and_grumgully_dying_together",
+            mirrors: "reading 3: an effect that existed as the step was proposed (614.4)",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P0, "Grumgully, the Generous");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "rescuer_sphinx_returns_grumgully",
+            mirrors: "reading 3: Rhythm of the Wild's ruling (2019-05-03), Rescuer Sphinx",
+            run: |t| {
+                let g = t.battlefield(P0, "Grumgully, the Generous");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(g)]);
+                cast(t, P0, "Rescuer Sphinx", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "stunning_reversal_and_a_creature_dying_together",
+            mirrors: "CR 121.7, 704.3: the draws come after the rest of the check",
+            run: |t| {
+                for _ in 0..10 {
+                    t.library_top(P0, "Forest");
+                }
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.battlefield(P1, "Grizzly Bears");
+                t.g.players[0].life = 2;
+                t.lands(P0, "Mountain", 3);
+                let quake = t.hand(P0, "Earthquake");
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, quake).x(2).go();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "two_devourers_one_devours_samurai_of_the_pale_curtain",
+            mirrors: "simultaneous::creatures_sacrificed_for_two_devour_abilities_leave_in_the_same_step",
+            run: |t| {
+                let a = t.battlefield(P0, "Samurai of the Pale Curtain");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                let e1 = t.graveyard(P0, "Thunder-Thrash Elder");
+                let e2 = t.graveyard(P0, "Thunder-Thrash Elder");
+                t.answer_choose(P0, &[o(a)]);
+                t.answer_choose(P0, &[o(b)]);
+                enter_together(t, &[e1, e2], P0, None);
+            },
+        },
+        Scenario {
+            name: "notion_thief_devoured_and_the_draws_its_exile_causes",
+            mirrors: "simultaneous::draws_that_follow_a_cost_see_the_effects_the_cost_left",
+            run: |t| {
+                for _ in 0..6 {
+                    t.library_top(P0, "Forest");
+                    t.library_top(P1, "Forest");
+                }
+                let thief = t.battlefield(P0, "Notion Thief");
+                t.battlefield(P1, "The Darkness Crystal");
+                t.battlefield(P1, "Nefarious Lich");
+                t.answer_choose(P0, &[o(thief)]);
+                cast(t, P0, "Thunder-Thrash Elder", "Mountain", 3, &[]);
+            },
+        },
         Scenario {
             name: "black_vise_enters",
             mirrors: "corpus: Black Vise",

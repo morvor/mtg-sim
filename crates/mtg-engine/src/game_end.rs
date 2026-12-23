@@ -55,6 +55,15 @@ pub struct EndState {
     pub leaving: Vec<PlayerId>,
 }
 
+/// What the replacement effects applied to losses of the game left for after the event the
+/// losses are part of ([`Game::lose_game_together`], [`Game::finish_losses`]).
+#[derive(Default)]
+pub(crate) struct AfterLosses {
+    instructions: Vec<(crate::eval::Ctx, Effect)>,
+    /// The replacement log's marks of the losses.
+    logs: Vec<Option<Option<u64>>>,
+}
+
 impl Game {
     /// CR 100.1a: a game that begins with only two players.
     pub fn is_two_player(&self) -> bool {
@@ -159,8 +168,21 @@ impl Game {
     /// (CR 104.3b–e): "can't lose" effects win (CR 101.2), then replacement effects apply
     /// (CR 614). Conceding doesn't go through here (CR 104.3a).
     pub fn lose_game(&mut self, p: PlayerId) {
-        if !self.player(p).in_game() || self.result.is_some() || self.cant_lose_game(p) {
+        let Some(log) = self.lose_game_event(p) else {
             return;
+        };
+        // A replacement effect's card draws happen once it has been applied (CR 121.7),
+        // e.g. "if you would lose the game, instead ... draw seven cards" (CR 704.7).
+        self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
+    }
+
+    /// The loss of [`Game::lose_game`] alone, without what its replacement effects left for
+    /// after the event it's part of (CR 121.7). Returns the replacement log's mark, for
+    /// `replace_log::followup_end` once that's done; `None` if `p` doesn't lose.
+    fn lose_game_event(&mut self, p: PlayerId) -> Option<Option<Option<u64>>> {
+        if !self.player(p).in_game() || self.result.is_some() || self.cant_lose_game(p) {
+            return None;
         }
         let who = self.team_loss_replacer(p);
         // (The replacement log: what a replacement effect does instead follows from it.)
@@ -171,10 +193,7 @@ impl Game {
         for e in evs {
             self.execute_repl_event(e);
         }
-        // A replacement effect's card draws happen once it has been applied (CR 121.7),
-        // e.g. "if you would lose the game, instead ... draw seven cards" (CR 704.7).
-        self.run_post_replacement_effects();
-        crate::replace_log::followup_end(self, log);
+        Some(log)
     }
 
     /// Whether a replacement effect would replace `p`'s loss of the game (CR 614.1a).
@@ -214,6 +233,19 @@ impl Game {
     /// only once all of them have lost. In Two-Headed Giant a team loses once, however many
     /// of its players would lose (CR 810.8a): its other players lose with it.
     pub fn lose_game_simultaneously(&mut self, ps: &[PlayerId]) {
+        let after = self.lose_game_together(ps);
+        self.finish_losses(after);
+    }
+
+    /// The losses of [`Game::lose_game_simultaneously`], without what the replacement
+    /// effects applied to them left for after the event they're part of: "instead draw
+    /// seven cards" waits for the parts of the event that weren't replaced (CR 121.7), the
+    /// other players' losses and, for state-based actions, the rest of the check (CR
+    /// 704.3). [`Game::finish_losses`] does it.
+    pub(crate) fn lose_game_together(&mut self, ps: &[PlayerId]) -> AfterLosses {
+        let queued = self.post_replacement_effects.len();
+        let mut logs = Vec::new();
+        self.batch_hold += 1;
         let was = self.losing_simultaneously;
         self.losing_simultaneously = true;
         let mut teams_done: Vec<u8> = Vec::new();
@@ -230,12 +262,31 @@ impl Game {
                 }
                 teams_done.push(team);
             }
-            self.lose_game(p);
+            logs.extend(self.lose_game_event(p));
         }
         self.losing_simultaneously = was;
+        self.batch_hold -= 1;
+        let queued = queued.min(self.post_replacement_effects.len());
+        let instructions = self.post_replacement_effects.split_off(queued);
         if !was {
             self.finish_leaving();
             self.check_game_over();
+        }
+        AfterLosses { instructions, logs }
+    }
+
+    /// Does what the replacement effects applied to losses of the game left for after the
+    /// event (CR 121.7), unless the game is over: "you win the game as soon as everyone else
+    /// has lost the game" (Stunning Reversal's ruling).
+    pub(crate) fn finish_losses(&mut self, after: AfterLosses) {
+        if self.result.is_none() && !after.instructions.is_empty() {
+            // An event of its own, after the losses' (CR 121.7).
+            self.end_event_batch();
+            self.post_replacement_effects.extend(after.instructions);
+            self.run_post_replacement_effects();
+        }
+        for log in after.logs.into_iter().rev() {
+            crate::replace_log::followup_end(self, log);
         }
     }
 

@@ -1,0 +1,77 @@
+# replace-ref-update: the replacement reference brought up to the CR of 2026-11-06
+
+Item: docs/agents/items/replace-ref-update.md. Branch `wip/replace-ref-update` (worker, Dec
+23). Background: nversion-replacement-4's report. Every change in `crates/mtg-replace-ref`
+was written by a clean-room agent (it read only that crate, `data/` and `crates/mtg-data`'s
+macros) from briefs in rules terms; the worker, who read the engine, wrote none.
+
+## Reference (clean-room agent)
+
+| Part | Commit | Change | Rules |
+|---|---|---|---|
+| 2 | 8164cb9 | The two missing tests of nversion-replacement-ref-tests-1 (that item is done): counters on a card moving between two zones other than the battlefield; only the ability of Vorinclex that applies is chosen among | 122.2, 616.1, 616.1e |
+| 3 | f5d2be8 | Reading 3 rewritten: one simultaneous step is one group. What replaces one of its events is part of it, the effects that apply are those that existed as the step was proposed, entering costs are all paid together in a group before it, and draws, "then" and 615.5's effects come after. Readings 8, 12, 18 and 20 adjusted. Also fixed: a stack overflow when damage replaces the life loss that damage causes | 614.4, 614.6, 121.7, 615.5 |
+| 1 | 0afc2e9 | Reading 22 (new): 614.13a as now worded: an object entering or leaving any zone in the same step can't be chosen to move for an "as enters" effect or an entering cost; choices that move nothing (copying, revealing) are free | 614.13a, 113.6h |
+| 4a | 2fff6c4 | Reading 13: "the first one they draw" counts cards drawn, not an attempt from an empty library | 121.1, 121.4, 104.3c, 704.5b |
+| 4b | 803dc2d | Reading 23 (new): a floor on a life total looks at the whole damage event | 120.4d (its Worship example), 120.3f, 510.2 |
+
+One existing expectation changed:
+`cr615::r615_5_additional_effect_happens_right_after` had the life Awe Strike's kind of
+effect gives as a later event. 120.4d's example has it in the damage event, so the test uses
+counters now, and `r615_5_life_gained_for_the_damage_prevented_is_in_the_damage_event` is new.
+
+@REFTEST@
+
+## Harness (`crates/mtg-replace-compare`)
+
+- Labels of the reference's old readings removed: the life floor, Kalitas's Zombie with a
+  dying Grumgully's counter, permanents entering with one that paid a cost. A difference
+  there is a finding now.
+- `replacing-instructions-run-as-the-effect-applies` has a new shape: consecutive groups of
+  ours that together are exactly one group of the reference, all but at most one of them a
+  replacing instruction's (moves to one zone, or tokens entering). Same events, same game
+  afterwards. It also takes "If this creature would be destroyed, exile it instead", which
+  the reference applies as a changed destination.
+- The old label for that reading accepted any order of the groups when a sequence had moved,
+  and so hid an engine bug (below). The new one can't.
+- Five scenarios: Worship with a lifelink blocker, 120.4d's Worship and Awe Strike example,
+  Kalitas and Grumgully dying together, Rescuer Sphinx returning Grumgully, Stunning
+  Reversal with a creature dying in the same check.
+
+## Engine bug found and fixed (1)
+
+**A replaced loss of the game drew its cards before the rest of the state-based check** (CR
+121.7, 704.3, 614.6). "The next time you would lose the game this turn, instead draw seven
+cards and your life total becomes 1" (Stunning Reversal), Nira, Hellkite Duelist and Lich's
+Mirror. 121.7: "if there are any parts of the original event that haven’t been replaced,
+those parts occur first, then the card draws happen one at a time", and a check's actions
+are "a single event" (704.3). Ours drew first, so an opponent's Razorkin Needlehead ("Whenever
+an opponent draws a card, this creature deals 1 damage to them") dying in the same check saw
+all seven draws and killed the player Stunning Reversal had just saved. Now what comes before the
+draws (Lich's Mirror's shuffle) is part of the event, and the draws and what follows them
+come after the whole check, or after the other players' losses for a loss an effect causes
+(`Game::lose_game_together`, `Game::finish_losses`, `draw_rules::split_at_draws`).
+Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (@NOFIX@). Found in the log of
+`r400_examples::a_loss_replacement_that_moves_nothing_applies_though_its_source_dies_at_the_same_time`.
+
+## Counts
+
+(compared / agree / disagree / trivial / skipped)
+
+@COUNTS@
+
+## Register
+
+- `life-floor-counts-life-gained-in-the-same-damage-event`: provisional → **decided by the
+  rules** (120.4d's example is the case). Engine unchanged.
+- `first-draw-in-draw-step-is-a-card-drawn`: provisional → **decided by the rules** (121.1,
+  121.4, 104.3c). Engine unchanged. No ruling or answer speaks of the empty library itself;
+  it follows from the definition of drawing. Easy to set back to provisional.
+- `replacing-instructions-run-as-the-effect-applies`: stays decided; the reference now reads
+  it our way, and the entry covers the draws after a replaced loss.
+- `as-enters-choices-that-move-nothing-may-take-leaving-objects`: stays **provisional**;
+  sources added, and the reference independently reads 614.13a the same way.
+
+## Left
+
+@LEFT@

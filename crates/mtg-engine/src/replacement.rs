@@ -3092,8 +3092,17 @@ impl Game {
                 if !matches!(ev, ReplEvent::Draw { .. } | ReplEvent::Action { .. })
                     && crate::draw_rules::draws_cards(&effect)
                 {
+                    // What it does before the draws ("instead shuffle your hand, your
+                    // graveyard, and all permanents you own into your library, then draw
+                    // seven cards") is part of the event (CR 614.6).
+                    let (first, rest) = crate::draw_rules::split_at_draws(*effect);
+                    if let Some(first) = first {
+                        self.repl_context.push(applied.to_vec());
+                        self.rider_scope(|g| g.exec(&first, &mut c));
+                        self.repl_context.pop();
+                    }
                     c.repl_applied = applied.to_vec();
-                    self.post_replacement_effects.push((c, *effect));
+                    self.post_replacement_effects.push((c, rest));
                     return vec![];
                 }
                 self.repl_context.push(applied.to_vec());
