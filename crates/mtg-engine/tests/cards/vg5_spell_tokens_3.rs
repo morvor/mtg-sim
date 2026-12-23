@@ -286,17 +286,20 @@ fn a_token_for_each_card_or_permanent_of_each_player() {
         // 'When this token dies, you gain 1 life.'" (Turn Stones, the Pestfinder's prepare
         // spell.)
         ("Eccentric Pestfinder // Turn Stones", |t, n| {
-            cr!("723.3a", "723.3c", "700.4");
+            cr!("723.3a", "723.3c", "700.4", "603.4");
             *t = TestGame::new(3);
             t.g.gain_life(P0, 1);
             t.advance_to(P1, Step::PrecombatMain);
             let e = t.battlefield(P0, n);
             t.advance_to(P1, Step::End);
-            t.resolve_all();
-            assert!(t.obj_now(e).prepared.is_none(), "not this turn");
+            t.settle();
+            assert_eq!(t.stack_len(), 0, "not this turn: it doesn't trigger");
             t.advance_to(P2, Step::PrecombatMain);
+            assert!(t.obj_now(e).prepared.is_none());
             t.g.gain_life(P0, 1);
             t.advance_to(P2, Step::End);
+            t.settle();
+            assert_eq!(t.stack_len(), 1);
             t.resolve_all();
             assert!(t.obj_now(e).prepared.is_some(), "you gained life this turn");
             t.advance_to(P0, Step::PrecombatMain);
