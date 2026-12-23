@@ -8,6 +8,7 @@ pub use super::vg4b_common::{
     crew, draws, enter_together, exactly, last_targets, mode, roll, saddle, unlock, wrath,
 };
 pub use super::vg4d_common::*;
+pub use super::vg4f_common::{choice_bounds, only_p0_looks, plain, target_bounds};
 pub use mtg_engine::ability::AbilityKind;
 pub use mtg_engine::library::{scry, surveil};
 
@@ -177,11 +178,39 @@ pub fn could_block(t: &mut TestGame, a: ObjectId, b: ObjectId) -> bool {
     r
 }
 
-/// Whether declaring exactly this attack would be legal now (CR 508.1).
+/// P0's `attackers` attack P1: for each, whether `b` could block it (it doesn't). Combat
+/// ends.
+pub fn blockable<const N: usize>(
+    t: &mut TestGame,
+    attackers: [ObjectId; N],
+    b: ObjectId,
+) -> [bool; N] {
+    attack_n(t, &attackers, 0);
+    t.advance_to(P0, Step::DeclareBlockers);
+    let r = attackers.map(|a| super::vg4f_common::could_block(t, b, a));
+    end_combat(t);
+    r
+}
+
+/// Whether the active player's creatures could attack exactly like this in a combat phase
+/// starting now, or in this one before attackers are declared (CR 508.1), all opponents being
+/// defending players.
 pub fn legal_attack(t: &mut TestGame, decl: &[(ObjectId, Entity)]) -> bool {
+    use mtg_engine::combat::{attack_declaration_legal, attack_options, CombatState};
     t.g.recompute();
-    let options = mtg_engine::combat::attack_options(&t.g);
-    mtg_engine::combat::attack_declaration_legal(&t.g, &options, decl)
+    let mut g = t.g.clone();
+    if g.combat.is_none() {
+        let ap = g.turn.active;
+        g.combat = Some(CombatState {
+            attacking_player: Some(ap),
+            attacking_players: vec![ap],
+            defending_players: g.opponents(ap),
+            ..Default::default()
+        });
+    }
+    let decl: Vec<_> = decl.iter().map(|(a, e)| (g.current(*a), *e)).collect();
+    let options = attack_options(&g);
+    attack_declaration_legal(&g, &options, &decl)
 }
 
 /// Keeps P0's next `n` scryed cards on the bottom: queues the answer for `cards`.
@@ -265,6 +294,18 @@ pub fn pings_n(t: &mut TestGame, id: ObjectId, to: Entity, n: usize) {
     t.g.deal_damage(id, to, 1, false);
     stacked(t, n, "noncombat damage was dealt");
     t.resolve_all();
+}
+
+/// P1's `id` attacks P0 in P1's next turn; nothing triggers, for the attack or for the
+/// combat damage it deals.
+pub fn p1_strikes_quietly(t: &mut TestGame, id: ObjectId) {
+    next_main(t, P1);
+    attack_n(t, &[id], 0);
+    let life = t.life(P0);
+    t.advance_to(P1, Step::CombatDamage);
+    assert!(t.life(P0) < life, "combat damage was dealt");
+    stacked(t, 0, "an opponent's creature dealt combat damage");
+    end_combat(t);
 }
 
 /// P1 attacks P0 with `id` in its next turn; no ability triggers for it.

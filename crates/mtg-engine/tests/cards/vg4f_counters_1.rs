@@ -23,10 +23,11 @@ fn combat_counters_with_a_condition() {
             assert_eq!((t.pt(b), p1(t, b)), ((3, 3), 0));
             quiet(t, P1, COMBAT);
             assert_eq!(t.pt(b), (2, 2), "until end of turn");
-            // P0 scries on P1's turn, and P1 on P0's: P0 hasn't scried this turn.
+            // P0 scries on P1's turn, and P1 does both on P0's: P0 hasn't this turn.
             cast_resolve(t, P0, "Opt", &[]);
             at(t, P0, Step::PrecombatMain);
             cast_resolve(t, P1, "Opt", &[]);
+            cast_resolve(t, P1, "Consider", &[]);
             t.answer_targets(P0, &[obj(b)]);
             at(t, P0, COMBAT);
             assert_eq!((t.pt(b), p1(t, b)), ((3, 3), 0));
@@ -38,10 +39,11 @@ fn combat_counters_with_a_condition() {
             assert_eq!((t.pt(b), p1(t, b)), ((3, 3), 1), "instead");
             next_main(t, P0);
             cast_resolve(t, P0, "Consider", &[]);
-            assert_eq!(surveils(t), vec![1]);
+            cast_resolve(t, P0, "Consider", &[]);
+            assert_eq!(surveils(t), vec![1, 1]);
             t.answer_targets(P0, &[obj(b)]);
             at(t, P0, COMBAT);
-            assert_eq!((t.pt(b), p1(t, b)), ((4, 4), 2), "surveilled");
+            assert_eq!((t.pt(b), p1(t, b)), ((4, 4), 2), "surveilled, twice");
             at(t, P1, Step::Upkeep);
             assert_eq!(t.pt(b), (4, 4), "the counters stay");
         }),
@@ -96,6 +98,13 @@ fn combat_counters_with_a_condition() {
             trigger_at(t, P0, COMBAT, 1);
             t.resolve_all();
             assert_eq!(p1(t, c), 2);
+            // Two commanders of P0's, one of them under P1's control.
+            give(t, b, P1);
+            next_main(t, P0);
+            trigger_at(t, P0, COMBAT, 1);
+            t.resolve_all();
+            assert_eq!(p1s(t, &[c, b]), vec![3, 2]);
+            give(t, b, P0);
             ruling!(
                 "Loyal Guardian",
                 "If you don't control your commander as the lieutenant ability resolves"
@@ -104,7 +113,7 @@ fn combat_counters_with_a_condition() {
             trigger_at(t, P0, COMBAT, 1);
             give(t, kept, P1);
             moves(t, b, Zone::Exile);
-            assert_eq!((t.stack_len(), p1(t, c)), (0, 2));
+            assert_eq!((t.stack_len(), p1(t, c)), (0, 3));
         }),
         // "At the beginning of combat on your turn, if you've cast a noncreature spell this
         // turn, put a +1/+1 counter on Lockjaw. When you do, Lockjaw and up to one other
@@ -146,6 +155,14 @@ fn combat_counters_with_a_condition() {
             swing(t, P1, &[c, b]);
             assert_eq!(p1(t, c), 2);
             assert!(!could_block(t, w, c) && could_block(t, w, b));
+            // "When you do": Solemnity ("Counters can't be put on ... creatures ...").
+            t.battlefield(P0, "Solemnity");
+            next_main(t, P0);
+            cast_resolve(t, P0, "Opt", &[]);
+            let k = aimed(t);
+            swing(t, P1, &[c]);
+            assert_eq!((p1(t, c), aimed(t)), (2, k), "no reflexive trigger");
+            assert!(could_block(t, w, c));
         }),
         // "Coven — At the beginning of combat on your turn, put a +1/+1 counter on up to one
         // target creature you control. Then if you control three or more creatures with
@@ -164,6 +181,7 @@ fn combat_counters_with_a_condition() {
             assert_eq!(target_bounds(t), (0, 1));
             assert_eq!(p1s(t, &[a, b, c]), vec![1, 0, 0]);
             assert_eq!(t.hand_size(P0), 1, "0, 2 and 3, once the counter is put");
+            assert_eq!(t.hand_size(P1), 0);
             quiet(t, P1, COMBAT);
             ruling!(
                 "Leinore, Autumn Sovereign",
@@ -175,8 +193,9 @@ fn combat_counters_with_a_condition() {
             t.answer_targets(P0, &[obj(b)]);
             at(t, P0, COMBAT);
             assert_eq!((p1(t, b), t.hand_size(P0)), (1, h));
-            // No target: the ability still resolves, with 0, 3, 3 and 1.
+            // No target: the ability still resolves, with 0, 3, 3, 1 and 6.
             t.battlefield(P0, "Memnite");
+            t.battlefield(P0, "Craw Wurm");
             next_main(t, P0);
             let h = t.hand_size(P0);
             t.answer_targets(P0, &[]);
@@ -239,12 +258,17 @@ fn combat_counters_with_a_condition() {
             // Guidance 2, dominion 1.
             next_main(t, P0);
             etb(t, P0, "Llanowar Elves");
-            let h = t.hand_size(P0);
+            let e2 = etb(t, P0, "Llanowar Elves");
+            let h = [P0, P1, P2].map(|p| t.hand_size(p));
+            let k = choices(t);
             option(t, P0, 0);
             option(t, P1, 1);
             option(t, P2, 1);
             at(t, P0, COMBAT);
-            assert_eq!((t.hand_size(P0), p1(t, b)), (h + 1, 1));
+            let now = [P0, P1, P2].map(|p| t.hand_size(p));
+            assert_eq!(now, [h[0] + 1, h[1], h[2]], "you draw a card");
+            assert_eq!(p1s(t, &[b, c, e, e2]), vec![1, 0, 0, 0]);
+            assert_eq!(choices(t), k, "the Ring doesn't tempt you");
             // A tie: a card and no Ring.
             let mut t = TestGame::new(2);
             t.battlefield(P0, n);
@@ -280,11 +304,12 @@ fn combat_counters_on_your_creatures() {
             let theirs = t.battlefield(P1, "Ornithopter");
             let g = t.hand(P0, "Hill Giant");
             let bolt = t.hand(P0, "Lightning Bolt");
+            let theirs2 = t.hand(P1, "Hill Giant");
             modes(t, &[0]);
             t.answer_choose(P0, &[obj(g)]);
             at(t, P0, COMBAT);
             assert_eq!(last_modes(t), (vec![0, 1], 1, 1));
-            offered_choice(t, &[obj(g), obj(bolt)], &[]);
+            offered_choice(t, &[obj(g), obj(bolt)], &[obj(theirs2)]);
             assert_eq!(hand_ids(t, P0), vec![bolt]);
             let g = t.g.current(g);
             assert!(t.on_battlefield(g) && t.obj(g).face_down);
@@ -303,8 +328,9 @@ fn combat_counters_on_your_creatures() {
             assert_eq!(p1s(t, &[g, orn]), vec![1, 1]);
             assert_eq!(p1s(t, &[c, b, theirs, ring]), vec![0; 4]);
             assert!(is_in(t, bolt, Zone::Hand(P0)), "one mode");
-            t.lands(P0, "Mountain", 4);
+            let lands = t.lands(P0, "Mountain", 4);
             special(t, SpecialAction::TurnFaceUp { obj: g });
+            assert!(lands.iter().all(|l| tapped(t, *l)), "its mana cost");
             assert_eq!(t.obj(g).chars.name, "Hill Giant");
             assert_eq!(t.pt(g), (4, 4));
         }),
@@ -372,11 +398,16 @@ fn combat_counters_on_your_creatures() {
             let big = t.battlefield(P0, "Grizzly Bears");
             plus(t, b, 1);
             plus(t, big, 5);
+            t.g.add_counters(obj(b), "charge", 3, None);
             t.answer_targets(P0, &[obj(b)]);
             at(t, P0, COMBAT);
             offers(t, &[obj(b), obj(big)], &[obj(theirs), obj(ring)]);
             assert_eq!(p1s(t, &[b, big]), vec![2, 5]);
-            assert_eq!(t.obj_now(e).chars.name, "Hadana's Climb", "two on it");
+            assert_eq!(
+                t.obj_now(e).chars.name,
+                "Hadana's Climb",
+                "two +1/+1 counters on it"
+            );
             quiet(t, P1, COMBAT);
             t.answer_targets(P0, &[obj(b)]);
             at(t, P0, COMBAT);
@@ -386,6 +417,14 @@ fn combat_counters_on_your_creatures() {
             assert!(o.chars.is_land() && t.on_battlefield(e));
             next_main(t, P0);
             quiet(t, P0, COMBAT);
+            // More than three.
+            moves(t, e, Zone::Exile);
+            let e = t.battlefield(P0, n);
+            next_main(t, P0);
+            t.answer_targets(P0, &[obj(big)]);
+            at(t, P0, COMBAT);
+            assert_eq!(p1(t, big), 6);
+            assert_eq!(t.obj_now(e).chars.name, "Winged Temple of Orazca");
         }),
         // "At the beginning of combat on your turn, put a +1/+1 counter on target creature
         // you control. Then if that creature has toughness 6 or greater, transform this
@@ -412,6 +451,13 @@ fn combat_counters_on_your_creatures() {
             assert_eq!(t.pt(e), (3, 6));
             next_main(t, P0);
             quiet(t, P0, COMBAT);
+            // Toughness 8.
+            let e = t.battlefield(P0, n);
+            next_main(t, P0);
+            t.answer_targets(P0, &[obj(big)]);
+            at(t, P0, COMBAT);
+            assert_eq!(t.pt(big), (8, 8));
+            assert_eq!(t.obj_now(e).chars.name, "Gnarled Grovestrider");
         }),
         // "Spiritual Leader — At the beginning of combat on your turn, put a +1/+1 counter on
         // target creature."
@@ -462,13 +508,15 @@ fn combat_counters_on_your_creatures() {
             at(t, P0, COMBAT);
             assert!(t.in_graveyard(P0, n));
             assert_eq!(p1s(t, &[b, b2]), vec![2, 2]);
-            // Without a counter to remove (kept alive by an Anthem): "if you do" fails.
+            // Without a +1/+1 counter to remove (kept alive by an Anthem): "if you do" fails.
             t.battlefield(P0, "Glorious Anthem");
             let c = t.battlefield(P0, n);
+            t.g.add_counters(obj(c), "charge", 1, None);
             next_main(t, P0);
             t.answer_yes(P0, true);
             at(t, P0, COMBAT);
             assert_eq!(p1s(t, &[c, b, b2]), vec![0, 2, 2]);
+            assert_eq!(t.counters(c, "charge"), 1);
         }),
     ]);
 }

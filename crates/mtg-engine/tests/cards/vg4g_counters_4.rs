@@ -29,12 +29,12 @@ fn counters_when_you_attack() {
             next_main(t, P0);
             // Nine permanents.
             attacks(t, &[b, g], 1);
-            assert_eq!(ns(t, [b, g, theirs]), [1, 1, 0]);
+            assert_eq!(ns(t, [b, g, theirs, e]), [1, 1, 0, 0]);
             assert!(!t.g.players[0].has_citys_blessing);
             next_main(t, P0);
             t.battlefield(P0, "Wastes");
             attacks(t, &[b], 1);
-            assert_eq!(ns(t, [b, g, theirs]), [3, 3, 0], "two instead");
+            assert_eq!(ns(t, [b, g, theirs, e]), [3, 3, 0, 0], "two instead");
             for l in ls {
                 dying(t, l, 0);
             }
@@ -52,6 +52,7 @@ fn counters_when_you_attack() {
             let h = t.battlefield(P0, "Suntail Hawk");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Suntail Hawk");
+            let ring = t.battlefield(P0, "Sol Ring");
             p1_attacks_quietly(t, theirs);
             next_main(t, P0);
             attacks(t, &[b], 0);
@@ -65,11 +66,13 @@ fn counters_when_you_attack() {
             t.answer_choose_moved(P0, &[obj(c)]);
             aim(t, b);
             attack_n(t, &[te, h, b], 1);
+            let hand = hand_ids(t, P1);
             t.resolve();
+            assert!(!hand.is_empty() && hand_ids(t, P1) == hand);
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
             assert_eq!(t.hand_size(P0), 1);
             stacked(t, 1, "a nonland card was discarded");
-            offers(t, &[obj(te), obj(h), obj(b)], &[obj(theirs)]);
+            offers(t, &[obj(te), obj(h), obj(b)], &[obj(theirs), obj(ring)]);
             t.resolve_all();
             assert_eq!(ns(t, [te, h, b, theirs]), [0, 0, 1, 0]);
             // A land card.
@@ -127,6 +130,14 @@ fn counters_when_you_attack() {
             assert_eq!(t.life(P0), life + 6, "a 6/6 with lifelink");
             next_turn(t);
             assert!(!kw(t, g, K::Lifelink), "until end of turn");
+            next_main(t, P0);
+            for _ in 0..4 {
+                sac(t, P0, "Forest");
+            }
+            aim(t, b);
+            attacks(t, &[b, g], 1);
+            assert_eq!(ns(t, [b, g]), [6, 3], "four");
+            assert!(kw(t, b, K::Lifelink) && !kw(t, g, K::Lifelink));
         }),
         // "When this enchantment enters, learn."
         // "Whenever you attack, put a +1/+1 counter on target attacking creature and untap
@@ -179,6 +190,11 @@ fn counters_when_you_attack() {
             assert_eq!(strikes(t, g), (false, false));
             next_turn(t);
             assert_eq!(strikes(t, b), (false, false), "until end of turn");
+            next_main(t, P0);
+            with_p1p1_on(t, b, 1);
+            aim(t, b);
+            attacks(t, &[b, g], 1);
+            assert_eq!((n1(t, b), strikes(t, b)), (3, (false, true)), "three");
         }),
         // "Flying, vigilance"
         // "Battalion — Whenever Captain America and at least two other creatures attack, put a
@@ -203,6 +219,9 @@ fn counters_when_you_attack() {
             assert!(t.on_battlefield(b));
             next_turn(t);
             assert_eq!(ind(t), [false; 4], "until end of turn");
+            next_main(t, P0);
+            attacks(t, &[c, b, g, w], 1);
+            assert_eq!(ns(t, [c, b, g, w]), [2, 2, 2, 1], "with three others");
         }),
         // "Flying, lifelink"
         // "Battalion — Whenever Falcon and at least two other creatures attack, put a +1/+1
@@ -224,7 +243,11 @@ fn counters_when_you_attack() {
             attacks(t, &[c, b, g], 1);
             assert_eq!(ns(t, [c, b, g, w]), [1, 0, 0, 0]);
             assert_eq!(scries(t), [1]);
+            assert!(only_p0_looks(t));
             assert!(at_bottom(t, top) && super::vg3_common::top(t, P0) == under);
+            next_main(t, P0);
+            attacks(t, &[c, b, g, w], 1);
+            assert_eq!(n1(t, c), 2, "with three others");
         }),
     ]);
 }
@@ -243,14 +266,19 @@ fn counters_on_others_when_this_creature_attacks() {
             t.battlefield(P0, "Elvish Warrior");
             t.battlefield(P0, "Elvish Ranger");
             let w = t.battlefield(P0, "Watchwolf");
+            t.battlefield(P0, "Watchwolf");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Llanowar Elves");
             t.battlefield(P1, "Watchwolf");
             attacks(t, &[w], 0);
             next_main(t, P0);
-            let size = t.hand_size(P0);
+            let size = [P0, P1].map(|p| t.hand_size(p));
             attacks(t, &[v], 1);
             assert_eq!(ns(t, [v, e, w, theirs]), [3, 3, 3, 0], "three Elves");
-            assert_eq!(t.hand_size(P0), size + 2, "two Wolves");
+            assert_eq!(n1(t, ring), 0);
+            // Voja is a Wolf, too.
+            let now = [P0, P1].map(|p| t.hand_size(p));
+            assert_eq!(now, [size[0] + 3, size[1]], "three Wolves");
         }),
         // "Lifelink"
         // "Whenever Captain America attacks, put a +1/+1 counter on another target creature
@@ -282,10 +310,12 @@ fn counters_on_others_when_this_creature_attacks() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             t.advance_to(P0, Step::BeginningOfCombat);
+            assert!(legal_attack(t, &[(h, pl(P1)), (b, pl(P1))]));
             assert!(!legal_attack(t, &[(b, pl(P1))]), "Hulk attacks if able");
             attacks(t, &[h, b], 1);
-            assert_eq!(ns(t, [h, b, g, theirs]), [0, 1, 1, 0]);
+            assert_eq!(ns(t, [h, b, g, theirs, ring]), [0, 1, 1, 0, 0]);
             end_combat(t);
             next_main(t, P0);
             t.g.tap(h);
@@ -319,6 +349,7 @@ fn counters_on_others_when_this_creature_attacks() {
             let r = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             let animate = |t: &mut TestGame| {
                 for l in ["Wastes", "Mountain", "Plains"] {
                     t.battlefield(P0, l);
@@ -332,7 +363,7 @@ fn counters_on_others_when_this_creature_attacks() {
             animate(t);
             aim(t, r);
             attacks(t, &[r], 1);
-            offers(t, &[obj(r), obj(b)], &[obj(theirs)]);
+            offers(t, &[obj(r), obj(b)], &[obj(theirs), obj(ring)]);
             assert_eq!((ns(t, [r, b]), t.pt(r)), ([1, 0], (3, 3)));
             next_main(t, P0);
             assert!(!t.obj(r).is_creature() && n1(t, r) == 1);
@@ -385,7 +416,11 @@ fn counters_on_others_when_this_creature_attacks() {
             ruling!("Turtle Van", "To double the number of +1/+1 counters on a creature, put a number of +1/+1 counters on it equal to the number it already has.");
             let v = t.battlefield(P0, n);
             let idle = t.battlefield(P0, "Horned Turtle");
-            let mut last = idle;
+            // Another creature attacks after someone crewed the Vehicle.
+            let mut last = t.battlefield(P0, "Hill Giant");
+            crew(t, v, &[last]);
+            attacks(t, &[idle], 0);
+            next_main(t, P0);
             // Each has one counter before: 1 + 1, doubled or not.
             for (c, k) in [
                 ("Grizzly Bears", 2),
@@ -394,6 +429,7 @@ fn counters_on_others_when_this_creature_attacks() {
                 ("Phantom Ninja", 4),
             ] {
                 let x = with_p1p1(t, P0, c, 1);
+                t.g.add_counters(obj(x), "charge", 1, None);
                 let y = t.battlefield(P0, "Hill Giant");
                 crew(t, v, &[x, y]);
                 aim(t, x);
@@ -401,6 +437,7 @@ fn counters_on_others_when_this_creature_attacks() {
                 attacks(t, &[v], 1);
                 offers(t, &[obj(x), obj(y)], &[obj(v), obj(idle), obj(last)]);
                 assert_eq!((n1(t, x), n1(t, y)), (k, 0), "{c}");
+                assert_eq!(t.counters(x, "charge"), 1, "+1/+1 counters only");
                 last = x;
                 next_main(t, P0);
             }
@@ -421,11 +458,15 @@ fn counters_on_others_when_this_creature_attacks() {
             t.answer_targets(P0, &[obj(v), obj(theirs)]);
             attacks(t, &[l], 1);
             offers(t, &[obj(l), obj(v), obj(m), obj(theirs)], &[obj(b)]);
+            assert_eq!(target_bounds(t), (0, 2), "of four");
             assert_eq!(ns(t, [v, theirs, l, m, b]), [1, 1, 0, 0, 0]);
             // Saddled only until that turn's end.
             next_main(t, P0);
             attacks(t, &[l], 0);
             end_combat(t);
+            next_main(t, P0);
+            saddle(t, l, &[b]);
+            attacks(t, &[m], 0);
             next_main(t, P0);
             saddle(t, l, &[b]);
             t.answer_targets(P0, &[obj(m)]);
@@ -449,6 +490,7 @@ fn counters_on_others_when_this_creature_attacks() {
             let m = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             for c in ["Forest", "Grizzly Bears", "Sol Ring", "Lightning Bolt"] {
                 t.graveyard(P0, c);
             }
@@ -460,7 +502,7 @@ fn counters_on_others_when_this_creature_attacks() {
             next_main(t, P0);
             aim(t, theirs);
             attacks(t, &[m], 1);
-            offers(t, &[obj(m), obj(b), obj(theirs)], &[pl(P1)]);
+            offers(t, &[obj(m), obj(b), obj(theirs)], &[obj(ring), pl(P1)]);
             assert_eq!(ns(t, [theirs, m, b]), [1, 0, 0]);
             next_main(t, P0);
             aim(t, b);
@@ -468,6 +510,12 @@ fn counters_on_others_when_this_creature_attacks() {
             t.g.move_object(fourth, Zone::Exile, MoveCause::Effect, None);
             t.resolve_all();
             assert_eq!(ns(t, [theirs, m, b]), [1, 0, 0], "three as it resolves");
+            next_main(t, P0);
+            t.graveyard(P0, "Forest");
+            t.graveyard(P0, "Forest");
+            aim(t, b);
+            attacks(t, &[m], 1);
+            assert_eq!(ns(t, [theirs, m, b]), [1, 0, 1], "five");
         }),
         // "Whenever Winter Soldier attacks, return target creature card with mana value less
         // than or equal to Winter Soldier's power from your graveyard to the battlefield. If a
@@ -490,7 +538,7 @@ fn counters_on_others_when_this_creature_attacks() {
                 &[obj(b), obj(hero)],
                 &[obj(g), obj(cameo), obj(theirs), obj(x)],
             );
-            assert!(t.on_battlefield(hero));
+            assert!(plain(t, hero));
             assert_eq!((n1(t, hero), t.pt(hero)), (1, (4, 4)), "a Hero");
             // His power is 4 now: Hill Giant's mana value.
             next_main(t, P0);
@@ -637,11 +685,13 @@ fn counters_on_this_creature_when_it_attacks() {
             for (i, x) in [b, ring].into_iter().enumerate() {
                 next_main(t, P0);
                 let size = t.hand_size(P0);
+                let theirs = t.hand_size(P1);
                 may_sac(t, Some(x));
                 attacks(t, &[v], 1);
                 among(t, &last_offered(t), &[obj(x), obj(g)], &not.map(obj));
                 assert!(!t.on_battlefield(x) && t.on_battlefield(g));
                 assert_eq!((n1(t, v), t.hand_size(P0)), (i as u32 + 1, size + 1));
+                assert_eq!(t.hand_size(P1), theirs, "you draw");
             }
         }),
         // "Flying"
@@ -687,6 +737,7 @@ fn counters_when_it_enters_or_attacks() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             let a = enters(t, P0, n, 1);
             assert_eq!(ns(t, [a, b, g, theirs]), [0, 1, 1, 0]);
             assert_eq!(lives(t), [22, 20]);
@@ -694,7 +745,7 @@ fn counters_when_it_enters_or_attacks() {
             attacks(t, &[b], 0);
             next_main(t, P0);
             attacks(t, &[a], 1);
-            assert_eq!(ns(t, [a, b, g, theirs]), [0, 2, 2, 0]);
+            assert_eq!(ns(t, [a, b, g, theirs, ring]), [0, 2, 2, 0, 0]);
             assert_eq!(lives(t)[0], 25, "three others");
         }),
         // "Whenever Haliya enters or attacks, put a +1/+1 counter on target creature you
@@ -707,15 +758,17 @@ fn counters_when_it_enters_or_attacks() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             aim(t, b);
             let h = enters(t, P0, n, 1);
-            offers(t, &[obj(b), obj(g)], &[obj(theirs)]);
+            offers(t, &[obj(b), obj(g)], &[obj(theirs), obj(ring)]);
+            enters(t, P0, "Memnite", 0);
             assert_eq!(ns(t, [h, b, g]), [0, 1, 0]);
             strikes(t, P1, &[g], 0);
             next_main(t, P0);
             aim(t, h);
             attacks(t, &[h], 1);
-            offers(t, &[obj(h), obj(b), obj(g)], &[obj(theirs)]);
+            offers(t, &[obj(h), obj(b), obj(g)], &[obj(theirs), obj(ring)]);
             assert_eq!(ns(t, [h, b, g]), [1, 1, 0]);
             let size = t.hand_size(P0);
             t.advance_to(P0, Step::CombatDamage);
@@ -747,7 +800,8 @@ fn counters_when_it_enters_or_attacks() {
             assert!(!t.on_battlefield(ring));
             assert_eq!((t.stack_len(), n1(t, b)), (1, 0), "when you do");
             t.resolve();
-            assert_eq!(ns(t, [h, b, theirs]), [1, 1, 0]);
+            assert_eq!(ns(t, [h, b, theirs, an]), [1, 1, 0, 0]);
+            enters(t, P0, "Memnite", 0);
             attacks(t, &[b], 0);
             next_main(t, P0);
             may_sac(t, None);
@@ -789,6 +843,7 @@ fn counters_when_it_enters_or_attacks() {
             among(t, &last_offered(t), &[], &[obj(h)]);
             assert!(!t.on_battlefield(ring));
             assert_eq!(ns(t, [h, b, g]), [2, 0, 0]);
+            enters(t, P0, "Memnite", 0);
             attacks(t, &[g], 0);
             next_main(t, P0);
             may_sac(t, None);

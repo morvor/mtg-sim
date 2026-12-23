@@ -69,6 +69,8 @@ fn counters_whenever_a_permanent_enters() {
             t.settle();
             moves(t, b3, Zone::Exile);
             assert_eq!(t.hand_size(P0), 2);
+            let w = etb(t, P0, "Craw Wurm");
+            assert_eq!((p1(t, w), t.hand_size(P0)), (0, 3), "power 6");
         }),
         // "Whenever a creature you control with power 5 or greater enters, you may put two
         // +1/+1 counters on it."
@@ -79,16 +81,21 @@ fn counters_whenever_a_permanent_enters() {
                 "The ability checks that creature's power only once: when that creature enters."
             );
             t.battlefield(P0, n);
-            etb(t, P0, "Air Elemental");
+            let a = etb(t, P0, "Air Elemental");
             etb(t, P1, "Spined Wurm");
-            assert_eq!(asked_yes(t, P0), 0, "power 4; an opponent's");
+            // A 7/11 Vehicle.
+            etb(t, P0, "Consulate Dreadnought");
+            assert_eq!(asked_yes(t, P0), 0, "power 4; an opponent's; no creature");
+            // Too late: it's on the battlefield already.
+            plus(t, a, 2);
+            assert_eq!(asked_yes(t, P0), 0);
             t.answer_yes(P0, true);
             let w = etb(t, P0, "Spined Wurm");
             assert_eq!(p1(t, w), 2);
             t.answer_yes(P0, false);
             let w = etb(t, P0, "Spined Wurm");
             assert_eq!((asked_yes(t, P0), p1(t, w)), (2, 0), "declined");
-            // Its power is 1 by the time the ability resolves.
+            // Its power is 2 by the time the ability resolves.
             t.answer_yes(P0, true);
             let w = t.enter(P0, "Spined Wurm");
             t.settle();
@@ -101,6 +108,9 @@ fn counters_whenever_a_permanent_enters() {
             t.answer_yes(P0, true);
             let a = etb(t, P0, "Air Elemental");
             assert_eq!(p1(t, a), 2);
+            t.answer_yes(P0, true);
+            let w = etb(t, P0, "Vorstclaw");
+            assert_eq!(p1(t, w), 2, "power 8");
         }),
         // "Whenever a face-down permanent you control enters and whenever this creature or
         // another permanent you control is turned face up, put a +1/+1 counter on this
@@ -135,6 +145,16 @@ fn counters_whenever_a_permanent_enters() {
             t.g.flush_events();
             t.resolve_all();
             assert_eq!((p1(t, s), p1(t, c)), (1, 3));
+            // "This creature or another permanent": a second Inspector, turned face up.
+            jump(t, P0);
+            let c2 = t.battlefield(P0, n);
+            assert!(mtg_engine::facedown::turn_face_down(&mut t.g, c2));
+            t.g.recompute();
+            assert_eq!(p1s(t, &[c, c2]), vec![3, 0]);
+            assert!(mtg_engine::facedown::turn_face_up(&mut t.g, c2, false));
+            t.settle();
+            t.resolve_all();
+            assert_eq!(p1s(t, &[c, c2]), vec![4, 1]);
         }),
         // "Landfall — Whenever a land you control enters, put a +1/+1 counter on target
         // creature you control."
@@ -178,7 +198,7 @@ fn counters_whenever_a_permanent_enters() {
         // "Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature.
         // It gains flying until end of turn."
         ("Fearless Fledgling", |t, n| {
-            cr!("702.9a");
+            cr!("611.2a");
             let c = t.battlefield(P0, n);
             let (b, ..) = board(t);
             etb(t, P1, "Forest");
@@ -327,6 +347,7 @@ fn counters_whenever_a_creature_attacks() {
             swing(t, P1, &[b]);
             assert_eq!(p1s(t, &[b, c]), vec![1, 7]);
             assert_eq!(surveils(t), vec![3], "every counter on it");
+            assert!(only_p0_looks(t));
             at(t, P1, Step::PrecombatMain);
             swing(t, P0, &[theirs]);
             assert_eq!(p1(t, theirs), 0, "an opponent's");
@@ -345,6 +366,7 @@ fn counters_whenever_a_creature_attacks() {
             etb(t, P0, n);
             let b2 = with_p1p1(t, P0, "Grizzly Bears", 2);
             let plain = t.battlefield(P0, "Memnite");
+            t.g.add_counters(obj(plain), "charge", 1, None);
             let theirs = with_p1p1(t, P1, "Memnite", 1);
             // 3 + 4 + 1 combat damage to P1; two abilities.
             t.advance_to(P0, Step::PrecombatMain);
@@ -406,7 +428,7 @@ fn counters_whenever_combat_damage_is_dealt() {
             at(t, P1, Step::PrecombatMain);
             swing(t, P0, &[their_gamma]);
             assert_eq!(p1(t, c), 8, "an opponent's");
-            // Damage to a creature: Abomination blocked by a Wall.
+            // Damage to a creature: White Widow blocked by a Wall.
             let wall = t.battlefield(P1, "Wall of Stone");
             next_main(t, P0);
             combat(t, &[(widow, pl(P1))], &[(wall, widow)]);
@@ -423,10 +445,14 @@ fn counters_whenever_combat_damage_is_dealt() {
             let c = t.battlefield(P0, n);
             let (b, theirs, _) = board(t);
             let ox = t.battlefield(P0, "Pillarfield Ox");
-            let wall = t.battlefield(P1, "Wall of Stone");
-            // To a player, and to a creature.
-            combat(t, &[(b, pl(P1)), (ox, pl(P1))], &[(wall, ox)]);
-            assert_eq!(p1s(t, &[b, ox, c, wall]), vec![2, 2, 0, 0]);
+            let giant = t.battlefield(P1, "Hill Giant");
+            let three = t.battlefield(P0, "Hill Giant");
+            // To a player, and to a creature, which deals damage too and isn't P0's.
+            let all = [(b, pl(P1)), (ox, pl(P1)), (three, pl(P1))];
+            combat(t, &all, &[(giant, ox)]);
+            assert_eq!(p1s(t, &[b, ox, three, c]), vec![2, 2, 3, 0]);
+            assert_eq!((damage(t, ox), damage(t, giant)), (3, 2));
+            assert_eq!(p1(t, giant), 0, "a creature you control");
             hits(t, b, pl(P1), 3);
             assert_eq!(p1(t, b), 2, "noncombat damage");
             at(t, P1, Step::PrecombatMain);
@@ -444,7 +470,7 @@ fn counters_whenever_combat_damage_is_dealt() {
         // player, that player discards a card."
         ("Oona's Blackguard", |t, n| {
             cr!("701.9a", "701.9b");
-            let c = t.battlefield(P0, n);
+            t.battlefield(P0, n);
             let (b, theirs, _) = board(t);
             // "Each other Rogue creature you control enters with an additional +1/+1 counter on
             // it."
@@ -456,9 +482,13 @@ fn counters_whenever_combat_damage_is_dealt() {
             t.hand(P0, "Forest");
             t.answer_choose(P1, &[obj(lose)]);
             next_main(t, P0);
+            let h1 = t.hand_size(P1);
+            swing(t, P1, &[b]);
+            assert_eq!(t.hand_size(P1), h1, "without a counter");
+            next_main(t, P0);
             let (h0, h1) = (t.hand_size(P0), t.hand_size(P1));
-            swing(t, P1, &[c, b, rogue]);
-            assert_eq!(t.hand_size(P1), h1 - 1, "only the one with a counter");
+            swing(t, P1, &[rogue]);
+            assert_eq!(t.hand_size(P1), h1 - 1);
             assert_eq!(t.zone(lose), Zone::Graveyard(P1), "that player chooses");
             assert_eq!(t.zone(keep), Zone::Hand(P1));
             hits(t, rogue, pl(P1), 1);
@@ -517,10 +547,12 @@ fn counters_whenever_combat_damage_is_dealt() {
             assert_eq!(p1(t, b), 3, "noncombat damage");
             set_life(t, P1, 100);
             // Renowned now: doubled, and renown 1 does nothing more. Hill Giant isn't.
+            t.g.add_counters(obj(b), "charge", 1, None);
             let g = t.battlefield(P0, "Hill Giant");
             plus(t, g, 2);
             swing_next_turn(t, P1, &[b, g]);
             assert_eq!(p1s(t, &[b, g, c]), vec![6, 3, 0]);
+            assert_eq!(t.counters(b, "charge"), 1, "+1/+1 counters only");
             // P1's own: renown 1 of Topan Freeblade, then nothing doubles.
             at(t, P1, Step::PrecombatMain);
             swing(t, P0, &[theirs]);
@@ -545,6 +577,7 @@ fn counters_whenever_a_creature_dies() {
         // "Whenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1
         // counter on that creature."
         ("Vampiric Embrace", |t, n| {
+            interp!("vampiric-embrace-counter-on-the-enchanted-creature");
             let (b, theirs, _) = board(t);
             let wurm = t.battlefield(P1, "Vorstclaw");
             let spared = t.battlefield(P1, "Hill Giant");
@@ -556,7 +589,10 @@ fn counters_whenever_a_creature_dies() {
             hits(t, other, obj(spared), 1);
             kill(t, spared);
             kill(t, theirs);
-            assert_eq!(p1(t, b), 0, "not dealt damage by it");
+            let jace = t.battlefield(P1, "Jace Beleren");
+            hits(t, b, obj(jace), 3);
+            assert!(!t.on_battlefield(jace), "a planeswalker");
+            assert_eq!(p1(t, b), 0, "no creature dealt damage by it");
             kill(t, wurm);
             assert_eq!(p1s(t, &[b, other]), vec![1, 0], "the enchanted creature");
             // Dealt damage in an earlier turn; exiled.
@@ -585,6 +621,7 @@ fn counters_whenever_a_creature_dies() {
             assert_eq!((p1(t, c), t.hand_size(P0)), (0, 0), "a token that dies");
             kill(t, theirs[0]);
             assert_eq!((p1(t, c), t.hand_size(P0)), (1, 1), "any player's");
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             kill(t, mine[1]);
             assert_eq!((p1(t, c), t.hand_size(P0)), (1, 1), "once each turn");
             next_turn(t);
@@ -631,6 +668,7 @@ fn counters_whenever_a_creature_dies() {
             let (b, theirs, ring) = board(t);
             plus(t, theirs, 1);
             plus(t, ring, 1);
+            t.g.add_counters(obj(b), "charge", 1, None);
             for x in [b, theirs, ring] {
                 kill(t, x);
             }

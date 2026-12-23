@@ -63,6 +63,7 @@ fn counters_when_a_spell_of_a_kind_is_cast() {
             assert!(t.in_graveyard(P0, "Diregraf Ghoul"));
             assert_eq!(ns(t, [a, i, b, k, theirs]), [1, 1, 0, 0, 0]);
             assert!(kw(t, a, K::Menace) && kw(t, i, K::Menace) && !kw(t, b, K::Menace));
+            assert!(!kw(t, k, K::Menace) && !kw(t, theirs, K::Menace));
             assert!(!kw(t, a, K::Vigilance), "not a white spell");
             // One creature can't block it.
             let w = t.battlefield(P1, "Aegis Turtle");
@@ -84,7 +85,7 @@ fn counters_when_a_spell_of_a_kind_is_cast() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             // Her front face has only prowess.
-            casts(t, P0, "Sol Ring", &[], 1);
+            let ring = casts(t, P0, "Sol Ring", &[], 1);
             assert_eq!(ns(t, [m, b]), [0, 0]);
             for l in ["Wastes", "Wastes", "Mountain", "Plains", "Plains"] {
                 t.battlefield(P0, l);
@@ -97,7 +98,7 @@ fn counters_when_a_spell_of_a_kind_is_cast() {
             assert_eq!(ns(t, [m, b, mem]), [0, 0, 0]);
             // Prowess and this ability.
             casts(t, P0, "Bonesplitter", &[], 2);
-            assert_eq!(ns(t, [m, b, mem, theirs]), [0, 1, 1, 0]);
+            assert_eq!(ns(t, [m, b, mem, theirs, ring]), [0, 1, 1, 0, 0]);
             assert_eq!(t.pt(m), (6, 6), "a 4/4, prowess twice this turn");
         }),
         // "Whenever you cast an artifact or Lesson spell, put a +1/+1 counter on Sokka."
@@ -120,7 +121,7 @@ fn counters_when_a_spell_of_a_kind_is_cast() {
             let z = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
-            casts(t, P0, "Bloodstone Cameo", &[], 0);
+            let cameo = casts(t, P0, "Bloodstone Cameo", &[], 0);
             casts(t, P0, "Weave Fate", &[], 0);
             p1_casts(t, "Gilded Sentinel", &[], 0);
             assert_eq!(ns(t, [z, b]), [0, 0]);
@@ -128,6 +129,7 @@ fn counters_when_a_spell_of_a_kind_is_cast() {
             assert_eq!(ns(t, [z, b, theirs, g]), [1, 1, 0, 0], "mana value 4");
             casts(t, P0, "Stone Golem", &[], 1);
             assert_eq!(ns(t, [z, b, theirs, g]), [2, 2, 0, 1], "mana value 5");
+            assert_eq!(n1(t, cameo), 0, "each creature");
         }),
         // "Whenever you cast an artifact spell with mana value 4 or greater, put two +1/+1
         // counters on T'Challa."
@@ -158,6 +160,8 @@ fn counters_when_a_spell_of_a_kind_is_cast() {
             casts(t, P0, "Intangible Virtue", &[], 1);
             casts(t, P0, "Holy Strength", &[obj(theirs)], 1);
             assert_eq!(ns(t, [c, b, theirs]), [2, 2, 0], "an Aura spell too");
+            let axe = t.named_on_battlefield("Bonesplitter")[0];
+            assert_eq!(n1(t, axe), 0, "each creature");
         }),
         // "Whenever you cast an enchantment spell, put a +1/+1 counter on target creature."
         ("Generous Visitor", |t, n| {
@@ -222,6 +226,13 @@ fn counters_when_you_cast_a_creature_spell() {
             assert_eq!((n1(t, v), t.pt(v)), (3, (9, 9)), "mana value 7");
             assert_eq!(ns(t, [b, w, put]), [1, 2, 0], "that creature only");
             assert!(kw(t, v, K::Haste) && !kw(t, w, K::Haste), "three or more");
+            // Another creature that enters before that one.
+            let s = cast_n(t, P0, "Stone Golem", &[], 1);
+            t.resolve();
+            let x = t.enter(P0, "Grizzly Bears");
+            stacked(t, 1, "the Golem is still a spell");
+            t.resolve_all();
+            assert_eq!(ns(t, [x, s]), [0, 1], "that creature");
         }),
         // "Trample"
         // "Whenever you cast a creature spell with mana value equal to Jackal's power, copy
@@ -313,6 +324,9 @@ fn counters_when_you_cast_a_creature_spell() {
             casts(t, P0, "Craw Wurm", &[], 1);
             // Eshki is a 6/6 with the fourth counter.
             assert_eq!(now(t, e), (4, 3, vec![20, 14, 14]), "power 6");
+            assert_eq!([t.hand_size(P1), t.hand_size(P2)], [0, 0], "you draw");
+            casts(t, P0, "Vorstclaw", &[], 1);
+            assert_eq!(now(t, e), (5, 4, vec![20, 7, 7]), "power 7");
         }),
     ]);
 }
@@ -337,6 +351,7 @@ fn counters_when_you_cast_a_spell_from_elsewhere() {
             t.resolve_all();
             let s = t.g.current(s);
             assert_eq!(n1(t, s), 1);
+            t.g.add_counters(obj(s), "charge", 1, None);
             casts(t, P0, "Memnite", &[], 0);
             flashback_n(
                 t,
@@ -360,6 +375,7 @@ fn counters_when_you_cast_a_spell_from_elsewhere() {
             flashback_n(t, P0, "Think Twice", &three, &[], 1);
             t.resolve_all();
             assert_eq!(n1(t, s), 4, "doubled: two more");
+            assert_eq!(t.counters(s, "charge"), 1, "+1/+1 counters only");
         }),
         // "Paradox — Whenever you cast a spell from anywhere other than your hand, put a +1/+1
         // counter on target creature."
@@ -494,8 +510,8 @@ fn counters_when_you_cast_a_spell_from_elsewhere() {
             t.resolve_all();
             assert_eq!(ns(t, [z, b, m, theirs]), [2, 1, 1, 0]);
             let x = t.exile(P0, "Bonesplitter");
-            goes(t, x, Zone::Battlefield, 1);
-            assert_eq!(ns(t, [z, b, m]), [3, 2, 2], "a noncreature permanent");
+            let x = goes(t, x, Zone::Battlefield, 1);
+            assert_eq!(ns(t, [z, b, m, x]), [3, 2, 2, 0], "a noncreature permanent");
         }),
         // "Whenever a modified creature you control attacks, exile the top card of your
         // library. You may play that card this turn."
@@ -555,6 +571,8 @@ fn counters_when_a_spell_with_a_target_is_cast() {
             casts(t, P0, "Giant Growth", &[obj(theirs)], 0);
             casts(t, P0, "Lightning Bolt", &[pl(P1)], 0);
             casts(t, P0, "Memnite", &[], 0);
+            let land = t.battlefield(P0, "Wastes");
+            casts(t, P0, "Wild Growth", &[obj(land)], 0);
             casts(t, P1, "Giant Growth", &[obj(b)], 0);
             // An ability that targets isn't a spell.
             let e = t.battlefield(P0, "Bonesplitter");
@@ -581,6 +599,8 @@ fn counters_when_a_spell_with_a_target_is_cast() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             casts(t, P0, "Giant Growth", &[obj(theirs)], 0);
             casts(t, P0, "Lightning Bolt", &[pl(P1)], 0);
+            let land = t.battlefield(P0, "Wastes");
+            casts(t, P0, "Wild Growth", &[obj(land)], 0);
             casts(t, P1, "Giant Growth", &[obj(b)], 0);
             assert_eq!((n1(t, c), scries(t)), (0, vec![]));
             let under = t.library_top(P0, "Forest");
@@ -588,6 +608,7 @@ fn counters_when_a_spell_with_a_target_is_cast() {
             scry_away(t, &[top]);
             casts(t, P0, "Giant Growth", &[obj(b)], 1);
             assert_eq!((ns(t, [c, b]), scries(t)), ([1, 0], vec![1]));
+            assert!(only_p0_looks(t));
             assert!(at_bottom(t, top) && super::vg3_common::top(t, P0) == under);
         }),
         // "Reach, vigilance"
@@ -608,6 +629,7 @@ fn counters_when_a_spell_with_a_target_is_cast() {
             scry_away(t, &[top]);
             casts(t, P0, "Giant Growth", &[obj(theirs)], 1);
             assert_eq!((ns(t, [h, theirs]), scries(t)), ([1, 0], vec![1]));
+            assert!(only_p0_looks(t));
             assert!(at_bottom(t, top) && super::vg3_common::top(t, P0) == under);
             casts(t, P0, "Giant Growth", &[obj(b)], 1);
             assert_eq!((n1(t, h), scries(t)), (2, vec![1, 1]));
@@ -723,6 +745,8 @@ fn counters_when_an_instant_or_sorcery_or_the_second_spell_is_cast() {
             counter_it(t, x);
             t.resolve_all();
             assert_eq!((t.pt(s), n1(t, s)), ((7, 7), 3), "counters instead");
+            casts(t, P0, "Opportunity", &[pl(P0)], 1);
+            assert_eq!((t.pt(s), n1(t, s)), ((10, 10), 6), "six mana");
         }),
         // "Magecraft — Whenever you cast or copy an instant or sorcery spell, this creature
         // can't be blocked this turn. If that spell has mana value 5 or greater, put a +1/+1
@@ -731,15 +755,14 @@ fn counters_when_an_instant_or_sorcery_or_the_second_spell_is_cast() {
             cr!("202.3", "509.1b", "611.2a", "707.10");
             ruling!("Prismari Apprentice", "If an effect creates a copy of an instant or sorcery spell, this will also cause the magecraft ability to trigger.");
             let a = t.battlefield(P0, n);
+            let g = t.battlefield(P0, "Hill Giant");
             let w = t.battlefield(P1, "Craw Wurm");
             casts(t, P0, "Stone Golem", &[], 0);
             p1_casts(t, "Brilliant Plan", &[], 0);
-            t.g.tap(a);
-            t.g.untap(a);
             casts(t, P0, "Weave Fate", &[], 1);
             assert_eq!(n1(t, a), 0, "mana value 4");
-            assert!(!could_block(t, a, w));
-            assert_eq!(lives(t), [20, 18]);
+            assert_eq!(blockable(t, [a, g], w), [false, true]);
+            assert_eq!(lives(t), [20, 15]);
             next_main(t, P0);
             // Twincast has mana value 2; the copy it makes has mana value 5.
             let s = cast_n(t, P0, "Brilliant Plan", &[], 1);
@@ -752,6 +775,29 @@ fn counters_when_an_instant_or_sorcery_or_the_second_spell_is_cast() {
             stacked(t, 3, "the copy, and the ability for it");
             t.resolve();
             assert_eq!(n1(t, a), 2, "a copy");
+            t.resolve_all();
+            // The copy of a creature spell isn't an instant or sorcery spell.
+            let s = cast_n(t, P0, "Colossal Dreadmaw", &[], 0);
+            cast_n(t, P0, "Double Major", &[obj(s)], 1);
+            t.resolve();
+            t.resolve();
+            stacked(t, 2, "the copy above the Dreadmaw");
+            t.resolve_all();
+            assert_eq!(n1(t, a), 2);
+            // An instant, an opponent's copy of it, and P0's.
+            let s = cast_n(t, P0, "Opportunity", &[pl(P0)], 1);
+            t.resolve();
+            assert_eq!(n1(t, a), 3, "mana value 6");
+            cast_n(t, P1, "Twincast", &[obj(s)], 0);
+            t.resolve();
+            stacked(t, 2, "only the opponent's copy above the spell");
+            t.resolve();
+            cast_n(t, P0, "Twincast", &[obj(s)], 1);
+            t.resolve();
+            t.resolve();
+            stacked(t, 3, "the copy, and the ability for it");
+            t.resolve();
+            assert_eq!(n1(t, a), 4);
             t.resolve_all();
             next_main(t, P0);
             assert!(could_block(t, a, w), "this turn only");
@@ -771,6 +817,7 @@ fn counters_when_an_instant_or_sorcery_or_the_second_spell_is_cast() {
             scry_away(t, &[top]);
             casts(t, P0, "Memnite", &[], 1);
             assert_eq!((n1(t, p), scries(t)), (1, vec![1]));
+            assert!(only_p0_looks(t));
             assert!(at_bottom(t, top) && super::vg3_common::top(t, P0) == under);
             casts(t, P0, "Memnite", &[], 0);
             // Each turn: an opponent's turn too.
