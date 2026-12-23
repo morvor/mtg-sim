@@ -2817,21 +2817,7 @@ impl Game {
                 // characteristics come from the same face of the card.
                 Some(face) if spec.card.is_some() => {
                     etb.face = Some(face);
-                    if !spec.copy_exceptions.is_empty() {
-                        // Its exceptions, for both faces, before any copy effect it enters
-                        // with (Essence of the Wild's, CR 707.9, 613.7).
-                        etb.before_copy = vec![ContinuousEffect {
-                            id: self.new_effect_id(),
-                            source: Some(tok),
-                            controller,
-                            timestamp: 0,
-                            duration: Duration::Permanent,
-                            affected: Affected::Objects(vec![tok]),
-                            mods: vec![],
-                            layer1: Some(Layer1::Copiable(spec.copy_exceptions.clone())),
-                            created_turn: self.turn.number,
-                        }];
-                    }
+                    etb.copiable_mods = spec.copy_exceptions.clone();
                 }
                 _ => {
                     etb.copy_of = Some(src);
