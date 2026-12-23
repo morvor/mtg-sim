@@ -704,7 +704,7 @@ fn a_cost_replaced_by_draws_is_finished_before_the_permanent_enters() {
 /// The Darkness Crystal: "If a nontoken creature an opponent controls would die, instead
 /// exile it and you gain 2 life." Nefarious Lich: "If you would gain life, draw that many
 /// cards instead."
-fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: [ObjectId; 2]) {
+pub fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: [ObjectId; 2]) {
     s.bf(ids[0], P1, chars("The Darkness Crystal", &[Artifact]));
     s.eff(Effect::static_ability(
         effs[0],

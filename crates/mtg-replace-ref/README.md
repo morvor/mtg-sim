@@ -55,7 +55,9 @@ permanent while `discard` and `move_chosen` default to one). The types are docum
 in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
-  cards drawn this step), `Object` (owner, controller, zone, token, `chars`, tapped,
+  `won`, `lost`, `left_game`, cards drawn this step), `Object` (owner, controller,
+  `control_effect`: an effect gives that player control, default false, reading 24; zone,
+  token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
   choices).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
@@ -289,8 +291,12 @@ library's cards that are entering aren't milled or exiled (614.13b).
    under 616.1e, and an effect replacing the death with a sequence of events, Kalitas's
    exile and Zombie, chosen first ended the destruction: the shield went unused, against
    616.1g and those rulings. Found by the comparison with our engine.)
-10. **The game ending.** Once a player wins (or all but one lose), nothing more is
-    processed (104.1; Laboratory Maniac's ruling).
+10. **The game ending.** Once a player wins, or all but one have lost (that one then wins,
+    whatever says they can't, 104.2a) or all have (a draw, 104.4a), nothing more is
+    processed (104.1; Laboratory Maniac's ruling), nor what would follow the step: with
+    Stunning Reversal, "you win the game as soon as everyone else has lost the game", before
+    drawing (its ruling). A player who would both win and lose loses (104.3f). See
+    reading 24 for a loss that doesn't end the game.
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
     which permanent is sacrificed) are made by the instructed player; "first listed"
     picks the first in the state's object order.
@@ -474,6 +480,25 @@ library's cards that are entering aren't milled or exiled (614.13b).
       (counters, draws, damage), which is a step after it.
     (Until replace-ref-update it looked at the life loss alone, and the life gained for
     prevented damage came in a group after the damage.)
+24. **A player who loses leaves the game at once** (104.5, 800.4a), when the step in which
+    they lose has happened: what follows the step finds neither them nor their permanents.
+    P0 loses in the check in which P0's creature is exiled for P1's The Darkness Crystal,
+    and P1's Nefarious Lich turns the 2 life P1 gains into two draws, which come after the
+    step (121.7): P0's Notion Thief has left, and P1 draws both (if a third player is still
+    in the game; otherwise P1 has won, reading 10). The effects of the player's permanents
+    did apply to the step itself, simultaneous with the loss (704.3).
+    - Every object they own goes to `outside`, and their library is emptied. An object of
+      another player they control returns to its owner's control if `control_effect` says an
+      effect gave them control, else it is exiled, as a group of its own that nothing
+      replaces (this reference's own reading: 800.4a is no effect or state-based action, and
+      says nothing about replacing it).
+    - Nothing later is done by, given to or enters under the control of that player
+      (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
+      shield) stay; a choice one gives them is made by the next player in turn order
+      (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
+      controller choose who makes it, which isn't modeled).
+    (Until replace-ref-update a loss was only recorded, and the last player left wasn't
+    marked as having won.)
 
 ## What it covers
 
@@ -503,7 +528,10 @@ Added by replace-ref-update: one simultaneous step (reading 3; `simultaneous`), 
 614.6, 121.7; 614.13a as it is worded now, objects leaving any zone at the same time
 included (reading 22; `enter_choices`); a floor on a life total and the life gained in
 the same damage event, CR 120.4d with both its examples (reading 23; `life_floor`); an
-attempted draw isn't a card drawn, CR 121.1 (reading 13).
+attempted draw isn't a card drawn, CR 121.1 (reading 13); a player losing and leaving the
+game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5, 800.4a–b,
+800.4h (readings 10 and 24; `leaving_the_game`); two "sacrifice a permanent" in one step
+(reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`).
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -610,6 +638,9 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 - 101.4d (restarting APNAP order); team play; "as though" effects.
 - "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
   its caller gives the number for the damage in question.
+- Of a player leaving the game: control effects are only what `control_effect` says (after
+  one ends, the object is its owner's, not that of an earlier control effect), and the ante
+  zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so

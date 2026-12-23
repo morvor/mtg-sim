@@ -466,7 +466,7 @@ fn kalitas_sacrificed_at_the_same_time() {
 /// Lich's Mirror: "If you would lose the game, instead shuffle your hand, your graveyard,
 /// and all permanents you own into your library, then draw seven cards and your life
 /// total becomes 20."
-fn lich_s_mirror(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
+pub fn lich_s_mirror(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
     s.bf(id, controller, chars("Lich's Mirror", &[Artifact]));
     s.eff(Effect::static_ability(
         eff,

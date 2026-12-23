@@ -934,6 +934,7 @@ impl<'a> Engine<'a> {
         if min >= options.len() {
             return (0..options.len()).collect();
         }
+        let chooser = self.state.still_in_game(chooser);
         let (chosen, defaulted) = self
             .policy
             .answer(&mut self.next_answer, &options, min, max);
@@ -1233,8 +1234,18 @@ impl<'a> Engine<'a> {
                 group.push(done);
             }
         }
+        let losers: Vec<PlayerId> = group
+            .iter()
+            .filter_map(|e| match e {
+                Event::LoseGame { player } => Some(*player),
+                _ => None,
+            })
+            .collect();
         if !group.is_empty() {
             self.out.groups.push(group);
+        }
+        if !losers.is_empty() {
+            self.leave_game(&losers);
         }
         for id in pushed {
             if let Some(i) = self.entering.iter().position(|x| *x == id) {
@@ -1242,6 +1253,87 @@ impl<'a> Engine<'a> {
             }
         }
         later
+    }
+
+    /// Players who lost leave the game at once (CR 104.5), with every object they own; the
+    /// effects giving them control of others end, and what they still control is exiled
+    /// (800.4a). If one player is left, that player wins, whatever says they can't (104.2a),
+    /// and the game is over; so it is if nobody is (a draw, 104.4a).
+    fn leave_game(&mut self, players: &[PlayerId]) {
+        for p in &mut self.state.players {
+            if players.contains(&p.id) {
+                p.left_game = true;
+                p.won = false; // CR 104.3f
+                p.library.clear();
+            }
+        }
+        let mut exiled = vec![];
+        for o in &mut self.state.objects {
+            if players.contains(&o.owner) {
+                o.zone = Zone::Outside;
+                o.controller = None;
+                o.control_effect = false;
+            } else if o.controller.is_some_and(|c| players.contains(&c)) {
+                if o.control_effect {
+                    o.controller = Some(o.owner);
+                    o.control_effect = false;
+                } else if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+                    exiled.push(ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect));
+                }
+            }
+        }
+        let group: Vec<Event> = exiled
+            .into_iter()
+            .filter_map(|z| self.execute(Event::ZoneChange(z)))
+            .collect();
+        if !group.is_empty() {
+            self.out.groups.push(group);
+        }
+        let mut left: Vec<_> = self
+            .state
+            .players
+            .iter_mut()
+            .filter(|p| !p.left_game && !p.lost)
+            .collect();
+        if let [last] = &mut left[..] {
+            last.won = true;
+        }
+        self.game_over = left.is_empty() || left.iter().any(|p| p.won);
+    }
+
+    /// Whether an event can't happen because a player has left the game: something that
+    /// player would do, get or be given (CR 800.4a), or a token or permanent that would enter
+    /// under their control (800.4b).
+    fn has_no_player(&self, ev: &Event) -> bool {
+        let player = match ev {
+            Event::GainLife { player, .. }
+            | Event::LoseLife { player, .. }
+            | Event::PayLife { player, .. }
+            | Event::Draw { player, .. }
+            | Event::BeginTurn { player }
+            | Event::WinGame { player }
+            | Event::LoseGame { player }
+            | Event::Mill { player, .. }
+            | Event::ExileTop { player, .. }
+            | Event::LookAtTopPutOneInHand { player, .. }
+            | Event::Sacrifice { player, .. }
+            | Event::Discard { player, .. }
+            | Event::MoveChosen { player, .. }
+            | Event::PutCounters {
+                target: Target::Player(player),
+                ..
+            }
+            | Event::RemoveCounters {
+                target: Target::Player(player),
+                ..
+            }
+            | Event::CreateTokens {
+                controller: player, ..
+            } => *player,
+            Event::ZoneChange(z) if ev.entering().is_some() => self.would_be_controller(z),
+            _ => return false,
+        };
+        self.state.player(player).is_some_and(|p| p.left_game)
     }
 
     /// The objects among these events' that are entering the battlefield are, until the
@@ -1346,8 +1438,12 @@ impl<'a> Engine<'a> {
                 // CR 614.7a, 119.10: no event to replace.
                 return Resolution::Replaced(vec![], p.after);
             }
+            let no_player = self.has_no_player(&p.ev);
             let impossible = self.restricted_by(&p.ev).is_some();
             let mut cands = self.applicable(&p.ev, &p.applied);
+            if no_player && p.ev.entering().is_none() {
+                cands.clear(); // CR 614.7: no event to replace
+            }
             if impossible {
                 // CR 614.17c: only self-replacement effects can modify it.
                 cands.retain(|(i, _)| self.effects[*i].tier() == Tier::SelfReplacement);
@@ -1364,6 +1460,13 @@ impl<'a> Engine<'a> {
                 cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
             if cands.is_empty() {
+                if no_player {
+                    self.out.ignored.push(Ignored {
+                        event: p.ev,
+                        reason: "the player has left the game (CR 800.4a, 800.4b)".into(),
+                    });
+                    return Resolution::Replaced(vec![], p.after);
+                }
                 return Resolution::Happens(p);
             }
             let next = cands
@@ -2839,6 +2942,7 @@ impl<'a> Engine<'a> {
                     let o = self.state.obj_mut(z.object).unwrap();
                     o.zone = Zone::Battlefield;
                     o.controller = Some(ctrl);
+                    o.control_effect = false;
                     o.tapped = z.enter.tapped;
                     o.counters = z.enter.counters.clone();
                     o.chars = chars;
@@ -2858,6 +2962,7 @@ impl<'a> Engine<'a> {
                         o.choices.clear();
                     }
                     o.zone = z.to;
+                    o.control_effect = false;
                     o.controller = matches!(z.to, Zone::Stack).then_some(o.owner);
                     // A new object (CR 400.7), with only the counters it's put there with.
                     o.counters = z.with_counters.clone();
@@ -2972,14 +3077,8 @@ impl<'a> Engine<'a> {
                 Some(ev)
             }
             Event::LoseGame { player } => {
+                // They leave the game once the step has happened (see `leave_game`).
                 self.state.player_mut(*player)?.lost = true;
-                self.game_over = self
-                    .state
-                    .players
-                    .iter()
-                    .filter(|p| !p.lost && !p.left_game)
-                    .count()
-                    <= 1;
                 Some(ev)
             }
             _ => Some(ev),
