@@ -202,14 +202,19 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
 pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     // Doing something to N objects the player chooses ("put two cards your opponents own
     // from exile into their owners' graveyards", "put a -1/-1 counter on a creature you
-    // control", "turn a face-down creature you control face up") needs N to choose from.
+    // control", "turn a face-down creature you control face up") needs N to choose from: as
+    // a permanent enters, not those entering or leaving with it (CR 614.13a).
+    let free = |o: &ObjectId| !crate::zones::changing_zones_with_entering(g, *o);
     let enough = |s: &Sel| match s {
         Sel::Choose {
             filter,
             count,
             up_to: false,
             ..
-        } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
+        } => {
+            let there = g.objects_matching(filter, ctx);
+            there.iter().filter(|o| free(o)).count() as i64 >= g.eval_value(count, ctx)
+        }
         _ => true,
     };
     if !acted_on(e).into_iter().flatten().all(enough) {
@@ -269,7 +274,9 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                 g.objects_matching(filter, &pctx)
                     .into_iter()
                     .filter(|o| {
-                        g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
+                        g.obj(*o).controller == p
+                            && !g.sacrifice_forbidden(*o, cause.as_ref())
+                            && free(o)
                     })
                     .count() as i64
                     >= n
@@ -298,7 +305,7 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                 g.player(p)
                     .hand
                     .iter()
-                    .filter(|c| g.obj(**c).is_card() && g.matches(**c, filter, ctx))
+                    .filter(|c| g.obj(**c).is_card() && g.matches(**c, filter, ctx) && free(c))
                     .count() as i64
                     >= n
             })

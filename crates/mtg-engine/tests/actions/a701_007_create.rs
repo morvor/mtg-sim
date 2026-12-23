@@ -33,6 +33,35 @@ fn creating_tokens_puts_them_onto_the_battlefield() {
 }
 
 #[test]
+fn a_token_exiled_instead_of_entering_isnt_created() {
+    cr!("701.7a", "614.6");
+    ruling!(
+        "Primeval Spawn",
+        "If a creature token that is a copy of Primeval Spawn would be put onto the battlefield"
+    );
+    supported("Primeval Spawn");
+    supported("Rite of Replication");
+    supported("Akim, the Soaring Wind");
+    // Primeval Spawn: "If this creature would enter and it wasn't cast or no mana was spent
+    // to cast it, exile it instead." Rite of Replication's token copy of it is exiled: P0
+    // hasn't created a token (Akim, the Soaring Wind: "Whenever you create one or more
+    // tokens for the first time each turn, create a 1/1 white Bird creature token with
+    // flying.").
+    for (copied, tokens) in [("Primeval Spawn", 0), ("Grizzly Bears", 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Akim, the Soaring Wind");
+        let copied = t.battlefield(P0, copied);
+        t.lands(P0, "Island", 4);
+        let rite = t.hand(P0, "Rite of Replication");
+        t.cast(P0, rite).target(copied).go();
+        t.resolve_all();
+        let on_battlefield = |o: &&ObjectId| t.obj(**o).kind == ObjKind::Token;
+        let n = t.g.battlefield.iter().filter(on_battlefield).count();
+        assert_eq!(n, tokens, "{}", t.obj(copied).chars.name);
+    }
+}
+
+#[test]
 fn a_token_creation_replacement_sees_the_tokens_as_they_are_created() {
     cr!("701.7b");
     // Ojer Taq's replacement effect, and an effect that makes noncreature artifacts

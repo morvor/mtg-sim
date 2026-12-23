@@ -625,7 +625,7 @@ impl Game {
             }
         }
         if let Some(prev) = prev_batch_statics {
-            self.zones.batch_statics = prev;
+            self.close_batch_statics(prev);
         }
         for e in instead {
             self.execute_repl_event(e);

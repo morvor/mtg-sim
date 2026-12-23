@@ -363,13 +363,14 @@ fn count_counters_put(e: &mut Effect) -> usize {
 }
 
 /// "a card discarded this way has flying": one of the cards the earlier instruction
-/// discarded has the keyword (CR 400.7: as it is in the graveyard).
+/// discarded has the keyword, as it is wherever it is (in the graveyard, or, for "as this
+/// creature enters, discard ...", still in the hand: how it enters is worked out before the
+/// cards are discarded, `entry_actions.rs`).
 fn discarded_this_way_has(s: &str) -> Option<Condition> {
     let r = end(s).strip_prefix("a card discarded this way has ")?;
     let kind = KeywordKind::from_name(r)?;
     Some(Condition::Exists(Filter::and(vec![
         Filter::Card,
-        Filter::InZone(ZoneKind::Graveyard),
         Filter::In(Box::new(Sel::Var(crate::discard_rules::DISCARDED))),
         Filter::HasKeyword(kind),
     ])))

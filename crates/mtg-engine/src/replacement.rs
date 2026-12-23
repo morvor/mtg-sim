@@ -8,6 +8,7 @@
 use crate::ability::*;
 use crate::card::CardDef;
 use crate::decision::{Answer, Decision};
+use crate::entry_actions::EntryRecording;
 use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::*;
@@ -184,6 +185,19 @@ impl EtbInfo {
             earlier_copies: self.earlier_copies.clone(),
             ..instructed
         }
+    }
+
+    /// How it enters when an effect that replaces its entering puts it onto the battlefield
+    /// after all: with what it keeps ([`EtbInfo::kept_through_instead`]) and what that
+    /// effect's own instruction says of it (`said`; "put this land onto the battlefield":
+    /// only who puts it there).
+    pub(crate) fn put_there_instead(&self, said: EtbInfo) -> EtbInfo {
+        let mut etb = self.kept_through_instead();
+        etb.tapped |= said.tapped;
+        etb.counters.extend(said.counters);
+        etb.counters_by.extend(said.counters_by);
+        etb.controller = said.controller.or(etb.controller);
+        etb
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -701,33 +715,13 @@ impl Game {
         })
     }
 
-    /// Whether an effect that replaces the entering of `obj` ("... instead") is being carried
-    /// out: `obj` may be a token that isn't anywhere yet.
+    /// Whether an effect that replaces the entering of `obj` ("... instead") is being
+    /// applied: `obj` may be a token that isn't anywhere yet.
     pub(crate) fn entry_being_replaced(&self, obj: ObjectId) -> bool {
-        self.replaced_entries.iter().any(|(o, _)| *o == obj)
-    }
-
-    /// The move of an object whose entering an effect replaces, put onto the battlefield by
-    /// that effect after all: with what it keeps of how it was to enter
-    /// ([`EtbInfo::kept_through_instead`]).
-    pub(crate) fn with_replaced_entry(&self, mut m: MoveEv) -> MoveEv {
-        if m.to == Zone::Battlefield {
-            if let Some((_, kept)) = self
-                .replaced_entries
-                .iter()
-                .rev()
-                .find(|(o, _)| *o == m.obj)
-            {
-                // With what the effect's own instruction says of it ("put this land onto the
-                // battlefield": only who puts it there).
-                let said = std::mem::replace(&mut m.etb, kept.clone());
-                m.etb.tapped |= said.tapped;
-                m.etb.counters.extend(said.counters);
-                m.etb.counters_by.extend(said.counters_by);
-                m.etb.controller = said.controller.or(m.etb.controller);
-            }
-        }
-        m
+        self.zones
+            .recording_entry
+            .as_ref()
+            .is_some_and(|r| r.instead && r.entering == obj)
     }
 
     /// Runs only self-replacement effects on an event that can't happen (CR 614.17c).
@@ -786,10 +780,9 @@ impl Game {
                                 g.replacement_candidates(&ev2, &applied, CandScope::EntryOnly);
                             // Effects that applied to the permanent at an earlier step (as the
                             // event was proposed, or after another one made them applicable)
-                            // still apply, whatever happened to what generated them meanwhile:
-                            // applying another one removed it (an "as this enters, return a
-                            // permanent" choice returning Rhythm of the Wild) or turned it face
-                            // down (Ixidron's). But each must still apply to the permanent as
+                            // still apply, whatever happens to what generated them (what the
+                            // effects have players do is done only once all are applied, see
+                            // `entry_actions.rs`). But each must still apply to the permanent as
                             // it would now exist (CR 614.12, 616.1f). See [`EntrySnapshot`].
                             let still_applying: Vec<Candidate> = match snap.as_deref() {
                                 Some(sn) if sn.enters_the_same_way(&m) => sn
@@ -1313,7 +1306,8 @@ impl Game {
                 _ => None,
             };
             sources.retain(|(s, _, a, _)| {
-                Some(*s) == own || batch.iter().any(|b| b.0 == *s && b.3.uid == a.uid)
+                let existed = |b: &crate::zones::BatchStatic| b.0 == *s && b.3.uid == a.uid;
+                Some(*s) == own || batch.replacements.iter().any(existed)
             });
         }
         if let ReplEvent::Move(m) = ev {
@@ -1442,8 +1436,11 @@ impl Game {
         // black Zombie creature token" carried out for a Kalitas, Traitor of Ghet dying with
         // another: the other's effect still applies to the creatures dying at the same
         // time, as Kalitas's ruling has it for a Kalitas dying with them).
-        if let Some(batch) = &self.zones.batch_statics {
-            for (s, c, _, a, d) in batch {
+        // Likewise the abilities of an object leaving in an event that happens alone, for
+        // the instructions that replace it (`ZoneState::instead_statics`).
+        let batches = [&self.zones.batch_statics, &self.zones.instead_statics];
+        for batch in batches.into_iter().flatten() {
+            for (s, c, _, a, d) in &batch.replacements {
                 if !self.is_live(*s)
                     && !sources
                         .iter()
@@ -2792,16 +2789,20 @@ impl Game {
                 let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
                     (
                         std::mem::take(&mut self.zones.leaving_together),
-                        std::mem::take(&mut self.zones.entry_sacrifices),
+                        self.zones.hide_claimed_objects(),
                     )
                 });
                 // What it does happens as the permanent enters, before the instructions
                 // other effects left for after its entering (CR 614.6).
+                // What it says to do is only recorded (`entry_actions.rs`).
+                let applying = EntryRecording::as_it_enters(m.obj);
+                let outer = self.zones.recording_entry.replace(applying);
                 self.rider_scope(|g| g.exec(&e, &mut c));
-                if let Some((leaving, sacrifices)) = unmoved {
+                self.zones.recording_entry = outer;
+                if let Some((leaving, hidden)) = unmoved {
                     self.zones.leaving_together = leaving;
-                    let added = std::mem::replace(&mut self.zones.entry_sacrifices, sacrifices);
-                    self.zones.entry_sacrifices.extend(added);
+                    let shown = std::mem::replace(&mut self.zones.entry_actions, hidden);
+                    self.zones.entry_actions.extend(shown);
                 }
                 let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.effects)
                     .into_iter()
@@ -3389,21 +3390,24 @@ impl Game {
                     self.post_replacement_effects.push((c, *effect));
                     return vec![];
                 }
-                self.repl_context.push(applied.to_vec());
-                let entry = match &ev {
+                // What's done instead of an object's entering is part of working out how the
+                // objects of the move enter (`entry_actions.rs`).
+                let ev = match ev {
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                        Some((m.obj, m.etb.kept_through_instead()))
+                        let applied = applied.to_vec();
+                        return crate::entry_actions::instead_of_entering(
+                            self, m, c, &effect, applied,
+                        );
                     }
+                    ev => ev,
+                };
+                // The object whose own destruction or zone change is replaced.
+                let own = match &ev {
+                    ReplEvent::Move(m) => Some(m.obj),
+                    ReplEvent::Destroy { obj, .. } => Some(*obj),
                     _ => None,
                 };
-                let entries = self.replaced_entries.len();
-                self.replaced_entries.extend(entry);
-                // The instructions effects applied earlier left for after the modified
-                // event wait for it: the events these instructions cause (Heart of
-                // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
-                self.rider_scope(|g| g.exec(&effect, &mut c));
-                self.replaced_entries.truncate(entries);
-                self.repl_context.pop();
+                self.do_instead(c, &effect, applied.to_vec(), own);
                 vec![]
             }
             (ReplacementAction::Also(effect), ev) => {
@@ -3422,6 +3426,62 @@ impl Game {
             }
             (_, ev) => vec![ev],
         }
+    }
+
+    /// Carries out the instructions that replace an event. `applied`: the effects already
+    /// applied to it (CR 614.5). `own`: the object whose destruction or zone change it is.
+    /// They're part of the event, also of one that happens alone: that object's replacement
+    /// effects, which exist as it's proposed, apply to them (CR 614.4, 614.6;
+    /// [`ZoneState::instead_statics`]), so Kalitas's Zombie enters tapped when the creature
+    /// dying alone is Thalia, Heretic Cathar; and so do its "can't" effects (CR 614.17a;
+    /// Rampaging Ferocidon exiled by The Darkness Crystal, "you gain 2 life"). (Those of
+    /// another permanent the instructions move don't: Lich's Mirror shuffles a Nefarious
+    /// Lich into the library, "then" the player draws seven cards and their life total
+    /// becomes 20.) An event these instructions cause may be replaced in turn (Dralnu, Lich
+    /// Lord dealt 1 damage has its controller sacrifice Thalia, which an opponent's Kalitas
+    /// exiles instead): the effects of the object it happens to are added to those of the
+    /// events around it.
+    pub(crate) fn do_instead(
+        &mut self,
+        mut c: Ctx,
+        effect: &Effect,
+        applied: Vec<ReplKey>,
+        own: Option<ObjectId>,
+    ) {
+        // Those that replace one of several simultaneous events happen at the same time as the
+        // others (CR 614.6): abilities that look back see the whole event (CR 603.10a), and
+        // "one or more" abilities trigger once for it (CR 603.2c). Blood Artist, exiled by
+        // Kalitas as a token dies, triggers for the token.
+        let simultaneous = self.zones.batch_statics.is_some();
+        if simultaneous {
+            self.keep_batch_lookback();
+            self.batch_hold += 1;
+        }
+        let prev_batch = self.open_batch_statics(false);
+        let enclosing = self.zones.instead_statics.clone();
+        // (All those that exist as a batch is proposed apply to what replaces its events.)
+        if let (None, Some(own)) = (&self.zones.batch_statics, own) {
+            if self.dirty {
+                self.recompute();
+            }
+            let kept = self.zones.instead_statics.get_or_insert_default();
+            let its = self.statics.replacements.iter().filter(|b| b.0 == own);
+            kept.replacements.extend(its.cloned());
+            let its = self.statics.restrictions.iter().filter(|r| r.0 == own);
+            kept.restrictions.extend(its.cloned());
+        }
+        self.repl_context.push(applied);
+        // The instructions effects applied earlier left for after the modified event wait
+        // for it: the events these instructions cause (Heart of Yavimaya's Forest sacrifice)
+        // don't run them (CR 614.6, 616.1).
+        self.rider_scope(|g| g.exec(effect, &mut c));
+        self.repl_context.pop();
+        let kept = std::mem::replace(&mut self.zones.instead_statics, enclosing);
+        self.forget_kept_restrictions(kept.as_ref());
+        self.close_batch_statics(prev_batch);
+        // (What replacement effects left for after these events waits for the whole event,
+        // whose owner runs it, `run_post_replacement_effects`.)
+        self.batch_hold -= simultaneous as u32;
     }
 
     /// `amount` of the damage `source` would deal to `from` is dealt to `to` instead (CR
