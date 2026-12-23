@@ -2981,7 +2981,6 @@ impl Game {
         source: Option<ObjectId>,
     ) {
         for m in mana {
-            crate::kept_mana_abilities::mana_added(self, m.source);
             self.players[p.idx()].mana_pool.add(m);
         }
         // Statics may count unspent mana (CR 106.4; see `kw/unspent_mana_value.rs`).

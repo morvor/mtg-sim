@@ -1013,7 +1013,7 @@ fn total_skips(g: &Game, p: PlayerId) -> Result<(), String> {
 /// compared.
 fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     if g.special.pool_only.is_some() {
-        return Err("casting if able, no mana abilities".into());
+        return Err("paid from the mana pool alone".into());
     }
     // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex):
     // the reference has no such restriction.

@@ -129,13 +129,16 @@ must leave the game exactly as it was; one that kept some is checked for what it
 still undo (`properties::agent::undone_difference`): each player's life total, counters and
 mana pool, each permanent still on the battlefield as it was (tapped, counters, damage,
 controller), and the stack, to which only triggered abilities may have been added. When a
-whole mana ability was kept (its cost paid, its mana in the pool), only the stack is
-checked. The command line reports how many reversals kept library actions. Besides, the comparison
-ignores the simulation's bookkeeping, which isn't game state: the decision counter, the
-count of reversed attempts at this priority, the log, the count of state-based-action
-checks, the events recorded for observers (whose positions don't go back on a reversal,
-`EventFeed::skip_to`), the counts of kept library actions and mana abilities, and the loop watch (CR 733.3,
-104.4b), which records the choices players made at priority, attempts included.
+whole mana ability was kept (its cost paid, its mana in the pool), what it changed must be
+accounted for by what happened since the reversal: life totals by the life gained and lost,
+the pools by the mana such abilities made and cost, a changed permanent or player's counters
+by an event about it. The command line reports how many reversals kept library actions.
+Besides, the comparison ignores the simulation's bookkeeping, which isn't game state: the
+decision counter, the count of reversed attempts at this priority, the log, the count of
+state-based-action checks, the events recorded for observers (whose positions don't go back
+on a reversal, `EventFeed::skip_to`), the counts of kept library actions and mana abilities,
+and the loop watch (CR 733.3, 104.4b), which records the choices players made at priority,
+attempts included.
 
 ## 4. Determinism and replay
 

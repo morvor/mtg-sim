@@ -24,7 +24,9 @@
 //!
 //! A mana ability that did one of them isn't reversed at all: it's activated again, with
 //! its cost, its mana and everything else it did ([`crate::kept_mana_abilities`], register
-//! entry `reversal-undoes-mana-abilities`).
+//! entry `reversal-undoes-mana-abilities`). If it can't do the same without the mana
+//! abilities activated before it, they aren't reversed either ("each player **may** also
+//! reverse any legal mana abilities").
 //!
 //! Everything else the attempt did is undone: the payments for the spell or ability, the
 //! other mana abilities, life, damage, counters, the other zone changes (a card cast from a
@@ -36,6 +38,7 @@
 
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
+use crate::kept_mana_abilities::{is_library_action, InAttempt, ManaActivation};
 use crate::object::Zone;
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
@@ -65,7 +68,7 @@ pub fn is_library_move(from: Zone, to: Zone) -> bool {
 /// checking events for triggers doesn't record them this turn, so the snapshot's waiting
 /// events are counted without them whether or not the attempt checked them (a cost paid as
 /// a spell resolves is attempted with the events of the resolution so far still waiting).
-fn attempt_events(snapshot: &Game, attempted: &Game) -> Vec<Event> {
+pub(crate) fn attempt_events(snapshot: &Game, attempted: &Game) -> Vec<Event> {
     // An attempt doesn't end the turn or a subgame, nor remove objects: anything else is
     // not a game this snapshot was taken from.
     if attempted.turn.number != snapshot.turn.number
@@ -112,6 +115,11 @@ fn kept_cause(c: MoveCause) -> MoveCause {
 
 struct Replay<'a> {
     attempted: &'a Game,
+    /// The attempt's events, the first of them at position `start` of the turn.
+    events: &'a [Event],
+    start: usize,
+    /// The mana abilities activated in the attempt up to the last one kept.
+    acts: &'a [Arc<ManaActivation>],
     /// The snapshot's object count: objects below it exist in the restored game too.
     known: usize,
     /// Objects the attempt created by a zone change: their previous object.
@@ -119,6 +127,9 @@ struct Replay<'a> {
     /// Objects of the attempt created by kept zone changes: the object each became in the
     /// restored game.
     made: HashMap<ObjectId, ObjectId>,
+    /// The number each kept mana ability's activation has in the restored game
+    /// ([`crate::mana::MadeIn`]).
+    activations: HashMap<u32, u32>,
     /// The counters the permanents the attempt put onto the battlefield entered with, and
     /// who put them (CR 122.6a).
     entered_with: HashMap<ObjectId, Vec<(CounterKind, u32, PlayerId)>>,
@@ -157,17 +168,56 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
     if events.is_empty() {
         return;
     }
-    let mut r = Replay {
+    let start = crate::kept_mana_abilities::position(g);
+    let known = g.objects.len();
+    let (whole, acts) = crate::kept_mana_abilities::kept(g, attempted, &events, start, known);
+    let replay = || Replay {
         attempted,
-        known: g.objects.len(),
+        events: &events,
+        start,
+        acts: &acts,
+        known,
         previous: HashMap::new(),
         made: HashMap::new(),
+        activations: HashMap::new(),
         entered_with: HashMap::new(),
         libraries: BTreeSet::new(),
         shuffled: false,
         kept: 0,
     };
-    for e in &events {
+    if !whole.is_empty() {
+        let restored = g.clone();
+        if perform_kept(g, replay(), &whole, true) {
+            return;
+        }
+        restore(g, &restored);
+        // One of them doesn't do what it did without the mana abilities activated before it:
+        // those aren't reversed either.
+        if acts.len() > whole.len() {
+            if perform_kept(g, replay(), &acts, true) {
+                return;
+            }
+            restore(g, &restored);
+        }
+    }
+    // The library actions, and the mana abilities among `whole` that can be performed again.
+    perform_kept(g, replay(), &whole, false);
+}
+
+/// Puts `g` back as `restored`, which it was made from.
+fn restore(g: &mut Game, restored: &Game) {
+    let feed = g.event_feed.len();
+    *g = restored.clone();
+    g.event_feed.skip_to(feed);
+    g.tell_rolled_back();
+}
+
+/// Performs the attempt's library actions again on `g`, those of the mana abilities `whole`
+/// by performing the whole ability again. If one of those can't be, stops and returns false
+/// (`strict`), or performs its library actions alone.
+fn perform_kept(g: &mut Game, mut r: Replay, whole: &[Arc<ManaActivation>], strict: bool) -> bool {
+    let (attempted, events) = (r.attempted, r.events);
+    for e in events {
         match e {
             Event::ZoneChange { old, new, .. } => {
                 r.previous.insert(*new, *old);
@@ -187,8 +237,6 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
             _ => {}
         }
     }
-    let start = crate::kept_mana_abilities::position(g);
-    let whole = crate::kept_mana_abilities::kept(g, attempted, &events, start, r.known);
     let mut random = false;
     let mut skip_to = 0;
     // As in the attempt, cards drawn stay hidden, and libraries' new top cards aren't
@@ -202,20 +250,20 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
         if i < skip_to {
             continue;
         }
-        if let Some(outer) = whole
-            .iter()
-            .filter(|a| a.from - start == i && a.to > a.from)
-            .max_by_key(|a| a.to)
-        {
-            let parts: Vec<_> = whole
-                .iter()
-                .filter(|a| a.from >= outer.from && a.to <= outer.to)
-                .collect();
-            let span = i..(outer.to - start).min(events.len());
-            if keep_whole(g, &mut r, &parts, &events[..i], &events[span.clone()]) {
-                skip_to = span.end;
+        let span = |a: &ManaActivation| a.span(r.start, events.len());
+        let here = |a: &&Arc<ManaActivation>| span(a).start == i && !span(a).is_empty();
+        if let Some(outer) = whole.iter().filter(here).max_by_key(|a| a.to) {
+            let part = |a: &&Arc<ManaActivation>| a.id == outer.id || a.within(outer);
+            let parts: Vec<_> = whole.iter().filter(part).collect();
+            let end = span(outer).end;
+            if keep_whole(g, &mut r, &parts) {
+                note_library_actions(&mut r, i..end);
+                skip_to = end;
                 random = true;
                 continue;
+            }
+            if strict {
+                return false;
             }
         }
         match e {
@@ -281,16 +329,10 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 }
             }
             Event::Custom {
-                name,
                 player: Some(p),
                 obj: Some(o),
                 ..
-            } if name == crate::reveal::REVEALED
-                && matches!(
-                    attempted.try_obj(*o).map(|x| x.zone),
-                    Some(Zone::Library(_))
-                ) =>
-            {
+            } if is_library_action(attempted, e) => {
                 if let Some(c) = r.map(g, *o).filter(|c| g.is_live(*c)) {
                     r.kept += 1;
                     crate::reveal::reveal(g, *p, &[c], None);
@@ -313,7 +355,7 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
         if !whole.is_empty() {
             g.special.casting -= 1;
         }
-        return;
+        return true;
     }
     g.reversals.kept += r.kept;
     g.recompute();
@@ -324,24 +366,31 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
     if g.special.casting == 0 {
         crate::zones::update_revealed_tops(g);
     }
+    true
 }
 
-/// Performs the mana abilities `parts` (one the reversal keeps, after those that paid for it)
-/// again on `g`, with the decisions made for them (`kept_mana_abilities`); `made` are the
-/// events they made in the attempt, `before` the attempt's events before them. Returns
-/// whether that did the library actions they did; if not, `g` is as it was.
-fn keep_whole(
-    g: &mut Game,
-    r: &mut Replay,
-    parts: &[&Arc<crate::kept_mana_abilities::ManaActivation>],
-    before: &[Event],
-    made: &[Event],
-) -> bool {
+/// Performs the mana abilities `parts` (one the reversal keeps, after those activated to pay
+/// for it) again on `g`, with the decisions made for them (`kept_mana_abilities`). Returns
+/// whether each did what it did in the attempt; if not, `g` is as it was.
+fn keep_whole(g: &mut Game, r: &mut Replay, parts: &[&Arc<ManaActivation>]) -> bool {
     let restored = g.clone();
-    // What was on the stack, being cast, and what had left its zone, in the attempt.
+    let (made, activations) = (r.made.clone(), r.activations.clone());
+    if !parts.iter().all(|a| perform_alike(g, r, a)) {
+        restore(g, &restored);
+        (r.made, r.activations) = (made, activations);
+        return false;
+    }
+    g.reversals.kept_abilities += parts.len() as u64;
+    true
+}
+
+/// Performs the mana ability `a` again. Returns whether it could be, and did what it did in
+/// the attempt: the same events, about the same objects.
+fn perform_alike(g: &mut Game, r: &mut Replay, a: &ManaActivation) -> bool {
+    // What was on the stack, being cast, and what had left the battlefield, in the attempt.
     let mut cast = Vec::new();
     let mut gone = Vec::new();
-    for e in before {
+    for e in &r.events[..a.span(r.start, r.events.len()).start] {
         if let Event::ZoneChange { old, to, .. } = e {
             let Some(o) = r.map(g, *old) else {
                 continue;
@@ -353,61 +402,92 @@ fn keep_whole(
             }
         }
     }
-    let undo = |g: &mut Game, restored: Game| {
-        let feed = g.event_feed.len();
-        *g = restored;
-        g.event_feed.skip_to(feed);
-        g.tell_rolled_back();
-        false
+    let from = crate::kept_mana_abilities::position(g);
+    let was = InAttempt {
+        object: &|g, o| r.map(g, o),
+        activation: &|id| r.activations.get(&id).copied().unwrap_or(id),
+        gone: &gone,
+        cast: &cast,
     };
-    for a in parts {
-        let map = |g: &Game, o: ObjectId| r.map(g, o);
-        if !crate::kept_mana_abilities::perform_again(g, a, map, &gone, &cast) {
-            return undo(g, restored);
+    let Some(id) = crate::kept_mana_abilities::perform_again(g, a, &was) else {
+        return false;
+    };
+    let again = crate::kept_mana_abilities::events_from(g, from);
+    let first: Vec<&Event> = a
+        .own_events(r.acts, r.start, r.events.len())
+        .map(|k| &r.events[k])
+        .collect();
+    let same = |x: &Event, y: &Event| {
+        in_known_terms(r.attempted, r.known, x) == in_known_terms(g, r.known, y)
+    };
+    if first.len() != again.len() || !first.iter().zip(&again).all(|(x, y)| same(x, y)) {
+        return false;
+    }
+    r.activations.insert(a.id, id);
+    // What each object it made in the attempt is in the restored game.
+    for (x, y) in first.iter().zip(&again) {
+        if let (Event::ZoneChange { new: x, .. }, Event::ZoneChange { new: y, .. }) = (x, y) {
+            r.made.insert(*x, *y);
         }
     }
-    let mut kept = 0;
-    let mut libraries = BTreeSet::new();
-    let mut shuffled = false;
-    for e in made {
+    true
+}
+
+/// `e` as text, with each object of `g` it's about as the one it was before the attempt (whose
+/// number is below `known`), which the attempt and the restored game share, or as a new one (a
+/// token created since).
+fn in_known_terms(g: &Game, known: usize, e: &Event) -> String {
+    const OBJECT: &str = "ObjectId(";
+    let then = |mut o: ObjectId| loop {
+        if (o.0 as usize) < known {
+            return Some(o.0.to_string());
+        }
+        o = g.try_obj(o)?.prev?;
+    };
+    let text = event_text(e);
+    let mut parts = text.split(OBJECT);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (number, rest) = part.split_once(')').unwrap_or((part, ""));
+        let known = number.parse().ok().and_then(|n| then(ObjectId(n)));
+        out += &format!("{OBJECT}{}){rest}", known.as_deref().unwrap_or("new"));
+    }
+    out
+}
+
+/// What `e` is about: its debug output, without what the event recorded about the game then
+/// (the abilities that can trigger on a permanent leaving, what a permanent was).
+pub(crate) fn event_text(e: &Event) -> String {
+    let mut e = e.clone();
+    match &mut e {
+        Event::ZoneChange { lookback, .. } => *lookback = None,
+        Event::CountersAdded { as_put, .. } => *as_put = None,
+        _ => {}
+    }
+    format!("{e:?}")
+}
+
+/// Counts the library actions among the attempt's events in `span`, those of a mana ability
+/// performed again.
+fn note_library_actions(r: &mut Replay, span: std::ops::Range<usize>) {
+    let actions = r.events[span].iter();
+    for e in actions.filter(|e| is_library_action(r.attempted, e)) {
+        r.kept += 1;
         match e {
-            Event::ZoneChange { old, from, to, .. } if is_library_move(*from, *to) => {
-                // (A token has no card to follow.)
-                if let Some(o) = r.map(&restored, *old) {
-                    if g.is_live(o) {
-                        return undo(g, restored);
-                    }
-                }
-                kept += 1;
-                for z in [from, to] {
-                    if let Zone::Library(p) = z {
-                        libraries.insert(*p);
-                    }
-                }
+            Event::ZoneChange { from, to, .. } => {
+                r.libraries
+                    .extend([from, to].into_iter().filter_map(|z| match z {
+                        Zone::Library(p) => Some(*p),
+                        _ => None,
+                    }))
             }
             Event::Shuffled { player: p } | Event::ShuffledByAnother { library: p, .. } => {
-                libraries.insert(*p);
-                shuffled = true;
-                kept += 1;
-            }
-            Event::Custom {
-                name, obj: Some(o), ..
-            } if name == crate::reveal::REVEALED
-                && matches!(
-                    r.attempted.try_obj(*o).map(|x| x.zone),
-                    Some(Zone::Library(_))
-                ) =>
-            {
-                kept += 1;
+                r.libraries.insert(*p);
+                r.shuffled = true;
             }
             _ => {}
         }
     }
-    r.libraries.extend(libraries);
-    r.shuffled |= shuffled;
-    r.kept += kept;
-    g.reversals.kept_abilities += parts.len() as u64;
-    true
 }
 
 fn move_again(

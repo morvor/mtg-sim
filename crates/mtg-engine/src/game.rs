@@ -1133,7 +1133,6 @@ impl Game {
         g
     }
 
-    /// Replaces the agents (e.g. on a cloned game used for search).
     /// Returns to `snapshot`, a copy of the game taken before an action that turned out
     /// to be illegal (CR 734.1), keeping the agents and the library actions the attempt
     /// took, which can't be reversed (`reversal::keep_library_actions`).
@@ -1155,6 +1154,7 @@ impl Game {
         }
     }
 
+    /// Replaces the agents (e.g. on a cloned game used for search).
     pub fn set_agents(&mut self, agents: Vec<Box<dyn Agent>>) {
         self.agents = Agents(Arc::new(Mutex::new(agents)));
     }
@@ -1465,9 +1465,20 @@ impl Game {
         } else {
             decision
         };
+        // Every caller validates the answer against the decision's options, by looking at
+        // the objects it names: one naming objects or players that don't exist is replaced
+        // here, so that none has to check for that.
+        let checked = |g: &Game, answer: Answer| {
+            if answer.names_only_existing(g.objects.len(), g.players.len()) {
+                answer
+            } else {
+                Answer::Default
+            }
+        };
         // A mana ability a reversal keeps, performed again: the decision was made when it was
         // first activated (CR 734.1).
         if let Some(answer) = crate::kept_mana_abilities::decided_before(self, player) {
+            let answer = checked(self, answer);
             crate::kept_mana_abilities::decided(self, player, &answer);
             return answer;
         }
@@ -1479,14 +1490,7 @@ impl Game {
             .expect("agent mutex poisoned (re-entrant ask?)");
         let answer = guard[decider.idx()].decide(self, player, &decision);
         drop(guard);
-        // Every caller validates the answer against the decision's options, by looking at
-        // the objects it names: one naming objects or players that don't exist is replaced
-        // here, so that none has to check for that.
-        let answer = if answer.names_only_existing(self.objects.len(), self.players.len()) {
-            answer
-        } else {
-            Answer::Default
-        };
+        let answer = checked(self, answer);
         crate::replace_log::decision(player, &decision, &answer);
         let answer = if decider != player {
             crate::player_control::check_answer(answer)

@@ -347,14 +347,15 @@ fn the_rollback_property_accepts_a_reversal_that_kept_library_actions() {
     assert_ne!(rollback_view(&before), rollback_view(&t.g));
     assert_eq!(undone_difference(&before, &t.g), None);
     // A spell left on the stack would be noticed. With no mana ability kept whole, so would
-    // a payment left in place.
+    // the mana of one, or a payment left in place. (What a kept one may leave:
+    // `the_rollback_property_checks_what_a_kept_mana_ability_left`.)
     let mut wrong = t.g.clone();
     wrong.stack.clear();
     let mut stacked = before.clone();
     stacked.stack.push(fling);
     assert!(undone_difference(&stacked, &wrong).is_some());
     let mut wrong = t.g.clone();
-    wrong.reversals.kept_abilities = before.reversals.kept_abilities;
+    wrong.reversals = before.reversals.clone();
     assert!(undone_difference(&before, &wrong).is_some(), "the mana");
     wrong.player_mut(P0).mana_pool.mana.clear();
     assert_eq!(undone_difference(&before, &wrong), None);
