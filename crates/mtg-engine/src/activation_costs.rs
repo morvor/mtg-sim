@@ -34,8 +34,7 @@ use crate::types::*;
 /// A cost reduction waiting for every increase to be applied (CR 601.2f).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reduction {
-    /// {N} less: generic mana (and generic-payable hybrid symbols), then the generic mana
-    /// of a waterbend cost (CR 118.7a).
+    /// {N} less: generic mana, then the generic mana of a waterbend cost (CR 118.7a).
     Generic(u32),
     /// {N} less, keeping at least one mana in the cost.
     GenericMinOne(u32),
@@ -91,7 +90,9 @@ impl CostChanges {
         true
     }
 
-    /// Applies the collected reductions to `cost` (CR 118.7): reductions by an amount of
+    /// Applies the collected reductions to `cost` (CR 118.7), whose hybrid symbols are
+    /// already the halves announced for them where that matters (`hybrid_halves::reduced`,
+    /// CR 601.2b): reductions by an amount of
     /// mana first, then reductions by mana symbols, where `half` chooses the half of a
     /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols of the
     /// reductions in the order found).
@@ -122,9 +123,9 @@ impl CostChanges {
 
     /// The cost the reductions leave of `cost` by default: the least mana any order can
     /// leave. That's what [`CostChanges::apply`]'s order leaves, except of some costs with
-    /// hybrid symbols (see [`CostChanges::order_matters`]).
+    /// hybrid Phyrexian symbols (see [`CostChanges::colors_compete`]).
     pub fn least(&self, cost: &Cost, half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half) -> Cost {
-        if self.generic_or_colored_first_matters(cost) || self.colors_compete(cost) {
+        if self.colors_compete(cost) {
             return self.totals(cost, half).swap_remove(0);
         }
         let mut least = cost.clone();
@@ -186,9 +187,8 @@ impl CostChanges {
 
     /// Whether the order of the reductions can change what they leave of `cost`: one that
     /// keeps at least one mana in the cost with one that doesn't, one that reduces only
-    /// colored mana with one whose colored symbols spill into generic mana, or one by
-    /// generic mana with one by mana symbols, or two by symbols of different colors, where
-    /// both can reduce the same hybrid symbol of the cost.
+    /// colored mana with one whose colored symbols spill into generic mana, or two by symbols
+    /// of different colors where both can reduce the same hybrid Phyrexian symbol of the cost.
     fn order_matters(&self, cost: &Cost) -> bool {
         let floor = |r: &Reduction| matches!(r, Reduction::GenericMinOne(_));
         let colored_only = |r: &Reduction| matches!(r, Reduction::Mana(_, true));
@@ -197,33 +197,13 @@ impl CostChanges {
         let any = |f: &dyn Fn(&Reduction) -> bool| self.reductions.iter().any(f);
         any(&floor) && any(&|r| !floor(r))
             || any(&colored_only) && any(&spills)
-            || self.generic_or_colored_first_matters(cost)
             || self.colors_compete(cost)
     }
 
-    /// Whether what the reductions leave of `cost` can depend on whether one by an amount
-    /// of generic mana comes before one by mana symbols: with a {2/color} symbol (Reaper
-    /// King), which either can reduce.
-    fn generic_or_colored_first_matters(&self, cost: &Cost) -> bool {
-        let two_hybrid = |m: &ManaCost| {
-            m.symbols
-                .iter()
-                .any(|s| matches!(s, ManaSymbol::TwoHybrid(_)))
-        };
-        cost.mana.as_ref().is_some_and(two_hybrid)
-            && self
-                .reductions
-                .iter()
-                .any(|r| matches!(r, Reduction::Generic(_) | Reduction::GenericMinOne(_)))
-            && self
-                .reductions
-                .iter()
-                .any(|r| matches!(r, Reduction::Colored(..) | Reduction::Mana(..)))
-    }
-
     /// Whether two reductions by mana of different colors can both reduce the same hybrid
-    /// symbol of `cost`: whichever comes first may take the only symbol the other could
-    /// (Leyline of the Guildpact's {G/W} for Defiler of Faith and Defiler of Vigor).
+    /// Phyrexian symbol of `cost` ({G/U/P}): whichever comes first may take the only symbol
+    /// the other could. (The halves of the other hybrid symbols are announced before the
+    /// reductions apply, `hybrid_halves`.)
     fn colors_compete(&self, cost: &Cost) -> bool {
         let half_colors = |s: ManaSymbol| -> Vec<Color> {
             let color = |h: Half| match h {
@@ -249,7 +229,7 @@ impl CostChanges {
             })
             .collect();
         cost.mana.iter().flat_map(|m| &m.symbols).any(|s| {
-            let &[a, b] = half_colors(*s).as_slice() else {
+            let ManaSymbol::PhyrexianHybrid(a, b) = *s else {
                 return false;
             };
             let (with_a, with_b): (Vec<bool>, Vec<bool>) = colors
@@ -288,7 +268,7 @@ impl Reduction {
         match self {
             Reduction::Generic(n) => {
                 let left = match cost.mana.as_mut() {
-                    Some(m) => crate::cost_rules::reduce_generic_and_hybrid(m, *n),
+                    Some(m) => crate::cost_rules::reduce_generic_component(m, *n),
                     None => *n,
                 };
                 // CR 601.2f: then the generic mana of a waterbend cost, part of the total
@@ -373,7 +353,7 @@ fn total_label(c: &Cost) -> String {
 
 /// The mana `cost` asks for: its mana component (with X already announced) and the
 /// generic mana of a waterbend cost.
-fn mana_amount(cost: &Cost) -> u32 {
+pub(crate) fn mana_amount(cost: &Cost) -> u32 {
     cost.mana.as_ref().map_or(0, |m| m.mana_value()) + waterbend_generic(cost)
 }
 
@@ -789,10 +769,15 @@ pub fn add_change_for_targets(
         let mut trial = cost.clone();
         let mut ch = changes.clone();
         ch.add(g, &mut trial, change, &ctx);
-        ch.apply(&mut trial, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
+        let reduce = |c: &Cost| {
+            let half = |_: usize, cur: &ManaCost, s| crate::cost_rules::default_half(cur, s);
+            vec![(ch.least(c, half), 0)]
+        };
+        // Its hybrid symbols paid with the halves that leave the least.
+        let left = crate::costs_export::uncaptured(|| {
+            let ways = crate::hybrid_halves::reduced(g, None, &trial, &reduce).ways;
+            ways.first().map_or(0, |w| mana_amount(&w.cost))
         });
-        let left = mana_amount(&trial);
         if best.as_ref().is_none_or(|(b, _)| left < *b) {
             best = Some((left, ctx));
         }

@@ -171,16 +171,16 @@ fn combat_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         ),
     ] {
         if r == format!("{a} attack {d}") || r == format!("{a} attacks {d}") {
-            // "attacks one or more of your opponents": once for that player's attack,
-            // however many of them it attacks.
+            let t = TriggerCond::PlayerAttacksPlayer { attacker, defender };
+            // "attacks one or more of your opponents": once for each attacking player,
+            // however many of them they attack.
             let t = if d.starts_with("one or more") {
-                TriggerCond::PlayerAttacksRecipient {
-                    attacker,
-                    recipient: DamageRecipient::Player(defender),
-                    each: false,
+                TriggerCond::Batched {
+                    trigger: Box::new(t),
+                    per: BatchPer::AttackingPlayer,
                 }
             } else {
-                TriggerCond::PlayerAttacksPlayer { attacker, defender }
+                t
             };
             return Some((t, Sel::None, PlayerRef::TriggerPlayer));
         }

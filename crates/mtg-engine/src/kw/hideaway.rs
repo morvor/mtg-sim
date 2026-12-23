@@ -16,9 +16,6 @@ use crate::keywords::{Keyword, KeywordKind};
 use crate::object::Zone;
 use crate::types::*;
 
-/// `Value::Custom`: the number of creatures its controller attacked with this turn
-/// (Windbrisk Heights).
-pub const ATTACKERS_THIS_TURN: &str = "hideaway:creatures you attacked with this turn";
 /// `Value::Custom`: the most damage dealt to one of its controller's opponents this turn
 /// (Spinerock Knoll).
 pub const MOST_DAMAGE_TO_AN_OPPONENT: &str = "hideaway:most damage dealt to an opponent this turn";
@@ -64,15 +61,6 @@ impl KeywordRules for Hideaway {
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
         let p = ctx.controller;
         Some(match name {
-            ATTACKERS_THIS_TURN => {
-                let mut seen: Vec<ObjectId> = Vec::new();
-                for a in &g.history.attackers {
-                    if g.obj(*a).controller == p && !seen.contains(a) {
-                        seen.push(*a);
-                    }
-                }
-                seen.len() as i64
-            }
             MOST_DAMAGE_TO_AN_OPPONENT => g
                 .history
                 .damage_dealt_to_players

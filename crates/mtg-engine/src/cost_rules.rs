@@ -45,29 +45,24 @@ pub fn halves(s: ManaSymbol) -> Option<[Half; 2]> {
     })
 }
 
-/// Reduces `cost` by one mana of color `c` (CR 118.7b, 118.7c). A hybrid symbol with a
-/// `c` half counts as mana of that color when the cost has no plain `c` symbol: its
-/// controller announces the nonhybrid equivalent they'll pay before the total cost is
-/// determined (CR 601.2b, 601.2f), and paying it with `c` lets the reduction remove it,
-/// which is never harder to pay than the other half. So does a Phyrexian symbol of color
-/// `c`, a colored mana symbol (CR 107.4f) whose controller is taken to have announced
-/// paying it with mana rather than 2 life (interpretation
-/// `phyrexian-symbol-colored-reduction`); one announced to be paid with 2 life isn't in
-/// `cost` ([`hold_announced_life`]). Returns the generic mana it would still reduce the
+/// Reduces `cost` by one mana of color `c` (CR 118.7b, 118.7c): the halves of its hybrid
+/// symbols that matter were announced before (CR 601.2b, 601.2f, `hybrid_halves`), so a
+/// hybrid symbol still in it isn't reduced. A Phyrexian symbol of color `c` is, when the
+/// cost has no plain `c` symbol: it's a colored mana symbol (CR 107.4f) whose controller is
+/// taken to have announced paying it with mana rather than 2 life (interpretation
+/// `phyrexian-symbol-colored-reduction`). Returns the generic mana it would still reduce the
 /// cost by, but `cost` hasn't: 1 or 0.
 pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bool) -> u32 {
-    let hybrid_with_c = |s: &ManaSymbol| match *s {
-        ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => a == c || b == c,
-        ManaSymbol::TwoHybrid(a) | ManaSymbol::ColorlessHybrid(a) | ManaSymbol::Phyrexian(a) => {
-            a == c
-        }
+    let phyrexian_with_c = |s: &ManaSymbol| match *s {
+        ManaSymbol::PhyrexianHybrid(a, b) => a == c || b == c,
+        ManaSymbol::Phyrexian(a) => a == c,
         _ => false,
     };
     if let Some(i) = cost
         .symbols
         .iter()
         .position(|s| *s == ManaSymbol::Colored(c))
-        .or_else(|| cost.symbols.iter().position(hybrid_with_c))
+        .or_else(|| cost.symbols.iter().position(phyrexian_with_c))
     {
         cost.symbols.remove(i);
         0
@@ -79,8 +74,8 @@ pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bo
     }
 }
 
-/// Reduces the generic component of `cost` by `n`; returns what it didn't have.
-fn reduce_generic_component(cost: &mut ManaCost, n: u32) -> u32 {
+/// Reduces the generic component of `cost` by `n` (CR 118.7a); returns what it didn't have.
+pub(crate) fn reduce_generic_component(cost: &mut ManaCost, n: u32) -> u32 {
     let left = n.saturating_sub(cost.generic_amount());
     cost.reduce_generic(n);
     left
@@ -100,32 +95,6 @@ fn reduce_one_colorless(cost: &mut ManaCost, colored_only: bool) -> u32 {
     } else {
         0
     }
-}
-
-/// Reduces the generic component of `cost` by `n` (CR 118.7a). What the generic mana
-/// can't absorb reduces monocolored hybrid symbols ({2/W}) the player pays with their
-/// generic half (CR 601.2b: the nonhybrid equivalent is announced before the total cost
-/// is determined). A reduction by colored mana can take such a symbol whole, so which
-/// comes first matters (`CostChanges::totals`). Returns what's left of the reduction.
-pub fn reduce_generic_and_hybrid(cost: &mut ManaCost, n: u32) -> u32 {
-    let mut left = n.saturating_sub(cost.generic_amount());
-    cost.reduce_generic(n);
-    while left > 0 {
-        let Some(i) = cost
-            .symbols
-            .iter()
-            .position(|s| matches!(s, ManaSymbol::TwoHybrid(_)))
-        else {
-            break;
-        };
-        cost.symbols.remove(i);
-        let rest = 2u32.saturating_sub(left);
-        left = left.saturating_sub(2);
-        if rest > 0 {
-            cost.add(&ManaCost::generic(rest));
-        }
-    }
-    left
 }
 
 /// The half of a hybrid reduction symbol that reduces `cost` the most, used when the
@@ -202,7 +171,7 @@ fn half_label(h: Half) -> String {
     }
 }
 
-fn half_symbol(h: Half) -> ManaSymbol {
+pub(crate) fn half_symbol(h: Half) -> ManaSymbol {
     match h {
         Half::Color(c) => ManaSymbol::Colored(c),
         Half::Colorless => ManaSymbol::Colorless,
@@ -211,7 +180,7 @@ fn half_symbol(h: Half) -> ManaSymbol {
 }
 
 /// The hybrid reduction symbols that apply to casting `spell`, in the order
-/// [`Game::total_cost_and_x`] applies them.
+/// [`Game::total_cost_reduced`] applies them.
 fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaSymbol> {
     let mut out = Vec::new();
     let o = g.obj(spell);
@@ -229,7 +198,7 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
             ) = &s.effect
             {
                 // Only a reduction that applies (its condition, CR 601.2f), as in
-                // `total_cost_and_x`.
+                // `total_cost_reduced`.
                 let ctx = Ctx::new(Some(spell), p);
                 if crate::spell_costs::own_change_applies(g, spell, &o.chars, s, cm, &ctx) {
                     push(mana);
@@ -254,7 +223,7 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
 
 /// CR 118.7e, 601.2f: as the total cost of `spell` is determined, its controller chooses
 /// a half of each hybrid mana symbol by which the cost is reduced. The choices are
-/// recorded on the spell for [`Game::total_cost_and_x`].
+/// recorded on the spell for [`Game::total_cost_reduced`].
 pub fn choose_reduction_halves(g: &mut Game, p: PlayerId, spell: ObjectId) {
     for (i, s) in hybrid_reduction_symbols(g, p, spell)
         .into_iter()
@@ -312,7 +281,7 @@ fn payment_options(s: ManaSymbol) -> Option<(Vec<Half>, bool)> {
 /// The labels of the question "How will you pay {s}?": "either way" (left to the
 /// automatic payment), each half, and the life that may pay it ("2 life" for a Phyrexian
 /// symbol).
-fn payment_labels(s: ManaSymbol, options: &[Half], life: Option<u32>) -> Vec<String> {
+pub(crate) fn payment_labels(s: ManaSymbol, options: &[Half], life: Option<u32>) -> Vec<String> {
     let mut labels = vec![format!("{s}: either way")];
     labels.extend(options.iter().map(|h| half_label(*h)));
     if let Some(n) = life {
@@ -501,6 +470,7 @@ pub fn choose_payment_ways_for(
     let mut other_life = 0;
     let mut mana_as_life = 0;
     let mut out: Vec<ManaSymbol> = Vec::new();
+    let mut settled: Vec<ManaSymbol> = Vec::new();
     let mut k = 0usize;
     for s in mana.symbols.clone() {
         let instead = life_instead(s, &life_for);
@@ -526,8 +496,17 @@ pub fn choose_payment_ways_for(
         } else {
             None
         };
+        // A hybrid symbol whose controller already left it to the automatic payment, asked
+        // before the total cost was determined (`hybrid_halves::announce`).
+        let said = settled.iter().filter(|x| **x == s).count() as u32;
+        let either =
+            instead.is_none() && said < crate::hybrid_halves::left_either_way(g, announced, s);
         let pick = match before {
             Some(i) => i,
+            None if either => {
+                settled.push(s);
+                0
+            }
             None => g.ask_option(p, source, &format!("How will you pay {s}?"), labels),
         };
         if pick == 0 {

@@ -210,6 +210,9 @@ impl Renderer<'_> {
             });
         } else if opponent_event(&t.trigger) {
             self.trigger_player = Some(super::players::OPPONENT_EVENT);
+        } else if crate::teams::names_step_player(&t.trigger) {
+            // "At the beginning of enchanted player's upkeep, that player ...".
+            self.trigger_player = Some("that player");
         }
         self.excess_trigger = matches!(t.trigger, TriggerCond::DealtExcessDamage { .. });
         self.trigger_actions = match &t.trigger {
@@ -870,29 +873,15 @@ impl Renderer<'_> {
                 let r = self.recipient(recipient);
                 Ev::new(obj(self, attacker), format!("attacks {r}"))
             }
+            // "Whenever one or more of your opponents are attacked": once for the declaration.
+            TriggerCond::IsAttacked(DamageRecipient::Player(PlayerRel::Opponent))
+                if self.batch_once =>
+            {
+                Ev::new("one or more of your opponents", "are attacked")
+            }
             TriggerCond::IsAttacked(rec) => {
                 let r = self.recipient(rec);
                 Ev::new(r, "is attacked")
-            }
-            // "Whenever an opponent attacks a planeswalker you control with one or more
-            // creatures", "... you and/or one or more planeswalkers you control".
-            TriggerCond::PlayerAttacksRecipient {
-                attacker,
-                recipient,
-                each,
-            } => {
-                let a = self.rel_subject(*attacker);
-                let r = match recipient {
-                    DamageRecipient::Player(PlayerRel::Opponent) if !each => {
-                        "one or more of your opponents".to_string()
-                    }
-                    DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You) if !each => {
-                        "you and/or one or more planeswalkers you control".to_string()
-                    }
-                    DamageRecipient::Object(f) if !each => self.noun_det(f, Det::OneOrMore),
-                    r => self.recipient(r),
-                };
-                Ev::new(a, format!("attack {r} {{opt:with one or more creatures}}"))
             }
             TriggerCond::PlayerAttacksWith { who, filter, min } => {
                 let w = self.rel_subject(*who);
@@ -914,6 +903,27 @@ impl Renderer<'_> {
                     self.rel_object(*defender)
                 };
                 Ev::new(a, format!("attack {d}"))
+            }
+            TriggerCond::PlayerAttacksRecipient {
+                attacker,
+                recipient,
+            } => {
+                let a = self.rel_subject(*attacker);
+                // Once for each attacking player, whatever they attack ("you and/or one or
+                // more planeswalkers you control"), or for each player and planeswalker.
+                let once = self.batch_once;
+                let r = match recipient {
+                    DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You) if once => {
+                        "you {alt:and/or one or more|and/or} planeswalkers you control".into()
+                    }
+                    r => self.recipient(r),
+                };
+                let with = if once {
+                    ""
+                } else {
+                    " {opt:with one or more creatures}"
+                };
+                Ev::new(a, format!("attack {r}{with}"))
             }
             // Only creatures attack and block (CR 506.1): a filter with no type is a
             // creature.
@@ -1521,6 +1531,17 @@ impl Renderer<'_> {
                     format!("draw {p} {} card {{alt:each turn|in a turn}}", ordinal_word(*n as u32)),
                 )
             }
+            // "Whenever enchanted player is attacked".
+            TriggerCond::Where {
+                trigger,
+                cond: Condition::PlayerMatches(PlayerRef::TriggerPlayer, f),
+            } if matches!(
+                trigger.as_ref(),
+                TriggerCond::IsAttacked(DamageRecipient::Player(PlayerRel::Any))
+            ) =>
+            {
+                Ev::new(self.player_filter_object(f), "is attacked")
+            }
             // "Whenever ~ and at least two Zombies attack": the others attacking with it
             // (CR 508.3a).
             TriggerCond::Where {
@@ -1979,14 +2000,18 @@ impl Renderer<'_> {
                         | BatchPer::AnyPlayer
                         | BatchPer::Recipient
                         | BatchPer::OtherController
-                        | BatchPer::ObjectController,
+                        | BatchPer::ObjectController
+                        | BatchPer::AttackingPlayer,
                     ) => {
                         Det::OneOrMore
                     }
                     (other, _) => other,
                 };
                 let many = matches!(d, Det::OneOrMore);
-                let saved = std::mem::replace(&mut self.batch_once, matches!(per, BatchPer::Batch));
+                let saved = std::mem::replace(
+                    &mut self.batch_once,
+                    matches!(per, BatchPer::Batch | BatchPer::AttackingPlayer),
+                );
                 let saved_source =
                     std::mem::replace(&mut self.batch_per_source, matches!(per, BatchPer::Other));
                 let e = self.trigger_event(trigger, d);

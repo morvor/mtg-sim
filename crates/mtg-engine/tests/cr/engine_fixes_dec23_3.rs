@@ -634,7 +634,7 @@ fn any_number_of_basic_lands_are_outside_the_game_in_limited() {
 #[test]
 fn an_endless_process_stops_after_a_thousand_passes() {
     cr!("608.2c", "614.1a");
-    interp!("repeated-process-stops-after-a-thousand-passes");
+    interp!("endless-process-stops-at-a-limit");
     supported("Countryside Crusher");
     supported("Wheel of Sun and Moon");
     let mut t = TestGame::new(2);

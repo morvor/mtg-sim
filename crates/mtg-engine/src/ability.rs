@@ -1513,12 +1513,16 @@ pub enum PlayerFilter {
     /// as attackers attacking them this turn); with `planeswalkers`, attacking a
     /// planeswalker that player controls counts too. With `attacking: false`, the other
     /// way around: a player being attacked (or who was attacked) by a player matching
-    /// `other` ("players being attacked", "a player you're attacking").
+    /// `other` ("players being attacked", "a player you're attacking"). With `this_combat`,
+    /// `past` looks back only at the attackers declared in the current combat phase
+    /// ("whenever an opponent attacks, if they attacked you").
     AttackRelation {
         attacking: bool,
         other: Box<PlayerFilter>,
         past: bool,
         planeswalkers: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        this_combat: bool,
     },
     /// The player who has the initiative (CR 726).
     HasInitiative,
@@ -4817,19 +4821,6 @@ pub enum TriggerCond {
     /// "Whenever [a player, planeswalker, or battle] is attacked" (CR 508.3b): once per
     /// attacked player/permanent.
     IsAttacked(DamageRecipient),
-    /// "Whenever [an opponent] attacks [a planeswalker you control]" (Oath of Kaya), "[a
-    /// player] attacks [one or more of your opponents]" (Jolene, the Plunder Queen): once
-    /// per attacking player (CR 508.3e; with shared team turns several players attack at
-    /// once, CR 805.10a) and, with `each`, per player or permanent that player's creatures
-    /// attack; otherwise once for all of those that match. Event objects = that player's
-    /// creatures attacking them, amount = their number, player = the player attacked or the
-    /// attacked permanent's defending player (the first one's; `players` = all of them),
-    /// other = the one attacked permanent with `each`.
-    PlayerAttacksRecipient {
-        attacker: PlayerRel,
-        recipient: DamageRecipient,
-        each: bool,
-    },
     /// "Whenever [player] attacks with [N or more] [filter]" (CR 508.3c).
     PlayerAttacksWith {
         who: PlayerRel,
@@ -4840,6 +4831,12 @@ pub enum TriggerCond {
     PlayerAttacksPlayer {
         attacker: PlayerRel,
         defender: PlayerRel,
+    },
+    /// "Whenever [player] attacks [you and/or planeswalkers you control]" (CR 508.3b,
+    /// 508.3e): once per attacking player and attacked player or permanent.
+    PlayerAttacksRecipient {
+        attacker: PlayerRel,
+        recipient: DamageRecipient,
     },
     /// "Whenever [blocker] blocks a creature" (CR 509.3b): once per attacker blocked.
     /// Event object = the blocked attacker ("that creature"), other = the blocker.
@@ -5186,6 +5183,10 @@ pub enum BatchPer {
     /// for an ability that looks back in time, by the player who controlled it there
     /// (`Game::event_object_controller`).
     ObjectController,
+    /// Once per attacking player (`EventInfo::attacking_player`): "Whenever an opponent
+    /// attacks you and/or one or more planeswalkers you control" triggers once for each
+    /// opponent who does (CR 508.3e; several attack at once with shared team turns).
+    AttackingPlayer,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

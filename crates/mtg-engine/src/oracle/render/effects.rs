@@ -1095,7 +1095,9 @@ impl Renderer<'_> {
                 let w = self.player(who, Case::Subj);
                 // "At the beginning of enchanted player's upkeep, they lose 1 life" / "...,
                 // that player loses 1 life".
-                let w = if w == "that player" && matches!(who, PlayerRef::ActivePlayer) {
+                let w = if w == "that player"
+                    && matches!(who, PlayerRef::ActivePlayer | PlayerRef::TriggerPlayer)
+                {
                     "{alt:that player|they}".to_string()
                 } else {
                     w
@@ -5488,14 +5490,32 @@ impl Renderer<'_> {
                     {
                         Some(self.noun_det(f, Det::A))
                     }
+                    // After "discard a card, then draw a card": what was discarded, not
+                    // whether the last instruction was done.
+                    [Condition::SelNonEmpty(Sel::Var(crate::discard_rules::DISCARDED))] => {
+                        Some("a card".to_string())
+                    }
+                    [Condition::SelNonEmpty(Sel::Var(crate::discard_rules::DISCARDED)), Condition::SelMatches(Sel::Var(crate::discard_rules::DISCARDED), f)] => {
+                        Some(self.noun_det(f, Det::A))
+                    }
                     _ => None,
+                };
+                let reflexive = match then.as_ref() {
+                    Effect::Seq(w) => match w.as_slice() {
+                        [Effect::Store {
+                            var: vars::IT,
+                            sel: Sel::Var(crate::discard_rules::DISCARDED),
+                        }, r] => r,
+                        _ => then.as_ref(),
+                    },
+                    r => r,
                 };
                 if let (true, true, Some(what)) = (
                     after_discard,
                     matches!(otherwise.as_ref(), Effect::Noop),
                     what,
                 ) {
-                    if let Effect::Reflexive { body } = then.as_ref() {
+                    if let Effect::Reflexive { body } = reflexive {
                         let b = self.in_event_scope(|r| r.body(body));
                         parts.push(format!(
                             "when you discard {what} this way, {}",

@@ -1058,6 +1058,7 @@ fn plan_effect(
                 g.ask_yes_no(asker, ctx.source, &prompt, true)
             };
             ctx.prev_happened = yes;
+            crate::once_each_turn::offered(g, ctx, yes);
             if yes {
                 plan(g, effect, ctx, p, earlier)
             } else {
@@ -1386,6 +1387,7 @@ fn plan_effect(
                     g.ask_yes_no(q, ctx.source, &prompt, false)
                 };
                 ctx.prev_happened = pays;
+                crate::once_each_turn::offered(g, ctx, pays);
                 return match cands.filter(|_| pays) {
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
                     None => {
@@ -1423,6 +1425,7 @@ fn plan_effect(
                 g.ask_yes_no(q, ctx.source, &prompt, false)
             };
             ctx.prev_happened = pays;
+            crate::once_each_turn::offered(g, ctx, pays);
             if pays {
                 Plan::PayLife { player: q, cost }
             } else {

@@ -76,10 +76,11 @@ pub struct CombatState {
     /// attacking (e.g. for ninjutsu, CR 702.49c).
     #[serde(default)]
     pub removed_attack_targets: Vec<(ObjectId, Entity)>,
-    /// The power each creature had as it was declared as an attacker ("if you attacked
-    /// with creatures with total power 6 or greater this combat").
+    /// Who controlled each creature as it was declared as an attacker, and the power it had
+    /// then ("if you attacked with creatures with total power 6 or greater this combat",
+    /// "each opponent you attacked this combat"): in the order of `declared_attackers`.
     #[serde(default)]
-    pub declared_attack_power: Vec<(ObjectId, i32)>,
+    pub declared_by: Vec<(PlayerId, i32)>,
     /// Every (blocker, attacker) pair that existed this combat, in order (declared or by
     /// an effect), kept when creatures leave combat ("creatures that were blocked by that
     /// creature this combat"). Recorded by `kw/block_history.rs`.
@@ -2214,15 +2215,15 @@ fn perform_attack_declaration(
     if g.dirty {
         g.recompute();
     }
-    let powers: Vec<(ObjectId, i32)> = final_decl
+    let declared_by: Vec<(PlayerId, i32)> = final_decl
         .iter()
-        .map(|(a, _)| (*a, g.obj(*a).power()))
+        .map(|(a, _)| (g.obj(*a).controller, g.obj(*a).power()))
         .collect();
     let c = g.combat.get_or_insert_with(CombatState::default);
     c.attackers_declared = true;
     c.had_to_attack = had_to_attack.to_vec();
     c.declared_attackers = final_decl.clone();
-    c.declared_attack_power = powers;
+    c.declared_by = declared_by;
     if !final_decl.is_empty() {
         c.any_attackers = true;
     }
@@ -4979,58 +4980,6 @@ pub fn combat_trigger_matches(
             )
         }
         (
-            TriggerCond::PlayerAttacksRecipient {
-                attacker,
-                recipient,
-                each,
-            },
-            Event::AttackersDeclared {
-                attackers,
-                player,
-                as_declared,
-            },
-        ) => {
-            // Each attacking player with what their creatures attack, and with which.
-            let mut by: BTreeMap<PlayerId, Vec<(Entity, Vec<ObjectId>)>> = BTreeMap::new();
-            for (i, (a, t)) in attackers.iter().enumerate() {
-                let p = as_declared.get(i).map_or(*player, |x| x.1);
-                if !g.player_rel_matches(*attacker, p, ctx)
-                    || !recipient_matches(g, recipient, *t, ctx)
-                {
-                    continue;
-                }
-                let attacked = by.entry(p).or_default();
-                match attacked.iter_mut().find(|(u, _)| u == t) {
-                    Some((_, creatures)) => creatures.push(*a),
-                    None => attacked.push((*t, vec![*a])),
-                }
-            }
-            let mut out = Vec::new();
-            for attacked in by.into_values() {
-                let n = if *each { 1 } else { attacked.len() };
-                for part in attacked.chunks(n) {
-                    let mut players: Vec<PlayerId> = Vec::new();
-                    for (t, _) in part {
-                        let p = entity_defender(g, *t);
-                        if !players.contains(&p) {
-                            players.push(p);
-                        }
-                    }
-                    let objects: Vec<ObjectId> =
-                        part.iter().flat_map(|(_, v)| v.iter().copied()).collect();
-                    out.push(EventInfo {
-                        player: players.first().copied(),
-                        players,
-                        other: part[0].0.object().filter(|_| *each),
-                        amount: objects.len() as i32,
-                        objects,
-                        ..Default::default()
-                    });
-                }
-            }
-            Some(out)
-        }
-        (
             TriggerCond::PlayerAttacksWith { who, filter, min },
             Event::AttackersDeclared { attackers, .. },
         ) => {
@@ -5075,10 +5024,44 @@ pub fn combat_trigger_matches(
                         g.player_rel_matches(*attacker, *ap, ctx)
                             && g.player_rel_matches(*defender, *dp, ctx)
                     })
-                    .map(|((_, dp), v)| EventInfo {
+                    .map(|((ap, dp), v)| EventInfo {
                         player: Some(dp),
                         amount: v.len() as i32,
                         objects: v,
+                        attacking_player: Some(ap),
+                        ..Default::default()
+                    })
+                    .collect(),
+            )
+        }
+        (
+            TriggerCond::PlayerAttacksRecipient {
+                attacker,
+                recipient,
+            },
+            Event::AttackersDeclared { attackers, .. },
+        ) => {
+            let mut by: Vec<((PlayerId, Entity), Vec<ObjectId>)> = Vec::new();
+            for (a, t) in attackers {
+                let ap = g.obj(*a).controller;
+                if !g.player_rel_matches(*attacker, ap, ctx)
+                    || !recipient_matches(g, recipient, *t, ctx)
+                {
+                    continue;
+                }
+                match by.iter_mut().find(|(k, _)| *k == (ap, *t)) {
+                    Some((_, v)) => v.push(*a),
+                    None => by.push(((ap, *t), vec![*a])),
+                }
+            }
+            Some(
+                by.into_iter()
+                    .map(|((ap, t), v)| EventInfo {
+                        player: Some(entity_defender(g, t)),
+                        other: t.object(),
+                        amount: v.len() as i32,
+                        objects: v,
+                        attacking_player: Some(ap),
                         ..Default::default()
                     })
                     .collect(),

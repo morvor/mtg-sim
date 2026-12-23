@@ -858,6 +858,21 @@ impl Renderer<'_> {
                 });
                 next_asks.then(|| (1, String::new()))
             }
+            // The same, among the snapshot itself: a milled card may be only its last known
+            // information.
+            Effect::Store {
+                sel: Sel::Matching(of, _),
+                ..
+            } if known
+                .iter()
+                .any(|(s, _)| matches!(of.as_ref(), Sel::Var(x) if x == s)) =>
+            {
+                let next_asks = v.get(i + 1).is_some_and(|e| {
+                    matches!(e, Effect::If { cond, .. }
+                        if about(cond).is_some_and(|s| matches!(of.as_ref(), Sel::Var(x) if *x == s)))
+                });
+                next_asks.then(|| (1, String::new()))
+            }
             Effect::If {
                 cond,
                 then,

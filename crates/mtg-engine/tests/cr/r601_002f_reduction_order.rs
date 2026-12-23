@@ -228,14 +228,13 @@ fn no_order_is_asked_when_a_minimum_total_cost_makes_the_totals_equal() {
 }
 
 #[test]
-fn a_generic_reduction_doesnt_take_a_two_color_symbol_a_colored_one_could() {
+fn two_color_symbols_announced_as_colors_are_left_to_the_colored_reduction() {
     cr!("601.2f", "107.4e");
     interp!("cost-reduction-order-asked-when-totals-differ");
     // Reaper King ({2/W}{2/U}{2/B}{2/R}{2/G}) is free with Morophon naming Scarecrow ("...
     // cost {W}{U}{B}{R}{G} less to cast"). Etherium Sculptor ("Artifact spells you cast cost
-    // {1} less to cast.") can take {1} of a {2/color} symbol first, which would leave {1};
-    // applied after Morophon, it leaves {0}: that's the total used, and with no mana to pay
-    // another one, nothing is asked.
+    // {1} less to cast.") reduces a {2/color} symbol only if it's announced as {2}: announced
+    // as {W}{U}{B}{R}{G}, it costs {0} in any order, so no order is asked.
     for sculptor in [false, true] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
@@ -280,52 +279,83 @@ fn only_totals_that_can_be_paid_are_offered() {
     }
 }
 
-/// The totals offered to P0 for the order of the reductions.
-fn totals_offered(t: &TestGame) -> Vec<String> {
-    t.asked()
-        .into_iter()
-        .find_map(|(p, d)| match d {
-            Decision::ChooseOption {
-                prompt, options, ..
-            } if p == P0 && prompt.contains("order") => Some(options),
-            _ => None,
-        })
-        .unwrap_or_default()
-}
-
 /// North Star: "For one spell this turn, you may spend mana as though it were mana of
 /// any type to pay that spell's mana cost." Temur Tawnyback ({2/G}{2/U}{2/R}) with Defiler of
-/// Vigor (2 life paid) and Herald's Horn naming Beast costs {1}{2/R} or {1}{2/U}{2/R}. Three
-/// Forests pay the second one through North Star, as they do through Chromatic Orrery ("You may
-/// spend mana as though it were mana of any color."), so both are to be offered.
+/// Vigor (2 life paid: {G} less) and Herald's Horn naming Beast ({1} less) costs {1}{R} if it's
+/// announced as {G}{2}{R}. Two Forests pay that through North Star, as they do through Chromatic
+/// Orrery ("You may spend mana as though it were mana of any color."), and not without either.
 #[test]
-fn a_total_north_star_lets_the_player_pay_is_offered() {
-    cr!("601.2f", "609.4b", "601.2h");
-    for north_star in [false, true] {
+fn announced_halves_are_paid_as_north_star_lets_the_player() {
+    cr!("601.2b", "601.2f", "609.4b", "601.2h");
+    interp!("hybrid-half-for-a-reduction");
+    for (permission, castable) in [
+        ("North Star", true),
+        ("Chromatic Orrery", true),
+        ("", false),
+    ] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.battlefield(P0, "Defiler of Vigor");
         choose_creature_type(&mut t, P0, "Beast");
         t.enter(P0, "Herald's Horn");
-        if north_star {
+        match permission {
+            "North Star" => {
+                let star = t.battlefield(P0, permission);
+                t.lands(P0, "Mountain", 4);
+                t.activate(P0, star, 0, &[]).unwrap();
+                t.resolve_all();
+            }
+            "Chromatic Orrery" => {
+                let orrery = t.battlefield(P0, permission);
+                t.g.tap(orrery);
+            }
+            _ => {}
+        }
+        t.lands(P0, "Forest", 2);
+        t.g.recompute();
+        let k = t.hand(P0, "Temur Tawnyback");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        let r = t.cast(P0, k).try_go();
+        assert_eq!(r.is_ok(), castable, "{permission}: {r:?}");
+        // The halves were left to the automatic payment, and one order gives one total.
+        assert!(orders_asked(&t).is_empty());
+    }
+}
+
+/// North Star's "For one spell this turn, you may spend mana as though it were mana of any type
+/// to pay that spell's mana cost" covers the half announced for each of its hybrid symbols:
+/// Leyline of the Guildpact ({G/W}{G/U}{B/G}{R/G}) with Defiler of Vigor's {G} less and
+/// Defiler of Flesh's {B} less, announced as {W}{G}{G}, costs {W}{G}{R/G}, which three Islands
+/// pay. (Announced as {B}, its third symbol would have cost nothing.)
+#[test]
+fn north_star_pays_every_half_announced() {
+    cr!("601.2b", "601.2f", "609.4b", "601.2h");
+    interp!("hybrid-half-for-a-reduction");
+    for (star, castable) in [(true, true), (false, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Defiler of Vigor");
+        t.battlefield(P0, "Defiler of Flesh");
+        if star {
             let star = t.battlefield(P0, "North Star");
             t.lands(P0, "Mountain", 4);
             t.activate(P0, star, 0, &[]).unwrap();
             t.resolve_all();
-        } else {
-            let orrery = t.battlefield(P0, "Chromatic Orrery");
-            t.g.tap(orrery);
         }
-        t.lands(P0, "Forest", 3);
-        t.g.recompute();
-        let k = t.hand(P0, "Temur Tawnyback");
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-        t.cast(P0, k).try_go().expect("castable");
-        assert_eq!(
-            totals_offered(&t),
-            ["{1}{2/R}", "{1}{2/U}{2/R}"],
-            "North Star {north_star}"
-        );
+        let islands = t.lands(P0, "Island", 3);
+        let k = t.hand(P0, "Leyline of the Guildpact");
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
+        // {G/W}: {G} or {W}; {G/U}: {G} or {U}; {B/G}: {B} or {G}.
+        for half in [2, 1, 2] {
+            t.answer(P0, DecisionKind::Option, Answer::Index(half));
+        }
+        let r = t.cast(P0, k).try_go();
+        assert_eq!(r.is_ok(), castable, "North Star {star}: {r:?}");
+        let tapped = islands.iter().filter(|l| t.g.obj(**l).tapped).count();
+        assert_eq!(tapped, if castable { 3 } else { 0 });
+        assert_eq!(t.life(P0), if castable { 16 } else { 20 });
     }
 }
 
@@ -352,11 +382,13 @@ fn a_colored_reduction_spills_into_a_waterbend_costs_generic_mana() {
 
 /// Leyline of the Guildpact ({G/W}{G/U}{B/G}{R/G}) with Defiler of Vigor ("Those spells
 /// cost {G} less to cast if you paid life this way.") and Defiler of Faith (the same with {W}):
-/// {W} takes {G/W} and {G} another symbol, so two Forests pay the rest, whichever Defiler entered
-/// first ("the player may apply them in any order", CR 601.2f).
+/// announced as {W}{G}{G}{G}, {W} and one {G} are taken off, so two Forests pay the rest,
+/// whichever Defiler entered first (CR 601.2b, 601.2f).
 #[test]
 fn two_colored_reductions_leave_the_least_whichever_came_first() {
-    cr!("601.2f", "118.7c");
+    cr!("601.2b", "601.2f", "118.7c");
+    interp!("hybrid-half-for-a-reduction");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     for vigor_first in [false, true] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
@@ -374,5 +406,50 @@ fn two_colored_reductions_leave_the_least_whichever_came_first() {
         }
         let r = t.cast(P0, k).try_go();
         assert!(r.is_ok(), "Defiler of Vigor first {vigor_first}: {r:?}");
+    }
+}
+
+/// Boros Reckoner ({R/W}{R/W}{R/W}, a Minotaur) with five Spheres of Resistance, Morophon naming
+/// Minotaur ({W}{U}{B}{R}{G} less, colored mana only) and Aang, Master of Elements (the same,
+/// spilling into generic mana). Announced as {R}{R}{W}, it costs {1} with Morophon's reduction
+/// first and {2} with Aang's; announced as {R}{R}{R}, {1}{R} in either order. So the halves are
+/// announced first (CR 601.2b), and the order is chosen for the cost announced (CR 601.2f).
+#[test]
+fn the_order_is_chosen_for_the_halves_announced() {
+    cr!("601.2b", "601.2f", "118.7b", "118.7c");
+    interp!("hybrid-half-for-a-reduction");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    ruling!(
+        "Morophon, the Boundless",
+        "you choose which half you will be paying before determining the total cost"
+    );
+    let both: Vec<Vec<String>> = vec![vec!["{1}".into(), "{2}".into()]];
+    // (The halves: 1 is {R}, 2 is {W}, 0 leaves it to the automatic payment.)
+    for (halves, order, orders, spent) in [
+        ([1, 1, 2], Some(0), both.clone(), 1),
+        ([1, 1, 2], Some(1), both.clone(), 2),
+        ([1, 1, 1], None, vec![], 2),
+        ([0, 0, 0], Some(1), both, 2),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        for _ in 0..5 {
+            t.battlefield(P1, "Sphere of Resistance");
+        }
+        choose_creature_type(&mut t, P0, "Minotaur");
+        t.enter(P0, "Morophon, the Boundless");
+        let aang = t.battlefield(P0, "Avatar Aang // Aang, Master of Elements");
+        assert!(mtg_engine::dfc::transform(&mut t.g, aang));
+        t.lands(P0, "Mountain", 3);
+        t.g.recompute();
+        let k = t.hand(P0, "Boros Reckoner");
+        for h in halves.into_iter().chain(order) {
+            t.answer(P0, DecisionKind::Option, Answer::Index(h));
+        }
+        t.cast(P0, k).go();
+        assert_eq!(orders_asked(&t), orders, "{halves:?}");
+        let lands = t.named_on_battlefield("Mountain");
+        let tapped = lands.iter().filter(|l| t.obj(**l).tapped).count();
+        assert_eq!(tapped, spent, "{halves:?}, order {order:?}");
     }
 }

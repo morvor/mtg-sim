@@ -28,14 +28,13 @@ fn player_attacked(r: &str) -> Option<Parsed> {
     // "enchanted player is attacked": once, however many players attack them (CR 508.3b;
     // with shared team turns several do at once).
     if let Some(rest) = r.strip_prefix("enchanted player is attacked") {
-        let cond = TriggerCond::Batched {
-            trigger: Box::new(TriggerCond::PlayerAttacked {
-                attacker: PlayerRel::Any,
-                defender: enchanted_player(),
-                with: Filter::creature(),
-                min: 1,
-            }),
-            per: BatchPer::Player,
+        // Once, however many creatures attack them and, with shared team turns, whichever
+        // teammates control those creatures (CR 508.3b, 805.10b).
+        let cond = TriggerCond::Where {
+            trigger: Box::new(TriggerCond::IsAttacked(DamageRecipient::Player(
+                PlayerRel::Any,
+            ))),
+            cond: Condition::PlayerMatches(PlayerRef::TriggerPlayer, enchanted_player()),
         };
         return Some((
             while_clause(cond, rest)?,

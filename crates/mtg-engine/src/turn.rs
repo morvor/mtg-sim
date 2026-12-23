@@ -1029,18 +1029,20 @@ impl Game {
         if crate::life_totals::is_archenemy_game(self) {
             crate::variants::archenemy_main_phase(self, active);
         }
-        // CR 505.4 / 715.3b: lore counters on Sagas.
+        // CR 505.4 / 715.3b: lore counters on Sagas (with shared team turns, those of each
+        // player on the active team, CR 805.4a).
+        let actives = self.active_players();
         self.recompute();
-        let sagas: Vec<ObjectId> = self
+        let sagas: Vec<(ObjectId, PlayerId)> = self
             .permanents()
             .filter(|o| {
-                o.controller == active
+                actives.contains(&o.controller)
                     && o.chars.has_subtype("Saga")
                     && crate::saga::has_chapters(o)
             })
-            .map(|o| o.id)
+            .map(|o| (o.id, o.controller))
             .collect();
-        for s in sagas {
+        for (s, active) in sagas {
             // CR 715.3c: the active player puts them, as a turn-based action (not an
             // effect).
             self.put_counters(
@@ -1051,7 +1053,9 @@ impl Game {
             );
         }
         // CR 505.5: attractions.
-        crate::variants::roll_to_visit_attractions(self, active);
+        for p in actives {
+            crate::variants::roll_to_visit_attractions(self, p);
+        }
         // CR 122.1i, 729.1: the rad counter triggered ability.
         crate::counter_rules::rad_trigger(self);
     }

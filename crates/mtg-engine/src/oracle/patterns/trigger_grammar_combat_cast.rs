@@ -1258,7 +1258,16 @@ fn player_attacks(r: &str) -> Option<Parsed> {
             if who != PlayerRel::You {
                 return None;
             }
-            return attacks_with_others(&format!("~ and {y} attack"));
+            // "You attack with" your creatures only, not a teammate's (CR 508.3c, 805.10a).
+            let (mut t, it, p) = attacks_with_others(&format!("~ and {y} attack"))?;
+            if let TriggerCond::Where {
+                cond: Condition::Compare(Value::Count(Filter::And(v)), ..),
+                ..
+            } = &mut t
+            {
+                v.push(Filter::ControlledBy(PlayerRel::You));
+            }
+            return Some((t, it, p));
         }
         // "you attack with a creature an opponent owns": once for each such creature;
         // "that player" is its owner.
@@ -1313,33 +1322,43 @@ fn player_attacks(r: &str) -> Option<Parsed> {
     if who != PlayerRel::Opponent {
         return None;
     }
-    // Attacks on you or your planeswalkers: once for each opponent who attacks them, and
-    // "that player" is that attacking player (CR 508.3e).
+    // Attacks on you or your planeswalkers: "that player" is the opponent who attacked, for
+    // each of whom it triggers (CR 508.3e).
     let pw = || {
         Filter::and(vec![
             Filter::Type(CardType::Planeswalker),
             Filter::ControlledBy(PlayerRel::You),
         ])
     };
-    let (recipient, each) = match t {
-        "a planeswalker you control with one or more creatures" => {
-            (DamageRecipient::Object(pw()), true)
-        }
-        "one or more planeswalkers you control" => (DamageRecipient::Object(pw()), false),
-        "you and/or one or more planeswalkers you control" => {
-            (DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You), false)
-        }
-        _ => return None,
+    let attacker = PlayerRef::AttackingPlayer;
+    let attacks = |recipient| TriggerCond::PlayerAttacksRecipient {
+        attacker: who,
+        recipient,
     };
-    Some((
-        TriggerCond::PlayerAttacksRecipient {
-            attacker: who,
-            recipient,
-            each,
-        },
-        Sel::None,
-        PlayerRef::AttackingPlayer,
-    ))
+    match t {
+        "a planeswalker you control with one or more creatures" => {
+            Some((attacks(DamageRecipient::Object(pw())), Sel::None, attacker))
+        }
+        "one or more planeswalkers you control" => Some((
+            TriggerCond::Batched {
+                trigger: Box::new(attacks(DamageRecipient::Object(pw()))),
+                per: BatchPer::AttackingPlayer,
+            },
+            Sel::None,
+            attacker,
+        )),
+        "you and/or one or more planeswalkers you control" => Some((
+            TriggerCond::Batched {
+                trigger: Box::new(attacks(DamageRecipient::PlayerOrPlaneswalker(
+                    PlayerRel::You,
+                ))),
+                per: BatchPer::AttackingPlayer,
+            },
+            Sel::None,
+            attacker,
+        )),
+        _ => None,
+    }
 }
 
 /// "[N] or more [creatures] [you control | your opponents control] attack [a player]",
@@ -2739,15 +2758,15 @@ fn attack_player_or_planeswalker_with(r: &str) -> Option<Parsed> {
     let with = Value::Count(Filter::and(vec![
         f,
         Filter::creature(),
+        // Yours, not a teammate's (CR 508.3c, 805.10a).
+        Filter::ControlledBy(PlayerRel::You),
         Filter::In(Box::new(Sel::TriggerObjects)),
     ]));
     Some((
         TriggerCond::Where {
-            trigger: Box::new(TriggerCond::PlayerAttacksRecipient {
-                attacker: PlayerRel::You,
-                recipient: DamageRecipient::PlayerOrPlaneswalker(PlayerRel::Any),
-                each: true,
-            }),
+            trigger: Box::new(TriggerCond::IsAttacked(
+                DamageRecipient::PlayerOrPlaneswalker(PlayerRel::Any),
+            )),
             cond: Condition::Compare(with, Cmp::Ge, Value::c(1)),
         },
         Sel::TriggerObjects,

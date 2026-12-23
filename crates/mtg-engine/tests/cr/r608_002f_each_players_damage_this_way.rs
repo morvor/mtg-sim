@@ -206,15 +206,17 @@ fn excess_damage_to_a_shared_recipient_is_counted_once() {
 /// player, it deals double that damage to that permanent or player instead."), each of three
 /// parts dealing 1 damage to Wall of Frost (0/7) dealt 2 of the 6, not 4, 1 and 1. What can't
 /// be shared evenly goes 1 to each from the first part on: with Torbran, Thane of Red Fell
-/// ("... it deals that much damage plus 2 instead"), parts of 1 and 2 dealt 3 and 4 of the 7.
+/// ("... it deals that much damage plus 2 instead"), whose 2 are added to what the source
+/// deals the Wall at once, parts of 1 and 2 dealt 2 and 3 of the 5.
 #[test]
 fn increased_damage_to_a_shared_recipient_is_shared_among_the_parts() {
     cr!("608.2c", "608.2f", "614.1a");
     interp!("each-player-shared-damage-counted-once");
+    interp!("one-source-one-recipient-at-once-is-one-damage-event");
     let hand = Value::HandSize(PlayerRef::Iterated);
     for (increase, amount, hands, life) in [
         ("Furnace of Rath", Value::Const(1), [0, 0, 0], [22, 22, 22]),
-        ("Torbran, Thane of Red Fell", hand, [1, 2, 0], [23, 24, 20]),
+        ("Torbran, Thane of Red Fell", hand, [1, 2, 0], [22, 23, 20]),
     ] {
         let mut t = TestGame::new(3);
         let wall = t.battlefield(P1, "Wall of Frost");
@@ -247,8 +249,6 @@ fn increased_damage_to_a_shared_recipient_is_shared_among_the_parts() {
         let gained: Vec<i32> = [P0, P1, P2].iter().map(|p| t.life(*p)).collect();
         assert_eq!(gained, life, "{increase}\n{}", t.dump_log());
         let dealt: i32 = life.iter().map(|l| l - 20).sum();
-        if dealt < 7 {
-            assert_eq!(t.obj_now(wall).damage as i32, dealt, "{increase}");
-        }
+        assert_eq!(t.obj_now(wall).damage as i32, dealt, "{increase}");
     }
 }

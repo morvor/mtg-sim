@@ -131,8 +131,10 @@ fn each_of_your_main_phases(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 
 inventory::submit! { TriggerPattern { name: "at the beginning of each of your main phases", priority: 100, parse: each_of_your_main_phases } }
 
-/// "Whenever one or more of your opponents are attacked" (Party Dude): once as attackers are
-/// declared, however many of them are attacked (CR 508.3b) and by however many players.
+/// "Whenever one or more of your opponents are attacked" (Party Dude): once for each
+/// declaration of attackers, however many of them are attacked and, with shared team turns,
+/// whichever teammates' creatures attack them: it names no attacking player (CR 508.3b,
+/// 805.10b).
 fn your_opponents_are_attacked(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     if end(t) != "one or more of your opponents are attacked" {
         return None;
@@ -145,7 +147,7 @@ fn your_opponents_are_attacked(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)>
             per: BatchPer::Batch,
         },
         Sel::None,
-        PlayerRef::NoSinglePlayer,
+        PlayerRef::TriggerPlayer,
     ))
 }
 

@@ -614,6 +614,26 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "zealous_inquisitor_three_redirections_two_blockers",
+            mirrors: "each \"the next 1 damage ... is dealt to target creature instead\" for damage of two sources, one of them to the Inquisitor itself",
+            run: |t| {
+                let inquisitor = t.battlefield(P0, "Zealous Inquisitor");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.lands(P0, "Plains", 6);
+                for to in [giant, inquisitor, giant] {
+                    t.g.turn.priority = Some(P0);
+                    let _ = t.activate(P0, inquisitor, 0, &[Entity::Object(to)]);
+                    t.resolve();
+                }
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(
+                    &[(inquisitor, pl(P1))],
+                    &[(bears, inquisitor), (giant, inquisitor)],
+                );
+            },
+        },
+        Scenario {
             name: "stuffy_doll_enters",
             mirrors: "cards_damage::stuffy_doll_choice_and_damage_beyond_toughness",
             run: |t| {
@@ -714,6 +734,19 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(m)]);
                 cast(t, P0, "Phyrexian Metamorph", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            // An "enter as a copy ..., except ..." ability translated by its shape
+            // (`ast::effect_of_parts`): it's an artifact, so Kismet has it enter tapped.
+            name: "copy_artifact_copies_an_artifact_under_kismet",
+            mirrors: "cards_enter::metamorph_copying_a_noncreature_artifact_or_nothing",
+            run: |t| {
+                t.battlefield(P1, "Kismet");
+                let m = t.battlefield(P1, "Memnite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(m)]);
+                cast(t, P0, "Copy Artifact", "Island", 2, &[]);
             },
         },
         Scenario {

@@ -946,12 +946,13 @@ enum Pick {
     Players(Vec<u32>),
     Label(String),
     Targets(Vec<Target>),
-    /// How much of a prevention shield ours used for the damage `source` would deal to `to`,
-    /// in the order its player put the simultaneous damage in (CR 615.7).
+    /// Ours applied a prevention shield, or a "the next N damage that would be dealt to ~ is
+    /// dealt to [another] instead" effect, to the damage `source` would deal to `to`: it
+    /// takes as much of that damage as it can, in the order its player put the simultaneous
+    /// damage in (CR 615.7, 614.9).
     Shield {
         source: u32,
         to: Target,
-        amount: i64,
     },
     /// No more than the other damage leaves (after every `Shield`).
     NoShield,
@@ -984,8 +985,8 @@ fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
         })
 }
 
-/// How much of each prevention shield our pipeline applied to `rec`'s damage it used, in the
-/// order it applied them.
+/// The prevention shields (and redirections of "the next N damage") our pipeline applied to
+/// `rec`'s damage, one for each time.
 fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
     let EvSnap::Damage { source, target, .. } = &rec.event else {
         return vec![];
@@ -994,35 +995,23 @@ fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
         EntSnap::Object(o) => Target::Object(*o),
         EntSnap::Player(p) => Target::Player(*p as u32),
     };
-    let left = |e: &EvSnap| match e {
-        EvSnap::Damage {
-            source: s,
-            target: x,
-            amount,
-            ..
-        } if (s, x) == (source, target) => i64::from(*amount),
-        _ => 0,
-    };
-    let steps: Vec<&StepSnap> = rec.steps.iter().filter(|s| s.depth == 0).collect();
-    let dealt = rec.results.iter().map(left).sum();
-    let shield = |s: &StepSnap| {
+    let shield = |s: &&StepSnap| {
         let id = s.cands.get(s.picked).and_then(|c| t.effect_of(c));
-        !s.declined
+        s.depth == 0
+            && !s.declined
             && t.input
                 .effects
                 .iter()
                 .any(|e| Some(e.id) == id && e.shield.is_some())
     };
-    let mut out = Vec::new();
-    for (i, s) in steps.iter().enumerate().filter(|(_, s)| shield(s)) {
-        let after = steps.get(i + 1).map_or(dealt, |n| left(&n.event));
-        out.push(Pick::Shield {
+    rec.steps
+        .iter()
+        .filter(shield)
+        .map(|_| Pick::Shield {
             source: *source,
             to,
-            amount: left(&s.event) - after,
-        });
-    }
-    out
+        })
+        .collect()
 }
 
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>) {
@@ -1382,22 +1371,18 @@ fn answer_for(
                 }
                 continue;
             }
-            (DecisionKind::ShieldAmount, Pick::Shield { source, to, amount })
-                if d.rule == "615.7" =>
-            {
+            // (The most is the first option.)
+            (DecisionKind::ShieldAmount, Pick::Shield { source, to }) => {
                 let about = serde_json::from_str::<Event>(&d.about).ok();
-                let v = OptionValue::Amount(*amount);
                 about
                     .is_some_and(|e| {
                         matches!(e, Event::Damage { source: s, recipient, .. }
                             if (s, recipient) == (*source, *to))
                     })
-                    .then_some(v)
-                    .filter(|v| d.options.contains(v))
-                    .map(Answer::Value)
+                    .then_some(Answer::Index(0))
             }
             // (The least is the last option. Not used up: it answers each event's amount.)
-            (DecisionKind::ShieldAmount, Pick::NoShield) if d.rule == "615.7" => {
+            (DecisionKind::ShieldAmount, Pick::NoShield) => {
                 return Some(Answer::Index(d.options.len() - 1));
             }
             (DecisionKind::ChooseObjects, Pick::Objects(os))

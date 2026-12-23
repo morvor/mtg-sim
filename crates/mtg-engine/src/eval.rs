@@ -53,6 +53,20 @@ pub struct Ctx {
     /// instruction (`Game::exec`).
     #[serde(default)]
     pub only_started: bool,
+    /// Whether an optional action this resolution offered ("you may [action]", "you may pay
+    /// [cost]") was taken, `None` if it offered none: the action "Do this only once each
+    /// turn" is about (CR 603.2h), whatever the instructions after it did
+    /// (`once_each_turn::offered`).
+    #[serde(default)]
+    pub offer_taken: Option<bool>,
+    /// While an ability with "Do this only once each turn" resolves: the action it offers.
+    #[serde(default)]
+    pub once_action: Option<crate::once_each_turn::OnceAction>,
+    /// Whether an instruction carried out since this was last cleared was done (or records
+    /// nothing about it), as `prev_happened` said right after it: one of the instructions of
+    /// "you may [A], then [B]" being done is enough for the action to have been taken.
+    #[serde(default)]
+    pub any_done: bool,
     /// Whether the previous "you may" was taken (`Condition::PrevChosen`).
     #[serde(default)]
     pub prev_chosen: bool,
@@ -269,9 +283,15 @@ pub trait View {
     fn face_down(&self, g: &Game, id: ObjectId) -> bool {
         g.obj(id).face_down
     }
-    /// The zone the object is treated as being in.
+    /// The zone the object is treated as being in. A permanent that left the battlefield is
+    /// seen as it last existed there, also one that left the game with its owner, which is in
+    /// no zone now (CR 603.6c, 603.10a, 800.4a).
     fn zone(&self, g: &Game, id: ObjectId) -> Zone {
-        g.obj(id).zone
+        let o = g.obj(id);
+        match o.zone {
+            Zone::Nowhere if o.left_battlefield.is_some() => Zone::Battlefield,
+            z => z,
+        }
     }
 }
 
@@ -379,7 +399,13 @@ impl Game {
             }
             PlayerRel::TriggerPlayer => ctx.event.as_ref().and_then(|e| e.player) == Some(p),
             PlayerRel::Defending => self.is_defending_player(p, ctx),
-            PlayerRel::Active => self.turn.active == p,
+            // Each player of the active team (CR 805.4a), or the one the ability's controller
+            // chose as "the active player" (CR 805.9).
+            PlayerRel::Active => ctx
+                .vars
+                .get(&crate::teams::ACTIVE_PLAYER_VAR)
+                .and_then(|v| v.iter().find_map(|e| e.player()))
+                .map_or_else(|| self.is_active_player(p), |q| q == p),
             PlayerRel::Teammate => {
                 p != ctx.controller && self.player(p).team == self.player(ctx.controller).team
             }
@@ -466,9 +492,7 @@ impl Game {
             // turn"): with shared team turns, each player on the active team (CR 805.4a,
             // 805.9: "all of the active players").
             PlayerFilter::Active => self.is_active_player(p),
-            PlayerFilter::AttackedThisTurn => {
-                self.turn.active == p && !self.history.attackers.is_empty()
-            }
+            PlayerFilter::AttackedThisTurn => self.history.attacking_players.contains(&p),
             PlayerFilter::CastSpellThisTurn => {
                 self.history.spells_cast.iter().any(|(q, _)| *q == p)
             }
@@ -477,20 +501,20 @@ impl Game {
                 other,
                 past,
                 planeswalkers,
+                this_combat,
             } => {
                 // (attacking player, attacked player, attacked directly) pairs.
                 let pairs: Vec<(PlayerId, PlayerId, bool)> = if *past {
                     self.history
                         .attacks
                         .iter()
-                        .filter(|(_, t, _)| match t {
-                            Entity::Player(_) => true,
-                            // A battle isn't a player or a planeswalker of theirs.
-                            Entity::Object(o) => self.obj(*o).is(CardType::Planeswalker),
-                        })
-                        .map(|(a, t, dp)| {
-                            (self.obj(*a).controller, *dp, matches!(t, Entity::Player(_)))
-                        })
+                        .filter(|a| !this_combat || a.combat == self.turn.combat_phases)
+                        .map(|a| (a, matches!(a.target, Entity::Player(_))))
+                        // A battle isn't a player or a planeswalker of theirs.
+                        .filter(|(a, direct)| *direct || a.planeswalker)
+                        // Whoever attacked with the creature, whoever controls it now
+                        // (CR 608.2i).
+                        .map(|(a, direct)| (a.by, a.defender, direct))
                         .collect()
                 } else {
                     self.combat
@@ -687,12 +711,13 @@ impl Game {
                 .map(|e| e.players.clone())
                 .unwrap_or_default(),
             // CR 805.9: with shared team turns, the active player the ability's controller
-            // chose as its effect began to apply.
+            // chose as its effect began to apply; until then (what it can target, whether it
+            // can be cast), any of them.
             PlayerRef::ActivePlayer => ctx
                 .vars
                 .get(&crate::teams::ACTIVE_PLAYER_VAR)
                 .and_then(|v| v.iter().find_map(|e| e.player()))
-                .map_or_else(|| vec![self.turn.active], |p| vec![p]),
+                .map_or_else(|| self.active_players(), |p| vec![p]),
             // CR 506.2, 805.10c: the attacking player chosen as the effect began to apply,
             // or the one the ability's blocking creature determines.
             PlayerRef::AttackingPlayer => ctx
@@ -852,15 +877,15 @@ impl Game {
             }
             Filter::InZone(z) => o.zone.kind() == Some(*z),
             // Only permanents have status (CR 110.5d).
-            Filter::Tapped => o.zone == Zone::Battlefield && o.tapped,
-            Filter::Untapped => o.zone == Zone::Battlefield && !o.tapped,
+            Filter::Tapped => view.zone(self, id) == Zone::Battlefield && o.tapped,
+            Filter::Untapped => view.zone(self, id) == Zone::Battlefield && !o.tapped,
             // A permanent that left the battlefield: as it last existed there (CR 608.2h).
             Filter::Attacking
             | Filter::Blocking
             | Filter::Blocked
             | Filter::Enchanted
             | Filter::Equipped
-                if o.next.is_some() && o.left_battlefield.is_some() =>
+                if o.left_battlefield.is_some() =>
             {
                 let Some(l) = o.left_battlefield.as_deref() else {
                     return false;
@@ -880,7 +905,7 @@ impl Game {
             Filter::Unblocked => self.combat.as_ref().is_some_and(|cb| cb.is_unblocked(id)),
             // A creature that left the battlefield: as it last existed there (CR 608.2h).
             Filter::AttackingAlone | Filter::BlockingAlone | Filter::AttackingPlayerAlone
-                if o.next.is_some() && o.left_battlefield.is_some() =>
+                if o.left_battlefield.is_some() =>
             {
                 o.left_battlefield
                     .as_deref()
@@ -1131,7 +1156,7 @@ impl Game {
                 // A permanent that left the battlefield: as it last existed there, with the
                 // permanents attached to it then (CR 608.2h).
                 let attached = match o.left_battlefield.as_deref() {
-                    Some(l) if o.next.is_some() => l.attachments.clone(),
+                    Some(l) => l.attachments.clone(),
                     _ => self.attachments_of(Entity::Object(id)),
                 };
                 o.counters.values().any(|n| *n > 0)
@@ -1512,6 +1537,13 @@ impl Game {
                 .eval_sel(inner, ctx)
                 .into_iter()
                 .map(|e| match e {
+                    // (A milled card that a replacement effect revealed and put into a
+                    // hidden zone is already as it last existed: `Effect::Mill`.)
+                    Entity::Object(o)
+                        if matches!(self.obj(o).zone, Zone::Library(_)) && !self.is_live(o) =>
+                    {
+                        e
+                    }
                     Entity::Object(o) => Entity::Object(self.obj(o).prev.unwrap_or(o)),
                     p => p,
                 })
