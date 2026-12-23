@@ -732,6 +732,7 @@ fn a_token_gone_at_the_next_end_step() {
             t.g.tap(z);
             let theirs = t.battlefield(P1, "Air Elemental");
             t.battlefield(P1, "Plains");
+            let axe = t.battlefield(P0, "Bonesplitter");
             let alt = |t: &TestGame| {
                 let mut o = t.g.cast_options(P0, c).into_iter().map(|o| o.method);
                 o.find(|m| matches!(m, CastMethod::Alternative(_)))
@@ -744,7 +745,7 @@ fn a_token_gone_at_the_next_end_step() {
             t.cast(P0, c).method(m).go();
             let o = last_offered(t);
             assert!(o.contains(&obj(x)) && o.contains(&obj(y)));
-            assert!(!o.contains(&obj(z)) && !o.contains(&obj(theirs)));
+            assert!([z, theirs, axe].iter().all(|x| !o.contains(&obj(*x))));
             assert!(tapped(t, y) && !tapped(t, x));
             t.resolve_all();
             assert_eq!(ntok(t, P0), 1);

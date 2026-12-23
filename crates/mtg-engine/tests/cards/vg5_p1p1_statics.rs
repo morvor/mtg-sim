@@ -694,6 +694,9 @@ fn granted_abilities_that_put_counters() {
             t.battlefield(P0, "Forest");
             assert!(act(t, P0, b.rock, "gain 3 life", &[]).is_err(), "{{2}}");
             t.battlefield(P0, "Forest");
+            t.g.tap(b.rock);
+            assert!(act(t, P0, b.rock, "gain 3 life", &[]).is_err(), "{{T}}");
+            t.g.untap(b.rock);
             act(t, P0, b.rock, "gain 3 life", &[]).expect("a Food");
             assert!(!t.on_battlefield(b.rock) && untapped_lands(t, P0) == 0);
             t.resolve_all();

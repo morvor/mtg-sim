@@ -492,7 +492,7 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
         for p in ["that creature", "that card", "that permanent", "that token"] {
             // A token the text created itself has its own rule.
             if p == "that token"
-                && super::created_token_delayed_unless::nothing_named_since_creation(b)
+                && super::created_token_delayed_unless::that_token_is_the_created(b)
             {
                 continue;
             }
