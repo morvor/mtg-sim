@@ -353,33 +353,29 @@ fn search(
     false
 }
 
-/// The chosen targets if they have the relationship; otherwise the largest group, in
-/// choice order, of them that does, completed to `min` targets from the candidates.
+/// The chosen targets if they have the relationship; otherwise those of them that can be
+/// part of a group of `min` that does, kept in the order chosen, completed to `min` targets
+/// by the player (`ask`) among the candidates that can complete it, as a choice of objects
+/// that aren't targets is ([`fit_together`]; register
+/// `together-targets-replaced-by-the-first-group`). `None` if the candidates have no group
+/// of `min`.
 pub fn fit(
-    g: &Game,
+    g: &mut Game,
     group: &TargetGroup,
     picked: Vec<Entity>,
     cands: &[Entity],
     min: usize,
     ctx: &Ctx,
+    ask: &mut AskEntities<'_>,
 ) -> Option<Vec<Entity>> {
     if group_ok(g, group, &picked, ctx) {
         return Some(picked);
     }
-    if is_whole_only(group) {
-        return find_group(g, group, cands, min, ctx);
-    }
-    let mut kept: Vec<Entity> = Vec::new();
-    for e in picked {
-        kept.push(e);
-        if !group_ok(g, group, &kept, ctx) {
-            kept.pop();
-        }
-    }
-    if kept.len() >= min {
-        return Some(kept);
-    }
-    find_group(g, group, cands, min, ctx)
+    let mut ordered = cands.to_vec();
+    g.sort_apnap(&mut ordered);
+    let groups = std::slice::from_ref(group);
+    find_all(g, groups, &ordered, min, ctx)?;
+    Some(complete_group(g, groups, picked, &ordered, min, ctx, ask))
 }
 
 /// Whether the targets chosen for `spec` have the relationship it requires with the
@@ -657,6 +653,9 @@ pub fn together_ok(g: &Game, f: &Filter, objs: &[ObjectId], ctx: &Ctx) -> bool {
 /// default one, as `Game::ask_objects` does).
 pub type AskObjects<'a> = dyn FnMut(&mut Game, Vec<ObjectId>, u32, u32) -> Vec<ObjectId> + 'a;
 
+/// [`AskObjects`] for a choice of objects and/or players.
+pub type AskEntities<'a> = dyn FnMut(&mut Game, Vec<Entity>, u32, u32) -> Vec<Entity> + 'a;
+
 /// The chosen objects if they have the relationships `f` requires. Otherwise the player's
 /// choice is fitted to the relationships, following the player's answers rather than the
 /// order the engine lists objects in (which follows seats): the chosen objects that can
@@ -695,10 +694,40 @@ pub fn fit_together(
     else {
         return Vec::new();
     };
+    complete_group(
+        g,
+        &groups,
+        entities(&picked),
+        &all,
+        size,
+        ctx,
+        &mut |g, c, lo, hi| {
+            let objs = c.iter().filter_map(|e| e.object()).collect();
+            entities(&ask(g, objs, lo, hi))
+        },
+    )
+    .into_iter()
+    .filter_map(|e| e.object())
+    .collect()
+}
+
+/// A group of `size` with the relationships, which exists among the candidates `all`: the
+/// members of `picked` that can be part of one (past `size`, those that keep the
+/// relationships), in order, and the rest chosen by the player (`ask`) among the candidates
+/// that can complete it.
+fn complete_group(
+    g: &mut Game,
+    groups: &[TargetGroup],
+    picked: Vec<Entity>,
+    all: &[Entity],
+    size: usize,
+    ctx: &Ctx,
+    ask: &mut AskEntities<'_>,
+) -> Vec<Entity> {
     // Whether `v` can be (part of) a group of the size to reach.
-    let fits = |g: &Game, v: &[Entity]| find_all_from(g, &groups, v, &all, size, ctx).is_some();
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, all, size, ctx).is_some();
     let mut kept: Vec<Entity> = Vec::new();
-    for e in entities(&picked) {
+    for e in picked {
         kept.push(e);
         if !fits(g, &kept) {
             kept.pop();
@@ -706,13 +735,10 @@ pub fn fit_together(
     }
     while kept.len() < size {
         let need = size - kept.len();
-        let fitting: Vec<ObjectId> = ordered
+        let fitting: Vec<Entity> = all
             .iter()
             .copied()
-            .filter(|o| {
-                let e = Entity::Object(*o);
-                !kept.contains(&e) && fits(g, &[kept.as_slice(), &[e]].concat())
-            })
+            .filter(|e| !kept.contains(e) && fits(g, &[kept.as_slice(), &[*e]].concat()))
             .collect();
         let Some(first) = fitting.first().copied() else {
             break;
@@ -724,9 +750,8 @@ pub fn fit_together(
             ask(g, fitting.clone(), need as u32, need as u32)
         };
         let before = kept.len();
-        for o in answer {
-            let e = Entity::Object(o);
-            if kept.len() < size && fitting.contains(&o) && !kept.contains(&e) {
+        for e in answer {
+            if kept.len() < size && fitting.contains(&e) && !kept.contains(&e) {
                 kept.push(e);
                 if !fits(g, &kept) {
                     kept.pop();
@@ -735,10 +760,10 @@ pub fn fit_together(
         }
         // An answer that adds nothing: the first that fits (each that fits does).
         if kept.len() == before {
-            kept.push(Entity::Object(first));
+            kept.push(first);
         }
     }
-    kept.into_iter().filter_map(|e| e.object()).collect()
+    kept
 }
 
 /// Puts the candidates of a choice of objects that must have the relationships `f`
