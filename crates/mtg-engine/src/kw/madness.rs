@@ -98,7 +98,7 @@ impl KeywordRules for Madness {
         // The replacement effect names its cost, so that a player choosing which of two
         // madness abilities exiles the card can tell them apart.
         let exile_text = match &kw.cost {
-            Some(c) => format!("{text} {}", crate::resolve::describe_cost(c)),
+            Some(c) => format!("{text} {}", crate::prompts::cost(c)),
             None => format!("{text} (cost equal to its mana cost)"),
         };
         Some(vec![

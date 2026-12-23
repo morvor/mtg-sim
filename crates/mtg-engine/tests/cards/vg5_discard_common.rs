@@ -63,9 +63,18 @@ pub fn chose_from(t: &TestGame, p: PlayerId, want: &[ObjectId], bounds: (u32, u3
     assert_eq!((lo, hi), bounds, "how many to choose");
 }
 
-/// Asserts that `p` has had no choice of cards or permanents to make.
+/// Asserts that `p` has been asked to choose no cards or permanents, not even in a forced
+/// decision (with nothing to choose, nothing is asked).
 pub fn not_asked(t: &TestGame, p: PlayerId) {
-    assert_eq!(choices(t, p), vec![], "{p:?} isn't asked to choose");
+    let mut asked = t.asked().into_iter();
+    let q = asked.find(|(q, d)| *q == p && matches!(d, Decision::ChooseEntities { .. }));
+    assert!(q.is_none(), "{p:?} isn't asked to choose: {q:?}");
+}
+
+/// Asserts that `p` has had no choice of cards or permanents to make: nothing but forced
+/// decisions, if any.
+pub fn no_choice(t: &TestGame, p: PlayerId) {
+    assert_eq!(choices(t, p), vec![], "{p:?} has nothing to choose");
 }
 
 /// Asserts that P0's last target choice offered exactly `want`, of which `min` to `max`

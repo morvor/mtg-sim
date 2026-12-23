@@ -5,10 +5,11 @@
 
 use super::structure_activated_2::act;
 use super::vg5_common::*;
+use mtg_engine::card::CardDef;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{Characteristics, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
@@ -27,6 +28,20 @@ pub fn owned_by(t: &mut TestGame, owner: PlayerId, name: &str, p: PlayerId) -> O
     o.controller = p;
     t.g.recompute();
     id
+}
+
+/// A Sliver that isn't a creature (a kindred artifact) on `p`'s battlefield.
+pub fn sliver_relic(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    let chars = Characteristics {
+        name: "Sliver Relic".into(),
+        rules_text: "".into(),
+        card_types: [CardType::Kindred, CardType::Artifact]
+            .into_iter()
+            .collect(),
+        subtypes: ["Sliver".into()].into_iter().collect(),
+        ..Default::default()
+    };
+    t.custom(p, CardDef::custom(chars), Zone::Battlefield)
 }
 
 /// The number of `p`'s untapped lands.
@@ -517,6 +532,8 @@ fn draw_or_another_effect() {
             let human = t.battlefield(P0, "Sivitri Scarzam");
             let every = with_p1p1(t, P0, "Woodland Changeling", 3);
             let theirs = t.battlefield(P1, "Craw Wurm");
+            // An 8/6 Vehicle isn't a creature until it's crewed.
+            let train = t.battlefield(P0, "Aradara Express");
             cast_modes(t, n, &[0], &[]);
             assert_eq!((hl(t, P0), hl(t, P1)), ((3, 27), (0, 30)));
             assert_eq!(pt(t, giant), (3, 3));
@@ -525,6 +542,7 @@ fn draw_or_another_effect() {
             assert_eq!((pt(t, giant), pt(t, bears)), ((6, 6), (5, 5)));
             assert_eq!((pt(t, human), pt(t, every)), ((6, 4), (5, 5)), "Humans");
             assert_eq!((pt(t, theirs), pt(t, late)), ((6, 4), (2, 2)));
+            crewed_later(t, train);
             assert_eq!(hl(t, P0), (3, 27));
             after_turn(t);
             assert_eq!((pt(t, giant), pt(t, bears)), ((3, 3), (2, 2)));
@@ -675,7 +693,8 @@ fn draw_or_another_effect() {
             let r = t.battlefield(P1, "Sol Ring");
             cast_modes(t, n, &[1], &[obj(mine)]);
             targets_were(t, 0, &objs(&[mine, a, b]), (1, 1));
-            assert!(kw(t, mine, KeywordKind::Flying) && !kw(t, a, KeywordKind::Flying));
+            works(t, mine, &[KeywordKind::Flying]);
+            assert!(!kw(t, a, KeywordKind::Flying));
             t.g.tap(a);
             cast_modes(t, n, &[2], &[obj(a)]);
             choose_one_of(t, &[0, 1, 2]);
@@ -735,11 +754,13 @@ fn draw_or_another_effect() {
             let a = t.battlefield(P1, "Hill Giant");
             let b = t.battlefield(P2, "Grizzly Bears");
             let small = t.battlefield(P2, "Llanowar Elves");
+            let train = t.battlefield(P1, "Aradara Express");
             cast_modes(t, n, &[1], &[]);
             let late = t.battlefield(P1, "Grizzly Bears");
             assert_eq!((pt(t, a), pt(t, b)), ((2, 2), (1, 1)));
             assert_eq!(t.zone(small), Zone::Graveyard(P2));
             assert_eq!((pt(t, mine), pt(t, late)), ((2, 2), (2, 2)));
+            crewed_later(t, train);
             assert_eq!((hl(t, P0), t.life(P0)), ((2, 28), 18));
             after_turn(t);
             assert_eq!((pt(t, a), pt(t, b)), ((3, 3), (2, 2)));

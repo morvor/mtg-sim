@@ -285,6 +285,7 @@ fn vg5_exile_a_target_with_a_restriction_or_a_rider() {
             );
             assert!(exiled(t, axe));
             assert_eq!(lives(t, 2), [20, 18], "its controller");
+            assert_eq!(dealt(t, n), [(pl(P1), 2)], "it's damage");
             cast_resolve(t, P0, n, &[obj(land)]);
             assert!(exiled(t, land));
             assert_eq!(lives(t, 2), [20, 16]);
@@ -396,6 +397,7 @@ fn vg5_exile_a_target_with_a_restriction_or_a_rider() {
             offers(t, &[obj(giant), obj(jace), obj(mine)], &[obj(axe), pl(P1)]);
             assert!(exiled(t, giant) && t.on_battlefield(jace));
             assert_eq!(lives(t, 3), [21, 19, 19]);
+            assert_eq!(dealt(t, n), [(pl(P1), 1), (pl(P2), 1)], "it's damage");
             cast_resolve(t, P0, n, &[obj(jace)]);
             assert!(exiled(t, jace));
             assert_eq!(lives(t, 3), [22, 18, 18]);
@@ -640,8 +642,6 @@ fn vg5_exile_and_return() {
             let mine = t.battlefield(P0, "Colossal Dreadmaw");
             let big = t.battlefield(P1, "Colossal Dreadmaw");
             let angel = t.battlefield(P1, "Serra Angel");
-            let ench = t.battlefield(P1, "Glorious Anthem");
-            t.g.move_object(ench, Zone::Exile, MoveCause::Effect, None);
             let ench = t.battlefield(P1, "Propaganda");
             cast_resolve(t, P0, n, &[obj(small)]);
             offers(t, &[obj(small), obj(axe), obj(mine)], &[obj(ench), pl(P1)]);
@@ -868,8 +868,9 @@ fn vg5_exile_several_targets() {
     ]);
 }
 
+/// A card that no legal set of targets includes isn't offered as a target.
 #[test]
-fn bug_rats_feast() {
+fn a_lone_card_isnt_offered_as_one_of_two_from_a_single_graveyard() {
     cr!("601.2c", "115.1");
     // "Exile X target cards from a single graveyard." With X = 2, the only card in P1's
     // graveyard can't be one of two targets from a single graveyard: it's never a legal choice.
@@ -883,8 +884,9 @@ fn bug_rats_feast() {
     offers(&t, &mine.map(obj), &[obj(lone)]);
 }
 
+/// A repeatable optional cost that can't be paid even once isn't offered.
 #[test]
-fn bug_psionic_ritual() {
+fn a_replicate_cost_that_cant_be_paid_isnt_offered() {
     cr!("601.2b", "702.56a", "118.3");
     // "Replicate—Tap an untapped Horror you control." P0 controls no untapped Horror, so the
     // cost can't be paid even once: there is nothing to offer.

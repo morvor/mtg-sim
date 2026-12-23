@@ -1,0 +1,1406 @@
+//! The text of the questions asked while effects are performed and costs are paid: what the
+//! player decides, in the words of the game (docs/AGENT_PROTOCOL.md: a request's `prompt` is
+//! "a readable question").
+//!
+//! The instruction, selection or cost a question is about is put into words by the Oracle
+//! renderer (`oracle::render`), as the card would say it to the player who is asked ("you"),
+//! with the players and objects it refers to named: "You may sacrifice an artifact or
+//! creature. If you do, draw two cards.", "Pay {3}? If you don't, counter Lightning Bolt.",
+//! "Choose a nonland card in P1's hand. P1 discards that card."
+//!
+//! What surrounds the question is noted as effects are performed ([`Asking`]). Nothing here
+//! changes what happens: only the text of a question depends on it.
+
+use crate::ability::*;
+use crate::casting::CastOption;
+use crate::decision::Decision;
+use crate::eval::Ctx;
+use crate::game::Game;
+use crate::kw::each_player_collect::{COLLECT, COLLECTED, PICK};
+use crate::object::{CastMethod, ObjKind, StackKind, Zone};
+use crate::oracle::render::players::Case;
+use crate::oracle::render::to_player::{offered, plain, whole, Naming};
+use crate::oracle::render::{capitalize, join_list, number_word, FaceInfo, Renderer};
+use crate::scry_rules::{OPTED, OPT_IN};
+use crate::types::*;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value as Json};
+use std::sync::Arc;
+
+/// The longest text of a question: what follows from the answer is left out if it would be
+/// longer.
+const LONGEST: usize = 240;
+
+/// What the instructions being performed tell about the question one of them asks.
+#[derive(Clone, Debug, Default)]
+pub struct Asking {
+    /// The ability they belong to: a question of another one performed meanwhile (a
+    /// replacement effect, a spell cast during a resolution) isn't about them.
+    of: Option<AbilityOf>,
+    /// The instruction players choose objects for ("return a land you control to its
+    /// owner's hand").
+    doing: Option<Arc<Effect>>,
+    then: Option<Arc<Then>>,
+}
+
+/// The source, the ability on the stack and the ability's uid.
+type AbilityOf = (Option<ObjectId>, Option<ObjectId>, u64);
+
+/// The instruction an answer decides about: "if you do, draw two cards", "that player
+/// discards that card", what the players who accept an offer do.
+#[derive(Debug)]
+struct Then {
+    effect: Effect,
+    /// Everything a player who accepts an offer does, if `effect` is only the first step.
+    whole: Option<Effect>,
+    /// The player who performs it ("you" in it).
+    by: PlayerId,
+    /// The variable the objects chosen are kept in.
+    chosen: Option<Var>,
+}
+
+fn ability_of(ctx: &Ctx) -> Option<AbilityOf> {
+    Some((ctx.source, ctx.stack_obj, ctx.ability_uid))
+}
+
+impl Asking {
+    fn doing(&self, ctx: &Ctx) -> Option<&Effect> {
+        self.doing.as_deref().filter(|_| self.of == ability_of(ctx))
+    }
+
+    fn then(&self, ctx: &Ctx) -> Option<&Then> {
+        self.then.as_deref().filter(|_| self.of == ability_of(ctx))
+    }
+}
+
+/// The question an instruction asks last, whose answer the instruction after it can be
+/// about.
+enum Question {
+    /// Whether to do it ("if you do").
+    Whether,
+    /// Whether to take part in what the players who accept do.
+    TakePart,
+    /// Which objects, kept in a variable.
+    Which(Var),
+}
+
+fn question(e: &Effect) -> Option<Question> {
+    match e {
+        Effect::May { effect, .. } if is_opt_in(effect) => Some(Question::TakePart),
+        Effect::May { .. } => Some(Question::Whether),
+        Effect::PayOptional {
+            then, otherwise, ..
+        } if matches!((&**then, &**otherwise), (Effect::Noop, Effect::Noop)) => {
+            Some(Question::Whether)
+        }
+        Effect::Store { var, sel } if chooses(sel) => Some(Question::Which(*var)),
+        Effect::AsPlayer { effect, .. }
+        | Effect::ForEachPlayer { effect, .. }
+        | Effect::InTurnOrder { effect, .. } => question(effect),
+        Effect::If {
+            then, otherwise, ..
+        } => question(then).or_else(|| question(otherwise)),
+        Effect::Seq(v) => match v.split_last()? {
+            (Effect::Custom(c), before) if c == COLLECT => question(before.last()?),
+            (last, _) => question(last),
+        },
+        _ => None,
+    }
+}
+
+fn is_opt_in(e: &Effect) -> bool {
+    matches!(e, Effect::Custom(n) if n == OPT_IN)
+}
+
+fn chooses(s: &Sel) -> bool {
+    match s {
+        Sel::Choose { .. } => true,
+        Sel::Union(v) => v.iter().any(chooses),
+        _ => false,
+    }
+}
+
+/// Before `now` is performed: notes which of the instructions `after` it (in the same
+/// sequence) its question is about. Returns the notes to put back when it's done.
+pub(crate) fn follow<'a>(
+    g: &mut Game,
+    now: &Effect,
+    after: impl Iterator<Item = &'a Effect> + Clone,
+    ctx: &Ctx,
+) -> Asking {
+    let outer = notes(g, ctx);
+    let last = after.clone().next().is_none();
+    let then = question(now).and_then(|q| {
+        let (effect, whole) = consequence(&q, after)?;
+        Some(Then {
+            effect,
+            whole,
+            by: ctx.controller,
+            chosen: match q {
+                Question::Which(v) => Some(v),
+                _ => None,
+            },
+        })
+    });
+    // What follows the last one is what follows the whole sequence.
+    if then.is_some() || !last {
+        g.asking.then = then.map(Arc::new);
+    }
+    outer
+}
+
+/// Before `e` is performed: notes it if players choose objects for it. Returns the notes to
+/// put back when it's done.
+pub(crate) fn begin(g: &mut Game, e: &Effect, ctx: &Ctx) -> Asking {
+    let outer = notes(g, ctx);
+    // Objects that are only stored are chosen for a later instruction.
+    let doing = choices(e) > 0 && !matches!(e, Effect::Store { .. });
+    g.asking.doing = doing.then(|| Arc::new(e.clone()));
+    outer
+}
+
+/// The notes so far; those about another ability are left out from now on.
+fn notes(g: &mut Game, ctx: &Ctx) -> Asking {
+    let of = ability_of(ctx);
+    if g.asking.of == of {
+        return g.asking.clone();
+    }
+    let new = Asking {
+        of,
+        ..Default::default()
+    };
+    std::mem::replace(&mut g.asking, new)
+}
+
+/// The instruction among `after` that the answer to `q` decides about ([`Then::effect`] and
+/// [`Then::whole`]).
+fn consequence<'a>(
+    q: &Question,
+    after: impl Iterator<Item = &'a Effect>,
+) -> Option<(Effect, Option<Effect>)> {
+    let mut after = after;
+    let e = match q {
+        Question::Whether => match after.next()? {
+            e @ Effect::If { cond, .. } if about_the_answer(cond) => e,
+            e @ Effect::Reflexive { .. } => e,
+            _ => return None,
+        },
+        Question::TakePart => return accepted(&after.cloned().collect::<Vec<_>>()),
+        Question::Which(v) => {
+            let v = if *v == PICK { COLLECTED } else { *v };
+            after
+                .filter(|e| !matches!(e, Effect::Store { .. } | Effect::StoreValue { .. }))
+                .find(|e| mentions(e, v))?
+        }
+    };
+    Some((e.clone(), None))
+}
+
+fn about_the_answer(c: &Condition) -> bool {
+    match c {
+        Condition::PrevHappened | Condition::PrevChosen => true,
+        Condition::Not(c) => about_the_answer(c),
+        Condition::And(v) => v.iter().any(about_the_answer),
+        _ => false,
+    }
+}
+
+fn mentions(e: &Effect, v: Var) -> bool {
+    format!("{e:?}").contains(&format!("Var({v})"))
+}
+
+/// What a player who accepts an offer to "each player" does (for [`PlayerRef::Iterated`]):
+/// its first step, and all of it.
+fn accepted(after: &[Effect]) -> Option<(Effect, Option<Effect>)> {
+    let mut who = vec![OPTED];
+    for (i, e) in after.iter().enumerate() {
+        match e {
+            Effect::Store {
+                var,
+                sel: Sel::Var(v),
+            } if who.contains(v) => who.push(*var),
+            Effect::Store { .. } => {}
+            Effect::ForEachPlayer {
+                who: PlayerRef::Var(v),
+                effect,
+            } if who.contains(v) => {
+                let first = first_step(effect, &after[i + 1..]);
+                return Some((first, Some((**effect).clone())));
+            }
+            // "Each player who does searches their library ...".
+            Effect::Search { who: w, .. } | Effect::Scry { who: w, .. } => {
+                let PlayerRef::Var(v) = w else { return None };
+                let e = replaced(e, &json!({ "Var": v }), &json!("Iterated"))?;
+                return who.contains(v).then_some((e, None));
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The first thing one of the players does: with the objects each of them chooses first,
+/// if those are moved together afterwards (`later`).
+fn first_step(e: &Effect, later: &[Effect]) -> Effect {
+    match e {
+        Effect::AsPlayer { who, effect } => Effect::AsPlayer {
+            who: who.clone(),
+            effect: Box::new(first_step(effect, later)),
+        },
+        Effect::Seq(v) => {
+            if let [Effect::Store { sel, .. }, Effect::Custom(c)] = v.as_slice() {
+                let moved = later.iter().find(|x| mentions(x, COLLECTED));
+                if let (true, Some(x)) = (c == COLLECT, moved) {
+                    return done_to(x, sel).unwrap_or_else(|| e.clone());
+                }
+            }
+            let start = v
+                .iter()
+                .position(|x| !matches!(x, Effect::Store { sel: Sel::None, .. }))
+                .unwrap_or(0);
+            // A choice and what's done with it are one step.
+            match &v[start..] {
+                [s @ Effect::Store { sel, .. }, x, ..] if chooses(sel) => {
+                    Effect::Seq(vec![s.clone(), x.clone()])
+                }
+                [x, ..] => x.clone(),
+                [] => e.clone(),
+            }
+        }
+        _ => e.clone(),
+    }
+}
+
+/// `e` done to `sel` instead of to the objects the players chose ([`COLLECTED`]).
+fn done_to(e: &Effect, sel: &Sel) -> Option<Effect> {
+    let mut e = e.clone();
+    match &mut e {
+        Effect::Move { what, to } => {
+            *what = sel.clone();
+            to.controller = None;
+        }
+        Effect::Exile { what, .. }
+        | Effect::SacrificeObjects { what }
+        | Effect::Destroy { what, .. }
+        | Effect::Tap { what }
+        | Effect::Untap { what } => *what = sel.clone(),
+        _ => return None,
+    }
+    Some(e)
+}
+
+/// `e` with every `from` in its serialized form replaced by `to`.
+fn replaced(e: &Effect, from: &Json, to: &Json) -> Option<Effect> {
+    fn walk(j: &mut Json, from: &Json, to: &Json) {
+        if j == from {
+            *j = to.clone();
+            return;
+        }
+        match j {
+            Json::Object(m) => m.values_mut().for_each(|x| walk(x, from, to)),
+            Json::Array(a) => a.iter_mut().for_each(|x| walk(x, from, to)),
+            _ => {}
+        }
+    }
+    let mut j = serde_json::to_value(e).ok()?;
+    walk(&mut j, from, to);
+    serde_json::from_value(j).ok()
+}
+
+/// How many separate choices of objects players make as `e` itself is performed (not as an
+/// instruction inside it is).
+fn choices(e: &Effect) -> usize {
+    fn n(s: &Sel) -> usize {
+        match s {
+            Sel::Choose { .. } => 1,
+            Sel::Union(v) => v.iter().map(n).sum(),
+            _ => 0,
+        }
+    }
+    match e {
+        Effect::Store { sel: what, .. }
+        | Effect::ForEach { sel: what, .. }
+        | Effect::Destroy { what, .. }
+        | Effect::Exile { what, .. }
+        | Effect::SacrificeObjects { what }
+        | Effect::Move { what, .. }
+        | Effect::Tap { what }
+        | Effect::Untap { what }
+        | Effect::DealDamage { to: what, .. }
+        | Effect::AddCounters { what, .. }
+        | Effect::RemoveCounters { what, .. }
+        | Effect::RemoveCountersUpTo { what, .. }
+        | Effect::Modify { what, .. }
+        | Effect::GainControl { what, .. }
+        | Effect::CreateTokenCopy { of: what, .. }
+        | Effect::CopySpell { what, .. }
+        | Effect::CopyCard { what, .. }
+        | Effect::Transform { what }
+        | Effect::Regenerate { what }
+        | Effect::Unattach { what }
+        | Effect::PhaseOut { what }
+        | Effect::TurnFaceUp { what }
+        | Effect::TurnFaceDown { what }
+        | Effect::PutSticker { what, .. }
+        | Effect::ShuffleInto { what }
+        | Effect::ShuffleIntoLibrary { what, .. }
+        | Effect::NoteLinked { what, .. }
+        | Effect::CastCard { what, .. }
+        | Effect::PlayCard { what, .. }
+        | Effect::GrantPlayPermission { what, .. }
+        | Effect::ExileUntil { what, .. }
+        | Effect::PhaseOutUntil { what, .. }
+        | Effect::KeywordAction { what, .. } => n(what),
+        Effect::BecomeCopy { what: a, of: b, .. }
+        | Effect::BecomeCopyExcept { what: a, of: b, .. }
+        | Effect::Attach { what: a, to: b }
+        | Effect::AttachAsCreature { what: a, to: b }
+        | Effect::MoveCounters { from: a, to: b, .. }
+        | Effect::PutCountersOf { from: a, to: b, .. }
+        | Effect::Fight { a, b }
+        | Effect::ExchangeControl { a, b } => n(a) + n(b),
+        _ => 0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The questions
+// ---------------------------------------------------------------------------
+
+/// "You may [instruction]." asked of `p`, with what follows if they do.
+pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
+    let then = g.asking.then(ctx);
+    let offer = |effect: &Effect, ctx: &Ctx| Effect::May {
+        who: you(p, ctx),
+        effect: Box::new(effect.clone()),
+    };
+    let said = if is_opt_in(effect) {
+        // What the players who take part do, as `p` would do it.
+        then.and_then(|t| {
+            let mut as_p = ctx.clone();
+            as_p.iter_player = Some(p);
+            let mut offered = |e: &Effect| {
+                let (e, by) = match e {
+                    Effect::AsPlayer {
+                        who: PlayerRef::Iterated,
+                        effect,
+                    } => (&**effect, p),
+                    e => (e, t.by),
+                };
+                as_p.controller = by;
+                say(g, p, &[(&offer(e, &as_p), by)], &as_p)
+            };
+            let all = t.whole.as_ref().and_then(&mut offered);
+            all.filter(|s| s.len() <= LONGEST)
+                .or_else(|| offered(&t.effect))
+        })
+    } else {
+        with_what_follows(g, p, &offer(effect, ctx), then, ctx)
+    };
+    let said = said.unwrap_or_else(|| match printed(g, p, ctx) {
+        Some(t) => format!("Do what you may do? {t}"),
+        None => "Do what you may do?".into(),
+    });
+    match unnamed(g, p, &said, ctx) {
+        Some(about) => format!("For {about}: {said}"),
+        None => said,
+    }
+}
+
+/// The object or player a question is about, when it's asked for one after another ("for
+/// each land, ...") and `said` doesn't name it.
+fn unnamed(g: &Game, p: PlayerId, said: &str, ctx: &Ctx) -> Option<String> {
+    let name = match crate::simultaneous::performed_for(ctx)? {
+        Entity::Player(q) if q == p => return None,
+        Entity::Player(q) => q.to_string(),
+        Entity::Object(o) => object(g, p, o)?,
+    };
+    (!said.contains(&name)).then_some(name)
+}
+
+/// "Pay [cost]?" asked of `p`, with what follows if they do or don't.
+pub(crate) fn pay(
+    g: &Game,
+    p: PlayerId,
+    cost: &Cost,
+    then: &Effect,
+    otherwise: &Effect,
+    ctx: &Ctx,
+) -> String {
+    let paid = capitalize(&payment(g, p, cost, ctx));
+    let mut s = String::new();
+    let mut add = |lead: &str, e: &Effect, by: PlayerId| {
+        if matches!(e, Effect::Noop) {
+            return;
+        }
+        if let Some(t) = phrase(g, p, &[(e, by)], ctx) {
+            let t = sentences(&format!("{lead}{t}"));
+            if paid.len() + s.len() + t.len() < LONGEST {
+                s = format!("{s} {t}");
+            }
+        }
+    };
+    add("If you do, ", then, ctx.controller);
+    add("If you don't, ", otherwise, ctx.controller);
+    if let (Effect::Noop, Effect::Noop, Some(t)) = (then, otherwise, g.asking.then(ctx)) {
+        add("", &t.effect, t.by);
+    }
+    match unnamed(g, p, &format!("{paid}{s}"), ctx) {
+        Some(about) => format!("{paid} for {about}?{s}"),
+        None => format!("{paid}?{s}"),
+    }
+}
+
+/// Which objects `p` chooses for `sel`: the instruction they're chosen for ("Return a land
+/// you control to its owner's hand"), or the choice with what it's for ("Choose a nonland
+/// card in P1's hand. P1 discards that card").
+pub(crate) fn choose(g: &Game, p: PlayerId, sel: &Sel, ctx: &Ctx) -> String {
+    let me = ctx.controller;
+    let sel = &counted(g, sel, ctx);
+    let one = g.asking.doing(ctx).filter(|e| choices(e) == 1);
+    let one = one.map(|e| counted(g, e, ctx));
+    let then = g.asking.then(ctx).filter(|t| t.chosen.is_some());
+    let store = |v: Var| Effect::Store {
+        var: v,
+        sel: sel.clone(),
+    };
+    let said = if let Some(e) = &one {
+        say(g, p, &[(e, me)], ctx)
+    } else if let Some(e) = then
+        .filter(|t| t.chosen == Some(PICK))
+        .and_then(|t| done_to(&t.effect, sel))
+    {
+        // The objects each player chose are moved together.
+        say(g, p, &[(&e, me)], ctx)
+    } else {
+        match then {
+            Some(t) => with_what_follows(g, p, &store(t.chosen.unwrap_or(PICK)), then, ctx),
+            None => say(g, p, &[(&store(PICK), me)], ctx),
+        }
+    };
+    said.or_else(|| Some(format!("Choose {}", chosen(g, p, sel, ctx)?)))
+        .unwrap_or_else(|| match name_of_source(g, p, ctx) {
+            Some(n) => format!("Choose for {n}"),
+            None => "Choose which ones".into(),
+        })
+        .trim_end_matches('.')
+        .to_string()
+}
+
+/// The objects of the choice `sel` as `p`, who chooses, is told: "a nonland card in P1's
+/// hand".
+fn chosen(g: &Game, p: PlayerId, sel: &Sel, ctx: &Ctx) -> Option<String> {
+    let sel = read_by(g, p, sel, ctx.controller, ctx)?;
+    let what = Speaker::new(g, p, ctx, vec![]).say(&sel, |r, s| r.sel(s, Case::Obj))?;
+    Some(what.strip_suffix(" of your choice").unwrap_or(&what).into())
+}
+
+/// Which cards `p` finds, from `least` to `most` of those that match `filter`: "Search:
+/// choose up to two basic land cards".
+pub(crate) fn search(
+    g: &Game,
+    p: PlayerId,
+    filter: &Filter,
+    (least, most): (usize, usize),
+    ctx: &Ctx,
+) -> String {
+    let sel = Sel::Choose {
+        chooser: you(p, ctx),
+        filter: filter.clone(),
+        count: Value::Const(most as i32),
+        up_to: least < most,
+        store: None,
+    };
+    match chosen(g, p, &sel, ctx) {
+        Some(what) => format!("Search: choose {what}"),
+        None => "Search: choose cards".into(),
+    }
+}
+
+/// Whether to `act` ("cast", "play") with `card`: "Cast Lightning Bolt without paying its
+/// mana cost?".
+pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free: bool) -> String {
+    let what = object(g, p, card).unwrap_or_else(|| "this card".into());
+    let how = match free {
+        true => " without paying its mana cost",
+        false => "",
+    };
+    format!("{act} {what}{how}?")
+}
+
+/// `x`, with how many objects a player chooses as a number (it's known as they choose), and
+/// without the condition that they weren't chosen before (those aren't offered).
+fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) -> T {
+    fn walk(g: &Game, j: &mut Json, ctx: &Ctx) {
+        match j {
+            Json::Object(m) => {
+                m.values_mut().for_each(|x| walk(g, x, ctx));
+                let Some(c) = m.get_mut("Choose").filter(|c| c.get("chooser").is_some()) else {
+                    return;
+                };
+                let n = Value::deserialize(&c["count"]).map(|v| match v {
+                    Value::Const(_) => None,
+                    v => Some(g.eval_value(&v, ctx)),
+                });
+                if let Ok(Some(n @ 1..=99)) = n {
+                    c["count"] = json!({ "Const": n });
+                }
+                if let Some(parts) = c.pointer_mut("/filter/And").and_then(Json::as_array_mut) {
+                    let before = |f: &Json| f.pointer("/Not/In/Var").is_some();
+                    if parts.iter().any(|f| !before(f)) {
+                        parts.retain(|f| !before(f));
+                    }
+                }
+            }
+            Json::Array(a) => a.iter_mut().for_each(|x| walk(g, x, ctx)),
+            _ => {}
+        }
+    }
+    let Ok(mut j) = serde_json::to_value(x) else {
+        return x.clone();
+    };
+    walk(g, &mut j, ctx);
+    T::deserialize(&j).unwrap_or_else(|_| x.clone())
+}
+
+/// Asks `p` which of the `options` of an instruction, those named by `labels`, to follow.
+pub(crate) fn ask_option_of(
+    g: &mut Game,
+    p: PlayerId,
+    options: &[(String, Effect)],
+    labels: Vec<String>,
+    ctx: &Ctx,
+) -> usize {
+    let prompt = match labels.len() {
+        0 | 1 => String::new(),
+        _ => choose_one(g, p, options, ctx),
+    };
+    g.ask_option(p, ctx.source, &prompt, labels)
+}
+
+/// Which option of an instruction `p` chooses: the instruction ("Tap or untap Grizzly
+/// Bears") if it can be put into words.
+fn choose_one(g: &Game, p: PlayerId, options: &[(String, Effect)], ctx: &Ctx) -> String {
+    let e = Effect::ChooseOne {
+        who: you(p, ctx),
+        options: options.to_vec(),
+    };
+    match say(g, p, &[(&e, ctx.controller)], ctx).filter(|s| s.len() <= LONGEST) {
+        Some(s) => s.trim_end_matches('.').to_string(),
+        None => match name_of_source(g, p, ctx) {
+            Some(n) => format!("Choose one for {n}"),
+            None => "Choose one of the options".into(),
+        },
+    }
+}
+
+/// `p` as the instructions of `ctx` name them.
+fn you(p: PlayerId, ctx: &Ctx) -> PlayerRef {
+    if p == ctx.controller {
+        PlayerRef::You
+    } else {
+        PlayerRef::Player(p)
+    }
+}
+
+/// `e` as said to `p`, and what follows after it if both fit.
+fn with_what_follows(
+    g: &Game,
+    p: PlayerId,
+    e: &Effect,
+    then: Option<&Then>,
+    ctx: &Ctx,
+) -> Option<String> {
+    let me = ctx.controller;
+    then.and_then(|t| say(g, p, &[(e, me), (&t.effect, t.by)], ctx))
+        .filter(|s| s.len() <= LONGEST)
+        .or_else(|| say(g, p, &[(e, me)], ctx))
+}
+
+// ---------------------------------------------------------------------------
+// Costs and other words
+// ---------------------------------------------------------------------------
+
+/// A cost as an instruction to the player `p` who pays it: "pay {2}", "sacrifice a
+/// creature", "pay {1} and discard a card".
+pub(crate) fn payment(g: &Game, p: PlayerId, cost: &Cost, ctx: &Ctx) -> String {
+    // "You" in a cost is the player who pays it.
+    let payer = crate::event_causes::payer_ctx(ctx, p);
+    Speaker::new(g, p, &payer, vec![])
+        .say(cost, |r, c| r.cost_as_payment(c))
+        .unwrap_or_else(|| "pay the cost".into())
+}
+
+/// A cost as an instruction ("pay {2}", "sacrifice a creature"), whoever pays it.
+pub fn cost_as_instruction(c: &Cost) -> String {
+    of_no_game(c, |r, c| r.cost_as_payment(c)).unwrap_or_else(|| "pay the cost".into())
+}
+
+/// A cost as the player who pays it is told: "Pay {2}", "Sacrifice a creature".
+pub fn cost_to_pay(c: &Cost) -> String {
+    capitalize(&cost_as_instruction(c))
+}
+
+/// A cost as printed: "{2}, Sacrifice a creature".
+pub fn cost(c: &Cost) -> String {
+    match (&c.mana, c.parts.is_empty()) {
+        (Some(m), true) => m.to_string(),
+        _ => of_no_game(c, |r, c| r.cost(c)).unwrap_or_else(|| match &c.mana {
+            Some(m) => format!("{m} and another cost"),
+            None => "a cost".into(),
+        }),
+    }
+}
+
+fn of_no_game<T>(x: &T, f: impl FnOnce(&mut Renderer<'_>, &T) -> String) -> Option<String> {
+    let info = FaceInfo::default();
+    let mut r = Renderer::new(&info);
+    let s = plain(&f(&mut r, x), "this card");
+    (r.gaps.is_empty() && whole(&s) && is_plain(&s)).then_some(s)
+}
+
+/// The question whether to pay the optional additional cost `name` (or how often, if it's
+/// `repeatable`) of the spell `source`, or of splicing the card `source` onto a spell:
+/// "Pay the optional kicker cost ({2}{R})?", "Reveal a Dragon card from your hand as an
+/// additional cost?".
+pub fn optional_cost(g: &Game, source: ObjectId, name: &str, repeatable: bool) -> String {
+    let own = crate::cost_choices::own_choices(&g.obj(source).chars)
+        .into_iter()
+        .find_map(|c| match c {
+            CostChange::OptionalAdditionalCost { name: n, cost } if n == name => Some(cost),
+            _ => None,
+        });
+    if let Some(c) = own {
+        return format!("{} as an additional cost?", cost_to_pay(&c));
+    }
+    let keyword = crate::keyword_impls::optional_additional_costs(g, source)
+        .into_iter()
+        .find_map(|(n, c, _)| (n == name).then(|| format!("{name} cost ({})", cost(&c))));
+    match (keyword, repeatable) {
+        (Some(k), true) => format!("How many times do you pay the {k}?"),
+        (Some(k), false) => format!("Pay the optional {k}?"),
+        (None, _) if name == "splice" => {
+            format!("Splice {} onto the spell?", g.obj(source).chars.name)
+        }
+        (None, _) if name == crate::kw::gift::GIFT => "Promise a gift to an opponent?".into(),
+        // One another object offers: "pay 2 life (Defiler of Vigor)".
+        (None, true) => format!("How much do you pay as an additional cost: {name}?"),
+        (None, false) => format!("{} as an additional cost?", capitalize(name)),
+    }
+}
+
+/// The words for a zone: "P1's graveyard", "exile".
+pub fn zone(z: Zone) -> String {
+    match z {
+        Zone::Library(p) => format!("{p}'s library"),
+        Zone::Hand(p) => format!("{p}'s hand"),
+        Zone::Graveyard(p) => format!("{p}'s graveyard"),
+        Zone::Battlefield => "the battlefield".into(),
+        Zone::Stack => "the stack".into(),
+        Zone::Exile => "exile".into(),
+        Zone::Command => "the command zone".into(),
+        Zone::Ante => "the ante zone".into(),
+        Zone::Outside(p) => format!("{p}'s cards from outside the game"),
+        Zone::Nowhere => "nowhere".into(),
+    }
+}
+
+/// Zones of one player as `reader` is told: "your graveyard and library".
+pub(crate) fn zones(reader: PlayerId, of: PlayerId, kinds: &[ZoneKind]) -> String {
+    let names: Vec<String> = kinds
+        .iter()
+        .map(|k| match k {
+            ZoneKind::Library => "library".into(),
+            ZoneKind::Hand => "hand".into(),
+            ZoneKind::Graveyard => "graveyard".into(),
+            _ => "other zones".to_string(),
+        })
+        .collect();
+    let whose = match of == reader {
+        true => "your".into(),
+        false => format!("{of}'s"),
+    };
+    format!("{whose} {}", join_list(&names, "and"))
+}
+
+/// Moving "it" to a zone: "put it into P1's graveyard", "exile it".
+pub fn moved_to(z: Zone) -> String {
+    match z {
+        Zone::Exile => "exile it".into(),
+        Zone::Battlefield | Zone::Stack => format!("put it onto {}", zone(z)),
+        _ => format!("put it into {}", zone(z)),
+    }
+}
+
+/// What a replacement effect does with a spell as it resolves: "Exile it instead".
+pub fn moved_instead(z: Zone) -> String {
+    capitalize(&format!("{} instead", moved_to(z)))
+}
+
+/// An ability of the object named `name`: "Rest in Peace: If a card ...".
+pub fn ability(name: &str, text: &str) -> String {
+    match text.contains('~') {
+        true => format!("{name}: {}", text.replace('~', name)),
+        false => format!("{name}: {text}"),
+    }
+}
+
+/// "Choose Khans or Dragons", for a choice of a word.
+pub fn choose_word(words: &[String]) -> String {
+    match words.len() {
+        0..=6 => format!("Choose {}", join_list(words, "or")),
+        _ => "Choose a word".into(),
+    }
+}
+
+/// A step or phase: "draw step", "combat phase".
+pub fn step(k: StepKind) -> &'static str {
+    match k {
+        StepKind::Untap => "untap step",
+        StepKind::Upkeep => "upkeep step",
+        StepKind::Draw => "draw step",
+        StepKind::Main => "main phase",
+        StepKind::Combat => "combat phase",
+        StepKind::End => "end step",
+        StepKind::Turn => "turn",
+    }
+}
+
+/// How a spell is cast: "Flashback", "For its mana cost".
+pub fn cast_method(m: &CastMethod) -> String {
+    match m {
+        CastMethod::Normal => "For its mana cost".into(),
+        CastMethod::Free => "Without paying its mana cost".into(),
+        CastMethod::Keyword(k) => k.name().into(),
+        CastMethod::FaceDown(k) => format!("Face down ({})", k.name()),
+        CastMethod::Alternative(_) => "Alternative cost".into(),
+        CastMethod::Half(_) => "Another half or face".into(),
+    }
+}
+
+/// One of the ways to cast `card`: "Cast Mulldrifter (Evoke {2}{U})".
+pub(crate) fn cast_as(g: &Game, card: ObjectId, o: &CastOption) -> String {
+    let (name, way) = (&g.obj(card).chars.name, cast_method(&o.method));
+    match &o.alt_cost {
+        Some(c) => format!("Cast {name} ({way} {})", cost(c)),
+        None => format!("Cast {name} ({way})"),
+    }
+}
+
+/// An object or player as `viewer` may see it named.
+pub(crate) fn entity(g: &Game, viewer: PlayerId, e: Entity) -> String {
+    match e {
+        Entity::Player(p) if p == viewer => "you".into(),
+        Entity::Player(p) => p.to_string(),
+        Entity::Object(o) => object(g, viewer, o).unwrap_or_else(|| "a hidden card".into()),
+    }
+}
+
+/// The texts of a decision: its prompt first (if it has one), then its options in words.
+fn texts(d: &mut Decision) -> Vec<&mut String> {
+    match d {
+        Decision::ChooseModes { modes: v, .. }
+        | Decision::ChooseCastingMethod { options: v, .. }
+        | Decision::ChooseReplacement { options: v } => v.iter_mut().collect(),
+        Decision::OptionalCost { name: s, .. }
+        | Decision::ChooseTargets { text: s, .. }
+        | Decision::YesNo { prompt: s, .. }
+        | Decision::ChooseEntities { prompt: s, .. }
+        | Decision::ChooseNumber { prompt: s, .. }
+        | Decision::NameCard { prompt: s, .. } => vec![s],
+        Decision::Order { prompt, items: v }
+        | Decision::ChooseOption {
+            prompt, options: v, ..
+        } => std::iter::once(prompt).chain(v).collect(),
+        Decision::Priority { .. }
+        | Decision::Mulligan { .. }
+        | Decision::PutOnBottom { .. }
+        | Decision::ChooseX { .. }
+        | Decision::Divide { .. }
+        | Decision::DeclareAttackers { .. }
+        | Decision::DeclareBlockers { .. }
+        | Decision::AssignCombatDamage { .. }
+        | Decision::Scry { .. }
+        | Decision::Surveil { .. } => vec![],
+    }
+}
+
+/// `d`, asked of `p`, with the name of its source where the text of an ability has "~".
+pub(crate) fn named(g: &Game, p: PlayerId, mut d: Decision) -> Decision {
+    let source = match &d {
+        Decision::ChooseModes { source, .. } | Decision::ChooseTargets { source, .. } => {
+            Some(*source)
+        }
+        Decision::YesNo { source, .. }
+        | Decision::ChooseEntities { source, .. }
+        | Decision::ChooseOption { source, .. }
+        | Decision::ChooseNumber { source, .. } => *source,
+        _ => None,
+    };
+    let mut marked = texts(&mut d);
+    marked.retain(|s| s.contains('~'));
+    if !marked.is_empty() {
+        // An ability on the stack is its source's.
+        let source = source
+            .and_then(|s| match &g.try_obj(s)?.stack.as_ref()?.kind {
+                StackKind::Activated { source, .. } | StackKind::Triggered { source, .. } => {
+                    Some(*source)
+                }
+                StackKind::Spell => None,
+            })
+            .or(source);
+        let name = name_of_source(g, p, &Ctx::new(source, p));
+        for s in marked {
+            *s = s.replace('~', name.as_deref().unwrap_or("this object"));
+        }
+    }
+    d
+}
+
+/// A text of `d` that doesn't tell a player what they decide: one in the engine's own
+/// notation, or a bare "Choose".
+pub fn unreadable(d: &Decision) -> Option<String> {
+    let mut d = d.clone();
+    let bare = |s: &str| {
+        let s = s.trim().trim_end_matches([':', '.', '?']);
+        matches!(s, "" | "Choose" | "Choose one")
+    };
+    let found = texts(&mut d).into_iter().find(|s| !is_plain(s) || bare(s));
+    found.map(|s| s.clone())
+}
+
+/// Whether `s` is a text for a player: no names of the engine's own data structures.
+pub fn is_plain(s: &str) -> bool {
+    if s.contains(['⟨', '⟩', '~', '\u{1}']) || s.contains("{alt:") || s.contains("{opt:") {
+        return false;
+    }
+    let chars: Vec<char> = s.chars().collect();
+    for i in 0..chars.len() {
+        let before = i.checked_sub(1).map(|j| chars[j]);
+        match chars[i] {
+            // `Draw(`, `Sacrifice {`, `[Forest`: a value's name, or a list. ("card(s)".)
+            '(' if before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                && chars.get(i + 1..i + 3) != Some(&['s', ')']) =>
+            {
+                return false;
+            }
+            '{' if before == Some(' ')
+                && chars[..i - 1].last().is_some_and(|c| c.is_alphanumeric())
+                && chars.get(i + 1) == Some(&' ') =>
+            {
+                return false;
+            }
+            '[' => return false,
+            // `who: You`, `Some`-less `None`: fields are lower case with `: `, checked by
+            // the braces around them; a path is `::`.
+            ':' if chars.get(i + 1) == Some(&':') => return false,
+            // `PayLife`: a capital inside a word.
+            c if c.is_uppercase()
+                && before.is_some_and(|b| b.is_lowercase())
+                && !camel_name(&chars, i) =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// The first parts of words with a capital inside that card texts have ("McDonald",
+/// "MacCready", "DeLoria", "SeeD", "PuPu", "MagicCon", "RadAway").
+const NAMES_BEGIN: [&str; 8] = ["Mc", "Mac", "De", "See", "Pu", "Magic", "Ask", "Rad"];
+
+/// Whether the capital at `i` is inside a word cards have. (The engine's names begin with a
+/// capital and join whole words: `PayLife`, `InZone`.)
+fn camel_name(chars: &[char], i: usize) -> bool {
+    let start = chars[..i]
+        .iter()
+        .rposition(|c| !c.is_alphanumeric())
+        .map_or(0, |j| j + 1);
+    let word: String = chars[start..]
+        .iter()
+        .take_while(|c| c.is_alphanumeric())
+        .collect();
+    let begin: String = chars[start..i].iter().collect();
+    word.starts_with(char::is_lowercase) || word == "InGen" || NAMES_BEGIN.contains(&begin.as_str())
+}
+
+/// The printed text of the ability being performed, quoted.
+fn printed(g: &Game, p: PlayerId, ctx: &Ctx) -> Option<String> {
+    let on_stack = ctx
+        .stack_obj
+        .and_then(|o| g.try_obj(o))
+        .and_then(|o| o.stack.as_ref())
+        .and_then(|s| match &s.kind {
+            StackKind::Activated { ability, .. } | StackKind::Triggered { ability, .. } => {
+                Some(ability.text.to_string())
+            }
+            StackKind::Spell => None,
+        });
+    let text = on_stack.or_else(|| {
+        let o = g.try_obj(ctx.source?)?;
+        let uid = ctx.ability_uid;
+        let a = o.chars.abilities.iter().find(|a| a.uid == uid)?;
+        Some(a.text.to_string())
+    })?;
+    let me = name_of_source(g, p, ctx).unwrap_or_else(|| "this object".into());
+    let s = plain(&text, &me);
+    (!s.is_empty() && s.len() <= 2 * LONGEST).then(|| format!("\"{s}\""))
+}
+
+// ---------------------------------------------------------------------------
+// Saying an instruction to a player
+// ---------------------------------------------------------------------------
+
+/// The instructions `said`, each with the player who performs it ("you" in it), as
+/// sentences for `reader`, if they can be put into words.
+fn say(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -> Option<String> {
+    let s = phrase(g, reader, said, ctx)?;
+    let end = if s.ends_with(['.', '"']) { "" } else { "." };
+    Some(sentences(&format!("{s}{end}")))
+}
+
+/// As [`say`], to go on a sentence with ("if you do, " ...).
+fn phrase(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -> Option<String> {
+    let mut v = Vec::new();
+    for (e, by) in said {
+        v.push(read_by(g, reader, *e, *by, ctx)?);
+    }
+    let e = match v.len() {
+        1 => v.pop()?,
+        _ => Effect::Seq(v),
+    };
+    let mut set = Vec::new();
+    stored(&e, &mut set);
+    // "Each opponent" is each of the opponents of the player who performs it.
+    let theirs = said
+        .first()
+        .filter(|(_, by)| *by != reader)
+        .map(|(_, by)| format!("{by}'s"));
+    Speaker::new(g, reader, ctx, set).say(&e, |r, e| {
+        r.opponents_of = theirs;
+        r.effect(e)
+    })
+}
+
+/// The first letter of each sentence as a capital.
+fn sentences(s: &str) -> String {
+    s.split(". ").map(capitalize).collect::<Vec<_>>().join(". ")
+}
+
+/// The variables `e` sets itself: what they hold before it is about something else.
+fn stored(e: &Effect, out: &mut Vec<Var>) {
+    match e {
+        Effect::Store { var, sel } => {
+            out.push(*var);
+            if let Sel::Choose { store: Some(v), .. } = sel {
+                out.push(*v);
+            }
+        }
+        Effect::StoreValue { var, .. } => out.push(*var),
+        Effect::Seq(v) => {
+            for x in v {
+                stored(x, out);
+            }
+            // "it", in the instructions after the first, is what that one acted on, unless
+            // the first is about an "it" too.
+            if v.len() > 1 {
+                let own = [
+                    vars::IT,
+                    vars::CREATED,
+                    vars::REVEALED,
+                    vars::DAMAGED,
+                    vars::SACRIFICED,
+                    crate::discard_rules::DISCARDED,
+                ];
+                out.extend(own.into_iter().filter(|x| !mentions(&v[0], *x)));
+            }
+        }
+        Effect::May { effect, .. }
+        | Effect::AsPlayer { effect, .. }
+        | Effect::ForEachPlayer { effect, .. }
+        | Effect::ForEach { effect, .. } => stored(effect, out),
+        Effect::If {
+            then, otherwise, ..
+        }
+        | Effect::PayOptional {
+            then, otherwise, ..
+        } => {
+            stored(then, out);
+            stored(otherwise, out);
+        }
+        _ => {}
+    }
+}
+
+/// `x`, (part of) an instruction the player `by` performs, as `reader` reads it: "you" is
+/// `reader`, and `by` is named if that's someone else.
+fn read_by<T: Serialize + DeserializeOwned>(
+    g: &Game,
+    reader: PlayerId,
+    x: &T,
+    by: PlayerId,
+    ctx: &Ctx,
+) -> Option<T> {
+    let mut ctx = ctx.clone();
+    ctx.controller = by;
+    let mut root = serde_json::to_value(x).ok()?;
+    let mut paths = Vec::new();
+    nodes(&root, String::new(), &mut paths);
+    let valid = |j: &Json| T::deserialize(j).is_ok();
+    let opponents: Vec<PlayerId> = g
+        .players_in_game()
+        .into_iter()
+        .filter(|q| g.are_opponents(by, *q))
+        .collect();
+    for path in paths {
+        let Some(node) = root.pointer(&path) else {
+            continue;
+        };
+        let new: Vec<Json> = match node {
+            Json::String(s) if by != reader => match s.as_str() {
+                "You" => vec![json!({ "Player": by }), json!({ "Is": by })],
+                "Opponent" | "NotYou" | "EachOpponent" | "EachOtherPlayer"
+                    if opponents == [reader] =>
+                {
+                    vec![json!("You")]
+                }
+                _ => vec![],
+            },
+            // The one who sacrifices is named: "sacrifice ~" is said to the reader.
+            Json::Object(m) if by != reader && m.contains_key("SacrificeObjects") => {
+                vec![json!({ "AsPlayer": { "who": { "Player": by }, "effect": node } })]
+            }
+            _ => vec![],
+        };
+        let new = if new.is_empty() {
+            match PlayerRef::deserialize(node) {
+                Ok(p)
+                    if !matches!(p, PlayerRef::You)
+                        && !names_several(&p)
+                        && g.eval_players(&p, &ctx) == [reader] =>
+                {
+                    vec![json!("You")]
+                }
+                _ => continue,
+            }
+        } else {
+            new
+        };
+        for n in new {
+            let Some(old) = root.pointer_mut(&path).map(|x| std::mem::replace(x, n)) else {
+                break;
+            };
+            if valid(&root) {
+                break;
+            }
+            if let Some(x) = root.pointer_mut(&path) {
+                *x = old;
+            }
+        }
+    }
+    T::deserialize(&root).ok()
+}
+
+/// The JSON pointers of the nodes of `j`, inner ones first.
+fn nodes(j: &Json, at: String, out: &mut Vec<String>) {
+    match j {
+        Json::Object(m) => {
+            for (k, x) in m {
+                let k = k.replace('~', "~0").replace('/', "~1");
+                nodes(x, format!("{at}/{k}"), out);
+            }
+        }
+        Json::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                nodes(x, format!("{at}/{i}"), out);
+            }
+        }
+        _ => {}
+    }
+    if matches!(j, Json::Object(_) | Json::String(_)) {
+        out.push(at);
+    }
+}
+
+/// Whether `p` is worded as a group ("each opponent") rather than as a player.
+fn names_several(p: &PlayerRef) -> bool {
+    matches!(
+        p,
+        PlayerRef::EachPlayer
+            | PlayerRef::EachOpponent
+            | PlayerRef::EachOtherPlayer
+            | PlayerRef::Each(_)
+            | PlayerRef::NoSinglePlayer
+    )
+}
+
+/// The renderer for a text `reader` reads.
+struct Speaker<'a> {
+    names: Names<'a>,
+    info: FaceInfo,
+    me: String,
+}
+
+impl<'a> Speaker<'a> {
+    fn new(g: &'a Game, reader: PlayerId, ctx: &Ctx, set: Vec<Var>) -> Speaker<'a> {
+        let me = name_of_source(g, reader, ctx);
+        let info = match ctx
+            .source
+            .and_then(|s| g.try_obj(s))
+            .filter(|_| me.is_some())
+        {
+            Some(o) => FaceInfo::of_object(&o.chars),
+            None => FaceInfo::default(),
+        };
+        let mut ctx = ctx.clone();
+        ctx.controller = reader;
+        Speaker {
+            names: Names {
+                g,
+                ctx,
+                reader,
+                set,
+            },
+            info,
+            me: me.unwrap_or_else(|| "this permanent".into()),
+        }
+    }
+
+    /// `x` as `f` renders it, in plain words; `None` if some of it can't be put into words.
+    fn say<T>(&self, x: &T, f: impl FnOnce(&mut Renderer<'_>, &T) -> String) -> Option<String> {
+        let mut r = Renderer::naming(&self.info, &self.names);
+        let s = offered(&plain(&f(&mut r, x), &self.me));
+        (r.gaps.is_empty() && whole(&s) && is_plain(&s)).then_some(s)
+    }
+}
+
+/// The names of what an ability refers to, as `reader` may know them.
+struct Names<'a> {
+    g: &'a Game,
+    /// The ability's context, with `reader` as "you".
+    ctx: Ctx,
+    reader: PlayerId,
+    /// Variables the instruction sets itself.
+    set: Vec<Var>,
+}
+
+impl Names<'_> {
+    fn player_name(&self, p: PlayerId) -> String {
+        if p == self.reader {
+            "you".into()
+        } else {
+            p.to_string()
+        }
+    }
+
+    /// Up to three by name, more by number ("those 5 cards").
+    fn all(&self, found: &[Entity]) -> Option<String> {
+        if let [Entity::Object(o)] = found {
+            if self.ctx.source == Some(*o) {
+                return Some("~".into());
+            }
+        }
+        let mut names = Vec::new();
+        for e in found {
+            match e {
+                Entity::Player(p) => names.push(self.player_name(*p)),
+                Entity::Object(o) => match object(self.g, self.reader, *o) {
+                    Some(n) => names.push(n),
+                    None if found.len() == 1 => return None,
+                    None => {}
+                },
+            }
+        }
+        if names.len() == found.len() && names.len() <= 3 {
+            return Some(join_list(&names, "and"));
+        }
+        let zones: Vec<Zone> = found
+            .iter()
+            .filter_map(|e| e.object())
+            .map(|o| self.g.obj(o).zone)
+            .collect();
+        let noun = if zones.is_empty() {
+            "players"
+        } else if zones.iter().all(|z| *z == Zone::Battlefield) {
+            "permanents"
+        } else if zones.iter().all(|z| *z == Zone::Stack) {
+            "spells"
+        } else {
+            "cards"
+        };
+        Some(format!("those {} {noun}", number_word(found.len() as i32)))
+    }
+}
+
+impl Naming for Names<'_> {
+    fn selection(&self, s: &Sel) -> Option<String> {
+        match s {
+            Sel::Players(p) => return self.player(p),
+            Sel::Var(v) if self.set.contains(v) => return None,
+            Sel::Target(_)
+            | Sel::AllTargets
+            | Sel::Var(_)
+            | Sel::TriggerObject
+            | Sel::TriggerLki
+            | Sel::TriggerOtherObject
+            | Sel::TriggerObjects
+            | Sel::TriggerPlayer
+            | Sel::TriggerSpell
+            | Sel::TriggerSpellTargets
+            | Sel::AttachedTo
+            | Sel::HostOf(_)
+            | Sel::Linked
+            | Sel::LinkedNoted
+            | Sel::CreatorLinked
+            | Sel::NotedCard => {}
+            _ => return None,
+        }
+        let found = self.g.eval_sel(s, &self.ctx);
+        match (s, found.as_slice()) {
+            // A target that's gone.
+            (Sel::Target(_) | Sel::AllTargets, []) => Some("it".into()),
+            (_, []) => None,
+            _ => self.all(&found).or_else(|| {
+                // One the reader can't see.
+                matches!(s, Sel::Target(_)).then(|| "it".into())
+            }),
+        }
+    }
+
+    fn player(&self, p: &PlayerRef) -> Option<String> {
+        if matches!(p, PlayerRef::You) || names_several(p) {
+            return None;
+        }
+        if matches!(p, PlayerRef::Var(v) if self.set.contains(v)) {
+            return None;
+        }
+        let found = self.g.eval_players(p, &self.ctx);
+        match found.as_slice() {
+            [] => Some("that player".into()),
+            v => {
+                let names: Vec<String> = v.iter().map(|q| self.player_name(*q)).collect();
+                Some(join_list(&names, "and"))
+            }
+        }
+    }
+
+    fn relation(&self, r: PlayerRel) -> Option<String> {
+        if matches!(
+            r,
+            PlayerRel::You
+                | PlayerRel::Opponent
+                | PlayerRel::Any
+                | PlayerRel::NotYou
+                | PlayerRel::Teammate
+        ) {
+            return None;
+        }
+        let found: Vec<PlayerId> = self
+            .g
+            .players_in_game()
+            .into_iter()
+            .filter(|p| self.g.player_rel_matches(r, *p, &self.ctx))
+            .collect();
+        match found.as_slice() {
+            [p] => Some(self.player_name(*p)),
+            _ => None,
+        }
+    }
+}
+
+/// The name of an object `viewer` may see, with its id if another object in its zone has
+/// the same name.
+fn object(g: &Game, viewer: PlayerId, id: ObjectId) -> Option<String> {
+    let o = g.try_obj(id)?;
+    if o.face_down || !crate::player_control::can_see(g, viewer, id) || o.chars.name.is_empty() {
+        return None;
+    }
+    let name = &o.chars.name;
+    let shared = o.zone != Zone::Nowhere
+        && g.zone_objects(o.zone)
+            .into_iter()
+            .any(|x| x != id && g.obj(x).chars.name == *name && !g.obj(x).face_down);
+    Some(if shared {
+        format!("{name} {id}")
+    } else {
+        name.to_string()
+    })
+}
+
+/// The name of the object whose ability `ctx` performs, if `viewer` may see it.
+fn name_of_source(g: &Game, viewer: PlayerId, ctx: &Ctx) -> Option<String> {
+    let o = g.try_obj(ctx.source?)?;
+    let seen = !o.face_down
+        && (matches!(o.kind, ObjKind::Token | ObjKind::SpellCopy)
+            || crate::player_control::can_see(g, viewer, o.id)
+            || !matches!(o.zone, Zone::Hand(_) | Zone::Library(_) | Zone::Outside(_)));
+    let name = match &ctx.source_lki {
+        Some(c) if o.zone != Zone::Battlefield => c.name.to_string(),
+        _ => o.chars.name.to_string(),
+    };
+    (seen && !name.is_empty()).then_some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The engine's own notation (its data structures printed for debugging, the renderer's
+    /// marks for text it couldn't say) isn't a text for a player.
+    #[test]
+    fn the_engines_notation_isnt_plain() {
+        for s in [
+            "Pay PayLife(Const(1))?",
+            "You may: Draw { who: You, n: Const(1) }",
+            "Pay [Tap, Sacrifice(1)]?",
+            "Choose Type(Creature)",
+            "Cast Flashback(Cost)",
+            "mtg_engine::ability::Effect",
+            "Move InGraveyard",
+            "Choose ⟨a selection⟩",
+            "Sacrifice ~",
+            "{alt:Draw|You draw} a card",
+        ] {
+            assert!(!is_plain(s), "{s}");
+        }
+        for s in [
+            "You may sacrifice an artifact or creature. If you do, draw two cards.",
+            "Pay {1}{R}? If you don't, counter Lightning Bolt.",
+            "Choose 2 card(s) to discard",
+            "Cast Erase (Not the Urza's Legacy One) without paying its mana cost?",
+            "Cast Mulldrifter (Evoke {2}{U})",
+            "Return Sokka and MacCready to P1's hand",
+            "Choose a creature: Phyrexian Rager #12",
+            "Station 12+ | {G}, {T}: Add {G} for each creature you control.",
+        ] {
+            assert!(is_plain(s), "{s}");
+        }
+    }
+
+    /// A question that names nothing it's about tells the player nothing, nor does an option
+    /// in the engine's notation.
+    #[test]
+    fn a_question_says_what_it_decides() {
+        let asks = |prompt: &str, options: &[&str]| {
+            unreadable(&Decision::ChooseOption {
+                source: None,
+                prompt: prompt.into(),
+                options: options.iter().map(|s| s.to_string()).collect(),
+            })
+        };
+        for bare in ["Choose", "Choose one", "Choose:", " "] {
+            assert_eq!(asks(bare, &["Draw a card"]), Some(bare.to_string()));
+        }
+        assert_eq!(
+            asks("Choose one for Shock", &["Draw a card", "PayLife(2)"]),
+            Some("PayLife(2)".to_string())
+        );
+        assert_eq!(
+            asks("Choose one for Shock", &["Draw a card", "Pay 2 life"]),
+            None
+        );
+    }
+}

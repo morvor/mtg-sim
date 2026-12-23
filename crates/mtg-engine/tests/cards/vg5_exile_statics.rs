@@ -31,6 +31,14 @@ fn acolyte_from_exile(t: &mut TestGame, p: PlayerId) -> ObjectId {
     t.cast(p, c).method(w[0].clone()).go()
 }
 
+/// Garruk Wildspeaker with six loyalty counters, for `p`.
+fn loyal(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    let garruk = t.battlefield(p, "Garruk Wildspeaker");
+    t.g.add_counters(obj(garruk), "loyalty", 3, None);
+    assert_eq!(t.counters(garruk, "loyalty"), 6);
+    garruk
+}
+
 /// Deals `n` damage to `to` from `source`.
 fn hits(t: &mut TestGame, source: ObjectId, to: ObjectId, n: u32) {
     t.g.deal_damage(source, obj(to), n, false);
@@ -123,8 +131,13 @@ fn vg5_statics_with_exile() {
                 t.g.objects[c.0 as usize].is_commander = true;
                 c
             };
+            ruling!(
+                "Passionate Archaeologist",
+                "a Background won't usually be counted or included"
+            );
             *t = TestGame::new(3);
-            let arch = t.battlefield(P0, n);
+            // The Background is P0's other commander: not a creature.
+            let arch = commander(t, P0, n, P0);
             // Not a commander; a commander P1 owns.
             t.battlefield(P0, "Vampire Nighthawk");
             commander(t, P0, "Colossal Dreadmaw", P1);
@@ -177,9 +190,8 @@ fn vg5_statics_with_exile() {
             let sword = etb(t, P0, n);
             let germ = tokens(t, P0, "Germ")[0];
             assert_eq!((pt(t, germ), pt(t, bears)), ((5, 5), (2, 2)));
-            for k in kws {
-                assert!(kw(t, germ, k) && !kw(t, bears, k), "{k:?}");
-            }
+            works(t, germ, &kws);
+            assert!(kws.iter().all(|k| !kw(t, bears, *k)));
             // Damage that isn't combat damage.
             cast_resolve(t, P0, "Prey Upon", &[obj(germ), obj(wall)]);
             assert_eq!(damage(t, wall), 5);
@@ -223,6 +235,7 @@ fn vg5_statics_with_exile() {
             cr!("614.1a", "614.6", "700.4");
             let maw = t.battlefield(P0, "Colossal Dreadmaw");
             let other = t.battlefield(P0, "Hill Giant");
+            let garruk = loyal(t, P1);
             let [a, b, c, d] = [(); 4].map(|_| t.battlefield(P1, "Wall of Stone"));
             // Damage before the Aura came counts: it's about what happened this turn.
             hits(t, maw, a, 2);
@@ -237,6 +250,9 @@ fn vg5_statics_with_exile() {
             assert_eq!(t.zone(c), Zone::Graveyard(P1), "dealt damage by another");
             kill(t, b);
             assert!(exiled(t, b));
+            t.g.deal_damage(maw, obj(garruk), 2, false);
+            kill(t, garruk);
+            assert_eq!(t.zone(garruk), Zone::Graveyard(P1), "not a creature");
             after_turn(t);
             kill(t, d);
             assert_eq!(t.zone(d), Zone::Graveyard(P1), "not this turn");
@@ -290,6 +306,10 @@ fn vg5_statics_with_exile() {
             cast_resolve(t, P0, "Shock", &[obj(mine)]);
             kill(t, mine);
             assert!(exiled(t, mine));
+            let garruk = loyal(t, P1);
+            cast_resolve(t, P0, "Shock", &[obj(garruk)]);
+            kill(t, garruk);
+            assert_eq!(t.zone(garruk), Zone::Graveyard(P1), "not a creature");
             kill(t, d);
             assert_eq!(t.zone(d), Zone::Graveyard(P1));
             cast_resolve(t, P0, "Shock", &[obj(e)]);

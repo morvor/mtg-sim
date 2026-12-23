@@ -7,6 +7,7 @@
 //! source.
 
 use super::vg5_discard_common::*;
+use super::vg5_spell_draw::sliver_relic;
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -193,7 +194,8 @@ fn granted_triggers_that_draw() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let aura = on(t, n, bear);
             assert_eq!((pt(t, bear), pt(t, other)), ((3, 2), (2, 2)));
-            assert!(kw(t, bear, K::Flying) && !kw(t, other, K::Flying));
+            works(t, bear, &[K::Flying]);
+            assert!(!kw(t, other, K::Flying));
             let mine = draws(t, P0, |t| declared(t, &[other]));
             assert_eq!(mine, 0, "another creature attacks");
             next_own_turn(t);
@@ -418,6 +420,8 @@ fn granted_loot_abilities() {
             let sick = t.battlefield_sick(P0, "Metallic Sliver");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Metallic Sliver");
+            let relic = sliver_relic(t, P0);
+            assert!(!has_ability(t, relic, LOOT), "not a creature");
             assert!(!has_ability(t, bear, LOOT), "not a Sliver");
             assert!(!has_ability(t, theirs, LOOT), "you don't control it");
             refused(t, P0, hollow, LOOT, &[]); // An empty hand.

@@ -912,9 +912,13 @@ pub fn resolved_destination_by(
     for kw in &kws {
         for r in impls_for(kw.kind) {
             if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r
-                    .resolved_destination_replaces()
-                    .then(|| format!("{}: put it into {:?} instead", kw.kind.name(), d.0));
+                let label = r.resolved_destination_replaces().then(|| {
+                    format!(
+                        "{}: {} instead",
+                        kw.kind.name(),
+                        crate::prompts::moved_to(d.0)
+                    )
+                });
                 return Some((d, label));
             }
         }
@@ -922,7 +926,7 @@ pub fn resolved_destination_by(
     registry()
         .iter()
         .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, Some(format!("Put it into {:?} instead", d.0))))
+        .map(|d| (d, Some(crate::prompts::moved_instead(d.0))))
 }
 
 /// The destination an effect applying to the spell gives it as it resolves
@@ -935,7 +939,7 @@ pub fn global_resolved_destination(
     registry()
         .iter()
         .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, format!("Put it into {:?} instead", d.0)))
+        .map(|d| (d, crate::prompts::moved_instead(d.0)))
 }
 
 /// The destination a keyword's "exile it instead of putting it anywhere else" effect gives
@@ -952,7 +956,11 @@ pub fn anywhere_else_destination(
             .map(|d| {
                 (
                     d,
-                    format!("{}: put it into {:?} instead", kw.kind.name(), d.0),
+                    format!(
+                        "{}: {} instead",
+                        kw.kind.name(),
+                        crate::prompts::moved_to(d.0)
+                    ),
                 )
             })
     })
@@ -987,9 +995,13 @@ pub fn resolved_destinations(
     for kw in &distinct_kinds(&g.obj(spell).chars) {
         for r in impls_for(kw.kind) {
             if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r
-                    .resolved_destination_replaces()
-                    .then(|| format!("{}: put it into {:?} instead", kw.kind.name(), d.0));
+                let label = r.resolved_destination_replaces().then(|| {
+                    format!(
+                        "{}: {} instead",
+                        kw.kind.name(),
+                        crate::prompts::moved_to(d.0)
+                    )
+                });
                 out.push((d, label));
             }
         }

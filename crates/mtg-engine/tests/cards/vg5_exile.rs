@@ -7,6 +7,7 @@
 use super::vg5_common::*;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::{Action, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -124,6 +125,22 @@ pub fn last_choice(t: &TestGame) -> (PlayerId, u32, u32) {
         .expect("no choice was asked")
 }
 
+/// The noncombat damage that spells and permanents named `name` dealt this turn, in order.
+pub fn dealt(t: &TestGame, name: &str) -> Vec<(Entity, u32)> {
+    t.g.turn_events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Damage {
+                source,
+                target,
+                amount,
+                combat: false,
+            } if t.g.obj(*source).chars.name.as_str() == name => Some((*target, *amount)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The yes/no questions `p` has been asked.
 pub fn yes_nos(t: &TestGame, p: PlayerId) -> usize {
     t.asked()
@@ -213,11 +230,13 @@ fn vg5_modal_spells_that_exile() {
             let mine = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
             let one = t.battlefield(P1, "Raging Goblin");
+            let train = t.battlefield(P1, "Aradara Express");
             cast_modes(&mut t, n, &[1], &[pl(P1)]);
             offers(&t, &[pl(P0), pl(P1)], &[obj(theirs)]);
             let late = t.battlefield(P1, "Hill Giant");
             assert_eq!((pt(&mut t, theirs), pt(&mut t, mine)), ((2, 2), (3, 3)));
             assert_eq!(pt(&mut t, late), (3, 3), "it came later");
+            crewed_later(&mut t, train);
             assert!(!t.on_battlefield(one));
             assert_eq!(t.zone(one), Zone::Graveyard(P1), "this mode doesn't exile");
             after_turn(&mut t);
@@ -245,15 +264,17 @@ fn vg5_modal_spells_that_exile() {
                     t.battlefield(P0, "Grizzly Bears"),
                     t.battlefield(P0, "Grizzly Bears"),
                 ];
-                // An artifact of mana value 4 isn't an enchantment.
+                // An artifact of mana value 4 isn't an enchantment, and an 8/6 Vehicle isn't
+                // a creature.
                 let orrery = t.battlefield(P1, "Vedalken Orrery");
+                let train = t.battlefield(P1, "Aradara Express");
                 let c = pay(&mut t, P0, n);
                 t.cast(P0, c).kicked(false).modes(&[mode]).target(b[i]).go();
                 assert_eq!(mode_bounds(&t), (1, 1), "choose one");
                 let no: Vec<_> = b
                     .iter()
                     .filter(|x| **x != b[i])
-                    .chain([&bears[0], &orrery])
+                    .chain([&bears[0], &orrery, &train])
                     .map(|x| obj(*x))
                     .collect();
                 offers(&t, &[obj(b[i])], &no);
@@ -426,8 +447,8 @@ fn vg5_counterspells_that_exile() {
             let s = casts_main(&mut t, P1, "Hill Giant");
             let l = mana(&mut t, P1, "CC");
             casts(&mut t, P0, n, &[obj(s)]);
-            t.answer_yes(P1, true);
             t.resolve();
+            assert_eq!(yes_nos(&t, P1), 0, "P1 isn't asked");
             assert!(l.iter().all(|x| !tapped(&t, *x)));
             assert!(exiled(&t, s));
         }),

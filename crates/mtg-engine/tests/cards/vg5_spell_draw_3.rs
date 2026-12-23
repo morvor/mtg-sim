@@ -8,11 +8,10 @@ use super::structure_activated_2::act;
 use super::vg5_common::*;
 use super::vg5_spell_draw::*;
 use super::vg5_spell_draw_2::*;
-use mtg_engine::card::CardDef;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::{CastMethod, Characteristics, Zone};
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::{CardType, Color};
@@ -156,6 +155,8 @@ fn targets_and_a_card() {
             let theirs = owned_by(t, P0, "Craw Wurm", P1);
             let other = t.battlefield(P1, "Craw Wurm");
             let r = t.battlefield(P1, "Sol Ring");
+            // An 8/6 Vehicle isn't a creature until it's crewed.
+            t.battlefield(P0, "Aradara Express");
             // P0's only creature with power 4 or greater is returned first.
             cast_resolve(t, P0, n, &[obj(wurm)]);
             targets_were(t, 0, &objs(&[g, wurm, theirs, other]), (1, 1));
@@ -562,27 +563,21 @@ fn sacrifice_or_discard_to_draw() {
             ];
             let c = t.hand(P0, n);
             t.answer_yes(P0, false);
-            t.answer_choose(P0, &[]);
             cast_by(t, c, SECOND, &lands);
-            assert!(
-                questions(t, P0).len() + choices_of(t, P0).len() > 0,
-                "asked"
-            );
+            assert_eq!((questions(t, P0).len(), choices_of(t, P0).len()), (1, 0));
             assert!(t.on_battlefield(a) && t.on_battlefield(b));
             assert_eq!(hl(t, P0), (0, 30), "declined");
-            t.clear_answers();
             for s in [a, b] {
                 let c = t.hand(P0, n);
                 t.answer_yes(P0, true);
-                t.answer_choose(P0, &[obj(s)]);
+                if s == a {
+                    t.answer_choose(P0, &[obj(s)]);
+                }
                 cast_by(t, c, SECOND, &lands);
                 if s == a {
-                    let (ch, _, hi) = choices_of(t, P0).pop().expect("what to sacrifice");
-                    same(&ch, &objs(&[a, b]), "artifacts and creatures P0 controls");
-                    assert_eq!(hi, 1);
+                    chose_among(t, P0, &[a, b], (1, 1));
                 }
                 assert_eq!(t.zone(s), Zone::Graveyard(P0));
-                t.clear_answers();
             }
             assert_eq!((hl(t, P0), hl(t, P1)), ((4, 26), (0, 30)));
             assert!(stay.iter().all(|id| t.on_battlefield(*id)));
@@ -595,11 +590,15 @@ fn sacrifice_or_discard_to_draw() {
             let c = t.g.current(c);
             t.play_land(P0, c).expect("it may be played");
             assert!(t.on_battlefield(c) && tapped(t, c));
-            // Nothing to sacrifice, whatever P0 says (`bug_reactor_raid`).
+            // A player with neither can't choose to sacrifice one, so isn't asked.
+            cr!("608.2d");
+            interp!("questions-only-for-a-choice");
             *t = TestGame::new(2);
+            t.battlefield(P0, "Glorious Anthem");
+            t.battlefield(P1, "Sol Ring");
             let c = t.hand(P0, n);
-            t.answer_yes(P0, true);
             cast_by(t, c, SECOND, &lands);
+            assert_eq!(questions(t, P0), Vec::<String>::new());
             assert_eq!((hl(t, P0), t.zone(c)), ((0, 30), Zone::Exile));
         }),
         // "You may sacrifice an artifact or discard a card. If you do, draw two cards."
@@ -669,16 +668,7 @@ fn slivers_that_draw() {
             let elf = t.battlefield(P0, "Woodland Changeling");
             let bears = t.battlefield(P0, "Grizzly Bears");
             // "Slivers", not "Sliver creatures".
-            let mut ch = Characteristics {
-                name: "Sliver Relic".into(),
-                rules_text: "".into(),
-                ..Default::default()
-            };
-            ch.card_types = [CardType::Kindred, CardType::Artifact]
-                .into_iter()
-                .collect();
-            ch.subtypes = ["Sliver".into()].into_iter().collect();
-            let relic = t.custom(P0, CardDef::custom(ch), Zone::Battlefield);
+            let relic = sliver_relic(t, P0);
             for id in [m, mine, theirs, elf, relic] {
                 assert_eq!(abilities(t, id), 1);
             }
@@ -712,6 +702,7 @@ fn slivers_that_draw() {
             let mine = t.battlefield(P0, "Metallic Sliver");
             let theirs = t.battlefield(P1, "Metallic Sliver");
             let bears = t.battlefield(P0, "Grizzly Bears");
+            let relic = sliver_relic(t, P0);
             let pinger = t.battlefield(P1, "Prodigal Sorcerer");
             let grow = |t: &mut TestGame, p: PlayerId, at: ObjectId| {
                 t.lands(p, "Forest", 1);
@@ -732,6 +723,15 @@ fn slivers_that_draw() {
             t.answer_yes(P0, false);
             t.resolve_all();
             assert_eq!(questions(t, P0).len(), 2);
+            assert_eq!(hl(t, P0), (1, 29));
+            // A Sliver that isn't a creature has it too.
+            t.lands(P1, "Island", 1);
+            let twiddle = t.hand(P1, "Twiddle");
+            t.cast(P1, twiddle).target(relic).go();
+            t.settle();
+            assert_eq!(t.stack_len(), 2, "all Slivers");
+            t.answer_yes(P0, false);
+            t.resolve_all();
             assert_eq!(hl(t, P0), (1, 29));
             // P0's spell targets P1's Sliver: P1 may draw.
             grow(t, P0, theirs);
@@ -792,7 +792,7 @@ fn not_offered(name: &str, lands: &[&str], modes: &[usize]) {
 }
 
 #[test]
-fn bug_an_additional_cost_that_cant_be_paid_is_offered() {
+fn a_kicker_or_entwine_cost_that_cant_be_paid_too_isnt_offered() {
     // The lands pay the mana cost, or the kicker or entwine cost, but not both: "Unpayable
     // costs can't be paid".
     cr!("601.2f", "601.2h", "118.3", "702.33a");
@@ -808,79 +808,55 @@ fn bug_an_additional_cost_that_cant_be_paid_is_offered() {
     super::vg1b_common::rows(&rows, |r| r.0, |r| not_offered(r.0, r.1, r.2));
 }
 
-#[test]
-fn bug_reactor_raid() {
-    // "You may sacrifice an artifact or creature. If you do, draw two cards." A player with
-    // neither can't choose to, so isn't asked.
-    cr!("608.2d");
-    interp!("questions-only-for-a-choice");
-    let mut t = TestGame::new(2);
-    t.battlefield(P1, "Sol Ring");
-    let c = t.hand(P0, "Midgar, City of Mako // Reactor Raid");
-    cast_by(&mut t, c, SECOND, &["Swamp", "Wastes", "Wastes"]);
-    assert_eq!(hl(&t, P0), (0, 30));
-    assert_eq!(questions(&t, P0), Vec::<String>::new());
+/// The questions asked so far, in words: who was asked, and what.
+fn texts_asked(t: &TestGame) -> Vec<(PlayerId, String)> {
+    let text = |d| match d {
+        Decision::YesNo { prompt, .. }
+        | Decision::ChooseEntities { prompt, .. }
+        | Decision::ChooseOption { prompt, .. } => Some(prompt),
+        Decision::ChooseTargets { text, .. } => Some(text),
+        Decision::OptionalCost {
+            source,
+            name,
+            repeatable,
+            ..
+        } => Some(prompts::optional_cost(&t.g, source, &name, repeatable)),
+        _ => None,
+    };
+    let asked = t.asked().into_iter();
+    asked.filter_map(|(p, d)| Some((p, text(d)?))).collect()
 }
 
+/// A question says what its answer decides, as the card says it, and names what it's about
+/// (docs/AGENT_PROTOCOL.md: "Prompts and option texts ... say what the answer decides in the
+/// words of the cards"). That no question asked in any test has text in the engine's own
+/// notation, or is a bare "Choose", is checked by `ScriptedAgent`.
 #[test]
-fn bug_chance_asks_again_which_cards_to_discard() {
-    // "Discard any number of cards, then draw that many cards." Once P0 has chosen the
-    // cards, there's nothing left to choose.
-    cr!("608.2d");
-    interp!("questions-only-for-a-choice");
-    let mut t = TestGame::new(2);
-    let h = ["Shock", "Forest", "Divination"].map(|c| t.hand(P0, c));
-    let c = t.graveyard(P0, "Leave // Chance");
-    t.answer_choose(P0, &[obj(h[0]), obj(h[2])]);
-    let aftermath = CastMethod::Keyword(KeywordKind::Aftermath);
-    cast_by(
-        &mut t,
-        c,
-        aftermath,
-        &["Mountain", "Wastes", "Wastes", "Wastes"],
-    );
-    assert_eq!(hl(&t, P0), (3, 28));
-    assert_eq!(choices_of(&t, P0).len(), 1);
-}
-
-/// The prompts and options of the questions asked of P0 about cards, permanents, "may" and
-/// costs.
-fn prompts(t: &TestGame) -> Vec<String> {
-    t.asked()
-        .into_iter()
-        .filter(|(p, _)| *p == P0)
-        .flat_map(|(_, d)| match d {
-            Decision::YesNo { prompt, .. } | Decision::ChooseEntities { prompt, .. } => {
-                vec![prompt]
-            }
-            Decision::ChooseOption {
-                prompt, options, ..
-            } if !prompt.contains("{U/R}") => options,
-            _ => vec![],
-        })
-        .collect()
-}
-
-#[test]
-fn bug_prompts_dont_say_what_they_decide() {
-    // docs/AGENT_PROTOCOL.md: a request's `prompt` is "A readable question". An agent must
-    // be able to tell what each question decides, in the words of the game.
-    cr!("608.2d");
-    type Setup = fn(&mut TestGame, &str);
-    let plain: Setup = |t, n| {
+fn a_question_says_what_it_decides() {
+    type Play = fn(&mut TestGame, &str);
+    const RESOLVE: Play = |t, n| {
         cast_resolve(t, P0, n, &[]);
     };
-    // The card, how it's played, and a word the first question needs.
-    let rows: [(&str, Setup, &str); 11] = [
-        // "... untap up to five lands ..."
+    const AT_P1: Play = |t, n| {
+        cast_resolve(t, P0, n, &[pl(P1)]);
+    };
+    // The card, how it's played, who is asked, and one of the questions they're asked.
+    let rows: [(&str, Play, PlayerId, &str); 32] = [
+        // "... untap up to five lands, ..."
         (
             "Finale of Revelation",
             |t, n| cast_x(t, n, 10, &[]),
-            "untap",
+            P0,
+            "Untap up to five lands",
         ),
-        // "... you may cast a Hero spell from your hand ..."
-        ("West Coast Expansion", |t, n| cast_x(t, n, 5, &[]), "cast"),
-        // "Discard any number of cards, ..."
+        // "... you may cast a Hero spell from your hand without paying its mana cost."
+        (
+            "West Coast Expansion",
+            |t, n| cast_x(t, n, 5, &[]),
+            P0,
+            "You may cast a Hero spell in your hand without paying its mana cost",
+        ),
+        // "Discard any number of cards, then draw that many cards."
         (
             "Leave // Chance",
             |t, n| {
@@ -888,37 +864,43 @@ fn bug_prompts_dont_say_what_they_decide() {
                 let aftermath = CastMethod::Keyword(KeywordKind::Aftermath);
                 cast_by(t, c, aftermath, &["Mountain", "Wastes", "Wastes", "Wastes"]);
             },
-            "discard",
+            P0,
+            "Discard up to three cards",
         ),
-        // "... may discard their hand and draw cards ..."
-        ("Imposing Grandeur", plain, "discard"),
-        // "... discard a card unless you waterbend {2}."
-        ("Waterbending Lesson", plain, "waterbend"),
-        // "... unless you discard a basic land card."
-        ("Thirst for Discovery", plain, "basic land"),
-        // "... unless you pay {E}{E}."
-        ("Rush of Inspiration // Crackling Falls", plain, "{E}{E}"),
-        // "... you may draw a card."
+        // "Each player may discard their hand and draw cards equal to the greatest mana value
+        // of a commander they own on the battlefield or in the command zone."
+        ("Imposing Grandeur", RESOLVE, P0, "You may discard your hand. Draw X cards, where X is the greatest mana value of a commander you own on the battlefield or in the command zone."),
+        // "... Then discard a card unless you waterbend {2}."
+        ("Waterbending Lesson", RESOLVE, P0, "Waterbend {2}? If you don't, discard a card"),
+        // "... Then discard two cards unless you discard a basic land card."
+        ("Thirst for Discovery", RESOLVE, P0, "Discard a basic land card? If you don't, discard two cards"),
+        // "... Then discard a card at random unless you pay {E}{E}."
+        ("Rush of Inspiration // Crackling Falls", RESOLVE, P0, "Pay {E}{E}? If you don't, discard a card at random"),
+        // "... Ferocious — If you control a creature with power 4 or greater, you may draw a
+        // card. If you do, discard a card."
         (
             "Force Away",
             |t, n| {
-                let b = t.battlefield(P1, "Grizzly Bears");
+                let b = t.battlefield(P1, "Wind Drake");
                 cast_resolve(t, P0, n, &[obj(b)]);
             },
-            "draw a card",
+            P0,
+            "You may draw a card. If you do, discard a card.",
         ),
-        // "You may sacrifice an artifact or creature."
+        // "You may sacrifice an artifact or creature. If you do, draw two cards."
         (
             "Midgar, City of Mako // Reactor Raid",
             |t, n| {
                 let c = t.hand(P0, n);
                 cast_by(t, c, SECOND, &["Swamp", "Wastes", "Wastes"]);
             },
-            "sacrifice an artifact or creature",
+            P0,
+            "You may sacrifice an artifact or creature. If you do, draw two cards.",
         ),
-        // "You may sacrifice an artifact or discard a card."
-        ("Vision of Love", plain, "sacrifice an artifact"),
-        // "... you may draw a card."
+        // "You may sacrifice an artifact or discard a card. If you do, draw two cards."
+        ("Vision of Love", RESOLVE, P0, "Sacrifice an artifact or discard a card? If you do, draw two cards"),
+        // "All Slivers have 'Whenever this permanent becomes the target of a spell an opponent
+        // controls, you may draw a card.'"
         (
             "Opaline Sliver",
             |t, n| {
@@ -928,13 +910,153 @@ fn bug_prompts_dont_say_what_they_decide() {
                 t.cast(P1, c).target(o).go();
                 t.resolve_all();
             },
-            "draw a card",
+            P0,
+            "You may draw a card.",
+        ),
+        // "... You untap up to six lands."
+        ("Time Spiral", RESOLVE, P0, "Untap up to six lands"),
+        // "... At the beginning of the next end step, exile seven cards from your graveyard."
+        (
+            "False Memories",
+            |t, n| {
+                t.graveyard(P0, "Shock");
+                cast_resolve(t, P0, n, &[]);
+                t.advance_to(P0, Step::End);
+                t.resolve_all();
+            },
+            P0,
+            "Exile seven cards in your graveyard",
+        ),
+        // "... 'At the beginning of your end step, exile two cards from your graveyard.'"
+        (
+            "Bloodcurdler",
+            |t, n| {
+                t.battlefield(P0, n);
+                for _ in 0..7 {
+                    t.graveyard(P0, "Shock");
+                }
+                t.advance_to(P0, Step::End);
+                t.resolve_all();
+            },
+            P0,
+            "Exile two cards in your graveyard",
+        ),
+        // "Target opponent exiles a card from their hand."
+        ("Ruthless Negotiation", AT_P1, P1, "Exile a card in your hand"),
+        // "Target opponent reveals their hand. You choose an artifact or creature card from
+        // it. Exile that card."
+        ("Intimidation Tactics", AT_P1, P0, "Choose an artifact or creature card in P1's hand. Exile it"),
+        // "Target player reveals their hand. You choose a card from it with mana value 3 or
+        // greater and exile that card."
+        ("Transgress the Mind", AT_P1, P0, "Choose a card with mana value 3 or greater in P1's hand. Exile it"),
+        // "Target opponent reveals their hand. You choose a nonland card from it. That player
+        // discards that card. If you don't control a Faerie, exile a card from your hand."
+        ("Ego Drain", AT_P1, P0, "Choose a nonland card in P1's hand. P1 discards it"),
+        ("Ego Drain", AT_P1, P0, "Exile a card in your hand"),
+        // "Target opponent reveals their hand. You choose a creature card from it. That player
+        // discards that card."
+        ("Ostracize", AT_P1, P0, "Choose a creature card in P1's hand. P1 discards it"),
+        // "Target opponent reveals their hand. You may choose a creature or battle card from
+        // it. If you do, that player discards that card."
+        ("Traumatic Revelation", AT_P1, P0, "Choose up to one creature or battle card in P1's hand. If you do, P1 discards it"),
+        // "Discard any number of cards."
+        ("Sacred Rites", RESOLVE, P0, "Discard up to three cards"),
+        // "Target player chooses three cards from their hand and puts them on top of their
+        // library in any order."
+        ("Stunted Growth", AT_P1, P1, "Choose three cards in your hand. Put them on top of their owners' libraries in any order"),
+        // "Target player reveals the top four cards of their library. You choose two of those
+        // cards and put them into that player's graveyard."
+        ("Bamboozle", AT_P1, P0, "Choose two of those four cards. Put them into their owners' graveyards"),
+        // "As this Aura enters, choose a creature."
+        (
+            "Metamorphic Alteration",
+            |t, n| {
+                let b = t.battlefield(P1, "Wind Drake");
+                cast_resolve(t, P0, n, &[obj(b)]);
+            },
+            P0,
+            "Choose a creature on the battlefield",
+        ),
+        // "Target opponent exiles an enchantment they control."
+        (
+            "Early Winter",
+            |t, n| {
+                t.battlefield(P1, "Glorious Anthem");
+                t.battlefield(P1, "Rhystic Study");
+                let c = pay(t, P0, n);
+                t.cast(P0, c).modes(&[1]).target(P1).go();
+                t.resolve_all();
+            },
+            P1,
+            "Exile an enchantment you control",
+        ),
+        // "As an additional cost to cast this spell, you may reveal a Dragon card from your
+        // hand."
+        (
+            "Dragonlord's Prerogative",
+            |t, n| {
+                t.hand(P0, "Shivan Dragon");
+                cast_resolve(t, P0, n, &[]);
+            },
+            P0,
+            "Reveal a Dragon card from your hand as an additional cost?",
+        ),
+        // "The owner of target spell or creature puts it on their choice of the top or bottom
+        // of their library."
+        (
+            "Swat Away",
+            |t, n| {
+                let b = t.battlefield(P1, "Wind Drake");
+                cast_resolve(t, P0, n, &[obj(b)]);
+            },
+            P1,
+            "Put Wind Drake on your choice of the top or bottom of their library",
+        ),
+        // "Strike a Deal — You and target opponent each draw two cards."
+        (
+            "Your Temple Is Under Attack",
+            |t, n| {
+                let c = pay(t, P0, n);
+                t.cast(P0, c).modes(&[1]).target(P1).go();
+            },
+            P0,
+            "target opponent",
+        ),
+        // "For each land, destroy that land unless any player pays 1 life."
+        (
+            "Cleansing",
+            |t, n| {
+                t.battlefield(P1, "Dryad Arbor");
+                cast_resolve(t, P0, n, &[]);
+            },
+            P0,
+            "Pay 1 life? If you don't, destroy Dryad Arbor",
+        ),
+        // "Kicker {1}{B}"
+        (
+            "Probe",
+            |t, n| {
+                t.lands(P0, "Swamp", 2);
+                cast_resolve(t, P0, n, &[]);
+            },
+            P0,
+            "Pay the optional kicker cost ({1}{B})?",
+        ),
+        // "As an additional cost to cast this spell, discard a card or pay 3 life."
+        (
+            "Bitter Triumph",
+            |t, n| {
+                let b = t.battlefield(P1, "Wind Drake");
+                cast_resolve(t, P0, n, &[obj(b)]);
+            },
+            P0,
+            "Choose an additional cost to pay",
         ),
     ];
     super::vg1b_common::rows(
         &rows,
         |r| r.0,
-        |(n, play, word)| {
+        |(n, play, who, text)| {
             let mut t = TestGame::new(2);
             // What each of the questions needs to be asked.
             t.battlefield(P0, "Craw Wurm");
@@ -943,19 +1065,15 @@ fn bug_prompts_dont_say_what_they_decide() {
             for c in ["Forest", "Shock", "Black Widow, Natasha Romanoff"] {
                 t.hand(P0, c);
             }
+            for c in ["Shock", "Bonesplitter", "Craw Wurm", "Serra Angel"] {
+                t.hand(P1, c);
+            }
             t.lands(P0, "Wastes", 2);
             t.answer_yes(P0, true);
             play(&mut t, n);
-            let asked = prompts(&t);
-            assert!(!asked.is_empty(), "nothing was asked");
-            assert!(
-                asked[0].to_lowercase().contains(&word.to_lowercase()),
-                "no {word:?} in {:?}",
-                asked[0]
-            );
-            for p in &asked {
-                assert!(!p.contains("Const(") && !p.contains(" { "), "{p:?}");
-            }
+            let asked = texts_asked(&t);
+            let found = asked.iter().any(|(p, q)| p == who && q == text);
+            assert!(found, "{who:?} isn't asked {text:?} but {asked:#?}");
         },
     );
 }

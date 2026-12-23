@@ -231,11 +231,12 @@ fn damage_that_exiles_what_would_die() {
     ]);
 }
 
-/// With mana for the reduced cost only, Bouncer's Beatdown can't be cast when there is no
-/// black permanent for it to target, and isn't offered.
+/// With mana for the reduced cost only, Bouncer's Beatdown isn't offered while there is no
+/// black permanent that it could target.
 #[test]
-fn bug_bouncers_beatdown() {
-    cr!("601.2f", "601.2h", "118.3a");
+fn a_reduction_for_a_target_needs_such_a_target() {
+    cr!("601.2f", "601.2h", "118.3a", "702.16b");
+    interp!("castability-is-optimistic");
     // "This spell costs {2} less to cast if it targets a black permanent."
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -244,21 +245,64 @@ fn bug_bouncers_beatdown() {
     assert!(t.cast(P0, c).target(obj(bear)).try_go().is_err());
     assert_eq!((t.zone(c), untapped(&t, P0, "Forest")), (Zone::Hand(P0), 1));
     assert!(!castable(&mut t, P0, c), "{{2}}{{G}} with one Forest");
+    // Black permanents that it can't target: an enchantment, and a creature with protection
+    // from green.
+    t.battlefield(P1, "Bitterblossom");
+    t.battlefield(P1, "Blightbeetle");
+    t.graveyard(P1, "Drudge Skeletons");
+    assert!(!castable(&mut t, P0, c), "no such target");
+    let skel = t.battlefield(P1, "Drudge Skeletons");
+    assert!(castable(&mut t, P0, c));
+    t.cast(P0, c).target(obj(skel)).go();
+    assert_eq!(untapped(&t, P0, "Forest"), 0);
+    // With mana for the whole cost, it can target the others.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Forest", 3);
+    let c = t.hand(P0, "Bouncer's Beatdown");
+    assert!(castable(&mut t, P0, c));
 }
 
-/// "That creature ... if it would die this turn, exile it instead": a planeswalker dealt the
-/// damage isn't a creature, so it isn't exiled.
+/// "That creature" of a spell dealing damage to any target is that target only if it's a
+/// creature: a planeswalker dealt the damage isn't exiled.
 #[test]
-fn bug_scorching_lava() {
-    cr!("700.4", "115.4", "120.3c");
+fn a_planeswalker_isnt_that_creature() {
+    cr!("700.4", "115.4", "120.3c", "614.1a");
+    ruling!("Carbonize", "no matter why it would die this turn");
     // "Scorching Lava deals 2 damage to any target. If this spell was kicked, that creature
     // can't be regenerated this turn and if it would die this turn, exile it instead."
-    let mut t = TestGame::new(2);
-    let jace = t.battlefield(P1, "Jace Beleren");
-    lava(&mut t, "Scorching Lava", obj(jace), true);
-    assert_eq!(t.counters(jace, "loyalty"), 1);
-    kill(&mut t, jace);
-    assert_eq!(t.zone(jace), Zone::Graveyard(P1), "not a creature");
+    // "Carbonize deals 3 damage to any target. If it's a creature, it can't be regenerated
+    // this turn, and if it would die this turn, exile it instead."
+    // "Disintegrate deals X damage to any target. If it's a creature, it can't be regenerated
+    // this turn, and if it would die this turn, exile it instead."
+    type Cast = fn(&mut TestGame, ObjectId);
+    let casts: [(Cast, u32); 3] = [
+        (|t, c| lava(t, "Scorching Lava", obj(c), true), 2),
+        (|t, c| hit(t, "Carbonize", c), 3),
+        (
+            |t, c| {
+                t.lands(P0, "Mountain", 3);
+                let s = t.hand(P0, "Disintegrate");
+                t.cast(P0, s).x(2).target(obj(c)).go();
+                t.resolve_all();
+            },
+            2,
+        ),
+    ];
+    for (cast, n) in casts {
+        let mut t = TestGame::new(2);
+        let jace = t.battlefield(P1, "Garruk Wildspeaker");
+        t.g.add_counters(obj(jace), "loyalty", 3, None);
+        cast(&mut t, jace);
+        assert_eq!(t.counters(jace, "loyalty"), 6 - n);
+        kill(&mut t, jace);
+        assert_eq!(t.zone(jace), Zone::Graveyard(P1), "not a creature");
+        // A creature is.
+        let big = t.battlefield(P1, "Colossal Dreadmaw");
+        cast(&mut t, big);
+        kill(&mut t, big);
+        assert_eq!(t.zone(big), Zone::Exile);
+    }
 }
 
 /// Asserts that the last mode choice was of exactly one mode among `of`.

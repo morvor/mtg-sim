@@ -276,14 +276,14 @@ pub fn label(g: &Game, method: &CastMethod, cost: &Cost, src: &AltCostSource) ->
     let what = if is_nothing(cost) {
         "without paying its mana cost".to_string()
     } else {
-        format!("pay {}", crate::casting::cost_label(cost))
+        crate::prompts::cost_as_instruction(cost)
     };
     // Named with the object offering it (two As Foretolds are told apart).
     let from = g
         .try_obj(src.source)
         .map_or_else(String::new, |_| format!(" ({})", g.describe(src.source)));
     match method {
-        CastMethod::Keyword(k) => format!("{k:?}, {what}{from}"),
+        CastMethod::Keyword(k) => format!("{}, {what}{from}", k.name()),
         _ => format!("{what}{from}"),
     }
 }

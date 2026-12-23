@@ -302,6 +302,10 @@ fn vg5_rules_for_spells_and_lands() {
             cr!("101.2", "701.6a", "702.73a");
             ruling!(
                 "Root Sliver",
+                "The first ability applies when this card is not on the battlefield."
+            );
+            ruling!(
+                "Root Sliver",
                 "The second ability applies when this card is on the battlefield."
             );
             // Whether P1's Counterspell counters the spell `s` of `p`.
@@ -325,6 +329,7 @@ fn vg5_rules_for_spells_and_lands() {
             assert!(meets(t, P1, "Raise the Alarm"));
             t.g.move_object(root, Zone::Exile, MoveCause::Effect, None);
             assert!(meets(t, P0, "Metallic Sliver"), "Root Sliver is gone");
+            assert!(!meets(t, P0, n), "its own first ability");
         }),
         // "Snow lands your opponents control enter tapped."
         (

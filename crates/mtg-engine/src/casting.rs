@@ -345,7 +345,8 @@ pub fn cast_during_resolution_as(
         let mut others = crate::kw::cast_options_with_any_cost(g, p, card);
         if !others.is_empty() {
             let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
-            names.extend(others.iter().map(|o| format!("Cast {:?}", o.method)));
+            let way = |o: &CastOption| crate::prompts::cast_as(g, card, o);
+            names.extend(others.iter().map(way));
             let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
             if k > 0 && k <= others.len() {
                 opt = others.swap_remove(k - 1);
@@ -364,7 +365,8 @@ pub fn cast_during_resolution_as(
         let mut alts = resolution_alternative_costs(g, p, card);
         if !alts.is_empty() {
             let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
-            names.extend(alts.iter().map(|o| format!("Cast {:?}", o.method)));
+            let way = |o: &CastOption| crate::prompts::cast_as(g, card, o);
+            names.extend(alts.iter().map(way));
             let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
             if k > 0 && k <= alts.len() {
                 opt = alts.swap_remove(k - 1);
@@ -1185,7 +1187,9 @@ impl Game {
             &chars,
             opt.permission.as_ref(),
         );
-        self.total_cost_payable(p, card, &chars, opt, &Cost::free())
+        crate::cost_choices::some_choice_payable(&chars, &|extra| {
+            self.total_cost_payable(p, card, &chars, opt, extra)
+        })
     }
 
     /// Whether the total cost of casting `card` with `opt` and the additional costs `extra`
@@ -1810,13 +1814,19 @@ impl Game {
                             let free = "without paying its mana cost";
                             match (t, &o.method) {
                                 (Some(t), _) => format!("{t}, {free}"),
-                                (None, CastMethod::Keyword(k)) => format!("{k:?}, {free}"),
+                                (None, CastMethod::Keyword(k)) => format!("{}, {free}", k.name()),
                                 (None, _) => free.to_string(),
                             }
                         }
                         (Some(t), _, _) => t.to_string(),
-                        (None, Some(c), None) => format!("{c:?}"),
-                        (None, None, _) => format!("{:?}", o.method),
+                        (None, Some(c), None) => {
+                            format!(
+                                "{} {}",
+                                crate::prompts::cast_method(&o.method),
+                                cost_label(c)
+                            )
+                        }
+                        (None, None, _) => crate::prompts::cast_method(&o.method),
                     };
                     if faces_differ {
                         format!("{way}: {}", self.face_characteristics(card, o.face).name)
@@ -2840,7 +2850,7 @@ impl Game {
                             ctx.casting_card = Some(card);
                         }
                         // "This spell costs {2} less to cast if ..." (CR 601.2f).
-                        if !crate::spell_costs::own_change_applies(self, card, s, cm, &ctx) {
+                        if !crate::spell_costs::own_change_applies(self, card, chars, s, cm, &ctx) {
                             continue;
                         }
                         match &cm.change {
@@ -3902,7 +3912,8 @@ impl Game {
         let mut options = vec!["pay the activation cost".to_string()];
         for (s, c) in &alts {
             options.push(format!(
-                "pay {c:?} rather than the activation cost ({})",
+                "{} rather than pay the activation cost ({})",
+                crate::prompts::cost_as_instruction(c),
                 self.describe(*s)
             ));
         }
@@ -3910,7 +3921,7 @@ impl Game {
             p,
             Decision::ChooseOption {
                 source: Some(src),
-                prompt: "Alternative cost".into(),
+                prompt: "Pay the activation cost or an alternative cost?".into(),
                 options,
             },
         ) {
@@ -4351,7 +4362,7 @@ impl Game {
                     .exile_cost_cards(p, *zone, filter, ctx)
                     .into_iter()
                     .filter(|c| {
-                        exile_cost_may_use_source(*c, src, ctx)
+                        cost_may_use_source(*c, src, ctx)
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                     })
                     .collect();
@@ -4486,7 +4497,8 @@ impl Game {
                 total >= n
             }
             CostPart::Forage => {
-                self.player(p).graveyard.len() >= 3
+                let cards = self.player(p).graveyard.iter();
+                cards.filter(|c| cost_may_use_source(**c, src, ctx)).count() >= 3
                     || self
                         .permanents()
                         .any(|o| o.controller == p && o.chars.has_subtype("Food"))
@@ -4990,7 +5002,7 @@ impl Game {
                     .exile_cost_cards(p, *zone, filter, ctx)
                     .into_iter()
                     .filter(|c| {
-                        exile_cost_may_use_source(*c, src, ctx)
+                        cost_may_use_source(*c, src, ctx)
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                             && Some(*c) != self.mana_reserve
                             && !self.mana_keep.contains(c)
@@ -5437,7 +5449,7 @@ impl Game {
                 } else {
                     let names = payable
                         .iter()
-                        .map(|c| crate::resolve::describe_cost(c))
+                        .map(|c| crate::prompts::cost_to_pay(c))
                         .collect();
                     self.ask_option(p, src, "Choose which cost to pay", names)
                         .min(payable.len() - 1)
@@ -5688,11 +5700,7 @@ const MAX_PROPOSED_X: u32 = 20;
 
 /// A cost as a player reads it: its mana cost ("{2}{U}"), with any other parts.
 pub(crate) fn cost_label(c: &Cost) -> String {
-    match (&c.mana, c.parts.is_empty()) {
-        (Some(m), true) => format!("{m}"),
-        (Some(m), false) => format!("{m} + {:?}", c.parts),
-        (None, _) => format!("{:?}", c.parts),
-    }
+    crate::prompts::cost(c)
 }
 
 /// What was paid for a cost.
@@ -5844,11 +5852,11 @@ fn uses_source(p: &CostPart) -> bool {
     )
 }
 
-/// Whether card `c` may be exiled to pay an exile cost whose source is `src`: the source
-/// of an activated ability may pay for its own ability ("To pay this ability's cost, you
+/// Whether a cost whose source is `src` may take or use card `c` where it is: the source of
+/// an activated ability may pay for its own ability ("To pay this ability's cost, you
 /// may exile any three artifact cards from your graveyard—including Salvage Titan
 /// itself", CR 602.2b); a spell can't pay for itself (it's on the stack, CR 601.2a).
-fn exile_cost_may_use_source(c: ObjectId, src: Option<ObjectId>, ctx: &Ctx) -> bool {
+pub(crate) fn cost_may_use_source(c: ObjectId, src: Option<ObjectId>, ctx: &Ctx) -> bool {
     use crate::rule_statics::payment::CostOf;
     Some(c) != src || matches!(ctx.cost_of, Some(CostOf::Ability | CostOf::ManaAbility))
 }

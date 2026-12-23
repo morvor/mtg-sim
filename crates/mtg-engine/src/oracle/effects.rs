@@ -99,7 +99,12 @@ impl<'c> Builder<'c> {
     }
 
     pub fn add_target(&mut self, mut spec: TargetSpec, text: &str) -> u8 {
-        spec.text = text.to_string();
+        spec.text = match (&spec.what, text) {
+            // From a caller that takes any player phrase.
+            (TargetKind::Player(PlayerFilter::Opponent), "target player") => "target opponent",
+            _ => text,
+        }
+        .to_string();
         // "target creature card with lesser mana value": the object "it" means as the
         // target is described (see `patterns::filters_relational`); left unresolved
         // (and so not understood) if "it" has no antecedent.

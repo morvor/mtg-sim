@@ -150,8 +150,10 @@ pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveE
                 _ => o.owner,
             };
             let q = format!(
-                "{}: move it to {:?} rather than to {:?} (state-based action)?",
-                o.chars.name, m.to, sba_to
+                "{}: {} rather than {} (state-based action)?",
+                o.chars.name,
+                crate::prompts::moved_to(m.to),
+                crate::prompts::moved_to(sba_to)
             );
             if g.ask_yes_no(who, Some(m.obj), &q, true) {
                 m
@@ -695,7 +697,11 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         }
         let key = match m.to {
             Zone::Graveyard(_) => (m.to, None),
-            Zone::Library(_) if !matches!(m.pos, LibraryPosition::Shuffled) => (m.to, Some(m.pos)),
+            Zone::Library(_)
+                if !matches!(m.pos, LibraryPosition::Shuffled) && !m.etb.then_shuffled =>
+            {
+                (m.to, Some(m.pos))
+            }
             _ => continue,
         };
         match groups.iter_mut().find(|(k, _)| *k == key) {

@@ -5,6 +5,7 @@
 //! can't be used without paying, who has a granted ability, and what it does.
 
 use super::vg5_discard_common::*;
+use super::vg5_spell_draw::sliver_relic;
 use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -26,6 +27,8 @@ fn granted_abilities_that_discard() {
             let theirs = t.battlefield(P1, "Metallic Sliver");
             let bear = t.battlefield(P0, "Grizzly Bears");
             assert!(!has_ability(t, bear, TEXT), "not a Sliver");
+            let relic = sliver_relic(t, P0);
+            assert!(has_ability(t, relic, TEXT), "not only creatures");
             refused(t, P0, mine, TEXT, &[]); // No mana.
             let h0 = in_hand(t, P0, &["Shock", "Forest"]);
             let h1 = in_hand(t, P1, &["Shock", "Forest"]);
@@ -77,8 +80,10 @@ fn granted_abilities_that_discard() {
             let sick = t.battlefield_sick(P0, "Metallic Sliver");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Metallic Sliver");
+            let relic = sliver_relic(t, P0);
             assert!(!has_ability(t, bear, TEXT), "not a Sliver");
             assert!(has_ability(t, sick, TEXT));
+            assert!(has_ability(t, relic, TEXT), "not only creatures");
             refused(t, P0, sick, TEXT, &[pl(P1)]); // Summoning sick.
             refused(t, P0, theirs, TEXT, &[pl(P1)]);
             refused(t, P1, theirs, TEXT, &[pl(P0)]); // Not its controller's turn.
@@ -475,20 +480,243 @@ fn discarding_to_cast_a_spell() {
     ]);
 }
 
-/// A spell with a choice of additional costs none of which can be paid can't be cast, and
-/// isn't offered.
+/// A spell with a choice between additional costs can be cast if one of them can be paid: with
+/// none, it isn't offered.
 #[test]
-fn bug_bitter_triumph() {
-    cr!("118.3", "119.4", "601.2h");
-    // "As an additional cost to cast this spell, discard a card or pay 3 life. / Destroy
-    // target creature or planeswalker."
+fn one_of_a_choice_of_additional_costs_must_be_payable() {
+    cr!("118.3", "119.4", "601.2b", "601.2h", "701.61a", "701.68b");
+    ruling!(
+        "Wild Unraveling",
+        "If you can't place -1/-1 counters on any creatures you control (probably because you control no creatures), you can't choose to blight."
+    );
+    ruling!(
+        "Feed the Cycle",
+        "If you don't have enough cards in your graveyard or a Food on the battlefield, you can't choose to forage."
+    );
+    type Put = fn(&mut TestGame);
+    // The spell ("As an additional cost to cast this spell, ..."); what almost pays for one
+    // of the costs, or would for another player; and what pays for each.
+    let rows: [(&str, Put, &[Put]); 9] = [
+        // "... discard a card or pay 3 life."
+        (
+            "Bitter Triumph",
+            |t| {
+                t.g.players[0].life = 2;
+                t.hand(P1, "Forest");
+            },
+            &[
+                |t| {
+                    t.hand(P0, "Forest");
+                },
+                |t| t.g.players[0].life = 3,
+            ],
+        ),
+        // "... discard a card or pay {5}."
+        (
+            "Lightning Axe",
+            |t| {
+                t.lands(P0, "Wastes", 4);
+            },
+            &[
+                |t| {
+                    t.hand(P0, "Forest");
+                },
+                |t| {
+                    t.battlefield(P0, "Wastes");
+                },
+            ],
+        ),
+        // "... sacrifice a creature, discard a card, or pay 4 life."
+        (
+            "Dusk Mangler",
+            |t| {
+                t.g.players[0].life = 3;
+                t.battlefield(P0, "Bonesplitter");
+            },
+            &[
+                |t| {
+                    t.battlefield(P0, "Memnite");
+                },
+                |t| {
+                    t.hand(P0, "Forest");
+                },
+                |t| t.g.players[0].life = 4,
+            ],
+        ),
+        // "... reveal a Kithkin card from your hand or pay {3}."
+        (
+            "Goldmeadow Stalwart",
+            |t| {
+                t.hand(P0, "Memnite");
+                t.battlefield(P0, "Goldmeadow Harrier");
+                t.lands(P0, "Wastes", 2);
+            },
+            &[
+                |t| {
+                    t.hand(P0, "Goldmeadow Harrier");
+                },
+                |t| {
+                    t.battlefield(P0, "Wastes");
+                },
+            ],
+        ),
+        // "... behold an Elf or pay {2}."
+        (
+            "Lys Alana Dignitary",
+            |t| {
+                t.hand(P0, "Memnite");
+                t.graveyard(P0, "Elvish Warrior");
+                t.battlefield(P1, "Elvish Warrior");
+                t.battlefield(P0, "Wastes");
+            },
+            &[
+                |t| {
+                    t.hand(P0, "Elvish Warrior");
+                },
+                |t| {
+                    t.battlefield(P0, "Elvish Warrior");
+                },
+                |t| {
+                    t.battlefield(P0, "Wastes");
+                },
+            ],
+        ),
+        // "... exile two cards from your graveyard or pay {1}{W}."
+        (
+            "Soaring Stoneglider",
+            |t| {
+                t.graveyard(P0, "Forest");
+                t.graveyard(P1, "Forest");
+                t.battlefield(P0, "Wastes");
+            },
+            &[
+                |t| {
+                    t.graveyard(P0, "Shock");
+                },
+                |t| {
+                    t.battlefield(P0, "Plains");
+                },
+            ],
+        ),
+        // "... forage or pay {B}." (Exile three cards from your graveyard or sacrifice a Food.)
+        (
+            "Feed the Cycle",
+            |t| {
+                t.graveyard(P0, "Forest");
+                t.graveyard(P0, "Shock");
+                t.battlefield(P1, "Gingerbrute");
+                t.battlefield(P0, "Wastes");
+            },
+            &[
+                |t| {
+                    t.graveyard(P0, "Forest");
+                },
+                |t| {
+                    t.battlefield(P0, "Gingerbrute");
+                },
+                |t| {
+                    t.battlefield(P0, "Swamp");
+                },
+            ],
+        ),
+        // "... blight 2 or pay {1}." (Put two -1/-1 counters on a creature you control.)
+        (
+            "Wild Unraveling",
+            |t| {
+                t.battlefield(P0, "Bonesplitter");
+            },
+            &[
+                |t| {
+                    t.battlefield(P0, "Memnite");
+                },
+                |t| {
+                    t.battlefield(P0, "Wastes");
+                },
+            ],
+        ),
+        // "... tap an untapped artifact you control or pay {1}."
+        (
+            "Disruption Protocol",
+            |t| {
+                let tapped = t.battlefield(P0, "Bonesplitter");
+                t.g.tap(tapped);
+                t.battlefield(P1, "Bonesplitter");
+                t.battlefield(P0, "Glorious Anthem");
+            },
+            &[
+                |t| {
+                    t.battlefield(P0, "Bonesplitter");
+                },
+                |t| {
+                    t.battlefield(P0, "Wastes");
+                },
+            ],
+        ),
+    ];
+    for (n, almost, payers) in rows {
+        // P1's creature, and P1's spell for the two that counter one.
+        let start = || {
+            let mut t = TestGame::new(2);
+            t.battlefield(P1, "Grizzly Bears");
+            if matches!(n, "Wild Unraveling" | "Disruption Protocol") {
+                t.set_step(P1, Step::PrecombatMain);
+                let s = pay(&mut t, P1, "Hill Giant");
+                t.cast(P1, s).go();
+            }
+            let c = pay(&mut t, P0, n);
+            almost(&mut t);
+            (t, c)
+        };
+        let (mut t, c) = start();
+        assert!(!castable(&mut t, P0, c), "{n}: none of them can be paid");
+        assert!(t.cast(P0, c).try_go().is_err(), "{n}");
+        assert_eq!(t.zone(c), Zone::Hand(P0), "{n}: taken back");
+        for (i, payer) in payers.iter().enumerate() {
+            let (mut t, c) = start();
+            payer(&mut t);
+            assert!(castable(&mut t, P0, c), "{n}: with cost {i}");
+            forget(&mut t);
+            t.cast(P0, c).go();
+            assert_eq!(t.zone(c), Zone::Stack, "{n}: with cost {i}");
+            let one = |d: &Decision| matches!(d, Decision::ChooseOption { .. });
+            assert!(!t.asked().iter().any(|(_, d)| one(d)), "{n}: only cost {i}");
+        }
+    }
+}
+
+/// A spell being cast is on the stack as its costs are paid: it's neither a card in hand to
+/// behold nor one in the graveyard to exile.
+#[test]
+fn a_spell_doesnt_pay_for_itself() {
+    cr!("601.2a", "601.2h", "701.4a", "701.61a");
+    // "As an additional cost to cast this spell, behold a Goblin and exile it." (It's a
+    // Goblin.)
     let mut t = TestGame::new(2);
-    let bear = t.battlefield(P1, "Grizzly Bears");
-    t.g.players[0].life = 2;
-    let c = pay(&mut t, P0, "Bitter Triumph");
-    assert!(t.cast(P0, c).target(obj(bear)).try_go().is_err());
-    assert_eq!((t.life(P0), t.zone(c)), (2, Zone::Hand(P0)));
-    assert!(!castable(&mut t, P0, c), "no card to discard and 2 life");
+    let champion = pay(&mut t, P0, "Champion of the Weird");
+    assert!(!castable(&mut t, P0, champion), "no other Goblin");
+    let goblin = t.hand(P0, "Raging Goblin");
+    assert!(castable(&mut t, P0, champion));
+    t.cast(P0, champion).go();
+    assert_eq!(t.zone(goblin), Zone::Exile);
+    // "{T}: Until end of turn, you may cast creature spells from your graveyard by foraging
+    // in addition to paying their other costs."
+    ruling!(
+        "Osteomancer Adept",
+        "If you don't have enough cards in your graveyard or a Food on the battlefield, you can't choose to forage."
+    );
+    let mut t = TestGame::new(2);
+    let adept = t.battlefield(P0, "Osteomancer Adept");
+    let thopter = t.graveyard(P0, "Ornithopter");
+    let mut others = vec![t.graveyard(P0, "Forest"), t.graveyard(P0, "Shock")];
+    uses(&mut t, P0, adept, "cast creature spells", &[]);
+    t.resolve_all();
+    assert!(!castable(&mut t, P0, thopter), "two other cards");
+    others.push(t.graveyard(P0, "Forest"));
+    assert!(castable(&mut t, P0, thopter));
+    t.cast(P0, thopter).go();
+    for c in others {
+        assert_eq!(t.zone(c), Zone::Exile);
+    }
 }
 
 /// P0 will choose the creature type `ty` as `name` (which costs what its lands pay for)

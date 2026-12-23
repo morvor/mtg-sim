@@ -117,14 +117,49 @@ pub fn draws_cards(e: &Effect) -> bool {
     }
 }
 
+/// What an instruction to do something to one or more objects does it to (for `Attach`,
+/// what's attached and what to).
+fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
+    match e {
+        Effect::Move { what, .. }
+        | Effect::Exile { what, .. }
+        | Effect::Store { sel: what, .. }
+        | Effect::AddCounters { what, .. }
+        | Effect::RemoveCounters { what, .. }
+        | Effect::TurnFaceUp { what }
+        | Effect::PutSticker { what, .. }
+        | Effect::CopyCard { what, .. }
+        | Effect::CreateTokenCopy { of: what, .. }
+        | Effect::BecomeCopy { of: what, .. }
+        | Effect::BecomeCopyExcept { of: what, .. } => [Some(what), None],
+        Effect::Attach { what, to } => [Some(what), Some(to)],
+        _ => [None, None],
+    }
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
 /// (CR 121.2b, 121.3, 121.3a). A player with no cards in their library may still choose
 /// to draw (CR 121.3). The same goes for the other actions a player can't choose unless
-/// they can perform them in full (CR 118.3, 118.12): milling, discarding, exiling or
-/// moving chosen cards, beholding, putting or removing counters.
+/// they can perform them in full (CR 118.3, 118.12, 608.2d): milling, discarding,
+/// sacrificing, exiling or moving chosen cards, beholding, putting or removing counters.
 pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
+    // Doing something to N objects the player chooses ("put two cards your opponents own
+    // from exile into their owners' graveyards", "put a -1/-1 counter on a creature you
+    // control", "turn a face-down creature you control face up") needs N to choose from.
+    let enough = |s: &Sel| match s {
+        Sel::Choose {
+            filter,
+            count,
+            up_to: false,
+            ..
+        } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
+        _ => true,
+    };
+    if !acted_on(e).into_iter().flatten().all(enough) {
+        return false;
+    }
     match e {
         Effect::Draw { who, n } => {
             let n = g.eval_value(n, ctx).max(0) as u32;
@@ -133,7 +168,23 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
-        Effect::Seq(v) => v.iter().all(|x| can_choose(g, x, ctx)),
+        Effect::Seq(v) => {
+            let mut ctx = std::borrow::Cow::Borrowed(ctx);
+            v.iter().all(|x| {
+                if !can_choose(g, x, &ctx) {
+                    return false;
+                }
+                // What the later instructions call "it" or "them".
+                if let Effect::Store { var, sel } = x {
+                    if !matches!(sel, Sel::Choose { .. }) {
+                        let found = g.eval_sel(sel, &ctx);
+                        ctx.to_mut().vars.insert(*var, found);
+                    }
+                }
+                true
+            })
+        }
+        Effect::ChooseOne { options, .. } => options.iter().any(|(_, e)| can_choose(g, e, ctx)),
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"
         // is false (Counterbalance with an empty library).
@@ -168,42 +219,26 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         Effect::KeywordAction { .. } | Effect::KeywordActionEx(_) => {
             crate::kwa::can_choose(g, e, ctx).unwrap_or(true)
         }
-        // Moving N objects the player chooses ("put two cards your opponents own from exile
-        // into their owners' graveyards") needs N to choose from (CR 118.3 for a cost; a
-        // processor's "you may ..." can't be done with fewer).
-        Effect::Move {
-            what:
-                Sel::Choose {
-                    filter,
-                    count,
-                    up_to: false,
-                    ..
-                },
-            ..
-        } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
-        // Exiling, or choosing to reveal or discard, N cards the player chooses ("you may
-        // exile two cards from your graveyard. If you do, ...") needs N to choose from: an
-        // action that can't be performed in full isn't offered (as for moving them).
-        Effect::Exile {
-            what:
-                Sel::Choose {
-                    filter,
-                    count,
-                    up_to: false,
-                    ..
-                },
-            ..
+        // Named to be sacrificed: enough permanents that player can sacrifice (CR 701.21a).
+        Effect::Sacrifice { who, filter, count } => {
+            let n = g.eval_value(count, ctx);
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
+            g.eval_players(who, ctx).into_iter().all(|p| {
+                let mut pctx = ctx.clone();
+                pctx.iter_player = Some(p);
+                g.objects_matching(filter, &pctx)
+                    .into_iter()
+                    .filter(|o| {
+                        g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
+                    })
+                    .count() as i64
+                    >= n
+            })
         }
-        | Effect::Store {
-            sel:
-                Sel::Choose {
-                    filter,
-                    count,
-                    up_to: false,
-                    ..
-                },
-            ..
-        } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
+        // "You may sacrifice ~": while it's still there, under that player's control.
+        Effect::SacrificeObjects {
+            what: Sel::This | Sel::TriggerObject | Sel::TriggerOtherObject,
+        } => crate::cost_effects::payable(g, e, ctx).unwrap_or(true),
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
@@ -222,18 +257,6 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     >= n
             })
         }
-        // Putting counters on N objects the player chooses ("put a -1/-1 counter on a
-        // creature you control" as a cost) needs N to choose from (CR 118.3).
-        Effect::AddCounters {
-            what:
-                Sel::Choose {
-                    filter,
-                    count,
-                    up_to: false,
-                    ..
-                },
-            ..
-        } => g.objects_matching(filter, ctx).len() as i64 >= g.eval_value(count, ctx),
         // "You may remove two +1/+1 counters from it. If you do, ...": the removal is a cost
         // (CR 118.12) that can't be paid in part (CR 118.3): each object or player must
         // have that many such counters, and an object that has left its zone has none
@@ -281,21 +304,27 @@ pub fn replace_multiple_draws(g: &mut Game, p: PlayerId, n: u32) -> Option<Vec<O
         g.recompute();
     }
     let applied: Vec<ReplKey> = g.repl_context.last().cloned().unwrap_or_default();
-    let mut cands: Vec<(ReplKey, Option<ObjectId>, PlayerId, ReplacementDef)> = Vec::new();
+    // Each with its words for a player.
+    let mut cands: Vec<(ReplKey, Option<ObjectId>, PlayerId, ReplacementDef, String)> = Vec::new();
     for (s, c, _, a, d) in &g.statics.replacements {
-        cands.push((ReplKey::Static(*s, a.uid), Some(*s), *c, d.clone()));
+        let text = crate::prompts::ability(&g.obj(*s).chars.name, &a.text);
+        cands.push((ReplKey::Static(*s, a.uid), Some(*s), *c, d.clone(), text));
     }
     for inst in &g.replacements {
         if inst.uses != Some(0) {
+            let name = inst
+                .source
+                .map_or("".into(), |s| g.obj(s).chars.name.clone());
             cands.push((
                 ReplKey::Instance(inst.id),
                 inst.source,
                 inst.controller,
                 inst.def.clone(),
+                format!("{name} (effect #{})", inst.id),
             ));
         }
     }
-    cands.retain(|(key, s, c, d)| match &d.event {
+    cands.retain(|(key, s, c, d, _)| match &d.event {
         ReplacementEvent::DrawCards { who, min } => {
             !applied.contains(key)
                 && n >= *min
@@ -310,14 +339,11 @@ pub fn replace_multiple_draws(g: &mut Game, p: PlayerId, n: u32) -> Option<Vec<O
     let i = if cands.len() == 1 {
         0
     } else {
-        let options = cands
-            .iter()
-            .map(|(_, s, _, _)| s.map(|s| g.describe(s)).unwrap_or_default())
-            .collect();
-        g.ask_option(p, None, "Choose a replacement effect", options)
+        let options = cands.iter().map(|c| c.4.clone()).collect();
+        g.ask_option(p, None, "Choose which effect replaces the draws", options)
     };
-    let (key, source, controller, def) = cands.swap_remove(i);
-    if def.optional && !g.ask_yes_no(controller, source, "Apply replacement effect?", true) {
+    let (key, source, controller, def, text) = cands.swap_remove(i);
+    if def.optional && !g.ask_yes_no(controller, source, &format!("Apply: {text}?"), true) {
         return None;
     }
     if let ReplKey::Instance(id) = key {

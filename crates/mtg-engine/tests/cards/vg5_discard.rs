@@ -10,7 +10,7 @@ use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
-use mtg_engine::types::CardType;
+use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
 
 const ANYONE: [Entity; 2] = [Entity::Player(P0), Entity::Player(P1)];
@@ -105,7 +105,29 @@ fn you_choose_from_a_revealed_hand() {
             let jace = tokens(t, P0, "Jace");
             assert_eq!(jace.len(), 1, "a Jace token");
             assert!(is_a(t, jace[0], CardType::Planeswalker));
+            let colors: Vec<_> = t.obj_now(jace[0]).chars.colors.iter().collect();
+            assert_eq!(colors, [Color::Blue]);
             assert_eq!(t.counters(jace[0], "loyalty"), 1);
+            // A Jace token is there now: it gets the counter.
+            plays(t, n, &[], &[pl(P1)]);
+            assert_eq!(tokens(t, P0, "Jace"), jace, "no other token");
+            assert_eq!(t.counters(jace[0], "loyalty"), 2);
+            // "[-1]: Surveil 1"
+            uses(t, P0, jace[0], "surveil 1", &[]);
+            t.resolve_all();
+            assert_eq!(surveils(t), [1]);
+            assert_eq!(t.counters(jace[0], "loyalty"), 1);
+            // "[-3]: Draw a card": not with one counter, in a later turn either.
+            assert!(has_ability(t, jace[0], "draw a card"));
+            next_own_turn(t);
+            refused(t, P0, jace[0], "draw a card", &[]);
+            t.g.add_counters(obj(jace[0]), "loyalty", 2, None);
+            let hand = t.hand_size(P0);
+            uses(t, P0, jace[0], "draw a card", &[]);
+            assert_eq!(t.counters(jace[0], "loyalty"), 0, "three counters removed");
+            t.resolve_all();
+            assert_eq!(t.hand_size(P0), hand + 1);
+            assert!(!t.on_battlefield(jace[0]));
         }),
         // "Target opponent reveals their hand. You choose a nonlegendary, nonland card from
         // it. That player discards that card."
@@ -316,8 +338,10 @@ fn modal_discards() {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P1, "Hill Giant");
             let small = t.battlefield(P1, "Metallic Sliver");
+            let train = t.battlefield(P1, "Aradara Express");
             plays(&mut t, n, &[0], &[]);
             assert_eq!((pt(&mut t, a), pt(&mut t, b)), ((1, 1), (2, 2)));
+            crewed_later(&mut t, train);
             assert_eq!(t.zone(small), Zone::Graveyard(P1), "0 toughness");
             let late = t.battlefield(P1, "Hill Giant");
             assert_eq!(pt(&mut t, late), (3, 3), "it came later");
@@ -359,8 +383,10 @@ fn modal_discards() {
             let mine = t.battlefield(P0, "Hill Giant");
             let b = t.battlefield(P1, "Hill Giant");
             let c = t.battlefield(P2, "Hill Giant");
+            let train = t.battlefield(P1, "Aradara Express");
             plays(&mut t, n, &[1], &[]);
             assert_eq!((pt(&mut t, b), pt(&mut t, c)), ((2, 2), (2, 2)));
+            crewed_later(&mut t, train);
             assert_eq!(pt(&mut t, mine), (3, 3), "your opponents control");
             after_turn(&mut t);
             assert_eq!((pt(&mut t, b), pt(&mut t, c)), ((3, 3), (3, 3)));
@@ -432,6 +458,7 @@ fn modal_discards() {
             let mine = t.battlefield(P0, "Hill Giant");
             let b = t.battlefield(P1, "Hill Giant");
             let c = t.battlefield(P2, "Hill Giant");
+            let train = t.battlefield(P1, "Aradara Express");
             let h0 = in_hand(t, P0, &["Shock", "Forest", "Opt"]);
             let h1 = in_hand(t, P1, &["Shock", "Forest", "Opt"]);
             let h2 = in_hand(t, P2, &["Shock", "Forest", "Opt"]);
@@ -453,6 +480,7 @@ fn modal_discards() {
             assert_eq!(modes_offered(t), (vec![0, 1, 2], 1, 3), "one or more");
             assert_eq!((pt(t, b), pt(t, c)), ((2, 2), (2, 2)));
             assert_eq!(pt(t, mine), (3, 3));
+            crewed_later(t, train);
             assert_eq!((t.hand_size(P1), t.hand_size(P2)), (1, 0));
             kept(t, P0, &h0);
             let lives = [t.life(P0), t.life(P1), t.life(P2)];

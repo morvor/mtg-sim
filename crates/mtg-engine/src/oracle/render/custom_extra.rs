@@ -1324,10 +1324,9 @@ impl Renderer<'_> {
                 {
                     return None;
                 }
-                Some(super::players::decline(
-                    format!("{} of them", number_word(*n)),
-                    case,
-                ))
+                let group = self.known_group(&Sel::Var(*g));
+                let s = format!("{} of {group}", number_word(*n));
+                Some(super::players::decline(s, case))
             }
             // "Search your library and graveyard for five cards and exile the rest": each
             // zone searched, without what was found.

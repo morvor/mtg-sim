@@ -25,6 +25,9 @@ pub struct EtbInfo {
     /// arranges the cards put into the same position at the same time instead of their
     /// owner (see [`crate::ability::Destination::arranged_by`], `zones::order_simultaneous`).
     pub arranged_by: Option<PlayerId>,
+    /// A card put into a library that's shuffled right after ("shuffle your graveyard into
+    /// your library", CR 701.24): there's no order to arrange (`zones::order_simultaneous`).
+    pub then_shuffled: bool,
     /// Cards exiled with the entering object while it entered ("As this creature enters,
     /// exile a creature card from your graveyard"): linked to the permanent's abilities
     /// (CR 607.2b, 614.12), by link id.
@@ -1237,7 +1240,7 @@ impl Game {
                     link: a.link,
                     controller: ctl,
                     class: repl_class(&d, ev),
-                    text: format!("{}: {}", self.obj(src).chars.name, a.text),
+                    text: crate::prompts::ability(&self.obj(src).chars.name, &a.text),
                     def: d,
                     instance: None,
                 });

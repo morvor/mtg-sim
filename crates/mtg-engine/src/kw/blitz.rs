@@ -31,14 +31,7 @@ pub struct Blitz;
 /// cost (CR 702.152b: each instance refers only to its own payment).
 pub fn paid_tag(kw: &Keyword) -> &'static str {
     let cost = match &kw.cost {
-        Some(c) => {
-            let mana = c.mana.as_ref().map(|m| m.to_string()).unwrap_or_default();
-            if c.parts.is_empty() {
-                mana
-            } else {
-                format!("{mana} {:?}", c.parts)
-            }
-        }
+        Some(c) => crate::prompts::cost(c),
         None => String::new(),
     };
     intern(format!("blitz {cost}"))

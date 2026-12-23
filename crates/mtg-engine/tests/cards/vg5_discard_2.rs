@@ -485,8 +485,8 @@ fn all_of(t: &mut TestGame, name: &str, go: &[&str], stay: &[&str]) {
         legal(t, &ANYONE);
         showed(t, p, &[&stay[..], &go_[..]].concat());
         showed(t, q, &[]);
-        not_asked(t, P0);
-        not_asked(t, P1);
+        no_choice(t, P0);
+        no_choice(t, P1);
         discarded(t, p, &go_, Some(P0));
         binned(t, p, &go_);
         kept(t, p, &stay);
@@ -505,6 +505,7 @@ fn discards_as_you_choose() {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let train = t.battlefield(P0, "Aradara Express");
             let mine = in_hand(t, P0, &["Shock", "Forest", "Opt"]);
             t.answer_choose(P0, &ents(&mine[1..]));
             plays(t, n, &[], &[]);
@@ -513,6 +514,7 @@ fn discards_as_you_choose() {
             kept(t, P0, &mine[..1]);
             assert_eq!((pt(t, a), pt(t, b)), ((2, 4), (3, 5)));
             assert_eq!(pt(t, theirs), (2, 2), "creatures you control");
+            crewed_later(t, train);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pt(t, late), (2, 2), "it came later");
             after_turn(t);
@@ -580,26 +582,4 @@ fn x_bounds(t: &TestGame) -> (i64, i64) {
             _ => None,
         })
         .expect("X is announced")
-}
-
-/// The choice of the card another player will discard says what it's for.
-#[test]
-fn bug_prompt_of_the_card_to_be_discarded() {
-    cr!("701.9b");
-    // "Target opponent reveals their hand. You choose a creature card from it. That player
-    // discards that card."
-    let mut t = TestGame::new(2);
-    let theirs = in_hand(&mut t, P1, &["Grizzly Bears", "Hill Giant"]);
-    plays(&mut t, "Ostracize", &[], &[pl(P1)]);
-    let prompt = t
-        .asked()
-        .into_iter()
-        .find_map(|(p, d)| match d {
-            Decision::ChooseEntities {
-                prompt, candidates, ..
-            } if p == P0 && candidates.len() == theirs.len() => Some(prompt),
-            _ => None,
-        })
-        .expect("P0 chooses");
-    assert_ne!(prompt, "Choose", "it says what is chosen, or why");
 }

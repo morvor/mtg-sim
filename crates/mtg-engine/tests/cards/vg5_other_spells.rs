@@ -522,11 +522,13 @@ fn vg5_detain_goad_earthbend() {
             let mine = t.battlefield(P0, "Hill Giant");
             let a = t.battlefield(P1, "Hill Giant");
             let b = t.battlefield(P2, "Craw Wurm");
+            let train = t.battlefield(P1, "Aradara Express");
             cast_resolve(t, P0, n, &[]);
             let late = t.battlefield(P1, "Grizzly Bears");
             let goaded = |t: &TestGame, id| t.obj_now(id).goaded_by.clone();
             assert_eq!((goaded(t, a), goaded(t, b)), (vec![P0], vec![P0]));
             assert_eq!((goaded(t, mine), goaded(t, late)), (vec![], vec![]));
+            assert_eq!(goaded(t, train), vec![], "not a creature");
             // P1 declares no attack, then one at P0: the Giant attacks P2, the late Bears
             // needn't attack.
             t.advance_to(P1, Step::PrecombatMain);
@@ -546,6 +548,26 @@ fn vg5_detain_goad_earthbend() {
                 [20, 14, 17],
                 "nobody attacks"
             );
+            // {4}{R}, {1} less for each opponent attacked this turn, however many creatures
+            // attacked them; attacking a planeswalker isn't attacking its controller.
+            for (at, mana) in [([0, 0], 4), ([0, 1], 3), ([2, 2], 5)] {
+                let mut t = TestGame::new(3);
+                let jace = t.battlefield(P2, "Jace Beleren");
+                let to = [pl(P1), pl(P2), obj(jace)];
+                let attacks = at.map(|d| (t.battlefield(P0, "Hill Giant"), to[d]));
+                t.attack(&attacks, &[]);
+                t.advance_to(P0, Step::PostcombatMain);
+                let c = t.hand(P0, n);
+                t.lands(P0, "Mountain", mana - 1);
+                assert_eq!(
+                    ways(&mut t, P0, c),
+                    vec![],
+                    "{at:?}: {} is too little",
+                    mana - 1
+                );
+                t.lands(P0, "Mountain", 1);
+                assert_eq!(ways(&mut t, P0, c), [CastMethod::Normal]);
+            }
         }),
         // "Earthbend X, where X is the number of Forests you control. / Flashback {5}{G}"
         ("Rockalanche", |t, n| {
@@ -703,7 +725,7 @@ fn vg5_exchanges_of_control() {
             let axe = t.battlefield(P1, "Bonesplitter");
             let bears = t.battlefield(P1, "Grizzly Bears");
             let lands = [P0, P1].map(|p| t.battlefield(p, "Forest"));
-            // No other permanent is an enchantment: it can't be a target.
+            // No other permanent is an enchantment: it can never be a target.
             let anthem = t.battlefield(P1, "Glorious Anthem");
             mana(t, P0, "UCCCC");
             let c = t.hand(P0, n);
@@ -712,7 +734,7 @@ fn vg5_exchanges_of_control() {
             offers(
                 t,
                 &[obj(thopter), obj(axe), obj(bears)],
-                &[obj(lands[0]), obj(lands[1])],
+                &[obj(lands[0]), obj(lands[1]), obj(anthem)],
             );
             t.resolve_all();
             assert_eq!(
@@ -745,7 +767,7 @@ fn vg5_exchanges_of_control() {
 
 /// An option that can never be a legal target isn't offered (CR 115.1, 601.2c).
 #[test]
-fn bug_burglars_plot_offers_a_permanent_sharing_no_type() {
+fn a_permanent_sharing_no_type_with_another_isnt_offered() {
     cr!("115.1", "601.2c");
     cases(&[("Bilbo, Luckwearer // Burglar's Plot", |t, n| {
         let a = t.battlefield(P0, "Grizzly Bears");

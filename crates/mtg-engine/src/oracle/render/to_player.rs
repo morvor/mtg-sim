@@ -1,0 +1,306 @@
+//! Renderings read by a player during a game, as the text of a question
+//! (`crate::prompts`): what the ability refers to is named ("P1", "Grizzly Bears") instead
+//! of described ("target player", "that creature"), and the marks the comparison with
+//! Oracle text reads (`~`, alternative and optional words) are resolved.
+
+use super::nouns::possessive;
+use super::*;
+
+/// Names for what an ability refers to, as known while it's performed. `None` leaves the
+/// wording to the renderer.
+pub(crate) trait Naming {
+    /// The objects or players a selection finds ("P1", "Grizzly Bears", "those 3 cards").
+    fn selection(&self, s: &Sel) -> Option<String>;
+    /// A player ("you" for the one who reads, "P1").
+    fn player(&self, p: &PlayerRef) -> Option<String>;
+    /// The player a relation is about ("P1" for "a creature target player controls").
+    fn relation(&self, r: PlayerRel) -> Option<String>;
+}
+
+impl<'a> Renderer<'a> {
+    /// A renderer whose references are named by `names`.
+    pub(crate) fn naming(info: &'a FaceInfo, names: &'a dyn Naming) -> Renderer<'a> {
+        let mut r = Renderer::new(info);
+        r.names = Some(names);
+        // What the triggering event was about is known.
+        r.event_scope = true;
+        r
+    }
+
+    /// Whether `p` is the player who reads ("you").
+    pub(crate) fn is_reader(&self, p: &PlayerRef) -> bool {
+        self.names
+            .and_then(|n| n.player(p))
+            .is_some_and(|s| s == "you")
+    }
+
+    /// The name for the player `r` is about.
+    pub(crate) fn relation_name(&self, r: PlayerRel) -> Option<String> {
+        self.names.and_then(|n| n.relation(r))
+    }
+
+    /// The group just mentioned that something is chosen from: "(one of) them", "(one of)
+    /// those four cards".
+    pub(crate) fn known_group(&self, s: &Sel) -> String {
+        let name = self.names.and_then(|n| n.selection(s));
+        name.unwrap_or_else(|| "them".into())
+    }
+}
+
+/// `s` in plain words: the first of alternative wordings, optional words said, and the
+/// object itself called `me` ("it" where it was just named).
+pub(crate) fn plain(s: &str, me: &str) -> String {
+    let words = first_wording(s)
+        .replace(KEEP_YOU, "")
+        .replace("~it's", "its")
+        .replace("~it", "it")
+        .replace("~'s", &possessive(me))
+        .replace('~', me);
+    // An optional phrase left out of a rendering leaves two spaces.
+    let mut out = String::with_capacity(words.len());
+    for w in words.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(w);
+    }
+    for (a, b) in [
+        (" ,", ","),
+        (" .", "."),
+        // Cards that aren't on the battlefield are chosen among too.
+        ("a permanent among ", "one of "),
+        ("permanents among ", "of "),
+    ] {
+        out = out.replace(a, b);
+    }
+    for (one, many) in [
+        ("hand", "hands"),
+        ("graveyard", "graveyards"),
+        ("library", "libraries"),
+    ] {
+        let of = |z: &str| format!("their owners' {z}");
+        out = out
+            .replace(&of(many), &of(one))
+            .replace(&of(one), &of(many));
+    }
+    out
+}
+
+/// Whether `s` is a whole text: a part that isn't said leaves a clause without its end
+/// ("If you do,.").
+pub(crate) fn whole(s: &str) -> bool {
+    const TORN: [&str; 8] = [",.", ",,", "..", ". ,", "? ,", ": .", " .", "  "];
+    !s.trim().is_empty()
+        && !TORN.iter().any(|t| s.contains(t))
+        && !s.trim_end().ends_with([',', ':', '—'])
+}
+
+/// The verbs of instructions as someone other than the reader follows them.
+const FOLLOWED: [&str; 48] = [
+    "adds",
+    "assigns",
+    "attacks",
+    "becomes",
+    "blocks",
+    "casts",
+    "chooses",
+    "connives",
+    "copies",
+    "creates",
+    "deals",
+    "destroys",
+    "discards",
+    "doubles",
+    "draws",
+    "endures",
+    "enters",
+    "exiles",
+    "explores",
+    "fights",
+    "flips",
+    "gains",
+    "gets",
+    "has",
+    "investigates",
+    "is",
+    "loses",
+    "manifests",
+    "mills",
+    "pays",
+    "phases",
+    "plays",
+    "puts",
+    "regenerates",
+    "removes",
+    "returns",
+    "reveals",
+    "sacrifices",
+    "scries",
+    "searches",
+    "shuffles",
+    "skips",
+    "surveils",
+    "taps",
+    "transforms",
+    "turns",
+    "unattaches",
+    "untaps",
+];
+
+/// The words a clause with a subject of its own begins with (or a name).
+const SUBJECTS: [&str; 9] = [
+    "each",
+    "that",
+    "those",
+    "it",
+    "they",
+    "target",
+    "another",
+    "all",
+    "creatures",
+];
+
+/// What a player may have others do as an offer says it: "you may have P1 discard a card",
+/// from "you may P1 discards a card"; "you may have it get +2/+0 and gain haste", from "you
+/// may have it gets +2/+0 and gains haste".
+pub(crate) fn offered(s: &str) -> String {
+    s.split_inclusive(". ")
+        .map(|sentence| {
+            let Some((who, does)) = sentence.split_once(" may ") else {
+                return sentence.to_string();
+            };
+            let first = does.split(' ').next().unwrap_or("");
+            let does = match does.strip_prefix("have ") {
+                Some(d) => d,
+                None if first.starts_with(char::is_uppercase) || SUBJECTS.contains(&first) => does,
+                None => return sentence.to_string(),
+            };
+            format!("{who} may have {}", unfollowed(does))
+        })
+        .collect()
+}
+
+/// "P1 discard a card and lose 1 life", from "P1 discards a card and loses 1 life".
+fn unfollowed(clause: &str) -> String {
+    let words: Vec<&str> = clause.split(' ').collect();
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    let (mut found, mut over) = (false, false);
+    for (i, w) in words.iter().enumerate() {
+        let after = i.checked_sub(1).map(|j| words[j]);
+        // (A quoted ability, or what a value is, isn't what the subject does.)
+        over |= matches!(*w, "where" | "if" | "unless") || w.starts_with('"');
+        let next = match found {
+            false => i > 0,
+            true => after.is_some_and(|a| matches!(a, "and" | "then" | "or") || a.ends_with(',')),
+        };
+        if next && !over && FOLLOWED.contains(w) {
+            found = true;
+            out.push(match *w {
+                "is" => "be".into(),
+                _ => super::each_player::base_form(w),
+            });
+        } else {
+            out.push(w.to_string());
+        }
+    }
+    out.join(" ")
+}
+
+/// Resolves `{alt:a|b}` to `a` and `{opt:x}` to `x`; other braces are mana symbols.
+fn first_wording(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let alt = rest.starts_with("{alt:");
+        if !alt && !rest.starts_with("{opt:") {
+            out.push('{');
+            rest = &rest[1..];
+            continue;
+        }
+        let body = &rest["{alt:".len()..];
+        // The closing brace, and the first `|` between alternatives.
+        let (mut depth, mut end, mut bar) = (0usize, body.len(), None);
+        for (j, c) in body.char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' if depth == 0 => {
+                    end = j;
+                    break;
+                }
+                '}' => depth -= 1,
+                '|' if depth == 0 && alt && bar.is_none() => bar = Some(j),
+                _ => {}
+            }
+        }
+        out.push_str(&first_wording(&body[..bar.unwrap_or(end)]));
+        rest = body.get(end + 1..).unwrap_or("");
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{offered, plain, whole};
+
+    #[test]
+    fn the_first_wording_is_said() {
+        for (s, want) in [
+            ("draw a card", "draw a card"),
+            (
+                "{alt:that player|they} {alt:discards {opt:up to} {2}|pays {W}} a card",
+                "that player discards up to {2} a card",
+            ),
+            (
+                "sacrifice ~. If you do, ~it deals 2 damage",
+                "sacrifice Mogg Fanatic. If you do, it deals 2 damage",
+            ),
+            (
+                "~'s power and ~it's toughness",
+                "Mogg Fanatic's power and its toughness",
+            ),
+            ("tap {opt:} it .", "tap it."),
+            (
+                "return up to two permanents among those five cards to their owners' hand",
+                "return up to two of those five cards to their owners' hands",
+            ),
+        ] {
+            assert_eq!(plain(s, "Mogg Fanatic"), want);
+        }
+    }
+
+    #[test]
+    fn a_torn_text_isnt_whole() {
+        for s in ["If you do,.", "Draw a card. If X is 0,", "Pay {1}, .", ""] {
+            assert!(!whole(s), "{s:?}");
+        }
+        assert!(whole("Pay {1}? If you do, draw a card."));
+    }
+
+    #[test]
+    fn an_offer_has_others_do_it() {
+        for (s, want) in [
+            ("You may draw a card.", "You may draw a card."),
+            (
+                "You may P1 discards a card. If you do, P1 loses 1 life.",
+                "You may have P1 discard a card. If you do, P1 loses 1 life.",
+            ),
+            (
+                "You may have Mogg Fanatic gets +2/+0 and gains haste until end of turn.",
+                "You may have Mogg Fanatic get +2/+0 and gain haste until end of turn.",
+            ),
+            (
+                "You may have it deals X damage to P1, where X is its power.",
+                "You may have it deal X damage to P1, where X is its power.",
+            ),
+            (
+                "You may search your library for a card.",
+                "You may search your library for a card.",
+            ),
+        ] {
+            assert_eq!(offered(s), want);
+        }
+    }
+}

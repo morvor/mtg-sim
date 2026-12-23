@@ -77,6 +77,7 @@ fn pump_your_creatures_and_draw() {
             let b = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let ring = t.battlefield(P0, "Sol Ring");
+            let train = t.battlefield(P0, "Aradara Express");
             let c = pay(t, P0, n);
             t.battlefield(P0, "Swamp");
             t.cast(P0, c).kicked(true).go();
@@ -86,6 +87,7 @@ fn pump_your_creatures_and_draw() {
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((pt(t, a), pt(t, b)), ((4, 2), (5, 3)));
             assert_eq!((pt(t, theirs), pt(t, late)), ((2, 2), (2, 2)));
+            crewed_later(t, train);
             kill(t, theirs);
             kill(t, ring);
             assert_eq!(hl(t, P0), (0, 30), "no creature P0 controls");
@@ -123,9 +125,11 @@ fn pump_your_creatures_and_draw() {
             let theirs = t.battlefield(P1, "Kithkin Shielddare");
             t.hand(P0, "Kithkin Shielddare");
             t.graveyard(P0, "Kithkin Shielddare");
+            let train = t.battlefield(P0, "Aradara Express");
             cast_resolve(t, P0, n, &[]);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((pt(t, a), pt(t, late)), ((3, 3), (2, 2)));
+            crewed_later(t, train);
             assert_eq!(pt(t, theirs), (1, 1));
             assert_eq!(hl(t, P0), (1, 30), "the Kithkin spell isn't a permanent");
             let k = [
@@ -174,11 +178,13 @@ fn pump_your_creatures_and_draw() {
                 let ring = t.battlefield(P0, "Sol Ring");
                 t.g.add_counters(obj(ring), "charge", 1, None);
                 let theirs = with_p1p1(t, P1, "Grizzly Bears", 1);
+                let train = t.battlefield(P0, "Aradara Express");
                 modify(t, a);
                 let before = pt(t, a);
                 cast_resolve(t, P0, n, &[]);
                 assert_eq!(pt(t, a), (before.0 + 2, before.1));
                 assert_eq!((pt(t, b), pt(t, theirs)), ((5, 3), (3, 3)));
+                crewed_later(t, train);
                 let drawn = usize::from(i > 0);
                 assert_eq!(hl(t, P0), (drawn, 30 - drawn), "way {i}");
                 assert_eq!(hl(t, P1), (0, 30));
@@ -235,9 +241,10 @@ fn discard_or_count_then_draw() {
             one_short(t, c, AFTERMATH, "Wastes");
             t.answer_choose(P0, &[obj(h[0]), obj(h[2])]);
             cast_by(t, c, AFTERMATH, &[]);
-            let (ch, lo, hi) = choices_of(t, P0).remove(0);
-            same(&ch, &objs(&h), "any of the cards in hand");
-            assert_eq!((lo, hi), (0, 3));
+            // Once P0 has chosen the cards, there's nothing left to choose.
+            interp!("questions-only-for-a-choice");
+            assert_eq!(choices_of(t, P0).len(), 1);
+            chose_among(t, P0, &h, (0, 3));
             assert_eq!(t.zone(h[0]), Zone::Graveyard(P0));
             assert_eq!(t.zone(h[1]), Zone::Hand(P0));
             assert_eq!(t.zone(h[2]), Zone::Graveyard(P0));
@@ -266,6 +273,8 @@ fn discard_or_count_then_draw() {
             t.battlefield(P0, "Craw Wurm");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Kithkin Billyrider");
+            // An 8/6 Vehicle isn't a creature until it's crewed.
+            t.battlefield(P0, "Aradara Express");
             t.battlefield(P1, "Hill Giant");
             let c = t.g.current(c);
             let lands = ["Forest", "Wastes", "Wastes", "Wastes"];
@@ -283,6 +292,7 @@ fn discard_or_count_then_draw() {
             let b = t.battlefield(P0, "Leatherback Baloth");
             let s = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Craw Wurm");
+            let train = t.battlefield(P0, "Aradara Express");
             let card = t.hand(P0, "Forest");
             t.hand(P1, "Forest");
             cast_resolve(t, P0, n, &[]);
@@ -291,6 +301,7 @@ fn discard_or_count_then_draw() {
             assert_eq!((pt(t, a), pt(t, b)), ((9, 7), (7, 8)));
             assert_eq!((pt(t, s), pt(t, late)), ((6, 6), (3, 3)));
             assert_eq!(pt(t, theirs), (6, 4));
+            crewed_later(t, train);
             t.g.discard(P0, card, None);
             assert_eq!(pt(t, s), (6, 6), "X is determined once");
             after_turn(t);

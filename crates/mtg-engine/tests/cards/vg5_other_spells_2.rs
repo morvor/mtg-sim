@@ -179,11 +179,16 @@ fn vg5_put_into_a_library() {
             let tough = t.battlefield(P1, "Alpine Grizzly");
             let spider = t.battlefield(P1, "Giant Spider");
             assert_eq!((pt(t, tough), pt(t, spider)), ((4, 2), (2, 4)));
-            let axe = t.battlefield(P1, "Bonesplitter");
+            // An 8/6 that isn't a creature.
+            let train = t.battlefield(P1, "Aradara Express");
             owned_by(t, tough, P0);
             for (x, owner) in [(four, P1), (tough, P0)] {
                 cast_resolve(t, P0, n, &[obj(x)]);
-                offers(t, &[obj(x), obj(six)], &[obj(three), obj(spider), obj(axe)]);
+                offers(
+                    t,
+                    &[obj(x), obj(six)],
+                    &[obj(three), obj(spider), obj(train)],
+                );
                 assert_eq!(bottom(t, owner), t.g.current(x), "on the bottom");
             }
         }),
@@ -381,15 +386,18 @@ fn vg5_library_choices() {
             offers(t, &[obj(s), obj(instant)], &[]);
             on_top(t, s, P2);
             assert!(t.named_on_battlefield("Surrak Dragonclaw").is_empty());
-            // {U}{U} while a creature is attacking P0, not while one is attacking P2.
-            for (at, can) in [(P0, true), (P2, false)] {
+            // {U}{U} while a creature is attacking P0, not while one is attacking P2 or a
+            // planeswalker of P0's.
+            for (at, can) in [(0, true), (1, false), (2, false)] {
                 let mut t = TestGame::new(3);
                 t.set_step(P1, Step::PrecombatMain);
                 let giant = t.battlefield(P1, "Hill Giant");
+                let jace = t.battlefield(P0, "Jace Beleren");
+                let at = [pl(P0), pl(P2), obj(jace)][at];
                 mana(&mut t, P0, "UU");
                 let c = t.hand(P0, n);
                 assert_eq!(ways(&mut t, P0, c), vec![], "no attack");
-                declare(&mut t, &[(giant, pl(at))]);
+                declare(&mut t, &[(giant, at)]);
                 t.advance_to(P1, Step::DeclareAttackers);
                 assert!(t.g.is_attacking(giant));
                 let w: &[CastMethod] = if can { &[CastMethod::Normal] } else { &[] };

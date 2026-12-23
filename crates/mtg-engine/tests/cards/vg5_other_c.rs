@@ -140,6 +140,9 @@ fn vg5_mana_structures() {
             let maw = t.battlefield(P1, "Colossal Dreadmaw");
             let mine = t.battlefield(P0, "Hill Giant");
             let whelp = t.battlefield(P1, "Dragon Hatchling");
+            // Neither of these is a creature.
+            let jace = t.battlefield(P1, "Jace Beleren");
+            let train = t.battlefield(P1, "Aradara Express");
             for i in [3, 3, 1, 4] {
                 t.answer(P0, DecisionKind::Option, Answer::Index(i));
             }
@@ -147,6 +150,7 @@ fn vg5_mana_structures() {
             assert_eq!(damage(t, maw), 3);
             assert!(!t.on_battlefield(mine));
             assert!(t.on_battlefield(whelp) && damage(t, whelp) == 0);
+            assert_eq!((t.counters(jace, "loyalty"), damage(t, train)), (3, 0));
             let got = [ManaType::R, ManaType::U, ManaType::G].map(|m| pool(t, m));
             assert_eq!(got, [2, 1, 1], "two red, one blue, one green");
             assert_eq!(t.g.player(P0).mana_pool.total(), 4);

@@ -149,6 +149,7 @@ pub mod player_control;
 pub mod prevention;
 pub mod procedures;
 pub mod prohibitions;
+pub mod prompts;
 pub mod properties;
 pub mod radiation;
 pub mod record_file;
