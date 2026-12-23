@@ -83,6 +83,35 @@ fn zone_replacement_explains(m: &Mismatch) -> bool {
     }
 }
 
+/// An "actions" difference without the objects a replacement effect moved elsewhere in the
+/// engine than the reference's graveyard ([`zone_replacement_explains`]); `None` if there
+/// are none.
+fn without_replaced_zone_changes(m: &Mismatch) -> Option<Mismatch> {
+    if m.field != "actions" {
+        return None;
+    }
+    let (e, r) = (strings(&m.engine), strings(&m.reference));
+    let replaced: Vec<String> = e
+        .iter()
+        .filter(|a| destination(a).is_some_and(|z| z != "graveyard"))
+        .map(|a| without_destination(a))
+        .filter(|o| {
+            r.iter()
+                .any(|b| without_destination(b) == *o && destination(b) == Some("graveyard"))
+        })
+        .collect();
+    let rest = |v: Vec<String>| -> J {
+        v.into_iter()
+            .filter(|a| !replaced.contains(&without_destination(a)))
+            .collect()
+    };
+    (!replaced.is_empty()).then(|| Mismatch {
+        engine: rest(e),
+        reference: rest(r),
+        ..m.clone()
+    })
+}
+
 /// Umbra armor (CR 702.89a) replaced a destruction: the reference models no replacement
 /// effect but regeneration.
 pub const UMBRA_ARMOR: &str =
@@ -437,6 +466,14 @@ pub fn explain(rec: &J, out: &mut Outcome) {
                 || (destruction_replaced && triggers(&m)))
         {
             Some(UMBRA_ARMOR)
+        } else if umbra
+            && zr
+            && without_replaced_zone_changes(&m)
+                .is_some_and(|rest| moves_only_about(&rest, &repl_ids))
+        {
+            // In the same check, another replacement effect changed where a permanent went
+            // (an Aura with umbra armor and an "exile it instead" effect).
+            Some(UMBRA_ARMOR)
         } else {
             None
         };
@@ -444,5 +481,71 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             Some(w) => out.known.push((m, w)),
             None => out.mismatches.push(m),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The label of a check's "actions" difference, in a state with an Aura (62) attached to
+    /// a creature (60) and another creature (61).
+    fn label(umbra: bool, zone: bool, engine: &[&str], reference: &[&str]) -> Option<&'static str> {
+        let rec = json!({"steps": [{"at": "check", "state": {
+            "umbra_armor": umbra,
+            "zone_replacements": zone,
+            "objects": [
+                {"id": 60, "zone": "battlefield"},
+                {"id": 61, "zone": "battlefield"},
+                {"id": 62, "zone": "battlefield", "attached_to": {"object": 60}},
+            ],
+        }}]});
+        let mut out = Outcome {
+            steps_compared: 1,
+            mismatches: vec![Mismatch {
+                step: "check 1".into(),
+                field: "actions".into(),
+                engine: json!(engine),
+                reference: json!(reference),
+            }],
+            known: vec![],
+            skipped: vec![],
+            whole_loop: Ok(()),
+            inputs: vec![],
+            errors: vec![],
+        };
+        explain(&rec, &mut out);
+        assert_eq!(out.known.len() + out.mismatches.len(), 1);
+        out.known.first().map(|(_, why)| *why)
+    }
+
+    #[test]
+    fn umbra_armor_and_another_replacement_in_one_check_are_a_harness_limit() {
+        let (umbra, exiled) = ("move 62 destroy -> graveyard", "move 61 other -> exile");
+        let reference = [
+            "move 60 destroy -> graveyard",
+            "move 61 destroy -> graveyard",
+            "unattach 62",
+        ];
+        assert_eq!(
+            label(true, true, &[exiled, umbra], &reference),
+            Some(UMBRA_ARMOR)
+        );
+        // Each alone, as before.
+        let dies = "move 61 destroy -> graveyard";
+        assert_eq!(
+            label(true, false, &[dies, umbra], &reference),
+            Some(UMBRA_ARMOR)
+        );
+        assert_eq!(
+            label(false, true, &[exiled], &["move 61 destroy -> graveyard"]),
+            Some(ZONE_REPLACEMENT)
+        );
+        // A creature with no Aura that didn't die, or one exiled with no replacement effect
+        // around, is a disagreement.
+        assert_eq!(label(true, true, &[umbra], &reference), None);
+        assert_eq!(label(true, false, &[exiled, umbra], &reference), None);
+        assert_eq!(label(false, true, &[exiled, umbra], &reference), None);
     }
 }
