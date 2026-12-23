@@ -270,6 +270,22 @@ pub fn was_sacrificed(t: &TestGame, p: PlayerId, id: ObjectId) -> bool {
         .any(|e| matches!(e, Event::Sacrificed { obj, player } if *obj == id && *player == p))
 }
 
+/// Casts `n`, whose tokens P0 is to sacrifice at the beginning of the next end step, in a new
+/// game: the token another player controls by then stays, since P0 can't sacrifice it.
+fn anothers_isnt_sacrificed(t: &mut TestGame, n: &str) {
+    *t = TestGame::new(2);
+    cast_resolve(t, P0, n, &[]);
+    let ts = all_tokens(t, P0);
+    let o = &mut t.g.objects[ts[0].0 as usize];
+    (o.controller, o.base_controller) = (P1, P1);
+    t.g.dirty = true;
+    t.g.recompute();
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(ts[0]), "P1 controls it");
+    assert!(ts[1..].iter().all(|x| was_sacrificed(t, P0, *x)));
+}
+
 /// Whether `id` was exiled from the battlefield this turn.
 pub fn was_exiled(t: &TestGame, id: ObjectId) -> bool {
     t.g.turn_events.iter().any(|e| {
@@ -506,18 +522,22 @@ fn a_token_with_an_ability_or_a_group_pump() {
             let mine = t.battlefield(P0, "Sol Ring");
             t.advance_to(P2, Step::Upkeep);
             t.advance_to(P0, Step::PrecombatMain);
-            // Damage dealt to blockers, not to a player: nothing.
+            // Damage dealt to blockers, not to a player; another creature's to a player:
+            // nothing.
             let b1 = t.battlefield(P1, "Storm Crow");
             let b2 = t.battlefield(P1, "Storm Crow");
-            swing(t, &[(d, pl(P1))], &[(b1, d), (b2, d)]);
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            t.answer_targets(P0, &[obj(stone)]);
+            swing(t, &[(d, pl(P1)), (bears, pl(P1))], &[(b1, d), (b2, d)]);
             assert!(!t.on_battlefield(b1) && !t.on_battlefield(b2), "blocked");
-            assert_eq!(t.life(P1), 20);
+            assert_eq!(t.life(P1), 18);
             assert_eq!(t.obj_now(stone).controller, P1, "no trigger");
+            t.clear_answers();
             t.advance_to(P2, Step::Upkeep);
             t.advance_to(P0, Step::PrecombatMain);
             t.answer_targets(P0, &[obj(stone)]);
             swing(t, &[(d, pl(P1))], &[]);
-            assert_eq!(t.life(P1), 14);
+            assert_eq!(t.life(P1), 12);
             offers(
                 t,
                 &[obj(ring), obj(stone)],
@@ -628,6 +648,7 @@ fn a_token_gone_at_the_next_end_step() {
             t.resolve_all();
             assert!(!t.on_battlefield(v) && was_sacrificed(t, P0, v));
             assert!(t.on_battlefield(other), "only it");
+            anothers_isnt_sacrificed(t, n);
             // "Flashback {1}{B}{R}"
             cr!("702.34a");
             *t = TestGame::new(2);
@@ -662,6 +683,7 @@ fn a_token_gone_at_the_next_end_step() {
             t.advance_to(P1, Step::End);
             t.resolve_all();
             assert!(!t.on_battlefield(w));
+            anothers_isnt_sacrificed(&mut t, n);
         }),
         // "Create a 3/3 blue Weird creature token with defender and flying. Exile it at the
         // beginning of the next end step."
@@ -699,6 +721,33 @@ fn a_token_gone_at_the_next_end_step() {
             assert!(t.on_battlefield(a));
             t.resolve_all();
             assert!(!t.on_battlefield(a) && was_exiled(t, a));
+            // "If you control a Plains, you may tap an untapped creature you control rather
+            // than pay this spell's mana cost."
+            cr!("118.9");
+            *t = TestGame::new(2);
+            t.set_step(P0, Step::BeginningOfCombat);
+            let c = t.hand(P0, n);
+            let [x, y, z] =
+                ["Grizzly Bears", "Hill Giant", "Craw Wurm"].map(|m| t.battlefield(P0, m));
+            t.g.tap(z);
+            let theirs = t.battlefield(P1, "Air Elemental");
+            t.battlefield(P1, "Plains");
+            let alt = |t: &TestGame| {
+                let mut o = t.g.cast_options(P0, c).into_iter().map(|o| o.method);
+                o.find(|m| matches!(m, CastMethod::Alternative(_)))
+            };
+            assert!(alt(t).is_none(), "you control no Plains");
+            let p = t.battlefield(P0, "Plains");
+            t.g.tap(p);
+            let m = alt(t).expect("with a Plains");
+            t.answer_choose(P0, &[obj(y)]);
+            t.cast(P0, c).method(m).go();
+            let o = last_offered(t);
+            assert!(o.contains(&obj(x)) && o.contains(&obj(y)));
+            assert!(!o.contains(&obj(z)) && !o.contains(&obj(theirs)));
+            assert!(tapped(t, y) && !tapped(t, x));
+            t.resolve_all();
+            assert_eq!(ntok(t, P0), 1);
         }),
         // "Create three 3/1 red Elemental creature tokens with haste. Exile them at the
         // beginning of the next end step."
@@ -731,6 +780,7 @@ fn a_token_gone_at_the_next_end_step() {
             assert!(ts.iter().all(|x| was_sacrificed(t, P0, *x)));
             assert_eq!(tokens(t, P0, "Soldier").len(), 2, "those tokens");
             assert_eq!(ntok(t, P0), 2);
+            anothers_isnt_sacrificed(t, n);
         }),
     ]);
 }

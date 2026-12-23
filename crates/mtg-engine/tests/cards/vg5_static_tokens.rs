@@ -420,6 +420,12 @@ fn a_background_giving_commander_creatures_a_token_trigger() {
             let b = t.battlefield(P0, "Hill Giant");
             let their = t.battlefield(P1, "Isamaru, Hound of Konda");
             commander(t, their);
+            // The Background is a commander too, but no creature.
+            ruling!(
+                "Feywild Visitor",
+                "If a card refers to a commander creature you own, a Background won't usually be counted or included for that effect."
+            );
+            commander(t, v);
             // No commander creature of yours: nothing (and P1's isn't yours).
             swing(t, &[(a, pl(P1))], &[]);
             assert_eq!((t.life(P1), ntok(t, P0), ntok(t, P1)), (18, 0, 0));

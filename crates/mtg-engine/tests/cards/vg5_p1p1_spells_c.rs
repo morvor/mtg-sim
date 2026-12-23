@@ -6,7 +6,7 @@
 //! targeted, both sides of every condition and "up to one" declined.
 
 use super::vg5_p1p1_common::*;
-use super::vg5_spell_tokens::flash_back;
+use super::vg5_spell_tokens::{cast_for, flash_back};
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -57,6 +57,15 @@ fn counters_and_keywords_until_end_of_turn() {
                 b.other,
                 &[K::Trample, K::Hexproof, K::Indestructible],
             );
+            // "This spell costs {1} less to cast if you control a Turtle."
+            *t = TestGame::new(2);
+            let b = board(t);
+            t.battlefield(P1, "Horned Turtle");
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "1G", &[obj(b.mine)]);
+            t.battlefield(P0, "Horned Turtle");
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "G", &[obj(b.mine)]);
         }),
         // "Put a +1/+1 counter on up to one target creature. It gains vigilance until end of
         // turn. / Empower Jace 4."
@@ -330,6 +339,7 @@ fn counters_with_other_effects_and_up_to_one_target() {
             let b = board(t);
             let decoy = t.battlefield(P1, "Hill Giant");
             t.g.tap(decoy);
+            t.g.tap(b.mine);
             cast_slots(t, n, &[&[obj(b.mine)], &[obj(b.theirs)]]);
             let s = slots(t, 2);
             slot_offers(&s[0], &[obj(b.mine), obj(b.other)], &b.not_my_creatures());
@@ -344,6 +354,8 @@ fn counters_with_other_effects_and_up_to_one_target() {
             next_main(t, P1);
             assert!(tapped(t, b.theirs), "it doesn't untap");
             assert!(!tapped(t, decoy));
+            next_main(t, P0);
+            assert!(!tapped(t, b.mine), "the first target does");
             next_main(t, P1);
             assert!(!tapped(t, b.theirs), "only the next untap step");
             // Only one target, then the other.
@@ -664,6 +676,18 @@ fn returned_creatures_with_counters() {
             let hulk = t.graveyard(P0, "Hulk, Strongest There Is");
             cast_slots(t, n, &[&[obj(hulk)]]);
             assert_eq!(plus(t, hulk), 3);
+            // "This spell costs {2} less to cast if a creature is attacking you."
+            for (at_you, cost) in [(false, "5W"), (true, "3W")] {
+                let mut t = TestGame::new(2);
+                let karn = t.battlefield(P0, "Karn Liberated");
+                let a = t.battlefield(P1, "Hill Giant");
+                let dead = t.graveyard(P0, "Savannah Lions");
+                let c = t.hand(P0, n);
+                next_main(&mut t, P1);
+                declare(&mut t, &[(a, if at_you { pl(P0) } else { obj(karn) })]);
+                t.advance_to(P1, Step::DeclareAttackers);
+                cast_for(&mut t, c, CastMethod::Normal, cost, &[obj(dead)]);
+            }
         }),
         // "Return target creature card from your graveyard to your hand. Put a +1/+1 counter
         // on up to one target Zombie you control. / Flashback {3}{B}"
@@ -789,13 +813,14 @@ fn returned_creatures_with_counters() {
             let elves = t.graveyard(P0, "Llanowar Elves");
             let bears = t.graveyard(P0, "Grizzly Bears");
             let ballista = t.graveyard(P0, "Walking Ballista");
+            let fourth = t.graveyard(P0, "Memnite");
             let spell = t.graveyard(P0, "Lightning Bolt");
             let their = t.graveyard(P1, "Memnite");
             cast_slots(t, n, &[&[obj(elves), obj(bears), obj(ballista)]]);
             let s = slots(t, 1);
             slot_offers(
                 &s[0],
-                &[obj(elves), obj(bears), obj(ballista)],
+                &[obj(elves), obj(bears), obj(ballista), obj(fourth)],
                 &[obj(spell), obj(their), obj(mine)],
             );
             assert_eq!((s[0].1, s[0].2), (0, 3), "up to three");
@@ -808,7 +833,7 @@ fn returned_creatures_with_counters() {
             // A 0/0 until it gets its counter: the spell is still resolving.
             assert!(t.on_battlefield(ballista));
             assert_eq!((plus(t, ballista), pt(t, ballista)), (1, (1, 1)));
-            assert_eq!(plus(t, mine), 0);
+            assert!(plus(t, mine) == 0 && is_in(t, fourth, Zone::Graveyard(P0)));
             // A card with mana value 4 can't be a target, whatever else is. Two cards with
             // mana value 1 and 3 can't both be: the second isn't kept.
             for (two, back) in [(true, false), (false, true)] {

@@ -4,10 +4,12 @@
 //! granted ability, checks who has it and who doesn't, and that it goes with its source.
 
 use super::vg5_damage_common::*;
+use super::vg5_p1p1_common::slots;
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 #[test]
@@ -124,8 +126,9 @@ fn vg5_granted_damage_abilities_lords() {
             cr!("606.3", "606.6", "115.6");
             // Its other ability makes a Jace token with five loyalty counters.
             etb(t, P0, n);
-            let jace = subtype_ids(t, P0, "Jace")[0];
-            assert!(t.obj_now(jace).is_token());
+            let jaces = subtype_ids(t, P0, "Jace");
+            let jace = jaces[0];
+            assert!(jaces.len() == 1 && t.obj_now(jace).is_token());
             assert_eq!(t.counters(jace, "loyalty"), 5);
             let theirs = t.battlefield(P1, "Jace Beleren");
             let titan = t.battlefield(P1, "Craw Wurm");
@@ -143,6 +146,8 @@ fn vg5_granted_damage_abilities_lords() {
                 .iter()
                 .all(|e| !first.contains(e)));
             offers(t, &[pl(P0), pl(P1)], &[obj(titan), obj(theirs)]);
+            let s = slots(t, 2);
+            assert_eq!((s[0].1, s[0].2, s[1].1, s[1].2), (0, 1, 1, 1));
             t.resolve_all();
             assert_eq!((damage(t, titan), t.life(P1), t.life(P0)), (2, 18, 20));
             assert_eq!(t.counters(theirs, "loyalty"), 3);
@@ -306,6 +311,16 @@ fn vg5_granted_damage_abilities_conditional() {
             t.resolve_all();
             assert!(t.g.is_attacking(wurm));
             assert!(target_choices(&t, P0).is_empty(), "you attack");
+            // "20+ | Flying", and an artifact creature.
+            let mut t = TestGame::new(2);
+            let (d, ..) = setup(&mut t, 19);
+            t.g.add_counters(obj(d), "charge", 1, None);
+            t.g.recompute();
+            assert!([CardType::Artifact, CardType::Creature]
+                .iter()
+                .all(|k| is_a(&mut t, d, *k)));
+            assert_eq!(pt(&mut t, d), (20, 20));
+            assert!(kw(&mut t, d, K::Flying));
         }),
         ("Brimstone Mage", |t, n| {
             // "LEVEL 1-2 / 2/3 / {T}: This creature deals 1 damage to any target. / LEVEL 3+ /

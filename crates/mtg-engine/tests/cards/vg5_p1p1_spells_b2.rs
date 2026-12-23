@@ -416,12 +416,13 @@ fn vg5_counters_on_target_with_a_count() {
                 let mut t = TestGame::new(2);
                 let target = t.battlefield(P0, "Hill Giant");
                 let theirs = t.battlefield(P1, "Oreskos Swiftclaw");
+                let axe = t.battlefield(P0, "Bonesplitter");
                 for c in creatures {
                     t.battlefield(P0, c);
                 }
                 t.graveyard(P0, "Oreskos Swiftclaw");
                 cast_resolve(&mut t, P0, n, &[obj(target)]);
-                offers(&t, &[obj(target)], &[obj(theirs), pl(P0)]);
+                offers(&t, &[obj(target)], &[obj(theirs), obj(axe), pl(P0)]);
                 assert_eq!(plus(&t, theirs), 0);
                 plus(&t, target)
             };

@@ -127,6 +127,7 @@ fn your_creature_deals_the_damage() {
             cast_resolve(t, P1, "Shock", &[pl(P0)]);
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             assert_eq!(t.life(P0), 18);
+            let other = t.battlefield(P1, "Hill Giant");
             cast_resolve(t, P0, n, &[obj(leech), obj(d.0)]);
             has(
                 &slot_from_end(t, 1),
@@ -135,9 +136,10 @@ fn your_creature_deals_the_damage() {
             );
             has(
                 &slot_from_end(t, 0),
-                &[obj(d.0)],
+                &[obj(d.0), obj(other)],
                 &[obj(leech), obj(w), obj(d.1), pl(P1)],
             );
+            assert_eq!(target_range(t), (0, 1), "up to one");
             assert_eq!(pt(t, leech), (5, 5), "no other instant or sorcery");
             assert_eq!(damage(t, d.0), 5);
             assert_eq!(t.life(P0), 23, "the creature (lifelink) dealt it");
@@ -179,6 +181,7 @@ fn your_creature_deals_the_damage() {
                 &[obj(d.0), obj(w)],
                 &[obj(leech), obj(d.1), pl(P1)],
             );
+            assert_eq!(target_range(t), (0, 1), "up to one");
             assert_eq!(pt(t, leech), (7, 5));
             assert_eq!((damage(t, d.0), t.life(P0)), (7, 27), "7 by the creature");
             after_turn(t);
@@ -627,10 +630,15 @@ fn damage_by_choice_chance_or_trigger() {
             t.answer_targets(P0, &[obj(d.0)]);
             t.resolve_all();
             offers(t, &[obj(d.0), obj(w), obj(other)], &[obj(d.1), pl(P1)]);
+            assert_eq!(target_range(t), (0, 1), "up to one");
             assert_eq!(hurts(t, &[obj(d.0), obj(d.1), pl(P1)]), vec![6, 0, 0]);
             // Another creature becoming tapped does nothing; up to one: none.
             t.g.untap(other);
             t.g.tap(other);
+            t.answer_targets(P0, &[obj(d.0)]);
+            t.resolve_all();
+            assert_eq!(hurt(t, obj(d.0)), 6, "not this creature");
+            t.clear_answers();
             t.g.untap(w);
             t.g.tap(w);
             t.answer_targets(P0, &[]);

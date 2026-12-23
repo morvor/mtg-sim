@@ -426,13 +426,18 @@ fn vg5_modal_counter_spells() {
                 let mut t = TestGame::new(2);
                 let [a, b, big] = ["Grizzly Bears", "Wall of Ice", "Balduvian Barbarians"]
                     .map(|x| t.graveyard(P0, x));
+                let third = t.graveyard(P0, "Llanowar Elves");
                 let theirs = t.graveyard(P1, "Grizzly Bears");
                 let axe = t.graveyard(P0, "Bonesplitter");
                 let s = pay(&mut t, P0, n);
                 t.answer_targets(P0, &[obj(a), obj(b)][..k]);
                 t.cast(P0, s).modes(&[1]).go();
                 assert_eq!(target_range(&t), (0, 2));
-                offers(&t, &[obj(a), obj(b)], &[obj(big), obj(theirs), obj(axe)]);
+                offers(
+                    &t,
+                    &[obj(a), obj(b), obj(third)],
+                    &[obj(big), obj(theirs), obj(axe)],
+                );
                 t.resolve_all();
                 assert_eq!([a, b].map(|x| t.on_battlefield(x)), [k > 0, k > 1]);
                 assert_eq!([a, b].map(|x| plus(&t, x)), [0, 0], "no counters");

@@ -76,6 +76,16 @@ fn creatures_that_enter_with_counted_counters() {
             kill(t, one);
             let c = t.enter(P0, n);
             has_n(t, c, 1, (3, 3));
+            // "When this creature dies, you draw X cards and you lose X life, where X is the
+            // number of +1/+1 counters on it."
+            let before = (t.hand_size(P0), t.life(P0));
+            let another = t.battlefield(P0, "Grizzly Bears");
+            kill(t, another);
+            t.resolve_all();
+            assert_eq!((t.hand_size(P0), t.life(P0)), before, "another creature");
+            kill(t, c);
+            t.resolve_all();
+            assert_eq!((t.hand_size(P0), t.life(P0)), (before.0 + 1, before.1 - 1));
         }),
         // "This creature enters with a number of +1/+1 counters on it equal to the number of
         // land cards in all graveyards."
@@ -227,7 +237,12 @@ fn creatures_that_enter_with_counters_if_cast_so() {
         // "Adamant — If at least three green mana was spent to cast this spell, ... / This
         // creature can't be blocked by creatures with power 2 or less."
         ("Garenbrig Paladin", |t, n| {
-            adamant(t, n, "Forest", "Swamp", (4, 4))
+            adamant(t, n, "Forest", "Swamp", (4, 4));
+            *t = TestGame::new(2);
+            let c = t.battlefield(P0, n);
+            let [two, three] = ["Grizzly Bears", "Hill Giant"].map(|m| t.battlefield(P1, m));
+            declared(t, &[c]);
+            assert!(!t.g.can_block(two, c) && t.g.can_block(three, c));
         }),
         // "Haste / Adamant — If at least three red mana was spent to cast this spell, ..."
         ("Embereth Paladin", |t, n| {
@@ -359,7 +374,13 @@ fn creatures_with_counters_have_keywords() {
             let v = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             put(t, b, "+1/+1", 10);
-            put(t, v, "+1/+1", 9);
+            // Flying and vigilance at four.
+            put(t, v, "+1/+1", 3);
+            assert!(!kw(t, v, K::Flying) && !kw(t, v, K::Vigilance));
+            put(t, v, "+1/+1", 1);
+            works(t, v, &[K::Flying, K::Vigilance]);
+            assert!(!kw(t, b, K::Flying) && !kw(t, b, K::Vigilance));
+            put(t, v, "+1/+1", 5);
             put(t, v, "charge", 10);
             assert!(!kw(t, v, K::Indestructible), "nine");
             put(t, v, "+1/+1", 1);
@@ -517,6 +538,8 @@ fn granted_abilities_that_put_counters() {
             next_main(t, P1);
             tap(t, b.mine);
             assert_eq!(plus(t, b.mine), 1, "your turns");
+            tap(t, b.theirs);
+            assert_eq!(plus(t, b.theirs), 0, "P1's creature on P1's turn");
             next_main(t, P0);
             tap(t, b.mine);
             assert_eq!(plus(t, b.mine), 2, "each of your turns");
@@ -607,12 +630,24 @@ fn granted_abilities_that_put_counters() {
         ("Gourmand's Talent", |t, n| {
             let b = board(t);
             let g = t.battlefield(P0, n);
+            // Artifacts you control are Foods during your turn.
+            let food = |t: &TestGame, id| t.obj_now(id).chars.has_subtype("Food");
+            t.g.recompute();
+            assert!(food(t, b.rock) && !food(t, b.their_rock) && !food(t, b.mine));
             t.lands(P0, "Forest", 3);
             act(t, P0, g, "level 2", &[]).expect("level 2");
             t.resolve_all();
             t.g.gain_life(P0, 1);
             t.resolve_all();
-            assert_eq!(tokens(t, P0, "Raccoon").len(), 1);
+            assert_tokens(
+                t,
+                P0,
+                1,
+                "Raccoon",
+                Some((3, 3)),
+                &[types::Color::Green],
+                types::CardType::Creature,
+            );
             assert_eq!(plus(t, b.mine), 0, "level 2");
             t.lands(P0, "Forest", 4);
             act(t, P0, g, "level 3", &[]).expect("level 3");
@@ -626,6 +661,8 @@ fn granted_abilities_that_put_counters() {
             assert_eq!(plus(t, b.mine), 0);
             // Each turn: an opponent's too.
             after_turn(t);
+            t.g.recompute();
+            assert!(!food(t, b.rock), "your turn");
             let r = tokens(t, P0, "Raccoon")[0];
             t.g.gain_life(P1, 1);
             t.resolve_all();
@@ -643,6 +680,12 @@ fn granted_abilities_that_put_counters() {
             t.g.gain_life(P0, 1);
             t.resolve_all();
             assert_eq!((plus(t, b.mine), plus(t, b.other)), (2, 2));
+            // "{2}, {T}, Sacrifice this artifact: You gain 3 life."
+            let life = t.life(P0);
+            act(t, P0, b.rock, "gain 3 life", &[]).expect("a Food");
+            assert!(!t.on_battlefield(b.rock));
+            t.resolve_all();
+            assert_eq!(t.life(P0), life + 3);
         }),
         // "Sliver creatures you control have "Whenever this creature deals combat damage to
         // a player, put a +1/+1 counter on it.""
@@ -703,6 +746,7 @@ fn costs_reduced_by_counters() {
                 let m = t.battlefield(P0, "Hill Giant");
                 let o = t.battlefield(P0, "Hill Giant");
                 let w = t.battlefield(P1, "Wall of Stone");
+                let [rock, their_rock] = [P0, P1].map(|p| obj(t.battlefield(p, "Voltaic Key")));
                 for (c, k) in [(m, mine), (o, other), (w, theirs)] {
                     if k > 0 {
                         put(t, c, kind, k);
@@ -719,8 +763,8 @@ fn costs_reduced_by_counters() {
                     assert_eq!(untapped_lands(t, P0), 0);
                 }
                 let s = slots(t, 2);
-                slot_offers(&s[0], &[obj(m), obj(o)], &[obj(w)]);
-                slot_offers(&s[1], &[obj(w)], &[obj(m), obj(o)]);
+                slot_offers(&s[0], &[obj(m), obj(o)], &[obj(w), rock]);
+                slot_offers(&s[1], &[obj(w)], &[obj(m), obj(o), their_rock]);
                 t.resolve_all();
                 let power = pt(t, m).0;
                 assert_eq!(damage(t, w), power);

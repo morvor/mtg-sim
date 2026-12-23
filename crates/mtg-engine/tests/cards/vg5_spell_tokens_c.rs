@@ -5,9 +5,10 @@
 //! abilities do, and keywords that end with the turn.
 
 use super::vg5_p1p1_common::*;
+use super::vg5_spell_tokens::cast_for;
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
@@ -52,6 +53,12 @@ fn tokens_with_damage_or_costs() {
             t.activate(P0, g, 1, &[]).expect("another turn");
             t.resolve_all();
             made(t, 2, "Wolf", (2, 2), &[Green]);
+            // "When Garruk has two or fewer loyalty counters on him, transform him."
+            let giant = t.battlefield(P1, "Hill Giant");
+            hit(t, giant, obj(g), 1);
+            t.resolve_all();
+            assert_eq!(t.counters(g, "loyalty"), 2);
+            assert_eq!(t.obj_now(g).chars.name, "Garruk, the Veil-Cursed");
         }),
         // "Spree / + {3} — Create a 2/2 white Spirit creature token with flying. / + {1} —
         // Counter target spell unless its controller pays {2}."
@@ -513,6 +520,16 @@ fn choose_to_destroy_or_create_tokens() {
             assert_eq!((pt(t, m[0]), pt(t, m[1])), ((2, 2), (2, 2)), "prowess");
             after_turn(t);
             assert_eq!(pt(t, m[0]), (1, 1));
+            // "This spell costs {2} less to cast if you've cast another spell this turn."
+            *t = TestGame::new(2);
+            cast_resolve(t, P0, "Ornithopter", &[]);
+            next_main(t, P0);
+            cast_resolve(t, P1, "Shock", &[pl(P0)]);
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "3W", &[]);
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "1W", &[]);
+            made(t, 4, "Monk", (1, 1), &[White]);
         }),
         // "Choose one — • Destroy target creature with flying. • Destroy target enchantment.
         // • Create a 2/2 black and green Elf creature token."

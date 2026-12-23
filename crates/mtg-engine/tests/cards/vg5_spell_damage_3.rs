@@ -509,6 +509,7 @@ fn both_modes() {
             assert_eq!((pt(t, v), pt(t, w)), ((3, 2), (6, 4)));
             *t = TestGame::new(2);
             let (v, w, b, theirs) = setup(t);
+            let rock = t.battlefield(P1, "Sol Ring");
             cast_modes(t, n, &[1], &[obj(v), obj(b)]);
             has(
                 &slot_from_end(t, 1),
@@ -518,7 +519,7 @@ fn both_modes() {
             has(
                 &slot_from_end(t, 0),
                 &[obj(b), obj(w), obj(theirs)],
-                &[obj(v), pl(P1)],
+                &[obj(v), obj(rock), pl(P1)],
             );
             assert_eq!(hurts(t, &[obj(b), obj(w), obj(v)]), vec![3, 0, 0]);
             assert_eq!(pt(t, v), (3, 2), "only the second mode");

@@ -316,7 +316,8 @@ fn keyword_works(t: &mut TestGame, id: ObjectId, k: KeywordKind) {
             assert!(b.iter().all(|b| t.g.is_blocking(*b)), "by two creatures");
         }
         K::Vigilance | K::Haste | K::Lifelink | K::DoubleStrike => {
-            assert_eq!(tapped(t, id), k != K::Vigilance, "{k:?}: attacking taps it");
+            let taps = !kw(t, id, K::Vigilance);
+            assert_eq!(tapped(t, id), taps, "{k:?}: attacking taps it");
             t.advance_to(me, Step::EndOfCombat);
             let times = if k == K::DoubleStrike { 2 } else { 1 };
             assert_eq!(t.life(foe), theirs - times * power, "{k:?}: unblocked");

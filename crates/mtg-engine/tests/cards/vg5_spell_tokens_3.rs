@@ -249,6 +249,7 @@ fn a_token_for_each_card_or_permanent_of_each_player() {
                 let id = t.battlefield(p, name);
                 t.g.objects[id.0 as usize].is_commander = true;
             }
+            t.battlefield(P0, "Ancient Brontodon"); // not a commander
             flash_back(t, n, "2RR", &[]);
             predefined(t, P0, 1, "Treasure");
         }),
@@ -279,12 +280,17 @@ fn a_token_for_each_card_or_permanent_of_each_player() {
         ("Eccentric Pestfinder // Turn Stones", |t, n| {
             cr!("723.3a", "723.3c", "700.4");
             *t = TestGame::new(3);
-            let e = t.battlefield(P0, n);
             t.g.gain_life(P0, 1);
-            t.advance_to(P0, Step::End);
+            t.advance_to(P1, Step::PrecombatMain);
+            let e = t.battlefield(P0, n);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(t.obj_now(e).prepared.is_none(), "not this turn");
+            t.advance_to(P2, Step::PrecombatMain);
+            t.g.gain_life(P0, 1);
+            t.advance_to(P2, Step::End);
             t.resolve_all();
             assert!(t.obj_now(e).prepared.is_some(), "you gained life this turn");
-            t.advance_to(P1, Step::Upkeep);
             t.advance_to(P0, Step::PrecombatMain);
             let copy = t.obj_now(e).prepared.unwrap();
             cast_for(t, copy, CastMethod::Normal, "BG", &[]);
@@ -294,9 +300,9 @@ fn a_token_for_each_card_or_permanent_of_each_player() {
             assert_eq!((ntok(t, P1), ntok(t, P2)), (0, 0));
             t.g.move_object(ts[0], Zone::Exile, MoveCause::Effect, None);
             t.resolve_all();
-            assert_eq!(t.life(P0), 21, "exiled, not dead");
+            assert_eq!(t.life(P0), 22, "exiled, not dead");
             kill(t, ts[1]);
-            assert_eq!((t.life(P0), t.life(P1)), (22, 20));
+            assert_eq!((t.life(P0), t.life(P1)), (23, 20));
         }),
         // "Join forces — Starting with you, each player may pay any amount of mana. Each
         // player creates X 1/1 white Soldier creature tokens, where X is the total amount of
@@ -819,6 +825,7 @@ fn a_creature_changed_and_a_token() {
             let w = t.battlefield(P0, "Grizzly Bears");
             let c = t.battlefield(P1, "Craw Wurm");
             let d = t.battlefield(P1, "Grizzly Bears");
+            let rocks = [P0, P1].map(|p| obj(t.battlefield(p, "Sol Ring")));
             let from = target_choices(t, P0).len();
             cast_resolve(t, P0, n, &[obj(g), obj(c)]);
             let ch = target_choices(t, P0)[from..].to_vec();
@@ -827,6 +834,9 @@ fn a_creature_changed_and_a_token() {
             assert!(!ch[0].contains(&obj(c)) && !ch[0].contains(&obj(d)));
             assert!(ch[1].contains(&obj(c)) && ch[1].contains(&obj(d)));
             assert!(!ch[1].contains(&obj(g)) && !ch[1].contains(&obj(w)));
+            for s in &ch {
+                assert!(rocks.iter().all(|r| !s.contains(r)), "creatures");
+            }
             assert_eq!(damage(t, c), 3, "the Giant's power");
             assert_eq!(damage(t, g), 0, "it isn't a fight");
             assert!(t.on_battlefield(d) && damage(t, d) == 0);
@@ -868,6 +878,7 @@ fn a_creature_changed_and_a_token() {
             cast_resolve(t, P1, "Lightning Bolt", &[obj(theirs)]);
             let o = target_choices(t, P1).pop().unwrap();
             assert!(!o.contains(&obj(b)) && o.contains(&obj(other)));
+            assert!(!t.on_battlefield(theirs), "ward is only the creature's");
             after_turn(t);
             assert!(!kw(t, b, K::Hexproof));
             assert_eq!(pt(t, b), (7, 5));

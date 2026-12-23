@@ -638,6 +638,12 @@ fn vg5_damage_prevented_by_statics() {
             act(t, P1, pipe, "2 damage", &[obj(pixies)]).expect("{1}, {T}, Sacrifice");
             t.resolve_all();
             assert_eq!(damage(t, pixies), 4);
+            // "This creature can't be blocked by artifact creatures."
+            *t = TestGame::new(2);
+            let pixies = t.battlefield(P0, n);
+            let [golem, giant] = ["Stone Golem", "Hill Giant"].map(|m| t.battlefield(P1, m));
+            declared(t, &[pixies]);
+            assert!(!t.g.can_block(golem, pixies) && t.g.can_block(giant, pixies));
         }),
         ("Desert Nomads", |t, n| {
             // "Prevent all damage that would be dealt to this creature by Deserts."

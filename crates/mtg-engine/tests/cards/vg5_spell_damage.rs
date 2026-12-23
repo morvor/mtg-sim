@@ -6,6 +6,7 @@
 //! condition. The helpers at the top are shared by the `vg5_spell_damage_*` files.
 
 use super::vg5_common::*;
+pub use super::vg5_damage_common::target_range;
 use mtg_engine::card::card;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind as K;
@@ -371,6 +372,15 @@ fn damage_to_any_target() {
             assert_eq!(hurts(t, &[pl(P1), obj(w)]), vec![2, 0]);
             assert!(t.g.can_block_at_all(w));
             assert_eq!(tokens(t, P0, "Incubator").len(), 1);
+            // A planeswalker that becomes a creature later in the turn can block: it was no
+            // creature when it was dealt the damage.
+            *t = TestGame::new(2);
+            let d = dummies(t);
+            cast_resolve(t, P0, n, &[obj(d.1)]);
+            let gift = t.battlefield(P1, "Luxior, Giada's Gift");
+            t.g.attach(gift, obj(d.1));
+            t.g.recompute();
+            assert!(is_a(t, d.1, CardType::Creature) && t.g.can_block_at_all(d.1));
         }),
         // "As an additional cost to cast this spell, sacrifice a permanent. Foundry Helix
         // deals 4 damage to any target. If the sacrificed permanent was an artifact, you
@@ -436,6 +446,9 @@ fn damage_to_any_target() {
             cast_resolve(t, P0, "Mending Hands", &[obj(d.0)]);
             cast_resolve(t, P0, n, &[obj(d.0)]);
             assert_eq!(hurt(t, obj(d.0)), 5, "5, unpreventable");
+            // The shield is still there, for another source's damage.
+            cast_resolve(t, P0, "Shock", &[obj(d.0)]);
+            assert_eq!(hurt(t, obj(d.0)), 5, "only that damage");
             cast_resolve(t, P0, "Mending Hands", &[pl(P1)]);
             cast_resolve(t, P0, n, &[pl(P1)]);
             assert_eq!(hurt(t, pl(P1)), 2 + 5, "a player too");
@@ -470,6 +483,7 @@ fn damage_to_any_target() {
                 &[obj(g), obj(d.0), obj(mine)],
                 &[pl(P0), pl(P1), obj(d.1), obj(d.2)],
             );
+            assert_eq!(target_range(t), (0, 1), "up to one");
             assert_eq!(hurts(t, &[pl(P1), obj(g), obj(d.0)]), vec![3, 0, 0]);
             assert!(tapped(t, g) && !tapped(t, d.0) && !tapped(t, mine));
             // One creature may be both targets.

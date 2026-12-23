@@ -281,6 +281,11 @@ fn x_tokens() {
             cast_x_for(t, copy, CastMethod::Normal, 2, "4U");
             assert!(t.obj_now(j).prepared.is_none());
             assert_eq!(ntok(t, P0), 2);
+            assert_eq!(
+                t.graveyard_size(P0),
+                2,
+                "\"When Jadzi enters\", not the tokens"
+            );
             let ts = toks(t, P0, 2, tok(&["Fractal"], (2, 2), &[Blue, Green], &[]));
             assert!(ts.iter().all(|x| t.counters(*x, "+1/+1") == 2));
             assert_eq!(t.counters(mine, "+1/+1"), 2, "each Fractal");
