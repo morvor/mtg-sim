@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub use super::structure_activated_2::act;
+pub use super::structure_activated_6::entity_choices;
 pub use super::vg3_common::*;
 pub use mtg_engine::decision::{Action, Answer, Decision, SpecialAction};
 pub use mtg_engine::events::{Event, MoveCause};
@@ -33,10 +34,45 @@ pub fn set_life(t: &mut TestGame, p: PlayerId, n: i32) {
     t.g.players[p.idx()].life = n;
 }
 
-/// Asserts that P0's last target choice offered all of `yes` and none of `no`.
+/// Asserts that P0's last target choice was of exactly one target, and offered all of `yes`
+/// and none of `no`.
 pub fn offers(t: &TestGame, yes: &[Entity], no: &[Entity]) {
+    offers_n(t, (1, 1), yes, no);
+}
+
+/// `offers` for a choice of `n.0` to `n.1` targets ("up to").
+pub fn offers_n(t: &TestGame, n: (u32, u32), yes: &[Entity], no: &[Entity]) {
     let c = target_choices(t, P0).pop().expect("a target choice");
     among(t, &c, yes, no);
+    assert_eq!(bounds(t).last(), Some(&n), "how many targets");
+}
+
+/// The (min, max) of each target choice so far.
+pub fn bounds(t: &TestGame) -> Vec<(u32, u32)> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseTargets { min, max, .. } => Some((min, max)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Another creature of P0's enters: nothing triggers ("when this enters"). It's exiled.
+pub fn another_enters(t: &mut TestGame) {
+    let c = t.enter(P0, "Memnite");
+    t.settle();
+    assert_eq!(t.stack_len(), 0, "another creature entered");
+    t.g.move_object(c, Zone::Exile, MoveCause::Effect, None);
+}
+
+/// Another creature of P0's dies: nothing triggers ("when this leaves" or "dies").
+pub fn another_dies(t: &mut TestGame) {
+    let c = t.battlefield(P0, "Memnite");
+    t.g.destroy(c, None);
+    t.settle();
+    assert!(!t.on_battlefield(c));
+    assert_eq!(t.stack_len(), 0, "another creature died");
 }
 
 /// Asserts that `c` holds all of `yes` and none of `no`.
@@ -101,6 +137,13 @@ pub fn bolt(t: &mut TestGame, p: PlayerId, to: Entity) {
 /// A source `src` deals `n` noncombat damage to `to`; what triggers resolves.
 pub fn hits(t: &mut TestGame, src: ObjectId, to: Entity, n: u32) {
     t.g.deal_damage(src, to, n, false);
+    t.resolve_all();
+}
+
+/// Combat damage that `src` deals to its controller, P0 (redirected, say): "a player" is you
+/// too. What triggers resolves.
+pub fn combat_hits_you(t: &mut TestGame, src: ObjectId, n: u32) {
+    t.g.deal_damage(src, pl(P0), n, true);
     t.resolve_all();
 }
 

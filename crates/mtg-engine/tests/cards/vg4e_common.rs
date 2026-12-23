@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub use super::vg4a_common::*;
+pub use super::vg4d_common::{another_enters, bounds, offers, offers_n};
 use mtg_engine::events::Event;
 use mtg_engine::*;
 
@@ -111,6 +112,77 @@ pub fn swing_next_turn(t: &mut TestGame, attackers: &[ObjectId]) {
     swing(t, attackers);
 }
 
+/// Another creature of P0's attacks P1 alone in a new turn: nothing triggers ("whenever this
+/// attacks"). It's exiled.
+pub fn another_attacks(t: &mut TestGame) {
+    my_next_main(t);
+    let o = t.battlefield(P0, "Hill Giant");
+    let k = attack_to(t, &[(o, pl(P1))], &[], Step::DeclareAttackers);
+    assert_eq!(k, 0, "another creature attacks");
+    exile_it(t, o);
+}
+
+/// The most that `p` could choose in their last choice among entities.
+pub fn choice_max(t: &TestGame, p: PlayerId) -> u32 {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(q, d)| match d {
+            Decision::ChooseEntities { max, .. } if q == p => Some(max),
+            _ => None,
+        })
+        .expect("no choice")
+}
+
+/// Asserts that P1 has `hand` cards in hand and none in the graveyard, and wasn't asked to
+/// scry or surveil: what the ability did, it did for P0 only.
+pub fn only_you(t: &TestGame, hand: usize) {
+    let sizes = (t.hand_size(P1), t.graveyard_size(P1));
+    assert_eq!(sizes, (hand, 0), "P1's hand and graveyard");
+    let looks = |d: &Decision| matches!(d, Decision::Scry { .. } | Decision::Surveil { .. });
+    assert!(!t.asked().iter().any(|(p, d)| *p == P1 && looks(d)));
+}
+
+/// A three-player game with `n` on P0's battlefield. P1 and P2 each have a creature, an
+/// artifact, two cards in hand and a creature card in the graveyard.
+pub fn two_opponents(n: &str) -> (TestGame, ObjectId) {
+    let mut t = TestGame::new(3);
+    let c = t.battlefield(P0, n);
+    for p in [P1, P2] {
+        t.battlefield(p, "Llanowar Elves");
+        t.battlefield(p, "Sol Ring");
+        t.hand(p, "Grizzly Bears");
+        t.hand(p, "Forest");
+        t.graveyard(p, "Hill Giant");
+    }
+    (t, c)
+}
+
+/// `c` attacks P2, unblocked, in a game made by `two_opponents`: what the ability does to
+/// "that player" (the one dealt the damage) or to the defending player happens to P2's cards
+/// or permanents and to nothing of P1's.
+pub fn only_p2(t: &mut TestGame, c: ObjectId) {
+    let has = |t: &TestGame, p: PlayerId| {
+        let pl = t.g.player(p);
+        let permanents = t.g.permanents().filter(|o| o.controller == p).count();
+        [
+            pl.hand.len(),
+            pl.graveyard.len(),
+            pl.library.len(),
+            permanents,
+        ]
+    };
+    let before = [P1, P2].map(|p| has(t, p));
+    combat(t, &[(c, pl(P2))], &[]);
+    let after = [P1, P2].map(|p| has(t, p));
+    assert_eq!(
+        (after[0], t.life(P1)),
+        (before[0], 20),
+        "the other opponent"
+    );
+    assert_ne!(after[1], before[1], "that player");
+}
+
 /// How many abilities trigger as `n` damage (combat damage or not) is dealt by `src` to `to`.
 pub fn fires(t: &mut TestGame, src: ObjectId, to: Entity, n: u32, combat: bool) -> usize {
     assert_eq!(waiting(t), 0);
@@ -137,28 +209,35 @@ pub const OPPONENT: Also = Also { you: 0, battle: 0 };
 /// Checks what sets off a "whenever [a creature] deals combat damage to a player" ability.
 /// `mk` makes a game where the ability's condition is true (and its targets exist), with
 /// the creature. It must trigger once for combat damage to an opponent (as `also` says for
-/// other recipients) and not for: noncombat damage by the same creature to the same player,
-/// combat damage to a creature or a planeswalker, or another creature's combat damage.
+/// other recipients) and not for: noncombat damage by the same creature to the same player or
+/// a battle, combat damage to a creature or a planeswalker, or another creature's combat
+/// damage.
 pub fn only_combat_damage(also: Also, mk: &dyn Fn() -> (TestGame, ObjectId)) {
     let run = |what: &str, combat: bool| {
         let (mut t, src) = mk();
+        let battle = |t: &mut TestGame| {
+            t.answer_choose(P0, &[pl(P1)]);
+            let b = etb(t, P0, "Invasion of Segovia");
+            t.clear_answers();
+            obj(b)
+        };
         let (src, to) = match what {
             "opponent" => (src, pl(P1)),
+            "second opponent" => (src, pl(P2)),
             "you" => (src, pl(P0)),
             "creature" => (src, obj(t.battlefield(P1, "Ancient Brontodon"))),
             "planeswalker" => (src, obj(t.battlefield(P1, "Ajani Goldmane"))),
-            "battle" => {
-                t.answer_choose(P0, &[pl(P1)]);
-                let b = etb(&mut t, P0, "Invasion of Segovia");
-                t.clear_answers();
-                (src, obj(b))
-            }
+            "battle" => (src, battle(&mut t)),
             "another" => (t.battlefield(P0, "Hill Giant"), pl(P1)),
+            "another, battle" => (t.battlefield(P0, "Hill Giant"), battle(&mut t)),
             _ => unreachable!(),
         };
         fires(&mut t, src, to, 1, combat)
     };
     assert_eq!(run("opponent", true), 1, "combat damage to an opponent");
+    if mk().0.g.players.len() > 2 {
+        assert_eq!(run("second opponent", true), 1, "to another opponent");
+    }
     assert_eq!(run("you", true), also.you, "combat damage to you");
     assert_eq!(
         run("battle", true),
@@ -166,16 +245,18 @@ pub fn only_combat_damage(also: Also, mk: &dyn Fn() -> (TestGame, ObjectId)) {
         "combat damage to a battle"
     );
     assert_eq!(run("opponent", false), 0, "noncombat damage");
+    assert_eq!(run("battle", false), 0, "noncombat damage to a battle");
     assert_eq!(run("creature", true), 0, "combat damage to a creature");
     assert_eq!(run("planeswalker", true), 0, "to a planeswalker");
     assert_eq!(run("another", true), 0, "another creature's damage");
+    assert_eq!(run("another, battle", true), 0, "another's, to a battle");
 }
 
 /// `only_combat_damage` for "whenever ~ deals combat damage to a player", with nothing but
 /// the card on the battlefield.
 pub fn plain_trigger(n: &str) {
     only_combat_damage(PLAYER, &|| {
-        let mut t = TestGame::new(2);
+        let mut t = TestGame::new(3);
         let c = t.battlefield(P0, n);
         (t, c)
     });
@@ -224,6 +305,25 @@ pub fn was_revealed(t: &TestGame, id: ObjectId) -> bool {
         matches!(e, Event::Custom { name: n, obj: Some(o), .. }
             if n == mtg_engine::reveal::REVEALED && t.g.obj(*o).chars.name == name)
     })
+}
+
+/// The players who revealed a card this turn, each once.
+pub fn revealed_by(t: &TestGame) -> Vec<PlayerId> {
+    let mut v: Vec<PlayerId> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Custom {
+                    name,
+                    player: Some(p),
+                    ..
+                } if name == mtg_engine::reveal::REVEALED => Some(*p),
+                _ => None,
+            })
+            .collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// The damage dealt this turn by `src` to `to`, noncombat only.

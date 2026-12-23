@@ -6,18 +6,6 @@
 
 use super::vg4d_common::*;
 
-/// The (min, max) of P0's last target choice.
-fn bounds(t: &TestGame) -> (u32, u32) {
-    t.asked()
-        .into_iter()
-        .rev()
-        .find_map(|(_, d)| match d {
-            Decision::ChooseTargets { min, max, .. } => Some((min, max)),
-            _ => None,
-        })
-        .expect("a target choice")
-}
-
 /// Whether `id` has an activated ability with `text`.
 fn has_act(t: &TestGame, id: ObjectId, text: &str) -> bool {
     t.obj_now(id).chars.abilities.iter().any(|a| {
@@ -60,6 +48,9 @@ fn damage_when_you_cycle_this_card() {
             t.resolve_all();
             assert_eq!((t.hand_size(P0), lives(t)), (2, vec![20, 20]));
             discards_plainly(t, n);
+            // Another card is cycled.
+            cycle(t, "Barren Moor", &["Swamp"]);
+            assert_eq!(t.stack_len(), 1, "only the cycling ability");
         }),
         // "Cycling {2}{R}"
         // "When you cycle this card, you may have it deal 1 damage to each creature."
@@ -172,38 +163,46 @@ fn damage_when_it_enters_to_targets() {
         // "When this creature enters, it deals X damage to target creature or planeswalker an
         // opponent controls, where X is the number of creature cards in your graveyard."
         ("Ossuary Rats", |t, n| {
-            for c in ["Grizzly Bears", "Memnite", "Lightning Bolt"] {
+            *t = TestGame::new(3);
+            for c in ["Grizzly Bears", "Memnite", "Craw Wurm", "Lightning Bolt"] {
                 t.graveyard(P0, c);
             }
             t.graveyard(P1, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
-            let pw = t.battlefield(P1, "Ajani Goldmane");
+            let pw = t.battlefield(P2, "Ajani Goldmane");
             let mine = t.battlefield(P0, "Craw Wurm");
             let my_pw = t.battlefield(P0, "Ugin, the Spirit Dragon");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(w)]);
             etb(t, P0, n);
-            offers(t, &[obj(w), obj(pw)], &[obj(mine), obj(my_pw), pl(P1)]);
-            assert_eq!(damage(t, w), 2, "two creature cards in your graveyard");
+            offers(
+                t,
+                &[obj(w), obj(pw)],
+                &[obj(mine), obj(my_pw), obj(r), pl(P1)],
+            );
+            assert_eq!(damage(t, w), 3, "three creature cards in your graveyard");
             t.answer_targets(P0, &[obj(pw)]);
             etb(t, P0, n);
-            assert_eq!(t.counters(pw, "loyalty"), 2);
+            assert_eq!(t.counters(pw, "loyalty"), 1);
+            another_enters(t);
         }),
         // "When this Vehicle enters, it deals X damage to up to one target creature, where X
         // is twice the number of Vehicles you control."
         ("Sky Cycle", |t, n| {
             t.battlefield(P0, "Smuggler's Copter");
-            t.battlefield(P0, "Sol Ring");
+            t.battlefield(P0, "Mobile Garrison");
+            let r = t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Smuggler's Copter");
             let w = t.battlefield(P1, "Ancient Brontodon");
             let b = t.battlefield(P0, "Grizzly Bears");
             t.answer_targets(P0, &[obj(w)]);
             etb(t, P0, n);
-            offers(t, &[obj(w), obj(b)], &[pl(P1)]);
-            assert_eq!(bounds(t), (0, 1), "up to one");
-            assert_eq!(damage(t, w), 4, "twice two Vehicles");
+            offers_n(t, (0, 1), &[obj(w), obj(b)], &[obj(r), pl(P1)]);
+            assert_eq!(damage(t, w), 6, "twice three Vehicles");
             t.answer_targets(P0, &[]);
             etb(t, P0, n);
-            assert_eq!((damage(t, w), damage(t, b)), (4, 0), "no target");
+            assert_eq!((damage(t, w), damage(t, b)), (6, 0), "no target");
+            another_enters(t);
         }),
         // "Lifelink"
         // "When this creature enters, it deals damage equal to the number of Swamps you control
@@ -222,37 +221,44 @@ fn damage_when_it_enters_to_targets() {
             offers(t, &[obj(w), obj(c), obj(pw), pl(P0), pl(P1)], &[obj(r)]);
             assert_eq!(damage(t, w), 3, "three Swamps you control");
             assert_eq!(lives(t), [23, 20], "lifelink");
+            another_enters(t);
         }),
         // "When this Spacecraft enters, it deals damage equal to the number of artifacts you
         // control to target creature an opponent controls."
         ("Warmaker Gunship", |t, n| {
+            *t = TestGame::new(3);
             t.battlefield(P0, "Sol Ring");
             let m = t.battlefield(P0, "Memnite");
             t.battlefield(P0, "Forest");
             t.battlefield(P1, "Sol Ring");
             let w = t.battlefield(P1, "Craw Wurm");
+            let p2s = t.battlefield(P2, "Craw Wurm");
             let pw = t.battlefield(P1, "Ajani Goldmane");
             t.answer_targets(P0, &[obj(w)]);
             etb(t, P0, n);
-            offers(t, &[obj(w)], &[obj(m), obj(pw), pl(P1)]);
+            offers(t, &[obj(w), obj(p2s)], &[obj(m), obj(pw), pl(P1)]);
             assert_eq!(damage(t, w), 3, "it's an artifact too");
+            another_enters(t);
         }),
         // "When this Vehicle enters, it deals damage equal to twice the number of Vehicles you
         // control to target creature or planeswalker an opponent controls."
         ("Surgehacker Mech", |t, n| {
+            *t = TestGame::new(3);
             t.battlefield(P0, "Smuggler's Copter");
             t.battlefield(P0, "Memnite");
             t.battlefield(P1, "Smuggler's Copter");
-            let u = t.battlefield(P1, "Ugin, the Spirit Dragon");
+            let u = t.battlefield(P2, "Ugin, the Spirit Dragon");
             let w = t.battlefield(P1, "Ancient Brontodon");
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(u)]);
             etb(t, P0, n);
-            offers(t, &[obj(u), obj(w)], &[obj(mine), pl(P1)]);
+            offers(t, &[obj(u), obj(w)], &[obj(mine), obj(r), pl(P1)]);
             assert_eq!(t.counters(u, "loyalty"), 3, "twice two Vehicles");
             t.answer_targets(P0, &[obj(w)]);
             etb(t, P0, n);
             assert_eq!(damage(t, w), 6);
+            another_enters(t);
         }),
         // "Vibro-Shock Gauntlets — When Shocker enters, he deals 2 damage to target creature
         // and 2 damage to that creature's controller."
@@ -260,9 +266,10 @@ fn damage_when_it_enters_to_targets() {
             cr!("608.2b", "120.3a");
             let g = t.battlefield(P1, "Hill Giant");
             let mine = t.battlefield(P0, "Hill Giant");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(g)]);
             let s = etb(t, P0, n);
-            offers(t, &[obj(g), obj(mine), obj(s)], &[pl(P1), pl(P0)]);
+            offers(t, &[obj(g), obj(mine), obj(s)], &[obj(r), pl(P1), pl(P0)]);
             assert_eq!((damage(t, g), lives(t)), (2, vec![20, 18]));
             moves(t, s, Zone::Hand(P0));
             t.answer_targets(P0, &[obj(mine)]);
@@ -276,6 +283,7 @@ fn damage_when_it_enters_to_targets() {
             assert_eq!(t.stack_len(), 1);
             moves(t, g, Zone::Hand(P1));
             assert_eq!(lives(t), [18, 18]);
+            another_enters(t);
         }),
         // "Kicker {1}{R}"
         // "When this creature enters, if it was kicked, it deals 2 damage to target creature."
@@ -284,6 +292,7 @@ fn damage_when_it_enters_to_targets() {
             ruling!("Torch Slinger", "If you put a permanent with a kicker ability onto the battlefield without casting it, you can't kick it.");
             let g = t.battlefield(P1, "Hill Giant");
             let mine = t.battlefield(P0, "Hill Giant");
+            let r = t.battlefield(P1, "Sol Ring");
             etb(t, P0, n);
             let c = pay(t, P0, n);
             t.battlefield(P0, "Wastes");
@@ -298,8 +307,9 @@ fn damage_when_it_enters_to_targets() {
             t.answer_targets(P0, &[obj(g)]);
             t.cast(P0, c).kicked(true).go();
             t.resolve_all();
-            offers(t, &[obj(g), obj(mine)], &[pl(P1)]);
+            offers(t, &[obj(g), obj(mine)], &[obj(r), pl(P1)]);
             assert_eq!((damage(t, g), damage(t, mine)), (2, 0));
+            another_enters(t);
         }),
         // "Multikicker {R}"
         // "When this creature enters, it deals damage to target player or planeswalker equal to
@@ -359,6 +369,7 @@ fn damage_when_it_enters_to_targets() {
             let x1 = t.battlefield(P1, "Craw Wurm");
             let w2 = t.battlefield(P2, "Craw Wurm");
             let mine = t.battlefield(P0, "Craw Wurm");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(w1)]);
             t.answer_targets(P0, &[obj(w2)]);
             let c = etb(t, P0, n);
@@ -368,7 +379,7 @@ fn damage_when_it_enters_to_targets() {
                 t,
                 &tc[0],
                 &[obj(w1), obj(x1)],
-                &[obj(w2), obj(mine), obj(c)],
+                &[obj(w2), obj(mine), obj(c), obj(r)],
             );
             among(
                 t,
@@ -376,7 +387,7 @@ fn damage_when_it_enters_to_targets() {
                 &[obj(w2)],
                 &[obj(w1), obj(x1), obj(mine), obj(c)],
             );
-            assert_eq!(bounds(t), (0, 1));
+            assert_eq!(bounds(t), [(0, 1), (0, 1)], "up to one for each");
             let d = |t: &TestGame| [w1, x1, w2, mine].map(|c| damage(t, c));
             assert_eq!(d(t), [3, 0, 3, 0]);
             // No target for one of them.
@@ -386,6 +397,7 @@ fn damage_when_it_enters_to_targets() {
             t.answer_targets(P0, &[obj(w2)]);
             etb(t, P0, n);
             assert_eq!(d(t), [0, 0, 3, 0]);
+            another_enters(t);
         }),
         // "When this Siege enters, it deals 3 damage to any other target and you gain 3
         // life."
@@ -398,12 +410,13 @@ fn damage_when_it_enters_to_targets() {
             let w = t.battlefield(P1, "Craw Wurm");
             let b = t.battlefield(P0, "Grizzly Bears");
             let r = t.battlefield(P1, "Sol Ring");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             let tarkir = t.battlefield(P0, "Invasion of Tarkir");
             t.answer_targets(P0, &[obj(tarkir)]);
             let s = etb(t, P0, n);
             offers(
                 t,
-                &[obj(w), obj(b), obj(tarkir), pl(P0), pl(P1)],
+                &[obj(w), obj(b), obj(pw), obj(tarkir), pl(P0), pl(P1)],
                 &[obj(s), obj(r)],
             );
             assert_eq!(t.counters(tarkir, "defense"), 2, "5 less 3");
@@ -427,17 +440,22 @@ fn damage_when_it_enters_to_targets() {
                 .map(|_| t.battlefield(P1, "Ancient Brontodon"))
                 .collect();
             let mine = t.battlefield(P0, "Ancient Brontodon");
+            let ring = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(w[0]), obj(mine)]);
             let r = cast_x(t, n, 2);
-            offers(t, &[obj(w[0]), obj(w[1]), obj(mine)], &[pl(P1)]);
-            assert_eq!(bounds(t), (0, 2), "up to X");
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(w[0]), obj(w[1]), obj(mine)],
+                &[obj(ring), pl(P1)],
+            );
             let d = |t: &TestGame| [w[0], w[1], mine].map(|c| damage(t, c));
             assert_eq!(d(t), [2, 0, 2], "X to each");
             // Fewer than X.
             moves(t, r, Zone::Exile);
             t.answer_targets(P0, &[obj(w[1])]);
             let r = cast_x(t, n, 3);
-            assert_eq!((bounds(t), d(t)), ((0, 3), [2, 3, 2]));
+            assert_eq!((bounds(t)[1], d(t)), ((0, 3), [2, 3, 2]));
             // Four card types: doubled.
             moves(t, r, Zone::Exile);
             for c in ["Lightning Bolt", "Forest", "Memnite"] {
@@ -450,6 +468,7 @@ fn damage_when_it_enters_to_targets() {
             moves(t, r, Zone::Exile);
             etb(t, P0, n);
             assert_eq!(d(t), [4, 3, 2]);
+            another_enters(t);
         }),
     ]);
 }
@@ -484,6 +503,11 @@ fn damage_when_it_enters_to_everything() {
                 [20, 15, 15],
                 "not only the opponent who was asked"
             );
+            t.answer_choose(P0, &[pl(P1)]);
+            t.answer_yes(P1, false);
+            etb(t, P0, n);
+            assert_eq!(lives(t), [20, 10, 10]);
+            another_enters(t);
         }),
         // "Flash / Reach"
         // "When this creature enters, it deals 2 damage to each creature with flying and each
@@ -499,6 +523,7 @@ fn damage_when_it_enters_to_everything() {
             assert_eq!(lives(t), [18, 18, 18]);
             assert_eq!((damage(t, a), damage(t, mine)), (2, 2));
             assert_eq!((damage(t, g), damage(t, c)), (0, 0), "no flying");
+            another_enters(t);
             // Evoked: it's sacrificed, and it still deals the damage.
             moves(t, c, Zone::Exile);
             next_main(t, P0);
@@ -522,8 +547,10 @@ fn damage_when_it_enters_to_everything() {
             let mine = t.battlefield(P0, "Craw Wurm");
             let pw = t.battlefield(P1, "Ajani Goldmane");
             let u = t.battlefield(P0, "Ugin, the Spirit Dragon");
+            let siege = t.battlefield(P0, "Invasion of Tarkir");
             etb(t, P0, n);
             assert_eq!((damage(t, w), damage(t, mine)), (3, 3));
+            assert_eq!(t.counters(siege, "defense"), 5, "not a battle");
             assert_eq!(
                 (t.counters(pw, "loyalty"), t.counters(u, "loyalty")),
                 (1, 4)
@@ -543,6 +570,8 @@ fn damage_when_it_enters_to_everything() {
                 CardType::Creature,
             );
             assert!(kw(t, d[0], K::Flying));
+            etb(t, P0, "Forest");
+            assert_eq!(all_tokens(t, P0).len(), 2, "put onto the battlefield");
         }),
         // "Ravenous (This creature enters with X +1/+1 counters on it. If X is 5 or more, draw
         // a card when it enters.)"
@@ -561,13 +590,14 @@ fn damage_when_it_enters_to_everything() {
             assert_eq!((damage(t, w), damage(t, mine)), (3, 3));
             assert_eq!(t.counters(pw, "loyalty"), 4, "not a planeswalker");
             assert_eq!(t.hand_size(P0), 0, "X is less than 5");
-            // A counter-doubling effect changes its counters, not X.
+            // An effect that adds a counter changes its counters, not X.
             t.battlefield(P0, "Hardened Scales");
             let c = cast_x(t, n, 5);
             assert_eq!(t.pt(c), (8, 8), "five counters and one more");
             assert_eq!(lives(t), [12, 12, 12], "X is 5");
             assert_eq!(damage(t, w), 8);
             assert_eq!(t.hand_size(P0), 1);
+            another_enters(t);
         }),
         // "Domain — When this creature enters, it deals damage to each opponent equal to the
         // number of basic land types among lands you control."
@@ -585,6 +615,7 @@ fn damage_when_it_enters_to_everything() {
             t.battlefield(P1, "Plains");
             etb(t, P0, n);
             assert_eq!(lives(t), [20, 17, 17], "Island, Forest and Swamp");
+            another_enters(t);
         }),
         // "When this creature enters, it deals damage to each opponent equal to your devotion to
         // red."
@@ -600,16 +631,18 @@ fn damage_when_it_enters_to_everything() {
             t.battlefield(P0, "Shivan Dragon"); // {4}{R}{R}, "{R}: ..."
             t.battlefield(P0, "Boros Reckoner"); // three {R/W}
             t.battlefield(P0, "Moltensteel Dragon"); // {4}{R/P}{R/P}
+            t.battlefield(P0, "Reaper King"); // {2/W}{2/U}{2/B}{2/R}{2/G}
             t.battlefield(P0, "Air Elemental");
             t.battlefield(P1, "Shivan Dragon");
             etb(t, P0, n);
-            assert_eq!(lives(t), [20, 12, 12], "2 + 3 + 2, and its own 1");
+            assert_eq!(lives(t), [20, 11, 11], "2 + 3 + 2 + 1, and its own 1");
+            another_enters(t);
             moves(t, t.named_on_battlefield(n)[0], Zone::Exile);
             // It's gone as the ability resolves.
             let f = t.enter(P0, n);
             t.settle();
             moves(t, f, Zone::Exile);
-            assert_eq!(lives(t), [20, 5, 5], "2 + 3 + 2");
+            assert_eq!(lives(t), [20, 3, 3], "2 + 3 + 2 + 1");
         }),
         // "Players can't gain life." / "Damage can't be prevented."
         // "When this creature enters, it deals damage to each player equal to the number of
@@ -626,6 +659,7 @@ fn damage_when_it_enters_to_everything() {
             cast_resolve(t, P1, "Bandage", &[pl(P1)]);
             etb(t, P0, n);
             assert_eq!(lives(t), [19, 18, 20, 17], "P1's isn't prevented");
+            another_enters(t);
         }),
     ]);
 }
@@ -643,20 +677,25 @@ fn until_end_of_turn_when_it_enters() {
             let nh = t.battlefield(P0, "Vampire Nighthawk");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Craw Wurm");
+            let ring = t.battlefield(P1, "Sol Ring");
+            let art = t.battlefield(P0, "Bonesplitter");
             let g = etb(t, P0, n);
             let later = t.battlefield(P0, "Hill Giant");
+            assert!(!has_act(t, art, TEXT), "creatures");
             assert!(has_act(t, nh, TEXT) && has_act(t, b, TEXT));
             assert!(!has_act(t, g, TEXT), "other creatures");
             assert!(!has_act(t, theirs, TEXT), "you control");
             assert!(!has_act(t, later, TEXT), "it wasn't there");
             act(t, P0, nh, TEXT, &[pl(P1)]).expect("the Nighthawk's ability");
             t.resolve_all();
-            offers(t, &[pl(P0), pl(P1), obj(theirs), obj(b)], &[]);
+            offers(t, &[pl(P0), pl(P1), obj(theirs), obj(b)], &[obj(ring)]);
             assert_eq!(lives(t), [22, 18], "it deals the damage: lifelink");
             assert!(tapped(t, nh));
             act(t, P0, b, TEXT, &[obj(theirs)]).expect("the Bears' ability");
             t.resolve_all();
             assert_eq!(damage(t, theirs), 2);
+            assert!(tapped(t, b));
+            another_enters(t);
             next_turn(t);
             assert!(
                 !has_act(t, nh, TEXT) && !has_act(t, b, TEXT),
@@ -673,12 +712,14 @@ fn until_end_of_turn_when_it_enters() {
             cr!("611.2c", "615.12", "615.7");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let art = t.battlefield(P0, "Bonesplitter");
             cast_resolve(t, P1, "Bandage", &[pl(P1)]);
             let c = etb(t, P0, n);
             let later = t.battlefield(P0, "Hill Giant");
+            another_enters(t);
             assert_eq!((t.pt(b), t.pt(c)), ((4, 4), (7, 7)), "other creatures");
             assert!(kw(t, b, K::Vigilance) && kw(t, b, K::Menace));
-            for x in [theirs, later] {
+            for x in [theirs, later, art] {
                 assert!(!kw(t, x, K::Vigilance) && !kw(t, x, K::Menace));
             }
             assert_eq!((t.pt(theirs), t.pt(later)), ((2, 2), (3, 3)));
@@ -703,6 +744,7 @@ fn until_end_of_turn_when_it_enters() {
             t.answer_targets(P0, &[obj(w)]);
             let c = etb(t, P0, n);
             offers(t, &[obj(w), obj(e), obj(c), pl(P0), pl(P1)], &[obj(r)]);
+            another_enters(t);
             let s = t.battlefield(P1, "Prodigal Pyromancer");
             hits(t, s, pl(P0), 2);
             assert_eq!(t.life(P0), 18, "another recipient");
@@ -728,6 +770,7 @@ fn until_end_of_turn_when_it_enters() {
         ("Subterfuge", |t, n| {
             cr!("115.1", "510.3a", "121.1");
             let g = t.battlefield(P0, "Hill Giant");
+            let other = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Craw Wurm");
             let pw = t.battlefield(P0, "Ajani Goldmane");
             t.answer_targets(P0, &[obj(g)]);
@@ -736,21 +779,37 @@ fn until_end_of_turn_when_it_enters() {
             assert!(kw(t, g, K::Flying) && !kw(t, s, K::Flying));
             hits(t, g, pl(P1), 1);
             assert_eq!(t.hand_size(P0), 0, "not combat damage");
-            swing(t, P1, &[g]);
-            assert_eq!((t.life(P1), t.hand_size(P0)), (16, 3), "3 damage: 3 cards");
+            combat_hits_you(t, g, 2);
+            assert_eq!(t.hand_size(P0), 2, "you're a player too");
+            swing(t, P1, &[g, other]);
+            assert_eq!(
+                (t.life(P1), t.hand_size(P0)),
+                (14, 5),
+                "the Giant's 3 damage"
+            );
             next_main(t, P0);
             assert!(!kw(t, g, K::Flying), "until end of turn");
             let h = t.hand_size(P0);
             swing(t, P1, &[g]);
-            assert_eq!((t.life(P1), t.hand_size(P0)), (13, h));
+            assert_eq!((t.life(P1), t.hand_size(P0)), (11, h));
+            // Combat damage to a creature.
+            next_main(t, P0);
+            let angel = t.battlefield(P1, "Serra Angel");
+            t.answer_targets(P0, &[obj(g)]);
+            etb(t, P0, n);
+            let h = t.hand_size(P0);
+            combat(t, &[(g, pl(P1))], &[(angel, g)]);
+            assert!(t.in_graveyard(P0, "Hill Giant"), "it fought the Angel");
+            assert_eq!((t.life(P1), t.hand_size(P0)), (11, h));
             // An opponent's creature: its controller draws.
             next_main(t, P1);
             t.answer_targets(P0, &[obj(theirs)]);
             etb(t, P0, n);
             let (h, h1) = (t.hand_size(P0), t.hand_size(P1));
             swing(t, P0, &[theirs]);
-            assert_eq!(t.life(P0), 14);
+            assert_eq!(t.life(P0), 12);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (h, h1 + 6));
+            another_enters(t);
         }),
         // "Defender, haste"
         // "When this creature enters, until end of turn, whenever another creature dies, this
@@ -763,12 +822,18 @@ fn until_end_of_turn_when_it_enters() {
             let mine = t.battlefield(P0, "Ancient Brontodon");
             let wall = t.battlefield(P1, "Wall of Stone");
             let x = t.battlefield(P1, "Craw Wurm");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
+            let ring = t.battlefield(P0, "Sol Ring");
             let s = etb(t, P0, n);
+            another_enters(t);
             // The Bears die; the 1 damage kills the Elves, which triggers it again.
             kill(t, b);
             assert_eq!(count_named(t, P1, "Llanowar Elves"), 0);
             let d = |t: &TestGame| [w, mine, wall, s].map(|c| damage(t, c));
             assert_eq!(d(t), [2, 2, 0, 0], "each non-Wall creature, twice");
+            assert_eq!(t.counters(pw, "loyalty"), 4, "not a planeswalker");
+            kill(t, ring);
+            assert_eq!(d(t), [2, 2, 0, 0], "an artifact isn't a creature dying");
             // Its own death doesn't trigger it, and the ability outlasts it.
             kill(t, s);
             assert_eq!(damage(t, w), 2, "another creature");
@@ -802,10 +867,12 @@ fn until_end_of_turn_when_it_enters() {
             assert_eq!(t.pt(e), (4, 4), "two other Humans you control");
             let tc = target_choices(t, P0);
             assert_eq!(tc.len(), 2);
+            assert_eq!(bounds(t), [(1, 1), (1, 1)]);
             among(t, &tc[0], &[pl(P0), pl(P1)], &[obj(w), obj(e)]);
             among(t, &tc[1], &[pl(P0), pl(P1), obj(w), obj(e)], &[obj(r)]);
             assert_eq!(t.g.monarch, Some(P1));
             assert_eq!((damage(t, w), lives(t)), (4, vec![20, 20]));
+            another_enters(t);
             at(t, P0, Step::End);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 0));
             t.advance_to(P1, Step::End);
@@ -855,10 +922,14 @@ fn damage_when_it_leaves_or_dies() {
             let w = t.battlefield(P1, "Craw Wurm");
             let mine = t.battlefield(P0, "Craw Wurm");
             let a = t.battlefield(P1, "Air Elemental");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             let s = etb(t, P0, n);
             let d = |t: &TestGame| [w, mine, a].map(|c| damage(t, c));
             assert_eq!(d(t), [1, 1, 0]);
             assert_eq!(damage(t, s), 1, "itself too");
+            assert_eq!(t.counters(pw, "loyalty"), 4, "not a planeswalker");
+            another_enters(t);
+            another_dies(t);
             moves(t, s, Zone::Hand(P0));
             assert_eq!(d(t), [2, 2, 0], "it left");
             let s = t.battlefield(P0, n);
@@ -914,6 +985,7 @@ fn damage_when_it_leaves_or_dies() {
             assert!(t.on_battlefield(f));
             assert_eq!(lives(t), [19, 20]);
             let c = t.battlefield(P0, n);
+            another_dies(t);
             kill(t, c);
             assert_eq!(t.zone(f), Zone::Graveyard(P0));
             assert_eq!(lives(t), [18, 20]);
@@ -933,17 +1005,19 @@ fn damage_when_it_leaves_or_dies() {
             t.graveyard(P1, "Forest");
             let w = t.battlefield(P1, "Craw Wurm");
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(w)]);
             t.answer_yes(P0, true);
             dies(t, n);
-            offers(t, &[obj(w), obj(mine), pl(P0), pl(P1)], &[obj(r)]);
+            offers(t, &[obj(w), obj(mine), obj(pw), pl(P0), pl(P1)], &[obj(r)]);
             assert_eq!(damage(t, w), 3, "three land cards");
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_yes(P0, false);
             dies(t, n);
             assert_eq!((asked_yes(t, P0), t.life(P1)), (2, 20), "declined");
             let c = t.battlefield(P0, n);
+            another_dies(t);
             moves(t, c, Zone::Exile);
             assert_eq!(aimed(t), 2, "exiled: it didn't die");
         }),
@@ -965,6 +1039,15 @@ fn damage_when_it_leaves_or_dies() {
             next_turn(t);
             kill(t, g);
             assert_eq!(name(t), "Bushi Tenderfoot", "damage from an earlier turn");
+            // Damaged this turn, but it leaves without dying.
+            let x = t.battlefield(P1, "Hill Giant");
+            hits(t, c, obj(x), 1);
+            moves(t, x, Zone::Exile);
+            assert_eq!(name(t), "Bushi Tenderfoot", "exiled");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
+            hits(t, c, obj(pw), 4);
+            assert!(t.in_graveyard(P1, "Ajani Goldmane"));
+            assert_eq!(name(t), "Bushi Tenderfoot", "a planeswalker");
             // Damaged by the Tenderfoot, then killed by something else the same turn.
             let g = t.battlefield(P1, "Hill Giant");
             hits(t, c, obj(g), 1);
@@ -996,8 +1079,10 @@ fn damage_when_a_permanent_changes() {
             cr!("709.5d", "709.5e", "709.5h", "608.2h");
             ruling!("Roaring Furnace // Steaming Sauna", "This can happen one of two ways: (1) the door becomes unlocked on the battlefield or (2) the door becomes unlocked as the Room enters the battlefield because you cast the corresponding half.");
             ruling!("Roaring Furnace // Steaming Sauna", "effects that cause abilities that trigger when a permanent enters to trigger an additional time (such as that of Panharmonicon) won't apply");
+            *t = TestGame::new(3);
             t.battlefield(P0, "Panharmonicon");
             let w = t.battlefield(P1, "Ancient Brontodon");
+            let p2s = t.battlefield(P2, "Craw Wurm");
             let mine = t.battlefield(P0, "Craw Wurm");
             let pw = t.battlefield(P1, "Ajani Goldmane");
             t.battlefield(P0, "Mountain");
@@ -1013,7 +1098,7 @@ fn damage_when_a_permanent_changes() {
             t.resolve();
             assert_eq!(t.stack_len(), 1, "it triggers once");
             t.resolve_all();
-            offers(t, &[obj(w)], &[obj(mine), obj(pw), pl(P1)]);
+            offers(t, &[obj(w), obj(p2s)], &[obj(mine), obj(pw), pl(P1)]);
             assert_eq!(damage(t, w), 3, "three cards in your hand");
             // Cast as Steaming Sauna, that door is unlocked and this one isn't; unlocking it
             // later triggers it.
@@ -1065,6 +1150,12 @@ fn damage_when_a_permanent_changes() {
             monstrosity(t, c);
             t.resolve_all();
             assert_eq!((t.pt(c), lives(t)), ((5, 4), vec![20, 18, 18]), "already");
+            // Another creature becomes monstrous: only that one's ability triggers.
+            let c3 = t.battlefield(P0, n);
+            monstrosity(t, c3);
+            t.resolve();
+            assert_eq!((t.pt(c3), t.stack_len()), ((5, 4), 1));
+            t.g.counter(t.g.stack[0], None);
             // Another one leaves with its ability on the stack.
             let c2 = t.battlefield(P0, n);
             monstrosity(t, c2);
@@ -1141,6 +1232,11 @@ fn damage_when_a_permanent_changes() {
             assert_eq!(prep(t), copy);
             let gifts = t.g.find_in_zone(Zone::Exile, "Maestro's Gift").len();
             assert_eq!(gifts, 1, "one copy in exile");
+            // Unprepared again; then a token's combat damage to you.
+            next_main(t, P0);
+            cast_gift(t, copy.expect("still prepared"), g);
+            combat_hits_you(t, mine[0], 1);
+            assert!(prep(t).is_some(), "a player: you too");
         }),
     ]);
 }
