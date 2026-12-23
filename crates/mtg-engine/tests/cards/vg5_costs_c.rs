@@ -248,16 +248,18 @@ fn static_cost_reductions_for_this_turn() {
             kill(t, e);
             let a = t.graveyard(P0, "Hill Giant");
             let b = t.graveyard(P0, "Grizzly Bears");
+            let c = t.graveyard(P0, "Wind Drake");
             costs(t, n, &["Swamp"], 3, &[&[obj(a), obj(b)]]);
             let gy1 = t.g.player(P1).graveyard[0];
             let ench = *gy(t, P0)
                 .iter()
                 .find(|c| t.obj_now(**c).chars.name == "Exploration")
                 .unwrap();
-            offers(t, &[obj(a), obj(b)], &[obj(gy1), obj(ench)]);
+            offers(t, &[obj(a), obj(b), obj(c)], &[obj(gy1), obj(ench)]);
             assert_eq!(target_range(t), (0, 2));
             t.resolve_all();
             assert!(t.in_hand(P0, "Hill Giant") && t.in_hand(P0, "Grizzly Bears"));
+            assert!(t.in_graveyard(P0, "Wind Drake"), "not a target");
             // From the battlefield, the library or the hand.
             for from in 0..3 {
                 *t = TestGame::new(2);
