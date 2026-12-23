@@ -888,6 +888,9 @@ pub struct Game {
     /// What the latest cost paid with [`Game::pay_cost`] paid (the cards a "you may pay
     /// {1} and discard a card" cost discarded, for "the discarded card").
     pub last_paid: Option<crate::casting::PaidCost>,
+    /// What the instructions being performed tell about a question one of them asks, for
+    /// its text only.
+    pub(crate) asking: crate::prompts::Asking,
     /// Coins and dice (CR 705, 706).
     pub dice: crate::dice::DiceState,
     /// Zone bookkeeping: face-down exiled cards players may look at, revealed top cards
@@ -1062,6 +1065,7 @@ impl Game {
             start: Default::default(),
             special: Default::default(),
             last_paid: None,
+            asking: Default::default(),
             dice: Default::default(),
             zones: Default::default(),
             reveals: Default::default(),
@@ -1447,6 +1451,7 @@ impl Game {
         } else {
             decision
         };
+        let decision = crate::prompts::named(self, decider, decision);
         let agents = self.agents.clone();
         let mut guard = agents
             .0

@@ -19,29 +19,7 @@ use crate::types::*;
 /// Resolves a dig step.
 pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     match step {
-        DigStep::Take {
-            from,
-            chooser,
-            filter,
-            each_of,
-            count,
-            up_to,
-            random,
-            reveal,
-            to,
-        } => take(
-            g,
-            from,
-            chooser,
-            filter,
-            each_of,
-            count.as_ref(),
-            *up_to,
-            *random,
-            *reveal,
-            to,
-            ctx,
-        ),
+        DigStep::Take { .. } => take(g, step, ctx),
         DigStep::Rest { from, to } => {
             // What the text says next is about the cards chosen ("If you didn't put a card
             // into your hand this way"), not the rest.
@@ -325,20 +303,23 @@ fn one_each(g: &Game, cards: &[ObjectId], each_of: &[Filter], ctx: &Ctx) -> bool
     (0..cards.len()).all(|k| assign(k, &fits, &mut owner, &mut vec![false; each_of.len()]))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn take(
-    g: &mut Game,
-    from: &Sel,
-    chooser: &PlayerRef,
-    filter: &Filter,
-    each_of: &[Filter],
-    count: Option<&Value>,
-    up_to: bool,
-    random: bool,
-    reveal: bool,
-    to: &Destination,
-    ctx: &mut Ctx,
-) {
+/// Performs a [`DigStep::Take`].
+fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
+    let DigStep::Take {
+        from,
+        chooser,
+        filter,
+        each_of,
+        count,
+        up_to,
+        random,
+        reveal,
+        to,
+    } = step
+    else {
+        return;
+    };
+    let (up_to, random, reveal) = (*up_to, *random, *reveal);
     // "An opponent chooses one of them" (Burning-Rune Demon): with several opponents, the
     // controller picks which (`choosing_opponent`); with none within the controller's
     // range of influence, the closest one to their left chooses (CR 801.5c).
@@ -393,11 +374,12 @@ fn take(
             } else {
                 // Without "up to"/"may", as many as possible must be chosen.
                 let min = if up_to { 0 } else { n };
+                let prompt = crate::prompts::take(g, p, step, &cands, ctx);
                 let picked = crate::target_groups::choose_most_together(
                     g,
                     p,
                     ctx.source,
-                    "Choose cards",
+                    &prompt,
                     filter,
                     cands.clone(),
                     min as u32,

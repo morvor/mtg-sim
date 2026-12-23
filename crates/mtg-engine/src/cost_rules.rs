@@ -214,7 +214,7 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
                 // Only a reduction that applies (its condition, CR 601.2f), as in
                 // `total_cost_and_x`.
                 let ctx = Ctx::new(Some(spell), p);
-                if crate::spell_costs::own_change_applies(g, spell, s, cm, &ctx) {
+                if crate::spell_costs::own_change_applies(g, spell, &o.chars, s, cm, &ctx) {
                     push(mana);
                 }
             }

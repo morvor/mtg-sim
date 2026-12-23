@@ -178,7 +178,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
         g.end_event_batch();
         g.batch_hold += 1;
         g.atomically(|g| {
-            perform_instruction(g, group, &mut frames, ctx);
+            perform_instruction(g, group, &groups[i + 1..], &mut frames, ctx);
             g.batch_hold -= 1;
             // What replacement effects left for after the event (CR 615.5).
             g.run_post_replacement_effects();
@@ -204,6 +204,19 @@ struct Instruction {
     /// Flocking): each part's tokens are its own, so the parts' creations aren't combined
     /// into one (see [`Plan::Tokens`]).
     tokens_apart: bool,
+}
+
+impl Instruction {
+    /// What's performed after the `k`th of its effects (what it needs chosen or stored first,
+    /// then the action), `later` being the instructions after it.
+    fn after<'a>(
+        &'a self,
+        k: usize,
+        later: &'a [Instruction],
+    ) -> impl Iterator<Item = &'a Effect> + Clone {
+        let of = |i: &'a Instruction| i.pre.iter().chain(&i.action).chain(&i.post);
+        of(self).skip(k + 1).chain(later.iter().flat_map(of))
+    }
 }
 
 /// The body's instructions (CR 608.2e: its separate sentences and clauses).
@@ -460,23 +473,18 @@ struct Frame {
     x_defined: bool,
 }
 
-/// The object (or player) a "for each" instruction is being performed for ([`about`]).
+/// The object (or player) a "for each" instruction is being performed for
+/// ([`performed_for`]).
 const PERFORMED_FOR: Var = vars::USER + 52_110;
 
-/// Which of several objects or players a question `p` is asked is about, when it's asked
-/// while an instruction is performed for one after another: "For each land, destroy that
-/// land unless any player pays 1 life." asks about each land (" for Forest #12").
-pub(crate) fn about(g: &Game, p: PlayerId, ctx: &Ctx) -> String {
-    let known =
-        |o: ObjectId| crate::player_control::can_see(g, p, o) || crate::reveal::is_revealed(g, o);
-    match ctx.vars.get(&PERFORMED_FOR).and_then(|v| v.first()) {
-        Some(Entity::Object(o)) if known(*o) => format!(" for {}", g.describe(*o)),
-        Some(Entity::Player(q)) if *q != p => format!(" for {q}"),
-        _ => match ctx.iter_player {
-            Some(q) if q != p => format!(" for {q}"),
-            _ => String::new(),
-        },
-    }
+/// Which of several objects or players an instruction is performed for, while it's performed
+/// for one after another: a land, for "For each land, destroy that land unless any player
+/// pays 1 life."
+pub(crate) fn performed_for(ctx: &Ctx) -> Option<Entity> {
+    ctx.vars
+        .get(&PERFORMED_FOR)
+        .and_then(|v| v.first().copied())
+        .or_else(|| ctx.iter_player.map(Entity::Player))
 }
 
 struct Frames {
@@ -1027,16 +1035,28 @@ fn plan(
     p: Option<PlayerId>,
     earlier: &[Option<Plan>],
 ) -> Plan {
+    let asking = crate::prompts::begin(g, e, ctx);
+    let plan = plan_effect(g, e, ctx, p, earlier);
+    g.asking = asking;
+    plan
+}
+
+fn plan_effect(
+    g: &mut Game,
+    e: &Effect,
+    ctx: &mut Ctx,
+    p: Option<PlayerId>,
+    earlier: &[Option<Plan>],
+) -> Plan {
     match e {
         Effect::Noop => Plan::Nothing,
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
-            let text = format!("{effect:?}");
-            let text: String = text.chars().take(120).collect();
-            let about = about(g, asker, ctx);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx)
-                && g.ask_yes_no(asker, ctx.source, &format!("You may{about}: {text}"), true);
+            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
+                let prompt = crate::prompts::may(g, asker, effect, ctx);
+                g.ask_yes_no(asker, ctx.source, &prompt, true)
+            };
             ctx.prev_happened = yes;
             if yes {
                 plan(g, effect, ctx, p, earlier)
@@ -1091,7 +1111,7 @@ fn plan(
             // Not an impossible option while another can be done (CR 608.2d).
             let ok = crate::impossible_options::choosable(g, options, ctx);
             let labels = ok.iter().map(|i| options[*i].0.clone()).collect();
-            let k = g.ask_option(chooser, ctx.source, "Choose one", labels);
+            let k = crate::prompts::ask_option_of(g, chooser, options, labels, ctx);
             let i = ok.get(k).copied().unwrap_or(usize::MAX);
             match options.get(i) {
                 Some((_, chosen)) => plan(g, chosen, ctx, p, earlier),
@@ -1361,14 +1381,10 @@ fn plan(
                 .then(|| choice_cost_candidates(g, q, part, &payer))
                 .flatten();
                 let can = cands.is_some();
-                let about = about(g, q, ctx);
-                let pays = can
-                    && g.ask_yes_no(
-                        q,
-                        ctx.source,
-                        &format!("Pay {}{about}?", crate::resolve::describe_cost(cost)),
-                        false,
-                    );
+                let pays = can && {
+                    let prompt = crate::prompts::pay(g, q, cost, then, otherwise, ctx);
+                    g.ask_yes_no(q, ctx.source, &prompt, false)
+                };
                 ctx.prev_happened = pays;
                 return match cands.filter(|_| pays) {
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
@@ -1402,8 +1418,10 @@ fn plan(
             let can =
                 !crate::multiplayer::cant_pay(g, q) && g.can_pay_cost(q, &total, ctx.source, ctx);
             let cost = Cost::free().with(CostPart::PayLife(Value::Const(n as i32)));
-            let about = about(g, q, ctx);
-            let pays = can && g.ask_yes_no(q, ctx.source, &format!("Pay {n} life{about}?"), false);
+            let pays = can && {
+                let prompt = crate::prompts::pay(g, q, &cost, then, otherwise, ctx);
+                g.ask_yes_no(q, ctx.source, &prompt, false)
+            };
             ctx.prev_happened = pays;
             if pays {
                 Plan::PayLife { player: q, cost }
@@ -1601,7 +1619,13 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
 }
 
 /// Performs one instruction for every player (see the module documentation).
-fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx: &mut Ctx) {
+fn perform_instruction(
+    g: &mut Game,
+    ins: &Instruction,
+    later: &[Instruction],
+    frames: &mut Frames,
+    ctx: &mut Ctx,
+) {
     let n = frames.frames.len();
     let round = g.apnap_choices.len();
     // Which players' parts are planned (their choices made first); the others perform the
@@ -1626,16 +1650,20 @@ fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx
         if !early {
             continue;
         }
-        for e in &ins.pre {
+        for (k, e) in ins.pre.iter().enumerate() {
             let prior = stored_objects(e, ctx);
+            let asking = crate::prompts::follow(g, e, ins.after(k, later), ctx);
             frames.run(g, i, e, ctx);
+            g.asking = asking;
             record_choice(g, e, p, ctx, &prior);
         }
         let plan = match &ins.action {
             Some(a) => {
+                let asking = crate::prompts::follow(g, a, ins.after(ins.pre.len(), later), ctx);
                 let before = frames.enter(i, ctx);
                 let plan = plan(g, a, ctx, p, &plans[..i]);
                 frames.leave(i, ctx, before, false);
+                g.asking = asking;
                 plan
             }
             None => Plan::Nothing,
@@ -1689,11 +1717,10 @@ fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx
         match plans[i].take() {
             None => {
                 // The whole instruction, for this player, in turn (CR 608.2f).
-                for e in &ins.pre {
+                for (k, e) in ins.pre.iter().chain(&ins.action).enumerate() {
+                    let asking = crate::prompts::follow(g, e, ins.after(k, later), ctx);
                     frames.run(g, i, e, ctx);
-                }
-                if let Some(a) = &ins.action {
-                    frames.run(g, i, a, ctx);
+                    g.asking = asking;
                 }
             }
             Some(Plan::Exec(e)) => frames.run(g, i, &e, ctx),

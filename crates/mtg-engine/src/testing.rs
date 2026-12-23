@@ -103,6 +103,9 @@ impl Agent for ScriptedAgent {
     }
 
     fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        if let Some(text) = crate::prompts::unreadable(d) {
+            panic!("a question that doesn't tell {p} what they decide: {text:?} in {d:?}");
+        }
         let mut s = self.script.lock().unwrap();
         s.asked.push((p, d.clone()));
         let k = kind_of(d);

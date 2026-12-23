@@ -420,7 +420,7 @@ impl Renderer<'_> {
 
     /// "[subject] [vp]": "you" is dropped for imperative verbs.
     pub(super) fn with_subject(&mut self, who: &PlayerRef, vp: &str, keep_you: bool) -> String {
-        if matches!(who, PlayerRef::You) {
+        if matches!(who, PlayerRef::You) || self.is_reader(who) {
             if keep_you {
                 return format!("you {vp}");
             }
@@ -660,6 +660,18 @@ impl Renderer<'_> {
                 effect,
             } if matches!(effect.as_ref(), Effect::RepeatThisProcess) => {
                 "you may repeat this process {opt:any number of times}".into()
+            }
+            // "You may pay {1}{U} any number of times" (else read with what follows it,
+            // `seq_extra`), as a question of its own.
+            Effect::May {
+                who: PlayerRef::You,
+                effect,
+            } if self.names.is_some()
+                && super::custom_extra::paid_any_number_of_times(effect).is_some() =>
+            {
+                let c = super::custom_extra::paid_any_number_of_times(effect);
+                let c = c.map(|c| self.cost(c)).unwrap_or_default();
+                format!("you may pay {c} any number of times")
             }
             Effect::May { who, effect } => self.may(who, effect),
             // "Then each player who searched their library this way shuffles."
@@ -1259,8 +1271,13 @@ impl Renderer<'_> {
                 }
                 let w = self.sel(what, Case::Obj);
                 let choice = if you { "your" } else { "their" };
+                // (Asked of a player: whose library it is depends on the object.)
+                let whose = match self.names {
+                    Some(_) => "its owner's",
+                    None => "{alt:their|its owner's|your}",
+                };
                 let vp = format!(
-                    "put {w} on {choice} choice of the top or bottom of {{alt:their|its owner's|your}} library"
+                    "put {w} on {choice} choice of the top or bottom of {whose} library"
                 );
                 return self.with_subject(who, &vp, false);
             }
@@ -1471,8 +1488,13 @@ impl Renderer<'_> {
                     String::new()
                 }
                 Sel::Choose { chooser, count, .. } => {
-                    if let (Value::Const(1), Effect::Store { var, .. }) = (count, e) {
-                        self.chosen_one.push(*var);
+                    match (count, e) {
+                        (Value::Const(1), Effect::Store { var, .. }) => self.chosen_one.push(*var),
+                        // (The comparison with Oracle text takes "it" for "them".)
+                        (_, Effect::Store { var, .. }) if self.names.is_some() => {
+                            self.plural_vars.push(*var)
+                        }
+                        _ => {}
                     }
                     let c = self.player(chooser, Case::Subj);
                     // "You choose a nonland card from that player's graveyard or hand", "You
@@ -6712,7 +6734,10 @@ impl Renderer<'_> {
                 };
                 let mut s = String::new();
                 if !then_empty {
-                    let t = self.effect(then);
+                    let mut t = self.effect(then);
+                    if self.names.is_some() {
+                        t = super::to_player::in_one_sentence(&t);
+                    }
                     s = format!("if {who} do, {t}");
                 }
                 if !else_empty {
@@ -6914,6 +6939,18 @@ impl Renderer<'_> {
                 }
                 let c = self.condition(cond);
                 let t = self.effect(then);
+                // "That creature can't be regenerated this turn and ...", of any target: only
+                // if it's a creature (CR 115.4).
+                if let Condition::SelMatches(Sel::Target(i), Filter::Type(CardType::Creature)) =
+                    cond
+                {
+                    let any = self.targets.get(*i as usize);
+                    if any.is_some_and(|t| matches!(t.what, TargetKind::AnyTarget)) {
+                        if let Some(rest) = t.strip_prefix("it ") {
+                            return format!("{{alt:if {c}, it|that creature}} {rest}");
+                        }
+                    }
+                }
                 form(c, t)
             }
         }
@@ -7572,7 +7609,8 @@ impl Renderer<'_> {
         // "any number of target artifact cards ... on top of their library in any order".
         let plural = is_plural_sel(what)
             || matches!(what, Sel::Target(i)
-                if self.targets.get(*i as usize).is_some_and(|t| !matches!(t.max, Value::Const(1))));
+                if self.targets.get(*i as usize).is_some_and(|t| !matches!(t.max, Value::Const(1))))
+            || matches!(what, Sel::Var(v) if self.plural_vars.contains(v));
         let yours = self.sel_is_yours(what);
         let d = self.destination_phrase(to, plural, yours);
         // Cards "return" what comes back from a graveyard, exile, or the battlefield,

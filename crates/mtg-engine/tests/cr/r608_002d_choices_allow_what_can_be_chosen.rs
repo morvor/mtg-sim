@@ -161,7 +161,7 @@ fn a_question_asked_for_each_object_names_it() {
     assert_eq!(asked.len(), 2, "{asked:?}");
     for p in plains {
         // The land it was on the battlefield (its card in the graveyard is a new object).
-        let names = |q: &&String| q.ends_with(&format!(" for Plains {p}?"));
+        let names = |q: &&String| q.starts_with(&format!("Pay {{2}} for Plains {p}?"));
         assert_eq!(asked.iter().filter(names).count(), 1, "{p} in {asked:?}");
     }
     assert_eq!((t.life(P0), t.life(P1)), (20, 19));
@@ -181,9 +181,7 @@ fn a_question_asked_for_each_object_names_it() {
     assert_eq!(asked.len(), 3, "{asked:?}");
     assert_eq!(t.life(P1), 17);
     for (name, id) in cards {
-        let about = asked
-            .iter()
-            .position(|q| q.contains(&format!(" for {name} #")));
+        let about = asked.iter().position(|q| q.contains(&format!(" {name}")));
         let to = match about.expect(name) {
             1 => Zone::Exile,
             _ => Zone::Hand(P0),

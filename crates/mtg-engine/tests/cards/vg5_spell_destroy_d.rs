@@ -63,20 +63,31 @@ fn free_lands(t: &TestGame, p: PlayerId) -> usize {
         .count()
 }
 
-/// The objects `p`'s yes/no questions are about, in order ("Pay 1 life for Forest #12?").
+/// The permanents `p`'s yes/no questions are about, in order ("Pay 1 life? If you don't,
+/// destroy Forest #12"). One named without its number was the only one left of that name.
 fn asked_about(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
-    let id = |s: &str| {
-        let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
-        ObjectId(digits.parse().expect("an object's number"))
-    };
-    t.asked()
-        .iter()
-        .filter(|(q, _)| *q == p)
-        .filter_map(|(_, d)| match d {
-            Decision::YesNo { prompt, .. } => Some(id(prompt.split('#').nth(1).expect(prompt))),
-            _ => None,
-        })
-        .collect()
+    let mut about: Vec<ObjectId> = vec![];
+    for (q, d) in t.asked() {
+        let Decision::YesNo { prompt, .. } = d else {
+            continue;
+        };
+        if q != p {
+            continue;
+        }
+        let (_, what) = prompt.rsplit_once("destroy ").expect(&prompt);
+        about.push(match what.split_once(" #") {
+            Some((_, id)) => ObjectId(id.parse().expect("an object's number")),
+            None => {
+                let was_there = (t.g.objects.iter())
+                    .filter(|o| o.zone == Zone::Battlefield && o.chars.name == what)
+                    .map(|o| o.id);
+                let left: Vec<_> = was_there.filter(|id| !about.contains(id)).collect();
+                assert_eq!(left.len(), 1, "which {what}?");
+                left[0]
+            }
+        });
+    }
+    about
 }
 
 /// How many cards named `name` are in `p`'s graveyard.

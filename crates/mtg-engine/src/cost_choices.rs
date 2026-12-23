@@ -24,7 +24,7 @@ use crate::types::*;
 use smol_str::SmolStr;
 
 /// The spell's own optional additional costs and additional-cost choices.
-fn own_choices(chars: &Characteristics) -> Vec<CostChange> {
+pub(crate) fn own_choices(chars: &Characteristics) -> Vec<CostChange> {
     chars
         .abilities
         .iter()
@@ -42,6 +42,30 @@ fn own_choices(chars: &Characteristics) -> Vec<CostChange> {
             _ => None,
         })
         .collect()
+}
+
+/// Whether a spell can be paid for with some option of each of its own choices between
+/// additional costs ("As an additional cost to cast this spell, discard a card or pay 3
+/// life"), one of which must be paid (CR 118.8, 601.2b, 601.2h). `payable`: whether the total
+/// cost could be paid with these additional costs.
+pub(crate) fn some_choice_payable(
+    chars: &Characteristics,
+    payable: &dyn Fn(&Cost) -> bool,
+) -> bool {
+    fn with_each(left: &[CostChange], extra: &Cost, payable: &dyn Fn(&Cost) -> bool) -> bool {
+        match left.split_first() {
+            None => payable(extra),
+            Some((CostChange::AdditionalCostChoice(options), left)) => {
+                options.iter().any(|(_, cost)| {
+                    let mut with = extra.clone();
+                    add_cost(&mut with, cost);
+                    with_each(left, &with, payable)
+                })
+            }
+            Some((_, left)) => with_each(left, extra, payable),
+        }
+    }
+    with_each(&own_choices(chars), &Cost::free(), payable)
 }
 
 /// The most times a repeatable cost is tried: one that could be paid this often is offered
