@@ -193,6 +193,7 @@ impl KeywordRules for Harmonize {
         g: &Game,
         p: PlayerId,
         card: ObjectId,
+        _chars: &Characteristics,
         _kw: &Keyword,
         method: &CastMethod,
         cost: &mut Cost,
