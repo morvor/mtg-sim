@@ -893,6 +893,50 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "darkness_crystal_exiling_rampaging_ferocidon",
+            mirrors: "reading 3: a \"can't\" effect of the creature whose dying is replaced",
+            run: |t| {
+                t.battlefield(P1, "The Darkness Crystal");
+                let f = t.battlefield(P0, "Rampaging Ferocidon");
+                bolt(t, P1, f);
+            },
+        },
+        Scenario {
+            name: "darkness_crystal_exiling_plague_drone",
+            mirrors: "reading 3: a replacement effect of the creature whose dying is replaced",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let d = t.battlefield(P1, "Plague Drone");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(d)]);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_entering_as_a_forest_returns_to_hand",
+            mirrors: "corpus: Lotus Vale, with an object that leaves in the same event",
+            run: |t| {
+                let vale = t.hand(P0, "Lotus Vale");
+                let forest = t.battlefield(P0, "Forest");
+                t.battlefield(P0, "Swamp");
+                let mv = |obj, to, controller| MoveEv {
+                    obj,
+                    to,
+                    pos: LibraryPosition::Top,
+                    cause: MoveCause::Effect,
+                    by: Some(P0),
+                    etb: EtbInfo {
+                        controller,
+                        ..Default::default()
+                    },
+                    source: None,
+                };
+                t.g.move_objects(vec![
+                    mv(vale, Zone::Battlefield, Some(P0)),
+                    mv(forest, Zone::Hand(P0), None),
+                ]);
+                t.settle();
+            },
+        },
+        Scenario {
             name: "land_equilibrium_first_then_heart",
             mirrors: "cards_enter::land_equilibrium_and_the_lands_own_replacement (reading 12)",
             run: |t| {

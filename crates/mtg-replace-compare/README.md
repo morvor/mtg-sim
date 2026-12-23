@@ -143,7 +143,15 @@ afterwards).
    `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
    `LabelFacts`, since the review: an entering cost the reference applied, an "enters
    with" effect ours applied and the reference didn't whose source left the battlefield in
-   the event, a restriction looking at the card where it is about a type other than land),
+   the event, a restriction looking at the card where it is about a type other than land;
+   added by research-settled-1: the life gained as The Darkness Crystal exiles a creature
+   instead of its dying, where ours still applies that creature's effect on it, a
+   replacement effect (Plague Drone), `replacing-instructions-run-as-the-effect-applies`,
+   or a "can't" effect (Rampaging Ferocidon),
+   `cant-effects-exist-as-the-replaced-event-is-proposed`, and the reference's reading 3
+   performs the sequence once it's gone; a cost paid instead of a permanent's entering
+   (Lotus Vale) with an object that leaves in the same event, which the reference offers
+   and ours doesn't, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`),
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
