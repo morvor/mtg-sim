@@ -114,3 +114,54 @@ fn serpentine_spike_deals_its_damage_once_and_exiles_each_creature() {
     t.g.sacrifice(wall, P1);
     assert!(t.in_exile("Colossus of Akros"), "{}", t.dump_log());
 }
+
+#[test]
+fn firespout_with_both_colors_deals_its_damage_once() {
+    cr!("120.2", "608.2c", "603.2c");
+    ruling!(
+        "Blaze Commando",
+        "Blaze Commando’s ability triggers each time an instant or sorcery spell you control deals damage (or, put another way, the number of times the word “deals” appears in its instructions)"
+    );
+    ruling!(
+        "Firespout",
+        "This spell checks on resolution to see if any mana of the appropriate colors were spent to pay its cost."
+    );
+    supported("Firespout");
+    for (lands, hawk_hit) in [(["Mountain", "Forest"], 3), (["Mountain", "Mountain"], 0)] {
+        let (mut t, commando) = commando();
+        let hawk = t.battlefield(P1, "Serra Angel");
+        let giant = t.battlefield(P1, "Colossus of Akros");
+        for land in lands {
+            t.lands(P0, land, 1);
+        }
+        t.lands(P0, "Wastes", 1);
+        let spout = t.hand(P0, "Firespout");
+        t.cast(P0, spout).go();
+        t.resolve_all();
+        let what = format!("{lands:?}: {}", t.dump_log());
+        assert_eq!(t.obj_now(hawk).damage, hawk_hit, "{what}");
+        assert_eq!(t.obj_now(giant).damage, 3, "{what}");
+        assert_eq!(triggers_of(&t, commando), 1, "{what}");
+    }
+}
+
+#[test]
+fn grim_contests_creatures_deal_their_damage_at_the_same_time() {
+    cr!("120.2", "608.2c", "702.80a");
+    ruling!(
+        "Grim Contest",
+        "If either target is an illegal target as Grim Contest tries to resolve, neither creature will deal or be dealt damage."
+    );
+    supported("Grim Contest");
+    supported("Necroskitter");
+    // Necroskitter (1/4, wither) puts four -1/-1 counters on Hill Giant (3/3) as the Giant
+    // deals 3 damage to it: the Giant's toughness was 3 when both dealt their damage.
+    let mut t = TestGame::new(2);
+    let skitter = t.battlefield(P0, "Necroskitter");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.set_step(P0, Step::PrecombatMain);
+    cast_resolve(&mut t, P0, "Grim Contest", &[obj(skitter), obj(giant)]);
+    assert_eq!(t.obj_now(skitter).damage, 3, "{}", t.dump_log());
+    // The Giant died. (Necroskitter's own ability may return it, as a new object.)
+    assert!(!t.g.is_live(giant), "{}", t.dump_log());
+}

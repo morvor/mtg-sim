@@ -3463,14 +3463,26 @@ impl Game {
             self.damage_source(source, ctx).into_iter().collect()
         };
         // An object that has left isn't dealt damage (CR 400.7).
-        let recipients = self.resolve_sel(to, ctx);
-        let recipients = self.all_present_entities(recipients);
+        //
+        // "Each of those creatures deals damage ... to the other" (Grim Contest): each source
+        // has a recipient of its own, found as the amount is.
+        let own_recipients = matches!(source, Sel::Union(_))
+            && format!("{to:?}").contains(&format!("{:?}", Sel::Var(vars::AFFECTED)));
+        let mut recipients = Vec::new();
+        if !own_recipients {
+            let r = self.resolve_sel(to, ctx);
+            recipients = self.all_present_entities(r);
+        }
         let mut evs = Vec::new();
         for &src in &srcs {
             // Only the several-sources form binds "its" (the compiler reads it
             // as `vars::AFFECTED` there); a single source leaves the variables
             // as they are.
             let saved = multi.then(|| ctx.vars.insert(vars::AFFECTED, vec![Entity::Object(src)]));
+            if own_recipients {
+                let r = self.resolve_sel(to, ctx);
+                recipients = self.all_present_entities(r);
+            }
             let n = self.eval_value(amount, ctx).max(0) as u32;
             match saved {
                 Some(Some(v)) => {
