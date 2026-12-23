@@ -112,6 +112,9 @@ struct Replay<'a> {
     /// Objects of the attempt created by kept zone changes: the object each became in the
     /// restored game.
     made: HashMap<ObjectId, ObjectId>,
+    /// The counters the permanents the attempt put onto the battlefield entered with, and
+    /// who put them (CR 122.6a).
+    entered_with: HashMap<ObjectId, Vec<(CounterKind, u32, PlayerId)>>,
     /// Libraries a kept action touched.
     libraries: BTreeSet<PlayerId>,
     shuffled: bool,
@@ -152,13 +155,29 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
         known: g.objects.len(),
         previous: HashMap::new(),
         made: HashMap::new(),
+        entered_with: HashMap::new(),
         libraries: BTreeSet::new(),
         shuffled: false,
         kept: 0,
     };
     for e in &events {
-        if let Event::ZoneChange { old, new, .. } = e {
-            r.previous.insert(*new, *old);
+        match e {
+            Event::ZoneChange { old, new, .. } => {
+                r.previous.insert(*new, *old);
+            }
+            // (`as_put` is `None` for the counters a permanent entered with.)
+            Event::CountersAdded {
+                target: Entity::Object(o),
+                kind,
+                n,
+                by: Some(by),
+                as_put: None,
+                ..
+            } => {
+                let counters = r.entered_with.entry(*o).or_default();
+                counters.push((kind.clone(), *n, *by));
+            }
+            _ => {}
         }
     }
     for e in &events {
@@ -291,6 +310,9 @@ fn move_again(
     if to == Zone::Battlefield {
         etb.controller = Some(after.controller);
         etb.tapped = after.tapped;
+        // The counters it entered with: the attempt applied every effect on them.
+        etb.counters_by = r.entered_with.remove(&new).unwrap_or_default();
+        etb.counters_settled = true;
     }
     let lookback = (from == Zone::Battlefield).then(|| Arc::new(g.lookback_snapshot()));
     let face_down = to == Zone::Exile && after.face_down;

@@ -2319,7 +2319,10 @@ changes only the questions is (b).
     `tribute_counters_make_ornitharch_enter_as_an_angel_under_sigardas_summons` (Ornitharch's
     ruling "If the opponent pays tribute, the creature will enter the battlefield with the
     specified number of +1/+1 counters on it. It won’t enter the battlefield and then have the
-    +1/+1 counters placed on it.").
+    +1/+1 counters placed on it."). (Dec 23, research-settled-1: this pinned a wrong reading. The
+    hypothetical permanent no longer has those counters, by the ruling on Arixmethes; register
+    `entering-counters-dont-count-as-it-enters`. The two tests now show the opposite, renamed
+    `..._isnt_an_angel_as_it_enters_...` and `tribute_counters_dont_make_ornitharch_...`.)
   - `1262:42` `-`, `*`: what the putting effect says the permanent is (CR 611.2e) is timestamped
     before the permanent's own static abilities, against 613.7n.
     `mephidross_vampire_put_onto_the_battlefield_by_the_master_is_a_mutant_and_no_vampire` (The
