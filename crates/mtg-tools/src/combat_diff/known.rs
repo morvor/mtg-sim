@@ -5,8 +5,8 @@
 use super::Mismatch;
 use mtg_combat_ref::{
     check_attackers, validate, Ability, AssignmentRequest, AttackDeclaration, CardType, Combat,
-    DamageStep, Effect, Filter, ObjectId, OverPlaneswalker, Role, SourceAssignment,
-    State, Target, Targets,
+    DamageStep, Effect, Filter, ObjectId, OverPlaneswalker, Role, SourceAssignment, State, Target,
+    Targets,
 };
 use serde_json::Value as J;
 

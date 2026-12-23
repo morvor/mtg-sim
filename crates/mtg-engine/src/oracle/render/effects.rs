@@ -1437,21 +1437,6 @@ impl Renderer<'_> {
                 }
                 String::new()
             }
-            // The milled cards a condition asked about, including one that's only its last
-            // known information (`conditions_this_way`): described like the objects above.
-            Effect::Store {
-                sel: Sel::Matching(milled, f),
-                var,
-            } if matches!(milled.as_ref(), Sel::Var(v)
-                if *v == crate::oracle::patterns::conditions_this_way::SNAPSHOT) =>
-            {
-                let f = Filter::and(vec![f.clone(), Filter::In(milled.clone())]);
-                self.var_defs.push((*var, Sel::All(f), false));
-                if !self.in_as_player {
-                    self.outer_vars.push(*var);
-                }
-                String::new()
-            }
             // A target remembered for a delayed trigger ("Destroy target blocking creature
             // at end of combat"): its first mention there is the target.
             Effect::Store {

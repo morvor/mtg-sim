@@ -386,10 +386,8 @@ pub fn record_cost_moved(
     // moves to a hidden zone.)
     let unfindable = |o: &ObjectId| {
         let now = g.current(*o);
-        (now != *o
-            && matches!(g.obj(*o).zone, Zone::Library(_))
-            && !g.obj(now).zone.is_public())
-        .then_some(Entity::Object(*o))
+        (now != *o && matches!(g.obj(*o).zone, Zone::Library(_)) && !g.obj(now).zone.is_public())
+            .then_some(Entity::Object(*o))
     };
     let moved: Vec<Entity> = paid
         .objects
