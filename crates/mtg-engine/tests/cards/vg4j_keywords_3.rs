@@ -12,15 +12,14 @@ struct Board {
     b: ObjectId,
     g: ObjectId,
     theirs: ObjectId,
-    ring: ObjectId,
 }
 
 fn board(t: &mut TestGame) -> Board {
+    t.battlefield(P0, "Sol Ring");
     Board {
         b: t.battlefield(P0, "Grizzly Bears"),
         g: t.battlefield(P0, "Hill Giant"),
         theirs: t.battlefield(P1, "Runeclaw Bear"),
-        ring: t.battlefield(P0, "Sol Ring"),
     }
 }
 
