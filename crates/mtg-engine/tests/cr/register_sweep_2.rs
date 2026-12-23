@@ -96,11 +96,12 @@ fn an_aura_doesnt_see_another_enchanted_creature_phase_out() {
 
 /// "Whenever another permanent enters, you gain 1 life." on an enchantment of P0's, in a
 /// five-player game with range of influence 1 (P1 and P4 are within P0's range, P2 and P3
-/// aren't). A battle P2 controls and P1 protects is within P0's range (CR 801.2d), but the
-/// engine counts the player it enters under as part of the event: its entering doesn't
-/// trigger P0's ability. A battle P1 controls does.
+/// aren't). A battle P2 controls and P1 protects is within P0's range (CR 801.2d), and the
+/// event the condition names is the permanent entering, not the player it enters under: its
+/// entering triggers P0's ability, as that of a battle P1 controls does. "Whenever a
+/// permanent an opponent controls enters" names that player, so it doesn't see P2's.
 #[test]
-fn a_battle_entering_under_an_out_of_range_controller_isnt_seen_though_its_protector_is_in_range() {
+fn a_battle_entering_is_seen_through_its_protector_in_range_whoever_controls_it() {
     cr!("801.7", "801.2d", "310.9a");
     interp!("entering-event-includes-its-controller-for-range");
     let mut t = ranged(5, 1);
@@ -111,6 +112,13 @@ fn a_battle_entering_under_an_out_of_range_controller_isnt_seen_though_its_prote
         "Whenever another permanent enters, you gain 1 life.",
     );
     t.custom(P0, watcher, Zone::Battlefield);
+    let namer = custom_card(
+        "Opposing Entry Watcher",
+        "Enchantment",
+        None,
+        "Whenever a permanent an opponent controls enters, you gain 10 life.",
+    );
+    t.custom(P0, namer, Zone::Battlefield);
     t.answer_choose(P2, &[Entity::Player(P1)]);
     let far = t.enter(P2, "Invasion of Belenon // Belenon War Anthem");
     assert_eq!(
@@ -124,13 +132,13 @@ fn a_battle_entering_under_an_out_of_range_controller_isnt_seen_though_its_prote
     ));
     t.settle();
     t.resolve_all();
-    assert_eq!(t.life(P0), 20, "{}", t.dump_log());
-    // (P2's Knight token, from the Siege's own enters ability, is out of P0's range too.)
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+    // (P2's Knight token, from the Siege's own enters ability, is out of P0's range.)
     // A battle P1 controls (protected by P2) enters, and then P1's Knight token: P0 gains
-    // 1 for each.
+    // 1 for each, and 10 for each from the ability that names its controller.
     t.answer_choose(P1, &[Entity::Player(P2)]);
     t.enter(P1, "Invasion of Belenon // Belenon War Anthem");
     t.settle();
     t.resolve_all();
-    assert_eq!(t.life(P0), 22, "{}", t.dump_log());
+    assert_eq!(t.life(P0), 43, "{}", t.dump_log());
 }
