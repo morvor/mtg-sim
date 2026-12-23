@@ -820,6 +820,12 @@ pub struct Destination {
     /// 101.1). `None`: their owner arranges them (CR 401.4).
     #[serde(default)]
     pub arranged_by: Option<PlayerRef>,
+    /// Library, shuffled in by a replacement effect: the text names the library's owner as
+    /// the player who shuffles it ("their owners shuffle them into their libraries
+    /// instead"), rather than leave it to the effect's controller ("shuffle it into its
+    /// owner's library instead"; register `shuffle-instead-shuffled-by-the-owner`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owner_shuffles: bool,
 }
 
 impl Destination {
@@ -839,6 +845,7 @@ impl Destination {
             attached_to: None,
             position_choice: vec![],
             arranged_by: None,
+            owner_shuffles: false,
         }
     }
     pub fn battlefield() -> Destination {
@@ -1030,9 +1037,11 @@ pub enum DigStep {
         from: Sel,
         to: Destination,
         /// "Put up to two of them back on top of your library in any order and the rest into
-        /// your graveyard": at the same time as the chosen cards were put on top, so that
-        /// one of the rest that shuffles itself into the library instead doesn't shuffle
-        /// them away (CR 701.24g).
+        /// your graveyard", "put one of those cards into that player's graveyard and the rest
+        /// on top of their library": at the same time as the chosen cards (those the
+        /// instruction before this one put somewhere), so a card that shuffles itself into the
+        /// library instead of being put into the graveyard doesn't shuffle the others away
+        /// (CR 701.24g).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         with_taken: bool,
     },
@@ -2369,6 +2378,11 @@ pub enum Condition {
     WasCast,
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
+    /// "You put a card onto the battlefield / into your hand this way", about the previous
+    /// instruction, which put cards into that zone: whether a card got there, not whether
+    /// the player started to put it (`PrevHappened`; register
+    /// `put-a-card-this-way-asks-where-it-went`).
+    PutThisWay(ZoneKind),
     /// The previous "you may" in this resolution was taken, whether or not what it offered
     /// then happened: the choice to apply a "you may [do this] instead" self-replacement
     /// (CR 614.1a, 614.15) is final, so the replaced instruction is done only when the
@@ -4325,7 +4339,7 @@ pub enum GameRule {
     /// (Trinisphere): a minimum for the mana in the total cost of a matching spell (X
     /// counted as chosen), applied after every other cost increase and reduction with
     /// generic mana (CR 601.2f); several don't add up (the greatest applies). The spell's
-    /// mana value doesn't change. See `cast_rules::raise_to_minimum`.
+    /// mana value doesn't change. See `cast_rules::raised_to_minimum`.
     MinimumSpellCost { what: Filter, mana: u32 },
     /// "You may cast ~ from your graveyard, but not from anywhere else." (Haakon,
     /// Stromgald Scourge): cards matching `what` can't be cast from anywhere but their
@@ -5089,8 +5103,9 @@ pub enum TriggerCond {
         filter: Filter,
     },
     /// A delayed triggered ability that lasts for the rest of the turn ("until end of
-    /// turn, whenever …", "whenever … this turn", CR 603.7b); removed in the cleanup step
-    /// (CR 514.2).
+    /// turn, whenever …", "whenever … this turn", CR 603.7b), every cleanup step included
+    /// (it isn't one of the effects CR 514.2 ends): removed once the turn is over
+    /// (`Game::end_delayed_triggers_of_past_turns`).
     ThisTurn(Box<TriggerCond>),
     /// A delayed triggered ability that lasts until its controller's next turn ("until your
     /// next turn, whenever …", CR 603.7b): removed as that turn begins, even if its untap

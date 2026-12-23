@@ -1,7 +1,8 @@
 //! Engine fixes found while researching the interpretation register (Dec 23), with rulings:
 //! two prevention effects answering each other without end, cards kept on top as another
 //! shuffles itself in, Comet's extra activations, noted mana and a cost increase, trample
-//! over planeswalkers counters, and token copies of a card that has left exile.
+//! over planeswalkers counters, and what refers to a card exiled as a cost that has left
+//! exile.
 
 use crate::r_p007_common::{loyalty, pw};
 use crate::r_s01_common::supported;
@@ -11,6 +12,7 @@ use mtg_engine::decision::Answer;
 use mtg_engine::game::{GameConfig, GameResult};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -411,84 +413,156 @@ fn indominus_rex_enters_with_a_counter_of_each_trample_variant() {
 
 // --- 12. Token copies of a card that has left exile ------------------------------------------
 
-/// P0 activates `source`'s ability `index` exiling Grizzly Bears from the graveyard; with
-/// `gone`, the Bears are put into the graveyard before it resolves. The Bears tokens made.
-fn copies_of_the_exiled_card(source: &str, index: usize, mana: u32, gone: bool) -> usize {
-    supported(source);
+/// P1 casts Pull from Eternity on the exiled card `card`, which goes to its owner's
+/// graveyard.
+fn pull_from_eternity(t: &mut TestGame, card: ObjectId) {
+    supported("Pull from Eternity");
+    let exiled = t.g.current(card);
+    assert_eq!(t.zone(exiled), Zone::Exile);
+    let pull = t.hand(P1, "Pull from Eternity");
+    t.lands(P1, "Plains", 1);
+    t.g.turn.priority = Some(P1);
+    t.cast(P1, pull).target(exiled).go();
+    t.resolve();
+    assert_eq!(t.zone(t.g.current(card)), Zone::Graveyard(P0));
+}
+
+/// P0 activates ability `index` of `source` (`None`: of the card itself) with X = `x`,
+/// exiling `card` from their graveyard as a cost; with `gone`, the card has left exile
+/// before the ability resolves. The number of `card`'s tokens made.
+fn copies_of_the_exiled_card(
+    source: Option<&str>,
+    index: usize,
+    card: &str,
+    x: i64,
+    gone: bool,
+) -> usize {
+    supported(source.unwrap_or(card));
     let mut t = TestGame::new(2);
-    let s = t.battlefield(P0, source);
-    let bears = t.graveyard(P0, "Grizzly Bears");
+    let exiled = t.graveyard(P0, card);
+    let s = source.map_or(exiled, |s| t.battlefield(P0, s));
     for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::G] {
-        add_mana(&mut t, P0, ty, mana);
+        add_mana(&mut t, P0, ty, 5);
     }
-    if source == "Tawnos, Solemn Survivor" {
+    if source == Some("Tawnos, Solemn Survivor") {
         // Two artifact tokens to sacrifice.
         cast_resolve(&mut t, P0, "Servo Exhibition", &[]);
     }
-    t.answer(P0, DecisionKind::X, Answer::Number(2));
-    t.answer_choose(P0, &[ob(bears)]);
-    t.activate(P0, s, index, &[]).expect(source);
-    assert!(t.in_exile("Grizzly Bears"), "{source}");
+    t.answer(P0, DecisionKind::X, Answer::Number(x));
+    t.answer_choose(P0, &[ob(exiled)]);
+    t.activate(P0, s, index, &[]).expect(card);
+    assert!(t.in_exile(card), "{source:?}");
     if gone {
-        let exiled = t.g.current(bears);
-        let pull = t.hand(P1, "Pull from Eternity");
-        t.lands(P1, "Plains", 1);
-        t.g.turn.priority = Some(P1);
-        t.cast(P1, pull).target(exiled).go();
-        t.resolve();
-        assert!(t.in_graveyard(P0, "Grizzly Bears"));
+        pull_from_eternity(&mut t, exiled);
     }
     t.resolve_all();
     t.permanents()
-        .filter(|o| o.kind == mtg_engine::object::ObjKind::Token && o.chars.name == "Grizzly Bears")
+        .filter(|o| o.kind == mtg_engine::object::ObjKind::Token && o.chars.name == card)
         .count()
 }
 
+/// "The exiled card" is the card this activation's cost exiled (CR 400.7j): once it has
+/// left exile, its tokens are made from its last known information (CR 608.2h, 111.12), as
+/// embalm's token is of the card that was its source (Sacred Cat; CR 113.7a, 702.128a).
 #[test]
-fn no_token_copies_a_card_that_has_left_exile() {
-    cr!("608.2h", "707.2");
-    interp!("exiled-cards-copied-only-while-in-exile");
-    supported("Pull from Eternity");
-    for (source, index, tokens) in [
-        ("Dollhouse of Horrors", 0, 1),
-        ("Back from the Brink", 0, 1),
-        ("Tawnos, Solemn Survivor", 1, 1),
+fn a_card_exiled_as_a_cost_is_copied_though_it_has_left_exile() {
+    cr!("111.12", "400.7j", "608.2h");
+    interp!("token-copy-of-a-card-the-cost-exiled");
+    for (source, index, card, x, tokens) in [
+        (Some("Dollhouse of Horrors"), 0, "Grizzly Bears", 0, 1),
+        (Some("Back from the Brink"), 0, "Grizzly Bears", 0, 1),
+        (Some("Tawnos, Solemn Survivor"), 1, "Grizzly Bears", 0, 1),
+        (Some("Osgir, the Reconstructor"), 1, "Sol Ring", 1, 2),
+        (None, 0, "Sacred Cat", 0, 1),
     ] {
-        assert_eq!(
-            copies_of_the_exiled_card(source, index, 5, false),
-            tokens,
-            "{source}"
-        );
-        assert_eq!(
-            copies_of_the_exiled_card(source, index, 5, true),
-            0,
-            "{source}: the card has left exile"
-        );
+        for gone in [false, true] {
+            assert_eq!(
+                copies_of_the_exiled_card(source, index, card, x, gone),
+                tokens,
+                "{source:?}, {card}, gone from exile: {gone}"
+            );
+        }
     }
 }
 
+/// Another activation copies only the card exiled for it, though the first one's is still
+/// in exile: the ability isn't linked to itself in the sense of CR 607.2a.
 #[test]
-fn osgir_makes_no_tokens_of_a_card_that_has_left_exile() {
-    cr!("608.2h", "707.2");
-    interp!("exiled-cards-copied-only-while-in-exile");
-    for gone in [false, true] {
-        let mut t = TestGame::new(2);
-        let osgir = t.battlefield(P0, "Osgir, the Reconstructor");
-        let ring = t.graveyard(P0, "Sol Ring");
-        add_mana(&mut t, P0, ManaType::C, 1);
-        t.answer(P0, DecisionKind::X, Answer::Number(1));
-        t.answer_choose(P0, &[ob(ring)]);
+fn osgir_copies_only_the_card_exiled_for_that_activation() {
+    cr!("400.7j");
+    interp!("token-copy-of-a-card-the-cost-exiled");
+    supported("Osgir, the Reconstructor");
+    let mut t = TestGame::new(2);
+    let osgir = t.battlefield(P0, "Osgir, the Reconstructor");
+    for (card, x) in [("Sol Ring", 1), ("Mind Stone", 2)] {
+        let c = t.graveyard(P0, card);
+        add_mana(&mut t, P0, ManaType::C, x);
+        t.answer(P0, DecisionKind::X, Answer::Number(i64::from(x)));
+        t.answer_choose(P0, &[ob(c)]);
         t.activate(P0, osgir, 1, &[]).unwrap();
-        if gone {
-            let exiled = t.g.current(ring);
-            t.lands(P1, "Plains", 1);
-            let pull = t.hand(P1, "Pull from Eternity");
-            t.g.turn.priority = Some(P1);
-            t.cast(P1, pull).target(exiled).go();
-            t.resolve();
-        }
         t.resolve_all();
-        let n = t.named_on_battlefield("Sol Ring").len();
-        assert_eq!(n, if gone { 0 } else { 2 }, "{}", t.dump_log());
+        t.g.untap(osgir);
+    }
+    assert!(t.in_exile("Sol Ring") && t.in_exile("Mind Stone"));
+    assert_eq!(t.named_on_battlefield("Sol Ring").len(), 2);
+    assert_eq!(t.named_on_battlefield("Mind Stone").len(), 2);
+}
+
+/// The same for "the exiled card's power", which is the card's as it last existed in the
+/// graveyard: Tarmogoyf, the only card there, had power 1 (in exile it had 0, and back in
+/// the graveyard it has 2 with Pull from Eternity).
+#[test]
+fn dread_defiler_uses_the_power_of_a_card_that_has_left_exile() {
+    cr!("400.7j", "608.2h");
+    interp!("exiled-card-power-as-it-last-existed-in-the-graveyard");
+    ruling!(
+        "Dread Defiler",
+        "Use the card’s power as it last existed in your graveyard to determine how much life is lost."
+    );
+    supported("Dread Defiler");
+    let mut t = TestGame::new(2);
+    let defiler = t.battlefield(P0, "Dread Defiler");
+    let goyf = t.graveyard(P0, "Tarmogoyf");
+    add_mana(&mut t, P0, ManaType::C, 4);
+    t.answer_choose(P0, &[ob(goyf)]);
+    t.activate(P0, defiler, 0, &[Entity::Player(P1)]).unwrap();
+    pull_from_eternity(&mut t, goyf);
+    assert_eq!(t.pt(t.g.current(goyf)), (2, 3));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 19, "{}", t.dump_log());
+}
+
+/// Other effects use a card their cost exiled in the same way: Vecna has the triggered
+/// abilities of an Eye of Vecna that has left exile ("When ~ enters, you draw a card and you
+/// lose 2 life."), and Holistic Wisdom ("... if it shares a card type with the card exiled
+/// this way") looks at the card types of a card that has.
+#[test]
+fn other_effects_use_a_card_exiled_as_a_cost_that_has_left_exile() {
+    cr!("400.7j", "608.2h");
+    interp!("token-copy-of-a-card-the-cost-exiled");
+    supported("The Book of Vile Darkness");
+    let mut t = TestGame::new(2);
+    let book = t.battlefield(P0, "The Book of Vile Darkness");
+    let eye = t.battlefield(P0, "Eye of Vecna");
+    t.battlefield(P0, "Hand of Vecna");
+    t.library_top(P0, "Island");
+    t.activate(P0, book, 0, &[]).unwrap();
+    pull_from_eternity(&mut t, eye);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Vecna").len(), 1);
+    assert_eq!((t.life(P0), t.hand_size(P0)), (18, 1), "{}", t.dump_log());
+
+    supported("Holistic Wisdom");
+    for (exiled, shares) in [("Hill Giant", true), ("Island", false)] {
+        let mut t = TestGame::new(2);
+        let wisdom = t.battlefield(P0, "Holistic Wisdom");
+        let bears = t.graveyard(P0, "Grizzly Bears");
+        let c = t.hand(P0, exiled);
+        add_mana(&mut t, P0, ManaType::G, 2);
+        t.answer_choose(P0, &[ob(c)]);
+        t.activate(P0, wisdom, 0, &[ob(bears)]).unwrap();
+        pull_from_eternity(&mut t, c);
+        t.resolve_all();
+        assert_eq!(t.in_hand(P0, "Grizzly Bears"), shares, "{exiled}");
     }
 }

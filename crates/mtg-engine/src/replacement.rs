@@ -107,6 +107,24 @@ pub struct EtbInfo {
     /// [`MoveEv::source`] stays what caused the move: a discard a spell causes is still
     /// that spell's doing once a replacement effect exiles the card (CR 614.6).
     pub exiled_with: Option<ObjectId>,
+    /// For a move into a library a replacement effect shuffles it into: the player who
+    /// follows the modified event's instruction, the controller of that effect, unless its
+    /// text names another ("reveal ~ and shuffle it into its owner's library instead": for
+    /// a static ability, the controller of the object it's on, CR 109.5, or its owner if it
+    /// has no controller, CR 108.4a; register `shuffle-instead-shuffled-by-the-owner`).
+    pub shuffled_by: Option<PlayerId>,
+    /// For a move into a library a replacement effect has its owner shuffle it into with
+    /// the other objects of the event ("their owners shuffle them into their libraries
+    /// instead", Don't Blink; `shuffle_rules::owners_shuffle_once`).
+    pub owners_shuffle: bool,
+    /// For a move into a library an effect shuffles it into together with an object put
+    /// there just before (the other components of a merged permanent, CR 731.3; the other
+    /// objects with [`EtbInfo::owners_shuffle`]): that is one shuffle.
+    pub shuffled_along: bool,
+    /// A library an effect would have shuffled it into, had another effect not moved it
+    /// somewhere else (a commander put into the command zone instead, CR 903.9b), and the
+    /// player who shuffles that library all the same (CR 701.24c).
+    pub still_shuffled: Option<(PlayerId, PlayerId)>,
     /// For a move to exile caused by a replacement effect: the link id of the ability
     /// whose replacement effect exiles the object, so the object is "exiled with" that
     /// ability's source (CR 607.2b, 614.14).
@@ -238,6 +256,24 @@ pub(crate) struct DamageEffect {
     pub remaining: Option<u32>,
 }
 
+/// The player who shuffles an object of `owner` into their library as a replacement effect
+/// controlled by `controller` moves it to `dest` instead ([`EtbInfo::shuffled_by`]):
+/// `controller`, or `owner` if the text has the library's owner do it; `None` if it isn't
+/// shuffled in.
+fn instead_shuffled_by(
+    dest: &Destination,
+    controller: PlayerId,
+    owner: PlayerId,
+) -> Option<PlayerId> {
+    (dest.zone == ZoneKind::Library && dest.position == LibraryPosition::Shuffled).then_some(
+        if dest.owner_shuffles {
+            owner
+        } else {
+            controller
+        },
+    )
+}
+
 /// Identifies a replacement effect for the "only once per event" rule (CR 614.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ReplKey {
@@ -318,6 +354,29 @@ impl EntrySnapshot {
             && self.transformed == m.etb.transformed
             && self.face_down == m.etb.face_down
     }
+}
+
+/// How far [`Game::replace_rec`] goes with an event.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// Every effect that applies (CR 616.1a–f).
+    All,
+    /// Only self-replacement effects (CR 614.17c).
+    SelfOnly,
+    /// Up to the effects that change under whose control an object enters the battlefield
+    /// (CR 616.1a–b), leaving the others ([`Game::replace_entering_controller`]).
+    Controller,
+}
+
+/// The effects changing under whose control one of several objects entering together would
+/// enter, applied before the order of their other effects is chosen
+/// ([`Game::replace_entering_controller`]).
+pub(crate) struct ControllerChanged {
+    /// The event as it was proposed (for the log of the pipeline).
+    proposed: ReplEvent,
+    /// The effects applied to it, which don't apply again (CR 614.5).
+    applied: Vec<ReplKey>,
+    steps: Vec<crate::replace_log::StepSnap>,
 }
 
 /// Which replacement effects to look for (see [`Game::replacement_candidates`]).
@@ -412,7 +471,66 @@ impl Game {
     /// Runs the replacement pipeline on a proposed event and returns the event(s) that
     /// actually happen.
     pub fn replace(&mut self, ev: ReplEvent) -> Vec<ReplEvent> {
-        self.replace_entering(ev, None)
+        self.replace_entering(ev, None, None)
+    }
+
+    /// For one of several objects entering the battlefield together, the effects that
+    /// change under whose control it would enter (Gather Specimens: "it enters under your
+    /// control instead"), applied before anyone orders the other effects of the objects
+    /// entering with it, as they're applied before any other effect to the object itself
+    /// (CR 616.1b; after self-replacement effects, 616.1a): the player it now would enter
+    /// under is then the one who chooses (`entry-order-chosen-before-control-changes`).
+    /// Changes `m` and returns what was applied, for [`Game::replace_entering`] to go on
+    /// from; `None` if no such effect applies. (One that comes to apply only later, to a
+    /// permanent another effect made a creature, is applied then.)
+    pub(crate) fn replace_entering_controller(
+        &mut self,
+        m: &mut MoveEv,
+    ) -> Option<ControllerChanged> {
+        if self.dirty {
+            self.recompute();
+        }
+        // (Most batches meet no such effect: a cheap look before the hypothetical entry.)
+        let changes_control =
+            |d: &ReplacementDef| matches!(d.action, ReplacementAction::EnterUnderControl(_));
+        let as_it_is = m.etb.copy_of.is_none() && m.etb.face.is_none() && !m.etb.transformed;
+        let own = |a: &Ability| {
+            matches!(&a.kind, AbilityKind::Static(s)
+                if matches!(&s.effect, StaticEffect::Replacement(d) if changes_control(d)))
+        };
+        if as_it_is
+            && !self
+                .statics
+                .replacements
+                .iter()
+                .any(|r| changes_control(&r.4))
+            && !self.replacements.iter().any(|r| changes_control(&r.def))
+            && !self.obj(m.obj).chars.abilities.iter().any(own)
+        {
+            return None;
+        }
+        let context: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+        let snap = self.entry_snapshot(m, None);
+        if !snap.cands.iter().any(|c| c.class == CONTROL_CLASS) {
+            return None;
+        }
+        let proposed = ReplEvent::Move(m.clone());
+        crate::replace_log::hold_steps();
+        let ev = proposed.clone();
+        let mut out =
+            self.atomically(|g| g.replace_rec(ev, context, 0, Stage::Controller, None, None));
+        let steps = crate::replace_log::held_steps();
+        // (Every effect of these classes modifies how the one object enters.)
+        debug_assert!(out.len() == 1, "a control change split an entering event");
+        let (ReplEvent::Move(changed), applied) = out.pop()? else {
+            return None;
+        };
+        *m = changed;
+        Some(ControllerChanged {
+            proposed,
+            applied,
+            steps,
+        })
     }
 
     /// [`Game::replace`] for an object entering the battlefield along with others, with the
@@ -422,17 +540,30 @@ impl Game {
     /// the battlefield (Rhythm of the Wild's ruling: "If Rhythm of the Wild leaves the
     /// battlefield at the same time that a nontoken creature enters the battlefield (most
     /// likely because that creature has a replacement effect, such as that of Rescuer
-    /// Sphinx), that creature still gets a +1/+1 counter or haste.").
+    /// Sphinx), that creature still gets a +1/+1 counter or haste."). `changed`: the
+    /// control-changing effects already applied to `ev`
+    /// ([`Game::replace_entering_controller`]).
     pub(crate) fn replace_entering(
         &mut self,
         ev: ReplEvent,
         snap: Option<Rc<EntrySnapshot>>,
+        changed: Option<ControllerChanged>,
     ) -> Vec<ReplEvent> {
-        let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
-        let log = crate::replace_log::begin(self, &ev, "replace");
+        let (log, applied) = match changed {
+            Some(c) => {
+                let log = crate::replace_log::begin(self, &c.proposed, "replace");
+                crate::replace_log::earlier_steps(c.steps);
+                (log, c.applied)
+            }
+            None => (
+                crate::replace_log::begin(self, &ev, "replace"),
+                self.repl_context.last().cloned().unwrap_or_default(),
+            ),
+        };
         // What replacement effects do is part of the event they modify: no trigger check
         // happens in the middle (see `trigger_timing`).
-        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None));
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, Stage::All, snap, None));
+        let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
         crate::replace_log::end(self, log, &out);
         out
     }
@@ -464,7 +595,8 @@ impl Game {
             .collect();
         applied.extend(adders);
         let log = crate::replace_log::begin(self, &ev, "later_counters");
-        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None));
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, Stage::All, None, None));
+        let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
         crate::replace_log::end(self, log, &out);
         out
     }
@@ -508,7 +640,8 @@ impl Game {
             applied.extend(adders);
         }
         let log = crate::replace_log::begin(self, &ev, "later_tokens");
-        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None));
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, Stage::All, None, None));
+        let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
         crate::replace_log::end(self, log, &out);
         out
     }
@@ -518,8 +651,17 @@ impl Game {
     /// for each of several objects entering at the same time, taken as that event is
     /// proposed, before any of their effects is applied (`Game::move_objects`; see
     /// [`Game::replace_entering`] and `entry_replacement_order.rs`).
-    pub(crate) fn entry_snapshot(&mut self, m: &MoveEv) -> Rc<EntrySnapshot> {
-        let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+    /// `changed`: the control-changing effects already applied to it
+    /// ([`Game::replace_entering_controller`]).
+    pub(crate) fn entry_snapshot(
+        &mut self,
+        m: &MoveEv,
+        changed: Option<&ControllerChanged>,
+    ) -> Rc<EntrySnapshot> {
+        let applied: Vec<ReplKey> = match changed {
+            Some(c) => c.applied.clone(),
+            None => self.repl_context.last().cloned().unwrap_or_default(),
+        };
         let ev = ReplEvent::Move(m.clone());
         let cands = self.with_hypothetical_entry(m, |g| {
             g.replacement_candidates(&ev, &applied, CandScope::EntryOnly)
@@ -539,7 +681,8 @@ impl Game {
     pub fn replace_self_only(&mut self, ev: ReplEvent) -> Vec<ReplEvent> {
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
         let log = crate::replace_log::begin(self, &ev, "self_only");
-        let out = self.replace_rec(ev, applied, 0, true, None, None);
+        let out = self.replace_rec(ev, applied, 0, Stage::SelfOnly, None, None);
+        let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
         crate::replace_log::end(self, log, &out);
         out
     }
@@ -552,18 +695,21 @@ impl Game {
     /// no more left to apply" (CR 616.1f), however many there are (34 Hardened Scales). A
     /// step that yields one event goes on in this loop, so a long chain takes no stack;
     /// `depth`, the number of steps so far, stops only a loop ([`MAX_REPLACEMENT_STEPS`]).
+    ///
+    /// Returns the events that happen, each with the effects applied (or declined) on the
+    /// way to it.
     fn replace_rec(
         &mut self,
         mut ev: ReplEvent,
         mut applied: Vec<ReplKey>,
         mut depth: u32,
-        self_only: bool,
+        stage: Stage,
         mut snap: Option<Rc<EntrySnapshot>>,
         mut parts_of: Option<(ObjectId, String)>,
-    ) -> Vec<ReplEvent> {
+    ) -> Vec<(ReplEvent, Vec<ReplKey>)> {
         loop {
             if depth > MAX_REPLACEMENT_STEPS {
-                return vec![ev];
+                return vec![(ev, applied)];
             }
             if self.dirty {
                 self.recompute();
@@ -656,7 +802,7 @@ impl Game {
                 }
                 _ => self.replacement_candidates(&ev, &applied, CandScope::All),
             };
-            if self_only {
+            if stage == Stage::SelfOnly {
                 cands.retain(|c| c.def.self_replacement);
             }
             // CR 801.13: not effects that would affect objects or players outside their
@@ -704,11 +850,14 @@ impl Game {
                 });
             }
             if cands.is_empty() {
-                return vec![ev];
+                return vec![(ev, applied)];
             }
             // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any
             // (a "can't" effect before all but self-replacement effects, CR 614.17c).
             let min_class = cands.iter().map(|c| c.class).min().unwrap();
+            if stage == Stage::Controller && min_class > CONTROL_CLASS {
+                return vec![(ev, applied)];
+            }
             cands.retain(|c| c.class == min_class);
             // "Can't" effects aren't replacement effects to choose among (CR 614.17): any one
             // of them stops the event.
@@ -824,7 +973,7 @@ impl Game {
                     r,
                     applied.clone(),
                     depth,
-                    self_only,
+                    stage,
                     snap.clone(),
                     parts_of.clone(),
                 ));
@@ -2233,14 +2382,16 @@ impl Game {
         self.post_replacement_effects
             .extend(thens.into_iter().rev());
         // "Reveal that card and put it on top of your library instead": the card is
-        // revealed where it is (CR 701.20b) by the player it's moving away from, then the
-        // event is modified as any other move elsewhere.
+        // revealed where it is (CR 701.20b) by the player it's moving away from, or by the
+        // player who then shuffles it in ("reveal ~ and shuffle it into its owner's library
+        // instead"), then the event is modified as any other move elsewhere.
         if let (ReplacementAction::RevealAndMoveInstead(dest), ReplEvent::Move(m)) = (&action, &ev)
         {
-            let who = match self.obj(m.obj).zone {
+            let o = self.obj(m.obj);
+            let who = instead_shuffled_by(dest, cand.controller, o.owner).unwrap_or(match o.zone {
                 Zone::Hand(p) | Zone::Library(p) | Zone::Graveyard(p) => p,
-                _ => self.obj(m.obj).controller,
-            };
+                _ => o.controller,
+            });
             crate::reveal::reveal_in(self, who, &[m.obj], Some(&ctx));
             action = ReplacementAction::MoveInstead(dest.clone());
         }
@@ -2691,7 +2842,12 @@ impl Game {
                 // under whose control, with counters, your choice of position, ...).
                 let owner = self.obj(m.obj).owner;
                 let prepared = self.prepare_destination(&dest, &mut ctx);
+                if let (Zone::Library(p), LibraryPosition::Shuffled) = (m.to, m.pos) {
+                    m.etb.still_shuffled = Some((p, crate::actions::shuffled_by(&m, p)));
+                }
                 self.redirect_move(&prepared, &mut m, owner, &ctx);
+                m.etb.shuffled_by = instead_shuffled_by(&dest, cand.controller, owner);
+                m.etb.owners_shuffle |= dest.owner_shuffles;
                 // CR 607.2b, 614.14: a card exiled by a replacement effect is exiled with
                 // (linked to) the effect's source. What caused the move still did (CR
                 // 614.6): a discard an opponent's spell causes is still that spell's doing
@@ -2707,7 +2863,8 @@ impl Game {
             (ReplacementAction::MoveInstead(dest), ReplEvent::Destroy { obj, .. }) => {
                 let owner = self.obj(obj).owner;
                 let prepared = self.prepare_destination(&dest, &mut ctx);
-                let etb = self.destination_etb(&prepared, owner, &ctx);
+                let mut etb = self.destination_etb(&prepared, owner, &ctx);
+                etb.shuffled_by = instead_shuffled_by(&dest, cand.controller, owner);
                 vec![ReplEvent::Move(MoveEv {
                     obj,
                     to: prepared.zone(owner),
@@ -3217,6 +3374,9 @@ impl crate::eval::View for EnteringView<'_> {
 
 /// The [`repl_class`] of a "can't" effect (CR 614.17).
 const CANT_CLASS: u8 = 1;
+/// The [`repl_class`] of an effect that changes under whose control an object enters the
+/// battlefield (CR 616.1b).
+const CONTROL_CLASS: u8 = 2;
 
 fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     if d.self_replacement {
@@ -3238,12 +3398,12 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     if matches!(ev, ReplEvent::CreateTokens { .. })
         && matches!(d.action, ReplacementAction::EnterUnderControl(_))
     {
-        return 2;
+        return CONTROL_CLASS;
     }
     if let ReplEvent::Move(m) = ev {
         if m.to == Zone::Battlefield {
             match &d.action {
-                ReplacementAction::EnterUnderControl(_) => return 2,
+                ReplacementAction::EnterUnderControl(_) => return CONTROL_CLASS,
                 ReplacementAction::EnterAsCopy { .. } => return 3,
                 // "As ~ enters, ... it enters as a copy of one of those cards" (The
                 // Mimeoplasm): a copy effect too (CR 616.1c).

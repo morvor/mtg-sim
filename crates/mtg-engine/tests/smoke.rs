@@ -50,6 +50,27 @@ fn unblocked_attacker_deals_damage() {
     assert_eq!(t.life(P1), 18);
 }
 
+/// The harness: a jump (`set_step`) out of a combat, to another player's or to an earlier
+/// step, ends it, and the next combat is a new one.
+#[test]
+fn a_jump_out_of_combat_ends_that_combat() {
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P0, "Hill Giant");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(giant, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 17);
+    assert!(t.g.is_attacking(giant), "until the end of combat step ends");
+    t.set_step(P1, Step::BeginningOfCombat);
+    assert!(!t.g.is_attacking(giant));
+    t.attack(&[(wurm, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 14);
+    t.set_step(P1, Step::EndOfCombat);
+    assert!(t.g.is_attacking(wurm), "a jump within the combat");
+    t.set_step(P1, Step::BeginningOfCombat);
+    assert!(!t.g.is_attacking(wurm), "another combat");
+}
+
 #[test]
 fn blocked_creatures_trade() {
     cr!("510.1c", "510.1d", "704.5g");
@@ -189,4 +210,21 @@ fn an_event_observer_is_told_when_an_illegal_action_is_reversed() {
     assert!(t.cast(P0, bolt).target(P1).try_go().is_err());
     assert_eq!(rollbacks.load(Ordering::Relaxed), 1);
     assert!(t.in_hand(P0, "Lightning Bolt"));
+}
+
+#[test]
+fn a_test_can_jump_to_the_first_strike_damage_step() {
+    // The regular combat damage step follows it, and no second first-strike one even though
+    // the attacker has double strike.
+    cr!("510.4");
+    let mut t = TestGame::new(2);
+    let ace = t.battlefield(P0, "Fencing Ace"); // 1/1 double strike
+    t.set_step(P0, Step::FirstStrikeDamage);
+    assert!(mtg_engine::combat::make_attacking(
+        &mut t.g,
+        ace,
+        Entity::Player(P1)
+    ));
+    t.advance_to_step(Step::CombatDamage);
+    assert_eq!((t.g.turn.active, t.life(P1)), (P0, 19));
 }

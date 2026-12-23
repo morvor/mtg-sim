@@ -204,31 +204,83 @@ fn a_creature_that_could_attack_only_with_all_the_others_could_have_attacked() {
 }
 
 #[test]
-fn a_creature_whose_companions_attack_couldnt_be_paid_for_couldnt_attack() {
-    cr!("508.1c", "508.1h");
+fn a_limit_on_attackers_leaves_room_first_for_those_required_to_attack() {
+    cr!("508.1c", "508.1d");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    interp!("conditional-attack-requirements-in-force");
+    // War's Toll with Silent Arbiter: any one creature could have attacked; with Crawlspace
+    // ("No more than two creatures can attack you each combat."), any two.
+    for limit in ["Silent Arbiter", "Crawlspace"] {
+        supported(limit);
+        for creatures in [
+            &["Grizzly Bears"; 3][..],
+            &["Grizzly Bears", "Hill Giant", "Gray Ogre"],
+        ] {
+            assert_eq!(
+                survivors(creatures, |t| {
+                    t.battlefield(P1, "War's Toll");
+                    t.battlefield(P1, limit);
+                }),
+                [false, false, false],
+                "{limit}"
+            );
+        }
+    }
+    // If the Bears attack, so does Ekundu Cyclops if able, so with Silent Arbiter only the
+    // Cyclops could have attacked; with Crawlspace each of the others with it, but not
+    // beside two of them.
+    let cyclops = |creatures: &[&str], limit: &str| {
+        survivors(creatures, |t| {
+            t.battlefield(P1, limit);
+        })
+    };
+    let one = ["Ekundu Cyclops", "Grizzly Bears", "Hill Giant"];
+    assert_eq!(cyclops(&one, "Silent Arbiter"), [false, true, true]);
+    assert_eq!(cyclops(&one, "Crawlspace"), [false, false, false]);
+    let two = ["Ekundu Cyclops", "Grizzly Bears", "Ekundu Cyclops"];
+    assert_eq!(cyclops(&two, "Crawlspace"), [false, true, false]);
+}
+
+#[test]
+fn a_creature_whose_companions_attack_only_for_a_cost_couldnt_attack() {
+    cr!("508.1c", "508.1d");
     interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     interp!("could-attack-if-its-cost-to-attack-could-be-paid");
-    // Propaganda: {2} for each attacker. Mogg Flunkies can attack only with Grizzly Bears:
-    // {4} in all.
-    for (lands, alive) in [(0, [true, true]), (2, [false, true]), (4, [false, false])] {
+    // "Enchanted creature can't attack or block unless its controller pays {3}.", on the only
+    // creature Mogg Flunkies could attack with; Pacifism. With another companion it could.
+    for aura in ["Oppressive Rays", "Pacifism"] {
+        supported(aura);
+        let enchant = |t: &mut TestGame| {
+            let bears = t.named_on_battlefield("Grizzly Bears")[0];
+            let aura = t.battlefield(P1, aura);
+            t.g.attach(aura, Entity::Object(bears));
+            t.lands(P0, "Forest", 6);
+        };
+        assert_eq!(
+            survivors(&["Grizzly Bears", "Mogg Flunkies"], enchant),
+            [true, true],
+            "{aura}"
+        );
+        assert_eq!(
+            survivors(&["Grizzly Bears", "Mogg Flunkies", "Hill Giant"], enchant),
+            [true, false, false],
+            "{aura}"
+        );
+    }
+    // Propaganda taxes only the attacks on P1: both could have attacked Jace for nothing.
+    for (jace, alive) in [(false, [true, true]), (true, [false, false])] {
         assert_eq!(
             survivors(&["Grizzly Bears", "Mogg Flunkies"], |t| {
                 t.battlefield(P1, "Propaganda");
-                t.lands(P0, "Forest", lands);
+                t.lands(P0, "Forest", 6);
+                if jace {
+                    t.battlefield(P1, "Jace Beleren");
+                }
             }),
             alive,
-            "{lands} lands"
+            "planeswalker: {jace}"
         );
     }
-    // Pacifism on the only companion.
-    assert_eq!(
-        survivors(&["Grizzly Bears", "Mogg Flunkies"], |t| {
-            let bears = t.named_on_battlefield("Grizzly Bears")[0];
-            let pacifism = t.battlefield(P1, "Pacifism");
-            t.g.attach(pacifism, Entity::Object(bears));
-        }),
-        [true, true]
-    );
 }
 
 #[test]
@@ -249,7 +301,7 @@ fn who_could_attack_is_found_on_a_big_board() {
     assert_eq!(
         alive("Grizzly Bears", |t| {
             t.battlefield(P1, "Propaganda");
-            t.lands(P0, "Forest", 1);
+            t.lands(P0, "Forest", 30);
         }),
         30
     );

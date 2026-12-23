@@ -621,7 +621,69 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.hand(P0, "Logic Knot");
             cast(t, P0, c, &[o(spell)]);
         }),
+        // Mana abilities are activated before the cost is paid (CR 601.2g-h): Blood Vassal
+        // ("Sacrifice this creature: Add {B}{B}.") pays with its mana, then with its card for
+        // delve (item diff-triage-1).
+        (VASSAL_DELVED, |t| empty_the_pits(t, P0)),
+        // A card another player owns goes to that player's graveyard (CR 400.3), and Rest in
+        // Peace exiles the card instead: only the mana pays.
+        ("Empty the Pits's X with P1's Blood Vassal", |t| {
+            empty_the_pits(t, P1)
+        }),
+        (
+            "Empty the Pits's X with a Blood Vassal and Rest in Peace",
+            |t| {
+                t.battlefield(P1, "Rest in Peace");
+                empty_the_pits(t, P0);
+            },
+        ),
+        // The creature card in the graveyard could pay for Vault Robber too, but the player
+        // exiles the Reckless Barbarian that was sacrificed for its {1}.
+        (BARBARIAN_EXILED, |t| {
+            main_phase(t, P0);
+            let r = t.battlefield(P0, "Vault Robber");
+            let b = t.battlefield(P0, "Reckless Barbarian");
+            t.graveyard(P0, "Grizzly Bears");
+            t.answer_choose_moved(P0, &[o(b)]);
+            let _ = t.activate(P0, r, 0, &[]);
+        }),
+        // Which mana a creature convokes is its controller's choice (CR 702.51a): Fallaji
+        // Wayfarer (all colors) pays the {W} the Mountain can't.
+        ("Lightning Helix with a Mountain and convoke", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Mountain", 1);
+            t.battlefield(P0, "Fallaji Wayfarer");
+            let c = t.hand(P0, "Lightning Helix");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
+        // "{T}: A player of your choice adds {C}.": the player paying.
+        ("Sol Ring with Victory Chimes", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Victory Chimes");
+            t.answer_choose(P0, &[pl(P1)]);
+            let c = t.hand(P0, "Sol Ring");
+            cast(t, P0, c, &[]);
+        }),
     ]
+}
+
+/// A permanent sacrificed for its mana, its card then exiled for delve.
+const VASSAL_DELVED: &str = "Empty the Pits's X with a Blood Vassal";
+
+/// A permanent sacrificed for its mana, its card then exiled for another part of the cost.
+const BARBARIAN_EXILED: &str = "Vault Robber exiling what its mana sacrificed";
+
+/// Casts Empty the Pits ({X}{X}{B}{B}{B}{B}, delve) with three Forests, two Swamps and a
+/// Blood Vassal `owner` owns.
+fn empty_the_pits(t: &mut TestGame, owner: PlayerId) {
+    main_phase(t, P0);
+    t.lands(P0, "Forest", 3);
+    t.lands(P0, "Swamp", 2);
+    let v = t.battlefield(owner, "Blood Vassal");
+    t.g.objects[v.0 as usize].base_controller = P0;
+    t.g.dirty = true;
+    let c = t.hand(P0, "Empty the Pits");
+    cast(t, P0, c, &[]);
 }
 
 fn choose_creature_type(t: &mut TestGame, p: PlayerId, ty: &str) {
@@ -669,6 +731,88 @@ pub fn run(opts: &Opts) -> Tally {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    /// The one record of the scenario called `label`.
+    fn record(label: &str) -> serde_json::Value {
+        let (_, build) = scenarios().into_iter().find(|s| s.0 == label).unwrap();
+        mtg_engine::costs_export::start();
+        build(&mut TestGame::new(2));
+        let mut records = mtg_engine::costs_export::finish();
+        assert_eq!(records.len(), 1, "{label}");
+        records.remove(0)
+    }
+
+    /// The fields the comparison finds the engine and the reference to disagree on.
+    fn mismatches(rec: &serde_json::Value) -> Vec<String> {
+        let out = super::super::compare(rec).unwrap_or_else(|_| panic!("not compared"));
+        out.mismatches.into_iter().map(|m| m.field).collect()
+    }
+
+    /// `rec` with the engine's payment changed by `f`.
+    fn with_payment(
+        rec: &serde_json::Value,
+        f: &dyn Fn(&mut serde_json::Value),
+    ) -> serde_json::Value {
+        let mut r = rec.clone();
+        f(&mut r["engine"]["payment"]);
+        r
+    }
+
+    /// The comparison of a payment whose cards were permanents as it began hides nothing: a
+    /// card the engine says was exiled, or doesn't say, is reported.
+    #[test]
+    fn a_doctored_record_of_the_cards_exiled_for_delve_is_reported() {
+        let rec = record(VASSAL_DELVED);
+        let pay = &rec["engine"]["payment"];
+        let vassal = pay["fed_gone"][0].clone();
+        assert!(vassal.is_u64() && pay["permanents_gone"] == json!([vassal]));
+        assert_eq!(pay["graveyard_gone"], json!([]));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let doctored = |f: &dyn Fn(&mut serde_json::Value)| mismatches(&with_payment(&rec, f));
+        let replay = ["payment replay"];
+        // The Vassal's card not exiled, an unrelated permanent exiled, a card exiled from the
+        // graveyard that wasn't there, and the Vassal not sacrificed at all.
+        assert_eq!(doctored(&|p| p["fed_gone"] = json!([])), replay);
+        let forest = pay["newly_tapped"][0].clone();
+        assert_eq!(doctored(&|p| p["fed_gone"] = json!([forest])), replay);
+        assert_eq!(
+            doctored(&|p| p["fed_gone"] = json!([vassal, forest])),
+            replay
+        );
+        assert_eq!(doctored(&|p| p["graveyard_gone"] = json!([vassal])), replay);
+        assert_eq!(doctored(&|p| p["graveyard_gone"] = json!([999])), replay);
+        assert_eq!(doctored(&|p| p["permanents_gone"] = json!([])), replay);
+        // A greatest X that ignores the Vassal's card (seed 2,000,860 before the fix).
+        let mut r = rec.clone();
+        r["engine"]["x_offered"] = json!([0, 1]);
+        r["engine"]["x_next"]["x"] = json!(2);
+        assert_eq!(mismatches(&r), ["greatest X offered"]);
+    }
+
+    /// The same for a cost that exiles a card from the graveyard (Vault Robber).
+    #[test]
+    fn a_doctored_record_of_the_card_exiled_for_a_cost_is_reported() {
+        let rec = record(BARBARIAN_EXILED);
+        let pay = &rec["engine"]["payment"];
+        let barbarian = pay["fed_gone"][0].clone();
+        assert!(barbarian.is_u64() && pay["permanents_gone"] == json!([barbarian]));
+        let bears = rec["players"][0]["graveyard"][0]["id"].clone();
+        let exiled = |fed: serde_json::Value, there: serde_json::Value| {
+            mismatches(&with_payment(&rec, &|p| {
+                p["fed_gone"] = fed.clone();
+                p["graveyard_gone"] = there.clone();
+            }))
+        };
+        // One of the two cards, never both or none.
+        assert_eq!(exiled(json!([barbarian]), json!([])), [""; 0]);
+        assert_eq!(exiled(json!([]), json!([bears])), [""; 0]);
+        assert_eq!(exiled(json!([]), json!([])), ["payment replay"]);
+        assert_eq!(
+            exiled(json!([barbarian]), json!([bears])),
+            ["payment replay"]
+        );
+    }
 
     /// Every scenario is recorded and the engine agrees with the reference on it, except
     /// where a registered reading explains the difference (the nversion-costs-2 report).
@@ -688,18 +832,15 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
-        // The disagreements registered readings explain (the nversion-costs-2 report):
-        // Trinisphere counting Gitaxian Probe's {U/P} paid with life as one mana. (Morophon
-        // no longer reduces Vault Skirge's {B/P} announced as life.)
+        // No registered reading explains a disagreement (`known.rs`): Trinisphere doesn't
+        // count Gitaxian Probe's {U/P} paid with life, and Morophon doesn't reduce Vault
+        // Skirge's {B/P} announced as life, in the engine as in the reference.
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![(
-                "minimum-total-cost-counts-symbols-before-the-ways-are-applied",
-                1
-            )]
+            vec![]
         );
     }
 }

@@ -227,7 +227,10 @@ fn that_player_is_the_opponent_who_attacked_you_not_the_one_who_attacked_your_te
 #[test]
 fn only_the_target_that_lost_its_card_type_is_illegal() {
     cr!("608.2b", "115.1d", "205.2a");
-    interp!("one-target-per-card-type");
+    interp!(
+        "one-target-per-card-type",
+        "card-type-target-judged-by-its-type"
+    );
     supported("Biotransference");
     // Biotransference makes creature cards P0 owns artifacts too: Grizzly Bears is chosen
     // as the artifact card and Hill Giant as the creature card. Then Biotransference leaves.
@@ -367,6 +370,26 @@ fn a_colored_reduction_takes_the_phyrexian_symbols_left_open_or_announced_as_man
     }
 }
 
+#[test]
+fn a_minimum_total_cost_counts_what_the_announcement_and_a_reduction_leave() {
+    cr!("601.2b", "601.2f");
+    interp!("phyrexian-symbol-announced-as-life-isnt-reduced");
+    interp!("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
+    // Vault Skirge {1}{B/P} with Morophon ({W}{U}{B}{R}{G} less) and Trinisphere: {1} is the
+    // mana left in each case, raised to {3}; 2 life more only if they were announced (option
+    // 2), not with {B} announced (1) or the symbol left open (0).
+    for (choice, life) in [(0, 20), (1, 20), (2, 18)] {
+        let mut t = morophon("Imp");
+        t.battlefield(P1, "Trinisphere");
+        t.lands(P0, "Wastes", 4);
+        let skirge = t.hand(P0, "Vault Skirge");
+        choose_option(&mut t, P0, choice);
+        t.cast(P0, skirge).go();
+        assert_eq!(untapped_lands(&t, P0), 1, "option {choice}");
+        assert_eq!(t.life(P0), life, "option {choice}");
+    }
+}
+
 // --- 10. Cards that can't enter -------------------------------------------------------------------
 
 #[test]
@@ -501,16 +524,8 @@ fn research(limited: bool) -> (Vec<String>, TestGame) {
 
 #[test]
 fn any_number_of_basic_lands_are_outside_the_game_in_limited() {
-    cr!("400.11a", "100.4b", "100.2b");
+    cr!("400.11a", "100.4b");
     interp!("outside-the-game-is-the-sideboard");
-    ruling!(
-        "North Wind Avatar",
-        "In Limited events, your sideboard also includes an arbitrary number of basic lands."
-    );
-    ruling!(
-        "Wish",
-        "In Limited events, your sideboard includes an arbitrary number of basic lands."
-    );
     supported("Research // Development");
     let (offered, t) = research(true);
     assert_eq!(
@@ -546,29 +561,6 @@ fn any_number_of_basic_lands_are_outside_the_game_in_limited() {
 }
 
 // --- 16. A process repeated without end ----------------------------------------------------------
-
-#[test]
-fn grindstone_and_painters_servant_against_two_progenitus() {
-    cr!("701.17c", "614.1a", "701.24a");
-    supported("Grindstone");
-    supported("Painter's Servant");
-    // The two cards share a color, but both are shuffled into the library instead: a hidden
-    // zone, where the effect can't find milled cards. The process isn't repeated.
-    let mut t = TestGame::new(2);
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
-    t.enter(P0, "Painter's Servant");
-    let stone = t.battlefield(P0, "Grindstone");
-    t.g.player_mut(P1).library.clear();
-    t.library_top(P1, "Progenitus");
-    t.library_top(P1, "Progenitus");
-    mana(&mut t, P0, 1);
-    t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
-    t.resolve();
-    assert_eq!(t.library_size(P1), 2);
-    assert_eq!(t.g.result, None);
-    let shuffles = t.dump_log().matches("shuffles").count();
-    assert!(shuffles <= 2, "one pass: {shuffles} shuffles");
-}
 
 #[test]
 fn an_endless_process_stops_after_a_thousand_passes() {

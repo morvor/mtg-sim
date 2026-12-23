@@ -889,7 +889,9 @@ fn put_this_way(c: &str) -> Option<Condition> {
             | "you put no cards into your hand this way"
             | "you didn't put a card into your hand"
     ) {
-        return Some(Condition::Not(Box::new(Condition::PrevHappened)));
+        return Some(Condition::Not(Box::new(Condition::PutThisWay(
+            ZoneKind::Hand,
+        ))));
     }
     let desc = c
         .strip_prefix("you put ")?
@@ -1700,6 +1702,34 @@ fn rest_tail(s: &str, rest: &Sel, mut builder: Option<&mut Builder>) -> Option<V
     None
 }
 
+/// "Put [some of them somewhere] and the rest [elsewhere]" puts them there at the same time.
+/// It matters if some go to a graveyard and the others are put in a position of a library,
+/// which one of those may be shuffled into instead (CR 701.24g; [`DigStep::Rest`]).
+pub(super) fn put_together(taken: &Effect, rest: &mut Effect) {
+    let first = match taken {
+        Effect::Move { to, .. } => to,
+        Effect::DigStep(s) => match &**s {
+            DigStep::Take { to, .. } => to,
+            _ => return,
+        },
+        _ => return,
+    };
+    let on_top =
+        |d: &Destination| d.zone == ZoneKind::Library && matches!(d.position, LibraryPosition::Top);
+    if let Effect::DigStep(s) = rest {
+        if let DigStep::Rest { to, with_taken, .. } = &mut **s {
+            *with_taken = match first.zone {
+                ZoneKind::Library => on_top(first) && to.zone == ZoneKind::Graveyard,
+                ZoneKind::Graveyard => {
+                    to.zone == ZoneKind::Library
+                        && !matches!(to.position, LibraryPosition::Shuffled)
+                }
+                _ => false,
+            };
+        }
+    }
+}
+
 /// A selection step, possibly followed by the rest ("Put a land card from among them
 /// onto the battlefield and the rest into your graveyard.").
 fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
@@ -1878,17 +1908,9 @@ fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
     }))];
     let rest = rest_sel(b);
     out.extend(rest_tail(tail, &rest, Some(b))?);
-    // "Put up to two of them back on top of your library in any order and the rest into
-    // your graveyard" happens at the same time (CR 701.24g).
     if tail.starts_with(" and ") {
-        let on_top = |e: &Effect| {
-            matches!(e, Effect::DigStep(s) if matches!(&**s, DigStep::Take { to, .. }
-                if to.zone == ZoneKind::Library && to.position == LibraryPosition::Top))
-        };
-        if let [taken, Effect::DigStep(s)] = &mut out[..] {
-            if let DigStep::Rest { to, with_taken, .. } = &mut **s {
-                *with_taken = to.zone == ZoneKind::Graveyard && on_top(taken);
-            }
+        if let [taken, rest] = &mut out[..] {
+            put_together(taken, rest);
         }
     }
     let has_rest = out

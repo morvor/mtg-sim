@@ -178,7 +178,14 @@ pub fn perform(
             .zip(&splits)
             .map(|(p, (top, _))| (*p, top.clone()))
             .collect();
-        looked_result.to_graveyard = g.move_objects(to_graveyard).into_iter().flatten().collect();
+        // (Not one put somewhere else instead: "if you put a card into your graveyard this
+        // way", CR 614.6.)
+        looked_result.to_graveyard = g
+            .move_objects(to_graveyard)
+            .into_iter()
+            .flatten()
+            .filter(|c| matches!(g.obj(*c).zone, Zone::Graveyard(_)))
+            .collect();
         if kind == Look::Surveil {
             g.history
                 .surveilled

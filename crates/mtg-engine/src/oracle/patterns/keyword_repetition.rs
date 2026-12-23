@@ -209,6 +209,39 @@ fn with_variants(f: &[Filter]) -> Option<KeywordKind> {
     })
 }
 
+/// "If that creature has trample and ~ doesn't, put a trample counter on ~" ("Do the same
+/// for ...", Super-Adaptoid): for a keyword with variants, a counter of each variant the
+/// creature has (CR 702.1c; [`crate::kw::keyword_variant_counters`]).
+pub(super) fn variant_counters_on_this(e: &mut Effect) {
+    let (cond, then) = match e {
+        Effect::Seq(v) => return v.iter_mut().for_each(variant_counters_on_this),
+        Effect::If { cond, then, .. } => (cond, then),
+        _ => return,
+    };
+    let Condition::And(conds) = cond else { return };
+    let has = conds.iter().find_map(|c| match c {
+        Condition::SelMatches(from, f) => {
+            with_variants(std::slice::from_ref(f)).map(|k| (from.clone(), k))
+        }
+        _ => None,
+    });
+    let Some((from, keyword)) = has else { return };
+    let name = keyword.name().to_lowercase();
+    if !matches!(&**then, Effect::AddCounters { what: Sel::This, kind, n: Value::Const(1) }
+        if *kind == name)
+    {
+        return;
+    }
+    use crate::kw::keyword_variant_counters::{VARIANT_COUNTERS_ON_THIS, VARIANT_SOURCES};
+    **then = Effect::seq(vec![
+        Effect::Store {
+            var: VARIANT_SOURCES,
+            sel: from,
+        },
+        Effect::Custom(format!("{VARIANT_COUNTERS_ON_THIS}{name}").into()),
+    ]);
+}
+
 /// The keywords of the list that have variants ("hexproof from white"): a counter of each
 /// variant the cards have is put (Kathril's ruling, 2020-06-23: "If cards in your
 /// graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and

@@ -1,8 +1,9 @@
 //! CR 508.1c–d: on random small boards, the creatures the engine notes as able to attack when
 //! attackers are declared (Season of the Witch: "except for creatures that couldn't attack")
-//! are exactly those in some legal declaration, found here by trying every one.
+//! are exactly those in some legal declaration that requires no cost, found here by trying
+//! every one.
 
-use mtg_engine::combat::{attack_declaration_legal, attack_options};
+use mtg_engine::combat::{attack_declaration_legal, attack_options, attack_requires_cost};
 use mtg_engine::game::GameConfig;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -10,7 +11,7 @@ use mtg_engine::*;
 use std::collections::BTreeSet;
 
 /// P0's creatures.
-const CREATURES: [&str; 9] = [
+const CREATURES: [&str; 10] = [
     "Grizzly Bears",
     "Hill Giant",
     // "This creature attacks each combat if able."
@@ -27,10 +28,12 @@ const CREATURES: [&str; 9] = [
     "Scarred Puma",
     // "This creature can only attack alone."
     "Master of Cruelties",
+    // "This creature can't attack or block unless you pay {2}."
+    "Qal Sisma Behemoth",
 ];
 
 /// What the other players control, each with the odds (one in that many) that a player does.
-const OTHERS: [(&str, u64); 5] = [
+const OTHERS: [(&str, u64); 6] = [
     // "If a creature an opponent controls attacks, all creatures that opponent controls
     // attack if able."
     ("War's Toll", 4),
@@ -44,6 +47,9 @@ const OTHERS: [(&str, u64); 5] = [
     // "Each opponent must attack you or a planeswalker you control with at least one creature
     // each combat if able."
     ("Trove of Temptation", 6),
+    // "Creatures can't attack you unless their controller pays {2} for each creature they
+    // control that's attacking you."
+    ("Propaganda", 5),
 ];
 
 /// A small deterministic generator (xorshift).
@@ -105,11 +111,13 @@ fn board(seed: u64) -> (TestGame, String) {
 fn the_creatures_that_could_attack_are_those_in_some_legal_declaration() {
     cr!("508.1c", "508.1d");
     interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_ATTACK_SEED").unwrap_or(1);
     let boards = from_env("MTG_ATTACK_BOARDS").unwrap_or(100);
     let (mut could, mut couldnt) = (0, 0);
-    for seed in first..first + boards {
+    // The last is a board on which a shorter search missed a creature.
+    for seed in (first..first + boards).chain([17_536]) {
         let (mut t, on) = board(seed);
         let options = attack_options(&t.g);
         let mut all: Vec<Vec<(ObjectId, Entity)>> = vec![vec![]];
@@ -123,6 +131,7 @@ fn the_creatures_that_could_attack_are_those_in_some_legal_declaration() {
         }
         let expected: BTreeSet<ObjectId> = all
             .iter()
+            .filter(|d| !attack_requires_cost(&t.g, d))
             .filter(|d| attack_declaration_legal(&t.g, &options, d))
             .flat_map(|d| d.iter().map(|(c, _)| *c))
             .collect();

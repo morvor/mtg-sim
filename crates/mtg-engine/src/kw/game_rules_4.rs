@@ -100,7 +100,10 @@ impl KeywordRules for GameRules4 {
         let Some(src) = ctx.source.map(|s| g.ability_source_of(s)) else {
             return true;
         };
-        let src = g.current(src);
+        // A planeswalker that left and came back is a new object (CR 400.7).
+        if !g.is_live(src) {
+            return true;
+        }
         use crate::linked_notes::{LinkKey, Noted};
         let turn = g.turn.number;
         let done = g.obj(src).activations_this_turn.get(&ctx.ability_uid);

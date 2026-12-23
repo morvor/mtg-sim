@@ -7,11 +7,98 @@
 //! answer falls back to a legal choice).
 
 use crate::ability::*;
-use crate::casting::CastOption;
+use crate::casting::{cost_part_has_x, CastOption, MAX_PROPOSED_X};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::*;
 use crate::types::*;
+
+/// Whether a cost of a spell with the characteristics `chars`, cast with `opt`, has an X for
+/// its controller to announce (CR 107.3a, 601.2b): its mana cost, the alternative cost paid
+/// instead, or an additional cost, `extra` (those announced so far) included.
+pub(crate) fn cost_has_x(chars: &Characteristics, opt: &CastOption, extra: &Cost) -> bool {
+    let mana_x = |c: &Cost| c.mana.as_ref().is_some_and(|m| m.has_x());
+    let any_x = |c: &Cost| mana_x(c) || c.parts.iter().any(cost_part_has_x);
+    let instead = match &opt.alt_cost {
+        // An X in any part of an alternative cost ("Flashback—{1}{U}, Exile X blue cards
+        // from your graveyard").
+        Some(c) => any_x(c),
+        None => chars.mana_cost.as_ref().is_some_and(|m| m.has_x()),
+    };
+    instead
+        || any_x(extra)
+        // A variable additional cost ("As an additional cost to cast this spell, pay X
+        // life", CR 607.2j).
+        || chars.abilities.iter().any(|a| {
+            matches!(&a.kind, AbilityKind::Static(StaticAbility {
+                effect:
+                    StaticEffect::CostModifier(CostModifier {
+                        applies_to: CostTarget::ThisSpell,
+                        change: CostChange::AdditionalCost(c),
+                        ..
+                    }),
+                ..
+            }) if any_x(c))
+        })
+        || opt.extra_cost.as_ref().is_some_and(mana_x)
+}
+
+/// Whether a spell with the characteristics `chars` has an {X} in its mana cost and is cast
+/// paying neither that nor an alternative cost that includes X ("without paying its mana
+/// cost"): unless its text defines X, only 0 can be announced (CR 107.3b).
+pub(crate) fn unpaid_x(chars: &Characteristics, opt: &CastOption) -> bool {
+    chars.mana_cost.as_ref().is_some_and(|m| m.has_x())
+        && opt.alt_cost.as_ref().is_some_and(|c| {
+            !c.mana.as_ref().is_some_and(|m| m.has_x()) && !c.parts.iter().any(cost_part_has_x)
+        })
+}
+
+/// Whether 0 is a value the X of `card` could have as `p` casts it with `opt`, as a spell with
+/// the characteristics `chars`: its text doesn't rule it out ("X can't be 0", CR 107.3a) or
+/// define X as something else (CR 107.3c). True for a spell that has no X.
+pub(crate) fn zero_announceable(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+) -> bool {
+    if !cost_has_x(chars, opt, &Cost::free()) && !unpaid_x(chars, opt) {
+        return true;
+    }
+    let rules = crate::payment_rules::spell_rules_for(chars, &opt.method);
+    crate::payment_rules::x_minimum(&rules) <= 0
+        && crate::payment_rules::x_allowed(g, &rules, &Ctx::new(Some(card), p))
+            .is_none_or(|v| v.contains(&0))
+}
+
+/// The values other than 0 that the X of `card` could have as `p` casts it with `opt`, as a
+/// spell with the characteristics `chars`: those its text allows ("X can't be greater than
+/// ...", CR 107.3a), up to the mana `p` could have, or [`MAX_PROPOSED_X`] if that's more (X may
+/// be reduced, or paid some other way), or those its text defines (CR 107.3c). Whether they
+/// could be paid for isn't checked.
+pub(crate) fn announceable(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+) -> impl Iterator<Item = u32> {
+    let rules = crate::payment_rules::spell_rules_for(chars, &opt.method);
+    let ctx = Ctx::new(Some(card), p);
+    let allowed = crate::payment_rules::x_allowed(g, &rules, &ctx);
+    let max = match &allowed {
+        Some(values) => values.iter().copied().max().unwrap_or(0),
+        // Without an X to pay for, or with one that can only be 0 (CR 107.3b), no others.
+        None if unpaid_x(chars, opt) || !cost_has_x(chars, opt, &Cost::free()) => 0,
+        None => (g.max_mana_available(p) as i64).max(MAX_PROPOSED_X as i64),
+    };
+    let cap = crate::payment_rules::x_maximum(g, &rules, &ctx).unwrap_or(max);
+    let min = crate::payment_rules::x_minimum(&rules).max(1);
+    (min..=max.min(cap))
+        .filter(move |n| allowed.as_ref().is_none_or(|v| v.contains(n)))
+        .map(|n| n as u32)
+}
 
 /// Whether `n` could be announced as X for the spell `id` that `p` is casting with `opt`,
 /// with the additional costs `extra` announced so far: an optimistic check (the cost could
@@ -50,11 +137,13 @@ pub(crate) fn spell_x_cost_payable(
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
     ctx.cast = Some(cast.clone());
-    let mut cost = g.total_cost_with(p, id, chars, opt, n.max(0) as u32, extra);
-    crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+    let costs = g.total_costs_with(p, id, chars, opt, n.max(0) as u32, extra);
     let mut pay = ctx;
     pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
+    costs.into_iter().any(|mut cost| {
+        crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+        g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
+    })
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes

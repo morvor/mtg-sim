@@ -798,16 +798,6 @@ impl Game {
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
         self.collect_statics();
-        let mut affected: Vec<((ObjectId, u64), Vec<ObjectId>)> = st
-            .started
-            .into_iter()
-            .filter_map(|(k, v)| match k {
-                EffKey::Static(src, uid) => Some(((src, uid), v)),
-                _ => None,
-            })
-            .collect();
-        affected.sort();
-        self.statics.continuous_affected = Arc::new(affected);
         self.compute_player_effects();
         if side_effects {
             // CR 401.5: the revealed top cards of libraries.
@@ -2334,8 +2324,8 @@ pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
 }
 
 /// Keyword counters (CR 122.1b), and those of a variant of one of the keywords they can be
-/// ("hexproof from white", "trample over planeswalkers": "The keywords that a keyword counter can be are flying, ... as
-/// well as any variants of those keywords.").
+/// ("hexproof from white", "trample over planeswalkers": "The keywords that a keyword
+/// counter can be are flying, ... as well as any variants of those keywords.").
 pub fn keyword_counter(k: &str) -> Option<Keyword> {
     if k == crate::kw::trample::OVER_PLANESWALKERS {
         let mut kw = Keyword::new(KeywordKind::Trample);

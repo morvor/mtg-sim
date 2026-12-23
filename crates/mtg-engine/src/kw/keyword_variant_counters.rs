@@ -31,7 +31,14 @@ pub const VARIANT_COUNTERS: &str =
 /// cards in [`VARIANT_SOURCES`] have (`oracle/patterns/keyword_repetition.rs`).
 pub const VARIANT_ENTRY_COUNTERS: &str = "enters with a counter of each variant of the keyword:";
 
-/// The cards whose variants of the keyword count.
+/// `Effect::Custom` prefix: then the keyword's name ("trample"). "If that creature has haste
+/// and ~ doesn't, put a haste counter on ~. Do the same for ..., trample, ..."
+/// (Super-Adaptoid): a counter of each variant of the keyword the creature in
+/// [`VARIANT_SOURCES`] has is put on the source.
+pub const VARIANT_COUNTERS_ON_THIS: &str =
+    "a counter of each variant of the keyword on this permanent:";
+
+/// The objects whose variants of the keyword count.
 pub const VARIANT_SOURCES: Var = vars::USER + 5107;
 
 struct KeywordVariantCounters;
@@ -49,6 +56,22 @@ impl KeywordRules for KeywordVariantCounters {
             for k in variants(g, kind, ctx) {
                 g.exec(
                     &Effect::EnterWithCounters {
+                        kind: k,
+                        n: Value::c(1),
+                    },
+                    ctx,
+                );
+            }
+            return true;
+        }
+        if let Some(kind) = name
+            .strip_prefix(VARIANT_COUNTERS_ON_THIS)
+            .and_then(KeywordKind::from_name)
+        {
+            for k in variants(g, kind, ctx) {
+                g.exec(
+                    &Effect::AddCounters {
+                        what: Sel::This,
                         kind: k,
                         n: Value::c(1),
                     },

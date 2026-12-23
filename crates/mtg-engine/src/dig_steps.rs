@@ -49,11 +49,14 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
         } => {
             // What the text says next is about the cards chosen ("If you didn't put a card
             // into your hand this way"), not the rest.
-            let taken = ctx.var_objects(vars::DUG_TAKEN);
-            let cards: Vec<ObjectId> = remaining(g, from, ctx)
-                .into_iter()
-                .filter(|o| !taken.contains(o))
-                .collect();
+            let mut taken = ctx.var_objects(vars::DUG_TAKEN);
+            let cards = if *with_taken && to.zone == ZoneKind::Library {
+                taken.extend(ctx.prev_affected.iter().filter_map(|e| e.object()));
+                in_libraries_now(g, from, ctx)
+            } else {
+                remaining(g, from, ctx)
+            };
+            let cards: Vec<ObjectId> = cards.into_iter().filter(|o| !taken.contains(o)).collect();
             if shuffled_into_library(to) {
                 // "Then shuffle the rest into your library": each library cards were
                 // revealed from is shuffled even if none of the rest goes back into it
@@ -79,7 +82,7 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                     g.shuffle_library(p);
                 }
             }
-            if *with_taken && !cards.is_empty() {
+            if *with_taken && to.zone != ZoneKind::Library && !cards.is_empty() {
                 g.zones.placed_on_top = on_top_of_libraries(g, &taken);
             }
             let placed = place(g, cards, to, ctx);
@@ -191,6 +194,21 @@ fn remaining(g: &Game, from: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
     let mut out: Vec<ObjectId> = Vec::new();
     for o in g.eval_sel_objects(from, ctx) {
         if g.is_live(o) && !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    out
+}
+
+/// The cards of `from` still in their libraries, each as the object it is now: put in a
+/// position there at the same time as others were put into a graveyard, they're the same
+/// cards even if one of those was shuffled into the library instead (CR 701.24g; a revealed
+/// card that's shuffled becomes a new object, CR 701.20d).
+fn in_libraries_now(g: &Game, from: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
+    let mut out: Vec<ObjectId> = Vec::new();
+    for o in g.eval_sel_objects(from, ctx) {
+        let o = g.current(o);
+        if g.obj(o).zone == Zone::Library(g.obj(o).owner) && !out.contains(&o) {
             out.push(o);
         }
     }
@@ -393,6 +411,23 @@ fn take(
                 && (each_of.is_empty() || each_of.iter().any(|f| g.matches(*o, f, ctx)))
         })
         .collect();
+    // The one card to put onto the battlefield is one that could enter (CR 608.2d;
+    // `attach::only_enterable`).
+    let cands = if to.zone == ZoneKind::Battlefield
+        && to.attached_to.is_none()
+        && !to.face_down
+        && !random
+        && matches!(count, Some(Value::Const(1)))
+    {
+        let controller = to.controller.as_ref().and_then(|c| g.eval_player(c, ctx));
+        let controller = controller.unwrap_or(ctx.controller);
+        cands
+            .into_iter()
+            .filter(|c| crate::attach::could_enter_unspecified(g, *c, controller))
+            .collect()
+    } else {
+        cands
+    };
     let chosen: Vec<ObjectId> = match count {
         None => cands.clone(),
         Some(n) => {
@@ -459,7 +494,10 @@ fn take(
     taken.extend(entities(&placed));
     ctx.set_var(vars::DUG_TAKEN, taken);
     ctx.set_prev_value(n as i64);
-    ctx.prev_happened = n > 0;
+    // Whether any was chosen (CR 118.12), and whether one got there
+    // (`Condition::PutThisWay`).
+    let event = in_place(to) || crate::zones::any_in_zone(g, &placed, to.zone);
+    ctx.set_done(n > 0 && event, n > 0);
     ctx.prev_affected = entities(&placed);
     // "for each card you put into your hand this way".
     ctx.nums.insert(vars::DUG_CHOSEN, n as i64);

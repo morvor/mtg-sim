@@ -108,6 +108,13 @@ fn ctx_at(g: &Game, id: ObjectId, chosen: &[ChosenMode], i: Instance) -> Ctx {
     ctx
 }
 
+/// The card types the targets of `new`, changed from those of `old`, stand for ("one target
+/// card of each card type", [`crate::target_groups::target_types`]).
+fn retype(g: &Game, body: &Body, new: &mut ChosenMode, old: &ChosenMode) {
+    let specs = specs_for(body, old);
+    new.target_types = crate::target_groups::target_types(g, specs, &new.targets, Some(old));
+}
+
 /// Whether the target at `i` is legal given the whole set of targets `chosen`: legal for
 /// its slot (CR 115.2, 115.4, 115.5), different from the other targets chosen for the
 /// same instance of the word "target" (CR 115.3) and from the slots it must differ from
@@ -385,6 +392,9 @@ fn change_targets_among_inner(
         }
     }
     crate::stack_export::change_attempt(&cur);
+    for (new, old) in cur.iter_mut().zip(&orig) {
+        retype(g, &body, new, old);
+    }
     // CR 115.7e: only the final set of targets is evaluated.
     let final_ok = instances.iter().enumerate().all(|(j, i)| {
         let changed = entity_at(&cur, *i) != entity_at(&orig, *i);
@@ -469,6 +479,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
             .filter(|c| {
                 let mut trial = cur.clone();
                 trial[i.cm].targets[i.slot][i.pos] = *c;
+                retype(g, &body, &mut trial[i.cm], &orig[i.cm]);
                 legal_at(g, id, &body, &trial, *i)
             })
             .collect();
@@ -477,6 +488,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
         }
         let k = g.random_range(0, cands.len() as u32 - 1) as usize;
         cur[i.cm].targets[i.slot][i.pos] = cands[k];
+        retype(g, &body, &mut cur[i.cm], &orig[i.cm]);
     }
     let changed: Vec<Instance> = instances
         .iter()
