@@ -341,10 +341,11 @@ once its total cost is determined (`crates/mtg-engine/src/costs_export.rs`, plai
 engine doesn't depend on this crate): the announced choices (the alternative cost paid,
 the additional costs announced, X, how each Phyrexian symbol will be paid), each
 cost-changing effect that applied with the amount the engine evaluated, the total cost
-the engine locked in, the spell's mana value on the stack, the greatest X it offered, the
-payer's resources as the payment begins (life, mana pool, hand, graveyard, permanents with
-their mana abilities) and the engine's payment (the mana abilities it activated with the
-mana each made, what convoke, improvise and delve took, the objects tapped, sacrificed,
+the engine locked in, the totals it offered for each announcement of the hybrid halves,
+the spell's mana value on the stack, the greatest X it offered, the payer's resources as
+the payment begins (life, mana pool, hand, graveyard, permanents with their mana
+abilities) and the engine's payment (the mana abilities it activated with the mana each
+made, what convoke, improvise and delve took, the objects tapped, sacrificed,
 discarded and exiled, the life paid, the mana spent and left). `model.rs` translates a
 record into this crate's model: the cost changes become effects applying to that spell or
 ability with their amounts fixed (`Count::One`/`Count::Fixed`), the objects a cost part
@@ -356,10 +357,19 @@ filters), and the alternative and additional costs become the card's own. The co
   Phyrexian symbol whose payment wasn't announced either way) must be one this crate
   reaches over the announcements the engine left open and every order of reductions
   (`all_spell_total_costs`, `all_ability_total_costs`);
-- the order of reductions: the engine doesn't ask (reading 1); it applies them in an order
-  that leaves the least to pay, so its total before the ways of paying hybrid and
-  Phyrexian symbols are announced, paid the cheapest way, must leave no more mana than the
-  cheapest total this crate reaches over every announcement and order;
+- the order of reductions: the player may apply them in any order (CR 601.2f, reading 1),
+  so when the orders give different totals the engine asks, with the cheapest total as the
+  default. The default is compared: the engine's cheapest total before the ways of paying
+  hybrid and Phyrexian symbols are announced, paid the cheapest way, must leave no more
+  mana than the cheapest total this crate reaches over every announcement and order. A
+  spell or ability whose player chose a dearer order isn't compared here;
+- the hybrid halves offered: the player announces the nonhybrid equivalent of each hybrid
+  symbol (CR 601.2b) before the total cost is determined (601.2f), so for every
+  announcement of the halves, the cheapest total this crate reaches must be one of the
+  totals the engine lets the player choose from by announcing the halves (the record lists
+  them all before any minimum total cost, and the comparison raises them to it). Not
+  checked when the cost also has Phyrexian symbols and a reduction by mana symbols
+  applies;
 - the mana value on the stack;
 - payability: the engine's own check (optimistic by design: only "unpayable" for a cost
   this crate can pay disagrees) and whether it paid, against `can_pay`; a failed payment
