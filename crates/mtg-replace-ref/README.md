@@ -213,7 +213,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
    (Land Equilibrium) and the additional effects of prevention effects (615.5), except the
    life they have a player gain (reading 23). There the
    effects that exist by then apply. Draws replacing a cost come before the permanent
-   enters (they are how it was paid). What replaces one of several players' draws isn't
+   enters (they are how it was paid). To them too the effects that exist by then apply
+   (121.7, 614.4): a Notion Thief devoured as a creature enters doesn't apply to the draws that
+   result from its sacrifice (The Darkness Crystal with Nefarious Lich). The costs
+   themselves are in the step: an effect whose source one of them moves applies to the
+   others (Samurai of the Pale Curtain, devoured before another creature). What replaces one of several players' draws isn't
    simultaneous with the other draws either (121.2, 121.2c).
    Two events of the step can't both move one object (400.6): the first one processed
    does, and the other is `ignored` without effects applying to it. An event that takes

@@ -3,6 +3,7 @@
 //! (CR 614.4); what the rules put after it comes after it.
 
 use crate::cards_destroy_exile::umbra;
+use crate::cards_draw::notion_thief;
 use crate::cards_enter::{forest, heart_of_yavimaya, land_equilibrium};
 use crate::cards_enter_reveal::{grumgully, plus_one};
 use crate::cards_zones::kalitas;
@@ -697,6 +698,146 @@ fn a_cost_replaced_by_draws_is_finished_before_the_permanent_enters() {
     assert_eq!(moved(&out)[2], vec![10, 11]);
     assert!(!out.state.obj(10).unwrap().tapped);
     assert_eq!(life(&out, P0), 20);
+}
+
+/// The Darkness Crystal: "If a nontoken creature an opponent controls would die, instead
+/// exile it and you gain 2 life." Nefarious Lich: "If you would gain life, draw that many
+/// cards instead."
+fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: [ObjectId; 2]) {
+    s.bf(ids[0], P1, chars("The Darkness Crystal", &[Artifact]));
+    s.eff(Effect::static_ability(
+        effs[0],
+        ids[0],
+        P1,
+        Pattern::dies(
+            ObjFilter::typed(Creature)
+                .token(false)
+                .controlled_by(PlayerRel::Opponent),
+        ),
+        Action::ReplaceWith {
+            events: vec![
+                Template::MoveEventObject { to: Zone::Exile },
+                Template::GainLife {
+                    player: PlayerExpr::You,
+                    amount: AmountExpr::Fixed(2),
+                },
+            ],
+        },
+    ));
+    s.bf(ids[1], P1, chars("Nefarious Lich", &[Enchantment]));
+    s.eff(Effect::static_ability(
+        effs[1],
+        ids[1],
+        P1,
+        Pattern::GainLife {
+            player: PlayerRel::You,
+        },
+        Action::ReplaceWith {
+            events: vec![Template::Draw {
+                player: PlayerExpr::You,
+                count: AmountExpr::EventAmount,
+            }],
+        },
+    ));
+}
+
+#[test]
+fn draws_that_follow_a_cost_see_the_effects_the_cost_left() {
+    cr!("614.4", "121.7", "614.13", "616.2");
+    ruling!(
+        "Nefarious Lich",
+        "using the Lich to turn the original life gain into card drawing"
+    );
+    // P0's Thunder-Thrash Elder devours creatures. P1's Darkness Crystal exiles each and has
+    // P1 gain 2 life, which P1's Nefarious Lich makes two draws. The parts not replaced (the
+    // exile) occur first, then the draws one at a time (121.7). If P0's Notion Thief is
+    // devoured, it isn't there any more as P1 would draw, so its effect doesn't exist before
+    // that event (614.4), though it did as the Elder would enter. If it stays, it applies.
+    let (thief, bear) = (21, 22);
+    for (devoured, drawer, n) in [(vec![0], P1, 2), (vec![0, 1], P1, 4), (vec![1], P0, 2)] {
+        let mut s = S::new(2);
+        s.add(
+            10,
+            P0,
+            Zone::Stack,
+            creature_chars("Thunder-Thrash Elder", 1, 1),
+        );
+        s.eff(devour(1, 10, 3));
+        notion_thief(&mut s, 2, thief, P0);
+        s.creature(bear, P0, "Bear", 2, 2);
+        darkness_crystal_and_nefarious_lich(&mut s, [3, 4], [30, 31]);
+        s.library(P0, 100, 5);
+        s.library(P1, 200, 5);
+        s.step(vec![Event::resolve_permanent(10, P0)]);
+        s.script(vec![Answer::Indices(devoured.clone())]);
+        let out = s.run();
+        let gone: Vec<ObjectId> = devoured.iter().map(|i| [thief, bear][*i]).collect();
+        // Exiled together, then the draws.
+        assert_eq!(moved(&out)[0], gone);
+        for id in &gone {
+            assert_eq!(zone_of(&out, *id), Zone::Exile);
+        }
+        let draws: Vec<&Event> = out
+            .events()
+            .into_iter()
+            .filter(|e| matches!(e, Event::Draw { .. }))
+            .collect();
+        assert_eq!(draws, vec![&Event::draw(drawer, 1); n], "{devoured:?}");
+        assert_eq!(out.applied().contains(&2), drawer == P0, "{devoured:?}");
+        assert_eq!(life(&out, P1), 20);
+        assert_eq!(plus_one(&out, 10), 3 * gone.len() as u32);
+    }
+}
+
+#[test]
+fn creatures_sacrificed_for_two_devour_abilities_leave_in_the_same_step() {
+    cr!("614.4", "614.13", "616.1f");
+    ruling!(
+        "Rhythm of the Wild",
+        "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken creature enters the battlefield (most likely because that creature has a replacement effect, such as that of Rescuer Sphinx)"
+    );
+    // A cost paid as a creature enters moves objects "at the same time that" it enters, so
+    // what Thunder-Thrash Elder devours with devour 3 and with devour 5 (Jund) leaves in one
+    // step, and Samurai of the Pale Curtain ("If a permanent would be put into a graveyard,
+    // exile it instead."), devoured first, still applies to the Bear.
+    let mut s = S::new(2);
+    s.add(
+        10,
+        P0,
+        Zone::Stack,
+        creature_chars("Thunder-Thrash Elder", 1, 1),
+    );
+    s.eff(devour(1, 10, 3));
+    s.eff(devour(2, 10, 5));
+    s.creature(21, P0, "Samurai of the Pale Curtain", 2, 2);
+    s.eff(Effect::static_ability(
+        3,
+        21,
+        P0,
+        Pattern::ZoneChange {
+            object: ObjFilter::any(),
+            from: vec![Zone::Battlefield],
+            to: vec![Zone::Graveyard],
+            causes: vec![],
+            by: None,
+            object_in_from_zone: false,
+        },
+        Action::ChangeDestination {
+            to: Zone::Exile,
+            counters: Default::default(),
+        },
+    ));
+    s.creature(22, P0, "Bear", 2, 2);
+    s.step(vec![Event::resolve_permanent(10, P0)]);
+    s.script(vec![
+        pick_effect(1),
+        Answer::Indices(vec![0]),
+        Answer::Indices(vec![0]),
+    ]);
+    let out = s.run();
+    assert_eq!(plus_one(&out, 10), 8);
+    assert_eq!(zone_of(&out, 21), Zone::Exile);
+    assert_eq!(zone_of(&out, 22), Zone::Exile);
 }
 
 #[test]

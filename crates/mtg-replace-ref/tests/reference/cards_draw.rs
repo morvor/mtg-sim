@@ -28,7 +28,7 @@ fn lab_maniac(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> E
 
 /// Notion Thief: "If an opponent would draw a card except the first one they draw in
 /// each of their draw steps, instead that player skips that draw and you draw a card."
-fn notion_thief(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn notion_thief(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Notion Thief", 3, 1);
     s.eff(Effect::static_ability(
         eff,
