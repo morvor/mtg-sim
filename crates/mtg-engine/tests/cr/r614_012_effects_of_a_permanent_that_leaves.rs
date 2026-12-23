@@ -218,3 +218,20 @@ fn metallic_mimics_effect_for_a_sphinx_made_a_mutant_still_applies_once_the_sphi
     assert!(t.obj_now(t.g.current(sphinx)).chars.has_subtype("Mutant"));
     assert_eq!(plus_counters(&t, sphinx), 4);
 }
+
+/// The same with the Sphinx's effect applied first: Metallic Mimic is still on the
+/// battlefield until how the Sphinx enters has been worked out, so its effect becomes
+/// applicable once Master Biomancer's makes the Sphinx a Mutant (CR 616.2).
+#[test]
+fn metallic_mimics_effect_becomes_applicable_after_the_sphinx_has_chosen_to_return_it() {
+    cr!("614.12", "616.1f", "616.2");
+    interp!("entry-effects-of-a-leaving-source");
+    interp!("entries-worked-out-before-anything-moves");
+    let (_, _, asked) = sphinx_under_biomancer_and_mimic(&[]);
+    let sphinx_first = option_index(&asked[0], "you may return");
+    let (t, sphinx, asked) = sphinx_under_biomancer_and_mimic(&[sphinx_first]);
+    // Then Biomancer's and then Mimic's: one each time, nothing more to choose.
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(t.in_hand(P0, "Metallic Mimic"));
+    assert_eq!(plus_counters(&t, sphinx), 4);
+}

@@ -29,8 +29,10 @@ fn heart_against_land_equilibrium(first: usize) -> (TestGame, ObjectId, ObjectId
 
 #[test]
 fn land_equilibrium_applied_after_heart_of_yavimaya_counts_the_lands_after_the_sacrifice() {
-    // Reference reading 12 ("a cost paid while a permanent enters comes first"): the same.
+    // Reference reading 12 ("a cost paid while a permanent enters comes first"): the same,
+    // for a permanent that enters alone.
     cr!("616.1", "616.1f", "614.12");
+    interp!("replacing-instructions-run-as-the-effect-applies");
     ruling!(
         "Land Equilibrium",
         "If a land that would enter has its own \"If [this land] would enter\" replacement effect, the player who will control that land chooses which replacement effect to apply. After applying one, if the other one would still be applicable, it's then applied."
