@@ -2,9 +2,10 @@
 //! player whose opponents have all left wins (104.2a): what the rules put after the step
 //! (reading 3) sees neither the player nor their permanents, or doesn't happen at all.
 
-use crate::cards_draw::notion_thief;
+use crate::cards_draw::{lab_maniac, notion_thief};
 use crate::cards_zones::lich_s_mirror;
 use crate::common::*;
+use crate::cr614::devour;
 use crate::simultaneous::darkness_crystal_and_nefarious_lich;
 
 fn lose(player: PlayerId) -> Event {
@@ -61,7 +62,7 @@ fn a_losing_players_effects_dont_apply_to_what_follows_the_step() {
             let mut s = S::new(3);
             s.creature(10, P0, "Bear", 2, 2);
             notion_thief(&mut s, 1, 20, P0);
-            darkness_crystal_and_nefarious_lich(&mut s, [2, 3], [30, 31]);
+            darkness_crystal_and_nefarious_lich(&mut s, [2, 3], [30, 31], P1);
             for p in [P0, P1, P2] {
                 s.library(p, 100 * (p + 1), 5);
             }
@@ -276,5 +277,264 @@ fn a_player_who_would_both_win_and_lose_loses() {
         assert!(out.state.player(P0).unwrap().lost);
         assert!(out.state.players.iter().all(|p| !p.won));
         assert_eq!(draws(&out), vec![P1]);
+    }
+}
+
+/// P1 controls P2's permanent `id`: because of an effect, or else by default.
+fn p1_controls_p2s(s: &mut S, id: ObjectId, control_effect: bool) {
+    let o = s.obj(id);
+    o.owner = P2;
+    o.controller = Some(P1);
+    o.control_effect = control_effect;
+}
+
+fn gain(player: PlayerId, amount: u32) -> Event {
+    Event::GainLife {
+        player,
+        amount,
+        source: None,
+    }
+}
+
+/// Erebos, God of the Dead (object 20, controlled by P1): "Your opponents can't gain life."
+fn opponents_cant_gain_life(origin: Origin) -> Restriction {
+    Restriction {
+        id: 9,
+        name: String::new(),
+        source: Some(20),
+        controller: P1,
+        origin,
+        pattern: Pattern::GainLife {
+            player: PlayerRel::Opponent,
+        },
+    }
+}
+
+#[test]
+fn a_permanent_a_losing_player_controlled_works_for_its_owner_after_the_step() {
+    cr!("109.5", "121.7", "614.4", "800.4a");
+    // In one check of state-based actions P1 loses the game and P1's creature 10 dies. P0's
+    // Darkness Crystal and Nefarious Lich make that two draws, which come after the check. P1
+    // controlled P2's Notion Thief: because of an effect, which has ended, so the Thief is
+    // P2's, whose opponent P0 is, and P2 draws both; or by default, so it has been exiled and
+    // P0 draws them.
+    for (control_effect, drawer) in [(true, P2), (false, P0)] {
+        for loss_first in [true, false] {
+            let mut s = S::new(3);
+            s.creature(10, P1, "Bear", 2, 2);
+            notion_thief(&mut s, 1, 20, P1);
+            p1_controls_p2s(&mut s, 20, control_effect);
+            darkness_crystal_and_nefarious_lich(&mut s, [2, 3], [30, 31], P0);
+            for p in [P0, P1, P2] {
+                s.library(p, 100 * (p + 1), 5);
+            }
+            let mut step = vec![
+                lose(P1),
+                Event::zone_change(
+                    10,
+                    Zone::Battlefield,
+                    Zone::Graveyard,
+                    Cause::StateBasedDestroy,
+                ),
+            ];
+            if !loss_first {
+                step.reverse();
+            }
+            s.step(step);
+            let out = s.run();
+            assert_eq!(draws(&out), vec![drawer; 2], "{control_effect}");
+            assert_eq!(out.applied().contains(&1), control_effect);
+            assert!(out.ignored.is_empty(), "{:?}", out.ignored);
+        }
+    }
+}
+
+#[test]
+fn a_cant_effect_follows_its_permanent_but_not_if_it_resolved() {
+    cr!("109.5", "611.2a", "611.3a", "614.4", "614.17", "800.4a");
+    // Erebos, God of the Dead: "Your opponents can't gain life." P1 controls P2's Erebos
+    // because of an effect and loses the game as P0 and P2 would gain life: neither does, as
+    // both are opponents of P1, who controls Erebos as that would happen. Then Erebos is
+    // P2's: P2 gains life, and P0 still can't. If the effect is instead that of an ability
+    // of the permanent that has resolved (without a duration), it's P1's for good.
+    for resolved in [false, true] {
+        let mut s = S::new(3);
+        s.creature(20, P1, "Erebos, God of the Dead", 5, 7);
+        p1_controls_p2s(&mut s, 20, true);
+        s.restrict(opponents_cant_gain_life(if resolved {
+            Origin::Resolved
+        } else {
+            Origin::Static {
+                self_only: false,
+                zones: vec![Zone::Battlefield],
+            }
+        }));
+        s.step(vec![gain(P0, 3), lose(P1), gain(P2, 3)]);
+        s.step(vec![gain(P0, 4), gain(P2, 4)]);
+        let out = s.run();
+        assert_eq!(life(&out, P0), 20, "{resolved}");
+        assert_eq!(life(&out, P2), if resolved { 20 } else { 24 }, "{resolved}");
+        assert_eq!(out.ignored.len(), if resolved { 4 } else { 3 });
+    }
+}
+
+#[test]
+fn an_effects_condition_and_instructions_follow_its_permanent() {
+    cr!("109.5", "611.3a", "800.4a");
+    // Laboratory Maniac: "If you would draw a card while your library has no cards in it, you
+    // win the game instead." P1 controls P2's because of an effect and loses. P2, who then
+    // controls it, draws from a library with a card, then would from an empty one, and wins.
+    // An ability of the permanent itself ("this permanent ...") is no different.
+    for self_only in [false, true] {
+        let mut s = S::new(3);
+        lab_maniac(&mut s, 1, 20, P1);
+        p1_controls_p2s(&mut s, 20, true);
+        s.input.effects[0].origin = Origin::Static {
+            self_only,
+            zones: vec![Zone::Battlefield],
+        };
+        s.library(P2, 100, 1);
+        s.step(vec![lose(P1)]);
+        s.step(vec![Event::draw(P0, 1)]);
+        s.step(vec![Event::draw(P2, 1)]);
+        s.step(vec![Event::draw(P2, 1)]);
+        let out = s.run();
+        assert_eq!(draws(&out), vec![P0, P2], "{self_only}");
+        assert_eq!(out.applied(), vec![1]);
+        assert!(out.state.player(P2).unwrap().won);
+    }
+}
+
+#[test]
+fn a_resolved_effect_stays_with_the_player_who_left() {
+    cr!("109.5", "611.2a", "800.4a");
+    // P1 activated the ability of P2's Words of Worship ("The next time you would draw a card
+    // this turn, you gain 5 life instead"), then loses. The enchantment is P2's again, but
+    // "you" is still P1, the player who activated the ability: P2 draws.
+    let mut s = S::new(3);
+    s.bf(20, P1, chars("Words of Worship", &[Enchantment]));
+    p1_controls_p2s(&mut s, 20, true);
+    s.eff(
+        Effect::resolved(
+            1,
+            Some(20),
+            P1,
+            Pattern::Draw {
+                player: PlayerRel::You,
+                except_first_in_own_draw_step: false,
+            },
+            Action::ReplaceWith {
+                events: vec![Template::GainLife {
+                    player: PlayerExpr::You,
+                    amount: AmountExpr::Fixed(5),
+                }],
+            },
+        )
+        .once(),
+    );
+    s.library(P2, 100, 1);
+    s.step(vec![lose(P1)]);
+    s.step(vec![Event::draw(P2, 1)]);
+    let out = s.run();
+    assert_eq!(draws(&out), vec![P2]);
+    assert!(out.applied().is_empty());
+    assert_eq!(life(&out, P2), 20);
+    // A shield P1 made on P2 stays as well ("Prevent the next 3 damage that would be dealt to
+    // target player this turn").
+    let mut s = S::new(3);
+    s.creature(10, P0, "Bear", 2, 2);
+    s.eff(prevent_next(1, P1, Target::Player(P2), 3));
+    s.step(vec![lose(P1)]);
+    s.step(vec![Event::damage(10, Target::Player(P2), 2)]);
+    let out = s.run();
+    assert_eq!(life(&out, P2), 20);
+    assert_eq!(out.effects[0].shield, Some(1));
+}
+
+#[test]
+fn enters_under_your_control_means_the_current_controllers() {
+    cr!("109.5", "800.4a", "614.1c");
+    // A static ability worded like Gather Specimens' effect ("If a creature would enter under
+    // an opponent's control, it enters under your control instead"; made up, no card has
+    // one) of P2's permanent, controlled by P1 because of an effect until P1 loses.
+    for loses in [false, true] {
+        let mut s = S::new(3);
+        s.bf(20, P1, chars("Made up", &[Enchantment]));
+        p1_controls_p2s(&mut s, 20, true);
+        s.eff(Effect::static_ability(
+            1,
+            20,
+            P1,
+            Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+            Action::EnterUnderYourControl,
+        ));
+        s.add(10, P0, Zone::Stack, creature_chars("Bear", 2, 2));
+        if loses {
+            s.step(vec![lose(P1)]);
+        }
+        s.step(vec![Event::resolve_permanent(10, P0)]);
+        let out = s.run();
+        assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+        let bear = out.state.obj(10).unwrap();
+        assert_eq!(bear.controller, Some(if loses { P2 } else { P1 }));
+    }
+}
+
+#[test]
+fn a_permanents_effects_are_its_controllers_however_that_changed() {
+    cr!("109.5", "611.3a");
+    // P1's Notion Thief enters under P0's control (Gather Specimens): it's P0 who draws
+    // instead of P1, whatever controller the input gave the Thief's effect.
+    let mut s = S::new(2);
+    notion_thief(&mut s, 1, 20, P1);
+    s.obj(20).zone = Zone::Stack;
+    s.eff(Effect::resolved(
+        2,
+        None,
+        P0,
+        Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+        Action::EnterUnderYourControl,
+    ));
+    for p in [P0, P1] {
+        s.library(p, 100 * (p + 1), 3);
+    }
+    s.step(vec![Event::resolve_permanent(20, P1)]);
+    s.step(vec![Event::draw(P1, 1)]);
+    s.step(vec![Event::draw(P0, 1)]);
+    let out = s.run();
+    assert_eq!(draws(&out), vec![P0, P0]);
+}
+
+#[test]
+fn you_is_the_controller_as_the_step_was_proposed() {
+    cr!("109.5", "614.4", "614.13", "614.17");
+    // P1's Thunder-Thrash Elder enters as P2 would gain life, and devours P2's Erebos, which
+    // P1 controls. P2 can't gain that life: Erebos was P1's as the step was proposed, though
+    // in the graveyard it has no controller, and "you" would be P2.
+    for gain_first in [false, true] {
+        let mut s = S::new(3);
+        s.add(
+            10,
+            P1,
+            Zone::Stack,
+            creature_chars("Thunder-Thrash Elder", 1, 1),
+        );
+        s.eff(devour(1, 10, 3));
+        s.creature(20, P1, "Erebos, God of the Dead", 5, 7);
+        p1_controls_p2s(&mut s, 20, true);
+        s.restrict(opponents_cant_gain_life(Origin::Static {
+            self_only: false,
+            zones: vec![Zone::Battlefield],
+        }));
+        let mut step = vec![Event::resolve_permanent(10, P1), gain(P2, 3)];
+        if gain_first {
+            step.reverse();
+        }
+        s.step(step);
+        s.step(vec![gain(P2, 4)]);
+        s.script(vec![Answer::Indices(vec![0])]);
+        let out = s.run();
+        assert_eq!(zone_of(&out, 20), Zone::Graveyard);
+        assert_eq!(life(&out, P2), 24, "{gain_first}");
     }
 }

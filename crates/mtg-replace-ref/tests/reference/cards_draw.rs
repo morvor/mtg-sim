@@ -5,7 +5,7 @@ use crate::common::*;
 
 /// Laboratory Maniac: "If you would draw a card while your library has no cards in it,
 /// you win the game instead."
-fn lab_maniac(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn lab_maniac(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Laboratory Maniac", 2, 2);
     s.eff(
         Effect::static_ability(

@@ -704,12 +704,17 @@ fn a_cost_replaced_by_draws_is_finished_before_the_permanent_enters() {
 /// The Darkness Crystal: "If a nontoken creature an opponent controls would die, instead
 /// exile it and you gain 2 life." Nefarious Lich: "If you would gain life, draw that many
 /// cards instead."
-pub fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: [ObjectId; 2]) {
-    s.bf(ids[0], P1, chars("The Darkness Crystal", &[Artifact]));
+pub fn darkness_crystal_and_nefarious_lich(
+    s: &mut S,
+    effs: [EffectId; 2],
+    ids: [ObjectId; 2],
+    you: PlayerId,
+) {
+    s.bf(ids[0], you, chars("The Darkness Crystal", &[Artifact]));
     s.eff(Effect::static_ability(
         effs[0],
         ids[0],
-        P1,
+        you,
         Pattern::dies(
             ObjFilter::typed(Creature)
                 .token(false)
@@ -725,11 +730,11 @@ pub fn darkness_crystal_and_nefarious_lich(s: &mut S, effs: [EffectId; 2], ids: 
             ],
         },
     ));
-    s.bf(ids[1], P1, chars("Nefarious Lich", &[Enchantment]));
+    s.bf(ids[1], you, chars("Nefarious Lich", &[Enchantment]));
     s.eff(Effect::static_ability(
         effs[1],
         ids[1],
-        P1,
+        you,
         Pattern::GainLife {
             player: PlayerRel::You,
         },
@@ -766,7 +771,7 @@ fn draws_that_follow_a_cost_see_the_effects_the_cost_left() {
         s.eff(devour(1, 10, 3));
         notion_thief(&mut s, 2, thief, P0);
         s.creature(bear, P0, "Bear", 2, 2);
-        darkness_crystal_and_nefarious_lich(&mut s, [3, 4], [30, 31]);
+        darkness_crystal_and_nefarious_lich(&mut s, [3, 4], [30, 31], P1);
         s.library(P0, 100, 5);
         s.library(P1, 200, 5);
         s.step(vec![Event::resolve_permanent(10, P0)]);
