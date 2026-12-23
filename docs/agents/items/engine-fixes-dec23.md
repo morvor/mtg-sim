@@ -80,3 +80,24 @@ That `costs_export.rs` applies "tapped for mana" effects only to abilities with 
 Left, in `docs/agents/engine-gaps.md`: more than one mana ability that costs mana in a payment (and three rarer kinds of payment the comparison
 found missing there), mana abilities the payment never activates, Snowfall's optional mana, and an effect that changes only some of the types an
 ability chooses among.
+
+## For the merge with the development branch (Dec 23)
+
+While this was reviewed, engine-fixes-dec23-2, engine-fixes-dec23-4 and research-settled-1 fixed ten of the same bugs. The item's new tests were run
+on the development branch's engine (d798cf70) to tell which:
+- **Fixed there too**: a move redirected to the battlefield as an entry of its batch, the costs of entering (614.13a), Cursed Mirror in the copy class
+  (616.1c), "sacrifice ... instead" and Mox Diamond taking what moves with them, Sin's counters, and the eight cards whose own ability replaces their
+  entering. Its version is the one to keep (`entry_actions.rs`; `EtbInfo::as_instructed` and `put_there_instead`), without this branch's
+  `begin_own_event`, `own_move`, `told_entry`, `redirected_entry`, `moving_together` and `Reach::Moves`, some of which merge beside it without a
+  conflict.
+- Its entries `replaced-entry-is-the-entry-as-modified` and `instead-of-entering-keeps-the-copy` say what `own-instead-keeps-how-the-instruction-has-it-enter`
+  and `copy-put-onto-the-battlefield-by-the-instead-it-copied` say here, but for Spelunking: Lotus Vale enters untapped in either order there.
+- Three tests of `r614_006_put_onto_the_battlefield_instead.rs` pin what the development branch settled otherwise, and its own tests cover: a land counts
+  the lands sacrificed for a Lotus Vale entering with it (`entries-worked-out-before-anything-moves`), Spelunking, and Cultivator Colossus's draw for a
+  Lotus Vale that went to the graveyard (`if-you-do-holds-though-the-action-was-replaced`). The other 14 pass there once they cite its entries and
+  don't expect to be asked for an order that makes no difference there.
+- **Still needed there** for part 3: `Effect::BecomeCopy` and `BecomeCopyExcept` among the effects that move nothing (`as_enters_moves_objects`; Cursed
+  Mirror copying a creature that leaves), Frankenstein's Monster (`MAY_BE_TAKEN`), and three kinds of cost (`cost_sets.rs`'s two, and a card put from the
+  hand on the library). With these alone the item's tests of 614.13a pass there.
+- **Every other engine fix of the item is still needed there**: each has a test that fails there. Nine of the item's other tests pass there; they guard what
+  worked before.
