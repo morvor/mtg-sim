@@ -49,6 +49,8 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "copy_artifact_copies_an_artifact_under_kismet",
         "two_lotus_vales_entering_together",
         "two_sheltered_valleys_entering_together",
+        "lotus_vale_entering_as_a_forest_returns_to_hand",
+        "a_forest_returning_to_hand_as_lotus_vale_enters",
         "plague_drone_dying_alone_to_the_darkness_crystal",
         "giant_cindermaw_dying_alone_to_the_darkness_crystal",
         "forests_dying_with_ambush_commander_to_the_darkness_crystal",
@@ -108,6 +110,19 @@ fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
     let st = statuses("furnace_and_phyrexian_unlife");
     assert!(
         matches!(&st[..], [Status::Agree, Status::Skipped(why)] if why.contains("infect")),
+        "{st:?}"
+    );
+}
+
+#[test]
+fn a_choice_that_would_go_on_forever_isnt_compared() {
+    // Helm of Obedience mills Darksteel Colossus, whose owner may shuffle it into their
+    // library rather than have Leyline of the Void exile it. Milled again as the last card
+    // left, it's exiled: they must make the other choice (CR 733.3). The reference has no
+    // loops and would offer both again.
+    let st = statuses("helm_of_obedience_and_a_colossus_its_owner_keeps_shuffling_back");
+    assert!(
+        matches!(&st[..], [Status::Agree, Status::Skipped(why)] if why.contains("733.3")),
         "{st:?}"
     );
 }

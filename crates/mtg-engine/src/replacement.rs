@@ -1048,6 +1048,7 @@ impl Game {
                     self.library_return_was_a_choice = true;
                     if self.must_not_return_to_library {
                         cands.retain(|c| !returns(c));
+                        crate::replace_log::loop_choice();
                     }
                 }
             }

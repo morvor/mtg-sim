@@ -40,8 +40,8 @@ impl Group<'_> {
     /// The game's objects as the first event was proposed, with those the later events of the
     /// step name. Not what the instructions replacing an earlier event of the step made, as our
     /// pipeline carried them out: a permanent that has entered since, or the object a card they
-    /// moved became, the same card (`renamed`, CR 400.7: the land card just discarded for a Mox
-    /// Diamond, as a permanent entering with it sees it in the graveyard).
+    /// moved became, the same card (`renamed`, CR 400.7: what Lich's Mirror shuffled into a
+    /// library instead of its player losing the game, as another player's loss is proposed).
     pub fn objects(&self, renamed: &[(u32, u32)]) -> Vec<&ObjSnap> {
         let mut out: Vec<&ObjSnap> = Vec::new();
         let mut moved: Vec<u32> = Vec::new();
@@ -855,6 +855,9 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }
     if first.state.limited_range {
         return Err("limited range of influence (CR 801; not in the reference)".into());
+    }
+    if g.all().any(|r| r.loop_choice) {
+        return Err("a choice that would go on forever (CR 733.3; not in the reference)".into());
     }
     if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
         return Err("a merged permanent (CR 731; not in the reference)".into());

@@ -74,6 +74,9 @@ pub struct Record {
     /// In an "after" record: the objects the batch's events named and each object they
     /// became since (CR 400.7), (named id, later id).
     pub renamed: Vec<(u32, u32)>,
+    /// A player wasn't offered an effect that applies, as choosing it again would go on
+    /// forever (CR 733.3, `Game::must_not_return_to_library`).
+    pub loop_choice: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -815,8 +818,11 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .flatten()
             .any(|b| s.logged_batches.contains(&b))
     });
-    // A permanent entering may bring its own replacement effects ("as this enters").
-    let entering = matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
+    // A permanent entering may bring its own replacement effects ("as this enters"), also for
+    // what moves at the same time as it (a land leaving as Lotus Vale enters, offered first,
+    // can't be sacrificed for it, CR 614.13a).
+    let entering =
+        !g.entering.is_empty() || matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
     if !in_batch
         && !entering
         && g.statics.replacements.is_empty()
@@ -1143,6 +1149,18 @@ pub fn picked_def(def: &crate::ability::ReplacementDef) {
         let step = s.open.as_mut().and_then(|r| r.steps.last_mut());
         if let Some(c) = step.and_then(|st| st.cands.get_mut(st.picked)) {
             c.def = serde_json::to_value(def).ok();
+        }
+    });
+}
+
+/// An effect that applies to the open record's event isn't offered ([`Record::loop_choice`]).
+pub fn loop_choice() {
+    if !enabled() {
+        return;
+    }
+    STATE.with(|s| {
+        if let Some(r) = s.borrow_mut().open.as_mut() {
+            r.loop_choice = true;
         }
     });
 }

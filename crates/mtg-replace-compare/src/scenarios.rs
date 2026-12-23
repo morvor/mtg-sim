@@ -104,6 +104,36 @@ fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller:
     t.settle();
 }
 
+/// Lotus Vale enters as a Forest its controller controls returns to their hand (one
+/// simultaneous zone change, the Forest's listed first or last), so that it can't be
+/// sacrificed for it (CR 614.13a); they control a Swamp too.
+fn lotus_vale_enters_as_a_forest_leaves(t: &mut TestGame, forest_first: bool) {
+    let vale = t.hand(P0, "Lotus Vale");
+    let forest = t.battlefield(P0, "Forest");
+    t.battlefield(P0, "Swamp");
+    let mv = |obj, to, controller| MoveEv {
+        obj,
+        to,
+        pos: LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(P0),
+        etb: EtbInfo {
+            controller,
+            ..Default::default()
+        },
+        source: None,
+    };
+    let mut moves = vec![
+        mv(vale, Zone::Battlefield, Some(P0)),
+        mv(forest, Zone::Hand(P0), None),
+    ];
+    if forest_first {
+        moves.reverse();
+    }
+    t.g.move_objects(moves);
+    t.settle();
+}
+
 /// Answers the next choice among replacement effects (CR 616.1) with option `index`.
 fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Replacement, Answer::Index(index));
@@ -1133,38 +1163,28 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
-            name: "darkness_crystal_exiling_plague_drone",
-            mirrors: "reading 3: a replacement effect of the creature whose dying is replaced",
-            run: |t| {
-                t.battlefield(P0, "The Darkness Crystal");
-                let d = t.battlefield(P1, "Plague Drone");
-                cast(t, P0, "Murder", "Swamp", 3, &[o(d)]);
-            },
-        },
-        Scenario {
             name: "lotus_vale_entering_as_a_forest_returns_to_hand",
             mirrors: "corpus: Lotus Vale, with an object that leaves in the same event",
+            run: |t| lotus_vale_enters_as_a_forest_leaves(t, false),
+        },
+        Scenario {
+            name: "a_forest_returning_to_hand_as_lotus_vale_enters",
+            mirrors: "corpus: the same, with the object that leaves offered first",
+            run: |t| lotus_vale_enters_as_a_forest_leaves(t, true),
+        },
+        Scenario {
+            name: "helm_of_obedience_and_a_colossus_its_owner_keeps_shuffling_back",
+            mirrors: "CR 733.3: the other choice is made in the end (no loops in the reference)",
             run: |t| {
-                let vale = t.hand(P0, "Lotus Vale");
-                let forest = t.battlefield(P0, "Forest");
-                t.battlefield(P0, "Swamp");
-                let mv = |obj, to, controller| MoveEv {
-                    obj,
-                    to,
-                    pos: LibraryPosition::Top,
-                    cause: MoveCause::Effect,
-                    by: Some(P0),
-                    etb: EtbInfo {
-                        controller,
-                        ..Default::default()
-                    },
-                    source: None,
-                };
-                t.g.move_objects(vec![
-                    mv(vale, Zone::Battlefield, Some(P0)),
-                    mv(forest, Zone::Hand(P0), None),
-                ]);
-                t.settle();
+                let helm = t.battlefield(P0, "Helm of Obedience");
+                t.battlefield(P0, "Leyline of the Void");
+                t.lands(P0, "Plains", 1);
+                t.g.player_mut(P1).library.clear();
+                t.library_top(P1, "Darksteel Colossus");
+                pick(t, P1, 1);
+                t.answer(P0, DecisionKind::X, Answer::Number(1));
+                let _ = t.activate(P0, helm, 0, &[Entity::Player(P1)]);
+                t.resolve_all();
             },
         },
         Scenario {

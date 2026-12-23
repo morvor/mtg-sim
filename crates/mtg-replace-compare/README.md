@@ -21,8 +21,10 @@ afterwards).
    replacement, prevention and "can't" effects that exist, the event,
    each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
    chooser; the pick; whether the player was asked; an optional effect declined), the
-   decisions made, and the events that came out. Events replaced as one simultaneous zone
-   change (`move_objects`) or one batch of damage (`deal_damage_batch`) share a `batch`;
+   decisions made, and the events that came out. (Not an event that no effect could apply
+   to: none exists, and no permanent enters with it that might bring one.) Events replaced
+   as one simultaneous zone change (`move_objects`) or one batch of damage
+   (`deal_damage_batch`) share a `batch`;
    the events that follow from it in the same action (damage results, payments and
    sacrifices of "as enters" costs, a replacement's additional instructions) are its
    `followup`s, and an `after` record holds the game once they are done. What an effect has
@@ -32,9 +34,9 @@ afterwards).
    them. Off, each hook is a thread-local flag check; nothing the engine does changes.
 2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
    simultaneous events of the reference's `Input`; our snapshot becomes its `GameState` (the
-   game as the batch's first event was proposed: `Group::objects`, since a permanent that
-   instructions replacing one event of the batch put onto the battlefield is there already
-   when our pipeline logs the next);
+   game as the batch's first event was proposed: `Group::objects`, since our engine may
+   have carried out what replaces that event, as Lich's Mirror's shuffle, when it logs the
+   next);
    the effects that exist are translated from the permanents' static abilities, the
    entering objects' own abilities (logged as they would exist on the battlefield, with
    the amount an "enters with X counters" would put), the effects by which the rules have a
@@ -102,9 +104,11 @@ afterwards).
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
    prints the shapes of those definitions, largest first), the event is a keyword
-   action our pipeline replaces as such, or damage is dealt as though its source had wither
+   action our pipeline replaces as such, damage is dealt as though its source had wither
    or infect (Everlasting Torment, Phyrexian Unlife: the reference goes by the source's
-   keywords). An effect that existed, isn't translated and
+   keywords), or a player isn't offered an effect because choosing it again would go on
+   forever (CR 733.3, a card shuffled back into its library during Helm of Obedience's
+   process: `Record::loop_choice`). An effect that existed, isn't translated and
    wasn't offered is left out, and the group is compared (or trivial): if our engine should
    have offered it, neither side shows that. Since the review of replace-ref-update the
    summary counts those groups and names the effects (each group with
@@ -132,10 +136,11 @@ afterwards).
    instruction puts the copy onto the battlefield.
    The game given to the reference is the one as the first event was proposed (since the
    review of replace-ref-update): a permanent that had left (`gone`) isn't on the
-   battlefield, and a card an instruction of the step moved (the land card discarded for a
-   Mox Diamond) is that card where it was, not another one already in the graveyard; both
-   had hidden what our engine offers that isn't there. The cards of a library below the ten
-   a snapshot has as objects are taken from the group's later records.
+   battlefield, and a card an instruction of the step moved (one Lich's Mirror shuffled into
+   its owner's library instead of a loss of the game) is that card where it was, not another
+   one already in the library; both had hidden what our engine offers that isn't there. The
+   cards of a library below the ten a snapshot has as objects are taken from the group's
+   later records.
    A permanent our pipeline had enter that our engine then didn't put onto the battlefield
    because a "can't enter" effect stops it (CR 614.17d: ours checks after the pipeline;
    the permanent spell goes to its owner's graveyard, 608.3e) is compared as not entering
