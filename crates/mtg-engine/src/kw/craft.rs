@@ -384,11 +384,18 @@ impl KeywordRules for Craft {
                 return true;
             };
             let p = ctx.controller;
-            let cands = candidates(g, p, src, &m);
+            let mut cands = candidates(g, p, src, &m);
             let Some(default) = default_choice(g, &cands, &m, ctx) else {
                 return true;
             };
             let max = m.max.unwrap_or(cands.len() as u32);
+            // "Two that share a card type": an object that shares one with no other isn't
+            // offered.
+            if m.share_card_type {
+                let shared = Filter::Together(TargetGroup::ShareCardType);
+                let (least, most) = (m.min as usize, max as usize);
+                crate::target_groups::retain_together(g, &shared, &mut cands, least, most, ctx);
+            }
             let chosen = g.ask_objects(
                 p,
                 Some(src),

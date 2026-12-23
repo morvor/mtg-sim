@@ -32,6 +32,8 @@ impl KeywordRules for Vanishing {
                 self_replacement: false,
                 optional: false,
             }));
+            // (With its number, which tells several instances apart, CR 702.63c.)
+            let text = format!("{text} {n}");
             out.push(AbilityDef::new(AbilityKind::Static(enters), text));
         }
         let mut upkeep = TriggeredAbility::new(

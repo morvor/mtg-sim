@@ -223,49 +223,30 @@ impl Game {
         to_destroy.retain(|id| !self.obj(*id).has_keyword(KeywordKind::Indestructible));
 
         // 704.5j: legend rule. Permanents have the same name if they have at least one
-        // name in common (CR 201.2a), e.g. interchangeable names (CR 201.3a).
-        let mut legends: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
-        for &id in &perms {
-            let o = self.obj(id);
-            if !o.chars.is_legendary()
-                || !o.chars.has_a_name()
-                || crate::legend_rule::exempt(self, id)
-            {
-                continue;
-            }
-            let mut group = vec![id];
-            legends.retain_mut(|(p, ids)| {
-                let same = *p == o.controller
-                    && ids
-                        .iter()
-                        .any(|x| self.obj(*x).chars.shares_name_with(&o.chars));
-                if same {
-                    group.append(ids);
-                }
-                !same
-            });
-            group.sort();
-            legends.push((o.controller, group));
-        }
-        for (p, ids) in legends {
-            let name = self.obj(ids[0]).chars.name.to_string();
-            if ids.len() > 1 {
-                let keep = self.ask_objects(
-                    p,
-                    None,
-                    &format!("Legend rule: choose the {name} to keep"),
-                    ids.clone(),
-                    1,
-                    1,
-                );
-                let keep = keep.first().copied().unwrap_or(ids[0]);
-                for id in ids {
-                    if id != keep {
-                        to_graveyard.push(id);
-                    }
+        // name in common (CR 201.2a), e.g. interchangeable names (CR 201.3a). For each name,
+        // the player keeps one of the permanents with it; a permanent not kept for every
+        // name it shares goes (register `legend-rule-groups-shared-names-transitively`).
+        let mut not_kept: Vec<ObjectId> = Vec::new();
+        for (p, name, mut ids) in crate::legend_rule::same_name_groups(self, &perms) {
+            // Those already going for another name last: keeping one of them would keep
+            // nothing.
+            ids.sort_by_key(|id| not_kept.contains(id));
+            let keep = self.ask_objects(
+                p,
+                None,
+                &format!("Legend rule: choose the {name} to keep"),
+                ids.clone(),
+                1,
+                1,
+            );
+            let keep = keep.first().copied().unwrap_or(ids[0]);
+            for id in ids {
+                if id != keep && !not_kept.contains(&id) {
+                    not_kept.push(id);
                 }
             }
         }
+        to_graveyard.extend(not_kept);
 
         // 704.5k: world rule.
         let worlds: Vec<ObjectId> = perms
@@ -632,7 +613,7 @@ impl Game {
             }
         }
         if let Some(prev) = prev_batch_statics {
-            self.zones.batch_statics = prev;
+            self.close_batch_statics(prev);
         }
         for e in instead {
             self.execute_repl_event(e);

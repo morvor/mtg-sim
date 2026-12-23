@@ -6,9 +6,11 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::types::*;
 
-/// A "skip" effect that applies to a step about to begin: (source, controller, effect,
-/// uid of the static ability it comes from, id of the one-shot effect, description).
+/// A "skip" effect that applies to a step about to begin: (the player whose step it skips,
+/// source, controller, effect, uid of the static ability it comes from, id of the one-shot
+/// effect, description).
 type SkipCand = (
+    PlayerId,
     Option<ObjectId>,
     PlayerId,
     ReplacementDef,
@@ -17,8 +19,10 @@ type SkipCand = (
     String,
 );
 
-/// The static and one-shot "skip" effects that apply to `active`'s step of this kind.
+/// The static and one-shot "skip" effects that apply to `active`'s step of this kind: with
+/// shared team turns, those that make any player on the team skip it (CR 805.8), each once.
 fn skip_candidates(g: &Game, kind: StepKind, active: PlayerId) -> Vec<SkipCand> {
+    let holders = skip_holders(g, active);
     fn applies_to(
         g: &Game,
         e: &ReplacementEvent,
@@ -39,17 +43,19 @@ fn skip_candidates(g: &Game, kind: StepKind, active: PlayerId) -> Vec<SkipCand> 
         }
     }
     let applies = |d: &ReplacementDef, s: Option<ObjectId>, c: PlayerId| {
-        applies_to(g, &d.event, kind, active, &Ctx::new(s, c))
+        let ctx = Ctx::new(s, c);
+        let mut holders = holders.iter().copied();
+        holders.find(|p| applies_to(g, &d.event, kind, *p, &ctx))
     };
     let name = |s: Option<ObjectId>| s.map_or(String::new(), |s| g.obj(s).chars.name.to_string());
     let mut cands: Vec<SkipCand> = g
         .statics
         .replacements
         .iter()
-        .filter(|(s, c, _, _, d)| applies(d, Some(*s), *c))
-        .map(|(s, c, _, a, d)| {
+        .filter_map(|(s, c, _, a, d)| {
+            let who = applies(d, Some(*s), *c)?;
             let text = format!("{}: {}", name(Some(*s)), a.text);
-            (Some(*s), *c, d.clone(), Some(a.uid), None, text)
+            Some((who, Some(*s), *c, d.clone(), Some(a.uid), None, text))
         })
         .collect();
     // One-shot effects ("you skip your draw step this turn"): several of them still skip
@@ -57,17 +63,19 @@ fn skip_candidates(g: &Game, kind: StepKind, active: PlayerId) -> Vec<SkipCand> 
     cands.extend(
         g.replacements
             .iter()
-            .filter(|r| r.uses != Some(0) && applies(&r.def, r.source, r.controller))
-            .map(|r| {
+            .filter(|r| r.uses != Some(0))
+            .filter_map(|r| {
+                let who = applies(&r.def, r.source, r.controller)?;
                 let text = format!("{} (effect #{})", name(r.source), r.id);
-                (
+                Some((
+                    who,
                     r.source,
                     r.controller,
                     r.def.clone(),
                     None,
                     Some(r.id),
                     text,
-                )
+                ))
             }),
     );
     cands
@@ -78,7 +86,7 @@ fn skip_candidates(g: &Game, kind: StepKind, active: PlayerId) -> Vec<SkipCand> 
 pub fn static_skip_options(g: &Game, kind: StepKind, active: PlayerId) -> Vec<String> {
     skip_candidates(g, kind, active)
         .into_iter()
-        .map(|c| c.5)
+        .map(|c| c.6)
         .collect()
 }
 
@@ -89,12 +97,9 @@ pub fn static_skip_options(g: &Game, kind: StepKind, active: PlayerId) -> Vec<St
 /// the next step that actually occurs (CR 614.10b).
 pub fn static_skip(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
     let cands = skip_candidates(g, kind, active);
-    for (src, ctl, d, uid, one_shot, _) in cands {
-        let prompt = match kind {
-            StepKind::Turn => "Skip your turn?".to_string(),
-            k => format!("Skip your {k:?} step?"),
-        };
-        if d.optional && !g.ask_yes_no(active, src, &prompt, false) {
+    for (who, src, ctl, d, uid, one_shot, _) in cands {
+        let prompt = format!("Skip your {}?", crate::prompts::step(kind));
+        if d.optional && !g.ask_yes_no(who, src, &prompt, false) {
             continue;
         }
         // A limited one-shot effect ("skips their next combat phase this turn") is used
@@ -147,11 +152,13 @@ pub fn consume_turn_skip(g: &mut Game, p: PlayerId) -> bool {
 }
 
 /// The players whose "skip your next [step/turn]" effects skip `p`'s: `p`, and with shared
-/// team turns, the players on `p`'s team (CR 805.8).
+/// team turns, the players on `p`'s team still in the game (CR 805.8; one who has left has
+/// no step to skip).
 fn skip_holders(g: &Game, p: PlayerId) -> Vec<PlayerId> {
     if g.uses_shared_team_turns() {
         let mut v = vec![p];
-        v.extend(g.team_members(p).into_iter().filter(|q| *q != p));
+        let mates = g.team_members(p).into_iter();
+        v.extend(mates.filter(|q| *q != p && g.player(*q).in_game()));
         v
     } else {
         vec![p]

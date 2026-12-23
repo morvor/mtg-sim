@@ -249,7 +249,7 @@ pub fn search_excluding(
         crate::cast_rules::searching_library(g, searcher);
     }
     let portion = crate::search_rules::portion(g, searcher, owner).unwrap_or(usize::MAX);
-    let cands: Vec<ObjectId> = g
+    let mut cands: Vec<ObjectId> = g
         .player(owner)
         .library
         .iter()
@@ -258,7 +258,12 @@ pub fn search_excluding(
         .copied()
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
         .collect();
-    let n = n.min(cands.len() as u32);
+    // "Any number of creature cards with total mana value 6 or less": one with mana value 7
+    // can't be among the cards found, and no more are found than can be together ("with
+    // different names").
+    crate::target_groups::retain_together(g, filter, &mut cands, 0, n as usize, ctx);
+    let max = n.min(cands.len() as u32);
+    let n = crate::target_groups::most_together(g, filter, &cands, n as usize, ctx) as u32;
     // CR 701.23b, 701.23d: cards with a stated quality needn't be found; a quantity of
     // cards must be.
     let min = if crate::search_rules::quantity_only(filter) {
@@ -269,9 +274,11 @@ pub fn search_excluding(
     let found: Vec<ObjectId> = if cands.is_empty() || n == 0 {
         vec![]
     } else {
+        let bounds = (min as usize, n as usize);
+        let prompt = crate::prompts::search(g, searcher, filter, bounds, ctx);
         let decision = Decision::ChooseEntities {
             source: ctx.source,
-            prompt: "Search: choose cards".into(),
+            prompt: prompt.clone(),
             candidates: cands.iter().map(|c| Entity::Object(*c)).collect(),
             min,
             max: n,
@@ -291,7 +298,7 @@ pub fn search_excluding(
                 (objs.len() == v.len()
                     && uniq.len() == objs.len()
                     && objs.len() as u32 >= min
-                    && objs.len() as u32 <= n
+                    && objs.len() as u32 <= max
                     && objs.iter().all(|o| cands.contains(o)))
                 .then_some(objs)
             }
@@ -315,9 +322,7 @@ pub fn search_excluding(
             min as usize,
             ctx,
             &mut |g, c, lo, hi| {
-                let ask = |g: &mut Game| {
-                    g.ask_objects(searcher, source, "Search: choose cards", c, lo, hi)
-                };
+                let ask = |g: &mut Game| g.ask_objects(searcher, source, &prompt, c, lo, hi);
                 if searcher == owner {
                     crate::player_control::while_searching(g, searcher, ask)
                 } else {
@@ -368,27 +373,20 @@ pub fn dig(
         .copied()
         .filter(|c| g.matches(*c, filter, ctx))
         .collect();
-    if take_to.zone == ZoneKind::Battlefield && take_to.attached_to.is_none() {
-        // CR 303.4g: an Aura with nothing to enchant can't be chosen to be put onto the
-        // battlefield.
-        let controller = take_to
-            .controller
-            .as_ref()
-            .and_then(|pr| g.eval_player(pr, ctx))
-            .unwrap_or(ctx.controller);
-        cands.retain(|c| crate::attach::could_enter_unspecified(g, *c, controller));
-    }
+    crate::attach::retain_enterable(g, &mut cands, take_to, ctx);
     let k = take.min(cands.len() as u32);
     let min = if up_to { 0 } else { k };
     // ("For each card type, ... a card of that type": the cards taken must be chosen
     // together, see `target_groups::choose_together`.) They're chosen by the player
     // performing the instruction, whose library it may not be ("look at the top four
     // cards of target opponent's library, exile one of them").
+    let step = crate::prompts::taking(filter, take as usize, up_to, take_to);
+    let prompt = crate::prompts::take(g, ctx.controller, &step, &cands, ctx);
     let taken = crate::target_groups::choose_together(
         g,
         ctx.controller,
         ctx.source,
-        "Choose cards to take",
+        &prompt,
         filter,
         cands,
         min,
@@ -400,14 +398,19 @@ pub fn dig(
         .copied()
         .filter(|c| !taken.contains(c))
         .collect();
-    let moved = g.move_to_destination(taken, take_to, ctx);
+    let moves = g.destination_moves(taken, take_to, ctx);
+    let (moved, started) = g.move_objects_started(moves);
+    let moved: Vec<ObjectId> = moved.into_iter().flatten().collect();
     // "Look at the top four cards ..., exile one of them face down".
     crate::zones::looked_then_exiled(g, ctx.controller, &moved);
     ctx.set_var(vars::IT, moved.iter().map(|o| Entity::Object(*o)).collect());
     ctx.prev_affected = moved.iter().map(|o| Entity::Object(*o)).collect();
-    // "If you didn't put a card into your hand this way, ...": whether a card was taken.
+    // "You may put a land card from among them onto the battlefield tapped. If you don't,
+    // ...": whether a card began to move (CR 118.12); "if you didn't put a card into your
+    // hand this way" (`Condition::PutThisWay`): whether one got there.
     if take > 0 {
-        ctx.prev_happened = !moved.is_empty();
+        let event = crate::zones::any_in_zone(g, &moved, take_to.zone);
+        ctx.set_done(event, started.contains(&true));
     }
     if take == 0 {
         // "Look at the top N cards": the looked-at cards are "them" for what follows.

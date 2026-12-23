@@ -24,6 +24,8 @@ pub fn candidates(g: &Game, p: PlayerId, quality: &Filter, ctx: &Ctx) -> Vec<Obj
         .hand
         .iter()
         .copied()
+        // Not a spell whose cost this is: it's on the stack as costs are paid (CR 601.2a).
+        .filter(|c| crate::casting::cost_may_use_source(*c, ctx.source, ctx))
         .filter(|c| g.matches(*c, quality, ctx))
         .collect();
     out.extend(

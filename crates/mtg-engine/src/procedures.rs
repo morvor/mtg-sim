@@ -380,7 +380,7 @@ fn keep_one_of_each_color(g: &mut Game, discard: &Filter, ctx: &mut Ctx) {
             let chosen = g.ask_objects(
                 p,
                 ctx.source,
-                &format!("Choose a {c:?} card to keep"),
+                &format!("Choose a {} card to keep", c.word()),
                 of_color,
                 1,
                 1,
@@ -636,7 +636,7 @@ fn color_pair_picks(g: &mut Game, n: u32, ctx: &mut Ctx) {
                 .ask_objects(
                     you,
                     src,
-                    &format!("Choose a {a:?}-{b:?} card"),
+                    &format!("Choose a card that's exactly {} and {}", a.word(), b.word()),
                     cands.clone(),
                     1,
                     1,
@@ -1147,12 +1147,9 @@ fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKin
             source: ctx.source,
         })
         .collect();
-    let exiled: Vec<ObjectId> = g
-        .move_objects(moves)
-        .into_iter()
-        .flatten()
-        .filter(|c| g.obj(*c).zone == Zone::Exile)
-        .collect();
+    // (They're exiled as the permanent enters, `entry_actions.rs`; until then they're the
+    // cards in the graveyards.)
+    let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
     if exiled.len() != 2 {
         return;
     }

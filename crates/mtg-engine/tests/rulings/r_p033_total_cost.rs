@@ -540,8 +540,8 @@ fn ragemonger_reduces_black_and_red_mana_of_minotaur_spells() {
         "Ragemonger",
         "You apply cost reduction effects after other cost modifiers, so Ragemonger can reduce additional costs or alternative costs of Minotaur spells if they include {B} and/or {R}."
     );
-    // The engine announces for the player the {R} half of the hybrid symbol the {R} of the
-    // reduction can reduce (the player can't announce {W} for it instead).
+    // (The halves are left to the automatic payment here, which takes the least mana; see
+    // tests/cr/r601_002b_hybrid_halves.rs for the player announcing them.)
     interp!("hybrid-half-for-a-reduction");
     supported("Ragemonger");
     // "Minotaur spells you cast cost {B}{R} less to cast. This effect reduces only the

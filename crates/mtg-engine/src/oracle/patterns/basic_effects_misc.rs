@@ -155,7 +155,7 @@ inventory::submit! { EffectPattern { name: "basic effects: can block additional 
 /// "That creature gets an additional +4/+4 until end of turn unless any player pays {2}."
 /// (Wild Might): any player may pay to stop it (CR 118.12a).
 fn unless_any_player_pays(l: &str, b: &mut Builder) -> Option<Effect> {
-    let (head, cost) = end(l).split_once(" unless any player pays ")?;
+    let (head, cost) = super::delayed_grammar::split_payment(end(l), " unless any player pays ")?;
     let cost = crate::oracle::keywords::parse_keyword_cost(cost)?;
     let e = crate::oracle::effects::parse_clause(head, b)?;
     Some(Effect::PayOptional {

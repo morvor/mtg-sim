@@ -139,6 +139,7 @@ impl KeywordRules for Assist {
         g: &Game,
         p: PlayerId,
         _card: ObjectId,
+        _chars: &crate::object::Characteristics,
         _kw: &Keyword,
         _method: &crate::object::CastMethod,
         cost: &mut Cost,

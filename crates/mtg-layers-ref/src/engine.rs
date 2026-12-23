@@ -448,8 +448,8 @@ fn pt_counter(kind: &str) -> Option<(i64, i64)> {
     Some((parse(p)?, parse(t)?))
 }
 
-/// Keyword counters (CR 122.1b).
-const KEYWORD_COUNTERS: [&str; 15] = [
+/// The keywords a keyword counter can be (CR 122.1b; checked by `tests/cr_lists.rs`).
+pub const KEYWORD_COUNTERS: [&str; 15] = [
     "flying",
     "first strike",
     "double strike",
@@ -509,8 +509,8 @@ fn shares_creature_type(a: &Chars, b: &Chars) -> bool {
     }
 }
 
-/// The creature types a party is made of (CR 700.8).
-const PARTY: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+/// The creature types a party is made of (CR 700.8; checked by `tests/cr_lists.rs`).
+pub const PARTY: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
 
 /// The most roles of [`PARTY`] that objects with these role masks can fill, one object per
 /// role (CR 700.8a–b): the largest set of roles reachable by giving each object at most one
@@ -1911,23 +1911,27 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        // An effect may apply now unless it, or another effect in its dependency loop,
-        // depends on a remaining effect outside that loop (613.8b: the effects in a loop are
-        // applied in timestamp order; a loop as a whole waits for what it depends on).
+        // An effect may apply now if (i) no older effect of its own dependency loop is still
+        // waiting and (ii) everything it depends on is in that loop (613.8b: a loop's effects
+        // are applied in timestamp order). So a loop starts as soon as its oldest remaining
+        // member depends on nothing outside it, and a younger member's dependency on an
+        // outside effect doesn't hold back the older members (README reading 5(b)).
+        // Some effect always may: the oldest of a loop none of whose members depends on
+        // anything outside.
         let same_loop = |a: usize, b: usize| a == b || (reach[a][b] && reach[b][a]);
-        let free: Vec<usize> = (0..n)
+        let order = |i: usize| (group[i].ts, i);
+        (0..n)
             .filter(|&i| {
-                (0..n)
-                    .filter(|&m| same_loop(i, m))
-                    .all(|m| (0..n).all(|j| !dep[m][j] || same_loop(i, j)))
+                (0..n).all(|j| {
+                    if same_loop(i, j) {
+                        order(i) <= order(j)
+                    } else {
+                        !dep[i][j]
+                    }
+                })
             })
-            .collect();
-        let pool: Vec<usize> = if free.is_empty() {
-            (0..n).collect()
-        } else {
-            free
-        };
-        pool.into_iter().min_by_key(|&i| group[i].ts).unwrap_or(0)
+            .min_by_key(|&i| order(i))
+            .expect("some loop or lone effect depends on nothing outside itself")
     }
 
     fn run_layer(&mut self, work: &mut Work, layer: Layer) {

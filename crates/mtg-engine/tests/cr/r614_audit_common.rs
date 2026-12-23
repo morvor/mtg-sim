@@ -10,6 +10,7 @@ use mtg_engine::object::*;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
+use std::collections::BTreeSet;
 
 /// Asserts the compiler fully supports `name` (a test on a half-supported card would test
 /// the wrong thing).
@@ -139,4 +140,59 @@ pub fn graveyard_n(t: &mut TestGame, p: PlayerId, name: &str, n: usize) -> Vec<O
 /// Whether the object is a creature of the given color right now.
 pub fn has_color(t: &TestGame, id: ObjectId, c: Color) -> bool {
     t.obj_now(t.g.current(id)).chars.colors.contains(c)
+}
+
+/// What `play` returns for every way of answering the choices among replacement effects it
+/// asks. `play` sets up a new game and applies the answers it's given, in order.
+pub fn outcomes<R: Ord + Clone>(play: impl Fn(&[usize]) -> (TestGame, R)) -> BTreeSet<R> {
+    let mut found = BTreeSet::new();
+    let mut to_play: Vec<Vec<usize>> = vec![vec![]];
+    while let Some(answers) = to_play.pop() {
+        let (t, result) = play(&answers);
+        found.insert(result);
+        // The default answer is the first option: branch where one was given.
+        let asked = replacement_choices(&t);
+        let mut path = answers.clone();
+        for (_, options) in asked.iter().skip(answers.len()) {
+            for i in 1..options.len() {
+                let mut other = path.clone();
+                other.push(i);
+                to_play.push(other);
+            }
+            path.push(0);
+        }
+    }
+    found
+}
+
+/// `p` casts `spell` with `mine` and `theirs` (an opponent's) on the battlefield, answering
+/// the choices with `answers`; the counters of `kinds` it enters with.
+pub fn enters_with(
+    p: PlayerId,
+    spell: &str,
+    mine: &[&str],
+    theirs: &[&str],
+    kinds: &[&str],
+    answers: &[usize],
+) -> (TestGame, Vec<u32>) {
+    let mut t = TestGame::new(2);
+    for c in mine {
+        supported(c);
+        t.battlefield(p, c);
+    }
+    for c in theirs {
+        supported(c);
+        t.battlefield(PlayerId(1 - p.0), c);
+    }
+    t.set_step(p, mtg_engine::turn::Step::PrecombatMain);
+    for i in answers {
+        t.answer(p, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    let id = cast_resolve(&mut t, p, spell, &[]);
+    let id = t.g.current(id);
+    let n = kinds
+        .iter()
+        .map(|k| t.obj_now(id).counters.get(*k).copied().unwrap_or(0))
+        .collect();
+    (t, n)
 }

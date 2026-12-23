@@ -668,7 +668,7 @@ inventory::submit! { super::FollowupPattern { name: "token replacements 2: for e
 
 /// "The token enters tapped and attacking that player." after creating a token (Echoing
 /// Assault): it's created tapped and attacking the player the ability refers to
-/// (CR 508.4).
+/// (CR 508.4). "Sacrifice it" in the next sentence is about the token.
 fn token_enters_attacking_that_player(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let lower = l.to_lowercase();
     if !matches!(
@@ -708,6 +708,7 @@ fn token_enters_attacking_that_player(l: &str, prev: &mut Effect, b: &mut Builde
         attacking: Some(defender),
         blocking: None,
     };
+    b.it = Sel::Var(vars::CREATED);
     true
 }
 

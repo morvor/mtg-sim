@@ -44,22 +44,31 @@ fn mana_is_paid_from_the_cheapest_least_flexible_sources() {
 fn a_spell_whose_reduction_depends_on_its_targets_is_listed_as_castable() {
     cr!("601.2f", "734.1");
     interp!("castability-is-optimistic");
-    // Roadside Blowout ({2}{U}) "costs {2} less to cast if it targets a permanent with
-    // mana value 1". With one Island it's listed even though no permanent with mana value
-    // 1 is there; trying to cast it fails and is reversed.
-    let mut t = TestGame::new(2);
-    let giant = t.battlefield(P1, "Hill Giant");
-    t.set_step(P0, Step::PrecombatMain);
-    t.lands(P0, "Island", 1);
-    let blowout = t.hand(P0, "Roadside Blowout");
-    let cast = Action::Cast {
-        card: blowout,
-        method: CastMethod::Normal,
-    };
-    assert!(t.g.legal_actions(P0).contains(&cast));
-    assert!(t.cast(P0, blowout).target(giant).try_go().is_err());
-    assert!(t.in_hand(P0, "Roadside Blowout"));
-    assert!(t.on_battlefield(giant));
+    // Roadside Blowout ({2}{U}, "Return target creature or Vehicle an opponent controls to
+    // its owner's hand") "costs {2} less to cast if it targets a permanent with mana value
+    // 1". With one Island it's listed only if there's such a permanent to target; casting it
+    // at another creature fails and is reversed.
+    for one in [false, true] {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P1, "Hill Giant");
+        if one {
+            t.battlefield(P1, "Llanowar Elves");
+        }
+        // Not legal targets.
+        t.battlefield(P0, "Llanowar Elves");
+        t.battlefield(P1, "Sol Ring");
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 1);
+        let blowout = t.hand(P0, "Roadside Blowout");
+        let cast = Action::Cast {
+            card: blowout,
+            method: CastMethod::Normal,
+        };
+        assert_eq!(t.g.legal_actions(P0).contains(&cast), one);
+        assert!(t.cast(P0, blowout).target(giant).try_go().is_err());
+        assert!(t.in_hand(P0, "Roadside Blowout"));
+        assert!(t.on_battlefield(giant));
+    }
 }
 
 #[test]

@@ -81,6 +81,11 @@ pub fn reveal_in(g: &mut Game, p: PlayerId, cards: &[ObjectId], ctx: Option<&Ctx
     }
 }
 
+/// Whether `e` is the card `c` being revealed ([`reveal_in`]).
+pub fn is_reveal_of(e: &Event, c: ObjectId) -> bool {
+    matches!(e, Event::Custom { name, obj, .. } if name == REVEALED && *obj == Some(c))
+}
+
 /// Whether a triggered ability that triggered on `card` being revealed is still waiting to
 /// be put on the stack or is on the stack.
 fn trigger_pending_for(g: &Game, card: ObjectId) -> bool {
@@ -175,7 +180,7 @@ pub fn library_reordered(g: &mut Game, p: PlayerId) {
 /// card, or while a permission to play it lasts).
 pub fn revealed_library_cards(g: &mut Game, p: PlayerId) -> Vec<ObjectId> {
     let mut cards: Vec<ObjectId> = g.reveals.revealed.iter().map(|r| r.card).collect();
-    cards.extend(crate::zones::revealed_top(g, p));
+    cards.extend(crate::zones::last_revealed_top(g, p));
     cards.extend(g.library_top(p));
     revealed_in_library(g, p, &cards)
 }
@@ -196,7 +201,7 @@ pub fn revealed_in_library(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec
         if g.is_live(c)
             && g.obj(c).zone == Zone::Library(p)
             && !revealed.contains(&c)
-            && is_revealed(g, c)
+            && (is_revealed(g, c) || crate::zones::last_revealed_top(g, p) == Some(c))
         {
             revealed.push(c);
         }

@@ -508,8 +508,8 @@ impl Renderer<'_> {
 
 impl Renderer<'_> {
     /// The quality five targets share when they are up to one of each of the five colors
-    /// (white, blue, black, red, green, in that order): "for each color, ... up to one
-    /// target creature card of that color".
+    /// (white, blue, black, red, green, in that order), all different: "for each color, ...
+    /// up to one target creature card of that color".
     fn one_target_of_each_color(&self, v: &[Sel]) -> Option<Filter> {
         const ORDER: [Color; 5] = [
             Color::White,
@@ -523,6 +523,7 @@ impl Renderer<'_> {
         }
         let mut rest: Option<String> = None;
         let mut shared = None;
+        let mut earlier = Vec::new();
         for (k, s) in v.iter().enumerate() {
             let Sel::Target(i) = s else {
                 return None;
@@ -531,6 +532,11 @@ impl Renderer<'_> {
             if !matches!((&t.min, &t.max), (Value::Const(0), Value::Const(1))) {
                 return None;
             }
+            // One word "target": no two of them are the same card (CR 115.3).
+            if t.distinct_from != earlier {
+                return None;
+            }
+            earlier.push(*i);
             let TargetKind::Object(Filter::And(f)) = &t.what else {
                 return None;
             };

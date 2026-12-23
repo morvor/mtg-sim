@@ -76,7 +76,13 @@ pub fn schedule(g: &mut Game, who: &PlayerRef, part: NextTurnPart, effect: &Effe
     } else {
         g.turn.combat_phases
     };
-    for w in whose {
+    // The added combat phase is the active team's (CR 805.8), so the effect waits for it
+    // once, however many active players there are.
+    let n = match part {
+        NextTurnPart::AddedCombatPhase => 1,
+        _ => whose.len(),
+    };
+    for w in whose.into_iter().take(n) {
         g.scheduled.push(Scheduled {
             whose: w,
             part,
@@ -226,10 +232,10 @@ pub fn exec_for_this_turn(g: &mut Game, effect: &Effect, ctx: &mut Ctx) {
 /// `end-of-combat-on-your-next-turn-without-combat`).
 pub fn expire_end_of_combat_on_next_turn(g: &mut Game) {
     // "Whenever ... this combat" delayed triggered abilities end with the combat phase (or
-    // the turn).
-    g.delayed_triggers
-        .retain(|d| !matches!(d.trigger, TriggerCond::ThisCombat(_)));
+    // the turn), of the turn being played with several at once in Grand Melee (CR 807.4).
     let turn = g.turn.number;
+    g.delayed_triggers
+        .retain(|d| !matches!(d.trigger, TriggerCond::ThisCombat(_)) || d.created_turn != turn);
     let actives = g.active_players();
     let ends = |d: &Duration, c: PlayerId, created: u32| {
         matches!(d, Duration::UntilEndOfCombatOnYourNextTurn)

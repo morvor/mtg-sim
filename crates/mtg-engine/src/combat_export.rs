@@ -1121,9 +1121,11 @@ fn restrictions(
                 R::AttacksObject(c, o) => {
                     add(c, json!({ "attacks_if_able": { "permanent": oid(o) } }))
                 }
-                R::AttacksIfAnyAttacks(c, others) => add(
+                // Itself included if its own attack meets the condition: the reference looks
+                // only at the others, the harness's `known.rs` at all of them.
+                R::AttacksIfAnyAttacks(c, triggers) => add(
                     c,
-                    json!({ "attacks_if_another_attacks": ids(others.into_iter().filter(|x| *x != c)) }),
+                    json!({ "attacks_if_another_attacks": ids(triggers.into_iter()) }),
                 ),
                 R::AttacksWithAny { player, targets } => {
                     let t = match targets {

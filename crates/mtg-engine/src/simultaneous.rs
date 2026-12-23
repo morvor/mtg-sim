@@ -178,7 +178,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
         g.end_event_batch();
         g.batch_hold += 1;
         g.atomically(|g| {
-            perform_instruction(g, group, &mut frames, ctx);
+            perform_instruction(g, group, &groups[i + 1..], &mut frames, ctx);
             g.batch_hold -= 1;
             // What replacement effects left for after the event (CR 615.5).
             g.run_post_replacement_effects();
@@ -204,6 +204,19 @@ struct Instruction {
     /// Flocking): each part's tokens are its own, so the parts' creations aren't combined
     /// into one (see [`Plan::Tokens`]).
     tokens_apart: bool,
+}
+
+impl Instruction {
+    /// What's performed after the `k`th of its effects (what it needs chosen or stored first,
+    /// then the action), `later` being the instructions after it.
+    fn after<'a>(
+        &'a self,
+        k: usize,
+        later: &'a [Instruction],
+    ) -> impl Iterator<Item = &'a Effect> + Clone {
+        let of = |i: &'a Instruction| i.pre.iter().chain(&i.action).chain(&i.post);
+        of(self).skip(k + 1).chain(later.iter().flat_map(of))
+    }
 }
 
 /// The body's instructions (CR 608.2e: its separate sentences and clauses).
@@ -449,6 +462,7 @@ struct Frame {
     vars: BTreeMap<Var, Option<Vec<Entity>>>,
     nums: BTreeMap<Var, Option<i64>>,
     prev_happened: bool,
+    only_started: bool,
     prev_value: i64,
     /// Whether this player's instructions set `prev_value` (an amount they lost, ...).
     prev_set: bool,
@@ -457,6 +471,20 @@ struct Frame {
     /// the result": each player's own roll).
     x: i32,
     x_defined: bool,
+}
+
+/// The object (or player) a "for each" instruction is being performed for
+/// ([`performed_for`]).
+const PERFORMED_FOR: Var = vars::USER + 52_110;
+
+/// Which of several objects or players an instruction is performed for, while it's performed
+/// for one after another: a land, for "For each land, destroy that land unless any player
+/// pays 1 life."
+pub(crate) fn performed_for(ctx: &Ctx) -> Option<Entity> {
+    ctx.vars
+        .get(&PERFORMED_FOR)
+        .and_then(|v| v.first().copied())
+        .or_else(|| ctx.iter_player.map(Entity::Player))
 }
 
 struct Frames {
@@ -515,6 +543,7 @@ impl Frames {
                     vars: BTreeMap::new(),
                     nums: BTreeMap::new(),
                     prev_happened: ctx.prev_happened,
+                    only_started: ctx.only_started,
                     prev_value: ctx.prev_value(),
                     prev_set: false,
                     prev_affected: ctx.prev_affected.clone(),
@@ -580,8 +609,10 @@ impl Frames {
         }
         if let Item::Object(var, e) = f.item {
             ctx.vars.insert(var, vec![e]);
+            ctx.vars.insert(PERFORMED_FOR, vec![e]);
         }
         ctx.prev_happened = f.prev_happened;
+        ctx.only_started = f.only_started;
         ctx.restore_prev_value(f.prev_value);
         // Whether this part sets the number is seen by the flag, not by a change of value:
         // a part setting it to the value it had still counts.
@@ -601,6 +632,7 @@ impl Frames {
     fn leave(&mut self, i: usize, ctx: &mut Ctx, before: Snapshot, shared: bool) {
         let f = &mut self.frames[i];
         f.prev_happened = ctx.prev_happened;
+        f.only_started = ctx.only_started;
         f.prev_set |= ctx.prev_value_set;
         f.prev_value = ctx.prev_value();
         ctx.prev_value_set |= before.prev_value_set;
@@ -640,14 +672,16 @@ impl Frames {
     /// which becomes what all the players' instructions acted on.
     fn finish(&self, ctx: &mut Ctx) {
         ctx.iter_player = self.iter;
-        // The variable bound to each object is what it was before.
+        // The variables bound to each object are what they were before.
         if let Some(Item::Object(var, _)) = self.frames.first().map(|f| f.item) {
-            match self.base_vars.get(&var) {
-                Some(v) => {
-                    ctx.vars.insert(var, v.clone());
-                }
-                None => {
-                    ctx.vars.remove(&var);
+            for var in [var, PERFORMED_FOR] {
+                match self.base_vars.get(&var) {
+                    Some(v) => {
+                        ctx.vars.insert(var, v.clone());
+                    }
+                    None => {
+                        ctx.vars.remove(&var);
+                    }
                 }
             }
         }
@@ -806,6 +840,8 @@ enum Plan {
 #[derive(Debug, Default)]
 struct Outcome {
     moved: Vec<Option<ObjectId>>,
+    /// Whether any of the moves was started (`Game::move_objects_started`).
+    started: bool,
     created: Vec<ObjectId>,
     /// What got counters (`Plan::Counters`).
     countered: Vec<Entity>,
@@ -999,16 +1035,30 @@ fn plan(
     p: Option<PlayerId>,
     earlier: &[Option<Plan>],
 ) -> Plan {
+    let asking = crate::prompts::begin(g, e, ctx);
+    let plan = plan_effect(g, e, ctx, p, earlier);
+    g.asking = asking;
+    plan
+}
+
+fn plan_effect(
+    g: &mut Game,
+    e: &Effect,
+    ctx: &mut Ctx,
+    p: Option<PlayerId>,
+    earlier: &[Option<Plan>],
+) -> Plan {
     match e {
         Effect::Noop => Plan::Nothing,
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
-            let text = format!("{effect:?}");
-            let text: String = text.chars().take(120).collect();
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx)
-                && g.ask_yes_no(asker, ctx.source, &format!("You may: {text}"), true);
+            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
+                let prompt = crate::prompts::may(g, asker, effect, ctx);
+                g.ask_yes_no(asker, ctx.source, &prompt, true)
+            };
             ctx.prev_happened = yes;
+            crate::once_each_turn::offered(g, ctx, yes);
             if yes {
                 plan(g, effect, ctx, p, earlier)
             } else {
@@ -1046,7 +1096,7 @@ fn plan(
             then,
             otherwise,
         } => {
-            if g.eval_cond(cond, ctx) {
+            if g.if_holds(cond, then, ctx) {
                 plan(g, then, ctx, p, earlier)
             } else {
                 // An instruction whose condition didn't hold wasn't done (as in
@@ -1062,7 +1112,7 @@ fn plan(
             // Not an impossible option while another can be done (CR 608.2d).
             let ok = crate::impossible_options::choosable(g, options, ctx);
             let labels = ok.iter().map(|i| options[*i].0.clone()).collect();
-            let k = g.ask_option(chooser, ctx.source, "Choose one", labels);
+            let k = crate::prompts::ask_option_of(g, chooser, options, labels, ctx);
             let i = ok.get(k).copied().unwrap_or(usize::MAX);
             match options.get(i) {
                 Some((_, chosen)) => plan(g, chosen, ctx, p, earlier),
@@ -1205,6 +1255,8 @@ fn plan(
                 let mut h = hand;
                 h.shuffle(g.rng_for(q));
                 h.into_iter().take(k as usize).collect()
+            } else if crate::discard_rules::already_chosen(filter, k, &hand) {
+                hand
             } else {
                 g.ask_objects(q, ctx.source, "Choose cards to discard", hand, k, k)
             };
@@ -1330,14 +1382,12 @@ fn plan(
                 .then(|| choice_cost_candidates(g, q, part, &payer))
                 .flatten();
                 let can = cands.is_some();
-                let pays = can
-                    && g.ask_yes_no(
-                        q,
-                        ctx.source,
-                        &format!("Pay {}?", crate::resolve::describe_cost(cost)),
-                        false,
-                    );
+                let pays = can && {
+                    let prompt = crate::prompts::pay(g, q, cost, then, otherwise, ctx);
+                    g.ask_yes_no(q, ctx.source, &prompt, false)
+                };
                 ctx.prev_happened = pays;
+                crate::once_each_turn::offered(g, ctx, pays);
                 return match cands.filter(|_| pays) {
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
                     None => {
@@ -1370,8 +1420,12 @@ fn plan(
             let can =
                 !crate::multiplayer::cant_pay(g, q) && g.can_pay_cost(q, &total, ctx.source, ctx);
             let cost = Cost::free().with(CostPart::PayLife(Value::Const(n as i32)));
-            let pays = can && g.ask_yes_no(q, ctx.source, &format!("Pay {n} life?"), false);
+            let pays = can && {
+                let prompt = crate::prompts::pay(g, q, &cost, then, otherwise, ctx);
+                g.ask_yes_no(q, ctx.source, &prompt, false)
+            };
             ctx.prev_happened = pays;
+            crate::once_each_turn::offered(g, ctx, pays);
             if pays {
                 Plan::PayLife { player: q, cost }
             } else {
@@ -1568,7 +1622,13 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
 }
 
 /// Performs one instruction for every player (see the module documentation).
-fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx: &mut Ctx) {
+fn perform_instruction(
+    g: &mut Game,
+    ins: &Instruction,
+    later: &[Instruction],
+    frames: &mut Frames,
+    ctx: &mut Ctx,
+) {
     let n = frames.frames.len();
     let round = g.apnap_choices.len();
     // Which players' parts are planned (their choices made first); the others perform the
@@ -1593,16 +1653,20 @@ fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx
         if !early {
             continue;
         }
-        for e in &ins.pre {
+        for (k, e) in ins.pre.iter().enumerate() {
             let prior = stored_objects(e, ctx);
+            let asking = crate::prompts::follow(g, e, ins.after(k, later), ctx);
             frames.run(g, i, e, ctx);
+            g.asking = asking;
             record_choice(g, e, p, ctx, &prior);
         }
         let plan = match &ins.action {
             Some(a) => {
+                let asking = crate::prompts::follow(g, a, ins.after(ins.pre.len(), later), ctx);
                 let before = frames.enter(i, ctx);
                 let plan = plan(g, a, ctx, p, &plans[..i]);
                 frames.leave(i, ctx, before, false);
+                g.asking = asking;
                 plan
             }
             None => Plan::Nothing,
@@ -1656,11 +1720,10 @@ fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx
         match plans[i].take() {
             None => {
                 // The whole instruction, for this player, in turn (CR 608.2f).
-                for e in &ins.pre {
+                for (k, e) in ins.pre.iter().chain(&ins.action).enumerate() {
+                    let asking = crate::prompts::follow(g, e, ins.after(k, later), ctx);
                     frames.run(g, i, e, ctx);
-                }
-                if let Some(a) = &ins.action {
-                    frames.run(g, i, a, ctx);
+                    g.asking = asking;
                 }
             }
             Some(Plan::Exec(e)) => frames.run(g, i, &e, ctx),
@@ -1915,9 +1978,10 @@ fn perform_plans(
         ranges[i] = start..moves.len();
     }
     if !moves.is_empty() {
-        let res = g.move_objects(moves);
+        let (res, started) = g.move_objects_started(moves);
         for (i, r) in ranges.into_iter().enumerate() {
-            out[i].moved = res[r].to_vec();
+            out[i].moved = res[r.clone()].to_vec();
+            out[i].started = started[r].contains(&true);
         }
     }
     // Then the searchers shuffle, in APNAP order, each library they searched once: a player
@@ -2066,11 +2130,12 @@ fn perform_plans(
 /// counts for each part. The damage from one source to one recipient is one event however
 /// many parts dealt it (`Game::deal_damage_batch` merges it), so it's shared out: each part
 /// that planned damage from that source to that recipient, in APNAP order, counts up to the
-/// damage it planned; damage a replacement effect added counts for the first of them, and
-/// damage prevented is taken from the last ones. The excess damage dealt to a recipient
-/// counts for the first part with damage counted to it (CR 120.10: what "those sources
-/// together" dealt). So "the damage dealt this way" of the parts together is the damage
-/// dealt, each part's own is what it dealt (register
+/// damage it planned, and damage prevented is taken from the last ones; damage a replacement
+/// effect added is shared in proportion to what each planned (doubled, each part's is
+/// doubled), what can't be shared evenly going 1 to each from the first on. The excess
+/// damage dealt to a recipient counts for the first part with damage counted to it (CR
+/// 120.10: what "those sources together" dealt). So "the damage dealt this way" of the parts
+/// together is the damage dealt, each part's own is what it dealt (register
 /// `each-player-shared-damage-counted-once`). One list of (event position, amount) per plan.
 fn claim_damage(
     g: &Game,
@@ -2105,14 +2170,24 @@ fn claim_damage(
                 if parts.is_empty() {
                     continue;
                 }
+                let total: u64 = parts.iter().map(|(_, a)| u64::from(*a)).sum();
+                let more = u64::from(*amount) > total;
                 let mut left = *amount;
                 let mut shares: Vec<(usize, u32)> = Vec::new();
                 for (i, a) in &parts {
-                    let share = left.min(*a);
+                    // (No more than `amount`, as `a` is no more than `total`.)
+                    let share = if more {
+                        (u64::from(*amount) * u64::from(*a) / total) as u32
+                    } else {
+                        left.min(*a)
+                    };
                     left -= share;
                     shares.push((*i, share));
                 }
-                shares[0].1 += left;
+                // The rounding leaves less than 1 for each part.
+                for (_, share) in shares.iter_mut().take(left as usize) {
+                    *share += 1;
+                }
                 for (i, share) in shares {
                     if share > 0 {
                         out[i].push((k, share));
@@ -2157,10 +2232,10 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         } => {
             if as_creation {
                 // As `Effect::CreateToken` records them: "that many" counts every token
-                // made; "if you do" and "when you do" count only the tokens the instruction
-                // specifies, not the ones a replacement effect creates instead (Ajani,
-                // Nacatl Avenger's ruling), and twice as many is creating them twice (CR
-                // 603.12a).
+                // made; "when you do" counts only the tokens the instruction specifies, not
+                // the ones a replacement effect creates instead (Ajani, Nacatl Avenger's
+                // ruling), and twice as many is creating them twice (CR 603.12a); "if you
+                // do" holds whatever tokens were created (CR 118.12).
                 let as_specified = outcome
                     .created
                     .iter()
@@ -2174,7 +2249,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                     })
                     .count() as u32;
                 ctx.set_prev_value(outcome.created.len() as i64);
-                ctx.prev_happened = as_specified > 0;
+                ctx.set_done(as_specified > 0, tokens.iter().any(|(_, _, n, _)| *n > 0));
                 ctx.reflexive_times = match tokens.as_slice() {
                     [(_, _, n, _)] if *n > 0 => Some(as_specified / n),
                     _ => None,
@@ -2191,9 +2266,9 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             );
         }
         Plan::Move {
+            moves,
             battlefield,
             exiled,
-            ..
         } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -2224,13 +2299,16 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             }
             if battlefield {
                 // A card put somewhere else instead (Containment Priest, CR 614.6) didn't
-                // enter: "it" and "if they do" refer only to what's on the battlefield (as
-                // in `Game::exec`).
+                // enter: "it" refers only to what's on the battlefield (as in `Game::exec`).
                 res.retain(|o| g.obj(*o).zone == Zone::Battlefield);
                 g.link_to_creator(ctx, &res);
             }
+            let to_hidden = moves.iter().any(|m| !m.to.is_public());
+            crate::zones::note_moved_to_hidden(g, ctx, &res, to_hidden);
             ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
-            ctx.prev_happened = !res.is_empty();
+            // "If they do": whether the move was started, wherever a replacement effect put
+            // the card (CR 118.12).
+            ctx.set_done(!res.is_empty(), outcome.started);
             ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
         }
         Plan::Sacrifice { what, chosen } => {

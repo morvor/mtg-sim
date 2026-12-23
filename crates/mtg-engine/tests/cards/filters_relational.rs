@@ -338,16 +338,19 @@ fn patch_up_targets_must_have_total_mana_value_three_or_less() {
     let mut t = TestGame::new(2);
     let bears = t.graveyard(P0, "Grizzly Bears"); // 2
     let elves = t.graveyard(P0, "Llanowar Elves"); // 1
-    let giant = t.graveyard(P0, "Hill Giant"); // 4
+    let courser = t.graveyard(P0, "Centaur Courser"); // 3
+    t.graveyard(P0, "Hill Giant"); // 4: not offered, whatever else is chosen
     t.lands(P0, "Plains", 3);
     let c = t.hand(P0, "Patch Up");
-    // Bears and Hill Giant together are too much: only a legal group is chosen.
-    t.cast(P0, c).targets(&[bears.into(), giant.into()]).go();
+    // Bears and Centaur Courser together are too much: only a legal group is chosen.
+    t.cast(P0, c).targets(&[bears.into(), courser.into()]).go();
+    let mut offered = last_target_candidates(&t, P0);
+    offered.sort();
+    assert_eq!(offered, [bears.into(), elves.into(), courser.into()]);
     t.resolve();
     assert!(t.named_on_battlefield("Grizzly Bears").len() == 1);
-    assert!(t.named_on_battlefield("Hill Giant").is_empty());
-    assert!(t.in_graveyard(P0, "Hill Giant"));
-    let _ = elves;
+    assert!(t.named_on_battlefield("Centaur Courser").is_empty());
+    assert!(t.in_graveyard(P0, "Centaur Courser") && t.in_graveyard(P0, "Hill Giant"));
 }
 
 #[test]

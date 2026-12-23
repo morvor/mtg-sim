@@ -427,6 +427,13 @@ pub struct EventInfo {
     /// existed, in whatever order they moved.
     #[serde(default)]
     pub seen_in_new_zone: Vec<ObjectId>,
+    /// For "whenever [a player] attacks [a player or permanent]" (CR 508.3e), the player whose
+    /// attack made the ability trigger: "that player" of "Whenever an opponent attacks you,
+    /// ... that player" and "that attacking player", even when several players attack
+    /// together (shared team turns, CR 805.10a; register
+    /// `attacking-player-with-shared-team-turns`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attacking_player: Option<PlayerId>,
 }
 
 /// The kind of object on the stack.
@@ -570,6 +577,11 @@ pub struct GameObject {
     pub counter_timestamps: BTreeMap<CounterKind, Timestamp>,
     /// Damage marked (CR 120.6).
     pub damage: u32,
+    /// The marked damage by the source that dealt it, in the order it was marked ("lethal
+    /// damage dealt by a single source is marked on it", Ogre Enforcer): kept by
+    /// [`GameObject::mark_damage`] and [`GameObject::remove_damage`].
+    #[serde(default)]
+    pub damage_from: Vec<(ObjectId, u32)>,
     /// Dealt damage by a deathtouch source since the last SBA check (CR 704.5h).
     pub deathtouch_damage: bool,
     pub attached_to: Option<Entity>,
@@ -740,6 +752,56 @@ pub fn etb_trigger_cast_info(
 }
 
 impl GameObject {
+    /// Marks `amount` damage dealt by `source` (CR 120.3e, 120.6).
+    pub fn mark_damage(&mut self, source: ObjectId, amount: u32) {
+        self.damage += amount;
+        match self.damage_from.last_mut() {
+            Some((s, n)) if *s == source => *n += amount,
+            _ => self.damage_from.push((source, amount)),
+        }
+    }
+
+    /// Removes `amount` of the marked damage, the earliest marked first. A source with
+    /// deathtouch has still dealt damage to it (CR 704.5h).
+    pub fn remove_damage(&mut self, amount: u32) {
+        self.damage = self.damage.saturating_sub(amount);
+        let mut over = self
+            .damage_from
+            .iter()
+            .map(|(_, n)| *n)
+            .sum::<u32>()
+            .saturating_sub(self.damage);
+        for (_, n) in self.damage_from.iter_mut() {
+            let taken = over.min(*n);
+            *n -= taken;
+            over -= taken;
+        }
+        self.damage_from.retain(|(_, n)| *n > 0);
+    }
+
+    /// Removes all damage marked on it (CR 120.6).
+    pub fn remove_all_damage(&mut self) {
+        self.damage = 0;
+        self.damage_from.clear();
+        self.deathtouch_damage = false;
+    }
+
+    /// The most damage marked on it that a single source dealt.
+    pub fn most_damage_from_one_source(&self) -> u32 {
+        let from = |source: ObjectId| -> u32 {
+            self.damage_from
+                .iter()
+                .filter(|(s, _)| *s == source)
+                .map(|(_, n)| *n)
+                .sum()
+        };
+        self.damage_from
+            .iter()
+            .map(|(s, _)| from(*s))
+            .max()
+            .unwrap_or(0)
+    }
+
     pub fn new(
         id: ObjectId,
         kind: ObjKind,
@@ -769,6 +831,7 @@ impl GameObject {
             counter_timestamps: BTreeMap::new(),
             damage: 0,
             deathtouch_damage: false,
+            damage_from: Vec::new(),
             attached_to: None,
             last_attached_to: None,
             unattached_while: None,

@@ -339,6 +339,15 @@ fn atom_ext(s: &str, b: &mut Builder) -> Option<(Value, String)> {
     if let Some(r) = s.strip_prefix("the total ") {
         let (stat, r) = stat_word(r)?;
         let r = r.strip_prefix(" of ")?;
+        // "of the milled cards" (Combustible Gearhulk, Palantír of Orthanc).
+        if let Some(rest) = r.strip_prefix("the milled cards") {
+            if super::dig_grammar::dug(b) && word_end(rest) {
+                return Some((
+                    Value::Aggregate(AggOp::Sum, stat, Box::new(all_milled_cards())),
+                    rest.to_string(),
+                ));
+            }
+        }
         let (f, rest) = objects(r, b)?;
         return Some((
             Value::Aggregate(AggOp::Sum, stat, Box::new(Sel::All(f))),
@@ -464,11 +473,23 @@ pub(crate) fn of_referent(stat: Stat, sel: Sel) -> Value {
 /// control", "the card" (what "it" names), "that creature card".
 fn referent(s: &str, b: &mut Builder) -> Option<(Sel, String)> {
     let s = s.trim_start();
-    // A phrase the text gave a meaning of its own ("that card" for the card drawn and
-    // revealed, `dig_grammar::draw_and_reveal`).
+    // A phrase the text gave a meaning of its own: "that card" for the card drawn and
+    // revealed (`dig_grammar::draw_and_reveal`), and "that spell" for the spell cast in a
+    // "whenever you cast ..." trigger, also after an instruction with a target of its own
+    // ("target creature gets +X/+0 until end of turn, where X is that spell's mana value"),
+    // unless "it" is a spell itself.
+    let it_is_a_spell = match &b.it {
+        Sel::Target(n) => matches!(
+            b.targets.get(*n as usize).map(|t| &t.what),
+            Some(TargetKind::Spell(_) | TargetKind::SpellOrAbility(_))
+        ),
+        _ => false,
+    };
     for (p, sel) in &b.named {
         if let Some(rest) = s.strip_prefix(p.as_str()) {
-            if p == "that card" && (word_end(rest) || rest.starts_with('\'')) {
+            if (p == "that card" || (p == "that spell" && !it_is_a_spell))
+                && (word_end(rest) || rest.starts_with('\''))
+            {
                 return Some((sel.clone(), rest.to_string()));
             }
         }
@@ -1799,6 +1820,12 @@ fn count_core(r: &str, b: &mut Builder) -> Option<(Value, String)> {
     Some((Value::Count(f), rest))
 }
 
+/// "The milled cards" a value measures: all of them, one that was revealed and put into a
+/// hidden zone instead included (`Effect::Mill`).
+fn all_milled_cards() -> Sel {
+    Sel::Matching(Box::new(Sel::Var(vars::IT)), Filter::Card)
+}
+
 /// After "the greatest"/"the least": "power among [objects]", "mana value among
 /// [objects]", "life total among all players", "number of [objects] a player controls".
 fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
@@ -1806,7 +1833,7 @@ fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
     if op == AggOp::Max {
         if let Some(rest) = r.strip_prefix("mana value among your commanders") {
             return Some((
-                Value::Custom(crate::commander_rules::YOUR_COMMANDER_MANA_VALUE.into()),
+                Value::Custom(crate::commander_rules::GREATEST_COMMANDER_MANA_VALUE.into()),
                 rest.to_string(),
             ));
         }
@@ -1835,6 +1862,16 @@ fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     if let Some((stat, x)) = stat_word(r) {
         let x = x.strip_prefix(" among ")?;
+        // "the greatest mana value among the milled cards" (Heretic's Punishment): all of
+        // them, one put into a hidden zone instead included (`Effect::Mill`).
+        if let Some(rest) = x.strip_prefix("the milled cards") {
+            if super::dig_grammar::dug(b) && word_end(rest) {
+                return Some((
+                    Value::Aggregate(op, stat, Box::new(all_milled_cards())),
+                    rest.to_string(),
+                ));
+            }
+        }
         let (f, rest) = objects(x, b)?;
         // Several kinds of objects joined by "and" ("other Dragons you control and Dragon
         // cards in your graveyard"): the extreme of either group.

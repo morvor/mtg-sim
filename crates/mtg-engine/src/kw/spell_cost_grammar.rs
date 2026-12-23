@@ -4,7 +4,7 @@
 //! * While a spell's total cost is determined, a cost change another object makes for the
 //!   spells a player casts sees the spell as "it" (`Sel::TriggerObject`) and its caster as
 //!   "that player" / "its controller" (`PlayerRef::TriggerPlayer`); see
-//!   `Game::base_total_cost`.
+//!   `Game::total_cost_reduced`.
 //! * [`SECOND_THIS_TURN`]: the spell is the second spell its caster casts this turn ("The
 //!   second spell you cast each turn costs {1} less to cast." — Monk Class; a spell being
 //!   cast isn't cast yet, CR 601.2i, and a copy was never cast). [`CASTER_NOT_ACTIVE`]:
@@ -19,10 +19,11 @@
 //! * "The next spell you cast this turn costs {2} less to cast" gives that spell the
 //!   reduction as it's put on the stack (CR 601.2a, 611.2f); before then, a card that
 //!   would be that spell is judged with it, so whether it can be cast accounts for it.
-//! * Likewise, while checking whether a card could be cast, a reduction that depends on
+//! * Likewise, while checking whether a card could be cast (or which optional costs a spell
+//!   being cast could still pay, `spell_costs::undecided`), a reduction that depends on
 //!   choices made as it's cast ("for each creature sacrificed this way", "for each
 //!   creature it targets") is assumed to be as large as those choices could make it
-//!   ([`most_times_payable`], [`most_targets_of_type`]), so such a card isn't left out of
+//!   ([`most_times_payable`], [`most_targets`]), so such a card isn't left out of
 //!   the legal actions (CR 601.2b–c, 601.2f).
 
 use super::{KeywordRegistration, KeywordRules};
@@ -251,12 +252,38 @@ fn repeatable_costs(chars: &Characteristics) -> Vec<smol_str::SmolStr> {
     out
 }
 
-/// Whether `card` is a card being considered for casting (not yet a spell): while checking
-/// whether it could be cast, choices it would be cast with aren't made yet, and a
+/// Whether `card` is a card being considered for casting (not yet a spell), or a spell whose
+/// optional costs are being offered: choices it would be cast with aren't made yet, and a
 /// reduction depending on them is assumed to be as large as those choices could make it
 /// (as `spell_costs::own_change_applies` assumes such reductions apply).
 fn being_considered(g: &Game, card: ObjectId) -> bool {
-    !matches!(g.obj(card).zone, Zone::Stack | Zone::Battlefield)
+    g.obj(card).zone != Zone::Battlefield && crate::spell_costs::undecided(g, card)
+}
+
+/// The cost paid each time for the spell's own repeatable additional cost `name` (see
+/// [`repeatable_costs`]), if it has one of that name.
+pub(crate) fn repeated_cost(chars: &Characteristics, name: &str) -> Option<Cost> {
+    let key = paid_times(name);
+    chars.abilities.iter().find_map(|a| {
+        let AbilityKind::Static(s) = &a.kind else {
+            return None;
+        };
+        let StaticEffect::CostModifier(CostModifier {
+            applies_to: CostTarget::ThisSpell,
+            change: CostChange::AdditionalCost(c),
+            ..
+        }) = &s.effect
+        else {
+            return None;
+        };
+        c.parts.iter().find_map(|p| match p {
+            CostPart::Repeated {
+                cost,
+                times: Value::Custom(n),
+            } if *n == key => Some((**cost).clone()),
+            _ => None,
+        })
+    })
 }
 
 /// No practical limit (for a cost or a target count with none that's easily known).
@@ -294,6 +321,22 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
             }
             let mut times = MANY;
             for sub in &cost.parts {
+                // "Any number of +1/+1 counters from among creatures you control": as many as
+                // there are.
+                if let CostPart::RemoveCountersFromAmong {
+                    kind,
+                    filter,
+                    count,
+                } = sub
+                {
+                    let on = |o: ObjectId| match kind {
+                        Some(k) => g.obj(o).counter(k),
+                        None => g.obj(o).counters.values().sum(),
+                    };
+                    let all: u32 = g.objects_matching(filter, &ctx).into_iter().map(on).sum();
+                    times = times.min(i64::from(all) / g.eval_value(count, &ctx).max(1));
+                    continue;
+                }
                 let filter = match sub {
                     CostPart::Sacrifice { filter, .. }
                     | CostPart::Discard { filter, .. }
@@ -318,31 +361,47 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
     most
 }
 
-/// The most objects of type `t` that `card`, cast now, could target (CR 601.2c).
-fn most_targets_of_type(g: &Game, card: ObjectId, t: CardType) -> i64 {
+/// The most objects of type `t` (objects and players, without one) that `card`, cast now,
+/// could target (CR 601.2c).
+pub(crate) fn most_targets(g: &Game, card: ObjectId, t: Option<CardType>) -> i64 {
     let o = g.obj(card);
     let ctx = Ctx::new(Some(card), o.owner);
+    let slots_of = |specs: &[TargetSpec]| -> i64 {
+        // (A count that depends on announced choices, "X target creatures", has no limit.)
+        let slots = |spec: &TargetSpec| match g.eval_value(&spec.max, &ctx) {
+            max if max <= 0 => MANY,
+            max => max,
+        };
+        specs.iter().map(slots).sum()
+    };
     let mut slots = 0;
     for a in &o.chars.abilities {
         let AbilityKind::Spell(sp) = &a.kind else {
             continue;
         };
-        if sp.body.modal.is_some() {
-            slots = MANY;
-            break;
-        }
-        for spec in &sp.body.targets {
-            // A count that depends on announced choices ("X target creatures").
-            let max = g.eval_value(&spec.max, &ctx);
-            slots += if max <= 0 { MANY } else { max };
-        }
+        slots += match &sp.body.modal {
+            None => slots_of(&sp.body.targets),
+            Some(m) if m.allow_repeat => MANY,
+            Some(m) => m.modes.iter().map(|m| slots_of(&m.targets)).sum(),
+        };
+    }
+    if o.chars.has_subtype("Aura") {
+        slots += 1;
     }
     let objects = g
         .live_objects()
         .into_iter()
-        .filter(|x| *x != card && g.obj(*x).chars.card_types.contains(t))
-        .count() as i64;
-    slots.min(objects)
+        .filter(|x| *x != card && t.is_none_or(|t| is_permanent_of_type(g, *x, t)))
+        .count();
+    let players = if t.is_none() { g.players.len() } else { 0 };
+    slots.min((objects + players) as i64)
+}
+
+/// Whether `o` is one of the "creatures" a spell targets: a permanent, not a creature card in a
+/// graveyard or a creature spell (CR 109.2).
+fn is_permanent_of_type(g: &Game, o: ObjectId, t: CardType) -> bool {
+    let o = g.obj(o);
+    o.zone == Zone::Battlefield && o.chars.card_types.contains(t)
 }
 
 pub struct SpellCostGrammar;
@@ -474,12 +533,12 @@ impl KeywordRules for SpellCostGrammar {
             let Some(src) = ctx.source else {
                 return Some(0);
             };
-            if being_considered(g, src) {
-                return Some(most_times_payable(g, src, ctx.controller, n));
-            }
             let times = g.obj(src).stack.as_deref().map_or(0, |si| {
                 si.cast.paid.iter().filter(|p| p.as_str() == n).count()
             });
+            if times == 0 && being_considered(g, src) {
+                return Some(most_times_payable(g, src, ctx.controller, n));
+            }
             return Some(times as i64);
         }
         if name == OWN_TARGETS {
@@ -497,7 +556,7 @@ impl KeywordRules for SpellCostGrammar {
         let t = CardType::from_word(name.strip_prefix(TARGETS_PREFIX)?)?;
         let (spell, _) = spell_and_caster(ctx);
         if let Some(card) = spell.filter(|s| being_considered(g, *s)) {
-            return Some(most_targets_of_type(g, card, t));
+            return Some(most_targets(g, card, Some(t)));
         }
         let Some(si) = spell.and_then(|s| g.obj(s).stack.as_deref()) else {
             return Some(0);
@@ -509,7 +568,7 @@ impl KeywordRules for SpellCostGrammar {
         let mut seen: Vec<ObjectId> = Vec::new();
         for e in si.chosen.iter().flat_map(|cm| cm.targets.iter().flatten()) {
             if let Entity::Object(o) = e {
-                if !seen.contains(o) && g.is_live(*o) && g.obj(*o).chars.card_types.contains(t) {
+                if !seen.contains(o) && g.is_live(*o) && is_permanent_of_type(g, *o, t) {
                     seen.push(*o);
                 }
             }

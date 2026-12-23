@@ -55,7 +55,8 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
                 cols.get(i).copied().or(cols.first().copied());
         }
         ChoiceKind::OneOf(words) => {
-            let i = g.ask_option(p, Some(src), "Choose one", words.clone());
+            let prompt = crate::prompts::choose_word(words);
+            let i = g.ask_option(p, Some(src), &prompt, words.clone());
             let Some(w) = words.get(i).or(words.first()) else {
                 return;
             };
@@ -164,6 +165,10 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
             // next opponent, who is the default.
             let pick = if *kind == ChoiceKind::Opponent {
                 crate::choosing_opponent::pick(g, p, Some(src), &cands, "Choose a player", true)
+            } else if crate::mana_abilities::planned_for_a_payment(g) && cands.contains(&p) {
+                // "A player of your choice adds {C}", activated for a payment that counts
+                // on the mana: the player paying adds it.
+                Some(p)
             } else {
                 let cands = cands.into_iter().map(Entity::Player).collect();
                 g.ask_entities(p, Some(src), "Choose a player", cands, 1, 1)
@@ -186,7 +191,8 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
                 Some(if i == 0 { "odd".into() } else { "even".into() });
         }
         ChoiceKind::Word(words) => {
-            let i = g.ask_option(p, Some(src), "Choose one", words.clone());
+            let prompt = crate::prompts::choose_word(words);
+            let i = g.ask_option(p, Some(src), &prompt, words.clone());
             g.objects[src.0 as usize].choices.text =
                 words.get(i).or(words.first()).map(SmolStr::new);
         }
@@ -222,7 +228,7 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
                 if left.is_empty() {
                     break;
                 }
-                let prompt = format!("Choose ({} of {n})", k + 1);
+                let prompt = format!("{} ({} of {n})", crate::prompts::choose_word(&left), k + 1);
                 let i = g.ask_option(p, Some(src), &prompt, left.clone());
                 let w = left.remove(i.min(left.len() - 1));
                 chosen.push(SmolStr::new(w));

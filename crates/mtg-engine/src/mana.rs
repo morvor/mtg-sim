@@ -66,7 +66,7 @@ impl ManaType {
 }
 
 /// A mana symbol as it appears in a cost (CR 107.4).
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub enum ManaSymbol {
     /// {0}, {1}, {2}, ...
     Generic(u32),
@@ -381,6 +381,20 @@ impl ManaCost {
         out
     }
 
+    /// The most mana its symbols take: {2/R} takes two, variable symbols none.
+    pub fn symbol_mana(&self) -> u32 {
+        self.symbols
+            .iter()
+            .map(|s| match *s {
+                ManaSymbol::Generic(n) => n,
+                ManaSymbol::TwoHybrid(_) => 2,
+                ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z => 0,
+                ManaSymbol::Half(_) | ManaSymbol::Infinity => 0,
+                _ => 1,
+            })
+            .sum()
+    }
+
     pub fn generic_amount(&self) -> u32 {
         self.symbols
             .iter()
@@ -620,6 +634,20 @@ pub struct SpendContext {
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
     /// `cost_needs.rs`).
     pub cost_needs: Vec<CostNeed>,
+    /// What delve may pay with cards the payment's own mana abilities put into the
+    /// graveyard first ([`FedToDelve`]).
+    pub fed: FedToDelve,
+}
+
+/// Permanents that may help pay a cost twice over: the mana ability that sacrifices each
+/// ("Sacrifice this creature: Add {B}{B}.") is activated before the total cost is paid (CR
+/// 601.2g–h), and its card, by then in the payer's graveyard, may be exiled for delve
+/// rather than pay a generic mana (CR 702.66a), `generic` of them at most. Only the
+/// planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FedToDelve {
+    pub permanents: Vec<ObjectId>,
+    pub generic: usize,
 }
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,
@@ -795,6 +823,10 @@ pub struct Mana {
     /// during (0 until known), whose steps empty it (see `multiplayer::grand_melee`).
     #[serde(default)]
     pub turn: u32,
+    /// The mana ability activation that made it, while each activation's mana must be spent
+    /// (Word of Command, `player_control::PlayerControlState::activations`); 0 otherwise.
+    #[serde(default)]
+    pub activation: u32,
 }
 
 impl Mana {
@@ -808,6 +840,7 @@ impl Mana {
             until_end_of_combat: false,
             rider: None,
             turn: 0,
+            activation: 0,
         }
     }
     pub fn can_spend(&self, ctx: &SpendContext) -> bool {
@@ -1010,6 +1043,23 @@ pub fn find_payment_with(
     max_life: u32,
     usable: &[bool],
 ) -> Option<PaymentPlan> {
+    find_payment_covering(pool, cost, ctx, max_life, usable, &[])
+}
+
+/// The most steps [`find_payment_covering`] takes looking for a payment that spends mana of
+/// each group.
+const COVERING_STEPS: u32 = 20_000;
+
+/// [`find_payment_with`] that spends at least one mana of each group: `groups[i]` is the
+/// group of `pool[i]`, 0 for none (an empty slice: no groups).
+pub fn find_payment_covering(
+    pool: &[Mana],
+    cost: &ManaCost,
+    ctx: &SpendContext,
+    max_life: u32,
+    usable: &[bool],
+    groups: &[u32],
+) -> Option<PaymentPlan> {
     let reqs = requirements(cost, ctx.x_spend)?;
     // Mana that pays alike: the same type, snow or not, the same restriction, no trigger
     // when it's spent, and spendable alike. Each unit's kind is the first unit like it.
@@ -1023,7 +1073,11 @@ pub fn find_payment_with(
     let kind: Vec<usize> = (0..pool.len())
         .map(|j| {
             (0..j)
-                .find(|&k| usable[k] == usable[j] && alike(&pool[k], &pool[j]))
+                .find(|&k| {
+                    usable[k] == usable[j]
+                        && groups.get(k) == groups.get(j)
+                        && alike(&pool[k], &pool[j])
+                })
                 .unwrap_or(j)
         })
         .collect();
@@ -1065,6 +1119,8 @@ pub fn find_payment_with(
         x_distinct: ctx.x_spend.is_some_and(|x| x.distinct),
         kind,
         x_order,
+        groups,
+        steps: std::cell::Cell::new(COVERING_STEPS),
     };
     let mut used = vec![false; pool.len()];
     let mut plan = PaymentPlan::default();
@@ -1077,19 +1133,14 @@ pub fn find_payment_with(
 }
 
 fn matches_color(m: &Mana, c: Color, any: &[ManaType], rules: &SpendRules) -> bool {
-    // Mana that may be spent only as though it were colorless is colorless for the other
-    // ways it may be spent, as the payment planner widens it (`mana_abilities::
-    // solve_payment`; register `only-as-colorless-before-other-spend-permissions`): a
-    // permission for its own type doesn't reach it, one for any mana does.
-    let ty = if rules.colorless_only.contains(&m.ty) {
-        ManaType::C
-    } else {
-        m.ty
-    };
-    ty.color() == Some(c)
-        || any.contains(&ty)
-        || rules.as_color.contains(&(ty, c))
-        || (rules.snow_any_color && m.snow)
+    // Mana that may be spent only as though it were colorless pays no colored symbol,
+    // whatever other permissions there are, as in the payment planner (`mana_abilities::
+    // solve_payment`; register `only-as-colorless-before-other-spend-permissions`).
+    !rules.colorless_only.contains(&m.ty)
+        && (m.ty.color() == Some(c)
+            || any.contains(&m.ty)
+            || rules.as_color.contains(&(m.ty, c))
+            || (rules.snow_any_color && m.snow))
 }
 
 /// Whether `m` may pay a {C} symbol: colorless mana, or mana that may be spent only as
@@ -1115,6 +1166,10 @@ struct PoolSolver<'a> {
     /// The units that could pay X, in the order they're taken for it ([`PoolSolver::pay_x`]):
     /// each kind's together.
     x_order: Vec<usize>,
+    /// The groups the payment must each spend mana of (see [`find_payment_covering`]).
+    groups: &'a [u32],
+    /// The steps left to look for such a payment.
+    steps: std::cell::Cell<u32>,
 }
 
 /// The mana paying X so far: its colors, and the place in [`PoolSolver::x_order`] the next
@@ -1126,6 +1181,18 @@ struct XPaid {
 }
 
 impl PoolSolver<'_> {
+    /// The groups none of whose mana is spent yet.
+    fn uncovered(&self, used: &[bool]) -> Vec<u32> {
+        let mut out: Vec<u32> = Vec::new();
+        for (j, &g) in self.groups.iter().enumerate() {
+            let covered = || (0..used.len()).any(|k| used[k] && self.groups[k] == g);
+            if g != 0 && !out.contains(&self.groups[j]) && !covered() {
+                out.push(g);
+            }
+        }
+        out
+    }
+
     /// Pays `reqs[i..]`. `x_used`: the mana paying X so far.
     fn solve(
         &self,
@@ -1135,6 +1202,19 @@ impl PoolSolver<'_> {
         plan: &mut PaymentPlan,
         x_used: XPaid,
     ) -> bool {
+        let uncovered = self.uncovered(used);
+        if !self.groups.is_empty() {
+            // Each symbol left takes one mana, or two for a {2/C} symbol.
+            let most: usize = reqs[i..]
+                .iter()
+                .map(|r| 1 + usize::from(matches!(r, Req::TwoHybrid(_))))
+                .sum();
+            let steps = self.steps.get();
+            if uncovered.len() > most || steps == 0 {
+                return false;
+            }
+            self.steps.set(steps - 1);
+        }
         if i == reqs.len() {
             return true;
         }
@@ -1159,6 +1239,15 @@ impl PoolSolver<'_> {
                     pool[j].rider.is_none(),
                 )
             });
+            // One mana of each group not spent yet comes first.
+            let mut first: Vec<usize> = Vec::new();
+            for g in &uncovered {
+                match free.iter().find(|&&j| self.groups[j] == *g) {
+                    Some(&j) => first.push(j),
+                    None => return false,
+                }
+            }
+            free.sort_by_key(|j| !first.contains(j));
             for &j in free.iter().take(need) {
                 used[j] = true;
                 plan.pool_indices.push(j);
@@ -1238,7 +1327,14 @@ impl PoolSolver<'_> {
         let mut cands: Vec<usize> = (0..pool.len())
             .filter(|&j| self.usable[j] && !used[j] && pred(&pool[j]))
             .collect();
-        cands.sort_by_key(|&j| (pool[j].restriction.is_none(), pool[j].rider.is_none()));
+        let uncovered = self.uncovered(used);
+        cands.sort_by_key(|&j| {
+            (
+                !self.groups.get(j).is_some_and(|g| uncovered.contains(g)),
+                pool[j].restriction.is_none(),
+                pool[j].rider.is_none(),
+            )
+        });
         let mut seen: Vec<usize> = Vec::new();
         for j in cands {
             // Symmetry breaking: mana that pays alike (the same type, snow or not, the same

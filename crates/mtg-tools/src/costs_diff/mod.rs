@@ -14,7 +14,8 @@
 //! - **order of reductions**: the engine's total before the ways of paying its hybrid and
 //!   Phyrexian symbols are announced, paid the cheapest way, leaves no more mana to pay than
 //!   the cheapest total the reference reaches (CR 601.2f,
-//!   `cost-reductions-in-the-cheapest-order`);
+//!   `cost-reduction-order-asked-when-totals-differ`; a spell or ability whose player chose
+//!   an order that costs more isn't compared here);
 //! - **mana value** of the spell on the stack (CR 202.3, 202.3e);
 //! - **X offered**: X one more than the greatest the engine offered must be one the
 //!   reference can't pay, unless the engine's own check of the targets, prohibitions and
@@ -486,7 +487,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         });
     }
     // The order of the reductions (CR 601.2f: "the player may apply them in any order";
-    // `cost-reductions-in-the-cheapest-order`): the total the engine determined, before the
+    // `cost-reduction-order-asked-when-totals-differ`): the total the engine determined, before the
     // ways of paying its hybrid and Phyrexian symbols were announced (118.13a), leaves no
     // more mana to pay, paid the cheapest way, than the cheapest total the reference
     // reaches over every announcement and order.
@@ -751,7 +752,10 @@ fn order_check(
         return Ok(());
     };
     out.check("order of reductions");
-    if mana(e) > mana(r) {
+    // The engine's total is recorded before a minimum total cost (Trinisphere) applies: the
+    // minimum counts the mana of the ways the symbols are paid (CR 601.2b).
+    let minimum = rec["minimum"].as_u64().unwrap_or(0);
+    if mana(e).max(minimum) > mana(r) {
         out.mismatches.push(Mismatch {
             field: "total cost: order of reductions".into(),
             engine: json!(ekeys.iter().map(Key::text).collect::<Vec<_>>()),
@@ -894,6 +898,7 @@ fn payment_summary(pay: &J) -> J {
         "tapped": pay["newly_tapped"],
         "hand_gone": pay["hand_gone"],
         "graveyard_gone": pay["graveyard_gone"],
+        "fed_gone": pay["fed_gone"],
         "life_lost": pay["life_lost"],
         "pool_after": pay["pool_after"],
     })
@@ -933,6 +938,9 @@ struct EnginePay {
     tapped: BTreeSet<u32>,
     hand_gone: BTreeSet<u32>,
     graveyard_gone: BTreeSet<u32>,
+    /// Permanents and cards in hand the payment put into the graveyard and then exiled from
+    /// there.
+    fed_gone: BTreeSet<u32>,
     spent: Vec<String>,
     spent_set: BTreeSet<String>,
     life_lost: i64,
@@ -973,6 +981,7 @@ fn engine_pay(pay: &J) -> EnginePay {
         tapped,
         hand_gone,
         graveyard_gone,
+        fed_gone: ids(&pay["fed_gone"]),
         spent_set: spent.iter().cloned().collect(),
         spent,
         life_lost: pay["life_lost"].as_i64().unwrap_or(0),
@@ -1020,7 +1029,7 @@ fn consistent(d: &Decision, e: &EnginePay) -> Vec<Choice> {
             }
         }
         DecisionKind::Delve { card } => {
-            let used = e.graveyard_gone.contains(&card.0);
+            let used = e.graveyard_gone.contains(&card.0) || e.fed_gone.contains(&card.0);
             for o in &d.options {
                 if matches!(o, Choice::Delve(_)) == used || used {
                     out.push(o.clone());
@@ -1113,7 +1122,7 @@ fn same_payment(game: &Game, shape: &PaymentShape, e: &EnginePay, rec: &J) -> Re
         return Err(format!("convoked/improvised: reference {otherwise:?}"));
     }
     let mut gone = set(&shape.sacrificed);
-    gone.extend(sac_sources);
+    gone.extend(sac_sources.iter().copied());
     if gone != e.gone {
         return Err(format!("permanents gone: reference {gone:?}"));
     }
@@ -1124,14 +1133,16 @@ fn same_payment(game: &Game, shape: &PaymentShape, e: &EnginePay, rec: &J) -> Re
     }
     let mut gy = set(&shape.delved);
     gy.extend(set(&shape.exiled_from_graveyard));
-    // (A card a cost put into the graveyard and another exiled is a new object there.)
-    let gy: BTreeSet<u32> = gy
+    // A permanent sacrificed or a card discarded, for a mana ability or another part of the
+    // cost, and then exiled from the graveyard (it's a new object there).
+    let (fed, gy): (BTreeSet<u32>, BTreeSet<u32>) = gy
         .into_iter()
-        .filter(|c| {
-            !shape.sacrificed.iter().any(|s| s.0 == *c)
-                && !shape.discarded.iter().any(|s| s.0 == *c)
-        })
-        .collect();
+        .partition(|c| gone.contains(c) || hand.contains(c));
+    if fed != e.fed_gone {
+        return Err(format!(
+            "cards put into the graveyard, then gone from it: reference {fed:?}"
+        ));
+    }
     if gy != e.graveyard_gone {
         return Err(format!("cards gone from graveyard: reference {gy:?}"));
     }
@@ -1157,7 +1168,9 @@ fn payable_with_choices(game: &Game, tc: &TotalCost, pay: &J) -> bool {
             DecisionKind::Convoke { creature } | DecisionKind::Improvise { artifact: creature } => {
                 Some(e.otherwise.contains(&creature.0))
             }
-            DecisionKind::Delve { card } => Some(e.graveyard_gone.contains(&card.0)),
+            DecisionKind::Delve { card } => {
+                Some(e.graveyard_gone.contains(&card.0) || e.fed_gone.contains(&card.0))
+            }
             _ => None,
         };
         let want = want?;
@@ -1181,13 +1194,15 @@ fn payable_with_choices(game: &Game, tc: &TotalCost, pay: &J) -> bool {
             let mut used: BTreeSet<u32> = p.shape.improvised.iter().map(|o| o.0).collect();
             used.extend(p.shape.convoked.iter().map(|(o, _)| o.0));
             let delved: BTreeSet<u32> = p.shape.delved.iter().map(|o| o.0).collect();
+            let mut exiled = e.graveyard_gone.clone();
+            exiled.extend(e.fed_gone.iter().copied());
             used == e.otherwise
-                && delved.is_subset(&e.graveyard_gone)
+                && delved.is_subset(&exiled)
                 && (tc
                     .other
                     .iter()
                     .any(|c| matches!(c, NonManaCost::ExileFromGraveyard { .. }))
-                    || delved == e.graveyard_gone)
+                    || delved == exiled)
         }
         Err(_) => false,
     }

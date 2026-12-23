@@ -1,0 +1,129 @@
+# user-decisions-dec23: the user's answers to decisions brief 2
+
+The user answers `docs/agents/reports/decisions-brief-2.md` in groups of five, in chat, from Dec 23, 2026.
+This file records each answer as it comes in. The user lifted the hold on new work on Dec 23 ("spin up agents to continue to work through the normal items").
+
+When it runs: for each row, implement the change (switches), mark the register entry decided "by the user"
+with their words and the date, update its tests, and make the brief's "Corrections to make in the register".
+Regenerate with `mtg-tools interpretations --write`.
+
+## Answers
+
+| Row | Entry | Answer | The user's words, date |
+|---:|---|---|---|
+| 93 | `damage-life-loss-per-source` | switch: one loss of life per player for all damage dealt at once, the total | "Accept all five", Dec 23 |
+| 46 | `reflexive-trigger-per-specified-token` (its "If you do" remark of Nov 12) | switch: follow CR 118.12, "if you do" holds though the action was replaced; "When you do" stays as decided. Unblocks `if-you-do-replaced-action` | "Accept all five", Dec 23 |
+| 104 | `land-play-replaced-into-another-zone` | switch: the land was played in both cases (exile and graveyard); "if you played a land this turn" must agree | "Accept all five", Dec 23 |
+| 98 | `who-faces-a-dilemma` | keep parts 1-3; switch part 4: a triggered ability removed after its modes were chosen still counts | "Accept all five", Dec 23 |
+| 95 | `together-targets-replaced-by-the-first-group` | switch: keep the first targets chosen that can fit and ask the player to complete the group | "Accept all five", Dec 23 |
+| 29 | `minimum-total-cost-counts-symbols-before-the-ways-are-applied` | switch: a symbol announced as 2 life isn't mana for Trinisphere's minimum (Gitaxian Probe: {3} and 2 life); a {2/G} paid with {G} counts as one | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 42 | `legend-rule-groups-shared-names-transitively` | switch: by name; for each shared name one permanent is kept, and one not kept for every name it shares goes | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 45 | `shuffle-instead-shuffled-by-the-owner` | **switch** (changed from "keep" the same day): the replacement effect's "you", the controller of the permanent it is on (109.5), reveals the card and shuffles it into its owner's library, as other "shuffle ... into its owner's library" instructions work; not a shuffle of "their library" by the owner | "I may have been wrong about 45 then - let's change it to follow the same pattern as other shuffle effects. We can just extrapolate the logic from how other shuffle effects work and from who \"you\" refers to in other replacement effects that are similar.", Dec 23 |
+| 83 | `range-player-damage-events` | switch: only the damaged player must be in range, as for permanents | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 82 | `range-damage-received-events` | keep (presented as confirmed by row 83) | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 12 | `entering-event-includes-its-controller-for-range` | switch: only the entering permanent must be in range (a battle through its protector) | "I accept all except 45 - a player may only shuffle their own library", Dec 23 |
+| 16 | `entry-order-chosen-before-control-changes` | switch: the player they now enter under (the Gather Specimens player) picks the order | "on #16 I'm fairly confident that you choose", Dec 23 |
+| 22 | `entering-counter-addition-goes-to-the-controllers-part` | **deferred**: decide with `entering-counter-modifiers-after-enters-with` ("Revisit later") | "let's wait until the revisit and handle these together", Dec 23 |
+| 5 | `could-attack-if-its-cost-to-attack-could-be-paid` | switch to (A): a creature that could attack only if a cost were paid "couldn't attack" and is spared; one that could have attacked some player, planeswalker or battle without paying is still destroyed | "Change all three", Dec 23 |
+| 6 | `could-block-judged-as-the-exchange-happens` | tapped blockers: keep; switch for menace: judge the blockers an attacker would end up with as a block, so menace and similar limits count (General Jarkeld, Sorrow's Path) | "Change all three", Dec 23 |
+| 2 | `static-effect-continuing-after-its-source-leaves-keeps-its-objects` | switch: until end of turn the effect applies to every noncreature artifact at each moment, newcomers included | "Change all three", Dec 23 |
+| 39 | `this-turn-delayed-triggers-end-with-until-end-of-turn-effects` | switch: a "when ... this turn" delayed triggered ability still triggers in the cleanup step (after 514.2); "this turn" continuous effects still end at 514.2 | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 31 | `only-as-colorless-before-other-spend-permissions` | switch to (B): Celestial Dawn's "only" is a restriction and beats other spend permissions | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 40 | `modified-event-caused-only-by-a-resolving-spell-or-ability` | keep | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 74 | `copy-exception-adding-a-color-copies-color-defining-abilities` | **keep** (the suggestion was to switch): a color indicator and devoid are still copied; Ratadrabik's Rograkh is black and red | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 41 | `top-card-conditions-read-an-unrevealed-card` | switch: the condition doesn't see the top card until it's revealed, as decided for Conspicuous Snoop (Nov 20) | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+
+## The list of Dec 23 (docs/agents/items/user-list-dec23.md), answered in fives
+
+Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first).
+
+| Item | Entry | Result | The user's words |
+|---|---|---|---|
+| 1 | `hybrid-half-for-a-reduction` | switch: the halves of hybrid symbols are chosen before reductions apply (with row 29's Trinisphere) | "Change all five", Dec 23 |
+| 2 | `choices-for-each-player-made-in-turn` | switch: one chooser for several players makes every choice first (never one object twice), then all of it happens at once; the half about players searching at once stays | "Change all five", Dec 23 |
+| 3 | `reversal-kept-library-actions-trigger` (with `reversal-undoes-mana-abilities`, `illegal-action-reversal-restores-libraries`) | switch: a mana ability that moved cards to or from a library isn't reversed: cost, mana and triggers stand; a spell's own payments stay as decided | "Change all five", Dec 23 |
+| 4 | `enter-sacrifice-instead-partial` | switch: Lotus Vale with one untapped land: only Lotus Vale goes | "Change all five", Dec 23 |
+| 5 | `infect-and-toxic-poison-counters-are-separate-events` | switch: one event for each recipient and each player giving the counters | "Change all five", Dec 23 |
+| 6 | `exile-by-your-replacement-effect-isnt-your-ability-exiling` | switch: an ability whose replacement effect does the exiling exiles it (Hero of Bretagard, Ranar with your own Rest in Peace or Kalitas); "causes" cards stay as row 40 | "I'm not sure about #6 - does a replacement effect count as an ability?"; after the answer: "I agree with all recommendations here", Dec 23 |
+| 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep for now: the user wants to read the 2009 bulletin first | "#7 I think should stay - could you point me to the rules manager post so I can read it?", Dec 23 |
+| 8 | `phased-out-source-still-acts` | switch: last known information of the phased-out source | "I agree with 8,9,10", Dec 23 |
+| 9 | `returned-card-values-by-wording` (Reanimate) | switch: the life is lost though the creature never arrives | "I agree with 8,9,10", Dec 23 |
+| 10 | `returned-card-values-by-wording` (Deicide) | switch: the name of the card in exile | "I agree with 8,9,10", Dec 23 |
+| 11 | `cast-grant-have-after-cast` | switch: ends when Shadow the Hedgehog leaves, and reaches spells already on the stack; blitz stays whole | "I agree with all recommendations here", Dec 23 |
+| 12 | Priority Boarding (premise of `linked-this-way-includes-copies`) | switch: a reflexive trigger, which works after the enchantment has left | "I agree with all recommendations here", Dec 23 |
+| 13 | `conditional-pt-setting-not-cda` | switch: Angry Mob and Gaea's Liege have one characteristic-defining ability, in every zone, layer 7a | "I agree with all recommendations here", Dec 23 |
+| 14 | `full-text-undefined-mana-cost` | switch: Volrath's Shapeshifter has the card's missing mana cost, mana value 0 and its colors only | "I agree with all recommendations here", Dec 23 |
+| 15 | `reflexive-per-counters-put` | switch: fewer than N counters is no trigger; once for every N, rounded down, stays | "I agree with all recommendations here", Dec 23 |
+
+## Notes
+
+- **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
+  rulings of Green Sun's Zenith and Elixir of Immortality have a player shuffle another player's library, the user
+  changed it.
+- **Research online (user, Dec 23):** "we really should be researching online as part of the resolution. I've been able
+  to find concrete answers online for some of these." Every remaining question is researched online before it is
+  put to the user, and the sources are given with it.
+
+## Online research (Dec 23)
+
+Read directly unless marked (search): those pages were seen only through web search summaries, because the site refuses
+automated reads or the environment doesn't allow it. Forum answers are secondary sources.
+
+- **29 (confirms the switch).** Paying life isn't paying mana for Trinisphere: Gitaxian Probe costs {3} and 2 life. Nathan Long,
+  Magic Rules NetRep, Jan 21, 2019 (https://apps.magicjudges.org/forum/topic/48018); Judges' Rules Tips, Aug 31, 2012
+  (https://blogs.magicjudges.org/rulestips/2012/08/how-trinisphere-works-with-phyrexian-mana/); Cranial Insertion, May 16, 2011
+  (https://www.cranial-insertion.com/article/332); Name the Rule, May 2, 2025
+  (https://blogs.magicjudges.org/nametherule/?p=671).
+- **93 (confirms the switch).** Simultaneous combat damage is one life-loss event, so Exquisite Blood and Mindcrank trigger once;
+  lifelink stays one gain for each source (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/540011-exquisite-blood-archangel-of-thune
+  and .../493313-mindcrank.
+- **104 (weak support).** Forum answer: "you took the action of playing a land and that's what City of Traitors cares about" (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/281016-lotus-vale. No official answer.
+- **5 (against the brief's lean).** Several answers agree that a creature whose Propaganda cost isn't paid "couldn't attack", so Season
+  of the Witch spares it, unless it could have attacked another player or a planeswalker without paying (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/803901-season-of-the-witch-and-taxing-effects,
+  https://tappedout.net/mtg-questions/ghostly-prison-nullifies-season-of-the-witch-ability/,
+  https://tappedout.net/mtg-questions/how-does-season-of-the-witch-work-with-propaganda-and-crawlspace/,
+  https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/oBi0FnO1xqw.
+- **6.** No answer about menace. A thread on Tromokratis and Sorrow's Path says only that a declared block can't become illegal (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/557526-tromokratis-and-sorrows-path.
+- **2.** No judge answer. Another hobby engine locks the set, citing 611.2c, which covers resolved spells and abilities, not static ones:
+  https://github.com/fil-donadoni/tolaria/pull/3763 (search).
+- **45.** Only a 2006 forum thread, where most posters assume the owner shuffles and one argues for the controller (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/254932-the-wording-of-darksteel-colossus-is-wrong.
+- **42, 46, 16.** Nothing on point found.
+
+Rows 31, 39, 40, 41, 74 (researched by an agent; not yet put to the user):
+
+- **39 (against the brief's lean: switch, high).** Official: Star Trek Release Notes, Oct 30, 2026, Dr. Leonard "Bones" McCoy: "if the
+  chosen creature dies after the end step of the turn begins (including during the cleanup step of that turn), the delayed triggered
+  ability ... will trigger" (https://magic.wizards.com/en/news/feature/star-trek-release-notes). Daniel Kitachewsky, L3, Rules NetRep,
+  Mar 18, 2013: such an ability isn't a continuous effect, so 514.2 doesn't end it (https://apps.magicjudges.org/forum/topic/3362/).
+  Covers delayed triggered abilities only.
+- **40 (keep; costs split).** (Nathan Long's 2017 answer, topic 35701, first cited here, was overtaken by CR 614.16: don't cite it. The half about Hero of Bretagard
+  and Ranar stays provisional and is asked again as item 6 of user-list-dec23.md.) Kitachewsky, 2013
+  (https://apps.magicjudges.org/forum/topic/2591/?page=2); Long, 2014 (https://apps.magicjudges.org/forum/topic/11458/): applying a
+  replacement effect doesn't make it the cause. For counting costs: Firesong and Sunspeaker's 2018 ruling, "cost or effect".
+- **31 (switch, medium).** "Daxos celestial dawn" thread: Dawn's "only" is a restriction and beats the permission (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/528733-daxos-celestial-dawn
+- **74 (against the brief's lean: switch, medium-low).** Until Feb 2021 the rule covered any copy effect that "modifies the final value";
+  Wizards' note of Feb 2, 2021 exempts types only, "without changing their underlying meaning"
+  (https://magic.wizards.com/en/news/announcements/comprehensive-rules-changes-2021-02-02).
+- **41 (slight lean switch, low).** Nothing on point; Conspicuous Snoop's official ruling (2020-06-23) is on the same wording.
+
+Rows 63, 64, 75, 85, 99 (researched by an agent; not yet put to the user):
+
+- **85 (keep, now high).** Exact question answered: "Both Balthier and Fran can block. Since Balthier and Fran are on a team, they
+  block as a team. ... or a battle that either one of them is defending." Cranial Insertion, May 1, 2023, Nathan Long (L2, NetRep)
+  (https://www.cranial-insertion.com/article/3996). Same in Name the Rule, Nov 11, 2026 (https://blogs.magicjudges.org/nametherule/uub-hob/).
+  805.10d and 310.9c read the same then as now.
+- **64 (against the brief's lean: don't switch to plain timestamp order; keep, low).** Outside the Asylum: Wizards has never ruled on a loop
+  with an outside dependency; its author's procedure ignores only the loop's own dependencies, so the outside one still counts, which
+  gives Blood Moon, Omen, Life and Limb (the engine's older behavior) (search): https://outsidetheasylum.blog/dependency/ (question 13).
+  The judge forum confirms the plain loop (Life and Limb and Blood Moon with a Saproling: timestamp order) but doesn't cover an outside
+  dependency: Nathan Long, Wizards.com Boards NetRep, July 30, 2014 (https://apps.magicjudges.org/forum/topic/11405/).
+- **63 (slight lean switch, low).** Name the Rule, Sept 5, 2025: the order between such an effect and other permanents' effects "is still
+  unclear" (https://blogs.magicjudges.org/nametherule/eoe-uub/); Wizards' bulletin of Aug 21, 2025 says of 611.2e "no risk of
+  abilities sneaking in" (https://magic.wizards.com/en/news/announcements/edge-of-eternities-update-bulletin). Goes with row 1.
+- **75 (keep, low) and 99 (switch, low).** Nothing on point.

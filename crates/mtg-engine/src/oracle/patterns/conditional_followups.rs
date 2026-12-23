@@ -327,6 +327,7 @@ fn instruction_names_exiled_card(x: &str, b: &Builder) -> Option<Sel> {
         its_is_it: b.its_is_it,
         chose_one_or_more: b.chose_one_or_more,
         it_before_sacrifice: b.it_before_sacrifice.clone(),
+        it_at_creation: b.it_at_creation.clone(),
         ctx: b.ctx,
     };
     let e = crate::oracle::effects::parse_clause(x, &mut probe)?;

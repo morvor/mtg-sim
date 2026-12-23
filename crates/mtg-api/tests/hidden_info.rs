@@ -203,7 +203,8 @@ fn events_dont_link_a_hidden_draw_to_where_the_card_went() {
     // P0 didn't see which card was drawn: the draw event mustn't point at the exiled card
     // it became.
     assert!(!draw.objects.contains(&now.0), "{draw:?}");
-    assert!(!draw.text.contains("Ancestral Recall"), "{draw:?}");
+    // Nor that it has been used since.
+    assert_eq!(draw.text, "P1 drew a card");
     // P1 saw it.
     let for_p1 = describe_events(&t.g, Some(P1), &events);
     let draw = for_p1.iter().find(|e| e.kind == "draw").unwrap();
@@ -421,6 +422,59 @@ fn other_players_dont_see_the_order_of_cards_put_on_the_bottom() {
             "{e:?}"
         );
     }
+}
+
+/// The names a player reads in the last "mill" event since `from`, and the ids it gives.
+fn milled(t: &TestGame, viewer: PlayerId, from: usize) -> (String, Vec<u32>) {
+    let events = t.g.event_feed.since(from);
+    let v = describe_events(&t.g, Some(viewer), &events);
+    let e = v.iter().rfind(|e| e.kind == "mill").expect("a mill event");
+    (e.text.clone(), e.objects.clone())
+}
+
+/// A card milled and shuffled back was revealed: the event names it, but doesn't say which
+/// card of the library it is now.
+#[test]
+fn a_milled_card_shuffled_back_is_named_as_it_was_revealed() {
+    cr!("701.17a", "701.20a");
+    for back in ["Darksteel Colossus", "Progenitus"] {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        t.library_top(P1, "Forest");
+        t.library_top(P1, back);
+        let before = t.g.event_feed.len();
+        t.g.mill(P1, 2);
+        t.g.flush_events();
+        for viewer in [P0, P1] {
+            let (text, objects) = milled(&t, viewer, before);
+            assert!(text.contains(back) && text.contains("Forest"), "{text}");
+            assert!(!text.contains("hidden"), "{text}");
+            assert_eq!(objects.len(), 1, "the Forest's");
+        }
+    }
+}
+
+/// So is one that left the graveyard for a hidden zone before the player reads about it.
+#[test]
+fn a_milled_card_returned_to_the_hand_since_is_named_as_it_was_milled() {
+    cr!("701.17a", "404.2");
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let bears = t.library_top(P1, "Grizzly Bears");
+    let before = t.g.event_feed.len();
+    t.g.mill(P1, 1);
+    let bears = t.g.current(bears);
+    t.g.move_object(
+        bears,
+        mtg_engine::object::Zone::Hand(P1),
+        mtg_engine::events::MoveCause::Effect,
+        Some(P1),
+    );
+    t.g.flush_events();
+    let (text, objects) = milled(&t, P0, before);
+    assert!(text.contains("Grizzly Bears"), "{text}");
+    assert!(!text.contains("hidden"), "{text}");
+    assert!(objects.is_empty(), "not which card of the hand it is");
 }
 
 /// P1's agent: when asked to choose objects, records how P0 and P1 each see the choices
@@ -1023,4 +1077,299 @@ fn the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden() {
     }
     assert_ne!(bottoms[0], bottoms[1], "P1 arranged them differently");
     assert_eq!(feeds[0], feeds[1]);
+}
+
+/// The library cards P0's and P1's observations show.
+type LibrarySeen = [Vec<String>; 2];
+
+/// An agent that records, at every decision, the library cards the observations show,
+/// accepts optional costs and chooses the objects it was given when offered them.
+struct LibraryPeeker {
+    seen: std::sync::Arc<std::sync::Mutex<Vec<LibrarySeen>>>,
+    choose: Vec<ObjectId>,
+}
+
+impl mtg_engine::decision::Agent for LibraryPeeker {
+    fn decide(
+        &mut self,
+        game: &mtg_engine::game::Game,
+        _player: PlayerId,
+        decision: &Decision,
+    ) -> mtg_engine::decision::Answer {
+        let seen = [P0, P1].map(|p| library_shown(game, p));
+        self.seen.lock().unwrap().push(seen);
+        match decision {
+            Decision::OptionalCost { .. } => mtg_engine::decision::Answer::Bool(true),
+            Decision::ChooseEntities { candidates, .. } => {
+                let picks: Vec<Entity> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|e| e.object().is_some_and(|o| self.choose.contains(&o)))
+                    .collect();
+                mtg_engine::decision::Answer::Entities(picks)
+            }
+            _ => mtg_engine::decision::Answer::Default,
+        }
+    }
+}
+
+/// The library cards `viewer`'s observation shows, as "position name".
+fn library_shown(g: &mtg_engine::game::Game, viewer: PlayerId) -> Vec<String> {
+    observe(g, Some(viewer))
+        .players
+        .iter()
+        .flat_map(|p| &p.library_known)
+        .map(|(i, c)| format!("{i} {}", c.card.name.as_deref().unwrap_or("?")))
+        .collect()
+}
+
+/// P0, with `seer` and Silverquill on the battlefield and Ancestral Recall alone in their
+/// library, casts Thrill of Possibility, which Silverquill gives casualty: they sacrifice
+/// `creature`, which goes to their library instead of dying, before they choose the card to
+/// discard. What the observations show of the library at each of the decisions (casualty or
+/// not, the creature to sacrifice, the card to discard) and once the spell is cast.
+fn library_seen_as_a_spell_is_cast(seer: &str, creature: &str, seed: u64) -> Vec<LibrarySeen> {
+    let config = mtg_engine::game::GameConfig {
+        seed,
+        ..Default::default()
+    };
+    let mut t = TestGame::with_config(2, config);
+    t.battlefield(P0, seer);
+    t.battlefield(P0, "Silverquill, the Disputant");
+    let creature = t.battlefield(P0, creature);
+    t.lands(P0, "Mountain", 2);
+    t.g.players[0].library.clear();
+    t.library_top(P0, "Ancestral Recall");
+    let thrill = t.hand(P0, "Thrill of Possibility");
+    let discarded = t.hand(P0, "Plains");
+    t.hand(P0, "Forest");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.g.recompute();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let agent = LibraryPeeker {
+        seen: seen.clone(),
+        choose: vec![creature, discarded],
+    };
+    t.g.set_agent(P0, Box::new(agent));
+    t.cast(P0, thrill).go();
+    assert!(!t.on_battlefield(creature));
+    let mut seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    seen.push([P0, P1].map(|p| library_shown(&t.g, p)));
+    seen
+}
+
+#[test]
+fn a_looked_at_top_card_isnt_seen_once_the_library_is_shuffled_as_a_spell_is_cast() {
+    cr!("401.2", "401.5", "701.20d", "701.20e");
+    ruling!(
+        "Bolas's Citadel",
+        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you can't look at the new top card until you finish doing so."
+    );
+    // P0 may look at the top card of their library any time (Bolas's Citadel). Sacrificing
+    // Darksteel Colossus shuffles it into their library. Wherever the card that was on top is
+    // now, P0 can't see it until the spell is cast, even if it's on top again. (The
+    // observation used to go on showing it, with its position.)
+    let mut on_top_again = 0;
+    for seed in 0..12 {
+        let seen = library_seen_as_a_spell_is_cast("Bolas's Citadel", "Darksteel Colossus", seed);
+        assert!(seen.iter().all(|s| s[1].is_empty()), "{seen:?}");
+        assert_eq!(seen[0][0], ["0 Ancestral Recall"]);
+        assert_eq!(seen[1][0], ["0 Ancestral Recall"]);
+        assert!(seen[2][0].is_empty(), "{seen:?}");
+        // Once the spell is cast, the new top card is seen.
+        match seen[3][0][..] {
+            [ref c] if c == "0 Ancestral Recall" => on_top_again += 1,
+            [ref c] => assert_eq!(c, "0 Darksteel Colossus"),
+            _ => panic!("{seen:?}"),
+        }
+    }
+    assert!((1..12).contains(&on_top_again), "{on_top_again}");
+}
+
+#[test]
+fn a_top_card_isnt_seen_once_it_is_covered_as_a_spell_is_cast() {
+    cr!("401.2", "401.5");
+    ruling!(
+        "Future Sight",
+        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability (most likely because that top card is the card you're playing), the new top card won't be revealed until you finish doing so."
+    );
+    // Gravebane Zombie is put on top of the library instead of dying. Neither it nor the card
+    // now under it is seen until the spell is cast, by P0 alone (Bolas's Citadel) or by both
+    // players ("Play with the top card of your library revealed", Future Sight).
+    let top = |name: &str| vec![format!("0 {name}")];
+    let expected = [
+        top("Ancestral Recall"),
+        top("Ancestral Recall"),
+        vec![],
+        top("Gravebane Zombie"),
+    ];
+    for (seer, both) in [("Bolas's Citadel", false), ("Future Sight", true)] {
+        let all = library_seen_as_a_spell_is_cast(seer, "Gravebane Zombie", 0);
+        for (seen, expected) in all.iter().zip(&expected) {
+            assert_eq!(&seen[0], expected, "{seer}: {all:?}");
+            let others = if both { expected.clone() } else { vec![] };
+            assert_eq!(seen[1], others, "{seer}: {all:?}");
+        }
+    }
+}
+
+#[test]
+fn cards_looked_at_in_a_library_arent_seen_after_the_shuffle() {
+    cr!("401.2", "701.20d", "701.20e");
+    // Ponder: "Look at the top three cards of your library, then put them back in any order.
+    // You may shuffle. Draw a card."
+    for shuffle in [false, true] {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        for n in ["Ancestral Recall", "Time Walk", "Mox Sapphire"] {
+            t.library_top(P0, n);
+        }
+        t.lands(P0, "Island", 1);
+        let ponder = t.hand(P0, "Ponder");
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.answer_yes(P0, shuffle);
+        t.cast(P0, ponder).go();
+        t.resolve_all();
+        let o = observe(&t.g, Some(P0));
+        assert!(o.players[0].library_known.is_empty());
+        // One of the three may have been drawn; the others aren't in the observation.
+        let all = json(&o);
+        let shown = ["Ancestral Recall", "Time Walk", "Mox Sapphire"]
+            .iter()
+            .filter(|n| all.contains(**n))
+            .count();
+        assert!(shown <= 1, "{all}");
+    }
+}
+
+#[test]
+fn a_hand_looked_at_isnt_seen_once_its_cards_are_shuffled_away() {
+    cr!("400.7", "401.2", "701.20e");
+    interp!("looked-at-hand-card-stays-seen");
+    // Urza's Bauble: "{T}, Sacrifice this artifact: Look at a card at random in target
+    // player's hand. ..." P0 goes on seeing the card in P1's hand. Then Timetwister shuffles
+    // the hand into P1's library, and P1 draws it again: P0 sees nothing of it.
+    let mut t = TestGame::new(2);
+    t.hand(P1, "Counterspell");
+    t.lands(P0, "Island", 3);
+    let bauble = t.battlefield(P0, "Urza's Bauble");
+    let twister = t.hand(P0, "Timetwister");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.activate(P0, bauble, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve_all();
+    assert!(json(&observe(&t.g, Some(P0))).contains("Counterspell"));
+    t.cast(P0, twister).go();
+    t.resolve_all();
+    let o = observe(&t.g, Some(P0));
+    let after = json(&o);
+    assert!(!after.contains("Counterspell"), "{after}");
+    assert!(o.players[1].hand.is_empty());
+    assert!(o.players[1].library_known.is_empty());
+}
+
+/// "Exile all creature cards from target player's graveyard in a face-down pile, shuffle that
+/// pile, then manifest those cards.": the events name the cards exiled, but don't say which
+/// face-down creature each is.
+#[test]
+fn events_dont_tell_which_manifested_creature_is_which() {
+    cr!("708.5", "701.40a");
+    ruling!(
+        "Ghastly Conscription",
+        "The pile is shuffled to disguise from your opponents which manifested creature is which."
+    );
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let giant = t.hand(P1, "Hill Giant");
+    t.library_top(P1, "Grizzly Bears");
+    t.lands(P0, "Swamp", 7);
+    let spell = t.hand(P0, "Ghastly Conscription");
+    let before = t.g.event_feed.len();
+    // They're milled and discarded first: those events don't follow the cards either.
+    t.g.mill(P1, 1);
+    t.g.discard(P1, giant, None);
+    t.g.flush_events();
+    t.cast(P0, spell).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    let down: Vec<u32> =
+        t.g.permanents()
+            .filter(|o| o.face_down)
+            .map(|o| o.id.0)
+            .collect();
+    assert_eq!(down.len(), 2);
+    let events = t.g.event_feed.since(before);
+    let mut named = 0;
+    for e in describe_events(&t.g, Some(P1), &events) {
+        if e.text.contains("Grizzly Bears") || e.text.contains("Hill Giant") {
+            named += 1;
+            assert!(!e.objects.iter().any(|o| down.contains(o)), "{e:?}");
+        }
+        if e.kind == "discard" {
+            assert!(e.text.contains("Hill Giant"), "{e:?}");
+        }
+    }
+    assert!(named >= 4, "milled, discarded and exiled");
+}
+
+/// "Each opponent mills X cards. Put all creature cards milled this way onto the battlefield
+/// face down under your control.": nothing is shuffled, so everyone knows which is which.
+#[test]
+fn events_tell_which_face_down_creature_is_which_when_everyone_saw() {
+    cr!("708.6");
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    for name in ["Grizzly Bears", "Hill Giant"] {
+        t.library_top(P1, name);
+    }
+    t.lands(P0, "Island", 4);
+    t.lands(P0, "Swamp", 1);
+    let spell = t.hand(P0, "The Cyber-Controller");
+    let before = t.g.event_feed.len();
+    t.cast(P0, spell).x(2).go();
+    t.resolve_all();
+    let down: Vec<u32> =
+        t.g.permanents()
+            .filter(|o| o.face_down)
+            .map(|o| o.id.0)
+            .collect();
+    assert_eq!(down.len(), 2);
+    let events = t.g.event_feed.since(before);
+    let views = describe_events(&t.g, Some(P1), &events);
+    let of = |name: &str| -> Vec<u32> {
+        let mut v = views.iter();
+        let e = v.find(|e| e.kind == "zone_change" && e.text.contains(name));
+        e.unwrap().objects.clone()
+    };
+    let (bears, giant) = (of("Grizzly Bears"), of("Hill Giant"));
+    assert!(bears.len() == 1 && giant.len() == 1 && bears != giant);
+    assert!(down.contains(&bears[0]) && down.contains(&giant[0]));
+}
+
+/// A discarded card shuffled into the library instead was revealed; one Library of Leng puts on
+/// top wasn't.
+#[test]
+fn a_discarded_card_put_into_the_library_is_named_if_it_was_revealed() {
+    cr!("701.9a", "701.20a");
+    ruling!("Library of Leng", "the card is not revealed");
+    let discard = |leng: bool, name: &str| {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        if leng {
+            t.battlefield(P1, "Library of Leng");
+            t.answer(P1, DecisionKind::YesNo, Answer::Bool(true));
+        }
+        let card = t.hand(P1, name);
+        let library = t.library_size(P1);
+        let before = t.g.event_feed.len();
+        t.g.discard(P1, card, None);
+        t.g.flush_events();
+        assert_eq!(t.library_size(P1), library + 1);
+        let events = t.g.event_feed.since(before);
+        let v = describe_events(&t.g, Some(P0), &events);
+        let e = v.iter().find(|e| e.kind == "discard").unwrap().clone();
+        assert!(e.objects.is_empty(), "{e:?}");
+        e.text
+    };
+    assert!(discard(false, "Progenitus").contains("Progenitus"));
+    assert!(!discard(true, "Grizzly Bears").contains("Grizzly Bears"));
 }

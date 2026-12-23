@@ -820,6 +820,12 @@ pub struct Destination {
     /// 101.1). `None`: their owner arranges them (CR 401.4).
     #[serde(default)]
     pub arranged_by: Option<PlayerRef>,
+    /// Library, shuffled in by a replacement effect: the text names the library's owner as
+    /// the player who shuffles it ("their owners shuffle them into their libraries
+    /// instead"), rather than leave it to the effect's controller ("shuffle it into its
+    /// owner's library instead"; register `shuffle-instead-shuffled-by-the-owner`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owner_shuffles: bool,
 }
 
 impl Destination {
@@ -839,6 +845,7 @@ impl Destination {
             attached_to: None,
             position_choice: vec![],
             arranged_by: None,
+            owner_shuffles: false,
         }
     }
     pub fn battlefield() -> Destination {
@@ -1495,12 +1502,16 @@ pub enum PlayerFilter {
     /// as attackers attacking them this turn); with `planeswalkers`, attacking a
     /// planeswalker that player controls counts too. With `attacking: false`, the other
     /// way around: a player being attacked (or who was attacked) by a player matching
-    /// `other` ("players being attacked", "a player you're attacking").
+    /// `other` ("players being attacked", "a player you're attacking"). With `this_combat`,
+    /// `past` looks back only at the attackers declared in the current combat phase
+    /// ("whenever an opponent attacks, if they attacked you").
     AttackRelation {
         attacking: bool,
         other: Box<PlayerFilter>,
         past: bool,
         planeswalkers: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        this_combat: bool,
     },
     /// The player who has the initiative (CR 726).
     HasInitiative,
@@ -2360,6 +2371,11 @@ pub enum Condition {
     WasCast,
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
+    /// "You put a card onto the battlefield / into your hand this way", about the previous
+    /// instruction, which put cards into that zone: whether a card got there, not whether
+    /// the player started to put it (`PrevHappened`; register
+    /// `put-a-card-this-way-asks-where-it-went`).
+    PutThisWay(ZoneKind),
     /// The previous "you may" in this resolution was taken, whether or not what it offered
     /// then happened: the choice to apply a "you may [do this] instead" self-replacement
     /// (CR 614.1a, 614.15) is final, so the replaced instruction is done only when the
@@ -3213,6 +3229,10 @@ pub enum ReplacementAction {
     Instead(Box<Effect>),
     /// Perform the original event and then an additional effect.
     Also(Box<Effect>),
+    /// Perform an additional effect, as the replacement applies, and then the original
+    /// event: "instead that damage is dealt, but all other damage already dealt to him is
+    /// healed" (what's marked on him then, not what's dealt at the same time, CR 510.2).
+    AlsoFirst(Box<Effect>),
     /// Regeneration shield (CR 701.19).
     Regenerate,
     /// Prevent N (or all, when `None`) of the damage, then perform an additional effect
@@ -4316,7 +4336,7 @@ pub enum GameRule {
     /// (Trinisphere): a minimum for the mana in the total cost of a matching spell (X
     /// counted as chosen), applied after every other cost increase and reduction with
     /// generic mana (CR 601.2f); several don't add up (the greatest applies). The spell's
-    /// mana value doesn't change. See `cast_rules::raise_to_minimum`.
+    /// mana value doesn't change. See `cast_rules::raised_to_minimum`.
     MinimumSpellCost { what: Filter, mana: u32 },
     /// "You may cast ~ from your graveyard, but not from anywhere else." (Haakon,
     /// Stromgald Scourge): cards matching `what` can't be cast from anywhere but their
@@ -4796,6 +4816,12 @@ pub enum TriggerCond {
         attacker: PlayerRel,
         defender: PlayerRel,
     },
+    /// "Whenever [player] attacks [you and/or planeswalkers you control]" (CR 508.3b,
+    /// 508.3e): once per attacking player and attacked player or permanent.
+    PlayerAttacksRecipient {
+        attacker: PlayerRel,
+        recipient: DamageRecipient,
+    },
     /// "Whenever [blocker] blocks a creature" (CR 509.3b): once per attacker blocked.
     /// Event object = the blocked attacker ("that creature"), other = the blocker.
     BlocksCreature {
@@ -5067,8 +5093,9 @@ pub enum TriggerCond {
         filter: Filter,
     },
     /// A delayed triggered ability that lasts for the rest of the turn ("until end of
-    /// turn, whenever …", "whenever … this turn", CR 603.7b); removed in the cleanup step
-    /// (CR 514.2).
+    /// turn, whenever …", "whenever … this turn", CR 603.7b), every cleanup step included
+    /// (it isn't one of the effects CR 514.2 ends): removed once the turn is over
+    /// (`Game::end_delayed_triggers_of_past_turns`).
     ThisTurn(Box<TriggerCond>),
     /// A delayed triggered ability that lasts until its controller's next turn ("until your
     /// next turn, whenever …", CR 603.7b): removed as that turn begins, even if its untap
@@ -5140,6 +5167,10 @@ pub enum BatchPer {
     /// for an ability that looks back in time, by the player who controlled it there
     /// (`Game::event_object_controller`).
     ObjectController,
+    /// Once per attacking player (`EventInfo::attacking_player`): "Whenever an opponent
+    /// attacks you and/or one or more planeswalkers you control" triggers once for each
+    /// opponent who does (CR 508.3e; several attack at once with shared team turns).
+    AttackingPlayer,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -6031,13 +6062,18 @@ pub enum Effect {
     /// chosen for each of them), then all their other permanents among `among` are
     /// sacrificed at the same time. A filter repeated in `keep` ("chooses three lands
     /// they control") is a choice of another permanent each time; with `up_to` ("chooses
-    /// up to two creatures they control"), each choice may be declined.
+    /// up to two creatures they control"), each choice may be declined. With `counter`
+    /// ("each player puts a vow counter on a creature they control and sacrifices the
+    /// rest"), each player puts a counter of that kind on each permanent they keep, one that
+    /// can have it, before the rest are sacrificed (CR 608.2e).
     KeepAndSacrificeRest {
         who: PlayerRef,
         among: Filter,
         keep: Vec<Filter>,
         #[serde(default)]
         up_to: bool,
+        #[serde(default)]
+        counter: Option<CounterKind>,
     },
     /// "Restart the game[, leaving in exile all ... exiled with ~]" (CR 104.6, 728): the
     /// game ends and a new one begins with the resolving ability's controller as the

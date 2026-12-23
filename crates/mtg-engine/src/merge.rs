@@ -437,6 +437,12 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
     // CR 903.9c: a merged or melded commander put into the command zone instead of into
     // its owner's hand or library: the other components go there.
     let split = g.merges.commander_split.take();
+    // Shuffled into a library together, they're one shuffle of it (CR 701.24a, 731.3).
+    let shuffled_into = |to: Zone, pos: LibraryPosition| match to {
+        Zone::Library(p) if pos == LibraryPosition::Shuffled => Some(p),
+        _ => None,
+    };
+    let mut shuffled: Vec<PlayerId> = shuffled_into(m.to, m.pos).into_iter().collect();
     for c in &phys[1..] {
         let owner = g.obj(*c).owner;
         let dest = match split {
@@ -453,6 +459,7 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
             Zone::Library(_) => Zone::Library(owner),
             z => z,
         };
+        let library = shuffled_into(to, pos);
         let ev = MoveEv {
             obj: *c,
             to,
@@ -463,6 +470,8 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
                 face_down: m.etb.face_down,
                 exiled_with: m.etb.exiled_with,
                 link: m.etb.link,
+                shuffled_by: m.etb.shuffled_by,
+                shuffled_along: library.is_some_and(|p| shuffled.contains(&p)),
                 ..Default::default()
             },
             source: m.source,
@@ -477,6 +486,7 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
         };
         if let Some(n) = moved {
             news.push(n);
+            shuffled.extend(library);
         }
     }
     order_components(g, old, &news, m);
@@ -515,6 +525,19 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
         }
     }
     out
+}
+
+/// The object `id` was before the zone change that made it a new object: for each of the
+/// objects the cards and tokens of a melded or merged permanent became as it left the
+/// battlefield, that one permanent (CR 713.8, 731.3).
+pub fn left_as(g: &Game, id: ObjectId) -> Option<ObjectId> {
+    let first = g
+        .merges
+        .left_together
+        .iter()
+        .find(|(_, all)| all.contains(&id))
+        .map_or(id, |(first, _)| *first);
+    g.obj(first).prev
 }
 
 /// [`found_objects`] for each of `ids`.

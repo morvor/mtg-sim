@@ -160,11 +160,9 @@ fn tomorrow_replaces_each_draw_with_a_look_at_three() {
     set_library(&mut t, P0, LIB);
     let from = n_asked(&t);
     draw(&mut t, P0, 1);
-    // (Before the legend rule is checked.)
-    let looks = asked_of(&t, P0, from)
-        .iter()
-        .filter(|d| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("take")))
-        .count();
+    // (Before the legend rule is checked: which of the two to keep is asked after the draw.)
+    let choices = entity_choices(&t, P0, from);
+    let looks = choices.iter().filter(|(_, _, c)| c.len() == 3).count();
     assert_eq!(looks, 1);
     assert_eq!(t.hand_size(P0), 1);
     assert_eq!(t.library_size(P0), 6);

@@ -29,8 +29,10 @@ fn heart_against_land_equilibrium(first: usize) -> (TestGame, ObjectId, ObjectId
 
 #[test]
 fn land_equilibrium_applied_after_heart_of_yavimaya_counts_the_lands_after_the_sacrifice() {
-    // Reference reading 12 ("a cost paid while a permanent enters comes first"): the same.
+    // Reference reading 12 ("a cost paid while a permanent enters comes first"): the same,
+    // for a permanent that enters alone.
     cr!("616.1", "616.1f", "614.12");
+    interp!("replacing-instructions-run-as-the-effect-applies");
     ruling!(
         "Land Equilibrium",
         "If a land that would enter has its own \"If [this land] would enter\" replacement effect, the player who will control that land chooses which replacement effect to apply. After applying one, if the other one would still be applicable, it's then applied."
@@ -296,15 +298,15 @@ fn a_life_floor_applies_once_another_effect_makes_the_loss_reduce_the_life_total
 }
 
 #[test]
-fn combat_damage_from_two_creatures_is_two_life_loss_events() {
-    cr!("120.3a", "510.2");
+fn combat_damage_from_two_creatures_is_one_life_loss_event() {
+    cr!("120.3a", "120.4d", "510.2");
     interp!("damage-life-loss-per-source");
     ruling!(
         "Exquisite Blood",
         "Damage dealt to an opponent usually causes that opponent to lose life."
     );
     // Exquisite Blood ("Whenever an opponent loses life, you gain that much life.")
-    // triggers once for each of the two creatures' combat damage.
+    // triggers once for the two creatures' combat damage, for the total.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Exquisite Blood");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -314,10 +316,13 @@ fn combat_damage_from_two_creatures_is_two_life_loss_events() {
     t.resolve_all();
     assert_eq!(t.life(P1), 15);
     assert_eq!(t.life(P0), 25);
-    let lost =
+    let lost: Vec<u32> =
         t.g.turn_events
             .iter()
-            .filter(|e| matches!(e, mtg_engine::events::Event::LifeLost { .. }))
-            .count();
-    assert_eq!(lost, 2);
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::LifeLost { amount, .. } => Some(*amount),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(lost, vec![5]);
 }

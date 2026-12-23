@@ -213,9 +213,7 @@ fn subtype_given_before_the_card_type(
             let (engine_only, reference_only) = differences(&list(&m.engine), &list(&m.reference));
             if !reference_only.is_empty()
                 || engine_only.is_empty()
-                || !engine_only
-                    .iter()
-                    .all(|s| mtg_engine::types::is_creature_type(&super::capital(s)))
+                || !engine_only.iter().all(|s| super::is_creature_type(s))
             {
                 return false;
             }

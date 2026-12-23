@@ -6,8 +6,14 @@
 //! milled card that comes back into the library (Darksteel Colossus shuffled in) doesn't
 //! end it: the process goes on with the next card, and may mill that card again.
 //!
-//! It also stops when a mill moves nothing, and when every card left in the library is one
-//! this process already milled (Wheel of Sun and Moon puts each milled card on the bottom):
+//! When every card left in the library is one this process already milled, and each comes
+//! back only because its owner chose the effect that puts it there over one that exiles it
+//! (Darksteel Colossus with Leyline of the Void or Rest in Peace), the owner must make the
+//! other choice in the end (CR 733.3): those cards are milled again with only that choice
+//! left, and are exiled (register `mill-until-exiles-what-could-return-forever`).
+//!
+//! It also stops when a mill moves nothing, and when every card left in the library comes
+//! back whatever its owner chooses (Wheel of Sun and Moon puts each milled card on the bottom):
 //! CR 104.4b makes such an endless loop of mandatory actions a draw, which the engine
 //! doesn't do here (register `mill-until-stops-when-nothing-moves`, a known deviation
 //! pending the loops work). [`MILL_CAP_PER_CARD`] bounds the number of mills as a safety
@@ -71,16 +77,31 @@ impl KeywordRules for MillUntil {
             // The cards this process milled that are back in the library (shuffled in,
             // put on the bottom): the process goes on while any other card is left.
             let mut returned: HashSet<ObjectId> = HashSet::new();
-            let cap = MILL_CAP_PER_CARD * (g.player(p).library.len() + 1);
-            for _ in 0..cap {
+            // Whether only such cards are left, so that their owner can't choose any more to
+            // put them back rather than let another effect put them elsewhere (CR 733.3).
+            let mut last_choice = false;
+            g.library_return_was_a_choice = false;
+            let mut mills = MILL_CAP_PER_CARD * (g.player(p).library.len() + 1);
+            while mills > 0 {
+                mills -= 1;
                 let lib = &g.player(p).library;
                 if lib.iter().all(|c| returned.contains(c)) {
-                    // Empty, or only cards it already milled are left (a loop of
-                    // mandatory actions the engine ends here; see the module docs).
-                    break;
+                    if last_choice || lib.is_empty() || !g.library_return_was_a_choice {
+                        // Empty, or only cards that come back whatever is chosen are left (a
+                        // loop of mandatory actions the engine ends here; see the module
+                        // docs).
+                        break;
+                    }
+                    last_choice = true;
+                    mills = MILL_CAP_PER_CARD * (lib.len() + 1);
+                    returned.clear();
                 }
-                let Some(&top) = lib.last() else { break };
+                let Some(&top) = g.player(p).library.last() else {
+                    break;
+                };
+                let outer = std::mem::replace(&mut g.must_not_return_to_library, last_choice);
                 let milled = g.mill(p, 1);
+                g.must_not_return_to_library = outer;
                 let now = g.current(top);
                 if now == top && g.is_in_zone(top, Zone::Library(p)) {
                     // Nothing moved (the mill was replaced by something else).

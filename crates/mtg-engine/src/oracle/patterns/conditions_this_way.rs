@@ -119,6 +119,17 @@ pub fn normalize_may_if(prev: &mut Effect) {
 /// don't [draw a card] this way, [effect]." is what happens otherwise.
 fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
+    // "If you didn't put a card onto the battlefield this way": whether one got there.
+    let this_way = [
+        (
+            "put a card onto the battlefield this way, ",
+            ZoneKind::Battlefield,
+        ),
+        ("put a card into your hand this way, ", ZoneKind::Hand),
+    ]
+    .into_iter()
+    .find(|(c, _)| l.contains(c))
+    .map_or(Condition::PrevHappened, |(_, z)| Condition::PutThisWay(z));
     let (neg, r, bare) = if let Some(r) = l.strip_prefix("if you do, ") {
         (false, r, true)
     } else if let Some(r) = l.strip_prefix("if you don't, ") {
@@ -186,9 +197,9 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
     };
     if optional {
         let cond = if neg {
-            Condition::Not(Box::new(Condition::PrevHappened))
+            Condition::Not(Box::new(this_way))
         } else {
-            Condition::PrevHappened
+            this_way
         };
         let inner = std::mem::replace(&mut **then, Effect::Noop);
         **then = Effect::seq(vec![
@@ -784,6 +795,7 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let in_var = Filter::In(Box::new(Sel::Var(SNAPSHOT)));
     let graveyard = word == "put into a graveyard";
+    let milled = matches!(word, "milled" | "mill" | "mills");
     let what = Filter::and(vec![
         f.clone(),
         if graveyard {
@@ -967,10 +979,15 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         v.insert(i + 1, snapshot);
     }
     if matches!(it, Some(Sel::Var(THIS_WAY))) {
-        v.push(Effect::Store {
-            var: THIS_WAY,
-            sel: Sel::All(affected),
-        });
+        // A milled card put into a hidden zone instead is only its last known information,
+        // which "its mana value" asks for (Lammastide Weave; `Effect::Mill`): it's among
+        // the cards milled, but not an object anywhere in the game.
+        let sel = if milled {
+            Sel::Matching(Box::new(Sel::Var(SNAPSHOT)), what)
+        } else {
+            Sel::All(affected)
+        };
+        v.push(Effect::Store { var: THIS_WAY, sel });
     }
     v.push(Effect::If {
         cond,

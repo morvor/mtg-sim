@@ -30,6 +30,7 @@ use crate::object::Zone;
 use crate::turn::Step;
 use crate::types::*;
 use smol_str::SmolStr;
+use std::collections::BTreeMap;
 
 /// For how long a player-controlling effect gives control of the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +78,14 @@ pub struct PlayerControlState {
     /// The card that player is playing then: the mana those abilities produce may be
     /// spent only to play it or to activate other mana abilities of lands they control.
     pub lands_only_card: Option<ObjectId>,
+    /// The mana abilities that player has activated then, numbered, and whether any mana
+    /// each produced has been spent: they may be activated "only if mana they produce is
+    /// spent".
+    pub activations: BTreeMap<u32, bool>,
+    /// The number of the last such activation.
+    pub last_activation: u32,
+    /// The activation resolving right now, which the mana added is from (0: none).
+    pub current_activation: u32,
 }
 
 /// `StaticEffect::Custom` name: "You control your opponents while they're searching
@@ -322,6 +331,51 @@ pub fn lands_only_mana_restriction(
 /// the spell it has become.
 const CARD_BEING_PLAYED: &str = "word of command:the card being played";
 
+/// A mana ability `p` activated starts resolving: numbers it while each activation's mana
+/// must be spent ([`PlayerControlState::activations`]). Returns the number of the one
+/// resolving until now, to go back to.
+pub fn begin_activation(g: &mut Game, p: PlayerId) -> u32 {
+    let pc = &mut g.player_control;
+    let outer = pc.current_activation;
+    pc.current_activation = 0;
+    if pc.lands_only_mana == Some(p) {
+        pc.last_activation += 1;
+        pc.current_activation = pc.last_activation;
+        pc.activations.insert(pc.last_activation, false);
+    }
+    outer
+}
+
+/// Mana made by the numbered activation `activation` was spent.
+pub fn note_mana_spent(g: &mut Game, activation: u32) {
+    if let Some(spent) = g.player_control.activations.get_mut(&activation) {
+        *spent = true;
+    }
+}
+
+/// For each mana in `p`'s pool, the activation that made it if none of that activation's
+/// mana has been spent yet and some must be, 0 otherwise. Empty if there are none.
+pub fn unspent_activations(g: &Game, p: PlayerId) -> Vec<u32> {
+    let pc = &g.player_control;
+    if pc.lands_only_mana != Some(p) {
+        return Vec::new();
+    }
+    let groups: Vec<u32> = g
+        .player(p)
+        .mana_pool
+        .mana
+        .iter()
+        .map(|m| match pc.activations.get(&m.activation) {
+            Some(false) => m.activation,
+            _ => 0,
+        })
+        .collect();
+    if groups.iter().all(|a| *a == 0) {
+        return Vec::new();
+    }
+    groups
+}
+
 /// `controller` controls `player` for a limited duration, starting now.
 fn control_now(g: &mut Game, controller: PlayerId, player: PlayerId, span: ControlSpan) {
     let timestamp = g.new_timestamp();
@@ -368,6 +422,7 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
         "play" | "play-lands" => {
             let before = g.player_control.lands_only_mana;
             let before_card = g.player_control.lands_only_card;
+            let before_activations = std::mem::take(&mut g.player_control.activations);
             if step == "play-lands" {
                 g.player_control.lands_only_mana = Some(p);
                 g.player_control.lands_only_card = ctx
@@ -375,8 +430,9 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
                     .get(&CHOSEN)
                     .and_then(|v| v.iter().find_map(|e| e.object()));
             }
-            // The game before the first land the controller has the player tap, if any.
-            let before_taps = match (step, g.player_control.lands_only_card) {
+            // The game before the first land the controller has the player tap, if any, and
+            // the activations.
+            let taps = match (step, g.player_control.lands_only_card) {
                 ("play-lands", Some(card)) => choose_lands_to_tap(g, p, card, ctx),
                 _ => None,
             };
@@ -392,13 +448,40 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
             // casting a spell that can't be completed, reversed with it (CR 601.2, 734.1:
             // "Each player may also reverse any legal mana abilities that player activated
             // while making the illegal play"), and the card is played with its cost paid
-            // automatically.
-            if let Some(snapshot) = before_taps {
-                if !ctx.prev_happened {
-                    g.roll_back(snapshot);
+            // automatically. A mana ability may be activated "only if mana they produce is
+            // spent" on another land's mana ability or the card: if none of an activation's
+            // mana was spent, the play is reversed too, and redone without that activation.
+            if let Some((snapshot, mut taps)) = taps {
+                let is_spent = |g: &Game, t: &LandTap| {
+                    g.player_control
+                        .activations
+                        .get(&t.activation)
+                        .copied()
+                        .unwrap_or(false)
+                };
+                while !(ctx.prev_happened && taps.iter().all(|t| is_spent(g, t))) {
+                    // Fewer each time: one of them wasn't spent, or none is kept.
+                    if ctx.prev_happened {
+                        taps.retain(|t| is_spent(g, t));
+                    } else {
+                        taps.clear();
+                    }
+                    g.roll_back(snapshot.clone());
+                    let hint = g.mana_hint.replace(vec![]);
+                    for t in taps.iter_mut() {
+                        t.activation = match g.activate_ability(p, t.land, t.ability) {
+                            Ok(_) => g.player_control.last_activation,
+                            Err(_) => 0,
+                        };
+                    }
+                    g.mana_hint = hint;
                     g.exec(&play, ctx);
+                    if taps.is_empty() {
+                        break;
+                    }
                 }
             }
+            g.player_control.activations = before_activations;
             g.player_control.lands_only_mana = before;
             g.player_control.lands_only_card = before_card;
             // The spell it was cast as, if it was.
@@ -438,13 +521,24 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
 /// a time (none: the rest is paid automatically, as for any spell, register
 /// `automatic-mana-payment`), each activation restricted as Word of Command says
 /// (`lands_only_mana_restriction`). A land is played without mana: nothing is asked.
-/// Returns the game as it was before the first activation, if there was one, for
-/// reversing the activations if the card then can't be cast (`word_of_command_step`).
-fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) -> Option<Game> {
+/// Each activation's mana must be spent (one mana of it is enough), so a land isn't offered
+/// once the mana of those already tapped is all the card and the other lands' mana abilities
+/// could take ([`could_be_spent`]).
+/// Returns the game as it was before the first activation, if there was one, and the
+/// activations, for reversing them if the card then can't be cast or the mana of some
+/// isn't spent (`word_of_command_step`).
+fn choose_lands_to_tap(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    ctx: &Ctx,
+) -> Option<(Game, Vec<LandTap>)> {
     if g.obj(card).chars.is_land() {
         return None;
     }
+    let most = crate::casting::most_mana_to_cast(g, p, card);
     let mut before_taps: Option<Game> = None;
+    let mut taps: Vec<LandTap> = Vec::new();
     let prev_hint = g.mana_hint.replace(vec![]);
     // Each activation taps or sacrifices a land, or uses up an ability: bounded anyway.
     for _ in 0..64 {
@@ -465,12 +559,24 @@ fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) -> 
                 .cloned()
                 .collect()
         };
-        let lands: Vec<ObjectId> = g
+        let all: Vec<(ObjectId, Vec<Ability>)> = g
             .permanents()
             .filter(|o| o.controller == p && o.chars.is_land())
             .map(|o| o.id)
-            .filter(|l| mana_source_allowed(g, p, *l) && !usable(g, *l).is_empty())
+            .filter(|l| mana_source_allowed(g, p, *l))
+            .map(|l| (l, usable(g, l)))
             .collect();
+        // Each land with its abilities whose mana could be spent.
+        let mut choices: Vec<(ObjectId, Vec<Ability>)> = all
+            .iter()
+            .map(|(l, abilities)| {
+                let mut v = abilities.clone();
+                v.retain(|a| could_be_spent(g, most, *l, a, &all));
+                (*l, v)
+            })
+            .collect();
+        choices.retain(|(_, v)| !v.is_empty());
+        let lands: Vec<ObjectId> = choices.iter().map(|(l, _)| *l).collect();
         if lands.is_empty() {
             break;
         }
@@ -488,7 +594,10 @@ fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) -> 
         else {
             break;
         };
-        let abilities = usable(g, land);
+        let Some(i) = choices.iter().position(|(l, _)| *l == land) else {
+            break;
+        };
+        let abilities = choices.swap_remove(i).1;
         let i = if abilities.len() == 1 {
             0
         } else {
@@ -508,9 +617,61 @@ fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) -> 
         if g.activate_ability(p, land, abilities[i].uid).is_err() {
             break;
         }
+        taps.push(LandTap {
+            land,
+            ability: abilities[i].uid,
+            activation: g.player_control.last_activation,
+        });
     }
     g.mana_hint = prev_hint;
-    before_taps
+    before_taps.map(|snapshot| (snapshot, taps))
+}
+
+/// A mana ability of a land Word of Command's controller has the player activate.
+struct LandTap {
+    land: ObjectId,
+    ability: u64,
+    /// Its number in [`PlayerControlState::activations`].
+    activation: u32,
+}
+
+/// Whether mana made by activating `a` of `land` could still be spent, along with mana of
+/// each activation whose mana hasn't been: on casting the card, which takes `most` mana
+/// (`None`: no bound known), or on the other `lands`' mana abilities, each of which takes its
+/// cost and leaves one more activation whose mana must be spent. Goes by how much mana,
+/// not by its type.
+fn could_be_spent(
+    g: &Game,
+    most: Option<u32>,
+    land: ObjectId,
+    a: &Ability,
+    lands: &[(ObjectId, Vec<Ability>)],
+) -> bool {
+    let Some(most) = most else {
+        return true;
+    };
+    // Only the card can take mana of the last one activated.
+    if most == 0 {
+        return false;
+    }
+    let takes = |a: &Ability| match &a.kind {
+        AbilityKind::Activated(act) => {
+            act.cost.mana.as_ref().map_or(0, |m| m.symbol_mana()) as usize
+        }
+        _ => 0,
+    };
+    let unspent = g
+        .player_control
+        .activations
+        .values()
+        .filter(|spent| !**spent)
+        .count();
+    let others: usize = lands
+        .iter()
+        .filter(|(l, _)| *l != land)
+        .map(|(_, v)| v.iter().map(&takes).max().unwrap_or(0).saturating_sub(1))
+        .sum();
+    unspent.saturating_sub(takes(a)) < most as usize + others
 }
 
 /// Whether `p` is controlled by another player.
