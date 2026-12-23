@@ -102,7 +102,8 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
             1,
             0,
         ),
-        (("Lorehold Command", &normal, &hinata, &[], "Plateau"), 4, 3),
+        // ({3}{R}{W}, {2} less for the two targets of its third mode.)
+        (("Lorehold Command", &normal, &hinata, &[], "Plateau"), 3, 2),
         (("Bonecrusher Giant", &half, &hinata, &[], "Mountain"), 1, 0),
         // (Only kicked, with no creature to target.)
         (("Fight with Fire", &normal, &[], &[], "Mountain"), 9, 8),
