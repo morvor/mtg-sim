@@ -53,6 +53,17 @@ pub struct Ctx {
     /// instruction (`Game::exec`).
     #[serde(default)]
     pub only_started: bool,
+    /// Whether an optional action this resolution offered ("you may [action]", "you may pay
+    /// [cost]") was taken, `None` if it offered none: the action "Do this only once each
+    /// turn" is about (CR 603.2h), whatever the instructions after it did
+    /// ([`Ctx::note_offer`]).
+    #[serde(default)]
+    pub offer_taken: Option<bool>,
+    /// Whether an instruction carried out since this was last cleared was done (or records
+    /// nothing about it), as `prev_happened` said right after it: one of the instructions of
+    /// "you may [A], then [B]" being done is enough for the action to have been taken.
+    #[serde(default)]
+    pub any_done: bool,
     /// Whether the previous "you may" was taken (`Condition::PrevChosen`).
     #[serde(default)]
     pub prev_chosen: bool,
@@ -190,6 +201,10 @@ impl Ctx {
     pub fn set_done(&mut self, event: bool, started: bool) {
         self.prev_happened = event || started;
         self.only_started = started && !event;
+    }
+    /// An optional action was offered, and `taken` or not (`offer_taken`).
+    pub fn note_offer(&mut self, taken: bool) {
+        self.offer_taken = Some(taken || self.offer_taken == Some(true));
     }
     /// An instruction's number ("that many", "the life lost this way", CR 608.2c): sets
     /// `prev_value` and notes that it was set (`prev_value_set`).

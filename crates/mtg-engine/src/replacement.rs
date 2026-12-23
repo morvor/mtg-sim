@@ -906,6 +906,15 @@ impl Game {
                     _ => 0,
                 }
             };
+            // Of an "enter as a copy ..., except ..." ability's parts, its exceptions first
+            // (see `is_copy_rider`).
+            let pick = match ability_of(&cands[pick]) {
+                a @ Some(_) if !is_copy_rider(&cands[pick].def.action) => cands
+                    .iter()
+                    .position(|c| is_copy_rider(&c.def.action) && ability_of(c) == a)
+                    .unwrap_or(pick),
+                _ => pick,
+            };
             if crate::replace_log::enabled() {
                 let asked = next_part.is_none() && options_of.len() > 1;
                 self.log_step(&ev, &cands, chooser, pick, asked);
@@ -3365,6 +3374,40 @@ const CANT_CLASS: u8 = 1;
 /// battlefield (CR 616.1b).
 const CONTROL_CLASS: u8 = 2;
 
+/// Whether an effect performed as a permanent enters makes it a copy of something for a
+/// while (Cursed Mirror).
+fn becomes_copy(e: &Effect) -> bool {
+    match e {
+        Effect::May { effect, .. } => becomes_copy(effect),
+        Effect::BecomeCopy {
+            what: Sel::This, ..
+        }
+        | Effect::BecomeCopyExcept {
+            what: Sel::This, ..
+        } => true,
+        _ => false,
+    }
+}
+
+/// Whether a replacement is the part of an "enter as a copy" ability that holds the
+/// exceptions of its copy effect and what goes with it ("..., except it's an artifact in
+/// addition to its other types", "If you do, it gains haste", CR 707.9). It only notes them
+/// for the copy effect (`EtbInfo::own_copy_exceptions`), so it's applied right before the
+/// part that chooses what to copy, while the permanent still has the ability.
+fn is_copy_rider(a: &ReplacementAction) -> bool {
+    fn notes(e: &Effect) -> bool {
+        match e {
+            Effect::EnterCopyExceptions(_) | Effect::EnterCopyExtra { .. } => true,
+            Effect::Seq(v) => !v.is_empty() && v.iter().all(notes),
+            Effect::If {
+                then, otherwise, ..
+            } => notes(then) && (matches!(**otherwise, Effect::Noop) || notes(otherwise)),
+            _ => false,
+        }
+    }
+    matches!(a, ReplacementAction::AsEnters(e) if notes(e))
+}
+
 fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     if d.self_replacement {
         return 0;
@@ -3397,6 +3440,12 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
                 ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
                     return 3
                 }
+                // "As ~ enters, you may have it become a copy of any creature on the
+                // battlefield until end of turn" (Cursed Mirror).
+                ReplacementAction::AsEnters(e) if becomes_copy(e) => return 3,
+                // The exceptions of an "enter as a copy" ability, compiled into a part of
+                // their own: that ability is one copy effect.
+                a if is_copy_rider(a) => return 3,
                 ReplacementAction::EnterTransformed => return 4,
                 _ => {}
             }

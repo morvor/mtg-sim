@@ -1758,6 +1758,7 @@ impl Game {
                 .get(&(uid | crate::triggers::turn_keys::DONE_ONCE))
                 .is_some_and(|n| *n > 0);
         if !done_once {
+            ctx.offer_taken = None;
             self.exec_chosen(&body, &chosen, &mut ctx);
         }
         if let StackKind::Triggered { ability, .. } | StackKind::Activated { ability, .. } =
@@ -1769,8 +1770,12 @@ impl Game {
                 .map_or(&self.obj(src).chars.name, |c| &c.name);
             crate::structure::record(ability, name, "resolved");
         }
-        // CR 603.2h: remember that a "do this only once each turn" action was taken.
-        if trig.as_ref().is_some_and(|t| t.do_once_per_turn) && ctx.prev_happened {
+        // CR 603.2h: remember that a "do this only once each turn" action was taken: the
+        // optional one the ability offered, whatever the instructions after it did ("you may
+        // pay X life. If you do, create a token and put X counters on it", with X 0).
+        if trig.as_ref().is_some_and(|t| t.do_once_per_turn)
+            && ctx.offer_taken.unwrap_or(ctx.prev_happened)
+        {
             *self.objects[src.0 as usize]
                 .triggers_this_turn
                 .entry(uid | crate::triggers::turn_keys::DONE_ONCE)

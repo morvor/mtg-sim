@@ -146,7 +146,7 @@ pub fn object_in_range(g: &Game, p: PlayerId, id: ObjectId) -> bool {
     }
     let o = g.obj(id);
     if left_with_owner(g, id) {
-        return was_in_range(g, p, o.controller);
+        return permanent_was_in_range(g, p, id);
     }
     // An ability isn't a card and has no owner; it's controlled by its controller (CR
     // 113.8), also once it has left the stack.
@@ -202,11 +202,21 @@ fn left_with_owner(g: &Game, id: ObjectId) -> bool {
     o.zone == Zone::Nowhere && g.multiplayer.departed.contains_key(&o.owner)
 }
 
+/// Whether an object that left the battlefield (or the game) was within `p`'s range as it
+/// last existed there (CR 801.7a): by the player who controlled it, or, for a battle, by the
+/// player who protected it (CR 801.2d).
+fn permanent_was_in_range(g: &Game, p: PlayerId, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    was_in_range(g, p, o.controller)
+        || (o.is(CardType::Battle)
+            && crate::battle::protector(g, id).is_some_and(|q| was_in_range(g, p, q)))
+}
+
 /// Whether an object involved in a trigger event is within `p`'s range, using the game
 /// state before or after the event as appropriate (CR 801.7a). With its last known
 /// information `lki` (given for an ability that looks back in time at it, CR 603.10a), as
-/// it last existed: a permanent that left the battlefield by its controller there, wherever
-/// it went (the command zone too, CR 903.9b, or out of the game with its owner); a card
+/// it last existed: a permanent that left the battlefield by its controller there (or, a
+/// battle, its protector, CR 801.2d), wherever it went (the command zone too, CR 903.9b, or out of the game with its owner); a card
 /// that left a graveyard by its owner (CR 108.4a), even if it went onto the battlefield or
 /// the stack under another player's control. Otherwise after the event: an object now on
 /// the battlefield or stack (or in the command zone) by its controller; one that left the
@@ -215,13 +225,13 @@ fn left_with_owner(g: &Game, id: ObjectId) -> bool {
 fn event_object_in_range(g: &Game, p: PlayerId, id: ObjectId, lki: Option<ObjectId>) -> bool {
     let last = lki.and_then(|l| g.try_obj(l));
     if let Some(l) = last.filter(|l| l.id != id && l.zone == Zone::Battlefield) {
-        return was_in_range(g, p, l.controller);
+        return permanent_was_in_range(g, p, l.id);
     }
     if let Some(l) = last.filter(|l| l.id != id && matches!(l.zone, Zone::Graveyard(_))) {
         return was_in_range(g, p, l.owner);
     }
     if left_with_owner(g, id) {
-        return was_in_range(g, p, g.obj(id).controller);
+        return permanent_was_in_range(g, p, id);
     }
     let o = g.obj(id);
     if matches!(o.zone, Zone::Battlefield | Zone::Stack | Zone::Command) {
@@ -369,6 +379,9 @@ impl Unnamed {
 ///   condition names its controller ("enters under an opponent's control"); a battle is
 ///   within range through its protector too, CR 801.2d
 ///   (`entering-event-includes-its-controller-for-range`).
+/// * A permanent leaving the battlefield (dying, returning to a hand) or phasing in or out:
+///   likewise the permanent alone, as it last existed there (CR 801.7a), unless the condition
+///   names its controller.
 /// * A permanent becoming tapped, being turned face up, having counters removed or being
 ///   lost control of: the permanent alone, not the player who did it, unless the condition
 ///   names that player ("whenever you tap ...": the `PlayerMatches` below).
@@ -400,13 +413,22 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
             others: true,
             object: false,
         },
-        // (The objects of a "one or more" batch are the permanents that entered.)
+        // (The objects of a "one or more" batch are the permanents that entered or left.)
         T::EntersBattlefield(f)
         | T::ZoneChange {
             filter: f,
             to: Some(crate::ability::ZoneKind::Battlefield),
             ..
-        } => Unnamed {
+        }
+        | T::LeavesBattlefield(f)
+        | T::Dies(f)
+        | T::ZoneChange {
+            filter: f,
+            from: Some(crate::ability::ZoneKind::Battlefield),
+            ..
+        }
+        | T::PhasesOut(f)
+        | T::Phases { filter: f, .. } => Unnamed {
             player: !names_a_controller(f),
             others: false,
             object: false,
