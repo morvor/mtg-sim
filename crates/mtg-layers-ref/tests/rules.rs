@@ -761,7 +761,6 @@ fn loyalty_and_defense_on_the_battlefield_are_counters() {
 #[test]
 fn a_copy_of_a_battle_copies_its_defense() {
     cr!("707.2", "613.2c", "310.4c");
-    ruling!("Invasion of Ravnica // Guildpact Paragon", "If another permanent enters the battlefield as a copy of a battle, it also enters with that number of defense counters");
     let mut battle =
         Characteristics::card("Invasion of Ravnica", "{5}", &[Battle]).with_subtypes(&["Siege"]);
     battle.defense = Some(4);

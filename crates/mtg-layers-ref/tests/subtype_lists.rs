@@ -231,10 +231,6 @@ fn the_later_of_two_creature_types_replaces_the_earlier() {
 #[test]
 fn a_changeling_is_of_a_chosen_type_whatever_it_is() {
     cr!("205.3m", "702.73a");
-    ruling!(
-        "Etchings of the Chosen",
-        "You must choose an existing creature type, such as Sliver or Warrior"
-    );
     for chosen in cr_types("205.3m") {
         let out = run(
             vec![

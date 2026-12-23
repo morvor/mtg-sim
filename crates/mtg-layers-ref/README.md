@@ -667,7 +667,8 @@ reach, and a few custom behaviors.
 characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with `ruling!`
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
 `cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`,
-`subtype_lists.rs` (the lists of 205.3 and what depends on them), and
+`subtype_lists.rs` (the lists of 205.3 and what depends on them), `cr_lists.rs` (the crate's
+other copies of lists the CR gives: keyword counters, card types, ...), and
 `vocabulary.rs` (the constructs added by nversion-layers-3, each on real cards with the
 rules and rulings it follows).
 
