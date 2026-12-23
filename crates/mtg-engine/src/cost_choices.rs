@@ -79,9 +79,28 @@ pub struct Announcing<'a> {
     pub id: ObjectId,
     pub chars: &'a Characteristics,
     pub opt: &'a CastOption,
+    /// The names of the optional costs that won't be paid ([`Self::declines`]).
+    pub declined: std::cell::RefCell<Vec<SmolStr>>,
 }
 
-impl Announcing<'_> {
+impl<'a> Announcing<'a> {
+    pub fn new(p: PlayerId, id: ObjectId, chars: &'a Characteristics, opt: &'a CastOption) -> Self {
+        Announcing {
+            p,
+            id,
+            chars,
+            opt,
+            declined: Default::default(),
+        }
+    }
+
+    /// Notes that the optional cost recorded as `name` won't be paid: it was offered and
+    /// declined, or it couldn't be paid. A cost change that depends on it doesn't apply as
+    /// the costs offered after it are judged.
+    pub fn declines(&self, name: &SmolStr) {
+        self.declined.borrow_mut().push(name.clone());
+    }
+
     /// Whether the spell could be paid for with the additional costs `extra` and those
     /// recorded as `paid`, with choices still to be made that make it cheapest
     /// (`spell_costs::undecided`).
@@ -94,8 +113,10 @@ impl Announcing<'_> {
                 .map(|si| std::mem::replace(&mut si.cast.paid, names))
         };
         let before = (set(g, paid), g.special.undecided.replace(id));
+        let declined = std::mem::replace(&mut g.special.declined, self.declined.borrow().clone());
         let ok = g.total_cost_payable(self.p, id, self.chars, self.opt, extra);
         g.special.undecided = before.1;
+        g.special.declined = declined;
         if let Some(names) = before.0 {
             set(g, names);
         }
@@ -400,6 +421,8 @@ pub fn announce(
                 {
                     add_cost(extra, &cost);
                     paid.push(name);
+                } else {
+                    a.declines(&name);
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
@@ -420,8 +443,10 @@ pub fn announce(
                     "Choose an additional cost to pay",
                     pool.iter().map(|(n, _)| n.to_string()).collect(),
                 );
+                let others = options.iter().map(|(n, _)| n);
                 if let Some((name, cost)) = pool.into_iter().nth(i) {
                     add_cost(extra, &cost);
+                    others.filter(|n| **n != name).for_each(|n| a.declines(n));
                     paid.push(name);
                 }
             }

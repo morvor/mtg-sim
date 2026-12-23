@@ -39,10 +39,27 @@ fn feeds_graveyard(part: &CostPart) -> bool {
 }
 
 /// Orders the parts about to be paid so that, when the cost has both, the discard and
-/// sacrifice parts come before the graveyard-exile parts (otherwise in their order).
+/// sacrifice parts come before the graveyard-exile parts, and those that remove counters of
+/// one kind before those that remove counters of any kind (otherwise in their order).
 pub fn order_parts(parts: &mut [&CostPart]) {
     if parts.iter().any(|c| feeds_graveyard(c)) && parts.iter().any(|c| exiles_from_graveyard(c)) {
         parts.sort_by_key(|c| exiles_from_graveyard(c));
+    }
+    // Counters of one kind before counters of any kind: removing "a counter" first could
+    // take one that only the other part can use.
+    let of_any_kind = |c: &CostPart| match c {
+        CostPart::RemoveCountersFromAmong { kind, .. }
+        | CostPart::RemoveCountersFromOne { kind, .. } => Some(kind.is_none()),
+        CostPart::RemoveCounters { .. } => Some(false),
+        _ => None,
+    };
+    let at: Vec<usize> = (0..parts.len())
+        .filter(|i| of_any_kind(parts[*i]).is_some())
+        .collect();
+    let mut removals: Vec<&CostPart> = at.iter().map(|i| parts[*i]).collect();
+    removals.sort_by_key(|c| of_any_kind(c));
+    for (i, c) in at.into_iter().zip(removals) {
+        parts[i] = c;
     }
 }
 

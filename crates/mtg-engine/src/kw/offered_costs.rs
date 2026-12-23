@@ -355,6 +355,7 @@ pub fn announce(
                 let one = Cost::mana(crate::mana::ManaCost::generic(1));
                 let max = a.most_times(g, extra, paid, &paid_as, &one);
                 if max == Some(0) {
+                    a.declines(&paid_as);
                     continue;
                 }
                 let answer = g.ask(
@@ -381,6 +382,8 @@ pub fn announce(
                 if n > 0 {
                     crate::casting::add_cost(extra, &Cost::mana(crate::mana::ManaCost::generic(n)));
                     paid.extend(std::iter::repeat_n(paid_as, n as usize));
+                } else {
+                    a.declines(&paid_as);
                 }
             }
             CostChange::OptionalAdditionalCost { name, cost } => {
@@ -400,6 +403,8 @@ pub fn announce(
                 {
                     crate::casting::add_cost(extra, &cost);
                     paid.push(paid_name(&name, src));
+                } else {
+                    a.declines(&paid_name(&name, src));
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
@@ -408,6 +413,7 @@ pub fn announce(
                     .filter(|(n, c)| a.may_pay(g, extra, paid, &paid_name(n, src), c))
                     .cloned()
                     .collect();
+                let names: Vec<SmolStr> = options.iter().map(|(n, _)| n.clone()).collect();
                 let pool = if payable.is_empty() { options } else { payable };
                 let i = g.ask_option(
                     p,
@@ -417,6 +423,9 @@ pub fn announce(
                 );
                 if let Some((name, cost)) = pool.into_iter().nth(i) {
                     crate::casting::add_cost(extra, &cost);
+                    for n in names.iter().filter(|n| **n != name) {
+                        a.declines(&paid_name(n, src));
+                    }
                     paid.push(paid_name(&name, src));
                 }
             }

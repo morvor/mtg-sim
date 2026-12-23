@@ -48,6 +48,10 @@ pub struct CastOption {
     /// the total cost, after every cost increase, as the other reductions are (CR 118.9d,
     /// 601.2f; see `kw::set_alternative_keyword_cost`).
     pub alt_cost_reduction: u32,
+    /// While a spell is judged before its repeatable additional costs are announced ("you
+    /// may sacrifice any number of creatures"): how often each, by name, is taken to be paid
+    /// (`Game::total_cost_payable` tries each number). Empty for the spell as it's cast.
+    pub assumed_repeats: Vec<(smol_str::SmolStr, u32)>,
 }
 
 impl CastOption {
@@ -63,6 +67,7 @@ impl CastOption {
             permission: None,
             alt_source: None,
             alt_cost_reduction: 0,
+            assumed_repeats: Vec::new(),
         }
     }
 }
@@ -1312,8 +1317,49 @@ impl Game {
     }
 
     /// Whether the total cost of casting `card` with `opt`, the additional costs `extra` and
-    /// `x` as its X could be paid ([`Game::total_cost_payable`]).
+    /// `x` as its X could be paid ([`Game::total_cost_payable`]), with each of its own
+    /// repeatable additional costs still to be announced ("you may sacrifice any number of
+    /// creatures") paid some number of times (CR 601.2b).
     fn payable_with_x(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+        x: u32,
+    ) -> bool {
+        let repeats = crate::kw::spell_cost_grammar::unannounced_repeats(self, card, chars);
+        let names = repeats
+            .iter()
+            .filter(|n| opt.assumed_repeats.iter().all(|(m, _)| m != *n));
+        let Some(name) = names.into_iter().next() else {
+            return self.payable_with_repeats(p, card, chars, opt, extra, x);
+        };
+        // Paying it more often can only help while it makes the spell cheaper ("costs {2}
+        // less to cast for each creature sacrificed this way").
+        let mut least = None;
+        for n in 0.. {
+            let mut opt = opt.clone();
+            opt.assumed_repeats.push((name.clone(), n));
+            let mana = self
+                .total_costs_with(p, card, chars, &opt, x, extra)
+                .into_iter()
+                .map(|c| c.mana.as_ref().map_or(0, |m| m.mana_value()))
+                .min();
+            if n > 0 && mana >= least {
+                return false;
+            }
+            least = mana;
+            if self.payable_with_x(p, card, chars, &opt, extra, x) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// [`Self::payable_with_x`] with the numbers of times `opt` says.
+    fn payable_with_repeats(
         &self,
         p: PlayerId,
         card: ObjectId,
@@ -2212,16 +2258,12 @@ impl Game {
 
         // 601.2b: optional additional costs (kicker etc.) and X.
         let mut extra = Cost::free();
-        let announcing = crate::cost_choices::Announcing {
-            p,
-            id,
-            chars: &chars,
-            opt,
-        };
+        let announcing = crate::cost_choices::Announcing::new(p, id, &chars, opt);
         for (name, cost, repeatable) in crate::keyword_impls::optional_additional_costs(self, id) {
             if repeatable {
                 let max = announcing.most_times(self, &extra, &cast_info.paid, &name, &cost);
                 if max == Some(0) {
+                    announcing.declines(&name);
                     continue;
                 }
                 // More times than the player could possibly pay for (each time costs at
@@ -2248,6 +2290,9 @@ impl Game {
                 for _ in 0..n {
                     add_cost(&mut extra, &cost);
                     cast_info.paid.push(name.clone());
+                }
+                if n == 0 {
+                    announcing.declines(&name);
                 }
                 // CR 702.33c–d: a multikicker cost is a kicker cost; paying it kicks the
                 // spell. (Other repeatable costs, such as replicate, don't.)
@@ -2278,6 +2323,8 @@ impl Game {
                         cast_info.paid.push(format!("kicker {m}").into());
                     }
                 }
+            } else {
+                announcing.declines(&name);
             }
         }
         // CR 601.2b: the spell's own optional additional costs and choices between
@@ -3033,6 +3080,7 @@ impl Game {
                         if self.obj(card).zone != Zone::Stack {
                             ctx.casting_card = Some(card);
                         }
+                        crate::kw::spell_cost_grammar::assume_repeats(&mut ctx, opt);
                         // "This spell costs {2} less to cast if ..." (CR 601.2f).
                         if !crate::spell_costs::own_change_applies(self, card, chars, s, cm, &ctx) {
                             continue;
@@ -3043,7 +3091,9 @@ impl Game {
                             CostChange::AdditionalCost(c) => {
                                 let c = crate::kw::cumulative_upkeep::expand_repeated(
                                     self,
-                                    &crate::cost_sets::unannounced_repeats_left_out(self, card, c),
+                                    &crate::cost_sets::unannounced_repeats_left_out(
+                                        self, card, c, &ctx,
+                                    ),
                                     &ctx,
                                 );
                                 crate::costs_export::own_additional(&c);
@@ -4305,7 +4355,9 @@ impl Game {
                 return false;
             }
         }
-        if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx) {
+        if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx)
+            || !crate::joint_costs::jointly_payable(self, p, cost, src, ctx)
+        {
             return false;
         }
         // Several life payments: each from what the earlier ones left (CR 119.4).
@@ -5001,6 +5053,11 @@ impl Game {
             {
                 return Err(Illegal(format!("can't pay {part:?}")));
             }
+        }
+        // Nor is part of the cost paid if the parts couldn't be paid together ("Partial
+        // payments are not allowed", CR 601.2h, 702.24a).
+        if !crate::joint_costs::jointly_payable(self, p, cost, src, ctx) {
+            return Err(Illegal("the parts of the cost can't all be paid".into()));
         }
         // CR 601.2h: costs that involve random elements or moving objects from a library
         // to a public zone are paid after all other costs.

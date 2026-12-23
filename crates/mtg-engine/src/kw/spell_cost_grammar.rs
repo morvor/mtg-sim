@@ -289,76 +289,73 @@ pub(crate) fn repeated_cost(chars: &Characteristics, name: &str) -> Option<Cost>
 /// No practical limit (for a cost or a target count with none that's easily known).
 const MANY: i64 = 1000;
 
+/// The spell's own repeatable additional costs whose number of times isn't announced yet,
+/// while `card` is only being considered for casting with the characteristics `chars`, or
+/// its optional costs are being offered (`spell_costs::undecided`).
+pub(crate) fn unannounced_repeats(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+) -> Vec<smol_str::SmolStr> {
+    if !crate::spell_costs::undecided(g, card) {
+        return Vec::new();
+    }
+    let mut names = repeatable_costs(chars);
+    names.retain(|n| crate::spell_costs::announced(g, card, n).is_none());
+    names
+}
+
+/// Has a value or cost read in `ctx` see the numbers of times `opt` assumes the spell's
+/// repeatable additional costs to be paid (`CastOption::assumed_repeats`).
+pub(crate) fn assume_repeats(ctx: &mut Ctx, opt: &crate::casting::CastOption) {
+    if !opt.assumed_repeats.is_empty() {
+        let names = opt.assumed_repeats.iter();
+        ctx.cast = Some(CastInfo {
+            paid: names
+                .flat_map(|(name, n)| std::iter::repeat_n(name.clone(), *n as usize))
+                .collect(),
+            ..Default::default()
+        });
+    }
+}
+
 /// The most times `p` could pay the repeatable additional cost `name` of `card` (CR
-/// 601.2b): each repetition uses objects that match its parts' filters.
+/// 601.2b), on whichever face it's an additional cost: each repetition uses other objects
+/// that can pay its parts (CR 118.3).
 fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 {
+    let faces = crate::casting::castable_faces(g, card).into_iter();
+    let Some(cost) = repeated_cost(&g.obj(card).chars, name).or_else(|| {
+        faces
+            .map(|f| g.face_characteristics(card, f))
+            .find_map(|c| repeated_cost(&c, name))
+    }) else {
+        return 0;
+    };
     let ctx = Ctx::new(Some(card), p);
-    let key = paid_times(name);
-    let mut most = 0;
-    for a in &g.obj(card).chars.abilities {
-        let AbilityKind::Static(StaticAbility {
-            effect:
-                StaticEffect::CostModifier(CostModifier {
-                    applies_to: CostTarget::ThisSpell,
-                    change: CostChange::AdditionalCost(c),
-                    ..
-                }),
-            ..
-        }) = &a.kind
-        else {
-            continue;
-        };
-        for part in &c.parts {
-            let CostPart::Repeated {
-                cost,
-                times: Value::Custom(n),
-            } = part
-            else {
-                continue;
+    let mut times = MANY;
+    for part in &cost.parts {
+        // "Any number of +1/+1 counters from among creatures you control": as many as there
+        // are.
+        if let CostPart::RemoveCountersFromAmong {
+            kind,
+            filter,
+            count,
+        } = part
+        {
+            let on = |o: ObjectId| match kind {
+                Some(k) => g.obj(o).counter(k),
+                None => g.obj(o).counters.values().sum(),
             };
-            if *n != key {
-                continue;
-            }
-            let mut times = MANY;
-            for sub in &cost.parts {
-                // "Any number of +1/+1 counters from among creatures you control": as many as
-                // there are.
-                if let CostPart::RemoveCountersFromAmong {
-                    kind,
-                    filter,
-                    count,
-                } = sub
-                {
-                    let on = |o: ObjectId| match kind {
-                        Some(k) => g.obj(o).counter(k),
-                        None => g.obj(o).counters.values().sum(),
-                    };
-                    let all: u32 = g.objects_matching(filter, &ctx).into_iter().map(on).sum();
-                    times = times.min(i64::from(all) / g.eval_value(count, &ctx).max(1));
-                    continue;
-                }
-                let filter = match sub {
-                    CostPart::Sacrifice { filter, .. }
-                    | CostPart::Discard { filter, .. }
-                    | CostPart::Exile { filter, .. }
-                    | CostPart::ReturnToHand { filter, .. }
-                    | CostPart::TapUntapped { filter, .. }
-                    | CostPart::UntapTapped { filter, .. }
-                    | CostPart::RevealFromHand { filter, .. }
-                    | CostPart::PutFromHandOnLibrary { filter, .. } => filter,
-                    _ => continue,
-                };
-                let n = g
-                    .live_objects()
-                    .into_iter()
-                    .filter(|o| *o != card && g.matches(*o, filter, &ctx))
-                    .count() as i64;
-                times = times.min(n);
-            }
-            most = most.max(times);
+            let all: u32 = g.objects_matching(filter, &ctx).into_iter().map(on).sum();
+            times = times.min(i64::from(all) / g.eval_value(count, &ctx).max(1));
+        } else if let Some(need) = crate::cost_needs::need_of(g, p, part, Some(card), &ctx) {
+            let pool = need.pool.iter().filter(|o| **o != card).count();
+            times = times.min((pool / need.count.max(1)) as i64);
+        } else if !g.cost_part_payable(p, part, Some(card), false, false, &ctx) {
+            return 0;
         }
     }
-    most
+    times
 }
 
 /// The most objects of type `t` (objects and players, without one) that `card`, cast now,
@@ -530,7 +527,14 @@ impl KeywordRules for SpellCostGrammar {
                 si.cast.paid.iter().filter(|p| p.as_str() == n).count()
             });
             if times == 0 && being_considered(g, src) {
-                return Some(most_times_payable(g, src, ctx.controller, n));
+                return Some(
+                    match (&ctx.cast, crate::spell_costs::announced(g, src, n)) {
+                        // The number being tried (`assume_repeats`).
+                        (Some(c), _) => c.paid.iter().filter(|p| p.as_str() == n).count() as i64,
+                        (None, Some(false)) => 0,
+                        (None, _) => most_times_payable(g, src, ctx.controller, n),
+                    },
+                );
             }
             return Some(times as i64);
         }
