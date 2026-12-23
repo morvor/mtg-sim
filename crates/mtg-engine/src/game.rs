@@ -419,6 +419,21 @@ pub struct EnteredPermanent {
     pub as_entered: Option<(Arc<Characteristics>, bool)>,
 }
 
+/// One creature's attack as it was declared (CR 508.1, 608.2i): what it is about doesn't
+/// change if someone takes the creature, or what it attacked, afterwards.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeclaredAttack {
+    pub attacker: ObjectId,
+    /// Who controlled it: the player who attacked with it (CR 508.3c-e, 508.6).
+    pub by: PlayerId,
+    /// The player or permanent it attacked.
+    pub target: Entity,
+    /// That player, or the controller of the planeswalker or protector of the battle.
+    pub defender: PlayerId,
+    /// It attacked a planeswalker (not a battle or a player).
+    pub planeswalker: bool,
+}
+
 /// Facts about the current turn used by abilities that look back ("if a creature died
 /// this turn", storm count, etc.).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -569,10 +584,10 @@ pub struct TurnHistory {
     /// been controlled continuously by its controller since the beginning of the turn.
     #[serde(default)]
     pub began_at: Timestamp,
-    /// Attacks declared this turn: (creature, what it attacked, the defending player)
-    /// ("a player it has already attacked this turn"). Recorded by `kw/block_history.rs`.
+    /// Attacks declared this turn ("a player it has already attacked this turn", "each
+    /// opponent who attacked you this turn"). Recorded by `kw/block_history.rs`.
     #[serde(default)]
-    pub attacks: Vec<(ObjectId, Entity, PlayerId)>,
+    pub attacks: Vec<DeclaredAttack>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -857,6 +872,9 @@ pub struct Game {
     /// Whether a card moved since this was last cleared whose owner could choose between
     /// those two kinds of effects.
     pub(crate) library_return_was_a_choice: bool,
+    /// While a process that may repeat is performed (`repeat_process.rs`): the cards its
+    /// current pass moves from libraries, and whether one of them must leave.
+    pub(crate) process_pass: Option<Box<crate::repeat_process::Pass>>,
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
@@ -1059,6 +1077,7 @@ impl Game {
             entering_chars: None,
             must_not_return_to_library: false,
             library_return_was_a_choice: false,
+            process_pass: None,
             token_attach: None,
             token_counters: vec![],
             token_attack_options: vec![],

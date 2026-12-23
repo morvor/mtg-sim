@@ -46,7 +46,7 @@ fn unblocked_attackers(g: &Game, p: PlayerId) -> Vec<ObjectId> {
 /// Whether `p` could cast a spell for its sneak cost now: during their declare blockers
 /// step (any time they could cast an instant then).
 fn sneak_window(g: &Game, p: PlayerId) -> bool {
-    g.turn.active == p && g.turn.step == Step::DeclareBlockers
+    g.is_active_player(p) && g.turn.step == Step::DeclareBlockers
 }
 
 /// Whether the spell was cast for its sneak cost.

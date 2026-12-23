@@ -88,9 +88,10 @@ impl KeywordRules for FirstSpellEachTurn {
         };
         // (The spell's caster: "The first spell each player casts during each of their
         // turns".)
-        let caster = match g.obj(id).zone {
-            crate::object::Zone::Stack => g.obj(id).controller,
-            crate::object::Zone::Hand(p) => p,
+        let caster = match (g.obj(id).zone, ctx.iter_player) {
+            (crate::object::Zone::Stack, _) => g.obj(id).controller,
+            // The player whose ways of casting it are being determined.
+            (_, Some(p)) | (crate::object::Zone::Hand(p), None) => p,
             _ => ctx.controller,
         };
         for (p, s) in &g.history.spells_cast {

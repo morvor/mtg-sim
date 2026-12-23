@@ -2136,7 +2136,7 @@ impl Game {
             was_cast: true,
             turn: self.turn.number,
             instant_timing: !sorcery_time,
-            main_phase: self.turn.step.is_main() && self.turn.active == p,
+            main_phase: self.turn.step.is_main() && self.is_active_player(p),
             permission_cost_increase,
             ..Default::default()
         };
@@ -2567,7 +2567,7 @@ impl Game {
             if let Some(m) = as_proposed.mana_cost.as_mut() {
                 *m = m.with_x(x.max(0) as u32);
             }
-            if !crate::permissions::still_allows(self, c, card, &as_proposed) {
+            if !crate::permissions::still_allows(self, p, c, card, &as_proposed) {
                 return Err(Illegal(
                     "the permission doesn't allow the proposed spell".into(),
                 ));

@@ -69,7 +69,7 @@ pub fn began_exhaust_this_turn(g: &Game, p: PlayerId) -> bool {
 /// Whether an effect lets `p` activate exhaust abilities as though they haven't been
 /// activated right now (CR 702.177b).
 fn may_activate_again(g: &Game, p: PlayerId) -> bool {
-    g.turn.active == p
+    g.is_active_player(p)
         && g.statics
             .customs
             .iter()

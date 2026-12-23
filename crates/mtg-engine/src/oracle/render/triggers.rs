@@ -210,6 +210,9 @@ impl Renderer<'_> {
             });
         } else if opponent_event(&t.trigger) {
             self.trigger_player = Some(super::players::OPPONENT_EVENT);
+        } else if crate::teams::names_step_player(&t.trigger) {
+            // "At the beginning of enchanted player's upkeep, that player ...".
+            self.trigger_player = Some("that player");
         }
         self.excess_trigger = matches!(t.trigger, TriggerCond::DealtExcessDamage { .. });
         self.trigger_actions = match &t.trigger {

@@ -2781,10 +2781,17 @@ impl Game {
             (TriggerCond::Where { trigger, cond }, ev) => self
                 .trigger_matches_ctx(trigger, base, ev)
                 .into_iter()
-                .filter(|info| {
+                .filter_map(|mut info| {
                     let mut c = base.clone();
                     c.event = Some(info.clone());
-                    self.eval_cond(cond, &c)
+                    if !self.eval_cond(cond, &c) {
+                        return None;
+                    }
+                    // "Enchanted player's upkeep": the player whose step it is.
+                    if let Some(p) = crate::teams::named_step_player(self, trigger, cond, &c) {
+                        info.player = Some(p);
+                    }
+                    Some(info)
                 })
                 .collect(),
             // "The first time [A] or [one or more B] ... each turn" is detected per batch

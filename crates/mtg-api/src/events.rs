@@ -298,7 +298,17 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
             x
         }
         Event::Milled { player, cards } => {
-            let names: Vec<String> = cards.iter().map(|c| name(g.current(*c))).collect();
+            // A card that has gone to a hidden zone since (or was put into one instead of
+            // the graveyard, as Darksteel Colossus is) was seen by every player as it was
+            // milled: it's named as it was then, not where it is now.
+            let names: Vec<String> = cards
+                .iter()
+                .map(|c| match g.current(*c) {
+                    now if seen(g, viewer, now) => name(now),
+                    _ if matches!(g.obj(*c).zone, Zone::Library(_)) => revealed_name(g, *c),
+                    _ => name(*c),
+                })
+                .collect();
             let mut x = ev(
                 "mill",
                 format!("{} milled {}", player_name(*player), names.join(", ")),

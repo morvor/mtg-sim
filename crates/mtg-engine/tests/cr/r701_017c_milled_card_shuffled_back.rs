@@ -427,3 +427,243 @@ fn the_wise_mothman_counts_the_cards_shuffled_back_and_exiled() {
         assert_eq!(n, 2, "exiled: {exile}");
     }
 }
+
+/// Grindstone (every two cards share a color with Painter's Servant) against a library with
+/// two cards that shuffle themselves back, and an effect that would exile what is milled.
+/// Their owner chooses the shuffle each time it's asked; also how often it was.
+fn grindstone_against(exiler: &str) -> (TestGame, usize) {
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    set_library(
+        &mut t,
+        P1,
+        &["Darksteel Colossus", "Island", "Progenitus", "Forest"],
+    );
+    let blue = Color::ALL.iter().position(|c| *c == Color::Blue).unwrap();
+    t.answer(P0, DecisionKind::Option, Answer::Index(blue));
+    t.enter(P0, "Painter's Servant");
+    t.battlefield(P0, exiler);
+    let stone = t.battlefield(P0, "Grindstone");
+    t.lands(P0, "Wastes", 3);
+    for _ in 0..5000 {
+        t.answer(P1, DecisionKind::Replacement, Answer::Index(1));
+    }
+    t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve_all();
+    let asked: Vec<String> = t
+        .asked()
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseReplacement { options } => options.get(1).cloned(),
+            _ => None,
+        })
+        .collect();
+    let shuffles = asked.iter().filter(|o| o.contains("shuffle")).count();
+    assert_eq!(
+        shuffles,
+        asked.len(),
+        "option 1 is the shuffle: {:?}",
+        asked.first()
+    );
+    (t, asked.len())
+}
+
+/// The loop goes on only by its owner's choices, so they must make another one in the end
+/// (733.3), as for Helm of Obedience: at least one of the two cards is exiled. (Then they may
+/// keep the other: one card alone doesn't share a color with another, and the process ends.)
+#[test]
+fn grindstone_exiles_one_of_two_cards_their_owner_keeps_shuffling_back() {
+    cr!("733.3", "616.1");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    for exiler in ["Leyline of the Void", "Rest in Peace"] {
+        let (t, asked) = grindstone_against(exiler);
+        let left = t.library_size(P1);
+        assert!(
+            left <= 1,
+            "{exiler}: {left} cards left, asked {asked} times"
+        );
+    }
+}
+
+/// How many times a player was asked to choose between replacement effects.
+fn replacement_questions(t: &TestGame) -> usize {
+    t.asked()
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
+        .count()
+}
+
+/// P1 always chooses the option for which `f` is true, of the two effects that apply to a
+/// milled card.
+struct Prefers(fn(&str) -> bool);
+
+impl mtg_engine::decision::Agent for Prefers {
+    fn decide(&mut self, _: &mtg_engine::game::Game, _: PlayerId, d: &Decision) -> Answer {
+        match d {
+            Decision::ChooseReplacement { options } => {
+                Answer::Index(options.iter().position(|o| (self.0)(o)).unwrap_or(0))
+            }
+            _ => Answer::Default,
+        }
+    }
+}
+
+/// The owner isn't asked over and over: the first pass brings the library back to what it
+/// was, so in the second one card goes. Which one is the owner's choice.
+#[test]
+fn the_owner_chooses_which_card_grindstone_exiles() {
+    cr!("733.3", "616.1");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    let (t, asked) = grindstone_against("Rest in Peace");
+    // The Island's pass; one with the Forest or both; ...
+    assert_eq!(t.library_size(P1), 1);
+    assert!(asked <= 8, "{asked}");
+    // P1 lets Darksteel Colossus be exiled when asked about it, and keeps Progenitus.
+    let mut kept = std::collections::BTreeSet::new();
+    for exile_first in [false, true] {
+        let mut t = game(&["Darksteel Colossus", "Progenitus"]);
+        let blue = Color::ALL.iter().position(|c| *c == Color::Blue).unwrap();
+        t.answer(P0, DecisionKind::Option, Answer::Index(blue));
+        t.enter(P0, "Painter's Servant");
+        t.battlefield(P0, "Rest in Peace");
+        let stone = t.battlefield(P0, "Grindstone");
+        t.lands(P0, "Wastes", 3);
+        if exile_first {
+            t.answer(P1, DecisionKind::Replacement, Answer::Index(0));
+        }
+        for _ in 0..50 {
+            t.answer(P1, DecisionKind::Replacement, Answer::Index(1));
+        }
+        t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
+        t.resolve_all();
+        let left = library_names(&t, P1);
+        assert_eq!(left.len(), 1);
+        if exile_first {
+            // Only the first card was exiled: the other was shuffled back, and again when it
+            // was milled alone.
+            assert_eq!(left, ["Progenitus"]);
+            assert_eq!(replacement_questions(&t), 3);
+        }
+        kept.extend(left);
+    }
+    assert!(kept.contains("Progenitus"));
+}
+
+/// Two blue cards without Painter's Servant: "If Nexus of Fate would be put into a graveyard
+/// from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."
+#[test]
+fn progenitus_and_nexus_of_fate_dont_need_painters_servant() {
+    cr!("733.3");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    for card in ["Grindstone", "Sphinx's Tutelage"] {
+        let mut t = game(&["Progenitus", "Nexus of Fate"]);
+        t.battlefield(P0, "Leyline of the Void");
+        let src = t.battlefield(P0, card);
+        t.lands(P0, "Wastes", 3);
+        t.g.agents.0.lock().unwrap()[P1.idx()] = Box::new(Prefers(|o| o.contains("shuffle")));
+        if card == "Grindstone" {
+            t.activate(P0, src, 0, &[Entity::Player(P1)]).unwrap();
+        } else {
+            // "Whenever you draw a card, target opponent mills two cards."
+            t.library_top(P0, "Island");
+            t.answer_targets(P0, &[Entity::Player(P1)]);
+            t.g.draw_cards(P0, 1);
+            t.g.flush_events();
+        }
+        t.resolve_all();
+        assert_eq!(t.library_size(P1), 1, "{card}");
+        assert_eq!(t.g.exile.len(), 1, "{card}");
+        assert!(t.g.result.is_none());
+    }
+}
+
+/// Wheel of Sun and Moon puts the cards on the bottom without a shuffle: the library comes
+/// back to the same order, its owner choosing that each time over Rest in Peace's exile.
+#[test]
+fn a_library_its_owner_keeps_putting_on_the_bottom_is_exiled_in_the_end() {
+    cr!("733.3");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    for n in [2, 5, 60] {
+        let mut t = game(&vec!["Shock"; n]);
+        let w = t.battlefield(P0, "Wheel of Sun and Moon");
+        t.g.obj_mut(w).attached_to = Some(Entity::Player(P1));
+        t.battlefield(P0, "Rest in Peace");
+        let stone = t.battlefield(P0, "Grindstone");
+        t.lands(P0, "Wastes", 3);
+        t.g.agents.0.lock().unwrap()[P1.idx()] = Box::new(Prefers(|o| o.contains("bottom")));
+        t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
+        t.resolve_all();
+        // The last Shock is milled alone.
+        assert_eq!(t.library_size(P1), 1, "of {n}");
+        assert_eq!(t.g.exile.len(), n - 1);
+        // P1 wasn't asked hundreds of times: the library was rotated a few times at most.
+        assert!(t.g.turn_events.len() < 40 * n * n + 200);
+    }
+}
+
+/// The order matters without a shuffle: every card has come back once, but the process
+/// hasn't been in the same state, and it ends by itself.
+#[test]
+fn the_owner_may_put_cards_on_the_bottom_until_the_order_repeats() {
+    cr!("733.3");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    // Red-red, green-green, red-red, and then the last red with a green.
+    let mut t = game(&["Shock", "Shock", "Giant Growth", "Giant Growth", "Shock"]);
+    let w = t.battlefield(P0, "Wheel of Sun and Moon");
+    t.g.obj_mut(w).attached_to = Some(Entity::Player(P1));
+    t.battlefield(P0, "Rest in Peace");
+    let stone = t.battlefield(P0, "Grindstone");
+    t.lands(P0, "Wastes", 3);
+    t.g.agents.0.lock().unwrap()[P1.idx()] = Box::new(Prefers(|o| o.contains("bottom")));
+    t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.library_size(P1), 5);
+    assert_eq!(t.g.exile.len(), 0);
+}
+
+/// "Mill two cards. If two cards that share a card type were milled this way, draw a card and
+/// repeat this process.": each pass draws a card, so nothing repeats and no one is made to
+/// choose anything.
+#[test]
+fn the_tale_of_tamiyo_never_comes_back_to_the_same_state() {
+    cr!("733.3");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let three = ["Darksteel Colossus", "Progenitus", "Blightsteel Colossus"];
+    set_library(&mut t, P0, &three);
+    t.battlefield(P1, "Leyline of the Void");
+    t.g.agents.0.lock().unwrap()[P0.idx()] = Box::new(Prefers(|o| o.contains("shuffle")));
+    let hand = t.hand_size(P0);
+    t.enter(P0, "The Tale of Tamiyo");
+    t.resolve_all();
+    // Two passes with two cards to mill, then one card that shares a type with nothing.
+    assert_eq!(t.hand_size(P0) - hand, 2);
+    assert_eq!(t.library_size(P0), 1);
+    assert_eq!(t.g.exile.len(), 0);
+}
+
+/// Grist, the Hunger Tide: "Create a 1/1 black and green Insect creature token, then mill a
+/// card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat
+/// this process." Each pass does more than bring the card back, so its owner may go on many
+/// times, but not forever.
+#[test]
+fn a_process_that_gets_something_done_each_time_goes_on_longer() {
+    cr!("733.3");
+    interp!("repeated-process-exiles-what-could-return-forever");
+    let mut t = game(&["Plains"]);
+    set_library(&mut t, P0, &["Darksteel Colossus"]);
+    // "The same is true for ... creature cards you own that aren't on the battlefield."
+    t.battlefield(P0, "Maskwood Nexus");
+    t.battlefield(P0, "Rest in Peace");
+    t.g.agents.0.lock().unwrap()[P0.idx()] = Box::new(Prefers(|o| o.contains("shuffle")));
+    let grist = t.battlefield(P0, "Grist, the Hunger Tide");
+    t.g.add_counters(Entity::Object(grist), "loyalty", 3, None);
+    t.g.recompute();
+    t.activate(P0, grist, 0, &[]).unwrap();
+    t.resolve_all();
+    let tokens = t.named_on_battlefield("Insect Token").len();
+    assert!((100..=600).contains(&tokens), "{tokens}");
+    assert_eq!((t.library_size(P0), t.g.exile.len()), (0, 1));
+}

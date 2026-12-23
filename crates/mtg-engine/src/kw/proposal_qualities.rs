@@ -21,16 +21,18 @@ use crate::types::*;
 /// `Filter::Custom` prefix, followed by N: the spell's X is N or less (a spell being
 /// proposed with X chosen; a spell without X has X = 0, CR 107.3).
 pub const X_AT_MOST: &str = "proposal:x is at most ";
-/// `Filter::Custom`: the spell's caster (its controller on the stack, else the player whose
-/// hand it's in, else its owner) is the active player.
+/// `Filter::Custom`: the spell's caster ([`caster`]) is the active player (with shared team turns, any player of
+/// the active team, CR 805.4a).
 pub const CASTER_IS_ACTIVE: &str = "proposal:its caster is the active player";
 
-/// The player who casts or would cast `id`.
-pub fn caster(g: &Game, id: ObjectId) -> PlayerId {
+/// The player who casts or would cast `id`: the player whose ways of casting it are being
+/// determined, if they are (`Ctx::iter_player`; the owner of a card in exile needn't be the
+/// player an effect lets cast it).
+pub fn caster(g: &Game, id: ObjectId, ctx: &Ctx) -> PlayerId {
     let o = g.obj(id);
-    match o.zone {
-        Zone::Stack => o.controller,
-        Zone::Hand(p) => p,
+    match (o.zone, ctx.iter_player) {
+        (Zone::Stack, _) => o.controller,
+        (_, Some(p)) | (Zone::Hand(p), None) => p,
         _ => o.owner,
     }
 }
@@ -42,14 +44,14 @@ impl KeywordRules for ProposalQualities {
         &[]
     }
 
-    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
+    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         if name == crate::next_spell::EACH_SPELL_THIS_TURN
             || name == crate::next_spell::CARD_YOU_PLAY
         {
             return Some(true);
         }
         if name == CASTER_IS_ACTIVE {
-            return Some(caster(g, id) == g.turn.active);
+            return Some(g.is_active_player(caster(g, id, ctx)));
         }
         let n: i32 = name.strip_prefix(X_AT_MOST)?.parse().ok()?;
         let x = g.obj(id).stack.as_deref().and_then(|s| s.x).unwrap_or(0);

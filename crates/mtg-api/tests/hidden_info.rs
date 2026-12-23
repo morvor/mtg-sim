@@ -423,6 +423,59 @@ fn other_players_dont_see_the_order_of_cards_put_on_the_bottom() {
     }
 }
 
+/// The names a player reads in the last "mill" event since `from`, and the ids it gives.
+fn milled(t: &TestGame, viewer: PlayerId, from: usize) -> (String, Vec<u32>) {
+    let events = t.g.event_feed.since(from);
+    let v = describe_events(&t.g, Some(viewer), &events);
+    let e = v.iter().rfind(|e| e.kind == "mill").expect("a mill event");
+    (e.text.clone(), e.objects.clone())
+}
+
+/// A card milled and shuffled back was revealed: the event names it, but doesn't say which
+/// card of the library it is now.
+#[test]
+fn a_milled_card_shuffled_back_is_named_as_it_was_revealed() {
+    cr!("701.17a", "701.20a");
+    for back in ["Darksteel Colossus", "Progenitus"] {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        t.library_top(P1, "Forest");
+        t.library_top(P1, back);
+        let before = t.g.event_feed.len();
+        t.g.mill(P1, 2);
+        t.g.flush_events();
+        for viewer in [P0, P1] {
+            let (text, objects) = milled(&t, viewer, before);
+            assert!(text.contains(back) && text.contains("Forest"), "{text}");
+            assert!(!text.contains("hidden"), "{text}");
+            assert_eq!(objects.len(), 1, "the Forest's");
+        }
+    }
+}
+
+/// So is one that left the graveyard for a hidden zone before the player reads about it.
+#[test]
+fn a_milled_card_returned_to_the_hand_since_is_named_as_it_was_milled() {
+    cr!("701.17a", "404.2");
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let bears = t.library_top(P1, "Grizzly Bears");
+    let before = t.g.event_feed.len();
+    t.g.mill(P1, 1);
+    let bears = t.g.current(bears);
+    t.g.move_object(
+        bears,
+        mtg_engine::object::Zone::Hand(P1),
+        mtg_engine::events::MoveCause::Effect,
+        Some(P1),
+    );
+    t.g.flush_events();
+    let (text, objects) = milled(&t, P0, before);
+    assert!(text.contains("Grizzly Bears"), "{text}");
+    assert!(!text.contains("hidden"), "{text}");
+    assert!(objects.is_empty(), "not which card of the hand it is");
+}
+
 /// P1's agent: when asked to choose objects, records how P0 and P1 each see the choices
 /// made for the permanents (`ObjectView::choices`), then chooses the first candidate.
 struct ChoiceSpy(std::sync::Arc<std::sync::Mutex<Vec<(PlayerId, Vec<String>)>>>);

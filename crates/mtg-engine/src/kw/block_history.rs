@@ -101,10 +101,22 @@ impl KeywordRules for BlockHistory {
                 entered,
                 ..
             } => record_block(g, *blocker, *attacker, *entered),
-            Event::AttackersDeclared { attackers, .. } => {
-                for (a, t) in attackers {
-                    let dp = crate::combat::entity_defender(g, *t);
-                    g.history.attacks.push((*a, *t, dp));
+            Event::AttackersDeclared {
+                player,
+                attackers,
+                as_declared,
+            } => {
+                for (i, (a, t)) in attackers.iter().enumerate() {
+                    let attack = crate::game::DeclaredAttack {
+                        attacker: *a,
+                        by: as_declared.get(i).map_or(*player, |x| x.1),
+                        target: *t,
+                        defender: crate::combat::entity_defender(g, *t),
+                        planeswalker: t
+                            .object()
+                            .is_some_and(|o| g.obj(o).is(CardType::Planeswalker)),
+                    };
+                    g.history.attacks.push(attack);
                 }
             }
             _ => {}
@@ -173,8 +185,8 @@ pub fn players_attacked_by(g: &Game, id: ObjectId) -> Vec<PlayerId> {
     g.history
         .attacks
         .iter()
-        .filter(|(a, t, _)| *a == id && matches!(t, Entity::Player(_)))
-        .filter_map(|(_, t, _)| t.player())
+        .filter(|a| a.attacker == id)
+        .filter_map(|a| a.target.player())
         .collect()
 }
 
