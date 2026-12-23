@@ -327,7 +327,7 @@ impl Game {
             }
             match e {
                 ReplEvent::Move(mut m) => {
-                    m.obj = crate::shuffle_rules::after_simultaneous_shuffle(self, m.obj);
+                    m.obj = crate::shuffle_rules::still_in_its_library(self, m.obj);
                     let shuffled = match (m.pos, m.to) {
                         (LibraryPosition::Shuffled, Zone::Library(p)) => Some(p),
                         _ => None,

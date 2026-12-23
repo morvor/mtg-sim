@@ -1216,7 +1216,10 @@ impl Game {
                             cm.targets.iter().flatten().any(|t| match t {
                                 // CR 115.9b: a target that left its zone is ignored.
                                 Entity::Object(x) => {
-                                    self.is_live(*x) && self.matches(*x, inner, ctx)
+                                    self.is_live(*x)
+                                        && crate::target_rules::described_object(
+                                            self, *x, inner, ctx,
+                                        )
                                 }
                                 Entity::Player(_) => false,
                             })
@@ -2279,6 +2282,17 @@ impl Game {
                 .cast_info(ctx)
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
+            Condition::ByYou(c) => {
+                let you = |i: Option<&CastInfo>| i.is_some_and(|i| i.by == Some(ctx.controller));
+                let by_you = match c.as_ref() {
+                    Condition::SelMatches(sel, _) => self
+                        .eval_sel_objects(sel, ctx)
+                        .into_iter()
+                        .all(|o| you(crate::kw::cast_history::object_cast(self, o))),
+                    _ => you(self.cast_info(ctx)),
+                };
+                by_you && self.eval_cond(c, ctx)
+            }
             Condition::PrevHappened => ctx.prev_happened,
             Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,

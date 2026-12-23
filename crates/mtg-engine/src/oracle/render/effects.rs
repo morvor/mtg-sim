@@ -6864,6 +6864,23 @@ impl Renderer<'_> {
                         }
                     }
                 }
+                // "Target creature gets -1/-1 until end of turn. That creature gets -4/-4
+                // instead if ...": the second change lasts as long as the first without
+                // saying so (`oracle_ext::same_duration_instead`).
+                if let (
+                    Effect::Modify { duration, .. },
+                    Effect::Modify {
+                        duration: Duration::EndOfTurn,
+                        ..
+                    },
+                ) = (then, otherwise)
+                {
+                    if matches!(duration, Duration::Permanent) {
+                        t.push_str(" for the rest of the game");
+                    } else if let Some(head) = t.strip_suffix(" until end of turn") {
+                        t = format!("{head} {{opt:until end of turn}}");
+                    }
+                }
                 format!("{o}. If {c}, {t} instead")
             }
             // "It deals 2 damage to you unless it came under your control this turn": an

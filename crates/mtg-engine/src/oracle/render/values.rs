@@ -1264,6 +1264,7 @@ impl Renderer<'_> {
             Condition::YourTurn => "it's your turn".into(),
             Condition::NotYourTurn => "it's not your turn".into(),
             Condition::CostPaid(name) => self.cost_paid(name),
+            Condition::ByYou(c) => self.condition(c),
             Condition::WasCast => "you cast it".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you do".into(),
             Condition::PutThisWay(ZoneKind::Hand) => "you put a card into your hand this way".into(),
@@ -1345,6 +1346,9 @@ impl Renderer<'_> {
     }
 
     fn negated_condition(&mut self, c: &Condition) -> String {
+        if let Condition::ByYou(c) = c {
+            return self.negated_condition(c);
+        }
         if let Condition::Compare(a, cmp, b) = c {
             if let Some(s) = self.attempt(|r| r.events_compare(a, *cmp, b, true)) {
                 return s;

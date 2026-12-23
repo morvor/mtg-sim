@@ -16,8 +16,9 @@ pub const HAS_NONMANA_ACTIVATED_ABILITY: &str = "has_nonmana_activated_ability";
 /// (CR 707.12), unlike a copy put onto the stack (CR 707.10): "a spell you've cast".
 pub const WAS_CAST: &str = "was_cast";
 
-/// A permanent that was a spell that was cast ("if you cast it" about a creature that
-/// entered), and one that was cast from its owner's hand (CR 601.2a).
+/// A permanent that was a spell you cast ("if you cast it" about a creature that entered),
+/// and one you cast from your hand (CR 601.2a): not one whose spell you only gained control
+/// of (`CastInfo::by`).
 pub const PERMANENT_WAS_CAST: &str = "permanent_was_cast";
 pub const PERMANENT_CAST_FROM_HAND: &str = "permanent_cast_from_hand";
 
@@ -81,12 +82,16 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
             .stack
             .as_deref()
             .is_some_and(|si| si.cast.was_cast),
-        PERMANENT_WAS_CAST => g.obj(id).cast.as_deref().is_some_and(|c| c.was_cast),
-        PERMANENT_CAST_FROM_HAND => g
+        PERMANENT_WAS_CAST => g
             .obj(id)
             .cast
             .as_deref()
-            .is_some_and(|c| c.was_cast && c.from == Some(crate::ability::ZoneKind::Hand)),
+            .is_some_and(|c| c.was_cast && c.by == Some(ctx.controller)),
+        PERMANENT_CAST_FROM_HAND => g.obj(id).cast.as_deref().is_some_and(|c| {
+            c.was_cast
+                && c.by == Some(ctx.controller)
+                && c.from == Some(crate::ability::ZoneKind::Hand)
+        }),
         // "Equipment attached to it" where "it" is each object an effect applies to.
         "attached_to_affected" => ctx
             .vars

@@ -1,7 +1,7 @@
 //! A one-use prevention effect's additional effect ("You gain life equal to the damage
 //! prevented this way", CR 615.5) happens once for the instance of damage it prevents, all
 //! of it dealt at the same time (`next-time-damage-batch`): register
-//! `prevented-this-way-once-per-instance` (provisional). Found by the comparison with the
+//! `prevented-this-way-once-per-instance`. Found by the comparison with the
 //! clean-room reference (nversion-replacement-3), which gains the life once per damage
 //! event.
 

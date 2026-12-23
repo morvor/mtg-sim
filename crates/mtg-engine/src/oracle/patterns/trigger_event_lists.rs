@@ -198,4 +198,19 @@ mod tests {
         // One description with "or" in it isn't a list.
         assert!(event_list("a creature or planeswalker you control dies").is_none());
     }
+
+    /// Each "or" of a list of events that can't be read splits it into two lists to try:
+    /// their common parts are read once (`parse_trigger_condition`). Syr Konrad's Squire (a
+    /// playtest card) took minutes.
+    #[test]
+    fn a_long_list_that_cant_be_read_is_given_up_quickly() {
+        let t = "~ dies, or is put into a graveyard from anywhere other than the battlefield, \
+                 or leaves your graveyard, or is put into exile, or is put into your library, \
+                 or is returned to your hand from the battlefield or graveyard, or is phased out";
+        let (done, read) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(condition(t).is_some()));
+        assert!(read
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .is_ok());
+    }
 }

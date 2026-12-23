@@ -149,11 +149,12 @@ pub(crate) fn owners_shuffle_once(finals: &mut [(usize, ReplEvent)]) {
     }
 }
 
-/// The object the card `o` is now, if a move performed at the same time as its own has
-/// shuffled the library it's in: a new object there if it was revealed (CR 701.20d), but
-/// still what its move is about (two revealed cards that are shuffled into their owner's
-/// library instead of being put into a graveyard: each is shuffled in, CR 701.24f).
-pub fn after_simultaneous_shuffle(g: &Game, o: ObjectId) -> ObjectId {
+/// The object the card `o` of a library is now, if it hasn't left that library: a new
+/// object there if it was revealed and a move performed at the same time as its own shuffled
+/// the library (CR 701.20d), but still what its move is about (two revealed cards that are
+/// shuffled into their owner's library instead of being put into a graveyard: each is
+/// shuffled in, CR 701.24f). See `zones::revealed_again` for instructions one after another.
+pub fn still_in_its_library(g: &Game, o: ObjectId) -> ObjectId {
     let library = g.obj(o).zone;
     let mut now = o;
     while let Some(next) = g.obj(now).next {

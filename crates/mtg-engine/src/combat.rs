@@ -3431,7 +3431,11 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
             deals.contains(&ai.id) && g.is_live(ai.id) && g.obj(ai.id).zone == Zone::Battlefield
         })
         .collect();
-    let order = trample_assignment_order(g, attackers);
+    // A creature whose damage a defending player assigns (banding, CR 702.22j) comes after
+    // the attacking player's, whose tramplers so can't count on it (CR 101.4, 703.4k,
+    // 802.5; register `banded-attackers-damage-comes-after-the-attacking-players`).
+    let (order, theirs) = by_assigning_side(g, attackers);
+    let order = trample_assignment_order(g, order);
     // CR 702.19b, 510.1e: a trampler's lethal damage counts the damage the other creatures
     // assign in the step, those assigned after it too; the total assignment is checked
     // once every attacker's damage is assigned. If it doesn't comply, the player assigns
@@ -3458,12 +3462,42 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
             assignments.extend(a);
         }
     }
-    for bi in &combat.blockers {
-        if !deals.contains(&bi.id) || !g.is_live(bi.id) || g.obj(bi.id).zone != Zone::Battlefield {
-            continue;
-        }
+    // Then the blockers' whose damage the attacking side assigns (banding, CR 702.22k);
+    // then each defending player, in APNAP order, assigns the attackers' that are theirs to
+    // assign and their blockers' (CR 703.4k, 802.5).
+    let active = g.active_players();
+    let (active_blockers, blockers): (Vec<&BlockerInfo>, Vec<&BlockerInfo>) = combat
+        .blockers
+        .iter()
+        .filter(|bi| {
+            deals.contains(&bi.id) && g.is_live(bi.id) && g.obj(bi.id).zone == Zone::Battlefield
+        })
+        .partition(|bi| {
+            crate::kw::combat_damage_assigner(g, bi.id).is_some_and(|p| active.contains(&p))
+        });
+    for bi in active_blockers {
         crate::combat_export::assigning(&assignments, &[], false);
         assignments.extend(assign_blocker_damage(g, bi));
+    }
+    let turn_order = g.apnap();
+    let place = |g: &Game, creature: ObjectId| {
+        let p = crate::kw::combat_damage_assigner(g, creature)
+            .unwrap_or_else(|| g.obj(creature).controller);
+        turn_order.iter().position(|q| *q == p)
+    };
+    let mut defenders: Vec<(Option<usize>, Result<&AttackerInfo, &BlockerInfo>)> = theirs
+        .into_iter()
+        .map(|ai| (place(g, ai.id), Ok(ai)))
+        .chain(blockers.into_iter().map(|bi| (place(g, bi.id), Err(bi))))
+        .collect();
+    // (A stable sort: a player's attackers first.)
+    defenders.sort_by_key(|(place, _)| *place);
+    for (_, creature) in defenders {
+        crate::combat_export::assigning(&assignments, &[], false);
+        assignments.extend(match creature {
+            Ok(ai) => assign_attacker_damage(g, ai, &assignments, &[]).0,
+            Err(bi) => assign_blocker_damage(g, bi),
+        });
     }
     // CR 510.2: all combat damage is dealt simultaneously.
     let recording = crate::combat_export::recording();
@@ -3477,6 +3511,21 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
     if let Some(a) = dealt {
         crate::combat_export::damage_done(g, &a, modified, replaceable, first_event);
     }
+}
+
+/// The attackers whose combat damage the attacking side assigns, and those whose damage a
+/// defending player does (CR 702.22j).
+fn by_assigning_side<'a>(
+    g: &Game,
+    attackers: Vec<&'a AttackerInfo>,
+) -> (Vec<&'a AttackerInfo>, Vec<&'a AttackerInfo>) {
+    let attacking = g.active_players();
+    let assigner = |ai: &AttackerInfo| {
+        crate::kw::combat_damage_assigner(g, ai.id).filter(|p| !attacking.contains(p))
+    };
+    let (theirs, ours): (Vec<&AttackerInfo>, Vec<&AttackerInfo>) =
+        attackers.into_iter().partition(|ai| assigner(ai).is_some());
+    (ours, theirs)
 }
 
 /// The order in which the attacking creatures' combat damage is assigned. Lethal damage
@@ -5440,7 +5489,8 @@ pub fn choose_attacked_by(
 /// instead of a declaration (CR 509.1, 614.1): each one puts creatures they control into
 /// one pile per creature attacking them (a creature that can block more than one creature
 /// into up to that many piles), the piles are assigned to those attackers at random, and
-/// each creature in a pile that can block that pile's attacker blocks it.
+/// each creature in a pile that can block that pile's attacker blocks it, within the limits
+/// on how many creatures can block that attacker ([`keep_pile_blockers`]).
 pub(crate) fn blocks_by_random_piles(
     g: &mut Game,
     group: &[PlayerId],
@@ -5495,14 +5545,40 @@ pub(crate) fn blocks_by_random_piles(
         }
         for (pile, &ai) in piles.iter().zip(&order) {
             let a = attackers[ai];
-            for &c in pile {
-                if g.can_block(c, a) {
-                    blocks.push((c, a));
-                }
+            let able: Vec<ObjectId> = pile
+                .iter()
+                .copied()
+                .filter(|&c| g.can_block(c, a))
+                .collect();
+            for c in keep_pile_blockers(g, p, a, able) {
+                blocks.push((c, a));
             }
         }
     }
     blocks
+}
+
+/// Of `able`, the creatures of a pile each able to block its attacker `a`, the ones that do
+/// (Camouflage). A pile doesn't make a block that a limit on how many creatures block the
+/// attacker forbids: with fewer than the least that can block it (menace) none does, and
+/// from more than the most that can ("can't be blocked by more than one creature") `p`, the
+/// defending player, keeps that many.
+fn keep_pile_blockers(
+    g: &mut Game,
+    p: PlayerId,
+    a: ObjectId,
+    able: Vec<ObjectId>,
+) -> Vec<ObjectId> {
+    let least = g.min_blockers(a) as usize;
+    let most = g.max_blocked_by(a).map_or(usize::MAX, |m| m as usize);
+    if able.len() < least || most < least {
+        return vec![];
+    }
+    if able.len() <= most {
+        return able;
+    }
+    let prompt = format!("Choose which creatures of the pile block {}", g.describe(a));
+    g.ask_objects(p, Some(a), &prompt, able, most as u32, most as u32)
 }
 
 /// [`Effect::DealDamageDividedAmong`]: `source` deals `amount` damage divided as `chooser`

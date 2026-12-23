@@ -283,6 +283,10 @@ pub struct CastInfo {
     /// Objects sacrificed/exiled/discarded to pay costs (last known info ids).
     pub cost_objects: Vec<ObjectId>,
     pub was_cast: bool,
+    /// Who cast it: not a player who gained control of the spell later ("if you cast it",
+    /// `Condition::ByYou`).
+    #[serde(default)]
+    pub by: Option<PlayerId>,
     /// Turn number on which it was cast.
     pub turn: u32,
     /// Creatures tapped to pay for it with convoke: they "convoked" it (CR 702.51c).

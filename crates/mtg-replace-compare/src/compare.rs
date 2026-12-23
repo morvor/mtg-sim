@@ -2045,57 +2045,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             grouping.as_ref(),
             &facts,
         );
-        // A card put onto the battlefield face down, which a "can't enter" effect looking at
-        // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
-        // as the face-down card the effect makes it (Yedora, Grave Gardener's face-down
-        // Forest): only our entering differs.
-        if c.reading.is_none() && findings.iter().all(|f| f.kind == "events") {
-            let (oa, ob) = multiset_diff(&ours_v, &theirs_v);
-            let face_down = |o: u32| {
-                g.all().any(|r| {
-                    std::iter::once(&r.event).chain(r.results.iter()).any(|e| {
-                        matches!(e, EvSnap::Move { obj, face_down: true, to, .. }
-                            if *obj == o && to == "battlefield")
-                    })
-                })
-            };
-            // Stopped by a restriction that looks at the card where it is (the reference's
-            // reading 19, Grafdigger's Cage's ruling) and is about cards of a type other than
-            // land ("Creature cards", "Nonland permanent cards"): one the face-down land card
-            // would meet too (Soulless Jailer's "Permanent cards") is the entry's own case,
-            // where ours stops it as well.
-            let face_up_only = |rid: r::EffectId| {
-                t.input.restrictions.iter().any(|x| {
-                    x.id == rid
-                        && matches!(&x.pattern, r::Pattern::ZoneChange {
-                            object,
-                            object_in_from_zone: true,
-                            ..
-                        } if (!object.types.is_empty() && !object.types.contains(&r::CardType::Land))
-                            || object.not_types.contains(&r::CardType::Land))
-                })
-            };
-            let stopped = |o: u32| {
-                out.ignored.iter().any(|i| {
-                    matches!(&i.event, Event::ZoneChange(z) if z.object == o)
-                        && i.reason
-                            .split("restriction ")
-                            .nth(1)
-                            .and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next())
-                            .and_then(|n| n.parse::<r::EffectId>().ok())
-                            .is_some_and(face_up_only)
-                })
-            };
-            if ob.is_empty()
-                && !oa.is_empty()
-                && oa.iter().all(|n| {
-                    matches!(n, N::Move { obj, to, .. }
-                        if to == "battlefield" && face_down(*obj) && stopped(*obj))
-                })
-            {
-                c.reading = Some("face-down-entry-checked-as-the-face-down-card");
-            }
-        }
     }
     c.status = if findings.is_empty() {
         Status::Agree

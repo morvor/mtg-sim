@@ -1424,7 +1424,8 @@ impl Game {
 
     /// Chooses the next effect to apply within a layer (CR 613.8b): an effect waits until
     /// every effect it depends on has been applied, except that effects in a dependency
-    /// loop are applied in timestamp order. `effs` is sorted by timestamp.
+    /// loop are applied in timestamp order, from when the oldest of them depends on nothing
+    /// outside the loop. `effs` is sorted by timestamp.
     fn pick_next_effect(
         &mut self,
         effs: &[LayerEff],
@@ -1494,14 +1495,13 @@ impl Game {
         }
         // An effect may apply once everything it depends on outside its own dependency
         // loop has been applied, and the effects of a loop are applied in timestamp order
-        // (CR 613.8b): the loop waits as a whole for the effects outside it that any of its
-        // members depends on (register `dependency-loop-waits-as-a-whole`).
-        let in_loop = |i: usize, k: usize| i == k || (reach[i][k] && reach[k][i]);
+        // (CR 613.8b): a loop starts when its oldest member left depends on nothing outside
+        // it, whatever its younger members depend on (register
+        // `dependency-loop-starts-with-its-oldest-member`).
+        let in_loop = |i: usize, k: usize| reach[i][k] && reach[k][i];
         (0..n)
             .find(|&i| {
-                (0..n)
-                    .filter(|&k| in_loop(i, k))
-                    .all(|k| (0..n).all(|j| !dep[k][j] || in_loop(i, j)))
+                !(0..i).any(|k| in_loop(i, k)) && (0..n).all(|j| !dep[i][j] || in_loop(i, j))
             })
             .unwrap_or(0)
     }
@@ -1861,17 +1861,18 @@ impl Game {
             let mut dt = 0i32;
             for (k, n) in &o.counters {
                 if let Some((p, t)) = parse_pt_counter(k) {
-                    dp += p * *n as i32;
-                    dt += t * *n as i32;
+                    let n = i32::try_from(*n).unwrap_or(i32::MAX);
+                    dp = dp.saturating_add(p.saturating_mul(n));
+                    dt = dt.saturating_add(t.saturating_mul(n));
                 }
             }
             if dp != 0 || dt != 0 {
                 let o = &mut self.objects[id.0 as usize];
                 if let Some(p) = o.chars.power.as_mut() {
-                    *p += dp;
+                    *p = p.saturating_add(dp);
                 }
                 if let Some(t) = o.chars.toughness.as_mut() {
-                    *t += dt;
+                    *t = t.saturating_add(dt);
                 }
             }
         }
@@ -2675,8 +2676,16 @@ pub fn apply_mod(
                 }
             }
             // "Protection from each color / mana value among [objects]": the qualities
-            // those objects have now, from the granting ability's point of view.
+            // those objects have now, from the granting ability's point of view. "Your" in
+            // "each color that's not in your commander's color identity" is that ability's
+            // controller too (CR 109.5; `commander-identity-protection-player`), and
+            // without a commander nothing is granted (CR 903.4f).
             if k.kind == KeywordKind::Protection {
+                if crate::kw::game_rules_4::is_outside_commander_identity(k.filter.as_ref())
+                    && crate::commander_rules::commanders_identity(g, ctx.controller).is_none()
+                {
+                    return;
+                }
                 if let Some(f) = qualities_among(k.filter.as_ref(), g, ctx) {
                     k.filter = Some(f);
                 }
@@ -2990,9 +2999,9 @@ fn mentions_library(f: &Filter) -> bool {
     }
 }
 
-/// "Each color among [objects]" / "each mana value among [objects]" as a protection
-/// quality (CR 702.16h): one quality per color or mana value the objects have, evaluated
-/// for the granting ability (`ctx`).
+/// "Each color among [objects]" / "each mana value among [objects]" / "each color that's
+/// not in your commander's color identity" as a protection quality (CR 702.16h): one
+/// quality per color or mana value, evaluated for the granting ability (`ctx`).
 fn qualities_among(f: Option<&Filter>, g: &Game, ctx: &Ctx) -> Option<Filter> {
     match f? {
         Filter::SharesColor(sel) if matches!(**sel, Sel::All(_)) => {
@@ -3021,6 +3030,16 @@ fn qualities_among(f: Option<&Filter>, g: &Game, ctx: &Ctx) -> Option<Filter> {
             Some(Filter::Or(
                 mvs.into_iter()
                     .map(|n| Filter::ManaValue(Cmp::Eq, Box::new(Value::c(n as i32))))
+                    .collect(),
+            ))
+        }
+        f if crate::kw::game_rules_4::is_outside_commander_identity(Some(f)) => {
+            let identity = crate::commander_rules::commanders_identity(g, ctx.controller)?;
+            Some(Filter::Or(
+                Color::ALL
+                    .iter()
+                    .filter(|c| !identity.contains(**c))
+                    .map(|c| Filter::Color(*c))
                     .collect(),
             ))
         }

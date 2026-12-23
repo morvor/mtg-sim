@@ -2374,8 +2374,13 @@ pub enum Condition {
     NotYourTurn,
     /// The spell was kicked / a particular additional or alternative cost was paid.
     CostPaid(SmolStr),
-    /// Spell was cast (for ETB "if you cast it").
+    /// The spell was cast, by whoever ("if it was cast"; "if you cast it" is this in
+    /// [`Condition::ByYou`]).
     WasCast,
+    /// "If you cast it [from your hand]": this is true of how the spell was cast, and it's
+    /// the controller of this ability who cast it, not one who only gained control of the
+    /// spell (Aethersnatch; CR 601.2a, 608.3a).
+    ByYou(Box<Condition>),
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
     /// "You put a card onto the battlefield / into your hand this way", about the previous

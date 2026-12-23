@@ -33,6 +33,31 @@ fn still_there(g: &Game, e: Entity) -> bool {
     }
 }
 
+/// Whether a target is an object the text describes ("a spell that targets a creature",
+/// "whenever a creature you control becomes the target of a spell"): a description with a card
+/// type or subtype but no zone, and without the word "card" or "spell", means a permanent (CR
+/// 109.2), not a creature card in a graveyard or a creature spell. So does "a commander you
+/// control" (CR 903.3d).
+pub(crate) fn described_object(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    fn mentions(f: &Filter, what: fn(&Filter) -> bool) -> bool {
+        match f {
+            Filter::And(v) | Filter::Or(v) => v.iter().any(|x| mentions(x, what)),
+            f => what(f),
+        }
+    }
+    if let Filter::Or(alternatives) = f {
+        return alternatives.iter().any(|x| described_object(g, id, x, ctx));
+    }
+    let typed = |f: &Filter| matches!(f, Filter::Type(_) | Filter::Subtype(_) | Filter::Commander);
+    let elsewhere = |f: &Filter| {
+        f.zone().is_some() || matches!(f, Filter::Card | Filter::PermanentCard | Filter::In(_))
+    };
+    if mentions(f, typed) && !mentions(f, elsewhere) && g.obj(id).zone != Zone::Battlefield {
+        return false;
+    }
+    g.matches(id, f, ctx)
+}
+
 fn target_matches(
     g: &Game,
     e: Entity,
@@ -42,7 +67,9 @@ fn target_matches(
 ) -> bool {
     still_there(g, e)
         && match e {
-            Entity::Object(o) => objects.as_ref().is_some_and(|f| g.matches(o, f, ctx)),
+            Entity::Object(o) => objects
+                .as_ref()
+                .is_some_and(|f| described_object(g, o, f, ctx)),
             Entity::Player(p) => players
                 .as_ref()
                 .is_some_and(|f| g.player_filter_matches(f, p, ctx)),

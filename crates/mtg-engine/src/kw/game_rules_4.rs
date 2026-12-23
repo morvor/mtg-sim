@@ -15,11 +15,17 @@ use crate::types::*;
 use smol_str::SmolStr;
 
 /// `Filter::Custom` name: an object with a color that isn't in the color identity of the
-/// commanders of the player the filter is evaluated for (for a protection ability, the
-/// protected permanent's controller). Matches nothing if that player has no commander:
-/// the quality is undefined and the ability does nothing (CR 903.4f).
+/// commanders of the player the filter is evaluated for. Matches nothing if that player has
+/// no commander: the quality is undefined and the ability does nothing (CR 903.4f). As the
+/// quality of a protection ability an effect grants, it becomes those colors as it's
+/// granted, for the player whose effect it is (`layers::qualities_among`).
 pub const COLOR_OUTSIDE_COMMANDER_IDENTITY: &str =
     "game rules:has a color outside your commander's color identity";
+
+/// Whether `f` is [`COLOR_OUTSIDE_COMMANDER_IDENTITY`].
+pub fn is_outside_commander_identity(f: Option<&crate::ability::Filter>) -> bool {
+    matches!(f, Some(crate::ability::Filter::Custom(n)) if n == COLOR_OUTSIDE_COMMANDER_IDENTITY)
+}
 
 /// `Effect::Custom` prefix: "you may activate ~'s loyalty ability N more times this turn"
 /// (`game rules:more loyalty activations:N`): N more activations this turn of the source's

@@ -1419,6 +1419,11 @@ fn cast_status_clause(c: &str, b: &mut Option<&mut Builder>) -> Option<Condition
                     cast_from(&w, zone_phrase(z)?, yours(z))
                 }
             };
+            // (A spell whose casting made the ability trigger: the trigger says who cast it.)
+            let cond = match w {
+                Whose::TriggerSpell => cond,
+                _ => Condition::ByYou(Box::new(cond)),
+            };
             return Some(if neg { not(cond) } else { cond });
         }
     }

@@ -47,6 +47,14 @@ const LIMIT: usize = 1_000;
 /// differently.
 const MORE: usize = 100;
 
+/// A chain that deals this much damage and has come around counts as endless, too: it grows
+/// each time around, by doubling perhaps (Furnace of Rath), and what ends it can make that
+/// many tokens or counters, or draw that many cards.
+const LARGE: i32 = 10_000;
+
+/// [`MORE`], once a chain is [`LARGE`].
+const MORE_LARGE: usize = 10;
+
 /// How often players are told to choose differently without anything running out before the
 /// game is a draw whatever else they could choose.
 const MOST_STOPS: usize = 1_000;
@@ -70,6 +78,8 @@ struct Performed {
     triggered: usize,
     /// What was left of the prevention and replacement effects that are used up.
     left: Left,
+    /// The damage it is about.
+    amount: i32,
     /// The least damage an instruction leading to it was about, or it is.
     least: i32,
     /// Whose instruction it is.
@@ -264,6 +274,7 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
         events: g.events.len(),
         triggered: 0,
         left: what_is_left(g),
+        amount: ctx.event.as_ref().map_or(0, |i| i.amount),
         least: ctx.event.as_ref().map_or(i32::MAX, |i| i.amount),
         controller: ctx.controller,
         choices: vec![],
@@ -304,15 +315,16 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
 }
 
 /// If `new` is caught in a loop, the instructions of its last round, the latest first: from
-/// the last one that began in the same state (or, in a chain that reached [`LIMIT`], was the
-/// same but for the amount).
+/// the last one that began in the same state (or, in a chain that reached [`LIMIT`] or is
+/// [`LARGE`], was the same but for the amount).
 fn last_round(f: &FollowupLoop, new: &mut Performed) -> Option<Vec<usize>> {
     let mut chain: Vec<usize> = f.chain(new.cause).collect();
     let state = |i: &usize| f.begun[*i].state == new.state;
     let about = |i: &usize| f.begun[*i].about == new.about;
     let (last, first) = if let Some(last) = chain.iter().position(state) {
         (last, chain.iter().rposition(state))
-    } else if new.length >= LIMIT {
+    } else if new.length >= LIMIT || grew_large(f, new, &chain) {
+        new.length = new.length.max(LIMIT);
         let last = chain.iter().position(about);
         (
             last.unwrap_or(chain.len() - 1),
@@ -321,10 +333,20 @@ fn last_round(f: &FollowupLoop, new: &mut Performed) -> Option<Vec<usize>> {
     } else {
         return None;
     };
-    new.loop_from
-        .get_or_insert(chain[first.unwrap_or(chain.len() - 1)]);
+    // (A loop inside a wider one that started earlier: the choices made since the wider one
+    // began are open, too.)
+    let first = chain[first.unwrap_or(chain.len() - 1)];
+    new.loop_from = Some(new.loop_from.map_or(first, |f| f.min(first)));
     chain.truncate(last + 1);
     Some(chain)
+}
+
+/// Whether the chain `chain` led to `new`, about a [`LARGE`] amount, by growing each time it
+/// came around: the instruction is one of the chain's, with more damage. One a player just
+/// chose differently in gets [`MORE_LARGE`] more to end.
+fn grew_large(f: &FollowupLoop, new: &Performed, chain: &[usize]) -> bool {
+    let smaller = |i: &usize| f.begun[*i].about == new.about && f.begun[*i].amount < new.amount;
+    new.amount >= LARGE && new.length < LIMIT - MORE_LARGE && chain.iter().any(smaller)
 }
 
 /// Who must choose differently before the loop `new` begins another round of, after `round`,
@@ -561,8 +583,9 @@ pub(crate) fn chose(g: &mut Game, p: PlayerId, question: impl Hash, answers: usi
         if !given.is_some_and(|v| v.contains_key(&picked)) {
             // They chose differently.
             f.breaker = None;
-            let length = &mut f.begun[me].length;
-            *length = (*length).min(LIMIT - MORE);
+            let me = &mut f.begun[me];
+            let more = if me.amount >= LARGE { MORE_LARGE } else { MORE };
+            me.length = me.length.min(LIMIT - more);
         }
     }
     f.begun[me].choices.push(Choice {

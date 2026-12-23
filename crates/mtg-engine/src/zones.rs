@@ -37,6 +37,10 @@ pub struct ZoneState {
     /// Library cards that were revealed as the top card and then stopped being revealed
     /// (CR 401.6).
     pub unrevealed: Vec<ObjectId>,
+    /// Library cards that became new objects as they were revealed on top again (CR 401.6):
+    /// each as the object it was before ([`revealed_again`]).
+    #[serde(default)]
+    pub revealed_again: Vec<ObjectId>,
     /// The top card of each library its owner may currently look at because of an effect
     /// ("you may look at the top card of your library any time", CR 401.5).
     pub looked_top: Vec<(PlayerId, ObjectId)>,
@@ -1173,6 +1177,7 @@ pub fn update_revealed_tops(g: &mut Game) {
         if let Some(i) = g.zones.unrevealed.iter().position(|x| *x == top) {
             g.zones.unrevealed.remove(i);
             let new = g.create_incarnation(top, Zone::Library(p));
+            g.zones.revealed_again.push(top);
             if let Some(slot) = g.players[p.idx()].library.iter_mut().find(|x| **x == top) {
                 *slot = new;
             }
@@ -1203,6 +1208,23 @@ pub fn update_revealed_tops(g: &mut Game) {
         .filter(|id| g.is_live(*id) && matches!(g.obj(*id).zone, Zone::Library(_)))
         .collect();
     g.zones.unrevealed = live;
+    let mut again = std::mem::take(&mut g.zones.revealed_again);
+    again.retain(|id| matches!(g.obj(g.current(*id)).zone, Zone::Library(_)));
+    g.zones.revealed_again = again;
+}
+
+/// The object the card `o` is now, if all that happened to it is that it was revealed as the
+/// top card of its library again (CR 401.6): it hasn't moved, so an instruction about it
+/// ("the rest") still finds it. Not once it was shuffled or reordered (CR 701.20d).
+pub(crate) fn revealed_again(g: &Game, mut o: ObjectId) -> ObjectId {
+    while let Some(next) = g
+        .obj(o)
+        .next
+        .filter(|_| g.zones.revealed_again.contains(&o))
+    {
+        o = next;
+    }
+    o
 }
 
 /// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no

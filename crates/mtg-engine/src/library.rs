@@ -434,6 +434,9 @@ pub(crate) fn place_rest(
     ctx: &mut Ctx,
 ) -> Vec<ObjectId> {
     if rest_to.zone != ZoneKind::Library {
+        // (One revealed on top again since is still one of them, CR 401.6.)
+        let now = |c: &ObjectId| crate::zones::revealed_again(g, *c);
+        let rest: Vec<ObjectId> = rest.iter().map(now).collect();
         return g.move_to_destination(rest, rest_to, ctx);
     }
     // (Cards rearranged in their library stay the same objects, CR 400.7, except revealed
