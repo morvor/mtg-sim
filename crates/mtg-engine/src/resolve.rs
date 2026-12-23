@@ -4678,7 +4678,9 @@ pub fn player_filter_const(p: PlayerId) -> PlayerFilter {
 }
 
 /// Whether `e` and the instruction after it are "If you do, [A]. If you don't, [B]." (Ravenous
-/// Vampire): two answers to one question, so what A did doesn't change the answer for B.
+/// Vampire): two answers to one question, so what A did doesn't change the answer for B. The
+/// other order offers something else when the first offer isn't taken ("you may pay {G}, {W},
+/// or {U}", Isu the Abominable), and what follows asks about that.
 fn both_answers(e: &Effect, next: Option<&Effect>) -> bool {
     let answer = |e: &Effect| match e {
         Effect::If { cond, .. } => match cond {
@@ -4688,10 +4690,7 @@ fn both_answers(e: &Effect, next: Option<&Effect>) -> bool {
         },
         _ => None,
     };
-    match (answer(e), next.and_then(answer)) {
-        (Some(a), Some(b)) => a != b,
-        _ => false,
-    }
+    answer(e) == Some(true) && next.and_then(answer) == Some(false)
 }
 
 /// Whether `e` is a reflexive trigger ("When you do, ..."), possibly after what it notes.
