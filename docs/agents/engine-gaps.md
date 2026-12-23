@@ -2827,8 +2827,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     (register `put-a-card-this-way-asks-where-it-went`) (S).
   - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U}),
     Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
-  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
-    `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
+  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
+    `prev_happened` in two places without clearing `only_started`. No card needs either.
   - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
     having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
     keeps such a land from being chosen) (S).
@@ -2914,3 +2914,18 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   hand, Torgaar under Yasharn, Explosive Singularity with tapped creatures. Fix: `cost_needs::need_of` for the part.
 - **Two costs that remove counters are judged separately** (S; the cast is refused, nothing is paid). Hierophant Bio-Titan cast with
   Falco Spara, Pactweaver or Dawnhand Dissident: with 8 lands and 2 counters it's listed and 2 are offered, one too many.
+
+## Left by the review of research-settled-1, point 1 (Dec 23)
+
+- **"As ~ enters" instructions no printed card has are followed while the entry is still being worked out** (S). What such an
+  effect has players do is recorded and done as the permanent enters (`entry_actions.rs`; register
+  `entries-worked-out-before-anything-moves`) for every printed wording: sacrifice, return, exile, discard, mill, remove or
+  put counters, turn face down, lose or pay life, an emblem, day and night. "As ~ enters, create a token", "draw a card",
+  "you gain N life", "destroy ...", "tap ..." and "shuffle ..." compile too and would happen at once: record them
+  (`entry_actions::instruct`) when a card prints one.
+- **Two gaps of the replacement comparison's harness, older than the item** (S; `replace_log.rs`). Two records are left "to triage" by its
+  random-pool games (`mtg-sim --random-decks --random-pool <the names "mtg-replace-compare pool" writes> --games 200 --seed 11`, logged with
+  `MTG_REPLACE_LOG`); neither is a disagreement about the rules. (1) The log gives the reference only the top 10 cards of each library
+  (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
+  by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
+  (Naga Fleshcrafter): log that it's gone.

@@ -20,10 +20,11 @@
 //! batch (CR 603.2c) at that point.
 //!
 //! Every instruction, nested ones included, still ends the current batch of simultaneous
-//! events ([`Game::end_event_batch`]): an "instead" instruction run for one object in the
-//! middle of an event that affects several (a replacement effect applied while all
-//! creatures are destroyed) starts a new batch. Keeping such an event in one batch is a
-//! matter of simultaneity, not of when triggers are checked.
+//! events ([`Game::end_event_batch`]): keeping an event in one batch is a matter of
+//! simultaneity, not of when triggers are checked. The instructions that replace one of
+//! several simultaneous events (Kalitas, Traitor of Ghet's "instead exile that card and
+//! create ...", applied while all creatures are destroyed) are part of that event (CR
+//! 614.6), so `Game::do_instead` keeps them in its batch.
 //!
 //! An atomic action that itself consists of steps the rules perform one after another
 //! (amass: create an Army, then put counters on it, CR 701.47a) calls
