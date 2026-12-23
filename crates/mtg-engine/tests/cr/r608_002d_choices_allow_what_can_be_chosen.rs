@@ -119,9 +119,9 @@ fn cards_with_a_limited_total_are_offered_up_to_the_most_that_keep_it() {
     supported("Moorland Rescuer");
     // "When this creature dies, return any number of other creature cards with total power X
     // or less from your graveyard to the battlefield, where X is this creature's power." It's
-    // 4: powers 2, 1, 3 and 6. An answer of more than can be chosen keeps those that go
-    // together, in the order chosen.
-    for answer in [vec![0, 1], vec![0, 3, 1, 2]] {
+    // 4: powers 2, 1, 3 and 6 (which isn't offered: it's more than 4 alone). An answer of
+    // more than can be chosen keeps those that go together, in the order chosen.
+    for answer in [vec![0, 1], vec![0, 2, 1]] {
         let mut t = TestGame::new(2);
         let cards = ["Grizzly Bears", "Llanowar Elves", "Hill Giant", "Craw Wurm"]
             .map(|c| t.graveyard(P0, c));
@@ -135,7 +135,7 @@ fn cards_with_a_limited_total_are_offered_up_to_the_most_that_keep_it() {
         let of_cards = |c: &(usize, u32, u32)| c.2 > 0 && c.0 >= 3;
         let got: Vec<_> = choices(&t, "").into_iter().filter(of_cards).collect();
         assert_eq!(got.len(), 1, "{got:?}");
-        assert_eq!((got[0].1, got[0].2), (0, 2));
+        assert_eq!(got[0], (3, 0, 2));
         let returned = cards.map(|c| t.on_battlefield(c));
         assert_eq!(returned, [true, true, false, false], "{answer:?}");
         assert_eq!(t.zone(cards[3]), Zone::Graveyard(P0));
