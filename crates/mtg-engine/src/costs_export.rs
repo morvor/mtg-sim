@@ -162,7 +162,7 @@ pub fn take() -> Vec<J> {
 }
 
 // ---------------------------------------------------------------------------
-// Capture of the cost changes (hooks in `total_cost_and_x`, `CostChanges::add`, the
+// Capture of the cost changes (hooks in `total_cost_reduced`, `CostChanges::add`, the
 // keyword reductions)
 // ---------------------------------------------------------------------------
 
@@ -190,6 +190,14 @@ pub(crate) fn begin_total() {
 /// Stops capturing.
 pub(crate) fn end_total() {
     CAPTURE.with(|c| c.set(false));
+}
+
+/// Runs `f`, which goes over changes already captured once more, without capturing them.
+pub(crate) fn uncaptured<R>(f: impl FnOnce() -> R) -> R {
+    let was = CAPTURE.with(|c| c.replace(false));
+    let r = f();
+    CAPTURE.with(|c| c.set(was));
+    r
 }
 
 /// The total cost just determined, before the ways of paying its hybrid and Phyrexian
@@ -350,7 +358,7 @@ pub(crate) fn x_next_spell(
             let cost_payable =
                 crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
             begin_total();
-            let _ = g.total_cost_and_x(p, id, chars, opt, n as u32, extra);
+            let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();
             let (effects, skip) = take_changes();
             Ok(json!({
@@ -1215,7 +1223,7 @@ pub(crate) fn cast_determined(
             note(Err("commander tax".into()));
         }
         // The changes the way it's cast brings: generic increases and reductions applied
-        // with the others (`total_cost_and_x`).
+        // with the others (`total_cost_reduced`).
         let mut changes = changes;
         // (The same for X one more than offered, `x_next`.)
         let mut way: Vec<J> = Vec::new();

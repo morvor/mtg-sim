@@ -203,18 +203,20 @@ fn mana_an_effect_lets_be_paid_with_life_still_counts_for_the_minimum() {
     }
     // Vault Skirge ({1}{B/P}) with {B} announced for {B/P}: that's one mana of the three,
     // which K'rrik still lets 2 life pay. With 2 life announced for {B/P} itself, it's no
-    // mana, so three are left to pay.
-    for (way, mana) in [(1, 2), (2, 3)] {
+    // mana, so three are left to pay. Left to the payment, it's {B}, which can be paid.
+    for (way, mana) in [(None, 2), (Some(1), 2), (Some(2), 3)] {
         let mut t = TestGame::new(2);
         t.battlefield(P1, "Trinisphere");
         t.battlefield(P0, "K'rrik, Son of Yawgmoth");
         t.lands(P0, "Wastes", 4);
         let before = untapped(&t, P0);
         let skirge = t.hand(P0, "Vault Skirge");
-        t.answer(P0, DecisionKind::Option, Answer::Index(way));
+        if let Some(i) = way {
+            t.answer(P0, DecisionKind::Option, Answer::Index(i));
+        }
         t.cast(P0, skirge).go();
-        assert_eq!(t.life(P0), 18, "way {way}");
-        assert_eq!(untapped(&t, P0), before - mana, "way {way}");
+        assert_eq!(t.life(P0), 18, "way {way:?}");
+        assert_eq!(untapped(&t, P0), before - mana, "way {way:?}");
     }
 }
 

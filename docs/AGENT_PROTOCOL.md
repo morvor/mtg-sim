@@ -533,3 +533,7 @@ Compatible additions to version 1:
   nonland cards"; "you may pay {1}{G} any number of times" is one
   `choose_number` (it was a yes-or-no question and another for each payment).
 * 2026-12-23: the `min` of a repeatable `optional_cost` can be more than 0 (it was always 0).
+* 2026-12-23: a hybrid symbol of a spell's or ability's cost whose half changes its total
+  cost once cost reductions apply (CR 601.2b, 601.2f) is asked about (`choose_option`,
+  "How will you pay {2/U}?") as the spell or ability is proposed, before its targets; any
+  other hybrid symbol is asked about as the cost is paid, as before.

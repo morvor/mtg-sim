@@ -683,7 +683,7 @@ fn choosing_no_modes_is_among_the_sets_offered() {
     assert_eq!(sets, Some(rabbits));
     // The default: one mode.
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Rabbit").len(), 1);
+    assert_eq!(t.named_on_battlefield("Rabbit Token").len(), 1);
 }
 
 #[test]
