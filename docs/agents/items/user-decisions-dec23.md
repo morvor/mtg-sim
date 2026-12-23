@@ -69,6 +69,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 28 | Norn's Decree with shared team turns | switch: the player whose attack caused the trigger draws | "I agree with 27-30", Dec 23 |
 | 29 | `counter-choice-excludes-what-cant-have-them` (Eye of Doom, Mikey & Mona) | switch: a permanent that can't have counters can be chosen | "I agree with 27-30", Dec 23 |
 | 30 | `end-of-combat-on-your-next-turn-without-combat` | switch: Brazen Cannonade's permission ends as the postcombat main phase begins | "I agree with 27-30", Dec 23 |
+| 31 | `entering-counter-addition-goes-to-the-controllers-part` (row 22 of the briefs) | switch: with tribute counters alone the extra counter is the opponent's (as the engine does already; the question put to the user said otherwise and was corrected the same day); when both players put counters on the entering creature, its controller chooses whose part gets the extra one | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
+| 37 | `until-end-of-turn-whenever-abilities-last-the-turn` | researched further (docs/agents/reports/until-end-of-turn-triggers-dec23.md): keep, about 75%; put to the user again | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
+| 38 | `one-or-more-events-with-a-party-out-of-range` | keep, and mark as unresolvable by the current rules | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
+| 39 | `put-a-card-this-way-asks-where-it-went` | keep (its gaps in engine-gaps.md are to be fixed) | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
+| 40 | `planned-mana-goes-to-the-player-paying` | keep | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
 
 ## Notes
 

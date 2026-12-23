@@ -1,4 +1,4 @@
-# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-30 (and later answers)
+# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-40 (and later answers)
 
 The answers with the user's words are in docs/agents/items/user-decisions-dec23.md, "answered in fives" (never edit it; implement every row there that no earlier item has, items 1-5 and 8-10 being
 user-decisions-dec23-c's); the evidence, the "cleaner form" and the reach are in docs/agents/reports/online-research-dec23-2/ (skeptic files, then arch files). Set each entry to "Decided by the user, Dec 23"
@@ -25,4 +25,6 @@ with their words and the sources; keep the old reading under Alternatives.
     current rule settles), so a later CR update or ruling makes someone look at them again (mention it in docs/NEW_SET.md's CR step).
 27. Counters put by different players at once (skeptic_1, case 6b): one event with a part for each player. 28. Norn's Decree (skeptic_1, case 7): the player whose attack caused the trigger.
 29. Eye of Doom and Mikey & Mona (skeptic_2, case 5b). 30. Brazen Cannonade without a combat (skeptic_2, case 6b): ends as the postcombat main phase begins.
+31. `entering-counter-addition-goes-to-the-controllers-part`: the entering creature's controller chooses which player's part gets the extra counter when there are two; one part alone takes it, as now.
+37. Stays as it is unless user-decisions-dec23.md says otherwise by then; add the new evidence to the entry. 38. Keep, marked unresolvable like 26. 39. and 40. Keep: "Decided by the user".
 Merge user-decisions-dec23-c first if it has landed. Reviewer at effort max. Land in chunks. Re-sweep the cards touched (`--names`, --threads 2). Notify.
