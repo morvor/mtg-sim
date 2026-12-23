@@ -434,8 +434,89 @@ fn could_produce_counts_the_mana_an_ability_would_make() {
 }
 
 #[test]
+fn could_produce_counts_abilities_that_arent_mana_abilities() {
+    cr!("106.7", "106.12", "605.1a", "605.1b", "603.4");
+    ruling!(
+        "Reflecting Pool",
+        "Reflecting Pool checks the effects of all mana-producing abilities of lands you control"
+    );
+    ruling!(
+        "Deathrite Shaman",
+        "Because the first ability requires a target, it is not a mana ability."
+    );
+    ruling!(
+        "Radha, Heir to Keld",
+        "Radha's triggered ability is not a mana ability because it doesn't trigger from another mana ability."
+    );
+    ruling!(
+        "Flamecache Gecko",
+        "Flamecache Gecko’s first ability isn’t a mana ability."
+    );
+    let pool_makes = |t: &mut TestGame| {
+        let pool = t.battlefield(P0, "Reflecting Pool");
+        t.settle();
+        let mut v = mtg_engine::mana_abilities::could_produce(&t.g, pool);
+        v.sort();
+        v
+    };
+    // Crumbling Vestige: "When this land enters, add one mana of any color." and "{T}: Add {C}."
+    // (Reflecting Pool beside it makes any color, or {C}: https://apps.magicjudges.org/forum/topic/25604/,
+    // Nathan Long, rules NetRep, April 13, 2016.) Branch of Vitu-Ghazi: "When this land is turned
+    // face up, add two mana of any one color. Until end of turn, you don't lose this mana as steps
+    // and phases end."
+    for land in ["Crumbling Vestige", "Branch of Vitu-Ghazi"] {
+        let mut t = TestGame::new(2);
+        let bolt = t.hand(P0, "Lightning Bolt");
+        t.battlefield(P0, land);
+        assert_eq!(pool_makes(&mut t), [W, U, B, R, G, C], "{land}");
+        t.cast(P0, bolt).target(P1).go();
+        t.resolve();
+        assert_eq!(t.life(P1), 17);
+    }
+    // "If a land is tapped for mana, it produces {B} instead of any other type and amount."
+    // (Contamination) is about the mana ability only, so Squandered Resources ("Sacrifice a land:
+    // Add one mana of any type the sacrificed land could produce.") makes any color, but not {C}.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Contamination");
+    let vestige = t.battlefield(P0, "Crumbling Vestige");
+    t.settle();
+    let mut v = mtg_engine::mana_abilities::could_produce(&t.g, vestige);
+    v.sort();
+    assert_eq!(v, [W, U, B, R, G]);
+
+    // Ashaya, Soul of the Wild: "Nontoken creatures you control are Forest lands in addition to
+    // their other types." Deathrite Shaman: "{T}: Exile target land card from a graveyard. Add one
+    // mana of any color." Radha, Heir to Keld: "Whenever Radha attacks, you may add {R}{R}."
+    // Flamecache Gecko: "When this creature enters, if an opponent lost life this turn, add
+    // {B}{R}."
+    let with_ashaya = |creature: &str| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Ashaya, Soul of the Wild");
+        t.battlefield(P0, creature);
+        t
+    };
+    let mut t = with_ashaya("Deathrite Shaman");
+    assert_eq!(pool_makes(&mut t), [W, U, B, R, G]);
+    // Its {T} ability doesn't tap it for mana (CR 106.12), so Contamination doesn't change that.
+    t.battlefield(P1, "Contamination");
+    t.settle();
+    let shaman = t.named_on_battlefield("Deathrite Shaman")[0];
+    let mut v = mtg_engine::mana_abilities::could_produce(&t.g, shaman);
+    v.sort();
+    assert_eq!(v, [W, U, B, R, G]);
+    let mut t = with_ashaya("Radha, Heir to Keld");
+    assert_eq!(pool_makes(&mut t), [R, G]);
+    let mut t = with_ashaya("Flamecache Gecko");
+    assert_eq!(pool_makes(&mut t), [G]);
+    t.g.lose_life(P1, 1);
+    t.settle();
+    assert_eq!(pool_makes(&mut t), [B, R, G]);
+}
+
+#[test]
 fn could_produce_ignores_what_x_in_a_cost_could_be() {
     cr!("106.7");
+    interp!("could-produce-with-an-x-in-the-cost");
     ruling!(
         "Reflecting Pool",
         "Reflecting Pool checks the effects of all mana-producing abilities of lands you control, but it doesn't check their costs."

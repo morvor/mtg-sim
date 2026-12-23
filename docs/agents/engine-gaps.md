@@ -962,7 +962,8 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   too. Left: a creature convoked or improvised for the spell is still in the planner's sacrifice
   pools (`pay_mana` leaves it out when the cost is paid, so such a plan can fail and be reversed;
   convoke's default choice doesn't count the sacrifices either), a chain of consumers taking
-  each other's permanents in an order other than the one `exec_key` gives isn't found, and the plan
+  each other's permanents in an order other than the one `exec_key` gives isn't found (**fixed,
+  engine-fixes-dec23's review**: `Planner::in_order`), and the plan
   for a cost's mana doesn't keep what the cost's own other parts sacrifice: Bone Splinters ({B},
   "As an additional cost to cast this spell, sacrifice a creature.") with Phyrexian Altar and one
   creature is offered and the cast reversed (on origin too), and since the repeats Fling ({1}{R})
@@ -1017,7 +1018,8 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   Incubation Druid without a counter as three mana (13 cards); the condition now picks the branch
   (`if_branch`). Tests: `mana_of_any_one_color_is_planned_as_one_color`,
   `a_mana_abilitys_instead_is_planned_by_its_condition`. Left: a chain of consumers taking each
-  other's permanents in an order other than `exec_key`'s isn't found (optional part 5, not done); an
+  other's permanents in an order other than `exec_key`'s isn't found (optional part 5, not done;
+  **fixed, engine-fixes-dec23's review**: `Planner::in_order`); an
   object tapped for one planned cost and then sacrificed for a later one (tap an Elf for Heritage
   Druid, then sacrifice it to Phyrexian Altar) isn't planned (under-offered, never reversed); the
   castable-spells list still assumes every convoke or improvise candidate is tapped and none is also
@@ -1855,7 +1857,8 @@ says; nothing else of the list.
 
 - **GI24. The payment planner and repeatable mana abilities**: fixed by small-fixes-7 and small-fixes-8 (the entry
   "Residual: a repeatable mana ability is planned at most once per payment" above). What small-fixes-8 left (a chain
-  of consumers in another order than `exec_key`'s; an object tapped for one planned cost and sacrificed for a later
+  of consumers in another order than `exec_key`'s, fixed by engine-fixes-dec23's review; an object tapped for one planned
+  cost and sacrificed for a later
   one; the castable list's convoke and restricted-mana optimism, `castability-is-optimistic`): open, under that entry
   ("Add one mana of each of two different colors" planned as any colors, and per-object sources planned without the
   replacement effects and triggered mana abilities of tapping them: fixed by engine-fixes-dec23).
@@ -2427,11 +2430,20 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   keeps units of one type together as runs (`Production`, `OneType`), so Relic of Sauron, Gilded Lotus, Sage of the
   Maze, Axebane Guardian and the rest are multiplied exactly, and the ability's own choice follows the plan
   (`ManaSource::planned`, `Game::mana_planned`). Tests: `tests/cr/r106_012b_multiplied_mana_payment_plans.rs`.
-- **What's left of the mana that pays a filter's cost** (pre-existing; found by engine-fixes-dec23). `plan_with_filter`
-  plans the filter's cost and the rest of the payment apart, and mana left over from the sources tapped for the
-  first isn't counted for the second: with Mana Reflection, a Plains and Mystic Gate make {W}{W} and then
-  {W}{W}{U}{U} for one of those {W}, but {W}{W}{W}{U}{U} isn't planned (an underestimate; no plan has mana that
-  can't be made). The same goes for any source of several mana paying a filter's cost. Size: S.
+- **What's left of the mana that pays a filter's cost.** **Fixed (engine-fixes-dec23's review, Dec 23):** the cost of a
+  mana ability that costs mana is planned together with the rest of the payment (`mana_abilities/filters.rs`), which also
+  mends what planning them apart did wrong: a filter's cost took the first sources there were, even those the rest needed
+  (Izzet Signet with a Forest and a Swamp for {G}{U}{R}), and a filter was planned to make what it made before its cost
+  took what it counts (Nykthos and a creature sacrificed for its {2}). Tests: `tests/cr/r605_filter_mana_abilities.rs`.
+- **One mana ability that costs mana per payment** (pre-existing; engine-fixes-dec23's review, which compared the
+  planner with a search of every way to pay). A payment that needs two (Izzet Signet and Golgari Signet for {U}{R}{B}{G}
+  with two lands) isn't found, so an agent has to activate one of them with priority first. That search found three
+  more kinds of payment the planner misses: one where a mana ability is made to make less (Tolarian Academy under
+  Damping Sphere, once an artifact is sacrificed so that it makes one {U}), one where an object tapped for one planned
+  cost is then sacrificed for another (Springleaf Drum's creature; the register's
+  `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
+  sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
+  Heart of the Wilds with Phyrexian Altar). Underestimates; no plan has mana that can't be made. Size: M.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
@@ -2445,6 +2457,11 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   Rasputin, the Oneiromancer), and those whose cost collects evidence, forages or untaps another permanent (Cryptex,
   Thornvault Forager, Benthic Explorers). Size: S each. ("Activate only as an instant" and "only as a sorcery" can't be
   met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.)
+- **Snowfall's mana isn't planned** (pre-existing; found by the same review among the 71 supported cards with a triggered
+  "whenever ... is tapped for mana" ability). "Its controller may add an additional {U}" is optional, and
+  `triggered_mana_units` counts only what an ability adds for sure, so an automatic payment of a cumulative upkeep cost
+  taps an Island for each {U} (and asks as each is tapped whether to add the other): with an Island and two {U} to pay, the
+  player has to tap the Island first. An underestimate. Size: S.
 - **An effect that changes only some of the types an ability chooses among** (pre-existing; the same comparison):
   Processing Plant's "{W}, {U}, {B}, or {C}" under Hall of Gemstone ("instead of any other color") is planned as the
   chosen color, without its {C}; likewise a Plains that adds one mana of any color (Chromatic Lantern) targeted by

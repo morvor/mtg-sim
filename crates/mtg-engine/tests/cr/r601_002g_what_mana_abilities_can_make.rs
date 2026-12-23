@@ -179,8 +179,46 @@ fn a_counter_an_ability_puts_first_counts_for_its_mana() {
 }
 
 #[test]
+fn a_land_that_leaves_as_it_makes_mana_is_used_last_and_once() {
+    cr!("601.2g", "605.3a", "605.3b", "118.3", "602.5b");
+    let last_counter = |t: &mut TestGame, land: ObjectId, kind: &str, n: u32| {
+        t.g.objects[land.0 as usize].counters.clear();
+        t.g.add_counters(Entity::Object(land), kind, n, None);
+        t.g.objects[land.0 as usize].tapped = false;
+        t.settle();
+    };
+    // Peat Bog: "{T}, Remove a depletion counter from this land: Add {B}{B}. If there are no
+    // depletion counters on this land, sacrifice it." It's one of the lands Temple of the False
+    // God needs: "{T}: Add {C}{C}. Activate only if you control five or more lands."
+    let mut t = TestGame::new(2);
+    let bog = put(&mut t, P0, "Peat Bog");
+    put(&mut t, P0, "Temple of the False God");
+    t.lands(P0, "Swamp", 2);
+    last_counter(&mut t, bog, "depletion", 1);
+    check(&t, &["{B}{B}{B}{B}"], &["{C}"]);
+    t.lands(P0, "Swamp", 1);
+    check(
+        &t,
+        &["{C}{C}{B}{B}{B}{B}{B}"],
+        &["{C}{C}{B}{B}{B}{B}{B}{B}"],
+    );
+    // Gemstone Mine ("{T}, Remove a mining counter from this land: Add one mana of any color. If
+    // there are no mining counters on this land, sacrifice it.") is sacrificed to Squandered
+    // Resources ("Sacrifice a land: Add one mana of any type the sacrificed land could
+    // produce.") once it's tapped, unless its last counter made that mana.
+    let mut t = TestGame::new(2);
+    put(&mut t, P0, "Squandered Resources");
+    let mine = put(&mut t, P0, "Gemstone Mine");
+    last_counter(&mut t, mine, "mining", 2);
+    check(&t, &["{W}{U}"], &["{W}{U}{B}"]);
+    last_counter(&mut t, mine, "mining", 1);
+    check(&t, &["{W}"], &["{W}{U}"]);
+}
+
+#[test]
 fn a_mana_ability_that_exiles_or_exerts_its_source_pays_as_a_last_resort() {
     cr!("601.2g", "605.3a", "118.3", "701.43a", "113.6m");
+    interp!("source-exiled-or-exerted-for-mana-last");
     // Ether: "{T}, Exile this artifact: Add {U}. When you next cast an instant or sorcery spell
     // this turn, copy that spell. You may choose new targets for the copy."
     let mut t = TestGame::new(2);

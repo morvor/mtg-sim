@@ -1576,6 +1576,18 @@ pub(crate) fn mana_activated(src: ObjectId, uid: u64, mana: &[ManaType]) {
     });
 }
 
+/// Runs `f`, which activates mana abilities on a copy of the game to look ahead, without
+/// noting them for the payment under way.
+pub(crate) fn untracked<R>(f: impl FnOnce() -> R) -> R {
+    if !recording() {
+        return f();
+    }
+    let pending = with_rec(|r| r.pending.take()).flatten();
+    let out = f();
+    with_rec(|r| r.pending = pending);
+    out
+}
+
 /// The payment of the pending record ended: `paid` is the engine's payment (or why it
 /// failed), `otherwise` what convoke, improvise and the like tapped.
 pub(crate) fn paid(g: &Game, paid: Result<&PaidCost, &str>, otherwise: &[ObjectId]) {

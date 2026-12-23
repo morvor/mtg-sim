@@ -209,9 +209,9 @@ fn a_random_order_on_the_bottom_of_a_library_uses_that_players_own_randomness() 
     // order doesn't depend on the game's randomness (which the other players use too).
     interp!("seeded-randomness");
     use mtg_engine::testing::*;
-    // Cards that leave the cards in the library as they're looked at (`library::place_rest`,
-    // `dig_steps::rearrange`, Niv-Mizzet Reborn's own procedure) and that exile them first
-    // (discover, cascade), so that they're put into the library (`zones.rs`).
+    // Cards that leave the cards in the library as they're looked at or revealed
+    // (`dig_steps::rearrange`, `library::place_rest`, Niv-Mizzet Reborn's own procedure) and that
+    // exile them first (discover, cascade), so that they're put into the library (`zones.rs`).
     let bottom = |spell: &str, lands: &[(&str, usize)], seed: u64, key: u64| -> Vec<String> {
         let mut t = TestGame::with_config(
             2,
@@ -241,6 +241,7 @@ fn a_random_order_on_the_bottom_of_a_library_uses_that_players_own_randomness() 
     for (spell, lands) in [
         ("Once Upon a Time", &[("Forest", 2)][..]),
         ("Commune with Spirits", &[("Forest", 1)]),
+        ("Yuna's Whistle", &[("Forest", 3)]),
         ("Niv-Mizzet Reborn", &each),
         ("Bloodbraid Elf", &[("Taiga", 4)]),
         ("Geological Appraiser", &[("Mountain", 4)]),
