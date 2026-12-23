@@ -136,7 +136,8 @@ afterwards).
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
-   `land-played-this-way-enters-tapped-is-ordered`,
+   `land-played-this-way-enters-tapped-is-ordered` (no longer: since research-settled-1 such
+   a land enters tapped in either order in ours too),
    `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
    entering together, some with a cost paid as they enter, which ours has enter at the same
    time and the reference's reading 3 one after another, and Kalitas's Zombie with the

@@ -71,9 +71,6 @@ pub struct EtbInfo {
     /// have, links included (abilities a copy effect gives are linked per copy effect,
     /// CR 607.5, 707.7).
     pub copy_effect: Option<u32>,
-    /// It enters tapped because the effect having it enter as a copy says so ("enter tapped as
-    /// a copy of", Vesuva).
-    pub copy_tapped: bool,
     /// Continuous effects that apply to it before the copy effect it enters with
     /// (`copy_of`), in the order they apply: the copy effects it was to enter with before a
     /// later "enter as a copy" replacement chose something else to copy (Body Double entering
@@ -151,10 +148,6 @@ pub struct EtbInfo {
     /// It applies as the permanent enters (CR 611.2e), with a later timestamp than the
     /// permanent's own static abilities (CR 613.7n).
     pub with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
-    /// How it was to enter before any replacement effect was applied to that: what the
-    /// spell, ability or rule putting it onto the battlefield says ("tapped", "with a
-    /// finality counter on it"; see [`EtbInfo::kept_through_instead`]).
-    pub as_instructed: Option<Box<EtbInfo>>,
 }
 
 impl EtbInfo {
@@ -240,48 +233,21 @@ impl EtbInfo {
         out
     }
 
-    /// What the permanent keeps when an effect of its own, or of what it copies, replaces its
-    /// entering and puts it onto the battlefield after all ("If this land would enter,
-    /// sacrifice two untapped lands instead. If you do, put this land onto the battlefield.",
-    /// Lotus Vale, or Vesuva copying it): how what puts it there has it enter (tapped, with a
-    /// counter on it, as the spell it was, CR 400.7d; register
-    /// `replaced-entry-is-the-entry-as-modified`) and the copy effect it was to enter with
-    /// (`instead-of-entering-keeps-the-copy`). Not what other replacement effects had added
-    /// (`land-played-this-way-enters-tapped-is-ordered`), but it isn't tapped if one had it
-    /// enter untapped.
-    fn kept_through_instead(&self) -> EtbInfo {
-        let instructed = self.as_instructed.as_deref().cloned().unwrap_or_default();
-        EtbInfo {
-            tapped: self.tapped && (self.copy_tapped || instructed.tapped),
-            copy_of: self.copy_of,
-            copy_exceptions: self.copy_exceptions.clone(),
-            copy_extras: self.copy_extras.clone(),
-            copy_values: self.copy_values.clone(),
-            copy_effect: self.copy_effect,
-            copy_tapped: self.copy_tapped,
-            before_copy: self.before_copy.clone(),
-            // (Cursed Mirror has become a copy for the turn.)
-            as_enters_effects: self
-                .as_enters_effects
-                .iter()
-                .filter(|e| e.layer1.is_some())
-                .cloned()
-                .collect(),
-            ..instructed
-        }
-    }
-
-    /// How it enters when an effect that replaces its entering puts it onto the battlefield
-    /// after all: with what it keeps ([`EtbInfo::kept_through_instead`]) and what that
-    /// effect's own instruction says of it (`said`; "put this land onto the battlefield":
-    /// only who puts it there).
-    pub(crate) fn put_there_instead(&self, said: EtbInfo) -> EtbInfo {
-        let mut etb = self.kept_through_instead();
-        etb.tapped |= said.tapped;
-        etb.counters.extend(said.counters);
-        etb.counters_by.extend(said.counters_by);
-        etb.controller = said.controller.or(etb.controller);
-        etb
+    /// How it enters when an effect of its own, or of what it copies, replaces its entering and
+    /// puts it onto the battlefield after all ("If this land would enter, sacrifice two untapped
+    /// lands instead. If you do, put this land onto the battlefield.", Lotus Vale, or Vesuva
+    /// copying it): as was settled before that effect was applied, by the instruction putting
+    /// it there (tapped, with a counter on it, as the spell it was, CR 400.7d; register
+    /// `replaced-entry-is-the-entry-as-modified`), by a copy effect
+    /// (`instead-of-entering-keeps-the-copy`) or by another replacement effect
+    /// (`settled-entry-survives-its-own-instead`), and with what that effect's own instruction
+    /// says of it (`said`; "put this land onto the battlefield": only who puts it there).
+    pub(crate) fn put_there_instead(mut self, said: EtbInfo) -> EtbInfo {
+        self.tapped |= said.tapped;
+        self.counters.extend(said.counters);
+        self.counters_by.extend(said.counters_by);
+        self.controller = said.controller.or(self.controller);
+        self
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -1155,11 +1121,6 @@ impl Game {
                     depth += 1;
                     parts_of = None;
                     continue;
-                }
-            }
-            if let ReplEvent::Move(m) = &mut ev {
-                if m.to == Zone::Battlefield && m.etb.as_instructed.is_none() {
-                    m.etb.as_instructed = Some(Box::new(m.etb.clone()));
                 }
             }
             let mut results = match ev {
@@ -2982,7 +2943,6 @@ impl Game {
                     // "Enter tapped as a copy of": only as a copy (Vesuva's rulings).
                     if tapped {
                         m.etb.tapped = true;
-                        m.etb.copy_tapped = true;
                     }
                 } else {
                     // It copies nothing this way: the exceptions of the copy effect this

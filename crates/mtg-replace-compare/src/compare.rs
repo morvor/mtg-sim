@@ -737,24 +737,6 @@ fn registered_reading(
             }
         }
     }
-    // A land played with a permission whose terms say it enters tapped, whose own effect
-    // replaced the play after the tapped term was applied: ours untapped, the reference's
-    // modified event carried on (`land-played-this-way-enters-tapped-is-ordered`).
-    {
-        let (oa, ob) = multiset_diff(ours, theirs);
-        let tapped_only = matches!((oa.as_slice(), ob.as_slice()),
-            ([N::Move { obj: a, to: ta, tapped: false, counters: ca, controller: la, copy_of: pa, back: ba }],
-             [N::Move { obj: b, to: tb, tapped: true, counters: cb, controller: lb, copy_of: pb, back: bb }])
-            if a == b && ta == "battlefield" && ta == tb && ca == cb && la == lb && pa == pb && ba == bb);
-        let permission = ref_applied
-            .iter()
-            .any(|a| a.starts_with("Lightstall Inquisitor") || a.starts_with("Kaldring"));
-        let own_replaced = ref_applied.iter().any(|a| a.ends_with("] replaced"));
-        if tapped_only && permission && own_replaced && findings.iter().all(|f| f.kind == "events")
-        {
-            return Some("land-played-this-way-enters-tapped-is-ordered");
-        }
-    }
     // A life floor that looked at the life the same damage event gains: only the life
     // lost (and so the life total afterwards) differs, for a player who gains life in it.
     // (The reference's floor may have reduced the loss to nothing: no event, 119.10.)
