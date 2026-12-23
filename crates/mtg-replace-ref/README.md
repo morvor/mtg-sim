@@ -585,6 +585,55 @@ library's cards that are entering aren't milled or exiled (614.13b).
       results of damage are worked out last. This is the reference's own arrangement.
     (Until replace-ref-update both were worked out as the replacement effect was applied.)
 
+26. **How often a prevention effect's additional effect happens** (615.5) for damage dealt
+    at the same time. Its amount is always all the damage it's about that was prevented.
+    - *One-use, on a source* ("The next time target creature would deal damage this turn",
+      Awe Strike; Ria Ivor, Shadowbane): once, over all recipients. The effect prevents "the
+      next instance of damage from that source, regardless of how much damage that is"
+      (615.8), which for damage dealt simultaneously (510.2) is one, whoever it's dealt to:
+      Ria Ivor's is "the next time target creature would deal combat damage to one or more
+      players". 615.13 speaks of a prevention effect "applied to one or more simultaneous
+      damage events", and life gained "equal to the number" of something "is gained as one
+      event" (Ajani's Pridemate's ruling). 2 to a blocker and 4 to a player are one gain of
+      6. (The work item also quotes rules managers' and judges' answers to this effect, on
+      Awe Strike with Heartless Hidetsugu and on Channel Harm; they aren't in `data/`, and
+      weren't read for this.)
+    - *One-use, on a recipient* ("The next time a source of your choice would deal damage to
+      you", Reverse Damage, Deflecting Palm): once; it's one source's damage to one player.
+    - *A shield of N damage* (615.7: Refraction Trap, Divine Deflection, Vengeful Archon) or
+      *for the turn* (Chant of Vitu-Ghazi, Channel Harm), from a resolved spell or ability:
+      once each time it prevents damage, over all sources and recipients. "You gain life
+      each time that shield prevents 1 or more damage" (Chant of Vitu-Ghazi's ruling);
+      "you might choose to prevent the next 2 damage it would deal to you and the next 1
+      damage it would deal to a creature you control", and "as part of that same prevention
+      effect, Refraction Trap deals its damage" (Refraction Trap's). That these are one
+      deal of 3, not of 2 and 1, is this reference's reading of them, with 615.13. The other
+      side: 616.1 has each player or permanent's controller apply the effect to their own
+      damage, and no ruling adds up two recipients' amounts.
+    - *A static ability* ("If damage would be dealt to this creature", Undergrowth
+      Champion, Oathsworn Knight, the Phantoms): once for each recipient, for the damage from
+      all sources ("its prevention effect will apply once to all that damage"). No rule or
+      ruling counts the additional effects of one over several recipients; Vigor's counters
+      ("on that creature") have to be per recipient, and 615.10 has a static ability "apply
+      separately to damage from other applicable events". For Hostility (one spell damaging
+      two opponents) 615.13 could as well make it once; the tokens are as many either way.
+      "If a source would deal damage" (Nine Lives, `prevent_each`): once for each source.
+    - *Damage that can't be prevented* (615.12): a static ability's happens "only once per
+      source of damage" (Unstable Footing's and Leyline of Punishment's rulings), so a
+      Phantom Tiger dealt such damage by two creatures loses two counters, and one more for
+      all the damage prevented at the same time. The other side: "only once" may be meant
+      just to rule out trying again (615.12a), and Undergrowth Champion's later ruling, "once
+      to all that damage", isn't limited to damage that can be prevented; that would remove
+      one. The reference follows the rulings that are about such damage. They're about
+      static abilities: a resolved effect's (it "will still work (if possible)") happens
+      once, as above.
+    - Whatever the kind, an additional effect about the recipient ("that creature":
+      `event_recipient`, `event_player`, `event_object`) happens for each recipient, and one
+      about the source of damage to a player (`event_object` is then the source;
+      Comeuppance's "to that creature") for each source.
+    (Until replace-ref-update it was once for each recipient, for every kind but
+    `prevent_each`.)
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -616,7 +665,9 @@ the same damage event, CR 120.4d with both its examples (reading 23; `life_floor
 attempted draw isn't a card drawn, CR 121.1 (reading 13); a player losing and leaving the
 game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5, 800.4a–b,
 800.4h (readings 10 and 24; `leaving_the_game`); a static ability's "you" as the current
-controller of its object, CR 109.5 (reading 24; `leaving_the_game`); two "sacrifice a
+controller of its object, CR 109.5 (reading 24; `leaving_the_game`); how often a prevention
+effect's additional effect happens, CR 615.5, 615.8, 615.12 (reading 26;
+`additional_effects`); two "sacrifice a
 permanent" in one step (reading 3;
 `simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
 "a player has N or less life" (Lakeside Shack):
@@ -641,7 +692,8 @@ incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
 `cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
 nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
 damage it prevents to one recipient at the same time, not once per damage event
-(Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings;
+(Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings; since
+replace-ref-update a resolved effect's once for all recipients, reading 26;
 `cr615::r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_several_sources`).
 Fixed by nversion-replacement-3's review: 616.1g for a destruction and the zone change it
 is (reading 9; `cr616::r616_1g_a_destruction_contains_the_zone_change_it_is`), and an
@@ -721,6 +773,10 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 
 ## What it doesn't cover
 
+- Loops of prevention effects: damage dealt by a prevention's additional effect keeps the
+  effects already applied to the damage prevented (614.5), so two Channel Harms on each
+  other's creatures stop after one round, with the last damage dealt. Channel Harm's ruling
+  has them form a loop that a player breaks, and "no damage will be dealt in either case".
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
   614.14 (linked "exiled with" abilities), 614.17a/b (can't-effects on costs) — no
   events for them in the model. Of 614.17d, the "can't" effects that modify *how* a

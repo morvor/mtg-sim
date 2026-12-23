@@ -287,10 +287,8 @@ struct Engine<'a> {
     /// A player won or lost: nothing more happens (CR 104.1).
     game_over: bool,
     /// The additional effects of prevention effects (CR 615.5) waiting for the rest of
-    /// the step (innermost last): one per effect and recipient, for all the damage
-    /// it prevented to that recipient in the step (Undergrowth Champion's, Oathsworn
-    /// Knight's and Phantom Tiger's rulings: damage from several sources at once, "its
-    /// prevention effect will apply once to all that damage").
+    /// the step (innermost last), each for all the damage of the step it's about (see
+    /// [`happens_once_for`]).
     thens: Vec<Vec<PendingThen>>,
     /// Life gained for each damage event a `prevent_each` effect prevents, to join the
     /// damage event (see [`gains_life`]).
@@ -312,11 +310,45 @@ struct Engine<'a> {
 struct PendingThen {
     effect: Effect,
     cx: Ctx,
-    recipient: Target,
+    /// See [`happens_once_for`].
+    about: (Option<Target>, Option<ObjectId>),
     at: Pending,
     total: u32,
     /// The life it has a player gain was put into the damage event.
     gained: bool,
+}
+
+/// Which of the damage dealt at the same time a `prevent` effect has its additional effect
+/// happen once for: the damage to one recipient, from one source, or (`None`) to all of them,
+/// from all of them (README reading 26).
+/// - From a resolved spell or ability ("the next time target creature would deal damage",
+///   "the next 3 damage", "all damage ... this turn"): all of it, "the next instance of damage
+///   from that source" (CR 615.8, 615.13), unless the additional effect is about the
+///   recipient ("that creature").
+/// - From a static ability ("if damage would be dealt to this creature"): the damage to one
+///   recipient (Undergrowth Champion's ruling: "will apply once to all that damage"), but
+///   "once per source of damage" for damage that can't be prevented (Leyline of
+///   Punishment's).
+///
+/// An additional effect about the source of damage to a player (`ObjExpr::EventObject`)
+/// happens for each source.
+fn happens_once_for(
+    origin: &Origin,
+    then: &[Template],
+    source: ObjectId,
+    recipient: Target,
+    preventable: bool,
+) -> (Option<Target>, Option<ObjectId>) {
+    let is_static = matches!(origin, Origin::Static { .. });
+    let (affected, object) = then
+        .iter()
+        .map(Template::refers_to_event)
+        .fold((false, false), |a, b| (a.0 || b.0, a.1 || b.1));
+    let about_source = object && matches!(recipient, Target::Player(_));
+    (
+        (is_static || affected || object).then_some(recipient),
+        (about_source || is_static && !preventable).then_some(source),
+    )
 }
 
 /// A prevention effect's additional effect that is part of the damage event rather than
@@ -1233,7 +1265,7 @@ impl<'a> Engine<'a> {
             self.join(&mut queue, results);
         }
         // The prevention effects' additional effects, right after the step (CR 615.5),
-        // each once for what it prevented to each recipient.
+        // each once for the damage it's about.
         for t in self.thens.pop().unwrap_or_default() {
             let (Action::Prevent { then, .. } | Action::PreventEach { then, .. }) =
                 &t.effect.action
@@ -2032,6 +2064,7 @@ impl<'a> Engine<'a> {
             Action::Prevent { amount: how, then } | Action::PreventEach { amount: how, then } => {
                 let each = matches!(eff.action, Action::PreventEach { .. });
                 let Event::Damage {
+                    source,
                     amount,
                     preventable,
                     recipient,
@@ -2071,8 +2104,8 @@ impl<'a> Engine<'a> {
                 if let Event::Damage { amount, .. } = &mut p.ev {
                     *amount -= n;
                 }
-                // CR 615.5: the rest of the effect happens right after; once for all the
-                // damage it prevents to this recipient at the same time (see `thens`).
+                // CR 615.5: the rest of the effect happens right after; not for each of the
+                // damage events it applies to at the same time, unless it's `each`.
                 if !then.is_empty() && each {
                     let steps: Vec<Vec<Pending>> = then
                         .iter()
@@ -2085,10 +2118,10 @@ impl<'a> Engine<'a> {
                         self.gains.extend(gains);
                     }
                 } else if !then.is_empty() {
+                    let about = happens_once_for(&eff.origin, then, source, recipient, preventable);
                     let waiting = self.thens.last_mut().and_then(|v| {
-                        v.iter_mut().find(|x| {
-                            x.effect.id == eff.id && x.recipient == recipient && !x.gained
-                        })
+                        v.iter_mut()
+                            .find(|x| x.effect.id == eff.id && x.about == about && !x.gained)
                     });
                     match waiting {
                         Some(x) => x.total = x.total.saturating_add(n),
@@ -2096,7 +2129,7 @@ impl<'a> Engine<'a> {
                             Some(v) => v.push(PendingThen {
                                 effect: eff.clone(),
                                 cx,
-                                recipient,
+                                about,
                                 at: p.clone(),
                                 total: n,
                                 gained: false,

@@ -21,7 +21,7 @@ fn lifelinker(s: &mut S, id: ObjectId, controller: PlayerId) {
 
 /// Awe Strike: "The next time target creature would deal damage this turn, prevent that
 /// damage. You gain life equal to the damage prevented this way."
-fn awe_strike(s: &mut S, eff: EffectId, target: ObjectId, you: PlayerId) {
+pub fn awe_strike(s: &mut S, eff: EffectId, target: ObjectId, you: PlayerId) {
     s.eff(
         Effect::resolved(
             eff,

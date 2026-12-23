@@ -1,6 +1,7 @@
 //! Tests of the replacement/prevention reference: every example of CR 614–616 and the
 //! rulings of replacement-heavy cards.
 
+mod additional_effects;
 mod cards_copies;
 mod cards_counters;
 mod cards_counters_by;
