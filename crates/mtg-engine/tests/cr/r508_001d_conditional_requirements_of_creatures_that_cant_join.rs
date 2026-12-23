@@ -158,6 +158,7 @@ fn a_creature_a_restriction_keeps_out_doesnt_hold_back_the_others() {
 fn a_limited_attack_goes_to_the_creatures_required_to_attack() {
     cr!("508.1c", "508.1d");
     interp!("conditional-attack-requirements-in-force");
+    interp!("required-attacker-takes-a-limited-place");
     // Ekundu Cyclops: "If a creature you control attacks, this creature also attacks if
     // able." As in 508.1d's example, the other creature can't attack in its place.
     let mut t = TestGame::new(2);
@@ -282,6 +283,7 @@ fn a_limited_attack_goes_to_the_creatures_required_to_attack() {
 fn a_creature_that_attacks_only_alone_isnt_excused_from_leaving_room() {
     cr!("508.1c", "508.1d");
     interp!("conditional-attack-requirements-in-force");
+    interp!("required-attacker-takes-a-limited-place");
     // The three questions about these cards in Cranial Insertion's "Legally Blocked"
     // (https://www.cranial-insertion.com/article/58, 2006-02-20). With Ekundu Cyclops and
     // Hurloon Minotaur, "attacking with only the Minotaur is illegal, but anything else goes."
@@ -410,6 +412,7 @@ fn a_creature_that_attacks_only_with_others_joins_if_they_can_too() {
 fn a_creature_attacks_another_player_to_leave_room_for_one_that_cant() {
     cr!("508.1c", "508.1d");
     interp!("conditional-attack-requirements-in-force");
+    interp!("required-attacker-takes-a-limited-place");
     // P1 controls War's Toll and Crawlspace; P2's Vow of Duty on the Giant: "Enchanted
     // creature ... can't attack you or planeswalkers you control." The Giant can attack
     // only P1, whom two others attack: one of them could attack P2 instead.

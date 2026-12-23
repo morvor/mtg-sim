@@ -891,6 +891,30 @@ fn parse_leading_if<'a>(l: &'a str, b: &mut Builder) -> Option<(Condition, &'a s
     Some((cond, rest))
 }
 
+/// "~ gets +2/+1 and creatures you control gain haste until end of turn": the duration at
+/// the end of the sentence is that of both halves (CR 611.2a), not of the second one only.
+fn share_duration(first: &mut Effect, first_text: &str, second_text: &str) {
+    if first_text.contains("until ")
+        || first_text.contains("this turn")
+        || !second_text.ends_with(" until end of turn")
+    {
+        return;
+    }
+    if let Effect::Modify { mods, duration, .. } = first {
+        let gets_or_gains = |m: &Modification| {
+            matches!(
+                m,
+                Modification::ModifyPT(..)
+                    | Modification::AddKeyword(_)
+                    | Modification::AddAbility(_)
+            )
+        };
+        if matches!(duration, Duration::Permanent) && mods.iter().all(gets_or_gains) {
+            *duration = Duration::EndOfTurn;
+        }
+    }
+}
+
 /// Parses a clause, splitting on ", then " and " and " joins where both halves parse.
 pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
@@ -938,6 +962,9 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     .or_else(|| parse_clause(c, b))
                     .or_else(|| optional.then(|| parse_sentence(c, b)).flatten())
                 {
+                    if matches!(sep, ", and " | " and ") {
+                        share_duration(&mut ea, a, c);
+                    }
                     // "its owner draws that many cards and each other player loses that
                     // much life": other than the player the first half names.
                     let ec =

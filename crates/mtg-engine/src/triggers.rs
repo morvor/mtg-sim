@@ -2236,7 +2236,10 @@ impl Game {
                     controller,
                 },
             ) => {
-                if self.matches(*o, filter, &ctx) && self.player_rel_matches(*by, *controller, &ctx)
+                // "A creature you control" is a permanent, not a creature card in a graveyard
+                // or a creature spell that became a target (CR 109.2).
+                if crate::target_rules::described_object(self, *o, filter, &ctx)
+                    && self.player_rel_matches(*by, *controller, &ctx)
                 {
                     one(EventInfo {
                         object: Some(*o),

@@ -203,6 +203,31 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.battlefield(P1, "Crawlspace");
             t.attack(&[(a, pl(P1)), (b, pl(P1)), (c, pl(P1))], &[]);
         }),
+        // The reference's reading 24: a conditional requirement asks nothing of a creature
+        // that stays home because attacking has a cost or would break a limit on attackers.
+        ("War's Toll and Ghostly Prison, one attacker", |t| {
+            t.lands(P0, "Plains", 6);
+            let a = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P0, "Dauthi Slayer");
+            t.battlefield(P1, "War's Toll");
+            t.battlefield(P1, "Ghostly Prison");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        ("War's Toll and Silent Arbiter, one attacker", |t| {
+            let a = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P1, "War's Toll");
+            t.battlefield(P1, "Silent Arbiter");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        ("Viashino Bey and Ghostly Prison", |t| {
+            t.lands(P0, "Plains", 2);
+            let a = t.battlefield(P0, "Viashino Bey");
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Ghostly Prison");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
         // cards.rs silent_arbiter_blocks; cr_examples 508.1d.
         ("Silent Arbiter", |t| {
             let a = t.battlefield(P0, "Juggernaut");

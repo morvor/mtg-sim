@@ -1375,9 +1375,6 @@ impl Game {
             .flatten();
         let costs = self.total_costs_with(p, card, chars, opt, x, extra);
         costs.into_iter().any(|mut cost| {
-            if x > 0 {
-                cost = crate::kwa::bending::with_waterbend_x(cost, x);
-            }
             crate::cost_rules::spend_any_type(self, p, card, &mut cost);
             crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
             crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
@@ -2662,8 +2659,32 @@ impl Game {
             }
         }
         crate::costs_export::begin_total();
-        let (mut total, mut x_left) = self.total_cost_and_x(p, id, &chars, opt, x as u32, &extra);
+        let totals = self.total_costs(p, id, &chars, opt, x as u32, &extra, true);
         crate::costs_export::end_total();
+        let (mut total, mut x_left) = crate::activation_costs::choose_total(
+            self,
+            p,
+            Some(id),
+            totals,
+            |g, c| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c),
+            // (Not checked where a permission lets mana be spent some other way.)
+            |g, c| {
+                if crate::cost_rules::may_spend_any_type(g, p, id)
+                    || crate::cost_rules::may_spend_as_any_color(g, p, id)
+                    || opt.permission.is_some()
+                {
+                    return true;
+                }
+                let mut c = c.clone();
+                if let Some(m) = c.mana.as_mut() {
+                    *m = m.with_x(x as u32);
+                }
+                let mana_cost = chars.mana_cost.as_ref().filter(|_| opt.alt_cost.is_none());
+                crate::cast_rules::spend_permission(g, p, mana_cost, &mut c);
+                crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                g.can_pay_cost_optimistic(p, &c, Some(id), &chars)
+            },
+        );
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
         }
@@ -2949,6 +2970,20 @@ impl Game {
         extra: &Cost,
     ) -> Vec<Cost> {
         let cost = self.total_cost_and_x(p, card, chars, opt, x, extra).0;
+        self.raised_to_minimum_total(p, card, chars, opt, x, &cost)
+    }
+
+    /// `cost`, a total cost of the spell `card`, with the minimum total cost that applies to
+    /// it (Trinisphere), for each way of paying it depends on.
+    fn raised_to_minimum_total(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        x: u32,
+        cost: &Cost,
+    ) -> Vec<Cost> {
         let min = crate::cast_rules::minimum_spell_cost(
             self,
             p,
@@ -2959,8 +2994,8 @@ impl Game {
         // The generic mana of a waterbend cost is part of the total cost (CR 701.67b).
         let mut ctx = Ctx::new(Some(card), p);
         ctx.x = x as i32;
-        let waterbend = crate::kwa::bending::waterbend_generic(self, &cost, &ctx);
-        crate::cast_rules::raised_to_minimum(&cost, min.saturating_sub(waterbend))
+        let waterbend = crate::kwa::bending::waterbend_generic(self, cost, &ctx);
+        crate::cast_rules::raised_to_minimum(cost, min.saturating_sub(waterbend))
             .into_iter()
             .map(|(c, _)| c)
             .collect()
@@ -2980,6 +3015,23 @@ impl Game {
         x: u32,
         extra: &Cost,
     ) -> (Cost, u32) {
+        self.total_costs(p, card, chars, opt, x, extra, false)
+            .swap_remove(0)
+    }
+
+    /// [`Self::total_cost_and_x`], and with `every_order` the total costs the reductions
+    /// give in other orders after it (CR 601.2f, see `CostChanges::totals`).
+    #[allow(clippy::too_many_arguments)]
+    fn total_costs(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        x: u32,
+        extra: &Cost,
+        every_order: bool,
+    ) -> Vec<(Cost, u32)> {
         let mut cost = match &opt.alt_cost {
             Some(c) => c.clone(),
             None => Cost {
@@ -3184,24 +3236,37 @@ impl Game {
                 .reductions
                 .push(crate::activation_costs::Reduction::Generic(n));
         }
+        // That of "waterbend {X}" is part of the total cost too (CR 701.67b; X = 0 is left as
+        // it's written, for what asks whether the cost has one).
+        if x > 0 {
+            cost = crate::kwa::bending::with_waterbend_x(cost, x);
+        }
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&cost);
-        changes.apply(&mut cost, |i, cur, s| {
+        let half = |i: usize, cur: &ManaCost, s: ManaSymbol| {
             crate::cost_rules::chosen_half(self, card, i, cur, s)
-        });
-        crate::keyword_impls::cost_reductions_from_keywords(
-            self,
-            p,
-            card,
-            chars,
-            &opt.method,
-            &mut cost,
-            x,
-        );
-        let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
-        // Changes applied after all others.
-        crate::kw::global_spell_cost(self, p, card, &mut cost);
-        (cost, x_left)
+        };
+        let reduced = if every_order {
+            changes.totals(&cost, half)
+        } else {
+            vec![changes.least(&cost, half)]
+        };
+        let finish = |mut cost: Cost| {
+            crate::keyword_impls::cost_reductions_from_keywords(
+                self,
+                p,
+                card,
+                chars,
+                &opt.method,
+                &mut cost,
+                x,
+            );
+            let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
+            // Changes applied after all others.
+            crate::kw::global_spell_cost(self, p, card, &mut cost);
+            (cost, x_left)
+        };
+        reduced.into_iter().map(finish).collect()
     }
 
     // ------------------------------------------------------------------
@@ -3561,6 +3626,24 @@ impl Game {
         x: u32,
         alt: Option<&Cost>,
     ) -> (Cost, u32) {
+        self.ability_total_costs(p, src, a, act, stack, x, alt, false)
+            .swap_remove(0)
+    }
+
+    /// [`Self::ability_total_cost_and_x`], and with `every_order` the total costs the
+    /// reductions give in other orders after it (CR 601.2f, see `CostChanges::totals`).
+    #[allow(clippy::too_many_arguments)]
+    fn ability_total_costs(
+        &self,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+        act: &ActivatedAbility,
+        stack: Option<ObjectId>,
+        x: u32,
+        alt: Option<&Cost>,
+        every_order: bool,
+    ) -> Vec<(Cost, u32)> {
         let mut cost = match alt {
             Some(c) => crate::activation_costs::with_alternative(self, src, a, act, c),
             None => act.cost.clone(),
@@ -3570,6 +3653,11 @@ impl Game {
         let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
+        }
+        // That of "waterbend {X}" is part of the total cost too (CR 701.67b; X = 0 is left as
+        // it's written, for what asks whether the cost has one).
+        if x > 0 {
+            cost = crate::kwa::bending::with_waterbend_x(cost, x);
         }
         let mut changes = crate::activation_costs::CostChanges::default();
         let mut any_type = false;
@@ -3606,30 +3694,37 @@ impl Game {
         );
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&cost);
-        changes.apply(&mut cost, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
-        });
-        // Keyword rules that change the cost (power-up, CR 702.193a).
-        crate::kw::activation_cost(self, p, src, a, &mut cost);
-        if any_type {
-            crate::cost_rules::pay_with_any_mana(self, p, &mut cost, true);
-        }
-        let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
-        // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
-        let loyalty: Vec<i32> = cost
-            .parts
-            .iter()
-            .filter_map(|c| match c {
-                CostPart::Loyalty(n) => Some(*n),
-                _ => None,
-            })
-            .collect();
-        if loyalty.len() > 1 {
-            cost.parts.retain(|c| !matches!(c, CostPart::Loyalty(_)));
-            cost.parts
-                .insert(0, CostPart::Loyalty(loyalty.iter().sum()));
-        }
-        (cost, x_left)
+        let half =
+            |_: usize, cur: &ManaCost, s: ManaSymbol| crate::cost_rules::default_half(cur, s);
+        let reduced = if every_order {
+            changes.totals(&cost, half)
+        } else {
+            vec![changes.least(&cost, half)]
+        };
+        let finish = |mut cost: Cost| {
+            // Keyword rules that change the cost (power-up, CR 702.193a).
+            crate::kw::activation_cost(self, p, src, a, &mut cost);
+            if any_type {
+                crate::cost_rules::pay_with_any_mana(self, p, &mut cost, true);
+            }
+            let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
+            // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
+            let loyalty: Vec<i32> = cost
+                .parts
+                .iter()
+                .filter_map(|c| match c {
+                    CostPart::Loyalty(n) => Some(*n),
+                    _ => None,
+                })
+                .collect();
+            if loyalty.len() > 1 {
+                cost.parts.retain(|c| !matches!(c, CostPart::Loyalty(_)));
+                cost.parts
+                    .insert(0, CostPart::Loyalty(loyalty.iter().sum()));
+            }
+            (cost, x_left)
+        };
+        reduced.into_iter().map(finish).collect()
     }
 
     /// Activates an ability (CR 602.2) or mana ability (CR 605.3).
@@ -3860,8 +3955,16 @@ impl Game {
         ctx.x = x as i32;
         if act.is_mana_ability {
             // CR 605.3: pay costs, then resolve immediately without using the stack.
-            let (cost, x_left) =
-                self.ability_total_cost_and_x(p, src, a, act, None, x as u32, alt.as_ref());
+            let totals =
+                self.ability_total_costs(p, src, a, act, None, x as u32, alt.as_ref(), true);
+            let (cost, x_left) = crate::activation_costs::choose_total(
+                self,
+                p,
+                Some(src),
+                totals,
+                |_, c| vec![c.clone()],
+                |_, _| true,
+            );
             let spend = SpendContext {
                 is_ability: true,
                 card_types: src_chars.card_types,
@@ -3997,11 +4100,29 @@ impl Game {
         if !self.choose_modes_and_targets(id, &act.body, &mut ctx) {
             return Err(Illegal("no legal targets".into()));
         }
+        // An amount to divide that what a cost will unattach sets (CR 601.2d, 601.5).
+        let mut held = act.clone();
+        self.divide_before_costs(id, &mut held.cost, &ctx)?;
+        let act = &held;
         // Costs (CR 601.2f: with the targets chosen).
         crate::costs_export::begin_total();
-        let (mut cost, x_left) =
-            self.ability_total_cost_and_x(p, src, a, act, Some(id), x as u32, alt.as_ref());
+        let totals =
+            self.ability_total_costs(p, src, a, act, Some(id), x as u32, alt.as_ref(), true);
         crate::costs_export::end_total();
+        let (mut cost, x_left) = crate::activation_costs::choose_total(
+            self,
+            p,
+            Some(id),
+            totals,
+            |_, c| vec![c.clone()],
+            |g, c| {
+                let mut c = c.clone();
+                crate::cast_rules::activation_payable_otherwise(g, p, src, a, &mut c);
+                let mut ctx = ctx.clone();
+                ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+                g.can_pay_cost_optimistic_in(p, &c, Some(src), &src_chars, &ctx)
+            },
+        );
         crate::costs_export::total_open(&cost);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(src), Some(id), &mut cost);

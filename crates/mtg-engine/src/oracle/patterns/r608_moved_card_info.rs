@@ -18,7 +18,7 @@
 //!
 //! CR 608.2h has an effect use an object's last known information once it's "no longer in"
 //! the zone "it was expected to be in"; which zone that is for a card the effect itself
-//! moved, the CR doesn't say, and this follows the rulings (provisional register entry
+//! moved, the CR doesn't say, and this follows the rulings (register entry
 //! `returned-card-values-by-wording`).
 
 use super::FollowupPattern;
