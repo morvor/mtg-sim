@@ -300,8 +300,8 @@ fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() 
 }
 
 #[test]
-fn a_goaded_creature_under_wars_toll_takes_the_others_along() {
-    cr!("508.1d", "701.15b");
+fn a_creature_that_must_attack_under_wars_toll_takes_the_others_along() {
+    cr!("508.1d");
     interp!("requirements-of-creatures-unable-to-attack");
     // A creature that must attack, and War's Toll: all of them attack, on a wide board too.
     let p1 = Entity::Player(P1);

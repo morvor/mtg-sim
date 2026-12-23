@@ -1756,8 +1756,9 @@ impl Game {
         r
     }
 
-    /// Whether a "can't enter the battlefield" effect stops this move (CR 614.17d),
-    /// checking the object as it would exist on the battlefield.
+    /// Whether a "can't enter the battlefield" effect stops this move (CR 614.17d), checking
+    /// the object as it would exist on the battlefield, or, for an effect about cards in
+    /// other zones, the card as it is there.
     pub(crate) fn cant_enter(&mut self, m: &MoveEv) -> bool {
         // "[cards] in [zones] can't enter the battlefield": checked against the card in its
         // zone (CR 109.2a), whatever it would be on the battlefield, face down included

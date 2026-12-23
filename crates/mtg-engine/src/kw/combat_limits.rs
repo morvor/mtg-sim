@@ -17,6 +17,22 @@ pub const GOADED: &str = "restrictions:goaded";
 pub const EVEN_MANA_VALUE: &str = "restrictions:even_mana_value";
 pub const ODD_MANA_VALUE: &str = "restrictions:odd_mana_value";
 
+/// Whether an attack against `target` counts for a restriction on the number of attackers
+/// against some players or permanents ([`Restriction::MaxAttackersAgainst`]).
+pub(crate) fn counts_against(
+    g: &Game,
+    target: Entity,
+    player: &Option<PlayerFilter>,
+    object: &Option<Filter>,
+    ctx: &Ctx,
+) -> bool {
+    match (target, player, object) {
+        (Entity::Player(p), Some(pf), _) => g.player_filter_matches(pf, p, ctx),
+        (Entity::Object(o), _, Some(f)) => g.matches(o, f, ctx),
+        _ => false,
+    }
+}
+
 pub struct CombatLimits;
 
 impl KeywordRules for CombatLimits {
@@ -121,13 +137,7 @@ impl KeywordRules for CombatLimits {
                 Restriction::MaxAttackersAgainst { player, object, n } => {
                     let count = decl
                         .iter()
-                        .filter(|(_, t)| match (t, player, object) {
-                            (Entity::Player(p), Some(pf), _) => {
-                                g.player_filter_matches(pf, *p, &ctx)
-                            }
-                            (Entity::Object(o), _, Some(f)) => g.matches(*o, f, &ctx),
-                            _ => false,
-                        })
+                        .filter(|(_, t)| counts_against(g, *t, player, object, &ctx))
                         .count();
                     if count > *n as usize {
                         return false;

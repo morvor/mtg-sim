@@ -2482,10 +2482,28 @@ impl Game {
         crate::costs_export::begin_total();
         let totals = self.total_costs(p, id, &chars, opt, x as u32, &extra, true);
         crate::costs_export::end_total();
-        let (mut total, mut x_left) =
-            crate::activation_costs::choose_total(self, p, Some(id), totals, |g, c| {
-                g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c)
-            });
+        let (mut total, mut x_left) = crate::activation_costs::choose_total(
+            self,
+            p,
+            Some(id),
+            totals,
+            |g, c| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c),
+            // (Not checked where a permission lets mana be spent some other way.)
+            |g, c| {
+                if crate::cost_rules::may_spend_any_type(g, p, id)
+                    || crate::cost_rules::may_spend_as_any_color(g, p, id)
+                    || opt.permission.is_some()
+                {
+                    return true;
+                }
+                let mut c = c.clone();
+                if let Some(m) = c.mana.as_mut() {
+                    *m = m.with_x(x as u32);
+                }
+                crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                g.can_pay_cost_optimistic(p, &c, Some(id), &chars)
+            },
+        );
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
         }
@@ -3026,8 +3044,7 @@ impl Game {
         let reduced = if every_order {
             changes.totals(&cost, half)
         } else {
-            changes.apply(&mut cost, half);
-            vec![cost]
+            vec![changes.least(&cost, half)]
         };
         let finish = |mut cost: Cost| {
             crate::keyword_impls::cost_reductions_from_keywords(
@@ -3457,8 +3474,7 @@ impl Game {
         let reduced = if every_order {
             changes.totals(&cost, half)
         } else {
-            changes.apply(&mut cost, half);
-            vec![cost]
+            vec![changes.least(&cost, half)]
         };
         let finish = |mut cost: Cost| {
             // Keyword rules that change the cost (power-up, CR 702.193a).
@@ -3705,10 +3721,14 @@ impl Game {
             // CR 605.3: pay costs, then resolve immediately without using the stack.
             let totals =
                 self.ability_total_costs(p, src, a, act, None, x as u32, alt.as_ref(), true);
-            let (cost, x_left) =
-                crate::activation_costs::choose_total(self, p, Some(src), totals, |_, c| {
-                    vec![c.clone()]
-                });
+            let (cost, x_left) = crate::activation_costs::choose_total(
+                self,
+                p,
+                Some(src),
+                totals,
+                |_, c| vec![c.clone()],
+                |_, _| true,
+            );
             let spend = SpendContext {
                 is_ability: true,
                 card_types: src_chars.card_types,
@@ -3857,6 +3877,13 @@ impl Game {
             Some(id),
             totals,
             |_, c| vec![c.clone()],
+            |g, c| {
+                let mut c = c.clone();
+                crate::cast_rules::activation_payable_otherwise(g, p, src, a, &mut c);
+                let mut ctx = ctx.clone();
+                ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+                g.can_pay_cost_optimistic_in(p, &c, Some(src), &src_chars, &ctx)
+            },
         );
         crate::costs_export::total_open(&cost);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.

@@ -99,7 +99,7 @@ fn keep_trample_under_banding(state: &State, combat: &Combat, r: &mut Assignment
     }
 }
 
-/// `banding-assigner-may-trample-over` (provisional): when banding makes the defending
+/// `banding-assigner-may-trample-over`: when banding makes the defending
 /// player assign a blocked trampler's damage (702.22j), the engine lets them assign the
 /// excess beyond lethal damage to the player, planeswalker or battle it attacks (trample,
 /// 702.19b); the reference's reading 7 keeps it among the blockers. Shape: a damage

@@ -97,9 +97,9 @@ impl CostChanges {
     /// reductions in the order found).
     ///
     /// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any
-    /// order." This order leaves the least to pay; the player is asked when another total
-    /// is possible ([`CostChanges::totals`], register entry
-    /// `cost-reduction-order-asked-when-totals-differ`). Those that "can't reduce the mana in that
+    /// order." This order leaves the least to pay (but see [`CostChanges::least`]); the
+    /// player is asked when another total is possible ([`CostChanges::totals`], register
+    /// entry `cost-reduction-order-asked-when-totals-differ`). Those that "can't reduce the mana in that
     /// cost to less than one mana" go first, while the cost is largest, and among reductions
     /// by mana symbols, those that reduce "only the amount of colored mana you pay" before
     /// those whose colored symbols spill into generic mana (CR 118.7b–c), the "{G} less
@@ -120,9 +120,21 @@ impl CostChanges {
         }
     }
 
+    /// The cost the reductions leave of `cost` by default: the least mana any order can
+    /// leave. That's what [`CostChanges::apply`]'s order leaves, except of a cost with
+    /// {2/color} symbols or a waterbend cost (see [`CostChanges::order_matters`]).
+    pub fn least(&self, cost: &Cost, half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half) -> Cost {
+        if self.generic_or_colored_first_matters(cost) {
+            return self.totals(cost, half).swap_remove(0);
+        }
+        let mut least = cost.clone();
+        self.apply(&mut least, half);
+        least
+    }
+
     /// The different costs the reductions can leave of `cost`, applied in any order (CR
-    /// 601.2f), the one [`CostChanges::apply`] leaves first, then the others, those that
-    /// leave the least mana to pay first.
+    /// 601.2f): the least mana to pay first (of those that leave as little, the one
+    /// [`CostChanges::apply`] leaves).
     pub fn totals(
         &self,
         cost: &Cost,
@@ -130,10 +142,10 @@ impl CostChanges {
     ) -> Vec<Cost> {
         /// The most partly reduced costs looked at (a few reductions make a few dozen).
         const MOST: usize = 4000;
-        let mut cheapest = cost.clone();
-        self.apply(&mut cheapest, &half);
-        if !self.order_matters() {
-            return vec![cheapest];
+        let mut usual = cost.clone();
+        self.apply(&mut usual, &half);
+        if !self.order_matters(cost) {
+            return vec![usual];
         }
         let key = |c: &Cost| (mana_amount(c), format!("{c:?}"));
         let first = self.first_hybrid_symbols();
@@ -165,22 +177,48 @@ impl CostChanges {
                 open.push((applied, next));
             }
         }
-        others.remove(&key(&cheapest));
-        std::iter::once(cheapest)
-            .chain(others.into_values())
-            .collect()
+        others.remove(&key(&usual));
+        let mut all: Vec<Cost> = std::iter::once(usual).chain(others.into_values()).collect();
+        // (A stable sort.)
+        all.sort_by_key(mana_amount);
+        all
     }
 
-    /// Whether the order of the reductions can change what they leave: one that keeps at
-    /// least one mana in the cost with one that doesn't, or one that reduces only colored
-    /// mana with one whose colored symbols spill into generic mana.
-    fn order_matters(&self) -> bool {
+    /// Whether the order of the reductions can change what they leave of `cost`: one that
+    /// keeps at least one mana in the cost with one that doesn't, one that reduces only
+    /// colored mana with one whose colored symbols spill into generic mana, or one by
+    /// generic mana with one by mana symbols where both can reduce the same part of the
+    /// cost, or one of them more parts than the other.
+    fn order_matters(&self, cost: &Cost) -> bool {
         let floor = |r: &Reduction| matches!(r, Reduction::GenericMinOne(_));
         let colored_only = |r: &Reduction| matches!(r, Reduction::Mana(_, true));
         let spills =
             |r: &Reduction| matches!(r, Reduction::Colored(..) | Reduction::Mana(_, false));
         let any = |f: &dyn Fn(&Reduction) -> bool| self.reductions.iter().any(f);
-        any(&floor) && any(&|r| !floor(r)) || any(&colored_only) && any(&spills)
+        any(&floor) && any(&|r| !floor(r))
+            || any(&colored_only) && any(&spills)
+            || self.generic_or_colored_first_matters(cost)
+    }
+
+    /// Whether what the reductions leave of `cost` can depend on whether one by an amount
+    /// of generic mana comes before one by mana symbols: with a {2/color} symbol (Reaper
+    /// King), which either can reduce, and with a waterbend cost, whose generic mana only
+    /// the first can.
+    fn generic_or_colored_first_matters(&self, cost: &Cost) -> bool {
+        let two_hybrid = |m: &ManaCost| {
+            m.symbols
+                .iter()
+                .any(|s| matches!(s, ManaSymbol::TwoHybrid(_)))
+        };
+        (cost.mana.as_ref().is_some_and(two_hybrid) || waterbend_generic(cost) > 0)
+            && self
+                .reductions
+                .iter()
+                .any(|r| matches!(r, Reduction::Generic(_) | Reduction::GenericMinOne(_)))
+            && self
+                .reductions
+                .iter()
+                .any(|r| matches!(r, Reduction::Colored(..) | Reduction::Mana(..)))
     }
 
     /// For each reduction, how many hybrid symbols the ones found before it have.
@@ -243,12 +281,15 @@ impl Reduction {
 /// the cheapest first. If they differ, `p` chooses one; by default, the cheapest. They're
 /// compared, and shown, with the minimum total cost `raised` applies to them after the
 /// reductions (Trinisphere; one cost for each way of paying the symbols it depends on).
+/// Only the cheapest and those `payable` says could be paid are offered, as for optional
+/// costs: a total the player can't pay would only reverse the spell or ability (CR 734.1).
 pub fn choose_total(
     g: &mut Game,
     p: PlayerId,
     source: Option<ObjectId>,
     totals: Vec<(Cost, u32)>,
     raised: impl Fn(&Game, &Cost) -> Vec<Cost>,
+    payable: impl Fn(&Game, &Cost) -> bool,
 ) -> (Cost, u32) {
     let mut different: Vec<(Cost, u32)> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -256,7 +297,7 @@ pub fn choose_total(
     for t in totals {
         let ways = raised(g, &t.0);
         let key = format!("{ways:?}");
-        if !seen.contains(&key) {
+        if !seen.contains(&key) && (different.is_empty() || ways.iter().any(|c| payable(g, c))) {
             labels.push(match &ways[..] {
                 [one] => total_label(one),
                 _ => total_label(&t.0),

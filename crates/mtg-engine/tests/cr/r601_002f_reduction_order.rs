@@ -226,3 +226,56 @@ fn no_order_is_asked_when_a_minimum_total_cost_makes_the_totals_equal() {
     assert!(orders_asked(&t).is_empty());
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
 }
+
+#[test]
+fn a_generic_reduction_doesnt_take_a_two_color_symbol_a_colored_one_could() {
+    cr!("601.2f", "107.4e");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Reaper King ({2/W}{2/U}{2/B}{2/R}{2/G}) is free with Morophon naming Scarecrow ("...
+    // cost {W}{U}{B}{R}{G} less to cast"). Etherium Sculptor ("Artifact spells you cast cost
+    // {1} less to cast.") can take {1} of a {2/color} symbol first, which would leave {1};
+    // applied after Morophon, it leaves {0}: that's the total used, and with no mana to pay
+    // another one, nothing is asked.
+    for sculptor in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        choose_creature_type(&mut t, P0, "Scarecrow");
+        t.enter(P0, "Morophon, the Boundless");
+        if sculptor {
+            t.battlefield(P0, "Etherium Sculptor");
+        }
+        let k = t.hand(P0, "Reaper King");
+        let r = t.cast(P0, k).try_go();
+        assert!(r.is_ok(), "Etherium Sculptor {sculptor}: {r:?}");
+        assert!(orders_asked(&t).is_empty());
+    }
+}
+
+#[test]
+fn only_totals_that_can_be_paid_are_offered() {
+    cr!("601.2f", "601.2h");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Khalni Hydra for {0} or {1}, as above: with no mana, {1} can't be paid, and nothing is
+    // asked; with a Forest, both are offered.
+    for forest in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P1, "Sphere of Resistance");
+        for _ in 0..8 {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        choose_creature_type(&mut t, P0, "Hydra");
+        t.enter(P0, "Morophon, the Boundless");
+        if forest {
+            t.lands(P0, "Forest", 1);
+        }
+        let k = t.hand(P0, "Khalni Hydra");
+        t.cast(P0, k).go();
+        let offered: Vec<Vec<String>> = if forest {
+            vec![vec!["{0}".into(), "{1}".into()]]
+        } else {
+            vec![]
+        };
+        assert_eq!(orders_asked(&t), offered);
+    }
+}

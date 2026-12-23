@@ -588,6 +588,16 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.hand(P0, "Khalni Hydra");
             cast(t, P0, c, &[]);
         }),
+        // Morophon's colored reduction and a generic one on {2/color} symbols, which either
+        // can take: {0} (Morophon first) or {1}.
+        ("Morophon and Etherium Sculptor on Reaper King", |t| {
+            main_phase(t, P0);
+            choose_creature_type(t, P0, "Scarecrow");
+            t.enter(P0, "Morophon, the Boundless");
+            t.battlefield(P0, "Etherium Sculptor");
+            let c = t.hand(P0, "Reaper King");
+            cast(t, P0, c, &[]);
+        }),
         // The same, its player choosing the order that leaves {1} to pay.
         ("Khalni Hydra's own reduction applied first", |t| {
             main_phase(t, P0);

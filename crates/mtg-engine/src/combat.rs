@@ -1376,6 +1376,7 @@ fn best_attack_paying(
         same: &same,
         reqs,
         suffix: &suffix,
+        limits: declaration_limits(g, &free),
     };
     let mut budget = if limited { SEARCH_BUDGET } else { u64::MAX };
     search.dfs(
@@ -1622,6 +1623,65 @@ fn attacker_keys(
         .collect()
 }
 
+/// The restrictions on a declaration of attackers that adding attackers can't mend: of the
+/// attacks of `attacks`, no more than `most` can be made together.
+struct DeclarationLimit {
+    attacks: std::collections::BTreeSet<(ObjectId, Entity)>,
+    most: usize,
+    /// "~ can only attack alone": the limit counts every attacker once one of `attacks`
+    /// is among them.
+    alone: bool,
+}
+
+/// Those restrictions, for the attacks the creatures of `free` can make: "No more than
+/// two creatures can attack you each combat" (Crawlspace) and "~ can only attack alone"
+/// (as `kw::combat_limits` checks them on a finished declaration).
+fn declaration_limits(g: &Game, free: &[(ObjectId, Vec<Entity>)]) -> Vec<DeclarationLimit> {
+    let attacks = |counts: &dyn Fn(ObjectId, Entity) -> bool| {
+        free.iter()
+            .flat_map(|(c, ts)| ts.iter().map(|t| (*c, *t)))
+            .filter(|(c, t)| counts(*c, *t))
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    g.all_restrictions()
+        .into_iter()
+        .filter_map(|(s, c, r, locked)| {
+            let ctx = Ctx::new(s, c);
+            match &r {
+                Restriction::AttackOnlyAlone(f) => Some(DeclarationLimit {
+                    attacks: attacks(&|a, _| g.restriction_applies(a, f, &ctx, &locked)),
+                    most: 1,
+                    alone: true,
+                }),
+                Restriction::MaxAttackersAgainst { player, object, n } => Some(DeclarationLimit {
+                    attacks: attacks(&|_, t| {
+                        crate::kw::combat_limits::counts_against(g, t, player, object, &ctx)
+                    }),
+                    most: *n as usize,
+                    alone: false,
+                }),
+                _ => None,
+            }
+        })
+        .filter(|l| !l.attacks.is_empty())
+        .collect()
+}
+
+impl DeclarationLimit {
+    /// Whether `decl` breaks it, knowing that it didn't without its last attack.
+    fn broken(&self, decl: &[(ObjectId, Entity)]) -> bool {
+        if !self.alone && decl.last().is_none_or(|a| !self.attacks.contains(a)) {
+            return false;
+        }
+        let n = decl.iter().filter(|a| self.attacks.contains(a)).count();
+        if self.alone {
+            n > 0 && decl.len() > self.most
+        } else {
+            n > self.most
+        }
+    }
+}
+
 /// A search for the declaration of attackers obeying the most requirements (CR 508.1d).
 struct AttackSearch<'a> {
     /// Its `free` has interchangeable creatures side by side.
@@ -1631,6 +1691,10 @@ struct AttackSearch<'a> {
     reqs: &'a [AttackRequirement],
     /// What the own requirements of the creatures from index i on can still obey.
     suffix: &'a [u32],
+    /// Limits checked as the search goes, not only on finished declarations: "if one
+    /// attacks, all attack" requirements make the bound loose (War's Toll), so without
+    /// this a limit on the attackers against each player (Crawlspace) left nothing to cut.
+    limits: Vec<DeclarationLimit>,
 }
 
 impl AttackSearch<'_> {
@@ -1691,7 +1755,9 @@ impl AttackSearch<'_> {
         *budget -= 1;
         // More attackers than a "no more than N creatures can attack" restriction allows:
         // adding attackers can't make it legal again.
-        if self.check.rules.max.is_some_and(|m| cur.len() > m) {
+        if self.check.rules.max.is_some_and(|m| cur.len() > m)
+            || self.limits.iter().any(|l| l.broken(cur))
+        {
             return;
         }
         // Prune branches that can't beat the best found (the empty declaration is always a
@@ -3218,15 +3284,28 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
             assignments.extend(a);
         }
     }
+    // Then the blockers' whose damage the attacking side assigns (banding, CR 702.22k), the
+    // attackers' whose damage a defending player does, and the other blockers'.
+    let active = g.active_players();
+    let (active_blockers, blockers): (Vec<&BlockerInfo>, Vec<&BlockerInfo>) = combat
+        .blockers
+        .iter()
+        .filter(|bi| {
+            deals.contains(&bi.id) && g.is_live(bi.id) && g.obj(bi.id).zone == Zone::Battlefield
+        })
+        .partition(|bi| {
+            crate::kw::combat_damage_assigner(g, bi.id).is_some_and(|p| active.contains(&p))
+        });
+    for bi in active_blockers {
+        crate::combat_export::assigning(&assignments, &[], false);
+        assignments.extend(assign_blocker_damage(g, bi));
+    }
     for ai in theirs {
         crate::combat_export::assigning(&assignments, &[], false);
         let (a, _) = assign_attacker_damage(g, ai, &assignments, &[]);
         assignments.extend(a);
     }
-    for bi in &combat.blockers {
-        if !deals.contains(&bi.id) || !g.is_live(bi.id) || g.obj(bi.id).zone != Zone::Battlefield {
-            continue;
-        }
+    for bi in blockers {
         crate::combat_export::assigning(&assignments, &[], false);
         assignments.extend(assign_blocker_damage(g, bi));
     }

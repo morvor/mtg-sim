@@ -90,9 +90,8 @@ fn reduce_one_colorless(cost: &mut ManaCost, colored_only: bool) {
 /// Reduces the generic component of `cost` by `n` (CR 118.7a). What the generic mana
 /// can't absorb reduces monocolored hybrid symbols ({2/W}) the player pays with their
 /// generic half (CR 601.2b: the nonhybrid equivalent is announced before the total cost
-/// is determined): with a reduction, paying such a symbol with generic mana is never
-/// harder than with its colored half, so that's the half used. Returns what's left of
-/// the reduction.
+/// is determined). A reduction by colored mana can take such a symbol whole, so which
+/// comes first matters (`CostChanges::totals`). Returns what's left of the reduction.
 pub fn reduce_generic_and_hybrid(cost: &mut ManaCost, n: u32) -> u32 {
     let mut left = n.saturating_sub(cost.generic_amount());
     cost.reduce_generic(n);
