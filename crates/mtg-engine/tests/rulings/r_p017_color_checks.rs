@@ -840,14 +840,17 @@ fn apostles_blessing_targets_on_casting_and_chooses_the_quality_on_resolution() 
     let from = t.asked().len();
     bless(&mut t, bears);
     t.settle();
-    // The questions with several options asked since: what each offered.
+    // What the questions asked since offered, other than how to pay the {W/P}.
     let choices = |t: &TestGame| -> Vec<Vec<String>> {
         let asked = t.asked()[from..].to_vec();
         let options = |(_, d)| match d {
             mtg_engine::decision::Decision::ChooseOption { options, .. } => Some(options),
             _ => None,
         };
-        asked.into_iter().filter_map(options).collect()
+        let of_a_quality = |o: &Vec<String>| o.contains(&"red".to_string());
+        (asked.into_iter().filter_map(options))
+            .filter(of_a_quality)
+            .collect()
     };
     assert!(choices(&t).is_empty());
     // Red is the fifth option (after "artifact", white, blue, black).

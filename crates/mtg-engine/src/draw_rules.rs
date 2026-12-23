@@ -379,7 +379,8 @@ pub fn replace_multiple_draws(g: &mut Game, p: PlayerId, n: u32) -> Option<Vec<O
     let i = if cands.len() == 1 {
         0
     } else {
-        let options = cands.iter().map(|c| c.4.clone()).collect();
+        let texts = cands.iter().map(|c| (&*c.4, c.1, c.2));
+        let options = crate::prompts::told_apart(&texts.collect::<Vec<_>>());
         g.ask_option(p, None, "Choose which effect replaces the draws", options)
     };
     let (key, source, controller, def, text) = cands.swap_remove(i);

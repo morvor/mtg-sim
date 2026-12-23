@@ -181,9 +181,7 @@ fn a_question_asked_for_each_object_names_it() {
     assert_eq!(asked.len(), 3, "{asked:?}");
     assert_eq!(t.life(P1), 17);
     for (name, id) in cards {
-        let about = asked
-            .iter()
-            .position(|q| q.contains(&format!(" for {name} #")));
+        let about = asked.iter().position(|q| q.contains(&format!(" {name}")));
         let to = match about.expect(name) {
             1 => Zone::Exile,
             _ => Zone::Hand(P0),

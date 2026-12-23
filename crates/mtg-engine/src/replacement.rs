@@ -1067,28 +1067,10 @@ impl Game {
         crate::replace_log::step(self, ev, shown, chooser, pick, asked);
     }
 
-    /// The options of a choice among replacement effects (CR 616.1): their texts, with the
-    /// source's controller and id added to texts that would otherwise be identical (two
-    /// Ravenous Slimes controlled by different players), so the player can tell them apart.
-    /// The player is named and the object numbered as the agent protocol does (`P1`, the
-    /// object id of observations), so the answer is the same in a replay or a restored
-    /// snapshot.
+    /// The options of a choice among replacement effects (CR 616.1): their texts.
     fn replacement_options(&self, cands: &[Candidate]) -> Vec<String> {
-        cands
-            .iter()
-            .map(|c| {
-                if cands.iter().filter(|o| o.text == c.text).count() < 2 {
-                    return c.text.clone();
-                }
-                match c.source {
-                    Some(s) => format!(
-                        "{} (controlled by P{}, object {})",
-                        c.text, c.controller.0, s.0
-                    ),
-                    None => format!("{} (controlled by P{})", c.text, c.controller.0),
-                }
-            })
-            .collect()
+        let texts = cands.iter().map(|c| (&*c.text, c.source, c.controller));
+        crate::prompts::told_apart(&texts.collect::<Vec<_>>())
     }
 
     /// Descriptions of the replacement effects that would apply to the proposed event

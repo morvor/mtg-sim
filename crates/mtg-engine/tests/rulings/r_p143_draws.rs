@@ -163,7 +163,7 @@ fn tomorrow_replaces_each_draw_with_a_look_at_three() {
     // (Before the legend rule is checked.)
     let looks = asked_of(&t, P0, from)
         .iter()
-        .filter(|d| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("take")))
+        .filter(|d| matches!(d, Decision::ChooseEntities { .. }))
         .count();
     assert_eq!(looks, 1);
     assert_eq!(t.hand_size(P0), 1);

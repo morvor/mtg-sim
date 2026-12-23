@@ -338,12 +338,14 @@ fn shah_of_naar_isle_paying_zero_with_thick_skinned_goblin_is_paying_echo() {
         .any(|(_, ctl, n)| *ctl == P0 && n.as_str() == mtg_engine::kw::echo::ECHO_FOR_ZERO));
     let from = t.asked().len();
     t.resolve_all();
-    assert!(
-        t.asked()[from..].iter().any(|(p, d)| *p == P0
-            && matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("OneOf"))),
-        "{:?}",
-        &t.asked()[from..]
-    );
+    let asked = &t.asked()[from..];
+    let which = asked.iter().find_map(|(p, d)| match d {
+        Decision::ChooseOption { options, .. } if *p == P0 => Some(options.clone()),
+        _ => None,
+    });
+    // (Its own echo cost is {0} too.)
+    let either = vec!["Pay {0}".to_string(); 2];
+    assert_eq!(which, Some(either), "{asked:?}");
     assert_eq!(
         t.named_on_battlefield("Shah of Naar Isle").len(),
         1,

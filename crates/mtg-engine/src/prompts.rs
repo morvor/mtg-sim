@@ -678,6 +678,9 @@ pub(crate) fn payment(g: &Game, p: PlayerId, cost: &Cost, ctx: &Ctx) -> String {
 
 /// A cost as an instruction ("pay {2}", "sacrifice a creature"), whoever pays it.
 pub fn cost_as_instruction(c: &Cost) -> String {
+    if c.is_free() {
+        return "pay {0}".into();
+    }
     of_no_game(c, |r, c| r.cost_as_payment(c)).unwrap_or_else(|| "pay the cost".into())
 }
 
@@ -689,6 +692,7 @@ pub fn cost_to_pay(c: &Cost) -> String {
 /// A cost as printed: "{2}, Sacrifice a creature".
 pub fn cost(c: &Cost) -> String {
     match (&c.mana, c.parts.is_empty()) {
+        (None, true) => "{0}".into(),
         (Some(m), true) => m.to_string(),
         _ => of_no_game(c, |r, c| r.cost(c)).unwrap_or_else(|| match &c.mana {
             Some(m) => format!("{m} and another cost"),
@@ -788,6 +792,24 @@ pub fn ability(name: &str, text: &str) -> String {
         true => format!("{name}: {}", text.replace('~', name)),
         false => format!("{name}: {text}"),
     }
+}
+
+/// Options for a choice among effects, each with its text, its source and its controller: the
+/// last two are added to texts that would otherwise be identical (two Ravenous Slimes
+/// controlled by different players), so the player can tell them apart. The player is named
+/// and the object numbered as the agent protocol does (`P1`, the object id of observations),
+/// so the answer is the same in a replay or a restored snapshot.
+pub fn told_apart(options: &[(&str, Option<ObjectId>, PlayerId)]) -> Vec<String> {
+    let option = |(text, source, p): &(&str, Option<ObjectId>, PlayerId)| {
+        if options.iter().filter(|o| o.0 == *text).count() < 2 {
+            return text.to_string();
+        }
+        match source {
+            Some(s) => format!("{text} (controlled by {p}, object {})", s.0),
+            None => format!("{text} (controlled by {p})"),
+        }
+    };
+    options.iter().map(option).collect()
 }
 
 /// "Choose Khans or Dragons", for a choice of a word.
