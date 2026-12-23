@@ -587,7 +587,6 @@ impl Game {
                 .cloned()
                 .collect(),
             trigger_suppressions: crate::kw::torpor::snapshot(self),
-            static_affected: self.statics.continuous_affected.clone(),
         }
     }
 
@@ -2900,10 +2899,14 @@ impl Game {
 /// shuffled into its owner's library is shuffled in by its controller, who performs its
 /// move (CR 721.3d: "As an Omen spell resolves, its controller shuffles it into its owner's
 /// library instead of putting it into its owner's graveyard as it resolves."; register
-/// `shuffle-into-owners-library-by-the-instructions-player`), so another player's library
-/// is then not shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's
-/// owner.
+/// `shuffle-into-owners-library-by-the-instructions-player`), and an object a replacement
+/// effect shuffles in instead by the player who follows that effect's instruction
+/// ([`crate::replacement::EtbInfo::shuffled_by`]); another player's library is then not
+/// shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's owner.
 fn shuffled_by(m: &MoveEv, library: PlayerId) -> PlayerId {
+    if let Some(p) = m.etb.shuffled_by {
+        return p;
+    }
     match (m.cause, m.by) {
         (MoveCause::Resolve, Some(by)) => by,
         _ => library,

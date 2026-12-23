@@ -1185,17 +1185,20 @@ impl Game {
             &chars,
             opt.permission.as_ref(),
         );
-        let mut cost = self.base_total_cost(p, card, &chars, opt, 0);
-        crate::cost_rules::spend_any_type(self, p, card, &mut cost);
-        crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
         let mana_cost = opt
             .alt_cost
             .is_none()
             .then_some(chars.mana_cost.as_ref())
             .flatten();
-        crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
-        crate::kw::payable_otherwise(self, p, card, &chars, &opt.method, &mut cost);
-        self.can_pay_spell_cost_with_terms(p, &cost, card, &chars, opt.permission.as_ref())
+        self.base_total_costs(p, card, &chars, opt, 0)
+            .into_iter()
+            .any(|mut cost| {
+                crate::cost_rules::spend_any_type(self, p, card, &mut cost);
+                crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
+                crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
+                crate::kw::payable_otherwise(self, p, card, &chars, &opt.method, &mut cost);
+                self.can_pay_spell_cost_with_terms(p, &cost, card, &chars, opt.permission.as_ref())
+            })
     }
 
     /// Whether `p` may cast `card` while a spell or ability resolves (CR 608.2g): only the
@@ -2110,7 +2113,7 @@ impl Game {
         // kicker costs (sticker kicker included, CR 702.33h) has been kicked.
         crate::kw::kicker::record_kicked(&mut cast_info.paid);
         // (Additional costs required by the casting method itself are part of
-        // `base_total_cost`.)
+        // `total_cost_and_x`.)
         // CR 702.47a: splice (the spell gains text, CR 612.10). Splice affordability
         // accounts for the total cost with every additional cost chosen so far, including
         // the casting method's own, and the cost increases and reductions.
@@ -2211,9 +2214,14 @@ impl Game {
                 let mut m = avail;
                 for n in avail + 1..=avail + 64 {
                     let total = self.with_spell_x(id, n, |g| {
-                        let mut c = g.total_cost_with(p, id, &chars, opt, n as u32, &extra);
-                        crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
-                        c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
+                        g.total_costs_with(p, id, &chars, opt, n as u32, &extra)
+                            .into_iter()
+                            .map(|mut c| {
+                                crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                                c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
+                            })
+                            .min()
+                            .unwrap_or(0)
                     });
                     if total <= avail {
                         m = n;
@@ -2484,32 +2492,10 @@ impl Game {
         crate::cast_rules::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
         crate::costs_export::total_open(&total);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
-        crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
-        // The differential harness's record (`costs_export.rs`; off unless enabled).
-        crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
-        // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
-        // pay part of it other than with mana (the X part first, as for reductions).
-        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
-        let before = generic(&total);
-        let untapped: Vec<ObjectId> = self
-            .battlefield
-            .iter()
-            .copied()
-            .filter(|o| !self.obj(*o).tapped)
-            .collect();
-        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
-        if let Err(e) = &relied_on {
-            crate::costs_export::paid(self, Err(&e.0), &[]);
-        }
-        let relied_on = relied_on?;
-        // What convoke, improvise and the like tapped (CR 702.51a, 702.126a).
-        let paid_otherwise: Vec<ObjectId> = untapped
-            .into_iter()
-            .filter(|o| self.is_in_zone(*o, Zone::Battlefield) && self.obj(*o).tapped)
-            .collect();
-        x_left = x_left.saturating_sub(before.saturating_sub(generic(&total)));
-        // 601.2g–h: activate mana abilities and pay.
-        let spend = SpendContext {
+        let mana_as_life =
+            crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
+        // 601.2g–h: how the mana is spent, `x_left` of it on X.
+        let spend = |g: &Game, x_left: u32| SpendContext {
             is_spell: true,
             is_ability: false,
             card_types: chars.card_types,
@@ -2529,7 +2515,7 @@ impl Game {
                     .is_some_and(crate::defined_x_costs::has_defined_x),
             source: Some(id),
             any_color: {
-                let mut v = self.any_color_mana(p, id, false);
+                let mut v = g.any_color_mana(p, id, false);
                 // "you may spend colorless mana as though it were mana of any color to cast
                 // that spell" (the permission it's cast with, CR 609.4b).
                 if let Some(t) = opt
@@ -2561,6 +2547,57 @@ impl Game {
             only_from: crate::payment_rules::only_from(&cost_rules),
             ..Default::default()
         };
+        // CR 601.2f: a minimum total cost (Trinisphere) applies after the increases and
+        // reductions, to the mana announced (the ways of paying are announced before the
+        // total cost is determined, CR 118.13a).
+        let min = crate::cast_rules::minimum_spell_cost(
+            self,
+            p,
+            id,
+            &chars,
+            matches!(opt.method, CastMethod::FaceDown(_)),
+        );
+        crate::cast_rules::apply_minimum(
+            self,
+            id,
+            min.saturating_sub(mana_as_life),
+            &mut total,
+            |g, c| {
+                let mut c = c.clone();
+                crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                g.can_pay_spell_cost_with_terms(p, &c, id, &chars, opt.permission.as_ref())
+                    && c.mana.as_ref().is_none_or(|m| {
+                        let m = crate::as_though::payment_cost(g, p, m);
+                        crate::mana_abilities::plan_payment(g, p, &m, &spend(g, x_left), None)
+                            .is_some()
+                    })
+            },
+        );
+        // The differential harness's record (`costs_export.rs`; off unless enabled).
+        crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
+        // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
+        // pay part of it other than with mana (the X part first, as for reductions).
+        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        let before = generic(&total);
+        let untapped: Vec<ObjectId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|o| !self.obj(*o).tapped)
+            .collect();
+        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
+        if let Err(e) = &relied_on {
+            crate::costs_export::paid(self, Err(&e.0), &[]);
+        }
+        let relied_on = relied_on?;
+        // What convoke, improvise and the like tapped (CR 702.51a, 702.126a).
+        let paid_otherwise: Vec<ObjectId> = untapped
+            .into_iter()
+            .filter(|o| self.is_in_zone(*o, Zone::Battlefield) && self.obj(*o).tapped)
+            .collect();
+        x_left = x_left.saturating_sub(before.saturating_sub(generic(&total)));
+        // 601.2g–h: activate mana abilities and pay.
+        let spend = spend(self, x_left);
         ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
         // CR 601.2g–h: mana abilities are activated before the total cost is paid, so a
         // creature sacrificed for mana (Wild Cantor) isn't there to be tapped for convoke:
@@ -2676,22 +2713,25 @@ impl Game {
 
     /// Mana cost (or alternative cost) plus cost modifiers (CR 601.2f). Does not include
     /// optional additional costs chosen during casting.
-    pub fn base_total_cost(
+    pub fn base_total_costs(
         &self,
         p: PlayerId,
         card: ObjectId,
         chars: &Characteristics,
         opt: &CastOption,
         x: u32,
-    ) -> Cost {
-        self.total_cost_with(p, card, chars, opt, x, &Cost::free())
+    ) -> Vec<Cost> {
+        self.total_costs_with(p, card, chars, opt, x, &Cost::free())
     }
 
     /// The total cost (CR 601.2f): the mana cost or alternative cost, plus `extra` (the
     /// additional costs announced as the spell is cast, such as kicker and mode costs)
     /// and the other additional costs and cost increases, minus the cost reductions, which
-    /// apply after every increase.
-    pub fn total_cost_with(
+    /// apply after every increase. One cost, unless a minimum total cost (Trinisphere)
+    /// applies and how much it adds depends on the way the cost's Phyrexian or {2/C} symbols
+    /// are paid: then one for each way ([`crate::cast_rules::raised_to_minimum`]); the spell
+    /// can be cast if any of them can be paid.
+    pub fn total_costs_with(
         &self,
         p: PlayerId,
         card: ObjectId,
@@ -2699,13 +2739,26 @@ impl Game {
         opt: &CastOption,
         x: u32,
         extra: &Cost,
-    ) -> Cost {
-        self.total_cost_and_x(p, card, chars, opt, x, extra).0
+    ) -> Vec<Cost> {
+        let cost = self.total_cost_and_x(p, card, chars, opt, x, extra).0;
+        let min = crate::cast_rules::minimum_spell_cost(
+            self,
+            p,
+            card,
+            chars,
+            matches!(opt.method, CastMethod::FaceDown(_)),
+        );
+        crate::cast_rules::raised_to_minimum(&cost, min)
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect()
     }
 
-    /// [`Self::total_cost_with`], and how much of its generic mana X (`x`) still
-    /// represents once the reductions apply: a reduction may reduce the X part, and is
-    /// applied there first ("Spend only black mana on X", see `payment_rules::x_left`).
+    /// The total cost before a minimum total cost applies (that one depends on how the
+    /// cost's symbols are paid, [`crate::cast_rules::apply_minimum`]), and how much of its
+    /// generic mana X (`x`) still represents once the reductions apply: a reduction may
+    /// reduce the X part, and is applied there first ("Spend only black mana on X", see
+    /// `payment_rules::x_left`).
     pub fn total_cost_and_x(
         &self,
         p: PlayerId,
@@ -2925,17 +2978,8 @@ impl Game {
             x,
         );
         let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
-        // Changes applied after all others (e.g. a minimum total cost).
+        // Changes applied after all others.
         crate::kw::global_spell_cost(self, p, card, &mut cost);
-        // A minimum total cost, after all of them (CR 601.2f).
-        crate::cast_rules::raise_to_minimum(
-            self,
-            p,
-            card,
-            chars,
-            matches!(opt.method, CastMethod::FaceDown(_)),
-            &mut cost,
-        );
         (cost, x_left)
     }
 
@@ -3968,8 +4012,9 @@ impl Game {
     ) -> bool {
         let mut with = extra.clone();
         add_cost(&mut with, more);
-        let total = self.total_cost_with(p, id, chars, opt, 0, &with);
-        self.can_pay_cost_optimistic(p, &total, Some(id), chars)
+        self.total_costs_with(p, id, chars, opt, 0, &with)
+            .iter()
+            .any(|total| self.can_pay_cost_optimistic(p, total, Some(id), chars))
     }
 
     pub fn can_pay_cost_optimistic(

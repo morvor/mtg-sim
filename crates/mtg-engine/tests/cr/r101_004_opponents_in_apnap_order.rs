@@ -68,46 +68,76 @@ fn choices_at_random_take_the_players_in_apnap_order() {
     );
 }
 
+/// Deadeye Tracker ("{1}{B}, {T}: Exile two target cards from an opponent's graveyard. This
+/// creature explores.") controlled by the active player P1, with three cards in each of P0's
+/// and P2's graveyards.
+fn deadeye_tracker() -> (TestGame, ObjectId, [ObjectId; 3], [ObjectId; 3]) {
+    let mut t = TestGame::new(3);
+    t.set_step(P1, Step::PrecombatMain);
+    let tracker = t.battlefield(P1, "Deadeye Tracker");
+    t.lands(P1, "Swamp", 2);
+    let names = ["Grizzly Bears", "Hill Giant", "Gray Ogre"];
+    let p0 = names.map(|n| t.graveyard(P0, n));
+    let p2 = names.map(|n| t.graveyard(P2, n));
+    (t, tracker, p0, p2)
+}
+
 #[test]
-fn targets_that_must_go_together_are_replaced_without_regard_to_seats() {
-    // Found by seat symmetry: when chosen targets didn't go together ("two target cards
-    // from an opponent's graveyard" from two graveyards), the group chosen instead was
-    // the first among the candidates in seat order. The group is still the engine's, not
-    // completed from the player's answer as other choices are (register
-    // `together-targets-replaced-by-the-first-group`, provisional).
-    cr!("101.4", "601.2c");
+fn targets_that_must_go_together_are_completed_from_the_players_answer() {
+    // P1 answers with a card from each opponent's graveyard: the first one chosen stays, and
+    // P1 chooses the second among the other cards of that graveyard.
+    cr!("601.2c", "115.1");
     interp!("together-targets-replaced-by-the-first-group");
     ruling!(
         "Deadeye Tracker",
         "You can't activate Deadeye Tracker's ability without targeting two cards in a single opponent's graveyard."
     );
-    let mut t = TestGame::new(3);
-    t.set_step(P1, Step::PrecombatMain);
-    // "{1}{B}, {T}: Exile two target cards from an opponent's graveyard. ..."
-    let tracker = t.battlefield(P1, "Deadeye Tracker");
-    t.lands(P1, "Swamp", 2);
-    let p0 = [
-        t.graveyard(P0, "Grizzly Bears"),
-        t.graveyard(P0, "Hill Giant"),
-    ];
-    let p2 = [
-        t.graveyard(P2, "Grizzly Bears"),
-        t.graveyard(P2, "Hill Giant"),
-    ];
+    let (mut t, tracker, p0, p2) = deadeye_tracker();
+    let of = |v: &[ObjectId]| -> Vec<Entity> { v.iter().map(|o| Entity::Object(*o)).collect() };
     t.answer(
         P1,
         DecisionKind::Targets,
-        Answer::Entities(vec![Entity::Object(p0[0]), Entity::Object(p2[0])]),
+        Answer::Entities(of(&[p0[0], p2[0]])),
     );
+    t.answer(P1, DecisionKind::Targets, Answer::Entities(of(&[p0[2]])));
+    let from = t.asked().len();
+    let ab = t
+        .activate(P1, tracker, 0, &[])
+        .unwrap()
+        .expect("on the stack");
+    let targets = &t.g.obj(ab).stack.as_ref().unwrap().chosen[0].targets[0];
+    assert_eq!(targets, &of(&[p0[0], p0[2]]));
+    let asked: Vec<(Vec<Entity>, u32, u32)> = t.asked()[from..]
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseTargets {
+                candidates,
+                min,
+                max,
+                ..
+            } if *p == P1 => Some((candidates.clone(), *min, *max)),
+            _ => None,
+        })
+        .collect();
+    // All six cards, then the two that can complete the first one's group.
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(asked[0].0.len(), 6);
+    assert_eq!(asked[1], (of(&[p0[1], p0[2]]), 1, 1));
+}
+
+#[test]
+fn a_default_answer_for_targets_that_go_together_follows_turn_order_not_seats() {
+    // Found by seat symmetry: the group chosen for a default answer was the first among the
+    // candidates in seat order. They're listed in APNAP order.
+    cr!("101.4", "601.2c");
+    interp!("together-targets-replaced-by-the-first-group");
+    let (mut t, tracker, _, p2) = deadeye_tracker();
+    t.answer(P1, DecisionKind::Targets, Answer::Default);
     let ab = t
         .activate(P1, tracker, 0, &[])
         .unwrap()
         .expect("on the stack");
     let targets = &t.g.obj(ab).stack.as_ref().unwrap().chosen[0].targets[0];
     // P2 is the first opponent after P1 in turn order.
-    assert_eq!(
-        targets,
-        &vec![Entity::Object(p2[0]), Entity::Object(p2[1])],
-        "P0's cards: {p0:?}"
-    );
+    assert_eq!(targets, &vec![Entity::Object(p2[0]), Entity::Object(p2[1])]);
 }

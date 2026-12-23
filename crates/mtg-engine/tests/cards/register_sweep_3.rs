@@ -6,14 +6,27 @@
 //! causes a replacement effect's modified event for "Whenever a spell or ability causes
 //! ..." (`modified-event-caused-only-by-a-resolving-spell-or-ability`).
 
+use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
+/// The shuffles since event `from`: whose library, and who shuffled it.
+fn shuffles(t: &TestGame, from: usize) -> Vec<(PlayerId, PlayerId)> {
+    t.g.turn_events[from..]
+        .iter()
+        .filter_map(|e| match e {
+            Event::Shuffled { player } => Some((*player, *player)),
+            Event::ShuffledByAnother { library, by } => Some((*library, *by)),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
-fn a_stolen_darksteel_colossus_is_shuffled_into_its_owners_library_by_its_owner() {
-    cr!("614.1a", "614.6", "701.24a");
+fn a_stolen_darksteel_colossus_is_shuffled_into_its_owners_library_by_its_controller() {
+    cr!("109.5", "614.1a", "614.6", "701.20b", "701.24a");
     interp!("shuffle-instead-shuffled-by-the-owner");
     ruling!(
         "Darksteel Colossus",
@@ -38,21 +51,103 @@ fn a_stolen_darksteel_colossus_is_shuffled_into_its_owners_library_by_its_owner(
     let altar = t.battlefield(P0, "Ashnod's Altar");
     t.answer_choose(P0, &[Entity::Object(colossus)]);
     t.answer_yes(P0, true);
+    let from = t.g.turn_events.len();
     t.activate(P0, altar, 0, &[]).unwrap();
     t.resolve_all();
     // "If Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel
     // Colossus and shuffle it into its owner's library instead."
     assert!(matches!(t.zone(t.g.current(colossus)), Zone::Library(p) if p == P1));
     assert!(!t.in_graveyard(P1, "Darksteel Colossus"));
-    // Its owner, P1, shuffled it into their library: P0's Trickster saw an opponent shuffle
-    // their library (under the other reading P0 would have shuffled P1's library, which
-    // no "shuffles their library" ability sees).
+    // The ability's "you", P0, shuffled P1's library: no opponent of P0 shuffled their
+    // library.
+    assert_eq!(shuffles(&t, from), vec![(P1, P0)]);
     assert_eq!(
         t.counters(t.g.current(trickster), "+1/+1"),
-        1,
+        0,
         "{}",
         t.dump_log()
     );
+}
+
+#[test]
+fn a_darksteel_colossus_its_owner_controls_or_in_their_hand_is_shuffled_in_by_them() {
+    cr!("108.4a", "109.5", "614.6");
+    interp!("shuffle-instead-shuffled-by-the-owner");
+    ruling!(
+        "Cosi's Trickster",
+        "triggers when an opponent shuffles their library because that player was instructed to do so"
+    );
+    for in_hand in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let trickster = t.battlefield(P0, "Cosi's Trickster");
+        t.library_top(P1, "Island");
+        let from = t.g.turn_events.len();
+        if in_hand {
+            // A card in a hand has no controller: "you" is its owner. P0's Mind Rot makes P1
+            // discard it.
+            let c = t.hand(P1, "Darksteel Colossus");
+            t.g.discard(P1, c, None);
+        } else {
+            let c = t.battlefield(P1, "Darksteel Colossus");
+            t.g.sacrifice(c, P1);
+        }
+        t.answer_yes(P0, true);
+        t.settle();
+        t.resolve_all();
+        assert_eq!(shuffles(&t, from), vec![(P1, P1)], "in hand: {in_hand}");
+        assert_eq!(t.counters(t.g.current(trickster), "+1/+1"), 1);
+    }
+}
+
+#[test]
+fn a_nexus_of_fate_another_player_controls_is_shuffled_in_by_that_player() {
+    cr!("109.5", "614.6", "701.6a");
+    interp!("shuffle-instead-shuffled-by-the-owner");
+    ruling!(
+        "Nexus of Fate",
+        "applies if it would be put into a graveyard in any way"
+    );
+    // P0 gains control of P1's Nexus of Fate on the stack with Commandeer; it's countered.
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.library_top(P1, "Island");
+    t.lands(P1, "Island", 7);
+    t.lands(P0, "Island", 9);
+    let nexus = t.hand(P1, "Nexus of Fate");
+    let spell = t.cast(P1, nexus).go();
+    let commandeer = t.hand(P0, "Commandeer");
+    t.cast(P0, commandeer).target(spell).go();
+    t.resolve();
+    t.g.recompute();
+    assert_eq!(t.g.obj(spell).controller, P0);
+    let from = t.g.turn_events.len();
+    let counter = t.hand(P0, "Counterspell");
+    t.cast(P0, counter).target(spell).go();
+    t.resolve();
+    assert!(matches!(t.zone(t.g.current(spell)), Zone::Library(p) if p == P1));
+    assert_eq!(shuffles(&t, from), vec![(P1, P0)]);
+}
+
+#[test]
+fn dont_blink_has_the_owners_shuffle_their_creatures_in() {
+    cr!("109.5", "614.6", "701.24a");
+    interp!("shuffle-instead-shuffled-by-the-owner");
+    // "Until end of turn, if one or more creatures would enter from exile or after being
+    // cast from exile, their owners shuffle them into their libraries instead."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.library_top(P1, "Island");
+    let bears = t.exile(P1, "Grizzly Bears");
+    t.lands(P0, "Island", 2);
+    let blink = t.hand(P0, "Don't Blink");
+    t.cast(P0, blink).go();
+    t.resolve();
+    let from = t.g.turn_events.len();
+    t.g.move_object(bears, Zone::Battlefield, MoveCause::Effect, None);
+    t.settle();
+    assert!(matches!(t.zone(t.g.current(bears)), Zone::Library(p) if p == P1));
+    assert_eq!(shuffles(&t, from), vec![(P1, P1)]);
 }
 
 #[test]

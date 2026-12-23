@@ -1367,7 +1367,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   planechase) could change last known information (CR 704.3: "... then performs all applicable state-based actions
   simultaneously as a single event."); destroy replacements run before the check's moves. Open (also in
   register-sweep-2's hand-over above). Not gaps, by register-sweep-2: legends with several names grouped transitively
-  is the registered reading `legend-rule-groups-shared-names-transitively` (provisional); a copy of a spell keeping
+  was the registered reading `legend-rule-groups-shared-names-transitively` (by name since Dec 23, decided by the
+  user); a copy of a spell keeping
   the zone the original was cast from is no difference (every reader checks that it was cast).
   **Fixed (gaps-fixes-4, Dec 3, `d174783`)**, except battle protectors (by rulings); see "Done by gaps-fixes-4".
 - **GI20. combat audit** ("Remaining", Nov 13): CR 510.4 for an existing creature gaining first strike after the
@@ -1883,7 +1884,7 @@ card sets it up).
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
 Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
 the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
-(both provisional; with P1's Vorinclex doubling the tribute part, the part does change the total: 4 counters where
+(both provisional then; the first decided by the user on Dec 23: the ability's controller shuffles; with P1's Vorinclex doubling the tribute part, the part does change the total: 4 counters where
 the controller choosing the part could have 5).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
@@ -2389,7 +2390,8 @@ Work item register-sweep-7 reads every "Remaining", "Left", "Not done", "Found, 
   but isn't announced as played, while one Containment Priest exiles is), pinned by
   `tests/cr/r305_002a_land_play_replaced_elsewhere.rs`; `together-targets-replaced-by-the-first-group` (verified-
   refresh-final's "targets that must go together are still filled in by the engine"), pinned by
-  `targets_that_must_go_together_are_replaced_without_regard_to_seats`. Completed (every ruling of the cards they
+  `tests/cr/r101_004_opponents_in_apnap_order.rs` (decided by the user on Dec 23: the targets that fit are kept and the
+  player is asked for the rest). Completed (every ruling of the cards they
   name, quoted): `range-player-damage-events` (Vengeful Pharaoh's other four), `land-play-replaced-by-its-own-instead-is-played`
   (six lands' and Containment Priest's), `together-choice-completed-by-the-player` (Jötun Grunt's, Night Soil's,
   Atraxa's, The Capitoline Triad's); and, by the review, `range-damage-received-events` (Pain for All's first ruling in

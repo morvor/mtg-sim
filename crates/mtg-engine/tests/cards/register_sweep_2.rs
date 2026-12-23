@@ -105,7 +105,7 @@ fn chaotic_transformation_two_players_processes_one_after_the_other_in_apnap_ord
 /// Sight leaves a black card on top, unrevealed until Fling is cast (CR 401.5), and Fling's
 /// additional cost sacrifices Vampire Nocturnus while it is.
 #[test]
-fn vampire_nocturnus_counts_a_black_top_card_not_yet_revealed() {
+fn vampire_nocturnus_doesnt_see_a_black_top_card_not_yet_revealed() {
     cr!("401.5", "601.2h", "608.2h");
     interp!("top-card-conditions-read-an-unrevealed-card");
     ruling!(
@@ -128,7 +128,46 @@ fn vampire_nocturnus_counts_a_black_top_card_not_yet_revealed() {
     t.answer_choose(P0, &[Entity::Object(noct)]);
     t.cast(P0, fling).target(Entity::Player(P1)).go();
     t.resolve();
-    assert_eq!(t.life(P1), 20 - 5, "{}", t.dump_log());
+    // Sacrificed as a 3/3: the black card wasn't revealed yet.
+    assert_eq!(t.life(P1), 20 - 3, "{}", t.dump_log());
+}
+
+/// Mul Daya Channelers' "As long as the top card of your library is a land card, this
+/// creature has '{T}: Add two mana of any one color.'" while a spell is cast from the top of
+/// the library: a land card under it isn't revealed yet, so it doesn't help pay for the
+/// spell; and a land card already revealed goes on counting while a spell is cast from hand.
+#[test]
+fn mul_daya_channelers_ignores_a_land_not_yet_revealed_and_sees_one_already_revealed() {
+    cr!("401.5", "601.2g", "601.2i");
+    interp!("top-card-conditions-read-an-unrevealed-card");
+    supported("Mul Daya Channelers");
+    for from_library in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Future Sight");
+        let channelers = t.battlefield(P0, "Mul Daya Channelers");
+        t.library_top(P0, "Forest");
+        let growth = if from_library {
+            t.library_top(P0, "Giant Growth")
+        } else {
+            t.hand(P0, "Giant Growth")
+        };
+        t.recompute();
+        let r = t.cast(P0, growth).target(channelers).try_go();
+        assert_eq!(r.is_ok(), !from_library, "{r:?}");
+        if from_library {
+            // Once it's cast (with a Forest), the land card is revealed and counts.
+            t.lands(P0, "Forest", 1);
+            let growth = t.g.current(growth);
+            t.cast(P0, growth).target(channelers).go();
+            let mana = t.g.obj(channelers).chars.abilities.iter();
+            assert!(
+                mana.filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+                    .count()
+                    > 0
+            );
+        }
+    }
 }
 
 /// Baron Helmut Zemo on the battlefield, having attacked this turn, with fifteen black
@@ -189,10 +228,11 @@ fn baron_helmut_zemo_doesnt_copy_an_exiled_card_that_left_exile() {
 /// The legend rule with a permanent that has several names: Spy Kit's equipped creature
 /// has every nonlegendary creature card's name, and under Leyline of Singularity every
 /// nonland permanent is legendary. Memnite with Spy Kit shares a name with Grizzly Bears
-/// and with Hill Giant, which share none with each other: the three are one group, and
-/// their controller keeps one of them.
+/// and with Hill Giant, which share none with each other: the legend rule applies to each
+/// name, so their controller keeps one of the two named Grizzly Bears and one of the two
+/// named Hill Giant.
 #[test]
-fn legend_rule_groups_permanents_sharing_names_through_one_with_several_names() {
+fn legend_rule_applies_name_by_name_to_a_permanent_with_several_names() {
     cr!("704.5j", "201.2a", "612.7");
     interp!("legend-rule-groups-shared-names-transitively");
     supported("Leyline of Singularity");
@@ -208,6 +248,7 @@ fn legend_rule_groups_permanents_sharing_names_through_one_with_several_names() 
     assert!([memnite, bears, giant].iter().all(|c| t.on_battlefield(*c)));
     assert!(t.g.attach(kit, memnite.into()));
     t.answer_choose(P0, &[Entity::Object(bears)]);
+    t.answer_choose(P0, &[Entity::Object(giant)]);
     let from = t.asked().len();
     t.settle();
     let asked: Vec<Vec<Entity>> = t.asked()[from..]
@@ -217,9 +258,32 @@ fn legend_rule_groups_permanents_sharing_names_through_one_with_several_names() 
             _ => None,
         })
         .collect();
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    assert_eq!(asked[0].len(), 3, "{asked:?}");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked.iter().all(|c| c.len() == 2), "{asked:?}");
+    // Memnite isn't kept for either name; the other two share none.
     assert!(t.on_battlefield(bears));
     assert!(!t.on_battlefield(memnite));
+    assert!(t.on_battlefield(giant));
+}
+
+/// The same board, Memnite kept for both names: the other two go.
+#[test]
+fn legend_rule_a_permanent_kept_for_every_name_it_shares_stays() {
+    cr!("704.5j", "201.2a", "612.7");
+    interp!("legend-rule-groups-shared-names-transitively");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Leyline of Singularity");
+    let kit = t.battlefield(P0, "Spy Kit");
+    let memnite = t.battlefield(P0, "Memnite");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.settle();
+    assert!(t.g.attach(kit, memnite.into()));
+    t.answer_choose(P0, &[Entity::Object(memnite)]);
+    t.answer_choose(P0, &[Entity::Object(memnite)]);
+    t.settle();
+    assert!(t.on_battlefield(memnite));
+    assert!(!t.on_battlefield(bears));
     assert!(!t.on_battlefield(giant));
 }
