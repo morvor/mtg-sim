@@ -2618,7 +2618,11 @@ impl Game {
                 }
             }
             (TriggerCond::LoseControl(f), Event::ControlChanged { obj, from, to }) => {
-                if *from == ctl && self.matches(*obj, f, &ctx) {
+                // Judged as it was before (CR 603.10d): yours, so within your range whoever
+                // controls it now (CR 801.7a).
+                let mut before = ctx.clone();
+                before.ignore_range = true;
+                if *from == ctl && self.matches(*obj, f, &before) {
                     one(EventInfo {
                         object: Some(*obj),
                         player: Some(*to),

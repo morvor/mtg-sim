@@ -487,3 +487,106 @@ fn a_commander_shuffled_into_its_owners_library_was_done_though_it_went_elsewher
         assert_eq!(t.life(P0), life, "{clause} {command}: {}", t.dump_log());
     }
 }
+
+/// `wolf`, a Young Wolf, dies, and its undying returns it before anything else resolves.
+/// Returns the new Young Wolf.
+fn undying_first(t: &mut TestGame, wolf: ObjectId) -> ObjectId {
+    supported("Young Wolf");
+    t.g.destroy(wolf, None);
+    t.g.settle();
+    while t.named_on_battlefield("Young Wolf").is_empty() {
+        t.resolve();
+    }
+    t.named_on_battlefield("Young Wolf")[0]
+}
+
+#[test]
+fn a_card_another_effect_returned_first_wasnt_returned_by_this_one() {
+    cr!("118.12", "400.7", "702.93a");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    ruling!(
+        "Nim Deathmantle",
+        "Even if you do, however, no card will be returned to the battlefield."
+    );
+    supported("Nim Deathmantle");
+    // Both abilities are P0's; undying is put on the stack last and resolves first. The {4} is
+    // paid, but the Deathmantle returned nothing, so it's attached to nothing. With the other
+    // order, it returns the Wolf.
+    let mut seen = Vec::new();
+    for order in [vec![0, 1], vec![1, 0]] {
+        let mut t = TestGame::new(2);
+        let wolf = t.battlefield(P0, "Young Wolf");
+        let nim = t.battlefield(P0, "Nim Deathmantle");
+        let lands = t.lands(P0, "Wastes", 4);
+        t.answer(P0, DecisionKind::Order, Answer::Indices(order));
+        t.answer_yes(P0, true);
+        let back = undying_first(&mut t, wolf);
+        // Whether undying returned it (with its counter).
+        let undying = t.counters(back, counters::PLUS1) == 1;
+        t.resolve_all();
+        assert!(t.on_battlefield(back));
+        assert!(lands.iter().all(|l| t.obj(*l).tapped));
+        let holder = (!undying).then_some(Entity::Object(back));
+        assert_eq!(t.obj(nim).attached_to, holder, "{}", t.dump_log());
+        seen.push(undying);
+    }
+    seen.sort();
+    assert_eq!(seen, vec![false, true]);
+}
+
+#[test]
+fn grave_betrayal_doesnt_change_a_creature_undying_returned() {
+    cr!("400.7", "603.7c");
+    ruling!(
+        "Grave Betrayal",
+        "If the creature card leaves the graveyard before the delayed triggered ability resolves, it won't return to the battlefield."
+    );
+    supported("Grave Betrayal");
+    let mut t = TestGame::new(2);
+    let wolf = t.battlefield(P1, "Young Wolf");
+    t.battlefield(P0, "Grave Betrayal");
+    t.set_step(P0, Step::PostcombatMain);
+    let back = undying_first(&mut t, wolf);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(back));
+    let o = t.obj_now(back);
+    assert_eq!(o.controller, P1);
+    assert_eq!(
+        o.chars.colors,
+        ColorSet::single(Color::Green),
+        "{}",
+        t.dump_log()
+    );
+    assert_eq!(t.pt(back), (2, 2));
+}
+
+#[test]
+fn an_opponent_whose_land_was_exiled_instead_did_put_one_for_kynaios_and_tiro() {
+    cr!("118.12", "614.6");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    supported("Kynaios and Tiro of Meletis");
+    // "Each player may put a land card from their hand onto the battlefield, then each
+    // opponent who didn't draws a card": Containment Priest exiles P1's Dryad Arbor, but P1
+    // chose to put it, so P1 draws no card. P2, who puts none, does.
+    for priest in [false, true] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, "Kynaios and Tiro of Meletis");
+        if priest {
+            t.battlefield(P0, "Containment Priest");
+        }
+        let arbor = t.hand(P1, "Dryad Arbor");
+        t.hand(P2, "Forest");
+        let (one, two) = (t.hand_size(P1), t.hand_size(P2));
+        t.answer_yes(P0, false)
+            .answer_yes(P1, true)
+            .answer_yes(P2, false);
+        t.answer_choose(P1, &[Entity::Object(arbor)]);
+        t.set_step(P0, Step::PostcombatMain);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!(t.in_exile("Dryad Arbor"), priest);
+        assert_eq!(t.hand_size(P1), one - 1, "{priest}: {}", t.dump_log());
+        assert_eq!(t.hand_size(P2), two + 1, "{priest}");
+    }
+}

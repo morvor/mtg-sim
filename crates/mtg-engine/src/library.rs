@@ -400,9 +400,10 @@ pub fn dig(
         .copied()
         .filter(|c| !taken.contains(c))
         .collect();
-    let moves = g.destination_moves(taken.clone(), take_to, ctx);
+    let moves = g.destination_moves(taken, take_to, ctx);
+    let moving: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
     let (moved, started) = g.move_objects_started(moves);
-    let moved = crate::zones::arrivals(g, &taken, moved, take_to.zone);
+    let moved = crate::zones::arrivals(g, &moving, moved, take_to.zone);
     // "Look at the top four cards ..., exile one of them face down".
     crate::zones::looked_then_exiled(g, ctx.controller, &moved);
     ctx.set_var(vars::IT, moved.iter().map(|o| Entity::Object(*o)).collect());

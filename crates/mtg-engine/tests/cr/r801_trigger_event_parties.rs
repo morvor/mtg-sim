@@ -777,3 +777,73 @@ fn dealt_at_least_some_damage_ignores_a_source_out_of_range() {
     t.resolve_all();
     assert_eq!(t.life(P0), 21, "{}", t.dump_log());
 }
+
+#[test]
+fn turned_face_up_and_counters_removed_ignore_a_player_out_of_range() {
+    cr!("801.7");
+    interp!("range-damage-received-events");
+    supported("Aven Farseer");
+    // P1's face-down creature turned face up, and a counter removed from P1's creature, by
+    // effects of a player within P0's range (P1) or out of it (P2).
+    for by in [P1, P2] {
+        let mut t = ranged(5, 1);
+        let farseer = t.battlefield(P0, "Aven Farseer");
+        let watcher = custom_card(
+            "Counter Watcher",
+            "Enchantment",
+            None,
+            "Whenever a time counter is removed from a creature, you gain 1 life.",
+        );
+        t.custom(P0, watcher, Zone::Battlefield);
+        let bears = bear_of(&mut t, P1);
+        assert!(mtg_engine::facedown::turn_face_down(&mut t.g, bears));
+        t.g.recompute();
+        assert!(mtg_engine::facedown::turn_face_up_by(&mut t.g, bears, by));
+        t.g.settle();
+        t.resolve_all();
+        assert_eq!(
+            t.counters(farseer, counters::PLUS1),
+            1,
+            "{by:?}: {}",
+            t.dump_log()
+        );
+        let e = Entity::Object(bears);
+        t.g.add_counters(e, "time", 1, None);
+        assert_eq!(t.g.remove_counters_by(e, "time", 1, Some(by)), 1);
+        t.g.settle();
+        t.resolve_all();
+        assert_eq!(t.life(P0), 21, "{by:?}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn losing_control_ignores_the_player_out_of_range_who_gained_it() {
+    cr!("801.7", "801.7a", "603.10d");
+    interp!("range-damage-received-events");
+    // "When you lose control of ~" on P0's enchantment, which P1 or P2 (out of P0's range)
+    // gains control of by an effect of P1's: the enchantment is judged as it was before, when P0 controlled it.
+    for thief in [P1, P2] {
+        let mut t = ranged(5, 1);
+        let def = custom_card(
+            "Guarded Prize",
+            "Enchantment",
+            None,
+            "When you lose control of ~, you gain 3 life.",
+        );
+        let prize = t.custom(P0, def, Zone::Battlefield);
+        run_effect(
+            &mut t,
+            P1,
+            None,
+            Effect::GainControl {
+                what: Sel::Target(0),
+                who: PlayerRef::Player(thief),
+                duration: Duration::Permanent,
+            },
+            &[Entity::Object(prize)],
+        );
+        assert_eq!(t.obj_now(prize).controller, thief);
+        t.resolve_all();
+        assert_eq!(t.life(P0), 23, "{thief:?}: {}", t.dump_log());
+    }
+}

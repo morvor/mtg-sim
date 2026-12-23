@@ -315,6 +315,9 @@ pub fn trigger_in_range(g: &Game, t: &PendingTrigger) -> bool {
                 ev.other = None;
                 ev.objects.clear();
             }
+            if unnamed.object {
+                ev.object = None;
+            }
             return event_in_range(g, t.controller, &ev);
         }
     }
@@ -329,6 +332,9 @@ struct Unnamed {
     player: bool,
     /// The other objects involved (`EventInfo::other`, `objects`).
     others: bool,
+    /// The event's object itself: one "you lose control of", judged as it was before (CR
+    /// 603.10d, 801.7a), so always within your range, whoever controls it now.
+    object: bool,
 }
 
 impl Unnamed {
@@ -336,6 +342,7 @@ impl Unnamed {
     const NONE: Unnamed = Unnamed {
         player: false,
         others: false,
+        object: false,
     };
 
     /// Those neither of two conditions names.
@@ -343,6 +350,7 @@ impl Unnamed {
         Unnamed {
             player: self.player && o.player,
             others: self.others && o.others,
+            object: self.object && o.object,
         }
     }
 }
@@ -385,10 +393,12 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
         | T::IsDealtDamage { .. } => Unnamed {
             player: true,
             others: true,
+            object: false,
         },
         T::PlayerDealtDamage { .. } => Unnamed {
             player: false,
             others: true,
+            object: false,
         },
         // (The objects of a "one or more" batch are the permanents that entered.)
         T::EntersBattlefield(f)
@@ -399,6 +409,7 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
         } => Unnamed {
             player: !names_a_controller(f),
             others: false,
+            object: false,
         },
         // (The player is the one who tapped it, turned it face up or removed the counters, or
         // who gained control of it.)
@@ -408,6 +419,7 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
         | T::LoseControl(_) => Unnamed {
             player: true,
             others: false,
+            object: matches!(t, T::LoseControl(_)),
         },
         // (The outermost list's index: a list inside an alternative needs every one.)
         T::AnyOf(v) => match alternative.and_then(|i| v.get(i as usize)) {
@@ -438,6 +450,7 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
             Condition::PlayerMatches(PlayerRef::TriggerPlayer, _) => inner(trigger).and(Unnamed {
                 player: false,
                 others: is_dealt_damage(trigger),
+                object: true,
             }),
             _ => Unnamed::NONE,
         },

@@ -2778,6 +2778,13 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
     and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
     (register `put-a-card-this-way-asks-where-it-went`) (S).
+  - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U}),
+    Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
+  - Liquid Fire, Cone of Flame and Serpentine Spike deal one sentence's damage separately: a value stored in the
+    sequence keeps `deal_together` from seeing it (S). Urza's Armor prevents 1 from each half of a Psionic Blast at
+    yourself (life 16); whether one source's two amounts are one event for it is unregistered.
+  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
+    `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
   - Long River Lurker's "If you do, return it" is compiled outside its delayed trigger: the exiled creature never
     returns (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several

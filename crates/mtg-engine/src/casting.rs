@@ -1734,8 +1734,9 @@ impl Game {
         // "if you played a land this turn" holds, as the land play is used up (CR 116.2a,
         // 305.2a; register `land-play-replaced-into-another-zone`).
         let Some(new) = new.or(self.obj(card).next) else {
-            // It couldn't be moved at all: nothing was played (CR 734.1; such a land is
-            // kept from being chosen, `land_play_prohibited`).
+            // It couldn't be moved at all, so no land was played (CR 734.1). A fallback:
+            // `land_play_prohibited` keeps such a land from being chosen, and here the land
+            // play is spent.
             self.flush_events();
             return;
         };

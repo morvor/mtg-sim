@@ -677,7 +677,7 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
-/// The objects `objs` became by moves toward a `to` zone whose results are `moved`
+/// The objects `objs`, the ones moved, became by moves toward a `to` zone whose results are `moved`
 /// (`Game::move_objects_started`). A land whose own replacement effect puts it onto the
 /// battlefield in place of the move ("If ~ would enter, sacrifice a Forest instead. If you
 /// do, put ~ onto the battlefield.") was put there by the instruction as modified (CR
