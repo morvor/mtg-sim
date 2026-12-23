@@ -62,7 +62,8 @@ fn delayed_first_with_trailing_condition(l: &str, b: &mut Builder) -> Option<Eff
     {
         return None;
     }
-    // "unless you pay ...": a payment, not a condition (the payment patterns' own).
+    // "unless you pay ...": a payment, not a condition: the delayed grammar reads it (see
+    // `delayed_grammar::split_payment`).
     if [
         "you pay ",
         "they pay ",

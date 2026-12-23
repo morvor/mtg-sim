@@ -223,19 +223,19 @@ fn targets_with_equal_toughness() {
 fn targets_with_a_total_mana_value() {
     cr!("601.2c", "115.1");
     // Patch Up: "Return up to three target creature cards with total mana value 3 or
-    // less from your graveyard to the battlefield." Bears (2), Elves (1) and Hill Giant
-    // (4): the Giant doesn't fit.
+    // less from your graveyard to the battlefield." Bears (2), Elves (1) and Centaur
+    // Courser (3): the Courser doesn't fit.
     let mut t = TestGame::new(2);
     let bears = t.graveyard(P0, "Grizzly Bears");
     let elves = t.graveyard(P0, "Llanowar Elves");
-    let giant = t.graveyard(P0, "Hill Giant");
+    let courser = t.graveyard(P0, "Centaur Courser");
     mana(&mut t, P0, ManaType::W, 3);
     let spell = t.hand(P0, "Patch Up");
     let id = t
         .cast(P0, spell)
         .targets(&[
             Entity::Object(bears),
-            Entity::Object(giant),
+            Entity::Object(courser),
             Entity::Object(elves),
         ])
         .go();
@@ -246,7 +246,7 @@ fn targets_with_a_total_mana_value() {
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert_eq!(t.named_on_battlefield("Llanowar Elves").len(), 1);
-    assert!(t.in_graveyard(P0, "Hill Giant"));
+    assert!(t.in_graveyard(P0, "Centaur Courser"));
 
     // One card over the total on its own can't be chosen.
     let mut t = TestGame::new(2);

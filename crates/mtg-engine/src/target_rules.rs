@@ -207,9 +207,10 @@ pub fn change_targets_among(
     changed
 }
 
-/// What [`change_targets_among`] offers, for the differential harness
+/// What [`change_targets_among`] starts from, for the differential harness
 /// (`stack_export`): for each target (every mode, slot and position, in order), whether it
-/// was legal before the change and the new targets it may be changed to.
+/// was legal before the change and the new targets that are legal by themselves (those that
+/// no legal final set of targets includes aren't offered).
 fn export_change_begin(
     g: &mut Game,
     id: ObjectId,
@@ -283,8 +284,11 @@ fn change_targets_among_inner(
         .collect();
     let mut cur = orig.clone();
     // The new targets instance `k` may be changed to: another object or player that is
-    // legal for its slot (CR 115.7a), or the forced one. Duplicates and "another target"
-    // requirements are checked on the final set only (CR 115.7e).
+    // legal for its slot (CR 115.7a), or the forced one. Only the final set is evaluated
+    // (CR 115.7e), so a target that stays or changes later rules nothing out; one that no
+    // legal final set includes isn't offered: a target already chosen anew for the same
+    // instance of "target" (CR 115.3), or one that can't go with those ("from a single
+    // graveyard"). ("Another target" of another instance is only checked at the end.)
     let alternatives = |g: &Game, cur: &[ChosenMode], k: usize| -> Vec<Entity> {
         let i = instances[k];
         let Some(spec) = spec_of(&body, cur, i) else {
@@ -292,10 +296,30 @@ fn change_targets_among_inner(
         };
         let ctx = ctx_at(g, id, cur, i);
         let original = entity_at(&orig, i);
-        g.legal_target_candidates(spec, &ctx, id)
+        let legal: Vec<Entity> = g
+            .legal_target_candidates(spec, &ctx, id)
             .into_iter()
-            .filter(|c| *c != original && *c != Entity::Object(id))
+            .filter(|c| *c != Entity::Object(id))
             .filter(|c| forced.is_none_or(|f| f.contains(c)))
+            .collect();
+        // The slot's targets that won't change any more, and those that may.
+        let slot = &cur[i.cm].targets[i.slot];
+        let (before, after) = (&slot[..i.pos], &slot[i.pos + 1..]);
+        let (settled, open) = match how {
+            TargetChange::One => ([before, after].concat(), vec![]),
+            _ => (before.to_vec(), after.to_vec()),
+        };
+        legal
+            .iter()
+            .copied()
+            .filter(|c| *c != original && !settled.contains(c))
+            .filter(|c| {
+                spec.together.as_ref().is_none_or(|grp| {
+                    let set = [&settled[..], &[*c]].concat();
+                    let pool = [&open[..], &legal].concat();
+                    crate::target_groups::can_complete(g, grp, &set, &pool, slot.len(), &ctx)
+                })
+            })
             .collect()
     };
     let ask_new = |g: &mut Game,

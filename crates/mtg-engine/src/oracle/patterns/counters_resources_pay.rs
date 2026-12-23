@@ -63,7 +63,7 @@ inventory::submit! { EffectPattern { name: "counters_resources: you may pay cost
 /// random unless you pay {E}{E}" (CR 118.12a): the controller may pay; if they don't, the
 /// effect happens.
 fn unless_you_pay(l: &str, b: &mut Builder) -> Option<Effect> {
-    let (eff, cost) = end(l).rsplit_once(" unless you pay ")?;
+    let (eff, cost) = super::delayed_grammar::split_payment(end(l), " unless you pay ")?;
     let cost = resolution_cost(cost)?;
     let effect = parse_simple(eff, b)?;
     Some(Effect::PayOptional {

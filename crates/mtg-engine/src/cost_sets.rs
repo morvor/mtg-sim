@@ -108,6 +108,8 @@ impl Game {
         let filter = filter.clone();
         let mut cands = cands;
         crate::target_groups::order_together_candidates(self, &filter, &mut cands);
+        let most = cands.len();
+        crate::target_groups::retain_together(self, &filter, &mut cands, min as usize, most, ctx);
         let prompt = if exile {
             "Choose cards to exile (cost)"
         } else {
