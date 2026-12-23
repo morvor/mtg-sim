@@ -19,3 +19,7 @@ rows **29, 42, 45, 95, 5, 6, 2, 39, 31, 41** (switches) and **40, 74** (keep, de
 7. For each row: mark the entry decided by the user (their words and date from the answers file), cite the online sources in its Why, fix what the
    brief's "Corrections to make in the register" lists for these entries, update tests, re-sweep the cards a fix touches (`--names`, --threads 2).
 Reviewer at effort max. Yield row; notify.
+
+**Added Dec 23, 07:45 UTC (after more research):** row 40 is kept only for what asks who or what caused a modified event (Psychogenic Probe, Widespread Panic, Sacred Ground). The half about "one or more
+cards are put into exile" by your own Rest in Peace or Kalitas (Hero of Bretagard, Ranar) stays PROVISIONAL: outside evidence leans the other way and the user will be asked again. Don't cite Nathan
+Long's May 2017 answer on Kalitas and Anointed Procession: CR 614.16 overtook it. Row 39: a trigger worded "until end of turn, whenever ..." has no source either way: register it provisional.
