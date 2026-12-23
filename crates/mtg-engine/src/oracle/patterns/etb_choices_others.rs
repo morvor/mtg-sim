@@ -381,7 +381,7 @@ fn enter_as_copy(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
                     ReplacementDef {
                         event: ReplacementEvent::EntersBattlefield(Filter::Source),
                         action: ReplacementAction::AsEnters(Box::new(extra)),
-                        self_replacement: true,
+                        self_replacement: false,
                         optional: false,
                     },
                 ))),
@@ -436,37 +436,31 @@ fn enter_as_copy(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     }
     // "Enter tapped as a copy" is one effect: it enters tapped only if it copies
     // something (Vesuva's, Echoing Deeps's, Callidus Assassin's rulings).
-    let rep = |action, self_replacement| {
+    let rep = |action| {
         AbilityDef::new(
             AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
                 ReplacementDef {
                     event: ReplacementEvent::EntersBattlefield(Filter::Source),
                     action,
-                    self_replacement,
+                    self_replacement: false,
                     optional: false,
                 },
             ))),
             block,
         )
     };
-    let mut out = vec![rep(
-        ReplacementAction::EnterAsCopy {
-            filter: f,
-            optional: true,
-            tapped,
-        },
-        false,
-    )];
+    let mut out = vec![rep(ReplacementAction::EnterAsCopy {
+        filter: f,
+        optional: true,
+        tapped,
+    })];
     if !exceptions.is_empty() || !extras.is_empty() {
         let mut v = Vec::new();
         if !exceptions.is_empty() {
             v.push(Effect::EnterCopyExceptions(exceptions));
         }
         v.extend(extras);
-        out.push(rep(
-            ReplacementAction::AsEnters(Box::new(Effect::seq(v))),
-            true,
-        ));
+        out.push(rep(ReplacementAction::AsEnters(Box::new(Effect::seq(v)))));
     }
     Some(out)
 }
