@@ -330,6 +330,7 @@ impl Board {
 fn exactly_the_legal_declarations_are_accepted_on_random_small_boards() {
     cr!("508.1c", "508.1d");
     interp!("conditional-attack-requirements-in-force");
+    interp!("required-attacker-takes-a-limited-place");
     interp!("attack-requirements-once-a-cost-is-paid");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_ATTACK_SEED").unwrap_or(1);

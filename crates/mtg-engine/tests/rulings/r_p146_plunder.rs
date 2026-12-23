@@ -222,11 +222,11 @@ fn vraska_sacrifice_is_chosen_and_made_while_the_ability_resolves() {
 }
 
 #[test]
-fn peregrin_took_applies_to_tokens_you_create_whoever_controls_the_effect() {
+fn peregrin_took_applies_to_tokens_created_under_your_control_whoever_controls_the_effect() {
     cr!("614.1a", "111.2");
     ruling!(
         "Peregrin Took",
-        "You don't need to control the spell or ability that creates the tokens, but you do have to be the one creating the tokens for Peregrin Took's ability to apply."
+        "You don't need to control the spell or ability that creates the tokens"
     );
     supported("Peregrin Took");
     // "If one or more tokens would be created under your control, those tokens plus an
