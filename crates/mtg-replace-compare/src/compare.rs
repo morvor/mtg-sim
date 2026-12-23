@@ -637,9 +637,6 @@ struct Differences<'a> {
     /// The objects that only one side's choices offered had all been moved by the
     /// instructions of effects applied before.
     moved_only: bool,
-    /// The permanents whose entering an ability of their own replaced in the reference ("If
-    /// this land would enter, sacrifice two untapped lands instead. ...").
-    replaced_entries: &'a [u32],
 }
 
 /// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`, and
@@ -652,7 +649,6 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         ref_applied,
         groups,
         moved_only,
-        replaced_entries,
     } = *d;
     // A choice a permanent entering with others makes, its player having applied another's
     // effect first: ours offers what's there after that effect's instructions (Vesuva
@@ -729,28 +725,6 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // `replacing-instructions-run-as-the-effect-applies` until replace-ref-update: the
     // reference's reading 3 is one simultaneous step now, so a difference there is a
     // finding.)
-    // Permanents entering together whose own effects replaced their entering with
-    // instructions that put them onto the battlefield (two Lotus Vales, two Sheltered
-    // Valleys): ours has them enter at the same time, so none of them is sacrificed for
-    // another (`replaced-entry-is-the-entry-as-modified`), and one whose cost can't be paid
-    // once another's was goes to the graveyard; the reference's reading 3 has them enter one
-    // after another.
-    {
-        let (oa, ob) = multiset_diff(ours, theirs);
-        let one_of_them = |n: &N, zones: &[&str]| {
-            matches!(n, N::Move { obj, to, .. }
-            if replaced_entries.contains(obj) && zones.contains(&to.as_str()))
-        };
-        if findings.iter().all(|f| f.kind == "events")
-            && replaced_entries.len() > 1
-            && oa.iter().all(|n| one_of_them(n, &["graveyard"]))
-            && ob
-                .iter()
-                .all(|n| one_of_them(n, &["battlefield", "graveyard"]))
-        {
-            return Some("replaced-entry-is-the-entry-as-modified");
-        }
-    }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let g = groups?;
         return GROUPING_READINGS
@@ -2023,29 +1997,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     c.input = Some(t.input.clone());
     if !findings.is_empty() {
-        let ref_effect = |id: r::EffectId| t.input.effects.iter().find(|e| e.id == id);
-        let mut replaced_entries: Vec<u32> = out
-            .applications
-            .iter()
-            .filter(|a| a.result == "replaced")
-            .filter(|a| {
-                ref_effect(a.effect).is_some_and(|e| {
-                    matches!(
-                        e.origin,
-                        r::Origin::Static {
-                            self_only: true,
-                            ..
-                        }
-                    )
-                })
-            })
-            .filter_map(|a| match &a.event {
-                Event::ZoneChange(z) if z.to == Zone::Battlefield => Some(z.object),
-                _ => None,
-            })
-            .collect();
-        replaced_entries.sort_unstable();
-        replaced_entries.dedup();
         c.reading = registered_reading(&Differences {
             findings: &findings,
             ours: &ours_v,
@@ -2053,7 +2004,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             ref_applied: &c.ref_applied,
             groups: grouping.as_ref(),
             moved_only,
-            replaced_entries: &replaced_entries,
         });
         // A card put onto the battlefield face down, which a "can't enter" effect looking at
         // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
@@ -2284,45 +2234,5 @@ mod tests {
         let more = [&mirrors[..], &[own(vec![mv(9, "exile")])]].concat();
         assert!(!OneStep.matches(&more, &mirrors_ref));
         assert!(!OneStep.matches(&together, &mirrors_ref));
-    }
-
-    #[test]
-    fn the_replaced_entries_label_needs_two_of_them_and_only_their_moves() {
-        let applied = vec!["Lotus Vale [616.1e] replaced".to_string(); 2];
-        let label = |ours: &[N], theirs: &[N], kind: &str, replaced: &[u32]| {
-            registered_reading(&Differences {
-                findings: &[Finding {
-                    kind: kind.into(),
-                    detail: String::new(),
-                }],
-                ours,
-                theirs,
-                ref_applied: &applied,
-                groups: None,
-                moved_only: false,
-                replaced_entries: replaced,
-            })
-        };
-        let id = Some("replaced-entry-is-the-entry-as-modified");
-        // Two Lotus Vales (60, 61) and two untapped lands (66, 67): the reference has both
-        // enter, or the second one sacrifice the first.
-        let paid = [
-            mv(66, "graveyard"),
-            mv(67, "graveyard"),
-            mv(60, "battlefield"),
-        ];
-        let with = |more: &[N]| [&paid[..], more].concat();
-        let ours = with(&[mv(61, "graveyard")]);
-        let both = with(&[mv(61, "battlefield")]);
-        let first_sacrificed = with(&[mv(60, "graveyard"), mv(61, "battlefield")]);
-        assert_eq!(label(&ours, &both, "events", &[60, 61]), id);
-        assert_eq!(label(&ours, &first_sacrificed, "events", &[60, 61]), id);
-        // Only one of them replaces its entering, another permanent moves, ours has the one
-        // enter that the reference doesn't, or something else differs too: a finding.
-        assert_eq!(label(&ours, &both, "events", &[61]), None);
-        let other = with(&[mv(61, "battlefield"), mv(68, "graveyard")]);
-        assert_eq!(label(&ours, &other, "events", &[60, 61]), None);
-        assert_eq!(label(&both, &ours, "events", &[60, 61]), None);
-        assert_eq!(label(&ours, &both, "end state", &[60, 61]), None);
     }
 }

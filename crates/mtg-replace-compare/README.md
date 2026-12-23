@@ -175,12 +175,11 @@ afterwards).
    `face-down-entry-checked-as-the-face-down-card`, only when a restriction looks at the
    card where it is about a type other than land; its two other labels, permanents entering
    with one that paid a cost and Kalitas's Zombie with a dying Grumgully's counter, went
-   when replace-ref-update made the reference's reading 3 one simultaneous step; added by
-   engine-fixes-dec23-2's review: permanents entering together whose own effects replaced
-   their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at the same
-   time, none of them sacrificed for another, and the reference one after another,
-   `replaced-entry-is-the-entry-as-modified` (it needs two such permanents and nothing but
-   their moves to differ); added by the review of replace-ref-update:
+   when replace-ref-update made the reference's reading 3 one simultaneous step, and so did
+   the one engine-fixes-dec23-2's review had added for permanents entering together whose
+   own effects replaced their entering (two Lotus Vales, two Sheltered Valleys: none of
+   them is sacrificed for another), `replaced-entry-is-the-entry-as-modified`; added by the
+   review of replace-ref-update:
    `simultaneous-entries-ordered-by-controller`, when a choice offered other objects than
    ours only because of what the effects applied before had moved), and the summary
    counts the disagreements "to triage" apart. A label needs the difference to have that
