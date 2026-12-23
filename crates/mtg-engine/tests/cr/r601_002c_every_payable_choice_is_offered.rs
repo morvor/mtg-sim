@@ -146,7 +146,7 @@ fn all_payable_are_offered(g: &Game, c: ObjectId, case: &str) -> (usize, usize) 
 }
 
 fn listed(g: &Game, c: ObjectId) -> bool {
-    g.legal_actions(P0).contains(&Action::Cast {
+    g.clone().legal_actions(P0).contains(&Action::Cast {
         card: c,
         method: CastMethod::Normal,
     })
@@ -273,14 +273,14 @@ fn x_is_offered_only_as_far_as_real_targets_let_it_be_paid() {
         let castable = (0..=most + 3)
             .filter(|x| {
                 let (asked, has) = attempt(&t.g, c, &vec![], Some(*x));
-                let (_, cands, min, max) = asked.first().cloned().unwrap_or_default();
+                let (text, cands, min, max) = asked.first().cloned().unwrap_or_default();
                 let set = |bits: u32| (0..cands.len()).filter(move |i| bits >> i & 1 == 1);
                 has.is_some_and(|(_, has)| has == *x)
                     || (0u32..1 << cands.len())
                         .filter(|bits| (min..=max).contains(&bits.count_ones()))
                         .any(|bits| {
                             let set = set(bits).map(|i| cands[i]).collect();
-                            let choice = vec![(asked[0].0.clone(), set)];
+                            let choice = vec![(text.clone(), set)];
                             let has = attempt(&t.g, c, &choice, Some(*x)).1;
                             has.is_some_and(|(_, has)| has == *x)
                         })
@@ -469,7 +469,7 @@ fn a_flagbearer_is_among_as_many_targets_as_were_announced() {
         );
         let id = |t: &TestGame, n: &&str| Entity::Object(t.named_on_battlefield(n)[0]);
         let targets: Vec<Entity> = wanted.iter().map(|n| id(&t, n)).collect();
-        t.answer(P0, DecisionKind::ChooseTargets, Answer::Entities(targets));
+        t.answer(P0, DecisionKind::Targets, Answer::Entities(targets));
         let cast = t.cast(P0, c).try_go();
         let expected = expected.map(|v| v.iter().map(|n| id(&t, n)).collect::<Vec<_>>());
         match (cast, expected) {
