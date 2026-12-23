@@ -466,10 +466,10 @@ const PERFORMED_FOR: Var = vars::USER + 52_110;
 /// while an instruction is performed for one after another: "For each land, destroy that
 /// land unless any player pays 1 life." asks about each land (" for Forest #12").
 pub(crate) fn about(g: &Game, p: PlayerId, ctx: &Ctx) -> String {
+    let known =
+        |o: ObjectId| crate::player_control::can_see(g, p, o) || crate::reveal::is_revealed(g, o);
     match ctx.vars.get(&PERFORMED_FOR).and_then(|v| v.first()) {
-        Some(Entity::Object(o)) if crate::player_control::can_see(g, p, *o) => {
-            format!(" for {}", g.describe(*o))
-        }
+        Some(Entity::Object(o)) if known(*o) => format!(" for {}", g.describe(*o)),
         Some(Entity::Player(q)) if *q != p => format!(" for {q}"),
         _ => match ctx.iter_player {
             Some(q) if q != p => format!(" for {q}"),
