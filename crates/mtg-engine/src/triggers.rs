@@ -1372,7 +1372,6 @@ impl Game {
     /// turn (CR 514.3a; see `Game::cleanup_actions`). In Grand Melee, "this turn" is the turn
     /// it was created during, among those being taken at the same time (CR 807.4).
     pub(crate) fn end_delayed_triggers_of_past_turns(&mut self) {
-        let turn = self.turn.number;
         let over: Vec<u32> = self
             .delayed_triggers
             .iter()
@@ -1382,10 +1381,7 @@ impl Game {
                 TriggerCond::UntilYourNextTurn(_) | TriggerCond::ForAsLongAs(..) => false,
                 _ => !d.once && !d.for_rest_of_game,
             })
-            .filter(|d| {
-                d.created_turn != turn
-                    && !crate::multiplayer::grand_melee::turn_in_progress(self, d.created_turn)
-            })
+            .filter(|d| !crate::multiplayer::grand_melee::turn_in_progress(self, d.created_turn))
             .map(|d| d.id)
             .collect();
         if !over.is_empty() {

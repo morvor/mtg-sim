@@ -322,7 +322,8 @@ impl Game {
             .unwrap_or(0);
         self.spells_cast_last_turn_by_active = last_spells;
         let ended = (self.turn.number > 0).then(|| self.active_players());
-        self.turn.number += 1;
+        self.turn.number =
+            crate::multiplayer::grand_melee::next_turn_number(self).unwrap_or(self.turn.number + 1);
         self.end_delayed_triggers_of_past_turns();
         // An extra turn keeps the turn order where it was (CR 500.7).
         let position = self.turn.turn_order_position();

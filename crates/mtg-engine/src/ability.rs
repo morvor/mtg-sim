@@ -5074,8 +5074,9 @@ pub enum TriggerCond {
         filter: Filter,
     },
     /// A delayed triggered ability that lasts for the rest of the turn ("until end of
-    /// turn, whenever …", "whenever … this turn", CR 603.7b); removed in the cleanup step
-    /// (CR 514.2).
+    /// turn, whenever …", "whenever … this turn", CR 603.7b), every cleanup step included
+    /// (it isn't one of the effects CR 514.2 ends): removed once the turn is over
+    /// (`Game::end_delayed_triggers_of_past_turns`).
     ThisTurn(Box<TriggerCond>),
     /// A delayed triggered ability that lasts until its controller's next turn ("until your
     /// next turn, whenever …", CR 603.7b): removed as that turn begins, even if its untap
