@@ -119,6 +119,10 @@ pub struct EtbInfo {
     /// It applies as the permanent enters (CR 611.2e), with a later timestamp than the
     /// permanent's own static abilities (CR 613.7n).
     pub with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
+    /// How it was to enter before any replacement effect was applied to that: what the
+    /// spell, ability or rule putting it onto the battlefield says ("tapped", "with a
+    /// finality counter on it"; see [`EtbInfo::kept_through_instead`]).
+    pub as_instructed: Option<Box<EtbInfo>>,
 }
 
 impl EtbInfo {
@@ -132,45 +136,28 @@ impl EtbInfo {
         }
     }
 
-    /// The copy effect it would enter with and the spell it was (CR 400.7d), and nothing else
-    /// about how it enters. An effect of its own, or of what it copies ("If this land would
-    /// enter, sacrifice two untapped lands instead. If you do, put this land onto the
-    /// battlefield.", Vesuva copying Lotus Vale), that replaces its entering puts that same
-    /// permanent onto the battlefield, still as the copy and still cast (register
-    /// `instead-of-entering-keeps-the-copy`, `replaced-entry-is-the-entry-as-modified`).
+    /// What the permanent keeps when an effect of its own, or of what it copies, replaces its
+    /// entering and puts it onto the battlefield after all ("If this land would enter,
+    /// sacrifice two untapped lands instead. If you do, put this land onto the battlefield.",
+    /// Lotus Vale, or Vesuva copying it): how what puts it there has it enter (tapped, with a
+    /// counter on it, as the spell it was, CR 400.7d; register
+    /// `replaced-entry-is-the-entry-as-modified`) and the copy effect it was to enter with
+    /// (`instead-of-entering-keeps-the-copy`). Not what other replacement effects had added
+    /// (`land-played-this-way-enters-tapped-is-ordered`), but it isn't tapped if one had it
+    /// enter untapped.
     fn kept_through_instead(&self) -> EtbInfo {
+        let instructed = self.as_instructed.as_deref().cloned().unwrap_or_default();
         EtbInfo {
-            cast: self.cast.clone(),
+            tapped: self.tapped && (self.copy_tapped || instructed.tapped),
             copy_of: self.copy_of,
             copy_exceptions: self.copy_exceptions.clone(),
             copy_extras: self.copy_extras.clone(),
             copy_values: self.copy_values.clone(),
             copy_effect: self.copy_effect,
             copy_tapped: self.copy_tapped,
-            tapped: self.tapped && self.copy_tapped,
             earlier_copies: self.earlier_copies.clone(),
-            ..Default::default()
+            ..instructed
         }
-    }
-
-    /// Gives the move that puts the object onto the battlefield after all what it was to enter
-    /// with ([`EtbInfo::kept_through_instead`]).
-    fn restore(&mut self, kept: &EtbInfo) {
-        if self.cast.is_none() {
-            self.cast = kept.cast.clone();
-        }
-        if self.copy_of.is_some() || kept.copy_of.is_none() {
-            return;
-        }
-        let c = kept.clone();
-        self.copy_of = c.copy_of;
-        self.copy_exceptions = c.copy_exceptions;
-        self.copy_extras = c.copy_extras;
-        self.copy_values = c.copy_values;
-        self.copy_effect = c.copy_effect;
-        self.copy_tapped = c.copy_tapped;
-        self.tapped |= c.tapped;
-        self.earlier_copies = c.earlier_copies;
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -588,7 +575,8 @@ impl Game {
     }
 
     /// The move of an object whose entering an effect replaces, put onto the battlefield by
-    /// that effect after all: as the copy it was to enter as, and as the spell it was.
+    /// that effect after all: with what it keeps of how it was to enter
+    /// ([`EtbInfo::kept_through_instead`]).
     pub(crate) fn with_replaced_entry(&self, mut m: MoveEv) -> MoveEv {
         if m.to == Zone::Battlefield {
             if let Some((_, kept)) = self
@@ -597,7 +585,12 @@ impl Game {
                 .rev()
                 .find(|(o, _)| *o == m.obj)
             {
-                m.etb.restore(kept);
+                // With what the effect's own instruction says of it ("put this land onto the
+                // battlefield": only who puts it there).
+                let said = std::mem::replace(&mut m.etb, kept.clone());
+                m.etb.tapped |= said.tapped;
+                m.etb.counters.extend(said.counters);
+                m.etb.controller = said.controller.or(m.etb.controller);
             }
         }
         m
@@ -865,6 +858,11 @@ impl Game {
                     depth += 1;
                     parts_of = None;
                     continue;
+                }
+            }
+            if let ReplEvent::Move(m) = &mut ev {
+                if m.to == Zone::Battlefield && m.etb.as_instructed.is_none() {
+                    m.etb.as_instructed = Some(Box::new(m.etb.clone()));
                 }
             }
             let mut results = self.apply_replacement(&cand, ev, &applied);
