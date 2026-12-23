@@ -482,7 +482,8 @@ struct State {
     label: Option<String>,
     /// A top-level event outside any batch whose replacement left instructions for after it
     /// (CR 121.7: "draw that many cards instead"): it was made a batch of its own, and
-    /// [`post_begin`] makes those instructions its followups.
+    /// [`post_begin`] makes those instructions its followups. Or a batch whose followups wait
+    /// for the rest of its instruction ([`followup_end`]).
     pending_post: Option<u64>,
     /// What's being done now is done instead of this record's event ([`instead_of`]).
     instead_of: Option<u64>,
@@ -738,6 +739,15 @@ pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
     let Some(outer) = outer else {
         return;
     };
+    // What the batch's replacements left for after it waits for the rest of the instruction it
+    // belongs to ("each player", `Game::batch_hold`): it follows from the batch as it runs.
+    if outer.is_none() && g.batch_hold > 0 && g.post_replacement_effects.len() > g.rider_floor {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.pending_post = s.followup.take();
+        });
+        return;
+    }
     let done = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let cur = s.followup;

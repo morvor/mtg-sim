@@ -1705,5 +1705,18 @@ pub fn all() -> Vec<Scenario> {
                 t.resolve_all();
             },
         },
+        // ---- how often a prevention effect's additional effect happens for damage dealt at the
+        // same time (CR 615.5; the reference's reading 26) ----
+        Scenario {
+            name: "awe_strike_on_heartless_hidetsugu",
+            mirrors: "reading 26: one source's damage to each player, one life gain",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Hope");
+                let h = t.battlefield(P0, "Heartless Hidetsugu");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(h)]);
+                t.activate(P0, h, 0, &[]).unwrap();
+                t.resolve_all();
+            },
+        },
     ]
 }
