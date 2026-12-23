@@ -438,8 +438,8 @@ pub fn choose_payment_ways_for(
         // A hybrid symbol whose controller already left it to the automatic payment, asked
         // before the total cost was determined (`hybrid_halves::announce`).
         let said = settled.iter().filter(|x| **x == s).count() as u32;
-        let either = instead.is_none()
-            && said < crate::hybrid_halves::left_either_way(g, announced, s);
+        let either =
+            instead.is_none() && said < crate::hybrid_halves::left_either_way(g, announced, s);
         let pick = match before {
             Some(i) => i,
             None if either => {

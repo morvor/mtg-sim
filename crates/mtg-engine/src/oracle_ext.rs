@@ -34,6 +34,9 @@ pub fn apply_followup_ext(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         let saved_player = b.it_player.clone();
         let saved_named = b.named.len();
         if (p.apply)(l, prev, b) {
+            if l.contains("instead") {
+                same_duration_instead(prev);
+            }
             true
         } else {
             *prev = saved;
@@ -44,6 +47,34 @@ pub fn apply_followup_ext(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             false
         }
     })
+}
+
+/// "Target creature gets -1/-1 until end of turn. That creature gets -4/-4 instead if ...":
+/// a change of power and toughness that names no duration of its own replaces the first
+/// one only in its amount, and lasts as long (CR 611.2a, 614.1a).
+fn same_duration_instead(e: &mut Effect) {
+    let Effect::If {
+        then, otherwise, ..
+    } = e
+    else {
+        return;
+    };
+    if let (
+        Effect::Modify {
+            mods, duration: d, ..
+        },
+        Effect::Modify {
+            mods: first,
+            duration,
+            ..
+        },
+    ) = (&mut **then, &**otherwise)
+    {
+        let pt = |m: &Modification| matches!(m, Modification::ModifyPT(..));
+        if matches!(d, Duration::Permanent) && mods.iter().all(pt) && first.iter().all(pt) {
+            *d = duration.clone();
+        }
+    }
 }
 
 pub fn parse_trigger_ext(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {

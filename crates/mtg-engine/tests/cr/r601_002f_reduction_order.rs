@@ -288,7 +288,11 @@ fn only_totals_that_can_be_paid_are_offered() {
 fn announced_halves_are_paid_as_north_star_lets_the_player() {
     cr!("601.2b", "601.2f", "609.4b", "601.2h");
     interp!("hybrid-half-for-a-reduction");
-    for (permission, castable) in [("North Star", true), ("Chromatic Orrery", true), ("", false)] {
+    for (permission, castable) in [
+        ("North Star", true),
+        ("Chromatic Orrery", true),
+        ("", false),
+    ] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.battlefield(P0, "Defiler of Vigor");
