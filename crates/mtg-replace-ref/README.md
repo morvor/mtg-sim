@@ -193,35 +193,48 @@ library's cards that are entering aren't milled or exiled (614.13b).
    gets the counter of a Grumgully, the Generous dying at the same time, and an effect
    whose source arrives in the step applies to none of its events (614.12 lets the
    entering permanent's own "this permanent" abilities apply to its own entering).
-   What an entering permanent needs done first is part of the step too, though it is a
-   group before it (Breeding Pool's life, devour's sacrifices, Sutured Ghoul's exile, Mox
-   Diamond's discard, the sacrifices of Heart of Yavimaya, Lotus Vale and Sheltered
-   Valley): "You have to sacrifice a forest before this card is put onto the
-   battlefield" (Heart of Yavimaya's ruling). All permanents entering at the same time
-   pay at the same time ("All creatures devoured this way are sacrificed at the same
-   time", Thunder-Thrash Elder's ruling), then enter in one group with the step's other
-   events, whether or not they paid anything. A permanent that leaves as such a cost
-   still has its effects apply to the whole step: Rhythm of the Wild's ruling
-   (2019-05-03), "If Rhythm of the Wild leaves the battlefield at the same time that a
-   nontoken creature enters the battlefield (most likely because that creature has a
-   replacement effect, such as that of Rescuer Sphinx), that creature still gets a +1/+1
-   counter or haste."
+   What an entering permanent needs done first (Breeding Pool's life, devour's sacrifices,
+   Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of Yavimaya, Lotus
+   Vale and Sheltered Valley) is a group before it: "You have to sacrifice a forest before
+   this card is put onto the battlefield" (Heart of Yavimaya's ruling). Three things about
+   it are this reference's own readings, which no rule or ruling states:
+   - **A cost's own events are judged by the effects that existed as the whole step was
+     proposed**, not by those left as the cost is paid. What a ruling settles is the
+     entering itself: a permanent that leaves as such a cost still has its effects apply to
+     it. Rhythm of the Wild's ruling (2019-05-03): "If Rhythm of the Wild leaves
+     the battlefield at the same time that a nontoken creature enters the battlefield (most
+     likely because that creature has a replacement effect, such as that of Rescuer Sphinx),
+     that creature still gets a +1/+1 counter or haste." Since that takes the cost to happen
+     at the same time as the entering, the reference takes two costs of one entering to
+     happen at the same time too, and an effect whose source the first moves applies to the
+     second (Samurai of the Pale Curtain, devoured with devour 3 before another creature is
+     with devour 5). Heart of Yavimaya's "before" speaks for the other reading.
+   - **All permanents entering at the same time pay at the same time**, whatever the costs,
+     then enter in one group with the step's other events, whether or not they paid
+     anything. The ruling it extends is about devour only ("All creatures devoured this way
+     are sacrificed at the same time", Thunder-Thrash Elder); 614.12b has the choices made
+     with "the combined costs" in view, but doesn't say when they are paid.
+   - **Draws that replace a cost come before the permanent enters.** 121.7 puts draws after
+     the parts "of the original event that haven't been replaced"; the reference takes the
+     original event to be the cost's (the sacrifice, the payment), not the entering it is
+     paid for, so that the cost is finished before the permanent enters. Taking the cost for
+     a part of the entering, as the first of these readings does for which effects exist,
+     would put the draws after it.
    What the rules put after the event stays after it: card draws ("if there are any
    parts of the original event that haven't been replaced, those parts occur first, then
    the card draws happen one at a time", 121.7) and what the replacing sequence has after
    them (Lich's Mirror: "then draw seven cards and your life total becomes 20"), "then"
    (Land Equilibrium) and the additional effects of prevention effects (615.5), except the
-   life they have a player gain (reading 23). There the
-   effects that exist by then apply. Draws replacing a cost come before the permanent
-   enters (they are how it was paid). To them too the effects that exist by then apply
-   (121.7, 614.4): a Notion Thief devoured as a creature enters doesn't apply to the draws that
-   result from its sacrifice (The Darkness Crystal with Nefarious Lich). The costs
-   themselves are in the step: an effect whose source one of them moves applies to the
-   others (Samurai of the Pale Curtain, devoured before another creature). What replaces one of several players' draws isn't
-   simultaneous with the other draws either (121.2, 121.2c).
-   Two events of the step can't both move one object (400.6): the first one processed
-   does, and the other is `ignored` without effects applying to it. An event that takes
-   cards from the top of a library takes other cards than the step's earlier events do.
+   life they have a player gain (reading 23). There the effects that exist by then apply
+   (614.4). So they do to the draws that replace a part of a cost, wherever these come: a
+   Notion Thief devoured as a creature enters has left before them (121.7) and doesn't apply
+   to them (The Darkness Crystal with Nefarious Lich). What replaces one of several players'
+   draws isn't simultaneous with the other draws either (121.2, 121.2c).
+   If two events of the step would move one object, the first one processed does, and the
+   other is `ignored` without effects applying to it. This is a simplification: if they are
+   contradictory, the object's controller (or its owner, if it has no controller) chooses
+   (400.6). An event that takes cards from the top of a library takes other cards than the
+   step's earlier events do.
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
@@ -289,15 +302,22 @@ library's cards that are entering aren't milled or exiled (614.13b).
 13. **"The first one they draw."** "If an opponent would draw a card except the first one
     they draw in each of their draw steps" (Notion Thief, Chains of Mephistopheles)
     counts the cards the player has drawn in the step: the exemption lasts until they
-    have drawn one. The rules decide it: "A player draws a card by putting the top card of
-    their library into their hand" (121.1), and a player with an empty library only
-    "attempts to draw a card" (121.4, 704.5b; 104.3c: they "draw the remaining cards and
-    then lose the game"). So neither an attempted draw from an empty library counts (as
-    no card is drawn; Orcish Bowmasters has the same words for what triggers it,
-    "whenever an opponent draws a card except the first one they draw in each of their
-    draw steps") nor a draw another effect replaced (Narset's and Leovold's rulings: "that
-    draw didn't happen"). That such an effect applies to a draw even if the library is
-    empty (121.6a, 614.11) is about the draw it replaces, not about the ones it counts.
+    have drawn one.
+    - A draw another effect replaced doesn't count: "that draw didn't happen" (Narset's and
+      Leovold's rulings; 614.6).
+    - An attempted draw from an empty library doesn't count either. That is this reference's
+      inference: no rule or ruling says whether it is "the first one they draw". For it: "A
+      player draws a card by putting the top card of their library into their hand" (121.1);
+      a player with an empty library "attempts to draw a card" (121.4; 704.5b, "attempted to
+      draw"); one who has to draw more cards than are left "draw[s] the remaining cards"
+      (104.3c). Rulings: "you'll draw a card, or more accurately, attempt to draw a card
+      from your empty library" (Gollum, Scheming Guide, 2023-06-16); "You'll then be forced
+      to draw three cards and fail to draw one" (Cruel Ultimatum, 2017-03-14); "If you try
+      to draw from an empty library, nothing happens" (Rules Lawyer, 2025-01-24). Against
+      it: effects that replace a draw apply to such a draw (614.11, 121.6a), so it is a draw
+      for them, and some rulings call it drawing: "drawing a card from an empty library"
+      (Liliana's Undead Minion, 2024-11-08), "for drawing a card from a library with no
+      cards in it" (Amass the Components, 2017-11-17).
     Chains of Mephistopheles' ruling (2007-09-16), "A player's normal card draw on their
     turn is exempt from this effect. All other draws will be affected.", describes the
     normal case, in which the turn-based draw (504.1) is the first card drawn; the text
@@ -386,7 +406,12 @@ library's cards that are entering aren't milled or exiled (614.13b).
       So it is an effect that modifies how the permanent enters, and applying it has the
       player choose an object that will change zones. (Read otherwise, a Forest that is
       being destroyed in the same event could be sacrificed too, two moves of one object,
-      400.6.)
+      400.6.) An official answer applies 614.13a to such a cost (Callum Milne, Rules NetRep,
+      August 4, 2015, https://apps.magicjudges.org/forum/topic/19866/; not in `data/`):
+      Loxodon Smiter is discarded to Mind Rot together with a land card and is put onto the
+      battlefield instead, entering as a copy of Mox Diamond. "The land has already been
+      chosen to be discarded to Mind Rot, and so cannot also be chosen to be discarded for
+      the Moxodon's ability."
     - Choices that move nothing aren't restricted: what to copy (reading 15), a color or a
       player, what to reveal (Port Town's ruling: a land entering at the same time).
       Neither are the choices of other instructions in the step ("each player sacrifices a
@@ -568,8 +593,7 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   events for them in the model. Of 614.17d, the "can't" effects that modify *how* a
   permanent enters (rather than whether) aren't modeled, beyond counters it can't get.
 - Replacement effects on the *number* of cards drawn by one instruction (121.2a), on
-  mana, on casting, on turning face up (614.1e), on game losses, and "excess damage"
-  (120.4a).
+  mana, on casting, on turning face up (614.1e), and "excess damage" (120.4a).
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
@@ -579,9 +603,10 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   a shield counter doesn't stop it (Protection Magic's ruling). (Until
   nversion-replacement-2 the two weren't distinguished.)
 - A card put into a library goes on top (no shuffling or positions).
-- (Found by nversion-replacement-3, left out:) an object two simultaneous events would
-  move to different zones (CR 400.6: its controller chooses; Lich's Mirror's ruling with a
-  creature dying at the same time); which objects can enter transformed and what a
+- The choice between two simultaneous events that would move one object (CR 400.6: its
+  controller, or its owner if it has none, chooses; Lich's Mirror's ruling with a creature
+  dying at the same time). The first one processed moves it (reading 3).
+- (Found by nversion-replacement-3, left out:) which objects can enter transformed and what a
   permanent entering transformed has (701.27j, 712.11a; the caller gives `enter.chars`
   only for the face as proposed). ("Can't enter the battlefield" effects, 614.17d, were
   added by nversion-replacement-4.)

@@ -214,8 +214,8 @@ fn notion_thief_first_draw_in_their_draw_step() {
     assert_eq!(draws(&out), vec![P1, P0]);
 }
 
-/// README reading 13: "the first one they draw" is the first card drawn (CR 121.1), which an
-/// attempted draw from an empty library (121.4) isn't.
+/// README reading 13, this reference's inference from CR 121.1 and 121.4: "the first one they
+/// draw" is the first card drawn, which an attempted draw from an empty library isn't.
 #[test]
 fn notion_thief_an_attempted_draw_isnt_the_first_card_drawn() {
     cr!("121.1", "121.4", "614.11");

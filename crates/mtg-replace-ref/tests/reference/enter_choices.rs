@@ -289,6 +289,133 @@ fn r614_13a_if_this_would_enter_costs() {
     }
 }
 
+/// Two cards are discarded at once: Loxodon Smiter (10), "If a spell or ability an opponent
+/// controls causes you to discard this card, put it onto the battlefield instead of putting
+/// it into your graveyard.", and a land card (20). The Smiter enters as a copy of Mox
+/// Diamond (30), so a land card has to be discarded for it. `others`: the land cards that
+/// stay in hand.
+fn smiter_entering_as_mox_diamond(others: &[ObjectId]) -> S {
+    let mut s = S::new(2);
+    s.add(10, P0, Zone::Hand, creature_chars("Loxodon Smiter", 4, 4));
+    s.add(20, P0, Zone::Hand, chars("Forest", &[Land]));
+    for id in others {
+        s.add(*id, P0, Zone::Hand, chars("Island", &[Land]));
+    }
+    s.eff(Effect {
+        origin: Origin::Static {
+            self_only: true,
+            zones: vec![Zone::Hand],
+        },
+        ..Effect::self_ability(
+            1,
+            10,
+            P0,
+            Pattern::ZoneChange {
+                object: ObjFilter::this(),
+                from: vec![Zone::Hand],
+                to: vec![Zone::Graveyard],
+                causes: vec![Cause::Discard],
+                by: None,
+                object_in_from_zone: false,
+            },
+            Action::ChangeDestination {
+                to: Zone::Battlefield,
+                counters: Default::default(),
+            },
+        )
+    });
+    mox_diamond(&mut s, 2, 30, P0);
+    s.obj(30).zone = Zone::Battlefield;
+    s.obj(30).controller = Some(P0);
+    // "Creatures you control enter as a copy of [30]" (as an Essence of the Wild has it).
+    s.bf(31, P0, chars("Copy Effect", &[Enchantment]));
+    s.eff(Effect::static_ability(
+        3,
+        31,
+        P0,
+        Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::You)),
+        Action::EnterAsCopy {
+            of: ObjFilter::is(30),
+            optional: false,
+            add_types: vec![],
+            tapped: false,
+        },
+    ));
+    s
+}
+
+#[test]
+fn r614_13a_a_card_discarded_at_the_same_time_cant_be_discarded_as_the_cost() {
+    cr!("614.13a", "614.6", "616.1f", "707.2");
+    ruling!(
+        "Loxodon Smiter",
+        "If you discard Loxodon Smiter and put it onto the battlefield, you've still discarded a card."
+    );
+    // README reading 22: the answer of the Rules NetRep on this case (August 4, 2015).
+    // The two discards as events, in either order, and as Mind Rot's instruction.
+    let steps = [
+        vec![Event::discard(10), Event::discard(20)],
+        vec![Event::discard(20), Event::discard(10)],
+        vec![Event::Discard {
+            player: P0,
+            filter: ObjFilter::any(),
+            count: 2,
+        }],
+    ];
+    for step in &steps {
+        let instruction = step.len() == 1;
+        let mind_rot = Answer::Indices(vec![0, 1]);
+        for others in [vec![], vec![21], vec![21, 22]] {
+            let mut s = smiter_entering_as_mox_diamond(&others);
+            s.step(step.clone());
+            let mut answers = vec![yes(), pick(0)];
+            if instruction && !others.is_empty() {
+                answers.insert(0, mind_rot.clone());
+            }
+            s.script(answers);
+            let out = s.run();
+            let why = format!("{step:?} {others:?}");
+            let choices: Vec<&Decision> = out
+                .decisions
+                .iter()
+                .skip(usize::from(instruction && !others.is_empty()))
+                .collect();
+            assert_eq!(zone_of(&out, 20), Zone::Graveyard, "{why}");
+            let smiter = out.state.obj(10).unwrap();
+            if others.is_empty() {
+                // Only the land being discarded: it can't be chosen, so no choice.
+                assert!(choices.is_empty(), "{why}: {choices:?}");
+                assert_eq!(smiter.zone, Zone::Graveyard, "{why}");
+                continue;
+            }
+            assert_eq!(choices[0].kind, DecisionKind::Optional, "{why}");
+            assert_eq!(smiter.zone, Zone::Battlefield, "{why}");
+            assert_eq!(smiter.chars.name, "Mox Diamond", "{why}");
+            assert_eq!(zone_of(&out, 21), Zone::Graveyard, "{why}");
+            if others.len() == 2 {
+                let both = vec![OptionValue::Object(21), OptionValue::Object(22)];
+                assert_eq!(choices[1].options, both, "{why}");
+                assert_eq!(zone_of(&out, 22), Zone::Hand, "{why}");
+            }
+            // The cost first, then what was discarded with the Smiter as it enters.
+            let discards: Vec<Vec<ObjectId>> = out
+                .groups
+                .iter()
+                .map(|g| {
+                    g.iter()
+                        .filter_map(|e| match e {
+                            Event::ZoneChange(z) => Some(z.object),
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .collect();
+            assert_eq!(discards[0], vec![21], "{why}");
+            assert_eq!(discards.len(), 2, "{why}");
+        }
+    }
+}
+
 #[test]
 fn r614_13a_choices_that_move_nothing_are_unrestricted() {
     cr!("614.13a", "614.12a", "701.20b", "707.2");

@@ -665,7 +665,8 @@ fn an_object_moved_twice_in_the_step_moves_once_and_is_replaced_once() {
 fn a_cost_replaced_by_draws_is_finished_before_the_permanent_enters() {
     cr!("614.12a", "121.7", "616.1f");
     // "If you would pay life, draw that many cards instead": Breeding Pool's payment is two
-    // draws, which come before it enters (with the permanent entering with it).
+    // draws, which come before it enters (with the permanent entering with it): this
+    // reference's own reading of 121.7, README reading 3.
     let mut s = S::new(2);
     breeding_pool(&mut s, 1, 10, P0, Zone::Hand);
     s.add(11, P0, Zone::Hand, creature_chars("Elf", 1, 1));
@@ -796,7 +797,8 @@ fn creatures_sacrificed_for_two_devour_abilities_leave_in_the_same_step() {
         "Rhythm of the Wild",
         "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken creature enters the battlefield (most likely because that creature has a replacement effect, such as that of Rescuer Sphinx)"
     );
-    // A cost paid as a creature enters moves objects "at the same time that" it enters, so
+    // README reading 3, this reference's own reading: the ruling has a cost paid as a
+    // creature enters move objects "at the same time that" it enters, so
     // what Thunder-Thrash Elder devours with devour 3 and with devour 5 (Jund) leaves in one
     // step, and Samurai of the Pale Curtain ("If a permanent would be put into a graveyard,
     // exile it instead."), devoured first, still applies to the Bear.
