@@ -13,7 +13,7 @@ STATUS (Dec 23): done. (1) nightly.yml: `stack-diff` job (`--scenarios --games 1
 seed, 0 disagreements; ~10 runner min. weekly.yml `references`: MTG_STACK_SNAPSHOT on the suite, then `stack-diff --snapshots`
 (fails first with no record), `stack-diff-snapshots` artifact: 76,701 records (422 MB), all agreeing, compared in 9 s; the whole
 job 55 min here (~60 estimated). The six recorders and both builds took target/ to 12.2 GB of the runner's 14, so the release
-build now comes after the test build is deleted (~10.7 GB). (2) No scheduled run by Dec 23, 06:43 UTC, and the files aren't at
+build now comes after the test build is deleted (~10.7 GB). (2) No scheduled run by Dec 23, 07:39 UTC, and the files aren't at
 fault (docs/CI.md, "Where the workflows run"). (3) No setting, branch or pull request changed.
 FOUND: `settle-diff --snapshots` had 1 disagreement of 46,077 loops, a test nversion-replacement-4 added after ci-5's run:
 umbra armor and a Kalitas exile in one check, a harness limit (the engine is right; the reference models neither). `known.rs`

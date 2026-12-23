@@ -36,7 +36,7 @@ The repository's default branch is `main`; all work lands on the development bra
   already fixed. By hand (the "Run workflow" button, `gh workflow run`, the
   `workflow_dispatch` API), a run can pick any branch, with that branch's workflow file.
 
-**Scheduled runs so far: none** (checked December 23, 06:43 UTC, with
+**Scheduled runs so far: none** (checked December 23, 07:39 UTC, with
 `gh api 'repos/morvor/mtg-sim/actions/runs?event=schedule'`). The first due was the nightly
 of December 23, 03:17 UTC, three and a half hours after the files reached `main`; the weekly
 comparisons are first due on Saturday, December 26, and the every-card sweep on Sunday,
@@ -446,8 +446,7 @@ replacement, and `settle-diff` named each limit only when it explained the whole
 itself. Now it also recognizes the two together; compared again, the same records all agree, so
 the job passes. The review then made its rule for a replaced destruction exact (`known.rs`):
 one Aura moved for each permanent kept, and nothing else but permanents sent elsewhere instead
-of dying. On 15,267 of those loops, with every test found that replaces a destruction, the
-report is the same. Its tests plant engine bugs in such a check (the Aura stays, the creature
+of dying. With that rule too, all 46,077 loops of a fresh run of the suite agree. Its tests plant engine bugs in such a check (the Aura stays, the creature
 is destroyed too, ...), and each stays a disagreement.
 
 ## Not in CI
