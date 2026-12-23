@@ -173,9 +173,11 @@ fn hardened_scales_adds_its_counter_to_the_controllers_part_when_vorinclex_doubl
         t.battlefield(P0, "Hardened Scales");
         t.battlefield(P0, "Master Biomancer");
         t.battlefield(P1, "Vorinclex, Monstrous Raider");
-        // P1 pays tribute; P0 orders the "enters with" effects, then Hardened Scales and
-        // Vorinclex for P0's part.
+        // P1 pays tribute; P0 applies both "enters with" effects, then Hardened Scales or
+        // Vorinclex's halving of P0's part. (Hardened Scales applied between them:
+        // `r616_002_entering_counter_modifiers.rs`.)
         t.answer_yes(P1, true);
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
         t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
         t.answer(
             P0,
@@ -200,13 +202,18 @@ fn hardened_scales_adds_its_counter_to_the_controllers_part_when_vorinclex_doubl
                 _ => None,
             })
             .collect();
-        // Hardened Scales was offered once, with Vorinclex's halving: for P0's part.
-        let scales: Vec<&Vec<String>> = choices
+        // Once both parts are there: Hardened Scales and the halving, for P0's part, and
+        // the doubling, for P1's.
+        let all = &choices[2];
+        assert_eq!(all.len(), 3, "{choices:?}");
+        assert!(all[0].starts_with("Hardened Scales"), "{choices:?}");
+        assert!(all[1].contains("half that many"), "{choices:?}");
+        assert!(all[2].contains("twice that many"), "{choices:?}");
+        // Hardened Scales isn't offered again once it's applied.
+        let again = choices[3..]
             .iter()
-            .filter(|o| o.iter().any(|x| x.starts_with("Hardened Scales")))
-            .collect();
-        assert_eq!(scales.len(), 1, "{choices:?}");
-        assert!(scales[0].iter().any(|x| x.contains("half that many")));
+            .any(|o| o.iter().any(|x| x.starts_with("Hardened Scales")));
+        assert_eq!(again, !scales_first, "{choices:?}");
     }
 }
 

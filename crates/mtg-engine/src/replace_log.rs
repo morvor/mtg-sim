@@ -43,7 +43,7 @@ pub struct Record {
     /// The batch this event follows from (a payment, damage result or additional effect
     /// of that batch's replacement), if any.
     pub followup: Option<u64>,
-    /// Which entry point: "replace", "self_only", "later_counters", "later_tokens".
+    /// Which entry point: "replace", "self_only", "later_tokens".
     pub entry: String,
     pub state: StateSnap,
     pub statics: Vec<StaticSnap>,
