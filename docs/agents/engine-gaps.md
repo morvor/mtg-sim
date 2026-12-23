@@ -2862,3 +2862,25 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   only Islands, Swamps and Wastes in its two regular games here and was reported as never legal to cast, though it's
   verified; with 40 games it was cast. A sweep that covers it could take it off the verified list. Counting only the other
   lands (`colors[(i - i / 3) % colors.len()]`) would fix it, and changes the decks of two-color cards with Wastes too.
+
+## Left by verified-gap-5 (Dec 23)
+
+- **"Defending player" chosen with a target isn't remembered** (S). With several defending players, "target creature
+  defending player controls" (Yare, False Orders) stays legal if another defending player gains control of the target
+  before the spell resolves (CR 508.5a, 608.2b): `defending_player.rs` accepts any of them.
+- **The X offered doesn't count reductions that depend on the targets** (S). Killian, Ink Duelist and Fireball targeting a
+  creature: the maximum X offered is {2} too low (`default_x.rs`). Under-offered.
+- **Costs offered too often in combination** (S; the cast is reversed, as `castability-is-optimistic` says). An optional cost
+  after another one that changes the cost was declined (Hamlet Glutton's bargain); a combination of spree modes within the
+  offered maximum; a number of targets under Hinata, Dawn-Crowned; Bouncer's Beatdown's green creature when only a black one
+  makes it affordable.
+- **A question asked although every candidate must be chosen** (S). `Game::ask_entities` asks for "discards all" (Amnesia,
+  Trapfinder's Trick); register `questions-only-for-a-choice`. A change there reaches every caller.
+- **"Pay any number of times"** is asked as one question, then again for each payment (S).
+- **Rare impossible "you may" offers** (S). Gilgamesh, Master-at-Arms can offer an Equipment that no Samurai could have
+  attached, and Lynde, Cheerful Tormentor an opponent no Curse could be attached to (CR 608.2d; `draw_rules::can_choose`).
+- **Many copies of a permanent whose type depends on how many there are are slow to recompute** (M, speed only). `recompute`
+  takes 0.1 ms with 8 Phoenix Fleet Airships ("As long as you control eight or more permanents named Phoenix Fleet Airship,
+  this Vehicle is an artifact creature."), 4.5 ms with 32 and 32 ms with 64: about the cube of their number. One of the
+  card's two sweep games makes a token copy for each at every end step and is stopped after 60 seconds, so the card isn't
+  verified though every one of its structures is tested.
