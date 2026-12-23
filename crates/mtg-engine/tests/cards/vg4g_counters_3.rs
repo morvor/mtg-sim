@@ -126,6 +126,7 @@ fn counters_when_you_sacrifice_something() {
             cr!("111.10b", "111.10f", "115.1d");
             let j = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Hill Giant");
+            let b2 = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
             let ring = t.battlefield(P0, "Sol Ring");
             let made = |t: &mut TestGame, p, spell: &str| {
@@ -151,9 +152,9 @@ fn counters_when_you_sacrifice_something() {
             aim(t, b);
             act(t, P0, c, "draw a card", &[]).unwrap();
             stacked(t, 2, "the Clue's ability, and this one");
-            offers(t, &[obj(b)], &[obj(j), obj(theirs), obj(ring)]);
+            offers(t, &[obj(b), obj(b2)], &[obj(j), obj(theirs), obj(ring)]);
             t.resolve_all();
-            assert_eq!(ns(t, [b, j]), [1, 0]);
+            assert_eq!(ns(t, [b, b2, j]), [1, 0, 0]);
             let f = made(t, P0, "Savor");
             assert!(t.obj(f).chars.has_subtype("Food"));
             aim(t, b);
@@ -555,6 +556,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
                 "Kastral, the Windcrested",
                 "If a permanent with a finality counter on it would be put into a graveyard from the battlefield, exile it instead."
             );
+            *t = TestGame::new(3);
             let k = t.battlefield(P0, n);
             let h = t.battlefield(P0, "Suntail Hawk");
             let g = t.battlefield(P0, "Hill Giant");
@@ -577,7 +579,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
             next_main(t, P0);
             let size = [P0, P1].map(|p| t.hand_size(p));
             mode(t, 2);
-            strikes(t, P1, &[h], 1);
+            strikes(t, P2, &[h], 1);
             t.resolve_all();
             let now = [P0, P1].map(|p| t.hand_size(p));
             assert_eq!(now, [size[0] + 1, size[1]], "you draw a card");
@@ -589,6 +591,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
                 t.hand(P0, "Hill Giant"),
                 t.graveyard(P0, "Hill Giant"),
                 t.graveyard(P1, "Suntail Hawk"),
+                h,
             ];
             t.g.gain_life(P1, 20);
             next_main(t, P0);
@@ -619,6 +622,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
         // counters on The Thing."
         ("The Thing, Ben Grimm", |t, n| {
             cr!("603.2c");
+            *t = TestGame::new(3);
             let th = t.battlefield(P0, n);
             let w = t.battlefield(P0, "Black Widow, Natasha Romanoff");
             let g = t.battlefield(P0, "Hill Giant");
@@ -630,7 +634,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
             assert_eq!(ns(t, [th, w]), [2, 0], "noncombat damage, by another Hero");
             strikes(t, P1, &[g], 0);
             next_main(t, P0);
-            strikes(t, P1, &[th, w], 1);
+            strikes(t, P2, &[th, w], 1);
             t.resolve_all();
             assert_eq!(ns(t, [th, w, g]), [4, 0, 0], "two Heroes, one trigger");
         }),
@@ -639,8 +643,10 @@ fn counters_when_damage_is_dealt_to_a_player() {
         // target creature you control."
         ("Prowler, Misguided Mentor", |t, n| {
             cr!("115.1d");
+            *t = TestGame::new(3);
             let p = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Horned Turtle");
             let big = t.battlefield(P1, "Craw Wurm");
             let ring = t.battlefield(P0, "Sol Ring");
@@ -648,10 +654,10 @@ fn counters_when_damage_is_dealt_to_a_player() {
             strikes(t, P1, &[b], 0);
             next_main(t, P0);
             aim(t, b);
-            strikes(t, P1, &[p], 1);
-            offers(t, &[obj(b)], &[obj(p), obj(theirs), obj(ring)]);
+            strikes(t, P2, &[p], 1);
+            offers(t, &[obj(b), obj(g)], &[obj(p), obj(theirs), obj(ring)]);
             t.resolve_all();
-            assert_eq!(ns(t, [b, p, theirs]), [1, 0, 0]);
+            assert_eq!(ns(t, [b, g, p, theirs]), [1, 0, 0, 0]);
             next_main(t, P0);
             blocked_quietly(t, p, big);
         }),
@@ -660,6 +666,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
         // +1/+1 counter on each other creature you control."
         ("Thunderwolf Cavalry", |t, n| {
             cr!("702.7b");
+            *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
@@ -672,11 +679,10 @@ fn counters_when_damage_is_dealt_to_a_player() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let ring = t.battlefield(P0, "Sol Ring");
             next_main(t, P0);
-            let life = t.life(P1);
             // First strike: the Bears deal their damage with the counter.
-            swing(t, P1, &[c, b]);
+            swing(t, P2, &[c, b]);
             assert_eq!(ns(t, [c, b, g, theirs, ring]), [0, 1, 1, 0, 0]);
-            assert_eq!(t.life(P1), life - 4 - 3);
+            assert_eq!(t.life(P2), 20 - 4 - 3);
         }),
         // "Myriad, myriad"
         // "Whenever this creature deals combat damage to a player, put a +1/+1 counter on
@@ -727,6 +733,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
         // put X +1/+1 counters on each of up to two target creatures, where X is the result."
         ("Ancient Bronze Dragon", |t, n| {
             cr!("115.1d", "603.12", "706.2");
+            *t = TestGame::new(3);
             let d = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Skyswirl Harrier");
@@ -749,18 +756,18 @@ fn counters_when_damage_is_dealt_to_a_player() {
                 matches!(e, Event::DieRolled { player: p, sides: s, .. }
                     if (*p, *s) == (player, sides))
             }));
-            offers(
+            offers_n(
                 t,
+                (0, 2),
                 &[obj(d), obj(b), obj(theirs)],
                 &[obj(ring), pl(P0), pl(P1)],
             );
-            assert_eq!(target_bounds(t), (0, 2), "of three");
             t.resolve_all();
             assert_eq!(ns(t, [b, theirs, d]), [13, 13, 0], "each of them");
             next_main(t, P0);
             t.g.dice.loaded.extend([4]);
             t.answer_targets(P0, &[obj(d)]);
-            strikes(t, P1, &[d], 1);
+            strikes(t, P2, &[d], 1);
             t.resolve_all();
             assert_eq!(ns(t, [b, theirs, d]), [13, 13, 4], "one target");
             next_main(t, P0);
@@ -777,6 +784,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
         // six +1/+1 counters on Vorosh."
         ("Vorosh, the Hunter", |t, n| {
             cr!("118.12", "603.5");
+            *t = TestGame::new(3);
             let v = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Skyswirl Harrier");
@@ -791,7 +799,7 @@ fn counters_when_damage_is_dealt_to_a_player() {
             assert!(ls.iter().all(|l| !tapped(t, *l)));
             next_main(t, P0);
             t.answer_yes(P0, true);
-            strikes(t, P1, &[v], 1);
+            strikes(t, P2, &[v], 1);
             t.resolve_all();
             assert_eq!(ns(t, [v, b]), [6, 0]);
             assert!(ls.iter().all(|l| tapped(t, *l)), "paid");

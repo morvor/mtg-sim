@@ -17,9 +17,10 @@ fn combat_counters_with_a_condition() {
         ("Desperate Futurescribe", |t, n| {
             let c = t.battlefield(P0, n);
             let (b, theirs, ring) = board(t);
+            let g = t.battlefield(P0, "Hill Giant");
             t.answer_targets(P0, &[obj(b)]);
             at(t, P0, COMBAT);
-            offers(t, &[obj(b)], &[obj(c), obj(theirs), obj(ring)]);
+            offers(t, &[obj(b), obj(g)], &[obj(c), obj(theirs), obj(ring)]);
             assert_eq!((t.pt(b), p1(t, b)), ((3, 3), 0));
             quiet(t, P1, COMBAT);
             assert_eq!(t.pt(b), (2, 2), "until end of turn");
@@ -138,8 +139,7 @@ fn combat_counters_with_a_condition() {
             t.answer_targets(P0, &[obj(b)]);
             t.resolve();
             assert_eq!((p1(t, c), t.stack_len()), (1, 1), "a reflexive trigger");
-            offers(t, &[obj(b), obj(b2)], &[obj(c), obj(w), obj(ring)]);
-            assert_eq!(target_bounds(t), (0, 1));
+            offers_n(t, (0, 1), &[obj(b), obj(b2)], &[obj(c), obj(w), obj(ring)]);
             t.resolve();
             swing(t, P1, &[c, b, b2]);
             assert!(!could_block(t, w, c) && !could_block(t, w, b));
@@ -177,8 +177,12 @@ fn combat_counters_with_a_condition() {
             let ring = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(a)]);
             at(t, P0, COMBAT);
-            offers(t, &[obj(a), obj(b), obj(c)], &[obj(theirs), obj(ring)]);
-            assert_eq!(target_bounds(t), (0, 1));
+            offers_n(
+                t,
+                (0, 1),
+                &[obj(a), obj(b), obj(c)],
+                &[obj(theirs), obj(ring)],
+            );
             assert_eq!(p1s(t, &[a, b, c]), vec![1, 0, 0]);
             assert_eq!(t.hand_size(P0), 1, "0, 2 and 3, once the counter is put");
             assert_eq!(t.hand_size(P1), 0);
@@ -343,8 +347,12 @@ fn combat_counters_on_your_creatures() {
             let b2 = t.battlefield(P0, "Grizzly Bears");
             t.answer_targets(P0, &[obj(b), obj(c)]);
             at(t, P0, COMBAT);
-            offers(t, &[obj(b), obj(b2), obj(c)], &[obj(theirs), obj(ring)]);
-            assert_eq!(target_bounds(t), (0, 2));
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(b), obj(b2), obj(c)],
+                &[obj(theirs), obj(ring)],
+            );
             assert_eq!(p1s(t, &[b, c, b2]), vec![1, 1, 0]);
             quiet(t, P1, COMBAT);
             t.answer_targets(P0, &[obj(b2)]);
@@ -364,8 +372,7 @@ fn combat_counters_on_your_creatures() {
             let (b, theirs, ring) = board(t);
             t.answer_targets(P0, &[obj(b), obj(theirs)]);
             at(t, P0, COMBAT);
-            offers(t, &[obj(b), obj(theirs), obj(c)], &[obj(ring)]);
-            assert_eq!(target_bounds(t), (0, 2));
+            offers_n(t, (0, 2), &[obj(b), obj(theirs), obj(c)], &[obj(ring)]);
             assert_eq!(p1s(t, &[b, theirs, c]), vec![1, 1, 0]);
             quiet(t, P1, COMBAT);
             t.answer_targets(P0, &[]);

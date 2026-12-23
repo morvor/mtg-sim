@@ -63,7 +63,7 @@ fn an_artifact_creature_can_be_both_targets() {
     t.answer_targets(P0, &[obj(mem), obj(b)]);
     divide(t, &[1, 2]);
     let r = etb(t, P0, "Rhino, Terrible Trampler");
-    offers(t, &[obj(mem), obj(b)], &[obj(r)]);
+    offers_n(t, (0, 2), &[obj(mem), obj(b)], &[obj(r)]);
     assert!(!t.on_battlefield(mem));
     assert_eq!(p1s(t, &[b, r]), vec![2, 0]);
     // Kinetic Ooze: "... destroy up to one target artifact or enchantment .... If X is 10 or
@@ -76,7 +76,7 @@ fn an_artifact_creature_can_be_both_targets() {
     t.answer_targets(P0, &[obj(mem)]);
     t.answer_targets(P0, &[obj(mem), obj(b)]);
     let c = cast_x(t, "Kinetic Ooze", 10);
-    offers(t, &[obj(mem), obj(b)], &[obj(c)]);
+    offers_n(t, (0, 2), &[obj(mem), obj(b)], &[obj(c)]);
     assert!(!t.on_battlefield(mem));
     assert_eq!(p1s(t, &[b, c]), vec![2, 10]);
 }

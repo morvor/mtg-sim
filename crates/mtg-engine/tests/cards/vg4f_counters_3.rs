@@ -60,11 +60,12 @@ fn counters_from_sagas_visits_cycling_and_doors() {
             lore(t, s, 2);
             let (b, _, _) = board(t);
             let g = t.graveyard(P0, "Hill Giant");
+            let mem = t.graveyard(P0, "Memnite");
             let ring = t.graveyard(P0, "Sol Ring");
             let theirs = t.graveyard(P1, "Hill Giant");
             t.answer_targets(P0, &[obj(g)]);
             next_main(t, P0);
-            offers(t, &[obj(g)], &[obj(ring), obj(theirs), obj(b)]);
+            offers(t, &[obj(g), obj(mem)], &[obj(ring), obj(theirs), obj(b)]);
             assert_eq!(left_to(t, s), Some(Zone::Graveyard(P0)));
             assert_eq!((p1(t, g), t.pt(g)), (1, (4, 4)));
             assert!(kw(t, g, K::Haste));
@@ -157,8 +158,7 @@ fn counters_from_sagas_visits_cycling_and_doors() {
             let copter = t.battlefield(P1, "Smuggler's Copter");
             t.answer_targets(P0, &[obj(copter)]);
             cycle(t, n, &["Forest", "Forest", "Forest"]);
-            offers(t, &[obj(b), obj(theirs), obj(copter)], &[obj(ring)]);
-            assert_eq!(target_bounds(t), (0, 1));
+            offers_n(t, (0, 1), &[obj(b), obj(theirs), obj(copter)], &[obj(ring)]);
             assert_eq!(t.stack_len(), 2);
             t.resolve();
             assert_eq!((p1(t, copter), t.hand_size(P0)), (2, 0));
@@ -313,6 +313,7 @@ fn counters_as_it_dies_leaves_or_enters() {
             t.answer_choose(P0, &[obj(f)]);
             let c = etb(t, P0, n);
             assert_eq!(last_modes(t), (vec![0, 1], 1, 2));
+            assert_eq!(bounds(t), vec![(1, 1); 2]);
             assert_eq!(p1s(t, &[their2, theirs, b, c]), vec![2, 0, 0, 0]);
             assert_eq!(
                 (t.zone(f), t.zone(elf)),
@@ -374,9 +375,10 @@ fn counters_as_it_dies_leaves_or_enters() {
             let x = with_p1p1(t, P0, "Hill Giant", 1);
             moves(t, x, Zone::Exile);
             assert_eq!(aimed(t), 0, "another creature left");
+            let g = t.battlefield(P0, "Hill Giant");
             t.answer_targets(P0, &[obj(b)]);
             moves(t, c, Zone::Hand(P0));
-            offers(t, &[obj(b)], &[obj(theirs), obj(ring)]);
+            offers(t, &[obj(b), obj(g)], &[obj(theirs), obj(ring)]);
             assert_eq!((p1(t, b), t.counters(b, "charge")), (3, 0));
             let c = etb(t, P0, n);
             t.answer_targets(P0, &[obj(b)]);
@@ -454,8 +456,12 @@ fn counters_as_it_dies_leaves_or_enters() {
             t.answer_targets(P0, &[obj(b), obj(theirs)]);
             let c = etb(t, P0, n);
             assert_eq!(last_modes(t), (vec![0, 1], 1, 1));
-            offers(t, &[obj(b), obj(theirs), obj(c)], &[obj(ring), obj(bears)]);
-            assert_eq!(target_bounds(t), (0, 2));
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(b), obj(theirs), obj(c)],
+                &[obj(ring), obj(bears)],
+            );
             assert_eq!(p1s(t, &[b, theirs, c]), vec![1, 1, 0]);
             assert_eq!(t.hand_size(P0), 0);
             modes(t, &[1]);
@@ -488,8 +494,12 @@ fn counters_as_it_dies_leaves_or_enters() {
             t.answer_targets(P0, &[obj(b), obj(theirs)]);
             let c = etb(t, P0, n);
             assert_eq!(last_modes(t), (vec![0, 1], 1, 1));
-            offers(t, &[obj(b), obj(theirs), obj(c)], &[obj(ring), obj(bears)]);
-            assert_eq!(target_bounds(t), (0, 2));
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(b), obj(theirs), obj(c)],
+                &[obj(ring), obj(bears)],
+            );
             assert_eq!(p1s(t, &[b, theirs, c]), vec![1, 1, 0]);
             assert_eq!(t.hand_size(P0), 0);
             moves(t, c, Zone::Exile);
@@ -617,7 +627,7 @@ fn counters_distributed_or_dependent_as_it_enters() {
                 &[obj(b), obj(theirs), obj(g)],
                 &[obj(ring), obj(c)],
             );
-            assert_eq!(target_bounds(t), (0, 3), "of four");
+            assert_eq!(bounds(t), vec![(1, 1), (0, 3)], "of four");
             assert!(!t.on_battlefield(land) && t.on_battlefield(ring));
             assert_eq!(p1s(t, &[b, theirs, g, c]), vec![2, 1, 0, 0]);
             assert!(kw(t, b, K::Trample) && kw(t, theirs, K::Trample));
@@ -662,6 +672,7 @@ fn counters_distributed_or_dependent_as_it_enters() {
                 &[obj(ring), obj(anthem), obj(chalice)],
                 &[obj(lotus), obj(b)],
             );
+            assert_eq!(bounds(t)[0], (0, 1));
             assert!(!t.on_battlefield(chalice) && t.on_battlefield(anthem));
             assert_eq!((p1(t, c), t.hand_size(P0)), (4, 0));
             assert_eq!(p1s(t, &[b, theirs]), vec![1, 3]);
@@ -687,12 +698,12 @@ fn counters_distributed_or_dependent_as_it_enters() {
             t.answer_targets(P0, &[]);
             t.answer_targets(P0, &[obj(theirs), obj(c)]);
             let c10 = cast_x(t, n, 10);
-            offers(
+            offers_n(
                 t,
+                (0, 5),
                 &[obj(b), obj(theirs), obj(c), obj(c5)],
                 &[obj(ring), obj(c10)],
             );
-            assert_eq!(target_bounds(t).0, 0, "any number");
             assert!(t.on_battlefield(anthem) && t.on_battlefield(ring));
             assert_eq!((p1(t, c10), t.hand_size(P0)), (10, 3));
             assert_eq!(p1s(t, &[b, theirs, c, c5]), vec![1, 6, 8, 5]);
@@ -713,8 +724,7 @@ fn counters_distributed_or_dependent_as_it_enters() {
             t.answer_targets(P0, &[obj(b), obj(theirs)]);
             divide(t, &[1, 2]);
             let c = etb(t, P0, n);
-            offers(t, &[obj(b), obj(theirs), obj(c)], &[obj(ring)]);
-            assert_eq!(target_bounds(t), (1, 3), "of four");
+            offers_n(t, (1, 3), &[obj(b), obj(theirs), obj(c)], &[obj(ring)]);
             assert_eq!(p1s(t, &[b, theirs, c]), vec![1, 2, 0]);
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
@@ -733,12 +743,12 @@ fn counters_distributed_or_dependent_as_it_enters() {
             let tv = t.battlefield(P1, "Smuggler's Copter");
             t.answer_targets(P0, &[obj(b), obj(copter)]);
             let c = etb(t, P0, n);
-            offers(
+            offers_n(
                 t,
+                (1, 2),
                 &[obj(b), obj(copter)],
                 &[obj(c), obj(theirs), obj(tv), obj(ring)],
             );
-            assert_eq!(target_bounds(t), (1, 2), "of three");
             assert_eq!(p1s(t, &[b, copter, c]), vec![1, 1, 0]);
             t.answer_targets(P0, &[obj(copter)]);
             etb(t, P0, n);
@@ -881,8 +891,12 @@ fn counters_distributed_or_dependent_as_it_enters() {
             let g = t.battlefield(P0, "Hill Giant");
             t.answer_targets(P0, &[obj(b), obj(g)]);
             let c = etb(t, P0, n);
-            offers(t, &[obj(b), obj(g), obj(c)], &[obj(theirs), obj(ring)]);
-            assert_eq!(target_bounds(t), (0, 2));
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(b), obj(g), obj(c)],
+                &[obj(theirs), obj(ring)],
+            );
             assert_eq!(p1s(t, &[b, g, c]), vec![1, 1, 0]);
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
@@ -896,11 +910,16 @@ fn counters_distributed_or_dependent_as_it_enters() {
         ("Pileated Provisioner", |t, n| {
             cr!("115.1d");
             let (b, theirs, ring) = board(t);
+            let g = t.battlefield(P0, "Hill Giant");
             let flier = t.battlefield(P0, "Air Elemental");
             t.answer_targets(P0, &[obj(b)]);
             let c = etb(t, P0, n);
-            offers(t, &[obj(b)], &[obj(c), obj(flier), obj(theirs), obj(ring)]);
-            assert_eq!(p1s(t, &[b, c, flier]), vec![1, 0, 0]);
+            offers(
+                t,
+                &[obj(b), obj(g)],
+                &[obj(c), obj(flier), obj(theirs), obj(ring)],
+            );
+            assert_eq!(p1s(t, &[b, g, c, flier]), vec![1, 0, 0, 0]);
             other_enters(t);
         }),
         // "When Rakdos Joins Up enters, return target creature card from your graveyard to the
@@ -944,12 +963,12 @@ fn counters_distributed_or_dependent_as_it_enters() {
             give(t, their_ring, P0);
             t.answer_targets(P0, &[obj(their_ring)]);
             let c = etb(t, P0, n);
-            offers(
+            offers_n(
                 t,
+                (0, 1),
                 &[obj(b), obj(their_ring)],
                 &[obj(c), obj(theirs), obj(ring), obj(anthem)],
             );
-            assert_eq!(target_bounds(t), (0, 1));
             assert_eq!(t.zone(their_ring), Zone::Hand(P1), "its owner's hand");
             assert_eq!(p1(t, c), 1);
             moves(t, c, Zone::Exile);
@@ -1056,10 +1075,11 @@ fn counters_distributed_or_dependent_as_it_enters() {
             let up = [
                 "Forest", "Forest", "Wastes", "Wastes", "Wastes", "Wastes", "Wastes",
             ];
-            // Soul Warden: "Whenever another creature enters, you gain 1 life."
+            // Soul Warden: "Whenever another creature enters, you gain 1 life." (Another
+            // creature enters face down and is turned face up after this one.)
             t.battlefield(P0, "Soul Warden");
             let c = face_down_then_up(t, n, K::Disguise, &up);
-            assert_eq!(t.life(P0), 21, "entering, not turned face up");
+            assert_eq!(t.life(P0), 22, "each entering, not turned face up");
             assert_eq!(p1s(t, &[c, first, b]), vec![1, 1, 1]);
             assert_eq!(p1s(t, &[theirs, ring]), vec![0, 0]);
             assert!(kw(t, c, K::Trample) && kw(t, b, K::Trample));

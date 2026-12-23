@@ -412,6 +412,7 @@ fn counters_whenever_combat_damage_is_dealt() {
         // "Whenever a Gamma or Villain you control deals combat damage to a player, put that
         // many +1/+1 counters on Abomination."
         ("Abomination, Irradiated Brute", |t, n| {
+            *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
             let (b, theirs, _) = board(t);
             // A Gamma Scientist, a Human Hero Villain, and P1's Gamma Villain.
@@ -434,10 +435,9 @@ fn counters_whenever_combat_damage_is_dealt() {
             combat(t, &[(widow, pl(P1))], &[(wall, widow)]);
             assert_eq!(p1(t, c), 8, "to a player");
             assert_eq!(p1s(t, &[b, hulk, widow, theirs]), vec![0, 0, 0, 0]);
-            let life = t.life(P1);
-            swing_next_turn(t, P1, &[c]);
-            assert_eq!(p1(t, c), 20, "its own 12 damage");
-            assert_eq!(t.life(P1), life - 12);
+            swing_next_turn(t, P2, &[c]);
+            assert_eq!(p1(t, c), 20, "its own 12 damage, to another player");
+            assert_eq!(t.life(P2), 20 - 12);
         }),
         // "Whenever a creature you control deals combat damage during your turn, put that many
         // +1/+1 counters on it."
@@ -470,6 +470,7 @@ fn counters_whenever_combat_damage_is_dealt() {
         // player, that player discards a card."
         ("Oona's Blackguard", |t, n| {
             cr!("701.9a", "701.9b");
+            *t = TestGame::new(3);
             t.battlefield(P0, n);
             let (b, theirs, _) = board(t);
             // "Each other Rogue creature you control enters with an additional +1/+1 counter on
@@ -505,11 +506,17 @@ fn counters_whenever_combat_damage_is_dealt() {
                 (true, h1),
                 "a player"
             );
+            next_main(t, P0);
+            let h = [P0, P1, P2].map(|p| t.hand_size(p));
+            swing(t, P2, &[rogue]);
+            let now = [P0, P1, P2].map(|p| t.hand_size(p));
+            assert_eq!(now, [h[0], h[1], h[2] - 1], "that player");
         }),
         // "Whenever a creature you control with deathtouch deals combat damage to a player, put
         // a +1/+1 counter on it."
         ("White Widow, Yelena Belova", |t, n| {
             cr!("702.2b");
+            *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
             let (b, _, _) = board(t);
             let rats = t.battlefield(P0, "Typhoid Rats");
@@ -526,6 +533,8 @@ fn counters_whenever_combat_damage_is_dealt() {
             combat(t, &[(rats, pl(P1))], &[(wall, rats)]);
             assert!(!t.on_battlefield(wall));
             assert_eq!(p1(t, rats), 1, "to a creature");
+            swing_next_turn(t, P2, &[rats]);
+            assert_eq!(p1(t, rats), 2, "to another player");
         }),
         // "Whenever a renowned creature you control deals combat damage to a player, double the
         // number of +1/+1 counters on it."
@@ -535,6 +544,7 @@ fn counters_whenever_combat_damage_is_dealt() {
                 "Aragorn, Hornburg Hero",
                 "Since it wasn't renowned when it dealt combat damage, Aragorn, Hornburg Hero's last ability won't trigger"
             );
+            *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
             let (b, _, _) = board(t);
             let theirs = t.battlefield(P1, "Topan Freeblade");
@@ -566,6 +576,8 @@ fn counters_whenever_combat_damage_is_dealt() {
             next_main(t, P0);
             combat(t, &[(b, pl(P1))], &[(wall, b)]);
             assert_eq!(p1(t, b), 6, "to a player");
+            swing_next_turn(t, P2, &[b]);
+            assert_eq!(p1(t, b), 12, "to another player");
         }),
     ]);
 }
@@ -682,6 +694,7 @@ fn counters_whenever_a_creature_dies() {
         // "Whenever a nontoken creature an opponent controls dies, put a +1/+1 counter on each
         // creature you control."
         ("Fire Nation Sentinels", |t, n| {
+            *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
             let (b, theirs, ring) = board(t);
             let spare = t.battlefield(P0, "Hill Giant");
@@ -697,6 +710,9 @@ fn counters_whenever_a_creature_dies() {
             kill(t, theirs);
             assert_eq!(p1s(t, &[c, b]), vec![1, 1]);
             assert_eq!(p1s(t, &[their2, tokens[1], ring]), vec![0, 0, 0]);
+            let p2s = t.battlefield(P2, "Grizzly Bears");
+            kill(t, p2s);
+            assert_eq!(p1s(t, &[c, b]), vec![2, 2], "another opponent's");
         }),
     ]);
 }

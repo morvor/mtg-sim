@@ -8,7 +8,7 @@ pub use super::vg4b_common::{
     crew, draws, enter_together, exactly, last_targets, mode, roll, saddle, unlock, wrath,
 };
 pub use super::vg4d_common::*;
-pub use super::vg4f_common::{choice_bounds, only_p0_looks, plain, target_bounds};
+pub use super::vg4f_common::{choice_bounds, only_p0_looks, plain};
 pub use mtg_engine::ability::AbilityKind;
 pub use mtg_engine::library::{scry, surveil};
 

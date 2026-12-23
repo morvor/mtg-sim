@@ -5,7 +5,6 @@
 
 pub use super::vg4a_common::{
     face_down_then_up, last_modes, left_to, modes, modes_asked, offered_choice, special,
-    target_bounds,
 };
 pub use super::vg4b_common::{crew, enter_together, exactly, wrath};
 pub use super::vg4d_common::*;
@@ -177,18 +176,6 @@ pub fn unlock(t: &mut TestGame, room: ObjectId, half: usize) {
     let obj = Some(room);
     special(t, SpecialAction::Other { name, obj });
     assert!(mtg_engine::rooms::unlocked(&t.g, room)[half]);
-}
-
-/// The (min, max) of each of P0's target choices.
-pub fn bounds(t: &TestGame) -> Vec<(u32, u32)> {
-    t.asked()
-        .into_iter()
-        .filter(|(p, _)| *p == P0)
-        .filter_map(|(_, d)| match d {
-            Decision::ChooseTargets { min, max, .. } => Some((min, max)),
-            _ => None,
-        })
-        .collect()
 }
 
 /// Moves to `step` of `p`'s turn, where one ability triggers, and resolves it.

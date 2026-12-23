@@ -415,32 +415,34 @@ fn counters_when_you_cast_a_spell_from_elsewhere() {
         // card. Put a +1/+1 counter on this creature."
         ("Memory Worm", |t, n| {
             cr!("115.1d", "120.3a", "608.2c", "701.9b");
+            *t = TestGame::new(3);
             let w = t.battlefield(P0, n);
             let b = t.battlefield(P1, "Grizzly Bears");
-            let x = t.hand(P1, "Forest");
-            let keep = t.hand(P1, "Hill Giant");
+            let x = t.hand(P2, "Forest");
+            let keep = t.hand(P2, "Hill Giant");
             t.hand(P0, "Hill Giant");
+            t.hand(P1, "Hill Giant");
             casts(t, P0, "Memnite", &[], 0);
             let two = ["Wastes", "Island"];
             // "Target player mills three cards." Flashback {1}{U}
             flashback_n(t, P1, "Dream Twist", &two, &[pl(P1)], 0);
             t.resolve_all();
-            assert_eq!((lives(t), n1(t, w)), (vec![20, 20], 0));
-            t.answer_targets(P0, &[pl(P1)]);
-            t.answer_choose(P1, &[obj(x)]);
+            assert_eq!((lives(t), n1(t, w)), (vec![20, 20, 20], 0));
+            t.answer_targets(P0, &[pl(P2)]);
+            t.answer_choose(P2, &[obj(x)]);
             flashback_n(t, P0, "Dream Twist", &two, &[pl(P0)], 1);
-            offers(t, &[pl(P0), pl(P1)], &[obj(b), obj(w)]);
-            let (lib, gy) = (t.library_size(P1), t.graveyard_size(P1));
+            offers(t, &[pl(P0), pl(P1), pl(P2)], &[obj(b), obj(w)]);
+            let (lib, gy) = (t.library_size(P2), t.graveyard_size(P2));
             t.resolve_all();
-            assert_eq!(lives(t), [20, 18]);
-            assert_eq!(t.zone(x), Zone::Graveyard(P1), "their choice");
-            assert_eq!(t.zone(keep), Zone::Hand(P1));
-            assert_eq!(t.hand_size(P1), 2, "then drew a card");
+            assert_eq!(lives(t), [20, 20, 18]);
+            assert_eq!(t.zone(x), Zone::Graveyard(P2), "their choice");
+            assert_eq!(t.zone(keep), Zone::Hand(P2));
+            assert_eq!(t.hand_size(P2), 2, "then drew a card");
             assert_eq!(
-                (t.library_size(P1), t.graveyard_size(P1)),
+                (t.library_size(P2), t.graveyard_size(P2)),
                 (lib - 1, gy + 1)
             );
-            assert_eq!(t.hand_size(P0), 1);
+            assert_eq!([t.hand_size(P0), t.hand_size(P1)], [1, 1], "that player");
             assert_eq!(n1(t, w), 1);
         }),
         // "Paradox — Whenever you cast a spell from anywhere other than your hand, this

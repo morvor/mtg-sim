@@ -175,11 +175,13 @@ fn counters_when_you_attack() {
             next_main(t, P0);
             with_p1p1_on(t, b, 1);
             with_p1p1_on(t, u, 1);
+            let b2 = with_p1p1(t, P0, "Grizzly Bears", 1);
             aim(t, b);
-            attacks(t, &[b, g], 1);
-            offers(t, &[obj(b)], &[obj(g), obj(u), obj(theirs)]);
+            attacks(t, &[b, b2, g], 1);
+            offers(t, &[obj(b), obj(b2)], &[obj(g), obj(u), obj(theirs)]);
             let strikes = |t: &TestGame, x| (kw(t, x, K::FirstStrike), kw(t, x, K::DoubleStrike));
             assert_eq!(strikes(t, b), (true, false), "one counter");
+            assert_eq!(strikes(t, b2), (false, false));
             next_turn(t);
             assert_eq!(strikes(t, b), (false, false), "until end of turn");
             next_main(t, P0);
@@ -457,8 +459,7 @@ fn counters_on_others_when_this_creature_attacks() {
             saddle(t, l, &[b]);
             t.answer_targets(P0, &[obj(v), obj(theirs)]);
             attacks(t, &[l], 1);
-            offers(t, &[obj(l), obj(v), obj(m), obj(theirs)], &[obj(b)]);
-            assert_eq!(target_bounds(t), (0, 2), "of four");
+            offers_n(t, (0, 2), &[obj(l), obj(v), obj(m), obj(theirs)], &[obj(b)]);
             assert_eq!(ns(t, [v, theirs, l, m, b]), [1, 1, 0, 0, 0]);
             // Saddled only until that turn's end.
             next_main(t, P0);

@@ -196,8 +196,12 @@ fn counters_at_an_end_step() {
             let mox = t.battlefield(P0, "Mox Amber");
             t.answer_targets(P0, &[obj(dog), obj(theirs)]);
             one_at(t, P0, END);
-            offers(t, &[obj(dog), obj(theirs)], &[obj(c), obj(b), obj(mox)]);
-            assert_eq!(target_bounds(t), (0, 2), "of three");
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(dog), obj(theirs)],
+                &[obj(c), obj(b), obj(mox)],
+            );
             assert_eq!(p1s(t, &[dog, theirs, c]), vec![1, 1, 0]);
             quiet(t, P1, END);
             t.answer_targets(P0, &[obj(dog)]);
@@ -253,6 +257,7 @@ fn counters_at_an_end_step() {
             cr!("115.6", "119.3", "608.2i");
             let c = t.battlefield(P0, n);
             let (b, theirs, ring) = board(t);
+            let g = t.battlefield(P0, "Hill Giant");
             let bears = t.graveyard(P0, "Grizzly Bears");
             let mem = t.graveyard(P0, "Memnite");
             let courser = t.graveyard(P0, "Centaur Courser");
@@ -269,7 +274,12 @@ fn counters_at_an_end_step() {
             one_at(t, P0, END);
             let k = target_choices(t, P0);
             assert_eq!(bounds(t), vec![(0, 1); 2], "up to one of each");
-            among(t, &k[0], &[obj(b)], &[obj(c), obj(theirs), obj(ring)]);
+            among(
+                t,
+                &k[0],
+                &[obj(b), obj(g)],
+                &[obj(c), obj(theirs), obj(ring)],
+            );
             among(
                 t,
                 &k[1],
@@ -503,12 +513,12 @@ fn counters_at_each_or_your_upkeep() {
             quiet(t, P1, UPKEEP);
             t.answer_targets(P0, &[obj(bears), obj(mem)]);
             at(t, P0, UPKEEP);
-            offers(
+            offers_n(
                 t,
+                (0, 2),
                 &[obj(bears), obj(mem), obj(ox)],
                 &[obj(blade), obj(ring), obj(skiff), obj(theirs), obj(b)],
             );
-            assert_eq!(target_bounds(t), (0, 2));
             assert_eq!((t.pt(bears), t.pt(mem)), ((3, 3), (2, 2)));
             assert_eq!(p1s(t, &[bears, mem, b]), vec![1, 1, 0]);
             assert!(plain(t, bears) && plain(t, mem));
