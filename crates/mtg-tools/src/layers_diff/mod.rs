@@ -31,7 +31,8 @@ pub mod stress;
 use mtg_layers_ref::model::{Ability, Characteristics};
 use mtg_layers_ref::{ComputedObject, ComputedState};
 use serde_json::{json, Value as J};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
 
 /// One field on which the engine and the reference disagree.
 #[derive(Debug, Clone)]
@@ -86,26 +87,26 @@ fn subtypes_cmp(v: Vec<String>, all: bool) -> Vec<String> {
     let mut v: Vec<String> = v
         .into_iter()
         .map(|s| s.replace('\u{2019}', "'"))
-        .filter(|s| !(all && mtg_engine::types::is_creature_type(&capital(s))))
+        .filter(|s| !(all && is_creature_type(s)))
         .collect();
     v.sort();
     v.dedup();
     v
 }
 
-fn capital(s: &str) -> String {
-    // Subtypes are compared lowercase; the engine's list is capitalized.
-    let mut out = String::new();
-    let mut up = true;
-    for c in s.chars() {
-        if up {
-            out.extend(c.to_uppercase());
-        } else {
-            out.push(c);
-        }
-        up = c == ' ' || c == '-';
-    }
-    out
+/// Whether a subtype, compared in lowercase, is a creature type (some have a capital inside
+/// a word: "Jem'Hadar", "Vau-N'Akat").
+fn is_creature_type(lower: &str) -> bool {
+    static LOWER: OnceLock<HashSet<String>> = OnceLock::new();
+    LOWER
+        .get_or_init(|| {
+            mtg_engine::types::subtype_lists()
+                .creature_set
+                .iter()
+                .map(|s| s.to_lowercase())
+                .collect()
+        })
+        .contains(lower)
 }
 
 struct Side {
@@ -691,5 +692,42 @@ pub fn run(args: &[String]) {
     if !any {
         eprintln!("usage: mtg-tools layers-diff [--snapshots DIR] [--stress] [--games N [--seed S] [--jobs J] [--turns T] [--game-timeout SECS]] [--state FILE] [--show N] [--dump DIR] [--dump-all] [--show-known] [--quiet]");
         std::process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An every-creature-type object's listed creature types are implied by the flag, those
+    /// with a capital or an apostrophe inside a word too (diff-triage-2); its other subtypes
+    /// are compared.
+    #[test]
+    fn creature_types_are_implied_by_the_every_creature_type_flag() {
+        let subtypes = || {
+            [
+                "jem'hadar",
+                "vau-n'akat",
+                "jem\u{2019}hadar",
+                "el-aurian",
+                "q",
+                "time lord",
+                "treasure",
+            ]
+            .map(String::from)
+            .to_vec()
+        };
+        assert_eq!(subtypes_cmp(subtypes(), true), ["treasure"]);
+        assert_eq!(
+            subtypes_cmp(subtypes(), false),
+            [
+                "el-aurian",
+                "jem'hadar",
+                "q",
+                "time lord",
+                "treasure",
+                "vau-n'akat"
+            ]
+        );
     }
 }

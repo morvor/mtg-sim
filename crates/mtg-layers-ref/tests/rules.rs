@@ -757,6 +757,91 @@ fn loyalty_and_defense_on_the_battlefield_are_counters() {
     assert_eq!(out.o("battle2").defense, Some(4));
 }
 
+/// Defense is a copiable value (CR 707.2, whose list names it since the CR of 2026-11-06).
+#[test]
+fn a_copy_of_a_battle_copies_its_defense() {
+    cr!("707.2", "613.2c", "310.4c");
+    let mut battle =
+        Characteristics::card("Invasion of Ravnica", "{5}", &[Battle]).with_subtypes(&["Siege"]);
+    battle.defense = Some(4);
+    let out = run(
+        vec![
+            // Two of its defense counters are gone: counters aren't copied.
+            perm("battle", 1, battle).with_counter("defense", 2),
+            perm("moritte", 2, moritte()).with_counter("defense", 4),
+        ],
+        vec![copy_eff(
+            "moritte-copy",
+            2,
+            "moritte",
+            "battle",
+            moritte_exceptions(),
+        )],
+    );
+    let m = out.o("moritte");
+    assert_eq!(m.card_types, [Battle]);
+    assert_eq!(m.copiable.defense, Some(4));
+    assert_eq!(m.defense, Some(4));
+    assert_eq!(out.o("battle").copiable.defense, Some(4));
+    assert_eq!(out.o("battle").defense, Some(2));
+}
+
+/// A station card's power and toughness are part of a station symbol's ability, so the card
+/// has none where that ability doesn't function (CR 208.3's "that isn't part of any of its
+/// abilities", 722.2c) nor before it has the counters.
+#[test]
+fn a_station_card_has_the_power_and_toughness_of_its_ability_only() {
+    cr!("208.3", "722.2", "722.2b", "722.2c", "205.3g");
+    let rammer = Characteristics::card("Wedgelight Rammer", "{3}{W}", &[Artifact])
+        .with_subtypes(&["Spacecraft"])
+        .with_ability(kw("Station"))
+        .with_ability(Ability::static_(
+            "9+ | Flying, first strike [3/4]",
+            EffectSpec::new(
+                Affects::Source,
+                vec![
+                    Modification::add_types(&[Creature], &[]),
+                    Modification::add_keywords(&["Flying", "First strike"]),
+                    Modification::set_pt(3, 4),
+                ],
+            )
+            .when(Condition::CountAtLeast {
+                filter: Filter::and(vec![
+                    Filter::Source,
+                    Filter::Compare {
+                        left: Box::new(Value::CountersOn {
+                            object: ObjRef::Source,
+                            kind: Some("charge".into()),
+                        }),
+                        cmp: Cmp::Ge,
+                        right: Box::new(Value::Fixed(9)),
+                    },
+                ]),
+                zones: None,
+                n: 1,
+            }),
+        ));
+    let out = run(
+        vec![
+            card_in("hand", Zone::Hand, rammer.clone()),
+            perm("eight", 1, rammer.clone()).with_counter("charge", 8),
+            perm("nine", 2, rammer).with_counter("charge", 9),
+        ],
+        vec![],
+    );
+    for id in ["hand", "eight"] {
+        assert_eq!(out.o(id).card_types, [Artifact], "{id}");
+        assert_eq!(out.o(id).pt(), None, "{id}");
+    }
+    let nine = out.o("nine");
+    assert_eq!(nine.card_types, [Artifact, Creature]);
+    assert_eq!(nine.pt(), Some((3, 4)));
+    assert!(nine.has_ability("Flying"));
+    for id in ["hand", "eight", "nine"] {
+        assert_eq!(out.o(id).subtypes, ["Spacecraft"], "{id}");
+    }
+}
+
 /// Found by the differential harness (nversion-layers-2): an effect whose ability-adding
 /// part is given as two modifications ("Enchanted creature gets +1/+1 and has menace and
 /// trample", Demonic Ruckus) added only the first: the second's abilities had the same keys.
