@@ -717,6 +717,11 @@ fn for_each_quality(l: &str, b: &mut Builder) -> Option<Effect> {
         };
         effects.push(e);
     }
+    // One instance of the word "target": a card chosen as the white card can't also be
+    // chosen as the green card (CR 115.3, 601.2c).
+    for i in saved + 1..b.targets.len() {
+        b.targets[i].distinct_from = (saved..i).map(|j| j as u8).collect();
+    }
     // One instruction moving them all at once.
     let same_move = effects.windows(2).all(|w| {
         matches!((&w[0], &w[1]), (Effect::Move { to: a, .. }, Effect::Move { to: c, .. })

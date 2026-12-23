@@ -63,13 +63,20 @@ fn depends_on_choices(c: &Condition) -> bool {
     }
 }
 
-fn is_reduction(c: &CostChange) -> bool {
+pub(crate) fn is_reduction(c: &CostChange) -> bool {
     matches!(
         c,
         CostChange::ReduceGeneric(_)
             | CostChange::ReduceColored(..)
             | CostChange::ReduceMana { .. }
     )
+}
+
+/// Whether the choices a cost change can depend on (the targets of `card`, the optional
+/// costs paid for it) aren't made yet: it's only considered for casting, or it's a spell
+/// whose optional costs are being offered (`cost_choices::Announcing`).
+pub fn undecided(g: &Game, card: ObjectId) -> bool {
+    g.obj(card).zone != Zone::Stack || g.special.undecided == Some(card)
 }
 
 /// Whether the spell's own cost change `cm` (an ability `s` of the spell `card`)
@@ -87,7 +94,7 @@ pub fn own_change_applies(
     let Some(cond) = &s.condition else {
         return true;
     };
-    if g.obj(card).zone != Zone::Stack && depends_on_choices(cond) {
+    if undecided(g, card) && depends_on_choices(cond) {
         return is_reduction(&cm.change);
     }
     g.eval_cond(cond, ctx)
@@ -133,7 +140,7 @@ pub fn spells_change_applies(
     ctx: &Ctx,
 ) -> bool {
     let f = crate::casting::as_spell_filter(f);
-    if g.obj(card).zone != Zone::Stack && filter_has_targets(&f) {
+    if undecided(g, card) && filter_has_targets(&f) {
         return is_reduction(change) && g.matches(card, &assume_targets(&f, true), ctx);
     }
     g.matches(card, &f, ctx)

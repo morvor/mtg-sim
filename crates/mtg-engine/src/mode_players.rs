@@ -76,6 +76,41 @@ pub fn matchable(sets: &[Option<Vec<PlayerId>>], used: &[PlayerId]) -> bool {
     (0..sets.len()).all(|k| assign(k, sets, used, &mut owner, &mut BTreeSet::new()))
 }
 
+/// The most modes, up to `max`, that can be chosen together from the `available` ones:
+/// each once unless the same mode may be chosen again (CR 700.2d), and, if each must
+/// target a different player, no more than there are players for.
+pub fn most_together(
+    g: &Game,
+    modal: &Modal,
+    available: &[usize],
+    max: u32,
+    ctx: &Ctx,
+    stack_obj: ObjectId,
+) -> u32 {
+    if !modal.different_players {
+        return match (modal.allow_repeat, available.is_empty()) {
+            (true, false) => max,
+            _ => max.min(available.len() as u32),
+        };
+    }
+    // (Once for each player at most.)
+    let max = max.min((available.len() * g.players.len()) as u32);
+    let mut v: Vec<usize> = Vec::new();
+    for m in available {
+        while (v.len() as u32) < max {
+            v.push(*m);
+            if !matchable(&sets_for(g, modal, &v, ctx, stack_obj), &[]) {
+                v.pop();
+                break;
+            }
+            if !modal.allow_repeat {
+                break;
+            }
+        }
+    }
+    v.len() as u32
+}
+
 /// The modes' player sets, for the chosen modes `picks` (in order).
 pub fn sets_for(
     g: &Game,

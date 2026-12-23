@@ -147,7 +147,9 @@ pub(crate) fn spell_x_cost_payable(
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes
-/// with them, for that X ("Tap X target creatures", CR 601.2c, 700.2a).
+/// with them, for that X ("Tap X target creatures", CR 601.2c, 700.2a), with the additional
+/// costs announced (`cast`): those of an entwined spell's every mode, those required only if
+/// the spell was kicked.
 pub(crate) fn spell_x_targets_possible(
     g: &Game,
     p: PlayerId,
@@ -162,20 +164,24 @@ pub(crate) fn spell_x_targets_possible(
     if g.obj(id).face_down {
         return true;
     }
-    let body = g.spell_body(id);
+    let body = crate::keyword_impls::adjust_spell_body(g, id, g.spell_body(id));
+    let possible = |specs: &[TargetSpec]| {
+        let mut specs = specs.to_vec();
+        for s in &mut specs {
+            if s.condition.take().is_some_and(|c| !g.eval_cond(&c, &ctx)) {
+                s.min = Value::Const(0);
+                s.per_player = None;
+            }
+        }
+        g.targets_possible(&specs, &ctx, id)
+    };
     match &body.modal {
-        None => g.targets_possible(&body.targets, &ctx, id),
+        None => possible(&body.targets),
         // As many modes with legal targets as it must have (CR 700.2a).
         Some(modal) => {
             let min = g.eval_value(&modal.min, &ctx).max(0) as usize;
             let needed = if modal.allow_repeat { min.min(1) } else { min };
-            modal.optional
-                || modal
-                    .modes
-                    .iter()
-                    .filter(|m| g.targets_possible(&m.targets, &ctx, id))
-                    .count()
-                    >= needed
+            modal.optional || modal.modes.iter().filter(|m| possible(&m.targets)).count() >= needed
         }
     }
 }

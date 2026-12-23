@@ -374,11 +374,13 @@ fn take(
     let chosen: Vec<ObjectId> = match count {
         None => cands.clone(),
         Some(n) => {
-            let mut n = g.eval_value(n, ctx).max(0) as usize;
-            if !each_of.is_empty() {
-                n = n.min(each_of.len());
-            }
-            let n = n.min(cands.len());
+            let max = (g.eval_value(n, ctx).max(0) as usize).min(cands.len());
+            // An "and/or" list: one of each description that can be found.
+            let n = if each_of.is_empty() {
+                max
+            } else {
+                max.min(max_matching(g, &cands, each_of, ctx))
+            };
             if random {
                 use rand::seq::SliceRandom;
                 let mut v = cands.clone();
@@ -386,16 +388,9 @@ fn take(
                 v.truncate(n);
                 v
             } else {
-                // Without "up to"/"may", as many as possible must be chosen; an "and/or"
-                // list asks for one of each description that can be found.
-                let min = if up_to {
-                    0
-                } else if each_of.is_empty() {
-                    n
-                } else {
-                    max_matching(g, &cands, each_of, ctx)
-                };
-                let picked = crate::target_groups::choose_together(
+                // Without "up to"/"may", as many as possible must be chosen.
+                let min = if up_to { 0 } else { n };
+                let picked = crate::target_groups::choose_most_together(
                     g,
                     p,
                     ctx.source,
@@ -403,7 +398,7 @@ fn take(
                     filter,
                     cands.clone(),
                     min as u32,
-                    n as u32,
+                    (n as u32, max as u32),
                     ctx,
                 );
                 fit_each(g, picked, &cands, each_of, min, ctx)

@@ -513,9 +513,11 @@ impl Agent for FocusAgent {
             {
                 return Answer::Default;
             }
-            Decision::OptionalCost { repeatable, .. } => {
+            Decision::OptionalCost {
+                repeatable, max, ..
+            } => {
                 return if *repeatable {
-                    Answer::Number(self.rng.gen_range(0..=2))
+                    Answer::Number(self.rng.gen_range(0..=max.unwrap_or(2).min(2)).into())
                 } else {
                     Answer::Bool(self.rng.gen_bool(0.6))
                 };
@@ -551,10 +553,9 @@ impl Agent for FocusAgent {
                     .map(|s| g.obj(s).chars.name.to_string())
                     .unwrap_or_default();
                 let coin = self.rng.gen_bool(0.5);
-                let e = self
-                    .answers
-                    .entry((name, prompt.clone()))
-                    .or_insert((0, coin));
+                // (The same question about another object: "You may for Forest #12: ...".)
+                let same: String = prompt.chars().filter(|c| !c.is_ascii_digit()).collect();
+                let e = self.answers.entry((name, same)).or_insert((0, coin));
                 e.0 += 1;
                 let n = e.0;
                 if n <= LOOP_AFTER {
