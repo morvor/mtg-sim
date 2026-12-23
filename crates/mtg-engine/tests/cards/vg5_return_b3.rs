@@ -80,6 +80,7 @@ fn statics_that_put_creature_cards_from_your_hand() {
             assert!(is_a(t, ship, CardType::Creature) && is_a(t, ship, CardType::Artifact));
             assert_eq!(pt(t, ship), (4, 5));
             assert!(kw(t, ship, KeywordKind::Flying));
+            alone(t, ship);
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(a)]);
             declared(t, &[ship]);
@@ -112,9 +113,7 @@ fn statics_that_put_creature_cards_from_your_hand() {
             cast_resolve(t, P1, "Shock", &[pl(P0)]);
             assert_eq!(yes_nos(t, P0), 0, "six cards");
             t.graveyard(P0, "Swamp");
-            // Your own spell doesn't trigger it.
-            cast_resolve(t, P0, "Opt", &[]);
-            assert_eq!(yes_nos(t, P0), 0, "an opponent casts");
+            assert_eq!(gy(t, P0).len(), 7, "exactly seven");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(a)]);
             // It resolves before the spell.
@@ -124,6 +123,9 @@ fn statics_that_put_creature_cards_from_your_hand() {
             assert_eq!(t.stack_len(), 1);
             put_one(t, a, b, &rest);
             t.resolve_all();
+            // Your own spell doesn't trigger it.
+            cast_resolve(t, P0, "Opt", &[]);
+            assert_eq!(yes_nos(t, P0), 1, "an opponent casts");
             t.answer_yes(P0, false);
             cast_resolve(t, P1, "Shock", &[pl(P0)]);
             assert_eq!(yes_nos(t, P0), 2, "you may");

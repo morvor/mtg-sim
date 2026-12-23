@@ -388,6 +388,7 @@ fn putting_a_card_from_a_hand_or_graveyard_onto_the_battlefield() {
             cr!("702.33a", "305.4", "701.22a");
             let top = lib(t, P0, &["Hill Giant", "Divination", "Forest", "Shock"]);
             let swamp = t.hand(P0, "Swamp");
+            t.hand(P0, "Sol Ring");
             t.lands(P0, "Island", 2);
             t.battlefield(P0, "Forest");
             let c = t.hand(P0, n);

@@ -132,9 +132,11 @@ fn vg5_destroy_all_creatures_of_a_kind() {
             cast_resolve(t, P1, "Chaplain's Blessing", &[]);
             t.set_step(P0, Step::PrecombatMain);
             assert_eq!(t.life(P1), 25);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             // The creatures there were then, not one that comes later (CR 611.2c).
             cr!("611.2c");
+            crewed_later(t, copter);
             let late = t.battlefield(P1, "Hill Giant");
             assert_eq!((pt(t, g), pt(t, mine)), ((1, 1), (1, 1)));
             assert_eq!(pt(t, late), (3, 3), "a creature that came later");

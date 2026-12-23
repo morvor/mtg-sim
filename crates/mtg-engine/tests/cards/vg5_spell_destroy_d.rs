@@ -9,6 +9,7 @@ use super::structure_activated_2::{act, with_p1p1};
 use super::vg5_common::*;
 use super::vg5_return::modes_were;
 use super::vg5_return_b2::was_revealed;
+use super::vg5_spell_destroy_c::p1_casts;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
@@ -754,8 +755,8 @@ fn vg5_destroy_target() {
             );
             destroyed(t, &[ring], &[mine]);
         }),
-        // "Destroy target permanent. Target player draws four cards. Take an extra turn
-        // after this one. / Exile ~."
+        // "~ can't be countered. / Destroy target permanent. Target player draws four cards.
+        // Take an extra turn after this one. / Exile ~."
         ("Rise of the Eldrazi", |t, n| {
             cr!("500.7");
             let f = t.battlefield(P1, "Forest");
@@ -763,7 +764,8 @@ fn vg5_destroy_target() {
             let anthem = t.battlefield(P1, "Glorious Anthem");
             let dead = t.graveyard(P1, "Sol Ring");
             let c = pay(t, P0, n);
-            t.cast(P0, c).target(obj(f)).target(P1).go();
+            let s = t.cast(P0, c).target(obj(f)).target(P1).go();
+            p1_casts(t, "Counterspell", &[obj(s)]);
             t.resolve_all();
             let ch = target_choices(t, P0);
             for id in [f, bears, anthem] {

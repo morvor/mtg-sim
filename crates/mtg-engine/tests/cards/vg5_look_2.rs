@@ -550,7 +550,9 @@ fn vg5_look_modes() {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[1], &[]);
+            crewed_later(t, copter);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((pt(t, a), pt(t, b)), ((4, 4), (5, 5)));
             assert_eq!((pt(t, theirs), pt(t, late)), ((2, 2), (2, 2)));
@@ -666,11 +668,19 @@ fn vg5_exile_the_top_and_play() {
             for team in [true, false] {
                 *t = TestGame::new(2);
                 let bears = t.battlefield(P0, "Grizzly Bears");
+                let others = [
+                    t.battlefield(P0, "Smuggler's Copter"),
+                    t.battlefield(P1, "Hill Giant"),
+                ];
                 let ids = stack(t, P0, &["Shock", "Forest", "Opt"]);
                 let c = pay(t, P0, n);
                 t.cast(P0, c).kicked(team).go();
+                if team {
+                    assert_eq!(last_offered(t), [obj(bears)], "creatures P0 controls");
+                }
                 t.resolve_all();
                 assert_eq!(tapped(t, bears), team);
+                assert!(others.iter().all(|x| !tapped(t, *x)));
                 assert_eq!(tokens(t, P0, "Treasure").len(), usize::from(team));
                 assert_eq!(all_tokens(t, P0).len(), usize::from(team));
                 for id in &ids[..2] {

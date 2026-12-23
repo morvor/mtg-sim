@@ -818,6 +818,7 @@ fn vg5_search_up_to_x_basic_lands() {
             t.battlefield(P0, "Llanowar Elves"); // 1/1
             t.battlefield(P0, "Hill Giant"); // 3/3
             t.battlefield(P0, "Wall of Stone"); // 0/8
+            t.battlefield(P0, "Consulate Dreadnought"); // 7/11, but not a creature
             t.battlefield(P1, "Craw Wurm"); // 6/4
             find(t, n, &YES, &NO, &[1, 2, 3], 3, To::Tapped, false);
             let mut t = TestGame::new(2);
