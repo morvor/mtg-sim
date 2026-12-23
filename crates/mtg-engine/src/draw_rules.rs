@@ -440,6 +440,14 @@ pub fn usable_for_cost(g: &Game, card: ObjectId, filter: &Filter, ctx: &Ctx) -> 
     g.matches_view(&NoCharacteristics(card), card, filter, ctx)
 }
 
+/// Like [`usable_for_cost`], for a cost that moves the card (a discard, an exile, a card
+/// put on a library): one asked for as a permanent enters (Mox Diamond's "you may discard a
+/// land card instead") can't choose a card changing zones at the same time (CR 614.13a; a
+/// card can be revealed then, Port Town's ruling).
+pub fn movable_for_cost(g: &Game, card: ObjectId, filter: &Filter, ctx: &Ctx) -> bool {
+    usable_for_cost(g, card, filter, ctx) && !crate::zones::moving_as_it_enters(g, ctx, card)
+}
+
 /// The draw step `p` is in, if it's one of their draw steps (CR 504.1: the active player
 /// draws; with shared team turns, each player on the active team, CR 805.4b), as its index
 /// in `TurnState::step_log`.

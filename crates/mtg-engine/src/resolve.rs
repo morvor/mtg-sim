@@ -621,7 +621,9 @@ impl Game {
                         .objects_matching(filter, &pctx)
                         .into_iter()
                         .filter(|o| {
-                            g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
+                            g.obj(*o).controller == p
+                                && !g.sacrifice_forbidden(*o, cause.as_ref())
+                                && !crate::zones::moving_as_it_enters(g, rctx, *o)
                         })
                         .collect();
                     let k = n.min(cands.len() as u32);
@@ -4062,7 +4064,12 @@ impl Game {
         to: &Destination,
         ctx: &mut Ctx,
     ) -> Vec<MoveEv> {
-        let objs: Vec<ObjectId> = objs.into_iter().filter(|o| self.is_live(*o)).collect();
+        // (Or a token being created, whose own ability puts it onto the battlefield: a copy
+        // of Mox Diamond, "If you do, put this artifact onto the battlefield".)
+        let objs: Vec<ObjectId> = objs
+            .into_iter()
+            .filter(|o| self.is_live(*o) || self.entering.contains(o) && self.is_new_object(*o))
+            .collect();
         if objs.is_empty() {
             return vec![];
         }

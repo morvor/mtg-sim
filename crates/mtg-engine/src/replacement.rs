@@ -69,6 +69,9 @@ pub struct EtbInfo {
     /// too, with earlier timestamps, so they apply again if the later one ends (CR 613.2a,
     /// 707.2; a face-down Body Double is then a face-down Vesuvan Shapeshifter).
     pub earlier_copies: Vec<(ObjectId, Box<Characteristics>, Vec<Modification>, u32)>,
+    /// The copy effect it enters with has it enter tapped ("enter tapped as a copy of",
+    /// Vesuva): part of that effect ([`EtbInfo::copy_alone`]).
+    pub tapped_as_copy: bool,
     /// Modifications to its copiable values from "as this enters" abilities that set
     /// power and toughness (CR 707.2), applied after any copy effect it enters with.
     pub copiable_mods: Vec<Modification>,
@@ -127,6 +130,46 @@ impl EtbInfo {
             self.earlier_copies
                 .push((src, values, self.copy_exceptions.clone(), id));
         }
+    }
+
+    /// The copy effect it would enter with, alone: how it still enters once one of the
+    /// abilities it copies replaces its entering and puts it onto the battlefield itself
+    /// ("If this artifact would enter, you may discard a land card instead. If you do, put
+    /// this artifact onto the battlefield", Mox Diamond). That effect applies because the
+    /// permanent would enter as a copy (CR 614.12, 616.1c): the permanent it puts there is
+    /// that copy (register `copy-effect-stays-through-the-copys-own-instead`).
+    fn copy_alone(&self) -> Option<EtbInfo> {
+        self.copy_of?;
+        Some(EtbInfo {
+            tapped: self.tapped && self.tapped_as_copy,
+            tapped_as_copy: self.tapped_as_copy,
+            copy_of: self.copy_of,
+            copy_exceptions: self.copy_exceptions.clone(),
+            copy_extras: self.copy_extras.clone(),
+            copy_values: self.copy_values.clone(),
+            copy_effect: self.copy_effect,
+            earlier_copies: self.earlier_copies.clone(),
+            ..Default::default()
+        })
+    }
+
+    /// Enters with the copy effect `copy` ([`EtbInfo::copy_alone`]), unless it already
+    /// enters as a copy.
+    pub(crate) fn enter_with_copy(&mut self, copy: EtbInfo) {
+        if self.copy_of.is_some() {
+            return;
+        }
+        *self = EtbInfo {
+            tapped: self.tapped || copy.tapped,
+            tapped_as_copy: copy.tapped_as_copy,
+            copy_of: copy.copy_of,
+            copy_exceptions: copy.copy_exceptions,
+            copy_extras: copy.copy_extras,
+            copy_values: copy.copy_values,
+            copy_effect: copy.copy_effect,
+            earlier_copies: copy.earlier_copies,
+            ..std::mem::take(self)
+        };
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -574,6 +617,14 @@ impl Game {
                 ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                     let m = m.clone();
                     let ev2 = ev.clone();
+                    // CR 614.13a: put onto the battlefield instead of where it was going
+                    // (Loxodon Smiter discarded), it's one of the objects entering, and what
+                    // leaves its zone with it can't be chosen as it enters.
+                    let leaving = &mut self.zones.leaving_together;
+                    if let Some(i) = leaving.iter().position(|o| *o == m.obj) {
+                        leaving.remove(i);
+                        self.entering.push(m.obj);
+                    }
                     let (mut entry, as_it_would_exist, still_applying) = self
                         .with_hypothetical_entry(&m, |g| {
                             let entry =
@@ -2621,6 +2672,7 @@ impl Game {
                     if tapped {
                         m.etb.tapped = true;
                     }
+                    m.etb.tapped_as_copy = tapped;
                 } else {
                     // It copies nothing this way: the exceptions of the copy effect this
                     // would have created don't apply (CR 707.9).
@@ -3106,10 +3158,20 @@ impl Game {
                     return vec![];
                 }
                 self.repl_context.push(applied.to_vec());
+                // "If you do, put this artifact onto the battlefield": as the copy it
+                // would enter as (`EtbInfo::copy_alone`).
+                let as_copy = match &ev {
+                    ReplEvent::Move(m) if m.to == Zone::Battlefield => {
+                        m.etb.copy_alone().map(|e| (m.obj, Box::new(e)))
+                    }
+                    _ => None,
+                };
+                let outer = std::mem::replace(&mut self.zones.entering_as_copy, as_copy);
                 // The instructions effects applied earlier left for after the modified
                 // event wait for it: the events these instructions cause (Heart of
                 // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
                 self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.zones.entering_as_copy = outer;
                 self.repl_context.pop();
                 vec![]
             }

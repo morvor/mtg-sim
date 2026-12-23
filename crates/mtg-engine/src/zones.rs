@@ -62,10 +62,18 @@ pub struct ZoneState {
     #[serde(default)]
     pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
     /// The objects of the move being performed that leave their zone without entering the
-    /// battlefield, while others of its objects enter it: effects modifying how those enter
-    /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
+    /// battlefield: effects modifying how others of its objects enter can't choose them (CR
+    /// 614.13a; see [`changing_zones_with_entering`]). One a replacement effect puts onto
+    /// the battlefield instead (Loxodon Smiter discarded) becomes one of those entering
+    /// (`Game::entering`).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
+    /// While an effect replacing a permanent's entering with instructions is applied ("If
+    /// this artifact would enter, you may discard a land card instead. If you do, put this
+    /// artifact onto the battlefield"): the object, and the copy effect it would enter with
+    /// (see [`crate::replacement::EtbInfo::enter_with_copy`]).
+    #[serde(skip)]
+    pub entering_as_copy: Option<(ObjectId, Box<crate::replacement::EtbInfo>)>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -187,9 +195,31 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// permanent, a host to enter attached to) runs with the leaving objects cleared (see
 /// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
-    g.entering.contains(&id)
-        || g.zones.leaving_together.contains(&id)
-        || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id)
+    // (One that its own ability already put onto the battlefield, "sacrifice a Forest
+    // instead. If you do, put ~ onto the battlefield", is a new object there: CR 400.7.)
+    g.entering.iter().any(|e| *e == id || g.current(*e) == id)
+        || !g.entering.is_empty()
+            && (g.zones.leaving_together.contains(&id)
+                || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id))
+}
+
+/// Whether an instruction or a cost of an effect applied with `ctx` can't move `id`,
+/// because the effect modifies how a permanent enters the battlefield and `id` changes
+/// zones at the same time (CR 614.13a, [`changing_zones_with_entering`]): "If this land
+/// would enter, sacrifice a Forest instead. If you do, put this land onto the battlefield"
+/// (Heart of Yavimaya) with a Forest that a creature entering with it devours, or "you may
+/// discard a land card instead" (Mox Diamond) with a land card discarded at the same time
+/// as the card entering as its copy (an official answer: Callum Milne, Rules NetRep, August
+/// 4, 2015, https://apps.magicjudges.org/forum/topic/19866/). Once the permanent has
+/// entered, the effect's instructions aren't restricted.
+pub fn moving_as_it_enters(g: &Game, ctx: &Ctx, id: ObjectId) -> bool {
+    let entering = if ctx.entering.is_some() {
+        ctx.source
+    } else {
+        let of = ctx.event.as_ref().and_then(|e| e.object);
+        of.filter(|o| g.entering.contains(o))
+    };
+    entering.is_some_and(|o| g.can_move(o)) && changing_zones_with_entering(g, id)
 }
 
 /// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR

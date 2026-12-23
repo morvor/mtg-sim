@@ -64,6 +64,13 @@ impl Game {
             .into_iter()
             .map(|mut m| {
                 m.to = crate::zones::owners_zone(self, m.obj, m.to);
+                // A copy whose own ability puts it onto the battlefield enters as the copy
+                // (`ZoneState::entering_as_copy`).
+                if let Some((o, copy)) = &self.zones.entering_as_copy {
+                    if *o == m.obj && m.to == Zone::Battlefield {
+                        m.etb.enter_with_copy((**copy).clone());
+                    }
+                }
                 m
             })
             .collect();
@@ -82,15 +89,11 @@ impl Game {
                 .collect(),
         );
         // CR 614.13a: so can't the objects leaving their zones at the same time.
-        let leaving_together: Vec<ObjectId> = if self.entering.is_empty() {
-            vec![]
-        } else {
-            moves
-                .iter()
-                .filter(|m| m.to != Zone::Battlefield)
-                .map(|m| m.obj)
-                .collect()
-        };
+        let leaving_together: Vec<ObjectId> = moves
+            .iter()
+            .filter(|m| m.to != Zone::Battlefield)
+            .map(|m| m.obj)
+            .collect();
         let prev_leaving_together =
             std::mem::replace(&mut self.zones.leaving_together, leaving_together);
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
@@ -2732,7 +2735,16 @@ impl Game {
     /// token on the battlefield (if it got there).
     fn enter_tokens(&mut self, moves: Vec<(PlayerId, MoveEv)>) -> Vec<Option<ObjectId>> {
         let (controllers, moves): (Vec<PlayerId>, Vec<MoveEv>) = moves.into_iter().unzip();
-        let entered = self.move_objects(moves);
+        let tokens: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+        let mut entered = self.move_objects(moves);
+        for (e, token) in entered.iter_mut().zip(tokens) {
+            // One its own ability put there ("If you do, put this artifact onto the
+            // battlefield", a copy of Mox Diamond) was created too.
+            let now = self.current(token);
+            if e.is_none() && now != token && self.is_in_zone(now, Zone::Battlefield) {
+                *e = Some(now);
+            }
+        }
         for (controller, new) in controllers.into_iter().zip(&entered) {
             if let Some(new) = *new {
                 *self.history.tokens_created.entry(controller).or_insert(0) += 1;
