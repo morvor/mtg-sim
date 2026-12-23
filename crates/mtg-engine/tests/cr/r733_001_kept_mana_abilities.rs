@@ -398,21 +398,26 @@ fn a_kept_mana_ability_adds_its_mana_for_the_same_player() {
     cr!("601.2g", "605.3b", "734.1");
     interp!("reversal-undoes-mana-abilities");
     interp!("planned-mana-goes-to-the-player-paying");
-    // Victory Chimes: "{T}: A player of your choice adds {C}." Activated to pay for a spell, it
-    // gives the mana to the player paying without asking, and the same again.
-    for active in [P0, P1] {
-        let mut t = TestGame::new(2);
-        insight(&mut t, "artifact");
-        let chimes = t.battlefield(P0, "Victory Chimes");
-        let spell = dragon_toll(&mut t, "{1}", Zone::Hand(P0));
-        t.set_step(active, mtg_engine::turn::Step::PrecombatMain);
-        let hand = t.hand_size(P0);
-        try_to_cast(&mut t, spell);
-        assert!(t.g.obj(chimes).tapped);
-        assert_eq!(pool(&t), [ManaType::G, ManaType::C], "{}", t.dump_log());
-        assert_eq!(t.g.player(P1).mana_pool.total(), 0);
-        assert_eq!(t.hand_size(P0), hand + 1);
-    }
+    // Victory Chimes: "{T}: A player of your choice adds {C}." Activated to pay for an ability
+    // of P1's, it gives the mana to P1, who's paying, without asking, and the same again.
+    let mut t = TestGame::new(2);
+    let text = "Whenever you tap an artifact for mana, add an additional {G} and draw a card.";
+    let insight = custom_card("Fertile Insight", "Enchantment", None, text);
+    t.custom(P1, insight, Zone::Battlefield);
+    let chimes = t.battlefield(P1, "Victory Chimes");
+    let fountain = custom_card("Small Fountain", "Artifact", None, "{1}: You gain 1 life.");
+    let fountain = t.custom(P1, fountain, Zone::Battlefield);
+    t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+    let hand = t.hand_size(P1);
+    let before = t.g.clone();
+    t.activate(P1, fountain, 0, &[]).unwrap();
+    t.g.roll_back(before);
+    let log = t.dump_log();
+    assert!(t.g.obj(chimes).tapped, "{log}");
+    let mana = &t.g.player(P1).mana_pool;
+    assert_eq!((mana.count(ManaType::C), mana.total()), (1, 2), "{log}");
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{log}");
+    assert_eq!(t.hand_size(P1), hand + 1, "{log}");
 }
 
 #[test]
