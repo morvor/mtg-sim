@@ -5,7 +5,6 @@
 
 pub use super::vg4a_common::{
     face_down_then_up, last_modes, left_to, modes, modes_asked, offered_choice, special,
-    target_bounds,
 };
 pub use super::vg4b_common::{crew, enter_together, exactly, wrath};
 pub use super::vg4d_common::*;
@@ -177,4 +176,44 @@ pub fn unlock(t: &mut TestGame, room: ObjectId, half: usize) {
     let obj = Some(room);
     special(t, SpecialAction::Other { name, obj });
     assert!(mtg_engine::rooms::unlocked(&t.g, room)[half]);
+}
+
+/// Moves to `step` of `p`'s turn, where one ability triggers, and resolves it.
+pub fn one_at(t: &mut TestGame, p: PlayerId, step: Step) {
+    trigger_at(t, p, step, 1);
+    t.resolve_all();
+}
+
+/// Another creature enters under P0's control: nothing triggers.
+pub fn other_enters(t: &mut TestGame) {
+    t.enter(P0, "Grizzly Bears");
+    t.settle();
+    assert_eq!(t.stack_len(), 0, "another creature entered");
+}
+
+/// Whether `id` is on the battlefield as a permanent enters unless an effect says otherwise:
+/// face up, untapped and not attacking.
+pub fn plain(t: &TestGame, id: ObjectId) -> bool {
+    let o = t.obj_now(id);
+    let id = t.g.current(id);
+    t.on_battlefield(id) && !o.face_down && !o.tapped && !t.g.is_attacking(id)
+}
+
+/// The (min, max) of the last choice among objects (not targets).
+pub fn choice_bounds(t: &TestGame) -> (u32, u32) {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { min, max, .. } => Some((min, max)),
+            _ => None,
+        })
+        .expect("a choice")
+}
+
+/// Whether nobody but P0 has scryed or surveilled.
+pub fn only_p0_looks(t: &TestGame) -> bool {
+    t.asked()
+        .iter()
+        .all(|(p, d)| *p == P0 || !matches!(d, Decision::Scry { .. } | Decision::Surveil { .. }))
 }

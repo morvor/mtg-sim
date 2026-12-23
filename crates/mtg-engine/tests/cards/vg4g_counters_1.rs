@@ -22,6 +22,7 @@ fn counters_when_another_creature_of_a_kind_enters() {
             assert_eq!(ns(t, [a, w, b, theirs]), [1, 0, 0, 0], "that creature");
             assert!(kw(t, a, K::Haste) && !kw(t, b, K::Haste));
             t.advance_to(P0, Step::BeginningOfCombat);
+            assert!(legal_attack(t, &[(a, pl(P1))]));
             assert!(!legal_attack(t, &[(b, pl(P1))]), "no haste");
             swing(t, P1, &[a]);
             assert_eq!(lives(t), [20, 17], "a 3/4 with haste attacked");
@@ -201,11 +202,11 @@ fn counters_when_another_permanent_enters() {
             enters(&mut t, P1, "Bonesplitter", 0);
             enters(&mut t, P0, "Bonesplitter", 1);
             assert_eq!(ns(&t, [k, g]), [1, 0]);
-            assert!(!could_block(&mut t, k, b), "it can't be blocked");
-            assert_eq!(lives(&t), [20, 15]);
+            assert_eq!(blockable(&mut t, [k, g], b), [false, true], "it can't be");
+            assert_eq!(lives(&t), [20, 12]);
             next_main(&mut t, P0);
             assert!(could_block(&mut t, k, b), "this turn only");
-            assert_eq!(lives(&t), [20, 15]);
+            assert_eq!(lives(&t), [20, 12]);
         }),
         // "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a
         // Room, put a +1/+1 counter on target creature."
@@ -316,8 +317,10 @@ fn counters_when_another_permanent_enters() {
             stacked(t, 1, "an opponent's power-up ability");
             t.resolve_all();
             assert_eq!(ns(t, [m, theirs]), [1, 2]);
-            t.lands(P0, "Plains", 5);
+            // {4}{W} less the Brawler's mana cost, {1}{W}, as it entered this turn.
+            let lands = t.lands(P0, "Wastes", 3);
             act(t, P0, b, "power-up", &[]).unwrap();
+            assert!(lands.iter().all(|l| tapped(t, *l)));
             stacked(t, 2, "you activated a power-up ability");
             t.resolve();
             assert_eq!(ns(t, [m, b]), [2, 0], "above the power-up ability");
@@ -425,6 +428,7 @@ fn counters_when_creatures_enter_from_a_graveyard() {
         ("Celes, Rune Knight", |t, n| {
             let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let land = t.battlefield(P0, "Wastes");
             // From a hand or by a spell cast from one; a noncreature or an opponent's.
             enters(t, P0, "Grizzly Bears", 0);
             casts(t, P0, "Memnite", &[], 0);
@@ -435,7 +439,7 @@ fn counters_when_creatures_enter_from_a_graveyard() {
             assert_eq!(n1(t, c), 0);
             let g = t.graveyard(P0, "Hill Giant");
             let g = goes(t, g, Zone::Battlefield, 1);
-            assert_eq!(ns(t, [c, g, theirs, x]), [1, 1, 0, 0]);
+            assert_eq!(ns(t, [c, g, theirs, x, land]), [1, 1, 0, 0, 0]);
             // Cast from a graveyard: it enters from the stack.
             t.battlefield(P0, "Diregraf Ghoul");
             t.battlefield(P0, "Swamp");
@@ -586,6 +590,9 @@ fn counters_when_something_is_put_into_a_graveyard() {
             dying(t, x, 0);
             let x = t.battlefield(P1, "Suntail Hawk");
             dying(t, x, 0);
+            // A Vehicle with flying that isn't a creature.
+            let x = t.battlefield(P0, "Smuggler's Copter");
+            dying(t, x, 0);
             let x = t.battlefield(P0, "Suntail Hawk");
             aim(t, b);
             dying(t, x, 1);
@@ -605,6 +612,8 @@ fn counters_when_something_is_put_into_a_graveyard() {
             let ring = t.battlefield(P0, "Sol Ring");
             let tok = makes_tokens(t, P0, "Raise the Alarm")[0];
             dying(t, tok, 0);
+            let x = t.battlefield(P0, "Bonesplitter");
+            dying(t, x, 0);
             let x = t.battlefield(P1, "Grizzly Bears");
             dying(t, x, 0);
             let x = t.battlefield(P0, "Grizzly Bears");
@@ -647,13 +656,15 @@ fn counters_when_something_is_put_into_a_graveyard() {
         // "Whenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on
         // this creature."
         ("Murktide Regent", |t, n| {
-            cr!("400.7", "702.66a");
+            cr!("603.2c");
             let m = t.battlefield(P0, n);
             let x = t.graveyard(P0, "Grizzly Bears");
             goes(t, x, Zone::Exile, 0);
             let x = t.graveyard(P1, "Lightning Bolt");
             goes(t, x, Zone::Exile, 0);
             let x = t.battlefield(P0, "Sol Ring");
+            goes(t, x, Zone::Exile, 0);
+            let x = t.hand(P0, "Lightning Bolt");
             goes(t, x, Zone::Exile, 0);
             let x = t.graveyard(P0, "Lightning Bolt");
             goes(t, x, Zone::Exile, 1);

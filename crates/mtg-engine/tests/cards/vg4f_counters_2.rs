@@ -41,6 +41,7 @@ fn counters_at_an_end_step() {
             cr!("608.2i", "700.4");
             let c = t.battlefield(P0, n);
             let (b, theirs, ring) = board(t);
+            let land = t.battlefield(P0, "Wastes");
             // Two died under P0's control (one of them P1's card), three under P1's (one of
             // them P0's card); an artifact doesn't count.
             let mine = t.battlefield(P0, "Hill Giant");
@@ -55,8 +56,8 @@ fn counters_at_an_end_step() {
                 let x = t.battlefield(P1, "Hill Giant");
                 kill(t, x);
             }
-            at(t, P0, END);
-            assert_eq!(p1s(t, &[c, b, theirs]), vec![2, 2, 0]);
+            one_at(t, P0, END);
+            assert_eq!(p1s(t, &[c, b, theirs, land]), vec![2, 2, 0, 0]);
             at(t, P1, Step::PrecombatMain);
             let x = t.battlefield(P0, "Hill Giant");
             kill(t, x);
@@ -125,6 +126,13 @@ fn counters_at_an_end_step() {
             trigger_at(t, P0, END, 1);
             moves(t, c, Zone::Exile);
             assert_eq!((p1(t, b), t.stack_len()), (1, 0));
+            // Four different powers: 1, 2, 3 and 6.
+            with_p1p1(t, P0, n, 1);
+            t.battlefield(P0, "Craw Wurm");
+            next_main(t, P0);
+            t.answer_targets(P0, &[obj(b)]);
+            one_at(t, P0, END);
+            assert_eq!(p1(t, b), 2);
         }),
         // "At the beginning of your end step, if you have the initiative, put a +1/+1 counter
         // on this creature."
@@ -146,7 +154,9 @@ fn counters_at_an_end_step() {
             at(t, P0, END);
             assert_eq!((p1(t, c2), t.pt(c2)), (1, (3, 3)));
             quiet(t, P1, END);
-            t.g.initiative = Some(P1);
+            // P1's own Passageway Seer: P1 has the initiative now, and P0 doesn't.
+            etb(t, P1, n);
+            assert_eq!(t.g.initiative, Some(P1));
             quiet(t, P0, END);
             // The initiative is lost with the ability on the stack.
             let mut t = TestGame::new(2);
@@ -166,7 +176,7 @@ fn counters_at_an_end_step() {
             for x in [b, theirs, ring] {
                 tap(t, x);
             }
-            at(t, P0, END);
+            one_at(t, P0, END);
             assert_eq!(p1s(t, &[b, up, theirs, ring]), vec![1, 1, 0, 0]);
             assert!(!tapped(t, b) && !tapped(t, up));
             assert!(tapped(t, theirs) && tapped(t, ring));
@@ -182,11 +192,16 @@ fn counters_at_an_end_step() {
             let (b, _, _) = board(t);
             let dog = t.battlefield(P0, "Isamaru, Hound of Konda");
             let theirs = t.battlefield(P1, "Isamaru, Hound of Konda");
+            t.battlefield(P1, "Yoshimaru, Ever Faithful");
             let mox = t.battlefield(P0, "Mox Amber");
             t.answer_targets(P0, &[obj(dog), obj(theirs)]);
-            at(t, P0, END);
-            offers(t, &[obj(dog), obj(theirs)], &[obj(c), obj(b), obj(mox)]);
-            assert_eq!(target_bounds(t), (0, 2));
+            one_at(t, P0, END);
+            offers_n(
+                t,
+                (0, 2),
+                &[obj(dog), obj(theirs)],
+                &[obj(c), obj(b), obj(mox)],
+            );
             assert_eq!(p1s(t, &[dog, theirs, c]), vec![1, 1, 0]);
             quiet(t, P1, END);
             t.answer_targets(P0, &[obj(dog)]);
@@ -213,7 +228,7 @@ fn counters_at_an_end_step() {
             let w = t.battlefield(P0, "Spined Wurm");
             let big = t.battlefield(P0, "Vorstclaw");
             t.answer_targets(P0, &[obj(w)]);
-            at(t, P0, END);
+            one_at(t, P0, END);
             offers(t, &[obj(w), obj(big), obj(c)], &[obj(theirs), obj(ring)]);
             assert_eq!((t.pt(w), p1(t, c)), ((6, 5), 0));
             assert!(t.obj_now(c).prepared.is_none(), "power 6");
@@ -225,6 +240,14 @@ fn counters_at_an_end_step() {
             let o = t.obj_now(copy);
             assert_eq!((o.chars.name.as_str(), o.zone), ("Channel", Zone::Exile));
             assert!(o.chars.is(CardType::Sorcery));
+            // Power 8.
+            moves(t, c, Zone::Exile);
+            let c = t.battlefield(P0, n);
+            next_main(t, P0);
+            t.answer_targets(P0, &[obj(big)]);
+            at(t, P0, END);
+            assert_eq!(t.pt(big), (8, 8));
+            assert!(t.obj_now(c).prepared.is_some());
         }),
         // "At the beginning of your end step, put a number of +1/+1 counters on up to one
         // other target creature you control equal to the amount of life you gained this turn.
@@ -234,7 +257,9 @@ fn counters_at_an_end_step() {
             cr!("115.6", "119.3", "608.2i");
             let c = t.battlefield(P0, n);
             let (b, theirs, ring) = board(t);
+            let g = t.battlefield(P0, "Hill Giant");
             let bears = t.graveyard(P0, "Grizzly Bears");
+            let mem = t.graveyard(P0, "Memnite");
             let courser = t.graveyard(P0, "Centaur Courser");
             let sol = t.graveyard(P0, "Sol Ring");
             let other = t.graveyard(P1, "Grizzly Bears");
@@ -246,27 +271,35 @@ fn counters_at_an_end_step() {
             t.g.lose_life(P1, 5);
             t.answer_targets(P0, &[obj(b)]);
             t.answer_targets(P0, &[obj(bears)]);
-            at(t, P0, END);
+            one_at(t, P0, END);
             let k = target_choices(t, P0);
-            assert_eq!(k.len(), 2);
-            among(t, &k[0], &[obj(b)], &[obj(c), obj(theirs), obj(ring)]);
+            assert_eq!(bounds(t), vec![(0, 1); 2], "up to one of each");
+            among(
+                t,
+                &k[0],
+                &[obj(b), obj(g)],
+                &[obj(c), obj(theirs), obj(ring)],
+            );
             among(
                 t,
                 &k[1],
-                &[obj(bears)],
+                &[obj(bears), obj(mem)],
                 &[obj(courser), obj(sol), obj(other)],
             );
             assert_eq!(p1s(t, &[b, c, bears]), vec![4, 0, 0]);
-            assert!(t.on_battlefield(bears));
+            assert!(plain(t, bears));
             assert_eq!(t.obj_now(bears).controller, P0);
             quiet(t, P1, END);
-            // Up to one of each; nothing gained or lost this turn.
+            // Neither, though P0 gained 2 life and lost 3 this turn.
+            next_main(t, P0);
+            t.g.gain_life(P0, 2);
+            t.g.lose_life(P0, 3);
             t.answer_targets(P0, &[]);
             t.answer_targets(P0, &[]);
             at(t, P0, END);
+            assert_eq!(aimed(t), 4);
             assert_eq!(p1s(t, &[b, c, bears]), vec![4, 0, 0]);
-            // (With no legal target, the second choice isn't asked.)
-            t.clear_answers();
+            assert_eq!(t.zone(courser), Zone::Graveyard(P0));
             next_main(t, P0);
             t.g.lose_life(P0, 3);
             t.answer_targets(P0, &[obj(b)]);
@@ -274,7 +307,7 @@ fn counters_at_an_end_step() {
             at(t, P0, END);
             assert_eq!(p1(t, b), 4, "no life gained this turn");
             assert!(t.on_battlefield(courser), "mana value 3, 3 life lost");
-            assert_eq!(t.life(P0), 19);
+            assert_eq!(t.life(P0), 18);
         }),
         // "At the beginning of your end step, you may return another creature you control to
         // its owner's hand, then put a number of +1/+1 counters equal to that creature's
@@ -287,7 +320,7 @@ fn counters_at_an_end_step() {
             give(t, g, P0);
             plus(t, g, 1);
             t.answer_yes(P0, false);
-            at(t, P0, END);
+            one_at(t, P0, END);
             assert_eq!(asked_yes(t, P0), 1);
             assert_eq!(p1(t, c), 0, "declined");
             assert!(t.on_battlefield(b) && t.on_battlefield(g));
@@ -335,7 +368,7 @@ fn counters_at_each_or_your_upkeep() {
             let c = back_face(t, P0, n);
             assert_eq!(t.pt(c), (6, 6));
             t.answer_yes(P0, false);
-            at(t, P1, UPKEEP);
+            one_at(t, P1, UPKEEP);
             assert_eq!(asked_yes(t, P0), 1);
             assert_eq!((lives(t), p1(t, c)), (vec![20, 20, 20], 0), "declined");
             assert_eq!(t.obj_now(c).chars.name, "Aang, Master of Elements");
@@ -346,6 +379,14 @@ fn counters_at_each_or_your_upkeep() {
             assert_eq!(lives(t), vec![24, 16, 16]);
             assert_eq!((t.hand_size(P0), t.hand_size(P2)), (4, 0));
             quiet(t, P0, UPKEEP);
+            // Your own upkeep, too.
+            let mut t = TestGame::new(2);
+            let c = back_face(&mut t, P0, n);
+            t.answer_yes(P0, false);
+            one_at(&mut t, P1, UPKEEP);
+            t.answer_yes(P0, true);
+            one_at(&mut t, P0, UPKEEP);
+            assert_eq!((p1(&t, c), lives(&t)), (4, vec![24, 16]));
         }),
         // "At the beginning of your upkeep, choose one — • Put a +1/+1 counter on target
         // artifact creature. • Put a charge counter on target noncreature artifact."
@@ -356,6 +397,7 @@ fn counters_at_each_or_your_upkeep() {
             let orn = t.battlefield(P0, "Ornithopter");
             let theirs = t.battlefield(P1, "Ornithopter");
             let r2 = t.battlefield(P1, "Sol Ring");
+            let land = t.battlefield(P0, "Wastes");
             quiet(t, P1, UPKEEP);
             modes(t, &[0]);
             t.answer_targets(P0, &[obj(theirs)]);
@@ -370,7 +412,7 @@ fn counters_at_each_or_your_upkeep() {
             offers(
                 t,
                 &[obj(ring), obj(r2), obj(e)],
-                &[obj(b), obj(orn), obj(theirs)],
+                &[obj(b), obj(orn), obj(theirs), obj(land)],
             );
             assert_eq!((t.counters(ring, "charge"), p1(t, ring)), (1, 0));
             assert_eq!((t.counters(r2, "charge"), aimed(t)), (0, 2));
@@ -391,7 +433,7 @@ fn counters_at_each_or_your_upkeep() {
             plus(t, theirs, 2);
             t.g.add_counters(obj(g), "charge", 1, None);
             quiet(t, P1, UPKEEP);
-            at(t, P0, UPKEEP);
+            one_at(t, P0, UPKEEP);
             assert_eq!(p1s(t, &[c, g, bare]), vec![2, 6, 0]);
             assert_eq!(p1s(t, &[b, theirs]), vec![2, 2], "a Gamma, yours");
             assert_eq!(t.counters(g, "charge"), 1, "+1/+1 counters only");
@@ -405,6 +447,7 @@ fn counters_at_each_or_your_upkeep() {
             t.answer_yes(P0, true);
             at(t, P0, UPKEEP);
             assert_eq!((p1(t, c), t.hand_size(P0)), (1, 1));
+            assert_eq!(t.hand_size(P1), 1, "its draw step's card");
             next_turn(t);
             t.advance_to(P0, UPKEEP);
             let h = t.hand_size(P0);
@@ -432,11 +475,13 @@ fn counters_at_each_or_your_upkeep() {
             let (b, _, _) = board(t);
             let w = with_p1p1(t, P0, "Arcbound Worker", 1);
             let orn = t.battlefield(P0, "Ornithopter");
+            // An artifact land with modular 1.
+            let depot = with_p1p1(t, P0, "Power Depot", 1);
             let theirs = with_p1p1(t, P1, "Arcbound Worker", 1);
             quiet(t, P1, UPKEEP);
-            at(t, P0, UPKEEP);
+            one_at(t, P0, UPKEEP);
             assert_eq!(p1s(t, &[c, w]), vec![7, 2]);
-            assert_eq!(p1s(t, &[orn, b, theirs]), vec![0, 0, 1]);
+            assert_eq!(p1s(t, &[orn, b, depot, theirs]), vec![0, 0, 1, 1]);
         }),
         // "At the beginning of your upkeep, put a +1/+1 counter on each other creature you
         // control."
@@ -445,7 +490,7 @@ fn counters_at_each_or_your_upkeep() {
             let (b, theirs, ring) = board(t);
             let b2 = t.battlefield(P0, "Hill Giant");
             quiet(t, P1, UPKEEP);
-            at(t, P0, UPKEEP);
+            one_at(t, P0, UPKEEP);
             assert_eq!(p1s(t, &[b, b2]), vec![1, 1]);
             assert_eq!(p1s(t, &[c, theirs, ring]), vec![0, 0, 0]);
         }),
@@ -458,21 +503,25 @@ fn counters_at_each_or_your_upkeep() {
             let (b, _, _) = board(t);
             let bears = t.graveyard(P0, "Grizzly Bears");
             let mem = t.graveyard(P0, "Memnite");
-            let giant = t.graveyard(P0, "Hill Giant");
+            // A 2/4 with mana value 4 and a 3/1 with mana value 2.
+            let ox = t.graveyard(P0, "Pillarfield Ox");
+            let blade = t.graveyard(P0, "Blade of the Sixth Pride");
             let ring = t.graveyard(P0, "Sol Ring");
+            // A 2/3 Vehicle card.
+            let skiff = t.graveyard(P0, "Sky Skiff");
             let theirs = t.graveyard(P1, "Grizzly Bears");
             quiet(t, P1, UPKEEP);
             t.answer_targets(P0, &[obj(bears), obj(mem)]);
             at(t, P0, UPKEEP);
-            offers(
+            offers_n(
                 t,
-                &[obj(bears), obj(mem)],
-                &[obj(giant), obj(ring), obj(theirs), obj(b)],
+                (0, 2),
+                &[obj(bears), obj(mem), obj(ox)],
+                &[obj(blade), obj(ring), obj(skiff), obj(theirs), obj(b)],
             );
-            assert_eq!(target_bounds(t), (0, 2));
             assert_eq!((t.pt(bears), t.pt(mem)), ((3, 3), (2, 2)));
             assert_eq!(p1s(t, &[bears, mem, b]), vec![1, 1, 0]);
-            assert!(t.on_battlefield(bears) && t.on_battlefield(mem));
+            assert!(plain(t, bears) && plain(t, mem));
             next_turn(t);
             let elf = t.graveyard(P0, "Llanowar Elves");
             t.answer_targets(P0, &[]);
@@ -504,7 +553,7 @@ fn counters_at_each_or_your_upkeep() {
             t.answer_yes(P0, false);
             at(t, P0, UPKEEP);
             t.clear_answers();
-            assert_eq!(p1(t, b), 0, "declined");
+            assert_eq!((asked_yes(t, P0), p1(t, b)), (2, 0), "declined");
             assert_eq!(t.zone(f), Zone::Graveyard(P0));
             // No land card to exile.
             moves(t, f, Zone::Hand(P0));
@@ -526,7 +575,7 @@ fn counters_at_each_or_your_upkeep() {
             let flips = |t: &TestGame| {
                 t.g.turn_events
                     .iter()
-                    .filter(|e| matches!(e, Event::CoinFlipped { .. }))
+                    .filter(|e| matches!(e, Event::CoinFlipped { player: P0, .. }))
                     .count()
             };
             // P0 calls heads (option 0): heads wins, tails loses.
@@ -557,6 +606,7 @@ fn counters_at_each_or_your_upkeep() {
             t.answer_yes(P0, true);
             at(t, P0, UPKEEP);
             assert_eq!((t.life(P0), t.hand_size(P0)), (19, 1));
+            assert_eq!(t.hand_size(P1), 1, "its draw step's card");
             assert_eq!(p1s(t, &[c, b]), vec![1, 0]);
             next_turn(t);
             t.advance_to(P0, UPKEEP);
@@ -577,6 +627,7 @@ fn counters_at_each_or_your_upkeep() {
             let theirs = t.battlefield(P1, "Wall of Stone");
             let b = t.battlefield(P1, "Grizzly Bears");
             let flier = t.battlefield(P1, "Air Elemental");
+            let jace = t.battlefield(P1, "Jace Beleren");
             quiet(t, P1, UPKEEP);
             t.answer_yes(P0, true);
             at(t, P0, UPKEEP);
@@ -586,10 +637,16 @@ fn counters_at_each_or_your_upkeep() {
             t.answer_yes(P0, false);
             at(t, P0, UPKEEP);
             assert_eq!(asked_yes(t, P0), 2);
-            assert_eq!(left_to(t, c), Some(Zone::Graveyard(P0)), "sacrificed");
+            let gone =
+                t.g.turn_events
+                    .iter()
+                    .any(|e| matches!(e, Event::Sacrificed { obj, player: P0 } if *obj == c));
+            assert!(gone && t.in_graveyard(P0, n), "sacrificed");
             assert_eq!((damage(t, mine), damage(t, theirs)), (4, 4));
             assert!(!t.on_battlefield(b));
-            assert_eq!(damage(t, flier), 0, "it has flying");
+            assert!(t.on_battlefield(flier), "it has flying");
+            assert_eq!(damage(t, flier), 0);
+            assert!(t.on_battlefield(jace), "3 loyalty");
             assert_eq!(lives(t), vec![16, 16]);
         }),
     ]);
