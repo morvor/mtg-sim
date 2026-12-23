@@ -24,6 +24,8 @@ step, as "this turn" does (row 39): keep; low, no source on this wording.
 doesn't trigger (801.7 "entirely") vs sees only its part (801.11): even; keep.
 39 (same) `put-a-card-this-way-asks-where-it-went`: "If you didn't put a card onto the battlefield this way" (Rulik Mons, Adventure Awaits) when the card is exiled instead: asks where it went: keep, medium
 (for: Patient Rebuilding, Werewolf Ransacker, Puppet Master rulings, Milne 2018; against: Flood of Tears).
+40 (added 12:15, from diff-triage-1; a policy) `planned-mana-goes-to-the-player-paying`: when the engine pays automatically with Victory Chimes ("A player of your choice adds {C}"), the payer gets the mana without
+being asked; to give it away, activate it with priority: keep.
 
 C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
