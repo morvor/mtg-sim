@@ -230,3 +230,36 @@ fn an_aboleth_spawn_that_dies_before_the_ability_is_put_on_the_stack_triggered()
     assert!(!t.on_battlefield(spawn), "{}", t.dump_log());
     assert_eq!(drew, 1, "{}", t.dump_log());
 }
+
+#[test]
+fn a_strict_proctor_that_dies_at_once_saw_an_ability_of_one_or_more_entering_trigger() {
+    // Tocasia's Welcome: "Whenever one or more creatures you control with mana value 3 or less
+    // enter, draw a card. This ability triggers only once each turn." The Bears enter with Elesh
+    // Norn, which the damaged Proctor doesn't survive.
+    cr!("603.2", "603.3", "603.3b", "704.3", "704.5g");
+    for name in [
+        "Twilight's Call",
+        "Elesh Norn, Grand Cenobite",
+        "Strict Proctor",
+        "Tocasia's Welcome",
+    ] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tocasia's Welcome");
+    let proctor = t.battlefield(P1, "Strict Proctor");
+    t.g.obj_mut(proctor).damage = 1;
+    t.graveyard(P0, "Grizzly Bears");
+    t.graveyard(P0, "Elesh Norn, Grand Cenobite");
+    let call = t.hand(P0, "Twilight's Call");
+    t.lands(P0, "Swamp", 6);
+    t.cast(P0, call).go();
+    let hand = t.hand_size(P0);
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Strict Proctor"), "{}", t.dump_log());
+    assert_eq!(triggers_of(&t, "Tocasia's Welcome"), 1);
+    assert_eq!(triggers_of(&t, "Strict Proctor"), 1, "{}", t.dump_log());
+    // P0 has no {2} left to pay: the ability is countered.
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand);
+}

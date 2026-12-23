@@ -448,3 +448,101 @@ fn no_object_entering_or_leaving_with_a_permanent_is_taken_as_it_enters() {
         }
     }
 }
+
+/// "As this creature enters, you may [cost]. If you do, this creature enters with a +1/+1
+/// counter on it.", put onto the battlefield by P0 with an Ornithopter as a Memnite leaves
+/// `zone`, where the cost's objects are (with `staying`, Grizzly Bears too). Returns whether the
+/// cost was offered, the objects offered for it by name, and how many +1/+1 counters the creature
+/// has.
+fn enter_paying(cost: &str, zone: Zone, staying: bool) -> (bool, Vec<Vec<String>>, u32) {
+    let text = format!(
+        "As this creature enters, you may {cost}. If you do, this creature enters with a +1/+1 counter on it."
+    );
+    let hound =
+        crate::r506_common::custom_card("Hoarding Hound", "Creature — Dog", Some((2, 2)), &text);
+    let mut t = TestGame::new(2);
+    let from = match zone {
+        Zone::Battlefield => Zone::Hand(P0),
+        z => z,
+    };
+    let hound = t.custom(P0, hound, from);
+    let entering = t.place_def(P0, card("Ornithopter"), from);
+    let leaving = t.place_def(P0, card("Memnite"), zone);
+    if staying {
+        t.place_def(P0, card("Grizzly Bears"), zone);
+    }
+    t.settle();
+    t.answer_yes(P0, true);
+    t.g.move_objects(vec![
+        move_to(leaving, Zone::Exile, P0),
+        move_to(hound, Zone::Battlefield, P0),
+        move_to(entering, Zone::Battlefield, P0),
+    ]);
+    assert!(t.on_battlefield(t.g.current(entering)), "{cost}");
+    assert!(t.in_exile("Memnite"), "{cost}: {}", t.dump_log());
+    let offered = |(p, d): &(PlayerId, Decision)| *p == P0 && matches!(d, Decision::YesNo { .. });
+    let names = |c: &Vec<Entity>| {
+        let name = |e: &Entity| t.g.obj(e.object().unwrap()).chars.name.to_string();
+        let mut names: Vec<String> = c.iter().map(name).collect();
+        names.sort();
+        names
+    };
+    (
+        t.asked().iter().any(offered),
+        candidates(&t).iter().map(names).collect(),
+        t.counters(t.g.current(hound), "+1/+1"),
+    )
+}
+
+#[test]
+fn the_cost_of_entering_takes_nothing_entering_or_leaving_with_it() {
+    // The costs that move objects (cards have few of them: Rescuer Sphinx returns a permanent).
+    cr!("614.13a", "614.12a", "118.3");
+    let (hand, graveyard) = (Zone::Hand(P0), Zone::Graveyard(P0));
+    for (cost, zone) in [
+        ("sacrifice a creature", Zone::Battlefield),
+        (
+            "return a creature you control to its owner's hand",
+            Zone::Battlefield,
+        ),
+        ("discard a card", hand),
+        (
+            "put a card from your hand on the bottom of your library",
+            hand,
+        ),
+        ("exile a creature card from your graveyard", graveyard),
+        (
+            "sacrifice one or more creatures with total power 1 or greater",
+            Zone::Battlefield,
+        ),
+        (
+            "exile one or more creature cards from your graveyard with total power 1 or greater",
+            graveyard,
+        ),
+    ] {
+        assert_eq!(
+            enter_paying(cost, zone, false),
+            (false, vec![], 0),
+            "{cost}"
+        );
+        let (offered, objects, counters) = enter_paying(cost, zone, true);
+        assert!(offered, "{cost}");
+        for o in objects {
+            assert_eq!(o, ["Grizzly Bears"], "{cost}");
+        }
+        assert_eq!(counters, 1, "{cost}");
+    }
+}
+
+#[test]
+fn the_cost_of_entering_may_tap_a_creature_leaving_as_it_enters() {
+    // Tapping it moves nothing.
+    cr!("614.13a", "614.12a", "118.3");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    let cost = "tap an untapped creature you control";
+    let paid = enter_paying(cost, Zone::Battlefield, false);
+    assert_eq!((paid.0, paid.2), (true, 1));
+    let (_, objects, counters) = enter_paying(cost, Zone::Battlefield, true);
+    assert_eq!(objects, [["Grizzly Bears", "Memnite"]]);
+    assert_eq!(counters, 1);
+}

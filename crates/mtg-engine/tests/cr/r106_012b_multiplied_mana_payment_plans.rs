@@ -15,7 +15,7 @@
 
 use mtg_engine::card::card;
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::mana::{ManaCost, ManaType, SpendContext, XSpend};
+use mtg_engine::mana::{Mana, ManaCost, ManaType, SpendContext, XSpend};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
 use mtg_engine::testing::*;
 use mtg_engine::types::{Color, ColorSet};
@@ -235,6 +235,101 @@ fn mana_changed_to_a_color_of_your_choice_is_of_one_color() {
         (P0, "Forest"),
     ]);
     check(&t, &["{W}{W}", "{U}{U}", "{2}"], &["{W}{U}", "{3}"]);
+    // Gift of Paradise: "Enchanted land has '{T}: Add two mana of any one color.'" The color
+    // chosen for that is replaced, so another is chosen.
+    let t = enchanted("Gift of Paradise", &[(P0, "Pulse of Llanowar")]);
+    check(&t, &["{U}{U}", "{G}{G}", "{2}"], &["{U}{G}", "{3}"]);
+}
+
+/// A cost of several colors that the choices of one color for several mana don't add up to isn't
+/// tried with every division of its symbols among them.
+#[test]
+fn a_cost_the_choices_of_one_color_dont_add_up_to_fails_fast() {
+    cr!("106.12b", "601.2g");
+    let start = Instant::now();
+    let cost = |symbols: &[(&str, usize)]| -> String {
+        symbols.iter().map(|(s, n)| s.repeat(*n)).collect()
+    };
+    // Each Birds of Paradise makes three mana of one color: of seven of them, ten {U} take
+    // four, and ten {R} too.
+    let mut cards = vec![(P0, "Nyxbloom Ancient")];
+    cards.extend(vec![(P0, "Birds of Paradise"); 7]);
+    let t = board(&cards);
+    let (yes, no) = ([("{U}", 9), ("{R}", 9)], [("{U}", 10), ("{R}", 10)]);
+    check(&t, &[&cost(&yes)], &[&cost(&no)]);
+    // Gilded Lotus makes nine: of 42 colored mana, a multiple of three is blue.
+    cards.extend(vec![(P0, "Gilded Lotus"); 2]);
+    cards.extend([(P0, "Mana Confluence"), (P0, "Wastes")]);
+    let t = board(&cards);
+    let (yes, no) = ([("{U}", 21), ("{R}", 21)], [("{U}", 22), ("{R}", 20)]);
+    check(&t, &[&cost(&yes)], &[&cost(&no)]);
+    // Blue mana in the pool, one too little, and four Birds for two colors and four {R}.
+    let mut t = board(&cards[..5]);
+    let blue = vec![Mana::new(ManaType::U); 12];
+    t.g.player_mut(P0).mana_pool.mana.extend(blue);
+    let cost = |n| cost(&[("{G}", 1), ("{B}", 1), ("{U}", n), ("{R}", 4)]);
+    check(&t, &[&cost(12)], &[&cost(13)]);
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(5), "{time:?}");
+}
+
+/// Mana already in the pool isn't spent on a symbol other mana pays if only it pays another.
+#[test]
+fn mana_in_the_pool_is_kept_for_the_symbols_only_it_pays() {
+    cr!("106.6", "107.4h", "601.2g");
+    let with_pool = |tapped: &str, untapped: &str| {
+        let mut t = board(&[(P0, tapped), (P0, untapped)]);
+        let land = t.named_on_battlefield(tapped)[0];
+        t.activate(P0, land, 0, &[]).expect("tap it for mana");
+        assert_eq!(pool(&t), [ManaType::G]);
+        t
+    };
+    // The mana of the snow land pays {S}.
+    let t = with_pool("Snow-Covered Forest", "Forest");
+    check(&t, &["{G}{S}", "{1}{S}"], &["{S}{S}"]);
+    // Jegantha, the Wellspring: "{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic
+    // mana costs."
+    let t = with_pool("Forest", "Jegantha, the Wellspring");
+    check(&t, &["{1}{G}", "{W}{U}{B}{R}{G}{1}"], &["{2}{G}"]);
+}
+
+/// A board with these cards and a Forest of P0's enchanted with `aura`.
+fn enchanted(aura: &str, cards: &[(PlayerId, &str)]) -> TestGame {
+    let mut t = board(&[cards, &[(P0, "Forest")]].concat());
+    let forest = t.named_on_battlefield("Forest")[0];
+    let aura = t.battlefield(P0, aura);
+    assert!(t.g.attach(aura, Entity::Object(forest)));
+    t.settle();
+    t
+}
+
+/// What a plan says to choose, for the ability's own mana, for that mana once replacement effects
+/// have changed it, and for what triggered mana abilities add: each as many types as are chosen
+/// for it, or none where the payment doesn't need a type.
+#[test]
+fn a_plan_tells_what_to_choose_for_each_part_of_the_mana() {
+    use ManaType::{G, U};
+    cr!("106.12a", "106.12b", "601.2g", "605.4a");
+    let planned = |t: &TestGame, cost: &str| {
+        let cost = ManaCost::parse(cost).unwrap();
+        let plan = plan_payment(&t.g, P0, &cost, &SpendContext::default(), None);
+        let plan = plan.expect("a plan");
+        assert_eq!(plan.len(), 1, "{plan:?}");
+        let p = plan[0].0.planned.clone();
+        (p.own, p.made, p.triggered)
+    };
+    let none = Vec::<ManaType>::new;
+    // One {G} makes both.
+    let t = board(&[(P0, "Mana Reflection"), (P0, "Forest")]);
+    assert_eq!(planned(&t, "{G}{G}"), (vec![G], vec![G, G], none()));
+    // The mana isn't of the type chosen for the ability's own any more but of a color the player
+    // chooses then (Pulse of Llanowar; Find the Path: "Enchanted land has '{T}: Add {G}{G}.'").
+    let t = enchanted("Find the Path", &[(P0, "Pulse of Llanowar")]);
+    assert_eq!(planned(&t, "{U}{U}"), (none(), vec![U, U], none()));
+    // Heartbeat of Spring adds one mana "of any type that land produced".
+    let t = enchanted("Gift of Paradise", &[(P1, "Heartbeat of Spring")]);
+    let (own, made) = (vec![U, U], vec![U, U]);
+    assert_eq!(planned(&t, "{U}{U}{U}"), (own, made, vec![U]));
 }
 
 /// On boards where mana is multiplied, every cost of one to five symbols of the five colors
@@ -408,11 +503,15 @@ fn many_multiplied_choices_are_planned_fast() {
         ..Default::default()
     };
     let white = only(ColorSet::single(Color::White));
+    // X takes 14 of the choices, one of them for one mana of its three: ten are left.
+    let reds = |n| "{40}".to_string() + &"{R}".repeat(n);
     for (cost, pays) in [
         ("{40}{R}{R}", true),
         ("{40}{R}{R}{2/B}{2/B}{28}", true),
         ("{40}{R}{R}{2/B}{2/B}{2/B}{30}", false),
         ("{40}{C}", false),
+        (reds(30).as_str(), true),
+        (reds(31).as_str(), false),
     ] {
         let cost = ManaCost::parse(cost).unwrap();
         assert_eq!(
@@ -441,6 +540,29 @@ fn many_multiplied_choices_are_planned_fast() {
         "{:?}",
         start.elapsed()
     );
+}
+
+/// Mana of one color pays X as the color the rest of the cost needs, not as the first of those
+/// that may be spent on X.
+#[test]
+fn mana_of_one_color_pays_x_as_the_color_the_rest_needs() {
+    cr!("107.3a", "601.2g");
+    // Gilded Lotus: "{T}: Add three mana of any one color." Soul Burn: "Spend only black and/or red
+    // mana on X."
+    let t = board(&[(P0, "Gilded Lotus")]);
+    let spend = SpendContext {
+        x_spend: Some(XSpend {
+            amount: 2,
+            colors: ColorSet::from_iter([Color::Black, Color::Red]),
+            distinct: false,
+        }),
+        ..Default::default()
+    };
+    for (cost, pays) in [("{2}{B}", true), ("{2}{R}", true), ("{2}{G}", false)] {
+        let cost = ManaCost::parse(cost).unwrap();
+        let plan = plan_payment(&t.g, P0, &cost, &spend, None);
+        assert_eq!(plan.is_some(), pays, "{cost:?}");
+    }
 }
 
 /// P0 taps `name` for mana on a board of these cards, choosing `pick` if there's a choice among

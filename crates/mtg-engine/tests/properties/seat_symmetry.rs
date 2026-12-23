@@ -210,18 +210,20 @@ fn a_random_order_on_the_bottom_of_a_library_uses_that_players_own_randomness() 
     interp!("seeded-randomness");
     use mtg_engine::testing::*;
     // Cards that leave the cards in the library as they're looked at (`library::place_rest`,
-    // `dig_steps::rearrange`) and that exile them first (discover, cascade), so that they're
-    // put into the library (`zones.rs`).
-    let bottom = |spell: &str, mana: (&str, usize), seed: u64| -> Vec<String> {
+    // `dig_steps::rearrange`, Niv-Mizzet Reborn's own procedure) and that exile them first
+    // (discover, cascade), so that they're put into the library (`zones.rs`).
+    let bottom = |spell: &str, lands: &[(&str, usize)], seed: u64, key: u64| -> Vec<String> {
         let mut t = TestGame::with_config(
             2,
             game::GameConfig {
                 seed,
-                player_rng_keys: Some(vec![11, 12]),
+                player_rng_keys: Some(vec![key, 12]),
                 ..Default::default()
             },
         );
-        t.lands(P0, mana.0, mana.1);
+        for (land, n) in lands {
+            t.lands(P0, land, *n);
+        }
         t.library_top(P0, "Grizzly Bears");
         for c in ["Forest", "Island", "Swamp", "Plains", "Mountain", "Wastes"] {
             t.library_top(P0, c);
@@ -235,15 +237,22 @@ fn a_random_order_on_the_bottom_of_a_library_uses_that_players_own_randomness() 
             .map(|c| t.g.obj(*c).chars.name.to_string())
             .collect()
     };
-    for (spell, mana) in [
-        ("Once Upon a Time", ("Forest", 2)),
-        ("Bloodbraid Elf", ("Taiga", 4)),
-        ("Geological Appraiser", ("Mountain", 4)),
+    let each = ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|l| (l, 1));
+    for (spell, lands) in [
+        ("Once Upon a Time", &[("Forest", 2)][..]),
+        ("Commune with Spirits", &[("Forest", 1)]),
+        ("Niv-Mizzet Reborn", &each),
+        ("Bloodbraid Elf", &[("Taiga", 4)]),
+        ("Geological Appraiser", &[("Mountain", 4)]),
     ] {
-        let first = bottom(spell, mana, 1);
+        let first = bottom(spell, lands, 1, 11);
         for seed in 2..5 {
-            assert_eq!(bottom(spell, mana, seed), first, "{spell}");
+            assert_eq!(bottom(spell, lands, seed, 11), first, "{spell}");
         }
+        // The order is random.
+        let orders = (20..26).map(|key| bottom(spell, lands, 1, key));
+        let orders: std::collections::BTreeSet<_> = orders.collect();
+        assert!(orders.len() > 1, "{spell}: {orders:?}");
     }
 }
 

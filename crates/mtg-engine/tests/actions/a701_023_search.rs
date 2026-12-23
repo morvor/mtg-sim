@@ -517,4 +517,11 @@ fn a_card_found_and_left_in_the_library_isnt_found_again_by_the_same_search() {
     t.g.shuffle_library(P0);
     run(&mut t, P0, Some(source), find_one());
     assert_eq!(candidates(&t).len(), 2);
+    // What the other way finds isn't found again either.
+    t.g.shuffle_library(P0);
+    let island = t.g.current(island);
+    t.answer_choose(P0, &[Entity::Object(island)]);
+    assert_eq!(search(&mut t), 1);
+    run(&mut t, P0, Some(source), find_one());
+    assert_eq!(candidates(&t), vec![t.g.current(forest)]);
 }

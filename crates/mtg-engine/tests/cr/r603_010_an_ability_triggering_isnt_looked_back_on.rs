@@ -57,6 +57,41 @@ fn a_strict_proctor_devoured_by_the_creature_entering_sees_nothing_trigger() {
 }
 
 #[test]
+fn a_strict_proctor_sacrificed_as_another_permanent_enters_sees_nothing_trigger() {
+    cr!("603.2", "603.10");
+    // Goblin Welder: "{T}: Choose target artifact a player controls and target artifact card in
+    // that player's graveyard. If both targets are still legal as this ability resolves, that
+    // player simultaneously sacrifices the artifact and returns the artifact card to the
+    // battlefield." Mycosynth Lattice makes the Proctor an artifact.
+    for name in ["Goblin Welder", "Mycosynth Lattice", "Memnite"] {
+        supported(name);
+    }
+    for sacrificed in ["Strict Proctor", "Mind Stone"] {
+        let mut t = TestGame::new(2);
+        let welder = t.battlefield(P0, "Goblin Welder");
+        t.battlefield(P0, "Mycosynth Lattice");
+        for name in ["Tocasia's Welcome", "Strict Proctor", "Mind Stone"] {
+            t.battlefield(P1, name);
+        }
+        let memnite = t.graveyard(P1, "Memnite");
+        t.settle();
+        let artifact = t.named_on_battlefield(sacrificed)[0];
+        let targets = [Entity::Object(artifact), Entity::Object(memnite)];
+        t.activate(P0, welder, 0, &targets).expect("weld");
+        t.resolve();
+        assert!(t.in_graveyard(P1, sacrificed), "{}", t.dump_log());
+        assert_eq!(t.named_on_battlefield("Memnite").len(), 1);
+        assert_eq!(triggers_of(&t, "Tocasia's Welcome"), 1);
+        assert_eq!(
+            triggers_of(&t, "Strict Proctor"),
+            usize::from(sacrificed != "Strict Proctor"),
+            "{sacrificed}\n{}",
+            t.dump_log()
+        );
+    }
+}
+
+#[test]
 fn a_permanent_put_onto_the_battlefield_later_sees_no_ability_trigger_before_it() {
     cr!("603.2", "603.3b", "603.10");
     ruling!(

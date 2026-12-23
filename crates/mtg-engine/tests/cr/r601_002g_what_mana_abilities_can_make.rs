@@ -6,12 +6,15 @@
 //! engine-fixes-dec23, which compared what the planner thought every mana ability could make with
 //! what it made: until then a payment with Vivi's mana on another player's turn, or {U}{U} from
 //! the Vessel, was planned and then failed, and the mana the others make wasn't all counted.)
+//! Mana a triggered mana ability adds is planned as its own source's (CR 106.3): the plan took it
+//! for the tapped permanent's, with that permanent's restrictions, and so offered Imperiosaur for
+//! mana a Wild Growth made, and didn't find Kinnan's for Myr Superion.
 
 use mtg_engine::card::card;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer};
 use mtg_engine::mana::{ManaCost, ManaType, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -56,7 +59,7 @@ fn pool(t: &TestGame) -> Vec<ManaType> {
 
 #[test]
 fn a_mana_ability_is_planned_only_when_it_may_be_activated() {
-    cr!("602.1b", "602.5", "601.2g", "605.3a");
+    cr!("602.1b", "602.5", "602.5e", "601.2g", "605.3a");
     // Vivi Ornitier (0/3): "{0}: Add X mana in any combination of {U} and/or {R}, where X is
     // Vivi Ornitier's power. Activate only during your turn and only once each turn."
     let mut t = TestGame::new(2);
@@ -76,6 +79,35 @@ fn a_mana_ability_is_planned_only_when_it_may_be_activated() {
     check(&t, &[], &["{1}"]);
     t.set_step(P1, Step::PrecombatMain);
     check(&t, &["{C}{C}"], &["{3}"]);
+    // "Activate only as an instant" (Lion's Eye Diamond, Rhystic Cave): not while a cost is
+    // being paid. (A custom card: the engine plans no payment with those cards' abilities.)
+    let relic = |text: &str| {
+        let c = crate::r506_common::custom_card("Instant Relic", "Artifact", None, text);
+        let mut t = TestGame::new(2);
+        t.custom(P0, c, Zone::Battlefield);
+        t
+    };
+    check(&relic("{T}: Add {C}."), &["{1}"], &["{2}"]);
+    let instant = relic("{T}: Add {C}. Activate only as an instant.");
+    check(&instant, &[], &["{1}"]);
+}
+
+#[test]
+fn an_offer_taken_for_a_payment_leaves_the_types_planned_for_another() {
+    // Channel: "Until end of turn, any time you could activate a mana ability, you may pay 1 life.
+    // If you do, add {C}." Taken for a cost paid while the mana of another payment is made (the
+    // types planned for that mana are in `mana_hint`), it leaves that plan alone.
+    cr!("116.2c", "601.2g", "605.3a");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 2);
+    let channel = t.hand(P0, "Channel");
+    t.cast(P0, channel).go();
+    t.resolve_all();
+    let planned = Some(vec![ManaType::U]);
+    t.g.mana_hint = planned.clone();
+    assert!(pays(&mut t, "{2}"));
+    assert_eq!(t.life(P0), 18);
+    assert_eq!(t.g.mana_hint, planned);
 }
 
 #[test]
@@ -172,9 +204,103 @@ fn a_mana_ability_that_exiles_or_exerts_its_source_pays_as_a_last_resort() {
     };
     assert!(!once(&t, "{B}"));
     assert!(once(&t, "{B}{B}"));
+    // Exerting it is the last resort among creatures too: Axebane Guardian ("{T}: Add X mana in any
+    // combination of colors, where X is the number of creatures you control with defender.")
+    // pays {B}{B}.
+    put(&mut t, P0, "Axebane Guardian");
+    put(&mut t, P0, "Wall of Wood");
+    assert!(!once(&t, "{B}{B}"));
+    assert!(once(&t, "{B}{B}{G}{G}"));
     // Elvish Spirit Guide's "Exile this card from your hand: Add {G}" can't be activated while
     // it's on the battlefield (CR 113.6m).
     let mut t = TestGame::new(2);
     put(&mut t, P0, "Elvish Spirit Guide");
     check(&t, &[], &["{G}", "{1}"]);
+}
+
+/// Whether P0 can cast `name` from their hand with the mana their permanents make: it's then one
+/// of the legal actions.
+fn castable(t: &mut TestGame, name: &str) -> bool {
+    let c = card(name);
+    let gaps = c.unsupported_text();
+    assert!(c.is_fully_supported(), "{name}: unsupported {gaps:?}");
+    let card = t.hand(P0, name);
+    let offered = t.g.legal_actions(P0).contains(&Action::Cast {
+        card,
+        method: CastMethod::Normal,
+    });
+    let cast = t.cast(P0, card).try_go().is_ok();
+    assert!(offered || !cast, "{name}");
+    cast
+}
+
+#[test]
+fn mana_a_trigger_adds_is_its_own_sources() {
+    cr!("106.3", "106.6", "107.4h", "601.2g", "605.4a");
+    ruling!(
+        "Imperiosaur",
+        "that additional mana is produced by the source of the triggered mana ability, not by that basic land."
+    );
+    ruling!(
+        "Myr Superion",
+        "Myr Superion can be cast only with mana produced by the abilities of one or more creatures on the battlefield"
+    );
+    ruling!(
+        "Kinnan, Bonder Prodigy",
+        "The additional mana is produced by Kinnan, not by the nonland permanent that you tapped for mana."
+    );
+    ruling!(
+        "Kinnan, Bonder Prodigy",
+        "The additional mana Kinnan produces won’t have any restrictions or riders."
+    );
+    ruling!(
+        "Heartbeat of Spring",
+        "It just produces one mana of the appropriate type, with no restrictions or riders."
+    );
+    // Imperiosaur, {2}{G}{G}: "Spend only mana produced by basic lands to cast this spell." Wild
+    // Growth: "Whenever enchanted land is tapped for mana, its controller adds an additional {G}."
+    for forests in [3, 4] {
+        let mut t = TestGame::new(2);
+        let growth = put(&mut t, P0, "Wild Growth");
+        let lands = t.lands(P0, "Forest", forests);
+        assert!(t.g.attach(growth, Entity::Object(lands[0])));
+        t.settle();
+        assert_eq!(castable(&mut t, "Imperiosaur"), forests == 4);
+    }
+    // Myr Superion, {2}: "Spend only mana produced by creatures to cast this spell." Mind Stone:
+    // "{T}: Add {C}." Kinnan: "Whenever you tap a nonland permanent for mana, add one mana of any
+    // type that permanent produced."
+    let mut t = TestGame::new(2);
+    put(&mut t, P0, "Kinnan, Bonder Prodigy");
+    for stones in [1, 2] {
+        put(&mut t, P0, "Mind Stone");
+        assert_eq!(castable(&mut t, "Myr Superion"), stones == 2);
+    }
+    // Vedalken Engineer: "{T}: Add two mana of any one color. Spend this mana only to cast artifact
+    // spells or activate abilities of artifacts." Ancient Ziggurat: "{T}: Add one mana of any
+    // color. Spend this mana only to cast a creature spell."
+    for (source, extra) in [
+        ("Vedalken Engineer", "Kinnan, Bonder Prodigy"),
+        ("Ancient Ziggurat", "Heartbeat of Spring"),
+    ] {
+        let mut t = TestGame::new(2);
+        put(&mut t, P0, source);
+        assert!(!castable(&mut t, "Opt"), "{source}");
+        put(&mut t, P0, extra);
+        assert!(!castable(&mut t, "Divination"), "{source}, {extra}");
+        assert!(castable(&mut t, "Opt"), "{source}, {extra}");
+    }
+    // {S} is paid with mana from a snow source: Glittering Frost ("Enchanted land is snow. Whenever
+    // enchanted land is tapped for mana, its controller adds an additional one mana of any color.")
+    // is one, Heartbeat of Spring isn't.
+    let mut t = TestGame::new(2);
+    put(&mut t, P0, "Snow-Covered Forest");
+    put(&mut t, P1, "Heartbeat of Spring");
+    check(&t, &["{S}{G}", "{1}{S}"], &["{S}{S}"]);
+    let mut t = TestGame::new(2);
+    let frost = put(&mut t, P0, "Glittering Frost");
+    let forest = put(&mut t, P0, "Forest");
+    assert!(t.g.attach(frost, Entity::Object(forest)));
+    t.settle();
+    check(&t, &["{S}{S}", "{S}{U}"], &["{S}{S}{S}", "{U}{U}"]);
 }

@@ -1071,37 +1071,48 @@ fn every_player_is_told_where_cards_rearranged_in_a_library_go() {
     }
     assert_eq!(feeds, [[top], [top], [bottom], [bottom]]);
     // Impulse: "Look at the top four cards of your library. Put one of them into your hand
-    // and the rest on the bottom of your library in any order." Whatever the order, the
-    // other player is told the same.
-    let mut told = Vec::new();
-    for order in [vec![0, 1, 2], vec![2, 1, 0]] {
-        let mut t = TestGame::new(2);
-        t.g.event_feed.enable();
-        t.lands(P0, "Island", 2);
-        for c in ["Time Walk", "Ancestral Recall", "Mox Sapphire", "Forest"] {
-            t.library_top(P0, c);
+    // and the rest on the bottom of your library in any order." Index: "Look at the top five
+    // cards of your library, then put them back in any order." Whatever the order, the other
+    // player is told the same.
+    for (spell, orders, expected) in [
+        ("Impulse", [vec![0, 1, 2], vec![2, 1, 0]], vec![bottom; 3]),
+        (
+            "Index",
+            [vec![0, 1, 2, 3, 4], vec![4, 2, 0, 1, 3]],
+            vec![top; 5],
+        ),
+    ] {
+        let mut told = Vec::new();
+        for order in orders {
+            let mut t = TestGame::new(2);
+            t.g.event_feed.enable();
+            t.lands(P0, "Island", 2);
+            let cards = ["Mox Jet", "Time Walk", "Ancestral Recall", "Mox Sapphire"];
+            for c in cards.into_iter().chain(["Forest"]) {
+                t.library_top(P0, c);
+            }
+            let spell = t.hand(P0, spell);
+            t.cast(P0, spell).go();
+            t.answer(
+                P0,
+                DecisionKind::Order,
+                mtg_engine::decision::Answer::Indices(order),
+            );
+            let before = t.g.event_feed.len();
+            t.resolve();
+            assert_eq!(positions(&t, P1, before), expected);
+            let all = json(&describe_events(
+                &t.g,
+                Some(P1),
+                &t.g.event_feed.since(before),
+            ));
+            for c in cards {
+                assert!(!all.contains(c), "{all}");
+            }
+            told.push(all);
         }
-        let impulse = t.hand(P0, "Impulse");
-        t.cast(P0, impulse).go();
-        t.answer(
-            P0,
-            DecisionKind::Order,
-            mtg_engine::decision::Answer::Indices(order),
-        );
-        let before = t.g.event_feed.len();
-        t.resolve();
-        assert_eq!(positions(&t, P1, before), [bottom; 3]);
-        let all = json(&describe_events(
-            &t.g,
-            Some(P1),
-            &t.g.event_feed.since(before),
-        ));
-        for c in ["Time Walk", "Ancestral Recall", "Mox Sapphire"] {
-            assert!(!all.contains(c), "{all}");
-        }
-        told.push(all);
+        assert_eq!(told[0], told[1]);
     }
-    assert_eq!(told[0], told[1]);
     // "Nth from the top" of a library too small is its bottom (CR 401.7).
     let lib = t.g.player(P0).library.clone();
     let before = t.g.event_feed.len();

@@ -25,9 +25,9 @@ pub struct ManaSource {
     /// The runs of `units` that are mana of one type, chosen as the ability resolves
     /// ([`OneType`]), in order: the planner pays with each run as mana of one type.
     pub one_type: Vec<OneType>,
-    /// How many of the units, the last ones, are of triggered mana abilities that trigger as
-    /// it's tapped for mana ([`with_triggered_mana`]).
-    pub triggered: usize,
+    /// What makes the last units: triggered mana abilities that trigger as it's tapped for mana
+    /// ([`with_triggered_mana`]), one entry for each of those units.
+    pub triggered: Vec<TriggeredMana>,
     /// The color chosen, where how much is made depends on it (Nykthos, Shrine to Nyx:
     /// [`production_ways`]).
     pub color: Option<ManaType>,
@@ -76,6 +76,18 @@ pub struct ManaSource {
     pub repeat: u32,
 }
 
+/// What makes a unit of mana a triggered mana ability adds as a permanent is tapped for mana
+/// (CR 605.4a): the ability's source produces it, not the permanent tapped (CR 106.3), and
+/// what it may be spent on is the ability's own restriction, if any (CR 106.6).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TriggeredMana {
+    pub source: ObjectId,
+    pub restriction: Option<ManaRestriction>,
+}
+
+/// The units of mana triggered mana abilities add: the types each could be, and what makes it.
+type TriggeredUnits = Vec<(Vec<ManaType>, TriggeredMana)>;
+
 /// What a payment planned for the mana of one activation of a mana ability: the types to choose
 /// as it's made, in order (`Game::mana_hint`). A type the payment leaves open isn't listed: it's
 /// the player's choice.
@@ -108,13 +120,13 @@ pub struct OneType {
 }
 
 /// The mana one activation makes: the units, each with the types it could be, the runs
-/// of them that are of one type (in order), and how many of the units, the last ones, are of
-/// triggered mana abilities.
+/// of them that are of one type (in order), and what makes the last units, those of triggered
+/// mana abilities.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Production {
     pub units: Vec<Vec<ManaType>>,
     pub one_type: Vec<OneType>,
-    pub triggered: usize,
+    pub triggered: Vec<TriggeredMana>,
 }
 
 /// The choices of a type made for mana ([`Production`]'s `units` and `one_type`), in the order of
@@ -152,7 +164,7 @@ impl Production {
         Production {
             units,
             one_type,
-            triggered: 0,
+            triggered: Vec::new(),
         }
     }
 
@@ -191,9 +203,11 @@ impl Production {
     }
 
     /// With the mana of triggered mana abilities (CR 605.4a).
-    fn with_triggered(mut self, extra: Vec<Vec<ManaType>>) -> Self {
-        self.triggered += extra.len();
-        self.units.extend(extra);
+    fn with_triggered(mut self, extra: TriggeredUnits) -> Self {
+        for (types, by) in extra {
+            self.units.push(types);
+            self.triggered.push(by);
+        }
         self
     }
 
@@ -202,7 +216,7 @@ impl Production {
         let mut out = Production {
             units: Vec::with_capacity(self.units.len() * k),
             one_type: Vec::new(),
-            triggered: 0,
+            triggered: Vec::new(),
         };
         for (start, len, run) in self.choices() {
             let len = len * k;
@@ -256,7 +270,7 @@ impl Production {
         Production {
             units,
             one_type,
-            triggered: 0,
+            triggered: Vec::new(),
         }
     }
 
@@ -1724,43 +1738,38 @@ pub fn usable_pool(g: &Game, p: PlayerId, spend: &SpendContext) -> Vec<bool> {
         .collect()
 }
 
-/// Whether the mana `source` would produce may pay generic mana ("This mana can't be spent
-/// to pay generic mana costs", [`ManaRestriction::NotGeneric`]).
-fn source_pays_generic(source: &ManaSource) -> bool {
-    let effect = match &source.ability.kind {
-        AbilityKind::Activated(act) => &act.body.effect,
-        AbilityKind::Spell(s) => &s.body.effect,
-        _ => return true,
-    };
-    !matches!(
-        effect_restriction(effect),
-        Some(ManaRestriction::NotGeneric)
-    )
+/// The spending restriction of the effect of a mana source, if any (CR 106.6).
+fn source_restriction(source: &ManaSource) -> Option<&ManaRestriction> {
+    match &source.ability.kind {
+        AbilityKind::Activated(act) => effect_restriction(&act.body.effect),
+        AbilityKind::Spell(s) => effect_restriction(&s.body.effect),
+        _ => None,
+    }
 }
 
-/// Whether mana `source` would produce may pay for `spend`. A rough "could this be paid"
+/// Whether mana `source` would produce with an effect that has this spending restriction may
+/// pay for `spend`, as it will be made ([`add_mana_with`]). A rough "could this be paid"
 /// check (`check_only`) ignores restrictions.
-fn source_restriction_ok(g: &Game, p: PlayerId, source: &ManaSource, spend: &SpendContext) -> bool {
+fn may_pay_for(
+    g: &Game,
+    p: PlayerId,
+    source: ObjectId,
+    restriction: Option<&ManaRestriction>,
+    spend: &SpendContext,
+) -> bool {
     if spend.check_only {
         return true;
     }
     // "Spend only mana produced by basic lands to cast ~".
     if let Some(f) = &spend.only_from {
-        if !g.matches(source.obj, &f.0, &Ctx::new(Some(source.obj), p)) {
+        if !g.matches(source, &f.0, &Ctx::new(Some(source), p)) {
             return false;
         }
     }
-    let AbilityKind::Activated(act) = &source.ability.kind else {
-        return true;
-    };
-    if effect_restriction(&act.body.effect).is_none() {
-        if let Some(r) = crate::kw::added_mana_restriction(g, p, source.obj) {
-            return r.allows_in(g, p, Some(source.obj), spend);
-        }
-    }
-    effect_restriction(&act.body.effect).is_none_or(|r| {
-        bind_restriction(g, Some(source.obj), r).allows_in(g, p, Some(source.obj), spend)
-    })
+    restriction
+        .map(|r| bind_restriction(g, Some(source), r))
+        .or_else(|| crate::kw::added_mana_restriction(g, p, source))
+        .is_none_or(|r| r.allows_in(g, p, Some(source), spend))
 }
 
 /// The mana `p` gets when `obj` is tapped for mana making `made` (after replacement
@@ -1798,7 +1807,7 @@ fn with_triggered_mana(
     if made.units.iter().all(|u| u.len() <= 1) {
         return vec![made.with_triggered(extra)];
     }
-    let each: Vec<(Production, Vec<Vec<ManaType>>)> = match each_type_choice(&made) {
+    let each: Vec<(Production, TriggeredUnits)> = match each_type_choice(&made) {
         Some(choices) => choices
             .into_iter()
             .map(|c| {
@@ -1945,7 +1954,7 @@ fn triggered_mana_units(
     p: PlayerId,
     obj: ObjectId,
     units: &[Vec<ManaType>],
-) -> Vec<Vec<ManaType>> {
+) -> TriggeredUnits {
     let mut produced: Vec<ManaType> = Vec::new();
     for u in units {
         for t in u {
@@ -2033,8 +2042,12 @@ fn triggered_mana_units(
             if who != Some(p) {
                 continue;
             }
+            let by = TriggeredMana {
+                source: s.id,
+                restriction: effect_restriction(&t.body.effect).cloned(),
+            };
             if let Some(extra) = production_units(g, &t.body.effect, &ctx) {
-                out.extend(extra);
+                out.extend(extra.into_iter().map(|types| (types, by.clone())));
             }
         }
     }
@@ -2684,7 +2697,7 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 ability: ability.clone(),
                 units: units.clone(),
                 one_type: Vec::new(),
-                triggered: 0,
+                triggered: Vec::new(),
                 color: None,
                 planned: PlannedMana::default(),
                 // After everything that doesn't cost life.
@@ -3390,9 +3403,20 @@ fn solve_payment(
     }
     let mut runs = 0;
     for (si, s) in sources.iter().enumerate() {
-        let snow = g.obj(s.obj).chars.has_supertype(Supertype::Snow);
-        let ok = source_restriction_ok(g, p, s, spend);
-        let generic_ok = source_pays_generic(s);
+        // What made the mana decides what it may pay: whether it's from a snow source, and
+        // the restrictions on spending it (a triggered mana ability's source makes what that
+        // ability adds, CR 106.3).
+        let pays = |from: ObjectId, restriction: Option<&ManaRestriction>| {
+            let snow = g.obj(from).chars.has_supertype(Supertype::Snow);
+            let ok = may_pay_for(g, p, from, restriction, spend);
+            (
+                snow,
+                ok,
+                !matches!(restriction, Some(ManaRestriction::NotGeneric)),
+            )
+        };
+        let own = pays(s.obj, source_restriction(s));
+        let made = s.units.len() - s.triggered.len();
         // (Units of a known type are of one type whatever they pay.)
         let open: Vec<OneType> = s
             .one_type
@@ -3401,6 +3425,10 @@ fn solve_payment(
             .filter(|r| s.units[r.start].len() > 1)
             .collect();
         for (k, u) in s.units.iter().enumerate() {
+            let (snow, ok, generic_ok) = match k.checked_sub(made).map(|i| &s.triggered[i]) {
+                Some(t) => pays(t.source, t.restriction.as_ref()),
+                None => own,
+            };
             // Mana spent as though it were mana of another type pays requirements its own
             // type doesn't (CR 609.4b): what each type it could be made as may be spent as.
             units.push(Unit {
@@ -3473,7 +3501,7 @@ fn solve_payment(
 /// What to choose as the mana of a planned activation of `s` is made, given the type planned for
 /// each of its units the payment spends (`types`, by unit).
 fn planned_mana(s: &ManaSource, types: &[(usize, ManaType)]) -> PlannedMana {
-    let made = s.units.len() - s.triggered;
+    let made = s.units.len() - s.triggered.len();
     let mut out = PlannedMana::default();
     for (start, len, run) in type_choices(&s.units, &s.one_type) {
         let spent = types
@@ -3871,6 +3899,60 @@ impl<'a> Planner<'a> {
             && a.source == b.source
             && (same_unit(a, b)
                 || matches!((a.run, b.run), (Some(x), Some(y)) if self.alike_runs(x.id, y.id)))
+    }
+
+    /// Whether usable unit `v` needn't be tried for symbol `i` once `u` was tried in vain, `u`
+    /// being as good a choice: exchanging what the two pay in a payment with `v` there makes one
+    /// with `u` there. (Without this, a cost with many symbols of a color that can't be paid is
+    /// tried with every division of them among the runs of one type.) `t`: the only type
+    /// that pays the symbol, if there's one.
+    ///
+    /// - They're interchangeable units of one source ([`Planner::alike`]) or of two
+    ///   interchangeable sources ([`Planner::twins`]).
+    /// - Or `u` is mana of the pool or of a source in use, so spending it takes no other
+    ///   activation, and no other activation depends on `v`'s ([`Planner::chained`]); and either
+    ///   the two are alike, with the runs they're in in the same state, or `u` can be spent
+    ///   only as `t` ([`Planner::spent_only_as`]), so that `v` can pay whatever it pays (generic
+    ///   mana and {S} only if `v` may).
+    fn no_better(&self, i: usize, t: Option<ManaType>, u: usize, v: usize) -> bool {
+        if self.alike(u, v) {
+            return true;
+        }
+        let (a, b) = (&self.units[u], &self.units[v]);
+        let in_use = |s: usize| self.in_use[s] > 0;
+        if !a.source.is_none_or(in_use) {
+            return matches!((a.source, b.source), (Some(x), Some(y))
+                if same_unit(a, b) && self.twins(x, y));
+        }
+        if b.source.is_some_and(|s| !in_use(s) && self.chained(s)) {
+            return false;
+        }
+        let paid = |r: Run| {
+            let mut paid = self.one_paid[r.id].clone();
+            paid.sort();
+            let free = self.runs[r.id].iter().filter(|&&x| !self.used[x]).count();
+            (free, paid)
+        };
+        let alike = a.types == b.types
+            && a.made == b.made
+            && a.snow == b.snow
+            && a.generic_ok == b.generic_ok
+            && a.run.map(&paid) == b.run.map(&paid);
+        alike
+            || t.is_some_and(|t| self.spent_only_as(u, t))
+                && (b.generic_ok || !a.generic_ok)
+                && (b.snow || !a.snow || !self.reqs[i..].iter().any(|r| matches!(r, Req::Snow)))
+    }
+
+    /// Whether free unit `u` can be spent only as `t`, given what the rest of its run already
+    /// pays.
+    fn spent_only_as(&self, u: usize, t: ManaType) -> bool {
+        let unit = &self.units[u];
+        let paid: &[ManaType] = unit.run.map_or(&[], |r| &self.one_paid[r.id]);
+        unit.made
+            .iter()
+            .filter(|(_, spent)| paid.iter().all(|p| spent.contains(p)))
+            .all(|(_, spent)| spent.iter().all(|x| *x == t))
     }
 
     /// The one type run `run` of units of one type is made as, once they pay a symbol
@@ -4484,6 +4566,11 @@ impl<'a> Planner<'a> {
         }
     }
 
+    /// Whether `s` is one of several activations of an ability (`prev_copy`).
+    fn chained(&self, s: usize) -> bool {
+        self.prev_copy[s].is_some() || self.prev_copy.contains(&Some(s))
+    }
+
     /// Whether sources `a` and `b` are interchangeable in the payment as it stands: swapping
     /// them (and their units) changes nothing the planner looks at. Neither takes part in
     /// the matching of sacrifices or is an activation of an ability another activation
@@ -4492,14 +4579,12 @@ impl<'a> Planner<'a> {
     /// the same types; and they conflict with nothing, or are abilities of one permanent
     /// that conflict with each other and alike with the rest.
     fn twins(&self, a: usize, b: usize) -> bool {
-        let chained =
-            |s: usize| self.prev_copy[s].is_some() || self.prev_copy.iter().any(|p| *p == Some(s));
         let lone = |s: usize| !self.conflict[s].contains(&true);
         if a == b
             || self.sac_relevant(a)
             || self.sac_relevant(b)
-            || chained(a)
-            || chained(b)
+            || self.chained(a)
+            || self.chained(b)
             || self.source_life[a] != self.source_life[b]
             || self.source_damage[a] != self.source_damage[b]
             || self.in_use[a] != self.in_use[b]
@@ -4557,15 +4642,20 @@ impl<'a> Planner<'a> {
     /// ([`ManaSource::one_type`]) is tried as each type `pred` gives that fits its run's
     /// others ([`Planner::fits`]): the half of a hybrid symbol it pays as decides what they
     /// may pay (Gilded Lotus pays {W/U}{U}{U/B} as {U}{U}{U}, CR 107.4e). Any other unit
-    /// pays the rest of the cost the same whichever type it pays this symbol as. A unit
-    /// interchangeable with one tried in vain ([`Planner::alike`]) isn't tried.
+    /// pays the rest of the cost the same whichever type it pays this symbol as. A unit no
+    /// better than one tried in vain ([`Planner::no_better`]) isn't tried.
     fn try_each(&mut self, i: usize, pred: &dyn Fn(&Unit) -> [Option<ManaType>; 2]) -> bool {
         let units = self.units;
         // Snow mana of any type pays {S}; every other symbol here takes a type.
         let specific = !matches!(self.reqs[i], Req::Snow);
+        let only = match self.reqs[i] {
+            Req::Colored(c) => Some(ManaType::from_color(c)),
+            Req::Colorless => Some(ManaType::C),
+            _ => None,
+        };
         let mut failed: Vec<usize> = Vec::new();
         for u in self.candidates() {
-            if failed.iter().any(|&v| self.alike(u, v)) {
+            if failed.iter().any(|&v| self.no_better(i, only, v, u)) {
                 continue;
             }
             failed.push(u);
