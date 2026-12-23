@@ -63,3 +63,20 @@ automated reads or the environment doesn't allow it. Forum answers are secondary
 - **45.** Only a 2006 forum thread, where most posters assume the owner shuffles and one argues for the controller (search):
   https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/254932-the-wording-of-darksteel-colossus-is-wrong.
 - **42, 46, 16.** Nothing on point found.
+
+Rows 31, 39, 40, 41, 74 (researched by an agent; not yet put to the user):
+
+- **39 (against the brief's lean: switch, high).** Official: Star Trek Release Notes, Oct 30, 2026, Dr. Leonard "Bones" McCoy: "if the
+  chosen creature dies after the end step of the turn begins (including during the cleanup step of that turn), the delayed triggered
+  ability ... will trigger" (https://magic.wizards.com/en/news/feature/star-trek-release-notes). Daniel Kitachewsky, L3, Rules NetRep,
+  Mar 18, 2013: such an ability isn't a continuous effect, so 514.2 doesn't end it (https://apps.magicjudges.org/forum/topic/3362/).
+  Covers delayed triggered abilities only.
+- **40 (keep; costs split).** Nathan Long, NetRep, 2017 (https://apps.magicjudges.org/forum/topic/35701/); Kitachewsky, 2013
+  (https://apps.magicjudges.org/forum/topic/2591/?page=2); Long, 2014 (https://apps.magicjudges.org/forum/topic/11458/): applying a
+  replacement effect doesn't make it the cause. For counting costs: Firesong and Sunspeaker's 2018 ruling, "cost or effect".
+- **31 (switch, medium).** "Daxos celestial dawn" thread: Dawn's "only" is a restriction and beats the permission (search):
+  https://www.mtgsalvation.com/forums/magic-fundamentals/magic-rulings/magic-rulings-archives/528733-daxos-celestial-dawn
+- **74 (against the brief's lean: switch, medium-low).** Until Feb 2021 the rule covered any copy effect that "modifies the final value";
+  Wizards' note of Feb 2, 2021 exempts types only, "without changing their underlying meaning"
+  (https://magic.wizards.com/en/news/announcements/comprehensive-rules-changes-2021-02-02).
+- **41 (slight lean switch, low).** Nothing on point; Conspicuous Snoop's official ruling (2020-06-23) is on the same wording.
