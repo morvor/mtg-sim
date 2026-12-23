@@ -10,17 +10,20 @@
 //! opponent choices, auto-passing), so this verifies segments anchored on Arena's own
 //! states (`docs/agents/reports/arena-logs-1.md`):
 //!
-//! * **static** — at the first state of each turn (no until-end-of-turn effects can be
-//!   live, nothing has resolved yet), every permanent is placed on our battlefield as
-//!   Arena has it (controller, owner, tapped, damage, +1/+1 and loyalty counters,
-//!   attachments); characteristics are computed and compared (power/toughness, types,
-//!   supertypes, subtypes, colors) for every *real* permanent (see `build.rs` for what a
-//!   proxy is and which objects are left uncompared).
+//! * **static** — at the first state of each turn, every permanent is placed on our
+//!   battlefield as Arena has it (controller, owner, tapped, damage, ±1/±1 and loyalty
+//!   counters, attachments, whether it entered this turn), with the combat, the players'
+//!   designations and what resolved effects did to permanents, as far as the record tells;
+//!   characteristics are computed and compared (power/toughness, types, supertypes,
+//!   subtypes, colors, the keywords whose Arena numbers are known, the controller where an
+//!   effect of ours decides it) for every *real* permanent (see `build.rs` for what a proxy
+//!   is and which objects are left uncompared).
+//! * **static+** (`--every-state`) — the same at every other state until the game ends.
 //! * **combat** — for each combat damage step, the battlefield and combat (attackers,
-//!   their targets, blockers) before it are rebuilt, our damage step runs with Arena's
-//!   damage assignment, and life totals, damage dealt to creatures, creatures that died
-//!   (state-based actions) and triggered abilities put on the stack (by source) are
-//!   compared.
+//!   their targets, blockers) before it are rebuilt and compared as above, our damage step
+//!   runs with Arena's damage assignment, and life totals, damage dealt to creatures,
+//!   loyalty, creatures that died (state-based actions) and triggered abilities put on the
+//!   stack (by source) are compared.
 //!
 //! Nothing personal is printed: no player names, screen names or account ids, and match
 //! ids only as a short index.
@@ -114,8 +117,8 @@ pub struct GameReport {
     /// The logging player's messages to the GRE by type (`PerformActionResp`, ...).
     pub client_types: BTreeMap<String, usize>,
     pub turns: u32,
-    /// Card and token ids seen, with whether the object is a basic land by its types.
-    pub card_ids: BTreeMap<u32, bool>,
+    /// Card and token ids seen.
+    pub card_ids: BTreeMap<u32, SeenId>,
     pub coverage: Coverage,
     pub coverage_base: Option<Coverage>,
     /// Battlefield objects seen at static checks: real vs proxy reasons.
@@ -128,7 +131,20 @@ pub struct GameReport {
     /// What the combat checks run involved (blocks, deaths, triggers, keywords, ...).
     pub combat_features: BTreeMap<&'static str, usize>,
     pub combat_checks: Tally,
+    /// Creatures compared after bringing an old client's creature types up to date.
+    pub outdated_types: usize,
     pub divergences: Vec<Divergence>,
+}
+
+/// What a record's objects say of one card id.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SeenId {
+    /// A basic land by its types.
+    pub basic: bool,
+    /// Only seen on tokens.
+    pub token: bool,
+    /// The other face of a card whose id is mapped (`othersideGrpId`).
+    pub other_face: bool,
 }
 
 /// One GRE state message with the state after it.
@@ -142,27 +158,13 @@ struct Step {
 
 /// Replays one record; returns a report per game.
 #[cfg(test)]
-pub fn replay(rec: &log::Record, cards: &CardMap, base: Option<&CardMap>) -> Vec<GameReport> {
-    replay_with(rec, cards, base, false)
-}
-
-/// The board as the static check sees it, to check each distinct board once.
-fn board_signature(s: &ArenaState) -> String {
-    let mut out = String::new();
-    for id in s.battlefield() {
-        let o = &s.objects[&id];
-        out.push_str(&format!(
-            "{id}:{:?}:{:?}:{:?}:{:?}:{:?};",
-            obj::grp(o),
-            obj::stat(o, "power"),
-            obj::stat(o, "toughness"),
-            o.get("cardTypes"),
-            o.get("subtypes")
-        ));
-    }
-    for (id, a) in &s.persistent {
-        out.push_str(&format!("a{id}:{:?};", a.affected));
-    }
+pub fn replay(rec: &log::Record, cards: &CardMap, every_state: bool) -> Vec<GameReport> {
+    let mut look = Look::default();
+    rec.items.iter().for_each(|i| look.at(i));
+    let mut out = Vec::new();
+    let mut r = Replayer::new(cards, None, look.facts(&rec.about, every_state), &mut out);
+    rec.items.iter().for_each(|i| r.push(i));
+    r.finish();
     out
 }
 
@@ -185,59 +187,147 @@ fn guarded(check: impl FnOnce() -> Outcome) -> Outcome {
     }
 }
 
-/// What a record says of itself, for each of its games.
+/// What's known of a record before its first message is replayed, for each of its games.
+#[derive(Default)]
 struct RecordFacts {
     /// Objects carry abilities and colors (not a sanitized capture).
     complete: bool,
     synthetic: bool,
+    /// [`ArenaState::older`].
+    older: bool,
+    /// [`ArenaState::export`].
+    export: bool,
     every_state: bool,
 }
 
-/// [`replay`]; with `every_state`, the static check also runs at every later state with a
-/// new board, an empty stack and nobody in combat ("static+").
-pub fn replay_with(
-    rec: &log::Record,
-    cards: &CardMap,
-    base: Option<&CardMap>,
-    every_state: bool,
-) -> Vec<GameReport> {
-    // A record whose objects never carry abilities or colors has been cut down (a
-    // sanitized capture): proxies, tokens and colors can't be judged from it.
-    let objs = record_objects(rec);
-    let facts = RecordFacts {
-        complete: objs
-            .iter()
-            .any(|o| o.get("uniqueAbilities").is_some() || o.get("abilities").is_some())
-            && objs.iter().any(|o| o.get("color").is_some()),
-        synthetic: rec.synthetic,
-        every_state,
-    };
-    drop(objs);
-    let mut games: Vec<GameReport> = Vec::new();
-    let mut match_ids: Vec<String> = Vec::new();
-    // The states after each state message of the game being read, in order: one game at a
-    // time, as a long log holds thousands of states.
-    let mut steps: Vec<Step> = Vec::new();
-    let mut client_counts: Vec<BTreeMap<String, usize>> = Vec::new();
-    let mut state = ArenaState::default();
-    let mut clients_since: BTreeMap<String, usize> = BTreeMap::new();
-    for it in &rec.items {
+/// The first look at a record: what its objects and annotations are like.
+#[derive(Default)]
+struct Look {
+    abilities: bool,
+    colors: bool,
+    /// Some message has persistent annotations.
+    persistent: bool,
+    /// Some message has annotations of its own that describe the state.
+    described: bool,
+    /// The state so far, and the tokens seen with nothing changing them
+    /// ([`CardMap::observe_token`]).
+    state: ArenaState,
+    tokens: CardMap,
+}
+
+impl Look {
+    fn at(&mut self, it: &Item) {
+        for o in item_objects(it) {
+            self.abilities |= o.get("uniqueAbilities").is_some() || o.get("abilities").is_some();
+            self.colors |= o.get("color").is_some();
+        }
+        let Some(gsm) = game_state(it) else { return };
+        self.persistent |= gsm.get("persistentAnnotations").is_some()
+            || gsm.get("diffDeletedPersistentAnnotationIds").is_some();
+        if !self.persistent && !self.described {
+            self.described = (gsm["annotations"].as_array().into_iter().flatten())
+                .any(|a| Annotation::from_json(a).legacy_persistent());
+        }
+        self.state.older = self.older();
+        self.state.apply(gsm);
+        for o in gsm["gameObjects"].as_array().into_iter().flatten() {
+            let Some(id) = obj::u(o, "instanceId") else {
+                continue;
+            };
+            let on_battlefield = self
+                .state
+                .zone_of(id)
+                .is_some_and(|z| z.kind == "Battlefield");
+            if obj::kind(o) == "Token"
+                && on_battlefield
+                && !self.state.incomplete
+                && !build::modified(&self.state, id)
+            {
+                self.tokens.observe_token(&self.state.objects[&id]);
+            }
+        }
+    }
+    fn older(&self) -> bool {
+        self.described && !self.persistent
+    }
+    /// What the record shows of tokens' own characteristics goes to `cards`. A 17lands
+    /// export doesn't tell when an effect gives a token an ability.
+    fn learn_tokens(&self, about: &log::About, cards: &mut CardMap) {
+        if about.export {
+            return;
+        }
+        for (id, own) in &self.tokens.tokens {
+            match own {
+                Some(o) => cards.observe_token(o),
+                None => {
+                    cards.tokens.insert(*id, None);
+                }
+            }
+        }
+    }
+    fn facts(&self, about: &log::About, every_state: bool) -> RecordFacts {
+        RecordFacts {
+            // A record whose objects never carry abilities or colors has been cut down (a
+            // sanitized capture): proxies, tokens and colors can't be judged from it.
+            complete: self.abilities && self.colors,
+            synthetic: about.synthetic,
+            older: self.older(),
+            export: about.export,
+            every_state,
+        }
+    }
+}
+
+/// Replays a record message by message, one game held at a time; the finished games'
+/// reports go to `out`. With `every_state`, the static check also runs at every later
+/// state of each turn ("static+").
+struct Replayer<'a> {
+    cards: &'a CardMap,
+    base: Option<&'a CardMap>,
+    facts: RecordFacts,
+    out: &'a mut Vec<GameReport>,
+    match_ids: Vec<String>,
+    /// The states after each state message of the game being read, in order.
+    steps: Vec<Step>,
+    client_counts: Vec<BTreeMap<String, usize>>,
+    state: ArenaState,
+    clients_since: BTreeMap<String, usize>,
+}
+
+impl<'a> Replayer<'a> {
+    fn new(
+        cards: &'a CardMap,
+        base: Option<&'a CardMap>,
+        facts: RecordFacts,
+        out: &'a mut Vec<GameReport>,
+    ) -> Self {
+        let state = ArenaState {
+            older: facts.older,
+            export: facts.export,
+            ..Default::default()
+        };
+        Replayer {
+            cards,
+            base,
+            facts,
+            out,
+            match_ids: Vec::new(),
+            steps: Vec::new(),
+            client_counts: Vec::new(),
+            state,
+            clients_since: BTreeMap::new(),
+        }
+    }
+
+    fn push(&mut self, it: &Item) {
         match it {
             Item::Gre(m) => {
                 let Some(gsm) = m.get("gameStateMessage") else {
-                    continue;
+                    return;
                 };
-                let a = state.apply(gsm);
-                if a.new_game && !steps.is_empty() {
-                    games.push(replay_game(
-                        &steps,
-                        &client_counts,
-                        &mut match_ids,
-                        cards,
-                        &facts,
-                    ));
-                    steps.clear();
-                    client_counts.clear();
+                let a = self.state.apply(gsm);
+                if a.new_game {
+                    self.finish();
                 }
                 let anns = gsm["annotations"]
                     .as_array()
@@ -245,14 +335,15 @@ pub fn replay_with(
                     .flatten()
                     .map(Annotation::from_json)
                     .collect();
-                steps.push(Step {
-                    post: state.clone(),
+                self.steps.push(Step {
+                    post: self.state.clone(),
                     anns,
-                    new_game: steps.is_empty(),
+                    new_game: self.steps.is_empty(),
                     gap: a.gap,
                     full: a.full,
                 });
-                client_counts.push(std::mem::take(&mut clients_since));
+                self.client_counts
+                    .push(std::mem::take(&mut self.clients_since));
             }
             Item::Client(p) => {
                 let ty = p["type"]
@@ -260,24 +351,29 @@ pub fn replay_with(
                     .unwrap_or("?")
                     .trim_start_matches("ClientMessageType_")
                     .to_string();
-                *clients_since.entry(ty).or_default() += 1;
+                *self.clients_since.entry(ty).or_default() += 1;
             }
         }
     }
-    if !steps.is_empty() {
-        games.push(replay_game(
-            &steps,
-            &client_counts,
-            &mut match_ids,
-            cards,
-            &facts,
-        ));
+
+    /// Checks the game read so far, if any (call at the end of the record).
+    fn finish(&mut self) {
+        if self.steps.is_empty() {
+            return;
+        }
+        let mut g = replay_game(
+            &self.steps,
+            &self.client_counts,
+            &mut self.match_ids,
+            self.cards,
+            &self.facts,
+        );
+        g.coverage = coverage(&g.card_ids, self.cards);
+        g.coverage_base = self.base.map(|b| coverage(&g.card_ids, b));
+        self.out.push(g);
+        self.steps.clear();
+        self.client_counts.clear();
     }
-    for g in &mut games {
-        g.coverage = coverage(&g.card_ids, cards);
-        g.coverage_base = base.map(|b| coverage(&g.card_ids, b));
-    }
-    games
 }
 
 /// Checks one game: `steps` are its states, the first starting it.
@@ -302,7 +398,6 @@ fn replay_game(
         ..Default::default()
     };
     let mut checked_turns: BTreeSet<u32> = BTreeSet::new();
-    let mut last_board = String::new();
     // Life gained and lost by each seat so far this turn.
     let mut life_turn: (u32, BTreeMap<u32, (u32, u32)>) = (0, BTreeMap::new());
     let empty = ArenaState::default();
@@ -321,9 +416,14 @@ fn replay_game(
         for o in st.post.objects.values() {
             if matches!(obj::kind(o), "Card" | "Token") {
                 if let Some(id) = obj::grp(o) {
-                    let basic = cards::basic_land(o).is_some();
-                    let e = g.card_ids.entry(id).or_insert(basic);
-                    *e |= basic;
+                    let token = obj::kind(o) == "Token";
+                    let e = g.card_ids.entry(id).or_insert(SeenId {
+                        token,
+                        ..Default::default()
+                    });
+                    e.basic |= cards::basic_land(o).is_some();
+                    e.token &= token;
+                    e.other_face |= matches!(cards.resolve(o), Some((_, Via::OtherFace)));
                 }
             }
         }
@@ -366,15 +466,19 @@ fn replay_game(
             }
             continue;
         }
-        // (A) the first state of each turn.
+        // (A) the first state of each turn, or every state until the game ends.
         let tn = st.post.turn.turn_number;
-        if tn > 0
+        let turn_starts = tn > 0
             && !checked_turns.contains(&tn)
             && st.post.turn.phase.as_deref() == Some("Beginning")
-            && !st.anns.iter().any(|a| a.is("ResolutionStart"))
-        {
+            && !st.anns.iter().any(|a| a.is("ResolutionStart"));
+        if turn_starts {
             checked_turns.insert(tn);
-            let (placed, uncertain) = build::classify(&st.post, cards);
+            let build::Classes {
+                placed,
+                uncertain_pt: uncertain,
+                ..
+            } = build::classify(&st.post, cards);
             for (id, p) in &placed {
                 let k = match p {
                     // Real, but not compared (or not all of it): say so, so that the
@@ -398,36 +502,22 @@ fn replay_game(
                 };
                 *g.proxies.entry(k).or_default() += 1;
             }
-            let o = guarded(|| checks::static_check(&st.post, cards));
-            if let Outcome::Diverged { diffs, .. } = &o {
+        }
+        if turn_starts || facts.every_state && tn > 0 && !st.post.over() {
+            let o = guarded(|| checks::static_check_with(&st.post, cards, &mut g.outdated_types));
+            let (check, tally) = if turn_starts {
+                ("static", &mut g.static_checks)
+            } else {
+                ("static+", &mut g.static_more)
+            };
+            tally.add(&o);
+            if let Outcome::Diverged { diffs, .. } = o {
                 g.divergences.push(Divergence {
-                    check: "static",
+                    check,
                     turn: tn,
                     step: st.post.turn.step_name(),
-                    diffs: diffs.clone(),
+                    diffs,
                 });
-            }
-            g.static_checks.add(&o);
-            last_board = board_signature(&st.post);
-        } else if facts.every_state && tn > 0 && st.post.ids_in("Stack").is_empty() {
-            let in_combat = st.post.battlefield().iter().any(|id| {
-                let o = &st.post.objects[id];
-                o.get("attackState").and_then(Value::as_str) == Some("AttackState_Attacking")
-                    || o.get("blockState").and_then(Value::as_str) == Some("BlockState_Blocking")
-            });
-            let sig = board_signature(&st.post);
-            if !in_combat && sig != last_board {
-                last_board = sig;
-                let o = guarded(|| checks::static_check(&st.post, cards));
-                if let Outcome::Diverged { diffs, .. } = &o {
-                    g.divergences.push(Divergence {
-                        check: "static+",
-                        turn: tn,
-                        step: st.post.turn.step_name(),
-                        diffs: diffs.clone(),
-                    });
-                }
-                g.static_more.add(&o);
             }
         }
         // (B) entering a combat damage step.
@@ -484,43 +574,84 @@ fn replay_game(
 }
 
 /// Mapping coverage of a game's card and token ids.
-fn coverage(ids: &BTreeMap<u32, bool>, cards: &CardMap) -> Coverage {
+fn coverage(ids: &BTreeMap<u32, SeenId>, cards: &CardMap) -> Coverage {
     let mut c = Coverage {
         ids: ids.len(),
         ..Default::default()
     };
-    for (id, basic) in ids {
-        let via = if let Some((_, v)) = cards.direct(*id) {
-            Some(v)
-        } else if cards.inferred.contains_key(id) {
-            Some(Via::TitleId)
-        } else if *basic {
-            Some(Via::BasicLand)
-        } else {
-            None
-        };
-        if let Some(v) = via {
+    for (id, seen) in ids {
+        if let Some(v) = via(*id, seen, cards) {
             *c.mapped.entry(v).or_default() += 1;
         }
     }
     c
 }
 
-/// Every game object in a record's state messages (to learn title ids from).
-fn record_objects(rec: &log::Record) -> Vec<&Value> {
-    let mut out = Vec::new();
-    for it in &rec.items {
-        if let Item::Gre(m) = it {
-            for o in m["gameStateMessage"]["gameObjects"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
-                out.push(o);
-            }
+/// How a card id seen in a record is mapped.
+fn via(id: u32, seen: &SeenId, cards: &CardMap) -> Option<Via> {
+    if let Some((_, v)) = cards.direct(id) {
+        Some(v)
+    } else if cards.inferred.contains_key(&id) {
+        Some(Via::TitleId)
+    } else if seen.basic {
+        Some(Via::BasicLand)
+    } else if seen.other_face {
+        Some(Via::OtherFace)
+    } else {
+        None
+    }
+}
+
+/// The card ids of every game read by set (`CardMap::set_of`): mapped ids, then the
+/// unmapped ones, tokens (which Scryfall's data mostly has no Arena id for) apart.
+fn set_report(ids: &BTreeMap<u32, SeenId>, cards: &CardMap) -> Vec<String> {
+    #[derive(Default)]
+    struct Row {
+        mapped: usize,
+        unmapped: Vec<u32>,
+        tokens: Vec<u32>,
+    }
+    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    for (id, seen) in ids {
+        let set = cards.set_of(*id).unwrap_or_else(|| "?".into());
+        let r = rows.entry(set).or_default();
+        if via(*id, seen, cards).is_some() {
+            r.mapped += 1;
+        } else if seen.token {
+            r.tokens.push(*id);
+        } else {
+            r.unmapped.push(*id);
         }
     }
-    out
+    rows.iter()
+        .map(|(set, r)| {
+            let mut s = format!("{set}: {} mapped", r.mapped);
+            if !r.unmapped.is_empty() {
+                s.push_str(&format!(", {} unmapped {:?}", r.unmapped.len(), r.unmapped));
+            }
+            if !r.tokens.is_empty() {
+                s.push_str(&format!(", {} unmapped tokens", r.tokens.len()));
+            }
+            s
+        })
+        .collect()
+}
+
+/// A message's game state, if it has one.
+fn game_state(it: &Item) -> Option<&Value> {
+    match it {
+        Item::Gre(m) => m.get("gameStateMessage"),
+        Item::Client(_) => None,
+    }
+}
+
+/// The game objects of a message's state.
+fn item_objects(it: &Item) -> impl Iterator<Item = &Value> {
+    game_state(it)
+        .and_then(|g| g.get("gameObjects"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
 }
 
 /// The command line.
@@ -575,44 +706,55 @@ pub fn run(args: &[String]) {
     } else {
         Some(CardMap::with_scryfall())
     };
-    // Two passes, with one record in memory at a time (a parsed log takes some twenty
-    // times its size): the first learns title ids from every record, the second replays
-    // each record.
+    // Two passes over each file, message by message: the first learns title ids from every
+    // record, the second replays each record, one game in memory at a time.
     let mut readable = Vec::new();
     for f in &files {
-        match log::read(f) {
-            Ok(r) => {
-                let objs = record_objects(&r);
-                cards.learn(&objs);
+        let mut look = Look::default();
+        let r = log::scan(f, &mut |it| {
+            look.at(&it);
+            for o in item_objects(&it) {
+                cards.observe(o);
                 if let Some(b) = base.as_mut() {
-                    b.learn(&objs);
+                    b.observe(o);
                 }
-                readable.push(f);
+            }
+        });
+        match r {
+            Ok(about) => {
+                look.learn_tokens(&about, &mut cards);
+                readable.push((f, look.facts(&about, every)));
             }
             Err(e) => eprintln!("{}: {e}", f.display()),
         }
     }
+    cards.infer();
+    if let Some(b) = base.as_mut() {
+        b.infer();
+    }
     let mut total = GameReport::default();
-    for f in readable {
-        let rec = match log::read(f) {
+    let mut all_ids: BTreeMap<u32, SeenId> = BTreeMap::new();
+    for (f, facts) in readable {
+        let mut games = Vec::new();
+        let mut replayer = Replayer::new(&cards, base.as_ref(), facts, &mut games);
+        let about = match log::scan(f, &mut |it| replayer.push(&it)) {
             Ok(r) => r,
             Err(e) => {
                 eprintln!("{}: {e}", f.display());
                 continue;
             }
         };
-        let rec = &rec;
+        replayer.finish();
         let name = f
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        let games = replay_with(rec, &cards, base.as_ref(), every);
         println!(
             "== {name}: {} items ({} JSON values ignored, {} unreadable){}: {} game(s)",
-            rec.items.len(),
-            rec.other_json,
-            rec.bad_json,
-            if rec.synthetic { " [synthetic]" } else { "" },
+            about.messages,
+            about.other_json,
+            about.bad_json,
+            if about.synthetic { " [synthetic]" } else { "" },
             games.len()
         );
         for g in &games {
@@ -645,6 +787,9 @@ pub fn run(args: &[String]) {
                 println!("    static+: {}", g.static_more.line());
             }
             println!("    combat: {}", g.combat_checks.line());
+            if g.outdated_types > 0 {
+                println!("    creature types since updated: {}", g.outdated_types);
+            }
             if !g.combat_features.is_empty() {
                 let parts: Vec<String> = g
                     .combat_features
@@ -668,8 +813,18 @@ pub fn run(args: &[String]) {
                     println!("    proxy x{n}: {r}");
                 }
             }
+            for (id, seen) in &g.card_ids {
+                let e = all_ids.entry(*id).or_insert(*seen);
+                e.basic |= seen.basic;
+                e.token &= seen.token;
+                e.other_face |= seen.other_face;
+            }
             merge(&mut total, g);
         }
+    }
+    println!("== card ids by set (an unmapped id's set guessed from its neighbours')");
+    for r in set_report(&all_ids, &cards) {
+        println!("  {r}");
     }
     println!("== total: {}", total.label);
     println!("  static: {}", total.static_checks.line());
@@ -677,6 +832,7 @@ pub fn run(args: &[String]) {
         println!("  static+: {}", total.static_more.line());
     }
     println!("  combat: {}", total.combat_checks.line());
+    println!("  creature types since updated: {}", total.outdated_types);
     let parts: Vec<String> = total
         .combat_features
         .iter()
@@ -695,6 +851,7 @@ fn merge(t: &mut GameReport, g: &GameReport) {
         + 1;
     t.messages += g.messages;
     t.snapshots += g.snapshots;
+    t.outdated_types += g.outdated_types;
     t.label = format!(
         "{games} games, {} messages, {} states",
         t.messages, t.snapshots

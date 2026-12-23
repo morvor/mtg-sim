@@ -15,11 +15,13 @@
 //! Each turn has its own cleanup step (CR 514.2) and its own "this turn": an "until end of
 //! turn", "this turn" or "until end of combat" effect belongs to the turn being played
 //! when it was created (or made to last until end of turn), and ends with that turn's
-//! cleanup step (or end of combat step); mana belongs to the turn it was added during,
-//! and empties as that turn's steps end. Extra turns keep what happens as they begin
-//! ("At the beginning of that turn's end step, ...") wherever they're queued, and can be
-//! skipped (CR 614.10). A player who has priority for several stacks chooses the stack
-//! for a spell they cast or an ability they activate (CR 807.5b).
+//! cleanup step (or end of combat step); a delayed triggered ability that lasts "this
+//! turn" ends once that turn is over (`Game::end_delayed_triggers_of_past_turns`); mana
+//! belongs to the turn it was added during, and empties as that turn's steps end. Extra
+//! turns keep what happens as they begin ("At the beginning of that turn's end step,
+//! ...") wherever they're queued, and can be skipped (CR 614.10). A player who has
+//! priority for several stacks chooses the stack for a spell they cast or an ability they
+//! activate (CR 807.5b).
 
 use crate::ability::{Duration, Effect};
 use crate::combat::CombatState;
@@ -378,15 +380,12 @@ fn begin_marker_turn(g: &mut Game, i: usize, extra: bool) {
     // and this turn's are counted from its first.
     note_for_waiting(g, Some(i));
     g.begin_turn(holder, extra);
-    gm_mut(g).entered_at = 0;
-    let n = {
-        let gm = gm_mut(g);
-        gm.turns += 1;
-        gm.turns
-    };
-    g.turn.number = n;
+    let number = g.turn.number;
+    let gm = gm_mut(g);
+    gm.entered_at = 0;
+    gm.turns = number;
     // What happens as the extra turn begins ("At the beginning of that turn's end step,
-    // ..."), now that it has its number.
+    // ...").
     for (mut ctx, e) in actions {
         crate::next_turn::exec_for_this_turn(g, &e, &mut ctx);
     }
@@ -479,12 +478,21 @@ pub fn turn_ended(g: &mut Game) -> bool {
         return false;
     }
     ensure(g);
+    what_comes_next(g);
+    // The turn is over though its marker's next turn may have to wait (CR 807.4d).
+    g.end_delayed_triggers_of_past_turns();
+    true
+}
+
+/// The current marker's turn has ended: its marker is removed, or its holder takes another
+/// turn or passes it (CR 807.4c, 807.4g, 807.4i).
+fn what_comes_next(g: &mut Game) {
     let i = gm(g).current;
     let holder = gm(g).markers[i].holder;
     // CR 807.4g: a marker designated for removal is removed rather than passed.
     if gm(g).markers[i].removals > 0 && gm(g).markers.len() > 1 {
         remove_marker(g, i);
-        return true;
+        return;
     }
     // An extra turn taken before the holder's normal turn: now the normal turn
     // (CR 807.4i, 807.4j).
@@ -496,7 +504,7 @@ pub fn turn_ended(g: &mut Game) -> bool {
         } else {
             begin_marker_turn(g, i, false);
         }
-        return true;
+        return;
     }
     gm_mut(g).markers[i].then_normal_turn = false;
     // Extra turns: the holder's own (CR 807.4i); anyone else's comes immediately before
@@ -546,11 +554,10 @@ pub fn turn_ended(g: &mut Game) -> bool {
             if can_begin(g, i) {
                 begin_marker_turn(g, i, true);
             }
-            return true;
+            return;
         }
     }
     pass_marker(g, i);
-    true
 }
 
 /// CR 807.4c: the holder of marker `i` passes it to the player on their left (still in
@@ -1003,14 +1010,27 @@ pub fn current_turn_key(g: &mut Game) -> Option<u32> {
     Some(g.turn.number)
 }
 
-/// Whether turn number `n` is one of the turns being taken right now.
+/// Whether turn number `n` is the turn being taken right now, or one of them with several
+/// turn markers. A marker whose holder waits to begin their turn (CR 807.4d) still has the
+/// state of the turn that ended, which is over.
 pub fn turn_in_progress(g: &Game, n: u32) -> bool {
-    several_turns(g)
-        && (g.turn.number == n
-            || gm(g)
-                .markers
-                .iter()
-                .any(|m| m.ctx.as_ref().is_some_and(|c| c.turn.number == n)))
+    if !several_turns(g) {
+        return g.turn.number == n;
+    }
+    gm(g).markers.iter().enumerate().any(|(i, m)| {
+        let number = if i == gm(g).current {
+            Some(g.turn.number)
+        } else {
+            m.ctx.as_ref().map(|c| c.turn.number)
+        };
+        m.taking_turn && number == Some(n)
+    })
+}
+
+/// The number of the turn about to begin, once the turn markers are handed out: every
+/// marker's turns are numbered in one sequence ([`GrandMelee::turns`]).
+pub fn next_turn_number(g: &Game) -> Option<u32> {
+    g.multiplayer.grand_melee.as_ref().map(|m| m.turns + 1)
 }
 
 /// With several turns at once, ends the effects with a duration matching `pred` that
@@ -1029,6 +1049,10 @@ pub fn expire_this_turns(g: &mut Game, pred: impl Fn(&Duration) -> bool) -> bool
     // "You may play that card this turn": the turn it was granted during.
     g.play_grants
         .retain(|p| !(pred(&p.duration) && p.turn == turn));
+    // "Whenever ... this combat" and "until end of combat on your next turn".
+    if pred(&Duration::EndOfCombat) || pred(&Duration::EndOfTurn) {
+        crate::next_turn::expire_end_of_combat_on_next_turn(g);
+    }
     // Forget the effects that ended.
     let live: std::collections::BTreeSet<u32> = g
         .effects

@@ -33,6 +33,23 @@ Regenerate with `mtg-tools interpretations --write`.
 | 74 | `copy-exception-adding-a-color-copies-color-defining-abilities` | **keep** (the suggestion was to switch): a color indicator and devoid are still copied; Ratadrabik's Rograkh is black and red | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
 | 41 | `top-card-conditions-read-an-unrevealed-card` | switch: the condition doesn't see the top card until it's revealed, as decided for Conspicuous Snoop (Nov 20) | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
 
+## The list of Dec 23 (docs/agents/items/user-list-dec23.md), answered in fives
+
+Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first).
+
+| Item | Entry | Result | The user's words |
+|---|---|---|---|
+| 1 | `hybrid-half-for-a-reduction` | switch: the halves of hybrid symbols are chosen before reductions apply (with row 29's Trinisphere) | "Change all five", Dec 23 |
+| 2 | `choices-for-each-player-made-in-turn` | switch: one chooser for several players makes every choice first (never one object twice), then all of it happens at once; the half about players searching at once stays | "Change all five", Dec 23 |
+| 3 | `reversal-kept-library-actions-trigger` (with `reversal-undoes-mana-abilities`, `illegal-action-reversal-restores-libraries`) | switch: a mana ability that moved cards to or from a library isn't reversed: cost, mana and triggers stand; a spell's own payments stay as decided | "Change all five", Dec 23 |
+| 4 | `enter-sacrifice-instead-partial` | switch: Lotus Vale with one untapped land: only Lotus Vale goes | "Change all five", Dec 23 |
+| 5 | `infect-and-toxic-poison-counters-are-separate-events` | switch: one event for each recipient and each player giving the counters | "Change all five", Dec 23 |
+| 6 | `exile-by-your-replacement-effect-isnt-your-ability-exiling` | open: the user asks whether a replacement effect counts as an ability (answered: the ability generates it, 604.2, 609.1) | "I'm not sure about #6 - does a replacement effect count as an ability?", Dec 23 |
+| 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep for now: the user wants to read the 2009 bulletin first | "#7 I think should stay - could you point me to the rules manager post so I can read it?", Dec 23 |
+| 8 | `phased-out-source-still-acts` | switch: last known information of the phased-out source | "I agree with 8,9,10", Dec 23 |
+| 9 | `returned-card-values-by-wording` (Reanimate) | switch: the life is lost though the creature never arrives | "I agree with 8,9,10", Dec 23 |
+| 10 | `returned-card-values-by-wording` (Deicide) | switch: the name of the card in exile | "I agree with 8,9,10", Dec 23 |
+
 ## Notes
 
 - **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
@@ -79,7 +96,8 @@ Rows 31, 39, 40, 41, 74 (researched by an agent; not yet put to the user):
   ability ... will trigger" (https://magic.wizards.com/en/news/feature/star-trek-release-notes). Daniel Kitachewsky, L3, Rules NetRep,
   Mar 18, 2013: such an ability isn't a continuous effect, so 514.2 doesn't end it (https://apps.magicjudges.org/forum/topic/3362/).
   Covers delayed triggered abilities only.
-- **40 (keep; costs split).** Nathan Long, NetRep, 2017 (https://apps.magicjudges.org/forum/topic/35701/); Kitachewsky, 2013
+- **40 (keep; costs split).** (Nathan Long's 2017 answer, topic 35701, first cited here, was overtaken by CR 614.16: don't cite it. The half about Hero of Bretagard
+  and Ranar stays provisional and is asked again as item 6 of user-list-dec23.md.) Kitachewsky, 2013
   (https://apps.magicjudges.org/forum/topic/2591/?page=2); Long, 2014 (https://apps.magicjudges.org/forum/topic/11458/): applying a
   replacement effect doesn't make it the cause. For counting costs: Firesong and Sunspeaker's 2018 ruling, "cost or effect".
 - **31 (switch, medium).** "Daxos celestial dawn" thread: Dawn's "only" is a restriction and beats the permission (search):
@@ -101,6 +119,6 @@ Rows 63, 64, 75, 85, 99 (researched by an agent; not yet put to the user):
   The judge forum confirms the plain loop (Life and Limb and Blood Moon with a Saproling: timestamp order) but doesn't cover an outside
   dependency: Nathan Long, Wizards.com Boards NetRep, July 30, 2014 (https://apps.magicjudges.org/forum/topic/11405/).
 - **63 (slight lean switch, low).** Name the Rule, Sept 5, 2025: the order between such an effect and other permanents' effects "is still
-  unclear" (https://blogs.magicjudges.org/nametherule/eoe-uub/); Wizards' bulletin of Aug 21, 2025 gives 613.7n's aim as "no risk of
+  unclear" (https://blogs.magicjudges.org/nametherule/eoe-uub/); Wizards' bulletin of Aug 21, 2025 says of 611.2e "no risk of
   abilities sneaking in" (https://magic.wizards.com/en/news/announcements/edge-of-eternities-update-bulletin). Goes with row 1.
 - **75 (keep, low) and 99 (switch, low).** Nothing on point.

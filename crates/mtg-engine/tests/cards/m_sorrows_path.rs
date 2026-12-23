@@ -170,3 +170,53 @@ fn a_blocker_tapped_since_it_blocked_couldnt_block_the_others_attackers() {
     assert_eq!(blocking(&t, wall), vec![wurm]);
     assert_eq!(blocking(&t, bears), vec![giant]);
 }
+
+#[test]
+fn the_blockers_a_creature_with_menace_would_be_left_with_are_judged_together() {
+    cr!("509.1b", "702.111b");
+    interp!("could-block-judged-as-the-exchange-happens");
+    ruling!(
+        "Sorrow's Path",
+        "take into account evasion abilities (like flying)"
+    );
+    // Kraul Raider (menace) is blocked by the Wall and the Bears, Hill Giant by the Ogre.
+    // With the Wall and the Ogre exchanged, two creatures would still block the Raider.
+    for menace_left_with_one in [false, true] {
+        let mut t = TestGame::new(2);
+        let path = t.battlefield(P0, "Sorrow's Path");
+        let raider = t.battlefield(P0, "Kraul Raider");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let wall = t.battlefield(P1, "Wall of Wood");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let ogre = t.battlefield(P1, "Gray Ogre");
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![
+                (raider, Entity::Player(P1)),
+                (giant, Entity::Player(P1)),
+            ]),
+        );
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(wall, raider), (bears, raider), (ogre, giant)]),
+        );
+        t.advance_to(P0, Step::DeclareBlockers);
+        if menace_left_with_one {
+            // The Bears leave combat: the Ogre alone couldn't block the Raider.
+            mtg_engine::combat::remove_from_combat(&mut t.g, bears);
+        }
+        t.answer_targets(P0, &[Entity::Object(wall), Entity::Object(ogre)]);
+        t.activate(P0, path, 0, &[]).unwrap();
+        t.resolve_all();
+        let (w, o) = if menace_left_with_one {
+            (raider, giant)
+        } else {
+            (giant, raider)
+        };
+        assert_eq!(blocking(&t, wall), vec![w], "{menace_left_with_one}");
+        assert_eq!(blocking(&t, ogre), vec![o], "{menace_left_with_one}");
+    }
+}

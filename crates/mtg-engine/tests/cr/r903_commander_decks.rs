@@ -508,6 +508,46 @@ fn a_deck_construction_ability_of_the_commander() {
     assert!(outside_identity(&problems, "Darksteel Mutation"));
 }
 
+/// A commander's deck-construction ability looks at the cards as they are outside the game,
+/// before it begins: a changeling and Mistform Ultimus are every creature type there, so
+/// they're Angel cards, and Grist, the Hunger Tide is an Insect creature card.
+#[test]
+fn a_deck_construction_ability_sees_cards_as_they_are_outside_the_game() {
+    cr!("903.5e", "113.6a", "113.6c", "702.73a");
+    let changeling = "Woodland Changeling";
+    let ultimus = "Mistform Ultimus";
+    let grist = "Grist, the Hunger Tide";
+    let outside = |commander: &Arc<CardDef>| -> Vec<&str> {
+        let cards = [changeling, ultimus, grist, "Grizzly Bears"];
+        let d = deck(commander, cards.map(card).to_vec(), "Plains");
+        let problems = check_commander(&d, commander, &[], false);
+        let mut out = cards.to_vec();
+        out.retain(|c| outside_identity(&problems, c));
+        out
+    };
+    let seluma = card("Seluma, Light of Aysen");
+    assert_eq!(outside(&seluma), [grist, "Grizzly Bears"]);
+    for (types, expected) in [
+        ("Assembly-Worker", vec![grist, "Grizzly Bears"]),
+        ("Vau-N'Akat", vec![grist, "Grizzly Bears"]),
+        ("Insect creature", vec!["Grizzly Bears"]),
+        // Not a creature type.
+        ("Aura", vec![changeling, ultimus, grist, "Grizzly Bears"]),
+    ] {
+        let text = format!(
+            "Rulebreaker — A deck with this commander can have {types} cards of any color identity."
+        );
+        let commander = oracle_card(
+            "Test Rulebreaker",
+            "Legendary Creature — Human",
+            "{W}",
+            Some((1, 1)),
+            &text,
+        );
+        assert_eq!(outside(&Arc::new(commander)), expected, "{types}");
+    }
+}
+
 #[test]
 fn either_commanders_deck_construction_ability_applies() {
     // CR 903.5e with two commanders (CR 702.124c) and in Commander Draft (CR 903.13f): an

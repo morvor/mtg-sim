@@ -201,6 +201,23 @@ fn delay_phrase(s: &str) -> Option<Delay> {
     })
 }
 
+/// Whether an instruction starts with the time it waits for ("at the beginning of your
+/// next end step, sacrifice it").
+pub(crate) fn starts_with_a_time(instruction: &str) -> bool {
+    ["at the beginning of ", "at the end of ", "at end of combat"]
+        .iter()
+        .any(|p| instruction.starts_with(p))
+}
+
+/// Splits "[instruction] unless [a player] [pays a cost]" at the last `unless`. Not when
+/// the instruction starts with the time it waits for: the payment is then part of the
+/// delayed instruction (the player pays or not as the delayed triggered ability resolves,
+/// CR 118.12a, 603.7, not as it's created), which this grammar reads whole.
+pub(crate) fn split_payment<'a>(l: &'a str, unless: &str) -> Option<(&'a str, &'a str)> {
+    l.rsplit_once(unless)
+        .filter(|(instruction, _)| !starts_with_a_time(instruction))
+}
+
 /// Splits "[delay], [instruction]" or "[instruction] [delay]".
 fn split_delay(l: &str) -> Option<(Delay, &str)> {
     if let Some(r) = l.strip_prefix("at ") {
@@ -473,6 +490,12 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     if !matches!(referent, Sel::This) && !refs::is_no_referent(&referent) {
         for p in ["that creature", "that card", "that permanent", "that token"] {
+            // A token the text created itself has its own rule.
+            if p == "that token"
+                && super::created_token_delayed_unless::that_token_is_the_created(b)
+            {
+                continue;
+            }
             b.named.push((p.to_string(), referent.clone()));
         }
     }
@@ -1537,8 +1560,8 @@ fn lose_control_trigger(
             cond: c,
         };
     }
-    // "this turn": it's removed in the cleanup step (CR 603.7b, 514.2), and until then it
-    // triggers each time control is lost, a stated duration (CR 603.7b; Stolen Uniform's
+    // "this turn": it lasts until the turn is over, and until then it triggers each time
+    // control is lost, a stated duration (CR 603.7b; Stolen Uniform's
     // ruling of 2025-06-06: "will trigger any time you lose control of that Equipment this
     // turn"). Without one it triggers only the next time.
     if this_turn {
@@ -1572,6 +1595,11 @@ fn sacrifice_referent(l: &str, b: &mut Builder) -> Option<Effect> {
             return None;
         }
         sel
+    } else if let Some((sel, rest)) = super::created_token_delayed_unless::that_token(r, b) {
+        if !rest.trim().is_empty() {
+            return None;
+        }
+        sel
     } else {
         let r = ["that token", "that creature", "that permanent"]
             .iter()
@@ -1583,15 +1611,23 @@ fn sacrifice_referent(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         it
     };
-    Some(Effect::SacrificeObjects {
+    Some(sacrifice_yours(what))
+}
+
+inventory::submit! { EffectPattern { name: "delayed grammar: sacrifice those creatures / that token", priority: 985, parse: sacrifice_referent } }
+
+/// Sacrifices the objects of `what` that you control. A player can't sacrifice a permanent
+/// they don't control (CR 701.21a), and does as much as possible (CR 609.3): when another
+/// player controls one of "those tokens" by then, it stays and the others are sacrificed.
+/// (A condition that you control `what` would be about all of them.)
+pub(crate) fn sacrifice_yours(what: Sel) -> Effect {
+    Effect::SacrificeObjects {
         what: Sel::All(Filter::and(vec![
             Filter::In(Box::new(what)),
             Filter::ControlledBy(PlayerRel::You),
         ])),
-    })
+    }
 }
-
-inventory::submit! { EffectPattern { name: "delayed grammar: sacrifice those creatures / that token", priority: 985, parse: sacrifice_referent } }
 
 /// "If it would leave the battlefield, exile it instead of putting it anywhere else."
 /// (Gruesome Encore, Whip of Erebos): a replacement effect for that permanent (CR 614.1a);

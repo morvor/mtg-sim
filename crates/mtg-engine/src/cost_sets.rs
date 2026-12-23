@@ -109,12 +109,17 @@ impl Game {
         let filter = filter.clone();
         let mut cands = cands;
         crate::target_groups::order_together_candidates(self, &filter, &mut cands);
+        let most = cands.len();
+        crate::target_groups::retain_together(self, &filter, &mut cands, min as usize, most, ctx);
         let prompt = if exile {
             "Choose cards to exile (cost)"
         } else {
             "Choose permanents to sacrifice (cost)"
         };
-        let picked = self.ask_objects(p, src, prompt, cands.clone(), min, cands.len() as u32);
+        let max = cands.len();
+        let most = crate::target_groups::most_together(self, &filter, &cands, max, ctx) as u32;
+        let picked =
+            self.ask_objects_together(p, src, prompt, cands.clone(), min, (most, max as u32));
         let ok = |g: &Game, v: &[ObjectId]| {
             v.len() >= min as usize
                 && v.iter().all(|o| cands.contains(o))
@@ -331,17 +336,22 @@ inventory::submit! { crate::kw::KeywordRegistration(&TimesAnnounced) }
 
 /// The spell's own additional cost `c` without its repeatable parts ("you may pay {1}{G}
 /// any number of times") while `card` is only being considered for casting (not on the
-/// stack): the number of times is announced as it's cast (CR 601.2b), and paying it zero
-/// times is the least it can cost, so whether the spell could be cast doesn't depend on
-/// paying them.
+/// stack), or those not announced yet while the spell's optional costs are being offered:
+/// the number of times is announced as it's cast (CR 601.2b), and paying it zero times is
+/// the least it can cost, so whether the spell could be cast doesn't depend on paying them.
 pub fn unannounced_repeats_left_out(g: &Game, card: ObjectId, c: &Cost) -> Cost {
-    if matches!(g.obj(card).zone, crate::object::Zone::Stack) {
+    if !crate::spell_costs::undecided(g, card) {
         return c.clone();
     }
+    let announced = |name: &str| {
+        let si = g.obj(card).stack.as_deref();
+        si.is_some_and(|si| si.cast.paid.iter().any(|p| p.as_str() == name))
+    };
     let prefix = crate::kw::spell_cost_grammar::paid_times("");
     let mut out = c.clone();
     out.parts.retain(|p| {
-        !matches!(p, CostPart::Repeated { times: Value::Custom(n), .. } if n.starts_with(prefix.as_str()))
+        !matches!(p, CostPart::Repeated { times: Value::Custom(n), .. }
+            if n.strip_prefix(prefix.as_str()).is_some_and(|n| !announced(n)))
     });
     out
 }

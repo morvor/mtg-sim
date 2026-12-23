@@ -1223,26 +1223,7 @@ impl Game {
             }
         }
         // Delayed triggers (CR 603.7).
-        let turn = self.turn.number;
-        // CR 603.7b: a delayed trigger that can trigger more than once has a stated
-        // duration ("this turn"); it ends with the turn.
-        // In Grand Melee, "this turn" is the turn it was created during, among those
-        // being taken at the same time (CR 807.4).
-        let in_progress: Vec<u32> = self
-            .delayed_triggers
-            .iter()
-            .map(|d| d.created_turn)
-            .filter(|n| crate::multiplayer::grand_melee::turn_in_progress(self, *n))
-            .collect();
-        self.delayed_triggers.retain(|d| {
-            d.once
-                || d.for_rest_of_game
-                || d.created_turn == turn
-                || in_progress.contains(&d.created_turn)
-                || matches!(d.trigger, TriggerCond::UntilYourNextTurn(_))
-                // "For as long as ...": until its condition is false (see `layers.rs`).
-                || matches!(d.trigger, TriggerCond::ForAsLongAs(..))
-        });
+        self.end_delayed_triggers_of_past_turns();
         let mut once_matches: Vec<(u32, EventInfo)> = Vec::new();
         // One-shot delayed triggers whose event happened with their intervening "if"
         // false: "at the beginning of the next end step, if ~ is still on the battlefield,
@@ -1383,6 +1364,29 @@ impl Game {
             }
         }
         once_matches
+    }
+
+    /// Ends the delayed triggered abilities whose turn is over: those with a stated duration
+    /// ("this turn", "until end of turn, whenever ..."; CR 603.7b), and those that can
+    /// trigger more than once and state none. They last through every cleanup step of their
+    /// turn (CR 514.3a; see `Game::cleanup_actions`). In Grand Melee, "this turn" is the turn
+    /// it was created during, among those being taken at the same time (CR 807.4).
+    pub(crate) fn end_delayed_triggers_of_past_turns(&mut self) {
+        let over: Vec<u32> = self
+            .delayed_triggers
+            .iter()
+            .filter(|d| match d.trigger {
+                TriggerCond::ThisTurn(_) => true,
+                // "For as long as ...": until its condition is false (see `layers.rs`).
+                TriggerCond::UntilYourNextTurn(_) | TriggerCond::ForAsLongAs(..) => false,
+                _ => !d.once && !d.for_rest_of_game,
+            })
+            .filter(|d| !crate::multiplayer::grand_melee::turn_in_progress(self, d.created_turn))
+            .map(|d| d.id)
+            .collect();
+        if !over.is_empty() {
+            self.delayed_triggers.retain(|d| !over.contains(&d.id));
+        }
     }
 
     pub(crate) fn delayed_pending(&self, d: &DelayedTrigger, info: EventInfo) -> PendingTrigger {
@@ -2454,7 +2458,8 @@ impl Game {
                     one(EventInfo {
                         object: Some(*card),
                         player: Some(*player),
-                        amount: *x,
+                        amount: x.unwrap_or(0),
+                        amounts: x.iter().copied().collect(),
                         ..Default::default()
                     })
                 } else {
@@ -2618,7 +2623,11 @@ impl Game {
                 }
             }
             (TriggerCond::LoseControl(f), Event::ControlChanged { obj, from, to }) => {
-                if *from == ctl && self.matches(*obj, f, &ctx) {
+                // Judged as it was before (CR 603.10d): yours, so within your range whoever
+                // controls it now (CR 801.7a).
+                let mut before = ctx.clone();
+                before.ignore_range = true;
+                if *from == ctl && self.matches(*obj, f, &before) {
                     one(EventInfo {
                         object: Some(*obj),
                         player: Some(*to),
@@ -3128,7 +3137,9 @@ impl Game {
             let order = if mine.len() > 1 {
                 let names: Vec<String> = mine
                     .iter()
-                    .map(|t| format!("{}: {}", self.obj(t.source).chars.name, t.ability.text))
+                    .map(|t| {
+                        crate::prompts::ability(&self.obj(t.source).chars.name, &t.ability.text)
+                    })
                     .collect();
                 self.ask_order(
                     p,
@@ -3228,9 +3239,11 @@ impl Game {
         };
         // CR 107.3e: an ability that triggers on cycling a card ("When you cycle this card,
         // destroy up to X target artifacts") refers to the X of the cycling ability's cost.
+        // If that cost has no X, neither does the event: an X the trigger doesn't define is
+        // chosen for it (CR 107.3f; Decree of Justice's "you may pay {X}").
         let cycled_x = match &t.ability.kind {
             AbilityKind::Triggered(tr) if matches!(tr.trigger, TriggerCond::Cycled { .. }) => {
-                Some(t.event.amount)
+                t.event.amounts.first().copied()
             }
             _ => None,
         };
@@ -3278,11 +3291,10 @@ impl Game {
             t.source_lki.clone(),
         );
         // CR 603.3c–d: choose modes and targets; if targets can't be chosen, remove it.
-        let events_before = self.events.len();
         if !self.choose_modes_and_targets(id, &body, &mut ctx) {
-            // Its modes weren't chosen after all: nobody faced a dilemma for it (CR
-            // 700.17), as when a spell or activation that can't be completed is reversed.
-            crate::kw::dilemma::retract(self, id, events_before);
+            // (Modes already chosen for it stay chosen: whoever chose them faced a dilemma,
+            // CR 700.17, register `who-faces-a-dilemma`. It's "simply removed", CR 603.3d,
+            // not reversed as an illegal action is, CR 734.1.)
             self.stack.retain(|x| *x != id);
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.state_triggers_active

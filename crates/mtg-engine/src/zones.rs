@@ -62,11 +62,10 @@ pub struct ZoneState {
     /// [`Game::move_objects`]).
     #[serde(default)]
     pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
-    /// The objects of the move being performed that leave their zone without entering the
-    /// battlefield: effects modifying how others of its objects enter can't choose them (CR
-    /// 614.13a; see [`changing_zones_with_entering`]). One a replacement effect puts onto
-    /// the battlefield instead (Loxodon Smiter discarded) becomes one of those entering
-    /// (`Game::entering`).
+    /// The objects of the move being performed that were to leave their zone without entering
+    /// the battlefield: effects modifying how others of its objects, or one of these that is
+    /// put onto the battlefield instead (Loxodon Smiter, discarded), enter can't choose them
+    /// (CR 614.13a; see [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
     /// While an effect replacing a permanent's entering with instructions is applied ("If
@@ -179,8 +178,10 @@ pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveE
                 _ => o.owner,
             };
             let q = format!(
-                "{}: move it to {:?} rather than to {:?} (state-based action)?",
-                o.chars.name, m.to, sba_to
+                "{}: {} rather than {} (state-based action)?",
+                o.chars.name,
+                crate::prompts::moved_to(m.to),
+                crate::prompts::moved_to(sba_to)
             );
             if g.ask_yes_no(who, Some(m.obj), &q, true) {
                 m
@@ -409,6 +410,46 @@ pub fn exiled_card_lki(g: &Game, sel: &Sel, o: ObjectId, ctx: &Ctx) -> ObjectId 
         }
         _ => o,
     }
+}
+
+/// The objects the effect being resolved has moved from a public zone to a hidden one, as
+/// the new objects they became, wherever they went ([`note_moved_to_hidden`]).
+pub const MOVED_TO_HIDDEN: Var = vars::USER + 43501;
+
+/// Records what an instruction moved from a public zone to a hidden zone: a later
+/// instruction that requires information from it uses its last known information ("return
+/// another creature you control to its owner's hand, then put a number of +1/+1 counters
+/// equal to that creature's power on ~", CR 608.2h; read by [`moved_to_hidden_lki`]).
+///
+/// `to_hidden`: whether the instruction puts them into a hidden zone. If it does, one that
+/// goes to a public zone instead (a commander its owner puts into the command zone, CR
+/// 903.9b; an unearthed creature, exiled) isn't in "the public zone it was expected to be
+/// in" either, so its last known information is used too.
+pub fn note_moved_to_hidden(g: &Game, ctx: &mut Ctx, moved: &[ObjectId], to_hidden: bool) {
+    let noted: Vec<Entity> = moved
+        .iter()
+        .filter(|o| {
+            let from = crate::merge::left_as(g, **o).map(|p| g.obj(p).zone);
+            (to_hidden || !g.obj(**o).zone.is_public()) && from.is_some_and(|z| z.is_public())
+        })
+        .map(|o| Entity::Object(*o))
+        .collect();
+    if !noted.is_empty() {
+        ctx.vars.entry(MOVED_TO_HIDDEN).or_default().extend(noted);
+    }
+}
+
+/// `e` as information is read from it (CR 608.2h): an object the effect being resolved has
+/// moved from a public zone to a hidden zone, as it last existed in the public zone it left.
+pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
+    let moved = ctx
+        .vars
+        .get(&MOVED_TO_HIDDEN)
+        .is_some_and(|v| v.contains(&e));
+    e.object()
+        .filter(|_| moved)
+        .and_then(|o| crate::merge::left_as(g, o))
+        .map_or(e, Entity::Object)
 }
 
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
@@ -726,6 +767,11 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
+/// Whether any of `objs` is in a `zone` zone.
+pub(crate) fn any_in_zone(g: &Game, objs: &[ObjectId], zone: ZoneKind) -> bool {
+    objs.iter().any(|o| g.obj(*o).zone.kind() == Some(zone))
+}
+
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -744,7 +790,11 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         }
         let key = match m.to {
             Zone::Graveyard(_) => (m.to, None),
-            Zone::Library(_) if !matches!(m.pos, LibraryPosition::Shuffled) => (m.to, Some(m.pos)),
+            Zone::Library(_)
+                if !matches!(m.pos, LibraryPosition::Shuffled) && !m.etb.then_shuffled =>
+            {
+                (m.to, Some(m.pos))
+            }
             _ => continue,
         };
         match groups.iter_mut().find(|(k, _)| *k == key) {
@@ -852,7 +902,9 @@ pub fn land_played(g: &mut Game, p: PlayerId, card: ObjectId, land: ObjectId) {
     let Some(from) = g.obj(card).zone.kind() else {
         return;
     };
-    if !g.is_live(land) {
+    // (A land play a replacement effect sent to another zone made no permanent to grant
+    // anything to.)
+    if !g.is_live(land) || g.obj(land).zone != Zone::Battlefield {
         return;
     }
     let mut grants: Vec<(ObjectId, PlayerId, Vec<Modification>)> = Vec::new();
@@ -993,8 +1045,17 @@ fn looks_at_others_top(g: &Game, viewer: PlayerId) -> Vec<PlayerId> {
     out
 }
 
-/// The card on top of `p`'s library that's revealed because of an effect, if any.
+/// The card on top of `p`'s library that's revealed because of an effect, if any. (One no
+/// longer on top isn't, even before [`update_revealed_tops`] can bring the new top card up
+/// to date, CR 401.5.)
 pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
+    last_revealed_top(g, p).filter(|id| g.library_top(p) == Some(*id))
+}
+
+/// The card last revealed as the top card of `p`'s library, wherever it is now: once other
+/// cards have been put into the library to be shuffled, it needn't be on top, but it's among
+/// those shuffled, and was revealed (`reveal::revealed_in_library`, CR 701.20d).
+pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
     g.zones
         .revealed_top
         .iter()
@@ -1002,14 +1063,39 @@ pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
         .map(|(_, id)| *id)
 }
 
+/// Whether `id` is the top card of a library played with its top card revealed, but isn't
+/// revealed yet: it became the top card while a spell is being cast, an ability activated or
+/// a special action taken (CR 401.5). Meanwhile it gives no abilities (Conspicuous Snoop's
+/// ruling, `ability_grants.rs`) and conditions on the library's top card don't see it
+/// (register `top-card-conditions-read-an-unrevealed-card`).
+pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
+    if g.special.casting == 0 && g.zones.special_actions == 0 {
+        return false;
+    }
+    let Zone::Library(p) = g.obj(id).zone else {
+        return false;
+    };
+    reveals_top(g, p) && revealed_top(g, p) != Some(id)
+}
+
+/// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
+/// card ([`top_not_revealed_yet`]) is then to be computed again.
+fn has_top_to_reveal(g: &Game) -> bool {
+    g.player_ids()
+        .into_iter()
+        .any(|p| reveals_top(g, p) && g.library_top(p) != revealed_top(g, p))
+}
+
 /// Whether `viewer` may look at the card `id` in a library: it's the revealed top card
 /// (anyone), or its owner may look at the top card of their library (CR 401.5). Other
-/// cards in libraries can't be looked at (CR 401.2).
+/// cards in libraries can't be looked at (CR 401.2): one that was on top until another
+/// card was put above it included, even while the new top card can't be looked at yet
+/// (as a spell is being cast).
 pub fn can_see_in_library(g: &Game, viewer: PlayerId, id: ObjectId) -> bool {
     let Zone::Library(owner) = g.obj(id).zone else {
         return false;
     };
-    if !g.is_live(id) {
+    if !g.is_live(id) || g.library_top(owner) != Some(id) {
         return false;
     }
     revealed_top(g, owner) == Some(id)
@@ -1024,12 +1110,19 @@ pub fn during_special_action<T>(g: &mut Game, f: impl FnOnce(&mut Game) -> T) ->
     let r = f(g);
     g.zones.special_actions = g.zones.special_actions.saturating_sub(1);
     if g.zones.special_actions == 0 {
-        if g.dirty {
-            g.recompute();
-        }
-        update_revealed_tops(g);
+        reveal_new_tops(g);
     }
     r
+}
+
+/// A spell became cast, an ability activated or a special action was finished: a new top
+/// card of a library is revealed now (CR 401.5).
+pub(crate) fn reveal_new_tops(g: &mut Game) {
+    g.dirty |= has_top_to_reveal(g);
+    if g.dirty {
+        g.recompute();
+    }
+    update_revealed_tops(g);
 }
 
 /// Brings the revealed (and looked-at) top cards of libraries up to date. While a spell
@@ -1059,7 +1152,7 @@ pub fn update_revealed_tops(g: &mut Game) {
             g.zones.looked_top.push((p, t));
         }
         let top = if reveals_top(g, p) { lib_top } else { None };
-        let prev = revealed_top(g, p);
+        let prev = last_revealed_top(g, p);
         if prev == top {
             continue;
         }
@@ -1107,9 +1200,22 @@ pub fn update_revealed_tops(g: &mut Game) {
     g.zones.unrevealed = live;
 }
 
-/// A library was shuffled: its revealed top card stops being revealed (CR 401.6).
+/// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no
+/// player can look at a card of it any more, the one that was on top included (CR 401.2,
+/// 701.20d, 701.20e). Whether they can look at the new top card is up to
+/// [`update_revealed_tops`]: not while a spell is being cast (CR 401.5).
 pub fn library_shuffled(g: &mut Game, p: PlayerId) {
-    if let Some(top) = revealed_top(g, p) {
+    let in_library = |id: ObjectId| g.obj(id).zone == Zone::Library(p);
+    let by: Vec<(PlayerId, ObjectId)> = g
+        .zones
+        .looked_top_by
+        .iter()
+        .copied()
+        .filter(|(_, t)| !in_library(*t))
+        .collect();
+    g.zones.looked_top_by = by;
+    g.zones.looked_top.retain(|(q, _)| *q != p);
+    if let Some(top) = last_revealed_top(g, p) {
         g.zones.revealed_top.retain(|(q, _)| *q != p);
         if g.is_live(top) {
             g.zones.unrevealed.push(top);
@@ -1355,12 +1461,25 @@ pub fn choose_objects(
     min: u32,
     max: u32,
 ) -> Vec<ObjectId> {
+    choose_objects_together(g, p, source, prompt, cands, min, (max, max))
+}
+
+/// [`choose_objects`] of objects that must go together (`Game::ask_entities_together`).
+pub fn choose_objects_together(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    cands: Vec<ObjectId>,
+    min: u32,
+    most_and_max: (u32, u32),
+) -> Vec<ObjectId> {
     let hidden = |g: &Game, id: ObjectId| {
         let o = g.obj(id);
         o.zone == Zone::Exile && o.face_down && !may_look(g, p, id)
     };
     if !cands.iter().any(|c| hidden(g, *c)) {
-        return g.ask_objects(p, source, prompt, cands, min, max);
+        return g.ask_objects_together(p, source, prompt, cands, min, most_and_max);
     }
     // Each pile is offered once, represented by one of its cards.
     let mut offered: Vec<ObjectId> = Vec::new();
@@ -1380,7 +1499,7 @@ pub fn choose_objects(
         }
     }
     let min = min.min(offered.len() as u32);
-    let chosen = g.ask_objects(p, source, prompt, offered, min, max);
+    let chosen = g.ask_objects_together(p, source, prompt, offered, min, most_and_max);
     let mut out = Vec::new();
     for c in chosen {
         match piles.iter_mut().find(|(r, _, _)| *r == c) {

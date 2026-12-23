@@ -12,7 +12,6 @@ use crate::r_s25_common::targets_of;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -237,16 +236,20 @@ fn urborg_repossession_targets() {
     assert!(t.in_hand(P0, "Grizzly Bears"));
     assert!(t.in_graveyard(P0, "Ornithopter"));
     assert_eq!(t.life(P0), 22);
-    // Kicked needs both a creature card and another permanent card.
+    // Kicked needs both a creature card and another permanent card: kicking it isn't
+    // offered.
     let mut t = TestGame::new(2);
     let bears = t.graveyard(P0, "Grizzly Bears");
     t.graveyard(P0, "Lightning Bolt");
     t.lands(P0, "Swamp", 1);
     t.lands(P0, "Forest", 2);
     let card = t.hand(P0, "Urborg Repossession");
-    let r = t.cast(P0, card).kicked(true).target(bears).try_go();
-    assert!(r.is_err());
-    assert_eq!(t.zone(card), Zone::Hand(P0));
+    let spell = t.cast(P0, card).kicked(true).target(bears).go();
+    assert!(!t
+        .asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::OptionalCost { .. })));
+    assert_eq!(targets_of(&t, spell), vec![Entity::Object(bears)]);
 }
 
 #[test]

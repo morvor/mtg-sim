@@ -8,7 +8,6 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::Characteristics;
 use crate::types::*;
 
 /// The number of creature types of "it".
@@ -17,13 +16,6 @@ pub const CREATURE_TYPES: &str = "types: creature types it has";
 pub const ALL_TYPES: &str = "types: supertypes, card types and subtypes it has";
 
 pub struct TypeCounts;
-
-fn creature_types(c: &Characteristics) -> i64 {
-    if super::changeling::every_creature_type(c) {
-        return crate::types::subtype_lists().creature.len() as i64;
-    }
-    c.subtypes.iter().filter(|s| is_creature_type(s)).count() as i64
-}
 
 impl KeywordRules for TypeCounts {
     fn kinds(&self) -> &'static [KeywordKind] {
@@ -48,7 +40,7 @@ impl KeywordRules for TypeCounts {
             return Some(0);
         };
         let c = &g.obj(o).chars;
-        let ct = creature_types(c);
+        let ct = super::changeling::creature_types_among([c]);
         Some(if name == CREATURE_TYPES {
             ct
         } else {

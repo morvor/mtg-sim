@@ -2030,8 +2030,9 @@ fn except_for(s: &str) -> Option<Filter> {
 
 /// "[objects] returned this way" after a move of this grammar ("Return any number of
 /// Mountains you control to their owner's hand. ~ deals damage to target creature equal to
-/// twice the number of Mountains returned this way."): the moved objects of that kind,
-/// counted in their new zone (CR 400.7).
+/// twice the number of Mountains returned this way."): the moved objects of that kind, as
+/// they last existed before the move (CR 608.2h: a land that was a Mountain only because of
+/// Prismatic Omen was a Mountain).
 pub fn returned_this_way(r: &str, b: &Builder) -> Option<(Value, String)> {
     let i = r.find(" returned this way")?;
     let (noun, rest) = (&r[..i], &r[i + " returned this way".len()..]);
@@ -2042,11 +2043,13 @@ pub fn returned_this_way(r: &str, b: &Builder) -> Option<(Value, String)> {
     if !tail.trim().is_empty() {
         return None;
     }
-    let f = match f {
-        Filter::Permanent | Filter::Card => Filter::In(Box::new(Sel::Var(vars::IT))),
-        f => Filter::and(vec![f, Filter::In(Box::new(Sel::Var(vars::IT)))]),
+    let moved = Box::new(Sel::Var(vars::IT));
+    let n = match f {
+        // A melded permanent became two cards (CR 713.8e).
+        Filter::Card => Value::Count(Filter::In(moved)),
+        f => Value::CountSel(Box::new(Sel::Matching(Box::new(Sel::Before(moved)), f))),
     };
-    Some((Value::Count(f), rest.to_string()))
+    Some((n, rest.to_string()))
 }
 
 /// "Sacrifice them at the beginning of the next end step.", "Return it to your hand at the

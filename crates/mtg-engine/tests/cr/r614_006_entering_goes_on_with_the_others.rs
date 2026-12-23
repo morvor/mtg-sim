@@ -6,7 +6,8 @@
 //! there refers to (400.7j).
 
 use crate::r614_audit_common::{
-    is_tapped, obj, option_index, pick_replacements, plus_counters, replacement_choices, supported,
+    is_tapped, mana_for, obj, option_index, pick_replacements, plus_counters, replacement_choices,
+    supported,
 };
 use mtg_data::{cr, interp, ruling};
 use mtg_engine::ability::*;
@@ -284,45 +285,61 @@ fn what_the_effect_that_puts_it_onto_the_battlefield_says_it_is_applies_as_it_en
 }
 
 #[test]
-fn it_enters_without_what_the_replaced_instruction_had_it_enter_with() {
+fn it_enters_as_the_replaced_instruction_has_it_enter() {
     cr!("614.6");
-    interp!("own-instead-puts-it-onto-the-battlefield-without-the-rest");
-    // "Return all land cards from your graveyard to the battlefield tapped." (Two of the
-    // six Forests are left to sacrifice.)
-    supported("Splendid Reclamation");
-    supported("Lotus Vale");
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Forest", 6);
-    t.graveyard(P0, "Lotus Vale");
-    t.graveyard(P0, "Plains");
-    let spell = t.hand(P0, "Splendid Reclamation");
-    t.cast(P0, spell).go();
-    t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Forest").len(), 4);
-    let (vale, plains) = (
-        t.named_on_battlefield("Lotus Vale"),
-        t.named_on_battlefield("Plains"),
+    ruling!(
+        "Heart of Yavimaya",
+        "You have to sacrifice a forest before this card is put onto the battlefield, and no matter how it is put onto the battlefield."
     );
-    assert!(!is_tapped(&t, vale[0]), "{}", t.dump_log());
-    assert!(is_tapped(&t, plains[0]));
+    interp!("replaced-entry-is-the-entry-as-modified");
+    // "Sacrifice any number of lands. Search your library for up to that many land cards, put
+    // them onto the battlefield tapped, then shuffle." (The four Forests that paid for it are
+    // tapped.)
+    supported("Scapeshift");
+    for (land, cost) in [
+        ("Lotus Vale", &["Island", "Island"][..]),
+        ("Heart of Yavimaya", &["Forest"][..]),
+    ] {
+        supported(land);
+        let mut t = TestGame::new(2);
+        let found = [t.library_top(P0, land), t.library_top(P0, "Plains")];
+        let forests = t.lands(P0, "Forest", 4);
+        let spell = t.hand(P0, "Scapeshift");
+        t.cast(P0, spell).go();
+        for l in cost {
+            t.battlefield(P0, l);
+        }
+        t.answer_choose(P0, &[obj(forests[0]), obj(forests[1])]);
+        t.answer_choose(P0, &[obj(found[0]), obj(found[1])]);
+        t.resolve_all();
+        for card in found {
+            assert!(t.on_battlefield(card), "{land}: {}", t.dump_log());
+            assert!(is_tapped(&t, card), "{land}: {}", t.dump_log());
+        }
+        assert_eq!(t.g.player(P0).graveyard.len(), 3 + cost.len());
+    }
 
-    // "Return target permanent card from your graveyard to the battlefield with a hexproof
-    // counter and an indestructible counter on it."
-    supported("Perennation");
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Plains", 1);
-    t.lands(P0, "Swamp", 1);
-    t.lands(P0, "Forest", 4);
-    t.hand(P0, "Island");
-    let mox = t.graveyard(P0, "Mox Diamond");
-    let spell = t.hand(P0, "Perennation");
-    t.answer_yes(P0, true);
-    t.cast(P0, spell).target(mox).go();
-    t.resolve_all();
-    let mox = t.named_on_battlefield("Mox Diamond");
-    assert!(t.in_graveyard(P0, "Island"));
-    for kind in ["hexproof", "indestructible"] {
-        assert_eq!(t.counters(mox[0], kind), 0, "{}", t.dump_log());
+    // "Return target permanent card with mana value 3 or less from your graveyard to the
+    // battlefield with an indestructible counter on it.", the last mode of the three.
+    supported("Season of the Burrow");
+    for card in ["Lotus Vale", "Mox Diamond"] {
+        let mut t = TestGame::new(2);
+        let returned = t.graveyard(P0, card);
+        t.hand(P0, "Wastes");
+        mana_for(&mut t, P0, "Season of the Burrow");
+        let spell = t.hand(P0, "Season of the Burrow");
+        t.cast(P0, spell).modes(&[2]).target(returned).go();
+        t.lands(P0, "Island", 2);
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert!(t.on_battlefield(returned), "{card}: {}", t.dump_log());
+        assert_eq!(t.counters(returned, "indestructible"), 1, "{card}");
+        let paid = if card == "Lotus Vale" {
+            "Island"
+        } else {
+            "Wastes"
+        };
+        assert!(t.in_graveyard(P0, paid), "{card}: {}", t.dump_log());
     }
 }
 
@@ -395,13 +412,13 @@ fn a_permanent_sees_a_card_put_into_the_graveyard_as_it_enters() {
 }
 
 #[test]
-fn a_card_put_into_the_graveyard_instead_can_go_elsewhere_and_isnt_played() {
+fn a_card_put_into_the_graveyard_instead_can_go_elsewhere_and_was_played() {
     cr!("614.6", "616.1", "616.2");
     interp!("land-play-replaced-into-another-zone");
     // P1's Leyline of the Void: "If a card would be put into an opponent's graveyard from
     // anywhere, exile it instead." It applies to the event as Lotus Vale's effect modified
-    // it. That land wasn't announced as played: City of Traitors ("When you play another
-    // land, sacrifice this land."), tapped, stays.
+    // it. That land was played all the same: City of Traitors ("When you play another land,
+    // sacrifice this land."), tapped, is sacrificed.
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Leyline of the Void");
     let city = t.battlefield(P0, "City of Traitors");
@@ -410,5 +427,6 @@ fn a_card_put_into_the_graveyard_instead_can_go_elsewhere_and_isnt_played() {
     t.play_land(P0, vale).expect("played");
     t.resolve_all();
     assert!(t.in_exile("Lotus Vale"), "{}", t.dump_log());
-    assert!(t.on_battlefield(city));
+    assert!(!t.on_battlefield(city), "{}", t.dump_log());
+    assert!(t.in_exile("City of Traitors"), "{}", t.dump_log());
 }

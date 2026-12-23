@@ -812,7 +812,10 @@ fn source_then_steps(l: &str, b: &mut Builder) -> Option<Effect> {
             note_source(Some(&ea), b);
             b.it = Sel::Var(vars::DUG);
             let ec = if sep == ", " {
-                parse_step(c, b)
+                let step = parse_step(c, b);
+                // "It" afterwards: the cards the step took (as in `step_sentence`).
+                b.it = Sel::Var(vars::IT);
+                step
             } else {
                 crate::oracle::effects::parse_simple(c, b)
             };
@@ -887,7 +890,9 @@ fn put_this_way(c: &str) -> Option<Condition> {
             | "you put no cards into your hand this way"
             | "you didn't put a card into your hand"
     ) {
-        return Some(Condition::Not(Box::new(Condition::PrevHappened)));
+        return Some(Condition::Not(Box::new(Condition::PutThisWay(
+            ZoneKind::Hand,
+        ))));
     }
     let desc = c
         .strip_prefix("you put ")?

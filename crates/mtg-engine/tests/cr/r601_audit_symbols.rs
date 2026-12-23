@@ -268,18 +268,18 @@ fn a_colored_reduction_removes_the_phyrexian_symbol_announced_to_be_paid_with_ma
 }
 
 #[test]
-fn trinispheres_floor_counts_a_phyrexian_symbol_as_one_mana() {
-    cr!("601.2f", "107.4f", "601.2h");
+fn trinispheres_floor_counts_only_the_mana_of_a_phyrexian_symbols_way() {
+    cr!("601.2b", "601.2f", "107.4f", "601.2h");
     interp!("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
     ruling!(
         "Trinisphere",
         "Finally, apply Trinisphere's effect if the mana component of the spell's cost is less than three mana"
     );
-    // Gitaxian Probe's {U/P} is one mana: under Trinisphere the total is {2}{U/P}, paid
-    // with two Wastes and 2 life.
+    // Gitaxian Probe's {U/P} paid with 2 life is no mana: under Trinisphere the total is {3}
+    // and 2 life, which two Wastes don't pay and three do.
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Trinisphere");
-    t.lands(P0, "Wastes", 1);
+    t.lands(P0, "Wastes", 2);
     let probe = t.hand(P0, "Gitaxian Probe");
     assert!(!can_cast(&mut t, P0, probe, CastMethod::Normal));
     t.lands(P0, "Wastes", 1);

@@ -72,7 +72,10 @@ reports on them as they are).
 Adopting the result: commit `data/` with its manifests, copy
 `target/new-set/verified-cards.tsv` to `docs/verified-cards.tsv` and regenerate
 `docs/CARD_COVERAGE.md` (`mtg-tools card-coverage --write docs/CARD_COVERAGE.md`), then
-fix the citations of removed rules and work through the report. A full re-sweep
+fix the citations of removed rules and work through the report. When the new CR changes the
+subtype lists of 205.3, a test of `crates/mtg-layers-ref` fails until its copy of them
+(`src/subtype_lists.rs`) is regenerated (diff-triage-2); its `tests/cr_lists.rs` does the
+same for the keyword counters, card types, supertypes, zones and the like. A full re-sweep
 (`.github/workflows/every-card.yml`, or the recipe in CLAUDE.md) re-checks the old cards
 under the new data too.
 
@@ -82,8 +85,8 @@ Exit codes: 0 report written, 2 usage, 3 a download failed, 4 a build or tool fa
 
 * The offline path end to end, with a simulated new set: the previous data was today's
   `oracle_cards.jsonl.gz` with some cards removed (`--prev-data`), and the new CR was the
-  November 6, 2026 one downloaded from media.wizards.com (the repository has September
-  25's).
+  November 6, 2026 one downloaded from media.wizards.com (the repository had September
+  25's then).
   The run took 9 minutes on a 4-core machine (7 of them for the structure log, which a
   second run reuses; `verified` 45 s twice; the sweep of the 25 "new" cards 2 minutes).
   It listed the 25 cards by tier, and found that the November CR renumbers most of

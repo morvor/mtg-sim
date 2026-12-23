@@ -53,6 +53,41 @@ fn with_deathtouch_any_damage_beyond_1_is_excess() {
 }
 
 #[test]
+fn noncombat_deathtouch_damage_beyond_1_is_excess_for_aegar() {
+    // 702.2c speaks of combat damage assigned; 120.4a, which defines the excess 120.10
+    // asks about, and Aegar's ruling have no such limit.
+    cr!("120.4a", "120.10", "702.2b");
+    interp!("deathtouch-lethal-for-excess-by-damage-dealt");
+    ruling!(
+        "Aegar, the Freezing Flame",
+        "Even 1 damage dealt to a creature from a source with deathtouch is considered lethal damage, so any amount greater than that will cause excess damage to be dealt, even if the total amount of damage isn't greater than the creature's toughness."
+    );
+    supported("Aegar, the Freezing Flame");
+    supported("Judith, Carnage Connoisseur");
+    // P0 casts a spell at P1's Craw Wurm (6/4), and Judith gives it deathtouch: Shock's 2
+    // damage is 1 excess, so Aegar draws; Gut Shot's 1 is just lethal, so it doesn't.
+    // Without Judith's deathtouch neither is excess.
+    for (spell, judith, draws) in [
+        ("Shock", true, 1),
+        ("Gut Shot", true, 0),
+        ("Shock", false, 0),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Aegar, the Freezing Flame");
+        if judith {
+            t.battlefield(P0, "Judith, Carnage Connoisseur");
+        }
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
+        cast_new(&mut t, P0, spell, &[Entity::Object(wurm)]);
+        let before = t.hand_size(P0);
+        t.resolve_all();
+        assert_eq!(!t.on_battlefield(wurm), judith, "{}", t.dump_log());
+        assert_eq!(t.hand_size(P0) - before, draws, "{}", t.dump_log());
+    }
+}
+
+#[test]
 fn a_planeswalker_is_dealt_excess_damage_beyond_its_current_loyalty() {
     cr!("120.10", "120.3c");
     ruling!(

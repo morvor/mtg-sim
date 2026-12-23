@@ -43,7 +43,7 @@ pub struct Record {
     /// The batch this event follows from (a payment, damage result or additional effect
     /// of that batch's replacement), if any.
     pub followup: Option<u64>,
-    /// Which entry point: "replace", "self_only", "later_counters", "later_tokens".
+    /// Which entry point: "replace", "self_only", "later_tokens".
     pub entry: String,
     pub state: StateSnap,
     pub statics: Vec<StaticSnap>,
@@ -309,6 +309,11 @@ pub struct CandSnap {
     /// CR 616.1b–d, 5 = any other).
     pub class: u8,
     pub optional: bool,
+    /// The definition of an effect the rules give an entering permanent (its loyalty,
+    /// defense or lore counters, CR 306.5b, 310.4b, 715.3a), which no ability or effect in
+    /// the snapshot has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub def: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -447,6 +452,8 @@ struct State {
     capture: Option<Vec<Record>>,
     /// Open records: the outermost first; nested pipeline calls are noted in it.
     open: Option<Record>,
+    /// Steps made before their event is opened ([`hold_steps`]).
+    held: Option<Vec<StepSnap>>,
     depth: u32,
     next_seq: u64,
     batch: Option<u64>,
@@ -1069,16 +1076,67 @@ pub fn step(
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let depth = s.depth;
-        if let Some(r) = s.open.as_mut() {
-            r.steps.push(StepSnap {
-                depth,
-                event,
-                cands,
-                chooser: chooser.0,
-                picked,
-                asked,
-                declined: false,
-            });
+        let step = StepSnap {
+            depth,
+            event,
+            cands,
+            chooser: chooser.0,
+            picked,
+            asked,
+            declined: false,
+        };
+        let s = &mut *s;
+        if let Some(steps) = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut()) {
+            steps.push(step);
+        }
+    });
+}
+
+/// The steps that follow are the first steps of an event that isn't opened yet
+/// (`Game::replace_entering_controller`): kept for [`held_steps`], unless a record is open
+/// (they're then noted in it as they come).
+pub fn hold_steps() {
+    if enabled() {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.held = s.open.is_none().then(Vec::new);
+        });
+    }
+}
+
+/// The steps kept since [`hold_steps`], to note with [`earlier_steps`] once their event is
+/// opened.
+pub fn held_steps() -> Vec<StepSnap> {
+    if !enabled() {
+        return vec![];
+    }
+    STATE.with(|s| s.borrow_mut().held.take().unwrap_or_default())
+}
+
+/// Steps of the event [`begin`] just opened that were made before it ([`hold_steps`]).
+pub fn earlier_steps(steps: Vec<StepSnap>) {
+    if steps.is_empty() {
+        return;
+    }
+    STATE.with(|s| {
+        if let Some(r) = s.borrow_mut().open.as_mut() {
+            r.steps.extend(steps);
+        }
+    });
+}
+
+/// The effect the last step picked, one the rules give the entering permanent
+/// ([`CandSnap::def`]), does what its player chose: `def` (a Saga with read ahead's lore
+/// counters, CR 702.155b).
+pub fn picked_def(def: &crate::ability::ReplacementDef) {
+    if !enabled() {
+        return;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let step = s.open.as_mut().and_then(|r| r.steps.last_mut());
+        if let Some(c) = step.and_then(|st| st.cands.get_mut(st.picked)) {
+            c.def = serde_json::to_value(def).ok();
         }
     });
 }
@@ -1089,12 +1147,9 @@ pub fn declined() {
         return;
     }
     STATE.with(|s| {
-        if let Some(st) = s
-            .borrow_mut()
-            .open
-            .as_mut()
-            .and_then(|r| r.steps.last_mut())
-        {
+        let s = &mut *s.borrow_mut();
+        let steps = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut());
+        if let Some(st) = steps.and_then(|v| v.last_mut()) {
             st.declined = true;
         }
     });

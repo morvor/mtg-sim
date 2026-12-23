@@ -57,6 +57,35 @@ fn the_sides_agree_where_the_rules_are_plain() {
     }
 }
 
+/// The counters a permanent enters with: its own (loyalty, defense and lore counters
+/// included, which the log gives with its abilities), those other effects have it enter
+/// with, and the effects modifying how many are put, in the order its controller chose
+/// (register `entering-counter-modifiers-after-enters-with`).
+#[test]
+fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
+    for name in [
+        "doubling_season_between_two_enters_with_effects",
+        "hardened_scales_between_two_enters_with_effects",
+        "planeswalker_with_oath_of_gideon_and_doubling_season",
+        "two_modular_abilities_and_doubling_season",
+        "saga_with_doubling_season",
+        "battle_with_doubling_season",
+        "read_ahead_saga_with_doubling_season",
+        "tokens_copying_a_planeswalker_with_doubling_season",
+        "copy_enchantment_copies_a_saga_with_doubling_season",
+        "solemnity_over_an_entry_with_counters",
+    ] {
+        agrees(name);
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let skipped: Vec<String> = compare_records(&scenarios::run(&s.unwrap()))
+            .into_iter()
+            .filter(|c| matches!(c.status, Status::Skipped(_)))
+            .map(|c| format!("{}: {:?}", c.label, c.status))
+            .collect();
+        assert!(skipped.is_empty(), "{name}: {skipped:?}");
+    }
+}
+
 #[test]
 fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
     // Selesnya Loft Gardens' ruling; the reference doubled those of noncombat damage until
@@ -104,7 +133,11 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
     let mut nothing_compared = Vec::new();
     for s in scenarios::all() {
         let mut compared = false;
-        for c in compare_records(&scenarios::run(&s)) {
+        // (A scenario that stops half-way would compare only what came before.)
+        let Ok(recs) = scenarios::run_to_the_end(&s) else {
+            panic!("scenario {} panicked", s.name);
+        };
+        for c in compare_records(&recs) {
             compared |= matches!(c.status, Status::Agree | Status::Disagree(_));
             if let Status::Disagree(f) = &c.status {
                 if c.reading.is_none() {

@@ -285,8 +285,8 @@ impl Player {
 pub enum Affected {
     /// A fixed set of objects, locked in when the effect began (CR 611.2c).
     Objects(Vec<ObjectId>),
-    /// Objects matching a filter, evaluated continuously (used for effects created by
-    /// static-like resolved abilities such as "creatures you control get +1/+1 for as long as ...").
+    /// Objects matching a filter, evaluated continuously: an effect that isn't locked in
+    /// (a static ability's that goes on after its source left, `kw/lingering_statics.rs`).
     Filter(Filter),
 }
 
@@ -658,14 +658,6 @@ pub struct ActiveStatics {
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
     pub offered_alt_costs: Vec<crate::kw::offered_costs::OfferedAltCost>,
-    /// The objects each static ability's continuous effect applied to in this computation
-    /// (its set is determined as it starts to apply, CR 613.6), by (source, ability uid),
-    /// sorted. Kept in look-back snapshots (`LookbackSnapshot::static_affected`) for an
-    /// effect that outlives its source (Titania's Song). The key is a pair so that debug
-    /// output shows it as `(ObjectId(n), uid)`, which `properties::agent::rename_uids`
-    /// renames: an ability created during a game (the Ring's emblem) has another uid each
-    /// time the game is played.
-    pub continuous_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -891,6 +883,9 @@ pub struct Game {
     /// What the latest cost paid with [`Game::pay_cost`] paid (the cards a "you may pay
     /// {1} and discard a card" cost discarded, for "the discarded card").
     pub last_paid: Option<crate::casting::PaidCost>,
+    /// What the instructions being performed tell about a question one of them asks, for
+    /// its text only.
+    pub(crate) asking: crate::prompts::Asking,
     /// Coins and dice (CR 705, 706).
     pub dice: crate::dice::DiceState,
     /// Zone bookkeeping: face-down exiled cards players may look at, revealed top cards
@@ -1064,6 +1059,7 @@ impl Game {
             start: Default::default(),
             special: Default::default(),
             last_paid: None,
+            asking: Default::default(),
             dice: Default::default(),
             zones: Default::default(),
             reveals: Default::default(),
@@ -1449,6 +1445,7 @@ impl Game {
         } else {
             decision
         };
+        let decision = crate::prompts::named(self, decider, decision);
         let agents = self.agents.clone();
         let mut guard = agents
             .0
@@ -1505,9 +1502,26 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<Entity> {
+        self.ask_entities_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities`] of entities that must go together, of which at most `most` can
+    /// (`target_groups::most_together`): that many are offered. An answer of more, up to
+    /// `max`, is returned as it is, for the caller to keep what goes together of it
+    /// (`target_groups::fit_together`; register `together-choice-completed-by-the-player`).
+    pub fn ask_entities_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let max = max.min(candidates.len() as u32);
-        let min = min.min(max);
-        if candidates.is_empty() || max == 0 {
+        let most = most.min(max);
+        let min = min.min(most);
+        if candidates.is_empty() || most == 0 {
             return vec![];
         }
         let ans = self.ask(
@@ -1517,7 +1531,7 @@ impl Game {
                 prompt: prompt.to_string(),
                 candidates: candidates.clone(),
                 min,
-                max,
+                max: most,
             },
         );
         if let Answer::Entities(v) = ans {
@@ -1541,8 +1555,21 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<ObjectId> {
+        self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities_together`] of objects.
+    pub fn ask_objects_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        most_and_max: (u32, u32),
+    ) -> Vec<ObjectId> {
         let c = candidates.into_iter().map(Entity::Object).collect();
-        self.ask_entities(player, source, prompt, c, min, max)
+        self.ask_entities_together(player, source, prompt, c, min, most_and_max)
             .into_iter()
             .filter_map(Entity::object)
             .collect()
@@ -1638,6 +1665,17 @@ impl Game {
     /// object into its owner's library ("Shuffle Green Sun's Zenith into its owner's
     /// library", performed by its controller: [`Event::ShuffledByAnother`]).
     pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
+        self.randomize_library(p);
+        if by == p {
+            self.emit(Event::Shuffled { player: p });
+        } else {
+            self.emit(Event::ShuffledByAnother { library: p, by });
+        }
+    }
+
+    /// Puts `p`'s library in a random order, as a shuffle does ([`Self::shuffle_library_by`]
+    /// reports the shuffle).
+    pub(crate) fn randomize_library(&mut self, p: PlayerId) {
         use rand::seq::SliceRandom;
         // CR 701.20d: revealed cards that are reordered stop being revealed and become new
         // objects (a revealed top card included: it's revealed anew, CR 401.6). Which are
@@ -1652,11 +1690,6 @@ impl Game {
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.
         crate::cast_rules::library_shuffled(self, p);
-        if by == p {
-            self.emit(Event::Shuffled { player: p });
-        } else {
-            self.emit(Event::ShuffledByAnother { library: p, by });
-        }
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {

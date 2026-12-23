@@ -1,7 +1,7 @@
 //! CR 707.9b, 707.9d: a copy exception that adds a color ("it's a 1/1 red Balloon creature in
 //! addition to its other colors and types") and the copied object's characteristic-defining
 //! ability that defines its color (devoid, CR 702.114a). Register
-//! `copy-exception-adding-a-color-copies-color-defining-abilities` (provisional), found by
+//! `copy-exception-adding-a-color-copies-color-defining-abilities` (decided by the user, Dec 23), found by
 //! the nversion-layers-3 review: the layer harness applies such an exception to the copied
 //! values as the engine does, so it can't compare the two readings.
 
@@ -60,4 +60,34 @@ fn a_color_added_by_a_copy_exception_leaves_devoid_copied() {
     // types") would leave devoid out and make the token black and red.
     assert!(c.has_keyword(KeywordKind::Devoid));
     assert!(c.colors.is_colorless(), "{:?}", c.colors);
+}
+
+#[test]
+fn a_color_added_by_a_copy_exception_leaves_a_color_indicator_copied() {
+    cr!("707.9b", "707.9d", "204.2", "613.3");
+    interp!("copy-exception-adding-a-color-copies-color-defining-abilities");
+    ruling!(
+        "Ratadrabik of Urborg",
+        "adds the color black and the creature type Zombie"
+    );
+    supported("Ratadrabik of Urborg");
+    supported("Rograkh, Son of Rohgahh");
+    // Ratadrabik of Urborg: "Whenever another legendary creature you control dies, create a
+    // token that's a copy of that creature, except it's not legendary and it's a 2/2 black
+    // Zombie in addition to its other colors and types." Rograkh, Son of Rohgahh ({0}) is red
+    // by its color indicator: the token is black and red.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Ratadrabik of Urborg");
+    let rograkh = t.battlefield(P0, "Rograkh, Son of Rohgahh");
+    t.g.destroy(rograkh, None);
+    t.settle();
+    t.resolve_all();
+    let tokens = t.named_on_battlefield("Rograkh, Son of Rohgahh");
+    assert_eq!(tokens.len(), 1);
+    let c = t.obj_now(tokens[0]).chars.clone();
+    assert!(c.has_subtype("Zombie") && c.has_subtype("Kobold"));
+    assert_eq!(t.pt(tokens[0]), (2, 2));
+    let mut colors = c.colors.iter().collect::<Vec<_>>();
+    colors.sort();
+    assert_eq!(colors, vec![Color::Black, Color::Red]);
 }

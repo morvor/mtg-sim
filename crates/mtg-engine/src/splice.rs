@@ -55,8 +55,11 @@ pub fn offer_splices(
         add_cost(&mut with, &cost);
         // CR 601.2f: what the total cost would be, with the cost increases and reductions
         // (which apply to the splice costs too).
-        let total = g.total_cost_with(p, spell, &spell_chars, opt, 0, &with);
-        if !targets_ok || !g.can_pay_cost_optimistic(p, &total, Some(spell), &spell_chars) {
+        let payable = g
+            .total_costs_with(p, spell, &spell_chars, opt, 0, &with)
+            .iter()
+            .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spell_chars));
+        if !targets_ok || !payable {
             continue;
         }
         let yes = matches!(
@@ -66,6 +69,7 @@ pub fn offer_splices(
                     source: card,
                     name: "splice".to_string(),
                     repeatable: false,
+                    max: None,
                 },
             ),
             Answer::Bool(true)

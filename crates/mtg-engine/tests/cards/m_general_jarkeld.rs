@@ -175,8 +175,8 @@ fn a_blocker_tapped_since_it_blocked_isnt_switched() {
 }
 
 #[test]
-fn how_many_creatures_block_an_attacker_isnt_judged() {
-    cr!("509.1b");
+fn a_creature_with_menace_couldnt_be_blocked_by_the_others_single_blocker() {
+    cr!("509.1b", "702.111b");
     interp!("could-block-judged-as-the-exchange-happens");
     let mut t = TestGame::new(2);
     // "Menace (This creature can't be blocked except by two or more creatures.)"
@@ -208,9 +208,53 @@ fn how_many_creatures_block_an_attacker_isnt_judged() {
     )
     .unwrap();
     t.resolve_all();
-    // Each blocker could block the other attacker: the Giant alone now blocks the Brute.
+    // The Giant alone couldn't block the Brute, so nothing is switched.
     let c = t.g.combat.as_ref().unwrap();
-    assert_eq!(c.blocking(giant), vec![brute]);
-    assert_eq!(c.blocking(w1), vec![bears]);
-    assert_eq!(c.blocking(w2), vec![bears]);
+    assert_eq!(c.blocking(giant), vec![bears]);
+    assert_eq!(c.blocking(w1), vec![brute]);
+    assert_eq!(c.blocking(w2), vec![brute]);
+}
+
+#[test]
+fn two_blockers_each_switch_with_a_creature_with_menace() {
+    cr!("509.1b", "702.111b");
+    interp!("could-block-judged-as-the-exchange-happens");
+    let mut t = TestGame::new(2);
+    let brute = t.battlefield(P0, "Boggart Brute");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let jarkeld = t.battlefield(P1, "General Jarkeld");
+    let b =
+        ["Wall of Stone", "Wall of Wood", "Hill Giant", "Gray Ogre"].map(|n| t.battlefield(P1, n));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![
+            (brute, Entity::Player(P1)),
+            (bears, Entity::Player(P1)),
+        ]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![
+            (b[0], brute),
+            (b[1], brute),
+            (b[2], bears),
+            (b[3], bears),
+        ]),
+    );
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.activate(
+        P1,
+        jarkeld,
+        0,
+        &[Entity::Object(brute), Entity::Object(bears)],
+    )
+    .unwrap();
+    t.resolve_all();
+    let c = t.g.combat.as_ref().unwrap();
+    assert_eq!(c.blocking(b[0]), vec![bears]);
+    assert_eq!(c.blocking(b[1]), vec![bears]);
+    assert_eq!(c.blocking(b[2]), vec![brute]);
+    assert_eq!(c.blocking(b[3]), vec![brute]);
 }

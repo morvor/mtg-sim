@@ -45,6 +45,20 @@ fn destination(a: &str) -> Option<&str> {
     a.strip_prefix("move ")?.rsplit_once(" -> ").map(|(_, z)| z)
 }
 
+/// Whether a replacement effect sends to zone `z` what would be put into a graveyard: no
+/// card leaves it on the battlefield, or returns it there, instead.
+fn elsewhere(z: &str) -> bool {
+    z != "graveyard" && z != "battlefield"
+}
+
+/// Engine move `a` is reference move `b` of the same object, sent elsewhere than to the
+/// graveyard.
+fn sent_elsewhere(a: &str, b: &str) -> bool {
+    destination(a).is_some_and(elsewhere)
+        && destination(b) == Some("graveyard")
+        && without_destination(a) == without_destination(b)
+}
+
 fn zone_replacement_explains(m: &Mismatch) -> bool {
     match m.field.as_str() {
         "actions" => {
@@ -64,23 +78,24 @@ fn zone_replacement_explains(m: &Mismatch) -> bool {
             // difference of rule, e.g. destroyed against put into a graveyard).
             let (ea, ra) = (strings(&m.engine), strings(&m.reference));
             e == r
-                && ea.iter().filter(|a| !ra.contains(a)).all(|a| {
-                    destination(a).is_some_and(|z| z != "graveyard")
-                        && ra.iter().any(|b| {
-                            without_destination(b) == without_destination(a)
-                                && destination(b) == Some("graveyard")
-                        })
-                })
+                && ea
+                    .iter()
+                    .filter(|a| !ra.contains(a))
+                    .all(|a| ra.iter().any(|b| sent_elsewhere(a, b)))
         }
-        // The final zone differs only for objects a replacement moved elsewhere: the
-        // engine's zone is not a graveyard, the reference's is.
-        "final zones" => m.engine.as_object().is_some_and(|e| {
-            e.iter().all(|(k, z)| {
-                z != "graveyard" && m.reference.get(k).is_some_and(|r| r == "graveyard")
-            })
-        }),
+        // The final zone differs only for objects a replacement moved elsewhere.
+        "final zones" => m
+            .engine
+            .as_object()
+            .is_some_and(|e| e.keys().all(|k| ended_elsewhere(m, k))),
         _ => false,
     }
+}
+
+/// Object `k` of a "final zones" difference ended elsewhere than in the reference's
+/// graveyard.
+fn ended_elsewhere(m: &Mismatch, k: &str) -> bool {
+    m.engine[k].as_str().is_some_and(elsewhere) && m.reference[k] == "graveyard"
 }
 
 /// Umbra armor (CR 702.89a) replaced a destruction: the reference models no replacement
@@ -196,80 +211,82 @@ fn multi_attachment_ids(rec: &J) -> Vec<String> {
     v
 }
 
-/// Objects attached to something, or with something attached to them, and cards in
-/// graveyards, in any of the record's states: what umbra armor (the Aura destroyed instead of
-/// what it enchants) and the other destruction replacements (an Emergence Aura sacrificed
-/// instead of its land, which returns a land card from a graveyard) move instead.
-fn replacement_ids(rec: &J) -> Vec<String> {
-    let mut v = std::collections::BTreeSet::new();
+/// What was attached to what in the record's states: (attachment, permanent).
+type Attached = BTreeSet<(String, String)>;
+
+fn attachments(rec: &J) -> Attached {
+    let mut v = Attached::new();
     for st in rec["steps"].as_array().into_iter().flatten() {
         for o in st["state"]["objects"].as_array().into_iter().flatten() {
             if let Some(host) = o["attached_to"].get("object") {
-                v.insert(super::s(&o["id"]));
-                v.insert(super::s(host));
-            }
-            if o["zone"] == "graveyard" {
-                v.insert(super::s(&o["id"]));
+                v.insert((super::s(&o["id"]), super::s(host)));
             }
         }
     }
-    v.into_iter().collect()
+    v
 }
 
-/// An "actions" or "final zones" difference made only of moves (or final zones) of `ids`,
-/// and of unattachments of them: the reference moves the creature the replacement kept on
-/// the battlefield, and what was attached to it becomes unattached as it leaves (CR 701.3d)
-/// — the Aura the engine destroyed or sacrificed instead.
-fn moves_only_about(m: &Mismatch, ids: &[String]) -> bool {
-    match m.field.as_str() {
-        "actions" => {
-            let e = strings(&m.engine);
-            let r = strings(&m.reference);
-            let diff: Vec<&String> = e
-                .iter()
-                .filter(|a| !r.contains(a))
-                .chain(r.iter().filter(|a| !e.contains(a)))
-                .collect();
-            diff.iter().any(|a| a.starts_with("move "))
-                && diff.iter().all(|a| {
-                    (a.starts_with("move ") || a.starts_with("unattach "))
-                        && a.split(' ')
-                            .nth(1)
-                            .is_some_and(|x| ids.iter().any(|i| i == x))
-                })
-        }
-        "final zones" => m
-            .engine
-            .as_object()
-            .is_some_and(|o| !o.is_empty() && o.keys().all(|k| ids.contains(k))),
-        _ => false,
+/// The object of a move that can happen instead of a destruction: destroyed (umbra armor),
+/// sacrificed (an Emergence Aura), or sent elsewhere by a replacement of that move.
+fn moved_instead(a: &str) -> Option<&str> {
+    let (id, how) = a.strip_prefix("move ")?.split_once(' ')?;
+    (matches!(how, "destroy -> graveyard" | "sacrifice -> graveyard")
+        || destination(a).is_some_and(elsewhere))
+    .then_some(id)
+}
+
+/// The permanents whose destruction a check replaced by moving an Aura attached to them
+/// (umbra armor, CR 702.89a; an Emergence Aura), if that explains the whole "actions"
+/// difference: the reference destroys each permanent, and what was attached to it becomes
+/// unattached (701.3d); the engine moves one Aura for each instead. The same check may have
+/// sent other permanents elsewhere (Kalitas's exile). Any other difference, such as the Aura
+/// staying or the permanent destroyed as well, isn't explained.
+fn kept_by_replacement(m: &Mismatch, on: &Attached) -> Option<Vec<String>> {
+    if m.field != "actions" {
+        return None;
     }
-}
-
-/// A check in which umbra armor or another destruction replacement kept one permanent, and
-/// a replacement effect moved another elsewhere: the moves of `ids` are the first's
-/// ([`moves_only_about`]), all the other actions the second's ([`zone_replacement_explains`]).
-fn both_replacements_explain(m: &Mismatch, ids: &[String]) -> bool {
-    let part = |of_ids: bool| {
-        let only = |v: &J| -> J {
-            let about = |a: &str| {
-                a.split(' ')
-                    .nth(1)
-                    .is_some_and(|x| ids.iter().any(|i| i == x))
-            };
-            let mut v = strings(v);
-            v.retain(|a| about(a) == of_ids);
-            v.into()
-        };
-        Mismatch {
-            engine: only(&m.engine),
-            reference: only(&m.reference),
-            ..m.clone()
+    let (mut e, mut r) = (strings(&m.engine), strings(&m.reference));
+    let same: Vec<String> = e.iter().filter(|a| r.contains(a)).cloned().collect();
+    e.retain(|a| !same.contains(a));
+    r.retain(|a| !same.contains(a));
+    e.retain(|a| match r.iter().position(|b| sent_elsewhere(a, b)) {
+        Some(i) => {
+            r.remove(i);
+            false
         }
+        None => true,
+    });
+    let is_on = |a: &str, host: &str| on.contains(&(a.to_string(), host.to_string()));
+    let destroyed = |a: &str| {
+        a.strip_prefix("move ")
+            .and_then(|x| x.strip_suffix(" destroy -> graveyard"))
+            .map(String::from)
     };
-    m.field == "actions"
-        && moves_only_about(&part(true), ids)
-        && zone_replacement_explains(&part(false))
+    let kept: Vec<String> = r.iter().filter_map(|a| destroyed(a)).collect();
+    let auras: Vec<&str> = e.iter().filter_map(|a| moved_instead(a)).collect();
+    let explained = !kept.is_empty()
+        && auras.len() == e.len()
+        && auras.len() == kept.len()
+        && kept.iter().all(|h| auras.iter().any(|a| is_on(a, h)))
+        && r.iter().all(|a| {
+            destroyed(a).is_some()
+                || a.strip_prefix("unattach ")
+                    .is_some_and(|x| kept.iter().any(|h| is_on(x, h)))
+        });
+    explained.then_some(kept)
+}
+
+/// A "final zones" difference made only of the permanents in `kept`
+/// ([`kept_by_replacement`]) and what is still attached to them, on the battlefield, and of
+/// objects sent elsewhere.
+fn final_zones_with_kept(m: &Mismatch, kept: &[String], on: &Attached) -> bool {
+    m.field == "final zones"
+        && m.engine.as_object().is_some_and(|e| {
+            e.iter().all(|(k, z)| {
+                let with = |h: &String| h == k || on.contains(&(k.clone(), h.clone()));
+                (z == "battlefield" && kept.iter().any(with)) || ended_elsewhere(m, k)
+            })
+        })
 }
 
 /// Every difference is about one of `ids`.
@@ -421,19 +438,19 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             .mismatches
             .iter()
             .any(|m| exile_instead_of_graveyard(m, &exiling));
-    let repl_ids = replacement_ids(rec);
-    let moves = |m: &Mismatch| matches!(m.field.as_str(), "actions" | "final zones");
+    let on = attachments(rec);
     let triggers = |m: &Mismatch| matches!(m.field.as_str(), "triggered" | "stack order");
     // What a replacement demonstrably did in this loop: the differences in the abilities
     // that triggered are put down to it only then.
     let lichs_moved = lichs && out.mismatches.iter().any(library_instead_of_graveyard);
-    let both =
-        |m: &Mismatch| zr && (destroy_repl || umbra) && both_replacements_explain(m, &repl_ids);
-    let destruction_replaced = (destroy_repl || umbra)
-        && out
+    let mut kept: Vec<String> = Vec::new();
+    if destroy_repl || umbra {
+        let by_check = out
             .mismatches
             .iter()
-            .any(|m| moves(m) && moves_only_about(m, &repl_ids) || both(m));
+            .filter_map(|m| kept_by_replacement(m, &on));
+        kept.extend(by_check.flatten());
+    }
     let ms = std::mem::take(&mut out.mismatches);
     for m in ms {
         let why: Option<&'static str> = if lichs
@@ -451,20 +468,23 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             Some(SECTOR_ON_LEAVING)
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
-        } else if destroy_repl
-            && ((moves(&m) && moves_only_about(&m, &repl_ids))
-                || (destruction_replaced && triggers(&m)))
+        } else if !kept.is_empty()
+            && (kept_by_replacement(&m, &on).is_some()
+                || final_zones_with_kept(&m, &kept, &on)
+                || (!redirect && triggers(&m)))
         {
-            Some(ZONE_REPLACEMENT)
-        } else if zr && zone_replacement_explains(&m) || both(&m) {
+            // Abilities that see the Aura go trigger in the engine, those that see the
+            // permanent die in the reference. With a permanent sent elsewhere in the loop
+            // too, only the missing ones are put down to the replacements (below).
+            Some(if destroy_repl {
+                ZONE_REPLACEMENT
+            } else {
+                UMBRA_ARMOR
+            })
+        } else if zr && zone_replacement_explains(&m) {
             Some(ZONE_REPLACEMENT)
         } else if redirect && triggers(&m) && engine_subset(&m) {
             Some(ZONE_REPLACEMENT)
-        } else if umbra
-            && ((moves(&m) && moves_only_about(&m, &repl_ids))
-                || (destruction_replaced && triggers(&m)))
-        {
-            Some(UMBRA_ARMOR)
         } else {
             None
         };
@@ -472,5 +492,171 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             Some(w) => out.known.push((m, w)),
             None => out.mismatches.push(m),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mtg_engine::testing::*;
+    use mtg_engine::types::*;
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+
+    const KALITAS: &str = "Kalitas, Traitor of Ghet";
+
+    /// The settle loop after lethal damage to P0's Grizzly Bears, enchanted with `auras`, and
+    /// to P1's Hill Giant, enchanted with Pacifism, while P0 controls Force of Savagery (an
+    /// 8/0) and `others`: umbra armor keeps the Bears (CR 702.89a). Returns the record and
+    /// the ids of the Bears, the Giant, its Pacifism, Force of Savagery and `auras`.
+    fn umbra_armor_loop(auras: &[&str], others: &[&str]) -> (J, Vec<ObjectId>) {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P1, "Hill Giant");
+        let pacifism = t.battlefield(P0, "Pacifism");
+        let force = t.battlefield(P0, "Force of Savagery");
+        let mut ids = vec![bears, giant, pacifism, force];
+        ids.extend(auras.iter().map(|a| t.battlefield(P0, a)));
+        assert!(t.g.attach(pacifism, Entity::Object(giant)));
+        for a in &ids[4..] {
+            assert!(t.g.attach(*a, Entity::Object(bears)));
+        }
+        for o in others {
+            t.battlefield(P0, o);
+        }
+        t.g.recompute();
+        for id in [bears, giant] {
+            t.g.objects[id.0 as usize].damage = 3;
+        }
+        t.g.dirty = true;
+        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
+        let sink = recs.clone();
+        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
+            sink.lock().unwrap().push(r);
+        })));
+        t.settle();
+        mtg_engine::settle_export::set_sink(None);
+        assert!(t.on_battlefield(bears) && !t.on_battlefield(giant));
+        let gone = ids[4..].iter().filter(|a| !t.on_battlefield(**a)).count();
+        assert_eq!(gone, 1, "one Aura is destroyed instead of the Bears");
+        let rec = recs.lock().unwrap().remove(0);
+        (rec, ids)
+    }
+
+    fn explained(rec: &J) -> Outcome {
+        let mut out = super::super::compare_record(rec);
+        assert!(out.errors.is_empty(), "{:?}", out.errors);
+        explain(rec, &mut out);
+        out
+    }
+
+    #[test]
+    fn umbra_armor_and_a_zone_replacement_in_one_check_are_explained() {
+        for (auras, others, fields) in [
+            (vec!["Hyena Umbra"], vec![], vec!["actions"]),
+            // The Aura's own ability triggers as it's destroyed instead; no characteristics
+            // change, so the whole loop is compared.
+            (
+                vec!["Penumbra Umbra"],
+                vec![],
+                vec!["actions", "triggered", "final zones"],
+            ),
+            // Kalitas exiles the Giant in the same check (CR 614.6, 704.3).
+            (vec!["Hyena Umbra"], vec![KALITAS], vec!["actions"]),
+            // The Aura is exiled too.
+            (vec!["Hyena Umbra"], vec!["Rest in Peace"], vec!["actions"]),
+            // One Aura stays on the Bears; the whole loop is compared.
+            (
+                vec!["Pacifism", "Arrest"],
+                vec!["Umbra Mystic", KALITAS],
+                vec!["actions", "final zones"],
+            ),
+        ] {
+            let (rec, _) = umbra_armor_loop(&auras, &others);
+            let out = explained(&rec);
+            assert!(out.mismatches.is_empty(), "{others:?} {:?}", out.mismatches);
+            let known: BTreeSet<&str> = out.known.iter().map(|(m, _)| m.field.as_str()).collect();
+            assert_eq!(known, fields.into_iter().collect(), "{auras:?} {others:?}");
+        }
+    }
+
+    /// The same check with an engine bug in it, with and without Kalitas.
+    #[test]
+    fn an_engine_bug_beside_umbra_armor_stays_a_disagreement() {
+        let mv = |id: u32, cause: &str| {
+            json!({"a": "move", "object": id, "new": 900 + id, "from": "battlefield",
+                "to": "graveyard", "cause": cause})
+        };
+        for others in [vec![], vec![KALITAS]] {
+            let (rec, ids) = umbra_armor_loop(&["Hyena Umbra"], &others);
+            let [bears, giant, pacifism, force, aura] = ids[..] else {
+                panic!("{ids:?}");
+            };
+            // The check did nothing to `without`, and `more`.
+            let bug = |what: &str, without: Option<ObjectId>, more: Option<J>| {
+                let mut rec = rec.clone();
+                let steps = rec["steps"].as_array_mut().unwrap();
+                let check = steps.iter_mut().find(|s| s["at"] == "check").unwrap();
+                let actions = check["actions"].as_array_mut().unwrap();
+                let n = actions.len();
+                actions.retain(|a| without.is_none_or(|id| a["object"] != id.0));
+                assert_eq!(actions.len(), n - without.iter().count(), "{what}");
+                actions.extend(more);
+                let out = explained(&rec);
+                assert!(
+                    out.mismatches.iter().any(|m| m.field == "actions"),
+                    "{what}, beside {others:?}, is explained: {:?}",
+                    out.known
+                );
+            };
+            bug("the Aura stays", Some(aura), None);
+            bug("the Bears go too", None, Some(mv(bears.0, "destroy")));
+            let sba = |id: ObjectId| Some(mv(id.0, "state_based"));
+            bug("the Aura isn't destroyed", Some(aura), sba(aura));
+            bug("the Giant isn't destroyed", Some(giant), sba(giant));
+            bug("the Giant stays", Some(giant), None);
+            bug("Force of Savagery stays", Some(force), None);
+            bug("Pacifism stays attached", Some(pacifism), None);
+            bug("another Aura goes too", None, Some(mv(999, "destroy")));
+            bug("another Aura goes", Some(aura), Some(mv(999, "destroy")));
+            let counters = json!({"a": "counters", "object": 999, "counter": "x", "amount": 1});
+            bug("counters go", None, Some(counters));
+        }
+    }
+
+    /// Beside a permanent sent elsewhere, only abilities the engine lacks (those that would
+    /// have seen it die) are explained, and only the final zones the replacements gave.
+    #[test]
+    fn extra_triggers_and_zones_beside_both_replacements_stay_disagreements() {
+        let (rec, ids) = umbra_armor_loop(&["Hyena Umbra"], &[KALITAS]);
+        let (bears, giant) = (ids[0].0.to_string(), ids[1].0.to_string());
+        let stays = |field: &str, engine: &J, reference: &J| {
+            let mut out = super::super::compare_record(&rec);
+            out.mismatches.push(Mismatch {
+                step: "loop".into(),
+                field: field.into(),
+                engine: engine.clone(),
+                reference: reference.clone(),
+            });
+            explain(&rec, &mut out);
+            !out.mismatches.is_empty()
+        };
+        let dies = json!([[ids[1].0, 1, "when this creature dies, draw a card."]]);
+        for field in ["triggered", "stack order"] {
+            assert!(!stays(field, &json!([]), &dies));
+            assert!(stays(field, &dies, &json!([])));
+        }
+        let zones = |b: &str, g: &str| json!({&bears: b, &giant: g});
+        let reference = zones("graveyard", "graveyard");
+        assert!(!stays(
+            "final zones",
+            &zones("battlefield", "exile"),
+            &reference
+        ));
+        assert!(stays(
+            "final zones",
+            &zones("battlefield", "battlefield"),
+            &reference
+        ));
     }
 }

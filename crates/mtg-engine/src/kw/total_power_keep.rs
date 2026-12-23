@@ -80,8 +80,18 @@ fn keep_total_power(g: &mut Game, ctx: &mut Ctx, max: i32) {
             .filter(|o| o.controller == p && o.is_creature())
             .map(|o| o.id)
             .collect();
-        let candidates: Vec<Entity> = creatures.iter().map(|o| Entity::Object(*o)).collect();
-        let kept = if creatures.is_empty() {
+        // A creature that no choice within the total includes, even with every creature that
+        // has negative power, isn't offered.
+        let negative: i64 = creatures
+            .iter()
+            .map(|o| g.obj(*o).power().min(0) as i64)
+            .sum();
+        let candidates: Vec<Entity> = creatures
+            .iter()
+            .filter(|o| g.obj(**o).power().max(0) as i64 + negative <= max as i64)
+            .map(|o| Entity::Object(*o))
+            .collect();
+        let kept = if candidates.is_empty() {
             vec![]
         } else {
             let ans = g.ask(

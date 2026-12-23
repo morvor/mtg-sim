@@ -132,7 +132,19 @@ impl Game {
     /// Chooses modes and targets for a stack object as it's put on the stack. Returns
     /// false if a required choice can't be made (e.g. no legal targets).
     pub fn choose_modes_and_targets(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
-        let ok = self.choose_modes_and_targets_inner(id, body, ctx);
+        self.choose_spell_modes_and_targets(id, body, ctx, None)
+    }
+
+    /// [`Self::choose_modes_and_targets`] of a spell being cast, whose modes may have costs
+    /// to be paid with the others announced for it (`cost_choices::Announcing`).
+    pub(crate) fn choose_spell_modes_and_targets(
+        &mut self,
+        id: ObjectId,
+        body: &Body,
+        ctx: &mut Ctx,
+        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+    ) -> bool {
+        let ok = self.choose_modes_and_targets_inner(id, body, ctx, costs);
         // The differential harness's record of the announcement (inert unless recording).
         if crate::stack_export::recording() {
             crate::stack_export::announced(self, id, body, ctx, ok);
@@ -140,7 +152,13 @@ impl Game {
         ok
     }
 
-    fn choose_modes_and_targets_inner(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
+    fn choose_modes_and_targets_inner(
+        &mut self,
+        id: ObjectId,
+        body: &Body,
+        ctx: &mut Ctx,
+        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+    ) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
         if !crate::kw::choose_with_targets(self, id, body, ctx) {
@@ -157,11 +175,17 @@ impl Game {
                 .filter(|i| self.targets_possible(&modal.modes[*i].targets, ctx, id))
                 .filter(|i| crate::modal_history::may_choose(self, id, &modal.chooser, *i))
                 .collect();
-            // No mode can be chosen: nobody is asked; the spell can't be cast and a
-            // triggered ability is removed from the stack (CR 700.2a, 700.2b).
-            if available.is_empty() && min > 0 {
+            // The most of them that can be chosen together (CR 700.2d).
+            let most = crate::mode_players::most_together(self, modal, &available, max, ctx, id);
+            // No mode, or too few, can be chosen: nobody is asked; the spell can't be cast
+            // and a triggered ability is removed from the stack (CR 700.2a, 700.2b).
+            if min > 0 && (available.is_empty() || most < min && !modal.optional) {
                 return false;
             }
+            // Those offered: modes whose costs could be paid too (CR 118.3, 700.2h).
+            let (offered, most) = costs
+                .and_then(|(a, extra)| a.payable_modes(self, extra, modal, &available, min, most))
+                .unwrap_or_else(|| (available.clone(), most));
             let random = match &modal.chooser {
                 ModeChooser::Random => true,
                 ModeChooser::RandomUnless(c) => !self.eval_cond(c, ctx),
@@ -194,13 +218,9 @@ impl Game {
                         modes: modes.clone(),
                         // "You may choose two": or none.
                         min: if modal.optional { 0 } else { min },
-                        max: max.min(if modal.allow_repeat {
-                            u32::MAX
-                        } else {
-                            modes.len() as u32
-                        }),
+                        max: if most < min { 0 } else { most },
                         allow_repeat: modal.allow_repeat,
-                        available: available.clone(),
+                        available: offered.clone(),
                         pawprint_budget: match modal.chooser {
                             ModeChooser::Pawprints(budget) => Some(budget),
                             _ => None,
@@ -239,7 +259,7 @@ impl Game {
                         // 700.2b).
                         let want = min.max(1).min(max) as usize;
                         let mut v: Vec<usize> = Vec::new();
-                        for m in available.iter().copied() {
+                        for m in offered.iter().copied() {
                             if v.len() >= want {
                                 break;
                             }
@@ -258,7 +278,7 @@ impl Game {
                         if modal.allow_repeat && !modal.different_players && !v.is_empty() {
                             let mut i = 0;
                             while (v.len() as u32) < min {
-                                v.push(available[i % available.len()]);
+                                v.push(offered[i % offered.len()]);
                                 i += 1;
                             }
                         }
@@ -1163,18 +1183,38 @@ impl Game {
                     })
                 });
             }
-            let max = spec_max.min(cands.len() as u32);
             if (cands.len() as u32) < min {
                 return None;
             }
             // Targets that must have a relationship with each other: a group of the
-            // required size must exist (CR 601.2c).
+            // required size must exist, and a candidate that no legal group includes isn't
+            // one to choose (CR 601.2c).
             if let Some(grp) = &spec.together {
+                // Listed in an order that doesn't depend on seats: a default answer takes
+                // the first ones listed.
+                self.sort_apnap(&mut cands);
                 crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
+                crate::target_groups::retain_choosable(
+                    self,
+                    grp,
+                    &mut cands,
+                    min as usize,
+                    spec_max as usize,
+                    ctx,
+                );
             }
+            // As many as can be chosen together ("with different names").
+            let max = spec_max.min(cands.len() as u32);
+            let most = crate::target_groups::most_of(
+                self,
+                spec.together.as_slice(),
+                &cands,
+                max as usize,
+                ctx,
+            ) as u32;
             slot_cands[i] = cands.clone();
-            slot_max[i] = max;
-            let picked = if max == 0 {
+            slot_max[i] = most;
+            let picked = if most == 0 {
                 vec![]
             } else if spec.random {
                 // "target ... chosen at random": nobody chooses.
@@ -1182,42 +1222,38 @@ impl Game {
                 let mut v = cands.clone();
                 self.sort_apnap(&mut v);
                 v.shuffle(&mut self.rng);
-                v.truncate(max as usize);
+                v.truncate(most as usize);
                 v
             } else {
-                match self.ask(
+                self.ask_targets(
                     chooser,
-                    Decision::ChooseTargets {
-                        source: stack_obj,
-                        text: spec.text.clone(),
-                        candidates: cands.clone(),
-                        min,
-                        max,
-                    },
-                ) {
-                    Answer::Entities(v)
-                        if v.len() as u32 >= min
-                            && v.len() as u32 <= max
-                            && v.iter().all(|e| cands.contains(e))
-                            && distinct(&v) =>
-                    {
-                        v
-                    }
-                    _ => cands
-                        .iter()
-                        .copied()
-                        .take(min.max(if min == 0 { 0 } else { 1 }) as usize)
-                        .collect(),
-                }
+                    stack_obj,
+                    &spec.text,
+                    cands.clone(),
+                    min,
+                    (most, max),
+                )
             };
             out[i] = match &spec.together {
-                Some(grp) => {
-                    // Targets that don't go together are replaced by a group found among
-                    // the candidates in an order that doesn't depend on seats.
-                    let mut ordered = cands.clone();
-                    self.sort_apnap(&mut ordered);
-                    crate::target_groups::fit(self, grp, picked, &ordered, min as usize, ctx)?
-                }
+                // Targets that don't go together: those that can be part of a group that
+                // does stay, and the player chooses the rest of it.
+                Some(grp) => crate::target_groups::fit(
+                    self,
+                    grp,
+                    picked,
+                    &cands,
+                    min as usize,
+                    ctx,
+                    &mut |g, mut c, lo, hi| {
+                        if spec.random {
+                            use rand::seq::SliceRandom;
+                            c.shuffle(&mut g.rng);
+                            c.truncate(hi as usize);
+                            return c;
+                        }
+                        g.ask_targets(chooser, stack_obj, &spec.text, c, lo, (hi, hi))
+                    },
+                )?,
                 None => picked,
             };
         }
@@ -1227,6 +1263,42 @@ impl Game {
             players.clear();
         }
         Some((out, players))
+    }
+
+    /// Asks `chooser` for `min` to `most` of the candidates as targets of `stack_obj`: as
+    /// many as can go together. An answer of more, up to `max`, is returned as it is, for
+    /// the caller to fit (as `ask_entities_together` does); any other answer is replaced by
+    /// the first ones listed (at least one, if any must be chosen).
+    fn ask_targets(
+        &mut self,
+        chooser: PlayerId,
+        stack_obj: ObjectId,
+        text: &str,
+        cands: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
+        let answer = self.ask(
+            chooser,
+            Decision::ChooseTargets {
+                source: stack_obj,
+                text: text.to_string(),
+                candidates: cands.clone(),
+                min,
+                max: most,
+            },
+        );
+        match answer {
+            Answer::Entities(v)
+                if v.len() as u32 >= min
+                    && v.len() as u32 <= max
+                    && v.iter().all(|e| cands.contains(e))
+                    && distinct(&v) =>
+            {
+                v
+            }
+            _ => cands.into_iter().take(min as usize).collect(),
+        }
     }
 
     /// CR 601.2c: "If any effects say that an object or player must be chosen as a
@@ -1279,6 +1351,28 @@ impl Game {
                 else {
                     continue;
                 };
+                // Targets that must go together still do with that one: the player chooses
+                // others for those that can't.
+                if let Some(grp) = &specs[i].together {
+                    let bounds = (self.target_min(&specs[i], ctx), maxes[i] as usize);
+                    let v = crate::target_groups::including(
+                        self,
+                        grp,
+                        e,
+                        &out[i],
+                        &cands[i],
+                        bounds,
+                        ctx,
+                        &mut |g, c, lo, hi| {
+                            g.ask_targets(chooser, stack_obj, &specs[i].text, c, lo, (hi, hi))
+                        },
+                    );
+                    let Some(v) = v else {
+                        continue;
+                    };
+                    out[i] = v;
+                    break;
+                }
                 if (out[i].len() as u32) < maxes[i] {
                     out[i].push(e);
                 } else if let Some(j) = out[i].iter().position(|x| !fits(self, x)) {

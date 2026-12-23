@@ -20,7 +20,7 @@ use mtg_engine::*;
 #[test]
 fn sculpting_steel_copying_mox_diamond_enters_as_the_mox_its_effect_puts_there() {
     cr!("707.5", "616.1c", "614.12", "614.6");
-    interp!("copy-effect-stays-through-the-copys-own-instead");
+    interp!("instead-of-entering-keeps-the-copy");
     supported("Mox Diamond");
     for discard in [true, false] {
         let mut t = TestGame::new(2);
@@ -47,7 +47,7 @@ fn sculpting_steel_copying_mox_diamond_enters_as_the_mox_its_effect_puts_there()
 #[test]
 fn vesuva_copying_lotus_vale_enters_tapped_as_the_land_its_effect_puts_there() {
     cr!("707.5", "616.1c", "614.12", "614.6");
-    interp!("copy-effect-stays-through-the-copys-own-instead");
+    interp!("instead-of-entering-keeps-the-copy");
     supported("Vesuva");
     supported("Lotus Vale");
     let mut t = TestGame::new(2);
@@ -99,7 +99,7 @@ fn cursed_mirror_becoming_a_creature_mox_diamond_as_it_enters_is_that_mox() {
     // battlefield until end of turn, except it has haste." March of the Machines makes Mox
     // Diamond a 0/0 creature, and each player's Glorious Anthem a 1/1.
     cr!("707.5", "614.12", "614.6");
-    interp!("copy-effect-stays-through-the-copys-own-instead");
+    interp!("instead-of-entering-keeps-the-copy");
     ruling!(
         "Cursed Mirror",
         "abilities of the copied creature will also work."
@@ -133,7 +133,7 @@ fn a_back_face_with_such_an_effect_is_still_the_face_up() {
     // The same for the face a double-faced card enters with. (No card has such an effect
     // on its back face.)
     cr!("614.12", "614.6");
-    interp!("copy-effect-stays-through-the-copys-own-instead");
+    interp!("instead-of-entering-keeps-the-copy");
     for (layout, etb) in [
         (
             Layout::Transform,

@@ -11,7 +11,8 @@ use crate::oracle::effects::{parse_simple, Builder};
 use crate::oracle::phrases::end;
 
 fn unless_you_pay_energy_amount(l: &str, b: &mut Builder) -> Option<Effect> {
-    let (eff, amount) = end(l).rsplit_once(" unless you pay an amount of {e} equal to ")?;
+    let unless = " unless you pay an amount of {e} equal to ";
+    let (eff, amount) = super::delayed_grammar::split_payment(end(l), unless)?;
     let (before, eff) = match eff.rsplit_once(", then ") {
         Some((before, eff)) => (Some(parse_simple(before, b)?), eff),
         None => (None, eff),

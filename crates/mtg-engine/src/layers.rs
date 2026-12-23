@@ -798,16 +798,6 @@ impl Game {
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
         self.collect_statics();
-        let mut affected: Vec<((ObjectId, u64), Vec<ObjectId>)> = st
-            .started
-            .into_iter()
-            .filter_map(|(k, v)| match k {
-                EffKey::Static(src, uid) => Some(((src, uid), v)),
-                _ => None,
-            })
-            .collect();
-        affected.sort();
-        self.statics.continuous_affected = Arc::new(affected);
         self.compute_player_effects();
         if side_effects {
             // CR 401.5: the revealed top cards of libraries.
@@ -1990,6 +1980,18 @@ impl Game {
                         }
                     }
                     continue;
+                }
+                // "Each creature you control can't be blocked as long as defending player
+                // controls an artifact land", with several defending players: checked for
+                // each attacking creature.
+                if let (Some(c), StaticEffect::Restriction(r)) = (&s.condition, &s.effect) {
+                    if let Some(r) = crate::defending_player::per_attacker(self, c, r) {
+                        if crate::defending_player::applies(self, &r, &Ctx::new(Some(id), ctl)) {
+                            crate::structure::record(a, &o.chars.name, "static");
+                        }
+                        st.restrictions.push((id, ctl, r));
+                        continue;
+                    }
                 }
                 if let Some(c) = &s.condition {
                     if !self.eval_cond(c, &Ctx::new(Some(id), o.controller)) {

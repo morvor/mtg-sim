@@ -194,7 +194,7 @@ fn half_symbol(h: Half) -> ManaSymbol {
 }
 
 /// The hybrid reduction symbols that apply to casting `spell`, in the order
-/// [`Game::base_total_cost`] applies them.
+/// [`Game::total_cost_and_x`] applies them.
 fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaSymbol> {
     let mut out = Vec::new();
     let o = g.obj(spell);
@@ -212,9 +212,9 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
             ) = &s.effect
             {
                 // Only a reduction that applies (its condition, CR 601.2f), as in
-                // `base_total_cost`.
+                // `total_cost_and_x`.
                 let ctx = Ctx::new(Some(spell), p);
-                if crate::spell_costs::own_change_applies(g, spell, s, cm, &ctx) {
+                if crate::spell_costs::own_change_applies(g, spell, &o.chars, s, cm, &ctx) {
                     push(mana);
                 }
             }
@@ -237,7 +237,7 @@ fn hybrid_reduction_symbols(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ManaS
 
 /// CR 118.7e, 601.2f: as the total cost of `spell` is determined, its controller chooses
 /// a half of each hybrid mana symbol by which the cost is reduced. The choices are
-/// recorded on the spell for [`Game::base_total_cost`].
+/// recorded on the spell for [`Game::total_cost_and_x`].
 pub fn choose_reduction_halves(g: &mut Game, p: PlayerId, spell: ObjectId) {
     for (i, s) in hybrid_reduction_symbols(g, p, spell)
         .into_iter()
@@ -363,22 +363,24 @@ pub(crate) fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16)
 /// paying. The cost is rewritten accordingly; paying 2 life for a Phyrexian symbol
 /// becomes a life payment. The first option leaves the choice to the automatic payment.
 pub fn choose_payment_ways(g: &mut Game, p: PlayerId, source: Option<ObjectId>, cost: &mut Cost) {
-    choose_payment_ways_for(g, p, source, None, cost)
+    choose_payment_ways_for(g, p, source, None, cost);
 }
 
 /// [`choose_payment_ways`] for the cost of the spell or ability `announced` on the stack:
 /// its Phyrexian symbols are paid the way announced as it was proposed
-/// ([`announce_phyrexian`]).
+/// ([`announce_phyrexian`]). Returns how much of the cost's mana an effect lets be paid with
+/// life instead (K'rrik, Son of Yawgmoth: "It changes only how you may pay those costs."):
+/// that mana is still part of the total cost, unlike a Phyrexian symbol announced as 2 life.
 pub fn choose_payment_ways_for(
     g: &mut Game,
     p: PlayerId,
     source: Option<ObjectId>,
     announced: Option<ObjectId>,
     cost: &mut Cost,
-) {
+) -> u32 {
     let life_for = crate::payment_rules::life_for_mana(g, p);
     let Some(mana) = cost.mana.as_mut() else {
-        return;
+        return 0;
     };
     // The ways announced for the cost's Phyrexian symbols as the spell was proposed
     // (CR 601.2b), in order. A colored cost reduction may have removed some of those
@@ -419,6 +421,7 @@ pub fn choose_payment_ways_for(
     // the player pay with life.
     let mut life = 0;
     let mut other_life = 0;
+    let mut mana_as_life = 0;
     let mut out: Vec<ManaSymbol> = Vec::new();
     let mut k = 0usize;
     for s in mana.symbols.clone() {
@@ -465,6 +468,8 @@ pub fn choose_payment_ways_for(
             life += 2;
         } else {
             other_life += life_option.unwrap_or(0);
+            // One mana of its color (the half chosen of a hybrid symbol).
+            mana_as_life += 1;
         }
     }
     let mut m = ManaCost::default();
@@ -483,6 +488,7 @@ pub fn choose_payment_ways_for(
     if let (Some(s), true) = (source, life > 0) {
         crate::kw::compleated::record_phyrexian_life(g, s, (life / 2) as u32);
     }
+    mana_as_life
 }
 
 /// The way `i` announced for the Phyrexian symbol `s` stands for (CR 601.2b) as an option
@@ -698,14 +704,19 @@ pub fn spend_any_type(g: &Game, p: PlayerId, spell: ObjectId, cost: &mut Cost) {
 /// ([`ManaSymbol::PhyrexianAny`]), and one that `p` may pay with life rather than mana of
 /// its color still with that life ([`ManaSymbol::AnyType`]). The permission "doesn't change
 /// that cost" (CR 609.4b): no symbol becomes generic mana, so what pays only generic mana
-/// (delve, improvise, CR 702.66a, 702.126a) still can't pay it.
-pub fn pay_with_any_mana(_g: &Game, _p: PlayerId, cost: &mut Cost, any_type: bool) {
+/// (delve, improvise, CR 702.66a, 702.126a) still can't pay it. A player who may spend other
+/// mana "only as though it were colorless mana" gets no more from the permission than paying
+/// {C} with any mana ([`crate::kw::spend_rules::limits_other_mana`]).
+pub fn pay_with_any_mana(g: &Game, p: PlayerId, cost: &mut Cost, any_type: bool) {
+    let limited = crate::kw::spend_rules::limits_other_mana(g, p);
     let Some(m) = cost.mana.as_mut() else {
         return;
     };
     for s in m.symbols.iter_mut() {
         if let Some(any) = s.paid_with_any_mana_by() {
-            *s = any;
+            if !limited {
+                *s = any;
+            }
         } else if any_type && matches!(s, ManaSymbol::Colorless) {
             *s = ManaSymbol::AnyTypeColorless;
         }

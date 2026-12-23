@@ -177,8 +177,7 @@ pub fn rename_uids(s: &str) -> String {
     static FIELD: OnceLock<Regex> = OnceLock::new();
     static KEY: OnceLock<Regex> = OnceLock::new();
     // `uid: N`, `ability: N`, `ability_uid: N`, and `(.., ObjectId(n), N)` (abilities of
-    // objects: `activated`, `state_triggers_active`, `power_up_activations`, the keys of
-    // `continuous_affected` and of look-backs' `static_affected`).
+    // objects: `activated`, `state_triggers_active`, `power_up_activations`).
     let field = FIELD.get_or_init(|| {
         Regex::new(r"\b(uid|ability|ability_uid|key): (\d+)|(ObjectId\(\d+\)), (\d+)\)").unwrap()
     });
@@ -521,9 +520,12 @@ impl AgentState {
             Decision::ChooseCastingMethod { options, .. } => {
                 Answer::Index(self.rng.gen_range(0..options.len().max(1)))
             }
-            Decision::OptionalCost { repeatable, .. } => {
+            Decision::OptionalCost {
+                repeatable, max, ..
+            } => {
                 if *repeatable {
-                    Answer::Number(self.rng.gen_range(0..=2))
+                    let most = max.map_or(2, |m| i64::from(m).min(2));
+                    Answer::Number(self.rng.gen_range(0..=most))
                 } else {
                     Answer::Bool(self.rng.gen_bool(0.5))
                 }

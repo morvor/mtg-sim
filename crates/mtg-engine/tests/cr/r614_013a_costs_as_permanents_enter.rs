@@ -239,56 +239,24 @@ fn a_land_entering_with_mox_diamond_isnt_discarded_for_it() {
     }
 }
 
-/// P0 discards Loxodon Smiter ("If a spell or ability an opponent controls causes you to
-/// discard this card, put it onto the battlefield instead of putting it into your
-/// graveyard") and a land to P1's Mind Rot, and the Smiter enters as a copy of Mox Diamond
-/// (Infinite Reflection on one that Ensoul Artifact made a creature), with a Plains left in
-/// P0's hand or not.
-fn moxodon(t: &mut TestGame, plains: bool) {
-    for name in ["Loxodon Smiter", "Infinite Reflection", "Ensoul Artifact"] {
-        supported(name);
-    }
-    let mox = t.battlefield(P0, "Mox Diamond");
-    for name in ["Ensoul Artifact", "Infinite Reflection"] {
-        let aura = t.battlefield(P0, name);
-        t.g.attach(aura, obj(mox));
-        t.g.recompute();
-    }
-    t.settle();
-    let smiter = t.hand(P0, "Loxodon Smiter");
-    let forest = t.hand(P0, "Forest");
-    if plains {
-        t.hand(P0, "Plains");
-    }
-    t.set_step(P1, Step::PrecombatMain);
-    t.answer_choose(P0, &[obj(smiter), obj(forest)]);
-    t.answer_yes(P0, true);
-    cast(t, P1, "Mind Rot", &[Entity::Player(P0)]);
-    t.resolve_all();
-    assert!(t.in_graveyard(P0, "Forest"));
-}
-
 #[test]
-fn a_land_discarded_with_a_card_isnt_discarded_again_for_its_entering() {
-    // An official answer to this very question (Callum Milne, Rules NetRep, August 4, 2015,
-    // https://apps.magicjudges.org/forum/topic/19866/): "The land has already been chosen
-    // to be discarded to Mind Rot, and so cannot also be chosen to be discarded for the
-    // Moxodon's ability. Norin will have to discard some other land card if he wants to
-    // keep the Moxodon; if Norin does not have another land card he's willing to discard,
-    // he's going to be unable to fill the Moxodon's requirement and end up with nothing on
-    // the battlefield and both a land and Smiter in the graveyard."
-    cr!("614.13a");
-    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
-    let mut t = TestGame::new(2);
-    moxodon(&mut t, false);
-    assert!(t.in_graveyard(P0, "Loxodon Smiter"), "{}", t.dump_log());
-    assert_eq!(t.named_on_battlefield("Mox Diamond").len(), 1);
-
-    let mut t = TestGame::new(2);
-    moxodon(&mut t, true);
-    assert!(t.in_graveyard(P0, "Plains"), "{}", t.dump_log());
-    assert!(!t.in_graveyard(P0, "Loxodon Smiter"));
-    assert_eq!(t.named_on_battlefield("Mox Diamond").len(), 2);
+fn a_creature_card_entering_with_indominus_rex_isnt_discarded_for_it() {
+    cr!("614.13a", "614.12a");
+    // "As Indominus Rex enters, discard any number of creature cards. ..."
+    supported("Indominus Rex, Alpha");
+    for order in 0..2 {
+        let mut t = TestGame::new(2);
+        let rex = t.hand(P0, "Indominus Rex, Alpha");
+        let bird = t.hand(P0, "Wind Drake");
+        let angel = t.hand(P0, "Serra Angel");
+        t.answer_choose(P0, &[obj(angel)]);
+        enter_together(&mut t, &[[rex, bird], [bird, rex]][order]);
+        assert_eq!(offered(&t, "iscard"), [["Serra Angel"]], "{}", t.dump_log());
+        assert!(t.on_battlefield(bird) && t.in_graveyard(P0, "Serra Angel"));
+        for (kind, n) in [("flying", 1), ("vigilance", 1), ("trample", 0)] {
+            assert_eq!(t.counters(rex, kind), n, "{kind}: {}", t.dump_log());
+        }
+    }
 }
 
 #[test]
@@ -361,7 +329,7 @@ fn an_effect_replacing_a_death_can_choose_a_creature_that_would_die_at_the_same_
     cast(&mut t, P0, "Day of Judgment", &[]);
     t.resolve_all();
     // Neither dies, so each can get the counter put instead of the other's death.
-    let offered = offered(&t, "Choose");
+    let offered = offered(&t, "Put a +1/+1 counter on");
     assert_eq!(offered, [["Grizzly Bears", "Hill Giant"]; 2]);
     assert_eq!([t.pt(bears), t.pt(giant)], [(3, 3), (4, 4)]);
 }

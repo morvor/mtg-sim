@@ -303,7 +303,6 @@ impl Renderer<'_> {
                 "the number of players who have lost the game".into()
             }
             "vote: votes for it" => "the number of votes for it".into(),
-            "heal: damage marked on it" => "the damage marked on it".into(),
             n if n == crate::kw::spell_cost_grammar::OWN_TARGETS => {
                 "the number of targets it has".into()
             }
@@ -892,7 +891,7 @@ impl Renderer<'_> {
 
 /// The cost of "you may pay [cost] any number of times" with the times counted as X:
 /// a payment repeated until the player declines, counted, then X set to the count.
-fn paid_any_number_of_times(e: &Effect) -> Option<&Cost> {
+pub(super) fn paid_any_number_of_times(e: &Effect) -> Option<&Cost> {
     let Effect::Seq(v) = e else {
         return None;
     };
@@ -1324,10 +1323,9 @@ impl Renderer<'_> {
                 {
                     return None;
                 }
-                Some(super::players::decline(
-                    format!("{} of them", number_word(*n)),
-                    case,
-                ))
+                let group = self.known_group(&Sel::Var(*g));
+                let s = format!("{} of {group}", number_word(*n));
+                Some(super::players::decline(s, case))
             }
             // "Search your library and graveyard for five cards and exile the rest": each
             // zone searched, without what was found.

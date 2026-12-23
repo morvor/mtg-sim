@@ -152,6 +152,31 @@ fn saddled_lasts_until_end_of_turn_or_until_it_leaves_the_battlefield() {
 }
 
 #[test]
+fn it_stops_being_saddled_in_a_cleanup_step_that_doesnt_remove_its_damage() {
+    cr!("702.171b", "514.2");
+    ruling!(
+        "Giant Beaver",
+        "It won’t stop being saddled until the turn ends or it leaves the battlefield."
+    );
+    // Case of the Market Melee: "Damage isn't removed from creatures during cleanup steps."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Case of the Market Melee");
+    let beaver = t.battlefield(P0, "Giant Beaver");
+    let giant = t.battlefield(P0, "Hill Giant");
+    saddle(&mut t, beaver, &[giant]);
+    t.lands(P0, "Mountain", 1);
+    let shock = t.hand(P0, "Shock");
+    t.cast(P0, shock).target(beaver).go();
+    t.resolve();
+    t.advance_to(P0, Step::End);
+    assert!(is_saddled(&t.g, beaver));
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(t.obj_now(beaver).damage, 2);
+    assert!(!is_saddled(&t.g, beaver));
+}
+
+#[test]
 fn a_copy_of_a_saddled_mount_isnt_saddled() {
     cr!("702.171b", "707.2");
     ruling!(
