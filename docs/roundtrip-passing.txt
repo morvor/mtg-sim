@@ -5176,6 +5176,7 @@ Cunning Geysermage
 Cunning Giant
 Cunning Lethemancer
 Cunning Maneuver
+Cunning Rhetoric
 Cunning Sparkmage
 Cunning Strike
 Cunning Survivor
@@ -15423,6 +15424,7 @@ Mikaeus, the Unhallowed
 Mikey & Leo, Chaos & Order
 Mikey & Mona, Mutant Sitters
 Mikokoro, Center of the Sea
+Mila, Crafty Companion // Lukka, Wayward Bonder
 Mild-Mannered Librarian
 Miles "Tails" Prower
 Militant Angel
@@ -16895,6 +16897,7 @@ Oath of Chandra
 Oath of Eorl
 Oath of Gideon
 Oath of Jace
+Oath of Kaya
 Oath of Lieges
 Oath of Liliana
 Oath of Scholars
@@ -17610,6 +17613,7 @@ Part the Veil
 Part the Waterveil
 Parting Gust
 Parting Thoughts
+Party Dude
 Party Thrasher
 Pashalik Mons
 Passageway Seer
@@ -18514,6 +18518,7 @@ Projektor Inspector
 Prologue to Phyresis
 Promise of Aclazotz // Foul Rebirth
 Promise of Bunrei
+Promise of Loyalty
 Promise of Power
 Promise of Tomorrow
 Promised Kannushi

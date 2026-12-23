@@ -1147,12 +1147,9 @@ fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKin
             source: ctx.source,
         })
         .collect();
-    let exiled: Vec<ObjectId> = g
-        .move_objects(moves)
-        .into_iter()
-        .flatten()
-        .filter(|c| g.obj(*c).zone == Zone::Exile)
-        .collect();
+    // (They're exiled as the permanent enters, `entry_actions.rs`; until then they're the
+    // cards in the graveyards.)
+    let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
     if exiled.len() != 2 {
         return;
     }

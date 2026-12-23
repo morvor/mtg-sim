@@ -1,8 +1,10 @@
 //! CR 614.12–614.14: replacement effects that modify how permanents enter the
 //! battlefield, objects that change zones while applying them, and linked exile.
 
+use crate::r506_common::custom_card;
 use crate::r609_common::*;
 use mtg_engine::ability::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::*;
 use mtg_engine::replacement::{EtbInfo, MoveEv};
@@ -487,6 +489,198 @@ fn the_same_object_cant_be_chosen_twice() {
     let n = t.counters(e, counters::PLUS1);
     assert!(n == 3 || n == 5, "got {n} counters");
     assert!(!t.on_battlefield(bear));
+}
+
+/// What replaces a land's entering, or is done as an enchantment enters, can't use an object
+/// that is leaving or entering at the same time either.
+#[test]
+fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_it() {
+    // Lotus Vale: "If this land would enter, sacrifice two untapped lands instead. If you
+    // do, put this land onto the battlefield. If you don't, put it into its owner's
+    // graveyard." Overlaid Terrain: "As this enchantment enters, sacrifice all lands you
+    // control." Either enters as a Forest returns to its owner's hand: the Forest is still
+    // on the battlefield, but it can't be sacrificed.
+    cr!("614.13a", "614.6", "614.1c");
+    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    for name in ["Lotus Vale", "Overlaid Terrain"] {
+        for leaving_first in [true, false] {
+            // (With one other land, Lotus Vale can't be put onto the battlefield.)
+            for others in [2, 1] {
+                let mut t = TestGame::new(2);
+                let forest = t.battlefield(P0, "Forest");
+                let lands: Vec<ObjectId> =
+                    (0..others).map(|_| t.battlefield(P0, "Swamp")).collect();
+                let card = t.hand(P0, name);
+                let leave = MoveEv {
+                    to: Zone::Hand(P0),
+                    etb: EtbInfo::default(),
+                    ..to_battlefield(forest, P0)
+                };
+                let mut moves = vec![leave, to_battlefield(card, P0)];
+                if !leaving_first {
+                    moves.reverse();
+                }
+                t.answer_choose(P0, &[Entity::Object(forest), Entity::Object(lands[0])]);
+                t.g.move_objects(moves);
+                t.settle();
+                let case = format!("{name}, {leaving_first}, {others} other lands");
+                assert_eq!(t.zone(t.g.current(forest)), Zone::Hand(P0), "{case}");
+                for l in &lands {
+                    assert_eq!(t.zone(t.g.current(*l)), Zone::Graveyard(P0), "{case}");
+                }
+                let enters = name == "Overlaid Terrain" || others == 2;
+                assert_eq!(
+                    t.named_on_battlefield(name).len(),
+                    enters as usize,
+                    "{case}"
+                );
+                assert_eq!(t.in_graveyard(P0, name), !enters, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_land_card_entering_with_mox_diamond_cant_be_discarded_for_it() {
+    // Mox Diamond: "If this artifact would enter, you may discard a land card instead. If
+    // you do, put this artifact onto the battlefield. If you don't, put it into its owner's
+    // graveyard." It enters from the hand with a Forest: only another land card can be
+    // discarded, and with none its controller isn't offered to.
+    cr!("614.13a", "614.6", "608.2d");
+    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    for with_swamp in [true, false] {
+        for mox_first in [true, false] {
+            let mut t = TestGame::new(2);
+            let mox = t.hand(P0, "Mox Diamond");
+            let forest = t.hand(P0, "Forest");
+            if with_swamp {
+                t.hand(P0, "Swamp");
+            }
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[Entity::Object(forest)]);
+            let mut moves = vec![to_battlefield(mox, P0), to_battlefield(forest, P0)];
+            if !mox_first {
+                moves.reverse();
+            }
+            t.g.move_objects(moves);
+            t.settle();
+            let case = format!("with a Swamp: {with_swamp}, {mox_first}");
+            let offered = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::YesNo { .. });
+            assert_eq!(t.asked().iter().any(offered), with_swamp, "{case}");
+            assert_eq!(t.named_on_battlefield("Forest").len(), 1, "{case}");
+            assert_eq!(t.in_graveyard(P0, "Swamp"), with_swamp, "{case}");
+            assert_eq!(
+                t.named_on_battlefield("Mox Diamond").len(),
+                with_swamp as usize,
+                "{case}"
+            );
+            assert_eq!(t.in_graveyard(P0, "Mox Diamond"), !with_swamp, "{case}");
+        }
+    }
+}
+
+/// CR 614.13a: a cost paid as a permanent enters, or cards discarded, can't use an object
+/// entering or leaving at the same time.
+#[test]
+fn what_moves_with_an_entering_creature_cant_pay_for_its_entering() {
+    cr!("614.13a", "614.1c", "118.3");
+    // A custom creature: "As this creature enters, you may [cost]. If you do, it enters with
+    // two +1/+1 counters on it." The Bears go to their owner's hand (from the hand: to the
+    // graveyard) as it enters; only a Hill Giant can be used.
+    for (cost, from) in [
+        ("sacrifice a creature", Zone::Battlefield),
+        (
+            "exile a creature card from your graveyard",
+            Zone::Graveyard(P0),
+        ),
+        ("discard a creature card", Zone::Hand(P0)),
+    ] {
+        let text = format!(
+            "As this creature enters, you may {cost}. If you do, it enters with two +1/+1 \
+             counters on it."
+        );
+        let put = |t: &mut TestGame, name: &str| match from {
+            Zone::Battlefield => t.battlefield(P0, name),
+            Zone::Hand(_) => t.hand(P0, name),
+            _ => t.graveyard(P0, name),
+        };
+        for with_giant in [true, false] {
+            let mut t = TestGame::new(2);
+            let bears = put(&mut t, "Grizzly Bears");
+            let giant = with_giant.then(|| put(&mut t, "Hill Giant"));
+            let def = custom_card("Test Ooze", "Creature — Ooze", Some((2, 2)), &text);
+            let ooze = t.custom(P0, def, Zone::Hand(P0));
+            let to = match from {
+                Zone::Hand(_) => Zone::Graveyard(P0),
+                _ => Zone::Hand(P0),
+            };
+            let leave = MoveEv {
+                to,
+                etb: EtbInfo::default(),
+                ..to_battlefield(bears, P0)
+            };
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[Entity::Object(bears)]);
+            t.g.move_objects(vec![leave, to_battlefield(ooze, P0)]);
+            t.settle();
+            let case = format!("{cost}, with a Hill Giant: {with_giant}");
+            assert_eq!(t.zone(bears), to, "{case}");
+            let ooze = t.named_on_battlefield("Test Ooze")[0];
+            assert_eq!(t.counters(ooze, "+1/+1"), 2 * with_giant as u32, "{case}");
+            match giant {
+                Some(giant) => assert_ne!(t.zone(giant), from, "{case}"),
+                // The player isn't asked whether to pay what can't be paid.
+                None => assert!(t.asked().is_empty(), "{case}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn cards_entering_with_a_permanent_arent_discarded_as_it_enters() {
+    // Indominus Rex, Alpha: "As Indominus Rex enters, discard any number of creature cards.
+    // It enters with a flying counter on it if a card discarded this way has flying. ..."
+    // Heightened Awareness: "As this enchantment enters, discard your hand." A custom
+    // creature: "As this creature enters, discard a card." A Serra Angel enters from the
+    // hand with it (Ugin, the Spirit Dragon: "put up to seven permanent cards from your hand
+    // onto the battlefield").
+    cr!("614.13a", "614.1c");
+    interp!("entering-cards-arent-discarded-with-the-hand");
+    for name in ["Indominus Rex, Alpha", "Heightened Awareness", "Test Ooze"] {
+        for angel_first in [true, false] {
+            let mut t = TestGame::new(2);
+            let card = if name == "Test Ooze" {
+                let text = "As this creature enters, discard a card.";
+                let def = custom_card(name, "Creature — Ooze", Some((2, 2)), text);
+                t.custom(P0, def, Zone::Hand(P0))
+            } else {
+                t.hand(P0, name)
+            };
+            let angel = t.hand(P0, "Serra Angel");
+            let hawk = t.hand(P0, "Vampire Nighthawk");
+            if name == "Indominus Rex, Alpha" {
+                t.answer_choose(P0, &[Entity::Object(hawk)]);
+            }
+            let mut moves = vec![to_battlefield(card, P0), to_battlefield(angel, P0)];
+            if angel_first {
+                moves.reverse();
+            }
+            t.g.move_objects(moves);
+            assert_eq!(t.zone(angel), Zone::Battlefield, "{name}, {angel_first}");
+            assert!(t.in_graveyard(P0, "Vampire Nighthawk"));
+            if name == "Indominus Rex, Alpha" {
+                // Only the Nighthawk ("Flying, deathtouch, lifelink") is offered.
+                let offered = t.asked().into_iter().find_map(|(_, d)| match d {
+                    Decision::ChooseEntities { candidates, .. } => Some(candidates),
+                    _ => None,
+                });
+                assert_eq!(offered, Some(vec![Entity::Object(hawk)]), "{angel_first}");
+                let rex = t.named_on_battlefield(name)[0];
+                assert_eq!(t.counters(rex, "deathtouch"), 1);
+                assert_eq!(t.counters(rex, "vigilance"), 0);
+            }
+        }
+    }
 }
 
 #[test]

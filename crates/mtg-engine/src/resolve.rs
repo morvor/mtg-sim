@@ -28,7 +28,10 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        if ctx.entering.is_some() && self.effect_on_entering_object(e, ctx) {
+        if ctx.entering.is_some()
+            && (self.effect_on_entering_object(e, ctx)
+                || crate::entry_actions::instruct(self, e, ctx))
+        {
             return;
         }
         // CR 611.2b: the "for as long as" duration of the continuous effect this
@@ -735,11 +738,8 @@ impl Game {
                 crate::dig_steps::note_taken(ctx, &stayed);
                 let mut moves = self.destination_moves(objs, to, ctx);
                 self.put_by_chooser(what, to, ctx, &mut moves);
-                // (Not a card that left before this: another effect may have put it onto
-                // the battlefield, CR 400.7.)
-                let moving: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
                 let (moved, started) = self.move_objects_started(moves);
-                let mut res = crate::zones::arrivals(self, &moving, moved, to.zone);
+                let mut res: Vec<ObjectId> = moved.into_iter().flatten().collect();
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -2121,6 +2121,7 @@ impl Game {
                         .clone()
                         .into_iter()
                         .filter(|c| g.obj(*c).is_card() && g.matches(*c, filter, rctx))
+                        .filter(|c| !crate::zones::changing_zones_with_entering(g, *c))
                         .collect();
                     let k = k.min(hand.len() as u32);
                     let pick = if *random {
@@ -2185,15 +2186,22 @@ impl Game {
                 // "Mill three cards. When you do, ...": only if each player milled that
                 // many (CR 701.17b; Wick's Patrol's ruling).
                 let mut each_did = k > 0;
+                // Those a replacement effect revealed and put into a hidden zone: "if two
+                // cards that share a color were milled this way" asks about them too, as
+                // they last existed, but nothing can move them (CR 701.17c; register
+                // `milled-card-revealed-into-a-hidden-zone-still-counts`).
+                let mut unfindable = Vec::new();
                 for p in self.eval_players(who, ctx) {
-                    let milled = self.mill(p, k);
-                    each_did &= milled.len() as u32 >= k;
+                    let (milled, seen) = self.mill_seen(p, k);
+                    each_did &= (milled.len() + seen.len()) as u32 >= k;
                     all.extend(milled);
+                    unfindable.extend(seen);
                 }
                 ctx.prev_happened = each_did;
-                ctx.set_prev_value(all.len() as i64);
                 // "From among them", "the milled cards" (`dig_steps.rs`).
                 crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
+                all.extend(unfindable);
+                ctx.set_prev_value(all.len() as i64);
                 ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
             }
             Effect::GainLife { who, n } => {

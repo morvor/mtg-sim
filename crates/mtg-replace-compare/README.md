@@ -145,18 +145,29 @@ afterwards).
    needs the effects of its reading, `LabelFacts`, since the review: an entering cost the
    reference applied, an "enters with" effect ours applied and the reference didn't whose
    source left the battlefield in the event; the label for a face-down card the reference's
-   Grafdigger's Cage stops went with research-settled-2, which made ours stop it too);
+   Grafdigger's Cage stops went with research-settled-2, which made ours stop it too;
+   added by research-settled-1: the life gained as The Darkness Crystal exiles a creature
+   instead of its dying, where ours still applies that creature's effect on it, a
+   replacement effect (Plague Drone), `replacing-instructions-run-as-the-effect-applies`,
+   or a "can't" effect (Rampaging Ferocidon),
+   `cant-effects-exist-as-the-replaced-event-is-proposed`, and the reference's reading 3
+   performs the sequence once it's gone; a cost paid instead of a permanent's entering
+   (Lotus Vale) with an object that enters or leaves in the same event, which the
+   reference offers and ours doesn't,
+   `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`;
    added by engine-fixes-dec23-2's review: permanents entering together whose own effects
    replaced their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at
    the same time, none of them sacrificed for another, and the reference's reading 3 one
    after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
-   `LabelFacts::replaced_entries`, and nothing but their moves to differ),
+   `LabelFacts::replaced_entries`, and nothing but their moves to differ; or, since
+   research-settled-1, one that enters, or goes elsewhere, with other objects in ours and
+   apart from them in the reference, with nothing else to differ but when what's sacrificed
+   for it moves and that the reference offers what entered before it for that)),
    added by user-decisions-dec23-c: Lotus Vale or Scorched Ruins with one untapped land,
    which ours leaves alone and the reference's reading 4 sacrifices,
    `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices),
-   and the summary counts
-   the disagreements "to triage" apart. A label needs the difference to have that
-   reading's shape (the same events and totals with the life lost split per source; only
+   and the summary counts the disagreements "to triage" apart. A label needs the
+   difference to have that reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
    alone, then the rest; the same groups, ordered alike once the replacing sequences'
    one-exile and one-token groups are left out; one life gain of the whole amount against

@@ -2127,6 +2127,7 @@ impl Game {
                 _ => {}
             }
         }
+        st.restrictions.append(&mut self.kept_restrictions());
         crate::special_actions::apply_ignoring(self, &mut st.restrictions);
         self.statics = st;
     }
