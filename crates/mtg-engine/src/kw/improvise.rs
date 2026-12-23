@@ -5,6 +5,7 @@
 //! (CR 601.2h). Several instances are redundant (CR 702.126c): the payment is offered once
 //! per spell.
 
+use super::convoke::{payable_once_tapped, sets};
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::Illegal;
@@ -33,32 +34,53 @@ fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
         .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
 }
 
+/// The one permanent that gives `spell` improvise, if only one does: the spell needs it until
+/// its total cost is paid.
+fn only_granter(g: &Game, p: PlayerId, spell: ObjectId) -> Option<ObjectId> {
+    let chars = &g.obj(spell).chars;
+    let by = [KeywordKind::Improvise];
+    let needs = crate::next_spell::cast_grant_needs(g, p, spell, chars, &by);
+    needs.iter().find_map(|n| match n.pool[..] {
+        [only] => Some(only),
+        _ => None,
+    })
+}
+
 /// The default choice: no artifacts if the mana can be paid otherwise; else artifacts
-/// (preferring ones without mana abilities, which can't pay for the spell another way)
-/// until the rest can be paid.
+/// (preferring ones that can't pay for the spell another way: the only one that gives it
+/// improvise, which no mana ability can sacrifice, then those without mana abilities) until
+/// the rest can be paid ([`payable_once_tapped`], `strictly` or not), or as many of them as
+/// leave one that can. `Err` if there's none: as many as may be tapped.
 fn default_choice(
     g: &Game,
     p: PlayerId,
     spell: ObjectId,
     cost: &Cost,
     cands: &[ObjectId],
-) -> Vec<ObjectId> {
+    strictly: bool,
+) -> Result<Vec<ObjectId>, Vec<ObjectId>> {
     let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
+    let granter = only_granter(g, p, spell);
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| has_mana_ability(g, *c));
-    // The first `n` artifacts tapped: no mana ability may then tap, sacrifice or exile
-    // them (CR 601.2g–h, `convoke::payable_once_tapped`).
-    let payable = |n: usize| {
+    order.sort_by_key(|c| (Some(*c) != granter, has_mana_ability(g, *c)));
+    // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
+    // (CR 601.2g–h, `convoke::payable_once_tapped`).
+    let payable = |set: &[ObjectId]| {
         let mut c = cost.clone();
         if let Some(m) = c.mana.as_mut() {
-            m.reduce_generic(n as u32);
+            m.reduce_generic(set.len() as u32);
         }
-        super::convoke::payable_once_tapped(g, p, spell, &c, &order[..n])
+        payable_once_tapped(g, p, spell, &c, set, KeywordKind::Improvise, strictly)
     };
     let max = (generic as usize).min(order.len());
-    let n = (0..=max).find(|n| payable(*n)).unwrap_or(max);
-    order.truncate(n);
-    order
+    let first = (0..=max).map(|n| &order[..n]).find(|set| payable(set));
+    if let Some(set) = first {
+        return Ok(set.to_vec());
+    }
+    // A mana ability needs one of the first artifacts (a Mox pays the {U}, and the Powerstone
+    // after it, whose mana can't be spent on the spell, should be tapped).
+    let found = sets(g, &order, max).find(|set| payable(set));
+    found.ok_or_else(|| order[..max].to_vec())
 }
 
 impl KeywordRules for Improvise {
@@ -102,7 +124,12 @@ impl KeywordRules for Improvise {
             {
                 v.iter().filter_map(|e| e.object()).collect()
             }
-            _ => default_choice(g, p, spell, cost, &cands),
+            _ => {
+                let choice = |strictly| default_choice(g, p, spell, cost, &cands, strictly);
+                choice(true)
+                    .or_else(|_| choice(false))
+                    .unwrap_or_else(|all| all)
+            }
         };
         let mut tapped = 0u32;
         for a in chosen {
@@ -130,6 +157,7 @@ impl KeywordRules for Improvise {
         g: &Game,
         p: PlayerId,
         _card: ObjectId,
+        _chars: &crate::object::Characteristics,
         _kw: &Keyword,
         _method: &crate::object::CastMethod,
         cost: &mut Cost,

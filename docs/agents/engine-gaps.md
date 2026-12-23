@@ -2451,6 +2451,30 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
 
+### Handed over by verified-gap-4 chunk 2's review (Dec 23)
+
+Found by the review of work item verified-gap-4's damage triggers as it fixed the defending player of an Aura's or
+Equipment's ability (`62138bd`; `tests/cr/r508_005_defending_player_of_attachments.rs`), not fixed there.
+
+- **The first defending player, where the spell's or ability's controller chooses one** (pre-existing). CR 508.5a: "In
+  a multiplayer game, any rule, object, or effect that refers to a “defending player” refers to one specific defending
+  player, not to all of the defending players. ... If there are multiple defending players that could be chosen, the
+  controller of the spell or ability chooses one."; 802.2a and 805.10e end with the same sentence. When the spell or
+  ability refers to no attacking creature, `Game::defending_player_for` (eval.rs; read by `PlayerRef::DefendingPlayer`
+  and `PlayerRel::Defending`) takes the first of `CombatState::defending_players`, and nothing asks. In a three-player
+  game in which only the second defending player controls a snow land, Arcum's Sleigh ("Activate only during combat
+  and only if defending player controls a snow land.") can't be activated; when only that player controls a creature,
+  Yare, False Orders and Blaze of Glory ("target creature defending player controls") can't be cast; and Kusari-Gama,
+  when the equipped creature isn't attacking but deals damage to a creature blocking for the second defending player,
+  damages the first one's creatures (each checked by a probe). Kjeldoran Guard ("only if defending player controls no
+  snow lands") is the same by reading. No other card in the pool is affected: every other text with "defending player"
+  (492 cards) refers to an attacking creature too, or to each defending player. Nor is a two-player game, or one whose
+  active player chooses one defending player (CR 506.2a). Approach: a condition on casting or activating, or a target
+  requirement, is met if some defending player meets it; the controller is asked for the player as the choice is first
+  needed (default: the first who fits), and the answer is kept with the spell or ability and read by
+  `defending_player_for` before its fallback. Cards: the six above (Arcum's Sleigh, Blaze of Glory and Kjeldoran Guard
+  are verified). Size: S.
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
@@ -2802,3 +2826,29 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+
+## Left by diff-triage-1 (Dec 23)
+
+- **A graveyard-exile cost only a permanent sacrificed for mana can pay** (S). "Exile a creature card from your
+  graveyard" (Vault Robber, "{1}, {T}, Exile a creature card from your graveyard: Create a Treasure token.") with no
+  creature card there and Reckless Barbarian ("Sacrifice this creature: Add {R}{R}."): the Barbarian sacrificed for the
+  {1} is in the graveyard by the time the cost is paid (CR 601.2g-h, 602.2b), so the cost is payable, but
+  `Game::cost_part_payable` and `cost_order::payable_with_fed_cards` count only the cards there and those the cost's own
+  discards and sacrifices add. Under-offered: the player can activate the mana ability with priority first. The costs
+  comparison doesn't look for it (`costs_export.rs` tags such permanents only when the graveyard has enough cards).
+- **The costs export doesn't say that a card discarded for a cost would be exiled instead** (S, harness only). Under Rest
+  in Peace a card discarded for one part of a cost never reaches the graveyard, so no other part can exile it from there
+  (CR 614.6); `costs_export.rs` marks permanents so (`not_to_graveyard`) but not the cards in hand, and `mtg-tools
+  costs-diff` could then report a cost as payable that isn't. No record compared so far has shown it.
+- **A modal activated ability is listed even when none of its modes has a target** (S, pre-existing). `Game::can_activate`
+  doesn't look at a modal ability's modes: Phoenix Down ("{1}{W}, {T}, Exile this artifact: Choose one — • Return target
+  creature card with mana value 4 or less from your graveyard to the battlefield tapped. • Exile target Skeleton, Spirit,
+  or Zombie.") with nothing to target is among `Game::legal_actions`, and activating it is reversed (CR 700.2a, 734.1;
+  register `castability-is-optimistic`). For a modal spell `can_begin_cast_checking` already counts the modes that can be
+  chosen.
+- **A three-color card whose decks get Wastes never has its third color's lands in the every-card sweep** (S, tooling only).
+  In `mtg-sim`'s `every_card.rs`, `setup`'s `land(i)` is Wastes for every third `i` and otherwise `colors[i %
+  colors.len()]`, so with three colors the third never comes up. Titans' Nest ({1}{B}{G}{U}, with {C} in its text) had
+  only Islands, Swamps and Wastes in its two regular games here and was reported as never legal to cast, though it's
+  verified; with 40 games it was cast. A sweep that covers it could take it off the verified list. Counting only the other
+  lands (`colors[(i - i / 3) % colors.len()]`) would fix it, and changes the decks of two-color cards with Wastes too.

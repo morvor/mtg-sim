@@ -164,6 +164,10 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
             // next opponent, who is the default.
             let pick = if *kind == ChoiceKind::Opponent {
                 crate::choosing_opponent::pick(g, p, Some(src), &cands, "Choose a player", true)
+            } else if crate::mana_abilities::planned_for_a_payment(g) && cands.contains(&p) {
+                // "A player of your choice adds {C}", activated for a payment that counts
+                // on the mana: the player paying adds it.
+                Some(p)
             } else {
                 let cands = cands.into_iter().map(Entity::Player).collect();
                 g.ask_entities(p, Some(src), "Choose a player", cands, 1, 1)

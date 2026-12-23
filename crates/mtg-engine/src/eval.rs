@@ -429,32 +429,36 @@ impl Game {
             .or_else(|| self.source_choices(ctx).and_then(|c| c.player))
     }
 
-    /// Defending player relative to the source (CR 508.5).
+    /// Defending player relative to the source (CR 508.5): of an ability that refers to
+    /// both an attacking creature and a defending player, the player that creature is (or
+    /// was, once it's removed from combat) attacking (CR 508.5, 802.2a, 805.10e).
     pub fn defending_player_for(&self, ctx: &Ctx) -> Option<PlayerId> {
         let combat = self.combat.as_ref()?;
-        // An ability that refers to both an attacking creature (the one whose attack
-        // triggered it, "whenever a creature you control attacks") and a defending player
-        // means the player that creature is attacking (CR 802.2a, 805.10e).
-        if let Some(obj) = ctx.event.as_ref().and_then(|e| e.object) {
-            if let Some(p) = combat.defending_player_of(self, obj) {
-                return Some(p);
-            }
-        }
-        // So does a continuous effect on an attacking creature ("If that creature is
-        // attacking, X is the number of snow lands defending player controls"): the player
-        // the creature it's applied to is attacking, determined for each attacking
-        // creature it applies to (CR 508.5, 508.5a).
-        if let Some(obj) = ctx.var_objects(vars::AFFECTED).first().copied() {
-            if let Some(p) = combat.defending_player_of(self, obj) {
-                return Some(p);
-            }
-        }
-        if let Some(src) = ctx.source {
-            if let Some(p) = combat.defending_player_of(self, src) {
-                return Some(p);
-            }
-        }
-        combat.defending_players.first().copied()
+        let event = ctx.event.as_ref();
+        let creatures = [
+            // The one whose attack triggered the ability ("whenever a creature you control
+            // attacks").
+            event.and_then(|e| e.object),
+            // The one that dealt the damage that triggered it ("whenever equipped creature
+            // deals damage to a blocking creature").
+            event.and_then(|e| e.other),
+            // The attacking creature a continuous effect applies to ("If that creature is
+            // attacking, X is the number of snow lands defending player controls"),
+            // determined for each attacking creature it applies to (CR 508.5a).
+            ctx.var_objects(vars::AFFECTED).first().copied(),
+            ctx.source,
+            // Of an Aura or Equipment, the creature it's attached to ("whenever enchanted
+            // creature deals combat damage to defending player").
+            ctx.source.and_then(|s| match self.obj(s).attached_to {
+                Some(Entity::Object(o)) => Some(o),
+                _ => None,
+            }),
+        ];
+        creatures
+            .into_iter()
+            .flatten()
+            .find_map(|o| combat.defending_player_of(self, o))
+            .or_else(|| combat.defending_players.first().copied())
     }
 
     pub fn player_filter_matches(&self, f: &PlayerFilter, p: PlayerId, ctx: &Ctx) -> bool {

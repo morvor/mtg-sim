@@ -1,0 +1,202 @@
+//! CR 601.2g-h, 702.66a: delve exiles cards as the total cost is paid, after the player's
+//! chance to activate mana abilities, so a permanent sacrificed for its own mana can then
+//! be exiled for delve too. Found by the comparison with the clean-room costs reference
+//! (item diff-triage-1: costs-diff game seed 2,000,860 offered X = 1 for Empty the Pits).
+
+use crate::r601_audit_common::*;
+use mtg_engine::object::{CastMethod, Zone};
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+/// Empty the Pits ({X}{X}{B}{B}{B}{B}) with three Forests, two Swamps and `creature`.
+fn pits(creature: &str) -> (TestGame, ObjectId, ObjectId) {
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 3);
+    t.lands(P0, "Swamp", 2);
+    let c = t.battlefield(P0, creature);
+    t.set_step(P0, Step::PrecombatMain);
+    let card = t.hand(P0, "Empty the Pits");
+    (t, c, card)
+}
+
+#[test]
+fn a_creature_sacrificed_for_mana_is_exiled_for_delve() {
+    cr!("601.2g", "601.2h", "702.66a", "702.66b");
+    ruling!(
+        "Teval, Arbiter of Virtue",
+        "applies only after the total cost of the spell with delve is determined"
+    );
+    supported("Empty the Pits");
+    supported("Blood Vassal");
+    // Blood Vassal: "Sacrifice this creature: Add {B}{B}." Seven mana with the lands', and
+    // the Vassal's card for the eighth: X = 2.
+    let (mut t, vassal, card) = pits("Blood Vassal");
+    let spell = t.cast(P0, card).go();
+    assert_eq!(offered_x_max(&t, P0), Some(2));
+    assert_eq!(x_of(&t, spell), Some(2));
+    let v = t.g.current(vassal);
+    assert_eq!(t.g.obj(v).zone, Zone::Exile);
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+    t.resolve();
+    assert_eq!(t.named_on_battlefield("Zombie Token").len(), 2);
+}
+
+#[test]
+fn a_creature_is_not_sacrificed_when_the_graveyard_has_enough_cards() {
+    cr!("601.2g", "702.66a");
+    interp!("default-cost-helpers");
+    // Gurmag Angler ({6}{B}) with five lands and two cards in the graveyard, both exiled.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 5);
+    let vassal = t.battlefield(P0, "Blood Vassal");
+    let bears = [(); 2].map(|_| Entity::Object(t.graveyard(P0, "Grizzly Bears")));
+    t.set_step(P0, Step::PrecombatMain);
+    let angler = t.hand(P0, "Gurmag Angler");
+    t.answer_choose(P0, &bears);
+    t.cast(P0, angler).go();
+    assert!(t.on_battlefield(vassal));
+}
+
+#[test]
+fn a_creature_exiled_instead_of_dying_pays_only_with_its_mana() {
+    cr!("601.2g", "614.6", "702.66a");
+    // Rest in Peace: "If a card or token would be put into a graveyard from anywhere, exile
+    // it instead." The Vassal's card never reaches the graveyard: X = 1.
+    let (mut t, _, card) = pits("Blood Vassal");
+    t.battlefield(P1, "Rest in Peace");
+    let spell = t.cast(P0, card).go();
+    assert_eq!(offered_x_max(&t, P0), Some(1));
+    assert_eq!(x_of(&t, spell), Some(1));
+}
+
+#[test]
+fn a_creature_another_player_owns_goes_to_their_graveyard() {
+    cr!("400.3", "601.2g", "702.66a");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 3);
+    t.lands(P0, "Swamp", 2);
+    let vassal = t.battlefield(P1, "Blood Vassal");
+    t.g.objects[vassal.0 as usize].base_controller = P0;
+    t.g.dirty = true;
+    t.g.recompute();
+    t.set_step(P0, Step::PrecombatMain);
+    let card = t.hand(P0, "Empty the Pits");
+    let spell = t.cast(P0, card).go();
+    assert_eq!(offered_x_max(&t, P0), Some(1));
+    assert_eq!(x_of(&t, spell), Some(1));
+}
+
+#[test]
+fn a_spell_only_delve_after_a_mana_ability_can_pay_for_is_castable() {
+    cr!("601.2g", "601.2h", "702.66a");
+    // Gurmag Angler ({6}{B}) with four Swamps and Blood Vassal: six mana and the Vassal.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 4);
+    let vassal = t.battlefield(P0, "Blood Vassal");
+    t.set_step(P0, Step::PrecombatMain);
+    let angler = t.hand(P0, "Gurmag Angler");
+    t.cast(P0, angler).go();
+    let v = t.g.current(vassal);
+    assert_eq!(t.g.obj(v).zone, Zone::Exile);
+    t.resolve();
+    assert_eq!(t.named_on_battlefield("Gurmag Angler").len(), 1);
+}
+
+#[test]
+fn mana_of_a_chosen_color_is_the_color_the_payment_needs() {
+    cr!("601.2g", "601.2h", "702.66a");
+    // Lotus Petal: "{T}, Sacrifice this artifact: Add one mana of any color." With five
+    // Forests, the Petal makes Gurmag Angler's {B} and its card pays the seventh mana.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 5);
+    let petal = t.battlefield(P0, "Lotus Petal");
+    t.set_step(P0, Step::PrecombatMain);
+    let angler = t.hand(P0, "Gurmag Angler");
+    t.cast(P0, angler).go();
+    let petal = t.g.current(petal);
+    assert_eq!(t.g.obj(petal).zone, Zone::Exile);
+}
+
+#[test]
+fn a_player_who_exiles_nothing_has_the_casting_reversed() {
+    cr!("601.2h", "702.66a", "734.1");
+    // Delve is a choice ("you may exile a card"): without it the rest can't be paid, and the
+    // sacrifice for mana is undone with the casting.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 4);
+    let vassal = t.battlefield(P0, "Blood Vassal");
+    t.set_step(P0, Step::PrecombatMain);
+    let angler = t.hand(P0, "Gurmag Angler");
+    t.answer_choose(P0, &[]);
+    assert!(t.cast_with(P0, angler, &[]).is_err());
+    assert!(t.on_battlefield(vassal));
+    assert!(t.in_hand(P0, "Gurmag Angler"));
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}
+
+#[test]
+fn two_creatures_are_sacrificed_and_exiled_when_one_isnt_enough() {
+    cr!("601.2g", "601.2h", "702.66a");
+    // Gurmag Angler ({6}{B}) with a Swamp and two Blood Vassals: five mana and two cards.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 1);
+    let vassals = [(); 2].map(|_| t.battlefield(P0, "Blood Vassal"));
+    t.set_step(P0, Step::PrecombatMain);
+    let angler = t.hand(P0, "Gurmag Angler");
+    t.cast(P0, angler).go();
+    for v in vassals {
+        let v = t.g.current(v);
+        assert_eq!(t.g.obj(v).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn a_card_exiled_for_mana_isnt_exiled_for_delve_too() {
+    cr!("118.3", "601.2g", "601.2h", "702.66a");
+    interp!("default-cost-helpers");
+    supported("Molt Tender");
+    // Gurmag Angler ({6}{B}) with Blood Vassal, Molt Tender ("{T}, Exile a card from your
+    // graveyard: Add one mana of any color.") and one card in the graveyard. That card pays
+    // for one mana, exiled for delve or for the Tender's, and so does the Vassal's: with the
+    // Vassal's {B}{B}, three more mana are needed.
+    for swamps in [2, 3] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Swamp", swamps);
+        t.battlefield(P0, "Blood Vassal");
+        t.battlefield(P0, "Molt Tender");
+        t.graveyard(P0, "Hill Giant");
+        t.set_step(P0, Step::PrecombatMain);
+        let angler = t.hand(P0, "Gurmag Angler");
+        assert_eq!(
+            can_cast(&mut t, P0, angler, CastMethod::Normal),
+            swamps == 3
+        );
+        if swamps == 3 {
+            let spell = t.cast(P0, angler).go();
+            let delved = t.obj(spell).stack.as_ref().unwrap().cast.delved.len();
+            assert_eq!(mana_spent(&t, spell) + delved, 7);
+            assert!(t.g.player(P0).graveyard.is_empty());
+        }
+    }
+}
+
+#[test]
+fn delve_leaves_the_cards_an_additional_cost_exiles() {
+    cr!("601.2h", "702.66a", "702.66b");
+    interp!("default-cost-helpers");
+    supported("Skaab Ruinator");
+    // Skaab Ruinator ({1}{U}{U}, "As an additional cost to cast this spell, exile three
+    // creature cards from your graveyard."), given delve by Teval, with two Islands: the
+    // noncreature card pays the {1}.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Teval, Arbiter of Virtue");
+    t.lands(P0, "Island", 2);
+    let cards = ["Hill Giant", "Hill Giant", "Shock", "Hill Giant"].map(|n| t.graveyard(P0, n));
+    t.set_step(P0, Step::PrecombatMain);
+    let ruinator = t.hand(P0, "Skaab Ruinator");
+    let spell = t.cast(P0, ruinator).go();
+    assert!(cards.iter().all(|c| t.obj_now(*c).zone == Zone::Exile));
+    let delved = &t.obj(spell).stack.as_ref().unwrap().cast.delved;
+    assert_eq!(delved[..], [t.g.current(cards[2])]);
+}

@@ -4,8 +4,9 @@
 
 use super::Mismatch;
 use mtg_combat_ref::{
-    validate, Ability, AssignmentRequest, CardType, Combat, DamageAmount, DamageStep, ObjectId,
-    OverPlaneswalker, Role, SourceAssignment, State, Target,
+    check_attackers, validate, Ability, AssignmentRequest, AttackDeclaration, CardType, Combat,
+    DamageAmount, DamageStep, Effect, Filter, ObjectId, OverPlaneswalker, Role, SourceAssignment,
+    State, Target, Targets,
 };
 use serde_json::Value as J;
 use std::collections::BTreeMap;
@@ -18,7 +19,106 @@ pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
     if banded_damage_for_trample(rec, state, m) {
         return Some("banded-attackers-damage-counts-for-trample");
     }
+    if conditional_requirements_in_force(state, m) {
+        return Some("conditional-attack-requirements-in-force");
+    }
     None
+}
+
+/// `conditional-attack-requirements-in-force` (provisional): the engine judges a
+/// declaration by the conditional requirements ("if a creature you control attacks, this
+/// creature also attacks if able") it brings into force, like any other requirement but
+/// after the unconditional ones; the reference counts one as disobeyed only if its creature
+/// could have been added to the declaration (its reading 24). So the engine refuses some
+/// declarations the reference accepts, never the other way around. Shape: a declaration the
+/// engine refuses and the reference accepts, but refuses too once the reading is written
+/// into the state (`judged_by_those_in_force`).
+fn conditional_requirements_in_force(state: &State, m: &Mismatch) -> bool {
+    if m.field != "random attack legality" || m.engine != J::Bool(false) {
+        return false;
+    }
+    // "declaration {...} violations [...] (obeyed N, max N)"
+    let decl = m
+        .detail
+        .strip_prefix("declaration ")
+        .and_then(|d| d.split_once(" violations "))
+        .and_then(|(d, _)| serde_json::from_str::<AttackDeclaration>(d).ok());
+    let Some(decl) = decl else {
+        return false;
+    };
+    judged_by_those_in_force(state, &decl)
+        .is_some_and(|s| check_attackers(&s, &decl).is_ok_and(|c| !c.legal))
+}
+
+/// `state` with the requirements `decl` is judged by under
+/// `conditional-attack-requirements-in-force` as plain ones the reference counts: "this
+/// creature attacks if able" for each conditional one whose condition `decl` meets (by any
+/// attacker, itself included), none for the others, and each unconditional one as many
+/// times over as makes it count for more than all of those together. None if no
+/// conditional one is in force: the readings then agree.
+fn judged_by_those_in_force(state: &State, decl: &AttackDeclaration) -> Option<State> {
+    let met = |f: &Filter| {
+        let mut attackers = decl.attackers.iter();
+        attackers.any(|a| state.permanent(a.creature).is_some_and(|p| f.matches(p)))
+    };
+    let attacking = state.attacking_players();
+    let in_force: Vec<usize> = state
+        .permanents
+        .iter()
+        .map(|p| {
+            if !p.is_creature() || !attacking.contains(&p.controller) {
+                return 0;
+            }
+            let own = p
+                .abilities
+                .iter()
+                .filter(|a| matches!(a, Ability::AttacksIfAnotherAttacks(f) if met(f)));
+            let given = state.effects.iter().filter(|e| {
+                matches!(e, Effect::AttackRequirementIf { creatures, if_attacks }
+                    if creatures.matches(p) && met(if_attacks))
+            });
+            own.count() + given.count()
+        })
+        .collect();
+    let times = in_force.iter().sum::<usize>() + 1;
+    if times == 1 {
+        return None;
+    }
+    let mut s = state.clone();
+    for (p, n) in s.permanents.iter_mut().zip(in_force) {
+        let mut abilities = Vec::new();
+        for a in std::mem::take(&mut p.abilities) {
+            let copies = match a {
+                Ability::AttacksIfAnotherAttacks(_) => 0,
+                Ability::AttacksEachCombatIfAble | Ability::AttacksIfAble(_) => times,
+                _ => 1,
+            };
+            abilities.extend(std::iter::repeat_n(a, copies));
+        }
+        // Goad's two requirements for each player (CR 701.15b-d).
+        let mut goaders = std::mem::take(&mut p.goaded_by);
+        goaders.sort();
+        goaders.dedup();
+        for g in goaders {
+            for _ in 0..times {
+                abilities.push(Ability::AttacksEachCombatIfAble);
+                abilities.push(Ability::AttacksIfAble(Targets::PlayerOtherThan(vec![g])));
+            }
+        }
+        abilities.extend(std::iter::repeat_n(Ability::AttacksEachCombatIfAble, n));
+        p.abilities = abilities;
+    }
+    let mut effects = Vec::new();
+    for e in std::mem::take(&mut s.effects) {
+        let copies = match e {
+            Effect::AttackRequirementIf { .. } => 0,
+            Effect::AttackRequirement { .. } | Effect::PlayerMustAttack { .. } => times,
+            _ => 1,
+        };
+        effects.extend(std::iter::repeat_n(e, copies));
+    }
+    s.effects = effects;
+    Some(s)
 }
 
 /// `banded-attackers-damage-counts-for-trample` (provisional): the engine counts the damage
@@ -392,6 +492,62 @@ mod tests {
             "declared": {"attackers": []},
             "random": [],
         })
+    }
+
+    /// The engine's verdict on a declaration of creatures attacking player 2, compared.
+    fn verdict(
+        permanents: serde_json::Value,
+        effects: serde_json::Value,
+        attackers: &[u32],
+        engine_legal: bool,
+    ) -> (Vec<String>, Vec<&'static str>) {
+        let mut rec = attack_record(permanents, effects);
+        rec["declared"] = serde_json::Value::Null;
+        let decl: Vec<_> = attackers
+            .iter()
+            .map(|a| json!({"creature": a, "target": {"player": 2}}))
+            .collect();
+        rec["random"] = json!([{"decl": {"attackers": decl}, "engine_legal": engine_legal}]);
+        outcome(rec)
+    }
+
+    /// Crawlspace, a creature that must attack (10), one that must attack if another does
+    /// (11) and one nothing requires to attack (12): the engine refuses 10 and 12, since 10
+    /// and 11 obey more (`conditional-attack-requirements-in-force`); the reference accepts
+    /// them, since 11 couldn't be added. Refusing the declaration the reading asks for, or
+    /// accepting one both refuse, isn't that reading.
+    #[test]
+    fn conditional_requirements_in_force_explain_only_what_the_reading_refuses() {
+        let known = (vec![], vec!["conditional-attack-requirements-in-force"]);
+        let unexplained = (vec!["random attack legality".to_string()], vec![]);
+        let agreed = (vec![], vec![]);
+        let creature = |id: u32, abilities: serde_json::Value| json!({"id": id, "controller": 1, "types": ["creature"], "abilities": abilities});
+        let must = json!(["attacks_each_combat_if_able"]);
+        let if_any = |ids: &[u32]| json!([{"attacks_if_another_attacks": {"ids": ids}}]);
+        let board = json!([
+            creature(10, must),
+            creature(11, if_any(&[10, 11, 12])),
+            creature(12, json!([]))
+        ]);
+        let two = json!([{"max_attackers_against": {"player": 2, "max": 2}}]);
+        let on_board = |a: &[u32], legal| verdict(board.clone(), two.clone(), a, legal);
+        assert_eq!(on_board(&[10, 12], false), known);
+        assert_eq!(on_board(&[10, 11], true), agreed);
+        assert_eq!(on_board(&[10, 11], false), unexplained);
+        assert_eq!(on_board(&[11, 12], true), unexplained);
+        // Goaded instead, by a third player.
+        let mut goaded = board.clone();
+        goaded[0] = json!({"id": 10, "controller": 1, "types": ["creature"], "goaded_by": [3]});
+        assert_eq!(verdict(goaded, two, &[10, 12], false), known);
+        // War's Toll on two creatures with Silent Arbiter: either may attack alone, its own
+        // attack being required too.
+        let toll = json!([
+            creature(10, if_any(&[10, 11])),
+            creature(11, if_any(&[10, 11]))
+        ]);
+        let one = json!([{"max_attackers": 1}]);
+        assert_eq!(verdict(toll.clone(), one.clone(), &[10], true), agreed);
+        assert_eq!(verdict(toll, one, &[10], false), unexplained);
     }
 
     /// A creature that must attack, with a cost of zero to attack: the engine lets it stay
