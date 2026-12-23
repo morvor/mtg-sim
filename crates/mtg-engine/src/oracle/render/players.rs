@@ -836,6 +836,19 @@ impl Renderer<'_> {
             {
                 decline("{alt:those tokens|the tokens|that token|the token}".into(), case)
             }
+            // "Sacrifice them at the beginning of the next end step": the same, the objects
+            // the effect named (`patterns/damage_removal.rs`).
+            Sel::All(Filter::And(v))
+                if matches!(v.as_slice(), [Filter::In(c), Filter::ControlledBy(PlayerRel::You)]
+                    if matches!(c.as_ref(), Sel::Var(x)
+                        if *x == crate::oracle::patterns::damage_removal::DELAYED)) =>
+            {
+                let Filter::In(c) = &v[0] else {
+                    return self.gap("Sel::All");
+                };
+                let c = (**c).clone();
+                self.sel(&c, case)
+            }
             // The cards exiled with this object that are still in exile: "the exiled card"
             // (an object that exiles one card, as with imprint) or "each card exiled with
             // ~".

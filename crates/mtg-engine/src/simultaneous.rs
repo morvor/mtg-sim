@@ -460,6 +460,25 @@ struct Frame {
     x_defined: bool,
 }
 
+/// The object (or player) a "for each" instruction is being performed for ([`about`]).
+const PERFORMED_FOR: Var = vars::USER + 52_110;
+
+/// Which of several objects or players a question `p` is asked is about, when it's asked
+/// while an instruction is performed for one after another: "For each land, destroy that
+/// land unless any player pays 1 life." asks about each land (" for Forest #12").
+pub(crate) fn about(g: &Game, p: PlayerId, ctx: &Ctx) -> String {
+    let known =
+        |o: ObjectId| crate::player_control::can_see(g, p, o) || crate::reveal::is_revealed(g, o);
+    match ctx.vars.get(&PERFORMED_FOR).and_then(|v| v.first()) {
+        Some(Entity::Object(o)) if known(*o) => format!(" for {}", g.describe(*o)),
+        Some(Entity::Player(q)) if *q != p => format!(" for {q}"),
+        _ => match ctx.iter_player {
+            Some(q) if q != p => format!(" for {q}"),
+            _ => String::new(),
+        },
+    }
+}
+
 struct Frames {
     /// In APNAP order (CR 101.4, 608.2f).
     frames: Vec<Frame>,
@@ -582,6 +601,7 @@ impl Frames {
         }
         if let Item::Object(var, e) = f.item {
             ctx.vars.insert(var, vec![e]);
+            ctx.vars.insert(PERFORMED_FOR, vec![e]);
         }
         ctx.prev_happened = f.prev_happened;
         ctx.only_started = f.only_started;
@@ -644,14 +664,16 @@ impl Frames {
     /// which becomes what all the players' instructions acted on.
     fn finish(&self, ctx: &mut Ctx) {
         ctx.iter_player = self.iter;
-        // The variable bound to each object is what it was before.
+        // The variables bound to each object are what they were before.
         if let Some(Item::Object(var, _)) = self.frames.first().map(|f| f.item) {
-            match self.base_vars.get(&var) {
-                Some(v) => {
-                    ctx.vars.insert(var, v.clone());
-                }
-                None => {
-                    ctx.vars.remove(&var);
+            for var in [var, PERFORMED_FOR] {
+                match self.base_vars.get(&var) {
+                    Some(v) => {
+                        ctx.vars.insert(var, v.clone());
+                    }
+                    None => {
+                        ctx.vars.remove(&var);
+                    }
                 }
             }
         }
@@ -1011,9 +1033,10 @@ fn plan(
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             let text = format!("{effect:?}");
             let text: String = text.chars().take(120).collect();
+            let about = about(g, asker, ctx);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
             let yes = crate::draw_rules::can_choose(g, effect, ctx)
-                && g.ask_yes_no(asker, ctx.source, &format!("You may: {text}"), true);
+                && g.ask_yes_no(asker, ctx.source, &format!("You may{about}: {text}"), true);
             ctx.prev_happened = yes;
             if yes {
                 plan(g, effect, ctx, p, earlier)
@@ -1338,11 +1361,12 @@ fn plan(
                 .then(|| choice_cost_candidates(g, q, part, &payer))
                 .flatten();
                 let can = cands.is_some();
+                let about = about(g, q, ctx);
                 let pays = can
                     && g.ask_yes_no(
                         q,
                         ctx.source,
-                        &format!("Pay {}?", crate::resolve::describe_cost(cost)),
+                        &format!("Pay {}{about}?", crate::resolve::describe_cost(cost)),
                         false,
                     );
                 ctx.prev_happened = pays;
@@ -1378,7 +1402,8 @@ fn plan(
             let can =
                 !crate::multiplayer::cant_pay(g, q) && g.can_pay_cost(q, &total, ctx.source, ctx);
             let cost = Cost::free().with(CostPart::PayLife(Value::Const(n as i32)));
-            let pays = can && g.ask_yes_no(q, ctx.source, &format!("Pay {n} life?"), false);
+            let about = about(g, q, ctx);
+            let pays = can && g.ask_yes_no(q, ctx.source, &format!("Pay {n} life{about}?"), false);
             ctx.prev_happened = pays;
             if pays {
                 Plan::PayLife { player: q, cost }

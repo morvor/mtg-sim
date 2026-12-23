@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (142): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (12): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (90): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (82): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (83): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (83): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (84): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (11): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-326 register entries: 142 decided by the user, 12 by the sources, 90 by the coordinator or a worker (0 of them naming no decider), 82 provisional, 0 needing a source line.
+327 register entries: 142 decided by the user, 12 by the sources, 90 by the coordinator or a worker (0 of them naming no decider), 83 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -928,6 +928,9 @@ Awaiting the user.
 - **`once-each-turn-caps-additional-triggers`**: An ability that "triggers only once each turn" doesn't trigger an additional time (interpretation, [triggers-durations](interpretations/triggers-durations.md#once-each-turn-caps-additional-triggers-an-ability-that-triggers-only-once-each-turn-doesnt-trigger-an-additional-time))
   - Question: Vraan, Executioner Thane's ability triggers only once each turn. Teysa Karlov is on the battlefield and a creature P0 controls dies: Teysa's effect would make the ability trigger an additional time. Does it trigger once or twice? …
   - Reading proposed: Provisional (nversion-settle-3 review, Dec 11). Once: the additional time does nothing — its second instance would be the ability triggering a second time that turn. It's how the engine already treated "This ability triggers only once." and "only twice each turn" (`trigger_limits.rs`, Acrobatic Cheerleader's ruling); "only once each turn" was counted only against later events, so Vraan's ability triggered twice with Teysa Karlov.
+- **`graveyard-match-must-be-found`**: A player who searches a graveyard, not only a hidden zone, for a card with a stated quality can't leave a card there that matches unless they find another (interpretation, [zones-objects](interpretations/zones-objects.md#graveyard-match-must-be-found-a-player-who-searches-a-graveyard-not-only-a-hidden-zone-for-a-card-with-a-stated-quality-cant-leave-a-card-there-that-matches-unless-they-find-another))
+  - Question: Verdant Crescendo ("Search your library and graveyard for a card named Nissa, Nature's Artisan, reveal it, put it into your hand, then shuffle."), Nissa's Encouragement and Journey for the Elixir (cards of several descriptions), Kassandra, Eagle Bearer and Shaun & Rebecca, Agents ("search your graveyard, hand, and library for a card named ...") look for a card in a public zone and a hidden one at once. …
+  - Reading proposed: Chosen by the worker reviewing chunk 4 of item verified-gap-5 (Dec 23), for the user to decide. (1) "Search [zones] and [a graveyard]": 701.23b lets a player leave unfound only cards in a hidden zone, so while a card in the graveyard matches, the search finds a card: that one or, as "a card" is all it asks for, one in a hidden zone instead. …
 - **`aura-equipment-legal-as-each-subtype`**: A permanent with several attachment subtypes is attached only where it's legal as each; an Aura Equipment illegal only as an Equipment becomes unattached, then goes to the graveyard (interpretation, [zones-objects](interpretations/zones-objects.md#aura-equipment-legal-as-each-subtype-a-permanent-with-several-attachment-subtypes-is-attached-only-where-its-legal-as-each-an-aura-equipment-illegal-only-as-an-equipment-becomes-unattached-then-goes-to-the-graveyard))
   - Question: Bludgeon Brawl or Dan Lewis makes an Aura that Mycosynth Lattice (or Encroaching Mycosynth) makes an artifact an Aura Equipment, and a Fortification a Fortification Equipment. (a) What can such a permanent be attached to? …
   - Reading proposed: (a) Attaching it (701.3a, 701.3b: equip, fortify, "attach" effects) needs it to be legal as each of its subtypes: Darksteel Garrison under Bludgeon Brawl equips or fortifies only a land creature (Dryad Arbor). …
@@ -983,9 +986,9 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 6 | 0 | 0 | 1 | 7 |
 | outdated | 42 | 0 | 0 | 0 | 42 |
-| narrower than stated | 4 | 0 | 0 | 0 | 4 |
+| narrower than stated | 5 | 0 | 0 | 0 | 5 |
 | misleading | 1 | 1 | 0 | 0 | 2 |
-| all | 80 | 2 | 0 | 1 | 83 |
+| all | 81 | 2 | 0 | 1 | 84 |
 
 ### Template error (10)
 
@@ -1089,7 +1092,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Uvilda, Dean of Perfection: "hone counter" for "refine counter"](RULING_DISCREPANCIES.md#uvilda-dean-of-perfection-hone-counter-for-refine-counter) | open for review | Uvilda, Dean of Perfection // Nassari, Dean of Expression | 2021-04-16 |
 | [Swift Reckoning: "you need two other instant and/or sorcery cards" to cast it from a graveyard as though it had flash](RULING_DISCREPANCIES.md#swift-reckoning-you-need-two-other-instant-andor-sorcery-cards-to-cast-it-from-a-graveyard-as-though-it-had-flash) | open for review | Swift Reckoning | 2018-12-07 |
 
-### Narrower than stated (4)
+### Narrower than stated (5)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1097,6 +1100,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Lightning, Army of One: "a source you control" for Stagger's "a source"](RULING_DISCREPANCIES.md#lightning-army-of-one-a-source-you-control-for-staggers-a-source) | open for review | Lightning, Army of One | 2025-06-06 |
 | [Valki, God of Lies: "you can't attack with him" after he becomes a copy](RULING_DISCREPANCIES.md#valki-god-of-lies-you-cant-attack-with-him-after-he-becomes-a-copy) | open for review | Valki, God of Lies // Tibalt, Cosmic Impostor | 2021-02-05 |
 | [The Phasing of Zhalfir: "while the Saga is on the battlefield" for "for as long as you control this Saga"](RULING_DISCREPANCIES.md#the-phasing-of-zhalfir-while-the-saga-is-on-the-battlefield-for-for-as-long-as-you-control-this-saga) | open for review | The Phasing of Zhalfir | 2022-09-09 |
+| [Nissa's Encouragement: "You could even find none" with a listed card in the graveyard](RULING_DISCREPANCIES.md#nissas-encouragement-you-could-even-find-none-with-a-listed-card-in-the-graveyard) | open for review | Nissa's Encouragement | 2017-07-14 |
 
 ### Misleading (2)
 

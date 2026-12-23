@@ -727,7 +727,9 @@ fn static_additional_costs_with_a_choice() {
                 "{{U}}{{U}} is still to be paid"
             );
             assert_eq!(t.counters(giant, "-1/-1"), 0);
+            // (With just {U}{U}, {1} couldn't be paid: there'd be nothing to choose.)
             t.lands(P0, "Island", 1);
+            t.lands(P0, "Wastes", 1);
             t.answer(P0, DecisionKind::Option, Answer::Index(0));
             t.answer_choose(P0, &[obj(giant)]);
             assert!(attempt(t, c, &[&[obj(s)]]));
@@ -737,14 +739,13 @@ fn static_additional_costs_with_a_choice() {
             assert_eq!(t.counters(giant, "-1/-1"), 2, "paid on casting");
             assert_eq!(t.counters(bears, "-1/-1"), 0);
             assert_eq!(t.counters(theirs, "-1/-1"), 0, "only you blight");
-            assert_eq!(free(t, P0), 0);
+            assert_eq!(free(t, P0), 1, "just {{U}}{{U}}");
             t.resolve_all();
             assert_eq!(pt(t, giant), (1, 1));
             assert_eq!(t.hand_size(P1), hand, "countered");
             assert!(t.in_graveyard(P1, "Divination"));
             // Pay {1}: {1}{U}{U}, no counters.
             t.lands(P0, "Island", 2);
-            t.lands(P0, "Wastes", 1);
             let s = cast_at(t, P1, "Shock", pl(P0));
             let c = t.hand(P0, n);
             t.answer(P0, DecisionKind::Option, Answer::Index(1));
