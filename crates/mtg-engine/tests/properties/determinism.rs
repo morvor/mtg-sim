@@ -24,9 +24,7 @@ fn the_same_multiplayer_game_twice_is_the_same_game() {
 
 /// Ability ids come from a counter shared by the whole process, so an ability created during
 /// a game (the Ring's emblem, created as the Ring first tempts a player) has another id each
-/// time the game is played. The whole game's text renames them wherever the game keeps them,
-/// also among the objects each static ability's continuous effect applies to
-/// (`ActiveStatics::continuous_affected`).
+/// time the game is played. The whole game's text renames them wherever the game keeps them.
 #[test]
 fn ability_ids_created_during_a_game_are_renamed_in_the_whole_games_text() {
     use mtg_engine::testing::*;
@@ -35,15 +33,20 @@ fn ability_ids_created_during_a_game_are_renamed_in_the_whole_games_text() {
         t.battlefield(P0, "Grizzly Bears");
         mtg_engine::kwa::ring::tempt(&mut t.g, P0, None);
         t.g.recompute();
-        assert!(t
-            .g
-            .statics
-            .continuous_affected
-            .iter()
-            .any(|(_, objs)| !objs.is_empty()));
-        mtg_engine::properties::agent::full_text(&t.g)
+        let emblem = t.g.command.iter().find_map(|o| {
+            let abilities = &t.g.obj(*o).chars.abilities;
+            abilities.first().map(|a| a.uid)
+        });
+        (
+            emblem.expect("the Ring's emblem has abilities"),
+            mtg_engine::properties::agent::full_text(&t.g),
+        )
     };
-    let (a, b) = (text(), text());
+    let ((id_a, a), (id_b, b)) = (text(), text());
+    assert_ne!(
+        id_a, id_b,
+        "the emblem's ability has another id in each game"
+    );
     let at = a.bytes().zip(b.bytes()).position(|(x, y)| x != y);
     assert!(
         a == b,

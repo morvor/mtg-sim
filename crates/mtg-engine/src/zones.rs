@@ -993,6 +993,29 @@ pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
         .map(|(_, id)| *id)
 }
 
+/// Whether `id` is the top card of a library played with its top card revealed, but isn't
+/// revealed yet: it became the top card while a spell is being cast, an ability activated or
+/// a special action taken (CR 401.5). Meanwhile it gives no abilities (Conspicuous Snoop's
+/// ruling, `ability_grants.rs`) and conditions on the library's top card don't see it
+/// (register `top-card-conditions-read-an-unrevealed-card`).
+pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
+    if g.special.casting == 0 && g.zones.special_actions == 0 {
+        return false;
+    }
+    let Zone::Library(p) = g.obj(id).zone else {
+        return false;
+    };
+    reveals_top(g, p) && revealed_top(g, p) != Some(id)
+}
+
+/// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
+/// card ([`top_not_revealed_yet`]) is then to be computed again.
+fn has_top_to_reveal(g: &Game) -> bool {
+    g.player_ids()
+        .into_iter()
+        .any(|p| reveals_top(g, p) && g.library_top(p) != revealed_top(g, p))
+}
+
 /// Whether `viewer` may look at the card `id` in a library: it's the revealed top card
 /// (anyone), or its owner may look at the top card of their library (CR 401.5). Other
 /// cards in libraries can't be looked at (CR 401.2).
@@ -1015,12 +1038,19 @@ pub fn during_special_action<T>(g: &mut Game, f: impl FnOnce(&mut Game) -> T) ->
     let r = f(g);
     g.zones.special_actions = g.zones.special_actions.saturating_sub(1);
     if g.zones.special_actions == 0 {
-        if g.dirty {
-            g.recompute();
-        }
-        update_revealed_tops(g);
+        reveal_new_tops(g);
     }
     r
+}
+
+/// A spell became cast, an ability activated or a special action was finished: a new top
+/// card of a library is revealed now (CR 401.5).
+pub(crate) fn reveal_new_tops(g: &mut Game) {
+    g.dirty |= has_top_to_reveal(g);
+    if g.dirty {
+        g.recompute();
+    }
+    update_revealed_tops(g);
 }
 
 /// Brings the revealed (and looked-at) top cards of libraries up to date. While a spell

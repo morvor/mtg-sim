@@ -2260,7 +2260,12 @@ impl Game {
             Condition::Exists(f) => !self.objects_matching(f, ctx).is_empty(),
             Condition::SelNonEmpty(s) => !self.eval_sel(s, ctx).is_empty(),
             Condition::SelMatches(s, f) => {
-                let objs = self.eval_sel_objects(s, ctx);
+                let mut objs = self.eval_sel_objects(s, ctx);
+                // "As long as the top card of your library is black": not a card that isn't
+                // revealed yet (CR 401.5).
+                if matches!(s, Sel::TopOfLibrary(..)) {
+                    objs.retain(|o| !crate::zones::top_not_revealed_yet(self, *o));
+                }
                 // "If it's on the battlefield" (Animate Dead): a source that has since
                 // moved to another zone is a new object there (CR 400.7), so the object
                 // the ability is from isn't in any zone now. The same for one of several

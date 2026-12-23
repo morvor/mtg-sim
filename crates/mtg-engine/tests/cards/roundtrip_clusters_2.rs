@@ -135,7 +135,9 @@ fn patrician_geist_doesnt_reduce_spells_cast_from_another_players_graveyard() {
     let opts = t.g.cast_options(P0, in_hand);
     let cost = |t: &TestGame, card| {
         let chars = t.obj(card).chars.clone();
-        let c = t.g.base_total_cost(P0, card, &chars, &opts[0], 0);
+        let c =
+            t.g.base_total_costs(P0, card, &chars, &opts[0], 0)
+                .remove(0);
         c.mana.map(|m| m.mana_value())
     };
     assert_eq!(cost(&t, in_hand), Some(3));
