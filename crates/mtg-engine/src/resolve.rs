@@ -729,7 +729,8 @@ impl Game {
                     res.retain(|o| self.obj(*o).zone == Zone::Battlefield);
                     self.link_to_creator(ctx, &res);
                 }
-                crate::zones::note_moved_to_hidden(self, ctx, &res);
+                let to_hidden = matches!(to.zone, ZoneKind::Hand | ZoneKind::Library);
+                crate::zones::note_moved_to_hidden(self, ctx, &res, to_hidden);
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "... return it to the battlefield. If you do, ...": whether it moved
                 // (it may not, CR 400.7, 712.11a).
@@ -2461,16 +2462,15 @@ impl Game {
                 // Into their owners' libraries (CR 701.24c).
                 let objs = self.resolve_objects(what, ctx);
                 // No player named: the instruction's player, its controller (CR 608.2c).
-                let moved: Vec<Entity> = crate::shuffle_rules::shuffle_into(
+                let moved = crate::shuffle_rules::shuffle_into(
                     self,
                     &objs,
                     Vec::new(),
                     ctx,
                     Some(ctx.controller),
-                )
-                .into_iter()
-                .map(Entity::Object)
-                .collect();
+                );
+                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
+                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
                 // What was shuffled in, as for `ShuffleIntoLibrary`.
                 ctx.set_prev_value(moved.len() as i64);
                 ctx.prev_happened = !moved.is_empty();
@@ -2481,16 +2481,15 @@ impl Game {
                 let libraries = self.eval_players(library, ctx);
                 // "Target player shuffles [target cards] into their library": an illegal
                 // target player performs no action, so nothing moves (CR 608.2b).
-                let moved: Vec<Entity> =
+                let moved: Vec<ObjectId> =
                     if matches!(library, PlayerRef::Target(_)) && libraries.is_empty() {
                         Vec::new()
                     } else {
                         let objs = self.resolve_objects(what, ctx);
                         crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx, None)
-                            .into_iter()
-                            .map(Entity::Object)
-                            .collect()
                     };
+                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
+                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
                 ctx.set_prev_value(moved.len() as i64);
                 ctx.prev_happened = !moved.is_empty();
                 ctx.prev_affected = moved.clone();

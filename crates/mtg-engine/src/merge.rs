@@ -517,6 +517,19 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     out
 }
 
+/// The object `id` was before the zone change that made it a new object: for each of the
+/// objects the cards and tokens of a melded or merged permanent became as it left the
+/// battlefield, that one permanent (CR 713.8, 731.3).
+pub fn left_as(g: &Game, id: ObjectId) -> Option<ObjectId> {
+    let first = g
+        .merges
+        .left_together
+        .iter()
+        .find(|(_, all)| all.contains(&id))
+        .map_or(id, |(first, _)| *first);
+    g.obj(first).prev
+}
+
 /// [`found_objects`] for each of `ids`.
 pub fn found_all(g: &Game, ids: Vec<ObjectId>) -> Vec<ObjectId> {
     let mut out = Vec::with_capacity(ids.len());
