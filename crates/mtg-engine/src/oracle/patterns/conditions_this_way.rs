@@ -795,6 +795,7 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let in_var = Filter::In(Box::new(Sel::Var(SNAPSHOT)));
     let graveyard = word == "put into a graveyard";
+    let milled = matches!(word, "milled" | "mill" | "mills");
     let what = Filter::and(vec![
         f.clone(),
         if graveyard {
@@ -978,10 +979,15 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         v.insert(i + 1, snapshot);
     }
     if matches!(it, Some(Sel::Var(THIS_WAY))) {
-        v.push(Effect::Store {
-            var: THIS_WAY,
-            sel: Sel::All(affected),
-        });
+        // A milled card put into a hidden zone instead is only its last known information,
+        // which "its mana value" asks for (Lammastide Weave; `Effect::Mill`): it's among
+        // the cards milled, but not an object anywhere in the game.
+        let sel = if milled {
+            Sel::Matching(Box::new(Sel::Var(SNAPSHOT)), what)
+        } else {
+            Sel::All(affected)
+        };
+        v.push(Effect::Store { var: THIS_WAY, sel });
     }
     v.push(Effect::If {
         cond,

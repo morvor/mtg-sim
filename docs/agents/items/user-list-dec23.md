@@ -30,6 +30,12 @@ being asked; to give it away, activate it with priority: keep.
 `entering-cards-arent-discarded-with-the-hand` (Heightened Awareness): keep | 43 (same) `other-damage-already-dealt-excludes-simultaneous-damage` (Wolverine, Fierce Fighter): keep
 44 (added 16:15, from verified-gap-5) `graveyard-match-must-be-found`: "Search your library and graveyard for a card named X" (Verdant Crescendo) with one in the graveyard: it (or another) must be found (701.23b's
 Splinter example): keep, high; "library and/or graveyard": may find nothing if the library is searched too: keep, medium.
+45 (added 18:20, from research-settled-2) `camouflage-pile-too-big-keeps-as-many-as-can-block`: Charging Rhino against a pile of two: the defending player keeps one (keep, 60-65) or nobody blocks |
+46 (same) `required-attacker-takes-a-limited-place`: Ekundu Cyclops with a limit on attackers: the Cyclops has the place (keep, medium; Wylie 1997 against) | 47 (same) row 85,
+`battle-attackers-blockable-by-the-protectors-team`: a teammate may block for a battle you protect in Two-Headed Giant (keep, high)
+48 (added 19:02, from engine-fixes-dec23-4) `leaving-event-owner-not-judged-for-range`: limited range: a permanent in range whose owner is out of range leaves; Kothophed triggers (keep, medium-high: 801.7a's
+example; departs from two of the user's range decisions) | 49 (same) `one-source-one-recipient-at-once-is-one-damage-event`: Char at yourself with Urza's Armor: one event of 6, prevent 1 (keep, high: goes with
+row 93)
 
 C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

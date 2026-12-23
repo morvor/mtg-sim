@@ -32,7 +32,7 @@
 //! instructions as one simultaneous event (each player doing something at the same time)
 //! runs them inside [`Game::atomically`], so that no trigger check happens between them.
 
-use crate::ability::Effect;
+use crate::ability::{vars, Effect};
 use crate::game::Game;
 
 /// Bookkeeping for when trigger events are checked.
@@ -115,17 +115,44 @@ pub fn creates_tokens_together(v: &[Effect]) -> bool {
 /// Whether a sequence is "~ deals 3 damage to target player and 3 damage to target
 /// creature": one instruction (one "deals") that the compiler splits into one damage
 /// effect per recipient. The source deals all that damage at the same time, as one event
-/// (CR 603.2c, 608.2c): a "whenever [a source] deals damage" ability triggers once.
+/// (CR 603.2c, 608.2c): a "whenever [a source] deals damage" ability triggers once. What the
+/// compiler records for the sentence's later parts ("... and 5 minus X damage to that
+/// creature's controller, where X is the chosen number", Liquid Fire) doesn't split it,
+/// unless the record is about the damage itself, which has to be dealt first.
 pub fn deals_damage_together(v: &[Effect]) -> bool {
-    let Some(Effect::DealDamage { source, .. }) = v.first() else {
-        return false;
-    };
-    // `Sel` has no equality; its debug form identifies it.
-    let source = format!("{source:?}");
-    v.len() > 1
-        && v.iter().all(
-            |e| matches!(e, Effect::DealDamage { source: s, .. } if format!("{s:?}") == source),
+    let records = |e: &Effect| {
+        matches!(
+            e,
+            Effect::Store { .. } | Effect::StoreValue { .. } | Effect::SetX { .. }
         )
+    };
+    let deals = |e: &&Effect| matches!(e, Effect::DealDamage { .. });
+    if v.iter().filter(deals).count() < 2 || !v.iter().all(|e| deals(&e) || records(e)) {
+        return false;
+    }
+    // `Sel` has no equality; its debug form identifies it.
+    let mut sources = v.iter().filter_map(|e| match e {
+        Effect::DealDamage { source, .. } => Some(format!("{source:?}")),
+        _ => None,
+    });
+    let first = sources.next();
+    sources.all(|s| Some(s) == first)
+        && !v.iter().any(|e| match e {
+            Effect::Store { sel, .. } => about_a_result(&format!("{sel:?}")),
+            Effect::StoreValue { value, .. } | Effect::SetX { value } => {
+                about_a_result(&format!("{value:?}"))
+            }
+            _ => false,
+        })
+}
+
+/// Whether what a sequence records (in debug form) can be the result of the damage dealt just
+/// before it.
+fn about_a_result(record: &str) -> bool {
+    record.contains("Prev")
+        || [vars::DAMAGED, vars::DAMAGED_PLAYERS, vars::EXCESS]
+            .iter()
+            .any(|v| record.contains(&format!("Var({v})")))
 }
 
 /// The instructions of several sentences (or spell abilities), in order. Separate
@@ -158,6 +185,19 @@ pub fn join_instructions(effects: Vec<Effect>) -> Effect {
         1 => out.pop().expect("one element"),
         _ => Effect::Seq(out),
     }
+}
+
+/// Whether an element of a sequence only remembers something for the instructions after it,
+/// so it neither does nor fails to do anything.
+pub fn is_bookkeeping(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Noop
+            | Effect::Store { .. }
+            | Effect::StoreValue { .. }
+            | Effect::Note { .. }
+            | Effect::SetX { .. }
+    )
 }
 
 /// Whether the elements of a sequence are one simultaneous event (see

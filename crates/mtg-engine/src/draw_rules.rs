@@ -230,7 +230,9 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     let Some((first, rest)) = v.split_first() else {
         return true;
     };
-    if !can_choose(g, first, ctx) {
+    // (A life gain that's one part of what's offered "simply has no effect", Leyline of
+    // Punishment's rulings.)
+    if !matches!(first, Effect::GainLife { .. }) && !can_choose(g, first, ctx) {
         return false;
     }
     // What the later instructions call "it" or "them".
@@ -356,6 +358,12 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .count() as i64
                     >= n
             })
+        }
+        // CR 608.2d, 119.7: "you may gain that much life" is impossible for a player who can't
+        // gain life, so "if you do" is false (Skyfisher Spider with Leyline of Punishment).
+        Effect::GainLife { who, .. } => {
+            let players = g.eval_players(who, ctx);
+            players.is_empty() || players.into_iter().any(|p| !g.cant_gain_life(p))
         }
         // "You may sacrifice ~" (or the Equipment that gives the ability, Trickster's
         // Talisman): while it's still there, under that player's control.

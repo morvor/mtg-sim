@@ -238,6 +238,16 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     // CR 603.6c: a phased-in permanent leaving the game because its owner left triggers
     // leaves-the-battlefield abilities (which look back in time, CR 603.10a).
     let lookback = std::sync::Arc::new(g.lookback_snapshot());
+    // Each permanent as it was before any of them left (CR 608.2h), as for permanents that
+    // leave the battlefield for another zone.
+    let last: Vec<(ObjectId, crate::object::LeftBattlefield)> = owned
+        .iter()
+        .filter(|id| g.obj(**id).zone == Zone::Battlefield)
+        .map(|id| (*id, g.battlefield_status(*id)))
+        .collect();
+    for (id, status) in last {
+        g.objects[id.0 as usize].left_battlefield = Some(Box::new(status));
+    }
     for id in owned {
         let zone = g.obj(id).zone;
         if let Some(list) = g.zone_list_mut(zone) {
@@ -250,6 +260,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
             crate::combat::remove_from_combat(g, id);
         }
         if zone == Zone::Battlefield && !g.obj(id).phased_out {
+            g.history.permanents_left.push(id);
             g.emit(Event::ZoneChange {
                 old: id,
                 new: id,
