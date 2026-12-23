@@ -69,8 +69,7 @@ impl KeywordRules for UmbraArmor {
         if let Some(o) = ctx.event.as_ref().and_then(|e| e.object) {
             if g.is_live(o) {
                 let obj = &mut g.objects[o.0 as usize];
-                obj.damage = 0;
-                obj.deathtouch_damage = false;
+                obj.remove_all_damage();
                 g.dirty = true;
             }
         }

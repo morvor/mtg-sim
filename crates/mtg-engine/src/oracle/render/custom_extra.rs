@@ -303,7 +303,6 @@ impl Renderer<'_> {
                 "the number of players who have lost the game".into()
             }
             "vote: votes for it" => "the number of votes for it".into(),
-            "heal: damage marked on it" => "the damage marked on it".into(),
             n if n == crate::kw::spell_cost_grammar::OWN_TARGETS => {
                 "the number of targets it has".into()
             }
