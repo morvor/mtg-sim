@@ -244,7 +244,9 @@ fn unless_pays(
 ) -> (bool, usize, bool) {
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
+    // (P0 has a creature and spare mana, but isn't the one who may pay.)
     t.battlefield(P0, "Hill Giant");
+    t.lands(P0, "Wastes", 4);
     let bears = pay(&mut t, P1, "Grizzly Bears");
     let s = t.cast(P1, bears).go();
     t.lands(P1, "Wastes", spare);
