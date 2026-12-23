@@ -165,7 +165,13 @@ afterwards).
    for it moves and that the reference offers what entered before it for that)),
    added by user-decisions-dec23-c: Lotus Vale or Scorched Ruins with one untapped land,
    which ours leaves alone and the reference's reading 4 sacrifices,
-   `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices),
+   `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices);
+   and a milled card's own effect that puts it back into the library, which our player is no
+   longer offered once a process would go on forever if they kept choosing it over an effect
+   that exiles the card (CR 733.3; the log's `StepSnap::left_out`, with the entry): Helm of
+   Obedience, `mill-until-exiles-what-could-return-forever`, and Grindstone,
+   `repeated-process-exiles-what-could-return-forever` (the same events, and the same choices
+   but for that effect)),
    and the summary counts the disagreements "to triage" apart. A label needs the
    difference to have that reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
@@ -188,7 +194,10 @@ afterwards).
    instructions a replacement leaves for after several draws run after all of them,
    CR 121.7); a prevention effect that
    follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
-   object, which the reference can't relate to the permanent.
+   object, which the reference can't relate to the permanent; the reference offers a
+   permanent that can't be sacrificed (Assault Suit) for a cost all the same, and counts it
+   (Lotus Vale's two lands, CR 118.3), so a group with such a permanent and an effect that
+   has a player sacrifice something is skipped (user-decisions-dec23-c).
 
 ## Sources
 

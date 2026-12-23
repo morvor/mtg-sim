@@ -1035,6 +1035,8 @@ impl Game {
                 )
             };
             let mut return_is_a_choice = None;
+            // The effects left out for that, and the register entry that says so.
+            let mut left_out = (Vec::new(), None);
             if let ReplEvent::Move(m) = &ev {
                 let away = |c: &Candidate| {
                     !c.def.optional
@@ -1046,11 +1048,18 @@ impl Game {
                 if cands.iter().any(returns) && cands.iter().any(away) {
                     self.library_return_was_a_choice = true;
                     return_is_a_choice = Some(m.obj);
-                    // Or a process that repeats itself (`repeat_process.rs`: Grindstone).
-                    if self.must_not_return_to_library
-                        || crate::repeat_process::must_leave(self, m.obj)
-                    {
-                        cands.retain(|c| !returns(c));
+                    let by = if self.must_not_return_to_library {
+                        Some("mill-until-exiles-what-could-return-forever")
+                    } else if crate::repeat_process::must_leave(self, m.obj) {
+                        // A process that repeats itself (`repeat_process.rs`: Grindstone).
+                        Some("repeated-process-exiles-what-could-return-forever")
+                    } else {
+                        None
+                    };
+                    if by.is_some() {
+                        let (back, others) = cands.into_iter().partition(returns);
+                        cands = others;
+                        left_out = (back, by);
                     }
                 }
             }
@@ -1117,7 +1126,7 @@ impl Game {
             };
             if crate::replace_log::enabled() {
                 let asked = next_part.is_none() && options_of.len() > 1;
-                self.log_step(&ev, &cands, chooser, pick, asked);
+                self.log_step(&ev, &cands, &left_out, chooser, pick, asked);
             }
             let mut cand = cands.swap_remove(pick);
             if let Some(card) = return_is_a_choice {
@@ -1237,28 +1246,35 @@ impl Game {
         &self,
         ev: &ReplEvent,
         cands: &[Candidate],
+        left_out: &(Vec<Candidate>, Option<&'static str>),
         chooser: PlayerId,
         pick: usize,
         asked: bool,
     ) {
-        let shown = cands
-            .iter()
-            .map(|c| crate::replace_log::CandSnap {
-                key: match c.key {
-                    ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
-                    ReplKey::Instance(i) => format!("instance:{i}"),
-                    ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
-                },
-                source: c.source.map(|s| s.0),
-                controller: c.controller.0,
-                text: c.text.clone(),
-                class: c.class,
-                optional: c.def.optional,
-                def: crate::entering_counters::given_by_the_rules(c.key)
-                    .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
-            })
-            .collect();
-        crate::replace_log::step(self, ev, shown, chooser, pick, asked);
+        let shown = |c: &Candidate| crate::replace_log::CandSnap {
+            key: match c.key {
+                ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
+                ReplKey::Instance(i) => format!("instance:{i}"),
+                ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
+            },
+            source: c.source.map(|s| s.0),
+            controller: c.controller.0,
+            text: c.text.clone(),
+            class: c.class,
+            optional: c.def.optional,
+            def: crate::entering_counters::given_by_the_rules(c.key)
+                .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
+        };
+        let step = crate::replace_log::StepSnap {
+            cands: cands.iter().map(shown).collect(),
+            left_out: left_out.0.iter().map(shown).collect(),
+            left_out_by: left_out.1.map(str::to_string),
+            chooser: chooser.0,
+            picked: pick,
+            asked,
+            ..Default::default()
+        };
+        crate::replace_log::step(self, ev, step);
     }
 
     /// The options of a choice among replacement effects (CR 616.1): their texts.

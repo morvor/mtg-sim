@@ -814,6 +814,16 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "lotus_vale_one_untapped_and_leyline_of_the_void",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice (reading 4)",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                t.lands(P0, "Forest", 1);
+                let v = t.hand(P0, "Lotus Vale");
+                let _ = t.play_land(P0, v);
+            },
+        },
+        Scenario {
             name: "mox_diamond_discard",
             mirrors: "cards_enter::mox_diamond_discard_or_never_enter",
             run: |t| {
@@ -1081,6 +1091,42 @@ pub fn all() -> Vec<Scenario> {
                 t.g.players[1].library.clear();
                 t.advance_to(P1, Step::Draw);
                 cast(t, P1, "Opt", "Island", 1, &[]);
+            },
+        },
+        // ---- a choice a process that would go on forever takes away (CR 733.3) ----
+        Scenario {
+            name: "helm_of_obedience_and_a_card_its_owner_keeps_shuffling_back",
+            mirrors: "register mill-until-exiles-what-could-return-forever",
+            run: |t| {
+                let helm = t.battlefield(P0, "Helm of Obedience");
+                t.battlefield(P0, "Leyline of the Void");
+                t.lands(P0, "Plains", 1);
+                t.g.players[1].library.clear();
+                t.library_top(P1, "Darksteel Colossus");
+                for _ in 0..10 {
+                    pick(t, P1, 1);
+                }
+                t.answer(P0, DecisionKind::X, Answer::Number(1));
+                t.activate(P0, helm, 0, &[pl(P1)]).unwrap();
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "grindstone_and_two_cards_their_owner_keeps_shuffling_back",
+            mirrors: "register repeated-process-exiles-what-could-return-forever",
+            run: |t| {
+                let stone = t.battlefield(P0, "Grindstone");
+                t.battlefield(P0, "Leyline of the Void");
+                t.lands(P0, "Wastes", 3);
+                t.g.players[1].library.clear();
+                for blue in ["Progenitus", "Nexus of Fate"] {
+                    t.library_top(P1, blue);
+                }
+                for _ in 0..10 {
+                    pick(t, P1, 1);
+                }
+                t.activate(P0, stone, 0, &[pl(P1)]).unwrap();
+                t.resolve();
             },
         },
         Scenario {

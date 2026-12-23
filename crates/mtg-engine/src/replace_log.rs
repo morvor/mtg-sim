@@ -318,6 +318,13 @@ pub struct StepSnap {
     pub event: EvSnap,
     /// The effects of the class the choice was among (CR 616.1a–e).
     pub cands: Vec<CandSnap>,
+    /// Those of the class that weren't offered, since a process would go on forever if the
+    /// player kept choosing them (CR 733.3): they put a card back into its library.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<CandSnap>,
+    /// The register entry that has them left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out_by: Option<String>,
     pub chooser: u8,
     pub picked: usize,
     /// The player was asked (several options).
@@ -1035,28 +1042,13 @@ pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
     }
 }
 
-/// One step of the pipeline chose `picked` among `cands` (asked: the player chose).
-pub fn step(
-    g: &Game,
-    ev: &ReplEvent,
-    cands: Vec<CandSnap>,
-    chooser: PlayerId,
-    picked: usize,
-    asked: bool,
-) {
-    let event = ev_snap(g, ev);
+/// One step of the pipeline chose an effect to apply to `ev`: `step`, but for what's filled in
+/// here, the event and the depth.
+pub fn step(g: &Game, ev: &ReplEvent, mut step: StepSnap) {
+    step.event = ev_snap(g, ev);
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        let depth = s.depth;
-        let step = StepSnap {
-            depth,
-            event,
-            cands,
-            chooser: chooser.0,
-            picked,
-            asked,
-            declined: false,
-        };
+        step.depth = s.depth;
         let s = &mut *s;
         if let Some(steps) = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut()) {
             steps.push(step);

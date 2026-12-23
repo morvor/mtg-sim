@@ -109,6 +109,38 @@ fn a_registered_reading_shows_as_a_disagreement() {
     );
 }
 
+/// An effect our player isn't offered because a process would go on forever if they kept
+/// choosing it (CR 733.3): the reference offers it, and nothing else differs. The owner chose
+/// the shuffle before that, and both sides did it.
+#[test]
+fn a_choice_a_loop_takes_away_is_that_reading() {
+    for (name, reading) in [
+        (
+            "helm_of_obedience_and_a_card_its_owner_keeps_shuffling_back",
+            "mill-until-exiles-what-could-return-forever",
+        ),
+        (
+            "grindstone_and_two_cards_their_owner_keeps_shuffling_back",
+            "repeated-process-exiles-what-could-return-forever",
+        ),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let cs = compare_records(&scenarios::run(&s.unwrap()));
+        assert!(
+            cs.iter().any(|c| matches!(c.status, Status::Agree)),
+            "{name}"
+        );
+        let differ: Vec<_> = cs
+            .iter()
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .collect();
+        assert!(!differ.is_empty(), "{name}");
+        for c in differ {
+            assert_eq!(c.reading, Some(reading), "{name}: {:?}", c.status);
+        }
+    }
+}
+
 #[test]
 fn every_scenario_disagreement_is_at_a_registered_reading() {
     // A new disagreement is a finding to triage (README.md): our bug, the reference's, or
@@ -132,18 +164,18 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
 
 /// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
 /// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
-/// skipped, with that reason. Without the Suit on it the same entry agrees.
+/// skipped, with that reason. Without the Suit the same entry agrees.
 #[test]
 fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
     for equipped in [false, true] {
         let (_, recs) = capture("lotus_vale", || {
             let mut t = TestGame::new(2);
             let arbor = t.battlefield(P0, "Dryad Arbor");
-            let suit = t.battlefield(P0, "Assault Suit");
             if equipped {
+                let suit = t.battlefield(P0, "Assault Suit");
                 assert!(t.g.attach(suit, Entity::Object(arbor)));
+                t.g.recompute();
             }
-            t.g.recompute();
             t.lands(P0, "Forest", 1);
             let vale = t.hand(P0, "Lotus Vale");
             t.play_land(P0, vale).unwrap();

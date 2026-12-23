@@ -683,6 +683,13 @@ fn replaced_entries_apart(ours: &[Vec<N>], theirs: &[Vec<N>], replaced: &[u32]) 
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
 const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
 
+/// The register entries that have an effect left out of what our player is offered
+/// (`StepSnap::left_out_by`).
+const LEFT_OUT_BY: &[&str] = &[
+    "mill-until-exiles-what-could-return-forever",
+    "repeated-process-exiles-what-could-return-forever",
+];
+
 /// The life each player loses, in total.
 fn life_lost(v: &[N]) -> BTreeMap<u32, u32> {
     let mut m: BTreeMap<u32, u32> = BTreeMap::new();
@@ -881,24 +888,20 @@ fn registered_reading(
     }
     // "Sacrifice two untapped lands instead" with only one: ours sacrifices nothing, since a
     // cost isn't paid in part (`enter-sacrifice-instead-partial`); the reference's reading 4
-    // sacrifices what there is. Either way the land goes to the graveyard.
+    // sacrifices what there is. Either way the land goes to the graveyard (or, as what's
+    // sacrificed, where another effect puts it instead: Leyline of the Void exiles both).
     {
         let (oa, ob) = multiset_diff(ours, theirs);
-        let entry_to_graveyard = |v: &[N]| {
-            v.iter().any(|n| {
-                matches!(n, N::Move { obj, to, .. }
-                    if to == "graveyard" && facts.replaced_entries.contains(obj))
-            })
+        let gone = |n: &N, an_entry: bool| {
+            matches!(n, N::Move { obj, to, .. }
+                if to != "battlefield" && facts.replaced_entries.contains(obj) == an_entry)
         };
         if kinds_in(&["events"])
             && oa.is_empty()
             && !ob.is_empty()
-            && ob.iter().all(|n| {
-                matches!(n, N::Move { obj, to, .. }
-                    if to == "graveyard" && !facts.replaced_entries.contains(obj))
-            })
-            && entry_to_graveyard(ours)
-            && entry_to_graveyard(theirs)
+            && ob.iter().all(|n| gone(n, false))
+            && ours.iter().any(|n| gone(n, true))
+            && theirs.iter().any(|n| gone(n, true))
         {
             return Some("enter-sacrifice-instead-partial");
         }
@@ -912,6 +915,15 @@ fn registered_reading(
         && facts.cost_of_an_entry_could_use_what_moves_with_it
     {
         return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    }
+    // A milled card's own effect that puts it back into the library, which its owner isn't
+    // offered once a process would go on forever if they kept choosing it over the one that
+    // exiles the card (Helm of Obedience, Grindstone). The reference sees one event of the
+    // process at a time.
+    if findings.len() == 1 && findings[0].kind == "decision" {
+        if let Some(by) = &facts.left_out_by {
+            return LEFT_OUT_BY.iter().find(|id| *id == by).copied();
+        }
     }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
@@ -957,6 +969,10 @@ struct LabelFacts {
     /// The only decisions that differ are choices of objects only the reference offered, each
     /// with a permanent among them that entered in the group's events.
     offered_what_entered: bool,
+    /// The register entry that has our player not offered an effect that applies, since a
+    /// process would go on forever if they kept choosing it (CR 733.3), when the two sides'
+    /// choices among effects are the same but for that.
+    left_out_by: Option<String>,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1241,12 +1257,21 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
         out.extend(g.all().flat_map(|rec| shields_used(rec, t)));
         out.push(Pick::NoShield);
     }
-    let offered = asked
-        .iter()
+    (out, choices_offered(g, t, false))
+}
+
+/// The choices among effects our players were asked to make (chooser, options); with
+/// `left_out`, as if they had been offered every effect that applies
+/// (`StepSnap::left_out`).
+fn choices_offered(g: &Group, t: &Translated, left_out: bool) -> Vec<(u32, Vec<r::EffectId>)> {
+    let more = |s: &&StepSnap| left_out && !s.left_out.is_empty();
+    g.steps()
+        .filter(|s| s.asked || more(s))
         .map(|s| {
             let mut v: Vec<r::EffectId> = s
                 .cands
                 .iter()
+                .chain(s.left_out.iter().filter(|_| left_out))
                 .filter_map(|c| t.effect_of(c))
                 .filter(|e| *e != 0)
                 .collect();
@@ -1254,8 +1279,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
             v.dedup();
             (s.chooser as u32, v)
         })
-        .collect();
-    (out, offered)
+        .collect()
 }
 
 fn color_of(label: &str) -> Option<r::Color> {
@@ -2273,6 +2297,10 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             replaced_entries,
             offered_what_entered: findings.iter().filter(|f| f.kind == "decision").count()
                 == offered_what_entered,
+            left_out_by: g
+                .steps()
+                .find_map(|s| s.left_out_by.clone())
+                .filter(|_| instances.options(&choices_offered(g, &t, true)) == ref_offered),
         };
         c.reading = registered_reading(
             &findings,
@@ -2550,7 +2578,7 @@ mod tests {
     }
 
     #[test]
-    fn the_partial_sacrifice_label_needs_the_entry_in_the_graveyard_on_both_sides() {
+    fn the_partial_sacrifice_label_needs_an_entry_that_fails_on_both_sides() {
         let applied = vec!["Lotus Vale [616.1e] replaced".to_string()];
         let label = |ours: &[N], theirs: &[N], replaced: &[u32]| {
             registered_reading(
@@ -2573,6 +2601,9 @@ mod tests {
         let theirs = [mv(66, "graveyard"), mv(60, "graveyard")];
         let id = Some("enter-sacrifice-instead-partial");
         assert_eq!(label(&ours, &theirs, &[60]), id);
+        // With an opponent's Leyline of the Void, both are exiled instead.
+        let exiled = [mv(66, "exile"), mv(60, "exile")];
+        assert_eq!(label(&[mv(60, "exile")], &exiled, &[60]), id);
         // Ours sacrifices more, Lotus Vale enters, or its entering wasn't replaced: a finding.
         assert_eq!(label(&theirs, &ours, &[60]), None);
         let entered = [mv(60, "battlefield")];
@@ -2660,6 +2691,37 @@ mod tests {
         };
         assert_eq!(offered(true), id);
         assert_eq!(offered(false), None);
+    }
+
+    #[test]
+    fn a_choice_only_the_reference_offered_needs_an_effect_ours_left_out() {
+        let choices = |n: usize| {
+            vec![
+                Finding {
+                    kind: "decision".into(),
+                    detail: String::new(),
+                };
+                n
+            ]
+        };
+        let label = |findings: &[Finding], by: Option<&str>| {
+            let facts = LabelFacts {
+                left_out_by: by.map(str::to_string),
+                ..Default::default()
+            };
+            registered_reading(findings, &[], &[], &[], None, &facts)
+        };
+        let id = "mill-until-exiles-what-could-return-forever";
+        assert_eq!(label(&choices(1), Some(id)), Some(id));
+        assert_eq!(label(&choices(1), None), None);
+        // Another decision differs too, or not a decision; or not one of these readings.
+        assert_eq!(label(&choices(2), Some(id)), None);
+        let events = [Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        assert_eq!(label(&events, Some(id)), None);
+        assert_eq!(label(&choices(1), Some("another-entry")), None);
     }
 
     #[test]
