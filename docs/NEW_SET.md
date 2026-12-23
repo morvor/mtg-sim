@@ -74,7 +74,8 @@ Adopting the result: commit `data/` with its manifests, copy
 `docs/CARD_COVERAGE.md` (`mtg-tools card-coverage --write docs/CARD_COVERAGE.md`), then
 fix the citations of removed rules and work through the report. When the new CR changes the
 subtype lists of 205.3, a test of `crates/mtg-layers-ref` fails until its copy of them
-(`src/subtype_lists.rs`) is regenerated (diff-triage-2). A full re-sweep
+(`src/subtype_lists.rs`) is regenerated (diff-triage-2); its `tests/cr_lists.rs` does the
+same for the keyword counters, card types, supertypes, zones and the like. A full re-sweep
 (`.github/workflows/every-card.yml`, or the recipe in CLAUDE.md) re-checks the old cards
 under the new data too.
 
