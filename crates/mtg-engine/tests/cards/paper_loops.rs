@@ -128,6 +128,97 @@ fn helm_of_obedience_goes_on_past_a_card_shuffled_back_into_the_library() {
     assert!(t.on_battlefield(helm));
 }
 
+/// Helm of Obedience with X = 1 against P1, whose library is the named cards from the bottom
+/// (the harness's fillers removed), with `others` on P0's battlefield (Wheel of Sun and Moon
+/// enchants P1). P1 chooses the replacement effect at position `pick` each time it's asked;
+/// also how often it was, and the text of the effect it chose.
+fn helm_with_choice(library: &[&str], others: &[&str], pick: usize) -> (TestGame, usize, String) {
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let helm = t.battlefield(P0, "Helm of Obedience");
+    for c in others {
+        let o = t.battlefield(P0, c);
+        if *c == "Wheel of Sun and Moon" {
+            t.g.obj_mut(o).attached_to = Some(Entity::Player(P1));
+        }
+    }
+    t.lands(P0, "Plains", 1);
+    t.g.player_mut(P1).library.clear();
+    for c in library {
+        t.library_top(P1, c);
+    }
+    for _ in 0..1000 {
+        t.answer(P1, DecisionKind::Replacement, Answer::Index(pick));
+    }
+    t.answer(P0, DecisionKind::X, Answer::Number(1));
+    t.activate(P0, helm, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve();
+    let chosen: Vec<String> = t
+        .asked()
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseReplacement { options } if *p == P1 => Some(options[pick].clone()),
+            _ => None,
+        })
+        .collect();
+    let first = chosen.first().cloned().unwrap_or_default();
+    (t, chosen.len(), first)
+}
+
+#[test]
+fn helm_of_obedience_exiles_even_a_card_its_owner_keeps_shuffling_back() {
+    // Darksteel Colossus's own effect and Leyline of the Void's (or Rest in Peace's) both
+    // apply to it, and its owner chooses one each time. Once only cards already milled are
+    // left, choosing the shuffle again would repeat the process forever, so they must make
+    // the other choice.
+    cr!("701.17a", "616.1", "733.3");
+    interp!("mill-until-exiles-what-could-return-forever");
+    for exiler in ["Leyline of the Void", "Rest in Peace"] {
+        supported(exiler);
+        let mut shuffled = 0;
+        for pick in [0, 1] {
+            for library in [
+                &["Island", "Forest", "Darksteel Colossus", "Mountain"][..],
+                &["Progenitus", "Darksteel Colossus"][..],
+            ] {
+                let (t, asked, chosen) = helm_with_choice(library, &[exiler], pick);
+                assert_eq!(t.library_size(P1), 0, "{exiler} {chosen}");
+                assert_eq!(t.graveyard_size(P1), 0);
+                for c in library {
+                    assert!(t.in_exile(c), "{exiler} {chosen} {c}");
+                }
+                assert!(t.g.result.is_none());
+                assert!(asked > 0, "the owner chooses while the process can go on");
+                shuffled += usize::from(chosen.contains("shuffle"));
+            }
+        }
+        assert_eq!(
+            shuffled, 2,
+            "each library was played with the shuffle chosen"
+        );
+    }
+}
+
+#[test]
+fn helm_of_obedience_exiles_a_library_its_owner_keeps_putting_on_the_bottom() {
+    // Wheel of Sun and Moon on P1 with Rest in Peace: P1 may put each milled card on the
+    // bottom instead of exiling it, but not forever.
+    cr!("701.17a", "616.1", "733.3");
+    interp!("mill-until-exiles-what-could-return-forever");
+    let library = ["Island", "Forest", "Grizzly Bears"];
+    let others = ["Rest in Peace", "Wheel of Sun and Moon"];
+    let mut bottomed = 0;
+    for pick in [0, 1] {
+        let (t, asked, chosen) = helm_with_choice(&library, &others, pick);
+        assert_eq!(t.library_size(P1), 0, "{chosen}");
+        assert_eq!(t.graveyard_size(P1), 0);
+        assert!(library.iter().all(|c| t.in_exile(c)));
+        assert_eq!(asked, 3, "once for each card");
+        bottomed += usize::from(chosen.contains("bottom"));
+    }
+    assert_eq!(bottomed, 1);
+}
+
 #[test]
 fn helm_of_obedience_against_wheel_of_sun_and_moon_ends_after_one_pass_a_known_deviation() {
     // Every milled card goes to the bottom of the library instead, so no card is ever put

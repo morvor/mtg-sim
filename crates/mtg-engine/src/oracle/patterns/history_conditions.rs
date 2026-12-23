@@ -1948,15 +1948,41 @@ fn two_conditional_instructions(l: &str, b: &mut Builder) -> Option<Effect> {
         let saved = (b.it.clone(), b.it_player.clone());
         if let Some(e2) = crate::oracle::effects::parse_clause(&x2_full, b) {
             if b.targets.len() == after1 {
+                let part = |c: Condition, n: &Value| {
+                    Value::If(Box::new(c), Box::new(n.clone()), Box::new(Value::Const(0)))
+                };
+                // "~ deals 3 damage to each creature without flying if ... and 3 damage to
+                // each creature with flying if ..." (Firespout): one "deals", all of whose
+                // damage is dealt at the same time (CR 120.2,
+                // `trigger_timing::deals_damage_together`).
+                if let (
+                    Effect::DealDamage {
+                        source: s1,
+                        amount: n1,
+                        to: to1,
+                    },
+                    Effect::DealDamage {
+                        source: s2,
+                        amount: n2,
+                        to: to2,
+                    },
+                ) = (&e1, &e2)
+                {
+                    if format!("{s1:?}") == format!("{s2:?}") {
+                        let hit = |c: Condition, n: &Value, to: &Sel| Effect::DealDamage {
+                            source: s1.clone(),
+                            amount: part(c, n),
+                            to: to.clone(),
+                        };
+                        return Some(Effect::Seq(vec![hit(cond1, n1, to1), hit(cond2, n2, to2)]));
+                    }
+                }
                 // "You gain X life if ... and X life if ...": one life gain of the total,
                 // a single event (Dawnglow Infusion ruling, CR 119.9).
                 if let (Effect::GainLife { who: w1, n: n1 }, Effect::GainLife { who: w2, n: n2 }) =
                     (&e1, &e2)
                 {
                     if format!("{w1:?}") == format!("{w2:?}") {
-                        let part = |c: Condition, n: &Value| {
-                            Value::If(Box::new(c), Box::new(n.clone()), Box::new(Value::Const(0)))
-                        };
                         return Some(Effect::GainLife {
                             who: w1.clone(),
                             n: Value::Sum(vec![part(cond1, n1), part(cond2, n2)]),

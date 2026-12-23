@@ -41,6 +41,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "breeding_pool_pay",
         "mox_diamond_discard_with_rest_in_peace",
         "two_devourers_entering_together",
+        "copy_artifact_copies_an_artifact_under_kismet",
     ] {
         agrees(name);
     }
