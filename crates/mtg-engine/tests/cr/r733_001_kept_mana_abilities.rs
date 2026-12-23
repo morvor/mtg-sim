@@ -274,6 +274,130 @@ fn a_kept_mana_ability_was_activated_this_turn_and_a_reversed_one_wasnt() {
 }
 
 #[test]
+fn the_halves_of_the_next_spell_are_settled_with_a_kept_abilitys_mana() {
+    cr!("734.1", "601.2b", "601.2f", "118.13a");
+    interp!("reversal-undoes-mana-abilities");
+    interp!("hybrid-half-for-a-reduction");
+    use mtg_engine::properties::agent::undone_difference;
+    // Goblin Electromancer: "Instant and sorcery spells you cast cost {1} less to cast."
+    // {2/U}{2/R}{2/W} is paid as {U}{R}{1} with the Pebble's {U} and {G} and the Mountain's
+    // {R}; reversed, the Pebble's ability stays. The same spell, however its symbols are
+    // listed, is then cast with that mana and the Mountain, now that there's a Dragon.
+    for again in ["{2/U}{2/R}{2/W}", "{2/W}{2/R}{2/U}", "{2/R}{2/W}{2/U}"] {
+        let mut t = TestGame::new(2);
+        insight(&mut t, "creature");
+        t.battlefield(P0, "Goblin Electromancer");
+        let pebble = creature(&mut t, "Living Pebble", "Construct", "{T}: Add {U}.");
+        let mountain = t.lands(P0, "Mountain", 1)[0];
+        let spell = dragon_toll(&mut t, "{2/U}{2/R}{2/W}", Zone::Hand(P0));
+        let before = t.g.clone();
+        try_to_cast(&mut t, spell);
+        assert_eq!(undone_difference(&before, &t.g), None);
+        assert!(t.g.obj(pebble).tapped && !t.g.obj(mountain).tapped);
+        assert_eq!(pool(&t), [ManaType::U, ManaType::G]);
+        t.battlefield(P0, "Shivan Dragon");
+        let spell = dragon_toll(&mut t, again, Zone::Hand(P0));
+        let r = t.cast(P0, spell).method(CastMethod::Normal).try_go();
+        assert!(r.is_ok(), "{again}: {r:?}");
+        assert!(pool(&t).is_empty() && t.g.obj(mountain).tapped, "{again}");
+    }
+}
+
+#[test]
+fn a_kept_abilitys_mana_settles_no_half_of_a_spell_it_cant_be_spent_on() {
+    cr!("734.1", "106.6", "601.2b", "601.2f");
+    interp!("reversal-undoes-mana-abilities");
+    interp!("hybrid-half-for-a-reduction");
+    // Casting a creature spell is reversed; the Pebble's mana, which only a creature spell can
+    // use, stays, with Fertile Insight's {G}. The instant that then costs {2/U}{2/R} less {1}
+    // is paid with the land's color and the {G}, however its symbols are listed.
+    for (kept, land, color) in [
+        ("{U}", "Mountain", ManaType::U),
+        ("{R}", "Island", ManaType::R),
+    ] {
+        for cost in ["{2/U}{2/R}", "{2/R}{2/U}"] {
+            let mut t = TestGame::new(2);
+            insight(&mut t, "creature");
+            t.battlefield(P0, "Goblin Electromancer");
+            let text = format!("{{T}}: Add {kept}. Spend this mana only to cast a creature spell.");
+            creature(&mut t, "Living Pebble", "Construct", &text);
+            let land = t.lands(P0, land, 1)[0];
+            let mut def = custom_card(
+                "Toll Beast",
+                "Creature — Beast",
+                Some((2, 2)),
+                "As an additional cost to cast this spell, sacrifice a Dragon.",
+            );
+            def.faces[0].chars.mana_cost = ManaCost::parse(kept);
+            let beast = t.custom(P0, def, Zone::Hand(P0));
+            try_to_cast(&mut t, beast);
+            assert_eq!(pool(&t), [color, ManaType::G]);
+            t.battlefield(P0, "Shivan Dragon");
+            let spell = dragon_toll(&mut t, cost, Zone::Hand(P0));
+            let r = t.cast(P0, spell).method(CastMethod::Normal).try_go();
+            assert!(r.is_ok(), "{kept} {cost}: {r:?}");
+            assert_eq!(pool(&t), [color], "{kept} {cost}");
+            assert!(t.g.obj(land).tapped, "{kept} {cost}");
+        }
+    }
+}
+
+#[test]
+fn a_kept_mana_abilitys_own_cost_is_paid_with_the_same_halves() {
+    cr!("734.1", "605.3b", "602.2b", "118.13a");
+    interp!("reversal-undoes-mana-abilities");
+    interp!("hybrid-half-for-a-reduction");
+    use mtg_engine::properties::agent::undone_difference;
+    use ManaType::{B, G, R, W};
+    // The Prairie's ability draws a card, so it stays, with the lands whose mana paid for it.
+    // The mana that was in the pool before isn't what it was paid with. With Heartstone
+    // ("Activated abilities of creatures cost {1} less to activate. ...") {2/U}{2/R} is paid
+    // as {U}{1}.
+    let rows: [(&str, &[&str], &str, &[ManaType], &[ManaType]); 5] = [
+        ("{R/W}", &["Mountain"], "{B}{B}", &[], &[B, B, G]),
+        ("{R/W}", &["Plains"], "{B}{B}", &[], &[B, B, G]),
+        ("{R/W}", &["Mountain"], "{B}{B}{W}", &[W], &[W, B, B, G]),
+        (
+            "{2/U}{2/R}",
+            &["Island", "Wastes"],
+            "{B}{B}",
+            &[],
+            &[B, B, G],
+        ),
+        (
+            "{2/U}{2/R}",
+            &["Island", "Wastes"],
+            "{B}{B}{R}{R}",
+            &[R, R],
+            &[B, B, R, R, G],
+        ),
+    ];
+    for (cost, lands, spell_cost, floating, left) in rows {
+        let mut t = TestGame::new(2);
+        insight(&mut t, "creature");
+        if cost == "{2/U}{2/R}" {
+            t.battlefield(P0, "Heartstone");
+        }
+        let text = format!("{cost}, {{T}}: Add {{B}}{{B}}.");
+        let prairie = creature(&mut t, "Living Prairie", "Construct", &text);
+        let lands: Vec<ObjectId> = lands.iter().map(|n| t.lands(P0, n, 1)[0]).collect();
+        for m in floating {
+            t.g.player_mut(P0).mana_pool.add_type(*m, 1);
+        }
+        let spell = dragon_toll(&mut t, spell_cost, Zone::Hand(P0));
+        let before = t.g.clone();
+        try_to_cast(&mut t, spell);
+        let row = format!("{cost} for {spell_cost}: {}", t.dump_log());
+        assert_eq!(undone_difference(&before, &t.g), None, "{row}");
+        assert_eq!(pool(&t), left, "{row}");
+        assert!(t.g.obj(prairie).tapped, "{row}");
+        assert!(lands.iter().all(|l| t.g.obj(*l).tapped), "{row}");
+        let kept = t.g.reversals.kept_abilities as usize;
+        assert_eq!(kept, 1 + lands.len(), "{row}");
+    }
+}
+
+#[test]
 fn a_creature_tapped_for_the_cost_isnt_tapped_for_mana() {
     cr!("601.2h", "734.1");
     // "As an additional cost to cast this spell, tap an untapped creature you control.": the

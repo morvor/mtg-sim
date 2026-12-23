@@ -2924,3 +2924,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
   by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
   (Naga Fleshcrafter): log that it's gone.
+
+## Left by the review of user-decisions-dec23-c, chunk 2 (Dec 23), both older than the item
+
+- **A mana ability that costs mana is planned with only one way of paying for it** (S; a missing legal play, shown by a scratch
+  test). `plan_with_filter` (`mana_abilities.rs`) pays a Signet's {1} with the source the solver likes best and gives up if the
+  rest of the cost can't be paid without that source. With Golgari Signet ("{1}, {T}: Add {B}{G}."), a Mountain and an Island,
+  Jund Charm ({B}{R}{G}) is in `Game::legal_actions` and can be cast if the Island is the older of the two lands; if the
+  Mountain is, neither. (A player can add the Island's {U} with priority first.) Fix: if the rest can't be paid, try again
+  without each kind of source the first solution used, with a limit, since a spell that can't be cast at all tries every one.
+  `mtg-tools costs-diff` can't find it: the reference has no mana abilities with a mana cost. Nor is another way of reducing
+  such an ability's own hybrid cost tried (no printed card has one that a reduction reaches).
+- **"For each Aura and Equipment attached to it" looks only at the battlefield** (S). Stangg, Echo Warrior and Arna Kennerüd,
+  Skycaptain create a token copy of each permanent attached to a creature; if the creature died or phased out in response, what
+  was attached to it as it last existed there isn't used (CR 608.2h).
