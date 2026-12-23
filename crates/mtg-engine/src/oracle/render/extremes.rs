@@ -230,6 +230,10 @@ impl Renderer<'_> {
         let Some(stat) = tested_stat(of) else {
             return self.gap("Value::OfChosen");
         };
+        // "your commander's mana value": one of the commanders you own, in any zone.
+        if format!("{f:?}") == format!("{:?}", crate::commander_rules::your_commander()) {
+            return format!("your commander's {stat}");
+        }
         // Objects in either of two zones ("a commander you own on the battlefield or in the
         // command zone"): the noun, then the zones.
         let zones = |f: &Filter| -> Option<Vec<ZoneKind>> {

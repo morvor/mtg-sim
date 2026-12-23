@@ -759,6 +759,11 @@ pub struct Game {
     /// Replacement effects already applied to the event currently being replaced (for
     /// "instead" effects that generate nested events, CR 614.5).
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
+    /// The objects whose entering the battlefield an effect being carried out right now
+    /// replaces ("If this land would enter, sacrifice a Forest instead. If you do, put this
+    /// land onto the battlefield."), with what each keeps of how it was to enter
+    /// ([`crate::replacement::EtbInfo::kept_through_instead`]).
+    pub replaced_entries: Vec<(ObjectId, crate::replacement::EtbInfo)>,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
@@ -1020,6 +1025,7 @@ impl Game {
             sba_checks: 0,
             planar_die_rolls: 0,
             repl_context: vec![],
+            replaced_entries: Vec::new(),
             post_replacement_effects: vec![],
             rider_floor: 0,
             prevention_followups: None,

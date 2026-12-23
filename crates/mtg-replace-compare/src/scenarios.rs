@@ -795,6 +795,49 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "lotus_vale_returned_tapped",
+            mirrors: "reading 3: what the instruction says about how the land enters",
+            run: |t| {
+                t.graveyard(P0, "Lotus Vale");
+                t.lands(P0, "Forest", 4);
+                let c = t.hand(P0, "Splendid Reclamation");
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, c).go();
+                t.lands(P0, "Plains", 2);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "lotus_vale_entering_with_a_land_and_a_copy_of_it",
+            mirrors: "reading 3: a replacing sequence and the step's other events",
+            run: |t| {
+                t.lands(P0, "Forest", 4);
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                let copy = t.graveyard(P0, "Vesuva");
+                enter_together(t, &[vale, land, copy], P0, None);
+            },
+        },
+        Scenario {
+            name: "two_lotus_vales_entering_together",
+            mirrors: "reading 3: two replacing sequences",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let a = t.graveyard(P0, "Lotus Vale");
+                let b = t.graveyard(P0, "Lotus Vale");
+                enter_together(t, &[a, b], P0, None);
+            },
+        },
+        Scenario {
+            name: "two_sheltered_valleys_entering_together",
+            mirrors: "reading 3: two replacing sequences",
+            run: |t| {
+                let a = t.graveyard(P0, "Sheltered Valley");
+                let b = t.graveyard(P0, "Sheltered Valley");
+                enter_together(t, &[a, b], P0, None);
+            },
+        },
+        Scenario {
             name: "sheltered_valley_second",
             mirrors: "cards_enter::sheltered_valley_sacrifices_the_others_first",
             run: |t| {
