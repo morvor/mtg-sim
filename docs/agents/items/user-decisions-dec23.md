@@ -80,3 +80,17 @@ Rows 31, 39, 40, 41, 74 (researched by an agent; not yet put to the user):
   Wizards' note of Feb 2, 2021 exempts types only, "without changing their underlying meaning"
   (https://magic.wizards.com/en/news/announcements/comprehensive-rules-changes-2021-02-02).
 - **41 (slight lean switch, low).** Nothing on point; Conspicuous Snoop's official ruling (2020-06-23) is on the same wording.
+
+Rows 63, 64, 75, 85, 99 (researched by an agent; not yet put to the user):
+
+- **85 (keep, now high).** Exact question answered: "Both Balthier and Fran can block. Since Balthier and Fran are on a team, they
+  block as a team. ... or a battle that either one of them is defending." Cranial Insertion, May 1, 2023, Nathan Long (L2, NetRep)
+  (https://www.cranial-insertion.com/article/3996). Same in Name the Rule, Nov 11, 2026 (https://blogs.magicjudges.org/nametherule/uub-hob/).
+  805.10d and 310.9c read the same then as now.
+- **64 (against the brief's lean: don't switch to plain timestamp order; keep, low).** Outside the Asylum: Wizards has never ruled on a loop
+  with an outside dependency; its author's procedure ignores only the loop's own dependencies, so the outside one still counts, which
+  gives Blood Moon, Omen, Life and Limb (the engine's older behavior) (search): https://outsidetheasylum.blog/dependency/ (question 13).
+- **63 (slight lean switch, low).** Name the Rule, Sept 5, 2025: the order between such an effect and other permanents' effects "is still
+  unclear" (https://blogs.magicjudges.org/nametherule/eoe-uub/); Wizards' bulletin of Aug 21, 2025 gives 613.7n's aim as "no risk of
+  abilities sneaking in" (https://magic.wizards.com/en/news/announcements/edge-of-eternities-update-bulletin). Goes with row 1.
+- **75 (keep, low) and 99 (switch, low).** Nothing on point.
