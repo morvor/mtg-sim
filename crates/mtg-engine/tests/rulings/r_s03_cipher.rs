@@ -418,3 +418,41 @@ fn only_a_creature_can_be_chosen_to_encode_the_card_on() {
         assert!(!cands[0].contains(&Entity::Object(x)));
     }
 }
+
+#[test]
+fn no_copy_is_made_of_an_encoded_card_that_has_left_exile() {
+    cr!("702.99a", "702.99c", "400.7");
+    interp!("cipher-copies-only-a-card-still-in-exile");
+    ruling!(
+        "Hidden Strings",
+        "The copy of the card with cipher is created in and cast from exile."
+    );
+    supported("Pull from Eternity");
+    // The trigger of a creature Hidden Strings is encoded on waits on the stack when Pull
+    // from Eternity ("Put target face-up exiled card into its owner's graveyard.") takes
+    // the card out of exile: nothing is copied.
+    for pulled in [false, true] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let card = cast_and_encode(&mut t, "Hidden Strings", &[], Some(bears));
+        let exiled = t.g.current(card);
+        assert_eq!(encoded_on(&t.g, exiled), Some(bears));
+        let pull = t.hand(P1, "Pull from Eternity");
+        t.lands(P1, "Plains", 1);
+        t.g.deal_damage(bears, Entity::Player(P1), 2, true);
+        t.settle();
+        assert_eq!(t.g.stack.len(), 1, "the trigger waits: {}", t.dump_log());
+        if pulled {
+            t.cast(P1, pull).target(exiled).go();
+            t.resolve();
+            assert!(t.in_graveyard(P0, "Hidden Strings"));
+        }
+        t.answer_yes(P0, true);
+        let from = t.g.log.len();
+        t.resolve_all();
+        let cast = t.g.log[from..]
+            .iter()
+            .any(|e| e.text.contains("casts Hidden Strings"));
+        assert_eq!(cast, !pulled, "{}", t.dump_log());
+    }
+}

@@ -617,15 +617,20 @@ fn genesis_ultimatum_auras_attach_without_targeting() {
     let pac = t.g.current(lib[0]);
     assert!(t.on_battlefield(pac));
     assert_eq!(attached_to(&t, pac), Some(obj(lion)));
-    // No creature to enchant: the Pacifism goes to the hand.
+    // No creature to enchant: the Pacifism can't be chosen, and goes to the hand.
     let mut t = TestGame::new(2);
     let lib = stack_library(&mut t, P0, &["Pacifism", "Forest"]);
     let c = t.hand(P0, "Genesis Ultimatum");
     mana(&mut t, P0, ManaType::G, 2);
     mana(&mut t, P0, ManaType::U, 3);
     mana(&mut t, P0, ManaType::R, 2);
-    t.answer_choose(P0, &[obj(lib[0]), obj(lib[1])]);
+    t.answer_choose(P0, &[obj(lib[1])]);
+    let from = t.asked().len();
     cast_resolve(&mut t, c);
+    assert!(!t.asked()[from..].iter().any(|(_, d)| {
+        matches!(d, mtg_engine::decision::Decision::ChooseEntities { candidates, .. }
+            if candidates.contains(&obj(lib[0])))
+    }));
     assert!(t.in_hand(P0, "Pacifism"));
     assert!(t.on_battlefield(lib[1]) || t.named_on_battlefield("Forest").len() == 1);
 }

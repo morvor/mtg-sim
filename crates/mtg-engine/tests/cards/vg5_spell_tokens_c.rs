@@ -461,16 +461,19 @@ fn choose_to_destroy_or_create_tokens() {
                 t.resolve_all();
                 made(t, count, sub, size, &[Green]);
             }
+            // Entwining it isn't offered with one mana less than {G}{G}{G}.
             *t = TestGame::new(2);
             let c = pay(t, P0, n);
             t.lands(P0, "Forest", 2);
-            assert!(
-                t.cast(P0, c).kicked(true).try_go().is_err(),
-                "{{G}}{{G}}{{G}}"
-            );
-            t.clear_answers();
-            t.battlefield(P0, "Forest");
+            t.cast(P0, c).modes(&[0]).go();
+            assert!(!extra_cost_offered(t), "{{G}}{{G}}{{G}}");
+            t.resolve_all();
+            assert_eq!(all_tokens(t, P0).len(), 1, "one mode only");
+            *t = TestGame::new(2);
+            let c = pay(t, P0, n);
+            t.lands(P0, "Forest", 3);
             t.cast(P0, c).kicked(true).go();
+            assert!(extra_cost_offered(t));
             assert_eq!(untapped_lands(t, P0), 0);
             t.resolve_all();
             assert_eq!(all_tokens(t, P0).len(), 6);
@@ -702,18 +705,7 @@ fn choose_one_or_both() {
                 let b = board(t);
                 let spell = t.graveyard(P0, "Lightning Bolt");
                 let c = pay(t, P0, n);
-                t.lands(P0, "Wastes", 1);
-                if entwine {
-                    let r = t
-                        .cast(P0, c)
-                        .kicked(true)
-                        .target(P1)
-                        .target(b.dead)
-                        .try_go();
-                    assert!(r.is_err(), "{{2}} more");
-                    t.clear_answers();
-                }
-                t.battlefield(P0, "Wastes");
+                t.lands(P0, "Wastes", 2);
                 if modes != 1 {
                     t.answer_targets(P0, &[pl(P1)]);
                 }
@@ -727,6 +719,7 @@ fn choose_one_or_both() {
                     k.modes(&[modes]).go();
                     assert_eq!(mode_range(t), (1, 1), "choose one");
                 }
+                assert!(extra_cost_offered(t));
                 assert_eq!(untapped_lands(t, P0), if entwine { 0 } else { 2 });
                 t.resolve_all();
                 let s = slots(t, if entwine { 2 } else { 1 });
@@ -754,6 +747,16 @@ fn choose_one_or_both() {
                 assert_eq!(is_in(t, b.dead, Zone::Hand(P0)), modes != 0);
                 assert!(all_tokens(t, P0).is_empty());
             }
+            // Entwining it isn't offered with one mana less than {2}.
+            *t = TestGame::new(2);
+            let b = board(t);
+            let c = pay(t, P0, n);
+            t.battlefield(P0, "Wastes");
+            t.cast(P0, c).modes(&[0]).target(P1).go();
+            assert!(!extra_cost_offered(t), "{{2}} more");
+            t.resolve_all();
+            assert_eq!(all_tokens(t, P1).len(), 1);
+            assert!(!is_in(t, b.dead, Zone::Hand(P0)), "one mode only");
         }),
         // "Teamwork 4 / Choose one. If this spell was cast using teamwork, choose both
         // instead. • Target player creates a 6/5 blue Leviathan creature token with

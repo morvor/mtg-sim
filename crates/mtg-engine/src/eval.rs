@@ -1422,7 +1422,10 @@ impl Game {
             (Some(before), ZoneKind::Battlefield) => before.to_vec(),
             _ => self.objects_in_zone_kind(zone),
         };
+        // Not a permanent entering at the same time as the one whose entering is being
+        // modified ("unless you control two or fewer other lands"), though it's there.
         ids.into_iter()
+            .filter(|id| !crate::zones::entered_with_the_others(self, *id))
             .filter(|id| self.matches(*id, f, ctx))
             .collect()
     }

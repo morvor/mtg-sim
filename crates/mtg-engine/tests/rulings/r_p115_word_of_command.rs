@@ -3,6 +3,7 @@
 
 use crate::r_p115_common::*;
 use mtg_engine::decision::Decision;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -342,4 +343,196 @@ fn word_of_commands_controller_cant_make_the_card_unplayable_by_the_lands_it_tap
     assert!(t.g.player(P1).mana_pool.mana.is_empty());
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+}
+
+/// How often a land to tap was asked for, and the lands offered the last time.
+fn lands_offered(t: &TestGame) -> (usize, Vec<Entity>) {
+    let asked: Vec<Vec<Entity>> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                prompt, candidates, ..
+            } if prompt.contains("land to tap") => Some(candidates),
+            _ => None,
+        })
+        .collect();
+    (asked.len(), asked.last().cloned().unwrap_or_default())
+}
+
+fn tapped(t: &TestGame, lands: &[ObjectId]) -> usize {
+    lands.iter().filter(|l| t.g.obj(**l).tapped).count()
+}
+
+fn on_stack(t: &TestGame, card: ObjectId) -> bool {
+    t.g.obj(t.g.current(card)).zone == Zone::Stack
+}
+
+/// "... only if mana they produce is spent to activate other mana abilities of lands the
+/// player controls and/or to play that card."
+#[test]
+fn word_of_command_offers_no_land_whose_mana_couldnt_be_spent() {
+    cr!("724.7", "601.2g");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    // Four Forests for Grizzly Bears ({1}{G}): the third isn't offered.
+    let mut t = TestGame::new(2);
+    let forests = t.lands(P1, "Forest", 4);
+    let bears = t.hand(P1, "Grizzly Bears");
+    t.answer_choose(P0, &[obj(bears)]);
+    for f in &forests {
+        t.answer_choose(P0, &[obj(*f)]);
+    }
+    word_of_command(&mut t, None);
+    assert_eq!(lands_offered(&t).0, 2, "{}", t.dump_log());
+    assert!(on_stack(&t, bears));
+    assert_eq!(tapped(&t, &forests), 2);
+    assert!(t.g.player(P1).mana_pool.mana.is_empty());
+}
+
+/// None for a card that takes no mana: other lands' mana abilities could take the mana of the
+/// first lands tapped (Cabal Coffers' "{2}, {T}: ..."), but nothing that of the last.
+#[test]
+fn word_of_command_offers_no_land_for_a_card_that_costs_nothing() {
+    cr!("724.7");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    supported("Cabal Coffers");
+    let mut t = TestGame::new(2);
+    let swamps = t.lands(P1, "Swamp", 3);
+    let coffers = t.battlefield(P1, "Cabal Coffers");
+    let memnite = t.hand(P1, "Memnite");
+    t.answer_choose(P0, &[obj(memnite)]);
+    word_of_command(&mut t, None);
+    assert_eq!(lands_offered(&t).0, 0, "{}", t.dump_log());
+    assert!(on_stack(&t, memnite));
+    assert_eq!(tapped(&t, &swamps), 0);
+    assert!(!t.g.obj(coffers).tapped);
+}
+
+/// Callum Milne, Rules NetRep, May 13, 2015
+/// (https://apps.magicjudges.org/forum/topic/17851/), case 1: "it is legal for your opponent
+/// to decide to tap two Mountains, spend the red mana produced by the Mountains on Blood
+/// Knight, and leave the mana produced by the Gauntlet floating."
+#[test]
+fn word_of_command_can_have_two_mountains_tapped_under_gauntlet_of_might() {
+    cr!("724.5", "724.7");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    ruling!(
+        "Word of Command",
+        "You do get to choose which lands get tapped."
+    );
+    supported("Gauntlet of Might");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Gauntlet of Might");
+    let mountains = t.lands(P1, "Mountain", 3);
+    let knight = t.hand(P1, "Blood Knight");
+    t.answer_choose(P0, &[obj(knight)]);
+    for m in &mountains {
+        t.answer_choose(P0, &[obj(*m)]);
+    }
+    word_of_command(&mut t, None);
+    assert!(on_stack(&t, knight), "{}", t.dump_log());
+    // Not the third: {R}{R} takes mana from two at most.
+    assert_eq!(tapped(&t, &mountains), 2);
+    // The Gauntlet's {R}{R} is left: it wasn't produced by the lands' mana abilities.
+    let gauntlet = t.named_on_battlefield("Gauntlet of Might")[0];
+    let left: Vec<_> =
+        t.g.player(P1)
+            .mana_pool
+            .mana
+            .iter()
+            .map(|m| m.source)
+            .collect();
+    assert_eq!(left, vec![Some(gauntlet); 2]);
+}
+
+/// The same answer's case 2: "it's legal for them to decide to tap their Swamps, spend the
+/// mana they produce to activate the Quarry, spend the {B} produced by the Quarry to cast
+/// Duress, and leave {W}{U}{R}{G} floating."
+#[test]
+fn word_of_command_can_have_swamps_pay_for_crystal_quarry() {
+    cr!("724.5", "724.7");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    supported("Crystal Quarry");
+    let mut t = TestGame::new(2);
+    let swamps = t.lands(P1, "Swamp", 6);
+    let quarry = t.battlefield(P1, "Crystal Quarry");
+    let duress = t.hand(P1, "Duress");
+    t.answer_choose(P0, &[obj(duress)]);
+    for s in &swamps[..5] {
+        t.answer_choose(P0, &[obj(*s)]);
+    }
+    t.answer_choose(P0, &[obj(quarry)]);
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    word_of_command(&mut t, None);
+    assert!(on_stack(&t, duress), "{}", t.dump_log());
+    // With five Swamps' mana to spend, the sixth isn't offered: only the Quarry.
+    assert_eq!(lands_offered(&t), (6, vec![obj(quarry)]));
+    assert_eq!(tapped(&t, &swamps), 5);
+    assert!(t.g.obj(quarry).tapped);
+    let mut left: Vec<ManaType> = t.g.player(P1).mana_pool.mana.iter().map(|m| m.ty).collect();
+    left.sort();
+    let mut others = vec![ManaType::W, ManaType::U, ManaType::R, ManaType::G];
+    others.sort();
+    assert_eq!(left, others);
+}
+
+/// Each chosen land's mana is spent if the cost lets it: Dimir Aqueduct's {U}{B} could pay
+/// for Coral Merfolk ({1}{U}) alone, but the Island was tapped too.
+#[test]
+fn word_of_command_payment_spends_mana_of_each_chosen_land() {
+    cr!("724.7", "601.2h");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    let mut t = TestGame::new(2);
+    let aqueduct = t.battlefield(P1, "Dimir Aqueduct");
+    let island = t.battlefield(P1, "Island");
+    let merfolk = t.hand(P1, "Coral Merfolk");
+    t.answer_choose(P0, &[obj(merfolk)]);
+    t.answer_choose(P0, &[obj(aqueduct)]);
+    t.answer_choose(P0, &[obj(island)]);
+    word_of_command(&mut t, None);
+    assert!(on_stack(&t, merfolk), "{}", t.dump_log());
+    assert_eq!(tapped(&t, &[aqueduct, island]), 2);
+    let left = &t.g.player(P1).mana_pool.mana;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].source, Some(aqueduct));
+}
+
+/// Lands whose mana turns out not to be spent weren't allowed to be tapped: those
+/// activations are reversed, the others kept.
+#[test]
+fn word_of_command_reverses_the_lands_whose_mana_isnt_spent() {
+    cr!("724.7", "734.1");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    // The Plains can't pay for Blood Knight ({R}{R}) at all.
+    let mut t = TestGame::new(2);
+    let plains = t.battlefield(P1, "Plains");
+    let mountains = t.lands(P1, "Mountain", 3);
+    let knight = t.hand(P1, "Blood Knight");
+    t.answer_choose(P0, &[obj(knight)]);
+    t.answer_choose(P0, &[obj(plains)]);
+    t.answer_choose(P0, &[obj(mountains[2])]);
+    word_of_command(&mut t, None);
+    assert!(on_stack(&t, knight), "{}", t.dump_log());
+    assert!(!t.g.obj(plains).tapped);
+    assert_eq!(tapped(&t, &mountains), 2);
+    assert!(t.g.player(P1).mana_pool.mana.is_empty());
+
+    // Burst Lightning ({R}, kicker {4}): how much mana it takes isn't known before it's cast.
+    // It isn't kicked, so one of the three chosen Mountains stays tapped.
+    let mut t = TestGame::new(2);
+    let mountains = t.lands(P1, "Mountain", 5);
+    let burst = t.hand(P1, "Burst Lightning");
+    t.answer_choose(P0, &[obj(burst)]);
+    for m in &mountains[1..4] {
+        t.answer_choose(P0, &[obj(*m)]);
+    }
+    t.answer_choose(P0, &[]);
+    t.answer_targets(P0, &[pl(P1)]);
+    t.answer_targets(P0, &[pl(P1)]);
+    word_of_command(&mut t, None);
+    assert_eq!(lands_offered(&t).0, 4);
+    assert!(on_stack(&t, burst), "{}", t.dump_log());
+    assert_eq!(tapped(&t, &mountains), 1);
+    assert_eq!(tapped(&t, &mountains[1..4]), 1);
+    assert!(t.g.player(P1).mana_pool.mana.is_empty());
 }

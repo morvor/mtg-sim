@@ -8,17 +8,11 @@ use crate::ability::*;
 use crate::commander_rules::{ANY_BASIC_LANDS, ANY_IDENTITY};
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
-use crate::types::{subtype_kind, CardType};
+use crate::types::{subtype_from_lowercase, CardType};
 
 /// A type word: a card type or a subtype ("angel", "equipment").
 fn type_word(w: &str) -> bool {
-    let cap = {
-        let mut cs = w.chars();
-        cs.next()
-            .map(|f| f.to_uppercase().collect::<String>() + cs.as_str())
-            .unwrap_or_default()
-    };
-    CardType::from_word(w).is_some() || subtype_kind(&cap).is_some()
+    CardType::from_word(w).is_some() || subtype_from_lowercase(w).is_some()
 }
 
 fn any_identity(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {

@@ -259,9 +259,11 @@ pub fn search_excluding(
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
         .collect();
     // "Any number of creature cards with total mana value 6 or less": one with mana value 7
-    // can't be among the cards found.
+    // can't be among the cards found, and no more are found than can be together ("with
+    // different names").
     crate::target_groups::retain_together(g, filter, &mut cands, 0, n as usize, ctx);
-    let n = n.min(cands.len() as u32);
+    let max = n.min(cands.len() as u32);
+    let n = crate::target_groups::most_together(g, filter, &cands, n as usize, ctx) as u32;
     // CR 701.23b, 701.23d: cards with a stated quality needn't be found; a quantity of
     // cards must be.
     let min = if crate::search_rules::quantity_only(filter) {
@@ -272,9 +274,11 @@ pub fn search_excluding(
     let found: Vec<ObjectId> = if cands.is_empty() || n == 0 {
         vec![]
     } else {
+        let bounds = (min as usize, n as usize);
+        let prompt = crate::prompts::search(g, searcher, filter, bounds, ctx);
         let decision = Decision::ChooseEntities {
             source: ctx.source,
-            prompt: "Search: choose cards".into(),
+            prompt: prompt.clone(),
             candidates: cands.iter().map(|c| Entity::Object(*c)).collect(),
             min,
             max: n,
@@ -294,7 +298,7 @@ pub fn search_excluding(
                 (objs.len() == v.len()
                     && uniq.len() == objs.len()
                     && objs.len() as u32 >= min
-                    && objs.len() as u32 <= n
+                    && objs.len() as u32 <= max
                     && objs.iter().all(|o| cands.contains(o)))
                 .then_some(objs)
             }
@@ -318,9 +322,7 @@ pub fn search_excluding(
             min as usize,
             ctx,
             &mut |g, c, lo, hi| {
-                let ask = |g: &mut Game| {
-                    g.ask_objects(searcher, source, "Search: choose cards", c, lo, hi)
-                };
+                let ask = |g: &mut Game| g.ask_objects(searcher, source, &prompt, c, lo, hi);
                 if searcher == owner {
                     crate::player_control::while_searching(g, searcher, ask)
                 } else {
@@ -371,27 +373,20 @@ pub fn dig(
         .copied()
         .filter(|c| g.matches(*c, filter, ctx))
         .collect();
-    if take_to.zone == ZoneKind::Battlefield && take_to.attached_to.is_none() {
-        // CR 303.4g: an Aura with nothing to enchant can't be chosen to be put onto the
-        // battlefield.
-        let controller = take_to
-            .controller
-            .as_ref()
-            .and_then(|pr| g.eval_player(pr, ctx))
-            .unwrap_or(ctx.controller);
-        cands.retain(|c| crate::attach::could_enter_unspecified(g, *c, controller));
-    }
+    crate::attach::retain_enterable(g, &mut cands, take_to, ctx);
     let k = take.min(cands.len() as u32);
     let min = if up_to { 0 } else { k };
     // ("For each card type, ... a card of that type": the cards taken must be chosen
     // together, see `target_groups::choose_together`.) They're chosen by the player
     // performing the instruction, whose library it may not be ("look at the top four
     // cards of target opponent's library, exile one of them").
+    let step = crate::prompts::taking(filter, take as usize, up_to, take_to);
+    let prompt = crate::prompts::take(g, ctx.controller, &step, &cands, ctx);
     let taken = crate::target_groups::choose_together(
         g,
         ctx.controller,
         ctx.source,
-        "Choose cards to take",
+        &prompt,
         filter,
         cands,
         min,

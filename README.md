@@ -5,7 +5,7 @@ has no user interface: games are played by agents (programs that answer the engi
 decisions), and the engine enforces the rules.
 
 The engine follows the Comprehensive Rules (`data/comprehensive-rules.txt`, effective
-2026-09-25) and compiles card behavior from Scryfall's Oracle text. It is checked against
+2026-11-06) and compiles card behavior from Scryfall's Oracle text. It is checked against
 both sources:
 
 - **Comprehensive Rules**: each rule is cited by a test that exercises it

@@ -70,8 +70,8 @@ pub fn declaration_chosen_by(
         }
         let cost = total_attack_cost(g, &decl);
         let prompt = format!(
-            "Pay {} for the attacks another player chose?",
-            crate::resolve::describe_cost(&cost)
+            "{} for the attacks another player chose?",
+            crate::prompts::cost_to_pay(&cost)
         );
         if g.ask_yes_no(ap, None, &prompt, true) {
             return decl;

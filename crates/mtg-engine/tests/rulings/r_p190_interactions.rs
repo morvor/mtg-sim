@@ -249,28 +249,37 @@ fn eerie_ultimatum_aura_cant_enchant_a_permanent_entering_with_it() {
     );
     supported("Eerie Ultimatum");
     supported("Rancor");
-    let setup = |t: &mut TestGame| {
+    let setup = |t: &mut TestGame, aura_too: bool| {
         let rancor = t.graveyard(P0, "Rancor");
         let bears = t.graveyard(P0, "Grizzly Bears");
         mana(t, P0, ManaType::W, 2);
         mana(t, P0, ManaType::B, 3);
         mana(t, P0, ManaType::G, 2);
         let c = t.hand(P0, "Eerie Ultimatum");
-        t.answer_choose(P0, &[obj(rancor), obj(bears)]);
+        let picks = [obj(bears), obj(rancor)];
+        t.answer_choose(P0, if aura_too { &picks } else { &picks[..1] });
         t.cast(P0, c).go();
+        let from = t.asked().len();
         t.resolve_all();
+        let offered = t.asked()[from..].iter().any(|(p, d)| {
+            *p == P0
+                && matches!(d, mtg_engine::decision::Decision::ChooseEntities { candidates, .. }
+                    if candidates.contains(&obj(rancor)))
+        });
+        assert_eq!(offered, aura_too, "{}", t.dump_log());
         (rancor, bears)
     };
     // A creature already on the battlefield: the Aura enchants it, not the Bears.
     let mut t = TestGame::new(2);
     let memnite = t.battlefield(P0, "Memnite");
-    let (rancor, bears) = setup(&mut t);
+    let (rancor, bears) = setup(&mut t, true);
     assert!(t.on_battlefield(bears));
     assert!(t.on_battlefield(rancor));
     assert_eq!(t.obj_now(rancor).attached_to, Some(obj(memnite)));
-    // Nothing else to enchant: the Aura stays in the graveyard.
+    // Nothing else to enchant: the Aura can't be chosen (CR 608.2d), and stays in the
+    // graveyard.
     let mut t = TestGame::new(2);
-    let (rancor, bears) = setup(&mut t);
+    let (rancor, bears) = setup(&mut t, false);
     assert!(t.on_battlefield(bears));
     assert_eq!(t.zone(rancor), Zone::Graveyard(P0));
 }

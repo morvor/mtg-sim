@@ -663,11 +663,12 @@ pub fn together_of(f: &Filter) -> Vec<TargetGroup> {
     crate::relational::groups_of(f)
 }
 
-fn entities(objs: &[ObjectId]) -> Vec<Entity> {
+pub(crate) fn entities(objs: &[ObjectId]) -> Vec<Entity> {
     objs.iter().map(|o| Entity::Object(*o)).collect()
 }
 
-fn all_ok(g: &Game, groups: &[TargetGroup], chosen: &[Entity], ctx: &Ctx) -> bool {
+/// Whether the chosen objects have all the relationships.
+pub(crate) fn all_ok(g: &Game, groups: &[TargetGroup], chosen: &[Entity], ctx: &Ctx) -> bool {
     groups.iter().all(|grp| group_ok(g, grp, chosen, ctx))
 }
 
@@ -772,6 +773,142 @@ pub fn find_together(
     let groups = together_of(f);
     let found = find_all(g, &groups, &entities(cands), n, ctx)?;
     Some(found.into_iter().filter_map(|e| e.object()).collect())
+}
+
+/// The most of the candidates, up to `n`, that can be chosen together as `f` requires: what
+/// a choice of "up to `n`" or "any number" of them can have ("with different names" among
+/// four cards with two names: 2).
+pub fn most_together(g: &Game, f: &Filter, cands: &[ObjectId], n: usize, ctx: &Ctx) -> usize {
+    most_of(g, &together_of(f), &entities(cands), n, ctx)
+}
+
+/// [`most_together`] for these relationships. (A total to reach, or card types among the
+/// objects chosen, is no limit on how many they are.)
+pub fn most_of(g: &Game, groups: &[TargetGroup], cands: &[Entity], n: usize, ctx: &Ctx) -> usize {
+    let n = n.min(cands.len());
+    if groups.is_empty() || groups.iter().any(is_whole_only) {
+        return n;
+    }
+    let alone: Vec<(usize, bool)> = groups
+        .iter()
+        .map(|grp| most_alone(g, grp, cands, ctx))
+        .collect();
+    let bound = alone.iter().map(|(k, _)| *k).min().unwrap_or(n).min(n);
+    if matches!(alone[..], [(_, true)]) {
+        return bound;
+    }
+    // Taken one by one, then as long as a larger group is found.
+    let mut kept: Vec<Entity> = Vec::new();
+    for e in cands {
+        if kept.len() < bound {
+            kept.push(*e);
+            if !all_ok(g, groups, &kept, ctx) {
+                kept.pop();
+            }
+        }
+    }
+    let mut most = kept.len();
+    let mut budget = 10_000u32;
+    while most < bound {
+        let ok = |v: &[Entity]| all_ok(g, groups, v, ctx);
+        let found = search(&ok, cands, most + 1, &mut Vec::new(), &mut budget);
+        // Too many to try them all: a choice that's too large is fitted (`fit_together`).
+        if budget == 0 {
+            return bound;
+        }
+        if !found {
+            break;
+        }
+        most += 1;
+    }
+    most
+}
+
+/// The most of the candidates that have the relationship together, and whether that's
+/// exact: otherwise no more than that many have it.
+fn most_alone(g: &Game, group: &TargetGroup, cands: &[Entity], ctx: &Ctx) -> (usize, bool) {
+    let objs = objects(g, cands);
+    if objs.len() < cands.len() {
+        return (cands.len(), false);
+    }
+    // The most objects with one value in common (one object alone always has the
+    // relationship).
+    fn shared<T: PartialEq>(objs: &[&GameObject], values: impl Fn(&GameObject) -> Vec<T>) -> usize {
+        let of: Vec<Vec<T>> = objs.iter().map(|o| values(o)).collect();
+        let most = of
+            .iter()
+            .flatten()
+            .map(|v| of.iter().filter(|w| w.contains(v)).count())
+            .max();
+        most.unwrap_or(0).max(objs.len().min(1))
+    }
+    let types = |keep: &dyn Fn(CardType) -> bool| {
+        shared(&objs, |o| {
+            o.chars.card_types.iter().filter(|t| keep(*t)).collect()
+        })
+    };
+    let every = crate::kw::changeling::every_creature_type;
+    let exactly = match group {
+        TargetGroup::SameOwner => shared(&objs, |o| vec![o.owner]),
+        TargetGroup::SameController => shared(&objs, |o| vec![o.controller]),
+        TargetGroup::EqualToughness => shared(&objs, |o| vec![o.toughness()]),
+        TargetGroup::ShareColor => shared(&objs, |o| o.chars.colors.iter().collect()),
+        TargetGroup::ShareCardType => types(&|_| true),
+        TargetGroup::ShareCardTypeAmong(v) => types(&|t| v.contains(&t)),
+        TargetGroup::SharePermanentType => types(&|t| t.is_permanent_type()),
+        TargetGroup::ShareLandType => shared(&objs, |o| {
+            let names = o.chars.subtypes.iter().map(|t| t.to_string());
+            names.filter(|t| is_land_type(t)).collect()
+        }),
+        // Those that are every creature type go with any others.
+        TargetGroup::ShareCreatureType => {
+            let (any, fixed): (Vec<_>, Vec<_>) =
+                objs.iter().copied().partition(|o| every(&o.chars));
+            any.len() + shared(&fixed, |o| creature_types(&o.chars).cloned().collect())
+        }
+        // Taking them one by one finds the most: each takes a value (a card type) that
+        // the others leave.
+        TargetGroup::DifferentControllers
+        | TargetGroup::DifferentManaValues
+        | TargetGroup::DifferentPowers
+        | TargetGroup::OnePerCardType => {
+            let mut kept: Vec<Entity> = Vec::new();
+            for e in cands {
+                kept.push(*e);
+                if !group_ok(g, group, &kept, ctx) {
+                    kept.pop();
+                }
+            }
+            kept.len()
+        }
+        // The smallest ones (which may be negative).
+        TargetGroup::TotalAtMost(..) => {
+            let mut v: Vec<Entity> = cands.to_vec();
+            v.sort_by_key(|e| e.object().map_or(0, |o| stat(g, group, g.obj(o))));
+            (0..=v.len())
+                .rev()
+                .find(|k| group_ok(g, group, &v[..*k], ctx))
+                .unwrap_or(0)
+        }
+        // (A card with two names can share one with each of two cards that share none.)
+        TargetGroup::DifferentNames => {
+            let mut names: Vec<Vec<String>> = Vec::new();
+            for o in objs.iter().filter(|o| o.chars.has_a_name()) {
+                let of: Vec<String> = o.chars.names().map(|n| n.to_string()).collect();
+                if !names.contains(&of) {
+                    names.push(of);
+                }
+            }
+            return (names.len(), false);
+        }
+        TargetGroup::SameName
+        | TargetGroup::ShareNoCreatureType
+        | TargetGroup::TotalAtLeast(..)
+        | TargetGroup::TotalExactly(..)
+        | TargetGroup::ManaSymbolsAmong(..)
+        | TargetGroup::CardTypesAmong(_) => return (cands.len(), false),
+    };
+    (exactly, true)
 }
 
 /// Whether these objects, taken together, have the relationships `f` requires.
@@ -936,10 +1073,10 @@ pub fn retain_together(
     cands.retain(|c| kept.contains(&Entity::Object(*c)));
 }
 
-/// Asks `p` to choose `min` to `max` of the candidates, which `f` describes; if `f`
-/// requires a relationship among the chosen objects, an answer without it is fitted to
-/// one that has it, `p` choosing again what completes it ([`fit_together`]; CR 601.2c-like
-/// legality for choices that aren't targets).
+/// Asks `p` to choose `min` to `max` of the candidates, which `f` describes, or as many as
+/// can be chosen together; if `f` requires a relationship among the chosen objects, an
+/// answer without it is fitted to one that has it, `p` choosing again what completes it
+/// ([`fit_together`]; CR 601.2c-like legality for choices that aren't targets).
 #[allow(clippy::too_many_arguments)]
 pub fn choose_together(
     g: &mut Game,
@@ -952,10 +1089,29 @@ pub fn choose_together(
     max: u32,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
+    choose_most_together(g, p, source, prompt, f, cands, min, (max, max), ctx)
+}
+
+/// [`choose_together`] where no more than `most` can be chosen for another reason, which
+/// the caller sees to (`Game::ask_entities_together`).
+#[allow(clippy::too_many_arguments)]
+pub fn choose_most_together(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    f: &Filter,
+    cands: Vec<ObjectId>,
+    min: u32,
+    (most, max): (u32, u32),
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
     let mut cands = cands;
     order_together_candidates(g, f, &mut cands);
     retain_together(g, f, &mut cands, min as usize, max as usize, ctx);
-    let picked = g.ask_objects(p, source, prompt, cands.clone(), min, max);
+    let most = most_together(g, f, &cands, most as usize, ctx) as u32;
+    let min = min.min(most);
+    let picked = g.ask_objects_together(p, source, prompt, cands.clone(), min, (most, max));
     fit_together(
         g,
         f,

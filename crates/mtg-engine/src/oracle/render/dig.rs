@@ -42,7 +42,7 @@ impl Renderer<'_> {
                 } else if to.tapped && to.attacking {
                     // "onto the battlefield under your control tapped and attacking".
                     d = "onto the battlefield {alt:tapped and attacking {opt:under your control}|under your control tapped and attacking}".into();
-                } else {
+                } else if self.names.is_none() {
                     // The player putting it there controls it (CR 110.2a): cards may say
                     // so.
                     d.push_str(" {opt:under your control}");
@@ -158,7 +158,12 @@ impl Renderer<'_> {
                 } else {
                     ""
                 };
-                let verb = if *reveal { "reveal" } else { "put" };
+                let verb = match *reveal {
+                    true => "reveal",
+                    // As a question: which are chosen, for the next instruction.
+                    false if self.names.is_some() && crate::dig_steps::in_place(to) => "choose",
+                    false => "put",
+                };
                 let d = self.dig_destination(to, many);
                 // "You may reveal a land card" / "reveal up to one land card".
                 if *reveal
@@ -196,11 +201,11 @@ impl Renderer<'_> {
                         && matches!(filter, Filter::Any)
                     {
                         return format!(
-                            "{{alt:{may}put {what} from among them {d}{tail}|exile {exiled} from among them{tail}|exile one of them{tail}|exile one{tail}}}"
+                            "{{alt:exile {exiled} from among them{tail}|{may}put {what} from among them {d}{tail}|exile one of them{tail}|exile one{tail}}}"
                         );
                     }
                     return format!(
-                        "{{alt:{may}put {what} from among them {d}{tail}|exile {exiled} from among them{tail}}}"
+                        "{{alt:exile {exiled} from among them{tail}|{may}put {what} from among them {d}{tail}}}"
                     );
                 }
                 if *reveal && !d.is_empty() {

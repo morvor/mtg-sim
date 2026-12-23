@@ -25,6 +25,9 @@ pub struct EtbInfo {
     /// arranges the cards put into the same position at the same time instead of their
     /// owner (see [`crate::ability::Destination::arranged_by`], `zones::order_simultaneous`).
     pub arranged_by: Option<PlayerId>,
+    /// A card put into a library that's shuffled right after ("shuffle your graveyard into
+    /// your library", CR 701.24): there's no order to arrange (`zones::order_simultaneous`).
+    pub then_shuffled: bool,
     /// Cards exiled with the entering object while it entered ("As this creature enters,
     /// exile a creature card from your graveyard"): linked to the permanent's abilities
     /// (CR 607.2b, 614.12), by link id.
@@ -67,6 +70,9 @@ pub struct EtbInfo {
     /// have, links included (abilities a copy effect gives are linked per copy effect,
     /// CR 607.5, 707.7).
     pub copy_effect: Option<u32>,
+    /// It enters tapped because the effect having it enter as a copy says so ("enter tapped as
+    /// a copy of", Vesuva).
+    pub copy_tapped: bool,
     /// Copy effects it was to enter with before a later "enter as a copy" replacement chose
     /// something else to copy (Body Double entering as a copy of Vesuvan Shapeshifter,
     /// whose own ability has it enter as a copy of another creature): (copied object, its
@@ -139,6 +145,10 @@ pub struct EtbInfo {
     /// It applies as the permanent enters (CR 611.2e), with a later timestamp than the
     /// permanent's own static abilities (CR 613.7n).
     pub with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
+    /// How it was to enter before any replacement effect was applied to that: what the
+    /// spell, ability or rule putting it onto the battlefield says ("tapped", "with a
+    /// finality counter on it"; see [`EtbInfo::kept_through_instead`]).
+    pub as_instructed: Option<Box<EtbInfo>>,
 }
 
 impl EtbInfo {
@@ -149,6 +159,30 @@ impl EtbInfo {
             let values = Box::new(self.copied_values(g, src).clone());
             self.earlier_copies
                 .push((src, values, self.copy_exceptions.clone(), id));
+        }
+    }
+
+    /// What the permanent keeps when an effect of its own, or of what it copies, replaces its
+    /// entering and puts it onto the battlefield after all ("If this land would enter,
+    /// sacrifice two untapped lands instead. If you do, put this land onto the battlefield.",
+    /// Lotus Vale, or Vesuva copying it): how what puts it there has it enter (tapped, with a
+    /// counter on it, as the spell it was, CR 400.7d; register
+    /// `replaced-entry-is-the-entry-as-modified`) and the copy effect it was to enter with
+    /// (`instead-of-entering-keeps-the-copy`). Not what other replacement effects had added
+    /// (`land-played-this-way-enters-tapped-is-ordered`), but it isn't tapped if one had it
+    /// enter untapped.
+    fn kept_through_instead(&self) -> EtbInfo {
+        let instructed = self.as_instructed.as_deref().cloned().unwrap_or_default();
+        EtbInfo {
+            tapped: self.tapped && (self.copy_tapped || instructed.tapped),
+            copy_of: self.copy_of,
+            copy_exceptions: self.copy_exceptions.clone(),
+            copy_extras: self.copy_extras.clone(),
+            copy_values: self.copy_values.clone(),
+            copy_effect: self.copy_effect,
+            copy_tapped: self.copy_tapped,
+            earlier_copies: self.earlier_copies.clone(),
+            ..instructed
         }
     }
 
@@ -536,8 +570,10 @@ impl Game {
         let proposed = ReplEvent::Move(m.clone());
         crate::replace_log::hold_steps();
         let ev = proposed.clone();
+        let entering = self.entering.len();
         let mut out =
             self.atomically(|g| g.replace_rec(ev, context, 0, Stage::Controller, None, None));
+        self.entering.truncate(entering);
         let steps = crate::replace_log::held_steps();
         // (Every effect of these classes modifies how the one object enters.)
         debug_assert!(out.len() == 1, "a control change split an entering event");
@@ -581,7 +617,9 @@ impl Game {
         };
         // What replacement effects do is part of the event they modify: no trigger check
         // happens in the middle (see `trigger_timing`).
+        let entering = self.entering.len();
         let out = self.atomically(|g| g.replace_rec(ev, applied, 0, Stage::All, snap, None));
+        self.entering.truncate(entering);
         let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
         crate::replace_log::end(self, log, &out);
         out
@@ -663,6 +701,35 @@ impl Game {
         })
     }
 
+    /// Whether an effect that replaces the entering of `obj` ("... instead") is being carried
+    /// out: `obj` may be a token that isn't anywhere yet.
+    pub(crate) fn entry_being_replaced(&self, obj: ObjectId) -> bool {
+        self.replaced_entries.iter().any(|(o, _)| *o == obj)
+    }
+
+    /// The move of an object whose entering an effect replaces, put onto the battlefield by
+    /// that effect after all: with what it keeps of how it was to enter
+    /// ([`EtbInfo::kept_through_instead`]).
+    pub(crate) fn with_replaced_entry(&self, mut m: MoveEv) -> MoveEv {
+        if m.to == Zone::Battlefield {
+            if let Some((_, kept)) = self
+                .replaced_entries
+                .iter()
+                .rev()
+                .find(|(o, _)| *o == m.obj)
+            {
+                // With what the effect's own instruction says of it ("put this land onto the
+                // battlefield": only who puts it there).
+                let said = std::mem::replace(&mut m.etb, kept.clone());
+                m.etb.tapped |= said.tapped;
+                m.etb.counters.extend(said.counters);
+                m.etb.counters_by.extend(said.counters_by);
+                m.etb.controller = said.controller.or(m.etb.controller);
+            }
+        }
+        m
+    }
+
     /// Runs only self-replacement effects on an event that can't happen (CR 614.17c).
     pub fn replace_self_only(&mut self, ev: ReplEvent) -> Vec<ReplEvent> {
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
@@ -708,6 +775,11 @@ impl Game {
                 ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                     let m = m.clone();
                     let ev2 = ev.clone();
+                    // An event that was to put it elsewhere puts it onto the battlefield
+                    // instead (Loxodon Smiter, discarded): it's entering from here on.
+                    if !self.entering.contains(&m.obj) {
+                        self.entering.push(m.obj);
+                    }
                     let (mut entry, as_it_would_exist, still_applying, counters) = self
                         .with_hypothetical_entry(&m, |g| {
                             let entry =
@@ -972,6 +1044,11 @@ impl Game {
                     continue;
                 }
             }
+            if let ReplEvent::Move(m) = &mut ev {
+                if m.to == Zone::Battlefield && m.etb.as_instructed.is_none() {
+                    m.etb.as_instructed = Some(Box::new(m.etb.clone()));
+                }
+            }
             let mut results = match ev {
                 ReplEvent::Move(m) if crate::entering_counters::modifies_counters(&cand.def) => {
                     let ev = ReplEvent::Move(m.clone());
@@ -1064,28 +1141,10 @@ impl Game {
         crate::replace_log::step(self, ev, shown, chooser, pick, asked);
     }
 
-    /// The options of a choice among replacement effects (CR 616.1): their texts, with the
-    /// source's controller and id added to texts that would otherwise be identical (two
-    /// Ravenous Slimes controlled by different players), so the player can tell them apart.
-    /// The player is named and the object numbered as the agent protocol does (`P1`, the
-    /// object id of observations), so the answer is the same in a replay or a restored
-    /// snapshot.
+    /// The options of a choice among replacement effects (CR 616.1): their texts.
     fn replacement_options(&self, cands: &[Candidate]) -> Vec<String> {
-        cands
-            .iter()
-            .map(|c| {
-                if cands.iter().filter(|o| o.text == c.text).count() < 2 {
-                    return c.text.clone();
-                }
-                match c.source {
-                    Some(s) => format!(
-                        "{} (controlled by P{}, object {})",
-                        c.text, c.controller.0, s.0
-                    ),
-                    None => format!("{} (controlled by P{})", c.text, c.controller.0),
-                }
-            })
-            .collect()
+        let texts = cands.iter().map(|c| (&*c.text, c.source, c.controller));
+        crate::prompts::told_apart(&texts.collect::<Vec<_>>())
     }
 
     /// Descriptions of the replacement effects that would apply to the proposed event
@@ -1451,7 +1510,7 @@ impl Game {
                     link: a.link,
                     controller: ctl,
                     class: repl_class(&d, ev),
-                    text: format!("{}: {}", self.obj(src).chars.name, a.text),
+                    text: crate::prompts::ability(&self.obj(src).chars.name, &a.text),
                     def: d,
                     instance: None,
                 });
@@ -2336,8 +2395,7 @@ impl Game {
     /// Regenerates `obj` (CR 701.19a): all damage removed, tapped, removed from combat.
     pub(crate) fn regenerate_now(&mut self, obj: ObjectId) {
         let o = &mut self.objects[obj.0 as usize];
-        o.damage = 0;
-        o.deathtouch_damage = false;
+        o.remove_all_damage();
         self.tap(obj);
         crate::combat::remove_from_combat(self, obj);
     }
@@ -2859,6 +2917,7 @@ impl Game {
                     // "Enter tapped as a copy of": only as a copy (Vesuva's rulings).
                     if tapped {
                         m.etb.tapped = true;
+                        m.etb.copy_tapped = true;
                     }
                 } else {
                     // It copies nothing this way: the exceptions of the copy effect this
@@ -3318,10 +3377,19 @@ impl Game {
                     return vec![];
                 }
                 self.repl_context.push(applied.to_vec());
+                let entry = match &ev {
+                    ReplEvent::Move(m) if m.to == Zone::Battlefield => {
+                        Some((m.obj, m.etb.kept_through_instead()))
+                    }
+                    _ => None,
+                };
+                let entries = self.replaced_entries.len();
+                self.replaced_entries.extend(entry);
                 // The instructions effects applied earlier left for after the modified
                 // event wait for it: the events these instructions cause (Heart of
                 // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
                 self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.replaced_entries.truncate(entries);
                 self.repl_context.pop();
                 vec![]
             }
@@ -3329,6 +3397,14 @@ impl Game {
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&ev));
                 self.post_replacement_effects.push((c, *effect));
+                vec![ev]
+            }
+            (ReplacementAction::AlsoFirst(effect), ev) => {
+                let mut c = ctx.clone();
+                c.event = Some(event_info_of(&ev));
+                self.repl_context.push(applied.to_vec());
+                self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.repl_context.pop();
                 vec![ev]
             }
             (_, ev) => vec![ev],

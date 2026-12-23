@@ -60,11 +60,13 @@ impl Game {
             ctx.reflexive_times = None;
             ctx.only_started = false;
         }
+        let asking = crate::prompts::begin(self, e, ctx);
         if crate::trigger_timing::is_sequencing(e) {
             self.exec_effect(e, ctx);
         } else {
             self.atomically(|g| g.exec_effect(e, ctx));
         }
+        self.asking = asking;
         self.current_link = prev_link;
     }
 
@@ -102,7 +104,9 @@ impl Game {
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
                 for (i, x) in v.iter().enumerate().filter(|_| !done) {
                     crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+                    let asking = crate::prompts::follow(self, x, v[i + 1..].iter(), ctx);
                     self.exec(x, ctx);
+                    self.asking = asking;
                     // CR 728.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
                     if let Some(r) = self.end.restart.as_mut() {
@@ -164,15 +168,11 @@ impl Game {
             }
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
-                let text = format!("{effect:?}");
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx)
-                    && self.ask_yes_no(
-                        p,
-                        ctx.source,
-                        &format!("You may: {}", truncate(&text, 120)),
-                        true,
-                    );
+                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
+                    let prompt = crate::prompts::may(self, p, effect, ctx);
+                    self.ask_yes_no(p, ctx.source, &prompt, true)
+                };
                 ctx.prev_happened = yes;
                 if yes {
                     let it_before = ctx.vars.get(&vars::IT).cloned();
@@ -318,12 +318,8 @@ impl Game {
                     if !crate::entry_costs::can_pay(self, p, cost, ctx) {
                         continue;
                     }
-                    let pays = self.ask_yes_no(
-                        p,
-                        ctx.source,
-                        &format!("Pay {}?", describe_cost(cost)),
-                        false,
-                    );
+                    let prompt = crate::prompts::pay(self, p, cost, then, otherwise, ctx);
+                    let pays = self.ask_yes_no(p, ctx.source, &prompt, false);
                     self.last_paid = None;
                     if pays && crate::entry_costs::pay(self, p, cost, ctx) {
                         // The first payment is the one "if they do" refers to; the
@@ -454,7 +450,7 @@ impl Game {
                         // Not an impossible option while another can be done (CR 608.2d).
                         let ok = crate::impossible_options::choosable(self, options, ctx);
                         let labels = ok.iter().map(|i| options[*i].0.clone()).collect();
-                        let k = self.ask_option(p, ctx.source, "Choose one", labels);
+                        let k = crate::prompts::ask_option_of(self, p, options, labels, ctx);
                         ok.get(k).copied().unwrap_or(usize::MAX)
                     }
                 };
@@ -643,6 +639,9 @@ impl Game {
                         .filter(|o| {
                             g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
                         })
+                        // CR 614.13a: as a permanent enters (Lotus Vale), nothing entering or
+                        // leaving a zone at the same time.
+                        .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
                         .collect();
                     let k = n.min(cands.len() as u32);
                     let pick = g.ask_objects(
@@ -2161,6 +2160,10 @@ impl Game {
                     .eval_players(who, ctx)
                     .into_iter()
                     .flat_map(|p| self.player(p).hand.iter().map(move |c| (p, *c)))
+                    // Not a card that's entering the battlefield from the hand: "As this
+                    // enchantment enters, discard your hand" (register
+                    // `entering-cards-arent-discarded-with-the-hand`).
+                    .filter(|(_, c)| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 let discarded: Vec<Entity> = self
                     .discard_together(&cards, ctx.source)
@@ -2744,8 +2747,17 @@ impl Game {
                 among,
                 keep,
                 up_to,
+                counter,
             } => {
-                crate::apnap::keep_and_sacrifice_rest(self, who, among, keep, *up_to, ctx);
+                crate::apnap::keep_and_sacrifice_rest(
+                    self,
+                    who,
+                    among,
+                    keep,
+                    *up_to,
+                    counter.as_deref(),
+                    ctx,
+                );
             }
             Effect::WinGame { who } => {
                 // CR 104.2b, 104.3f: players named together win simultaneously.
@@ -2795,8 +2807,11 @@ impl Game {
                     {
                         continue;
                     }
-                    if *optional && !self.ask_yes_no(p, Some(o), "Cast this card?", true) {
-                        continue;
+                    let prompt = || crate::prompts::whether_to(self, p, "Cast", o, *free);
+                    if let Some(prompt) = optional.then(prompt) {
+                        if !self.ask_yes_no(p, Some(o), &prompt, true) {
+                            continue;
+                        }
                     }
                     // CR 118.8c: casting "if able" isn't required when the spell has a
                     // mandatory additional cost involving hidden cards with a quality.
@@ -2885,8 +2900,11 @@ impl Game {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
                 for o in self.resolve_objects(what, ctx) {
-                    if *optional && !self.ask_yes_no(p, Some(o), "Play this card?", true) {
-                        continue;
+                    let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
+                    if let Some(prompt) = optional.then(prompt) {
+                        if !self.ask_yes_no(p, Some(o), &prompt, true) {
+                            continue;
+                        }
                     }
                     // A face-down card (e.g. exiled with hideaway) is played face up.
                     if self.face_characteristics(o, FaceState::Front).is_land() {
@@ -3148,17 +3166,25 @@ impl Game {
                     n as usize,
                     ctx,
                 );
-                let min = least.min(cands.len() as u32);
+                // As many as can be chosen together ("with different names").
+                let most =
+                    crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
+                        as u32;
+                let min = least.min(most);
+                let prompt = match most {
+                    0 => String::new(),
+                    _ => crate::prompts::choose(self, p, sel, ctx),
+                };
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.
-                let chosen = crate::zones::choose_objects(
+                let chosen = crate::zones::choose_objects_together(
                     self,
                     p,
                     ctx.source,
-                    "Choose",
+                    &prompt,
                     cands.clone(),
                     min,
-                    n,
+                    (most, n),
                 );
                 // "Choose any number of ... tokens you control with different names": the
                 // objects chosen must have the relationship (the player chooses again what
@@ -3172,7 +3198,7 @@ impl Game {
                     min as usize,
                     ctx,
                     &mut |g, c, lo, hi| {
-                        crate::zones::choose_objects(g, p, source, "Choose", c, lo, hi)
+                        crate::zones::choose_objects(g, p, source, &prompt, c, lo, hi)
                     },
                 )
                 .into_iter()
@@ -4183,7 +4209,10 @@ impl Game {
         to: &Destination,
         ctx: &mut Ctx,
     ) -> Vec<MoveEv> {
-        let objs: Vec<ObjectId> = objs.into_iter().filter(|o| self.is_live(*o)).collect();
+        let objs: Vec<ObjectId> = objs
+            .into_iter()
+            .filter(|o| self.is_live(*o) || self.entry_being_replaced(*o))
+            .collect();
         if objs.is_empty() {
             return vec![];
         }
@@ -4804,29 +4833,6 @@ fn filter_references_specific(f: &Filter) -> bool {
         Filter::And(v) | Filter::Or(v) => v.iter().any(filter_references_specific),
         _ => false,
     }
-}
-
-fn truncate(s: &str, n: usize) -> String {
-    if s.len() <= n {
-        s.to_string()
-    } else {
-        let mut end = n;
-        while !s.is_char_boundary(end) {
-            end -= 1;
-        }
-        format!("{}…", &s[..end])
-    }
-}
-
-pub fn describe_cost(c: &Cost) -> String {
-    let mut parts = Vec::new();
-    if let Some(m) = &c.mana {
-        parts.push(m.to_string());
-    }
-    for p in &c.parts {
-        parts.push(format!("{p:?}"));
-    }
-    parts.join(", ")
 }
 
 #[allow(dead_code)]

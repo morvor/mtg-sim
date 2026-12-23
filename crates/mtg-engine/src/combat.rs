@@ -1967,7 +1967,11 @@ fn perform_attack_declaration(
                 if !g.can_pay_cost(o.controller, cost, Some(*a), &ctx) {
                     continue;
                 }
-                let prompt = format!("Pay an optional cost as {} attacks?", o.chars.name);
+                let prompt = format!(
+                    "{} as {} attacks?",
+                    crate::prompts::cost_to_pay(cost),
+                    o.chars.name
+                );
                 if g.ask_yes_no(o.controller, Some(*a), &prompt, false) {
                     optional.push((*a, cost.clone(), then.as_deref().cloned()));
                 }
