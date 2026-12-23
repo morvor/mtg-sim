@@ -1,6 +1,6 @@
 //! CR 702.22j with trample (702.19b): the defending player who assigns a blocked trampler's
 //! damage because a creature with banding blocks it may assign the excess to what it
-//! attacks (register `banding-assigner-may-trample-over`, provisional; the clean-room
+//! attacks (register `banding-assigner-may-trample-over`; the clean-room
 //! combat reference's reading 7 keeps it among the blockers; work item nversion-combat-2).
 
 use mtg_engine::decision::{Answer, Decision};

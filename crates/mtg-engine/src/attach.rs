@@ -467,9 +467,6 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
     };
     g.permanent_ids()
         .into_iter()
-        // "You can't choose any permanent cards entering at the same time as that Aura"
-        // (Faith's Reward's ruling, 2012-07-01), though one is on the battlefield already.
-        .filter(|o| !crate::zones::entered_with_the_others(g, *o))
         .chain(elsewhere)
         .map(Entity::Object)
         .chain(g.players_in_game().into_iter().map(Entity::Player))

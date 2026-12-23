@@ -2453,29 +2453,24 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
 
-### Handed over by verified-gap-4 chunk 2's review (Dec 23)
+### Left by verified-gap-4 (Dec 23)
 
-Found by the review of work item verified-gap-4's damage triggers as it fixed the defending player of an Aura's or
-Equipment's ability (`62138bd`; `tests/cr/r508_005_defending_player_of_attachments.rs`), not fixed there.
-
-- **The first defending player, where the spell's or ability's controller chooses one** (pre-existing). CR 508.5a: "In
-  a multiplayer game, any rule, object, or effect that refers to a “defending player” refers to one specific defending
-  player, not to all of the defending players. ... If there are multiple defending players that could be chosen, the
-  controller of the spell or ability chooses one."; 802.2a and 805.10e end with the same sentence. When the spell or
-  ability refers to no attacking creature, `Game::defending_player_for` (eval.rs; read by `PlayerRef::DefendingPlayer`
-  and `PlayerRel::Defending`) takes the first of `CombatState::defending_players`, and nothing asks. In a three-player
-  game in which only the second defending player controls a snow land, Arcum's Sleigh ("Activate only during combat
-  and only if defending player controls a snow land.") can't be activated; when only that player controls a creature,
-  Yare, False Orders and Blaze of Glory ("target creature defending player controls") can't be cast; and Kusari-Gama,
-  when the equipped creature isn't attacking but deals damage to a creature blocking for the second defending player,
-  damages the first one's creatures (each checked by a probe). Kjeldoran Guard ("only if defending player controls no
-  snow lands") is the same by reading. No other card in the pool is affected: every other text with "defending player"
-  (492 cards) refers to an attacking creature too, or to each defending player. Nor is a two-player game, or one whose
-  active player chooses one defending player (CR 506.2a). Approach: a condition on casting or activating, or a target
-  requirement, is met if some defending player meets it; the controller is asked for the player as the choice is first
-  needed (default: the first who fits), and the answer is kept with the spell or ability and read by
-  `defending_player_for` before its fallback. Cards: the six above (Arcum's Sleigh, Blaze of Glory and Kjeldoran Guard
-  are verified). Size: S.
+- **Kusari-Gama, equipped creature not attacking: the first defending player** (S). CR 508.5a: "... If there are multiple
+  defending players that could be chosen, the controller of the spell or ability chooses one." When the equipped creature
+  isn't attacking but deals damage to a creature blocking for the second defending player of a multiplayer game, the ability
+  damages the first one's creatures, and nothing asks (checked by a probe of chunk 2's review; the attacking case was fixed by
+  `62138bd`, `tests/cr/r508_005_defending_player_of_attachments.rs`). `Game::defending_player_for` (`defending_player.rs`)
+  falls back to the first of `CombatState::defending_players`; ask the controller as the ability resolves. The other five cards
+  the review named (Arcum's Sleigh, Yare, False Orders, Blaze of Glory, Kjeldoran Guard) were fixed by verified-gap-5 at
+  the same time.
+- **"Destroyed this way" counts a melded permanent as two** (M). CR 713.8e: "If an effect needs to know the number of objects
+  that changed zones, a melded permanent among those objects counts as one object that moved. If the effect needs to know the
+  number of cards that changed zones, that melded permanent counts as two cards that moved." Fumigate ("You gain 1 life for
+  each creature destroyed this way.") gives 2 life for one melded creature; also Fracturing Gust, Multani's Decree, Hellion
+  Eruption, God-Eternal Bontu. 213 cards count what an earlier destruction or sacrifice of the same ability left behind
+  (`CountSel(Var 0)`), which is the two cards. Approach: count `Sel::Before(Var IT)` when the text doesn't say "card"; test with
+  Fumigate and a melded Brisela, Voice of Nightmares or the like.
+- **Slow to compile in a debug build** (S, speed only): Morphic Tide 3.7 s, Over the Top 1.0 s.
 
 ### Cleanup (dead code named by mutation reports)
 
@@ -2800,38 +2795,46 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   chosen; when the opponent who will choose a target isn't known yet, a mode is offered if any opponent could choose
   one, so the controller can then pick an opponent who can't.
 - **Left by user-decisions-dec23-a** (Dec 23):
-  - A battle *leaving* the battlefield is judged by its controller in a game with a limited range of influence, not
-    also through its protector (CR 801.2d); the user's answer covers entering only (S; Super Shredder, Last Laugh,
-    Liability, Kothophed, Soul Hoarder, Patron of the Nezumi, Warped Devotion, The War Doctor).
-  - "Do this only once each turn" (603.2h) is recorded from the last instruction's outcome (`stack.rs`,
-    `DONE_ONCE`), not from the "you may" or payment: Amzu, Swarm's Hunger with mana value 0 cards makes three
-    Insects in a turn, G'raha Tia, Scion Reborn with Lotus Petals three Heroes, and Lucy MacLean targeting its
-    controller acts again (S-M).
-  - A later instruction overwrites whether the earlier one was done: Fiery Encore with Underrealm Lich discards a
-    nonland card and deals no damage (also Torrent Sculptor // Flamethrower Sonata, Summon: Kujata) (S-M).
+  - **Done (engine-fixes-dec23-4, Dec 23):** a battle leaving the battlefield is judged through its protector too
+    (801.2d; register `leaving-event-owner-not-judged-for-range`, provisional); "Do this only once each turn" (603.2h)
+    records whether the offer was taken (Amzu, G'raha Tia, Lucy MacLean); "Discard a card, then draw a card. When you
+    discard ..." (Fiery Encore, Torrent Sculptor, Summon: Kujata) and "If you do, ... If you don't, ..." (Ravenous
+    Vampire, Entrails Feaster, Crovax the Cursed with Solemnity) aren't changed by the instruction in between; one
+    sentence's damage is one event for Liquid Fire, Cone of Flame, Serpentine Spike, Firespout and Grim Contest; Long
+    River Lurker returns the creature it exiled; copy effects compiled apart from "enter as a copy" (Cursed Mirror with
+    March of the Machines) apply after Gather Specimens (616.1b-c).
+  - **Done (its review, Dec 23):** an action chosen is taken for "do this only once each turn" as soon as it's chosen,
+    by that player only, and not when it can't be chosen (`once_each_turn.rs`: Lucy MacLean's own token, a stolen
+    Nykthos Paragon, Carpet of Flowers with no Islands, Calix with nothing to copy, life that can't be gained); copy
+    effects as a permanent enters apply in the order chosen (Cursed Mirror with Essence of the Wild or Infinite
+    Reflection), one that copied Primal Clay makes its choice, and one that became Lotus Vale is still Lotus Vale after
+    its "instead" (register `instead-of-entering-keeps-the-copy`); what one source deals one recipient at once is one
+    event (Char at yourself with Urza's Armor; register `one-source-one-recipient-at-once-is-one-damage-event`,
+    provisional); a permanent that leaves the game with its owner left the battlefield as it last existed there (Super
+    Shredder, Nikara, The Ozolith, revolt; 603.6c, 800.4a).
+  - A discarded card that Library of Leng puts on top of the library has undefined characteristics (701.9c), but only
+    abilities that trigger on discarding heed that (`discard_rules::discarded_card_matches`): the spell or ability that
+    had it discarded still sees "a nonland card", "that card's mana value" (Fiery Encore, Lord Windgrace, Vohar,
+    Summon: Kujata, Evie Frye, Glacial Dragonhunt, by its text Blast of Genius; about 80 cards; Seasoned Pyromancer is
+    right). Conditions compiled as "not all of them aren't [quality]" need a form that is false for an undefined
+    quality (S-M).
+  - Cursed Mirror that copied Primal Clay or Primal Plasma and became "a 3/3 [artifact] creature" as it entered isn't a
+    creature once the copy effect ends: the choice's compiled options have the power, toughness and keywords but not
+    the card type, and whether that effect outlasts the copy effect is unregistered (S).
   - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
     and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
     (register `put-a-card-this-way-asks-where-it-went`) (S).
   - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U}),
     Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
-  - Liquid Fire, Cone of Flame and Serpentine Spike deal one sentence's damage separately: a value stored in the
-    sequence keeps `deal_together` from seeing it (S). Urza's Armor prevents 1 from each half of a Psionic Blast at
-    yourself (life 16); whether one source's two amounts are one event for it is unregistered.
-  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
-    `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
+  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
+    `prev_happened` in two places without clearing `only_started`. No card needs either.
   - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
     having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
     keeps such a land from being chosen) (S).
-  - Long River Lurker's "If you do, return it" is compiled outside its delayed trigger: the exiled creature never
-    returns (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
     kinds of tokens created together (`for_each_events.rs`), an instruction between a replaced action and "When you
     do" (the reflexive ability triggers), and "You may draw a card. When you do" when Notion Thief's controller
     drew instead.
-  - Printed "As ~ enters, it becomes a copy ... until end of turn" and "you may have ~ enter as a copy ... If you do"
-    abilities compiled with `self_replacement: true` (`r707_becomes_copy.rs`, `copies_5.rs`, `etb_choices_others.rs`)
-    apply before Gather Specimens, against its ruling ("applied before any other replacement effects that would also
-    modify how the creature enters") and CR 616.1a-b (S-M).
 - **A merged permanent with a double-faced token component** (S, pre-existing). `merge.rs` `new_component` rebuilds a
   token component without its card and `has_double_faced_component` counts only cards, so a mutating creature over a
   double-faced token (a copy of a transforming DFC) can be turned face down, against 731.2j and 712.13.
@@ -2845,20 +2848,11 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 
 Found by its review; all pre-existing.
 
-- **Reductions that don't reach a monocolored hybrid symbol** (S, against the decided reading
-  `hybrid-half-for-a-reduction`; nothing to do if item 1 of `docs/agents/items/user-list-dec23.md`, announcing the
-  halves first, is done). "Costs {1} less" goes through `cost_rules::reduce_generic_and_hybrid`; these call
-  `ManaCost::reduce_generic`, which leaves a {2/R} as it is:
-  - affinity (`keyword_impls.rs`; Sami, Wildcat Captain with Flame Javelin, two artifacts and two Mountains: not
-    offered), undaunted, emerge (Herigast with Magmablood Archaic), harmonize (Songcrafter Mage with Flame Javelin) and
-    "its mana cost reduced by {2}" (Flash; `mana_abilities.rs` `mana_cost_to_pay_less`);
-  - reductions that leave one mana (`activation_costs.rs` `reduce_keeping_one_mana`): Tazri, Beacon of Unity with
-    Training Grounds, against Tazri's ruling of 2020-09-25;
-  - what a reduction by colored, colorless, snow or hybrid mana takes from the generic mana instead (118.7b-d;
-    `cost_rules.rs`): Aang, Master of Elements with Spectral Procession.
-  Calling `reduce_generic_and_hybrid` in each place fixes them (tried in the review: six tests of these cards and all
-  engine tests passed); it wasn't kept because the item left the reading to the user. It always takes the first
-  such symbol, though: with an Island, a Swamp and a Mountain, Tazri's ability under Training Grounds still isn't offered.
+- **Two reductions don't reach a monocolored hybrid symbol** (S; against the decided `hybrid-half-for-a-reduction`): harmonize
+  (Songcrafter Mage gives Flame Javelin harmonize; a creature with power 2 tapped and two Mountains: not offered;
+  `kw/harmonize.rs`, applied after the halves are announced) and "its mana cost reduced by {2}" (Flash with Magmablood
+  Archaic and {R}{R}: can't be paid; `mana_abilities.rs` `mana_cost_to_pay_less`). Both should try each half, as
+  `hybrid_halves::reduced` does for the other reductions.
 - **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
   Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
   Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
@@ -2868,3 +2862,62 @@ Found by its review; all pre-existing.
   priority first. Planning both costs in one search would do it.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
+
+## Left by verified-gap-5 (Dec 23)
+
+- **"Defending player" chosen with a target isn't remembered** (S). With several defending players, "target creature
+  defending player controls" (Yare, False Orders) stays legal if another defending player gains control of the target
+  before the spell resolves (CR 508.5a, 608.2b): `defending_player.rs` accepts any of them.
+- **The X offered doesn't count reductions that depend on the targets** (S). Killian, Ink Duelist and Fireball targeting a
+  creature: the maximum X offered is {2} too low (`default_x.rs`). Under-offered.
+- **Costs offered too often in combination** (S; the cast is reversed, as `castability-is-optimistic` says). An optional cost
+  after another one that changes the cost was declined (Hamlet Glutton's bargain); a combination of spree modes within the
+  offered maximum; a number of targets under Hinata, Dawn-Crowned; Bouncer's Beatdown's green creature when only a black one
+  makes it affordable.
+- **A question asked although every candidate must be chosen** (S). `Game::ask_entities` asks for "discards all" (Amnesia,
+  Trapfinder's Trick); register `questions-only-for-a-choice`. A change there reaches every caller.
+- **"Pay any number of times"** is asked as one question, then again for each payment (S).
+- **Rare impossible "you may" offers** (S). Gilgamesh, Master-at-Arms can offer an Equipment that no Samurai could have
+  attached, and Lynde, Cheerful Tormentor an opponent no Curse could be attached to (CR 608.2d; `draw_rules::can_choose`).
+- **Many copies of a permanent whose type depends on how many there are are slow to recompute** (M, speed only). `recompute`
+  takes 0.1 ms with 8 Phoenix Fleet Airships ("As long as you control eight or more permanents named Phoenix Fleet Airship,
+  this Vehicle is an artifact creature."), 4.5 ms with 32 and 32 ms with 64: about the cube of their number. One of the
+  card's two sweep games makes a token copy for each at every end step and is stopped after 60 seconds, so the card isn't
+  verified though every one of its structures is tested.
+
+### Found by the review of verified-gap-5's last fix (Dec 23), all older than the item, confirmed by scratch tests
+
+- **Awaken the Blood Avatar isn't listed when only sacrifices make it affordable** (S; a missing legal play). The back face of Extus,
+  Oriq Overlord costs {6}{B}{R}, {2} less for each creature sacrificed. With 2 Badlands and 3 creatures `Game::legal_actions`
+  has no cast of it, though casting it directly with 3 sacrificed works (register `castability-is-optimistic`).
+  `most_times_payable` (`kw/spell_cost_grammar.rs`) reads the abilities of the card in hand, its front face's: search the other
+  faces' too (the cost's name identifies it). By a text search, the only such card.
+- **Jötun Grunt survives on a partial payment** (M). CR 702.24a: "... either the entire set of costs is paid, or none of them is
+  paid. Partial payments aren't allowed." With 3 age counters and graveyards of 5 cards and 1 it stays, the split its ruling of
+  2006-07-15 forbids; also with 2 counters and graveyards of 2 and 0, 3 and 0, 3 and 1. `scaled` (`kw/cumulative_upkeep.rs`) has
+  no form for the part, so its copies are each judged alone. Fix: a joint check beside `life_payments_payable` (`casting.rs`),
+  a separate group for each (`target_groups::find_together`), made before anything is paid (734.1).
+- **Psychic Vortex survives when its controller can draw only one card a turn** (S-M). CR 121.2b: the player "can't pay a cost that
+  includes drawing multiple cards". With Spirit of the Labyrinth, Narset, Parter of Veils or Leovold, Emissary of Trest and 2 or
+  3 age counters, one card is drawn and it stays. Same cause and place: compare the sum of the draws with `draw_rules::draws_left`
+  (not "draw N cards", which 121.2a treats differently).
+- **`most_times_payable` counts objects that can't pay** (S; listed but never castable, the cast is reversed). It ignores the zone, the
+  tapped state and whether a permanent may be sacrificed: Torgaar and Dargo with creature cards in the graveyard, exile or
+  hand, Torgaar under Yasharn, Explosive Singularity with tapped creatures. Fix: `cost_needs::need_of` for the part.
+- **Two costs that remove counters are judged separately** (S; the cast is refused, nothing is paid). Hierophant Bio-Titan cast with
+  Falco Spara, Pactweaver or Dawnhand Dissident: with 8 lands and 2 counters it's listed and 2 are offered, one too many.
+
+## Left by the review of research-settled-1, point 1 (Dec 23)
+
+- **"As ~ enters" instructions no printed card has are followed while the entry is still being worked out** (S). What such an
+  effect has players do is recorded and done as the permanent enters (`entry_actions.rs`; register
+  `entries-worked-out-before-anything-moves`) for every printed wording: sacrifice, return, exile, discard, mill, remove or
+  put counters, turn face down, lose or pay life, an emblem, day and night. "As ~ enters, create a token", "draw a card",
+  "you gain N life", "destroy ...", "tap ..." and "shuffle ..." compile too and would happen at once: record them
+  (`entry_actions::instruct`) when a card prints one.
+- **Two gaps of the replacement comparison's harness, older than the item** (S; `replace_log.rs`). Two records are left "to triage" by its
+  random-pool games (`mtg-sim --random-decks --random-pool <the names "mtg-replace-compare pool" writes> --games 200 --seed 11`, logged with
+  `MTG_REPLACE_LOG`); neither is a disagreement about the rules. (1) The log gives the reference only the top 10 cards of each library
+  (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
+  by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
+  (Naga Fleshcrafter): log that it's gone.

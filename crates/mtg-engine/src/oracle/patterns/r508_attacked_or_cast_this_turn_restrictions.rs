@@ -42,6 +42,7 @@ fn restriction(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>
                     other: Box::new(PlayerFilter::You),
                     past: true,
                     planeswalkers: true,
+                    this_combat: false,
                 }),
                 what: Filter::Any,
             }

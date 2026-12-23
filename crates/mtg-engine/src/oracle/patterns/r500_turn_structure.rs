@@ -359,7 +359,7 @@ fn first_upkeep(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
             cond,
         },
         Sel::This,
-        PlayerRef::ActivePlayer,
+        PlayerRef::TriggerPlayer,
     ))
 }
 

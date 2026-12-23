@@ -78,6 +78,12 @@ struct Recorder {
     /// The total cost before the ways of paying its hybrid and Phyrexian symbols are
     /// announced (CR 118.13a, `choose_payment_ways_for`).
     total_open: Option<Cost>,
+    /// The total costs the player could choose from by announcing the halves of its hybrid
+    /// symbols (CR 601.2b, `hybrid_halves::reduced`), `total_open` first.
+    totals_open: Vec<Cost>,
+    /// The player chose an order of the reductions that costs more than the cheapest
+    /// (`activation_costs::choose_total`).
+    dearer_order: bool,
     /// Started by the snapshot variable (written when its `TestGame` is dropped).
     from_env: bool,
 }
@@ -162,7 +168,7 @@ pub fn take() -> Vec<J> {
 }
 
 // ---------------------------------------------------------------------------
-// Capture of the cost changes (hooks in `total_cost_and_x`, `CostChanges::add`, the
+// Capture of the cost changes (hooks in `total_cost_reduced`, `CostChanges::add`, the
 // keyword reductions)
 // ---------------------------------------------------------------------------
 
@@ -182,6 +188,8 @@ pub(crate) fn begin_total() {
         r.own.clear();
         r.change_skip = None;
         r.total_open = None;
+        r.totals_open.clear();
+        r.dearer_order = false;
     });
     CAPTURE.with(|c| c.set(true));
 }
@@ -191,13 +199,33 @@ pub(crate) fn end_total() {
     CAPTURE.with(|c| c.set(false));
 }
 
-/// The total cost just determined, before the ways of paying its hybrid and Phyrexian
-/// symbols are announced (CR 118.13a): the order of the reductions is compared on it.
-pub(crate) fn total_open(total: &Cost) {
+/// Runs `f`, which goes over changes already captured once more, without capturing them.
+pub(crate) fn uncaptured<R>(f: impl FnOnce() -> R) -> R {
+    let was = CAPTURE.with(|c| c.replace(false));
+    let r = f();
+    CAPTURE.with(|c| c.set(was));
+    r
+}
+
+/// The total costs just determined, before the ways of paying hybrid and Phyrexian symbols
+/// are announced (CR 118.13a), the least mana first: that the reductions' default order is
+/// the cheapest is checked on the first, so it's left out when the player chose another
+/// order; that every announcement of the hybrid halves is offered, on them all.
+pub(crate) fn total_open(totals: &[Cost]) {
     if !recording() {
         return;
     }
-    with_rec(|r| r.total_open = Some(total.clone()));
+    with_rec(|r| {
+        r.total_open = totals.first().filter(|_| !r.dearer_order).cloned();
+        r.totals_open = totals.to_vec();
+    });
+}
+
+/// The player chose the order of the reductions; `dearer`: not the default one.
+pub(crate) fn reductions_ordered(dearer: bool) {
+    if recording() {
+        with_rec(|r| r.dearer_order = dearer);
+    }
 }
 
 fn take_total_open(g: &Game, ctx: &Ctx) -> J {
@@ -205,6 +233,12 @@ fn take_total_open(g: &Game, ctx: &Ctx) -> J {
         .flatten()
         .and_then(|t| total_json(g, &t, ctx).ok())
         .unwrap_or(J::Null)
+}
+
+fn take_totals_open(g: &Game, ctx: &Ctx) -> J {
+    let totals = with_rec(|r| std::mem::take(&mut r.totals_open)).unwrap_or_default();
+    let all: Result<Vec<J>, String> = totals.iter().map(|t| total_json(g, t, ctx)).collect();
+    all.map_or(J::Null, J::Array)
 }
 
 fn push_change(j: Result<J, String>) {
@@ -341,7 +375,7 @@ pub(crate) fn x_next_spell(
             let cost_payable =
                 crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
             begin_total();
-            let _ = g.total_cost_and_x(p, id, chars, opt, n as u32, extra);
+            let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();
             let (effects, skip) = take_changes();
             Ok(json!({
@@ -1254,7 +1288,7 @@ pub(crate) fn cast_determined(
             note(Err("commander tax".into()));
         }
         // The changes the way it's cast brings: generic increases and reductions applied
-        // with the others (`total_cost_and_x`).
+        // with the others (`total_cost_reduced`).
         let mut changes = changes;
         // (The same for X one more than offered, `x_next`.)
         let mut way: Vec<J> = Vec::new();
@@ -1384,6 +1418,7 @@ pub(crate) fn cast_determined(
             .collect();
         let engine_total = note(total_json(g, total, &ctx));
         let engine_total_open = take_total_open(g, &ctx);
+        let engine_totals_open = take_totals_open(g, &ctx);
         // The parts of the total cost may take other objects than the parts announced
         // (an increase that adds a sacrifice): tag them too (the tags of the total's parts
         // are those the harness uses for the payment).
@@ -1456,6 +1491,7 @@ pub(crate) fn cast_determined(
             "engine": {
                 "total": engine_total,
                 "total_open": engine_total_open,
+                "totals_open": engine_totals_open,
                 "mana_value": g.mana_value_of(id),
                 "x_offered": x_offered.map(|(a, b)| json!([a, b])),
                 "x_next": x_next,
@@ -1572,6 +1608,7 @@ pub(crate) fn ability_determined(
         let base = note(cost_spec(g, p, &act.cost, &ctx, &mut tags));
         let engine_total = note(total_json(g, total, &ctx));
         let engine_total_open = take_total_open(g, &ctx);
+        let engine_totals_open = take_totals_open(g, &ctx);
         let total_spec = note(cost_spec(g, p, total, &ctx, &mut tags));
         let announced = act.cost.mana.clone().unwrap_or_default();
         let phyrexian = phyrexian_ways(g, stack_obj, &announced);
@@ -1604,6 +1641,7 @@ pub(crate) fn ability_determined(
             "engine": {
                 "total": engine_total,
                 "total_open": engine_total_open,
+                "totals_open": engine_totals_open,
                 "x_offered": x_offered.map(|(a, b)| json!([a, b])),
                 "x_next": x_next,
                 "can_pay": g.can_pay_cost(p, total, Some(src), &ctx),

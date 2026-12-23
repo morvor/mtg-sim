@@ -1058,6 +1058,7 @@ fn plan_effect(
                 g.ask_yes_no(asker, ctx.source, &prompt, true)
             };
             ctx.prev_happened = yes;
+            crate::once_each_turn::offered(g, ctx, yes);
             if yes {
                 plan(g, effect, ctx, p, earlier)
             } else {
@@ -1386,6 +1387,7 @@ fn plan_effect(
                     g.ask_yes_no(q, ctx.source, &prompt, false)
                 };
                 ctx.prev_happened = pays;
+                crate::once_each_turn::offered(g, ctx, pays);
                 return match cands.filter(|_| pays) {
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
                     None => {
@@ -1423,6 +1425,7 @@ fn plan_effect(
                 g.ask_yes_no(q, ctx.source, &prompt, false)
             };
             ctx.prev_happened = pays;
+            crate::once_each_turn::offered(g, ctx, pays);
             if pays {
                 Plan::PayLife { player: q, cost }
             } else {
@@ -2263,9 +2266,9 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             );
         }
         Plan::Move {
+            moves,
             battlefield,
             exiled,
-            ..
         } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -2300,6 +2303,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 res.retain(|o| g.obj(*o).zone == Zone::Battlefield);
                 g.link_to_creator(ctx, &res);
             }
+            let to_hidden = moves.iter().any(|m| !m.to.is_public());
+            crate::zones::note_moved_to_hidden(g, ctx, &res, to_hidden);
             ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
             // "If they do": whether the move was started, wherever a replacement effect put
             // the card (CR 118.12).

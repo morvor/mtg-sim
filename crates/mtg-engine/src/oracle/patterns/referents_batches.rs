@@ -537,7 +537,8 @@ inventory::submit! { super::EffectPattern { name: "referents: choose any number 
 
 /// "Choose target creature you control and target creature an opponent controls. Each of
 /// those creatures deals damage equal to its toughness to the other." (Grim Contest): the
-/// two chosen creatures, each dealing damage to the other.
+/// two chosen creatures, each dealing damage to the other at the same time, as one event
+/// (CR 120.2, 608.2c).
 fn each_deals_damage_to_the_other(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("each of those creatures deals damage equal to its ")?;
@@ -556,14 +557,17 @@ fn each_deals_damage_to_the_other(l: &str, b: &mut Builder) -> Option<Effect> {
     let [a, c] = slots.as_slice() else {
         return None;
     };
-    let (a, c) = (Sel::Target(*a), Sel::Target(*c));
-    let (a, c) = (&a, &c);
-    let hit = |from: &Sel, to: &Sel| Effect::DealDamage {
-        source: from.clone(),
-        amount: super::value_grammar::of_referent(stat.clone(), from.clone()),
-        to: to.clone(),
-    };
-    Some(Effect::seq(vec![hit(a, c), hit(c, a)]))
+    let both = Sel::Union(vec![Sel::Target(*a), Sel::Target(*c)]);
+    // The amount and the recipient are found for each of the two sources.
+    let one = Sel::Var(vars::AFFECTED);
+    Some(Effect::DealDamage {
+        source: both.clone(),
+        amount: super::value_grammar::of_referent(stat, one.clone()),
+        to: Sel::Matching(
+            Box::new(both),
+            Filter::Not(Box::new(Filter::In(Box::new(one)))),
+        ),
+    })
 }
 
 inventory::submit! { super::EffectPattern { name: "referents: each of those creatures deals damage equal to its [stat] to the other", priority: 1500, parse: each_deals_damage_to_the_other } }

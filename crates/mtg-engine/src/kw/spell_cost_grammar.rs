@@ -4,7 +4,7 @@
 //! * While a spell's total cost is determined, a cost change another object makes for the
 //!   spells a player casts sees the spell as "it" (`Sel::TriggerObject`) and its caster as
 //!   "that player" / "its controller" (`PlayerRef::TriggerPlayer`); see
-//!   `Game::total_cost_and_x`.
+//!   `Game::total_cost_reduced`.
 //! * [`SECOND_THIS_TURN`]: the spell is the second spell its caster casts this turn ("The
 //!   second spell you cast each turn costs {1} less to cast." — Monk Class; a spell being
 //!   cast isn't cast yet, CR 601.2i, and a copy was never cast). [`CASTER_NOT_ACTIVE`]:
@@ -321,6 +321,22 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
             }
             let mut times = MANY;
             for sub in &cost.parts {
+                // "Any number of +1/+1 counters from among creatures you control": as many as
+                // there are.
+                if let CostPart::RemoveCountersFromAmong {
+                    kind,
+                    filter,
+                    count,
+                } = sub
+                {
+                    let on = |o: ObjectId| match kind {
+                        Some(k) => g.obj(o).counter(k),
+                        None => g.obj(o).counters.values().sum(),
+                    };
+                    let all: u32 = g.objects_matching(filter, &ctx).into_iter().map(on).sum();
+                    times = times.min(i64::from(all) / g.eval_value(count, &ctx).max(1));
+                    continue;
+                }
                 let filter = match sub {
                     CostPart::Sacrifice { filter, .. }
                     | CostPart::Discard { filter, .. }
@@ -375,10 +391,17 @@ pub(crate) fn most_targets(g: &Game, card: ObjectId, t: Option<CardType>) -> i64
     let objects = g
         .live_objects()
         .into_iter()
-        .filter(|x| *x != card && t.is_none_or(|t| g.obj(*x).chars.card_types.contains(t)))
+        .filter(|x| *x != card && t.is_none_or(|t| is_permanent_of_type(g, *x, t)))
         .count();
     let players = if t.is_none() { g.players.len() } else { 0 };
     slots.min((objects + players) as i64)
+}
+
+/// Whether `o` is one of the "creatures" a spell targets: a permanent, not a creature card in a
+/// graveyard or a creature spell (CR 109.2).
+fn is_permanent_of_type(g: &Game, o: ObjectId, t: CardType) -> bool {
+    let o = g.obj(o);
+    o.zone == Zone::Battlefield && o.chars.card_types.contains(t)
 }
 
 pub struct SpellCostGrammar;
@@ -545,7 +568,7 @@ impl KeywordRules for SpellCostGrammar {
         let mut seen: Vec<ObjectId> = Vec::new();
         for e in si.chosen.iter().flat_map(|cm| cm.targets.iter().flatten()) {
             if let Entity::Object(o) = e {
-                if !seen.contains(o) && g.is_live(*o) && g.obj(*o).chars.card_types.contains(t) {
+                if !seen.contains(o) && g.is_live(*o) && is_permanent_of_type(g, *o, t) {
                     seen.push(*o);
                 }
             }

@@ -32,6 +32,11 @@ pub const DEVOURED_COUNT: &str = "devour:number devoured";
 /// number of Goblins it devoured"), followed by the subtype.
 pub const DEVOURED_OF_TYPE: &str = "devour:number devoured of type:";
 
+/// Whether an `Effect::Custom` is devour's choice of what to sacrifice.
+pub fn is_devour(name: &str) -> bool {
+    name.starts_with(DEVOUR)
+}
+
 const CANDIDATES: Var = vars::USER + 71;
 const DEVOURED: Var = vars::USER + 72;
 
@@ -120,10 +125,13 @@ impl KeywordRules for Devour {
         };
         // The permanents devoured by everything entering at the same time are sacrificed
         // together, before any of it enters (see `Game::move_objects`).
-        let sacrificed: Vec<ObjectId> = chosen.into_iter().filter(|o| g.is_live(*o)).collect();
-        g.zones
-            .entry_sacrifices
-            .extend(sacrificed.iter().map(|o| (*o, p)));
+        // (`entry_actions.rs` records them until then.)
+        let sacrifices: Vec<(ObjectId, PlayerId)> = chosen.into_iter().map(|o| (o, p)).collect();
+        let sacrificed: Vec<ObjectId> = g
+            .sacrifice_simultaneously(&sacrifices)
+            .into_iter()
+            .map(|(o, _)| o)
+            .collect();
         let k = sacrificed.len() as u32;
         // "Devour X, where X is the number of creatures devoured this way".
         let per = if n < 0 { k } else { n as u32 };

@@ -76,7 +76,13 @@ pub fn schedule(g: &mut Game, who: &PlayerRef, part: NextTurnPart, effect: &Effe
     } else {
         g.turn.combat_phases
     };
-    for w in whose {
+    // The added combat phase is the active team's (CR 805.8), so the effect waits for it
+    // once, however many active players there are.
+    let n = match part {
+        NextTurnPart::AddedCombatPhase => 1,
+        _ => whose.len(),
+    };
+    for w in whose.into_iter().take(n) {
         g.scheduled.push(Scheduled {
             whose: w,
             part,

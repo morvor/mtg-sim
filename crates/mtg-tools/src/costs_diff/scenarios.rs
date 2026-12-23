@@ -591,6 +591,30 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.hand(P0, "Khalni Hydra");
             cast(t, P0, c, &[]);
         }),
+        // Morophon's colored reduction and a generic one on {2/color} symbols, which either
+        // can take: {0} (Morophon first) or {1}.
+        ("Morophon and Etherium Sculptor on Reaper King", |t| {
+            main_phase(t, P0);
+            choose_creature_type(t, P0, "Scarecrow");
+            t.enter(P0, "Morophon, the Boundless");
+            t.battlefield(P0, "Etherium Sculptor");
+            let c = t.hand(P0, "Reaper King");
+            cast(t, P0, c, &[]);
+        }),
+        // The same, its player choosing the order that leaves {1} to pay.
+        ("Khalni Hydra's own reduction applied first", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Sphere of Resistance");
+            for _ in 0..8 {
+                t.battlefield(P0, "Grizzly Bears");
+            }
+            choose_creature_type(t, P0, "Hydra");
+            t.enter(P0, "Morophon, the Boundless");
+            t.lands(P0, "Forest", 1);
+            let c = t.hand(P0, "Khalni Hydra");
+            t.answer(P0, DecisionKind::Option, Answer::Index(1));
+            cast(t, P0, c, &[]);
+        }),
         // The greatest X offered counts what convoke, improvise and delve could pay (their
         // rulings: X is chosen first, then they help pay the total cost).
         ("Chord of Calling's X with convoke", |t| {
@@ -722,8 +746,8 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             cast(t, P0, c, &[]);
         }),
         // The halves of hybrid symbols are announced before the reductions (CR 601.2b, f;
-        // the engine's reading `hybrid-half-for-a-reduction`): with "costs {1} less",
-        // {2/U}{2/R}{2/W} can be {U}{R}{1}.
+        // register `hybrid-half-for-a-reduction`): with "costs {1} less", {2/U}{2/R}{2/W}
+        // costs {1}{R}{W}, {U}{1}{W}, {U}{R}{1}, {U}{R}{W}, ...
         (SWEEP, |t| {
             main_phase(t, P0);
             t.battlefield(P0, "Stormcatch Mentor");
@@ -1076,45 +1100,49 @@ mod tests {
         assert_eq!(mismatches(&r), ["payable", "paid"]);
     }
 
-    /// The registered readings the comparison explains disagreements with.
-    fn readings(rec: &serde_json::Value) -> Vec<&'static str> {
-        let out = super::super::compare(rec).unwrap_or_else(|_| panic!("not compared"));
-        out.known.into_iter().map(|(_, r)| r).collect()
-    }
-
-    /// Every announcement of the hybrid halves must be offered: the engine's fault with a
-    /// reduction is seen, and explained by the registered reading exactly.
+    /// Every announcement of the hybrid halves must be offered: an engine that doesn't
+    /// offer one is reported.
     #[test]
     fn hybrid_halves_the_engine_doesnt_offer_are_reported() {
         let field = [super::super::HYBRID_FIELD];
-        let known = ["hybrid-half-for-a-reduction"];
-        let rec = record(SWEEP);
-        assert_eq!(mismatches(&rec), [""; 0]);
-        assert_eq!(readings(&rec), known);
-        let open = |rec: &serde_json::Value, symbols: serde_json::Value| {
+        let open = |rec: &serde_json::Value, totals: &[&[&str]]| {
             let mut r = rec.clone();
-            r["engine"]["total_open"]["symbols"] = symbols;
+            let one = r["engine"]["totals_open"][0].clone();
+            let with = |symbols: &&[&str]| {
+                let mut t = one.clone();
+                t["symbols"] = json!(symbols);
+                t
+            };
+            r["engine"]["totals_open"] = totals.iter().map(with).collect();
             r
         };
-        // Another of the symbols taken is the reading too; two taken by one {1} isn't.
-        let r = open(&rec, json!(["{2/U}", "{1}", "{2/W}"]));
-        assert_eq!((mismatches(&r).len(), readings(&r)), (0, known.to_vec()));
-        let r = open(&rec, json!(["{1}", "{R}", "{2/W}"]));
+        let rec = record(SWEEP);
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert_eq!(out.by_kind.get("hybrid halves offered"), Some(&1));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        // Each total left out is seen.
+        let all = rec["engine"]["totals_open"].as_array().unwrap().clone();
+        assert!(all.len() > 1, "{all:?}");
+        for i in 0..all.len() {
+            let mut r = rec.clone();
+            r["engine"]["totals_open"].as_array_mut().unwrap().remove(i);
+            assert_eq!(mismatches(&r), field, "without {}", all[i]);
+        }
+        // The engine until Dec 23: the {1} taken from the first symbol.
+        let r = open(&rec, &[&["{1}", "{2/R}", "{2/W}"]]);
         assert_eq!(mismatches(&r), field);
-        // Without a reduction nothing explains a half that isn't offered.
+        // Without a reduction one total leaves every half open.
         let rec = record(SWEEP_UNREDUCED);
-        assert_eq!((mismatches(&rec).len(), readings(&rec).len()), (0, 0));
-        let r = open(&rec, json!(["{U}", "{2/R}", "{2/W}"]));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let r = open(&rec, &[&["{U}", "{2/R}", "{2/W}"]]);
         assert_eq!(mismatches(&r), field);
-        assert_eq!(readings(&r), [""; 0]);
-        // Nor with a Phyrexian symbol in the cost, however it's paid.
+        // The same with a Phyrexian symbol in the cost, however it's paid.
         let rec = record(HYBRID_AND_PHYREXIAN);
         let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
         assert_eq!(out.by_kind.get("hybrid halves offered"), Some(&1));
-        assert_eq!((mismatches(&rec).len(), readings(&rec).len()), (0, 0));
-        let r = open(&rec, json!(["{W}", "{U/P}"]));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let r = open(&rec, &[&["{W}", "{U/P}"]]);
         assert_eq!(mismatches(&r), field);
-        assert_eq!(readings(&r), [""; 0]);
     }
 
     /// Every scenario is recorded and the engine agrees with the reference on it, except
@@ -1136,17 +1164,13 @@ mod tests {
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
         // The disagreements a registered reading explains: Morophon reducing Vault Skirge's
-        // {B/P} announced as life (the nversion-costs-2 report); the halves Stormcatch
-        // Mentor's and Ragemonger's reductions take the choice of.
+        // {B/P} announced as life (the nversion-costs-2 report).
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![
-                ("hybrid-half-for-a-reduction", 2),
-                ("phyrexian-symbol-colored-reduction", 1)
-            ]
+            vec![("phyrexian-symbol-colored-reduction", 1)]
         );
     }
 }

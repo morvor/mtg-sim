@@ -419,6 +419,23 @@ pub struct EnteredPermanent {
     pub as_entered: Option<(Arc<Characteristics>, bool)>,
 }
 
+/// One creature's attack as it was declared (CR 508.1, 608.2i): what it is about doesn't
+/// change if someone takes the creature, or what it attacked, afterwards.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeclaredAttack {
+    pub attacker: ObjectId,
+    /// Who controlled it: the player who attacked with it (CR 508.3c-e, 508.6).
+    pub by: PlayerId,
+    /// The player or permanent it attacked.
+    pub target: Entity,
+    /// That player, or the controller of the planeswalker or protector of the battle.
+    pub defender: PlayerId,
+    /// It attacked a planeswalker (not a battle or a player).
+    pub planeswalker: bool,
+    /// Which combat phase of the turn it was declared in.
+    pub combat: u32,
+}
+
 /// Facts about the current turn used by abilities that look back ("if a creature died
 /// this turn", storm count, etc.).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -452,6 +469,10 @@ pub struct TurnHistory {
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
     pub players_attacked: BTreeSet<PlayerId>,
     pub attackers: Vec<ObjectId>,
+    /// The players who controlled a creature as it was declared as an attacker (CR 508.3d):
+    /// with shared team turns, not always the one player whose turn it is.
+    #[serde(default)]
+    pub attacking_players: BTreeSet<PlayerId>,
     /// The creatures that could have been declared as attackers during this turn's
     /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
     #[serde(default)]
@@ -565,10 +586,10 @@ pub struct TurnHistory {
     /// been controlled continuously by its controller since the beginning of the turn.
     #[serde(default)]
     pub began_at: Timestamp,
-    /// Attacks declared this turn: (creature, what it attacked, the defending player)
-    /// ("a player it has already attacked this turn"). Recorded by `kw/block_history.rs`.
+    /// Attacks declared this turn ("a player it has already attacked this turn", "each
+    /// opponent who attacked you this turn"). Recorded by `kw/block_history.rs`.
     #[serde(default)]
-    pub attacks: Vec<(ObjectId, Entity, PlayerId)>,
+    pub attacks: Vec<DeclaredAttack>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -759,11 +780,6 @@ pub struct Game {
     /// Replacement effects already applied to the event currently being replaced (for
     /// "instead" effects that generate nested events, CR 614.5).
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
-    /// The objects whose entering the battlefield an effect being carried out right now
-    /// replaces ("If this land would enter, sacrifice a Forest instead. If you do, put this
-    /// land onto the battlefield."), with what each keeps of how it was to enter
-    /// ([`crate::replacement::EtbInfo::kept_through_instead`]).
-    pub replaced_entries: Vec<(ObjectId, crate::replacement::EtbInfo)>,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
@@ -851,6 +867,16 @@ pub struct Game {
     /// on the battlefield, which "if [a permanent] would enter" effects check (CR 614.12;
     /// `Game::replace_rec`).
     pub(crate) entering_chars: Option<(ObjectId, Box<Characteristics>)>,
+    /// While a process milling a library is about to repeat forever (CR 733.3,
+    /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
+    /// back into the library over one that puts it elsewhere.
+    pub(crate) must_not_return_to_library: bool,
+    /// Whether a card moved since this was last cleared whose owner could choose between
+    /// those two kinds of effects.
+    pub(crate) library_return_was_a_choice: bool,
+    /// While a process that may repeat is performed (`repeat_process.rs`): the cards its
+    /// current pass moves from libraries, and whether one of them must leave.
+    pub(crate) process_pass: Option<Box<crate::repeat_process::Pass>>,
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
@@ -1025,7 +1051,6 @@ impl Game {
             sba_checks: 0,
             planar_die_rolls: 0,
             repl_context: vec![],
-            replaced_entries: Vec::new(),
             post_replacement_effects: vec![],
             rider_floor: 0,
             prevention_followups: None,
@@ -1052,6 +1077,9 @@ impl Game {
             step_start_actions: vec![],
             entering: vec![],
             entering_chars: None,
+            must_not_return_to_library: false,
+            library_return_was_a_choice: false,
+            process_pass: None,
             token_attach: None,
             token_counters: vec![],
             token_attack_options: vec![],
@@ -1196,6 +1224,8 @@ impl Game {
             .collect()
     }
 
+    /// The active player, with shared team turns the first of them only: to ask whether it's a
+    /// player's turn, use [`Game::is_active_player`] (CR 805.4a).
     pub fn active_player(&self) -> PlayerId {
         self.turn.active
     }

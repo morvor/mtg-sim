@@ -1,5 +1,5 @@
 //! A value of a card that an effect put onto the battlefield from a graveyard, read by a
-//! later instruction of the same effect (work item ruling-conflicts-5; provisional register
+//! later instruction of the same effect (work item ruling-conflicts-5; register
 //! entry `returned-card-values-by-wording`): "its mana value" and "that card's mana value"
 //! are the card's as it last existed in the graveyard (Sister Hospitaller's ruling, and
 //! Reanimate's in `r_p069_costs.rs`); "that creature's toughness" is the permanent's (Cleric

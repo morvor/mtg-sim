@@ -27,8 +27,8 @@ const OUTSIDE_IDENTITY: &str =
 
 /// "Equipped creature gets +3/+3 and has protection from each color that's not in your
 /// commander's color identity.": a protection ability from the objects that have a color
-/// outside the commander's color identity of the protected permanent's controller (none
-/// without a commander, CR 903.4f).
+/// outside the commander's color identity of this Equipment's controller ("your", CR 109.5;
+/// none without a commander, CR 903.4f).
 fn protection_outside_identity(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let head = end(l).strip_suffix(OUTSIDE_IDENTITY)?;
     let parsed =

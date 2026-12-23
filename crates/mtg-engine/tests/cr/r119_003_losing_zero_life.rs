@@ -1,5 +1,5 @@
 //! Losing 0 life is no life-loss event, as gaining 0 life is no life-gain event (CR 119.9);
-//! no rule says it for losing life (register `losing-zero-life-is-no-event`, provisional;
+//! no rule says it for losing life (register `losing-zero-life-is-no-event`;
 //! reading 21 of the clean-room stack reference, checked against the engine by
 //! nversion-stack-2).
 

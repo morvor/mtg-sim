@@ -112,6 +112,9 @@ struct Replay<'a> {
     /// Objects of the attempt created by kept zone changes: the object each became in the
     /// restored game.
     made: HashMap<ObjectId, ObjectId>,
+    /// Objects of the attempt a kept zone change moved: the object of the restored game that
+    /// moved, as it last existed where it was.
+    moved: HashMap<ObjectId, ObjectId>,
     /// The counters the permanents the attempt put onto the battlefield entered with, and
     /// who put them (CR 122.6a).
     entered_with: HashMap<ObjectId, Vec<(CounterKind, u32, PlayerId)>>,
@@ -155,6 +158,7 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
         known: g.objects.len(),
         previous: HashMap::new(),
         made: HashMap::new(),
+        moved: HashMap::new(),
         entered_with: HashMap::new(),
         libraries: BTreeSet::new(),
         shuffled: false,
@@ -234,7 +238,12 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
             Event::Milled { player, cards } => {
                 let cards: Vec<ObjectId> = cards
                     .iter()
-                    .filter_map(|c| r.made.get(c).map(|c| g.current(*c)))
+                    .filter_map(|c| {
+                        // One revealed and put into a hidden zone instead is listed as it
+                        // last existed in the library (`Game::mill_seen`).
+                        let as_it_was = r.moved.get(c).copied();
+                        as_it_was.or_else(|| r.made.get(c).map(|c| g.current(*c)))
+                    })
                     .collect();
                 if !cards.is_empty() {
                     g.emit(Event::Milled {
@@ -330,6 +339,7 @@ fn move_again(
     );
     if let Some(n) = moved {
         r.made.insert(new, n);
+        r.moved.insert(old, obj);
         r.kept += 1;
         if face_down {
             g.objects[n.0 as usize].face_down = true;

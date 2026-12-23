@@ -201,7 +201,10 @@ pub fn extend_cast_options(g: &Game, p: PlayerId, card: ObjectId, out: &mut Vec<
             .map_or(0, |m| m.mana_value_with_x(0));
         let mut seen: Vec<(Cost, bool)> = Vec::new();
         for offer in &offers {
-            let ctx = Ctx::new(Some(offer.source), offer.controller);
+            let mut ctx = Ctx::new(Some(offer.source), offer.controller);
+            // Who would cast it ("the first spell each player casts during each of their
+            // turns"), wherever the card is.
+            ctx.iter_player = Some(p);
             let change = CostChange::AlternativeCost(offer.cost.clone());
             if !crate::spell_costs::spells_change_applies_as(
                 g,
@@ -249,7 +252,7 @@ pub fn extend_cast_options(g: &Game, p: PlayerId, card: ObjectId, out: &mut Vec<
 /// An offered alternative cost for a spell with mana value `mv` (X being 0, CR 107.3b),
 /// amounts relative to the spell given: "life equal to its mana value", and "{X}, where X
 /// is that spell's mana value" (Kentaro, the Smiling Cat: a `CostPart::DefinedX` of that
-/// value, a cost that still contains {X}, which `Game::total_cost_and_x` turns into that
+/// value, a cost that still contains {X}, which `Game::total_cost_reduced` turns into that
 /// much generic mana before cost increases and reductions apply, CR 118.9d, 601.2f).
 pub fn cost_for_spell(cost: &Cost, mv: u32) -> Cost {
     crate::permissions::spell_relative_cost(cost, mv)

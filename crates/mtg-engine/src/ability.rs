@@ -1502,12 +1502,16 @@ pub enum PlayerFilter {
     /// as attackers attacking them this turn); with `planeswalkers`, attacking a
     /// planeswalker that player controls counts too. With `attacking: false`, the other
     /// way around: a player being attacked (or who was attacked) by a player matching
-    /// `other` ("players being attacked", "a player you're attacking").
+    /// `other` ("players being attacked", "a player you're attacking"). With `this_combat`,
+    /// `past` looks back only at the attackers declared in the current combat phase
+    /// ("whenever an opponent attacks, if they attacked you").
     AttackRelation {
         attacking: bool,
         other: Box<PlayerFilter>,
         past: bool,
         planeswalkers: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        this_combat: bool,
     },
     /// The player who has the initiative (CR 726).
     HasInitiative,
@@ -4812,6 +4816,12 @@ pub enum TriggerCond {
         attacker: PlayerRel,
         defender: PlayerRel,
     },
+    /// "Whenever [player] attacks [you and/or planeswalkers you control]" (CR 508.3b,
+    /// 508.3e): once per attacking player and attacked player or permanent.
+    PlayerAttacksRecipient {
+        attacker: PlayerRel,
+        recipient: DamageRecipient,
+    },
     /// "Whenever [blocker] blocks a creature" (CR 509.3b): once per attacker blocked.
     /// Event object = the blocked attacker ("that creature"), other = the blocker.
     BlocksCreature {
@@ -5157,6 +5167,10 @@ pub enum BatchPer {
     /// for an ability that looks back in time, by the player who controlled it there
     /// (`Game::event_object_controller`).
     ObjectController,
+    /// Once per attacking player (`EventInfo::attacking_player`): "Whenever an opponent
+    /// attacks you and/or one or more planeswalkers you control" triggers once for each
+    /// opponent who does (CR 508.3e; several attack at once with shared team turns).
+    AttackingPlayer,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

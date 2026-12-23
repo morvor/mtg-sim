@@ -802,6 +802,9 @@ impl Renderer<'_> {
             Sel::TriggerPlayer => decline("that player".into(), case),
             Sel::AttachedTo => {
                 let n = self.attached_noun();
+                if self.attached_damager_trigger && matches!(case, Case::Obj) {
+                    return format!("{{alt:{n}|that-object}}");
+                }
                 decline(n, case)
             }
             Sel::AttachedToThis => decline("each permanent attached to ~".into(), case),
@@ -1641,6 +1644,14 @@ impl Renderer<'_> {
                         PlayerFilter::Any => {}
                         PlayerFilter::Opponent => head = base("opponent"),
                         PlayerFilter::NotYou => head = base("other player"),
+                        // "Enchanted player's upkeep, ... target players other than that player".
+                        PlayerFilter::Not(n)
+                            if self.trigger_player == Some("that player")
+                                && matches!(n.as_ref(), PlayerFilter::Ref(r)
+                                if matches!(r.as_ref(), PlayerRef::TriggerPlayer)) =>
+                        {
+                            quals.push("other than that player".into())
+                        }
                         PlayerFilter::Not(n) if matches!(n.as_ref(), PlayerFilter::Ref(r) if matches!(r.as_ref(), PlayerRef::TriggerPlayer | PlayerRef::Target(_))) => {
                             other_than_named = true
                         }
@@ -1741,6 +1752,7 @@ impl Renderer<'_> {
                 other,
                 past,
                 planeswalkers,
+                this_combat: _,
             } => {
                 let o = self.player_filter_object(other);
                 let pw = if *planeswalkers {

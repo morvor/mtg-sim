@@ -13,6 +13,38 @@ use crate::mana::ManaType;
 use crate::types::*;
 use smol_str::SmolStr;
 
+/// The card types the words of a description name ("artifact or land", "attacking creature",
+/// "Equipment", which is an artifact); `None` if they name none ("nonland permanent").
+fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
+    match f {
+        Filter::Type(t) => Some(CardTypeSet::single(*t)),
+        Filter::Subtype(s) => {
+            let types: CardTypeSet = subtype_kinds(s)
+                .into_iter()
+                .filter_map(|k| match k {
+                    SubtypeKind::Artifact => Some(CardType::Artifact),
+                    SubtypeKind::Enchantment => Some(CardType::Enchantment),
+                    SubtypeKind::Land => Some(CardType::Land),
+                    SubtypeKind::Planeswalker => Some(CardType::Planeswalker),
+                    SubtypeKind::Creature => Some(CardType::Creature),
+                    SubtypeKind::Battle => Some(CardType::Battle),
+                    SubtypeKind::Spell | SubtypeKind::Plane | SubtypeKind::Dungeon => None,
+                })
+                .collect();
+            (!types.is_empty()).then_some(types)
+        }
+        Filter::And(v) => v
+            .iter()
+            .filter_map(named_card_types)
+            .reduce(CardTypeSet::union),
+        Filter::Or(v) => v
+            .iter()
+            .map(named_card_types)
+            .try_fold(CardTypeSet::NONE, |all, k| Some(all.union(k?))),
+        _ => None,
+    }
+}
+
 /// Accumulates targets while parsing a body.
 pub struct Builder<'c> {
     pub targets: Vec<TargetSpec>,
@@ -103,6 +135,35 @@ impl<'c> Builder<'c> {
         })
     }
 
+    /// Whether "other" in the target description `spec` means other than the ability's
+    /// source though a target object was named before: "other" is about the last object
+    /// mentioned of the kind it describes. "When Rhino enters, destroy target artifact or
+    /// land. Distribute three +1/+1 counters among up to three other target creatures": the
+    /// creature mentioned before is Rhino (`other-target-than-the-last-of-its-kind` in the
+    /// interpretation register).
+    fn other_than_source(&self, spec: &TargetSpec) -> bool {
+        let TargetKind::Object(f) = &spec.what else {
+            return false;
+        };
+        let Some(named) = named_card_types(f) else {
+            return false;
+        };
+        let mut objects = self
+            .targets
+            .iter()
+            .filter(|t| !matches!(t.what, TargetKind::Player(_)))
+            .peekable();
+        self.ctx.is_permanent()
+            && self.ctx.type_line.card_types.intersects(named)
+            && objects.peek().is_some()
+            && objects.all(|t| match &t.what {
+                TargetKind::Object(e) => {
+                    named_card_types(e).is_some_and(|kinds| !kinds.intersects(named))
+                }
+                _ => false,
+            })
+    }
+
     pub fn add_target(&mut self, mut spec: TargetSpec, text: &str) -> u8 {
         spec.text = match (&spec.what, text) {
             // From a caller that takes any player phrase.
@@ -124,13 +185,14 @@ impl<'c> Builder<'c> {
         // "another target creature" / "up to one other target creature" after earlier
         // targets: different objects from those (CR 115.3 allows the same object for
         // different instances of "target" unless the text says otherwise).
-        let other = text.starts_with("another target") || text.contains("other target");
+        let other = (text.starts_with("another target") || text.contains("other target"))
+            && !self.other_than_source(&spec);
         if other && spec.distinct_from.is_empty() {
             spec.distinct_from = (0..self.targets.len() as u8).collect();
         }
-        // "Destroy target artifact or land. Put a +1/+1 counter on up to three other
-        // target creatures.": "other" means other than the earlier target object, not
-        // other than the source, which may be among those creatures.
+        // "Target Dinosaur you control deals damage equal to its power to another target
+        // creature.": "another" means other than the earlier target object, not other than
+        // the source, which may be that creature.
         if other && spec.distinct_from.iter().any(|i| self.is_object_target(*i)) {
             if let TargetKind::Object(Filter::And(v)) = &mut spec.what {
                 v.retain(|f| !matches!(f, Filter::Other));
@@ -825,6 +887,30 @@ fn parse_leading_if<'a>(l: &'a str, b: &mut Builder) -> Option<(Condition, &'a s
     Some((cond, rest))
 }
 
+/// "~ gets +2/+1 and creatures you control gain haste until end of turn": the duration at
+/// the end of the sentence is that of both halves (CR 611.2a), not of the second one only.
+fn share_duration(first: &mut Effect, first_text: &str, second_text: &str) {
+    if first_text.contains("until ")
+        || first_text.contains("this turn")
+        || !second_text.ends_with(" until end of turn")
+    {
+        return;
+    }
+    if let Effect::Modify { mods, duration, .. } = first {
+        let gets_or_gains = |m: &Modification| {
+            matches!(
+                m,
+                Modification::ModifyPT(..)
+                    | Modification::AddKeyword(_)
+                    | Modification::AddAbility(_)
+            )
+        };
+        if matches!(duration, Duration::Permanent) && mods.iter().all(gets_or_gains) {
+            *duration = Duration::EndOfTurn;
+        }
+    }
+}
+
 /// Parses a clause, splitting on ", then " and " and " joins where both halves parse.
 pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
@@ -872,6 +958,9 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     .or_else(|| parse_clause(c, b))
                     .or_else(|| optional.then(|| parse_sentence(c, b)).flatten())
                 {
+                    if matches!(sep, ", and " | " and ") {
+                        share_duration(&mut ea, a, c);
+                    }
                     // "its owner draws that many cards and each other player loses that
                     // much life": other than the player the first half names.
                     let ec =

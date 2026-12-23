@@ -355,6 +355,13 @@ impl Renderer<'_> {
             Value::Aggregate(op, stat, s) => {
                 let s = match s.as_ref() {
                     Sel::All(f) => self.noun(f, Num::Many),
+                    // The cards the instruction before it milled (`value_grammar`).
+                    Sel::Matching(v, Filter::Card)
+                        if matches!(op, AggOp::Max | AggOp::Min)
+                            && matches!(v.as_ref(), Sel::Var(vars::IT)) =>
+                    {
+                        "the milled cards".to_string()
+                    }
                     other => self.sel(other, Case::Obj),
                 };
                 let st = match stat {
@@ -1942,6 +1949,7 @@ impl Renderer<'_> {
                 other,
                 past,
                 planeswalkers,
+                this_combat: _,
             } => {
                 let o = self.player_filter_object(other);
                 let pw = if *planeswalkers {

@@ -30,7 +30,9 @@ impl KeywordRules for PayAnyAmountOfLife {
         let mut max = if g.cant_lose_life(p) {
             0
         } else {
-            g.player(p).life.max(0) as i64
+            // What's already to be paid for the objects entering with it (CR 614.12b).
+            let to_be_paid = crate::entry_costs::life_to_be_paid(g, p);
+            (g.player(p).life - to_be_paid).max(0) as i64
         };
         if let Some(cap) = ctx.nums.get(&CAP) {
             max = max.min((*cap).max(0));
@@ -38,7 +40,17 @@ impl KeywordRules for PayAnyAmountOfLife {
         let n = g
             .ask_number(p, ctx.source, "Pay any amount of life", 0, max)
             .clamp(0, max);
-        let paid = if g.pay_life(p, n as u32) { n } else { 0 };
+        let cost = Cost {
+            mana: None,
+            parts: vec![CostPart::PayLife(Value::Const(n as i32))],
+        };
+        let paid = if crate::entry_costs::can_pay(g, p, &cost, ctx)
+            && crate::entry_costs::pay(g, p, &cost, ctx)
+        {
+            n
+        } else {
+            0
+        };
         if let Some(src) = ctx.source {
             g.objects[src.0 as usize].choices.number = Some(paid as i32);
         }

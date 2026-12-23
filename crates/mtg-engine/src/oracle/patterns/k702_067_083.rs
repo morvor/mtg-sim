@@ -380,11 +380,11 @@ fn has_if_devoured(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
 inventory::submit! { StaticPattern { name: "~ has [keywords] if it devoured", priority: 100, parse: has_if_devoured } }
 
 /// Conditions of the hideaway lands' "play the exiled card" abilities: "creatures you
-/// control have total power 10 or greater", "you attacked with three or more creatures
-/// this turn", "an opponent was dealt 7 or more damage this turn", "each player has no
-/// cards in hand", "a library has twenty or fewer cards in it".
+/// control have total power 10 or greater", "an opponent was dealt 7 or more damage this
+/// turn", "each player has no cards in hand", "a library has twenty or fewer cards in it".
+/// ("You attacked with three or more creatures this turn" is a history condition.)
 fn hideaway_conditions(c: &str) -> Option<Condition> {
-    use crate::kw::hideaway::{ATTACKERS_THIS_TURN, MOST_DAMAGE_TO_AN_OPPONENT, SMALLEST_LIBRARY};
+    use crate::kw::hideaway::{MOST_DAMAGE_TO_AN_OPPONENT, SMALLEST_LIBRARY};
     use crate::oracle::phrases::parse_number;
     let c = end(c);
     if c == "each player has no cards in hand" {
@@ -401,14 +401,6 @@ fn hideaway_conditions(c: &str) -> Option<Condition> {
         let n = at_least(r, " or greater")?;
         return Some(Condition::Compare(
             Value::PowerOf(Box::new(Sel::All(Filter::creature().you_control()))),
-            Cmp::Ge,
-            n,
-        ));
-    }
-    if let Some(r) = c.strip_prefix("you attacked with ") {
-        let n = at_least(r, " or more creatures this turn")?;
-        return Some(Condition::Compare(
-            Value::Custom(ATTACKERS_THIS_TURN.into()),
             Cmp::Ge,
             n,
         ));

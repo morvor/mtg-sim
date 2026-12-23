@@ -39,8 +39,8 @@ impl Group<'_> {
     }
     /// The game's objects as the first event was proposed, with those the later events of the
     /// step name: not a permanent that entered since, as our pipeline carried out the
-    /// instructions replacing an earlier event of the step (a Lotus Vale put onto the
-    /// battlefield before the effects of what enters with it are applied).
+    /// instructions replacing an earlier event of the step (the Zombie Kalitas, Traitor of
+    /// Ghet creates for one of the creatures dying together).
     pub fn objects(&self) -> Vec<&ObjSnap> {
         let mut out: Vec<&ObjSnap> = Vec::new();
         for (i, rec) in self.primary.iter().enumerate() {

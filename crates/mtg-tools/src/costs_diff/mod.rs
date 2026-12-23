@@ -14,12 +14,11 @@
 //! - **order of reductions**: the engine's total before the ways of paying its hybrid and
 //!   Phyrexian symbols are announced, paid the cheapest way, leaves no more mana to pay than
 //!   the cheapest total the reference reaches (CR 601.2f,
-//!   `cost-reductions-in-the-cheapest-order`);
+//!   `cost-reduction-order-asked-when-totals-differ`; a spell or ability whose player chose
+//!   an order that costs more isn't compared here);
 //! - **hybrid halves offered**: for every announcement of the halves of the cost's hybrid
-//!   symbols (CR 601.2b) the cheapest total the reference reaches must be one the engine's
-//!   total before the ways of paying are announced leaves open. A reduction that takes the
-//!   choice of a half away fails it: a known difference while the registered reading
-//!   `hybrid-half-for-a-reduction` stands (`known.rs`);
+//!   symbols (CR 601.2b) the cheapest total the reference reaches must be one of those the
+//!   engine lets the player choose from by announcing the halves;
 //! - **mana value** of the spell on the stack (CR 202.3, 202.3e);
 //! - **X offered**: X one more than the greatest the engine offered must be one the
 //!   reference can't pay, unless the engine's own check of the targets, prohibitions and
@@ -491,7 +490,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         });
     }
     // The order of the reductions (CR 601.2f: "the player may apply them in any order";
-    // `cost-reductions-in-the-cheapest-order`): the total the engine determined, before the
+    // `cost-reduction-order-asked-when-totals-differ`): the total the engine determined, before the
     // ways of paying its hybrid and Phyrexian symbols were announced (118.13a), leaves no
     // more mana to pay, paid the cheapest way, than the cheapest total the reference
     // reaches over every announcement and order.
@@ -786,9 +785,9 @@ pub(crate) const HYBRID_FIELD: &str = "total cost: hybrid halves offered";
 
 /// For each announcement of the halves of a cost's hybrid symbols, the cheapest totals the
 /// reference reaches (the orders of the reductions can tie).
-pub(crate) type ByHalves = BTreeMap<Vec<String>, BTreeSet<Key>>;
+type ByHalves = BTreeMap<Vec<String>, BTreeSet<Key>>;
 
-pub(crate) fn cheapest_by_halves(reached: &[(Announcement, TotalCost)]) -> ByHalves {
+fn cheapest_by_halves(reached: &[(Announcement, TotalCost)]) -> ByHalves {
     let mut all: ByHalves = BTreeMap::new();
     for (a, t) in reached {
         let halves = a.hybrid.iter().map(half_name).collect();
@@ -802,7 +801,7 @@ pub(crate) fn cheapest_by_halves(reached: &[(Announcement, TotalCost)]) -> ByHal
 }
 
 /// A half as it's printed: "U", "2".
-pub(crate) fn half_name(h: &HybridHalf) -> String {
+fn half_name(h: &HybridHalf) -> String {
     match h {
         HybridHalf::Color(c) => model::type_letter(ManaType::Color(*c)).to_string(),
         HybridHalf::Colorless => "C".into(),
@@ -810,16 +809,20 @@ pub(crate) fn half_name(h: &HybridHalf) -> String {
     }
 }
 
-/// The totals the engine leaves the player to choose from: its total before the ways of
+/// The totals the engine leaves the player to choose from: its totals before the ways of
 /// paying the hybrid symbols are announced, each way, raised to a minimum total cost
 /// (Trinisphere; recorded before it applies). `Err`: why it can't be told.
-pub(crate) fn engine_offers(rec: &J) -> Result<BTreeSet<Key>, String> {
-    let open = &rec["engine"]["total_open"];
-    if open.is_null() {
-        return Err("total before the announcements not recorded".into());
-    }
+fn engine_offers(rec: &J) -> Result<BTreeSet<Key>, String> {
+    let open = rec["engine"]["totals_open"].as_array();
+    let Some(open) = open.filter(|v| !v.is_empty()) else {
+        return Err("totals before the announcements not recorded".into());
+    };
     let minimum = rec["minimum"].as_u64().unwrap_or(0);
-    Ok(engine_keys(open)?
+    let mut keys = BTreeSet::new();
+    for t in open {
+        keys.extend(engine_keys(t)?);
+    }
+    Ok(keys
         .into_iter()
         .map(|mut k| {
             k.generic += minimum.saturating_sub(mana_of(&k));

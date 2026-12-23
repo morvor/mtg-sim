@@ -26,8 +26,24 @@ doesn't trigger (801.7 "entirely") vs sees only its part (801.11): even; keep.
 (for: Patient Rebuilding, Werewolf Ransacker, Puppet Master rulings, Milne 2018; against: Flood of Tears).
 40 (added 12:15, from diff-triage-1; a policy) `planned-mana-goes-to-the-player-paying`: when the engine pays automatically with Victory Chimes ("A player of your choice adds {C}"), the payer gets the mana without
 being asked; to give it away, activate it with priority: keep.
+41 (added 15:15, from engine-fixes-dec23-2) `cipher-copies-only-a-card-still-in-exile`: keep (medium: Isochron Scepter 2020-08-07 against Kitachewsky 2013) | 42 (same)
+`entering-cards-arent-discarded-with-the-hand` (Heightened Awareness): keep | 43 (same) `other-damage-already-dealt-excludes-simultaneous-damage` (Wolverine, Fierce Fighter): keep
+44 (added 16:15, from verified-gap-5) `graveyard-match-must-be-found`: "Search your library and graveyard for a card named X" (Verdant Crescendo) with one in the graveyard: it (or another) must be found (701.23b's
+Splinter example): keep, high; "library and/or graveyard": may find nothing if the library is searched too: keep, medium.
+45 (added 18:20, from research-settled-2) `camouflage-pile-too-big-keeps-as-many-as-can-block`: Charging Rhino against a pile of two: the defending player keeps one (keep, 60-65) or nobody blocks |
+46 (same) `required-attacker-takes-a-limited-place`: Ekundu Cyclops with a limit on attackers: the Cyclops has the place (keep, medium; Wylie 1997 against) | 47 (same) row 85,
+`battle-attackers-blockable-by-the-protectors-team`: a teammate may block for a battle you protect in Two-Headed Giant (keep, high)
+48 (added 19:02, from engine-fixes-dec23-4) `leaving-event-owner-not-judged-for-range`: limited range: a permanent in range whose owner is out of range leaves; Kothophed triggers (keep, medium-high: 801.7a's
+example; departs from two of the user's range decisions) | 49 (same) `one-source-one-recipient-at-once-is-one-damage-event`: Char at yourself with Urza's Armor: one event of 6, prevent 1 (keep, high: goes with
+row 93)
+50 (added 19:55, from verified-gap-4) `other-than-damaged-and-equipped-creature`: Kusari-Gama's "each other creature": neither the damaged creature nor the equipped one: keep (first half high, second medium) |
+51 (same) `vampiric-embrace-counter-on-the-enchanted-creature`: the counter goes on the enchanted creature: keep, certain (the 1998 printing says so) | 52 (same)
+`sentence-after-a-declined-may-still-applies`: Bringer of the Red Dawn: the target gains haste even if you decline to take it: keep, high | 53 (same) `other-target-than-the-last-of-its-kind`: Rhino, Kinetic
+Ooze and Amy Rose can't choose themselves as "other target creature": keep, high (Wizards' Japanese printings say "not this one")
+54 (added 20:55, from shared-turns-your-turn) `active-player-who-controls-the-target`: Two-Headed Giant, Delirium on the opposing team's turn: any active player's creature can be the target, and its controller is
+"that player" (also Arcum's Whistle, Nettling Imp, Norritt): keep, medium (805.9 read to the letter has the choice made again as the effect is applied; no source on it)
 
-C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
+C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
 
 Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with

@@ -433,7 +433,7 @@ fn leyline_of_the_void_exiles_dying_creatures_without_dies_triggers() {
     cr!("614.1a", "614.6", "700.4", "603.6c");
     ruling!(
         "Leyline of the Void",
-        "While Leyline of the Void is on the battlefield, nontoken creatures your opponents control won't die."
+        "They'll be exiled instead. Abilities that would trigger when those creatures die won't trigger."
     );
     supported("Leyline of the Void");
     let mut t = TestGame::new(2);
