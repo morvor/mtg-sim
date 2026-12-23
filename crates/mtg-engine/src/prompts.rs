@@ -1315,7 +1315,8 @@ impl Naming for Names<'_> {
 /// the same name.
 fn object(g: &Game, viewer: PlayerId, id: ObjectId) -> Option<String> {
     let o = g.try_obj(id)?;
-    if o.face_down || !crate::player_control::can_see(g, viewer, id) || o.chars.name.is_empty() {
+    let seen = crate::player_control::can_see(g, viewer, id) || crate::reveal::is_revealed(g, id);
+    if o.face_down || !seen || o.chars.name.is_empty() {
         return None;
     }
     let name = &o.chars.name;

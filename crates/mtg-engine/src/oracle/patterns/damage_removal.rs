@@ -29,7 +29,7 @@ use crate::oracle::statics::parse_value_phrase;
 /// Variable holding objects for delayed effects created by these patterns ("destroy that
 /// creature at end of combat"): delayed triggers keep the creating ability's variables
 /// but not its targets or trigger event.
-const DELAYED: Var = vars::USER + 40;
+pub(crate) const DELAYED: Var = vars::USER + 40;
 
 // ---------------------------------------------------------------------------
 // Small helpers

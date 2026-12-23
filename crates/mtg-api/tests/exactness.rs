@@ -4,7 +4,7 @@
 mod common;
 
 use mtg_api::legal::sandbox;
-use mtg_api::request::{prepare, PresentOptions};
+use mtg_api::request::{prepare, AnswerSpec, PresentOptions};
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::decision::{Action, Agent, Answer, Decision, PassiveAgent, SpecialAction};
@@ -277,6 +277,71 @@ fn a_spell_castable_only_with_the_smallest_x_is_offered() {
     assert!(opts
         .iter()
         .any(|a| matches!(a, Action::Cast { card, .. } if *card == fireball)));
+}
+
+#[test]
+fn a_cost_that_can_be_paid_several_times_says_how_often() {
+    cr!("118.3", "601.2b", "601.2h", "702.33c", "702.56a");
+    /// Casts `spell` as P0; returns the question how often to pay the extra cost, as an
+    /// agent sees it, and whether the spell could be cast with the answer given.
+    fn asked(
+        t: &mut TestGame,
+        spell: ObjectId,
+        targets: &[Entity],
+    ) -> (mtg_api::request::Prepared, bool) {
+        let cast = t.cast(P0, spell).targets(targets).try_go().is_ok();
+        let repeatable = |(_, d): &&(PlayerId, Decision)| {
+            matches!(
+                d,
+                Decision::OptionalCost {
+                    repeatable: true,
+                    ..
+                }
+            )
+        };
+        let (_, d) = t
+            .asked()
+            .iter()
+            .find(repeatable)
+            .expect("not asked")
+            .clone();
+        let q = prepare(&t.g, P0, P0, &d, 1, &PresentOptions::default());
+        (q, cast)
+    }
+    // Everflowing Chalice, {0}: "Multikicker {2}. This artifact enters with a charge counter
+    // on it for each time it was kicked." With five lands, up to twice: each number offered
+    // can be paid, and no other is accepted.
+    for n in 0..=3 {
+        let mut t = TestGame::new(2);
+        let lands = t.lands(P0, "Wastes", 5);
+        let chalice = t.hand(P0, "Everflowing Chalice");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(n));
+        let (q, cast) = asked(&mut t, chalice, &[]);
+        assert_eq!(cast, n <= 2, "{n} times");
+        let want = AnswerSpec::Number {
+            min: 0,
+            max: Some(2),
+        };
+        assert_eq!(q.request.answer, want);
+        let answer = q.convert(&t.g, &mtg_api::JsonAnswer::number(n));
+        assert_eq!(answer.is_ok(), n <= 2, "{answer:?}");
+        if n <= 2 {
+            t.resolve_all();
+            let on = t.g.current(chalice);
+            assert_eq!(t.counters(on, "charge") as i64, n);
+            let left = lands.iter().filter(|l| !t.g.obj(**l).tapped).count();
+            assert_eq!(left as i64, 5 - 2 * n);
+        }
+    }
+    // Djinn Illuminatus: "Each instant and sorcery spell you cast has replicate. The
+    // replicate cost is equal to its mana cost." Slaughter Pact's is {0}: no upper bound.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Djinn Illuminatus");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let pact = t.hand(P0, "Slaughter Pact");
+    let (q, _) = asked(&mut t, pact, &[Entity::Object(bears)]);
+    assert_eq!(q.request.answer, AnswerSpec::Number { min: 0, max: None });
+    assert!(q.convert(&t.g, &mtg_api::JsonAnswer::number(7)).is_ok());
 }
 
 /// Wraps a random agent; on a sample of its priority decisions, checks the options.
