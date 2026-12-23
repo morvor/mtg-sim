@@ -1,5 +1,8 @@
 # Decisions brief (Dec 3): every open question, answerable in one pass
 
+**Replaced on Dec 23 by `docs/agents/reports/decisions-brief-2.md`**, which has every row of this one brought up to
+date, and the questions that came up since.
+
 Work item `decisions-brief-1` (brief: `docs/agents/items/decisions-brief-1.md`). This document is
 for the user, and for anyone the user wants to show it to. It changes no engine behavior and no
 decision. Its only change to the register is to the "Rules" fields of 25 provisional entries:
