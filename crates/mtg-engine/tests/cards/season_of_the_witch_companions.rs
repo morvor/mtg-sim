@@ -1,5 +1,6 @@
-//! Season of the Witch: a creature that can't attack without companions could have attacked
-//! only if they could have attacked too (CR 508.1c).
+//! Season of the Witch: a creature could have attacked if some legal declaration of
+//! attackers includes it: with the companions it can't attack without, which must be able to
+//! attack too (CR 508.1c), and obeying as many requirements as possible (CR 508.1d).
 
 use crate::combat2_common::supported;
 use mtg_engine::testing::*;
@@ -28,6 +29,7 @@ fn survivors(creatures: &[&str], also: impl FnOnce(&mut TestGame)) -> Vec<bool> 
 #[test]
 fn a_creature_that_cant_attack_alone_couldnt_attack_without_a_companion() {
     cr!("508.1a", "508.1c");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     ruling!(
         "Season of the Witch",
         "A creature won’t be destroyed if it was unable to attack that turn"
@@ -63,6 +65,7 @@ fn a_creature_that_cant_attack_alone_couldnt_attack_without_a_companion() {
 #[test]
 fn a_creature_that_needs_two_others_couldnt_attack_with_one() {
     cr!("508.1c");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     assert_eq!(
         survivors(&["Orcish Conscripts", "Grizzly Bears"], |_| ()),
         [true, false]
@@ -91,6 +94,7 @@ fn a_creature_that_needs_two_others_couldnt_attack_with_one() {
 #[test]
 fn a_creature_that_needs_a_black_or_green_attacker_couldnt_attack_without_one() {
     cr!("508.1c");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     assert_eq!(
         survivors(&["Scarred Puma", "Hill Giant"], |_| ()),
         [true, false]
@@ -99,4 +103,155 @@ fn a_creature_that_needs_a_black_or_green_attacker_couldnt_attack_without_one() 
         survivors(&["Scarred Puma", "Hill Giant", "Grizzly Bears"], |_| ()),
         [false, false, false]
     );
+}
+
+#[test]
+fn a_creature_whose_attack_would_disobey_a_requirement_couldnt_attack() {
+    cr!("508.1c", "508.1d");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    ruling!(
+        "Season of the Witch",
+        "every creature that could have been declared as an attacker during that turn’s Declare Attackers Step but wasn’t will be destroyed"
+    );
+    // The example of 508.1d: "The only legal attack is for just the creature that 'attacks
+    // if able' to attack." Juggernaut attacks; Grizzly Bears couldn't.
+    assert_eq!(
+        survivors(&["Juggernaut", "Grizzly Bears"], |t| {
+            t.battlefield(P1, "Silent Arbiter");
+        }),
+        [true, true]
+    );
+    // Nor could Master of Cruelties ("This creature can only attack alone.").
+    ruling!(
+        "Master of Cruelties",
+        "that creature must attack and Master of Cruelties won't be able to"
+    );
+    assert_eq!(
+        survivors(&["Juggernaut", "Master of Cruelties"], |_| ()),
+        [true, true]
+    );
+    // Either of two Juggernauts could have attacked, the Bears couldn't.
+    let alive = survivors(&["Juggernaut", "Juggernaut", "Grizzly Bears"], |t| {
+        t.battlefield(P1, "Dueling Grounds");
+    });
+    assert_eq!(alive[..2].iter().filter(|x| **x).count(), 1, "{alive:?}");
+    assert!(alive[2]);
+    // Two attackers: both Juggernauts.
+    supported("Crawlspace");
+    assert_eq!(
+        survivors(&["Juggernaut", "Juggernaut", "Grizzly Bears"], |t| {
+            t.battlefield(P1, "Crawlspace");
+        }),
+        [true, true, true]
+    );
+}
+
+#[test]
+fn a_creature_that_could_join_another_of_the_best_attacks_could_have_attacked() {
+    cr!("508.1c", "508.1d");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    // Master of Cruelties ("can only attack alone") enchanted with Furor of the Bitten
+    // ("attacks each combat if able"): either it attacks alone, or Juggernaut does, which the
+    // Bears could have joined.
+    supported("Furor of the Bitten");
+    let alive = survivors(
+        &["Juggernaut", "Grizzly Bears", "Master of Cruelties"],
+        |t| {
+            let master = t.named_on_battlefield("Master of Cruelties")[0];
+            let furor = t.battlefield(P0, "Furor of the Bitten");
+            t.g.attach(furor, Entity::Object(master));
+        },
+    );
+    assert_eq!(alive.iter().filter(|x| **x).count(), 1, "{alive:?}");
+    assert!(!alive[1]);
+}
+
+#[test]
+fn a_creature_that_could_attack_only_with_all_the_others_could_have_attacked() {
+    cr!("508.1d");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    // War's Toll: "If a creature an opponent controls attacks, all creatures that opponent
+    // controls attack if able." No creature had to attack, but all of them could have.
+    supported("War's Toll");
+    let wars_toll = |creatures: &[&str]| {
+        survivors(creatures, |t| {
+            t.battlefield(P1, "War's Toll");
+        })
+    };
+    for n in [1, 2, 30] {
+        assert_eq!(wars_toll(&vec!["Grizzly Bears"; n]), vec![false; n]);
+    }
+    assert_eq!(
+        wars_toll(&[
+            "Mogg Flunkies",
+            "Grizzly Bears",
+            "Hill Giant",
+            "Wall of Stone"
+        ]),
+        [false, false, false, true]
+    );
+    assert_eq!(wars_toll(&["Mogg Flunkies", "Wall of Stone"]), [true, true]);
+    // Viashino Bey: "If this creature attacks, all creatures you control attack if able."
+    // Ekundu Cyclops: "If a creature you control attacks, this creature also attacks if
+    // able."
+    for creature in ["Viashino Bey", "Ekundu Cyclops"] {
+        assert_eq!(
+            survivors(&["Grizzly Bears", creature, "Hill Giant"], |_| ()),
+            [false, false, false],
+            "{creature}"
+        );
+    }
+}
+
+#[test]
+fn a_creature_whose_companions_attack_couldnt_be_paid_for_couldnt_attack() {
+    cr!("508.1c", "508.1h");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
+    // Propaganda: {2} for each attacker. Mogg Flunkies can attack only with Grizzly Bears:
+    // {4} in all.
+    for (lands, alive) in [(0, [true, true]), (2, [false, true]), (4, [false, false])] {
+        assert_eq!(
+            survivors(&["Grizzly Bears", "Mogg Flunkies"], |t| {
+                t.battlefield(P1, "Propaganda");
+                t.lands(P0, "Forest", lands);
+            }),
+            alive,
+            "{lands} lands"
+        );
+    }
+    // Pacifism on the only companion.
+    assert_eq!(
+        survivors(&["Grizzly Bears", "Mogg Flunkies"], |t| {
+            let bears = t.named_on_battlefield("Grizzly Bears")[0];
+            let pacifism = t.battlefield(P1, "Pacifism");
+            t.g.attach(pacifism, Entity::Object(bears));
+        }),
+        [true, true]
+    );
+}
+
+#[test]
+fn who_could_attack_is_found_on_a_big_board() {
+    cr!("508.1c", "508.1h");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    // With 30 creatures, not by trying every set of attackers.
+    let alive = |creature: &str, also: fn(&mut TestGame)| {
+        let alive = survivors(&[creature; 30], also);
+        alive.into_iter().filter(|x| *x).count()
+    };
+    assert_eq!(
+        alive("Mogg Flunkies", |t| {
+            t.battlefield(P1, "Silent Arbiter");
+        }),
+        30
+    );
+    assert_eq!(
+        alive("Grizzly Bears", |t| {
+            t.battlefield(P1, "Propaganda");
+            t.lands(P0, "Forest", 1);
+        }),
+        30
+    );
+    assert_eq!(alive("Mogg Flunkies", |_| ()), 0);
 }

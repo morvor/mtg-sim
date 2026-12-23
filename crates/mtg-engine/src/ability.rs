@@ -4794,6 +4794,19 @@ pub enum TriggerCond {
     /// "Whenever [a player, planeswalker, or battle] is attacked" (CR 508.3b): once per
     /// attacked player/permanent.
     IsAttacked(DamageRecipient),
+    /// "Whenever [an opponent] attacks [a planeswalker you control]" (Oath of Kaya), "[a
+    /// player] attacks [one or more of your opponents]" (Jolene, the Plunder Queen): once
+    /// per attacking player (CR 508.3e; with shared team turns several players attack at
+    /// once, CR 805.10a) and, with `each`, per player or permanent that player's creatures
+    /// attack; otherwise once for all of those that match. Event objects = that player's
+    /// creatures attacking them, amount = their number, player = the player attacked or the
+    /// attacked permanent's defending player (the first one's; `players` = all of them),
+    /// other = the one attacked permanent with `each`.
+    PlayerAttacksRecipient {
+        attacker: PlayerRel,
+        recipient: DamageRecipient,
+        each: bool,
+    },
     /// "Whenever [player] attacks with [N or more] [filter]" (CR 508.3c).
     PlayerAttacksWith {
         who: PlayerRel,
@@ -5052,11 +5065,11 @@ pub enum TriggerCond {
         name: SmolStr,
         who: PlayerRel,
     },
-    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]", "whenever
-    /// [defender] is attacked" (CR 508.3b, 508.3e): once for each player attacked by
-    /// creatures the attacking player controls, when attackers are declared. Needs at least
-    /// `min` attackers matching `with` attacking that player. Event player = the attacked
-    /// player, objects = the creatures attacking them, amount = their number.
+    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]" (CR 508.3e): once
+    /// for each player attacked by creatures the attacking player controls, when attackers
+    /// are declared. Needs at least `min` attackers matching `with` attacking that player.
+    /// Event player = the attacked player, objects = the creatures attacking them, amount =
+    /// their number. Batched per player, "whenever [defender] is attacked" (CR 508.3b).
     PlayerAttacked {
         attacker: PlayerRel,
         defender: PlayerFilter,

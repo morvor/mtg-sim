@@ -1029,65 +1029,198 @@ fn attack_restrictions_ok(
     crate::keyword_impls::attack_declaration_extra_checks(g, decl)
 }
 
-/// Whether `creature` could be declared as an attacker: in some declaration that disobeys no
-/// restriction (CR 508.1c) and whose costs are `payable`. A creature that can't attack alone,
-/// or unless others attack, needs companions that could attack with it (Mogg Flunkies,
-/// Orcish Conscripts, Scarred Puma).
-fn in_some_declaration(
-    g: &Game,
-    options: &[(ObjectId, Vec<Entity>)],
-    rules: &AttackRules,
-    creature: ObjectId,
-    payable: impl Fn(&[(ObjectId, Entity)]) -> bool,
-) -> bool {
-    /// Adds up to `left` of `others` to `decl` until it's a legal declaration.
+/// The declarations of attackers the active player could make (CR 508.1a–d).
+struct Declarations<'a> {
+    g: &'a Game,
+    options: &'a [(ObjectId, Vec<Entity>)],
+    rules: AttackRules,
+    reqs: &'a [AttackRequirement],
+    /// The most requirements a declaration without costs obeys, and one that does.
+    max: u32,
+    best: &'a [(ObjectId, Entity)],
+}
+
+impl Declarations<'_> {
+    fn obeys_restrictions(&self, decl: &[(ObjectId, Entity)]) -> bool {
+        attack_restrictions_ok(self.g, &self.rules, self.options, decl)
+    }
+
+    /// Whether the costs of `decl` can be paid (CR 508.1: a declaration whose costs can't be
+    /// is illegal).
+    fn payable(&self, decl: &[(ObjectId, Entity)]) -> bool {
+        let ap = self.g.turn.active;
+        self.g.can_pay_cost(
+            ap,
+            &total_attack_cost(self.g, decl),
+            None,
+            &declaring_ctx(ap, decl.iter().map(|(a, _)| *a)),
+        )
+    }
+
+    /// A legal declaration that includes `creature` and whose costs can be paid, if there is
+    /// one: the one that obeys the most requirements with the creature added, or in place of
+    /// one or all of its attackers ("No more than one creature can attack each combat": a
+    /// creature that doesn't have to can't attack instead of one that attacks if able, CR
+    /// 508.1d), with a few others: those a creature needs that can't attack alone, or unless
+    /// others attack (Mogg Flunkies, Orcish Conscripts, Scarred Puma), or those that attack
+    /// if able. If none of these is legal, any other is looked for. `tries`: how many
+    /// declarations with a few others are tried.
+    fn including(&self, creature: ObjectId, tries: u32) -> Option<Vec<(ObjectId, Entity)>> {
+        if self.best.iter().any(|(c, _)| *c == creature) {
+            return Some(self.best.to_vec());
+        }
+        let (_, targets) = self.options.iter().find(|(c, _)| *c == creature)?;
+        let mut starts = vec![self.best.to_vec()];
+        if self.best.len() > 1 {
+            starts.extend((0..self.best.len()).map(|i| {
+                let mut without = self.best.to_vec();
+                without.remove(i);
+                without
+            }));
+        }
+        if !self.best.is_empty() {
+            starts.push(vec![]);
+        }
+        let alone = targets
+            .iter()
+            .any(|t| self.obeys_restrictions(&[(creature, *t)]));
+        let mut others = self.companions(creature);
+        if alone {
+            others.retain(|(c, _)| self.required(*c));
+        }
+        // As many companions as any of these conditions asks for, and one for another
+        // companion's own condition.
+        let asked = self.rules.min_others.values().copied().max().unwrap_or(0);
+        let most = (asked.max(1) as usize + 1).min(others.len());
+        let mut budget = tries;
+        let found = (0..=most).find_map(|n| {
+            starts.iter().find_map(|start| {
+                targets.iter().find_map(|t| {
+                    let mut decl = [&start[..], &[(creature, *t)]].concat();
+                    self.extend(&others, n, &mut decl, &mut budget)
+                })
+            })
+        });
+        if found.is_some() || self.reqs.is_empty() {
+            return found;
+        }
+        // The creatures that matter to it come first, so that the search ends early; on a
+        // big board only those are searched, and many of them only for "if a creature
+        // attacks, all creatures attack if able" (War's Toll).
+        let mut options = self.options.to_vec();
+        options.sort_by_key(|(c, _)| (*c != creature, !self.required(*c)));
+        let big = |v: &[(ObjectId, Vec<Entity>)]| {
+            let sizes = v.iter().map(|(_, ts)| (ts.len() + 1) as f64);
+            sizes.product::<f64>() > GROUPING_THRESHOLD
+        };
+        if big(&options) {
+            options.retain(|(c, _)| *c == creature || self.required(*c));
+        }
+        let conditional =
+            |r: &AttackRequirement| matches!(r, AttackRequirement::AttacksIfAnyAttacks(..));
+        if big(&options) && !self.reqs.iter().any(conditional) {
+            return None;
+        }
+        // The declaration obeying the most requirements if `creature` had to attack, too: one
+        // more than `max` only if none of the others is given up for it.
+        let mut reqs = self.reqs.to_vec();
+        reqs.push(AttackRequirement::Attacks(creature));
+        let (obeyed, decl) = best_attack(self.g, &options, &reqs);
+        let legal = attack_declaration_legal_with(self.g, self.options, &decl, self.reqs, self.max);
+        (obeyed > self.max && legal).then_some(decl)
+    }
+
+    /// Whether a requirement is about `creature`.
+    fn required(&self, creature: ObjectId) -> bool {
+        self.reqs.iter().any(|r| r.creature() == Some(creature))
+    }
+
+    /// The creatures that could attack with `creature`: those without conditions of their
+    /// own first.
+    fn companions(&self, creature: ObjectId) -> Vec<(ObjectId, Vec<Entity>)> {
+        let mut v = self.options.to_vec();
+        v.retain(|(c, _)| *c != creature);
+        v.sort_by_key(|(c, _)| {
+            self.rules.cant_alone.contains(c) || self.rules.min_others.contains_key(c)
+        });
+        v
+    }
+
+    /// `decl` with `n` of `others` added, if some make it a legal declaration whose costs can
+    /// be paid.
     fn extend(
+        &self,
         others: &[(ObjectId, Vec<Entity>)],
-        left: usize,
+        n: usize,
         decl: &mut Vec<(ObjectId, Entity)>,
         budget: &mut u32,
-        legal: &dyn Fn(&[(ObjectId, Entity)]) -> bool,
-    ) -> bool {
-        if left == 0 {
-            if *budget == 0 {
-                return false;
-            }
-            *budget -= 1;
-            return legal(decl);
+    ) -> Option<Vec<(ObjectId, Entity)>> {
+        if *budget == 0 || self.rules.max.is_some_and(|m| decl.len() + n > m) {
+            return None;
         }
-        others.iter().enumerate().any(|(i, (c, targets))| {
-            targets.iter().any(|t| {
+        *budget -= 1;
+        // (More attackers never cost less.)
+        if !self.payable(decl) {
+            return None;
+        }
+        if n == 0 {
+            let legal = self.obeys_restrictions(decl)
+                && obeys_enough(self.g, self.options, decl, self.reqs, self.max);
+            return legal.then(|| decl.clone());
+        }
+        others.iter().enumerate().find_map(|(i, (c, targets))| {
+            if decl.iter().any(|(d, _)| d == c) {
+                return None;
+            }
+            targets.iter().find_map(|t| {
                 decl.push((*c, *t));
-                let found = extend(&others[i + 1..], left - 1, decl, budget, legal);
+                let found = self.extend(&others[i + 1..], n - 1, decl, budget);
                 decl.pop();
                 found
             })
         })
     }
-    let legal = |decl: &[(ObjectId, Entity)]| {
-        attack_restrictions_ok(g, rules, options, decl) && payable(decl)
-    };
-    let Some((_, targets)) = options.iter().find(|(c, _)| *c == creature) else {
-        return false;
-    };
-    // The companions without conditions of their own first.
-    let mut others: Vec<(ObjectId, Vec<Entity>)> = options
+}
+
+/// Notes the creatures that could be declared as attackers now (`TurnHistory::could_attack`:
+/// "except for creatures that couldn't attack", Season of the Witch's rulings; register
+/// `could-attack-is-an-attack-option-as-attackers-are-declared`). `max` and `best`:
+/// [`best_attack`].
+fn note_who_could_attack(
+    g: &mut Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    reqs: &[AttackRequirement],
+    max: u32,
+    best: &[(ObjectId, Entity)],
+) {
+    let unlisted: Vec<ObjectId> = options
         .iter()
-        .filter(|(c, _)| *c != creature)
-        .cloned()
+        .map(|(c, _)| *c)
+        .filter(|c| !g.history.could_attack.contains(c))
         .collect();
-    let conditional =
-        |c: &ObjectId| rules.cant_alone.contains(c) || rules.min_others.contains_key(c);
-    others.sort_by_key(|(c, _)| conditional(c));
-    // As many companions as any of these conditions asks for, and one for another
-    // companion's own condition.
-    let most = rules.min_others.values().copied().max().unwrap_or(0).max(1) as usize + 1;
-    let mut budget = 2_000;
-    (0..=most.min(others.len())).any(|n| {
-        targets
-            .iter()
-            .any(|t| extend(&others, n, &mut vec![(creature, *t)], &mut budget, &legal))
-    })
+    if unlisted.is_empty() {
+        return;
+    }
+    let declarations = Declarations {
+        g,
+        options,
+        rules: attack_rules(g, options),
+        reqs,
+        max,
+        best,
+    };
+    let tries = (20_000 / unlisted.len() as u32).clamp(200, 2_000);
+    let mut could: Vec<ObjectId> = Vec::new();
+    for c in unlisted {
+        if !could.contains(&c) {
+            let decl = declarations.including(c, tries).unwrap_or_default();
+            could.extend(decl.into_iter().map(|(a, _)| a));
+        }
+    }
+    could.sort();
+    could.dedup();
+    could.retain(|c| !g.history.could_attack.contains(c));
+    g.history.could_attack.extend(could);
 }
 
 /// "[creature] can't attack (block) unless at least N other creatures attack (block)"
@@ -1731,9 +1864,21 @@ pub(crate) fn attack_declaration_legal_with(
     reqs: &[AttackRequirement],
     max: u32,
 ) -> bool {
-    let rules = attack_rules(g, options);
-    if !attack_restrictions_ok(g, &rules, options, decl) {
-        return false;
+    attack_restrictions_ok(g, &attack_rules(g, options), options, decl)
+        && obeys_enough(g, options, decl, reqs, max)
+}
+
+/// Whether `decl` obeys as many requirements as it has to (CR 508.1d): `max`, the most a
+/// declaration without costs obeys, and as many as it could paying only its own costs.
+fn obeys_enough(
+    g: &Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    decl: &[(ObjectId, Entity)],
+    reqs: &[AttackRequirement],
+    max: u32,
+) -> bool {
+    if reqs.is_empty() {
+        return true;
     }
     let obeyed = obeyed_attack_requirements(g, reqs, decl);
     if obeyed < max {
@@ -1778,33 +1923,9 @@ pub fn declare_attackers_step(g: &mut Game) {
     g.recompute();
     let ap = g.turn.active;
     let options = attack_options(g);
-    // The creatures that could be declared as attackers ("except for creatures that
-    // couldn't attack", Season of the Witch's rulings): able to attack something, with
-    // what it costs to attack that payable (CR 508.1: a declaration whose costs can't be
-    // paid is illegal; `could-attack-is-an-attack-option-as-attackers-are-declared`).
-    let unlisted: Vec<ObjectId> = options
-        .iter()
-        .map(|(c, _)| *c)
-        .filter(|c| !g.history.could_attack.contains(c))
-        .collect();
-    if !unlisted.is_empty() {
-        let rules = attack_rules(g, &options);
-        for c in unlisted {
-            let able = in_some_declaration(g, &options, &rules, c, |decl| {
-                g.can_pay_cost(
-                    ap,
-                    &total_attack_cost(g, decl),
-                    None,
-                    &declaring_ctx(ap, decl.iter().map(|(a, _)| *a)),
-                )
-            });
-            if able {
-                g.history.could_attack.push(c);
-            }
-        }
-    }
     let reqs = attack_requirements(g);
     let (max, best) = best_attack(g, &options, &reqs);
+    note_who_could_attack(g, &options, &reqs, max, &best);
     crate::combat_export::attack_begins(g, &options, &reqs, max);
     // "You choose which creatures attack this turn" (Master Warcraft).
     let chooser = crate::attack_choice::attack_decider(g).filter(|p| *p != ap);
@@ -4670,6 +4791,58 @@ pub fn combat_trigger_matches(
                     })
                     .collect(),
             )
+        }
+        (
+            TriggerCond::PlayerAttacksRecipient {
+                attacker,
+                recipient,
+                each,
+            },
+            Event::AttackersDeclared {
+                attackers,
+                player,
+                as_declared,
+            },
+        ) => {
+            // Each attacking player with what their creatures attack, and with which.
+            let mut by: BTreeMap<PlayerId, Vec<(Entity, Vec<ObjectId>)>> = BTreeMap::new();
+            for (i, (a, t)) in attackers.iter().enumerate() {
+                let p = as_declared.get(i).map_or(*player, |x| x.1);
+                if !g.player_rel_matches(*attacker, p, ctx)
+                    || !recipient_matches(g, recipient, *t, ctx)
+                {
+                    continue;
+                }
+                let attacked = by.entry(p).or_default();
+                match attacked.iter_mut().find(|(u, _)| u == t) {
+                    Some((_, creatures)) => creatures.push(*a),
+                    None => attacked.push((*t, vec![*a])),
+                }
+            }
+            let mut out = Vec::new();
+            for attacked in by.into_values() {
+                let n = if *each { 1 } else { attacked.len() };
+                for part in attacked.chunks(n) {
+                    let mut players: Vec<PlayerId> = Vec::new();
+                    for (t, _) in part {
+                        let p = entity_defender(g, *t);
+                        if !players.contains(&p) {
+                            players.push(p);
+                        }
+                    }
+                    let objects: Vec<ObjectId> =
+                        part.iter().flat_map(|(_, v)| v.iter().copied()).collect();
+                    out.push(EventInfo {
+                        player: players.first().copied(),
+                        players,
+                        other: part[0].0.object().filter(|_| *each),
+                        amount: objects.len() as i32,
+                        objects,
+                        ..Default::default()
+                    });
+                }
+            }
+            Some(out)
         }
         (
             TriggerCond::PlayerAttacksWith { who, filter, min },

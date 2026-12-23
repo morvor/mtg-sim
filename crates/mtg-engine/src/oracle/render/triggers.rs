@@ -869,6 +869,26 @@ impl Renderer<'_> {
                 let r = self.recipient(rec);
                 Ev::new(r, "is attacked")
             }
+            // "Whenever an opponent attacks a planeswalker you control with one or more
+            // creatures", "... you and/or one or more planeswalkers you control".
+            TriggerCond::PlayerAttacksRecipient {
+                attacker,
+                recipient,
+                each,
+            } => {
+                let a = self.rel_subject(*attacker);
+                let r = match recipient {
+                    DamageRecipient::Player(PlayerRel::Opponent) if !each => {
+                        "one or more of your opponents".to_string()
+                    }
+                    DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You) if !each => {
+                        "you and/or one or more planeswalkers you control".to_string()
+                    }
+                    DamageRecipient::Object(f) if !each => self.noun_det(f, Det::OneOrMore),
+                    r => self.recipient(r),
+                };
+                Ev::new(a, format!("attack {r} {{opt:with one or more creatures}}"))
+            }
             TriggerCond::PlayerAttacksWith { who, filter, min } => {
                 let w = self.rel_subject(*who);
                 let n = match min {
@@ -1929,6 +1949,20 @@ impl Renderer<'_> {
                 }
             }
             TriggerCond::Batched { trigger, per } => {
+                // "Whenever enchanted player is attacked" (once, whoever attacks them).
+                if let (
+                    TriggerCond::PlayerAttacked {
+                        attacker: PlayerRel::Any,
+                        defender,
+                        with: Filter::Type(CardType::Creature),
+                        min: 1,
+                    },
+                    BatchPer::Player,
+                ) = (trigger.as_ref(), per)
+                {
+                    let d = self.player_filter_object(defender);
+                    return Ev::new("", format!("{d} is attacked"));
+                }
                 // Once per object (or per source) in a batch is how "whenever a creature is
                 // dealt damage" works anyway (CR 603.2c); once per batch or per player is
                 // "one or more".
@@ -2013,11 +2047,10 @@ impl Renderer<'_> {
                         format!(" with {} or more {n}", number_word(*m as i32))
                     }
                 };
-                // "Whenever enchanted player is attacked".
                 if a == "a player" && w == " with one or more creatures" {
                     return Ev::new(
                         "",
-                        format!("{{alt:a player attacks {d}{w}|a player attacks {d}|{d} is attacked}}"),
+                        format!("a player attacks {d} {{opt:with one or more creatures}}"),
                     );
                 }
                 // Only creatures attack (CR 508.1a): "whenever you attack a player" is

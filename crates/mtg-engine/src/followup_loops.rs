@@ -1,137 +1,574 @@
-//! Loops of the instructions prevention and replacement effects leave for after an event
-//! (CR 615.5), all inside one resolution or one damage event.
+//! The instructions prevention and replacement effects leave for after an event (CR 615.5),
+//! and the loops they can form, all inside one resolution or one damage event.
 //!
 //! "If damage is prevented this way, ~ deals that much damage to ...": the rest of the
 //! prevention effect takes place immediately, as an event of its own, which another
 //! prevention effect can prevent and answer in the same way (two Comeuppances, one on each
-//! side; two Channel Harms targeting each other's creatures). No player receives priority
-//! meanwhile, so neither [`Game::check_mandatory_loop`] nor the settle loop's limit sees
-//! such a loop. Each instruction performed while another of them is being performed is
-//! recorded here ([`FollowupLoop`]) with the game state it began in and the choices to go on
-//! the players made; when the same instruction begins in the same state again:
+//! side; two Channel Harms targeting each other's creatures). [`run`] performs such a chain
+//! one instruction after another rather than each inside the one before, so that a long one
+//! (Divine Deflection with a large X answering a Comeuppance 1 damage at a time) needs no
+//! more stack than a short one.
 //!
-//! * if no player chose to go on ("you may have ~ deal that much damage"), the loop is one
-//!   of mandatory actions and the game is a draw (CR 104.4b, 733.4; with the limited range
-//!   of influence option, for the players involved and those in their ranges, 104.4f);
-//! * otherwise the active player, or the first player in turn order who chose to go on, must
-//!   choose differently (CR 733.3): the answer to that player's next "you may" is no.
+//! No player receives priority meanwhile, so neither [`Game::check_mandatory_loop`] nor the
+//! settle loop's limit sees a chain without an end. Each instruction is recorded
+//! ([`Performed`]) with the instruction that caused it, the game state it began in and the
+//! choices players made while it was performed: whether to take a "you may", and which of
+//! several replacement effects to apply (CR 616.1). The chain is a loop when an instruction
+//! begins in the state an earlier one of the chain began in, or when [`LIMIT`] instructions
+//! have led to one another without anything running out (a chain in which the damage grows,
+//! or one more ability has triggered, each time around never repeats a state). Then:
+//!
+//! * the active player, or else the first player in turn order, who can still give an
+//!   answer they haven't given since the loop began must do so before it comes around again
+//!   (CR 733.3): which one is up to them;
+//! * without such a player the loop is one of mandatory actions "with no way to stop", and
+//!   the game is a draw (CR 104.4b, 733.4; with the limited range of influence option, for
+//!   the players involved and those in their ranges, 104.4f).
 //!
 //! See register `prevention-followup-loops`.
 
-use crate::ability::Effect;
+use crate::ability::{vars, AbilityKind, Effect, TriggerCond};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::types::*;
-use std::collections::BTreeSet;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{Hash, Hasher};
 
-/// How often the same instruction begins in the same game state before it's a loop. Unlike
-/// the states `game_end` compares, this one holds everything the next round depends on
-/// (what the instruction knows, the shields left, the random numbers to come), so the
-/// second time is enough; and each round is a deeper call, so the stack is short.
-const REPEATS: usize = 2;
-
-/// Nested instructions before repeated states are looked for: most chains end on their own
+/// Instructions in a chain before repeated states are looked for: most end on their own
 /// before this.
 const MIN_LEN: usize = 2;
 
-/// One instruction being performed.
+/// How many instructions, each caused by the one before, are performed without anything
+/// running out before the chain counts as endless though no state came up again.
+const LIMIT: usize = 1_000;
+
+/// How many more a chain that reached [`LIMIT`] gets to end after a player chose
+/// differently.
+const MORE: usize = 100;
+
+/// How often players are told to choose differently without anything running out before the
+/// game is a draw whatever else they could choose.
+const MOST_STOPS: usize = 1_000;
+
+/// One instruction begun.
 #[derive(Clone, Debug)]
 struct Performed {
-    /// The instruction and the game state it began in, once the chain is long enough.
+    /// The instruction that caused it, unless something ran out in between.
+    cause: Option<usize>,
+    /// How many instructions led to it, following `cause` ([`LIMIT`]).
+    length: usize,
+    /// The first instruction of the loop it's part of, once one was noticed.
+    loop_from: Option<usize>,
+    /// The game state it began in (once `length` reaches [`MIN_LEN`]).
     state: Option<u64>,
+    /// The instruction and the event it follows, whatever the amount.
+    about: u64,
+    /// How many events weren't checked for triggers yet as it began.
+    events: usize,
+    /// How many abilities the instructions leading to it made trigger ([`triggered_since`]).
+    triggered: usize,
+    /// What was left of the prevention and replacement effects that are used up.
+    left: Left,
+    /// The least damage an instruction leading to it was about, or it is.
+    least: i32,
     /// Whose instruction it is.
     controller: PlayerId,
-    /// The players who answered yes to a "you may" while performing it (not counting the
-    /// instructions performed during it).
-    chose: BTreeSet<PlayerId>,
+    /// What players chose while it was performed (not counting the instructions it caused).
+    choices: Vec<Choice>,
 }
 
-/// The instructions being performed, each one caused by performing the one before.
+/// A choice a player made among several answers.
+#[derive(Clone, Debug)]
+struct Choice {
+    player: PlayerId,
+    /// What was asked, and at which point of which instruction (`Performed::about`).
+    question: u64,
+    answers: usize,
+    picked: usize,
+}
+
+/// A question asked since a loop began.
+struct Asked {
+    player: PlayerId,
+    answers: usize,
+    /// The answers given and, for each, the question that came up next.
+    given: BTreeMap<usize, Option<u64>>,
+    latest: usize,
+}
+
+/// For each prevention or replacement effect with a number of uses or an amount of damage:
+/// its id, and how much and how many are left.
+type Left = Vec<(u32, Option<u32>, Option<u32>)>;
+
+/// The player who must choose differently (CR 733.3).
+#[derive(Clone, Copy, Debug)]
+struct Breaker {
+    player: PlayerId,
+    /// The instruction that began as they were told to: they have until the loop comes
+    /// around again.
+    from: usize,
+}
+
+/// The chains of instructions being performed.
 #[derive(Clone, Debug, Default)]
 pub struct FollowupLoop {
-    chain: Vec<Performed>,
-    /// The player who must choose not to go on (CR 733.3).
-    breaker: Option<PlayerId>,
+    /// Every instruction begun since the first event was performed.
+    begun: Vec<Performed>,
+    /// The one being performed.
+    current: Option<usize>,
+    breaker: Option<Breaker>,
+    /// See [`MOST_STOPS`].
+    stops: usize,
+    /// The damage the instruction being performed is about to deal is the last thing it
+    /// does: what prevention effects leave for after that damage waits until the
+    /// instruction is done ([`run`] performs it then).
+    pub(crate) damage_is_last: bool,
 }
 
-/// Performs `e`, an instruction a replacement or prevention effect left for after the event
-/// it modified, unless a loop ends the game first.
-pub(crate) fn perform(g: &mut Game, e: &Effect, ctx: &mut Ctx) {
-    let outer = g.end.followups.chain.len();
-    if !begin(g, e, ctx) {
+/// An instruction waiting to be performed.
+struct Waiting {
+    ctx: Ctx,
+    effect: Effect,
+    cause: Option<usize>,
+    /// For a sequence already begun: its place among those begun and its next step.
+    begun: Option<(usize, usize)>,
+}
+
+/// Performs the instructions waiting in [`Game::post_replacement_effects`] (from
+/// [`Game::rider_floor`] on) in the order they were queued. Those queued while one is
+/// performed come right after what queued them, before the rest.
+pub(crate) fn run(g: &mut Game) {
+    if g.post_replacement_effects.len() <= g.rider_floor {
         return;
     }
-    g.exec(e, ctx);
-    g.end.followups.chain.truncate(outer);
-    if g.end.followups.chain.is_empty() {
-        g.end.followups.breaker = None;
+    let outer = g.end.followups.current;
+    let mut waiting: VecDeque<Waiting> = VecDeque::new();
+    let mut cause = outer;
+    let mut applied = Vec::new();
+    loop {
+        let floor = g.rider_floor.min(g.post_replacement_effects.len());
+        let queued = g.post_replacement_effects.split_off(floor);
+        for (mut ctx, effect) in queued.into_iter().rev() {
+            if ctx.repl_applied.is_empty() {
+                ctx.repl_applied.clone_from(&applied);
+            }
+            waiting.push_front(Waiting {
+                ctx,
+                effect,
+                cause,
+                begun: None,
+            });
+        }
+        let Some(mut w) = waiting.pop_front() else {
+            break;
+        };
+        let (me, step) = match w.begun {
+            Some(b) => b,
+            None => {
+                follow_it(g, &mut w.ctx);
+                match begin(g, &w.effect, &w.ctx, w.cause) {
+                    Some(me) => (me, 0),
+                    None => continue,
+                }
+            }
+        };
+        g.end.followups.current = Some(me);
+        // CR 614.5: the replacement effects that already applied to the event this
+        // effect replaced don't apply to the events it causes.
+        applied = std::mem::take(&mut w.ctx.repl_applied);
+        if !applied.is_empty() {
+            g.repl_context.push(applied.clone());
+        }
+        let more = perform(g, &w.effect, step, &mut w.ctx);
+        if !applied.is_empty() {
+            g.repl_context.pop();
+        }
+        g.end.followups.current = outer;
+        cause = Some(me);
+        if more {
+            w.ctx.repl_applied.clone_from(&applied);
+            w.begun = Some((me, step + 1));
+            waiting.push_front(w);
+        }
+    }
+    if outer.is_none() {
+        g.end.followups = FollowupLoop::default();
     }
 }
 
-/// Records that `e` begins. False if it's the start of another round of a loop that ended
-/// the game (for its controller, at least): then it isn't performed.
-fn begin(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
-    if g.is_over() {
-        return false;
+/// [`crate::replacement::FOLLOW_IT`]: "it" is the object the event moved, as it is now.
+fn follow_it(g: &Game, ctx: &mut Ctx) {
+    if ctx.nums.remove(&crate::replacement::FOLLOW_IT).is_none() {
+        return;
     }
-    let state = (g.end.followups.chain.len() >= MIN_LEN).then(|| state_of(g, e, ctx));
-    let chain = &g.end.followups.chain;
-    let seen: Vec<usize> = (0..chain.len())
-        .filter(|i| state.is_some() && chain[*i].state == state)
-        .collect();
-    if seen.len() + 1 >= REPEATS {
-        let round = &chain[seen[seen.len() - 1]..];
-        let chose: BTreeSet<PlayerId> = round.iter().flat_map(|p| p.chose.clone()).collect();
-        let involved: BTreeSet<PlayerId> = round.iter().map(|p| p.controller).collect();
-        // CR 733.3: the active player, or the first player in turn order involved.
-        match g.apnap().into_iter().find(|p| chose.contains(p)) {
-            Some(p) => g.end.followups.breaker = Some(p),
-            None => {
-                g.loop_is_a_draw(involved);
-                return false;
-            }
+    for e in ctx.vars.get_mut(&vars::IT).into_iter().flatten() {
+        if let Entity::Object(o) = e {
+            *o = g.current(*o);
         }
     }
-    g.end.followups.chain.push(Performed {
-        state,
+}
+
+/// Performs `e`, or its step `step` if it's a sequence with a step that deals damage: what
+/// that damage causes takes place before the next step (CR 615.5). Whether steps are left.
+fn perform(g: &mut Game, e: &Effect, step: usize, ctx: &mut Ctx) -> bool {
+    let (part, steps) = match e {
+        Effect::Seq(v) if performed_in_steps(v) => (&v[step], Some(v)),
+        _ => (e, None),
+    };
+    g.end.followups.damage_is_last = ends_with_damage(part);
+    let more = match steps {
+        Some(v) => g.exec_step(v, step, ctx, None) && step + 1 < v.len(),
+        None => {
+            g.exec(e, ctx);
+            false
+        }
+    };
+    g.end.followups.damage_is_last = false;
+    more
+}
+
+/// Whether the steps of a sequence are separate instructions (`Game::exec` performs some
+/// sequences as a whole) and what one of them causes has to wait for it.
+fn performed_in_steps(v: &[Effect]) -> bool {
+    v.iter().any(ends_with_damage)
+        && !crate::trigger_timing::happens_together(v)
+        && crate::kw::counter_choice::narrowed_stored_choices(v).is_none()
+}
+
+/// Whether `e` deals damage and does nothing after it.
+fn ends_with_damage(e: &Effect) -> bool {
+    match e {
+        Effect::DealDamage { .. } => true,
+        Effect::May { effect, .. } => ends_with_damage(effect),
+        Effect::If {
+            then, otherwise, ..
+        } => ends_with_damage(then) && matches!(**otherwise, Effect::Noop),
+        _ => false,
+    }
+}
+
+/// Records that `e` begins, and returns its place among those begun. `None` if it isn't
+/// performed: the game is over, or it would be another round of a loop that made it a draw
+/// (for its controller, at least).
+fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<usize> {
+    if g.is_over() {
+        return None;
+    }
+    let mut new = Performed {
+        cause: None,
+        length: 0,
+        loop_from: None,
+        state: None,
+        about: about(e, ctx),
+        events: g.events.len(),
+        triggered: 0,
+        left: what_is_left(g),
+        least: ctx.event.as_ref().map_or(i32::MAX, |i| i.amount),
         controller: ctx.controller,
-        chose: BTreeSet::new(),
-    });
-    true
+        choices: vec![],
+    };
+    if let Some(before) = cause.and_then(|i| g.end.followups.begun.get(i)) {
+        if !used_up(&before.left, &new.left) && before.least <= new.least {
+            new.cause = cause;
+            new.length = before.length + 1;
+            new.loop_from = before.loop_from;
+            new.least = before.least;
+        } else {
+            g.end.followups.stops = 0;
+        }
+    }
+    let told = g.end.followups.breaker.take();
+    if new.length >= MIN_LEN {
+        if g.dirty {
+            g.recompute();
+        }
+        if let Some(before) = new.cause.and_then(|i| g.end.followups.begun.get(i)) {
+            new.triggered = before.triggered + triggered_since(g, before.events);
+        }
+        new.state = Some(state_of(g, e, ctx, new.triggered));
+        if let Some(round) = last_round(&g.end.followups, &mut new) {
+            let told = told.filter(|b| round[..round.len() - 1].contains(&b.from));
+            let Some(b) = told.or_else(|| next_breaker(g, &round, &new)) else {
+                let begun = &g.end.followups.begun;
+                let involved = round.iter().map(|i| begun[*i].controller).collect();
+                g.loop_is_a_draw(involved);
+                return None;
+            };
+            g.end.followups.breaker = Some(b);
+        }
+    }
+    let begun = &mut g.end.followups.begun;
+    begun.push(new);
+    Some(begun.len() - 1)
+}
+
+/// If `new` is caught in a loop, the instructions of its last round, the latest first: from
+/// the last one that began in the same state (or, in a chain that reached [`LIMIT`], was the
+/// same but for the amount).
+fn last_round(f: &FollowupLoop, new: &mut Performed) -> Option<Vec<usize>> {
+    let mut chain: Vec<usize> = f.chain(new.cause).collect();
+    let state = |i: &usize| f.begun[*i].state == new.state;
+    let about = |i: &usize| f.begun[*i].about == new.about;
+    let (last, first) = if let Some(last) = chain.iter().position(state) {
+        (last, chain.iter().rposition(state))
+    } else if new.length >= LIMIT {
+        let last = chain.iter().position(about);
+        (
+            last.unwrap_or(chain.len() - 1),
+            chain.iter().rposition(about),
+        )
+    } else {
+        return None;
+    };
+    new.loop_from
+        .get_or_insert(chain[first.unwrap_or(chain.len() - 1)]);
+    chain.truncate(last + 1);
+    Some(chain)
+}
+
+/// Who must choose differently before the loop `new` begins another round of, after `round`,
+/// comes around again (CR 733.3): the active player, or the first player in turn order who
+/// can.
+fn next_breaker(g: &mut Game, round: &[usize], new: &Performed) -> Option<Breaker> {
+    let f = &g.end.followups;
+    if f.stops >= MOST_STOPS {
+        return None;
+    }
+    let next = round.iter().rev().flat_map(|i| &f.begun[*i].choices).next();
+    let next = next.map(|c| c.question);
+    let asked = f.asked(new, next);
+    let player = g
+        .apnap()
+        .into_iter()
+        .find(|p| can_differ(&asked, *p, next, &BTreeSet::new()))?;
+    let f = &mut g.end.followups;
+    f.stops += 1;
+    Some(Breaker {
+        player,
+        from: f.begun.len(),
+    })
+}
+
+/// Whether the player `p` comes to a question, from `next` on and without one of `past`
+/// coming up again, to which they can give a new answer: by the answers they gave before
+/// and the other players' latest ones.
+fn can_differ(
+    asked: &BTreeMap<u64, Asked>,
+    p: PlayerId,
+    next: Option<u64>,
+    past: &BTreeSet<u64>,
+) -> bool {
+    let mut seen = past.clone();
+    let mut todo: Vec<u64> = next.into_iter().collect();
+    while let Some(q) = todo.pop() {
+        let Some(a) = asked.get(&q).filter(|_| seen.insert(q)) else {
+            continue;
+        };
+        if a.player != p {
+            todo.extend(a.given[&a.latest]);
+        } else if a.given.len() < a.answers {
+            return true;
+        } else {
+            todo.extend(a.given.values().flatten());
+        }
+    }
+    false
+}
+
+impl FollowupLoop {
+    /// The instruction `from`, the one that caused it, and so on.
+    fn chain(&self, from: Option<usize>) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(from, |i| self.begun[*i].cause)
+    }
+
+    /// The questions asked on the way to `at`, and while it was performed, since its loop
+    /// began; `next` comes up now.
+    fn asked(&self, at: &Performed, next: Option<u64>) -> BTreeMap<u64, Asked> {
+        let from = at.loop_from.unwrap_or(usize::MAX);
+        let mut way: Vec<&Performed> = self
+            .chain(at.cause)
+            .take_while(|i| *i >= from)
+            .map(|i| &self.begun[i])
+            .collect();
+        way.reverse();
+        way.push(at);
+        let choices: Vec<&Choice> = way.into_iter().flat_map(|p| &p.choices).collect();
+        let mut out: BTreeMap<u64, Asked> = BTreeMap::new();
+        for (i, c) in choices.iter().enumerate() {
+            let a = out.entry(c.question).or_insert_with(|| Asked {
+                player: c.player,
+                answers: c.answers,
+                given: BTreeMap::new(),
+                latest: c.picked,
+            });
+            a.latest = c.picked;
+            let next = choices.get(i + 1).map(|n| n.question).or(next);
+            a.given.insert(c.picked, next);
+        }
+        out
+    }
 }
 
 /// The game state, with what the state at priority doesn't tell apart: the instruction and
 /// what it knows (the damage prevented, its source), what's left of the replacement and
-/// prevention effects (a shield that shrinks each time around ends the chain on its own),
-/// and the random numbers used (a round that flips a coin may end differently).
-fn state_of(g: &mut Game, e: &Effect, ctx: &Ctx) -> u64 {
-    if g.dirty {
-        g.recompute();
-    }
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+/// prevention effects, those that can't apply to what it does (CR 614.5), the abilities that
+/// have triggered and wait for the resolution to be over, and the random numbers used (a
+/// round that flips a coin may end differently).
+fn state_of(g: &Game, e: &Effect, ctx: &Ctx, triggered: usize) -> u64 {
+    let mut h = DefaultHasher::new();
     g.loop_fingerprint().hash(&mut h);
+    (g.pending_triggers.len(), triggered).hash(&mut h);
     g.rng.get_word_pos().hash(&mut h);
     crate::ability::without_ability_uids(|| {
-        format!("{e:?}|{ctx:?}|{:?}", g.replacements).hash(&mut h);
+        format!(
+            "{e:?}|{ctx:?}|{:?}|{:?}",
+            g.replacements,
+            g.repl_context.last()
+        )
+        .hash(&mut h);
     });
     h.finish()
 }
 
-/// Whether `p` may not choose to go on with the loop (CR 733.3): their "you may" is answered
-/// no without asking.
-pub(crate) fn must_stop(g: &mut Game, p: PlayerId) -> bool {
-    let stop = g.end.followups.breaker == Some(p);
-    if stop {
-        g.end.followups.breaker = None;
-        g.log(|_| format!("{p} must choose differently to end a loop"));
+/// How many abilities trigger on the events since the `from`th of those not checked for
+/// triggers yet (`Game::flush_events` checks them once the resolution is over), as far as
+/// their trigger events go: "Whenever damage that would be dealt to you is prevented"
+/// (Selfless Squire, CR 615.13) may trigger once more each time around. Not those that
+/// trigger only once each turn.
+fn triggered_since(g: &Game, from: usize) -> usize {
+    let events = g.events.get(from..).unwrap_or_default();
+    let times = |t: &TriggerCond, ctx: &Ctx| -> usize {
+        let t = match t {
+            TriggerCond::FirstTimeEachTurn(_) => return 0,
+            TriggerCond::Batched { trigger, .. } => trigger,
+            t => t,
+        };
+        let matches = |ev| g.trigger_matches_ctx(t, ctx, ev).len();
+        events.iter().map(matches).sum()
+    };
+    let mut n = 0;
+    for (source, controller, a) in g.current_trigger_sources() {
+        if let AbilityKind::Triggered(t) = &a.kind {
+            if !t.once_per_turn && t.limit.is_none() {
+                let mut ctx = Ctx::new(Some(source), controller);
+                ctx.link = a.link;
+                ctx.ability_uid = a.uid;
+                n += times(&t.trigger, &ctx);
+            }
+        }
     }
-    stop
+    for d in g.delayed_triggers.iter().filter(|d| !d.once) {
+        let mut ctx = d.ctx.clone();
+        ctx.source = d.source;
+        ctx.controller = d.performer.unwrap_or(d.controller);
+        n += times(&d.trigger, &ctx);
+    }
+    n
 }
 
-/// `p` answered yes to a "you may".
-pub(crate) fn chose_to(g: &mut Game, p: PlayerId) {
-    if let Some(last) = g.end.followups.chain.last_mut() {
-        last.chose.insert(p);
+/// See [`Performed::about`].
+fn about(e: &Effect, ctx: &Ctx) -> u64 {
+    let event = ctx.event.clone().map(|mut i| {
+        i.amount = 0;
+        i
+    });
+    let mut h = DefaultHasher::new();
+    crate::ability::without_ability_uids(|| {
+        format!("{e:?}|{:?}|{:?}|{event:?}", ctx.source, ctx.controller).hash(&mut h);
+    });
+    h.finish()
+}
+
+/// See [`Left`].
+fn what_is_left(g: &Game) -> Left {
+    g.replacements
+        .iter()
+        .filter(|r| r.remaining.is_some() || r.uses.is_some())
+        .map(|r| (r.id, r.remaining, r.uses))
+        .collect()
+}
+
+/// Whether `now` is less than `before`: a chain that uses up a prevention effect a little
+/// each time around ends on its own.
+fn used_up(before: &Left, now: &Left) -> bool {
+    now != before && now.iter().all(|n| before.iter().any(|b| b.0 == n.0))
+}
+
+/// What [`Choice::question`] is for `question`, asked of `p` now. `None` outside the
+/// instructions [`run`] performs.
+fn question_now(g: &Game, p: PlayerId, question: impl Hash) -> Option<u64> {
+    let f = &g.end.followups;
+    let me = f.begun.get(f.current?)?;
+    // The same question can come up several times in one instruction (damage dealt to
+    // several players at the same time).
+    (0..=me.choices.len())
+        .map(|nth| {
+            let mut h = DefaultHasher::new();
+            (me.about, p, &question, nth).hash(&mut h);
+            h.finish()
+        })
+        .find(|q| me.choices.iter().all(|c| c.question != *q))
+}
+
+/// The answers to `question`, of `answers` possible ones, that the player `p` can give now
+/// that they must choose differently before a loop comes around again (CR 733.3): new ones,
+/// and those that lead to a question they can give a new answer to. `None` if all are open.
+pub(crate) fn open_answers(
+    g: &mut Game,
+    p: PlayerId,
+    question: impl Hash,
+    answers: usize,
+) -> Option<Vec<usize>> {
+    let from = g.end.followups.breaker.filter(|b| b.player == p)?.from;
+    let question = question_now(g, p, question)?;
+    let f = &g.end.followups;
+    let me = f.current?;
+    let asked = f.asked(&f.begun[me], Some(question));
+    let given = &asked.get(&question)?.given;
+    let mut past: BTreeSet<u64> = f
+        .chain(Some(me))
+        .take_while(|i| *i >= from)
+        .flat_map(|i| &f.begun[i].choices)
+        .map(|c| c.question)
+        .collect();
+    past.insert(question);
+    let open: Vec<usize> = (0..answers)
+        .filter(|a| match given.get(a) {
+            None => true,
+            Some(next) => can_differ(&asked, p, *next, &past),
+        })
+        .collect();
+    if open.is_empty() || open.len() == answers {
+        return None;
     }
+    g.log(|_| format!("{p} must choose differently to end a loop"));
+    Some(open)
+}
+
+/// The player `p` gave the answer `picked` to `question`.
+pub(crate) fn chose(g: &mut Game, p: PlayerId, question: impl Hash, answers: usize, picked: usize) {
+    let Some(question) = question_now(g, p, question) else {
+        return;
+    };
+    let f = &mut g.end.followups;
+    let Some(me) = f.current else {
+        return;
+    };
+    if f.breaker.is_some_and(|b| b.player == p) {
+        let asked = f.asked(&f.begun[me], Some(question));
+        let given = asked.get(&question).map(|a| &a.given);
+        if !given.is_some_and(|v| v.contains_key(&picked)) {
+            // They chose differently.
+            f.breaker = None;
+            let length = &mut f.begun[me].length;
+            *length = (*length).min(LIMIT - MORE);
+        }
+    }
+    f.begun[me].choices.push(Choice {
+        player: p,
+        question,
+        answers,
+        picked,
+    });
 }

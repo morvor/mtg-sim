@@ -1313,40 +1313,33 @@ fn player_attacks(r: &str) -> Option<Parsed> {
     if who != PlayerRel::Opponent {
         return None;
     }
-    // Attacks on you or your planeswalkers: "that player" is the attacking player.
+    // Attacks on you or your planeswalkers: once for each opponent who attacks them, and
+    // "that player" is that attacking player (CR 508.3e).
     let pw = || {
         Filter::and(vec![
             Filter::Type(CardType::Planeswalker),
             Filter::ControlledBy(PlayerRel::You),
         ])
     };
-    let attacker = PlayerRef::AttackingPlayer;
-    match t {
-        "a planeswalker you control with one or more creatures" => Some((
-            TriggerCond::IsAttacked(DamageRecipient::Object(pw())),
-            Sel::None,
-            attacker,
-        )),
-        "one or more planeswalkers you control" => Some((
-            TriggerCond::Batched {
-                trigger: Box::new(TriggerCond::IsAttacked(DamageRecipient::Object(pw()))),
-                per: BatchPer::Batch,
-            },
-            Sel::None,
-            attacker,
-        )),
-        "you and/or one or more planeswalkers you control" => Some((
-            TriggerCond::Batched {
-                trigger: Box::new(TriggerCond::IsAttacked(
-                    DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You),
-                )),
-                per: BatchPer::Batch,
-            },
-            Sel::None,
-            attacker,
-        )),
-        _ => None,
-    }
+    let (recipient, each) = match t {
+        "a planeswalker you control with one or more creatures" => {
+            (DamageRecipient::Object(pw()), true)
+        }
+        "one or more planeswalkers you control" => (DamageRecipient::Object(pw()), false),
+        "you and/or one or more planeswalkers you control" => {
+            (DamageRecipient::PlayerOrPlaneswalker(PlayerRel::You), false)
+        }
+        _ => return None,
+    };
+    Some((
+        TriggerCond::PlayerAttacksRecipient {
+            attacker: who,
+            recipient,
+            each,
+        },
+        Sel::None,
+        PlayerRef::AttackingPlayer,
+    ))
 }
 
 /// "[N] or more [creatures] [you control | your opponents control] attack [a player]",
@@ -2750,14 +2743,12 @@ fn attack_player_or_planeswalker_with(r: &str) -> Option<Parsed> {
     ]));
     Some((
         TriggerCond::Where {
-            trigger: Box::new(TriggerCond::IsAttacked(
-                DamageRecipient::PlayerOrPlaneswalker(PlayerRel::Any),
-            )),
-            // You're the attacking (active) player.
-            cond: Condition::And(vec![
-                Condition::YourTurn,
-                Condition::Compare(with, Cmp::Ge, Value::c(1)),
-            ]),
+            trigger: Box::new(TriggerCond::PlayerAttacksRecipient {
+                attacker: PlayerRel::You,
+                recipient: DamageRecipient::PlayerOrPlaneswalker(PlayerRel::Any),
+                each: true,
+            }),
+            cond: Condition::Compare(with, Cmp::Ge, Value::c(1)),
         },
         Sel::TriggerObjects,
         PlayerRef::TriggerPlayer,

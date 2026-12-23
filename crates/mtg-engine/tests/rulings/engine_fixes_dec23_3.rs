@@ -25,7 +25,10 @@ fn cast_resolve(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) {
     lands_for_cost(t, p, name);
     let c = t.hand(p, name);
     t.g.turn.priority = Some(p);
-    t.cast(p, c).targets(targets).go();
+    if !targets.is_empty() {
+        t.answer_targets(p, targets);
+    }
+    t.cast(p, c).go();
     t.resolve();
 }
 
@@ -86,11 +89,10 @@ fn two_channel_harms_answering_each_other_end_by_a_players_choice() {
 }
 
 #[test]
-fn a_comeuppance_answered_by_a_channel_harm_ends_by_the_only_choice() {
-    cr!("615.5", "733.3");
-    interp!("prevention-followup-loops");
-    // P0's Comeuppance is mandatory; P1's Channel Harm ("you may") targets P0's creature,
-    // which Comeuppance doesn't protect: no loop, the Giant is dealt 3 damage.
+fn a_comeuppance_answered_by_a_channel_harm_on_a_creature_isnt_a_loop() {
+    cr!("615.5");
+    // P0's Comeuppance prevents the Bolt's damage and deals 3 to P1; P1's Channel Harm
+    // prevents that and deals 3 to P0's creature, which Comeuppance doesn't protect.
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Hill Giant");
     cast_resolve(&mut t, P0, "Comeuppance", &[]);
@@ -279,6 +281,74 @@ fn ice_cauldron_notes_only_the_mana_spent_on_its_own_cost() {
     // The mana ability costs no more (Suppression Field's own words).
     t.activate(P0, cauldron, 1, &[]).unwrap();
     assert_eq!(t.g.player(P0).mana_pool.mana.len(), 2, "{}", t.dump_log());
+}
+
+/// The mana Ice Cauldron, activated for `x` by spending all of `pool`, adds back; `picks`
+/// answer which mana paid a cost increase.
+fn cauldron_adds(
+    also: impl FnOnce(&mut TestGame, ObjectId),
+    x: i64,
+    pool: &[(ManaType, u32)],
+    picks: &[usize],
+) -> Vec<ManaType> {
+    let mut t = TestGame::new(2);
+    let cauldron = t.battlefield(P0, "Ice Cauldron");
+    also(&mut t, cauldron);
+    let bears = t.hand(P0, "Grizzly Bears");
+    for (ty, n) in pool {
+        add_mana(&mut t, P0, *ty, *n);
+    }
+    t.answer(P0, DecisionKind::X, Answer::Number(x));
+    for i in picks {
+        t.answer(P0, DecisionKind::Option, Answer::Index(*i));
+    }
+    t.answer_choose(P0, &[ob(bears)]);
+    t.activate(P0, cauldron, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.g.player(P0).mana_pool.is_empty());
+    t.g.untap(cauldron);
+    t.activate(P0, cauldron, 1, &[]).unwrap();
+    let mana = &t.g.player(P0).mana_pool.mana;
+    mana.iter().map(|m| m.ty).collect()
+}
+
+#[test]
+fn ice_cauldrons_controller_says_which_mana_paid_the_increase() {
+    cr!("602.2b", "601.2f", "607.2e");
+    interp!("noted-mana-excludes-cost-increases");
+    use ManaType::{C, G, R};
+    let field = |t: &mut TestGame, _| {
+        t.battlefield(P1, "Suppression Field");
+    };
+    // X = 2 and {2} more, paid with {G}{G}{C}{C}: by default the colorless mana paid the
+    // increase; the options are C and G each time.
+    let pool = [(G, 2), (C, 2)];
+    assert_eq!(cauldron_adds(field, 2, &pool, &[]), [G, G]);
+    assert_eq!(cauldron_adds(field, 2, &pool, &[1, 1]), [C, C]);
+    let mut one_each = cauldron_adds(field, 2, &pool, &[1, 0]);
+    one_each.sort_by_key(|m| *m == G);
+    assert_eq!(one_each, [C, G]);
+    // X = 0: all of it paid the increase.
+    assert_eq!(cauldron_adds(field, 0, &[(R, 2)], &[]), []);
+}
+
+#[test]
+fn ice_cauldron_notes_the_mana_spent_whatever_the_value_of_x() {
+    cr!("601.2f", "607.2e");
+    ruling!(
+        "Ice Cauldron",
+        "It doesn't see the value of X, so isn't affected by cost reductions."
+    );
+    // Power Artifact: "Enchanted artifact's activated abilities cost {2} less to activate."
+    supported("Power Artifact");
+    let less = |t: &mut TestGame, cauldron| {
+        let aura = t.battlefield(P0, "Power Artifact");
+        t.g.attach(aura, ob(cauldron));
+    };
+    use ManaType::{G, R};
+    let mut noted = cauldron_adds(less, 4, &[(G, 1), (R, 1)], &[]);
+    noted.sort_by_key(|m| *m == G);
+    assert_eq!(noted, [R, G]);
 }
 
 // --- 11. Trample over planeswalkers as a variant of trample ----------------------------------

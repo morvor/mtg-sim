@@ -1129,9 +1129,10 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:R:Transforms" => s("r:transform"),
         "ours:YouSacrifice" => s("sacrificed"),
         "ours:AttacksRecipient" => s("attacks"),
-        "ours:PlayerAttacksWith" | "forge:AttackersDeclaredOneTarget" | "ours:PlayerAttacked" => {
-            "attackwith".into()
-        }
+        "ours:PlayerAttacksWith"
+        | "forge:AttackersDeclaredOneTarget"
+        | "ours:PlayerAttacked"
+        | "ours:PlayerAttacksRecipient" => "attackwith".into(),
         "ours:Custom:mutates" | "forge:Mutates" => s("mutates"),
         "forge:DamageDealtOnce" => s("damage"),
         "forge:Phase:Main" => "main".into(),

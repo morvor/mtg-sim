@@ -446,6 +446,20 @@ impl Game {
             .unwrap_or(o.owner)
     }
 
+    /// The controller by default of a permanent entering the battlefield with this move (CR
+    /// 110.2): the player it enters under the control of, except that a permanent spell
+    /// another player gained control of has the player who put it onto the stack (CR 110.2b).
+    /// The effect that gave the other player the spell keeps applying to the permanent.
+    pub(crate) fn default_controller(&self, m: &MoveEv) -> PlayerId {
+        let o = self.obj(m.obj);
+        let controller = self.entry_controller(m);
+        if o.zone == Zone::Stack && o.controller == controller {
+            o.base_controller
+        } else {
+            controller
+        }
+    }
+
     /// The order in which `objs`, becoming attached to `to` at the same time (one effect
     /// attaching several Auras or Equipment), receive their new timestamps (CR 613.7e): in
     /// APNAP order, each player's in the order that player chooses (CR 613.7m) — which of
@@ -692,7 +706,8 @@ impl Game {
         if from == Zone::Exile && kind == ObjKind::CardCopy {
             crate::designations::prepared_copy_left_exile(self, old_id);
         }
-        let old_controller = self.obj(old_id).controller;
+        let controller = self.entry_controller(&m);
+        let default_controller = self.default_controller(&m);
         let old_was_creature = self.obj(old_id).is_creature();
         // An Aura, Equipment, or Fortification leaving the battlefield becomes unattached.
         let was_attached_to = if from == Zone::Battlefield {
@@ -780,20 +795,10 @@ impl Game {
         }
         match m.to {
             Zone::Battlefield => {
-                let controller = m
-                    .etb
-                    .controller
-                    .or(if from == Zone::Stack {
-                        Some(old_controller)
-                    } else {
-                        None
-                    })
-                    .or(m.by)
-                    .unwrap_or(self.obj(new_id).owner);
                 {
                     let n = &mut self.objects[new_id.0 as usize];
                     n.controller = controller;
-                    n.base_controller = controller;
+                    n.base_controller = default_controller;
                     n.tapped = m.etb.tapped;
                     n.summoning_sick = true;
                     n.cast = m.etb.cast.clone().map(Box::new);
@@ -1317,40 +1322,8 @@ impl Game {
     /// those of an event still being modified wait for it.
     pub(crate) fn run_post_replacement_effects_now(&mut self) {
         let log = crate::replace_log::post_begin();
-        self.run_post_replacement_effects_queue();
+        crate::followup_loops::run(self);
         crate::replace_log::followup_end(self, log);
-    }
-
-    fn run_post_replacement_effects_queue(&mut self) {
-        let mut batch = std::collections::VecDeque::new();
-        loop {
-            let floor = self.rider_floor.min(self.post_replacement_effects.len());
-            let queued = self.post_replacement_effects.split_off(floor);
-            for item in queued.into_iter().rev() {
-                batch.push_front(item);
-            }
-            let Some((mut c, e)) = batch.pop_front() else {
-                break;
-            };
-            if c.nums.remove(&crate::replacement::FOLLOW_IT).is_some() {
-                if let Some(v) = c.vars.get_mut(&vars::IT) {
-                    for e in v.iter_mut() {
-                        if let Entity::Object(o) = e {
-                            *o = self.current(*o);
-                        }
-                    }
-                }
-            }
-            // CR 614.5: the replacement effects that already applied to the event this
-            // effect replaced don't apply to the events it causes.
-            if c.repl_applied.is_empty() {
-                crate::followup_loops::perform(self, &e, &mut c);
-            } else {
-                self.repl_context.push(std::mem::take(&mut c.repl_applied));
-                crate::followup_loops::perform(self, &e, &mut c);
-                self.repl_context.pop();
-            }
-        }
     }
 
     // ------------------------------------------------------------------
@@ -2267,6 +2240,18 @@ impl Game {
 
     /// Deals several damage events simultaneously (e.g. combat damage, CR 510.2).
     pub fn deal_damage_batch(&mut self, events: Vec<(ObjectId, Entity, u32)>, combat: bool) {
+        self.deal_damage_events(events, combat, true);
+    }
+
+    /// [`Game::deal_damage_batch`]. Unless `finish`, the instructions prevention and
+    /// replacement effects leave for after the damage are left waiting for the caller to
+    /// perform (`followup_loops::run`).
+    pub(crate) fn deal_damage_events(
+        &mut self,
+        events: Vec<(ObjectId, Entity, u32)>,
+        combat: bool,
+        finish: bool,
+    ) {
         // The source may have left: it deals the damage as it last existed (CR 608.2h).
         // The recipient is the object as it is now.
         for (_, t, _) in &events {
@@ -2415,7 +2400,9 @@ impl Game {
             self.gain_life(p, n);
         }
         self.zones.batch_statics = prev_batch_statics;
-        self.run_post_replacement_effects();
+        if finish {
+            self.run_post_replacement_effects();
+        }
         crate::replace_log::followup_end(self, log);
         self.recompute();
     }
@@ -2464,7 +2451,8 @@ impl Game {
                         self.execute_repl_event(e);
                     }
                 }
-                *self.history.damage_dealt_to_players.entry(p).or_insert(0) += amount;
+                let dealt = self.history.damage_dealt_to_players.entry(p).or_insert(0);
+                *dealt = dealt.saturating_add(amount);
                 if combat && src.is_commander {
                     // CR 903.10a
                     let key = crate::commander_rules::commander_damage_key(self, source);
@@ -2497,7 +2485,8 @@ impl Game {
                         );
                     } else {
                         // CR 120.3e
-                        self.objects[o.0 as usize].damage += amount;
+                        let marked = &mut self.objects[o.0 as usize].damage;
+                        *marked = marked.saturating_add(amount);
                     }
                     if deathtouch {
                         self.objects[o.0 as usize].deathtouch_damage = true;

@@ -25,13 +25,17 @@ fn enchanted_player() -> PlayerFilter {
 
 fn player_attacked(r: &str) -> Option<Parsed> {
     let r = r.trim();
-    // "enchanted player is attacked"
+    // "enchanted player is attacked": once, however many players attack them (CR 508.3b;
+    // with shared team turns several do at once).
     if let Some(rest) = r.strip_prefix("enchanted player is attacked") {
-        let cond = TriggerCond::PlayerAttacked {
-            attacker: PlayerRel::Any,
-            defender: enchanted_player(),
-            with: Filter::creature(),
-            min: 1,
+        let cond = TriggerCond::Batched {
+            trigger: Box::new(TriggerCond::PlayerAttacked {
+                attacker: PlayerRel::Any,
+                defender: enchanted_player(),
+                with: Filter::creature(),
+                min: 1,
+            }),
+            per: BatchPer::Player,
         };
         return Some((
             while_clause(cond, rest)?,

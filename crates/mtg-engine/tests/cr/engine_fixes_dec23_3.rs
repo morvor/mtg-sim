@@ -7,7 +7,7 @@
 use crate::r506_common::*;
 use crate::r601_audit_common::{can_cast, choose_option, supported, untapped_lands};
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::game::GameConfig;
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -31,7 +31,10 @@ fn cast_resolve(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) {
     mana(t, p, 2);
     let c = t.hand(p, name);
     t.set_step(p, Step::PrecombatMain);
-    t.cast(p, c).targets(targets).go();
+    if !targets.is_empty() {
+        t.answer_targets(p, targets);
+    }
+    t.cast(p, c).go();
     t.resolve();
 }
 
@@ -69,6 +72,7 @@ fn a_change_of_control_guardian_beast_stopped_doesnt_happen_once_its_tapped() {
 #[test]
 fn an_exchange_one_half_of_which_cant_happen_doesnt_happen() {
     cr!("701.12a", "101.2");
+    interp!("stopped-control-gain-isnt-retried");
     supported("Gauntlets of Chaos");
     for tapped in [false, true] {
         let mut t = TestGame::new(2);
@@ -97,20 +101,36 @@ fn an_exchange_one_half_of_which_cant_happen_doesnt_happen() {
 
 // --- 6. Several players' permanents destroyed together -----------------------------------------
 
+/// The active player and the other one, and the players in the order their permanents are put
+/// onto the battlefield: every combination.
+fn active_and_first() -> [([PlayerId; 2], [PlayerId; 2]); 4] {
+    let (a, b) = ([P0, P1], [P1, P0]);
+    [(a, a), (a, b), (b, a), (b, b)]
+}
+
+/// The players asked a decision of the given kind since `from`, in order.
+fn who_was_asked(t: &TestGame, from: usize, kind: fn(&Decision) -> bool) -> Vec<PlayerId> {
+    t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| kind(d))
+        .map(|(p, _)| *p)
+        .collect()
+}
+
 #[test]
 fn replacement_choices_for_permanents_destroyed_together_are_made_in_apnap_order() {
-    cr!("616.1", "101.4", "701.8b");
+    cr!("616.1", "101.4", "701.8b", "704.5g");
     supported("Hyena Umbra");
     supported("Drudge Skeletons");
     // Each player's Skeletons have a regeneration shield and umbra armor, whichever was put
-    // onto the battlefield first; its controller chooses which applies.
-    for active in [P0, P1] {
-        for first in [P0, P1] {
+    // onto the battlefield first; its controller chooses which applies. A spell destroys
+    // them, or state-based actions do (2 damage to a 2/2).
+    for sweeper in ["Day of Judgment", "Pyroclasm"] {
+        for (turn_order, entered) in active_and_first() {
             let mut t = TestGame::new(2);
             mana(&mut t, P0, 2);
             mana(&mut t, P1, 2);
-            let second = if first == P0 { P1 } else { P0 };
-            for p in [first, second] {
+            for p in entered {
                 let s = t.battlefield(p, "Drudge Skeletons");
                 let umbra = t.battlefield(p, "Hyena Umbra");
                 t.g.attach(umbra, ob(s));
@@ -119,15 +139,43 @@ fn replacement_choices_for_permanents_destroyed_together_are_made_in_apnap_order
                 t.resolve();
             }
             let from = t.asked().len();
-            cast_resolve(&mut t, active, "Day of Judgment", &[]);
-            let order: Vec<PlayerId> = t.asked()[from..]
-                .iter()
-                .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
-                .map(|(p, _)| *p)
-                .collect();
-            let other = if active == P0 { P1 } else { P0 };
-            assert_eq!(order, [active, other], "first {first:?}: {}", t.dump_log());
+            cast_resolve(&mut t, turn_order[0], sweeper, &[]);
+            let order = who_was_asked(&t, from, |d| {
+                matches!(d, Decision::ChooseReplacement { .. })
+            });
+            assert_eq!(
+                order,
+                turn_order,
+                "{sweeper}, {entered:?}: {}",
+                t.dump_log()
+            );
         }
+    }
+}
+
+#[test]
+fn owners_of_commanders_that_died_together_choose_in_apnap_order() {
+    cr!("101.4", "704.6d", "903.9a");
+    for (turn_order, entered) in active_and_first() {
+        let mut t = TestGame::with_config(
+            2,
+            GameConfig {
+                variant: Variant::Commander,
+                ..Default::default()
+            },
+        );
+        for p in entered {
+            let dog = t.battlefield(p, "Isamaru, Hound of Konda");
+            t.g.objects[dog.0 as usize].is_commander = true;
+        }
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.answer_yes(P1, false);
+        cast_resolve(&mut t, turn_order[0], "Day of Judgment", &[]);
+        let order = who_was_asked(&t, from, |d| matches!(d, Decision::YesNo { .. }));
+        assert_eq!(order, turn_order, "{entered:?}: {}", t.dump_log());
+        assert!(!t.in_graveyard(P0, "Isamaru, Hound of Konda"));
+        assert!(t.in_graveyard(P1, "Isamaru, Hound of Konda"));
     }
 }
 
@@ -258,6 +306,65 @@ fn a_colored_reduction_leaves_a_phyrexian_symbol_announced_as_life() {
     t.cast(P0, tanadon).go();
     assert_eq!(untapped_lands(&t, P0), 0);
     assert_eq!(t.life(P0), 16);
+}
+
+#[test]
+fn a_colored_reduction_takes_the_phyrexian_symbols_left_open_or_announced_as_mana() {
+    cr!("601.2b", "601.2f", "107.4f");
+    interp!("phyrexian-symbol-announced-as-life-isnt-reduced");
+    interp!("phyrexian-symbol-colored-reduction");
+    // Thundering Tanadon {4}{G/P}{G/P}, Beasts cost {W}{U}{B}{R}{G} less; for each symbol 0
+    // leaves it open, 1 announces {G}, 2 two life. The lands it takes and the life left:
+    for (choices, spent, life) in [
+        ([0, 0], 5, 20),
+        ([1, 1], 5, 20),
+        ([1, 2], 4, 18),
+        ([2, 1], 4, 18),
+        ([0, 2], 4, 18),
+        ([2, 0], 4, 18),
+        ([2, 2], 4, 16),
+    ] {
+        let mut t = morophon("Beast");
+        t.lands(P0, "Forest", 8);
+        let tanadon = t.hand(P0, "Thundering Tanadon");
+        for c in choices {
+            choose_option(&mut t, P0, c);
+        }
+        t.cast(P0, tanadon).go();
+        assert_eq!(8 - untapped_lands(&t, P0), spent, "{choices:?}");
+        assert_eq!(t.life(P0), life, "{choices:?}");
+    }
+    // Without green mana, a player who announces nothing pays life for the symbol left.
+    let mut t = morophon("Beast");
+    t.lands(P0, "Wastes", 4);
+    let tanadon = t.hand(P0, "Thundering Tanadon");
+    t.cast(P0, tanadon).go();
+    assert_eq!((untapped_lands(&t, P0), t.life(P0)), (0, 18));
+
+    // Ajani, Sleeper Agent {1}{G}{G/W/P}{W} with two Defilers of Vigor ("... you may pay 2
+    // life. Those spells cost {G} less to cast if you paid life this way. This effect
+    // reduces only the amount of green mana you pay."): {1}{W}, the hybrid symbol announced
+    // as {G} reduced too; announced as life (option 3), the second {G} finds nothing to
+    // reduce, and the life paid costs Ajani two loyalty counters (compleated).
+    supported("Defiler of Vigor");
+    supported("Ajani, Sleeper Agent");
+    for (choice, spent, life, loyalty) in [(1, 2, 16, 4), (3, 2, 14, 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Defiler of Vigor");
+        t.battlefield(P0, "Defiler of Vigor");
+        t.lands(P0, "Forest", 3);
+        t.lands(P0, "Plains", 3);
+        let ajani = t.hand(P0, "Ajani, Sleeper Agent");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        choose_option(&mut t, P0, choice);
+        t.cast(P0, ajani).go();
+        assert_eq!(6 - untapped_lands(&t, P0), spent, "option {choice}");
+        assert_eq!(t.life(P0), life, "option {choice}");
+        t.resolve_all();
+        let ajani = t.named_on_battlefield("Ajani, Sleeper Agent")[0];
+        assert_eq!(t.counters(ajani, "loyalty"), loyalty, "option {choice}");
+    }
 }
 
 // --- 10. Cards that can't enter -------------------------------------------------------------------
