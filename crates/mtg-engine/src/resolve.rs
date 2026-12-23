@@ -3458,6 +3458,15 @@ impl Game {
         let mut links = Vec::new();
         for m in mods {
             match m {
+                // "If there are seven or more cards in your graveyard, choose a color.
+                // Creatures you control also gain protection from the chosen color" (Aven
+                // Warcraft) with no color chosen: an ability that refers to an undefined
+                // choice isn't gained at all (CR 607.5a; Sanctuary Blade's ruling).
+                Modification::AddKeyword(k)
+                    if k.filter.as_ref().is_some_and(|f| {
+                        let chosen = ctx.source.map(|s| &self.obj(s).choices);
+                        crate::choices::filter_refers_to_undefined_choice(f, chosen)
+                    }) => {}
                 Modification::AddKeywordsOf { kinds, from } => fixed.extend(
                     crate::layers::keywords_of(self, kinds, from, ctx)
                         .into_iter()
