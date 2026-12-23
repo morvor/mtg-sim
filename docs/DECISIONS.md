@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (12): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (89): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (78): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (79): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (83): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (11): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-322 register entries: 143 decided by the user, 12 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 78 provisional, 0 needing a source line.
+323 register entries: 143 decided by the user, 12 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 79 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -883,6 +883,9 @@ Awaiting the user.
   - The user: "I am really not sure here"
   - Question: Norn's Decree: "Whenever one or more creatures an opponent controls deal combat damage to you, that opponent gets a poison counter." Coveted Jewel: "Whenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards and gains control of this artifact. Untap it." …
   - Reading proposed: Provisional (the user, Nov 19: "I am really not sure here"; research item ruling-research-2 found no source that decides it). …
+- **`other-than-damaged-and-equipped-creature`**: "Each other creature" in an Equipment's "whenever equipped creature deals damage to a [creature]" ability means neither the damaged creature nor the equipped creature (interpretation, [triggers-durations](interpretations/triggers-durations.md#other-than-damaged-and-equipped-creature-each-other-creature-in-an-equipments-whenever-equipped-creature-deals-damage-to-a-creature-ability-means-neither-the-damaged-creature-nor-the-equipped-creature))
+  - Question: Kusari-Gama (an Equipment) reads "Whenever equipped creature deals damage to a blocking creature, this Equipment deals that much damage to each other creature defending player controls." "Other" usually means other than the object with the ability, which is no creature here. …
+  - Reading proposed: Provisional (work item verified-gap-4, Dec 23). Both: the sentence is about two creatures, and "each other creature" is neither. The blocking creature isn't dealt the damage a second time; and when the defending player controls the equipped creature (it changed control, or the Equipment was attached to it by an effect) and it deals damage to one of that player's blocking creatures, it isn't dealt damage either.
 - **`put-a-card-this-way-asks-where-it-went`**: "If you didn't put a card onto the battlefield / into your hand this way" asks whether a card got there, not whether the player chose to put it (interpretation, [triggers-durations](interpretations/triggers-durations.md#put-a-card-this-way-asks-where-it-went-if-you-didnt-put-a-card-onto-the-battlefield--into-your-hand-this-way-asks-whether-a-card-got-there-not-whether-the-player-chose-to-put-it))
   - Question: P0 attacks with Rulik Mons, chooses to put Dryad Arbor onto the battlefield, and Containment Priest exiles it instead (or it's Lotus Vale, whose own effect puts it into the graveyard). Did P0 "put a card onto the battlefield this way"? …
   - Reading proposed: Provisional (work item user-decisions-dec23-a, Dec 23, awaiting the user). No: the clause names where the card was put, and a replaced event never happened (614.6), so Rulik Mons creates the Goblin and Adventure Awaits draws a card. …
