@@ -688,3 +688,207 @@ fn damage_to_a_creature_that_phased_out_isnt_dealt() {
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Hill Giant"));
 }
+
+/// Attaches `a` to `to`.
+fn attach(t: &mut TestGame, a: ObjectId, to: ObjectId) {
+    assert!(t.g.attach(a, Entity::Object(to)));
+    t.g.recompute();
+}
+
+#[test]
+fn a_stolen_source_that_phased_out_is_still_the_thiefs() {
+    cr!("702.26d", "702.26g", "702.15b", "608.2h");
+    interp!("phased-out-source-still-acts");
+    supported("Control Magic");
+    // P0 controls P1's Spikeshot Elder with Control Magic, and Lifelink is on it too. All
+    // three phase out in response to the Elder's ability: the player who controlled it as it
+    // last existed is P0, although Control Magic's effect doesn't work meanwhile.
+    let mut t = TestGame::new(2);
+    let elder = t.battlefield(P1, "Spikeshot Elder");
+    for aura in ["Control Magic", "Lifelink"] {
+        let aura = t.battlefield(P0, aura);
+        attach(&mut t, aura, elder);
+    }
+    assert_eq!(t.g.obj(elder).controller, P0);
+    t.lands(P0, "Mountain", 3);
+    t.activate(P0, elder, 0, &[Entity::Player(P1)])
+        .expect("ability");
+    ripple(&mut t, P1, elder);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 19);
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+}
+
+#[test]
+fn a_stolen_creature_that_phased_out_and_in_hasnt_changed_control() {
+    cr!("702.26d", "702.26g", "302.6");
+    interp!("phased-out-source-still-acts");
+    // Control Magic phases out and in with the Bears it's attached to: "the phasing event
+    // doesn't actually cause a permanent to change zones or control", so P0 has controlled
+    // them continuously, and they can attack the turn they phase in.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let magic = t.battlefield(P0, "Control Magic");
+    attach(&mut t, magic, bears);
+    t.g.objects[bears.0 as usize].summoning_sick = false;
+    ripple(&mut t, P1, bears);
+    assert!(phased_out(&t, magic));
+    let from = t.g.event_feed.len();
+    t.g.event_feed.enable();
+    t.advance_to(P1, Step::PrecombatMain);
+    assert!(phased_out(&t, bears), "P0's, so it phases in in P0's turn");
+    t.advance_to(P0, Step::PrecombatMain);
+    assert!(!phased_out(&t, bears) && !phased_out(&t, magic));
+    assert_eq!(t.g.obj(bears).controller, P0);
+    assert!(!t.g.obj(bears).summoning_sick);
+    let changes = t.g.event_feed.since(from);
+    assert!(!changes
+        .iter()
+        .any(|e| matches!(e, mtg_engine::events::Event::ControlChanged { .. })));
+}
+
+#[test]
+fn what_was_attached_to_a_source_as_it_phased_out_counts() {
+    cr!("608.2h", "702.26b", "702.26g");
+    interp!("phased-out-source-still-acts");
+    ruling!(
+        "Valduk, Keeper of the Flame",
+        "use the number of Auras and Equipment that were last attached to it before it left the battlefield to determine how many tokens to create"
+    );
+    supported("Valduk, Keeper of the Flame");
+    // "At the beginning of combat on your turn, for each Aura and Equipment attached to
+    // Valduk, create a 3/1 red Elemental creature token ...". Two are attached to it as it
+    // phases out in response, with them.
+    let mut t = TestGame::new(2);
+    let valduk = t.battlefield(P0, "Valduk, Keeper of the Flame");
+    for name in ["Bonesplitter", "Holy Strength"] {
+        let a = t.battlefield(P0, name);
+        attach(&mut t, a, valduk);
+    }
+    t.battlefield(P0, "Leonin Scimitar");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    ripple(&mut t, P1, valduk);
+    t.resolve_all();
+    let tokens = t.g.permanents().filter(|x| x.is_token()).count();
+    assert_eq!(tokens, 2, "{}", t.dump_log());
+}
+
+#[test]
+fn a_creature_that_blocked_a_source_that_phased_out_is_still_a_legal_target() {
+    cr!("608.2b", "702.26b", "506.4");
+    interp!("phased-out-source-still-acts");
+    supported("Knight of Dusk");
+    // "{B}{B}: Destroy target creature blocking this creature." The Knight phases out in
+    // response and is removed from combat: as it last existed, the Bears were blocking it.
+    let mut t = TestGame::new(2);
+    let knight = t.battlefield(P0, "Knight of Dusk");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Swamp", 2);
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(knight, Entity::Player(P1))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, knight)]),
+    );
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.settle();
+    t.activate(P0, knight, 0, &[Entity::Object(bears)])
+        .expect("ability");
+    ripple(&mut t, P1, knight);
+    assert!(!t.g.is_attacking(knight), "removed from combat");
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"), "{}", t.dump_log());
+}
+
+#[test]
+fn equipment_that_phased_out_with_its_source_gave_it_deathtouch() {
+    cr!("702.2e", "702.15c", "702.26g");
+    interp!("phased-out-source-still-acts");
+    supported("Basilisk Collar");
+    // The Pyromancer's 1 damage is dealt with deathtouch and lifelink, which the Collar
+    // that phased out with it gave it.
+    let mut t = TestGame::new(2);
+    let pyro = t.battlefield(P0, "Prodigal Pyromancer");
+    let collar = t.battlefield(P0, "Basilisk Collar");
+    attach(&mut t, collar, pyro);
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.activate(P0, pyro, 0, &[Entity::Object(wurm)])
+        .expect("ability");
+    ripple(&mut t, P1, pyro);
+    assert!(phased_out(&t, collar));
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Craw Wurm"), "{}", t.dump_log());
+    assert_eq!(t.life(P0), 21);
+}
+
+#[test]
+fn the_colours_a_source_had_as_it_phased_out_decide_protection() {
+    cr!("608.2b", "702.16b", "702.26b");
+    interp!("phased-out-source-still-acts");
+    // The Pyromancer is red as its ability targets Black Knight (protection from white),
+    // then white, as it phases out. The effect that made it white has ended as the ability
+    // resolves: the Knight is an illegal target all the same.
+    let mut t = TestGame::new(2);
+    let pyro = t.battlefield(P0, "Prodigal Pyromancer");
+    let knight = t.battlefield(P1, "Black Knight");
+    t.activate(P0, pyro, 0, &[Entity::Object(knight)])
+        .expect("ability");
+    let white = crate::r506_common::custom_card(
+        "Whitewash",
+        "Enchantment",
+        None,
+        "Creatures you control are white.",
+    );
+    let white = t.custom(P0, white, Zone::Battlefield);
+    t.g.recompute();
+    ripple(&mut t, P1, pyro);
+    t.g.destroy(white, None);
+    t.g.recompute();
+    let now = mtg_engine::kw::phasing::chars_now(&t.g, pyro);
+    assert!(now.colors.contains(Color::Red) && !now.colors.contains(Color::White));
+    t.resolve_all();
+    assert!(t.on_battlefield(knight), "{}", t.dump_log());
+    assert_eq!(damage_on(&t, knight), 0);
+}
+
+#[test]
+fn a_token_copy_of_a_source_that_phased_out_copies_what_it_was() {
+    cr!("608.2h", "702.26b", "707.2");
+    interp!("phased-out-source-still-acts");
+    supported("Metamorphic Alteration");
+    // Metamorphic Alteration ("Enchanted creature becomes a copy of the chosen creature.")
+    // made the Bears a copy of a creature with "{T}: Create a token that's a copy of this
+    // creature." The Aura phases out with them in response: the token is a copy of what they
+    // were, not of Grizzly Bears.
+    let mirror = crate::r506_common::custom_card(
+        "Splitting Mirror",
+        "Creature — Shapeshifter",
+        Some((1, 1)),
+        "{T}: Create a token that's a copy of this creature.",
+    );
+    let mut t = TestGame::new(2);
+    let mirror = t.custom(P1, mirror, Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Island", 2);
+    let alteration = t.hand(P0, "Metamorphic Alteration");
+    t.answer_choose(P0, &[Entity::Object(mirror)]);
+    t.cast(P0, alteration).target(bears).go();
+    t.resolve_all();
+    assert_eq!(t.obj_now(bears).chars.name, "Splitting Mirror");
+    t.activate(P0, bears, 0, &[]).expect("ability");
+    ripple(&mut t, P1, bears);
+    assert_eq!(
+        mtg_engine::kw::phasing::chars_now(&t.g, bears).name,
+        "Grizzly Bears"
+    );
+    t.resolve_all();
+    let token = t.g.permanents().find(|x| x.is_token()).expect("a token");
+    assert_eq!(token.chars.name, "Splitting Mirror");
+}

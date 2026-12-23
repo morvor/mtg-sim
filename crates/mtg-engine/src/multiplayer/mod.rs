@@ -297,6 +297,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     // With those control effects gone, control reverts to each object's default
     // controller (CR 110.2b) before checking what the player still controls.
     g.recompute();
+    crate::kw::phasing::controller_left(g, p);
     // Spells and abilities the player controls on the stack that aren't represented by
     // cards cease to exist (copies of spells, activated and triggered abilities).
     let stack: Vec<ObjectId> = g

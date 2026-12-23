@@ -475,7 +475,8 @@ fn a_skipped_untap_step_has_no_phasing() {
 
 #[test]
 fn control_ending_while_phased_out_phases_in_at_that_players_untap_step() {
-    cr!("702.26a");
+    cr!("702.26a", "702.26f");
+    interp!("phased-out-source-still-acts");
     ruling!(
         "Guardian of Faith",
         "that creature phases in under your control as that opponent's next untap step begins"
@@ -486,7 +487,8 @@ fn control_ending_while_phased_out_phases_in_at_that_players_untap_step() {
     ripple(&mut t, P1, ogre);
     t.g.destroy(sower, None);
     t.g.recompute();
-    assert_eq!(t.obj_now(ogre).controller, P0);
+    // The effect has ended; as the Ogre last existed, before it phased out, it was P1's.
+    assert_eq!(t.obj_now(ogre).controller, P1);
     // Not during its owner's untap step, but during the untap step of the player it phased
     // out under.
     next_turn(&mut t, P0);

@@ -756,7 +756,10 @@ impl Game {
         };
         let mut control_changed: Vec<ObjectId> = Vec::new();
         for (id, prev) in prev_controllers {
-            if !self.is_live(id) {
+            // CR 702.26d: phasing out doesn't change who controls a permanent, whatever
+            // phased out with it; if an effect that gave control of it ends meanwhile, that
+            // shows as it phases in (CR 702.26f).
+            if !self.is_live(id) || self.obj(id).phased_out {
                 continue;
             }
             let now = self.obj(id).controller;

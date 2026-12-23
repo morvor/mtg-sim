@@ -536,10 +536,11 @@ pub struct Choices {
     pub mana: Vec<ManaType>,
 }
 
-/// What the engine computed for a permanent (`GameObject::chars`, `copiable` and `base_pt`),
-/// kept aside while it's phased out.
+/// What the engine computed for a permanent (`GameObject::controller`, `chars`, `copiable`
+/// and `base_pt`), kept aside while it's phased out.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ComputedValues {
+    pub controller: PlayerId,
     pub chars: Characteristics,
     pub copiable: Characteristics,
     pub base_pt: (Option<i32>, Option<i32>),
@@ -579,12 +580,13 @@ pub struct GameObject {
     /// untap step (CR 702.26a, 702.26n).
     #[serde(default)]
     pub phased_out_under: Option<PlayerId>,
-    /// While it's phased out: its characteristics as it last existed before that, which
-    /// `chars` then holds (CR 113.7a, 608.2h, 702.26b; `kw::phasing::as_it_last_existed`).
+    /// While it's phased out: its controller and characteristics as it last existed before
+    /// that, which `controller` and `chars` then hold (CR 113.7a, 608.2h, 702.26b;
+    /// `kw::phasing::as_it_last_existed`).
     #[serde(default)]
     pub before_phasing_out: Option<Box<ComputedValues>>,
-    /// While it's phased out: what its characteristics are now, for what specifically
-    /// mentions phased-out permanents (CR 702.26b).
+    /// While it's phased out: what they are now, for what specifically mentions phased-out
+    /// permanents (CR 702.26b).
     #[serde(default)]
     pub phased_out_now: Option<Box<ComputedValues>>,
     pub counters: BTreeMap<CounterKind, u32>,
@@ -704,7 +706,8 @@ pub struct GameObject {
 }
 
 /// Status a permanent had as it last existed on the battlefield ("if it was attacking",
-/// "if it wasn't blocking", "if it was enchanted or equipped").
+/// "if it wasn't blocking", "if it was enchanted or equipped"), or as it phased out, while
+/// it's phased out (CR 702.26b).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LeftBattlefield {
     pub attacking: bool,

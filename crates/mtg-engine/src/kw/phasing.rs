@@ -100,8 +100,10 @@ pub fn is_phased_out(g: &Game, id: ObjectId) -> bool {
 /// phased-out permanent isn't there anymore" as far as the game is concerned, so what needs
 /// information about one uses its last known information (CR 113.7a, 608.2h; register
 /// `phased-out-source-still-acts`): Spikeshot Elder, 2/2 under Glorious Anthem as it phased
-/// out, deals 2. Called as the characteristics have been computed; those it has now stay in
-/// `phased_out_now`, for what mentions phased-out permanents ([`chars_now`]).
+/// out, deals 2. So does what needs its controller: with Control Magic, which phased out with
+/// it, on it, that's still the player who stole it. (`left_battlefield` has what was attached
+/// to it, and how it fought.) Called as the characteristics have been computed; those it has
+/// now stay in `phased_out_now`, for what mentions phased-out permanents ([`chars_now`]).
 pub fn as_it_last_existed(g: &mut Game) {
     for i in 0..g.battlefield.len() {
         let o = &mut g.objects[g.battlefield[i].0 as usize];
@@ -113,6 +115,7 @@ pub fn as_it_last_existed(g: &mut Game) {
         };
         let last = last.clone();
         o.phased_out_now = Some(Box::new(ComputedValues {
+            controller: std::mem::replace(&mut o.controller, last.controller),
             chars: std::mem::replace(&mut o.chars, last.chars),
             copiable: std::mem::replace(&mut o.copiable, last.copiable),
             base_pt: std::mem::replace(&mut o.base_pt, last.base_pt),
@@ -126,6 +129,22 @@ pub fn as_it_last_existed(g: &mut Game) {
 pub fn chars_now(g: &Game, id: ObjectId) -> &crate::object::Characteristics {
     let o = g.obj(id);
     o.phased_out_now.as_deref().map_or(&o.chars, |n| &n.chars)
+}
+
+/// `p` has left the game, and the effects that gave them control of permanents have ended (CR
+/// 800.4a): a permanent that phased out under their control and isn't theirs any more is its
+/// controller's now.
+pub fn controller_left(g: &mut Game, p: PlayerId) {
+    for i in 0..g.battlefield.len() {
+        let o = &mut g.objects[g.battlefield[i].0 as usize];
+        let now = o.phased_out_now.as_deref().map(|n| n.controller);
+        if let (Some(last), Some(now)) = (o.before_phasing_out.as_deref_mut(), now) {
+            if last.controller == p {
+                last.controller = now;
+                o.controller = now;
+            }
+        }
+    }
 }
 
 /// CR 702.26b: a phased-out permanent is treated as though it doesn't exist, so no effect
@@ -160,12 +179,18 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
         .filter(|o| !indirect.contains(o))
         .collect();
     // Its last known information is what it was with everything still there (Glorious Anthem
-    // phasing out with it included).
+    // phasing out with it, and the Equipment attached to it, included), as for permanents
+    // leaving the battlefield together.
     if g.dirty {
         g.recompute();
     }
+    let last: Vec<_> = direct
+        .iter()
+        .chain(indirect.iter())
+        .map(|id| (*id, g.battlefield_status(*id)))
+        .collect();
     let mut phased: Vec<ObjectId> = Vec::new();
-    for id in direct.iter().chain(indirect.iter()).copied() {
+    for (id, status) in last {
         if g.obj(id).phased_out {
             continue;
         }
@@ -174,7 +199,9 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
         o.phased_out = true;
         o.phased_out_indirectly = indirect.contains(&id);
         o.phased_out_under = Some(under);
+        o.left_battlefield = Some(Box::new(status));
         o.before_phasing_out = Some(Box::new(ComputedValues {
+            controller: under,
             chars: o.chars.clone(),
             copiable: o.copiable.clone(),
             base_pt: o.base_pt,
@@ -225,8 +252,11 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
         ob.phased_out = false;
         ob.phased_out_indirectly = false;
         ob.phased_out_under = None;
+        ob.left_battlefield = None;
         ob.before_phasing_out = None;
-        // (Until the characteristics are computed again.)
+        // (Until the characteristics are computed again. Its controller stays the one it
+        // phased out under, so that control changes, CR 702.26f, only if another player has
+        // it then: phasing doesn't change it, CR 702.26d.)
         if let Some(now) = ob.phased_out_now.take() {
             ob.chars = now.chars;
             ob.copiable = now.copiable;

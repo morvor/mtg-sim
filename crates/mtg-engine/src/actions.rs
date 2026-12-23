@@ -613,8 +613,13 @@ impl Game {
 
     /// The status of permanent `id` now, kept as its last known information when it leaves
     /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, whether it's
-    /// attached to something, its blocks.
+    /// attached to something, its blocks. A phased-out one's is what it was as it phased out
+    /// (CR 702.26b).
     pub(crate) fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
+        let o = self.obj(id);
+        if let (true, Some(l)) = (o.phased_out, o.left_battlefield.as_deref()) {
+            return l.clone();
+        }
         let attachments = self.attachments_of(Entity::Object(id));
         let has = |s: &str| {
             attachments
