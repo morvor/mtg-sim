@@ -246,6 +246,32 @@ fn moves_only_about(m: &Mismatch, ids: &[String]) -> bool {
     }
 }
 
+/// A check in which umbra armor or another destruction replacement kept one permanent, and
+/// a replacement effect moved another elsewhere: the moves of `ids` are the first's
+/// ([`moves_only_about`]), all the other actions the second's ([`zone_replacement_explains`]).
+fn both_replacements_explain(m: &Mismatch, ids: &[String]) -> bool {
+    let part = |of_ids: bool| {
+        let only = |v: &J| -> J {
+            let about = |a: &str| {
+                a.split(' ')
+                    .nth(1)
+                    .is_some_and(|x| ids.iter().any(|i| i == x))
+            };
+            let mut v = strings(v);
+            v.retain(|a| about(a) == of_ids);
+            v.into()
+        };
+        Mismatch {
+            engine: only(&m.engine),
+            reference: only(&m.reference),
+            ..m.clone()
+        }
+    };
+    m.field == "actions"
+        && moves_only_about(&part(true), ids)
+        && zone_replacement_explains(&part(false))
+}
+
 /// Every difference is about one of `ids`.
 fn only_about(m: &Mismatch, ids: &[String]) -> bool {
     match m.field.as_str() {
@@ -401,11 +427,13 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     // What a replacement demonstrably did in this loop: the differences in the abilities
     // that triggered are put down to it only then.
     let lichs_moved = lichs && out.mismatches.iter().any(library_instead_of_graveyard);
+    let both =
+        |m: &Mismatch| zr && (destroy_repl || umbra) && both_replacements_explain(m, &repl_ids);
     let destruction_replaced = (destroy_repl || umbra)
         && out
             .mismatches
             .iter()
-            .any(|m| moves(m) && moves_only_about(m, &repl_ids));
+            .any(|m| moves(m) && moves_only_about(m, &repl_ids) || both(m));
     let ms = std::mem::take(&mut out.mismatches);
     for m in ms {
         let why: Option<&'static str> = if lichs
@@ -428,7 +456,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
                 || (destruction_replaced && triggers(&m)))
         {
             Some(ZONE_REPLACEMENT)
-        } else if zr && zone_replacement_explains(&m) {
+        } else if zr && zone_replacement_explains(&m) || both(&m) {
             Some(ZONE_REPLACEMENT)
         } else if redirect && triggers(&m) && engine_subset(&m) {
             Some(ZONE_REPLACEMENT)
