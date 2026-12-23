@@ -2770,8 +2770,17 @@ impl Game {
                 among,
                 keep,
                 up_to,
+                counter,
             } => {
-                crate::apnap::keep_and_sacrifice_rest(self, who, among, keep, *up_to, ctx);
+                crate::apnap::keep_and_sacrifice_rest(
+                    self,
+                    who,
+                    among,
+                    keep,
+                    *up_to,
+                    counter.as_deref(),
+                    ctx,
+                );
             }
             Effect::WinGame { who } => {
                 // CR 104.2b, 104.3f: players named together win simultaneously.

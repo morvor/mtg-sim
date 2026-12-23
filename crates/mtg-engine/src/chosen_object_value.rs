@@ -10,7 +10,8 @@
 //! Study's ruling (2021-04-16): "If you own multiple commanders on the battlefield and/or in
 //! the command zone, you choose one of them as Stinging Study resolves to determine the
 //! value of X." "Your commander's mana value" (You Will Know True Suffering) is the same
-//! choice, among your commanders in any zone (CR 903.3e; its ruling). Decided by the user, Nov 10 (interpretation `a-commander-you-own-is-chosen`).
+//! choice, among your commanders in any zone (CR 903.3e; its ruling). Decided by the user,
+//! Nov 10 (interpretation `a-commander-you-own-is-chosen`).
 //!
 //! Values are evaluated without changing the game ([`Game::eval_value`]), so the choice is
 //! made first, by the instruction that defines X ("where X is ...", the shape every such

@@ -754,9 +754,8 @@ impl GameObject {
         }
     }
 
-    /// Removes `amount` of the marked damage, the earliest marked first ("all other damage
-    /// already dealt to him is healed" leaves the damage dealt last). With none left, it's no
-    /// longer damaged by a source with deathtouch either.
+    /// Removes `amount` of the marked damage, the earliest marked first. A source with
+    /// deathtouch has still dealt damage to it (CR 704.5h).
     pub fn remove_damage(&mut self, amount: u32) {
         self.damage = self.damage.saturating_sub(amount);
         let mut over = self
@@ -771,9 +770,6 @@ impl GameObject {
             over -= taken;
         }
         self.damage_from.retain(|(_, n)| *n > 0);
-        if self.damage == 0 {
-            self.deathtouch_damage = false;
-        }
     }
 
     /// Removes all damage marked on it (CR 120.6).

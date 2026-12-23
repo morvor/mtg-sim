@@ -951,9 +951,9 @@ pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
     last_revealed_top(g, p).filter(|id| g.library_top(p) == Some(*id))
 }
 
-/// The card last revealed as the top card of `p`'s library, wherever it is now: as a card is
-/// shuffled into the library while a spell is being cast, the card that was revealed on top
-/// is among those shuffled, and was revealed (`reveal::revealed_in_library`, CR 701.20d).
+/// The card last revealed as the top card of `p`'s library, wherever it is now: once other
+/// cards have been put into the library to be shuffled, it needn't be on top, but it's among
+/// those shuffled, and was revealed (`reveal::revealed_in_library`, CR 701.20d).
 pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
     g.zones
         .revealed_top

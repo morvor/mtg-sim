@@ -231,3 +231,55 @@ fn promise_of_loyalty_keeps_the_chosen_creature_though_vorinclex_leaves_it_no_co
     assert!(t.on_battlefield(vorinclex));
     assert_eq!(t.counters(vorinclex, "vow"), 2, "P0's own is doubled");
 }
+
+#[test]
+fn promise_of_loyalty_counters_are_put_before_the_rest_are_sacrificed() {
+    cr!("608.2c", "608.2e", "122.6", "701.21a");
+    ruling!(
+        "Vorinclex, Monstrous Raider",
+        "Unlike many similar effects, Vorinclex cares deeply about who is putting the counters on the permanent or player to determine which of its two last abilities applies."
+    );
+    // P0 keeps the Bears: Vorinclex is one of "the rest", but still there as the players put
+    // the counters. It doubles P0's and halves (rounded down) P1's.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let vorinclex = t.battlefield(P0, "Vorinclex, Monstrous Raider");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer_choose(P0, &[obj(bears)]);
+    cast_new(&mut t, P0, "Promise of Loyalty", &[]);
+    t.resolve_all();
+    assert!(!t.on_battlefield(vorinclex), "{}", t.dump_log());
+    assert!(t.on_battlefield(bears) && t.on_battlefield(giant));
+    assert_eq!(t.counters(bears, "vow"), 2);
+    assert_eq!(t.counters(giant, "vow"), 0);
+}
+
+#[test]
+fn promise_of_loyalty_counter_is_put_by_the_player_who_keeps_the_creature() {
+    cr!("608.2e", "122.6", "701.21a");
+    ruling!(
+        "Promise of Loyalty",
+        "The creature you put a vow counter on will remember its promise if another player gains control of it."
+    );
+    supported("Sower of Temptation");
+    // P1 controls P0's Bears for as long as Sower of Temptation remains on the battlefield,
+    // keeps them and sacrifices Sower: P0 has the Bears back, but P1 put their counter (none,
+    // with P0's Vorinclex halving it).
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let vorinclex = t.battlefield(P0, "Vorinclex, Monstrous Raider");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.answer_targets(P1, &[obj(bears)]);
+    let sower = t.enter(P1, "Sower of Temptation");
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.obj_now(bears).controller, P1);
+    t.answer_choose(P1, &[obj(bears)]);
+    cast_new(&mut t, P0, "Promise of Loyalty", &[]);
+    t.resolve_all();
+    assert!(!t.on_battlefield(sower), "{}", t.dump_log());
+    assert_eq!(t.obj_now(bears).controller, P0);
+    assert_eq!(t.counters(bears, "vow"), 0);
+    assert_eq!(t.counters(vorinclex, "vow"), 2);
+}

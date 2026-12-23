@@ -650,6 +650,10 @@ fn could_be_spent(
     let Some(most) = most else {
         return true;
     };
+    // Only the card can take mana of the last one activated.
+    if most == 0 {
+        return false;
+    }
     let takes = |a: &Ability| match &a.kind {
         AbilityKind::Activated(act) => {
             act.cost.mana.as_ref().map_or(0, |m| m.symbol_mana()) as usize

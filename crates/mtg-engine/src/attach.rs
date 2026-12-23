@@ -501,16 +501,43 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
     })
 }
 
-/// A choice of cards to put onto the battlefield without saying what they're attached to
-/// ("each player may put a permanent card from their hand onto the battlefield", "return any
-/// number of permanent cards ... to the battlefield", "for each permanent type, return up to
-/// one card of that type"): an Aura with nothing it could legally enchant can't be chosen
-/// (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura can't legally be attached to
-/// anything, you can't choose to put it onto the battlefield"; register
-/// `unenterable-aura-not-chosen`), however many cards are chosen. Other selections are
-/// returned as they are.
+/// Whether an Aura put where `to` says must find something to enchant as it enters: not one
+/// the effect says is attached to something, nor one put onto the battlefield face down,
+/// which isn't an Aura as it enters (CR 708.2, 708.3; Tezzeret, Cruel Machinist).
+fn enters_unattached(to: &Destination) -> bool {
+    to.zone == ZoneKind::Battlefield && to.attached_to.is_none() && !to.face_down
+}
+
+/// Keeps among `cards`, offered for a choice of what to put where `to` says, only those
+/// that can be put there: an Aura with nothing it could legally enchant can't enter the
+/// battlefield when nothing says what it's attached to ([`could_enter_unspecified`]), so it
+/// can't be chosen (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura can't
+/// legally be attached to anything, you can't choose to put it onto the battlefield";
+/// register `unenterable-aura-not-chosen`).
+pub(crate) fn retain_enterable(
+    g: &mut Game,
+    cards: &mut Vec<ObjectId>,
+    to: &Destination,
+    ctx: &Ctx,
+) {
+    if !enters_unattached(to) {
+        return;
+    }
+    let controller = to
+        .controller
+        .as_ref()
+        .and_then(|p| g.eval_player(p, ctx))
+        .unwrap_or(ctx.controller);
+    cards.retain(|c| could_enter_unspecified(g, *c, controller));
+}
+
+/// A choice of cards to put onto the battlefield ("each player may put a permanent card
+/// from their hand onto the battlefield", "return any number of permanent cards ... to the
+/// battlefield", "for each permanent type, return up to one card of that type"), offering
+/// only those that can enter ([`retain_enterable`]), however many are chosen. Other
+/// selections are returned as they are.
 pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
-    if to.zone != ZoneKind::Battlefield || to.attached_to.is_some() {
+    if !enters_unattached(to) {
         return what.clone();
     }
     match what {
@@ -521,16 +548,8 @@ pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> 
             up_to,
             store,
         } => {
-            let controller = to
-                .controller
-                .as_ref()
-                .and_then(|p| g.eval_player(p, ctx))
-                .unwrap_or(ctx.controller);
-            let cands = g.objects_matching(filter, ctx);
-            let ok: Vec<ObjectId> = cands
-                .into_iter()
-                .filter(|o| could_enter_unspecified(g, *o, controller))
-                .collect();
+            let mut ok = g.objects_matching(filter, ctx);
+            retain_enterable(g, &mut ok, to, ctx);
             Sel::Choose {
                 chooser: chooser.clone(),
                 filter: Filter::and(vec![filter.clone(), Filter::Objects(ok)]),

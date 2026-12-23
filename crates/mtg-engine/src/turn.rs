@@ -1081,11 +1081,11 @@ impl Game {
             self.recompute();
         }
         for id in self.battlefield.clone() {
-            if crate::kw::keeps_damage_in_cleanup(self, id) {
-                continue;
-            }
+            let keeps_damage = crate::kw::keeps_damage_in_cleanup(self, id);
             let o = &mut self.objects[id.0 as usize];
-            o.remove_all_damage();
+            if !keeps_damage {
+                o.remove_all_damage();
+            }
             // Saddled "until end of turn" (CR 702.171b).
             o.saddled = false;
         }

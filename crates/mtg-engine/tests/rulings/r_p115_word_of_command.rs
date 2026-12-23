@@ -389,6 +389,25 @@ fn word_of_command_offers_no_land_whose_mana_couldnt_be_spent() {
     assert!(t.g.player(P1).mana_pool.mana.is_empty());
 }
 
+/// None for a card that takes no mana: other lands' mana abilities could take the mana of the
+/// first lands tapped (Cabal Coffers' "{2}, {T}: ..."), but nothing that of the last.
+#[test]
+fn word_of_command_offers_no_land_for_a_card_that_costs_nothing() {
+    cr!("724.7");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    supported("Cabal Coffers");
+    let mut t = TestGame::new(2);
+    let swamps = t.lands(P1, "Swamp", 3);
+    let coffers = t.battlefield(P1, "Cabal Coffers");
+    let memnite = t.hand(P1, "Memnite");
+    t.answer_choose(P0, &[obj(memnite)]);
+    word_of_command(&mut t, None);
+    assert_eq!(lands_offered(&t).0, 0, "{}", t.dump_log());
+    assert!(on_stack(&t, memnite));
+    assert_eq!(tapped(&t, &swamps), 0);
+    assert!(!t.g.obj(coffers).tapped);
+}
+
 /// Callum Milne, Rules NetRep, May 13, 2015
 /// (https://apps.magicjudges.org/forum/topic/17851/), case 1: "it is legal for your opponent
 /// to decide to tap two Mountains, spend the red mana produced by the Mountains on Blood

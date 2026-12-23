@@ -5,15 +5,10 @@
 //! from each object (all of it if N is negative).
 //!
 //! "If damage would be dealt to [this], instead that damage is dealt, but all other damage
-//! already dealt to him is healed" (Wolverine) heals, right after the damage is dealt, the
-//! damage marked on it other than that damage: N = [`DAMAGE_MARKED_ON_IT`] minus the
-//! event's amount.
+//! already dealt to him is healed" (Wolverine) heals all the damage marked on it just before
+//! that damage is dealt (`ReplacementAction::AlsoFirst`).
 
 use super::*;
-use crate::keywords::KeywordKind;
-
-/// `Value::Custom`: the damage marked on the source of the ability.
-pub const DAMAGE_MARKED_ON_IT: &str = "heal: damage marked on it";
 
 /// Heals `n` damage marked on `obj` (all of it if `None`). Returns the damage healed.
 pub fn heal(g: &mut Game, obj: ObjectId, n: Option<u32>) -> u32 {
@@ -49,18 +44,3 @@ impl KeywordActionRules for Heal {
 }
 
 inventory::submit! { KeywordActionRegistration(&Heal) }
-
-/// The value [`DAMAGE_MARKED_ON_IT`].
-pub struct HealValues;
-
-impl crate::kw::KeywordRules for HealValues {
-    fn kinds(&self) -> &'static [KeywordKind] {
-        &[]
-    }
-
-    fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
-        (name == DAMAGE_MARKED_ON_IT).then(|| ctx.source.map_or(0, |s| g.obj(s).damage as i64))
-    }
-}
-
-inventory::submit! { crate::kw::KeywordRegistration(&HealValues) }

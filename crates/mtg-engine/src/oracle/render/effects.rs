@@ -3989,6 +3989,27 @@ impl Renderer<'_> {
                 )
             }
             Effect::WithPlayTerms { terms, effect } => self.with_play_terms(terms, effect),
+            // "Each player puts a vow counter on a creature they control and sacrifices the
+            // rest."
+            Effect::KeepAndSacrificeRest {
+                who,
+                among,
+                keep,
+                up_to: false,
+                counter: Some(kind),
+            } if keep.len() == 1 && format!("{:?}", keep[0]) == format!("{among:?}") => {
+                let w = self.player(who, Case::Subj);
+                let (c, _) = self.counted(&Value::c(1), &counter_name(kind));
+                let n = self.noun_det(among, Det::A);
+                if w == "you" {
+                    format!("put {c} on {n} you control and sacrifice the rest")
+                } else {
+                    format!("{w} puts {c} on {n} they control and sacrifices the rest")
+                }
+            }
+            Effect::KeepAndSacrificeRest {
+                counter: Some(_), ..
+            } => self.gap("put counters on the permanents kept, sacrifice the rest"),
             // "Each player chooses up to two creatures they control, then sacrifices the
             // rest."
             Effect::KeepAndSacrificeRest {
@@ -3996,6 +4017,7 @@ impl Renderer<'_> {
                 among,
                 keep,
                 up_to: true,
+                ..
             } if keep
                 .iter()
                 .all(|k| format!("{k:?}") == format!("{among:?}")) =>
@@ -4022,6 +4044,7 @@ impl Renderer<'_> {
                 among,
                 keep,
                 up_to: false,
+                ..
             } if keep.len() > 1
                 && keep
                     .iter()

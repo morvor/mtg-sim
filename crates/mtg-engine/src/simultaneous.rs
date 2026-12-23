@@ -2068,10 +2068,10 @@ fn perform_plans(
 /// that planned damage from that source to that recipient, in APNAP order, counts up to the
 /// damage it planned, and damage prevented is taken from the last ones; damage a replacement
 /// effect added is shared in proportion to what each planned (doubled, each part's is
-/// doubled), what can't be shared evenly going 1 to each from the first on. The excess damage dealt to a recipient
-/// counts for the first part with damage counted to it (CR 120.10: what "those sources
-/// together" dealt). So "the damage dealt this way" of the parts together is the damage
-/// dealt, each part's own is what it dealt (register
+/// doubled), what can't be shared evenly going 1 to each from the first on. The excess
+/// damage dealt to a recipient counts for the first part with damage counted to it (CR
+/// 120.10: what "those sources together" dealt). So "the damage dealt this way" of the parts
+/// together is the damage dealt, each part's own is what it dealt (register
 /// `each-player-shared-damage-counted-once`). One list of (event position, amount) per plan.
 fn claim_damage(
     g: &Game,

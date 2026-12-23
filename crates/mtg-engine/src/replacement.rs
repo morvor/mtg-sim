@@ -3180,6 +3180,14 @@ impl Game {
                 self.post_replacement_effects.push((c, *effect));
                 vec![ev]
             }
+            (ReplacementAction::AlsoFirst(effect), ev) => {
+                let mut c = ctx.clone();
+                c.event = Some(event_info_of(&ev));
+                self.repl_context.push(applied.to_vec());
+                self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.repl_context.pop();
+                vec![ev]
+            }
             (_, ev) => vec![ev],
         }
     }

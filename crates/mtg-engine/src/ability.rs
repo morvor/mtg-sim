@@ -3213,6 +3213,10 @@ pub enum ReplacementAction {
     Instead(Box<Effect>),
     /// Perform the original event and then an additional effect.
     Also(Box<Effect>),
+    /// Perform an additional effect, as the replacement applies, and then the original
+    /// event: "instead that damage is dealt, but all other damage already dealt to him is
+    /// healed" (what's marked on him then, not what's dealt at the same time, CR 510.2).
+    AlsoFirst(Box<Effect>),
     /// Regeneration shield (CR 701.19).
     Regenerate,
     /// Prevent N (or all, when `None`) of the damage, then perform an additional effect
@@ -6031,13 +6035,18 @@ pub enum Effect {
     /// chosen for each of them), then all their other permanents among `among` are
     /// sacrificed at the same time. A filter repeated in `keep` ("chooses three lands
     /// they control") is a choice of another permanent each time; with `up_to` ("chooses
-    /// up to two creatures they control"), each choice may be declined.
+    /// up to two creatures they control"), each choice may be declined. With `counter`
+    /// ("each player puts a vow counter on a creature they control and sacrifices the
+    /// rest"), each player puts a counter of that kind on each permanent they keep, one that
+    /// can have it, before the rest are sacrificed (CR 608.2e).
     KeepAndSacrificeRest {
         who: PlayerRef,
         among: Filter,
         keep: Vec<Filter>,
         #[serde(default)]
         up_to: bool,
+        #[serde(default)]
+        counter: Option<CounterKind>,
     },
     /// "Restart the game[, leaving in exile all ... exiled with ~]" (CR 104.6, 728): the
     /// game ends and a new one begins with the resolving ability's controller as the

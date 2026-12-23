@@ -179,3 +179,28 @@ fn aurora_awakener_offers_only_the_cards_that_could_enter() {
     t.resolve_all();
     check(&t, from, bears, growth, "Aurora Awakener");
 }
+
+#[test]
+fn an_aura_can_be_chosen_to_enter_face_down_with_nothing_to_enchant() {
+    cr!("708.2", "708.3");
+    interp!("unenterable-aura-not-chosen");
+    ruling!(
+        "Tezzeret, Cruel Machinist",
+        "Cards put onto the battlefield using Tezzeret's third ability enter the battlefield as 5/5 artifact creatures. They don't enter the battlefield with their own characteristics and then become 5/5."
+    );
+    supported("Tezzeret, Cruel Machinist");
+    // "−7: Put any number of cards from your hand onto the battlefield face down. They're
+    // 5/5 artifact creatures." No creature is there for Pacifism.
+    let mut t = TestGame::new(2);
+    let tezzeret = t.battlefield(P0, "Tezzeret, Cruel Machinist");
+    t.g.add_counters(Entity::Object(tezzeret), "loyalty", 7, None);
+    let pacifism = t.hand(P0, "Pacifism");
+    t.set_step(P0, Step::PrecombatMain);
+    t.answer_choose(P0, &[Entity::Object(pacifism)]);
+    t.activate(P0, tezzeret, 2, &[]).expect("−7");
+    t.resolve_all();
+    assert!(t.on_battlefield(pacifism), "{}", t.dump_log());
+    let entered = t.obj_now(pacifism);
+    assert!(entered.face_down && entered.is_creature() && entered.attached_to.is_none());
+    assert_eq!(t.pt(pacifism), (5, 5));
+}

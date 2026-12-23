@@ -1069,6 +1069,7 @@ fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> 
                     among,
                     keep,
                     up_to,
+                    counter,
                 },
             ) = (may, &cond, &e)
             {
@@ -1077,6 +1078,7 @@ fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> 
                     among: among.clone(),
                     keep: keep.clone(),
                     up_to: *up_to,
+                    counter: counter.clone(),
                 });
             }
             if !may {

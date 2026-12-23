@@ -371,15 +371,8 @@ fn take(
                 && (each_of.is_empty() || each_of.iter().any(|f| g.matches(*o, f, ctx)))
         })
         .collect();
-    // An Aura with nothing to enchant can't be chosen to be put onto the battlefield
-    // (CR 303.4g, 608.2d; register `unenterable-aura-not-chosen`).
-    if count.is_some() && !random && to.zone == ZoneKind::Battlefield && to.attached_to.is_none() {
-        let controller = to
-            .controller
-            .as_ref()
-            .and_then(|r| g.eval_player(r, ctx))
-            .unwrap_or(ctx.controller);
-        cands.retain(|c| crate::attach::could_enter_unspecified(g, *c, controller));
+    if count.is_some() && !random {
+        crate::attach::retain_enterable(g, &mut cands, to, ctx);
     }
     let chosen: Vec<ObjectId> = match count {
         None => cands.clone(),

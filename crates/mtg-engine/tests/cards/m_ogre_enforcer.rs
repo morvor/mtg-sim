@@ -80,7 +80,8 @@ fn one_sources_first_strike_and_regular_damage_add_up() {
 fn ping(t: &mut TestGame, pinger: ObjectId, target: ObjectId, n: usize) {
     for _ in 0..n {
         t.g.objects[pinger.0 as usize].tapped = false;
-        t.activate(P0, pinger, 0, &[Entity::Object(target)]);
+        t.activate(P0, pinger, 0, &[Entity::Object(target)])
+            .expect("the pinger's ability");
         t.resolve();
     }
 }
