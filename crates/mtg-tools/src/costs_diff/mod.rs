@@ -15,6 +15,11 @@
 //!   Phyrexian symbols are announced, paid the cheapest way, leaves no more mana to pay than
 //!   the cheapest total the reference reaches (CR 601.2f,
 //!   `cost-reductions-in-the-cheapest-order`);
+//! - **hybrid halves offered**: for every announcement of the halves of the cost's hybrid
+//!   symbols (CR 601.2b) the cheapest total the reference reaches must be one the engine's
+//!   total before the ways of paying are announced leaves open. A reduction that takes the
+//!   choice of a half away fails it: a known difference while the registered reading
+//!   `hybrid-half-for-a-reduction` stands (`known.rs`);
 //! - **mana value** of the spell on the stack (CR 202.3, 202.3e);
 //! - **X offered**: X one more than the greatest the engine offered must be one the
 //!   reference can't pay, unless the engine's own check of the targets, prohibitions and
@@ -492,6 +497,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
     // reaches over every announcement and order.
     if missing.is_empty() {
         order_check(rec, &subj, &anns, &rkeys, x, &mut out)?;
+        hybrid_check(rec, &reached, &mut out);
     }
     // Mana value on the stack.
     if let (Some(a), Some(ev)) = (anns.first(), rec["engine"]["mana_value"].as_u64()) {
@@ -708,12 +714,7 @@ fn order_check(
             .push("order of reductions: too many ways to pay the engine's total".into());
         return Ok(());
     };
-    let mana = |k: &Key| {
-        k.generic
-            .saturating_add(k.snow)
-            .saturating_add(k.colorless)
-            .saturating_add(k.colored.iter().sum::<u64>())
-    };
+    let mana = mana_of;
     // The reference's totals with the Phyrexian symbols' ways open too.
     let all_auto = rec["phyrexian"]
         .as_array()
@@ -745,8 +746,8 @@ fn order_check(
         return Ok(());
     }
     let (Some(e), Some(r)) = (
-        ekeys.iter().min_by_key(|k| mana(k)),
-        open_keys.iter().min_by_key(|k| mana(k)),
+        ekeys.iter().min_by_key(|k| mana_of(k)),
+        open_keys.iter().min_by_key(|k| mana_of(k)),
     ) else {
         return Ok(());
     };
@@ -769,6 +770,106 @@ fn order_check(
         });
     }
     Ok(())
+}
+
+/// The mana a total leaves to pay.
+fn mana_of(k: &Key) -> u64 {
+    k.generic
+        .saturating_add(k.snow)
+        .saturating_add(k.colorless)
+        .saturating_add(k.colored.iter().sum::<u64>())
+}
+
+/// The field of the disagreements `hybrid_check` finds.
+pub(crate) const HYBRID_FIELD: &str = "total cost: hybrid halves offered";
+
+/// For each announcement of the halves of a cost's hybrid symbols, the cheapest totals the
+/// reference reaches (the orders of the reductions can tie).
+pub(crate) type ByHalves = BTreeMap<Vec<String>, BTreeSet<Key>>;
+
+pub(crate) fn cheapest_by_halves(reached: &[(Announcement, TotalCost)]) -> ByHalves {
+    let mut all: ByHalves = BTreeMap::new();
+    for (a, t) in reached {
+        let halves = a.hybrid.iter().map(half_name).collect();
+        all.entry(halves).or_default().insert(ref_key(t));
+    }
+    for keys in all.values_mut() {
+        let least = keys.iter().map(mana_of).min();
+        keys.retain(|k| Some(mana_of(k)) == least);
+    }
+    all
+}
+
+/// A half as it's printed: "U", "2".
+pub(crate) fn half_name(h: &HybridHalf) -> String {
+    match h {
+        HybridHalf::Color(c) => model::type_letter(ManaType::Color(*c)).to_string(),
+        HybridHalf::Colorless => "C".into(),
+        HybridHalf::Generic(n) => n.to_string(),
+    }
+}
+
+/// The totals the engine leaves the player to choose from: its total before the ways of
+/// paying the hybrid symbols are announced, each way, raised to a minimum total cost
+/// (Trinisphere; recorded before it applies). `Err`: why it can't be told.
+pub(crate) fn engine_offers(rec: &J) -> Result<BTreeSet<Key>, String> {
+    let open = &rec["engine"]["total_open"];
+    if open.is_null() {
+        return Err("total before the announcements not recorded".into());
+    }
+    let minimum = rec["minimum"].as_u64().unwrap_or(0);
+    Ok(engine_keys(open)?
+        .into_iter()
+        .map(|mut k| {
+            k.generic += minimum.saturating_sub(mana_of(&k));
+            k
+        })
+        .collect())
+}
+
+/// Every total a legal announcement of the hybrid halves leads to is offered (CR 601.2b:
+/// "the player announces the nonhybrid equivalent cost they intend to pay", before the
+/// total cost is determined, 601.2f).
+fn hybrid_check(rec: &J, reached: &[(Announcement, TotalCost)], out: &mut Outcome) {
+    if reached.iter().all(|(a, _)| a.hybrid.is_empty()) {
+        return;
+    }
+    // (No card has hybrid and Phyrexian symbols; a cost with both, by an additional cost or
+    // an alternative one, would mix this with `phyrexian-symbol-colored-reduction`.)
+    if reached.iter().any(|(a, _)| !a.phyrexian.is_empty()) {
+        out.partial
+            .push("hybrid halves offered: Phyrexian symbols too".into());
+        return;
+    }
+    let offers = match engine_offers(rec) {
+        Ok(o) => o,
+        Err(e) => {
+            out.partial.push(format!("hybrid halves offered: {e}"));
+            return;
+        }
+    };
+    out.check("hybrid halves offered");
+    let by_halves = cheapest_by_halves(reached);
+    let missing: Vec<String> = by_halves
+        .iter()
+        .filter(|(_, keys)| keys.is_disjoint(&offers))
+        .map(|(halves, keys)| {
+            let totals: Vec<String> = keys.iter().map(Key::text).collect();
+            format!("{{{}}} -> {}", halves.join("}{"), totals.join(" | "))
+        })
+        .collect();
+    if !missing.is_empty() {
+        out.mismatches.push(Mismatch {
+            field: HYBRID_FIELD.into(),
+            engine: json!(offers.iter().map(Key::text).collect::<Vec<_>>()),
+            reference: json!(by_halves
+                .values()
+                .flatten()
+                .map(Key::text)
+                .collect::<BTreeSet<_>>()),
+            detail: format!("not offered: {}", missing.join("; ")),
+        });
+    }
 }
 
 /// X one more than the greatest the engine offered (`engine.x_next`, recorded with the

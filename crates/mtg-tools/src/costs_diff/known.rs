@@ -3,13 +3,19 @@
 //! so a disagreement is explained only when the reading accounts for all of it (unit tests
 //! on doctored records below).
 
-use super::{announcements, engine_keys, model, ref_key, subject, x_in, Key, Mismatch};
+use super::{
+    announcements, cheapest_by_halves, engine_keys, engine_offers, half_name, model, ref_key,
+    subject, x_in, Key, Mismatch, HYBRID_FIELD,
+};
 use mtg_costs_ref::*;
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The register entry explaining `m` on `rec`, if one does.
 pub fn reading(rec: &J, m: &Mismatch) -> Option<&'static str> {
+    if m.field == HYBRID_FIELD {
+        return hybrid_half_reduced(rec).then_some("hybrid-half-for-a-reduction");
+    }
     if m.field != "total cost" {
         return None;
     }
@@ -17,6 +23,111 @@ pub fn reading(rec: &J, m: &Mismatch) -> Option<&'static str> {
         return Some("phyrexian-symbol-colored-reduction");
     }
     None
+}
+
+/// `hybrid-half-for-a-reduction` (decided): a reduction that finds no plain mana of the
+/// cost to reduce takes a hybrid symbol of it, as though its controller had announced the
+/// half it reduces; the halves of the other symbols are free. So the engine's offers are
+/// explained if they're exactly the reference's cheapest totals over the announcements that
+/// give some of the symbols one half each: a generic half for a reduction by generic mana, a
+/// colored one for a reduction by mana of that color, and no more symbols than the
+/// reductions have mana of each.
+fn hybrid_half_reduced(rec: &J) -> bool {
+    // The mana the reductions name, by half: colors, and generic mana (`None`).
+    let mut by_color: BTreeMap<String, u64> = BTreeMap::new();
+    let mut generic = 0;
+    for e in rec["effects"].as_array().into_iter().flatten() {
+        let times = e["times"].as_u64().unwrap_or(1);
+        match e["kind"].as_str() {
+            Some("reduce_generic") => generic += e["amount"].as_u64().unwrap_or(0),
+            Some("reduce_mana") => {
+                for s in e["cost"].as_str().unwrap_or("").split(['{', '}']) {
+                    if let Ok(n) = s.parse::<u64>() {
+                        generic += n * times;
+                    } else if !s.is_empty() {
+                        *by_color.entry(s.to_string()).or_default() += times;
+                        // Colored mana the cost has none of reduces generic mana, unless
+                        // the effect says it reduces colored mana only.
+                        if e["colored_only"] != true {
+                            generic += times;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(subj) = subject(rec) else {
+        return false;
+    };
+    let x = if x_in(&subj.costs) {
+        rec["x"].as_u64().unwrap_or(0)
+    } else {
+        0
+    };
+    let alt = subj
+        .card
+        .as_ref()
+        .is_some_and(|c| !c.alt_costs.is_empty())
+        .then_some(0);
+    let (Ok(offers), Ok(anns)) = (
+        engine_offers(rec),
+        announcements(&subj.costs, &rec["phyrexian"], x),
+    ) else {
+        return false;
+    };
+    let mut reached = Vec::new();
+    for mut a in anns {
+        a.alternative = alt;
+        match subj.all_totals(&a) {
+            Ok(ts) => reached.extend(ts.into_iter().map(|t| (a.clone(), t))),
+            Err(_) => return false,
+        }
+    }
+    let by_halves = cheapest_by_halves(&reached);
+    let hybrids: Vec<[HybridHalf; 2]> = subj
+        .costs
+        .iter()
+        .flat_map(|c| &c.symbols)
+        .filter_map(|s| match *s {
+            Symbol::Hybrid(a, b) => Some([a, b]),
+            _ => None,
+        })
+        .collect();
+    // Each symbol free, or given one of its halves.
+    (1..3usize.pow(hybrids.len() as u32)).any(|mut i| {
+        let mut given: Vec<Option<String>> = Vec::new();
+        let (mut of_color, mut of_generic) = (BTreeMap::<String, u64>::new(), 0);
+        for h in &hybrids {
+            let half = (i % 3 > 0).then(|| h[i % 3 - 1]);
+            i /= 3;
+            match half {
+                Some(HybridHalf::Generic(_)) => of_generic += 1,
+                Some(h) => *of_color.entry(half_name(&h)).or_default() += 1,
+                None => {}
+            }
+            given.push(half.as_ref().map(half_name));
+        }
+        if of_generic > generic
+            || of_color
+                .iter()
+                .any(|(c, n)| by_color.get(c).is_none_or(|have| n > have))
+        {
+            return false;
+        }
+        let agreeing: Vec<&BTreeSet<Key>> = by_halves
+            .iter()
+            .filter(|(halves, _)| {
+                let same = |(g, h): (&Option<String>, &String)| g.as_ref().is_none_or(|g| g == h);
+                given.iter().zip(halves.iter()).all(same)
+            })
+            .map(|(_, keys)| keys)
+            .collect();
+        agreeing.iter().all(|keys| !keys.is_disjoint(&offers))
+            && offers
+                .iter()
+                .all(|o| agreeing.iter().any(|keys| keys.contains(o)))
+    })
 }
 
 /// The totals the reference reaches for `rec`, with the engine's totals.
