@@ -2874,6 +2874,11 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   control eight or more creatures, this is a creature" would still take time growing with the cube of their number;
   `layer_independence.rs` is about effects that plainly don't change what the others count). A text search for "as long as
   you control ... is a creature" found no other card than Phoenix Fleet Airship.
+- **`RandomAgent` doesn't look at which sets of modes can be paid for together** (S; `agents.rs`: `available` and `combinations`
+  of `Decision::ChooseModes`), so it sometimes picks one that can't and the casting is reversed. Changing it changes the
+  games of every sweep and seed.
+- **A permanent can be counted both for its mana and to be tapped for improvise or convoke when the cost of a spell depends
+  on its targets** (S; Bottle-Cap Blast; optimistic, register `castability-is-optimistic`): the spell is listed, then reversed.
 
 ## Left by the review of research-settled-1, point 1 (Dec 23)
 
