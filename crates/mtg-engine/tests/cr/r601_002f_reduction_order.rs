@@ -322,6 +322,43 @@ fn announced_halves_are_paid_as_north_star_lets_the_player() {
     }
 }
 
+/// North Star's "For one spell this turn, you may spend mana as though it were mana of any type
+/// to pay that spell's mana cost" covers the half announced for each of its hybrid symbols:
+/// Leyline of the Guildpact ({G/W}{G/U}{B/G}{R/G}) with Defiler of Vigor's {G} less and
+/// Defiler of Flesh's {B} less, announced as {W}{G}{G}, costs {W}{G}{R/G}, which three Islands
+/// pay. (Announced as {B}, its third symbol would have cost nothing.)
+#[test]
+fn north_star_pays_every_half_announced() {
+    cr!("601.2b", "601.2f", "609.4b", "601.2h");
+    interp!("hybrid-half-for-a-reduction");
+    for (star, castable) in [(true, true), (false, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Defiler of Vigor");
+        t.battlefield(P0, "Defiler of Flesh");
+        if star {
+            let star = t.battlefield(P0, "North Star");
+            t.lands(P0, "Mountain", 4);
+            t.activate(P0, star, 0, &[]).unwrap();
+            t.resolve_all();
+        }
+        let islands = t.lands(P0, "Island", 3);
+        let k = t.hand(P0, "Leyline of the Guildpact");
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
+        // {G/W}: {G} or {W}; {G/U}: {G} or {U}; {B/G}: {B} or {G}.
+        for half in [2, 1, 2] {
+            t.answer(P0, DecisionKind::Option, Answer::Index(half));
+        }
+        let r = t.cast(P0, k).try_go();
+        assert_eq!(r.is_ok(), castable, "North Star {star}: {r:?}");
+        let tapped = islands.iter().filter(|l| t.g.obj(**l).tapped).count();
+        assert_eq!(tapped, if castable { 3 } else { 0 });
+        assert_eq!(t.life(P0), if castable { 16 } else { 20 });
+    }
+}
+
 /// Aang, Master of Elements: "Spells you cast cost {W}{U}{B}{R}{G} less to cast. (This
 /// can reduce generic costs.)" Benevolent River Spirit costs {U}{U} and waterbend {5}: {U} takes
 /// one {U}, and the other four symbols one generic mana each (CR 118.7b) of the total cost (601.2f),
@@ -349,7 +386,9 @@ fn a_colored_reduction_spills_into_a_waterbend_costs_generic_mana() {
 /// whichever Defiler entered first (CR 601.2b, 601.2f).
 #[test]
 fn two_colored_reductions_leave_the_least_whichever_came_first() {
-    cr!("601.2f", "118.7c");
+    cr!("601.2b", "601.2f", "118.7c");
+    interp!("hybrid-half-for-a-reduction");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     for vigor_first in [false, true] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
