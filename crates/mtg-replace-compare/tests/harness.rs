@@ -1,6 +1,9 @@
 //! A fast check of the comparison harness itself: a few scenarios, with the outcome each
 //! should have (the heavy runs are the CLI's, README.md).
 
+use mtg_engine::replace_log::capture;
+use mtg_engine::testing::*;
+use mtg_engine::*;
 use mtg_replace_compare::compare::Status;
 use mtg_replace_compare::{compare_records, scenarios};
 
@@ -125,6 +128,42 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         }
     }
     assert!(untriaged.is_empty(), "{untriaged:#?}");
+}
+
+/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
+/// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
+/// skipped, with that reason. Without the Suit on it the same entry agrees.
+#[test]
+fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
+    for equipped in [false, true] {
+        let (_, recs) = capture("lotus_vale", || {
+            let mut t = TestGame::new(2);
+            let arbor = t.battlefield(P0, "Dryad Arbor");
+            let suit = t.battlefield(P0, "Assault Suit");
+            if equipped {
+                assert!(t.g.attach(suit, Entity::Object(arbor)));
+            }
+            t.g.recompute();
+            t.lands(P0, "Forest", 1);
+            let vale = t.hand(P0, "Lotus Vale");
+            t.play_land(P0, vale).unwrap();
+            t.settle();
+            assert_eq!(t.in_graveyard(P0, "Lotus Vale"), equipped);
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        let as_expected = |s: &Status| match s {
+            Status::Skipped(why) => equipped && why.contains("can't be sacrificed"),
+            s => !equipped && matches!(s, Status::Agree),
+        };
+        assert!(
+            !st.is_empty() && st.iter().all(as_expected),
+            "{equipped}: {st:?}"
+        );
+    }
 }
 
 /// `logs`: a group whose comparison panics (a panicking stub) is counted, and the groups
