@@ -37,6 +37,72 @@ fn leading_choice(body: &Body) -> Option<(&PlayerRef, &ChoiceKind)> {
         .then_some((who, kind))
 }
 
+/// The body with the creature type `t` as the one its targets refer to.
+fn with_type(body: &Body, t: &Subtype) -> Option<Body> {
+    use serde_json::Value as J;
+    fn put(v: &mut J, with: &J) {
+        match v {
+            J::String(s) if s == "ChosenType" => *v = with.clone(),
+            J::Array(a) => a.iter_mut().for_each(|x| put(x, with)),
+            J::Object(m) => m.values_mut().for_each(|x| put(x, with)),
+            _ => {}
+        }
+    }
+    let with = serde_json::to_value(Filter::Subtype(t.clone())).ok()?;
+    let mut body = body.clone();
+    for spec in &mut body.targets {
+        let mut what = serde_json::to_value(&spec.what).ok()?;
+        put(&mut what, &with);
+        spec.what = serde_json::from_value(what).ok()?;
+    }
+    Some(body)
+}
+
+/// The body for each creature type that may still be chosen for the targets of the spell or
+/// ability `id` and that some object has, with that type: X and the costs are announced before
+/// the type (CR 601.2b, 601.2c), so what the targets could be is judged with each. Only `body`
+/// if its targets don't wait for the choice of a creature type.
+pub(crate) fn with_each_type(g: &Game, body: &Body) -> Vec<(Option<Subtype>, Body)> {
+    let except: &[String] = match leading_choice(body) {
+        Some((_, ChoiceKind::CreatureType)) => &[],
+        Some((_, ChoiceKind::CreatureTypeOtherThan(except))) => except,
+        _ => return vec![(None, body.clone())],
+    };
+    let mut types: Vec<Subtype> = Vec::new();
+    // (The first of the list too: an object with every creature type may be the only one.)
+    let first = subtype_lists()
+        .creature
+        .iter()
+        .find(|t| !except.contains(t));
+    let had = g
+        .live_objects()
+        .into_iter()
+        .flat_map(|o| g.obj(o).chars.subtypes.clone());
+    for t in had.chain(first.map(Subtype::new)) {
+        if is_creature_type(&t) && !except.iter().any(|e| *e == t) && !types.contains(&t) {
+            types.push(t);
+        }
+    }
+    let bodies = types.into_iter();
+    bodies
+        .filter_map(|t| with_type(body, &t).map(|b| (Some(t), b)))
+        .collect()
+}
+
+/// The creature type the most objects that could be targets have, the default of the choice:
+/// how many targets there can be, and a cost that depends on them, follow from it.
+fn most_common_type(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx) -> Option<Subtype> {
+    let mut best: Option<(usize, Subtype)> = None;
+    for (t, body) in with_each_type(g, body) {
+        let of = |s: &TargetSpec| g.legal_target_candidates(s, ctx, id).len();
+        let n = body.targets.iter().map(of).sum();
+        if best.as_ref().is_none_or(|(most, _)| n > *most) {
+            best = Some((n, t?));
+        }
+    }
+    best.map(|(_, t)| t)
+}
+
 /// Whether the choice of the spell or ability being resolved (`ctx.source`) was already
 /// made with its targets: its leading `Effect::Choose` does nothing now. The record is
 /// consumed, so any later choice of the same instructions is still made as it resolves.
@@ -68,7 +134,8 @@ impl KeywordRules for ChoiceWithTargets {
         let p = g.eval_player(&who, ctx).unwrap_or(ctx.controller);
         let mut c = ctx.clone();
         c.source = Some(stack_obj);
-        crate::choices::make_choice(g, p, &kind, &mut c);
+        let default = most_common_type(g, stack_obj, body, ctx);
+        crate::choices::make_choice_or(g, p, &kind, &mut c, default.as_deref());
         if let Some(si) = g.objects[stack_obj.0 as usize].stack.as_mut() {
             si.chosen_values.insert(CHOSEN_WITH_TARGETS_KEY, 1);
         }

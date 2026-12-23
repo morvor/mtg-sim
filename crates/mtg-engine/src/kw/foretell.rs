@@ -78,7 +78,7 @@ fn can_foretell(g: &Game, p: PlayerId, card: ObjectId) -> bool {
     let o = g.obj(card);
     o.zone == Zone::Hand(p)
         && o.chars.has_keyword(KeywordKind::Foretell)
-        && (g.turn.active == p || statics_of(g, p, CHEAPER_ANY_TURN) > 0)
+        && (g.is_active_player(p) || statics_of(g, p, CHEAPER_ANY_TURN) > 0)
         && g.has_priority(p)
 }
 

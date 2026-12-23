@@ -2889,6 +2889,21 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
 - **A Flagbearer isn't asked for among targets chosen "for each player"** (S; `must_target.rs`, `chosen_freely`): such a slot's
   targets are taken as they are.
+- **Two more cases of a Flagbearer that must be a target** (S each; `must_target.rs`). (1) One that another player chose as a target counts
+  (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
+  (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "permanent you control" and "permanent an opponent controls that
+  shares one of those types with it": with a land chosen first, the opponent's Guard isn't legal, though it would be with a creature first).
+- **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
+  offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. The spell is listed and its other targets work.
+- **A splice or a gift that the spell can't be cast without has `min` 0 and isn't paid by default** (S to M; `splice.rs`, `kw/gift.rs`; Into the
+  Flood Maw with only Bonesplitter to return; Kodama's Reach and Kodama's Might with Killian, Ink Duelist and two Forests). mtg-api tries them, so
+  the spell is among the options. A spell whose own targets can't be paid for but that a splice makes cheaper isn't listed at all: Rend Spirit
+  and Torrent of Stone with Hinata, Dawn-Crowned and one Swamp (`can_begin_cast_checking` doesn't look at splices).
+- **An optional cost that an increase for the targets makes unpayable is still offered** (S; Into the Roil's kicker with four Islands and only an
+  opponent's Hinata to target; Probe, Pyromatics); a cost that's needed and isn't repeatable says so only in the engine's `min`: mtg-api shows
+  a plain yes/no question (Fight with Fire with no creature).
+- **The automatic payment can tap one land too many for hybrid symbols** (S; Kin-Tree Severance with Bayou, Savannah, Scrubland and two Islands
+  taps four where three would do).
 
 ## Left by the review of research-settled-1, point 1 (Dec 23)
 

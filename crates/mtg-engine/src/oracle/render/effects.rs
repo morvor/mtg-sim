@@ -1088,7 +1088,9 @@ impl Renderer<'_> {
                 let w = self.player(who, Case::Subj);
                 // "At the beginning of enchanted player's upkeep, they lose 1 life" / "...,
                 // that player loses 1 life".
-                let w = if w == "that player" && matches!(who, PlayerRef::ActivePlayer) {
+                let w = if w == "that player"
+                    && matches!(who, PlayerRef::ActivePlayer | PlayerRef::TriggerPlayer)
+                {
                     "{alt:that player|they}".to_string()
                 } else {
                     w

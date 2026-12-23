@@ -531,8 +531,8 @@ fn an_optional_cost_must_be_paid_as_often_as_its_targets_and_x_ask() {
 
 #[test]
 fn a_target_that_another_one_makes_payable_is_offered() {
-    // Kopala, Warden of Waves: "Spells your opponents cast that target one or more Merfolk you
-    // control cost {2} more to cast.", however many: a second Merfolk costs nothing more.
+    // Kopala, Warden of Waves: "Spells your opponents cast that target a Merfolk you control
+    // cost {2} more to cast.", however many: a second Merfolk costs nothing more.
     // Icefall Regent: "Spells your opponents cast that target this creature cost {2} more".
     cr!("601.2c", "601.2f", "601.2h", "115.3");
     interp!("unaffordable-choices-arent-offered");

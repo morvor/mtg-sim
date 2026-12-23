@@ -42,6 +42,7 @@ fn unless_they_attacked_you(l: &str, b: &mut Builder) -> Option<Effect> {
             other: Box::new(PlayerFilter::You),
             past: true,
             planeswalkers: false,
+            this_combat: false,
         },
     );
     Some(Effect::If {

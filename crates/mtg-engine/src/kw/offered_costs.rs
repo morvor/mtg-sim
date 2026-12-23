@@ -201,7 +201,10 @@ pub fn extend_cast_options(g: &Game, p: PlayerId, card: ObjectId, out: &mut Vec<
             .map_or(0, |m| m.mana_value_with_x(0));
         let mut seen: Vec<(Cost, bool)> = Vec::new();
         for offer in &offers {
-            let ctx = Ctx::new(Some(offer.source), offer.controller);
+            let mut ctx = Ctx::new(Some(offer.source), offer.controller);
+            // Who would cast it ("the first spell each player casts during each of their
+            // turns"), wherever the card is.
+            ctx.iter_player = Some(p);
             let change = CostChange::AlternativeCost(offer.cost.clone());
             if !crate::spell_costs::spells_change_applies_as(
                 g,

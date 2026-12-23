@@ -24,7 +24,7 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
         &'a [&'a str],
         &'a str,
     );
-    let cases: [(Case, usize, usize); 12] = [
+    let cases: [(Case, usize, usize); 13] = [
         // (Its owner's lands; it's castable with that many, not with fewer.)
         (
             ("Extus, Oriq Overlord", &half, &memnites, &[], "Badlands"),
@@ -105,6 +105,18 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
         // ({3}{R}{W}, {2} less for the two targets of its third mode.)
         (("Lorehold Command", &normal, &hinata, &[], "Plateau"), 3, 2),
         (("Bonecrusher Giant", &half, &hinata, &[], "Mountain"), 1, 0),
+        // (Stomp {1}{R}, {1} less for the creature it targets.)
+        (
+            (
+                "Bonecrusher Giant",
+                &half,
+                &["Battlefield Thaumaturge"],
+                &["Grizzly Bears"],
+                "Mountain",
+            ),
+            1,
+            0,
+        ),
         // (Only kicked, with no creature to target.)
         (("Fight with Fire", &normal, &[], &[], "Mountain"), 9, 8),
         (
@@ -149,5 +161,38 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn a_spell_that_needs_a_splice_is_offered() {
+    // Kodama's Reach {2}{G}, with Kodama's Might ("Splice onto Arcane {G}") a spell that targets
+    // a creature: Killian, Ink Duelist's "Spells you cast that target a creature cost {2} less
+    // to cast."
+    cr!("601.2b", "601.2f", "702.47a", "118.3");
+    for (killian, hand, castable) in [
+        (true, true, true),
+        (false, true, false),
+        (true, false, false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        if killian {
+            t.battlefield(P0, "Killian, Ink Duelist");
+        }
+        t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Forest", 2);
+        let c = t.hand(P0, "Kodama's Reach");
+        if hand {
+            t.hand(P0, "Kodama's Might");
+        }
+        t.g.recompute();
+        t.g.turn.priority = Some(P0);
+        let cast = Action::Cast {
+            card: c,
+            method: CastMethod::Normal,
+        };
+        let case = format!("Killian {killian}, Kodama's Might {hand}");
+        assert_eq!(can_take(&t.g, P0, &cast), castable, "{case}");
     }
 }

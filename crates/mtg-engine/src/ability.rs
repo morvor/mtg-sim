@@ -1502,12 +1502,16 @@ pub enum PlayerFilter {
     /// as attackers attacking them this turn); with `planeswalkers`, attacking a
     /// planeswalker that player controls counts too. With `attacking: false`, the other
     /// way around: a player being attacked (or who was attacked) by a player matching
-    /// `other` ("players being attacked", "a player you're attacking").
+    /// `other` ("players being attacked", "a player you're attacking"). With `this_combat`,
+    /// `past` looks back only at the attackers declared in the current combat phase
+    /// ("whenever an opponent attacks, if they attacked you").
     AttackRelation {
         attacking: bool,
         other: Box<PlayerFilter>,
         past: bool,
         planeswalkers: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        this_combat: bool,
     },
     /// The player who has the initiative (CR 726).
     HasInitiative,

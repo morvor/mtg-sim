@@ -72,7 +72,7 @@ impl KeywordRules for RevealFirstDraw {
         if g.dirty {
             g.recompute();
         }
-        let your_turn = g.active_player() == p;
+        let your_turn = g.is_active_player(p);
         let mandatory: &[&str] = if your_turn {
             &[EACH_TURN, YOUR_TURNS]
         } else {

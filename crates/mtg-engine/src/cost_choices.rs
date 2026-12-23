@@ -251,15 +251,21 @@ impl<'a> Announcing<'a> {
         let mut tries = crate::target_costs::TRIES;
         let most = *xs.end();
         let ok = self.undecided(g, |g| {
+            let mut last_payable = false;
             for n in xs {
                 if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
                     si.x = Some(n as i32);
                 }
                 ctx.x = n as i32;
-                if !g.payable_with_x(p, id, self.chars, self.opt, extra, n as u32) {
-                    // (A greater X costs more. That X = 0 could be paid for was found another
-                    // way.)
-                    return n == 0;
+                last_payable = g.payable_with_x(p, id, self.chars, self.opt, extra, n as u32);
+                if !last_payable {
+                    // (That X = 0 could be paid for was found another way.)
+                    if n == 0 {
+                        return true;
+                    }
+                    // (A greater X can cost less: "Spells you cast with mana value 4 or
+                    // greater cost {2} less to cast.")
+                    continue;
                 }
                 if crate::default_x::spell_x_targets_possible(g, p, id, &cast, n)
                     && self.targets_payable(g, extra, &body, &ctx, &mut tries)
@@ -267,7 +273,8 @@ impl<'a> Announcing<'a> {
                     return true;
                 }
             }
-            most > 0
+            // (Not known if there are greater values that could be paid for.)
+            most > 0 && last_payable
         });
         g.objects[id.0 as usize].stack = Some(before);
         ok
@@ -488,9 +495,12 @@ impl<'a> Announcing<'a> {
             return true;
         }
         let Some(modal) = &body.modal else {
-            let modes = vec![(None, body.targets.clone())];
-            return crate::target_costs::TargetCosts::new(g, self, extra, None, modes)
-                .is_none_or(|c| c.possible(g, ctx, tries).unwrap_or(true));
+            let bodies = crate::kw::choice_with_targets::with_each_type(g, body);
+            return bodies.into_iter().any(|(_, body)| {
+                let modes = vec![(None, body.targets)];
+                crate::target_costs::TargetCosts::new(g, self, extra, None, modes)
+                    .is_none_or(|c| c.possible(g, ctx, tries).unwrap_or(true))
+            });
         };
         let available: Vec<usize> = (0..modal.modes.len())
             .filter(|i| g.targets_possible(&modal.modes[*i].targets, ctx, self.id))

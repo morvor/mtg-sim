@@ -6,7 +6,7 @@
 //! one Flagbearer on the battlefield if able."
 
 use mtg_engine::card::card;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -14,8 +14,12 @@ use std::collections::BTreeSet;
 
 const GUARD: &str = "Coalition Honor Guard";
 
-/// Each player's permanents, `lands` of P0, and `spell` in P0's hand.
-fn board(permanents: &[&[&str]], lands: &[(&str, usize)], spell: &str) -> (TestGame, ObjectId) {
+/// Each player's permanents (the first player's entered first), `lands` of P0, and `spell` in P0's hand.
+pub(crate) fn board(
+    permanents: &[&[&str]],
+    lands: &[(&str, usize)],
+    spell: &str,
+) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(permanents.len());
     t.set_step(P0, Step::PrecombatMain);
     for (p, names) in permanents.iter().enumerate() {
@@ -34,20 +38,20 @@ fn board(permanents: &[&[&str]], lands: &[(&str, usize)], spell: &str) -> (TestG
 }
 
 /// The permanent named `name` that `p` controls.
-fn of(t: &TestGame, p: PlayerId, name: &str) -> Entity {
+pub(crate) fn of(t: &TestGame, p: PlayerId, name: &str) -> Entity {
     let named = t.named_on_battlefield(name).into_iter();
     let mut own = named.filter(|o| t.g.obj(*o).controller == p);
     Entity::Object(own.next().unwrap_or_else(|| panic!("{name}")))
 }
 
 /// The targets of the spell or ability on top of the stack, slot by slot.
-fn chosen(t: &TestGame) -> Vec<Vec<Entity>> {
+pub(crate) fn chosen(t: &TestGame) -> Vec<Vec<Entity>> {
     let si = t.g.obj(*t.g.stack.last().unwrap()).stack.as_ref().unwrap();
     si.chosen.iter().flat_map(|m| m.targets.clone()).collect()
 }
 
 /// The names of the targets of the spell or ability on top of the stack, in order.
-fn names(t: &TestGame) -> Vec<String> {
+pub(crate) fn names(t: &TestGame) -> Vec<String> {
     let name = |e: Entity| match e {
         Entity::Object(o) => t.g.obj(o).chars.name.to_string(),
         Entity::Player(p) => format!("P{}", p.0),
@@ -186,4 +190,71 @@ fn x_is_offered_as_far_as_a_flagbearer_can_be_paid_for() {
     });
     assert_eq!(most, Some(2));
     assert_eq!(names(&t), [GUARD]);
+}
+
+#[test]
+fn the_flagbearer_and_its_partner_change_as_few_targets_as_can_be() {
+    // Bioshift: "Move any number of +1/+1 counters from target creature onto another target
+    // creature with the same controller."
+    cr!("601.2c", "115.3");
+    let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
+    let p2: &[&str] = &[GUARD, "Craw Wurm"];
+    let (mut t, c) = board(&[&[], p1, p2], &[("Island", 1)], "Bioshift");
+    let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
+    t.cast(P0, c).target(bears).target(giant).go();
+    assert_eq!(names(&t), [GUARD, "Craw Wurm"]);
+    // Mutiny, with a Flagbearer of each player: P1's goes with a target already chosen.
+    let (mut t, c) = board(&[&[], &[], p2], &[("Mountain", 1)], "Mutiny");
+    for n in ["Grizzly Bears", "Hill Giant", "Standard Bearer"] {
+        t.battlefield(P1, n);
+    }
+    let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
+    t.cast(P0, c).target(bears).target(giant).go();
+    assert_eq!(names(&t), ["Standard Bearer", "Hill Giant"]);
+}
+
+#[test]
+fn a_flagbearer_the_spell_can_be_paid_for_with_takes_the_targets_place() {
+    // P1's costs {1} more with Callaphe, P2's doesn't.
+    cr!("601.2c", "601.2f", "601.2h");
+    interp!("unaffordable-choices-arent-offered");
+    let p1: &[&str] = &[GUARD, "Callaphe, Beloved of the Sea"];
+    let players = [&["Grizzly Bears"][..], p1, &[GUARD]];
+    let (mut t, c) = board(&players, &[("Swamp", 3)], "Murder");
+    let bears = of(&t, P0, "Grizzly Bears");
+    t.cast(P0, c).target(bears).go();
+    assert_eq!(chosen(&t), [[of(&t, P2, GUARD)]]);
+}
+
+#[test]
+fn damage_is_divided_among_the_targets_with_the_flagbearer() {
+    // Forked Bolt: "Forked Bolt deals 2 damage divided as you choose among one or two targets."
+    cr!("601.2c", "601.2d");
+    let p1: &[&str] = &["Grizzly Bears", "Hill Giant", GUARD];
+    let (mut t, c) = board(&[&[], p1], &[("Mountain", 1)], "Forked Bolt");
+    let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
+    t.answer_targets(P0, &[bears, giant]);
+    t.cast(P0, c).go();
+    let among = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::Divide { recipients, .. } => Some(recipients),
+        _ => None,
+    });
+    assert_eq!(among, Some(vec![of(&t, P1, GUARD), giant]));
+    assert_eq!(names(&t), [GUARD, "Hill Giant"]);
+}
+
+#[test]
+fn an_ability_targets_a_flagbearer_too() {
+    // Equip: "Attach this permanent to target creature you control." The player's own
+    // Flagbearer is the only one it can target.
+    cr!("601.2c", "602.2b", "702.6a");
+    let mine: &[&str] = &["Bonesplitter", "Hill Giant", "Standard Bearer"];
+    for (theirs, expected) in [(GUARD, "Standard Bearer"), ("Grizzly Bears", "Hill Giant")] {
+        let (mut t, _) = board(&[mine, &[theirs]], &[("Plains", 1)], "Memnite");
+        let blade = of(&t, P0, "Bonesplitter").object().unwrap();
+        let giant = of(&t, P0, "Hill Giant");
+        t.answer(P0, DecisionKind::Targets, Answer::Entities(vec![giant]));
+        t.activate(P0, blade, 0, &[]).unwrap();
+        assert_eq!(names(&t), [expected], "vs {theirs}");
+    }
 }

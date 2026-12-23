@@ -1949,6 +1949,7 @@ impl Renderer<'_> {
                 other,
                 past,
                 planeswalkers,
+                this_combat: _,
             } => {
                 let o = self.player_filter_object(other);
                 let pw = if *planeswalkers {

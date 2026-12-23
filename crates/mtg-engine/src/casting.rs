@@ -2244,7 +2244,7 @@ impl Game {
             was_cast: true,
             turn: self.turn.number,
             instant_timing: !sorcery_time,
-            main_phase: self.turn.step.is_main() && self.turn.active == p,
+            main_phase: self.turn.step.is_main() && self.is_active_player(p),
             permission_cost_increase,
             ..Default::default()
         };
@@ -2432,6 +2432,8 @@ impl Game {
                 // (CR 702.51a, 702.126a, 702.66a; Chord of Calling's ruling: "first choose
                 // the value for X ... Then you can tap creatures you control to help pay
                 // that cost"): the mana counted is what they leave to pay.
+                // Only the generic mana is counted: life may pay for the rest ({B/P}, CR
+                // 107.4f; the feasibility check below judges whether it's paid).
                 // The targets are chosen after X (CR 601.2b, 601.2c): a reduction that
                 // depends on them counts for those that make the spell cheapest ("Spells
                 // you cast that target a creature cost {2} less to cast").
@@ -2441,7 +2443,7 @@ impl Game {
                         .into_iter()
                         .map(|mut c| {
                             crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
-                            c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
+                            c.mana.as_ref().map_or(0, |m| m.generic_amount()) as i64
                         })
                         .min()
                         .unwrap_or(0)
@@ -2630,14 +2632,15 @@ impl Game {
         // it matter (the targets those can depend on aren't chosen yet).
         let announce_halves = |g: &mut Game, targets_chosen: bool, extra: &Cost| {
             crate::hybrid_halves::announce(g, p, id, |g| {
-                let undecided = g.special.undecided;
-                if !targets_chosen {
-                    g.special.undecided = Some(id);
-                }
                 let x = x as u32;
-                let costs = g.total_cost_reduced(p, id, Some(id), &chars, opt, x, extra, true);
-                g.special.undecided = undecided;
-                costs
+                let costs = |g: &mut Game| {
+                    g.total_cost_reduced(p, id, Some(id), &chars, opt, x, extra, true)
+                };
+                if targets_chosen {
+                    costs(g)
+                } else {
+                    announcing.undecided(g, costs)
+                }
             });
         };
         announce_halves(self, false, &extra);
@@ -2676,7 +2679,7 @@ impl Game {
             if let Some(m) = as_proposed.mana_cost.as_mut() {
                 *m = m.with_x(x.max(0) as u32);
             }
-            if !crate::permissions::still_allows(self, c, card, &as_proposed) {
+            if !crate::permissions::still_allows(self, p, c, card, &as_proposed) {
                 return Err(Illegal(
                     "the permission doesn't allow the proposed spell".into(),
                 ));

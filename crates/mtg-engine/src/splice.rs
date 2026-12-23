@@ -24,7 +24,8 @@ pub(crate) fn offer_splices(
     extra: &Cost,
 ) -> Vec<Cost> {
     let (p, spell, opt) = (announcing.p, announcing.id, announcing.opt);
-    let spell_chars = g.obj(spell).chars.clone();
+    // The spell, with the text of the cards chosen so far.
+    let mut spell_chars = g.obj(spell).chars.clone();
     // The additional costs announced so far (the splice costs chosen included).
     let mut committed = extra.clone();
     let spell_ctx = Ctx::new(Some(spell), p);
@@ -53,11 +54,14 @@ pub(crate) fn offer_splices(
         let mut with = committed.clone();
         add_cost(&mut with, &cost);
         // CR 601.2f: what the total cost would be, with the cost increases and reductions
-        // (which apply to the splice costs too), those for targets still to be chosen included.
+        // (which apply to the splice costs too), those for targets still to be chosen included,
+        // the ones this card's text asks for among them.
+        let mut spliced = spell_chars.clone();
+        spliced.abilities.extend(chars.abilities.iter().cloned());
         let payable = announcing.undecided(g, |g| {
-            g.total_costs_with(p, spell, &spell_chars, opt, 0, &with)
+            g.total_costs_with(p, spell, &spliced, opt, 0, &with)
                 .iter()
-                .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spell_chars))
+                .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spliced))
         });
         if !targets_ok || !payable {
             continue;
@@ -77,6 +81,7 @@ pub(crate) fn offer_splices(
         );
         if yes {
             committed = with;
+            spell_chars = spliced;
             // The splice ability is used (see `structure`).
             let _ = chars.keywords_of(KeywordKind::Splice).count();
             chosen.push((card, cost));
