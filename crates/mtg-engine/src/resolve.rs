@@ -165,12 +165,13 @@ impl Game {
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let text = format!("{effect:?}");
+                let about = crate::simultaneous::about(self, p, ctx);
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
                 let yes = crate::draw_rules::can_choose(self, effect, ctx)
                     && self.ask_yes_no(
                         p,
                         ctx.source,
-                        &format!("You may: {}", truncate(&text, 120)),
+                        &format!("You may{about}: {}", truncate(&text, 120)),
                         true,
                     );
                 ctx.prev_happened = yes;
@@ -318,10 +319,11 @@ impl Game {
                     if !crate::entry_costs::can_pay(self, p, cost, ctx) {
                         continue;
                     }
+                    let about = crate::simultaneous::about(self, p, ctx);
                     let pays = self.ask_yes_no(
                         p,
                         ctx.source,
-                        &format!("Pay {}?", describe_cost(cost)),
+                        &format!("Pay {}{about}?", describe_cost(cost)),
                         false,
                     );
                     self.last_paid = None;
@@ -3148,17 +3150,21 @@ impl Game {
                     n as usize,
                     ctx,
                 );
-                let min = least.min(cands.len() as u32);
+                // As many as can be chosen together ("with different names").
+                let most =
+                    crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
+                        as u32;
+                let min = least.min(most);
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.
-                let chosen = crate::zones::choose_objects(
+                let chosen = crate::zones::choose_objects_together(
                     self,
                     p,
                     ctx.source,
                     "Choose",
                     cands.clone(),
                     min,
-                    n,
+                    (most, n),
                 );
                 // "Choose any number of ... tokens you control with different names": the
                 // objects chosen must have the relationship (the player chooses again what

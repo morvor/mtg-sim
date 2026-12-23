@@ -650,12 +650,18 @@ pub fn prepare(
                 text_options(options),
             ),
             Decision::OptionalCost {
-                name, repeatable, ..
+                name,
+                repeatable,
+                max,
+                ..
             } => {
                 if *repeatable {
                     (
                         format!("How many times do you pay the {name} cost?"),
-                        AnswerSpec::Number { min: 0, max: None },
+                        AnswerSpec::Number {
+                            min: 0,
+                            max: max.map(i64::from),
+                        },
                         (vec![], vec![]),
                     )
                 } else {

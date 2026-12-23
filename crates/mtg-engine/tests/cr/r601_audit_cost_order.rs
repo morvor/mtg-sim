@@ -60,7 +60,7 @@ fn affinity_reduces_the_total_after_a_cost_increase_is_added() {
 
 #[test]
 fn increases_and_reductions_apply_to_an_offered_alternative_cost_in_that_order() {
-    cr!("118.9d", "601.2f");
+    cr!("118.9d", "601.2f", "118.3");
     ruling!(
         "Thalia, Guardian of Thraben",
         "start with the mana cost or alternative cost you're paying, add any cost increases, then apply any cost reductions"
@@ -110,29 +110,23 @@ fn increases_and_reductions_apply_to_an_offered_alternative_cost_in_that_order()
     t.cast(P0, bolt).method(OFFERED).target(P1).go();
     assert_eq!(pool_total(&t, P0), 0);
     // An additional cost is paid with the alternative cost (CR 118.9d): Burst Lightning
-    // kicked for Fist of Suns's cost is {W}{U}{B}{R}{G} + {4}, and deals 4.
-    let mut t = TestGame::new(2);
-    t.battlefield(P0, "Fist of Suns");
-    wubrg(&mut t);
-    add_mana(&mut t, P0, ManaType::C, 3);
-    let burst = t.hand(P0, "Burst Lightning");
-    assert!(t
-        .cast(P0, burst)
-        .method(OFFERED)
-        .kicked(true)
-        .target(P1)
-        .try_go()
-        .is_err());
-    assert_eq!(pool_total(&t, P0), 8, "nothing paid for a reversed cast");
-    add_mana(&mut t, P0, ManaType::C, 1);
-    t.cast(P0, burst)
-        .method(OFFERED)
-        .kicked(true)
-        .target(P1)
-        .go();
-    assert_eq!(pool_total(&t, P0), 0);
-    t.resolve();
-    assert_eq!(t.life(P1), 16);
+    // kicked for Fist of Suns's cost is {W}{U}{B}{R}{G} + {4}, and deals 4. With a mana
+    // less, kicking it isn't offered (CR 118.3).
+    for (more, left, life) in [(3, 3, 18), (4, 0, 16)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Fist of Suns");
+        wubrg(&mut t);
+        add_mana(&mut t, P0, ManaType::C, more);
+        let burst = t.hand(P0, "Burst Lightning");
+        t.cast(P0, burst)
+            .method(OFFERED)
+            .kicked(true)
+            .target(P1)
+            .go();
+        assert_eq!(pool_total(&t, P0), left);
+        t.resolve();
+        assert_eq!(t.life(P1), life);
+    }
 }
 
 #[test]
