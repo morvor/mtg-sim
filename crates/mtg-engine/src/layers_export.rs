@@ -2918,12 +2918,18 @@ pub fn observe(g: &Game, ids: &BTreeSet<ObjectId>) -> J {
     let mut out = Map::new();
     for id in ids {
         let o = g.obj(*id);
-        let mut m = chars_observed(&o.chars);
+        // A phased-out permanent's `chars` are its last known information
+        // (`kw::phasing::as_it_last_existed`); the reference computes what it has now.
+        let (chars, copiable, base_pt) = match o.phased_out_now.as_deref() {
+            Some(n) => (&n.chars, &n.copiable, n.base_pt),
+            None => (&o.chars, &o.copiable, o.base_pt),
+        };
+        let mut m = chars_observed(chars);
         m.insert("controller".into(), json!(o.controller.0));
         m.insert("zone".into(), json!(zone_name(o.zone)));
-        m.insert("base_power".into(), json!(o.base_pt.0));
-        m.insert("base_toughness".into(), json!(o.base_pt.1));
-        m.insert("copiable".into(), J::Object(chars_observed(&o.copiable)));
+        m.insert("base_power".into(), json!(base_pt.0));
+        m.insert("base_toughness".into(), json!(base_pt.1));
+        m.insert("copiable".into(), J::Object(chars_observed(copiable)));
         out.insert(oid(*id), J::Object(m));
     }
     J::Object(out)

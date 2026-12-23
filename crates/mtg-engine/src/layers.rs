@@ -797,6 +797,8 @@ impl Game {
         }
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
+        // CR 113.7a, 702.26b: phased-out permanents keep their last known information.
+        crate::kw::phasing::as_it_last_existed(self);
         self.collect_statics();
         self.compute_player_effects();
         if side_effects {

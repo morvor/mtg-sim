@@ -582,6 +582,61 @@ fn a_phased_out_source_still_deals_its_abilitys_damage() {
 }
 
 #[test]
+fn a_phased_out_sources_last_known_information_is_used() {
+    cr!("113.7a", "608.2h", "702.26b", "702.15c");
+    interp!("phased-out-source-still-acts");
+    ruling!(
+        "Spikeshot Elder",
+        "If Spikeshot Elder is no longer on the battlefield at that time, its last existence on the battlefield is checked to determine its power."
+    );
+    supported("Spikeshot Elder");
+    supported("Glorious Anthem");
+    supported("Lifelink");
+    // "{1}{R}{R}: This creature deals damage equal to its power to any target." 2/2 under
+    // Glorious Anthem, with Lifelink on it, as it phases out in response: 2 damage, and its
+    // controller gains 2 life.
+    let mut t = TestGame::new(2);
+    let elder = t.battlefield(P0, "Spikeshot Elder");
+    t.battlefield(P0, "Glorious Anthem");
+    let aura = t.battlefield(P0, "Lifelink");
+    t.g.attach(aura, Entity::Object(elder));
+    t.g.recompute();
+    t.lands(P0, "Mountain", 3);
+    t.activate(P0, elder, 0, &[Entity::Player(P1)])
+        .expect("ability");
+    ripple(&mut t, P0, elder);
+    assert_eq!(t.pt(elder), (2, 2), "as it last existed");
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+    assert_eq!(t.life(P0), 22);
+}
+
+#[test]
+fn a_source_that_phased_back_in_is_read_as_it_is_now() {
+    cr!("608.2h", "702.26c");
+    interp!("phased-out-source-still-acts");
+    // As above, but the Anthem is gone and the Elder has phased back in before the ability
+    // resolves: 1 damage.
+    let mut t = TestGame::new(2);
+    let elder = t.battlefield(P0, "Spikeshot Elder");
+    let anthem = t.battlefield(P0, "Glorious Anthem");
+    t.g.recompute();
+    t.lands(P0, "Mountain", 3);
+    t.activate(P0, elder, 0, &[Entity::Player(P1)])
+        .expect("ability");
+    mtg_engine::kw::phasing::phase_out(&mut t.g, vec![elder]);
+    t.g.recompute();
+    t.g.destroy(anthem, None);
+    t.g.recompute();
+    assert_eq!(t.pt(elder), (2, 2), "as it last existed");
+    mtg_engine::kw::phasing::phase_in(&mut t.g, elder);
+    t.g.recompute();
+    assert_eq!(t.pt(elder), (1, 1));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 19);
+}
+
+#[test]
 fn damage_to_a_creature_that_phased_out_isnt_dealt() {
     cr!("702.26b", "506.4");
     supported("Inferno Elemental");
