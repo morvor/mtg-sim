@@ -22,7 +22,7 @@ fn tokens_when_a_land_enters() {
             let f = t.hand(P0, "Forest");
             t.play_land(P0, f).unwrap();
             t.resolve_all();
-            let first = only(t, P0, 1, "2/2 green Bird creature", &[])[0];
+            let first = only(t, P0, 1, "2/2 green Bird creature +1", &[])[0];
             etb(t, P1, "Forest");
             assert_eq!(t.pt(first), (2, 2), "a land you control");
             etb(t, P0, "Forest");
@@ -32,15 +32,17 @@ fn tokens_when_a_land_enters() {
             assert_eq!(t.pt(first), (3, 2), "the Bird's own landfall");
             assert_eq!(t.pt(second), (2, 2), "it entered after the land");
             next_turn(t);
-            only(t, P0, 2, "2/2 green Bird creature", &[]);
+            only(t, P0, 2, "2/2 green Bird creature +1", &[]);
         }),
         // "Landfall — Whenever a land you control enters, you may pay {2}{R}. If you do,
         // create a 3/1 red Elemental creature token with trample and haste. Exile that
         // token at the beginning of the next end step."
         ("Akoum Stonewaker", |t, n| {
+            cr!("513.2", "603.7a", "603.7b");
             ruling!("Akoum Stonewaker", "A landfall ability doesn't trigger if a permanent already on the battlefield becomes a land.");
             t.battlefield(P0, n);
             t.lands(P0, "Mountain", 3);
+            t.lands(P1, "Mountain", 3);
             etb(t, P1, "Forest");
             let b = etb(t, P0, "Grizzly Bears");
             let song = t.battlefield(P0, "Song of the Dryads");
@@ -54,7 +56,13 @@ fn tokens_when_a_land_enters() {
             assert_eq!(untapped(t, P0, "Mountain"), 3);
             t.answer_yes(P0, true);
             etb(t, P0, "Plains");
-            assert_eq!(untapped(t, P0, "Mountain"), 0, "paid {{2}}{{R}}");
+            assert_eq!(
+                (untapped(t, P0, "Mountain"), untapped(t, P0, "Plains")),
+                (0, 2),
+                "paid {{2}}{{R}}"
+            );
+            assert!(!tapped(t, b), "no more than that");
+            only_asked(t, P0);
             let e = only(
                 t,
                 P0,
@@ -68,6 +76,32 @@ fn tokens_when_a_land_enters() {
             p0_end(t);
             assert_eq!(ntok(t, P0), 0);
             assert_eq!(went_to(t, e), Some(Zone::Exile), "exiled");
+            t.advance_to(P1, Step::End);
+            t.settle();
+            assert_eq!(t.stack_len(), 0, "only at the next end step");
+            // Created during an opponent's turn: the next end step is that turn's.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.lands(P0, "Mountain", 3);
+            next_main(&mut t2, P1);
+            t2.answer_yes(P0, true);
+            etb(&mut t2, P0, "Plains");
+            assert_eq!(ntok(&t2, P0), 1);
+            t2.advance_to(P1, Step::End);
+            t2.resolve_all();
+            assert_eq!(ntok(&t2, P0), 0, "the next end step");
+            // Created during an end step: the next turn's (CR 513.2).
+            let mut t3 = TestGame::new(2);
+            t3.battlefield(P0, n);
+            t3.lands(P0, "Mountain", 3);
+            t3.advance_to(P1, Step::End);
+            t3.answer_yes(P0, true);
+            etb(&mut t3, P0, "Plains");
+            t3.advance_to(P0, Step::PrecombatMain);
+            assert_eq!(ntok(&t3, P0), 1);
+            t3.advance_to(P0, Step::End);
+            t3.resolve_all();
+            assert_eq!(ntok(&t3, P0), 0);
         }),
     ]);
 }
@@ -93,9 +127,12 @@ fn tokens_when_an_artifact_or_enchantment_enters() {
             let ring = etb(t, P0, "Sol Ring");
             let ms = t.named_on_battlefield("Munitions");
             assert_eq!((ms.len(), ntok(t, P0)), (1, 2), "one Munitions");
-            check_token(t, ms[0], "colorless artifact", &[]);
+            check_token(t, ms[0], "colorless artifact +1 named Munitions", &[]);
             let mine = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
+            let other = t.battlefield(P0, "Sol Ring");
+            bounce(t, other);
+            assert!(target_choices(t, P0).is_empty(), "another permanent left");
             t.answer_targets(P0, &[obj(theirs)]);
             bounce(t, ms[0]);
             let o = last_targets(t);
@@ -111,6 +148,7 @@ fn tokens_when_an_artifact_or_enchantment_enters() {
         ("Replication Specialist", |t, n| {
             t.battlefield(P0, n);
             t.lands(P0, "Island", 4);
+            t.lands(P1, "Island", 2);
             etb(t, P1, "Sol Ring");
             etb(t, P0, "Grizzly Bears");
             assert_eq!(yn(t), 0, "an opponent's artifact; a creature");
@@ -118,9 +156,8 @@ fn tokens_when_an_artifact_or_enchantment_enters() {
             let ring = etb(t, P0, "Sol Ring");
             assert_eq!(yn(t), 1, "the token copy entering doesn't trigger it");
             assert_eq!(untapped(t, P0, "Island"), 2, "paid {{1}}{{U}}");
-            let copy = only(t, P0, 1, "colorless artifact", &[])[0];
+            let copy = only(t, P0, 1, "colorless artifact +1 named Sol Ring", &[])[0];
             assert_ne!(copy, ring);
-            assert_eq!(t.obj_now(copy).chars.name, "Sol Ring");
             assert_eq!(t.obj_now(copy).chars.mana_value(), 1);
             t.activate(P0, copy, 0, &[]).expect("{T}: Add {C}{C}");
             assert_eq!(t.g.player(P0).mana_pool.count(ManaType::C), 2);
@@ -129,6 +166,7 @@ fn tokens_when_an_artifact_or_enchantment_enters() {
             etb(t, P0, "Memnite");
             assert_eq!((yn(t), ntok(t, P0)), (2, 1), "declined");
             assert_eq!(untapped(t, P0, "Island"), 4);
+            only_asked(t, P0);
         }),
         // "Whenever another artifact you control enters, create a 2/2 colorless Robot
         // artifact creature token. This ability triggers only once each turn."
@@ -240,6 +278,7 @@ fn tokens_when_a_creature_enters() {
             etb(t, P0, "Grizzly Bears");
             let u = tokens(t, P0, "Unicorn");
             assert_eq!((u.len(), ntok(t, P0)), (1, 3), "nor for the Unicorn");
+            assert_eq!(ntok(t, P1), 0);
             check_token(t, u[0], "2/2 white Unicorn creature", &[]);
         }),
         // "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon
@@ -271,6 +310,7 @@ fn tokens_when_a_creature_enters() {
             etb(t, P0, n);
             etb(t, P1, "Ant-Man, Scott Lang");
             let b = etb(t, P0, "Grizzly Bears");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             p0_casts(t, "Lightning Bolt", &[pl(P1)]);
             assert_eq!(tokens(t, P0, "Hero").len(), 1);
             assert!(
@@ -280,7 +320,7 @@ fn tokens_when_a_creature_enters() {
             mode(t, 0);
             let h = etb(t, P0, "Ant-Man, Scott Lang");
             let s = tokens(t, P0, "Soldier");
-            assert_eq!((s.len(), ntok(t, P0)), (1, 2));
+            assert_eq!((s.len(), ntok(t, P0), ntok(t, P1)), (1, 2, 0));
             check_token(t, s[0], "1/1 white Soldier creature", &[]);
             assert_eq!(t.pt(b), (2, 2), "one mode");
             let theirs = t.battlefield(P1, "Grizzly Bears");
@@ -292,6 +332,8 @@ fn tokens_when_a_creature_enters() {
                 assert_eq!(t.pt(c), pt);
             }
             assert_eq!(t.pt(theirs), (2, 2), "creatures you control");
+            crew(t, copter, &[b]);
+            assert_eq!(t.pt(copter), (3, 3), "it wasn't a creature");
             next_turn(t);
             assert_eq!((t.pt(b), t.pt(s[0])), ((2, 2), (1, 1)), "until end of turn");
         }),
@@ -310,9 +352,14 @@ fn tokens_when_a_creature_dies() {
             let r = t.battlefield(P0, "Sol Ring");
             kill(t, ts[0]);
             kill(t, r);
-            t.g.exile_object(ts[1], None);
-            t.resolve_all();
-            assert_eq!((t.life(P0), ntok(t, P0)), (20, 0), "a token; an artifact");
+            exile(t, ts[1]);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            exile(t, b);
+            assert_eq!(
+                (t.life(P0), ntok(t, P0)),
+                (20, 0),
+                "a token; an artifact; exiled"
+            );
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P1, "Grizzly Bears");
             wrath(t, &[a, b]);
@@ -332,7 +379,13 @@ fn tokens_when_a_creature_dies() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let r = t.battlefield(P0, "Sol Ring");
             wrath(t, &[theirs, r]);
-            assert_eq!(ntok(t, P0), 0, "an opponent's creature; an artifact");
+            let ex = t.battlefield(P0, "Grizzly Bears");
+            exile(t, ex);
+            assert_eq!(
+                ntok(t, P0),
+                0,
+                "an opponent's creature; an artifact; exiled"
+            );
             let b = t.battlefield(P0, "Grizzly Bears");
             kill(t, b);
             let s = only(t, P0, 1, "1/1 white Spirit creature", &[K::Flying])[0];
@@ -347,14 +400,18 @@ fn tokens_when_a_creature_dies() {
             let plain = t.battlefield(P0, "Grizzly Bears");
             let stunned = t.battlefield(P0, "Hill Giant");
             t.g.add_counters(obj(stunned), "stun", 1, None);
+            let ring = with_p1p1(t, P0, "Sol Ring", 1);
             p0_casts(t, "Raise the Alarm", &[]);
             let ts = all_tokens(t, P0);
             t.g.add_counters(obj(ts[0]), "+1/+1", 1, None);
-            wrath(t, &[theirs, plain, stunned, ts[0], ts[1]]);
+            wrath(t, &[theirs, plain, stunned, ring, ts[0], ts[1]]);
+            assert_eq!(departures(t), 6);
+            let ex = with_p1p1(t, P0, "Grizzly Bears", 1);
+            exile(t, ex);
             assert_eq!(
                 ntok(t, P0),
                 0,
-                "an opponent's; without a counter; another counter; a token"
+                "an opponent's; without a counter; another counter; an artifact; a token; exiled"
             );
             let a = with_p1p1(t, P0, "Grizzly Bears", 1);
             let plain = t.battlefield(P0, "Grizzly Bears");
@@ -371,12 +428,19 @@ fn tokens_when_a_creature_dies() {
             let home = t.battlefield(P0, "Hill Giant");
             let bl = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P1, "Hill Giant");
-            declare(t, &[(att, pl(P1))]);
-            block(t, P1, &[(bl, att)]);
+            let (att2, bl2) = (
+                t.battlefield(P0, "Hill Giant"),
+                t.battlefield(P1, "Hill Giant"),
+            );
+            declare(t, &[(att, pl(P1)), (att2, pl(P1))]);
+            block(t, P1, &[(bl, att), (bl2, att2)]);
             go_to(t, Step::DeclareBlockers);
             assert!(t.g.is_blocking(bl));
             wrath(t, &[home, idle]);
             assert_eq!(ntok(t, P0), 0, "neither attacking nor blocking");
+            exile(t, bl2);
+            exile(t, att2);
+            assert_eq!(ntok(t, P0), 0, "exiled");
             kill(t, bl);
             only(t, P0, 1, zombie, &[]);
             kill(t, att);
@@ -406,10 +470,16 @@ fn tokens_when_a_creature_dies() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let r = t.battlefield(P0, "Sol Ring");
             wrath(t, &[theirs, r]);
-            assert_eq!(ntok(t, P0), 0, "an opponent's creature; an artifact");
+            let ex = t.battlefield(P0, "Grizzly Bears");
+            exile(t, ex);
+            assert_eq!(
+                ntok(t, P0),
+                0,
+                "an opponent's creature; an artifact; exiled"
+            );
             let b = t.battlefield(P0, "Grizzly Bears");
             kill(t, b);
-            let s = only(t, P0, 1, "1/1 colorless Eldrazi Scion creature", &[])[0];
+            let s = only(t, P0, 1, "1/1 colorless Eldrazi Scion creature +1", &[])[0];
             sac_for_c(t, s);
             t.resolve_all();
             assert_eq!(ntok(t, P0), 0, "a token");
@@ -424,7 +494,9 @@ fn tokens_when_a_creature_dies() {
             let mut dead = all_tokens(t, P0);
             dead.push(t.battlefield(P0, "Sol Ring"));
             wrath(t, &dead);
-            assert_eq!(ntok(t, P0), 0, "tokens; an artifact");
+            let ex = t.battlefield(P0, "Grizzly Bears");
+            exile(t, ex);
+            assert_eq!(ntok(t, P0), 0, "tokens; an artifact; exiled");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             kill(t, theirs);
             let z = only(t, P0, 1, "2/2 black Zombie creature", &[K::Decayed])[0];
@@ -456,10 +528,12 @@ fn tokens_when_a_creature_dies() {
             dead.push(t.battlefield(P1, "Grizzly Bears"));
             dead.push(t.battlefield(P0, "Sol Ring"));
             wrath(t, &dead);
+            let ex = t.battlefield(P0, "Grizzly Bears");
+            exile(t, ex);
             assert_eq!(
                 ntok(t, P0),
                 0,
-                "tokens; an opponent's creature; an artifact"
+                "tokens; an opponent's creature; an artifact; exiled"
             );
             let a = t.battlefield(P0, "Grizzly Bears");
             kill(t, a);
@@ -560,6 +634,7 @@ fn tokens_when_it_or_another_enters() {
         // If you do, create a 1/1 green Plant creature token."
         ("Grovetender Druids", |t, n| {
             t.lands(P0, "Wastes", 3);
+            t.lands(P1, "Wastes", 1);
             t.answer_yes(P0, true);
             etb(t, P0, n);
             only(t, P0, 1, "1/1 green Plant creature", &[]);
@@ -573,6 +648,7 @@ fn tokens_when_it_or_another_enters() {
             t.answer_yes(P0, false);
             etb(t, P0, "Expedition Envoy");
             assert_eq!((yn(t), ntok(t, P0)), (3, 2), "declined");
+            only_asked(t, P0);
             assert_eq!(untapped(t, P0, "Wastes"), 1);
             ruling!("Grovetender Druids", "that ability will trigger once for each of those creatures and once for the creature with the ability itself.");
             let mut t2 = TestGame::new(2);
@@ -588,6 +664,7 @@ fn tokens_when_it_or_another_enters() {
         ("Jedit Ojanen, Mercenary", |t, n| {
             cr!("702.14c");
             t.lands(P0, "Forest", 3);
+            t.battlefield(P1, "Tranquil Thicket");
             t.answer_yes(P0, true);
             etb(t, P0, n);
             let c = only(t, P0, 1, "2/2 green Cat Warrior creature", &[K::Landwalk])[0];
@@ -604,7 +681,8 @@ fn tokens_when_it_or_another_enters() {
             etb(t, P0, "Sivitri Scarzam");
             assert_eq!((yn(t), ntok(t, P0)), (3, 2), "declined");
             assert_eq!(untapped(t, P0, "Forest"), 1);
-            // Forestwalk: it can't be blocked once P1 controls a Forest.
+            only_asked(t, P0);
+            // Forestwalk: it can't be blocked once P1 controls a Forest (not another land).
             let bl = t.battlefield(P1, "Grizzly Bears");
             declare(t, &[(c, pl(P1))]);
             t.g.objects[c.0 as usize].summoning_sick = false;
@@ -617,16 +695,16 @@ fn tokens_when_it_or_another_enters() {
         // 3/3 colorless Phyrexian Golem artifact creature tokens, where X is the number of
         // opponents you have. Golems you control have indestructible."
         ("Darksteel Splicer", |t, n| {
-            *t = TestGame::new(3);
+            *t = TestGame::new(4);
             let golem = "3/3 colorless Phyrexian Golem artifact creature";
             etb(t, P0, n);
             // The tokens are Phyrexians too, but tokens.
-            only(t, P0, 2, golem, &[K::Indestructible]);
+            only(t, P0, 3, golem, &[K::Indestructible]);
             etb(t, P1, "Phyrexian Walker");
             etb(t, P0, "Grizzly Bears");
-            assert_eq!(ntok(t, P0) + ntok(t, P1), 2, "an opponent's; a Bear");
+            assert_eq!(ntok(t, P0) + ntok(t, P1), 3, "an opponent's; a Bear");
             etb(t, P0, "Phyrexian Walker");
-            only(t, P0, 4, golem, &[K::Indestructible]);
+            only(t, P0, 6, golem, &[K::Indestructible]);
         }),
     ]);
 }
@@ -645,10 +723,12 @@ fn tokens_when_it_or_another_dies() {
             let b = t.battlefield(P1, "Hill Giant");
             let r = t.battlefield(P0, "Hedron Archive");
             wrath(t, &[a, b, r]);
+            let ex = t.battlefield(P0, "Hill Giant");
+            exile(t, ex);
             assert_eq!(
                 ntok(t, P0) + ntok(t, P1),
                 0,
-                "mana value 3; an opponent's; a noncreature with mana value 4"
+                "mana value 3; an opponent's; a noncreature with mana value 4; exiled"
             );
             let b = t.battlefield(P0, "Hill Giant");
             kill(t, b);
@@ -659,6 +739,16 @@ fn tokens_when_it_or_another_dies() {
             // Itself.
             kill(t, c);
             only(t, P0, 6, citizen, &[]);
+            // Itself, whatever its mana value: 3, with a Sea-Dasher Octopus on top of it.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let ch = t2.battlefield(P0, "Amoeboid Changeling");
+            act(&mut t2, P0, ch, "loses all creature types", &[obj(c)]).unwrap();
+            t2.resolve_all();
+            mutate(&mut t2, "Sea-Dasher Octopus", "Island", 2, c, true);
+            assert_eq!(t2.obj_now(c).chars.mana_value(), 3);
+            kill(&mut t2, c);
+            only(&t2, P0, 2, citizen, &[]);
         }),
         // "Flying. Whenever Millicent or another nontoken Spirit you control dies or deals
         // combat damage to a player, create a 1/1 white Spirit creature token with flying."
@@ -670,14 +760,23 @@ fn tokens_when_it_or_another_dies() {
             let bear = t.battlefield(P0, "Grizzly Bears");
             let pw = t.battlefield(P1, "Chandra Nalaar");
             let theirs = t.battlefield(P1, "Gnarled Mass");
+            for x in [c, g] {
+                assert_eq!(damage_triggers(t, x, pl(P0), true), 1, "a player");
+            }
             swing(t, &[(bear, pl(P1)), (c, obj(pw))]);
             assert_eq!(t.life(P1), 18);
-            ping(t, P0, pl(P1), 1);
+            t.g.deal_damage(c, obj(theirs), 1, true);
+            t.g.deal_damage(c, pl(P1), 1, false);
+            t.resolve_all();
+            assert_eq!((damage(t, theirs), t.life(P1)), (1, 17));
             wrath(t, &[bear, theirs]);
+            let ex = t.battlefield(P0, "Gnarled Mass");
+            exile(t, ex);
             assert_eq!(
                 ntok(t, P0) + ntok(t, P1),
                 0,
-                "a Bear; damage to a planeswalker; noncombat damage; an opponent's Spirit"
+                "a Bear; damage to a planeswalker or a creature; noncombat damage; an \
+                 opponent's Spirit; exiled"
             );
             next_main(t, P1);
             let theirs = t.battlefield(P1, "Gnarled Mass");
@@ -708,7 +807,13 @@ fn tokens_when_it_or_another_dies() {
             dead.push(t.battlefield(P1, "Highborn Vampire"));
             dead.push(t.battlefield(P0, "Grizzly Bears"));
             wrath(t, &dead);
-            assert_eq!(ntok(t, P0), 0, "tokens; an opponent's Vampire; a Bear");
+            let ex = t.battlefield(P0, "Highborn Vampire");
+            exile(t, ex);
+            assert_eq!(
+                ntok(t, P0),
+                0,
+                "tokens; an opponent's Vampire; a Bear; exiled"
+            );
             let v = t.battlefield(P0, "Highborn Vampire");
             kill(t, v);
             let ts = treasures(t, P0, 1);
@@ -730,9 +835,11 @@ fn tokens_when_it_or_another_dies() {
             dead.push(t.battlefield(P1, "Warpath Ghoul"));
             dead.push(t.battlefield(P0, "Grizzly Bears"));
             wrath(t, &dead);
+            let ex = t.battlefield(P0, "Warpath Ghoul");
+            exile(t, ex);
             assert!(
                 target_choices(t, P0).is_empty(),
-                "tokens; an opponent's; a Bear"
+                "tokens; an opponent's; a Bear; exiled"
             );
             t.answer_targets(P0, &[pl(P1)]);
             let z = t.battlefield(P0, "Warpath Ghoul");
@@ -758,7 +865,9 @@ fn tokens_when_it_or_another_dies() {
             let theirs = t.battlefield(P1, "Warpath Ghoul");
             let b = t.battlefield(P0, "Grizzly Bears");
             wrath(t, &[theirs, b]);
-            assert_eq!(ntok(t, P0), 0, "an opponent's Zombie; a Bear");
+            let ex = t.battlefield(P0, "Warpath Ghoul");
+            exile(t, ex);
+            assert_eq!(ntok(t, P0), 0, "an opponent's Zombie; a Bear; exiled");
             let z = t.battlefield(P0, "Warpath Ghoul");
             kill(t, z);
             let z = only(t, P0, 1, "2/2 black Zombie creature", &[])[0];

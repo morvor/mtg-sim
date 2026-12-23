@@ -21,69 +21,25 @@ pub enum Outcome {
 }
 
 /// (A): build our game from Arena's state and compare every real permanent's
-/// characteristics (power/toughness, card types, supertypes, subtypes, colors).
+/// characteristics (power/toughness, card types, supertypes, subtypes, colors, keywords)
+/// and controller.
+#[cfg(test)]
 pub fn static_check(s: &ArenaState, cards: &CardMap) -> Outcome {
-    let b = match build::build(s, cards) {
+    static_check_with(s, cards, &mut 0)
+}
+
+/// [`static_check`], also counting in `outdated` the permanents whose creature types were
+/// brought up to date first ([`build::update_subtypes`]).
+pub fn static_check_with(s: &ArenaState, cards: &CardMap, outdated: &mut usize) -> Outcome {
+    let mut b = match build::build(s, cards) {
         Ok(b) => b,
         Err(e) => return Outcome::Skipped(e),
     };
-    let mut compared = 0;
-    let mut diffs = Vec::new();
-    for (id, p) in &b.placed {
-        let Placed::Real { name, .. } = p else {
-            continue;
-        };
-        if p.derived() {
-            continue;
-        }
-        let o = &s.objects[id];
-        let ours = our_chars(&b.t, b.ours[id]);
-        let mut theirs = arena_chars(o);
-        let mut mine = ours.clone();
-        // Our "every creature type" (changeling) isn't a list of subtypes.
-        if b.t.g.obj(b.ours[id]).chars.all_creature_types {
-            theirs.subtypes.clear();
-            mine.subtypes.clear();
-        }
-        if let Some(r) = b.uncertain_pt.get(id) {
-            let _ = r;
-            theirs.power = None;
-            theirs.toughness = None;
-            mine.power = None;
-            mine.toughness = None;
-        }
-        // Arena sends power/toughness for noncreatures too (a Vehicle's printed P/T).
-        if !theirs.types.contains("Creature") && !mine.types.contains("Creature") {
-            theirs.power = None;
-            theirs.toughness = None;
-            mine.power = None;
-            mine.toughness = None;
-        }
-        compared += 1;
-        let mut d = Vec::new();
-        if theirs.power != mine.power || theirs.toughness != mine.toughness {
-            d.push(format!(
-                "P/T Arena {}/{} ours {}/{}",
-                opt(theirs.power),
-                opt(theirs.toughness),
-                opt(mine.power),
-                opt(mine.toughness)
-            ));
-        }
-        for (what, a, m) in [
-            ("types", &theirs.types, &mine.types),
-            ("supertypes", &theirs.supertypes, &mine.supertypes),
-            ("subtypes", &theirs.subtypes, &mine.subtypes),
-            ("colors", &theirs.colors, &mine.colors),
-        ] {
-            if a != m {
-                d.push(format!("{what} Arena {a:?} ours {m:?}"));
-            }
-        }
-        if !d.is_empty() {
-            diffs.push(format!("{name}: {}", d.join("; ")));
-        }
+    let combat = arena_combat(s);
+    if !combat.attackers.is_empty() {
+        set_combat(&mut b, s, &combat);
     }
+    let (compared, diffs) = compare_permanents(&b, s, outdated);
     if compared == 0 {
         return Outcome::Skipped("no real permanents".into());
     }
@@ -92,6 +48,184 @@ pub fn static_check(s: &ArenaState, cards: &CardMap) -> Outcome {
     } else {
         Outcome::Diverged { compared, diffs }
     }
+}
+
+/// Compares the characteristics of every real permanent, as Arena has them in `s` and as
+/// our game `b` built from it computes them: the number of permanents compared, and what
+/// differs.
+fn compare_permanents(b: &Built, s: &ArenaState, outdated: &mut usize) -> (usize, Vec<String>) {
+    let mut compared = 0;
+    let mut diffs = Vec::new();
+    for (id, p) in &b.placed {
+        if !matches!(p, Placed::Real { .. }) || p.derived() {
+            continue;
+        }
+        compared += 1;
+        let (d, old) = differences(b, s, *id);
+        *outdated += old as usize;
+        if !d.is_empty() {
+            diffs.push(format!("{}: {}", b.name(*id), d.join("; ")));
+        }
+    }
+    (compared, diffs)
+}
+
+/// What differs between Arena's characteristics of a permanent and ours, and whether its
+/// creature types had to be brought up to date first ([`build::update_subtypes`]).
+fn differences(b: &Built, s: &ArenaState, id: u32) -> (Vec<String>, bool) {
+    let mut theirs = arena_chars(&s.objects[&id]);
+    let mut mine = our_chars(&b.t, b.ours[&id]);
+    let (subtypes, old) = build::update_subtypes(&theirs.subtypes, &mine.subtypes, s.older);
+    theirs.subtypes = subtypes;
+    // Arena sends power/toughness for noncreatures too (a Vehicle's printed P/T).
+    let creature = theirs.types.contains("Creature") || mine.types.contains("Creature");
+    if b.uncertain_pt.contains_key(&id) || !creature {
+        for c in [&mut theirs, &mut mine] {
+            c.power = None;
+            c.toughness = None;
+        }
+    }
+    let mut d = Vec::new();
+    if theirs.power != mine.power || theirs.toughness != mine.toughness {
+        d.push(format!(
+            "P/T Arena {}/{} ours {}/{}",
+            opt(theirs.power),
+            opt(theirs.toughness),
+            opt(mine.power),
+            opt(mine.toughness)
+        ));
+    }
+    for (what, a, m) in [
+        ("types", &theirs.types, &mine.types),
+        ("supertypes", &theirs.supertypes, &mine.supertypes),
+        ("subtypes", &theirs.subtypes, &mine.subtypes),
+        ("colors", &theirs.colors, &mine.colors),
+        ("keywords", &theirs.keywords, &mine.keywords),
+    ] {
+        if a != m {
+            d.push(format!("{what} Arena {a:?} ours {m:?}"));
+        }
+    }
+    let controller = obj::u(&s.objects[&id], "controllerSeatId").and_then(seat_player);
+    let ours = Some(b.t.g.obj(b.ours[&id]).controller);
+    if controller != ours {
+        d.push(format!("controller Arena {controller:?} ours {ours:?}"));
+    }
+    (d, old)
+}
+
+/// Combat as Arena's objects have it.
+#[derive(Default)]
+struct ArenaCombat {
+    /// The attacker, and the player (by seat) or permanent it attacks.
+    attackers: Vec<(u32, u32)>,
+    /// The blocker, and the attackers it blocks.
+    blockers: Vec<(u32, Vec<u32>)>,
+}
+
+fn arena_combat(s: &ArenaState) -> ArenaCombat {
+    let mut c = ArenaCombat::default();
+    for id in s.battlefield() {
+        let o = &s.objects[&id];
+        let is = |k: &str, v: &str| o.get(k).and_then(|x| x.as_str()) == Some(v);
+        if is("attackState", "AttackState_Attacking") {
+            let tgt = o
+                .get("attackInfo")
+                .and_then(|i| i.get("targetId"))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            c.attackers.push((id, tgt));
+        }
+        if is("blockState", "BlockState_Blocking") {
+            let ats: Vec<u32> = o
+                .get("blockInfo")
+                .and_then(|i| i.get("attackerIds"))
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_u64())
+                .map(|x| x as u32)
+                .collect();
+            c.blockers.push((id, ats));
+        }
+    }
+    c
+}
+
+/// Our object or player for one of Arena's ids or seats.
+fn to_entity(b: &Built, s: &ArenaState, x: u32) -> Option<Entity> {
+    if let Some(o) = b.ours.get(&x) {
+        Some(Entity::Object(*o))
+    } else if !s.objects.contains_key(&x) {
+        seat_player(x).map(Entity::Player)
+    } else {
+        None
+    }
+}
+
+/// Puts our game in Arena's combat.
+fn set_combat(b: &mut Built, s: &ArenaState, c: &ArenaCombat) {
+    {
+        let g = &mut b.t.g;
+        let ap = g.turn.active;
+        let combat = g.combat.get_or_insert_with(Default::default);
+        combat.attacking_player = Some(ap);
+        combat.attacking_players = vec![ap];
+        combat.defending_players = vec![PlayerId(1 - ap.0)];
+        combat.attackers_declared = true;
+        combat.blockers_declared = !matches!(s.turn.step_name().as_str(), "DeclareAttack");
+        combat.any_attackers = true;
+    }
+    for (a, tgt) in &c.attackers {
+        let Some(our) = b.ours.get(a).copied() else {
+            continue;
+        };
+        // A planeswalker or battle that left the battlefield is no longer attacked
+        // (CR 506.4c).
+        let target = to_entity(b, s, *tgt);
+        let bl: Vec<ObjectId> = (c.blockers.iter().filter(|(_, ats)| ats.contains(a)))
+            .filter_map(|(x, _)| b.ours.get(x).copied())
+            .collect();
+        let blocked = !bl.is_empty()
+            || s.objects[a].get("blockState").and_then(|v| v.as_str())
+                == Some("BlockState_Blocked");
+        let defending = match target {
+            Some(Entity::Player(p)) => p,
+            _ => PlayerId(1 - b.t.g.turn.active.0),
+        };
+        let combat = b.t.g.combat.as_mut().unwrap();
+        combat.attackers.push(mtg_engine::combat::AttackerInfo {
+            id: our,
+            target,
+            original_target: target,
+            declared: true,
+            blocked,
+            blockers: bl,
+            band: None,
+            defending_player: Some(defending),
+        });
+        combat.declared_attackers.extend(target.map(|t| (our, t)));
+    }
+    for (x, ats) in &c.blockers {
+        let Some(our) = b.ours.get(x).copied() else {
+            continue;
+        };
+        let blocking: Vec<ObjectId> = ats.iter().filter_map(|a| b.ours.get(a).copied()).collect();
+        let combat = b.t.g.combat.as_mut().unwrap();
+        for a in &blocking {
+            combat.block_history.push((our, *a));
+        }
+        combat.blockers.push(mtg_engine::combat::BlockerInfo {
+            id: our,
+            blocking,
+            declared: true,
+        });
+        combat.declared_blockers.push(our);
+    }
+    // Characteristics that depend on attacking or blocking are right from here on.
+    b.t.g.dirty = true;
+    b.t.g.recompute();
+    b.take_arena_pt(s);
 }
 
 fn opt(x: Option<i64>) -> String {
@@ -209,51 +343,31 @@ pub fn combat_check_with(
         Ok(b) => b,
         Err(e) => return Outcome::Skipped(e),
     };
-    // Combat as Arena has it.
-    let mut attackers: Vec<(u32, u32)> = Vec::new(); // (attacker, target id/seat)
-    let mut blockers: Vec<(u32, Vec<u32>)> = Vec::new();
-    for id in pre.battlefield() {
-        let o = &pre.objects[&id];
-        let a = o.get("attackState").and_then(|v| v.as_str()).unwrap_or("");
-        if a == "AttackState_Attacking" {
-            let tgt = o
-                .get("attackInfo")
-                .and_then(|i| i.get("targetId"))
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0) as u32;
-            attackers.push((id, tgt));
-        }
-        let bl = o.get("blockState").and_then(|v| v.as_str()).unwrap_or("");
-        if bl == "BlockState_Blocking" {
-            let ats: Vec<u32> = o
-                .get("blockInfo")
-                .and_then(|i| i.get("attackerIds"))
-                .and_then(|v| v.as_array())
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_u64())
-                .map(|x| x as u32)
-                .collect();
-            blockers.push((id, ats));
-        }
-    }
+    let combat = arena_combat(pre);
+    let ArenaCombat {
+        attackers,
+        blockers,
+    } = &combat;
     if attackers.is_empty() {
         return Outcome::Skipped("no attackers in Arena's state".into());
     }
-    for id in attackers
-        .iter()
-        .map(|(a, _)| *a)
+    let fighting: Vec<u32> = (attackers.iter().map(|(a, _)| *a))
         .chain(blockers.iter().map(|(b, _)| *b))
-    {
+        .collect();
+    for &id in &fighting {
         if !b.is_real(id) {
             return Outcome::Skipped(format!(
                 "combatant not reproduced ({})",
                 reason_kind(&reason(&b, id))
             ));
         }
-        if let Some(r) = b.uncertain_pt.get(&id) {
-            return Outcome::Skipped(format!("combatant's P/T uncertain ({})", reason_kind(r)));
-        }
+    }
+    let foreign_replacement = pre
+        .persistent
+        .values()
+        .any(|a| a.is("ReplacementEffect") && !a.affector.is_some_and(|x| b.is_real(x)));
+    if foreign_replacement {
+        return Outcome::Skipped("a replacement effect we don't have".into());
     }
     for (id, p) in &b.placed {
         if let Placed::Proxy { reason } = p {
@@ -269,71 +383,21 @@ pub fn combat_check_with(
             }
         }
     }
-    let to_entity = |b: &Built, x: u32| -> Option<Entity> {
-        if let Some(o) = b.ours.get(&x) {
-            Some(Entity::Object(*o))
-        } else if !pre.objects.contains_key(&x) {
-            seat_player(x).map(Entity::Player)
-        } else {
-            None
-        }
-    };
-    {
-        let g = &mut b.t.g;
-        let ap = g.turn.active;
-        let combat = g.combat.get_or_insert_with(Default::default);
-        combat.attacking_player = Some(ap);
-        combat.attacking_players = vec![ap];
-        combat.defending_players = vec![PlayerId(1 - ap.0)];
-        combat.attackers_declared = true;
-        combat.blockers_declared = true;
-        combat.any_attackers = true;
+    set_combat(&mut b, &pre_for_build, &combat);
+    // A token with a card's id may be a copy with exceptions (CR 707.9): it can be itself
+    // only if its characteristics are the card's.
+    let odd_copy = b.placed.iter().any(|(id, p)| {
+        matches!(p, Placed::Real { copy: true, .. }) && !differences(&b, pre, *id).0.is_empty()
+    });
+    if odd_copy {
+        return Outcome::Skipped("a token copy with exceptions".into());
     }
-    for (a, tgt) in &attackers {
-        let Some(target) = to_entity(&b, *tgt) else {
-            return Outcome::Skipped("attack target not reproduced".into());
-        };
-        let our = b.ours[a];
-        let bl: Vec<ObjectId> = blockers
-            .iter()
-            .filter(|(_, ats)| ats.contains(a))
-            .map(|(x, _)| b.ours[x])
-            .collect();
-        let blocked = !bl.is_empty()
-            || pre.objects[a].get("blockState").and_then(|v| v.as_str())
-                == Some("BlockState_Blocked");
-        let defending = match target {
-            Entity::Player(p) => p,
-            Entity::Object(o) => b.t.g.obj(o).controller,
-        };
-        let g = &mut b.t.g;
-        let combat = g.combat.as_mut().unwrap();
-        combat.attackers.push(mtg_engine::combat::AttackerInfo {
-            id: our,
-            target: Some(target),
-            original_target: Some(target),
-            declared: true,
-            blocked,
-            blockers: bl,
-            band: None,
-            defending_player: Some(defending),
-        });
-        combat.declared_attackers.push((our, target));
+    let (mut compared, mut diffs) = compare_permanents(&b, pre, &mut 0);
+    for d in &mut diffs {
+        d.insert_str(0, "before damage: ");
     }
-    for (x, ats) in &blockers {
-        let our = b.ours[x];
-        let blocking: Vec<ObjectId> = ats.iter().filter_map(|a| b.ours.get(a).copied()).collect();
-        let g = &mut b.t.g;
-        let combat = g.combat.as_mut().unwrap();
-        for a in &blocking {
-            combat.block_history.push((our, *a));
-        }
-        combat.blockers.push(mtg_engine::combat::BlockerInfo {
-            id: our,
-            blocking,
-            declared: true,
-        });
-        combat.declared_blockers.push(our);
+    if fighting.iter().any(|x| b.uncertain_pt.contains_key(x)) {
+        features.push("P/T taken from Arena");
     }
     if start == Step::FirstStrikeDamage {
         let g = &mut b.t.g;
@@ -358,9 +422,10 @@ pub fn combat_check_with(
     for a in d.window.iter().filter(|a| a.is("DamageDealt")) {
         let n = a.int("damage").unwrap_or(0);
         for r in &a.affected {
-            if let (Some(src), Some(e)) =
-                (a.affector.and_then(|s| b.ours.get(&s)), to_entity(&b, *r))
-            {
+            if let (Some(src), Some(e)) = (
+                a.affector.and_then(|s| b.ours.get(&s)),
+                to_entity(&b, pre, *r),
+            ) {
                 plan.entry(*src).or_default().push((e, obj::count(n)));
             }
         }
@@ -369,8 +434,8 @@ pub fn combat_check_with(
     // the step came from the one creature in combat with it, if only one is.
     if plan.is_empty() {
         let mut foes: HashMap<u32, Vec<u32>> = HashMap::new();
-        for (a, _) in &attackers {
-            for (x, ats) in &blockers {
+        for (a, _) in attackers {
+            for (x, ats) in blockers {
                 if ats.contains(a) {
                     foes.entry(*a).or_default().push(*x);
                     foes.entry(*x).or_default().push(*a);
@@ -389,7 +454,7 @@ pub fn combat_check_with(
                 continue;
             };
             let after = after.get("damage").and_then(|v| v.as_i64()).unwrap_or(0);
-            if let (Some(s), Some(e)) = (b.ours.get(src), to_entity(&b, *x)) {
+            if let (Some(s), Some(e)) = (b.ours.get(src), to_entity(&b, pre, *x)) {
                 plan.entry(*s)
                     .or_default()
                     .push((e, obj::count(after.saturating_sub(before))));
@@ -427,7 +492,8 @@ pub fn combat_check_with(
             && g.turn.stage == Stage::Priority
     });
     if !reached {
-        return Outcome::Skipped("our game didn't reach a combat damage step".into());
+        diffs.push("our game didn't reach a combat damage step".into());
+        return Outcome::Diverged { compared, diffs };
     }
     {
         use mtg_engine::keywords::KeywordKind as K;
@@ -462,7 +528,6 @@ pub fn combat_check_with(
             features.push("first-strike damage step");
         }
     }
-    let mut diffs = Vec::new();
     let our_step = match b.t.g.turn.step {
         Step::FirstStrikeDamage => "FirstStrikeDamage",
         _ => "CombatDamage",
@@ -470,7 +535,6 @@ pub fn combat_check_with(
     if our_step != target_step {
         diffs.push(format!("step: Arena {target_step}, ours {our_step}"));
     }
-    let mut compared = 0;
     for seat in [1u32, 2] {
         let p = seat_player(seat).unwrap();
         let ours = b.t.g.players[p.idx()].life as i64;
@@ -481,6 +545,7 @@ pub fn combat_check_with(
             }
         }
     }
+    let end_bf: BTreeSet<u32> = d.end.battlefield().into_iter().collect();
     // Damage marked on each real creature, as Arena's objects have it after the step (an
     // object that left the battlefield keeps its last record under its old id).
     for (id, p) in &b.placed {
@@ -488,12 +553,29 @@ pub fn combat_check_with(
             continue;
         }
         let our = b.ours[id];
-        if !b.t.g.obj(our).is_creature() {
-            continue;
-        }
         let Some(rec) = d.end.objects.get(id) else {
             continue;
         };
+        // Damage to a planeswalker or battle takes counters off it (CR 120.3c, 120.3h). One
+        // that left the battlefield has its last record from before the damage.
+        for (k, counter) in [
+            ("loyalty", counters::LOYALTY),
+            ("defense", counters::DEFENSE),
+        ] {
+            if let Some(theirs) = obj::stat(rec, k).filter(|_| end_bf.contains(id)) {
+                let ours = b.t.g.obj(b.t.g.current(our)).counter(counter) as i64;
+                compared += 1;
+                if ours != theirs {
+                    diffs.push(format!(
+                        "{k} of {}: Arena {theirs}, ours {ours}",
+                        b.name(*id)
+                    ));
+                }
+            }
+        }
+        if !b.t.g.obj(our).is_creature() {
+            continue;
+        }
         let theirs = rec.get("damage").and_then(|v| v.as_i64()).unwrap_or(0);
         let ours = b.t.g.obj(b.t.g.current(our)).damage as i64;
         compared += 1;
@@ -506,7 +588,6 @@ pub fn combat_check_with(
     }
     // State-based actions and triggered abilities.
     b.t.g.settle();
-    let end_bf: BTreeSet<u32> = d.end.battlefield().into_iter().collect();
     let arena_left: BTreeSet<u32> = b
         .placed
         .keys()

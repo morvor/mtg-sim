@@ -5,6 +5,10 @@
 
 pub use super::structure_activated_2::act;
 pub use super::vg3_common::*;
+pub use super::vg4a_common::{
+    another_enters, created, doesnt_trigger, fork, only_asked, p0_end, use_predefined,
+};
+use super::vg4a_common::{is_tok, made, made_by, target_bounds};
 pub use mtg_engine::ability::AbilityKind;
 pub use mtg_engine::decision::{Action, Answer, Decision, SpecialAction};
 pub use mtg_engine::events::{Event, MoveCause};
@@ -29,83 +33,46 @@ pub fn ntok(t: &TestGame, p: PlayerId) -> usize {
     all_tokens(t, p).len()
 }
 
-/// Asserts that the token `id` is exactly what `desc` says, worded as an Oracle text words
-/// it: "2/2 red Human Knight creature", "colorless Treasure artifact", "legendary 3/3
-/// black and green Frog creature". Its power and toughness, colors, supertypes, card types
-/// and subtypes are exactly those, and its keyword abilities exactly `kws`.
+/// Asserts that the token `id` is exactly what `desc` and `kws` say, worded as an Oracle
+/// text words it: "2/2 red Human Knight creature", "colorless Treasure artifact +1",
+/// "legendary 3/3 black and green Frog creature +1 named Keimi" (see [`is_tok`]: `+N` for
+/// N abilities that aren't keywords, "tapped", "named"). Its owner is its controller.
 pub fn check_token(t: &TestGame, id: ObjectId, desc: &str, kws: &[K]) {
-    let o = t.obj_now(id);
-    assert!(o.is_token(), "{desc}: a token");
-    let mut pt = None;
-    let mut colors: Vec<Color> = vec![];
-    let mut subs: Vec<&str> = vec![];
-    let mut types: Vec<CardType> = vec![];
-    let mut legendary = false;
-    for w in desc.split_whitespace() {
-        match w {
-            "and" | "colorless" => {}
-            "legendary" => legendary = true,
-            "white" => colors.push(Color::White),
-            "blue" => colors.push(Color::Blue),
-            "black" => colors.push(Color::Black),
-            "red" => colors.push(Color::Red),
-            "green" => colors.push(Color::Green),
-            "artifact" => types.push(CardType::Artifact),
-            "creature" => types.push(CardType::Creature),
-            "enchantment" => types.push(CardType::Enchantment),
-            _ if w.contains('/') => {
-                let (a, b) = w.split_once('/').unwrap();
-                pt = Some((a.parse::<i32>().unwrap(), b.parse::<i32>().unwrap()));
-            }
-            _ => subs.push(w),
-        }
+    is_tok(t, t.obj_now(id).controller, id, &spec(desc, kws));
+}
+
+fn spec(desc: &str, kws: &[K]) -> String {
+    let end = [" +", " named "]
+        .iter()
+        .filter_map(|x| desc.find(x))
+        .min()
+        .unwrap_or(desc.len());
+    let mut spec = desc[..end].to_string();
+    for (i, k) in kws.iter().enumerate() {
+        spec += if i == 0 { " with " } else { ", " };
+        spec += &k.name().to_lowercase();
     }
-    let c = &o.chars;
-    let mut is: Vec<Color> = c.colors.iter().collect();
-    is.sort_by_key(|x| format!("{x:?}"));
-    colors.sort_by_key(|x| format!("{x:?}"));
-    assert_eq!(is, colors, "{desc}: its colors");
-    let mut have: Vec<&str> = c.subtypes.iter().map(|s| s.as_str()).collect();
-    have.sort_unstable();
-    subs.sort_unstable();
-    assert_eq!(have, subs, "{desc}: its subtypes");
-    for ty in [
-        CardType::Artifact,
-        CardType::Creature,
-        CardType::Enchantment,
-        CardType::Land,
-    ] {
-        assert_eq!(c.is(ty), types.contains(&ty), "{desc}: {ty:?}");
-    }
-    assert_eq!(c.is_legendary(), legendary, "{desc}: legendary");
-    if let Some(pt) = pt {
-        assert_eq!(t.pt(id), pt, "{desc}: its power and toughness");
-    }
-    let mut have: Vec<K> = c.keywords().map(|k| k.kind).collect();
-    let mut want = kws.to_vec();
-    have.sort();
-    want.sort();
-    assert_eq!(have, want, "{desc}: its keywords");
-    assert!(kws.iter().all(|k| o.has_keyword(*k)));
+    spec += &desc[end..];
+    spec
 }
 
 /// Asserts that `p` controls exactly `n` tokens in all, each exactly as `desc` and `kws`
-/// say (see [`check_token`]); returns them.
+/// say (see [`check_token`]), and that no other player controls one; returns them.
 pub fn only(t: &TestGame, p: PlayerId, n: usize, desc: &str, kws: &[K]) -> Vec<ObjectId> {
-    let ts = all_tokens(t, p);
-    assert_eq!(ts.len(), n, "{p:?}'s tokens ({desc})");
-    for id in &ts {
-        check_token(t, *id, desc, kws);
-    }
-    ts
+    made(t, p, n, &spec(desc, kws))
 }
 
-pub const TREASURE: &str = "colorless Treasure artifact";
-pub const FOOD: &str = "colorless Food artifact";
-pub const MAP: &str = "colorless Map artifact";
-pub const JUNK: &str = "colorless Junk artifact";
-pub const BLOOD: &str = "colorless Blood artifact";
-pub const MUTAGEN: &str = "colorless Mutagen artifact";
+/// As [`only`], whatever the other players control.
+pub fn only_of(t: &TestGame, p: PlayerId, n: usize, desc: &str, kws: &[K]) -> Vec<ObjectId> {
+    made_by(t, p, n, &spec(desc, kws))
+}
+
+pub const TREASURE: &str = "colorless Treasure artifact +1";
+pub const FOOD: &str = "colorless Food artifact +1";
+pub const MAP: &str = "colorless Map artifact +1";
+pub const JUNK: &str = "colorless Junk artifact +1";
+pub const BLOOD: &str = "colorless Blood artifact +1";
+pub const MUTAGEN: &str = "colorless Mutagen artifact +1";
 
 /// `p` controls exactly `n` tokens, all Treasures.
 pub fn treasures(t: &TestGame, p: PlayerId, n: usize) -> Vec<ObjectId> {
@@ -174,12 +141,20 @@ pub fn yn(t: &TestGame) -> usize {
         .count()
 }
 
-/// Every mode choice asked so far: the modes that could be chosen.
+/// Every "choose one" asked so far: the modes that could be chosen.
 pub fn mode_choices(t: &TestGame) -> Vec<Vec<usize>> {
     t.asked()
         .into_iter()
         .filter_map(|(_, d)| match d {
-            Decision::ChooseModes { available, .. } => Some(available),
+            Decision::ChooseModes {
+                available,
+                min,
+                max,
+                ..
+            } => {
+                assert_eq!((min, max), (1, 1), "choose one");
+                Some(available)
+            }
             _ => None,
         })
         .collect()
@@ -190,8 +165,9 @@ pub fn mode(t: &mut TestGame, i: usize) {
     t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![i]));
 }
 
-/// The candidates of P0's most recent target choice.
+/// The candidates of P0's most recent target choice, which was of exactly one target.
 pub fn last_targets(t: &TestGame) -> Vec<Entity> {
+    assert_eq!(target_bounds(t), (1, 1), "one target");
     target_choices(t, P0).pop().expect("no target was chosen")
 }
 
@@ -233,6 +209,13 @@ pub fn bounce(t: &mut TestGame, id: ObjectId) {
     let owner = t.obj_now(id).owner;
     let cur = t.g.current(id);
     t.g.move_object(cur, Zone::Hand(owner), MoveCause::Effect, None);
+    t.resolve_all();
+}
+
+/// Exiles `id` and resolves what triggers.
+pub fn exile(t: &mut TestGame, id: ObjectId) {
+    let cur = t.g.current(id);
+    t.g.exile_object(cur, None);
     t.resolve_all();
 }
 
@@ -372,6 +355,26 @@ pub fn next_turn_of(t: &mut TestGame, p: PlayerId) {
     t.resolve_all();
 }
 
+/// How many abilities trigger (in a copy of the game) when `src` deals 1 damage to `to`.
+pub fn damage_triggers(t: &TestGame, src: ObjectId, to: Entity, combat: bool) -> usize {
+    let mut f = fork(t);
+    f.resolve_all();
+    f.g.deal_damage(src, to, 1, combat);
+    f.settle();
+    f.stack_len()
+}
+
+/// The dice rolled this turn: who rolled each, and how many sides it had.
+pub fn die_rolls(t: &TestGame) -> Vec<(PlayerId, u32)> {
+    t.g.turn_events
+        .iter()
+        .filter_map(|e| match e {
+            Event::DieRolled { player, sides, .. } => Some((*player, *sides)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// How many permanents have left the battlefield this turn.
 pub fn departures(t: &TestGame) -> usize {
     t.g.turn_events
@@ -385,6 +388,7 @@ pub fn departures(t: &TestGame) -> usize {
 pub fn use_mercenary(t: &mut TestGame, m: ObjectId) {
     let mine = t.battlefield(P0, "Pillarfield Ox");
     let theirs = t.battlefield(P1, "Pillarfield Ox");
+    let rock = t.battlefield(P0, "Sol Ring");
     next_main(t, P0);
     jump(t, P1);
     let r = act(t, P0, m, "target creature you control", &[obj(mine)]);
@@ -393,7 +397,8 @@ pub fn use_mercenary(t: &mut TestGame, m: ObjectId) {
     jump(t, P0);
     act(t, P0, m, "target creature you control", &[obj(mine)]).expect("the Mercenary's ability");
     let o = last_targets(t);
-    assert!(o.contains(&obj(mine)) && o.contains(&obj(m)) && !o.contains(&obj(theirs)));
+    assert!(o.contains(&obj(mine)) && o.contains(&obj(m)));
+    assert!(!o.contains(&obj(theirs)) && !o.contains(&obj(rock)));
     t.resolve_all();
     assert!(tapped(t, m));
     assert_eq!((t.pt(mine), t.pt(theirs)), ((3, 4), (2, 4)));

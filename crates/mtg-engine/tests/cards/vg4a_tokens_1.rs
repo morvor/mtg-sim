@@ -3,7 +3,6 @@
 //! provokes its trigger, checks the tokens exactly (`vg4a_common::is_tok`) and uses their
 //! abilities, and provokes a near miss for every qualifier of the trigger.
 
-use super::vg3_common::*;
 use super::vg4a_common::*;
 use mtg_engine::*;
 
@@ -40,6 +39,14 @@ fn tokens_at_the_beginning_of_combat() {
             p0_end(t);
             assert_eq!(left_to(t, x), Some(Zone::Graveyard(P0)), "sacrificed");
             no_tokens(t, "your next end step");
+            // An opponent who has gained control of it keeps it (CR 701.21a).
+            cr!("701.21a");
+            at(t, P0, COMBAT);
+            let x = made1(t, P0, "1/1 Thopter artifact creature with flying, haste");
+            let c = t.battlefield(P1, "Control Magic");
+            assert!(t.g.attach(c, obj(x)));
+            at(t, P0, Step::End);
+            assert_eq!((t.on_battlefield(x), t.obj_now(x).controller), (true, P1));
             // The turn ends during combat (no end step): the haste is over next turn, and
             // the token stays through the opponent's end step, until P0's next one.
             let mut t = TestGame::new(2);
@@ -54,7 +61,9 @@ fn tokens_at_the_beginning_of_combat() {
             made1(&t, P0, "1/1 Thopter artifact creature with flying");
             at(&mut t, P0, Step::Upkeep);
             assert!(t.on_battlefield(x));
-            p0_end(&mut t);
+            at(&mut t, P0, Step::PostcombatMain);
+            assert_eq!((t.on_battlefield(x), ntok(&t, P0)), (true, 2));
+            at(&mut t, P0, Step::End);
             assert!(!t.on_battlefield(x), "P0's next end step");
         }),
         // "Creatures you control get +X/+X, where X is the number of creatures that entered
@@ -77,6 +86,7 @@ fn tokens_at_the_beginning_of_combat() {
         ("Alien Invasion", |t, n| {
             cr!("508.1d", "608.2c");
             let e = t.battlefield(P0, n);
+            t.battlefield(P0, "Grizzly Bears");
             at(t, P0, COMBAT);
             let a = made1(t, P0, "1/1 red Alien creature with haste +1");
             assert_eq!(t.counters(a, "+1/+1"), 0, "no invasion counter yet");
@@ -158,14 +168,20 @@ fn tokens_at_the_beginning_of_combat() {
         // "At the beginning of combat on your turn, create a Food token. Activated abilities
         // of Foods you control cost {1} less to activate."
         ("Sam, Loyal Attendant", |t, n| {
-            ruling!("Sam, Loyal Attendant", "Food is an artifact type.");
             cr!("111.10b");
             t.battlefield(P0, n);
             at(t, P0, COMBAT);
-            let f = made1(t, P0, "Food artifact +1");
+            let f = made_unused(t, P0, 1, "Food artifact +1")[0];
             at(t, P1, COMBAT);
             assert_eq!(ntok(t, P0) + ntok(t, P1), 1, "not on an opponent's turn");
+            let mut now = fork(t);
+            now.lands(P0, "Wastes", 2);
+            now.g.tap(f);
+            assert!(act(&mut now, P0, f, "gain 3 life", &[]).is_err(), "{{T}}");
             food_for(t, f, 1);
+            ruling!("Sam, Loyal Attendant", "If an effect refers to a Food, it means any Food artifact, not just a Food artifact token.");
+            let cookie = t.battlefield(P0, "Tough Cookie");
+            food_for(t, cookie, 1);
         }),
         // "At the beginning of combat on your turn, if you've cast a noncreature spell this
         // turn, create a Treasure token."
@@ -174,10 +190,13 @@ fn tokens_at_the_beginning_of_combat() {
             t.battlefield(P0, n);
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             cast_resolve(t, P1, "Lightning Bolt", &[pl(P0)]);
-            at(t, P0, COMBAT);
-            no_tokens(t, "your creature spell, an opponent's noncreature spell");
+            quiet_at(
+                t,
+                P0,
+                COMBAT,
+                "your creature spell, an opponent's noncreature spell",
+            );
             my_next_main(t);
-            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
             cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
             at(t, P0, COMBAT);
             let x = made1(t, P0, "Treasure artifact +1");
@@ -185,9 +204,13 @@ fn tokens_at_the_beginning_of_combat() {
             cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
             at(t, P1, COMBAT);
             assert_eq!(ntok(t, P0), 1, "not on an opponent's turn");
-            at(t, P0, COMBAT);
-            assert_eq!(ntok(t, P0), 1, "cast in an earlier turn");
+            quiet_at(t, P0, COMBAT, "cast in an earlier turn");
             treasure(t, x);
+            my_next_main(t);
+            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
+            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
+            at(t, P0, COMBAT);
+            assert_eq!(ntok(t, P0), 1, "one Treasure for two spells");
         }),
     ]);
 }
@@ -209,16 +232,19 @@ fn tokens_at_the_beginning_of_each_step() {
             t.advance_to(P1, Step::PrecombatMain);
             cast_resolve(t, P0, "Raise the Alarm", &[]);
             assert_eq!(ntok(t, P0), 2);
+            at(t, P1, Step::PostcombatMain);
+            assert_eq!(t.hand_size(P0), 0, "not before the end step");
             at(t, P1, Step::End);
             assert_eq!(t.hand_size(P0), 1);
+            assert_eq!(t.hand_size(P1), 1, "P1's draw step only");
             // P0's next turn: it draws for the turn; the tokens are last turn's.
             at(t, P0, Step::PrecombatMain);
-            let h = t.hand_size(P0);
-            p0_end(t);
-            assert_eq!(t.hand_size(P0), h, "no token created this turn");
+            quiet_end(t, "no token created this turn");
+            // One token, on your own turn.
             next_turn(t);
             t.advance_to(P0, Step::PrecombatMain);
-            cast_resolve(t, P0, "Raise the Alarm", &[]);
+            cast_resolve(t, P0, "Sprout", &[]);
+            assert_eq!(ntok(t, P0), 3);
             let h = t.hand_size(P0);
             p0_end(t);
             assert_eq!(t.hand_size(P0), h + 1, "your own end step");
@@ -227,9 +253,13 @@ fn tokens_at_the_beginning_of_each_step() {
         // Whenever another Elf you control enters, you gain life equal to its toughness."
         ("Wolverine Riders", |t, n| {
             t.battlefield(P0, n);
+            at(t, P0, Step::End);
+            no_tokens(t, "only upkeeps");
             at(t, P1, Step::Upkeep);
             made1(t, P0, "1/1 green Elf Warrior creature");
             assert_eq!((ntok(t, P1), t.life(P0)), (0, 21));
+            at(t, P1, Step::End);
+            assert_eq!(ntok(t, P0), 1, "only upkeeps");
             at(t, P0, Step::Upkeep);
             made(t, P0, 2, "1/1 green Elf Warrior creature");
             assert_eq!(t.life(P0), 22);
@@ -261,6 +291,7 @@ fn tokens_at_the_beginning_of_your_end_step() {
             t.resolve_all();
             assert_eq!(last_modes(t).0, vec![0, 2], "one that hasn't been chosen");
             assert_eq!((t.hand_size(P0), t.life(P0)), (h + 1, 20));
+            assert_eq!(t.hand_size(P1), 1, "only its draw step");
             assert_eq!(ntok(t, P0), 2);
             next_turn(t);
             t.advance_to(P0, Step::End);
@@ -269,6 +300,7 @@ fn tokens_at_the_beginning_of_your_end_step() {
             assert_eq!(last_modes(t).0, vec![2]);
             assert_eq!(t.life(P0), 23);
             assert!(t.on_battlefield(c) && t.g.current(c) != c, "a new object");
+            assert!(!tapped(t, c) && !t.obj_now(c).face_down);
             // The new object hasn't had a mode chosen.
             next_turn(t);
             t.advance_to(P0, Step::End);
@@ -295,17 +327,22 @@ fn tokens_at_the_beginning_of_your_end_step() {
             cr!("700.2b", "115.1");
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let w = t.battlefield(P0, "Fugitive Wizard");
             let theirs = t.battlefield(P1, "Air Elemental");
             let ring = t.battlefield(P0, "Sol Ring");
             modes(t, &[0]);
             t.answer_targets(P0, &[obj(b)]);
             p0_end(t);
-            offered_targets(t, &[obj(b)], &[obj(theirs), obj(ring)]);
+            assert_eq!(last_modes(t), (vec![0, 1], 1, 1));
+            offered_targets(t, &[obj(b), obj(w)], &[obj(theirs), obj(ring)]);
             assert_eq!(t.counters(b, "+1/+1"), 1);
             no_tokens(t, "the other mode");
             at(t, P1, Step::End);
             assert_eq!(modes_asked(t), 1, "not on an opponent's end step");
-            // Mode 2 with power 3 (the opponent's creature has power 4): no token.
+            // Mode 2 with power 3 (the opponent's creature has power 4; your 4/4 Vehicle isn't
+            // a creature, CR 208.3): no token.
+            let v = t.battlefield(P0, "Heart of Kiran");
+            assert!(!t.obj_now(v).is_creature());
             modes(t, &[1]);
             p0_end(t);
             assert_eq!(modes_asked(t), 2);
@@ -316,20 +353,30 @@ fn tokens_at_the_beginning_of_your_end_step() {
             p0_end(t);
             made1(t, P0, "3/3 green Raccoon creature");
             assert_eq!(t.counters(b, "+1/+1"), 2, "one mode");
+            t.g.add_counters(obj(b), "+1/+1", 1, None);
+            next_turn(t);
+            modes(t, &[1]);
+            p0_end(t);
+            made(t, P0, 2, "3/3 green Raccoon creature");
         }),
         // "At the beginning of your end step, create X 1/1 white Spirit creature tokens with
         // flying, where X is the number of opponents who control more lands than you."
         ("Priest of the Blessed Graf", |t, n| {
-            *t = TestGame::new(4);
+            *t = TestGame::new(5);
             t.battlefield(P0, n);
-            t.lands(P0, "Plains", 1);
-            t.lands(P1, "Plains", 1);
-            t.lands(P2, "Plains", 2);
-            t.lands(P3, "Plains", 5);
+            t.lands(P0, "Plains", 3);
+            t.lands(P1, "Plains", 3);
+            t.lands(P1, "Sol Ring", 2);
+            t.lands(P2, "Plains", 4);
+            t.lands(P3, "Plains", 4);
+            t.lands(PlayerId(4), "Plains", 7);
             p0_end(t);
-            made(t, P0, 2, "1/1 white Spirit creature with flying");
+            made(t, P0, 3, "1/1 white Spirit creature with flying");
             at(t, P1, Step::End);
-            assert_eq!(ntok(t, P0), 2, "not on an opponent's end step");
+            assert_eq!(ntok(t, P0), 3, "not on an opponent's end step");
+            t.lands(P0, "Plains", 4);
+            p0_end(t);
+            assert_eq!(ntok(t, P0), 3, "none has more lands");
         }),
         // "Players can't gain life. Celebration — At the beginning of your end step, create a
         // Food token. If two or more nonland permanents entered the battlefield under your
@@ -341,8 +388,12 @@ fn tokens_at_the_beginning_of_your_end_step() {
             etb(t, P0, "Forest");
             etb(t, P1, "Grizzly Bears");
             p0_end(t);
-            let f = made1(t, P0, "Food artifact +1");
+            let f = made_unused(t, P0, 1, "Food artifact +1")[0];
             assert!(fights(t).is_empty(), "one nonland permanent of yours");
+            let mut without = fork(t);
+            let over = without.named_on_battlefield(n)[0];
+            exile_it(&mut without, over);
+            use_predefined(&without, f);
             t.lands(P0, "Wastes", 2);
             act(t, P0, f, "gain 3 life", &[]).unwrap();
             t.resolve_all();
@@ -359,24 +410,39 @@ fn tokens_at_the_beginning_of_your_end_step() {
             assert!(!ff.is_token(), "a card, not a token");
             assert_eq!((ff.controller, ff.owner), (P0, P0));
             no_tokens(t, "instead of the Food");
+            // A turn later, no permanent has entered: a Food again (with the ability Food
+            // Fight gives artifacts).
+            next_turn(t);
+            p0_end(t);
+            assert_eq!(fights(t).len(), 1, "those entered in an earlier turn");
+            made_unused(t, P0, 1, "Food artifact +2");
+            // Three of them: "two or more".
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            for _ in 0..3 {
+                etb(t, P0, "Grizzly Bears");
+            }
+            p0_end(t);
+            assert_eq!((fights(t).len(), ntok(t, P0)), (2, 1));
         }),
         // "At the beginning of your end step, create a number of 1/1 white Soldier creature
         // tokens equal to the number of opponents who control more creatures than you."
         ("Heidegger, Shinra Executive", |t, n| {
-            *t = TestGame::new(4);
+            *t = TestGame::new(5);
             t.battlefield(P0, n);
-            t.battlefield(P1, "Grizzly Bears");
+            t.lands(P0, "Grizzly Bears", 2);
+            t.lands(P0, "Forest", 4);
             t.lands(P1, "Forest", 3);
-            for (p, k) in [(P2, 2), (P3, 4)] {
+            for (p, k) in [(P1, 3), (P2, 4), (P3, 4), (PlayerId(4), 9)] {
                 for _ in 0..k {
                     t.battlefield(p, "Grizzly Bears");
                 }
             }
             t.set_step(P0, Step::PostcombatMain);
             p0_end(t);
-            made(t, P0, 2, "1/1 white Soldier creature");
+            made(t, P0, 3, "1/1 white Soldier creature");
             at(t, P1, Step::End);
-            assert_eq!(ntok(t, P0), 2, "not on an opponent's end step");
+            assert_eq!(ntok(t, P0), 3, "not on an opponent's end step");
         }),
         // "At the beginning of your end step, create a tapped 0/1 black Wizard creature token
         // with 'Whenever you cast a noncreature spell, this token deals 1 damage to each
@@ -418,6 +484,15 @@ fn tokens_at_the_beginning_of_your_end_step() {
                 assert!(!front(t), "four Wizards");
                 assert_eq!(t.obj_now(k).chars.name, "Trance Kuja, Fate Defied");
                 assert_eq!(t.pt(k), (4, 6));
+                // Five Wizards.
+                let mut t = TestGame::new(2);
+                let k = t.battlefield(P0, "Kuja, Genome Sorcerer // Trance Kuja, Fate Defied");
+                for _ in 0..3 {
+                    t.battlefield(P0, "Fugitive Wizard");
+                }
+                p0_end(&mut t);
+                made1(&t, P0, "tapped 0/1 black Wizard creature +1");
+                assert_eq!(t.obj_now(k).chars.name, "Trance Kuja, Fate Defied");
             },
         ),
         // "At the beginning of your end step, create a tapped Powerstone token. {6}: Draw a
@@ -451,8 +526,10 @@ fn tokens_at_the_beginning_of_your_end_step() {
             cr!("608.2c", "704.3");
             let e = etb(t, P0, n);
             assert_eq!(t.counters(e, "growth"), 1);
+            t.g.add_counters(obj(e), "charge", 3, None);
             p0_end(t);
             assert_eq!(t.counters(e, "growth"), 2, "doubled first");
+            assert_eq!(t.counters(e, "charge"), 3, "only the growth counters");
             let a = made1(t, P0, "2/2 green and blue Fractal creature");
             assert_eq!(t.counters(a, "+1/+1"), 2);
             at(t, P1, Step::End);
@@ -464,6 +541,13 @@ fn tokens_at_the_beginning_of_your_end_step() {
             is_tok(t, P0, ts[1], "4/4 green and blue Fractal creature");
             assert_eq!(t.counters(ts[1], "+1/+1"), 4);
             assert_eq!(t.counters(a, "+1/+1"), 2, "only the new token");
+            // No growth counter: the 0/0 token dies.
+            cr!("704.5f");
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, n);
+            p0_end(&mut t);
+            no_tokens(&t, "0 toughness");
+            assert_eq!(created(&t), 1);
         }),
         // "Skyswarm — At the beginning of your end step, if a creature entered the battlefield
         // under your control this turn, create a 1/1 blue Tyranid Gargoyle creature token
@@ -473,11 +557,9 @@ fn tokens_at_the_beginning_of_your_end_step() {
             old_perm(t, n);
             etb(t, P1, "Grizzly Bears");
             etb(t, P0, "Sol Ring");
-            p0_end(t);
-            no_tokens(t, "an opponent's creature, a noncreature");
+            quiet_end(t, "an opponent's creature, a noncreature");
             next_turn(t);
             t.advance_to(P0, Step::PrecombatMain);
-            etb(t, P0, "Grizzly Bears");
             etb(t, P0, "Grizzly Bears");
             p0_end(t);
             made1(t, P0, "1/1 blue Tyranid Gargoyle creature with flying");
@@ -485,8 +567,13 @@ fn tokens_at_the_beginning_of_your_end_step() {
             etb(t, P0, "Grizzly Bears");
             at(t, P1, Step::End);
             assert_eq!(ntok(t, P0), 1, "not on an opponent's end step");
+            quiet_end(t, "entered in an earlier turn");
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            etb(t, P0, "Grizzly Bears");
+            etb(t, P0, "Grizzly Bears");
             p0_end(t);
-            assert_eq!(ntok(t, P0), 1, "entered in an earlier turn");
+            assert_eq!(ntok(t, P0), 2, "one Gargoyle for two creatures");
         }),
         // "At the beginning of your end step, if you control no creatures with decayed, create
         // a 2/2 black Zombie creature token with decayed."
@@ -496,12 +583,12 @@ fn tokens_at_the_beginning_of_your_end_step() {
             etb(t, P1, "Falcon Abomination");
             assert_eq!(ntok(t, P1), 1, "an opponent's creature with decayed");
             p0_end(t);
-            let z = made1(t, P0, "2/2 black Zombie creature with decayed");
+            let z = made_by(t, P0, 1, "2/2 black Zombie creature with decayed")[0];
             assert!(!t.g.can_block_at_all(z), "decayed");
+            assert_eq!(ntok(t, P1), 1, "only you");
             at(t, P1, Step::End);
             assert_eq!(ntok(t, P0), 1);
-            p0_end(t);
-            assert_eq!(ntok(t, P0), 1, "you control one with decayed");
+            quiet_end(t, "you control one with decayed");
             ruling!(
                 "Jadar, Ghoulcaller of Nephalia",
                 "Once a creature with decayed attacks, it will be sacrificed at end of combat"
@@ -517,6 +604,14 @@ fn tokens_at_the_beginning_of_your_end_step() {
             // One enters before the ability resolves: it does nothing.
             etb(t, P0, "Falcon Abomination");
             assert_eq!(ntok(t, P0), 1, "only the Falcon Abomination's token");
+            // A permanent with decayed that isn't a creature.
+            let z = all_tokens(t, P0)[0];
+            let stars = t.battlefield(P0, "One with the Stars");
+            assert!(t.g.attach(stars, obj(z)));
+            t.g.recompute();
+            assert!(kw(t, z, K::Decayed) && !t.obj_now(z).is_creature());
+            p0_end(t);
+            assert_eq!(ntok(t, P0), 2);
         }),
         // "At the beginning of your end step, if you control two or more tapped creatures,
         // create a tapped 2/2 colorless Robot artifact creature token."
@@ -529,14 +624,20 @@ fn tokens_at_the_beginning_of_your_end_step() {
             for x in [c, ring, theirs] {
                 t.g.tap(x);
             }
-            p0_end(t);
-            no_tokens(t, "one tapped creature of yours");
+            quiet_end(t, "one tapped creature of yours");
             next_turn(t);
             t.advance_to(P0, Step::PrecombatMain);
             t.g.tap(c);
             t.g.tap(b);
             p0_end(t);
             made1(t, P0, "tapped 2/2 Robot artifact creature");
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            for x in all_creatures(t, P0) {
+                t.g.tap(x);
+            }
+            p0_end(t);
+            assert_eq!(ntok(t, P0), 2, "three tapped creatures");
             // One dies before the ability resolves: the condition is checked again.
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, n);
@@ -574,8 +675,7 @@ fn tokens_at_the_beginning_of_your_end_step() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             kill(t, theirs);
             assert_eq!(gy(t, P0).len(), 1, "an instant card");
-            p0_end(t);
-            no_tokens(t, "an instant card, tokens, an opponent's card");
+            quiet_end(t, "an instant card, tokens, an opponent's card");
             next_turn(t);
             t.advance_to(P0, Step::PrecombatMain);
             ruling!(
@@ -594,9 +694,14 @@ fn tokens_at_the_beginning_of_your_end_step() {
             p0_end(t);
             let f = made1(t, P0, "1/1 black Fungus creature +1");
             assert!(!t.g.can_block_at_all(f), "it can't block");
+            let me = t.named_on_battlefield(n)[0];
+            assert!(t.g.can_block_at_all(me), "only the token can't");
             next_turn(t);
-            p0_end(t);
-            assert_eq!(ntok(t, P0), 1, "descended in an earlier turn");
+            let c = t.hand(P0, "Forest");
+            t.g.discard(P0, c, None);
+            at(t, P1, Step::End);
+            assert_eq!(ntok(t, P0), 1, "not on an opponent's end step");
+            quiet_end(t, "descended in an earlier turn");
         }),
         // "At the beginning of your end step, if you discarded a card this turn, create a 3/3
         // blue Illusion Villain creature token."
@@ -606,14 +711,11 @@ fn tokens_at_the_beginning_of_your_end_step() {
             let theirs = t.hand(P1, "Grizzly Bears");
             t.g.discard(P1, theirs, None);
             t.g.mill(P0, 1);
-            p0_end(t);
-            no_tokens(t, "an opponent discarded; you milled");
+            quiet_end(t, "an opponent discarded; you milled");
             next_turn(t);
             t.advance_to(P0, Step::PrecombatMain);
-            for _ in 0..2 {
-                let c = t.hand(P0, "Grizzly Bears");
-                t.g.discard(P0, c, None);
-            }
+            let c = t.hand(P0, "Grizzly Bears");
+            t.g.discard(P0, c, None);
             p0_end(t);
             made1(t, P0, "3/3 blue Illusion Villain creature");
             t.advance_to(P1, Step::PrecombatMain);
@@ -621,8 +723,15 @@ fn tokens_at_the_beginning_of_your_end_step() {
             t.g.discard(P0, c, None);
             at(t, P1, Step::End);
             assert_eq!(ntok(t, P0), 1, "not on an opponent's end step");
+            quiet_end(t, "discarded in an earlier turn");
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            for _ in 0..2 {
+                let c = t.hand(P0, "Grizzly Bears");
+                t.g.discard(P0, c, None);
+            }
             p0_end(t);
-            assert_eq!(ntok(t, P0), 1, "discarded in an earlier turn");
+            assert_eq!(ntok(t, P0), 2, "one Illusion for two cards");
         }),
         // "At the beginning of your end step, sacrifice a non-Demon creature. If you do,
         // create a token that's a copy of this creature."
@@ -693,6 +802,7 @@ fn tokens_at_the_beginning_of_main_phases() {
         ("Black Market Connections", |t, n| {
             cr!("700.2b", "700.2d", "702.73a");
             t.battlefield(P0, n);
+            let bears = t.battlefield(P0, "Grizzly Bears");
             at(t, P1, Step::PostcombatMain);
             assert_eq!(modes_asked(t), 0, "P1's main phases; P0's second one");
             t.advance_to(P0, Step::PrecombatMain);
@@ -707,6 +817,8 @@ fn tokens_at_the_beginning_of_main_phases() {
             let s = tokens(t, P0, "Shapeshifter")[0];
             is_tok(t, P0, s, "3/2 Shapeshifter creature with changeling");
             assert!(t.obj_now(s).chars.has_subtype("Goblin"), "changeling");
+            assert!(!t.obj_now(bears).chars.has_subtype("Goblin"), "only itself");
+            use_predefined(t, tr);
             treasure(t, tr);
             at(t, P0, Step::PostcombatMain);
             assert_eq!(
@@ -721,6 +833,7 @@ fn tokens_at_the_beginning_of_main_phases() {
                 next_turn(&mut t);
                 t.advance_to(P0, Step::PrecombatMain);
                 let h = t.hand_size(P0);
+                let theirs = (t.life(P1), ntok(&t, P1), t.hand_size(P1));
                 modes(&mut t, &[m]);
                 t.resolve_all();
                 assert_eq!(
@@ -728,6 +841,7 @@ fn tokens_at_the_beginning_of_main_phases() {
                     (life, tokens, cards),
                     "mode {m}"
                 );
+                assert_eq!((t.life(P1), ntok(&t, P1), t.hand_size(P1)), theirs);
             }
         }),
         // "At the beginning of your first main phase, you may blight 1. If you do, create a
@@ -756,6 +870,7 @@ fn tokens_at_the_beginning_of_main_phases() {
             t.resolve_all();
             offered_choice(t, &[obj(c), obj(w)], &[obj(theirs)]);
             assert_eq!(left_to(t, w), Some(Zone::Graveyard(P0)), "0 toughness");
+            assert_eq!((yes_asked(t, P1), t.counters(theirs, "-1/-1")), (0, 0));
             let x = made1(t, P0, "Treasure artifact +1");
             treasure(t, x);
             next_turn(t);
@@ -775,6 +890,7 @@ fn tokens_at_the_beginning_of_main_phases() {
             t.answer_yes(P0, true);
             kill(&mut t, c);
             t.clear_answers();
+            assert_eq!(yes_asked(&t, P0), 0, "you can't choose to blight");
             no_tokens(&t, "no creature to put the counter on");
         }),
         // "Raid (the Fridge) — At the beginning of your second main phase, if you attacked this
@@ -815,6 +931,35 @@ fn tokens_at_the_beginning_of_main_phases() {
             exile_it(t, theirs);
             t.resolve_all();
             no_tokens(t, "it didn't resolve");
+            next_turn(t);
+            quiet_at(
+                t,
+                P0,
+                Step::PostcombatMain,
+                "you attacked in an earlier turn",
+            );
+            // With an additional combat phase and an additional main phase, before or after the
+            // turn's own: only in the second main phase, not in the third.
+            for first in [true, false] {
+                let mut t = TestGame::new(2);
+                let c = t.battlefield(P0, n);
+                next_turn(&mut t);
+                t.advance_to(P0, Step::PrecombatMain);
+                if first {
+                    cast_resolve(&mut t, P0, "Relentless Assault", &[]);
+                }
+                attack_p1(&mut t, &[c]);
+                t.answer_targets(P0, &[obj(c)]);
+                at(&mut t, P0, Step::PostcombatMain);
+                made1(&t, P0, "Food artifact +1");
+                if !first {
+                    cast_resolve(&mut t, P0, "Relentless Assault", &[]);
+                }
+                t.advance_to_step(Step::EndOfCombat);
+                at(&mut t, P0, Step::PostcombatMain);
+                assert_eq!(t.g.turn.main_phases, 3);
+                assert_eq!(ntok(&t, P0), 1, "the third main phase");
+            }
         }),
     ]);
 }
@@ -828,12 +973,14 @@ fn tokens_at_the_beginning_of_your_upkeep() {
         ("Honden of Life's Web", |t, n| {
             t.battlefield(P0, n);
             t.battlefield(P0, "Honden of Cleansing Fire");
+            t.battlefield(P0, "Honden of Seeing Winds");
+            t.battlefield(P0, "Rule of Law");
             t.battlefield(P1, "Honden of Infinite Rage");
             t.answer_targets(P1, &[pl(P0)]);
             at(t, P1, Step::Upkeep);
             no_tokens(t, "an opponent's upkeep");
             at(t, P0, Step::Upkeep);
-            made(t, P0, 2, "1/1 Spirit creature");
+            made(t, P0, 3, "1/1 Spirit creature");
         }),
         // "At the beginning of your upkeep, create a 1/1 red Goblin creature token with
         // haste. Goblin creatures attack each combat if able."
@@ -864,6 +1011,8 @@ fn tokens_at_the_beginning_of_your_upkeep() {
             etb(t, P0, n);
             assert_eq!(t.g.monarch, Some(P0));
             t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P0, "Sol Ring");
             for _ in 0..4 {
                 t.battlefield(P1, "Grizzly Bears");
             }
@@ -873,14 +1022,14 @@ fn tokens_at_the_beginning_of_your_upkeep() {
             made1(t, P0, "3/1 red Knight creature");
             assert_eq!(
                 (t.life(P0), t.life(P1), t.life(P2)),
-                (20, 18, 18),
-                "the Bears and the Knight"
+                (20, 17, 17),
+                "the Bears, the Giant and the Knight"
             );
             next_turn(t);
             t.g.monarch = Some(P1);
             at(t, P0, Step::Upkeep);
             assert_eq!(ntok(t, P0), 2, "a Knight either way");
-            assert_eq!((t.life(P1), t.life(P2)), (18, 18), "not the monarch");
+            assert_eq!((t.life(P1), t.life(P2)), (17, 17), "not the monarch");
         }),
         // "At the beginning of your upkeep, create a token that's a copy of another target
         // nonland permanent you control."
@@ -928,19 +1077,26 @@ fn tokens_at_the_beginning_of_your_upkeep() {
             t.lands(P0, "Mountain", 5);
             t.lands(P1, "Mountain", 6);
             at(t, P1, Step::Upkeep);
-            at(t, P0, Step::Upkeep);
-            no_tokens(t, "five lands (an opponent has six)");
+            quiet_at(t, P0, Step::Upkeep, "five lands (an opponent has six)");
             let l = t.battlefield(P0, "Mountain");
             at(t, P1, Step::Upkeep);
             no_tokens(t, "an opponent's upkeep");
             at(t, P0, Step::Upkeep);
             made1(t, P0, "5/5 red Dragon creature with flying");
+            // "Six or more": eight.
+            let more = t.lands(P0, "Mountain", 2);
+            next_turn(t);
+            at(t, P0, Step::Upkeep);
+            made(t, P0, 2, "5/5 red Dragon creature with flying");
+            for l in more {
+                exile_it(t, l);
+            }
             next_turn(t);
             t.advance_to(P0, Step::Upkeep);
             t.settle();
             assert_eq!(t.stack_len(), 1);
             kill(t, l);
-            assert_eq!(ntok(t, P0), 1, "five lands as it resolves");
+            assert_eq!(ntok(t, P0), 2, "five lands as it resolves");
         }),
     ]);
 }

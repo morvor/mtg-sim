@@ -6,27 +6,44 @@
 
 use super::vg4b_common::*;
 
-/// "Whenever this creature deals combat damage to a player, ...": what doesn't trigger it
-/// (in a new game): another creature's combat damage to a player, its own combat damage
-/// to a planeswalker, and its own noncombat damage to a player.
+/// In copies of the game, `c` deals 1 damage: one ability triggers for combat damage to a
+/// player (you too), none for noncombat damage or for combat damage to a creature or a
+/// planeswalker, and `battle` for combat damage to a battle.
+fn damage_checks(t: &TestGame, c: ObjectId, battle: usize) {
+    let mut t = fork(t);
+    let ox = t.battlefield(P1, "Pillarfield Ox");
+    let pw = t.battlefield(P1, "Chandra Nalaar");
+    let siege = etb(&mut t, P0, "Invasion of Zendikar");
+    let triggers = |to: Entity, combat: bool| damage_triggers(&t, c, to, combat);
+    assert_eq!(triggers(pl(P1), true), 1, "combat damage to an opponent");
+    assert_eq!(triggers(pl(P0), true), 1, "combat damage to you");
+    assert_eq!(triggers(pl(P1), false), 0, "noncombat damage");
+    assert_eq!(triggers(obj(ox), true), 0, "combat damage to a creature");
+    assert_eq!(triggers(obj(pw), true), 0, "to a planeswalker");
+    assert_eq!(triggers(obj(siege), true), battle, "to a battle");
+    assert_eq!(
+        triggers(obj(siege), false),
+        0,
+        "noncombat damage to a battle"
+    );
+}
+
+/// "Whenever this creature deals combat damage to a player, ...", in a new game (`place`
+/// returns the creature): [`damage_checks`], and another creature's combat damage.
 fn near_misses(place: impl Fn(&mut TestGame) -> ObjectId) {
+    hit_triggers(0, place);
+}
+
+/// As [`near_misses`]; `battle` abilities trigger for combat damage to a battle.
+fn hit_triggers(battle: usize, place: impl Fn(&mut TestGame) -> ObjectId) {
     let mut t = TestGame::new(2);
     let c = place(&mut t);
+    damage_checks(&t, c, battle);
     let b = t.battlefield(P0, "Grizzly Bears");
-    let pw = t.battlefield(P1, "Chandra Nalaar");
-    let before = ntok(&t, P0);
-    swing(&mut t, &[(c, obj(pw)), (b, pl(P1))]);
-    assert_eq!(t.life(P1), 18, "the Bears' damage");
-    assert!(t.counters(pw, "loyalty") < 6 || !t.on_battlefield(pw));
-    assert_eq!(
-        ntok(&t, P0),
-        before,
-        "another creature's damage; damage to a planeswalker"
-    );
-    t.g.deal_damage(c, pl(P1), 1, false);
-    t.resolve_all();
-    assert_eq!(t.life(P1), 17);
-    assert_eq!(ntok(&t, P0), before, "noncombat damage");
+    let siege = etb(&mut t, P0, "Invasion of Zendikar");
+    for to in [pl(P1), obj(siege)] {
+        assert_eq!(damage_triggers(&t, b, to, true), 0, "another creature's");
+    }
 }
 
 /// `c` attacks P1 unblocked and deals it `n` damage.
@@ -44,7 +61,7 @@ fn tokens_when_the_equipped_creature_deals_combat_damage() {
         // combat damage to a player or battle, create a Treasure token."
         ("Beamtown Beatstick", |t, n| {
             cr!("310.6");
-            near_misses(|t| {
+            hit_triggers(1, |t| {
                 let e = t.battlefield(P0, n);
                 let b = t.battlefield(P0, "Hill Giant");
                 attach(t, e, b);
@@ -52,8 +69,10 @@ fn tokens_when_the_equipped_creature_deals_combat_damage() {
             });
             let e = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Memnite");
+            let other = t.battlefield(P0, "Memnite");
             attach(t, e, b);
-            assert!(kw(t, b, K::Menace));
+            assert!(kw(t, b, K::Menace) && !kw(t, other, K::Menace));
+            assert_eq!((t.pt(b), t.pt(other)), ((2, 1), (1, 1)));
             hits(t, b, 2);
             let ts = treasures(t, P0, 1);
             spend_treasure(t, ts[0]);
@@ -77,10 +96,13 @@ fn tokens_when_the_equipped_creature_deals_combat_damage() {
             let e = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Grizzly Bears");
-            t.battlefield(P0, "Goblin Piker");
+            let piker = t.battlefield(P0, "Goblin Piker");
+            // A Goblin that isn't a creature.
+            t.battlefield(P0, "Boggart Shenanigans");
             t.battlefield(P1, "Grizzly Bears");
             attach(t, e, b);
-            assert!(kw(t, b, K::Trample));
+            assert!(kw(t, b, K::Trample) && !kw(t, piker, K::Trample));
+            assert_eq!((t.pt(b), t.pt(piker)), ((4, 4), (2, 1)));
             let pick = |t: &mut TestGame, ty: &str| {
                 let i = creature_type(ty);
                 t.answer(P0, DecisionKind::Option, Answer::Index(i));
@@ -100,6 +122,7 @@ fn tokens_when_the_equipped_creature_deals_combat_damage() {
             pick(t, "Elf");
             hits(t, b, 4);
             treasures(t, P0, 3);
+            only_asked(t, P0);
         }),
     ]);
 }
@@ -116,20 +139,14 @@ fn tokens_when_one_or_more_creatures_deal_combat_damage() {
             let s = t.battlefield(P0, n);
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
-            let theirs = t.battlefield(P1, "Grizzly Bears");
-            blocked_attack(t, a, theirs);
-            ping(t, P0, pl(P1), 1);
-            next_main(t, P1);
-            let x = t.battlefield(P1, "Memnite");
-            swing(t, &[(x, pl(P0))]);
-            assert_eq!((t.life(P0), t.life(P1)), (19, 19));
+            let ring = t.battlefield(P0, "Sol Ring");
+            let foe = t.battlefield(P1, "Grizzly Bears");
+            damage_checks(t, a, 0);
             assert_eq!(
-                (t.counters(s, "quest"), ntok(t, P0)),
-                (0, 0),
-                "damage to a creature; noncombat damage; an opponent's creature"
+                damage_triggers(t, foe, pl(P0), true),
+                0,
+                "an opponent's creature"
             );
-            my_turn(t);
-            let a = t.battlefield(P0, "Grizzly Bears");
             swing(t, &[(a, pl(P1)), (b, pl(P1))]);
             assert_eq!(t.counters(s, "quest"), 1);
             only(t, P0, 1, FOOD, &[]);
@@ -138,14 +155,34 @@ fn tokens_when_one_or_more_creatures_deal_combat_damage() {
             assert_eq!(t.counters(s, "quest"), 2);
             let f = only(t, P0, 2, FOOD, &[])[0];
             jump(t, P0);
-            let foe = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(a)]);
             eat(t, f);
             assert!(exactly(&last_targets(t), &[obj(a), obj(b), obj(s)]));
-            assert!(!last_targets(t).contains(&obj(foe)));
             assert_eq!((t.pt(a), t.pt(b)), ((4, 4), (2, 2)));
             next_turn(t);
             assert_eq!(t.pt(a), (2, 2), "until end of turn");
+            // Not another artifact, an opponent's Food or a Food that leaves otherwise; but a
+            // nontoken Food, for any reason.
+            ruling!(
+                "Sierra, Nuka's Biggest Fan",
+                "if you sacrifice a nontoken Food artifact, such as Candy Trail"
+            );
+            ruling!(
+                "Sierra, Nuka's Biggest Fan",
+                "whenever you sacrifice a Food for any reason, not just to activate a Food's activated ability"
+            );
+            let trail = t.battlefield(P0, "Candy Trail");
+            let theirs = t.battlefield(P1, "Candy Trail");
+            let f = tokens(t, P0, "Food")[0];
+            t.g.sacrifice(ring, P0);
+            t.g.sacrifice(theirs, P1);
+            t.g.destroy(f, None);
+            t.settle();
+            assert_eq!(t.stack_len(), 0);
+            t.answer_targets(P0, &[obj(b)]);
+            t.g.sacrifice(trail, P0);
+            t.resolve_all();
+            assert_eq!((t.pt(a), t.pt(b)), ((2, 2), (4, 4)));
         }),
         // "Whenever one or more creatures you control that entered this turn deal combat
         // damage to a player, create a 5/5 red Dragon Spirit creature token with flying."
@@ -164,10 +201,13 @@ fn tokens_when_one_or_more_creatures_deal_combat_damage() {
             my_turn(t);
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
-            ping(t, P0, pl(P1), 1);
+            damage_checks(t, a, 0);
+            assert_eq!(damage_triggers(t, old, pl(P1), true), 0);
             swing(t, &[(a, pl(P1)), (b, pl(P1)), (old, pl(P1))]);
             only(t, P0, 1, "5/5 red Dragon Spirit creature", &[K::Flying]);
-            // Two players dealt damage: once for each.
+            // Two players dealt damage: once for each, as the rulings on the same words say
+            // (Alela, Cunning Conqueror: "triggers once for each player that Faeries you
+            // control dealt combat damage to").
             my_turn(t);
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
@@ -183,19 +223,12 @@ fn tokens_when_one_or_more_creatures_deal_combat_damage() {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Pillarfield Ox");
-            blocked_attack(t, a, theirs);
-            t.g.deal_damage(b, pl(P1), 1, false);
-            t.resolve_all();
-            next_main(t, P1);
-            swing(t, &[(theirs, pl(P0))]);
-            assert_eq!(t.life(P0), 18);
+            damage_checks(t, a, 0);
             assert_eq!(
-                ntok(t, P0) + ntok(t, P1),
+                damage_triggers(t, theirs, pl(P0), true),
                 0,
-                "damage to a creature; noncombat damage; an opponent's creature"
+                "an opponent's creature"
             );
-            my_turn(t);
-            let a = t.battlefield(P0, "Grizzly Bears");
             swing(t, &[(a, pl(P1)), (b, pl(P1))]);
             let x = only(t, P0, 1, assassin, &[K::Menace])[0];
             my_turn(t);
@@ -204,6 +237,7 @@ fn tokens_when_one_or_more_creatures_deal_combat_damage() {
             assert_eq!(t.life(P1), life - 1);
             assert_eq!(ntok(t, P0), 1, "a token");
             my_turn(t);
+            // Once for each player dealt damage (see Goro-Goro and Satoru).
             swing(t, &[(a, pl(P1)), (b, pl(P2))]);
             only(t, P0, 3, assassin, &[K::Menace]);
         }),
@@ -226,6 +260,7 @@ fn tokens_when_one_or_more_creatures_deal_combat_damage() {
             my_turn(t);
             // Each of them triggers it: itself, and the Gargoyle (a Tyranid too).
             swing(t, &[(c, pl(P1)), (g, pl(P1))]);
+            my_turn(t);
             only(t, P0, 3, gargoyle, &[K::Flying]);
         }),
     ]);
@@ -352,14 +387,15 @@ fn tokens_when_it_deals_combat_damage_to_a_player() {
         // 1/1 white Monk creature tokens with prowess."
         ("Elsha, Threefold Master", |t, n| {
             near_misses(|t| t.battlefield(P0, n));
-            let c = with_p1p1(t, P0, n, 2);
-            // Trample: a 1/1 blocker takes 1 of the 3 damage.
+            let c = with_p1p1(t, P0, n, 3);
+            // Trample: a 1/1 blocker takes 1 of the 4 damage.
             let b = t.battlefield(P1, "Memnite");
-            t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![1, 2]));
+            t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![1, 3]));
             t.attack(&[(c, pl(P1))], &[(b, c)]);
             t.resolve_all();
-            assert_eq!(t.life(P1), 18);
-            let ms = only(t, P0, 2, "1/1 white Monk creature", &[K::Prowess]);
+            assert!(!t.on_battlefield(b));
+            assert_eq!(t.life(P1), 17);
+            let ms = only(t, P0, 3, "1/1 white Monk creature", &[K::Prowess]);
             p0_casts(t, "Opt", &[]);
             assert_eq!(t.pt(ms[0]), (2, 2), "prowess");
         }),
@@ -388,7 +424,7 @@ fn tokens_when_it_deals_combat_damage_to_a_player() {
             p1_casts(t, "Strike It Rich", &[]);
             hits(t, c, 3);
             let rs = tokens(t, P0, "Rabbit");
-            assert_eq!((rs.len(), ntok(t, P0)), (3, 6));
+            assert_eq!((rs.len(), ntok(t, P0), ntok(t, P1)), (3, 6, 1));
             for r in rs {
                 check_token(t, r, "1/1 white Rabbit creature", &[]);
             }
@@ -402,6 +438,7 @@ fn tokens_when_it_deals_combat_damage_to_a_player() {
             let c = t.battlefield(P0, n);
             t.g.dice.loaded.push_back(4);
             hits(t, c, 7);
+            assert_eq!(die_rolls(t), [(P0, 20)], "a d20");
             only(t, P0, 4, "1/1 blue Faerie Dragon creature", &[K::Flying]);
         }),
         // "Flying. Whenever this creature deals combat damage to a player, roll a d20. You
@@ -412,17 +449,24 @@ fn tokens_when_it_deals_combat_damage_to_a_player() {
             let c = t.battlefield(P0, n);
             t.g.dice.loaded.push_back(13);
             hits(t, c, 6);
+            assert_eq!(die_rolls(t), [(P0, 20)], "a d20");
             let ts = treasures(t, P0, 13);
             spend_treasure(t, ts[0]);
         }),
     ]);
 }
 
-/// `n` enters, then another creature enters and attacks: `made` tokens as it entered, and
-/// no more. It's then P0's next turn. Returns it.
-fn enters(t: &mut TestGame, n: &str, made: usize) -> ObjectId {
+/// `n` enters: `made` tokens, each exactly as `spec` and `kws` say. Then another creature enters
+/// and attacks: no more. It's then P0's next turn. Returns it and the tokens.
+fn enters(
+    t: &mut TestGame,
+    n: &str,
+    made: usize,
+    spec: &str,
+    kws: &[K],
+) -> (ObjectId, Vec<ObjectId>) {
     let c = etb(t, P0, n);
-    assert_eq!(ntok(t, P0), made, "as it enters");
+    let ts = only(t, P0, made, spec, kws);
     let b = etb(t, P0, "Hexplate Golem");
     t.g.objects[b.0 as usize].summoning_sick = false;
     let life = t.life(P1);
@@ -431,7 +475,7 @@ fn enters(t: &mut TestGame, n: &str, made: usize) -> ObjectId {
     assert_eq!(ntok(t, P0), made, "another creature entered and attacked");
     t.g.exile_object(b, None);
     my_turn(t);
-    c
+    (c, ts)
 }
 
 #[test]
@@ -463,16 +507,23 @@ fn tokens_when_it_enters_or_attacks() {
             let b = t.named_on_battlefield("Grizzly Bears")[0];
             swing(t, &[(b, pl(P1))]);
             assert_eq!(ntok(t, P0), 5, "another creature attacked");
+            etb(t, P0, "Grizzly Bears");
+            assert_eq!(ntok(t, P0), 5, "another creature entered");
+            // Nothing's tapped but a land: X is 0.
+            let mut t2 = TestGame::new(2);
+            let l = t2.battlefield(P0, "Forest");
+            t2.g.tap(l);
+            etb(&mut t2, P0, n);
+            assert_eq!(all_tokens(&t2, P0), []);
         }),
         // "Whenever Galadriel enters or attacks, choose one — • Put a +1/+1 counter on another
         // target creature. • Create a Food token. • Create a Treasure token."
         ("Galadriel, Gift-Giver", |t, n| {
             cr!("115.1", "700.2b");
             mode(t, 1);
-            let c = enters(t, n, 1);
+            let (c, f) = enters(t, n, 1, FOOD, &[]);
             assert_eq!(mode_choices(t), vec![vec![1, 2]], "no other creature");
-            let f = only(t, P0, 1, FOOD, &[])[0];
-            eat(t, f);
+            eat(t, f[0]);
             mode(t, 2);
             swing(t, &[(c, pl(P1))]);
             let ts = treasures(t, P0, 1);
@@ -490,22 +541,28 @@ fn tokens_when_it_enters_or_attacks() {
         }),
         // "Vigilance. Whenever this creature enters or attacks, create a Map token."
         ("Sentinel of the Nameless City", |t, n| {
-            let c = enters(t, n, 1);
-            let m = only(t, P0, 1, MAP, &[])[0];
+            let (c, m) = enters(t, n, 1, MAP, &[]);
             ruling!("Sentinel of the Nameless City", "Otherwise, they'll put a +1/+1 counter on that creature, then choose to either leave that card on top of their library or put it into their graveyard.");
-            use_map(t, m, c);
+            use_map(t, m[0], c);
+            assert!(
+                t.obj_now(top(t, P0)).chars.name == "Craw Wurm",
+                "left there"
+            );
             swing(t, &[(c, pl(P1))]);
-            only(t, P0, 1, MAP, &[]);
+            let m = only(t, P0, 1, MAP, &[])[0];
+            my_turn(t);
+            t.answer_yes(P0, true);
+            use_map(t, m, c);
+            assert!(t.in_graveyard(P0, "Craw Wurm"), "put into the graveyard");
         }),
         // "Whenever Michelangelo enters or attacks, create a Mutagen token."
         ("Michelangelo, Mutant BFF", |t, n| {
-            let c = enters(t, n, 1);
-            let m = only(t, P0, 1, MUTAGEN, &[])[0];
+            let (c, m) = enters(t, n, 1, MUTAGEN, &[]);
             ruling!(
                 "Michelangelo, Mutant BFF",
                 "Each one is a colorless artifact with the artifact subtype Mutagen"
             );
-            use_mutagen(t, m, c);
+            use_mutagen(t, m[0], c);
             assert_eq!(t.pt(c), (5, 5));
             swing(t, &[(c, pl(P1))]);
             only(t, P0, 1, MUTAGEN, &[]);
@@ -514,13 +571,15 @@ fn tokens_when_it_enters_or_attacks() {
         // creature token with 'This token's power and toughness are each equal to the number
         // of creatures you control.'"
         ("Vernal Sovereign", |t, n| {
-            let c = enters(t, n, 1);
+            t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Grizzly Bears");
-            only(t, P0, 1, "2/2 green and white Elemental creature", &[]);
+            let elemental = "2/2 green and white Elemental creature +1";
+            let (c, _) = enters(t, n, 1, elemental, &[]);
+            only(t, P0, 1, elemental, &[]);
             swing(t, &[(c, pl(P1))]);
-            only(t, P0, 2, "3/3 green and white Elemental creature", &[]);
+            only(t, P0, 2, "3/3 green and white Elemental creature +1", &[]);
             t.battlefield(P0, "Grizzly Bears");
-            only(t, P0, 2, "4/4 green and white Elemental creature", &[]);
+            only(t, P0, 2, "4/4 green and white Elemental creature +1", &[]);
         }),
         // "This Vehicle enters with X +1/+1 counters on it. Whenever this Vehicle enters or
         // attacks, create a number of 1/1 white Soldier creature tokens equal to the number of
@@ -533,9 +592,13 @@ fn tokens_when_it_enters_or_attacks() {
             let c = t.g.current(c);
             assert_eq!(t.counters(c, "+1/+1"), 3);
             only(t, P0, 3, "1/1 white Soldier creature", &[]);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let other = etb(t, P0, "Smuggler's Copter");
+            let b = etb(t, P0, "Grizzly Bears");
+            t.g.objects[b.0 as usize].summoning_sick = false;
+            t.g.add_counters(obj(other), "+1/+1", 1, None);
+            t.g.add_counters(obj(b), "+1/+1", 1, None);
             swing(t, &[(b, pl(P1))]);
-            assert_eq!(ntok(t, P0), 3, "another creature attacked");
+            assert_eq!(ntok(t, P0), 3, "others entered; another attacked");
             my_turn(t);
             t.g.add_counters(obj(c), "charge", 1, None);
             t.g.remove_counters(obj(c), "+1/+1", 1);
@@ -550,29 +613,27 @@ fn tokens_when_it_enters_or_attacks() {
             let rat = t.battlefield(P0, "Muck Rats");
             let other = t.battlefield(P0, "Muck Rats");
             let theirs = t.battlefield(P1, "Muck Rats");
-            let c = enters(t, n, 2);
-            let rs = only(t, P0, 2, "1/1 black Rat creature", &[]);
+            // Your four Rats (and an opponent's): no bonus.
+            let (c, rs) = enters(t, n, 2, "1/1 black Rat creature +1", &[]);
             assert!(rs.iter().all(|r| !t.g.can_block_at_all(*r)), "can't block");
             assert!(t.g.can_block_at_all(rat));
             kill(t, other);
             swing(t, &[(c, pl(P1))]);
-            only(t, P0, 4, "3/1 black Rat creature", &[]);
+            only(t, P0, 4, "3/1 black Rat creature +1", &[]);
             assert_eq!((t.pt(rat), t.pt(theirs), t.pt(c)), ((3, 1), (1, 1), (6, 5)));
             next_turn(t);
-            only(t, P0, 4, "1/1 black Rat creature", &[]);
-            // Four Rats as it enters: no bonus.
-            let mut t2 = TestGame::new(2);
-            t2.lands(P0, "Muck Rats", 2);
-            etb(&mut t2, P0, n);
-            only(&t2, P0, 2, "1/1 black Rat creature", &[]);
+            only(t, P0, 4, "1/1 black Rat creature +1", &[]);
+            // Seven Rats.
+            my_turn(t);
+            swing(t, &[(c, pl(P1))]);
+            only(t, P0, 6, "3/1 black Rat creature +1", &[]);
         }),
         // "Impending 4—{2}{W}{W}. Whenever this permanent enters or attacks, create two 2/1
         // white Insect creature tokens with flying."
         ("Overlord of the Mistmoors", |t, n| {
             cr!("702.176a");
             let insect = "2/1 white Insect creature";
-            let c = enters(t, n, 2);
-            only(t, P0, 2, insect, &[K::Flying]);
+            let (c, _) = enters(t, n, 2, insect, &[K::Flying]);
             swing(t, &[(c, pl(P1))]);
             only(t, P0, 4, insect, &[K::Flying]);
             // Cast for its impending cost: a permanent that isn't a creature.
@@ -592,13 +653,18 @@ fn tokens_when_it_enters_or_attacks() {
         // Whenever a token you control leaves the battlefield, put a +1/+1 counter on this
         // creature."
         ("Boomer Scrapper", |t, n| {
-            let c = enters(t, n, 1);
-            assert_eq!(t.life(P0), 19);
-            let j = only(t, P0, 1, JUNK, &[])[0];
-            use_junk(t, j);
+            let (c, j) = enters(t, n, 1, JUNK, &[]);
+            // The other creature's 5 combat damage.
+            assert_eq!((t.life(P0), t.life(P1)), (19, 15));
+            p1_casts(t, "Strike It Rich", &[]);
+            let theirs = all_tokens(t, P1);
+            wrath(t, &theirs);
+            assert_eq!(ntok(t, P1), 0);
+            assert_eq!(t.counters(c, "+1/+1"), 0, "nontoken; an opponent's token");
+            use_junk(t, j[0]);
             assert_eq!(t.counters(c, "+1/+1"), 1, "a token left the battlefield");
             swing(t, &[(c, pl(P1))]);
-            assert_eq!(t.life(P0), 18);
+            assert_eq!((t.life(P0), t.life(P1)), (18, 13));
             only(t, P0, 1, JUNK, &[]);
         }),
     ]);

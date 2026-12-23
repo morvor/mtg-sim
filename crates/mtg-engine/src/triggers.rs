@@ -1223,26 +1223,7 @@ impl Game {
             }
         }
         // Delayed triggers (CR 603.7).
-        let turn = self.turn.number;
-        // CR 603.7b: a delayed trigger that can trigger more than once has a stated
-        // duration ("this turn"); it ends with the turn.
-        // In Grand Melee, "this turn" is the turn it was created during, among those
-        // being taken at the same time (CR 807.4).
-        let in_progress: Vec<u32> = self
-            .delayed_triggers
-            .iter()
-            .map(|d| d.created_turn)
-            .filter(|n| crate::multiplayer::grand_melee::turn_in_progress(self, *n))
-            .collect();
-        self.delayed_triggers.retain(|d| {
-            d.once
-                || d.for_rest_of_game
-                || d.created_turn == turn
-                || in_progress.contains(&d.created_turn)
-                || matches!(d.trigger, TriggerCond::UntilYourNextTurn(_))
-                // "For as long as ...": until its condition is false (see `layers.rs`).
-                || matches!(d.trigger, TriggerCond::ForAsLongAs(..))
-        });
+        self.end_delayed_triggers_of_past_turns();
         let mut once_matches: Vec<(u32, EventInfo)> = Vec::new();
         // One-shot delayed triggers whose event happened with their intervening "if"
         // false: "at the beginning of the next end step, if ~ is still on the battlefield,
@@ -1383,6 +1364,29 @@ impl Game {
             }
         }
         once_matches
+    }
+
+    /// Ends the delayed triggered abilities whose turn is over: those with a stated duration
+    /// ("this turn", "until end of turn, whenever ..."; CR 603.7b), and those that can
+    /// trigger more than once and state none. They last through every cleanup step of their
+    /// turn (CR 514.3a; see `Game::cleanup_actions`). In Grand Melee, "this turn" is the turn
+    /// it was created during, among those being taken at the same time (CR 807.4).
+    pub(crate) fn end_delayed_triggers_of_past_turns(&mut self) {
+        let over: Vec<u32> = self
+            .delayed_triggers
+            .iter()
+            .filter(|d| match d.trigger {
+                TriggerCond::ThisTurn(_) => true,
+                // "For as long as ...": until its condition is false (see `layers.rs`).
+                TriggerCond::UntilYourNextTurn(_) | TriggerCond::ForAsLongAs(..) => false,
+                _ => !d.once && !d.for_rest_of_game,
+            })
+            .filter(|d| !crate::multiplayer::grand_melee::turn_in_progress(self, d.created_turn))
+            .map(|d| d.id)
+            .collect();
+        if !over.is_empty() {
+            self.delayed_triggers.retain(|d| !over.contains(&d.id));
+        }
     }
 
     pub(crate) fn delayed_pending(&self, d: &DelayedTrigger, info: EventInfo) -> PendingTrigger {
