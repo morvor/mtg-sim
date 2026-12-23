@@ -6,11 +6,24 @@ triggered abilities put on the stack in APNAP order, then the check repeated (CR
 704.3, 603.3b, 101.4); with the end of the game (CR 104) and players leaving multiplayer
 games (CR 800.4).
 
-**Clean room.** Written only from `data/comprehensive-rules.txt` (CR effective 2026-09-25),
+**Clean room.** Written only from `data/comprehensive-rules.txt` (CR effective 2026-11-06),
 card rulings (`data/rulings.jsonl.gz`) and Oracle text (`data/oracle_cards.jsonl.gz`). It
 does not depend on, and was written without reading, `crates/mtg-engine` or the other
 `*-ref` crates. Its purpose is to be compared with the engine's own loop (`sba.rs`,
 `triggers.rs`), item nversion-settle-2.
+
+**CR version (2026-12-23).** First written from the CR effective 2026-09-25, then compared
+rule by rule with the one effective 2026-11-06. No state-based action (704.5, 704.6), nor
+any rule on the loop, trigger placement, losing or leaving the game that the model uses,
+changed in substance: 704.5s and 603.3a differ only in cross-references, and 122.1g now
+tells Siege from non-Siege battles as 704.5v and 704.5w already did.
+Rules were renumbered: Sagas are 715 (were 714), double-faced cards 712.6 and 712.11 (were
+712.8 and 712.14), "transformed permanent" 701.27h (was 701.27g). One behaviour changed:
+712.11b now keeps any double-faced card that would enter with an instant or sorcery face up
+in its zone (the old 712.14b spoke only of a modal one's front face), so
+`exile_source_return_transformed` leaves such a card in exile (304.4 and 307.4, unchanged,
+already said that instants and sorceries can't enter the battlefield). Meld cards are no longer
+double-faced cards (713): see "Not covered".
 
 ## Entry points
 
@@ -76,13 +89,15 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   (`LossInstruction`, done in order by the player whose loss is replaced): `exile_source`,
   `exile_source_return_transformed` (a new object on the battlefield under that player's
   control with its `other_face` up, `transformed: true`; a planeswalker face gets its
-  `loyalty` in counters, 306.5b; no other face: it stays in exile, 712.14a), `remove_source`
+  `loyalty` in counters, 306.5b; no other face: it stays in exile, 712.11a; nor does
+  one enter whose other face is an instant or sorcery, 712.11b, or a token, 111.8, which
+  ceases to exist in the next check, 704.5d), `remove_source`
   (an emblem lost), `shuffle_into_library { hand, graveyard, permanents }` (owned cards),
   `life_becomes { life }`, `life_becomes_starting` (`Player::starting_life`, default 20; in
   Two-Headed Giant the team's, 30), `lose_poison_counters`, `draw { cards }` (recorded as a
   `cards_drawn` event, not performed). Events: `loss_replaced { player, by, effect }`,
   `life_became`, `poison_counters_lost`, `cards_drawn`, zone changes. A transformed
-  permanent that leaves the battlefield turns its front face up (712.8a).
+  permanent that leaves the battlefield turns its front face up (712.6a).
 - **Faces** (`Face`: name, types, supertypes, subtypes, colors, power, toughness, loyalty,
   keywords, enchant, statics, triggers): an object's `other_face` (double-faced cards), and
   `bestow_creature`.
@@ -221,7 +236,8 @@ the team may interleave (805.7); it is asked of the team's first player in APNAP
 ## Coverage
 
 State-based actions: 704.5a, b, c, d, e, f, g, h, i, j, k, m, n, p, q, r, s, t, u, v, w, x,
-y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 702.103f (bestow); 701.3d; 704.7 (one regeneration
+y, z, aa (with 111.8: a token that left the battlefield changes zones no more); 704.6a, b,
+c, d, e, f (each as an option of the variant); 702.103f (bestow); 701.3d; 704.7 (one regeneration
 shield, or one loss replacement, for every simultaneous action with that result); 704.8
 (last known information from before the whole check). Indestructible (702.12b),
 regeneration (701.19a, b, c: shields and static "regenerate it" abilities, with 616.1), protection and Auras/Equipment (702.16c, d, j, k), Equipment
@@ -294,6 +310,10 @@ have controllers), 201.2a (objects with no name share no name).
   additional-trigger statics and on "can't lose" (a player's own: always in range);
   Grand Melee's turn markers and several stacks (807.4, 807.5); Emperor wins and draws by
   effects (809.5a, c).
+- Meld cards (713), which aren't double-faced cards (712.1, 713.1): give one without
+  `other_face`, so that an instruction to return it transformed leaves it in exile (712.11a).
+  A melded permanent is one object here, also after it leaves the battlefield, where it would
+  be two cards (713.8).
 - 702.158b (sectors are lost when no player controls a space sculptor permanent — not a
   state-based action); planeswalking itself (704.6f moves the phenomenon and records the
   planeswalk); 704.6e beyond setting the scheme aside.
