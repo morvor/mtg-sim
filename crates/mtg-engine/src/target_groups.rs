@@ -21,8 +21,9 @@
 use crate::ability::{Filter, TargetGroup, TargetSpec};
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::{Characteristics, GameObject};
+use crate::object::{Characteristics, ChosenMode, GameObject};
 use crate::types::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn creature_types(c: &Characteristics) -> impl Iterator<Item = &Subtype> {
     c.subtypes.iter().filter(|s| is_creature_type(s))
@@ -57,62 +58,113 @@ fn stat(g: &Game, group: &TargetGroup, o: &GameObject) -> i64 {
     }
 }
 
-/// Whether each object can stand for a different card type it has (a matching of the
-/// objects to card types, found by augmenting paths).
+/// Whether each object can stand for a different card type it has.
 fn one_per_card_type(objs: &[&GameObject]) -> bool {
-    card_type_each(objs).is_some()
+    // The sets of types the objects so far can use up.
+    let mut used = BTreeSet::from([0u16]);
+    for o in objs {
+        let types = || o.chars.card_types.iter().map(|t| CardTypeSet::single(t).0);
+        used = used
+            .iter()
+            .flat_map(|u| types().filter(move |t| u & t == 0).map(move |t| u | t))
+            .collect();
+    }
+    !used.is_empty()
 }
 
-/// The different card type each of the objects stands for, if there's such a matching.
-fn card_type_each(objs: &[&GameObject]) -> Option<Vec<CardType>> {
-    fn assign(
-        k: usize,
-        objs: &[&GameObject],
-        owner: &mut Vec<(CardType, usize)>,
-        seen: &mut Vec<CardType>,
-    ) -> bool {
-        for t in objs[k].chars.card_types.iter() {
-            if seen.contains(&t) {
-                continue;
-            }
-            seen.push(t);
-            let free = match owner.iter().position(|(c, _)| *c == t) {
-                None => true,
-                Some(i) => {
-                    let other = owner[i].1;
-                    assign(other, objs, owner, seen)
+/// The card types something can stand for, each with how much that's preferred.
+type TypeChoices = Vec<(CardType, u32)>;
+
+/// How much standing for the same type as before is preferred: over any number of others.
+const KEPT: u32 = 100;
+
+/// The card types `o` can stand for: `kept`, the one it stood for, is preferred, then those
+/// printed on it (its controller would rather not rely on an effect that may end).
+fn type_choices(o: &GameObject, kept: Option<CardType>) -> TypeChoices {
+    let preferred = |t| match kept {
+        Some(k) if k == t => KEPT,
+        _ => u32::from(o.base.is(t)),
+    };
+    o.chars
+        .card_types
+        .iter()
+        .map(|t| (t, preferred(t)))
+        .collect()
+}
+
+/// A different card type for each, the most preferred ones in total (then for the earlier
+/// ones), if there are such types.
+fn different_types(choices: &[TypeChoices]) -> Option<Vec<CardType>> {
+    // For each set of types the choices so far can use up: the best way to do it, by how
+    // much it's preferred (in total, then each).
+    type Way = ((u32, Vec<u32>), Vec<CardType>);
+    let mut ways: BTreeMap<u16, Way> = BTreeMap::from([(0, Way::default())]);
+    for types in choices {
+        let mut next: BTreeMap<u16, Way> = BTreeMap::new();
+        for (used, ((total, each), chosen)) in &ways {
+            for (t, preferred) in types {
+                let bit = CardTypeSet::single(*t).0;
+                if used & bit != 0 {
+                    continue;
                 }
-            };
-            if free {
-                owner.retain(|(c, _)| *c != t);
-                owner.push((t, k));
-                return true;
+                let mut way = ((total + preferred, each.clone()), chosen.clone());
+                way.0 .1.push(*preferred);
+                way.1.push(*t);
+                let best = next.entry(used | bit).or_insert_with(|| way.clone());
+                if best.0 < way.0 {
+                    *best = way;
+                }
             }
         }
-        false
+        ways = next;
     }
-    let mut owner = Vec::new();
-    if !(0..objs.len()).all(|k| assign(k, objs, &mut owner, &mut Vec::new())) {
-        return None;
-    }
-    (0..objs.len())
-        .map(|k| owner.iter().find(|(_, i)| *i == k).map(|(t, _)| *t))
-        .collect()
+    ways.into_values()
+        .reduce(|a, b| if a.0 < b.0 { b } else { a })
+        .map(|(_, types)| types)
 }
 
 /// The card type each target was chosen for, per slot of `specs`, for slots with one
 /// target for each card type (`ChosenMode::target_types`); empty if there's no such slot.
-/// If the targets could stand for card types in several ways, one of them is taken.
-pub fn target_types(g: &Game, specs: &[TargetSpec], targets: &[Vec<Entity>]) -> Vec<Vec<CardType>> {
+/// If the targets could stand for card types in several ways, the engine takes one with as
+/// many types printed on the cards as possible (register
+/// `card-type-target-judged-by-its-type`).
+///
+/// `before`: the targets these were changed from (CR 115.7). A target that stays also
+/// stands for the type it stood for, even one it no longer has (it stays illegal), unless
+/// the new targets need that type (CR 115.7e: only the final set of targets is evaluated).
+/// A slot whose targets can't all stand for different types has none.
+pub fn target_types(
+    g: &Game,
+    specs: &[TargetSpec],
+    targets: &[Vec<Entity>],
+    before: Option<&ChosenMode>,
+) -> Vec<Vec<CardType>> {
     let per_type = |s: &TargetSpec| matches!(s.together, Some(TargetGroup::OnePerCardType));
     if !specs.iter().any(per_type) {
         return vec![];
     }
+    // The type the target at `slot`, `pos` stood for, if it's the same one.
+    let kept = |slot: usize, pos: usize| -> Option<CardType> {
+        let b = before?;
+        let same = b.targets.get(slot)?.get(pos)? == targets.get(slot)?.get(pos)?;
+        same.then(|| b.target_types.get(slot)?.get(pos).copied())?
+    };
+    let types_of = |slot: usize, v: &[Entity]| -> Option<Vec<CardType>> {
+        let mut choices = Vec::new();
+        for (pos, e) in v.iter().enumerate() {
+            let o = g.obj(e.object()?);
+            let kept = kept(slot, pos);
+            let mut types = type_choices(o, kept);
+            types.extend(kept.filter(|t| !o.is(*t)).map(|t| (t, KEPT)));
+            choices.push(types);
+        }
+        different_types(&choices)
+    };
     targets
         .iter()
         .enumerate()
-        .map(|(i, slot)| match specs.get(i) {
-            Some(s) if per_type(s) => card_type_each(&objects(g, slot)).unwrap_or_default(),
+        .map(|(i, v)| match specs.get(i) {
+            Some(s) if per_type(s) => types_of(i, v).unwrap_or_default(),
             _ => vec![],
         })
         .collect()

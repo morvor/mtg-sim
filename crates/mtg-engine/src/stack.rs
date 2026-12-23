@@ -10,6 +10,7 @@ use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::replacement::*;
+use crate::target_groups::target_types;
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -323,7 +324,7 @@ impl Game {
                 let divided = self.choose_divisions(&mode.targets, &targets, ctx, id);
                 chosen.push(ChosenMode {
                     mode: Some(m),
-                    target_types: crate::target_groups::target_types(self, &mode.targets, &targets),
+                    target_types: target_types(self, &mode.targets, &targets, None),
                     targets,
                     divided,
                     target_players,
@@ -338,7 +339,7 @@ impl Game {
             let divided = self.choose_divisions(&body.targets, &targets, ctx, id);
             chosen.push(ChosenMode {
                 mode: None,
-                target_types: crate::target_groups::target_types(self, &body.targets, &targets),
+                target_types: target_types(self, &body.targets, &targets, None),
                 targets,
                 divided,
                 target_players,

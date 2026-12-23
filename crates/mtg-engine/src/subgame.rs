@@ -152,9 +152,13 @@ pub fn begin(g: &mut Game) -> Subgame {
         first_turn_chooser: None,
         seed,
         top_of_library: vec![],
+        // (The main game's cards outside the subgame include the basic lands outside a
+        // limited game, `limited_basics`.)
+        limited: false,
         ..g.config.clone()
     };
     let mut sub = Game::new(config, decks, vec![]);
+    sub.config.limited = g.config.limited;
     sub.agents = g.agents.clone();
     sub.observer = g.observer.clone();
     sub.logging = g.logging;

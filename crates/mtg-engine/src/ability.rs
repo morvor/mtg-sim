@@ -1030,9 +1030,11 @@ pub enum DigStep {
         from: Sel,
         to: Destination,
         /// "Put up to two of them back on top of your library in any order and the rest into
-        /// your graveyard": at the same time as the chosen cards were put on top, so that
-        /// one of the rest that shuffles itself into the library instead doesn't shuffle
-        /// them away (CR 701.24g).
+        /// your graveyard", "put one of those cards into that player's graveyard and the rest
+        /// on top of their library": at the same time as the chosen cards (those the
+        /// instruction before this one put somewhere), so a card that shuffles itself into the
+        /// library instead of being put into the graveyard doesn't shuffle the others away
+        /// (CR 701.24g).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         with_taken: bool,
     },

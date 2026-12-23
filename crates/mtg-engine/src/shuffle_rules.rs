@@ -7,7 +7,8 @@
 //! * A library of zero or one cards is still shuffled: shuffle triggers trigger
 //!   (CR 701.24e); each of several simultaneous shuffles triggers them (CR 701.24f).
 //! * An object put into a certain position of a library at the same time that library is
-//!   shuffled ends up in that position of the shuffled library (CR 701.24g).
+//!   shuffled ends up in that position of the shuffled library (CR 701.24g):
+//!   [`order_around_shuffles`].
 
 use crate::ability::LibraryPosition;
 use crate::eval::Ctx;
@@ -64,11 +65,13 @@ pub fn shuffle_into(
         .collect()
 }
 
-/// CR 701.24g: of the (replaced) moves of a simultaneous zone change, those that put an
-/// object into a position of a library that's shuffled by another of them are performed
-/// after the shuffles, so the result is a shuffled library with the object in that
-/// position. The order of the other moves is kept.
-pub fn positions_after_shuffles(_g: &Game, finals: &mut [(usize, ReplEvent)]) {
+/// The order to perform the (replaced) moves of a simultaneous zone change in, if some of
+/// them shuffle objects into libraries: the others first, then the shuffles, and last the
+/// moves that put an object into a certain position of a library that's shuffled, so the
+/// result is a shuffled library with the object in that position (CR 701.24g). A revealed
+/// card of the library that another of them moves elsewhere isn't there any more to be
+/// shuffled and become a new object (CR 701.20d). The order is otherwise kept.
+pub fn order_around_shuffles(finals: &mut [(usize, ReplEvent)]) {
     let shuffled: Vec<PlayerId> = finals
         .iter()
         .filter_map(|(_, e)| match e {
@@ -82,11 +85,29 @@ pub fn positions_after_shuffles(_g: &Game, finals: &mut [(usize, ReplEvent)]) {
     if shuffled.is_empty() {
         return;
     }
-    // A stable sort: positioned moves into those libraries go last, in their order.
+    // (A stable sort.)
     finals.sort_by_key(|(_, e)| match e {
-        ReplEvent::Move(m) if !matches!(m.pos, LibraryPosition::Shuffled) => {
-            matches!(m.to, Zone::Library(p) if shuffled.contains(&p))
-        }
-        _ => false,
+        ReplEvent::Move(m) => match m.to {
+            Zone::Library(_) if matches!(m.pos, LibraryPosition::Shuffled) => 1,
+            Zone::Library(p) if shuffled.contains(&p) => 2,
+            _ => 0,
+        },
+        _ => 0,
     });
+}
+
+/// The object the card `o` is now, if a move performed at the same time as its own has
+/// shuffled the library it's in: a new object there if it was revealed (CR 701.20d), but
+/// still what its move is about (two revealed cards that are shuffled into their owner's
+/// library instead of being put into a graveyard: each is shuffled in, CR 701.24f).
+pub fn after_simultaneous_shuffle(g: &Game, o: ObjectId) -> ObjectId {
+    let library = g.obj(o).zone;
+    let mut now = o;
+    while let Some(next) = g.obj(now).next {
+        if !matches!(library, Zone::Library(_)) || g.obj(next).zone != library {
+            return o;
+        }
+        now = next;
+    }
+    now
 }

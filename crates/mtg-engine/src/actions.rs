@@ -180,7 +180,7 @@ impl Game {
         // graveyard at the same time (for "in any order", the player the effect instructs).
         crate::zones::order_simultaneous(self, &mut finals);
         // CR 701.24g: a position in a library that's shuffled at the same time.
-        crate::shuffle_rules::positions_after_shuffles(self, &mut finals);
+        crate::shuffle_rules::order_around_shuffles(&mut finals);
         // Look back in time for leaves-the-battlefield triggers and other zone-change
         // triggers that look back (CR 603.10a): leaving the battlefield, a graveyard, or
         // the stack, or a public object being put into a hand or library.
@@ -259,7 +259,8 @@ impl Game {
         crate::replace_log::batch_performed(&log);
         for (i, e) in finals {
             match e {
-                ReplEvent::Move(m) => {
+                ReplEvent::Move(mut m) => {
+                    m.obj = crate::shuffle_rules::after_simultaneous_shuffle(self, m.obj);
                     let shuffled = match (m.pos, m.to) {
                         (LibraryPosition::Shuffled, Zone::Library(p)) => Some(p),
                         _ => None,

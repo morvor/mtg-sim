@@ -179,7 +179,10 @@ fn that_player_is_the_opponent_who_attacked_you_not_the_one_who_attacked_your_te
 #[test]
 fn only_the_target_that_lost_its_card_type_is_illegal() {
     cr!("608.2b", "115.1d", "205.2a");
-    interp!("one-target-per-card-type");
+    interp!(
+        "one-target-per-card-type",
+        "card-type-target-judged-by-its-type"
+    );
     supported("Biotransference");
     // Biotransference makes creature cards P0 owns artifacts too: Grizzly Bears is chosen
     // as the artifact card and Hill Giant as the creature card. Then Biotransference leaves.
@@ -394,16 +397,8 @@ fn research(limited: bool) -> (Vec<String>, TestGame) {
 
 #[test]
 fn any_number_of_basic_lands_are_outside_the_game_in_limited() {
-    cr!("400.11a", "100.4b", "100.2b");
+    cr!("400.11a", "100.4b");
     interp!("outside-the-game-is-the-sideboard");
-    ruling!(
-        "North Wind Avatar",
-        "In Limited events, your sideboard also includes an arbitrary number of basic lands."
-    );
-    ruling!(
-        "Wish",
-        "In Limited events, your sideboard includes an arbitrary number of basic lands."
-    );
     supported("Research // Development");
     let (offered, t) = research(true);
     assert_eq!(

@@ -92,9 +92,12 @@ fn restart_game(g: &mut Game, req: RestartRequest) {
         starting_player: Some(req.controller),
         first_turn_chooser: None,
         top_of_library: vec![],
+        // (The basic lands outside a limited game are still there, `limited_basics`.)
+        limited: false,
         ..g.config.clone()
     };
     let mut new = Game::new(config, decks, vec![]);
+    new.config.limited = g.config.limited;
     new.agents = g.agents.clone();
     new.observer = g.observer.clone();
     new.rng = g.rng.clone();

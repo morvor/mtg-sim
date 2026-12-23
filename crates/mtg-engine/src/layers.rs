@@ -2334,8 +2334,8 @@ pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
 }
 
 /// Keyword counters (CR 122.1b), and those of a variant of one of the keywords they can be
-/// ("hexproof from white", "trample over planeswalkers": "The keywords that a keyword counter can be are flying, ... as
-/// well as any variants of those keywords.").
+/// ("hexproof from white", "trample over planeswalkers": "The keywords that a keyword
+/// counter can be are flying, ... as well as any variants of those keywords.").
 pub fn keyword_counter(k: &str) -> Option<Keyword> {
     if k == crate::kw::trample::OVER_PLANESWALKERS {
         let mut kw = Keyword::new(KeywordKind::Trample);
