@@ -37,6 +37,22 @@ impl Group<'_> {
     pub fn applied_count(&self) -> usize {
         self.steps().filter(|s| !s.declined).count()
     }
+    /// The game's objects as the first event was proposed, with those the later events of the
+    /// step name: not a permanent that entered since, as our pipeline carried out the
+    /// instructions replacing an earlier event of the step (a Lotus Vale put onto the
+    /// battlefield before the effects of what enters with it are applied).
+    pub fn objects(&self) -> Vec<&ObjSnap> {
+        let mut out: Vec<&ObjSnap> = Vec::new();
+        for (i, rec) in self.primary.iter().enumerate() {
+            for o in &rec.state.objects {
+                let entered_since = i > 0 && o.zone == "battlefield";
+                if !entered_since && !out.iter().any(|x| x.id == o.id) {
+                    out.push(o);
+                }
+            }
+        }
+        out
+    }
 }
 
 /// Groups records by batch: a batch's events are one group, with the records that follow
@@ -857,16 +873,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     if let Some(r) = untranslated {
         return Err(format!("untranslated restriction: {}", r.source_name));
     }
-    // The game as the first event was proposed, with the objects the later events of the
-    // step name.
-    let mut objects: Vec<r::Object> = Vec::new();
-    for rec in &g.primary {
-        for o in &rec.state.objects {
-            if !objects.iter().any(|x| x.id == o.id) {
-                objects.push(object(o));
-            }
-        }
-    }
+    let mut objects: Vec<r::Object> = g.objects().into_iter().map(object).collect();
     let players: Vec<r::Player> = first
         .state
         .players
