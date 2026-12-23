@@ -56,6 +56,12 @@ impl Game {
                 self.assert_live(m.obj, "move");
             }
         }
+        // What the instructions replacing an object's entering do with the object itself is
+        // what its event becomes (CR 614.6).
+        let mut moves = moves;
+        if crate::zones::own_move(self, &mut moves) {
+            return vec![None];
+        }
         if self.dirty {
             self.recompute();
         }

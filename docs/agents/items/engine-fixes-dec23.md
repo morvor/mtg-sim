@@ -50,6 +50,17 @@ costs mana against activating every mana ability in every order. Found and fixed
   abilities listed there look back).
 - Part 3: "sacrifice ... instead" (Lotus Vale) and Frankenstein's Monster could take an object entering or leaving at the same time;
   Cursed Mirror couldn't copy one, nor Sin take its counters, though neither moves anything.
+- Part 3, the eight cards whose own ability replaces their entering ("If this land would enter, sacrifice two untapped lands instead. If you do, put
+  this land onto the battlefield.": Lotus Vale and six other lands, Mox Diamond). "Put this land onto the battlefield" was carried out at once, as an
+  entering of its own. So the others of its event found it there (a second Lotus Vale sacrificed it, Copperline Gorge counted it, Sculpting Steel copied
+  Mox Diamond); a permanent entering as a copy of one entered as itself (Vesuva), and a token copy not at all (Saheeli Rai); and what had it enter lost it
+  ("It gains haste. Return it to your hand", Nahiri, the Harbinger; warp) with what that says about it ("It's a 1/1 Spirit creature with flying",
+  Abuelo's Awakening). It's now what the event becomes (614.6; `own_move` in `zones.rs`). Two provisional entries:
+  `copy-put-onto-the-battlefield-by-the-instead-it-copied` and `own-instead-keeps-how-the-instruction-has-it-enter` (Splendid Reclamation's "tapped").
+  The log of replacement effects left these enterings out (`replace_log.rs`), and the comparison with the reference now labels where the two order them
+  differently.
+- Found on the way: Kodama of the East Tree triggered again for the permanent its own ability had put onto the battlefield (603.4), and the test that
+  two of them trigger for each other's permanents proved nothing: the legend rule had left one.
 - Part 4: nothing wrong. (Discover now puts the rest on the bottom at the same time, like cascade: no difference a player sees.)
 - Part 5: nothing wrong; its test cited Portal Mage without playing it.
 
@@ -59,6 +70,9 @@ Not pinned by a test, because nothing in a game tells them apart:
 - `tell_position`'s own sorting (mtg-api names no card there), and each of `already_found`'s two resets (each does the other's work);
 - in `effect_reach`, `ChooseCounterKind` (no card has it in an "as enters" effect) and costs that tap (their choice doesn't look at what moves);
 - "as ~ is turned face up / transforms" no longer being self-replacement effects (no two effects apply to one permanent then);
+- of how a permanent put onto the battlefield by its own "instead" stays the object it was (`EtbInfo::same_object`): its face, the copy effects it
+  had before the last one, what "as it enters" abilities set; no card has these together with such an ability. Nor does one have such a permanent
+  enter while another's instructions are carried out;
 - in the payment planner, that mana left over from a filter's cost whose type its player still chooses isn't counted on (no card's ability makes such
   mana and takes what the filter counts), and two conditions of `Planner::twins`: no card, or the order the sources are tried in, makes them matter.
 That `costs_export.rs` applies "tapped for mana" effects only to abilities with {T} is checked by reading and `mtg-tools costs-diff` only.

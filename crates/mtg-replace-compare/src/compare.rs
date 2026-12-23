@@ -671,6 +671,48 @@ impl GroupingShape {
     }
 }
 
+/// Whether the groups differ only in when the permanents `own`, whose own ability replaces
+/// their entering ("If this land would enter, sacrifice a Forest instead. If you do, put this
+/// land onto the battlefield. If you don't, put it into its owner's graveyard."), are moved:
+/// ours does what the abilities say first, then moves those permanents with the event's other
+/// objects; the reference moves the others, then for each of them does what its ability says
+/// and moves it alone (its reading 3; `replacing-instructions-run-as-the-effect-applies`).
+fn own_entries_last(ours: &[Vec<N>], theirs: &[Vec<N>], own: &[u32]) -> bool {
+    let own_alone = |g: &Vec<N>| matches!(g.as_slice(), [N::Move { obj, .. }] if own.contains(obj));
+    let Some(first_alone) = theirs.iter().position(own_alone) else {
+        return false;
+    };
+    let alone: Vec<N> = theirs
+        .iter()
+        .filter(|g| own_alone(g))
+        .flatten()
+        .cloned()
+        .collect();
+    let mut ours = ours.to_vec();
+    let Some(event) = ours
+        .iter()
+        .position(|g| alone.iter().all(|n| g.contains(n)))
+    else {
+        return false;
+    };
+    let others: Vec<N> = ours
+        .remove(event)
+        .into_iter()
+        .filter(|n| !alone.contains(n))
+        .collect();
+    let mut rest: Vec<Vec<N>> = theirs.iter().filter(|g| !own_alone(g)).cloned().collect();
+    if !others.is_empty() {
+        // The others go before any of them.
+        let Some(i) = theirs[..first_alone].iter().position(|g| *g == others) else {
+            return false;
+        };
+        rest.remove(i);
+    }
+    ours.sort();
+    rest.sort();
+    ours == rest
+}
+
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
 const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
 
@@ -761,22 +803,58 @@ fn registered_reading(
             }
         }
     }
-    // A land played with a permission whose terms say it enters tapped, whose own effect
-    // replaced the play after the tapped term was applied: ours untapped, the reference's
-    // modified event carried on (`land-played-this-way-enters-tapped-is-ordered`).
-    {
+    // A permanent whose own effect replaced its entering after another had said whether it
+    // enters tapped: in ours what that one said is lost with the event it modified, the
+    // reference's modified event carries it on. That's a land played with a permission whose
+    // terms say it enters tapped (ours untapped: `land-played-this-way-enters-tapped-is-ordered`),
+    // or one put onto the battlefield tapped that an "enter untapped" effect (Spelunking) was
+    // applied to (ours tapped, as the instruction says:
+    // `own-instead-keeps-how-the-instruction-has-it-enter`).
+    if findings.iter().all(|f| f.kind == "events") {
         let (oa, ob) = multiset_diff(ours, theirs);
-        let tapped_only = matches!((oa.as_slice(), ob.as_slice()),
-            ([N::Move { obj: a, to: ta, tapped: false, counters: ca, controller: la, copy_of: pa, back: ba }],
-             [N::Move { obj: b, to: tb, tapped: true, counters: cb, controller: lb, copy_of: pb, back: bb }])
-            if a == b && ta == "battlefield" && ta == tb && ca == cb && la == lb && pa == pb && ba == bb);
+        // The object, if whether it's tapped is the only difference, and whether it is in ours.
+        let differs_in_tapped = match (oa.as_slice(), ob.as_slice()) {
+            (
+                [N::Move {
+                    obj: a,
+                    to: ta,
+                    tapped: a_tapped,
+                    counters: ca,
+                    controller: la,
+                    copy_of: pa,
+                    back: ba,
+                }],
+                [N::Move {
+                    obj: b,
+                    to: tb,
+                    tapped: b_tapped,
+                    counters: cb,
+                    controller: lb,
+                    copy_of: pb,
+                    back: bb,
+                }],
+            ) if a == b
+                && ta == "battlefield"
+                && ta == tb
+                && a_tapped != b_tapped
+                && (ca, la, pa, ba) == (cb, lb, pb, bb) =>
+            {
+                Some((*a, *a_tapped))
+            }
+            _ => None,
+        };
         let permission = ref_applied
             .iter()
             .any(|a| a.starts_with("Lightstall Inquisitor") || a.starts_with("Kaldring"));
         let own_replaced = ref_applied.iter().any(|a| a.ends_with("] replaced"));
-        if tapped_only && permission && own_replaced && findings.iter().all(|f| f.kind == "events")
-        {
-            return Some("land-played-this-way-enters-tapped-is-ordered");
+        match differs_in_tapped {
+            Some((_, false)) if permission && own_replaced => {
+                return Some("land-played-this-way-enters-tapped-is-ordered");
+            }
+            Some((o, true)) if facts.untapped_before_its_own.contains(&o) => {
+                return Some("own-instead-keeps-how-the-instruction-has-it-enter");
+            }
+            _ => {}
         }
     }
     let others = |n: &&N| !matches!(n, N::LoseLife { .. });
@@ -876,6 +954,57 @@ fn registered_reading(
             return Some("replacing-instructions-run-as-the-effect-applies");
         }
     }
+    // Permanents whose own ability replaces their entering (Lotus Vale, Mox Diamond). In ours
+    // what the ability has their controller do comes first, then they move with the event's
+    // other objects; it can't take one of those (614.13a), nor what another of them took
+    // (614.12b). The reference does it once the others have moved, having judged it possible
+    // before anything moved: so it takes one that has just entered, or falls short though the
+    // permanent then enters (`replacing-instructions-run-as-the-effect-applies`, its
+    // alternative A).
+    let asked = |f: &Finding| f.kind == "decision" && facts.asked_over_the_event_only;
+    if !facts.own_replaced.is_empty() && findings.iter().all(|f| f.kind == "events" || asked(f)) {
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let enters = |v: &[N], o: u32| {
+            v.iter()
+                .any(|n| matches!(n, N::Move { obj, to, .. } if *obj == o && to == "battlefield"))
+        };
+        // An object of the event that a sequence took after it entered.
+        let taken = |n: &&N| {
+            matches!(n, N::Move { obj, to, .. }
+                if to != "battlefield" && enters(ours, *obj) && enters(theirs, *obj))
+        };
+        // The permanents themselves: kept out in ours, put onto the battlefield in theirs.
+        let own = |v: &[&N], entering: bool| -> Option<Vec<u32>> {
+            let mut objs = v
+                .iter()
+                .map(|n| match n {
+                    N::Move { obj, to, .. }
+                        if facts.own_replaced.contains(obj)
+                            && (to == "battlefield") == entering =>
+                    {
+                        Some(*obj)
+                    }
+                    _ => None,
+                })
+                .collect::<Option<Vec<u32>>>()?;
+            objs.sort();
+            Some(objs)
+        };
+        let (took, put_there): (Vec<&N>, Vec<&N>) = ob.iter().partition(taken);
+        let kept_out = own(&oa.iter().collect::<Vec<_>>(), false);
+        if kept_out.is_some()
+            && kept_out == own(&put_there, true)
+            && (!took.is_empty() || !put_there.is_empty() && facts.sequence_fell_short)
+        {
+            return Some("replacing-instructions-run-as-the-effect-applies");
+        }
+    }
+    if findings.iter().any(|f| f.kind == "grouping")
+        && findings.iter().all(|f| f.kind == "grouping" || asked(f))
+        && groups.is_some_and(|(o, t)| own_entries_last(o, t, &facts.own_replaced))
+    {
+        return Some("replacing-instructions-run-as-the-effect-applies");
+    }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
         return GROUPING_READINGS
@@ -906,6 +1035,19 @@ struct LabelFacts {
     /// source left the battlefield in the group's events (Grumgully, the Generous dying
     /// in the event whose replacement creates Kalitas's Zombie).
     entry_counters_of_a_source_that_left: bool,
+    /// The permanents whose own ability the reference applied to replace their entering
+    /// (Lotus Vale, Mox Diamond; Breeding Pool, if the cost was paid).
+    own_replaced: Vec<u32>,
+    /// Those of them to whose entering the reference had applied an "enters untapped" effect
+    /// before (Spelunking).
+    untapped_before_its_own: Vec<u32>,
+    /// The reference couldn't do all of what a replacing sequence says ("only 0 of 2
+    /// possible"): what it was to take had moved.
+    sequence_fell_short: bool,
+    /// Choices only one side offered are all the reference's: whether to do what an effect
+    /// says ("you may discard a land card instead"), or which objects to take for it, one
+    /// that entered in the event among them.
+    asked_over_the_event_only: bool,
 }
 
 /// The reference effects a permanent's entry can involve: "enters with N counters"
@@ -1960,8 +2102,18 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     // Other decisions the reference offered that we have no answer for.
     let mut used = vec![false; pool.len()];
+    let mut asked_over_the_event_only = true;
     for d in &out.decisions {
         if answer_for(d, &pool, &mut used).is_none() && d.kind != DecisionKind::ApplyEffect {
+            asked_over_the_event_only &= match d.kind {
+                DecisionKind::Optional => true,
+                DecisionKind::ChooseObjects => d.options.iter().any(|o| {
+                    matches!(o, OptionValue::Object(o) if theirs_v.iter().any(|n| {
+                        matches!(n, N::Move { obj, to, .. } if obj == o && to == "battlefield")
+                    }))
+                }),
+                _ => false,
+            };
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!(
@@ -1978,6 +2130,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 Pick::Effect(..) | Pick::Targets(_) | Pick::ShieldOrder(_) | Pick::Divide(_)
             )
         {
+            asked_over_the_event_only = false;
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!("ours only: {p:?}"),
@@ -2080,9 +2233,43 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                             && ref_effect(id).is_some_and(|e| enters_with(&e.action))
                     })
             });
+        let entering = |a: &r::Application| match &a.event {
+            Event::ZoneChange(z) if z.to == Zone::Battlefield => Some(z.object),
+            _ => None,
+        };
+        let own_at: Vec<(usize, u32)> = out
+            .applications
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.result == "replaced")
+            .filter_map(|(i, a)| {
+                let o = entering(a)?;
+                (ref_effect(a.effect)?.source == Some(o)).then_some((i, o))
+            })
+            .collect();
+        let untapped_before_its_own = own_at
+            .iter()
+            .filter(|(i, o)| {
+                out.applications[..*i].iter().any(|a| {
+                    entering(a) == Some(*o)
+                        && ref_effect(a.effect).is_some_and(|e| {
+                            matches!(e.action, r::Action::EnterTapped { tapped: false })
+                        })
+                })
+            })
+            .map(|(_, o)| *o)
+            .collect();
+        let own_replaced = own_at.into_iter().map(|(_, o)| o).collect();
         let facts = LabelFacts {
             entry_cost,
             entry_counters_of_a_source_that_left,
+            own_replaced,
+            untapped_before_its_own,
+            sequence_fell_short: out
+                .ignored
+                .iter()
+                .any(|i| i.reason.starts_with("only ") && i.reason.contains("possible")),
+            asked_over_the_event_only,
         };
         c.reading = registered_reading(
             &findings,
@@ -2157,7 +2344,9 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{registered_reading, EffectKinds, Finding, GroupingShape, LabelFacts, N};
+    use super::{
+        own_entries_last, registered_reading, EffectKinds, Finding, GroupingShape, LabelFacts, N,
+    };
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2333,5 +2522,158 @@ mod tests {
             Some("replacing-instructions-run-as-the-effect-applies")
         );
         assert_eq!(label(&LabelFacts::default()), None);
+    }
+
+    #[test]
+    fn a_permanent_its_own_ability_puts_there_may_enter_apart_only_in_the_reference() {
+        // Lotus Vale (60) entering with another land (61) for the lands 50 and 51.
+        let sacrificed = sorted(vec![mv(50, "graveyard"), mv(51, "graveyard")]);
+        let ours = vec![
+            sacrificed.clone(),
+            sorted(vec![mv(60, "battlefield"), mv(61, "battlefield")]),
+        ];
+        let theirs = vec![
+            vec![mv(61, "battlefield")],
+            sacrificed.clone(),
+            vec![mv(60, "battlefield")],
+        ];
+        assert!(own_entries_last(&ours, &theirs, &[60]));
+        // Not for a permanent without such an ability, nor the other way around, nor if
+        // something else differs.
+        assert!(!own_entries_last(&ours, &theirs, &[]));
+        assert!(!own_entries_last(&ours, &theirs, &[61]));
+        assert!(!own_entries_last(&theirs, &ours, &[60]));
+        let mut split = theirs.clone();
+        split[1] = vec![mv(50, "graveyard")];
+        split.insert(2, vec![mv(51, "graveyard")]);
+        assert!(!own_entries_last(&ours, &split, &[60]));
+        // Not paid for: it goes to the graveyard as the other enters.
+        let ours = vec![sorted(vec![mv(60, "graveyard"), mv(61, "battlefield")])];
+        let theirs = vec![vec![mv(61, "battlefield")], vec![mv(60, "graveyard")]];
+        assert!(own_entries_last(&ours, &theirs, &[60]));
+    }
+
+    #[test]
+    fn what_a_sequence_takes_of_the_event_is_the_registered_reading() {
+        // Heart of Yavimaya (60) entering with a Forest (61), the only one.
+        let ours = vec![mv(60, "graveyard"), mv(61, "battlefield")];
+        let label = |theirs: &[N], kinds: &[(&str, &str)], facts: &LabelFacts| {
+            let findings: Vec<Finding> = kinds
+                .iter()
+                .map(|(kind, detail)| Finding {
+                    kind: kind.to_string(),
+                    detail: detail.to_string(),
+                })
+                .collect();
+            registered_reading(
+                &findings,
+                &ours,
+                theirs,
+                &[],
+                &[],
+                &["Heart of Yavimaya [616.1e] replaced".to_string()],
+                None,
+                &EffectKinds::default(),
+                facts,
+            )
+        };
+        let reading = Some("replacing-instructions-run-as-the-effect-applies");
+        let own = || LabelFacts {
+            own_replaced: vec![60],
+            ..Default::default()
+        };
+        let events = [("events", "")];
+        // The reference sacrifices the Forest that has just entered, whether or not Heart of
+        // Yavimaya then enters.
+        let entered = vec![mv(60, "battlefield"), mv(61, "battlefield")];
+        let took_it = [&entered[..], &[mv(61, "graveyard")]].concat();
+        let kept_out = [&ours[..], &[mv(61, "graveyard")]].concat();
+        for theirs in [&took_it, &kept_out] {
+            assert_eq!(label(theirs, &events, &own()), reading);
+            assert_eq!(label(theirs, &events, &LabelFacts::default()), None);
+        }
+        // Nothing of the event taken: a finding, unless the sequence fell short.
+        assert_eq!(label(&entered, &events, &own()), None);
+        let short = || LabelFacts {
+            sequence_fell_short: true,
+            ..own()
+        };
+        assert_eq!(label(&entered, &events, &short()), reading);
+        // Another permanent going somewhere else, a choice about something else, or another
+        // end state is a finding too.
+        let more = [&entered[..], &[mv(62, "exile")]].concat();
+        assert_eq!(label(&more, &events, &short()), None);
+        let asked = [("events", ""), ("decision", "reference only: ...")];
+        assert_eq!(label(&entered, &asked, &short()), None);
+        let over_the_event = LabelFacts {
+            asked_over_the_event_only: true,
+            ..short()
+        };
+        assert_eq!(label(&entered, &asked, &over_the_event), reading);
+        let state = [("events", ""), ("end state", "life: ...")];
+        assert_eq!(label(&entered, &state, &over_the_event), None);
+    }
+
+    #[test]
+    fn a_tapped_entry_is_the_registered_reading_only_after_an_untapping_effect() {
+        // Splendid Reclamation returns Lotus Vale (60) tapped; Spelunking, applied before the
+        // land's own effect, untaps it only in the reference.
+        let label = |ours: bool, theirs: bool, facts: &LabelFacts| {
+            let enter = |tapped| {
+                let N::Move {
+                    obj,
+                    to,
+                    counters,
+                    controller,
+                    copy_of,
+                    back,
+                    ..
+                } = mv(60, "battlefield")
+                else {
+                    unreachable!()
+                };
+                vec![N::Move {
+                    obj,
+                    to,
+                    tapped,
+                    counters,
+                    controller,
+                    copy_of,
+                    back,
+                }]
+            };
+            registered_reading(
+                &[Finding {
+                    kind: "events".into(),
+                    detail: String::new(),
+                }],
+                &enter(ours),
+                &enter(theirs),
+                &[],
+                &[],
+                &[
+                    "Spelunking [616.1e] modified".to_string(),
+                    "Lotus Vale [616.1e] replaced".to_string(),
+                ],
+                None,
+                &EffectKinds::default(),
+                facts,
+            )
+        };
+        let facts = LabelFacts {
+            own_replaced: vec![60],
+            untapped_before_its_own: vec![60],
+            ..Default::default()
+        };
+        assert_eq!(
+            label(true, false, &facts),
+            Some("own-instead-keeps-how-the-instruction-has-it-enter")
+        );
+        assert_eq!(label(false, true, &facts), None);
+        let other = LabelFacts {
+            own_replaced: vec![60],
+            ..Default::default()
+        };
+        assert_eq!(label(true, false, &other), None);
     }
 }

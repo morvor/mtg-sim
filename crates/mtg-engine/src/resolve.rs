@@ -4066,7 +4066,13 @@ impl Game {
         to: &Destination,
         ctx: &mut Ctx,
     ) -> Vec<MoveEv> {
-        let objs: Vec<ObjectId> = objs.into_iter().filter(|o| self.is_live(*o)).collect();
+        // (A token whose entering is replaced isn't anywhere yet: "If you do, put this artifact
+        // onto the battlefield.", a token copy of Mox Diamond.)
+        let entering = to.zone == ZoneKind::Battlefield;
+        let objs: Vec<ObjectId> = objs
+            .into_iter()
+            .filter(|o| self.is_live(*o) || entering && crate::zones::is_own_event(self, *o))
+            .collect();
         if objs.is_empty() {
             return vec![];
         }

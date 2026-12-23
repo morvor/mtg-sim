@@ -65,11 +65,22 @@ fn pl(p: PlayerId) -> Entity {
 /// Moves `objs` onto the battlefield at the same time (one simultaneous zone change), put
 /// there by `by` under `controller`'s control (`None`: the default).
 fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller: Option<PlayerId>) {
+    let to = objs.iter().map(|o| (*o, Zone::Battlefield)).collect();
+    move_together(t, to, by, controller);
+}
+
+/// Moves each object to its zone, all at the same time ([`enter_together`]).
+fn move_together(
+    t: &mut TestGame,
+    objs: Vec<(ObjectId, Zone)>,
+    by: PlayerId,
+    controller: Option<PlayerId>,
+) {
     let moves = objs
-        .iter()
-        .map(|o| MoveEv {
-            obj: *o,
-            to: Zone::Battlefield,
+        .into_iter()
+        .map(|(obj, to)| MoveEv {
+            obj,
+            to,
             pos: LibraryPosition::Top,
             cause: MoveCause::Effect,
             by: Some(by),
@@ -674,6 +685,82 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(f)]);
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_put_onto_the_battlefield_tapped",
+            mirrors: "own-instead-keeps-how-the-instruction-has-it-enter",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                t.graveyard(P0, "Lotus Vale");
+                cast(t, P0, "Splendid Reclamation", "Tropical Island", 4, &[]);
+            },
+        },
+        // Spelunking untaps it only if applied after the land's own effect; the reference
+        // keeps what it said, `own-instead-keeps-how-the-instruction-has-it-enter`.
+        Scenario {
+            name: "lotus_vale_put_there_tapped_under_spelunking",
+            mirrors: "own-instead-keeps-how-the-instruction-has-it-enter (its alternative B)",
+            run: |t| {
+                t.battlefield(P0, "Spelunking");
+                t.lands(P0, "Forest", 2);
+                t.graveyard(P0, "Lotus Vale");
+                pick(t, P0, 0);
+                cast(t, P0, "Splendid Reclamation", "Tropical Island", 4, &[]);
+            },
+        },
+        // Permanents whose own ability replaces their entering, entering with others: ours
+        // carries the ability out as it applies, the reference's reading 3 after the others
+        // have entered (`replacing-instructions-run-as-the-effect-applies`).
+        Scenario {
+            name: "heart_of_yavimaya_entering_with_a_forest",
+            mirrors: "reading 3",
+            run: |t| {
+                let f = t.battlefield(P0, "Forest");
+                let h = t.graveyard(P0, "Heart of Yavimaya");
+                let g = t.graveyard(P0, "Forest");
+                t.answer_choose(P0, &[o(f)]);
+                enter_together(t, &[h, g], P0, None);
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_entering_with_the_only_forest",
+            mirrors: "reading 3 (against 614.13a)",
+            run: |t| {
+                let h = t.graveyard(P0, "Heart of Yavimaya");
+                let g = t.graveyard(P0, "Forest");
+                enter_together(t, &[h, g], P0, None);
+            },
+        },
+        Scenario {
+            name: "two_lotus_vales_entering_together",
+            mirrors: "reading 3 (against 614.12b)",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let v = t.graveyard(P0, "Lotus Vale");
+                let w = t.graveyard(P0, "Lotus Vale");
+                enter_together(t, &[v, w], P0, None);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_and_rockfall_vale_entering_together",
+            mirrors: "reading 3",
+            run: |t| {
+                t.lands(P0, "Forest", 3);
+                let v = t.graveyard(P0, "Lotus Vale");
+                let r = t.graveyard(P0, "Rockfall Vale");
+                enter_together(t, &[v, r], P0, None);
+            },
+        },
+        Scenario {
+            name: "mox_diamond_entering_as_the_land_card_leaves",
+            mirrors: "reading 3 (against 614.13a)",
+            run: |t| {
+                let m = t.graveyard(P0, "Mox Diamond");
+                let f = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                let to = vec![(m, Zone::Battlefield), (f, Zone::Exile)];
+                move_together(t, to, P0, None);
             },
         },
         Scenario {

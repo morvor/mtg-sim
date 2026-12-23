@@ -133,7 +133,15 @@ afterwards).
    entering together, some with a cost paid as they enter, which ours has enter at the same
    time and the reference's reading 3 one after another, and Kalitas's Zombie with the
    counter of a Grumgully dying in the same event, which the reference's reading 3 has
-   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; a
+   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; the
+   same entry, added by the review of engine-fixes-dec23, for permanents whose own ability
+   replaces their entering ("If this land would enter, sacrifice two untapped lands instead.
+   If you do, put this land onto the battlefield.", Lotus Vale, Mox Diamond): ours does what
+   the ability says and then has them enter with the event's others; the reference has the
+   others enter first, so one of those may be sacrificed, and two Vales may both enter for
+   the same two lands; and `own-instead-keeps-how-the-instruction-has-it-enter`, for such a
+   land put there tapped after Spelunking's "enter untapped" was applied to it, which the
+   reference keeps; a
    face-down card the reference's Grafdigger's Cage stops and ours lets enter,
    `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
    `LabelFacts`, since the review: an entering cost the reference applied, an "enters

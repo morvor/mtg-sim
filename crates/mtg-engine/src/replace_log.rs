@@ -775,8 +775,10 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .flatten()
             .any(|b| s.logged_batches.contains(&b))
     });
-    // A permanent entering may bring its own replacement effects ("as this enters").
-    let entering = matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
+    // A permanent entering may bring its own replacement effects ("as this enters"), which
+    // look at what moves at the same time: that's logged too, also before it's offered.
+    let entering = matches!(ev, ReplEvent::Move(m)
+        if m.to == Zone::Battlefield || !g.entering.is_empty());
     if !in_batch
         && !entering
         && g.statics.replacements.is_empty()

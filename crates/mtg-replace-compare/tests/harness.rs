@@ -40,6 +40,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "thought_reflection_draw",
         "breeding_pool_pay",
         "mox_diamond_discard_with_rest_in_peace",
+        "lotus_vale_put_onto_the_battlefield_tapped",
         "two_devourers_entering_together",
     ] {
         agrees(name);
@@ -74,6 +75,59 @@ fn a_registered_reading_shows_as_a_disagreement() {
         "{:?}",
         cs.iter().map(|c| &c.status).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn the_sides_differ_on_permanents_their_own_ability_puts_there() {
+    // `replacing-instructions-run-as-the-effect-applies`: the reference has the others enter,
+    // then does what Lotus Vale's ability says, and so may take one of them, or a land another
+    // Lotus Vale took. `own-instead-keeps-how-the-instruction-has-it-enter`: it also keeps
+    // what Spelunking said of the event Lotus Vale's effect replaces.
+    let together = "replacing-instructions-run-as-the-effect-applies";
+    let told = "own-instead-keeps-how-the-instruction-has-it-enter";
+    for (name, kind, reading) in [
+        (
+            "heart_of_yavimaya_entering_with_a_forest",
+            "grouping",
+            together,
+        ),
+        (
+            "lotus_vale_and_rockfall_vale_entering_together",
+            "grouping",
+            together,
+        ),
+        (
+            "heart_of_yavimaya_entering_with_the_only_forest",
+            "events",
+            together,
+        ),
+        ("two_lotus_vales_entering_together", "events", together),
+        (
+            "mox_diamond_entering_as_the_land_card_leaves",
+            "events",
+            together,
+        ),
+        (
+            "lotus_vale_put_there_tapped_under_spelunking",
+            "events",
+            told,
+        ),
+    ] {
+        let s = scenarios::all()
+            .into_iter()
+            .find(|s| s.name == name)
+            .unwrap();
+        let cs = compare_records(&scenarios::run(&s));
+        assert!(
+            cs.iter().any(|c| matches!(&c.status, Status::Disagree(f)
+                if f.iter().any(|x| x.kind == kind))
+                && c.reading == Some(reading)),
+            "{name}: {:?}",
+            cs.iter()
+                .map(|c| (&c.status, c.reading))
+                .collect::<Vec<_>>()
+        );
+    }
 }
 
 #[test]
