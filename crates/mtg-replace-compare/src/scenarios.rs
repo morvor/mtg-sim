@@ -598,6 +598,22 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "two_noble_vestiges_combat_three_sources",
+            mirrors: "cr615 shields (reading 2): what the first shield prevented isn't there for the second",
+            run: |t| {
+                let attackers = ["Raging Goblin", "Grizzly Bears", "Hill Giant"]
+                    .map(|name| (t.battlefield(P0, name), pl(P1)));
+                for _ in 0..2 {
+                    let vestige = t.battlefield(P1, "Noble Vestige");
+                    t.g.turn.priority = Some(P1);
+                    let _ = t.activate(P1, vestige, 0, &[pl(P1)]);
+                    t.resolve();
+                }
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&attackers, &[]);
+            },
+        },
+        Scenario {
             name: "stuffy_doll_enters",
             mirrors: "cards_damage::stuffy_doll_choice_and_damage_beyond_toughness",
             run: |t| {

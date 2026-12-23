@@ -2915,11 +2915,9 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   put counters, turn face down, lose or pay life, an emblem, day and night. "As ~ enters, create a token", "draw a card",
   "you gain N life", "destroy ...", "tap ..." and "shuffle ..." compile too and would happen at once: record them
   (`entry_actions::instruct`) when a card prints one.
-- **Three gaps of the replacement comparison's harness, older than the item** (S; `mtg-replace-compare`). The four records left "to triage" by
-  its random-pool games (`mtg-sim --random-decks --random-pool <the names "mtg-replace-compare pool" writes> --games 200 --seed 11`, logged with
-  `MTG_REPLACE_LOG`) aren't disagreements about the rules. (1) The log gives the reference only the top 10 cards of each library
-  (`replace_log::state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) The order our player puts the damage
-  in for a "prevent the next N" shield (CR 615.7) is replayed by its first source alone (`Pick::ShieldOrder`, `compare.rs`), also when another
-  effect prevents all of that source's damage (Kry Shield with Noble Vestige; Abuna Acolyte): take the first source the shield can still apply
-  to. (3) A permanent that has left but is still named by an effect (the regeneration shield of a Masticore) is logged with its last zone, the
-  battlefield, so the reference offers it to be copied (Naga Fleshcrafter): log that it's gone.
+- **Two gaps of the replacement comparison's harness, older than the item** (S; `replace_log.rs`). Two records are left "to triage" by its
+  random-pool games (`mtg-sim --random-decks --random-pool <the names "mtg-replace-compare pool" writes> --games 200 --seed 11`, logged with
+  `MTG_REPLACE_LOG`); neither is a disagreement about the rules. (1) The log gives the reference only the top 10 cards of each library
+  (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
+  by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
+  (Naga Fleshcrafter): log that it's gone.
