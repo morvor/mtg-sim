@@ -9790,6 +9790,7 @@ Gitaxian Anatomist
 Gitaxian Probe
 Gitaxian Raptor
 Githzerai Monk
+Give // Take
 Give In to Violence
 Give No Ground
 Gix's Caress
@@ -20816,6 +20817,7 @@ Sasaya, Orochi Ascendant // Sasaya's Essence
 Saskia the Unyielding
 Satoru Umezawa
 Satsuki, the Living Lore
+Satya, Aetherflux Genius
 Satyr Enchanter
 Satyr Firedancer
 Satyr Grovedancer
@@ -21760,6 +21762,7 @@ Shifting Sky
 Shifting Sliver
 Shifting Wall
 Shifting Woodland
+Shifty Doppelganger
 Shigeki, Jukai Visionary
 Shiko, Paragon of the Way
 Shimian Specter
@@ -21941,6 +21944,7 @@ Sickle Ripper
 Sickleslicer
 Sidar Jabari
 Sidar Jabari of Zhalfir
+Sidequest: Catch a Fish // Cooking Campsite
 Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark
 Sidequest: Play Blitzball // World Champion, Celestial Weapon
 Sidequest: Raise a Chocobo // Black Chocobo
@@ -23132,6 +23136,7 @@ Spin Engine
 Spin Out
 Spin into Myth
 Spinal Centipede
+Spinal Embrace
 Spinal Graft
 Spinal Parasite
 Spinal Villain
@@ -24623,6 +24628,7 @@ Team Transmitter
 Teapot Slinger
 Tear Asunder
 Teardrop Kami
+Tears of Rage
 Tears of Valakut
 Technodrome
 Technomancer
