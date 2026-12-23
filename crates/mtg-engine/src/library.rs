@@ -258,7 +258,8 @@ pub fn search_excluding(
         .copied()
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
         .collect();
-    let n = n.min(cands.len() as u32);
+    // ("With different names": as many as can be found together.)
+    let n = crate::target_groups::most_together(g, filter, &cands, n as usize, ctx) as u32;
     // CR 701.23b, 701.23d: cards with a stated quality needn't be found; a quantity of
     // cards must be.
     let min = if crate::search_rules::quantity_only(filter) {

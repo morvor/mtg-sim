@@ -157,9 +157,11 @@ impl Game {
                 .filter(|i| self.targets_possible(&modal.modes[*i].targets, ctx, id))
                 .filter(|i| crate::modal_history::may_choose(self, id, &modal.chooser, *i))
                 .collect();
-            // No mode can be chosen: nobody is asked; the spell can't be cast and a
-            // triggered ability is removed from the stack (CR 700.2a, 700.2b).
-            if available.is_empty() && min > 0 {
+            // The most of them that can be chosen together (CR 700.2d).
+            let most = crate::mode_players::most_together(self, modal, &available, max, ctx, id);
+            // No mode, or too few, can be chosen: nobody is asked; the spell can't be cast
+            // and a triggered ability is removed from the stack (CR 700.2a, 700.2b).
+            if min > 0 && (available.is_empty() || most < min && !modal.optional) {
                 return false;
             }
             let random = match &modal.chooser {
@@ -194,11 +196,7 @@ impl Game {
                         modes: modes.clone(),
                         // "You may choose two": or none.
                         min: if modal.optional { 0 } else { min },
-                        max: max.min(if modal.allow_repeat {
-                            u32::MAX
-                        } else {
-                            modes.len() as u32
-                        }),
+                        max: if most < min { 0 } else { most },
                         allow_repeat: modal.allow_repeat,
                         available: available.clone(),
                         pawprint_budget: match modal.chooser {
@@ -1163,7 +1161,7 @@ impl Game {
                     })
                 });
             }
-            let max = spec_max.min(cands.len() as u32);
+            let mut max = spec_max.min(cands.len() as u32);
             if (cands.len() as u32) < min {
                 return None;
             }
@@ -1171,6 +1169,8 @@ impl Game {
             // required size must exist (CR 601.2c).
             if let Some(grp) = &spec.together {
                 crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
+                let groups = std::slice::from_ref(grp);
+                max = crate::target_groups::most_of(self, groups, &cands, max as usize, ctx) as u32;
             }
             slot_cands[i] = cands.clone();
             slot_max[i] = max;
