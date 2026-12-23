@@ -28,6 +28,8 @@ doesn't trigger (801.7 "entirely") vs sees only its part (801.11): even; keep.
 being asked; to give it away, activate it with priority: keep.
 41 (added 15:15, from engine-fixes-dec23-2) `cipher-copies-only-a-card-still-in-exile`: keep (medium: Isochron Scepter 2020-08-07 against Kitachewsky 2013) | 42 (same)
 `entering-cards-arent-discarded-with-the-hand` (Heightened Awareness): keep | 43 (same) `other-damage-already-dealt-excludes-simultaneous-damage` (Wolverine, Fierce Fighter): keep
+44 (added 16:15, from verified-gap-5) `graveyard-match-must-be-found`: "Search your library and graveyard for a card named X" (Verdant Crescendo) with one in the graveyard: it (or another) must be found (701.23b's
+Splinter example): keep, high; "library and/or graveyard": may find nothing if the library is searched too: keep, medium.
 
 C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
