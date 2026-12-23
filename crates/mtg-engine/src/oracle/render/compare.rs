@@ -27,6 +27,7 @@ use super::{render_card, RenderedFace};
 use crate::card::CardDef;
 use crate::keywords::KeywordKind;
 use regex::Regex;
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 /// An allowed equivalence between two wordings: every match of `pattern` (a regex over
@@ -2155,70 +2156,25 @@ fn where_x_rewrites() -> &'static [(Regex, &'static str)] {
     })
 }
 
-/// Ability words (CR 207.2c): they have no rules meaning.
-const ABILITY_WORDS: &[&str] = &[
-    "adamant",
-    "addendum",
-    "alliance",
-    "battalion",
-    "bloodrush",
-    "celebration",
-    "channel",
-    "chroma",
-    "cohort",
-    "constellation",
-    "converge",
-    "council's dilemma",
-    "coven",
-    "delirium",
-    "descend 4",
-    "descend 8",
-    "disappear",
-    "domain",
-    "eerie",
-    "eminence",
-    "enrage",
-    "fateful hour",
-    "fathomless descent",
-    "ferocious",
-    "flurry",
-    "formidable",
-    "grandeur",
-    "hellbent",
-    "heroic",
-    "imprint",
-    "infusion",
-    "inspired",
-    "join forces",
-    "kinship",
-    "landfall",
-    "lieutenant",
-    "magecraft",
-    "metalcraft",
-    "morbid",
-    "opus",
-    "pack tactics",
-    "paradox",
-    "parley",
-    "radiance",
-    "raid",
-    "rally",
-    "renew",
-    "repartee",
-    "revolt",
-    "secret council",
-    "spell mastery",
-    "strive",
-    "survival",
-    "sweep",
-    "tempting offer",
-    "threshold",
-    "undergrowth",
-    "valiant",
-    "vivid",
-    "void",
-    "will of the council",
-];
+/// The ability words, in lowercase, read from the list of CR 207.2c: they have no rules
+/// meaning.
+fn ability_words() -> &'static HashSet<String> {
+    static WORDS: OnceLock<HashSet<String>> = OnceLock::new();
+    WORDS.get_or_init(|| {
+        mtg_data::comprehensive_rules()
+            .get("207.2c")
+            .and_then(|r| r.text.split_once("The ability words are "))
+            .map(|(_, list)| {
+                list.trim_end()
+                    .trim_end_matches('.')
+                    .split(", ")
+                    .map(|w| w.strip_prefix("and ").unwrap_or(w))
+                    .map(|w| w.replace('\u{2019}', "'"))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
 
 /// Labels before an em dash that aren't ability or flavor words.
 const NOT_FLAVOR: &[&str] = &[
@@ -2252,7 +2208,7 @@ fn strip_ability_word(line: &str) -> String {
         return format!("{head} — {inner}");
     }
     let h = head.trim().to_lowercase().replace('\u{2019}', "'");
-    if ABILITY_WORDS.contains(&h.as_str()) {
+    if ability_words().contains(&h) {
         return rest.to_string();
     }
     let words: Vec<&str> = head.split_whitespace().collect();
@@ -2843,6 +2799,31 @@ mod tests {
 
     fn units(texts: &[&str]) -> Vec<Vec<String>> {
         texts.iter().map(|t| normalize_unit(t)).collect()
+    }
+
+    /// The first and last word of the list, one with an apostrophe, one of several words and
+    /// one that ends in a number (which no flavor word does).
+    #[test]
+    fn ability_words_are_read_from_the_rule() {
+        mtg_data::cr!("207.2c");
+        assert!(ability_words().len() > 60, "{}", ability_words().len());
+        for w in [
+            "adamant",
+            "council's dilemma",
+            "strange new worlds",
+            "descend 4",
+            "will of the council",
+        ] {
+            assert!(ability_words().contains(w), "{w}");
+        }
+        assert_eq!(
+            strip_ability_word("Descend 4 — Draw a card."),
+            "Draw a card."
+        );
+        assert_eq!(
+            strip_ability_word("Council\u{2019}s dilemma — Draw a card."),
+            "Draw a card."
+        );
     }
 
     /// "and planeswalkers" after a shared subject is a list of objects, not a clause

@@ -86,7 +86,7 @@ impl Game {
             .into_iter()
             .map(|mut m| {
                 m.to = crate::zones::owners_zone(self, m.obj, m.to);
-                m
+                self.with_replaced_entry(m)
             })
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
@@ -105,17 +105,14 @@ impl Game {
                 .collect(),
         );
         // CR 614.13a: so can't the objects leaving their zones at the same time.
-        let leaving_together: Vec<ObjectId> = if self.entering.is_empty() {
-            vec![]
-        } else {
-            moves
-                .iter()
-                .filter(|m| m.to != Zone::Battlefield)
-                .map(|m| m.obj)
-                .collect()
-        };
+        let leaving_together: Vec<ObjectId> = moves
+            .iter()
+            .filter(|m| m.to != Zone::Battlefield)
+            .map(|m| m.obj)
+            .collect();
         let prev_leaving_together =
             std::mem::replace(&mut self.zones.leaving_together, leaving_together);
+        let entered_early = self.zones.entered_early.len();
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
@@ -212,10 +209,14 @@ impl Game {
                 };
                 finals.push((i, e));
             }
+            // Put onto the battlefield by the effect that replaced its entering: to the
+            // others' effects it's entering at the same time.
+            self.zones.entered_early.extend(self.entered_as_replaced(m));
         }
         self.zones.entry_batch_uses = prev_batch_uses;
         self.zones.batch_statics = prev_batch_statics;
         self.zones.leaving_together = prev_leaving_together;
+        self.zones.entered_early.truncate(entered_early);
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
@@ -334,6 +335,13 @@ impl Game {
             self.shuffle_library_by(library, by);
         }
         self.entering = prev_entering;
+        // The permanent an effect that replaced its entering put onto the battlefield is what
+        // this move made ("It gains haste", unearth).
+        for (new, m) in out.iter_mut().zip(&moves) {
+            if new.is_none() {
+                *new = self.entered_as_replaced(m);
+            }
+        }
         for (o, status) in status_before {
             if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
                 **lb = status;
@@ -357,6 +365,16 @@ impl Game {
         self.entered_simultaneously(&entered);
         crate::replace_log::followup_end(self, log);
         (out, started)
+    }
+
+    /// The permanent the object `m` would have put onto the battlefield became as an effect
+    /// that replaced its entering put it there all the same ("If this land would enter,
+    /// sacrifice two untapped lands instead. If you do, put this land onto the
+    /// battlefield."), if it's there.
+    fn entered_as_replaced(&self, m: &MoveEv) -> Option<ObjectId> {
+        let now = self.current(m.obj);
+        (m.to == Zone::Battlefield && now != m.obj && self.obj(now).zone == Zone::Battlefield)
+            .then_some(now)
     }
 
     /// Whether a "can't enter the battlefield" effect from a static ability applies to an
@@ -1340,6 +1358,9 @@ impl Game {
     }
 
     fn run_post_replacement_effects_queue(&mut self) {
+        // These follow an event: they don't modify how objects still to enter do, and may
+        // choose a permanent that has entered (Land Equilibrium's "then sacrifices a land").
+        let entered_early = std::mem::take(&mut self.zones.entered_early);
         let mut batch = std::collections::VecDeque::new();
         loop {
             let floor = self.rider_floor.min(self.post_replacement_effects.len());
@@ -1369,6 +1390,7 @@ impl Game {
                 self.repl_context.pop();
             }
         }
+        self.zones.entered_early = entered_early;
     }
 
     // ------------------------------------------------------------------
@@ -2558,7 +2580,7 @@ impl Game {
                         );
                     } else {
                         // CR 120.3e
-                        self.objects[o.0 as usize].damage += amount;
+                        self.objects[o.0 as usize].mark_damage(source, amount);
                     }
                     if deathtouch {
                         self.objects[o.0 as usize].deathtouch_damage = true;

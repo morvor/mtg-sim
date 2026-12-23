@@ -180,7 +180,7 @@ pub fn library_reordered(g: &mut Game, p: PlayerId) {
 /// card, or while a permission to play it lasts).
 pub fn revealed_library_cards(g: &mut Game, p: PlayerId) -> Vec<ObjectId> {
     let mut cards: Vec<ObjectId> = g.reveals.revealed.iter().map(|r| r.card).collect();
-    cards.extend(crate::zones::revealed_top(g, p));
+    cards.extend(crate::zones::last_revealed_top(g, p));
     cards.extend(g.library_top(p));
     revealed_in_library(g, p, &cards)
 }
@@ -201,7 +201,7 @@ pub fn revealed_in_library(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec
         if g.is_live(c)
             && g.obj(c).zone == Zone::Library(p)
             && !revealed.contains(&c)
-            && is_revealed(g, c)
+            && (is_revealed(g, c) || crate::zones::last_revealed_top(g, p) == Some(c))
         {
             revealed.push(c);
         }

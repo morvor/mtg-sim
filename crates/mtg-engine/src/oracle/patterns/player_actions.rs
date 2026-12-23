@@ -255,6 +255,7 @@ fn keep_and_sacrifice(l: &str, _b: &mut Builder) -> Option<Effect> {
             among: among.clone(),
             keep: vec![among; n as usize],
             up_to: false,
+            counter: None,
         });
     }
     let r = l.strip_prefix("choose ")?;
@@ -282,6 +283,7 @@ fn keep_and_sacrifice(l: &str, _b: &mut Builder) -> Option<Effect> {
             among: f,
             keep,
             up_to: false,
+            counter: None,
         });
     }
     let (up_to, r) = match r.strip_prefix("up to ") {
@@ -304,6 +306,7 @@ fn keep_and_sacrifice(l: &str, _b: &mut Builder) -> Option<Effect> {
         among: among.clone(),
         keep: vec![among; n as usize],
         up_to,
+        counter: None,
     })
 }
 

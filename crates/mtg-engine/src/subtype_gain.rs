@@ -20,7 +20,7 @@
 //! created that sets the base power and/or toughness of a noncreature permanent, or
 //! otherwise modifies its power and/or toughness, that effect is created even though it
 //! doesn't do anything unless that permanent becomes a creature." (register
-//! `base-pt-set-on-a-noncreature-applies-once-it-is-a-creature`, provisional).
+//! `base-pt-set-on-a-noncreature-applies-once-it-is-a-creature`).
 //!
 //! An object that could have the subtype as the effect began keeps following 205.3d
 //! continuously (layer 4 in `layers.rs`): Terror of Towashi (2023-04-14) "If the creature

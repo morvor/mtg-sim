@@ -1024,3 +1024,192 @@ fn the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden() {
     assert_ne!(bottoms[0], bottoms[1], "P1 arranged them differently");
     assert_eq!(feeds[0], feeds[1]);
 }
+
+/// The library cards P0's and P1's observations show.
+type LibrarySeen = [Vec<String>; 2];
+
+/// An agent that records, at every decision, the library cards the observations show,
+/// accepts optional costs and chooses the objects it was given when offered them.
+struct LibraryPeeker {
+    seen: std::sync::Arc<std::sync::Mutex<Vec<LibrarySeen>>>,
+    choose: Vec<ObjectId>,
+}
+
+impl mtg_engine::decision::Agent for LibraryPeeker {
+    fn decide(
+        &mut self,
+        game: &mtg_engine::game::Game,
+        _player: PlayerId,
+        decision: &Decision,
+    ) -> mtg_engine::decision::Answer {
+        let seen = [P0, P1].map(|p| library_shown(game, p));
+        self.seen.lock().unwrap().push(seen);
+        match decision {
+            Decision::OptionalCost { .. } => mtg_engine::decision::Answer::Bool(true),
+            Decision::ChooseEntities { candidates, .. } => {
+                let picks: Vec<Entity> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|e| e.object().is_some_and(|o| self.choose.contains(&o)))
+                    .collect();
+                mtg_engine::decision::Answer::Entities(picks)
+            }
+            _ => mtg_engine::decision::Answer::Default,
+        }
+    }
+}
+
+/// The library cards `viewer`'s observation shows, as "position name".
+fn library_shown(g: &mtg_engine::game::Game, viewer: PlayerId) -> Vec<String> {
+    observe(g, Some(viewer))
+        .players
+        .iter()
+        .flat_map(|p| &p.library_known)
+        .map(|(i, c)| format!("{i} {}", c.card.name.as_deref().unwrap_or("?")))
+        .collect()
+}
+
+/// P0, with `seer` and Silverquill on the battlefield and Ancestral Recall alone in their
+/// library, casts Thrill of Possibility, which Silverquill gives casualty: they sacrifice
+/// `creature`, which goes to their library instead of dying, before they choose the card to
+/// discard. What the observations show of the library at each of the decisions (casualty or
+/// not, the creature to sacrifice, the card to discard) and once the spell is cast.
+fn library_seen_as_a_spell_is_cast(seer: &str, creature: &str, seed: u64) -> Vec<LibrarySeen> {
+    let config = mtg_engine::game::GameConfig {
+        seed,
+        ..Default::default()
+    };
+    let mut t = TestGame::with_config(2, config);
+    t.battlefield(P0, seer);
+    t.battlefield(P0, "Silverquill, the Disputant");
+    let creature = t.battlefield(P0, creature);
+    t.lands(P0, "Mountain", 2);
+    t.g.players[0].library.clear();
+    t.library_top(P0, "Ancestral Recall");
+    let thrill = t.hand(P0, "Thrill of Possibility");
+    let discarded = t.hand(P0, "Plains");
+    t.hand(P0, "Forest");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.g.recompute();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let agent = LibraryPeeker {
+        seen: seen.clone(),
+        choose: vec![creature, discarded],
+    };
+    t.g.set_agent(P0, Box::new(agent));
+    t.cast(P0, thrill).go();
+    assert!(!t.on_battlefield(creature));
+    let mut seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    seen.push([P0, P1].map(|p| library_shown(&t.g, p)));
+    seen
+}
+
+#[test]
+fn a_looked_at_top_card_isnt_seen_once_the_library_is_shuffled_as_a_spell_is_cast() {
+    cr!("401.2", "401.5", "701.20d", "701.20e");
+    ruling!(
+        "Bolas's Citadel",
+        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability, you can't look at the new top card until you finish doing so."
+    );
+    // P0 may look at the top card of their library any time (Bolas's Citadel). Sacrificing
+    // Darksteel Colossus shuffles it into their library. Wherever the card that was on top is
+    // now, P0 can't see it until the spell is cast, even if it's on top again. (The
+    // observation used to go on showing it, with its position.)
+    let mut on_top_again = 0;
+    for seed in 0..12 {
+        let seen = library_seen_as_a_spell_is_cast("Bolas's Citadel", "Darksteel Colossus", seed);
+        assert!(seen.iter().all(|s| s[1].is_empty()), "{seen:?}");
+        assert_eq!(seen[0][0], ["0 Ancestral Recall"]);
+        assert_eq!(seen[1][0], ["0 Ancestral Recall"]);
+        assert!(seen[2][0].is_empty(), "{seen:?}");
+        // Once the spell is cast, the new top card is seen.
+        match seen[3][0][..] {
+            [ref c] if c == "0 Ancestral Recall" => on_top_again += 1,
+            [ref c] => assert_eq!(c, "0 Darksteel Colossus"),
+            _ => panic!("{seen:?}"),
+        }
+    }
+    assert!((1..12).contains(&on_top_again), "{on_top_again}");
+}
+
+#[test]
+fn a_top_card_isnt_seen_once_it_is_covered_as_a_spell_is_cast() {
+    cr!("401.2", "401.5");
+    ruling!(
+        "Future Sight",
+        "If the top card of your library changes while you're casting a spell, playing a land, or activating an ability (most likely because that top card is the card you're playing), the new top card won't be revealed until you finish doing so."
+    );
+    // Gravebane Zombie is put on top of the library instead of dying. Neither it nor the card
+    // now under it is seen until the spell is cast, by P0 alone (Bolas's Citadel) or by both
+    // players ("Play with the top card of your library revealed", Future Sight).
+    let top = |name: &str| vec![format!("0 {name}")];
+    let expected = [
+        top("Ancestral Recall"),
+        top("Ancestral Recall"),
+        vec![],
+        top("Gravebane Zombie"),
+    ];
+    for (seer, both) in [("Bolas's Citadel", false), ("Future Sight", true)] {
+        let all = library_seen_as_a_spell_is_cast(seer, "Gravebane Zombie", 0);
+        for (seen, expected) in all.iter().zip(&expected) {
+            assert_eq!(&seen[0], expected, "{seer}: {all:?}");
+            let others = if both { expected.clone() } else { vec![] };
+            assert_eq!(seen[1], others, "{seer}: {all:?}");
+        }
+    }
+}
+
+#[test]
+fn cards_looked_at_in_a_library_arent_seen_after_the_shuffle() {
+    cr!("401.2", "701.20d", "701.20e");
+    // Ponder: "Look at the top three cards of your library, then put them back in any order.
+    // You may shuffle. Draw a card."
+    for shuffle in [false, true] {
+        let mut t = TestGame::new(2);
+        t.g.event_feed.enable();
+        for n in ["Ancestral Recall", "Time Walk", "Mox Sapphire"] {
+            t.library_top(P0, n);
+        }
+        t.lands(P0, "Island", 1);
+        let ponder = t.hand(P0, "Ponder");
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.answer_yes(P0, shuffle);
+        t.cast(P0, ponder).go();
+        t.resolve_all();
+        let o = observe(&t.g, Some(P0));
+        assert!(o.players[0].library_known.is_empty());
+        // One of the three may have been drawn; the others aren't in the observation.
+        let all = json(&o);
+        let shown = ["Ancestral Recall", "Time Walk", "Mox Sapphire"]
+            .iter()
+            .filter(|n| all.contains(**n))
+            .count();
+        assert!(shown <= 1, "{all}");
+    }
+}
+
+#[test]
+fn a_hand_looked_at_isnt_seen_once_its_cards_are_shuffled_away() {
+    cr!("400.7", "401.2", "701.20e");
+    interp!("looked-at-hand-card-stays-seen");
+    // Urza's Bauble: "{T}, Sacrifice this artifact: Look at a card at random in target
+    // player's hand. ..." P0 goes on seeing the card in P1's hand. Then Timetwister shuffles
+    // the hand into P1's library, and P1 draws it again: P0 sees nothing of it.
+    let mut t = TestGame::new(2);
+    t.hand(P1, "Counterspell");
+    t.lands(P0, "Island", 3);
+    let bauble = t.battlefield(P0, "Urza's Bauble");
+    let twister = t.hand(P0, "Timetwister");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.activate(P0, bauble, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve_all();
+    assert!(json(&observe(&t.g, Some(P0))).contains("Counterspell"));
+    t.cast(P0, twister).go();
+    t.resolve_all();
+    let o = observe(&t.g, Some(P0));
+    let after = json(&o);
+    assert!(!after.contains("Counterspell"), "{after}");
+    assert!(o.players[1].hand.is_empty());
+    assert!(o.players[1].library_known.is_empty());
+}

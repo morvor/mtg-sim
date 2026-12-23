@@ -3139,7 +3139,9 @@ impl Game {
             let order = if mine.len() > 1 {
                 let names: Vec<String> = mine
                     .iter()
-                    .map(|t| format!("{}: {}", self.obj(t.source).chars.name, t.ability.text))
+                    .map(|t| {
+                        crate::prompts::ability(&self.obj(t.source).chars.name, &t.ability.text)
+                    })
                     .collect();
                 self.ask_order(
                     p,

@@ -544,13 +544,15 @@ fn lost_auramancers_aura_isnt_targeted_and_stays_put_if_it_cant_attach() {
     let choices: Vec<Vec<Entity>> = t.asked()[from..]
         .iter()
         .filter_map(|(p, d)| match d {
-            mtg_engine::decision::Decision::ChooseEntities {
-                prompt, candidates, ..
-            } if *p == P0 && prompt.contains("enchant") => Some(candidates.clone()),
+            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } if *p == P0 => {
+                Some(candidates.clone())
+            }
             _ => None,
         })
         .collect();
-    assert_eq!(choices, vec![vec![obj(enchantress), obj(bears)]]);
+    // The enchantment card to find, then what it enchants.
+    let enchants = vec![obj(enchantress), obj(bears)];
+    assert_eq!(choices, vec![vec![obj(lib[0])], enchants]);
     let aura = t.g.current(lib[0]);
     assert_eq!(
         t.g.obj(aura).attached_to,

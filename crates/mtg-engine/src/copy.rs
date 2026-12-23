@@ -399,9 +399,10 @@ pub fn order_copies(g: &mut Game, controller: PlayerId, copies: &[ObjectId]) {
         .map(|c| {
             let targets: Vec<String> = choices(g, *c)
                 .iter()
-                .flat_map(|(_, t, _)| t.iter().flatten().map(|e| format!("{e:?}")))
+                .flat_map(|(_, t, _)| t.iter().flatten())
+                .map(|e| crate::prompts::entity(g, controller, *e))
                 .collect();
-            format!("{} targeting [{}]", g.obj(*c).name(), targets.join(", "))
+            format!("{} targeting {}", g.obj(*c).name(), targets.join(", "))
         })
         .collect();
     let Answer::Indices(order) = g.ask(

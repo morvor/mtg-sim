@@ -79,12 +79,19 @@ fn alms_collector_two_collectors_the_drawing_player_chooses() {
         let from = t.asked().len();
         let (h0, h1, h2) = (t.hand_size(P0), t.hand_size(P1), t.hand_size(P2));
         draw(&mut t, P2, 2);
-        assert!(
-            t.asked()[from..].iter().any(|(p, d)| *p == P2
-                && matches!(d, mtg_engine::decision::Decision::ChooseOption { prompt, .. }
-                    if prompt.contains("replacement"))),
-            "P2 chooses"
-        );
+        let asked = t.asked()[from..].to_vec();
+        let options = asked.into_iter().find_map(|(p, d)| match d {
+            mtg_engine::decision::Decision::ChooseOption { options, .. } if p == P2 => {
+                Some(options)
+            }
+            _ => None,
+        });
+        // Each option says whose it is.
+        let options = options.expect("P2 chooses");
+        assert_eq!(options.len(), 2, "{options:?}");
+        for (o, p) in options.iter().zip(["P0", "P1"]) {
+            assert!(o.starts_with("Alms Collector") && o.contains(p), "{o}");
+        }
         assert_eq!(t.hand_size(P2), h2 + 1);
         // The first option is P0's Collector (created first), the second P1's.
         let (d0, d1) = if pick == 0 { (1, 0) } else { (0, 1) };

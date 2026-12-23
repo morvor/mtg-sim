@@ -104,11 +104,32 @@ fn multikicker_targets_are_one_more_than_the_kicks() {
         assert_eq!(t.counters(x, "+1/+1"), 2);
     }
 
-    // Kicked more times than there are creatures to target: it can't be cast.
+    // It can't be kicked more times than there are other creatures to target: with one
+    // creature, kicking it isn't offered; with two, kicked twice, it can't be cast.
+    let offered = |t: &TestGame| -> Vec<Option<u32>> {
+        t.asked()
+            .into_iter()
+            .filter_map(|(_, d)| match d {
+                Decision::OptionalCost { max, .. } => Some(max),
+                _ => None,
+            })
+            .collect()
+    };
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Grizzly Bears");
+    let a = t.battlefield(P0, "Grizzly Bears");
     t.g.players[P0.idx()].mana_pool.add_type(ManaType::G, 6);
     let spell = t.hand(P0, "Strength of the Tajuru");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
+    let id = t.cast(P0, spell).x(1).go();
+    assert_eq!(offered(&t), vec![]);
+    assert_eq!(targets_of(&t, id), vec![Entity::Object(a)]);
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Hill Giant");
+    t.g.players[P0.idx()].mana_pool.add_type(ManaType::G, 6);
+    let spell = t.hand(P0, "Strength of the Tajuru");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(2));
     assert!(t.cast(P0, spell).x(1).try_go().is_err());
+    assert_eq!(offered(&t), vec![Some(1)]);
+    assert!(t.in_hand(P0, "Strength of the Tajuru"));
 }

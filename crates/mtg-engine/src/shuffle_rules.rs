@@ -51,7 +51,10 @@ pub fn shuffle_into(
             pos: LibraryPosition::Top,
             cause: MoveCause::Effect,
             by: Some(ctx.controller),
-            etb: EtbInfo::default(),
+            etb: EtbInfo {
+                then_shuffled: true,
+                ..Default::default()
+            },
             source: ctx.source,
         })
         .collect();

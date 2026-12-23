@@ -61,11 +61,18 @@ pub struct ZoneState {
     /// [`Game::move_objects`]).
     #[serde(default)]
     pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
-    /// The objects of the move being performed that leave their zone without entering the
-    /// battlefield, while others of its objects enter it: effects modifying how those enter
-    /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
+    /// The objects of the move being performed that were to leave their zone without entering
+    /// the battlefield: effects modifying how others of its objects, or one of these that is
+    /// put onto the battlefield instead, enter can't choose them (CR 614.13a; see
+    /// [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
+    /// The permanents an effect that replaced their entering has put onto the battlefield
+    /// already ("If this land would enter, sacrifice two untapped lands instead. If you do,
+    /// put this land onto the battlefield."), while the effects modifying how the other
+    /// objects of their move enter are still being applied (see [`entered_with_the_others`]).
+    #[serde(default)]
+    pub entered_early: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -150,8 +157,10 @@ pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveE
                 _ => o.owner,
             };
             let q = format!(
-                "{}: move it to {:?} rather than to {:?} (state-based action)?",
-                o.chars.name, m.to, sba_to
+                "{}: {} rather than {} (state-based action)?",
+                o.chars.name,
+                crate::prompts::moved_to(m.to),
+                crate::prompts::moved_to(sba_to)
             );
             if g.ask_yes_no(who, Some(m.obj), &q, true) {
                 m
@@ -188,8 +197,22 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
-        || g.zones.leaving_together.contains(&id)
+        || entered_with_the_others(g, id)
+        || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
         || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id)
+}
+
+/// Whether `id` is on the battlefield already ([`ZoneState::entered_early`]) though it enters
+/// at the same time as the permanent whose replacement effects are being applied: to them it
+/// isn't there yet, so they don't count it, copy it or have a player choose it
+/// ([`Game::objects_matching`]). CR 614.13a; Vesuva's ruling (2021-03-19): "If Vesuva somehow
+/// enters the battlefield at the same time as another land, Vesuva can't become a copy of that
+/// land. You may choose only a land that's already on the battlefield."; Blackcleave Cliffs's
+/// (2023-02-04): "If one of these lands enters the battlefield at the same time as one or more
+/// other lands ..., it doesn't take those lands into consideration when determining how many
+/// other lands you control."; register `replaced-entry-is-the-entry-as-modified`.
+pub fn entered_with_the_others(g: &Game, id: ObjectId) -> bool {
+    g.zones.entered_early.contains(&id)
 }
 
 /// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
@@ -735,7 +758,11 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         }
         let key = match m.to {
             Zone::Graveyard(_) => (m.to, None),
-            Zone::Library(_) if !matches!(m.pos, LibraryPosition::Shuffled) => (m.to, Some(m.pos)),
+            Zone::Library(_)
+                if !matches!(m.pos, LibraryPosition::Shuffled) && !m.etb.then_shuffled =>
+            {
+                (m.to, Some(m.pos))
+            }
             _ => continue,
         };
         match groups.iter_mut().find(|(k, _)| *k == key) {
@@ -986,8 +1013,17 @@ fn looks_at_others_top(g: &Game, viewer: PlayerId) -> Vec<PlayerId> {
     out
 }
 
-/// The card on top of `p`'s library that's revealed because of an effect, if any.
+/// The card on top of `p`'s library that's revealed because of an effect, if any. (One no
+/// longer on top isn't, even before [`update_revealed_tops`] can bring the new top card up
+/// to date, CR 401.5.)
 pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
+    last_revealed_top(g, p).filter(|id| g.library_top(p) == Some(*id))
+}
+
+/// The card last revealed as the top card of `p`'s library, wherever it is now: once other
+/// cards have been put into the library to be shuffled, it needn't be on top, but it's among
+/// those shuffled, and was revealed (`reveal::revealed_in_library`, CR 701.20d).
+pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
     g.zones
         .revealed_top
         .iter()
@@ -1020,12 +1056,14 @@ fn has_top_to_reveal(g: &Game) -> bool {
 
 /// Whether `viewer` may look at the card `id` in a library: it's the revealed top card
 /// (anyone), or its owner may look at the top card of their library (CR 401.5). Other
-/// cards in libraries can't be looked at (CR 401.2).
+/// cards in libraries can't be looked at (CR 401.2): one that was on top until another
+/// card was put above it included, even while the new top card can't be looked at yet
+/// (as a spell is being cast).
 pub fn can_see_in_library(g: &Game, viewer: PlayerId, id: ObjectId) -> bool {
     let Zone::Library(owner) = g.obj(id).zone else {
         return false;
     };
-    if !g.is_live(id) {
+    if !g.is_live(id) || g.library_top(owner) != Some(id) {
         return false;
     }
     revealed_top(g, owner) == Some(id)
@@ -1082,7 +1120,7 @@ pub fn update_revealed_tops(g: &mut Game) {
             g.zones.looked_top.push((p, t));
         }
         let top = if reveals_top(g, p) { lib_top } else { None };
-        let prev = revealed_top(g, p);
+        let prev = last_revealed_top(g, p);
         if prev == top {
             continue;
         }
@@ -1130,9 +1168,22 @@ pub fn update_revealed_tops(g: &mut Game) {
     g.zones.unrevealed = live;
 }
 
-/// A library was shuffled: its revealed top card stops being revealed (CR 401.6).
+/// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no
+/// player can look at a card of it any more, the one that was on top included (CR 401.2,
+/// 701.20d, 701.20e). Whether they can look at the new top card is up to
+/// [`update_revealed_tops`]: not while a spell is being cast (CR 401.5).
 pub fn library_shuffled(g: &mut Game, p: PlayerId) {
-    if let Some(top) = revealed_top(g, p) {
+    let in_library = |id: ObjectId| g.obj(id).zone == Zone::Library(p);
+    let by: Vec<(PlayerId, ObjectId)> = g
+        .zones
+        .looked_top_by
+        .iter()
+        .copied()
+        .filter(|(_, t)| !in_library(*t))
+        .collect();
+    g.zones.looked_top_by = by;
+    g.zones.looked_top.retain(|(q, _)| *q != p);
+    if let Some(top) = last_revealed_top(g, p) {
         g.zones.revealed_top.retain(|(q, _)| *q != p);
         if g.is_live(top) {
             g.zones.unrevealed.push(top);
@@ -1378,12 +1429,25 @@ pub fn choose_objects(
     min: u32,
     max: u32,
 ) -> Vec<ObjectId> {
+    choose_objects_together(g, p, source, prompt, cands, min, (max, max))
+}
+
+/// [`choose_objects`] of objects that must go together (`Game::ask_entities_together`).
+pub fn choose_objects_together(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    cands: Vec<ObjectId>,
+    min: u32,
+    most_and_max: (u32, u32),
+) -> Vec<ObjectId> {
     let hidden = |g: &Game, id: ObjectId| {
         let o = g.obj(id);
         o.zone == Zone::Exile && o.face_down && !may_look(g, p, id)
     };
     if !cands.iter().any(|c| hidden(g, *c)) {
-        return g.ask_objects(p, source, prompt, cands, min, max);
+        return g.ask_objects_together(p, source, prompt, cands, min, most_and_max);
     }
     // Each pile is offered once, represented by one of its cards.
     let mut offered: Vec<ObjectId> = Vec::new();
@@ -1403,7 +1467,7 @@ pub fn choose_objects(
         }
     }
     let min = min.min(offered.len() as u32);
-    let chosen = g.ask_objects(p, source, prompt, offered, min, max);
+    let chosen = g.ask_objects_together(p, source, prompt, offered, min, most_and_max);
     let mut out = Vec::new();
     for c in chosen {
         match piles.iter_mut().find(|(r, _, _)| *r == c) {

@@ -273,7 +273,10 @@ fn wars_toll_with_an_attack_tax_or_a_limit_on_attackers() {
 #[test]
 fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() {
     cr!("508.1d", "508.1c");
-    interp!("conditional-attack-requirements-in-force");
+    interp!(
+        "conditional-attack-requirements-in-force",
+        "required-attacker-takes-a-limited-place"
+    );
     let p1 = Entity::Player(P1);
     for (leader, follower) in [
         // "If a creature you control attacks, this creature also attacks if able."
@@ -291,7 +294,7 @@ fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() 
             let opts = attack_options(&t.g);
             for d in [&[][..], &[(a, p1)], &[(b, p1)]] {
                 // (With room for one attacker, it goes to Ekundu Cyclops, which would have to
-                // join the Bears, not to them: the entry's provisional sentence.)
+                // join the Bears, not to them: `required-attacker-takes-a-limited-place`.)
                 let ok = (leader, limit) != ("Grizzly Bears", "Silent Arbiter") || d != [(a, p1)];
                 assert_eq!(
                     attack_declaration_legal(&t.g, &opts, d),

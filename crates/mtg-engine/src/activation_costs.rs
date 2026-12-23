@@ -121,10 +121,10 @@ impl CostChanges {
     }
 
     /// The cost the reductions leave of `cost` by default: the least mana any order can
-    /// leave. That's what [`CostChanges::apply`]'s order leaves, except of a cost with
-    /// {2/color} symbols or a waterbend cost (see [`CostChanges::order_matters`]).
+    /// leave. That's what [`CostChanges::apply`]'s order leaves, except of some costs with
+    /// hybrid symbols (see [`CostChanges::order_matters`]).
     pub fn least(&self, cost: &Cost, half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half) -> Cost {
-        if self.generic_or_colored_first_matters(cost) {
+        if self.generic_or_colored_first_matters(cost) || self.colors_compete(cost) {
             return self.totals(cost, half).swap_remove(0);
         }
         let mut least = cost.clone();
@@ -187,8 +187,8 @@ impl CostChanges {
     /// Whether the order of the reductions can change what they leave of `cost`: one that
     /// keeps at least one mana in the cost with one that doesn't, one that reduces only
     /// colored mana with one whose colored symbols spill into generic mana, or one by
-    /// generic mana with one by mana symbols where both can reduce the same part of the
-    /// cost, or one of them more parts than the other.
+    /// generic mana with one by mana symbols, or two by symbols of different colors, where
+    /// both can reduce the same hybrid symbol of the cost.
     fn order_matters(&self, cost: &Cost) -> bool {
         let floor = |r: &Reduction| matches!(r, Reduction::GenericMinOne(_));
         let colored_only = |r: &Reduction| matches!(r, Reduction::Mana(_, true));
@@ -198,19 +198,19 @@ impl CostChanges {
         any(&floor) && any(&|r| !floor(r))
             || any(&colored_only) && any(&spills)
             || self.generic_or_colored_first_matters(cost)
+            || self.colors_compete(cost)
     }
 
     /// Whether what the reductions leave of `cost` can depend on whether one by an amount
     /// of generic mana comes before one by mana symbols: with a {2/color} symbol (Reaper
-    /// King), which either can reduce, and with a waterbend cost, whose generic mana only
-    /// the first can.
+    /// King), which either can reduce.
     fn generic_or_colored_first_matters(&self, cost: &Cost) -> bool {
         let two_hybrid = |m: &ManaCost| {
             m.symbols
                 .iter()
                 .any(|s| matches!(s, ManaSymbol::TwoHybrid(_)))
         };
-        (cost.mana.as_ref().is_some_and(two_hybrid) || waterbend_generic(cost) > 0)
+        cost.mana.as_ref().is_some_and(two_hybrid)
             && self
                 .reductions
                 .iter()
@@ -219,6 +219,46 @@ impl CostChanges {
                 .reductions
                 .iter()
                 .any(|r| matches!(r, Reduction::Colored(..) | Reduction::Mana(..)))
+    }
+
+    /// Whether two reductions by mana of different colors can both reduce the same hybrid
+    /// symbol of `cost`: whichever comes first may take the only symbol the other could
+    /// (Leyline of the Guildpact's {G/W} for Defiler of Faith and Defiler of Vigor).
+    fn colors_compete(&self, cost: &Cost) -> bool {
+        let half_colors = |s: ManaSymbol| -> Vec<Color> {
+            let color = |h: Half| match h {
+                Half::Color(c) => Some(c),
+                _ => None,
+            };
+            halves(s).into_iter().flatten().filter_map(color).collect()
+        };
+        let colors: Vec<Vec<Color>> = self
+            .reductions
+            .iter()
+            .map(|r| match r {
+                Reduction::Colored(c, _) => vec![*c],
+                Reduction::Mana(by, _) => by
+                    .symbols
+                    .iter()
+                    .flat_map(|s| match s {
+                        ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => vec![*c],
+                        s => half_colors(*s),
+                    })
+                    .collect(),
+                Reduction::Generic(_) | Reduction::GenericMinOne(_) => vec![],
+            })
+            .collect();
+        cost.mana.iter().flat_map(|m| &m.symbols).any(|s| {
+            let &[a, b] = half_colors(*s).as_slice() else {
+                return false;
+            };
+            let (with_a, with_b): (Vec<bool>, Vec<bool>) = colors
+                .iter()
+                .map(|c| (c.contains(&a), c.contains(&b)))
+                .unzip();
+            // (Two different reductions, one by each color.)
+            (0..colors.len()).any(|i| with_a[i] && (0..colors.len()).any(|j| j != i && with_b[j]))
+        })
     }
 
     /// For each reduction, how many hybrid symbols the ones found before it have.
@@ -257,20 +297,22 @@ impl Reduction {
             }
             Reduction::GenericMinOne(n) => reduce_keeping_one_mana(cost, *n),
             // "{G} less for each ...": each {G} spills into generic mana when the cost has
-            // no green mana left (CR 118.7b–c).
+            // no green mana left (CR 118.7b–c), a waterbend cost's included (CR 601.2f).
             Reduction::Colored(c, n) => {
-                if let Some(m) = cost.mana.as_mut() {
-                    for _ in 0..*n {
-                        crate::cost_rules::reduce_one_colored(m, *c, false);
-                    }
-                }
+                let mut none = ManaCost::default();
+                let m = cost.mana.as_mut().unwrap_or(&mut none);
+                let left = (0..*n)
+                    .map(|_| crate::cost_rules::reduce_one_colored(m, *c, false))
+                    .sum();
+                crate::kwa::bending::reduce_waterbend_generic(cost, left);
             }
             Reduction::Mana(by, colored_only) => {
-                if let Some(m) = cost.mana.as_mut() {
-                    crate::cost_rules::reduce_by(m, by, *colored_only, |i, cur, s| {
-                        half(first + i, cur, s)
-                    });
-                }
+                let mut none = ManaCost::default();
+                let m = cost.mana.as_mut().unwrap_or(&mut none);
+                let left = crate::cost_rules::reduce_by(m, by, *colored_only, |i, cur, s| {
+                    half(first + i, cur, s)
+                });
+                crate::kwa::bending::reduce_waterbend_generic(cost, left);
             }
         }
     }

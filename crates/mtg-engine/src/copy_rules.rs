@@ -707,7 +707,7 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
             .iter()
             .map(|e| match e {
                 Entity::Object(o) => g.obj(*o).chars.name.to_string(),
-                Entity::Player(p) => format!("{p:?}"),
+                Entity::Player(p) => p.to_string(),
             })
             .collect();
         let order = g.ask_order(ctx.controller, "Choose the order to copy them in", names);

@@ -452,6 +452,7 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 source: bolt,
                 name: "kicker".into(),
                 repeatable: false,
+                max: None,
             },
         ),
         (
@@ -460,6 +461,7 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 source: bolt,
                 name: "multikicker".into(),
                 repeatable: true,
+                max: None,
             },
         ),
         (

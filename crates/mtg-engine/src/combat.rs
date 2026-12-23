@@ -1967,7 +1967,11 @@ fn perform_attack_declaration(
                 if !g.can_pay_cost(o.controller, cost, Some(*a), &ctx) {
                     continue;
                 }
-                let prompt = format!("Pay an optional cost as {} attacks?", o.chars.name);
+                let prompt = format!(
+                    "{} as {} attacks?",
+                    crate::prompts::cost_to_pay(cost),
+                    o.chars.name
+                );
                 if g.ask_yes_no(o.controller, Some(*a), &prompt, false) {
                     optional.push((*a, cost.clone(), then.as_deref().cloned()));
                 }
@@ -3264,8 +3268,9 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
             assignments.extend(a);
         }
     }
-    // Then the blockers' whose damage the attacking side assigns (banding, CR 702.22k), the
-    // attackers' whose damage a defending player does, and the other blockers'.
+    // Then the blockers' whose damage the attacking side assigns (banding, CR 702.22k);
+    // then each defending player, in APNAP order, assigns the attackers' that are theirs to
+    // assign and their blockers' (CR 703.4k, 802.5).
     let active = g.active_players();
     let (active_blockers, blockers): (Vec<&BlockerInfo>, Vec<&BlockerInfo>) = combat
         .blockers
@@ -3280,14 +3285,25 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
         crate::combat_export::assigning(&assignments, &[], false);
         assignments.extend(assign_blocker_damage(g, bi));
     }
-    for ai in theirs {
+    let turn_order = g.apnap();
+    let place = |g: &Game, creature: ObjectId| {
+        let p = crate::kw::combat_damage_assigner(g, creature)
+            .unwrap_or_else(|| g.obj(creature).controller);
+        turn_order.iter().position(|q| *q == p)
+    };
+    let mut defenders: Vec<(Option<usize>, Result<&AttackerInfo, &BlockerInfo>)> = theirs
+        .into_iter()
+        .map(|ai| (place(g, ai.id), Ok(ai)))
+        .chain(blockers.into_iter().map(|bi| (place(g, bi.id), Err(bi))))
+        .collect();
+    // (A stable sort: a player's attackers first.)
+    defenders.sort_by_key(|(place, _)| *place);
+    for (_, creature) in defenders {
         crate::combat_export::assigning(&assignments, &[], false);
-        let (a, _) = assign_attacker_damage(g, ai, &assignments, &[]);
-        assignments.extend(a);
-    }
-    for bi in blockers {
-        crate::combat_export::assigning(&assignments, &[], false);
-        assignments.extend(assign_blocker_damage(g, bi));
+        assignments.extend(match creature {
+            Ok(ai) => assign_attacker_damage(g, ai, &assignments, &[]).0,
+            Err(bi) => assign_blocker_damage(g, bi),
+        });
     }
     // CR 510.2: all combat damage is dealt simultaneously.
     let recording = crate::combat_export::recording();
@@ -3304,7 +3320,7 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
 }
 
 /// The attackers whose combat damage the attacking side assigns, and those whose damage a
-/// defending player does (CR 702.22j), in the order those players announce (CR 802.5).
+/// defending player does (CR 702.22j).
 fn by_assigning_side<'a>(
     g: &Game,
     attackers: Vec<&'a AttackerInfo>,
@@ -3313,10 +3329,8 @@ fn by_assigning_side<'a>(
     let assigner = |ai: &AttackerInfo| {
         crate::kw::combat_damage_assigner(g, ai.id).filter(|p| !attacking.contains(p))
     };
-    let (mut theirs, ours): (Vec<&AttackerInfo>, Vec<&AttackerInfo>) =
+    let (theirs, ours): (Vec<&AttackerInfo>, Vec<&AttackerInfo>) =
         attackers.into_iter().partition(|ai| assigner(ai).is_some());
-    let order = g.apnap();
-    theirs.sort_by_key(|ai| assigner(ai).and_then(|p| order.iter().position(|q| *q == p)));
     (ours, theirs)
 }
 

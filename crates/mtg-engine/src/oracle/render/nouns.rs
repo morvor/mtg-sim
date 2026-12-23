@@ -1995,6 +1995,9 @@ impl Renderer<'_> {
 
     /// "your", "an opponent's", "target player's".
     pub(crate) fn rel_possessive(&mut self, r: PlayerRel, num: Num) -> String {
+        if let Some(n) = self.relation_name(r) {
+            return possessive(&n);
+        }
         match r {
             PlayerRel::You => "your".into(),
             PlayerRel::Opponent => match num {
@@ -2020,6 +2023,9 @@ impl Renderer<'_> {
 
     /// "you", "an opponent", ... as an object ("attacking you").
     pub(crate) fn rel_object(&mut self, r: PlayerRel) -> String {
+        if let Some(n) = self.relation_name(r) {
+            return n;
+        }
         match r {
             PlayerRel::You => "you".into(),
             PlayerRel::Opponent => "an opponent".into(),
@@ -2040,6 +2046,9 @@ impl Renderer<'_> {
 
     /// "you", "an opponent", "each opponent" as a subject.
     pub(crate) fn rel_subject(&mut self, r: PlayerRel) -> String {
+        if let Some(n) = self.relation_name(r) {
+            return n;
+        }
         match r {
             PlayerRel::Any => "a player".into(),
             PlayerRel::TriggerPlayer | PlayerRel::Iterated => "{alt:that player|they}".into(),
@@ -2049,6 +2058,12 @@ impl Renderer<'_> {
 
     /// "you control", "an opponent controls", "your opponents control".
     pub(crate) fn controls_phrase(&mut self, r: PlayerRel, num: Num) -> String {
+        if let Some(n) = self.relation_name(r) {
+            return match n.as_str() {
+                "you" => "you control".into(),
+                _ => format!("{n} controls"),
+            };
+        }
         let num = if self.each_mode { Num::Many } else { num };
         match r {
             PlayerRel::You if self.control_past => "{alt:you control|you controlled}".into(),
@@ -2092,6 +2107,12 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn owns_phrase(&mut self, r: PlayerRel) -> String {
+        if let Some(n) = self.relation_name(r) {
+            return match n.as_str() {
+                "you" => "you own".into(),
+                _ => format!("{n} owns"),
+            };
+        }
         match r {
             PlayerRel::You => "you own".into(),
             PlayerRel::NotYou => "you don't own".into(),
