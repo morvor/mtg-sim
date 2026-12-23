@@ -130,6 +130,8 @@ struct Replay<'a> {
     /// The number each kept mana ability's activation has in the restored game
     /// ([`crate::mana::MadeIn`]).
     activations: HashMap<u32, u32>,
+    /// How many mana abilities had been activated before the attempt.
+    activated: u32,
     /// The counters the permanents the attempt put onto the battlefield entered with, and
     /// who put them (CR 122.6a).
     entered_with: HashMap<ObjectId, Vec<(CounterKind, u32, PlayerId)>>,
@@ -170,6 +172,7 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
     }
     let start = crate::kept_mana_abilities::position(g);
     let known = g.objects.len();
+    let activated = g.reversals.log.activated();
     let (whole, acts) = crate::kept_mana_abilities::kept(g, attempted, &events, start, known);
     let replay = || Replay {
         attempted,
@@ -180,6 +183,7 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
         previous: HashMap::new(),
         made: HashMap::new(),
         activations: HashMap::new(),
+        activated,
         entered_with: HashMap::new(),
         libraries: BTreeSet::new(),
         shuffled: false,
@@ -405,7 +409,11 @@ fn perform_alike(g: &mut Game, r: &mut Replay, a: &ManaActivation) -> bool {
     let from = crate::kept_mana_abilities::position(g);
     let was = InAttempt {
         object: &|g, o| r.map(g, o),
-        activation: &|id| r.activations.get(&id).copied().unwrap_or(id),
+        activation: &|id| match r.activations.get(&id) {
+            Some(now) => Some(*now),
+            // Made before the attempt; or in it, by one that isn't performed again.
+            None => (id <= r.activated).then_some(id),
+        },
         gone: &gone,
         cast: &cast,
     };

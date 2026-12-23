@@ -2,8 +2,12 @@
 //! `mtg_engine::properties::rollback_identity`).
 
 use super::common::*;
+use mtg_engine::mana::ManaCost;
+use mtg_engine::object::Characteristics;
 use mtg_engine::properties::*;
+use mtg_engine::types::TypeLine;
 use mtg_engine::*;
+use std::sync::Arc;
 
 #[test]
 fn reversed_actions_leave_the_game_as_it_was() {
@@ -48,4 +52,112 @@ fn reversals_are_checked_from_the_priority_decision_despite_malformed_answers() 
         checked += r.rollbacks;
     }
     assert!(checked > 30, "only {checked} reversed actions");
+}
+
+/// A card with this mana cost, type line and rules text (an artifact's, a creature's or an
+/// instant's), compiled with the real oracle compiler.
+fn custom(name: &str, cost: &str, types: &str, pt: Option<(i32, i32)>, text: &str) -> CardDef {
+    let tl = TypeLine::parse(types);
+    let ctx = oracle::CompileContext {
+        card_name: name,
+        full_name: name,
+        type_line: &tl,
+        layout: card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = oracle::compile(text, &ctx);
+    assert!(compiled.unsupported.is_empty(), "{name}: {text}");
+    let cost = ManaCost::parse(cost).unwrap();
+    CardDef::custom(Characteristics {
+        name: smol_str::SmolStr::new(name),
+        colors: cost.colors(),
+        mana_cost: Some(cost),
+        card_types: tl.card_types,
+        subtypes: tl.subtypes.into_iter().collect(),
+        abilities: compiled.abilities,
+        power: pt.map(|x| x.0),
+        toughness: pt.map(|x| x.1),
+        rules_text: Arc::from(text),
+        ..Default::default()
+    })
+}
+
+/// Two decks whose mana abilities do things to libraries while a spell is paid for, one with
+/// a triggered mana ability that draws a card and one with real cards that make the damage a
+/// land deals a mill, or the creature sacrificed a shuffle, and with spells that can't be
+/// cast (no player has a Dragon), so that their mana is paid and then the casting reversed.
+pub fn mana_abilities_that_stay(seed: u64) -> GameSetup {
+    let many = |n: usize, c: CardDef| vec![Arc::new(c); n];
+    let toll = |cost: &str| {
+        let text =
+            "As an additional cost to cast this spell, sacrifice a Dragon.\nYou gain 1 life.";
+        custom("Dragon Toll", cost, "Instant", None, text)
+    };
+    let insight = custom(
+        "Fertile Insight",
+        "{G}",
+        "Enchantment",
+        None,
+        "Whenever you tap a creature for mana, add an additional {G} and draw a card.",
+    );
+    let prism = custom(
+        "Living Prism",
+        "{1}{G}",
+        "Creature — Construct",
+        Some((1, 1)),
+        "{1}, {T}: Add {R}{R}.",
+    );
+    let mut first = deck("14 Forest, 4 Mountain, 6 Llanowar Elves, 5 Birds of Paradise");
+    first.extend(many(5, prism.clone()));
+    let mut second = deck(
+        "6 Mountain, 6 Island, 6 Shivan Reef, 4 Goblin Piker, 3 Darksteel Colossus, 4 Ornithopter",
+    );
+    for (cost, n) in [
+        ("{G}", 3),
+        ("{R}", 3),
+        ("{R}{R}", 4),
+        ("{1}{R}{G}", 4),
+        ("{2}{R}{G/U}", 4),
+    ] {
+        first.extend(many(n, toll(cost)));
+    }
+    for (cost, n) in [
+        ("{U}", 3),
+        ("{R}", 3),
+        ("{U}{R}", 4),
+        ("{2}{R}{U}", 4),
+        ("{4}{R/G}", 4),
+    ] {
+        second.extend(many(n, toll(cost)));
+    }
+    let mut boards = vec![
+        deck("2 Forest, Mountain, 2 Llanowar Elves, Birds of Paradise"),
+        deck("2 Shivan Reef, Island, Angel of Suffering, Ashnod's Altar, Darksteel Colossus, Ornithopter"),
+    ];
+    boards[0].extend(many(1, insight));
+    boards[0].extend(many(2, prism));
+    let mut s = setup(vec![first, second], seed);
+    s.boards = boards;
+    s.illegal_rate = 0.5;
+    s
+}
+
+/// A mana ability that did something to a library stays, whole, when the action it was
+/// activated for is reversed (register `reversal-undoes-mana-abilities`), and everything else
+/// is undone, whatever the players chose: which abilities paid for which, colors, what was
+/// sacrificed.
+#[test]
+fn reversals_that_keep_mana_abilities_undo_everything_else() {
+    cr!("734.1");
+    interp!("reversal-undoes-mana-abilities");
+    let mut kept = 0;
+    for seed in 1..=4 {
+        let s = mana_abilities_that_stay(seed);
+        let r = rollback_identity(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+        kept += r.rollbacks_keeping_library_actions;
+    }
+    assert!(kept > 40, "only {kept} reversals kept a mana ability");
 }

@@ -76,6 +76,14 @@ struct Again {
     added: VecDeque<Vec<Mana>>,
 }
 
+impl ActivationLog {
+    /// How many mana abilities players have begun to activate this game: the number of the
+    /// last one ([`MadeIn`]).
+    pub fn activated(&self) -> u32 {
+        self.count
+    }
+}
+
 /// An object the restored game doesn't have.
 const NO_OBJECT: ObjectId = ObjectId(u32::MAX);
 
@@ -342,8 +350,9 @@ impl ManaActivation {
 pub struct InAttempt<'a> {
     /// The restored game's object for the attempt's.
     pub object: &'a dyn Fn(&Game, ObjectId) -> Option<ObjectId>,
-    /// The number the activation the attempt's mana was made in has in the restored game.
-    pub activation: &'a dyn Fn(u32) -> u32,
+    /// The number the activation the attempt's mana was made in has in the restored game
+    /// (`None`: it isn't performed again, so its mana isn't there).
+    pub activation: &'a dyn Fn(u32) -> Option<u32>,
     /// What had left the battlefield by then in the attempt and is back now.
     pub gone: &'a [ObjectId],
     /// The cards that were on the stack.
@@ -392,7 +401,7 @@ pub fn perform_again(g: &mut Game, act: &ManaActivation, was: &InAttempt) -> Opt
     let mut others = std::mem::take(pool);
     for m in &act.spent {
         let (made_in, source) = ((was.activation)(m.made_in.0), m.source.and_then(object));
-        let same = |x: &Mana| x.made_in.0 == made_in && x.ty == m.ty;
+        let same = |x: &Mana| Some(x.made_in.0) == made_in && x.ty == m.ty;
         let i = others
             .iter()
             .position(|x| same(x) && x.source == source && x.snow == m.snow)

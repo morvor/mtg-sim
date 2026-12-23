@@ -398,6 +398,38 @@ fn a_kept_mana_abilitys_own_cost_is_paid_with_the_same_halves() {
 }
 
 #[test]
+fn a_mana_ability_that_cant_be_performed_again_leaves_only_its_library_actions() {
+    cr!("734.1");
+    interp!("reversal-undoes-mana-abilities");
+    use ManaType::{B, G, R};
+    // Mana abilities are activated before anything else is paid (CR 601.2g-h), so nothing else
+    // in an attempt makes one legal. The test does: a Swamp is there in the attempt alone.
+    let mut t = TestGame::new(2);
+    insight(&mut t, "creature");
+    let text = "{T}: Add {B}. Activate only if you control a Swamp.";
+    let hollow = custom_card("Tainted Hollow", "Land", None, text);
+    let hollow = t.custom(P0, hollow, Zone::Battlefield);
+    let pebble = creature(&mut t, "Living Pebble", "Construct", "{T}: Add {B}.");
+    let prism = creature(&mut t, "Living Prism", "Prism", "{B}, {T}: Add {R}.");
+    let hand = t.hand_size(P0);
+    let before = t.g.clone();
+    t.lands(P0, "Swamp", 1);
+    for source in [hollow, pebble, prism] {
+        t.activate(P0, source, 0, &[]).unwrap();
+    }
+    // The Prism's ability was paid with the Hollow's mana; the Pebble's is left.
+    let black = t.g.player(P0).mana_pool.mana.iter().find(|m| m.ty == B);
+    assert_eq!(black.and_then(|m| m.source), Some(pebble));
+    assert_eq!((pool(&t), t.hand_size(P0)), (vec![B, R, G, G], hand + 2));
+    t.g.roll_back(before);
+    // The Pebble's ability stays, with its mana. The Hollow's can't, so the Prism's isn't paid
+    // for again (with the Pebble's mana least of all): the card it drew is what stays of it.
+    assert!(t.g.obj(pebble).tapped && !t.g.obj(hollow).tapped && !t.g.obj(prism).tapped);
+    assert_eq!((pool(&t), t.hand_size(P0)), (vec![B, G], hand + 2));
+    assert_eq!(t.g.reversals.kept_abilities, 1);
+}
+
+#[test]
 fn a_creature_tapped_for_the_cost_isnt_tapped_for_mana() {
     cr!("601.2h", "734.1");
     // "As an additional cost to cast this spell, tap an untapped creature you control.": the
