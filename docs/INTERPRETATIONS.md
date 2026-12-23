@@ -8,8 +8,8 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 
 | Kind | Decided | Provisional |
 |---|---:|---:|
-| interpretation | 246 | 31 |
-| deviation | 18 | 0 |
+| interpretation | 247 | 31 |
+| deviation | 17 | 0 |
 | policy | 51 | 1 |
 
 ## Provisional entries
@@ -333,7 +333,7 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 | `exiled-this-way-yours-missing` | "You may play the card you own exiled this way and each other card exiled this way with lesser mana value than it" allows none when no card you own was exiled | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
 | `flash-permission-conditions-judged-as-casting-begins` | An effect's condition for casting a spell as though it had flash is judged as the player begins to cast it | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
 | `foretell-reduced-cost-of-the-half-cast` | A foretold split card's or adventurer card's foretell cost "equal to its mana cost reduced by {2}" is that of the half or Adventure cast | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
-| `hybrid-half-for-a-reduction` | A cost reduction that can reduce a hybrid symbol of the cost reduces it, as though the player had announced the half it reduces | deviation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
+| `hybrid-half-for-a-reduction` | The halves of a cost's hybrid symbols are announced before cost reductions apply, and a reduction sees the cost announced | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
 | `if-you-do-any-number-removed` | "You may remove any number of counters. If you do, ..." happens only if one or more were removed | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
 | `illegal-action-reversal-restores-libraries` | Reversing an illegal action keeps the library actions 734.1 names, and undoes the rest | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
 | `jeweled-amulet-several-types` | When mana of several types was spent on Jeweled Amulet's activation, its controller chooses the type noted | interpretation | decided | [stack-casting-costs](interpretations/stack-casting-costs.md) |
