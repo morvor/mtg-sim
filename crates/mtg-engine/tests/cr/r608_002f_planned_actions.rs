@@ -157,12 +157,13 @@ fn creatures_each_player_puts_onto_the_battlefield_are_put_there_with_the_source
 }
 
 #[test]
-fn a_card_put_into_exile_instead_of_onto_the_battlefield_wasnt_returned() {
-    cr!("614.6", "608.2c", "608.2f");
+fn a_card_put_into_exile_instead_of_onto_the_battlefield_was_still_returned() {
+    cr!("118.11", "118.12", "614.6", "608.2f");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
     // "Each player returns a creature card from their graveyard to the battlefield. Each
     // player who does gains 2 life." P0's Containment Priest ("If a nontoken creature would
-    // enter and it wasn't cast, exile it instead."): both cards are exiled instead, so
-    // nobody returned one.
+    // enter and it wasn't cast, exile it instead."): both cards are exiled instead, but
+    // each player started to return one, so each "does", regardless of what happened.
     let body = each_player(Effect::Seq(vec![
         Effect::Move {
             what: you_choose(Filter::and(vec![
@@ -188,5 +189,5 @@ fn a_card_put_into_exile_instead_of_onto_the_battlefield_wasnt_returned() {
     cast_body(&mut t, body);
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears") && t.in_exile("Hill Giant"));
-    assert_eq!((t.life(P0), t.life(P1)), (20, 20));
+    assert_eq!((t.life(P0), t.life(P1)), (22, 22));
 }

@@ -1,13 +1,12 @@
 //! CR 305.1, 305.2a, 614.6: a land a player plays that a replacement effect puts into
-//! another zone instead of onto the battlefield. It counts as the land played this turn
-//! either way; whether "plays a land" abilities trigger depends on how the replacement is
-//! worded (register `land-play-replaced-into-another-zone`, provisional): the land play's
-//! own move sent elsewhere (Containment Priest's "exile it instead") is announced as a land
-//! play, a land whose own "instead" puts it into its owner's graveyard ("If you don't, put
-//! it into its owner's graveyard") isn't. Left undecided by
-//! `land-play-replaced-by-its-own-instead-is-played` and registered by work item
-//! register-sweep-7.
+//! another zone instead of onto the battlefield was played all the same (register
+//! `land-play-replaced-into-another-zone`, decided by the user on Dec 23): it counts as the
+//! land played this turn, "plays a land" abilities trigger, and "if you played a land this
+//! turn" holds, whether the land play's own move is sent elsewhere (Containment Priest's
+//! "exile it instead") or the land's own "instead" puts it into its owner's graveyard ("If
+//! you don't, put it into its owner's graveyard").
 
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -29,7 +28,7 @@ fn play(land: &str, setup: impl FnOnce(&mut TestGame)) -> (TestGame, ObjectId, O
 }
 
 #[test]
-fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced() {
+fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_was_played() {
     cr!("305.1", "305.2a", "614.6");
     interp!("land-play-replaced-into-another-zone");
     ruling!(
@@ -40,8 +39,8 @@ fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced
     // put this land onto the battlefield. If you don't, put it into its owner's
     // graveyard.") with no Forest, and Lotus Vale ("... sacrifice two untapped lands
     // instead. ...") with no untapped land (City of Traitors tapped): each goes to the
-    // graveyard. The land play counts (no other land can be played this turn), but neither
-    // City of Traitors nor Horn of Greed triggers.
+    // graveyard. It was played: no other land can be played this turn, City of Traitors is
+    // sacrificed and Horn of Greed draws P0 a card.
     for land in ["Heart of Yavimaya", "Lotus Vale"] {
         let (mut t, card, city) = play(land, |t| {
             let city = t.named_on_battlefield("City of Traitors")[0];
@@ -50,10 +49,10 @@ fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced
         assert_eq!(t.zone(t.g.current(card)), Zone::Graveyard(P0), "{land}");
         assert_eq!(t.g.players[0].lands_played_this_turn, 1, "{land}");
         assert!(
-            t.on_battlefield(city),
-            "{land}: City of Traitors didn't trigger"
+            !t.on_battlefield(city),
+            "{land}: City of Traitors triggered"
         );
-        assert_eq!(t.hand_size(P0), 0, "{land}: Horn of Greed didn't trigger");
+        assert_eq!(t.hand_size(P0), 1, "{land}: Horn of Greed drew the Island");
         let forest = t.hand(P0, "Forest");
         assert!(
             t.play_land(P0, forest).is_err(),
@@ -63,7 +62,7 @@ fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced
 }
 
 #[test]
-fn a_land_played_into_containment_priests_exile_is_announced() {
+fn a_land_played_into_containment_priests_exile_was_played() {
     cr!("305.1", "305.2a", "614.6");
     interp!("land-play-replaced-into-another-zone");
     ruling!(
@@ -72,8 +71,8 @@ fn a_land_played_into_containment_priests_exile_is_announced() {
     );
     // Dryad Arbor (a Land Creature) played with P1's Containment Priest ("If a nontoken
     // creature would enter and it wasn't cast, exile it instead.") on the battlefield: the
-    // land play's move is sent to exile. The land play counts, and it's announced: City of
-    // Traitors is sacrificed and Horn of Greed draws P0 a card.
+    // land play's move is sent to exile. It was played: City of Traitors is sacrificed and
+    // Horn of Greed draws P0 a card.
     let (mut t, card, city) = play("Dryad Arbor", |t| {
         t.battlefield(P1, "Containment Priest");
     });
@@ -87,4 +86,34 @@ fn a_land_played_into_containment_priests_exile_is_announced() {
         t.play_land(P0, island).is_err(),
         "the turn's land play is used"
     );
+}
+
+#[test]
+fn river_of_tears_counts_a_land_played_wherever_it_ended_up() {
+    cr!("305.1", "305.2a", "614.6");
+    interp!("land-play-replaced-into-another-zone");
+    ruling!(
+        "River of Tears",
+        "River of Tears produces {B} only after you've played a land, not after you've put a land onto the battlefield"
+    );
+    // River of Tears ("{T}: Add {U}. If you played a land this turn, add {B} instead."):
+    // {B} after Heart of Yavimaya went to the graveyard, and after Dryad Arbor went into
+    // Containment Priest's exile; {U} without a land played.
+    for land in [None, Some("Heart of Yavimaya"), Some("Dryad Arbor")] {
+        let mut t = TestGame::new(2);
+        let river = t.battlefield(P0, "River of Tears");
+        t.battlefield(P1, "Containment Priest");
+        if let Some(land) = land {
+            let card = t.hand(P0, land);
+            t.play_land(P0, card).unwrap();
+            assert!(!t.on_battlefield(t.g.current(card)), "{land}");
+        }
+        t.activate(P0, river, 0, &[]).unwrap();
+        let pool = &t.g.players[0].mana_pool;
+        assert_eq!(
+            (pool.count(ManaType::U) == 1, pool.count(ManaType::B) == 1,),
+            (land.is_none(), land.is_some()),
+            "{land:?}"
+        );
+    }
 }

@@ -1129,7 +1129,11 @@ Line numbers below are the run's (`e08e631`); the fixes moved the code by 4 to 8
   `old_growth_dryads_an_opponent_who_cant_search_isnt_offered_it_and_doesnt_shuffle`.
 - L5 (latent, but cheap; CR 614.6): a planned move onto the battlefield that a replacement sent
   elsewhere (Containment Priest) still counted as done ("if they do", "it").
-  `a_card_put_into_exile_instead_of_onto_the_battlefield_wasnt_returned`.
+  `a_card_put_into_exile_instead_of_onto_the_battlefield_wasnt_returned`. (**The "if they do" half was
+  reversed on Dec 23**, work item user-decisions-dec23-a: CR 118.12, register
+  `if-you-do-holds-though-the-action-was-replaced`; the test is now
+  `a_card_put_into_exile_instead_of_onto_the_battlefield_was_still_returned`. "It" still refers only to what
+  arrived.)
 
 **Not engine bugs, or not fixed:**
 
@@ -4896,7 +4900,8 @@ parties are; that arm is already pinned by
 
 Found, not fixed (for the user):
 
-- L1 (CR 801.7; registered by the review as `range-player-damage-events`, provisional): "combat
+- L1 (CR 801.7; registered by the review as `range-player-damage-events`, provisional; **switched by
+  the user, Dec 23**, work item user-decisions-dec23-a: the source isn't part of the event): "combat
   damage is dealt to you" and the other `TriggerCond::PlayerDealtDamage` conditions keep the
   damage's source in the event (`EventInfo::other`; `names_only_its_object` lists `IsDealtDamage`
   but not `PlayerDealtDamage`), so a source out of the controller's range keeps it from
@@ -4954,7 +4959,8 @@ code paths that create objects and set controllers or owners, and every caller o
   another creature; Aang's batch matching two alternatives, which only `317:35` made trigger
   before). Both tests fail without the fixes.
 - L1 registered (`range-player-damage-events`, provisional; the implementer's report left it
-  unregistered), pinned by `a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound`;
+  unregistered), pinned by `a_player_dealt_damage_by_a_source_out_of_range_grievous_wound` (renamed
+  when the user switched the reading, Dec 23);
   `range-damage-received-events`' Affects no longer names Grievous Wound (an error since
   triggers.rs half 2).
 - Doc errors (5): the header's "no judgment call"; `154:14`'s (3), which called the merged

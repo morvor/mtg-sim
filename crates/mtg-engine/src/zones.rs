@@ -803,7 +803,9 @@ pub fn land_played(g: &mut Game, p: PlayerId, card: ObjectId, land: ObjectId) {
     let Some(from) = g.obj(card).zone.kind() else {
         return;
     };
-    if !g.is_live(land) {
+    // (A land play a replacement effect sent to another zone made no permanent to grant
+    // anything to.)
+    if !g.is_live(land) || g.obj(land).zone != Zone::Battlefield {
         return;
     }
     let mut grants: Vec<(ObjectId, PlayerId, Vec<Modification>)> = Vec::new();

@@ -189,17 +189,17 @@ fn is_dealt_damage_ignores_a_source_out_of_range() {
 }
 
 #[test]
-fn a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound() {
+fn a_player_dealt_damage_by_a_source_out_of_range_grievous_wound() {
     cr!("801.7", "120.1", "510.2");
     interp!("range-player-damage-events");
     supported("Grievous Wound");
     // P0's Grievous Wound ("Whenever enchanted player is dealt damage, they lose half their
-    // life, rounded up.") on P1, within P0's range. Unlike a permanent being dealt damage
-    // (`is_dealt_damage_ignores_a_source_out_of_range`), the source is part of the event of
-    // a player being dealt damage (provisional, mutation-2's multiplayer/range.rs L1): P2's
-    // Grizzly Bears (P2 is out of P0's range, P1 within P2's) attacking P1 unblocked don't
-    // trigger it; P0's own do, and P1 at 18 loses 9.
-    for (attacking, life) in [(P2, 18), (P0, 9)] {
+    // life, rounded up.") on P1, within P0's range. As for a permanent being dealt damage
+    // (`is_dealt_damage_ignores_a_source_out_of_range`), only P1 is part of the event, not
+    // the source: P2's Grizzly Bears (P2 is out of P0's range, P1 within P2's) attacking P1
+    // unblocked trigger it as P0's own do, and P1 at 18 loses 9. On P2, out of P0's
+    // range, nothing would.
+    for (attacking, life) in [(P2, 9), (P0, 9)] {
         let mut t = ranged(5, 1);
         let wound = t.battlefield(P0, "Grievous Wound");
         assert!(t.g.attach(wound, Entity::Player(P1)));
@@ -210,6 +210,50 @@ fn a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound() {
         go_to(&mut t, Step::CombatDamage);
         t.resolve_all();
         assert_eq!(t.life(P1), life, "{attacking}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_source_the_condition_names_stays_in_the_event_pain_magnification() {
+    cr!("801.7", "120.1");
+    interp!("range-player-damage-events");
+    supported("Pain Magnification");
+    // P0's Pain Magnification ("Whenever an opponent is dealt 3 or more damage by a single
+    // source, that player discards a card."): the condition names the source, so 3 damage
+    // to P1 from P2's Hill Giant, out of P0's range, doesn't trigger it; from P4's, within
+    // it, it does.
+    for (source, discards) in [(P2, 0), (P4, 1)] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Pain Magnification");
+        t.hand(P1, "Forest");
+        let giant = t.battlefield(source, "Hill Giant");
+        t.g.deal_damage(giant, Entity::Player(P1), 3, false);
+        t.g.flush_events();
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P1), 1 - discards, "{source}");
+    }
+}
+
+#[test]
+fn every_player_of_a_batch_is_checked() {
+    cr!("801.7", "603.2c");
+    interp!("one-or-more-events-with-a-party-out-of-range");
+    supported("Master of Barbs");
+    // P0's Master of Barbs ("Whenever one or more opponents are dealt noncombat damage,
+    // creatures you control get +1/+0 until end of turn."), range 1. Damage dealt at once to
+    // P1 and P4, both within P0's range, triggers it once; dealt to P1 and P2, who isn't, it
+    // doesn't, whichever of them is dealt it first.
+    for (hit, power) in [([P1, P4], 3), ([P1, P2], 2), ([P2, P1], 2)] {
+        let mut t = ranged(5, 1);
+        let bard = t.battlefield(P0, "Master of Barbs");
+        let giant = t.battlefield(P1, "Hill Giant");
+        let damage = hit.map(|p| (giant, Entity::Player(p), 1)).to_vec();
+        t.g.deal_damage_batch(damage, false);
+        t.g.flush_events();
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.pt(bard).0, power, "{hit:?}: {}", t.dump_log());
     }
 }
 

@@ -20,7 +20,8 @@ use crate::types::{ObjectId, PlayerId};
 /// Shuffles objects into their owners' libraries (CR 701.24): they're put into those
 /// libraries at the same time, then each of those libraries and each of `libraries` is
 /// shuffled once — even if some or none of the objects could be put there, or there are
-/// none (CR 701.24c, 701.24d). Returns the objects now in a library.
+/// none (CR 701.24c, 701.24d). Returns the objects now in a library. Also whether any of
+/// them was started on its way there (`Game::move_objects_started`, CR 118.12).
 ///
 /// `by`: the player who shuffles them, when the instruction names one other than each
 /// library's owner ("Shuffle Green Sun's Zenith into its owner's library" is performed by
@@ -34,7 +35,7 @@ pub fn shuffle_into(
     mut libraries: Vec<PlayerId>,
     ctx: &Ctx,
     by: Option<PlayerId>,
-) -> Vec<ObjectId> {
+) -> (Vec<ObjectId>, bool) {
     for o in objs {
         let owner = g.obj(*o).owner;
         if !libraries.contains(&owner) {
@@ -54,14 +55,16 @@ pub fn shuffle_into(
             source: ctx.source,
         })
         .collect();
-    let moved: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
+    let (moved, started) = g.move_objects_started(moves);
     for p in libraries {
         g.shuffle_library_by(p, by.unwrap_or(p));
     }
-    moved
+    let moved = moved
         .into_iter()
+        .flatten()
         .filter(|o| matches!(g.obj(*o).zone, Zone::Library(_)))
-        .collect()
+        .collect();
+    (moved, started.contains(&true))
 }
 
 /// CR 701.24g: of the (replaced) moves of a simultaneous zone change, those that put an

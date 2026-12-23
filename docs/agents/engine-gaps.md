@@ -1379,7 +1379,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 - **GI21. ruling-conflicts-12's "Remaining"**, settled by register-sweep-2 as readings, not gaps: the player orders
   permanents entering together, not single effects, and is asked only when the order can matter (the user's decided
   `simultaneous-entries-ordered-by-controller` covers both); the order across permanents whose would-be controller an
-  effect changes is the registered `entry-order-chosen-before-control-changes` (provisional); Stalwart Successor's is
+  effect changes is the registered `entry-order-chosen-before-control-changes` (decided by the user, Dec 23: the
+  player they now enter under, user-decisions-dec23-a); Stalwart Successor's is
   wording only (round trip). Its "Noticed" (delayed triggers not stamped for `first-time-is-about-the-trigger-event`,
   no card) is a gap: in register-sweep-2's hand-over above.
 - **GI22. ruling-research-1's "Remaining"**: reflexive, delayed and state triggers start their "for as long as"
@@ -1399,7 +1400,7 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   triggers-fixes, Dec 4.)
 - **Found by judge-audit-2** (landed the same day), each with its fix item: `if-you-do-replaced-action` ("Each player
   who does" after a move a replacement effect sent elsewhere: CR 118.12 counts the player who started the action,
-  the engine and its test don't); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
+  the engine and its test don't; **done, user-decisions-dec23-a, Dec 23**); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
   process-wide counters, so two runs of one game differ); and the user's call `ruling-conflicts-14` (Divergent
   Transformations' rulings against CR 608.2e). Open.
 
@@ -1891,6 +1892,7 @@ the controller choosing the part could have 5).
   `phase-out-look-back-includes-attachments`.
 - triggers.rs L3: a battle entering under limited range of influence counts its controller as a party of the event,
   though CR 801.2d puts it in range through its protector. Registered: `entering-event-includes-its-controller-for-range`.
+  **Switched by the user, Dec 23** (user-decisions-dec23-a): only the entering permanent must be in range.
 - zones-lki audit: a phased-out source's characteristics aren't frozen as it phased out (recorded limitation of
   `phased-out-source-still-acts`, decided; on the "Revisit later" list).
 - triggers audit: Jailbreak's reflexive "When that permanent enters" isn't caused by the ability
@@ -2386,7 +2388,8 @@ Work item register-sweep-7 reads every "Remaining", "Left", "Not done", "Found, 
      ability that looked back saw them (`Game::event_object_controller`), printed and delayed abilities alike.
 - **Registered by register-sweep-7** (provisional, for the user): `land-play-replaced-into-another-zone` (verified-
   refresh-final's "For the user": a played land its own "instead" puts into the graveyard counts as the land played
-  but isn't announced as played, while one Containment Priest exiles is), pinned by
+  but isn't announced as played, while one Containment Priest exiles is; **decided by the user, Dec 23: played in both
+  cases**), pinned by
   `tests/cr/r305_002a_land_play_replaced_elsewhere.rs`; `together-targets-replaced-by-the-first-group` (verified-
   refresh-final's "targets that must go together are still filled in by the engine"), pinned by
   `targets_that_must_go_together_are_replaced_without_regard_to_seats`. Completed (every ruling of the cards they
@@ -2756,10 +2759,19 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   the "if you've faced a dilemma this turn" condition (`kw::dilemma::faced_this_turn`) render as gaps. The cards
   are legal in no format (docs/DEFERRED.md), so it doesn't cost a verified card today. ("Whenever you face a
   dilemma" now renders.)
-- **Dilemmas: untested paths** (S). `kw::dilemma::retract` (a triggered ability removed after its modes were
-  chosen, when its targets then fail) and "nobody faces a dilemma for a copy" (700.2g) have no test (register
-  `who-faces-a-dilemma`); `modal_history::record` ("choose one that hasn't been chosen") isn't undone either when
-  such a trigger is removed (pre-existing).
+- **Dilemmas: untested paths** (S). **Done (user-decisions-dec23-a, Dec 23).** A triggered ability removed after its
+  modes were chosen still counts (the user's decision), `kw::dilemma::retract` is gone, and the mode stays recorded in
+  `modal_history` likewise; tested with copies and reversed spells in `tests/cr/r700_017_dilemma.rs`. Left (S, no
+  card): CR 700.2b says that a mode that "would be illegal (due to an inability to choose legal targets ...)" can't be
+  chosen; when the opponent who will choose a target isn't known yet, a mode is offered if any opponent could choose
+  one, so the controller can then pick an opponent who can't.
+- **Left by user-decisions-dec23-a** (Dec 23):
+  - A battle *leaving* the battlefield is judged by its controller in a game with a limited range of influence, not
+    also through its protector (CR 801.2d); the user's answer covers entering only (S, no card needs it).
+  - Printed "As ~ enters, it becomes a copy ... until end of turn" and "you may have ~ enter as a copy ... If you do"
+    abilities compiled with `self_replacement: true` (`r707_becomes_copy.rs`, `copies_5.rs`, `etb_choices_others.rs`)
+    apply before Gather Specimens, against its ruling ("applied before any other replacement effects that would also
+    modify how the creature enters") and CR 616.1a-b (S-M).
 - **A merged permanent with a double-faced token component** (S, pre-existing). `merge.rs` `new_component` rebuilds a
   token component without its card and `has_double_faced_component` counts only cards, so a mutating creature over a
   double-faced token (a copy of a transforming DFC) can be turned face down, against 731.2j and 712.13.

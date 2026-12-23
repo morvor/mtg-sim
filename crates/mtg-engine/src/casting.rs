@@ -1720,12 +1720,19 @@ impl Game {
             }
             entered
         });
-        if let Some(n) = new {
-            // CR 400.7i: grants to lands played this way apply to the new permanent.
-            crate::zones::land_played(self, p, card, n);
-            crate::permissions::land_played_with(self, permission, n);
-            self.emit(Event::LandPlayed { player: p, land: n });
-        }
+        // The land was played wherever a replacement put it instead: by changing where the
+        // move goes (Containment Priest's "exile it instead"), by its own instructions ("If
+        // you don't, put it into its owner's graveyard"), or with no move at all. "Plays a
+        // land" abilities trigger and "if you played a land this turn" holds, as the land
+        // play is used up (CR 116.2a, 305.2a; register `land-play-replaced-into-another-zone`).
+        let new = new.unwrap_or_else(|| self.obj(card).next.unwrap_or(card));
+        // CR 400.7i: grants to lands played this way apply to the new permanent.
+        crate::zones::land_played(self, p, card, new);
+        crate::permissions::land_played_with(self, permission, new);
+        self.emit(Event::LandPlayed {
+            player: p,
+            land: new,
+        });
         self.flush_events();
     }
 
