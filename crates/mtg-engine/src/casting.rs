@@ -3841,7 +3841,7 @@ impl Game {
             self.emit(Event::Cycled {
                 player: p,
                 card,
-                x: x as i32,
+                x: has_x.then_some(x as i32),
             });
         }
         // 602.2i: becomes activated.
