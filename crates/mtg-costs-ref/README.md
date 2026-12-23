@@ -2,13 +2,21 @@
 
 A small, self-contained model of determining and paying the total cost of spells and
 activated abilities, written only from the Comprehensive Rules (`data/comprehensive-rules.txt`,
-effective 2026-09-25, and its examples), the card rulings (`data/rulings.jsonl.gz`) and Oracle
+effective 2026-11-06, and its examples), the card rulings (`data/rulings.jsonl.gz`) and Oracle
 text (`data/oracle_cards.jsonl.gz`), without reading the engine, so the two can be compared
 (work item nversion-costs-2). It has no dependency on `mtg-engine`; its tests use `mtg-data`
 only for the `cr!`, `cr_example!` and `ruling!` citation macros and to check that each card it
 models still has the Oracle wording it was built from. Like the other `*-ref` crates, its
 citations don't count towards `mtg-tools cr-coverage` (which skips crates whose name ends in
 `-ref`) or `rulings-coverage` (which reads only the engine's and the API's tests).
+
+**CR update, 2026-12-23.** The crate was written from the CR effective 2026-09-25 and then
+compared, rule by rule, with the one effective 2026-11-06. No rule it models changed in
+substance, so its behavior didn't change: 601.2 and 602.2 only name another rule for illegal
+actions (734, formerly 733), and 202.3b and 202.3c only gained references to 712 and 713 (meld
+cards, now 713, are no longer double-faced cards; a melded permanent's mana value is
+computed as before). One new rule has a kind of cost the model lacks: beam me up (702.196),
+listed under "What it leaves out".
 
 ## Entry points
 
@@ -118,7 +126,7 @@ mana ability activated at most once per mana in the total cost.
 
 ## Tests
 
-`tests/costs/` (one test binary, 120 tests):
+`tests/costs/` (one test binary, 122 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -139,7 +147,8 @@ mana ability activated at most once per mana in the total cost.
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
   Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
-  Ashling, Rimebound.
+  Ashling, Rimebound, Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
+  announced before a reduction of {1} or {2} applies: 601.2b, 601.2f, 118.7).
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
   at the `u64`/`i64` limits), and searches on large boards (forty lands, a forty-card
@@ -170,7 +179,10 @@ mana ability activated at most once per mana in the total cost.
 - Copies of spells, split/fused spells' total costs (only their mana values), face-down
   spells, double-faced spells' costs (only mana values), Adventures, prototype, bestow,
   overload, evoke, dash and the other alternative-cost keywords (they are expressible as
-  `AltBase::Cost`, but untested), cycling and other abilities of cards not on the battlefield
+  `AltBase::Cost`, but untested), except web-slinging (702.188), sneak (702.190) and beam me
+  up (702.196, new in the CR of 2026-11-06: Open Communications), which aren't expressible:
+  their costs include returning a creature you control to its owner's hand, and
+  `NonManaCost` has no such cost; cycling and other abilities of cards not on the battlefield
   (Fluctuator; Eldrazi Temple's ruling on such abilities), sticker kicker (702.33h), Security
   Rhox's "spend only mana produced by Treasures to cast it this way" (an
   alternative-cost-level restriction), teams beyond the active-team check, Drain Power.
