@@ -1,7 +1,7 @@
 # user-decisions-dec23: the user's answers to decisions brief 2
 
 The user answers `docs/agents/reports/decisions-brief-2.md` in groups of five, in chat, from Dec 23, 2026.
-This file records each answer as it comes in. **Not started**: new work is on hold until the user says to resume.
+This file records each answer as it comes in. The user lifted the hold on new work on Dec 23 ("spin up agents to continue to work through the normal items").
 
 When it runs: for each row, implement the change (switches), mark the register entry decided "by the user"
 with their words and the date, update its tests, and make the brief's "Corrections to make in the register".
@@ -27,6 +27,11 @@ Regenerate with `mtg-tools interpretations --write`.
 | 5 | `could-attack-if-its-cost-to-attack-could-be-paid` | switch to (A): a creature that could attack only if a cost were paid "couldn't attack" and is spared; one that could have attacked some player, planeswalker or battle without paying is still destroyed | "Change all three", Dec 23 |
 | 6 | `could-block-judged-as-the-exchange-happens` | tapped blockers: keep; switch for menace: judge the blockers an attacker would end up with as a block, so menace and similar limits count (General Jarkeld, Sorrow's Path) | "Change all three", Dec 23 |
 | 2 | `static-effect-continuing-after-its-source-leaves-keeps-its-objects` | switch: until end of turn the effect applies to every noncreature artifact at each moment, newcomers included | "Change all three", Dec 23 |
+| 39 | `this-turn-delayed-triggers-end-with-until-end-of-turn-effects` | switch: a "when ... this turn" delayed triggered ability still triggers in the cleanup step (after 514.2); "this turn" continuous effects still end at 514.2 | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 31 | `only-as-colorless-before-other-spend-permissions` | switch to (B): Celestial Dawn's "only" is a restriction and beats other spend permissions | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 40 | `modified-event-caused-only-by-a-resolving-spell-or-ability` | keep | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 74 | `copy-exception-adding-a-color-copies-color-defining-abilities` | **keep** (the suggestion was to switch): a color indicator and devoid are still copied; Ratadrabik's Rograkh is black and red | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
+| 41 | `top-card-conditions-read-an-unrevealed-card` | switch: the condition doesn't see the top card until it's revealed, as decided for Conspicuous Snoop (Nov 20) | "We should keep all of these except 74, which should be black and red. I'm unsure on 40, but your reading makes sense to me", Dec 23 (answering the five suggestions) |
 
 ## Notes
 

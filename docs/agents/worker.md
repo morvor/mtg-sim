@@ -142,6 +142,22 @@ reviewer reported, and remaining gaps.
 >
 > REPORT: landed (yes/no), commit, problems found, fixes made, remaining gaps.
 
+## Research a reading online before calling it open (user, Dec 23)
+
+"We really should be researching online as part of the resolution. I've been able to find concrete answers online for some of these."
+Before a reading is registered provisional, and before one is put to the user, look for a judge's or official answer:
+
+- `WebSearch` (load it with ToolSearch; mode "extended"; name the cards, try several phrasings and other cards with the same wording), with
+  `allowed_domains` such as apps.magicjudges.org, blogs.magicjudges.org, www.cranial-insertion.com, magic.wizards.com, www.mtgsalvation.com,
+  tappedout.net, and without a filter. Naming reddit.com in the filter makes the call fail.
+- Release notes, Comprehensive Rules bulletins (magic.wizards.com), the judge forum (apps.magicjudges.org), the judge blogs ("The Name of the Rule", Rules Tips)
+  and Cranial Insertion can be read directly with curl. Search results from other hosts are used as the search shows them: never work around a block.
+- Trust a source's quoted words, not a search summary's conclusion. Say what was read directly and what only through a search. Check that an old answer still
+  holds under the current CR. Newer official wording on another card with the same template counts (Star Trek's release notes settled Graceful Reprieve).
+- The entry's Why names the sources (URL, date, author and standing) or says what was searched and that nothing was found.
+
+An official or rules-NetRep answer decides a reading like a ruling does (say so in the entry); forum answers only support one.
+
 ## Item briefs
 
 **Rulings batch `rulings-PNNN`** (the batch id is the item):
