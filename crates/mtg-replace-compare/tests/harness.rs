@@ -48,6 +48,10 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "vesuva_as_a_lotus_vale",
         "plague_drone_dying_alone_to_the_darkness_crystal",
         "giant_cindermaw_dying_alone_to_the_darkness_crystal",
+        "forests_dying_with_ambush_commander_to_the_darkness_crystal",
+        "hyena_umbra_destroyed_as_another_creature_is",
+        "hyena_umbra_destroyed_in_the_check_another_creature_dies_in",
+        "cards_drawn_instead_of_life_gained_for_lifelink",
     ] {
         agrees(name);
     }
@@ -86,18 +90,34 @@ fn a_registered_reading_shows_as_a_disagreement() {
 #[test]
 fn every_scenario_disagreement_is_at_a_registered_reading() {
     // A new disagreement is a finding to triage (README.md): our bug, the reference's, or
-    // a reading to register.
+    // a reading to register. A scenario that compares nothing shows none (one whose spell
+    // can't be cast, or never resolves): only these are about an effect that applies to
+    // nothing on either side.
+    let nothing_applies = [
+        "doubling_season_opponents_creature",
+        "doubling_season_and_noncombat_wither",
+        "doubling_season_and_combat_wither",
+        "melira_infect",
+        "notion_thief_after_a_draw_from_an_empty_library",
+    ];
     let mut untriaged = Vec::new();
+    let mut nothing_compared = Vec::new();
     for s in scenarios::all() {
+        let mut compared = false;
         for c in compare_records(&scenarios::run(&s)) {
+            compared |= matches!(c.status, Status::Agree | Status::Disagree(_));
             if let Status::Disagree(f) = &c.status {
                 if c.reading.is_none() {
                     untriaged.push(format!("{}: {f:?}", c.label));
                 }
             }
         }
+        if !compared {
+            nothing_compared.push(s.name);
+        }
     }
     assert!(untriaged.is_empty(), "{untriaged:#?}");
+    assert_eq!(nothing_compared, nothing_applies);
 }
 
 /// `logs`: a group whose comparison panics (a panicking stub) is counted, and the groups

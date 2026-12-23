@@ -59,6 +59,13 @@ fn o(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
+/// P0's Grizzly Bears, enchanted with Hyena Umbra, and Hill Giant.
+fn umbra_and_giant(t: &mut TestGame) {
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P0, "Hill Giant");
+    cast(t, P0, "Hyena Umbra", "Plains", 1, &[o(bears)]);
+}
+
 fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
 }
@@ -485,6 +492,8 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P0, "Soul-Scar Mage");
                 let giant = t.battlefield(P1, "Hill Giant");
                 bolt(t, P0, giant);
+                // (After the prowess trigger.)
+                t.resolve_all();
             },
         },
         Scenario {
@@ -495,6 +504,7 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P1, "Furnace of Rath");
                 let giant = t.battlefield(P1, "Hill Giant");
                 bolt(t, P0, giant);
+                t.resolve_all();
             },
         },
         Scenario {
@@ -919,6 +929,53 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P0, "The Darkness Crystal");
                 let maw = t.battlefield(P1, "Giant Cindermaw");
                 cast(t, P0, "Murder", "Swamp", 3, &[o(maw)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "forests_dying_with_ambush_commander_to_the_darkness_crystal",
+            mirrors: "CR 614.6: the others are as they were before what replaces part of it",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                t.battlefield(P1, "Ambush Commander");
+                t.battlefield(P1, "Forest");
+                t.battlefield(P1, "Forest");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "hyena_umbra_destroyed_as_another_creature_is",
+            mirrors: "CR 702.89a, 614.6: one event with the other creature's",
+            run: |t| {
+                umbra_and_giant(t);
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "hyena_umbra_destroyed_in_the_check_another_creature_dies_in",
+            mirrors: "CR 702.89a, 704.3: one event with the other creature's",
+            run: |t| {
+                umbra_and_giant(t);
+                cast(t, P0, "Sweltering Suns", "Mountain", 3, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "cards_drawn_instead_of_life_gained_for_lifelink",
+            mirrors: "CR 121.7: the draws come after the damage event and all its life gains",
+            run: |t| {
+                for _ in 0..3 {
+                    t.library_top(P1, "Forest");
+                }
+                t.battlefield(P1, "Nefarious Lich");
+                let nighthawk = t.battlefield(P1, "Vampire Nighthawk");
+                let giant = t.battlefield(P1, "Hill Giant");
+                let hawk = t.battlefield(P0, "Healer's Hawk");
+                let corpse = t.battlefield(P0, "Walking Corpse");
+                let damage = vec![(nighthawk, o(corpse), 2), (hawk, o(giant), 1)];
+                t.g.deal_damage_batch(damage, true);
                 t.resolve_all();
             },
         },

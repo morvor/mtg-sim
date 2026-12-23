@@ -70,6 +70,44 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
     out
 }
 
+/// The permanents whose destruction the batch offered.
+fn destroyed(g: &Group) -> Vec<u32> {
+    g.primary
+        .iter()
+        .filter_map(|r| match r.event {
+            EvSnap::Destroy { obj, .. } => Some(obj),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The batch of the zone changes that are one step with the group's own: destructions, or
+/// the losses of the game of a check of state-based actions. Such a check is one event (CR
+/// 704.3), its zone changes performed after the destructions and losses have been offered:
+/// the destroyed permanents', and those of a creature with 0 toughness, the legend rule, a
+/// sacrificed Saga, a commander.
+pub fn step_moves(g: &Group) -> Option<u64> {
+    let destroyed = destroyed(g);
+    let losing = g
+        .primary
+        .iter()
+        .any(|r| matches!(r.event, EvSnap::LoseGame { .. }));
+    if destroyed.is_empty() && !losing {
+        return None;
+    }
+    // (The batch of the destroyed permanents' zone changes, or, when none is left to move,
+    // the first one of a check's.)
+    let checks = |r: &&&Record| {
+        matches!(&r.event, EvSnap::Move { cause, .. }
+            if ["StateBased", "Destroy", "Sacrifice", "Commander"].contains(&cause.as_str()))
+    };
+    let later = || g.later.iter().filter(|r| !r.pre);
+    later()
+        .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
+        .or_else(|| later().find(checks))
+        .and_then(|r| r.batch)
+}
+
 /// The game after each batch and what followed from it, by (label, batch).
 pub fn afters(records: &[Record]) -> BTreeMap<(String, u64), &Record> {
     records
@@ -977,42 +1015,11 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         }
         steps.push(ev);
     }
-    // A check of state-based actions is one step (CR 704.3): its destructions and losses of
-    // the game are the batch, and its zone changes, performed after those have been offered,
-    // follow it (the destroyed permanents', and those of a creature with 0 toughness, the
-    // legend rule, a sacrificed Saga, a commander). The ones that aren't a destruction's
-    // join the step.
-    let destroyed: Vec<u32> = g
-        .primary
-        .iter()
-        .filter_map(|r| match r.event {
-            EvSnap::Destroy { obj, .. } => Some(obj),
-            _ => None,
-        })
-        .collect();
-    let losing = g
-        .primary
-        .iter()
-        .any(|r| matches!(r.event, EvSnap::LoseGame { .. }));
-    if !destroyed.is_empty() || losing {
-        // (The batch of the destroyed permanents' zone changes, or, when none is left to
-        // move, the first one of a check's.)
-        let checks = |r: &&Record| {
-            matches!(&r.event, EvSnap::Move { cause, .. }
-                if ["StateBased", "Destroy", "Sacrifice", "Commander"].contains(&cause.as_str()))
-        };
-        let batch = g
-            .later
-            .iter()
-            .filter(|r| !r.pre)
-            .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
-            .or_else(|| g.later.iter().filter(|r| !r.pre).find(|r| checks(r)))
-            .and_then(|r| r.batch);
-        for r in g
-            .later
-            .iter()
-            .filter(|r| batch.is_some() && r.batch == batch)
-        {
+    // The zone changes of a check of state-based actions that aren't a destruction's join
+    // the step ([`step_moves`]).
+    if let Some(batch) = step_moves(g) {
+        let destroyed = destroyed(g);
+        for r in g.later.iter().filter(|r| r.batch == Some(batch)) {
             if let EvSnap::Move { obj, .. } = &r.event {
                 if !destroyed.contains(obj) {
                     for o in &r.state.objects {
@@ -1641,9 +1648,11 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 .into(),
         );
     }
-    // - an object two simultaneous events would move: a loss replaced by moving everything
-    //   its player owns, with the same check's destruction or zone change of something they
-    //   own (Lich's Mirror's ruling: they choose which happens).
+    // - an object two simultaneous events would move, one of which happens as its controller
+    //   chooses (CR 400.6): a loss replaced by moving everything its player owns, with the
+    //   same check's destruction or zone change of something they own (Lich's Mirror's
+    //   ruling); or an instruction that moves, as its effect applies, what another event of
+    //   the step moves ("instead sacrifice an enchantment", one that's being destroyed).
     let moves_all = |p: u32| {
         effects.iter().any(|e| {
             e.controller == p
@@ -1657,12 +1666,23 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             .iter()
             .any(|e| matches!(e, Event::ZoneChange(z) if owner(z.object) == Some(p)))
     };
-    if steps
-        .iter()
-        .any(|e| matches!(e, Event::LoseGame { player } if moves_all(*player) && moved(*player)))
+    let instructed = g.all().any(|r| {
+        let of_event = match &r.event {
+            EvSnap::Move { obj, .. } | EvSnap::Destroy { obj, .. } => Some(*obj),
+            _ => None,
+        };
+        r.nested.iter().flat_map(|n| &n.results).any(|e| {
+            matches!(e, EvSnap::Move { obj, .. } if of_event != Some(*obj)
+                && steps.iter().any(|s| matches!(s, Event::ZoneChange(z) if z.object == *obj)))
+        })
+    });
+    if instructed
+        || steps.iter().any(
+            |e| matches!(e, Event::LoseGame { player } if moves_all(*player) && moved(*player)),
+        )
     {
         return Err(
-            "an object two simultaneous events would move (CR 400.6, Lich's Mirror's ruling: its controller chooses; not in the reference)"
+            "an object two simultaneous events would move (CR 400.6: its controller chooses; not in the reference)"
                 .into(),
         );
     }

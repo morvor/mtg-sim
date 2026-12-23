@@ -25,8 +25,11 @@ afterwards).
    change (`move_objects`) or one batch of damage (`deal_damage_batch`) share a `batch`;
    the events that follow from it in the same action (damage results, payments and
    sacrifices of "as enters" costs, a replacement's additional instructions) are its
-   `followup`s, and an `after` record holds the game once they are done. Off, each hook is
-   a thread-local flag check; nothing the engine does changes.
+   `followup`s, and an `after` record holds the game once they are done. What an effect has
+   happen instead of one of the batch's events, or besides the exile it changes it into
+   (Kalitas's Zombie), our engine does right after the others, and the log marks it
+   `instead_of` that event's record: it's compared as one group of simultaneous events with
+   them. Off, each hook is a thread-local flag check; nothing the engine does changes.
 2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
    simultaneous events of the reference's `Input`; our snapshot becomes its `GameState`;
    the effects that exist are translated from the permanents' static abilities, the
@@ -109,7 +112,12 @@ afterwards).
    legend rule, a commander's) join the step (CR 704.3), also when nothing is destroyed
    (since replace-ref-update). A loss replaced by moving everything its player owns
    (Lich's Mirror) is skipped when the check would also move something they own: its
-   controller chooses, by the Mirror's ruling, and the reference has no such choice.
+   controller chooses (CR 400.6, the Mirror's ruling), and the reference has no such choice.
+   So is a step in which an instruction moves, as its effect applies, what another event of
+   the step moves ("instead sacrifice an enchantment", one that's being destroyed).
+   A step is skipped too when the reference applied, to cards drawn after it (CR 121.7), an
+   effect of a player who lost the game in it: they've left the game with everything they
+   own (CR 800.4a), which the reference doesn't have them do.
    What enters as a copy of a permanent has the copied permanent's own "If this artifact
    would enter, ... instead" (Mox Diamond, Lotus Vale), also when that effect's own
    instruction puts the copy onto the battlefield.
@@ -168,14 +176,15 @@ afterwards).
    reading's shape (the same events and totals with the life lost split per source; a
    card put into a hand alone, then the rest, by one replacing effect; consecutive groups
    of ours that make up one group of the reference, each before the last the whole of what
-   an instruction of a replacing effect does (the log nests that in the record of the event
-   replaced), moves to one zone or tokens entering, and never a card entering before the
-   step's other events, which could see it there; the payments made before the step
-   (devour's sacrifices) are taken before those groups or after them, since the reference
-   has Kalitas's exile in the step and Heart of Yavimaya's sacrifice with the payments;
-   only the order offered where ours applies "enters with" effects first, and the replay
-   then follows our order; one life gain of the whole amount against one per recipient),
-   not just the card. (A destruction's effects before those on the zone change it is,
+   an instruction does instead of a loss of the game (Lich's Mirror's shuffle) or for a
+   permanent to enter (Heart of Yavimaya's sacrifice), which our engine does as the effect
+   applies and the log nests in the record of the event replaced, moves to one zone, and
+   never a card entering before the step's other events, which could see it there; what's
+   done instead of any other event has to be one group with the step in both, since the
+   review of replace-ref-update; only the order offered where ours applies "enters with"
+   effects first, and the replay then follows our order; one life gain of the whole amount
+   against one per recipient), not just the card. (A destruction's effects before those on
+   the zone change it is,
    `destruction-replacements-before-zone-change-replacements`, were labelled too until
    nversion-replacement-3's review found 616.1g decides it and fixed the reference,
    reading 9.) Each disagreement to triage is a finding: our bug, the reference's, or a new

@@ -505,11 +505,12 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
         "dig-chosen-then-rest-separate-moves",
         GroupingShape::ChosenThenRest,
     ),
-    // What replaces one of several simultaneous events (Kalitas's exile and Zombie, umbra
-    // armor's destruction of the Aura, "destroy that creature instead") is performed as the
-    // effect applies, before the batch's other events, and each of its instructions is
-    // recorded as a group of its own; the reference has the whole step as one group (its
-    // reading 3), as the entry says the rules do.
+    // What replaces one of several simultaneous events happens with the others in both. But
+    // ours performs what replaces a loss of the game (Lich's Mirror's shuffle) before the
+    // check's zone changes, and what a permanent's own effect needs for it to enter ("sacrifice
+    // a Forest instead") as the effect applies, before what is paid for another one (devour),
+    // and records each as a group of its own; the reference has the whole step, and all
+    // that is paid before it, as one group each (its reading 3).
     (
         "] replaced",
         "replacing-instructions-run-as-the-effect-applies",
@@ -525,7 +526,23 @@ struct Simultaneous {
     /// happened: the number of the replaced event's record. Our other groups are the
     /// payments made before those events, those events, and what followed them.
     instead_of: Option<usize>,
+    /// Whether ours means to do that before them ([`replaced_first`]).
+    first: bool,
     events: Vec<N>,
+}
+
+/// Whether what replaces the event is carried out before the events that happen at the same
+/// time: a loss of the game (a creature that both Lich's Mirror's shuffle and its death would
+/// move does one or the other, by the Mirror's ruling of 2008-10-01, asked as the shuffle
+/// moves it), and a permanent's entering, for what it needs to enter. What replaces another
+/// event happens with the others (`Game::do_waiting_instead`), so a group of its own is a
+/// difference to look at.
+fn replaced_first(e: &EvSnap) -> bool {
+    match e {
+        EvSnap::LoseGame { .. } => true,
+        EvSnap::Move { to, .. } => to == "battlefield",
+        _ => false,
+    }
 }
 
 /// How the simultaneous groups of a registered grouping reading differ.
@@ -536,14 +553,15 @@ enum GroupingShape {
     /// (`dig-chosen-then-rest-separate-moves`).
     ChosenThenRest,
     /// Where the reference has one group, ours has two or more in a row that make it up,
-    /// each before the last from a replacing effect's instruction: zone changes to one zone
-    /// ("exile that card", "exile that many cards"), or tokens entering
+    /// each before the last from an instruction of an effect that replaced a loss of the
+    /// game or a permanent's entering ([`replaced_first`]): zone changes to one zone
     /// (`replacing-instructions-run-as-the-effect-applies`). Events that weren't replaced
-    /// are one group in both, and so is what one instruction does, so ours splitting
-    /// either, or following the events with some the reference has with them, isn't that
-    /// reading. Nor is a card entering before the step's other events: one whose own effect
-    /// puts it onto the battlefield (Heart of Yavimaya) enters with those entering with it,
-    /// which could see it there otherwise.
+    /// are one group in both, and so are what one instruction does and what replaces any
+    /// other event (Kalitas's exile and Zombie), so ours splitting any of those, or
+    /// following the events with some the reference has with them, isn't that reading. Nor
+    /// is a card entering before the step's other events: one whose own effect puts it onto
+    /// the battlefield (Heart of Yavimaya) enters with those entering with it, which could
+    /// see it there otherwise.
     OneStep,
 }
 
@@ -579,17 +597,15 @@ impl GroupingShape {
             }
             GroupingShape::OneStep => {
                 // The instruction a group is from: the event replaced, and the zone it moves
-                // objects to (none if it has tokens enter).
-                let instruction = |g: &Simultaneous| -> Option<(usize, Option<String>)> {
+                // objects to.
+                let instruction = |g: &Simultaneous| -> Option<(usize, String)> {
                     let to = |n: &N| match n {
-                        N::Move { to, .. } if to == "battlefield" => None,
-                        N::Move { to, .. } => Some(Some(to.clone())),
-                        N::TokenEnters { .. } => Some(None),
+                        N::Move { to, .. } if to != "battlefield" => Some(to.clone()),
                         _ => None,
                     };
-                    let first = to(g.events.first()?)?;
-                    let same = g.events.iter().all(|n| to(n).as_ref() == Some(&first));
-                    g.instead_of.filter(|_| same).map(|e| (e, first))
+                    let zone = to(g.events.first()?)?;
+                    let same = g.events.iter().all(|n| to(n).as_ref() == Some(&zone));
+                    g.instead_of.filter(|_| g.first && same).map(|e| (e, zone))
                 };
                 let (mut i, mut splits) = (0, 0);
                 for t in theirs {
@@ -646,13 +662,7 @@ const OFFERED: &str = "objects offered";
 
 /// The simultaneous groups of each side, for the grouping readings.
 struct Grouping {
-    /// Ours, with the payments made before the step's events (devour's sacrifices) in two
-    /// places. First before what replacing effects' instructions did as the effects
-    /// applied, for the instructions that the reference has in the step the payments are
-    /// for (its readings 3 and 12: Kalitas's exile). Then after it, as it happened, for
-    /// those it has with the payments: what a permanent's own effect needs for it to enter
-    /// (Heart of Yavimaya's "sacrifice a Forest instead").
-    ours: [Vec<Simultaneous>; 2],
+    ours: Vec<Simultaneous>,
     theirs: Vec<Vec<N>>,
 }
 
@@ -836,27 +846,13 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // finding.)
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let g = groups?;
-        let has = |shape: GroupingShape| g.ours.iter().any(|o| shape.matches(o, &g.theirs));
-        // "If this creature would be destroyed, exile it instead": the reference's effect
-        // changes the destruction's zone change ("modified"), ours exiles the creature as
-        // the effect applies to the destruction, before the other creatures destroyed with
-        // it are put into the graveyard (`replacing-instructions-run-as-the-effect-applies`).
-        if has(GroupingShape::OneStep)
-            && kinds.moved_instead_of_destroyed.iter().any(|name| {
-                ref_applied
-                    .iter()
-                    .any(|a| a.starts_with(&format!("{name} [")) && a.ends_with("] modified"))
-            })
-        {
-            return Some("replacing-instructions-run-as-the-effect-applies");
-        }
         return GROUPING_READINGS
             .iter()
             .find(|(card, _, shape)| {
                 ref_applied
                     .iter()
                     .any(|a| a.starts_with(card) || (card.starts_with(']') && a.contains(card)))
-                    && has(*shape)
+                    && shape.matches(&g.ours, &g.theirs)
             })
             .map(|(_, id, _)| *id);
     }
@@ -908,14 +904,11 @@ fn own_instead_without_the_rest(d: &Differences) -> bool {
 
 /// The reference effects a permanent's entry can involve: "enters with N counters"
 /// effects, and those modifying how many counters are put
-/// (`entering-counter-modifiers-after-enters-with`); and, by name, the effects that move
-/// what would be destroyed elsewhere instead ("If this creature would be destroyed, exile
-/// it instead").
+/// (`entering-counter-modifiers-after-enters-with`).
 #[derive(Default)]
 struct EffectKinds {
     enters_with: Vec<r::EffectId>,
     count: Vec<r::EffectId>,
-    moved_instead_of_destroyed: Vec<String>,
 }
 
 impl EffectKinds {
@@ -932,14 +925,6 @@ impl EffectKinds {
                 && matches!(e.action, r::Action::ModifyCount { .. })
             {
                 d.count.push(e.id);
-            }
-            let destruction = matches!(&e.pattern, r::Pattern::ZoneChange { causes, .. }
-            if !causes.is_empty()
-                && causes.iter().all(|c| {
-                    matches!(c, r::Cause::Destroy | r::Cause::StateBasedDestroy)
-                }));
-            if destruction && matches!(e.action, r::Action::ChangeDestination { .. }) {
-                d.moved_instead_of_destroyed.push(e.name.clone());
             }
         }
         d
@@ -1497,11 +1482,11 @@ fn moved_within(rec: &Record) -> Vec<u32> {
         .collect()
 }
 
-/// The objects whose destruction (a primary event's result) became a zone change that
-/// follows from it in the group: the zone change stands for it.
+/// The objects whose destruction (the result of an event of the group, or of what was done
+/// instead of one: umbra armor's "destroy this Aura") became a zone change that follows from
+/// it in the group: the zone change stands for it.
 fn superseded(g: &Group) -> Vec<u32> {
-    g.primary
-        .iter()
+    g.all()
         .flat_map(|r| r.results.iter())
         .filter_map(|e| match e {
             EvSnap::Destroy { obj, .. } => Some(*obj),
@@ -1685,6 +1670,32 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             format!("{name} [{}] {}", a.rule, a.result)
         })
         .collect();
+    // Cards drawn instead of part of the event are drawn after all of it (CR 121.7). A player
+    // who lost the game in it has left by then, with their effects (CR 800.4a: Notion Thief,
+    // as cards are drawn instead of the life The Darkness Crystal has its controller gain);
+    // the reference still has them.
+    let lost: Vec<u32> = g
+        .all()
+        .flat_map(|r| &r.results)
+        .filter_map(|e| match e {
+            EvSnap::LoseGame { player } => Some(u32::from(*player)),
+            _ => None,
+        })
+        .collect();
+    let left = |a: &r::Application| {
+        matches!(a.event, Event::Draw { .. })
+            && (t.input.effects.iter()).any(|e| e.id == a.effect && lost.contains(&e.controller))
+            && !g
+                .steps()
+                .filter_map(|s| s.cands.get(s.picked))
+                .any(|c| t.effect_of(c) == Some(a.effect))
+    };
+    if out.applications.iter().any(left) {
+        c.status = Status::Skipped(
+            "an effect of a player who lost in the event, on cards drawn after it".into(),
+        );
+        return c;
+    }
     // Events. (A destruction that became a zone change is that zone change.)
     let gone = superseded(g);
     let kept = |e: &EvSnap| !matches!(e, EvSnap::Destroy { obj, .. } if gone.contains(obj));
@@ -1851,38 +1862,67 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     Some(x) if n.batch.is_some() && n.batch == last => x.events.extend(ns),
                     _ => replacing.push(Simultaneous {
                         instead_of: Some(i),
+                        first: replaced_first(&rec.event),
                         events: ns,
                     }),
                 }
                 last = n.batch;
             }
         }
-        // A later batch as the primary ones: what its replacements did as they applied
-        // (nested pipeline calls, by the batch each belongs to), then its own events.
-        let later_groups = |pre: bool| {
+        // The batches after the primary one (`first`: its own events, which the zone changes
+        // destructions become, and the others of a check of state-based actions, join), each
+        // as that one: what its replacements did as they applied (nested pipeline calls, by
+        // the batch each belongs to), then its own events. What was done instead of one of a
+        // batch's events once the others had happened (`Record::instead_of`: Kalitas's
+        // Zombie) is part of it, unless something else happened in between.
+        struct Batch {
+            id: Option<u64>,
+            records: Vec<u64>,
+            nested: Vec<Simultaneous>,
+            own: Vec<N>,
+        }
+        let later_groups = |pre: bool, first: Option<Vec<N>>| {
             let mut out: Vec<Simultaneous> = Vec::new();
-            // (The batch, its nested groups, its own events.)
-            let mut cur: Option<(Option<u64>, Vec<Simultaneous>, Vec<N>)> = None;
-            let flush = |cur: &mut Option<(Option<u64>, Vec<Simultaneous>, Vec<N>)>,
-                         out: &mut Vec<Simultaneous>| {
-                if let Some((_, nested, own)) = cur.take() {
-                    out.extend(nested);
+            let mut cur = first.map(|own| Batch {
+                id: translate::step_moves(g),
+                records: g.primary.iter().map(|r| r.seq).collect(),
+                nested: vec![],
+                own,
+            });
+            let flush = |cur: &mut Option<Batch>, out: &mut Vec<Simultaneous>| {
+                if let Some(batch) = cur.take() {
+                    out.extend(batch.nested);
                     out.push(Simultaneous {
                         instead_of: None,
-                        events: own,
+                        first: false,
+                        events: batch.own,
                     });
                 }
             };
             for (i, rec) in g.later.iter().enumerate().filter(|(_, r)| r.pre == pre) {
-                let same =
-                    matches!(&cur, Some((b, _, _)) if rec.batch.is_some() && *b == rec.batch);
+                let same = cur.as_ref().is_some_and(|b| {
+                    rec.batch.is_some() && b.id == rec.batch
+                        || rec.instead_of.is_some_and(|seq| b.records.contains(&seq))
+                });
                 if !same {
                     flush(&mut cur, &mut out);
-                    cur = Some((rec.batch, vec![], vec![]));
+                    cur = Some(Batch {
+                        id: rec.batch,
+                        records: vec![],
+                        nested: vec![],
+                        own: vec![],
+                    });
                 }
-                let Some((_, nested, own)) = cur.as_mut() else {
+                let Some(Batch {
+                    records,
+                    nested,
+                    own,
+                    ..
+                }) = cur.as_mut()
+                else {
                     continue;
                 };
+                records.push(rec.seq);
                 let mut last: Option<u64> = None;
                 for n in &rec.nested {
                     let ns: Vec<N> = n.results.iter().filter_map(|e| ours(e, rec)).collect();
@@ -1890,40 +1930,30 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                         Some(x) if n.batch.is_some() && n.batch == last => x.events.extend(ns),
                         _ => nested.push(Simultaneous {
                             instead_of: Some(g.primary.len() + i),
+                            first: replaced_first(&rec.event),
                             events: ns,
                         }),
                     }
                     last = n.batch;
                 }
-                own.extend(rec.results.iter().filter_map(|e| ours(e, rec)));
+                let results = rec.results.iter().filter(|e| kept(e));
+                own.extend(results.filter_map(|e| ours(e, rec)));
             }
             flush(&mut cur, &mut out);
             out
         };
-        let paid = later_groups(true);
-        // (What a destruction was replaced with, "exile it instead", is the replacing
-        // effect's doing as well: ours moves the permanent as the effect applies.)
-        let primary = |destructions: bool| -> Vec<N> {
-            g.primary
-                .iter()
-                .filter(|rec| matches!(rec.event, EvSnap::Destroy { .. }) == destructions)
-                .flat_map(|rec| {
-                    rec.results
-                        .iter()
-                        .filter(|e| kept(e))
-                        .filter_map(move |e| ours(e, rec))
-                })
-                .collect()
-        };
-        replacing.push(Simultaneous {
-            instead_of: Some(usize::MAX),
-            events: primary(true),
-        });
-        let mut own = vec![Simultaneous {
-            instead_of: None,
-            events: primary(false),
-        }];
-        own.extend(later_groups(false));
+        let paid = later_groups(true, None);
+        let primary: Vec<N> = g
+            .primary
+            .iter()
+            .flat_map(|rec| {
+                rec.results
+                    .iter()
+                    .filter(|e| kept(e))
+                    .filter_map(move |e| ours(e, rec))
+            })
+            .collect();
+        let own = later_groups(false, Some(primary));
         // A group's events as they're compared, in an order of their own. (Counters are
         // compared with the events: ours puts a permanent's own as it enters, after the
         // zone change.)
@@ -1969,6 +1999,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 .flatten()
                 .map(|g| Simultaneous {
                     instead_of: g.instead_of,
+                    first: g.first,
                     events: comparable(
                         g.events
                             .iter()
@@ -2004,7 +2035,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             });
         }
         grouping = Some(Grouping {
-            ours: [sequence([&paid, &replacing, &own]), ours_seq],
+            ours: ours_seq,
             theirs: theirs_seq,
         });
     }
@@ -2279,7 +2310,16 @@ mod tests {
     fn instead(e: usize, events: Vec<N>) -> Simultaneous {
         Simultaneous {
             instead_of: Some(e),
+            first: false,
             events: sorted(events),
+        }
+    }
+
+    /// The same for a loss of the game or a permanent's entering.
+    fn first(e: usize, events: Vec<N>) -> Simultaneous {
+        Simultaneous {
+            first: true,
+            ..instead(e, events)
         }
     }
 
@@ -2287,6 +2327,7 @@ mod tests {
     fn own(events: Vec<N>) -> Simultaneous {
         Simultaneous {
             instead_of: None,
+            first: false,
             events: sorted(events),
         }
     }
@@ -2397,47 +2438,61 @@ mod tests {
         // The same split, but another group differs too.
         let more = [&lich[..], &[own(vec![mv(4, "exile")])]].concat();
         assert!(!ChosenThenRest.matches(&more, &[one(&lich), vec![mv(4, "graveyard")]]));
-        // Kalitas: its exile and token as it applies, before the other deaths, and one
-        // step in the reference.
+        // Two Lich's Mirrors: each shuffle as it applies, before the deaths of the check, and
+        // one step in the reference.
+        let mirrors = [
+            first(0, vec![mv(61, "library"), mv(62, "library")]),
+            first(1, vec![mv(64, "library")]),
+            own(vec![mv(60, "graveyard"), mv(63, "graveyard")]),
+        ];
+        let mirrors_ref = [one(&mirrors)];
+        assert!(OneStep.matches(&mirrors, &mirrors_ref));
+        // (With every event of the step replaced, too.)
+        assert!(OneStep.matches(&mirrors[..2], &[one(&mirrors[..2])]));
+        // A cost paid before the step on both sides, and a draw after it, stay apart.
+        let cost = own(vec![mv(7, "graveyard")]);
+        let draw = own(vec![mv(8, "hand")]);
+        let around = [&[cost.clone()], &mirrors[..], &[draw.clone()]].concat();
+        let around_ref = [
+            cost.events.clone(),
+            mirrors_ref[0].clone(),
+            draw.events.clone(),
+        ];
+        assert!(OneStep.matches(&around, &around_ref));
+        // Kalitas's exile and token, "destroy this Aura instead", or what replaces damage
+        // happen with the events they were offered with: not that reading.
         let kalitas = [
             instead(0, vec![mv(61, "exile")]),
             instead(0, vec![token()]),
             own(vec![mv(60, "graveyard"), mv(63, "graveyard")]),
         ];
-        let kalitas_ref = [one(&kalitas)];
-        assert!(OneStep.matches(&kalitas, &kalitas_ref));
-        // (With every event of the step replaced, too.)
-        assert!(OneStep.matches(&kalitas[..2], &[one(&kalitas[..2])]));
-        // A cost paid before the step on both sides, and a draw after it, stay apart.
-        let cost = own(vec![mv(7, "graveyard")]);
-        let draw = own(vec![mv(8, "hand")]);
-        let around = [&[cost.clone()], &kalitas[..], &[draw.clone()]].concat();
-        let around_ref = [
-            cost.events.clone(),
-            kalitas_ref[0].clone(),
-            draw.events.clone(),
-        ];
-        assert!(OneStep.matches(&around, &around_ref));
-        // Two creatures it exiles: an instruction for each.
-        let two = [&kalitas[..2], &[instead(1, vec![mv(62, "exile")])]].concat();
-        assert!(OneStep.matches(&two, &[one(&two)]));
-        // What one instruction does split apart (Lotus Vale's "sacrifice two untapped
-        // lands instead"): not that reading.
-        assert!(!OneStep.matches(&lands, &[one(&lands)]));
-        let vale = [&lands[..], &[own(vec![mv(4, "battlefield")])]].concat();
-        assert!(!OneStep.matches(&vale, &[one(&vale)]));
-        // Nor a land its own effect puts onto the battlefield (Heart of Yavimaya) before
-        // the land entering with it, which could copy it then (Vesuva).
-        let forest = instead(0, vec![mv(1, "graveyard")]);
-        let heart = instead(0, vec![mv(2, "battlefield")]);
+        assert!(!OneStep.matches(&kalitas, &[one(&kalitas)]));
+        assert!(!OneStep.matches(&kalitas[1..], &[one(&kalitas[1..])]));
+        let umbra = [instead(0, vec![mv(61, "graveyard")]), kalitas[2].clone()];
+        assert!(!OneStep.matches(&umbra, &[one(&umbra)]));
+        // Nor tokens, or a land its own effect puts onto the battlefield (Heart of
+        // Yavimaya), before what enters with them, which could copy it then (Vesuva).
+        let tokens = [first(0, vec![token()]), kalitas[2].clone()];
+        assert!(!OneStep.matches(&tokens, &[one(&tokens)]));
+        let forest = first(0, vec![mv(1, "graveyard")]);
+        let heart = first(0, vec![mv(2, "battlefield")]);
         let vesuva = own(vec![mv(3, "battlefield")]);
-        let before = [forest.clone(), heart.clone(), vesuva.clone()];
+        let before = [forest.clone(), heart, vesuva];
         let together = [one(&before[..1]), one(&before[1..])];
         assert!(!OneStep.matches(&before, &together));
         // (Two costs of the one step, both sides having the lands enter together, are.)
         let devoured = own(vec![mv(4, "graveyard")]);
         let costs = [forest, devoured, own(together[1].clone())];
         assert!(OneStep.matches(&costs, &[one(&costs[..2]), together[1].clone()]));
+        // What one instruction does split apart (Lotus Vale's "sacrifice two untapped
+        // lands instead"): not that reading.
+        let lands = [
+            first(0, vec![mv(2, "graveyard")]),
+            first(0, vec![mv(3, "graveyard")]),
+        ];
+        assert!(!OneStep.matches(&lands, &[one(&lands)]));
+        let vale = [&lands[..], &[own(vec![mv(4, "battlefield")])]].concat();
+        assert!(!OneStep.matches(&vale, &[one(&vale)]));
         // Nor the step's own events split apart, with or without something replaced in it,
         // and whatever zones they go to.
         let deaths = [
@@ -2445,25 +2500,25 @@ mod tests {
             own(vec![mv(63, "graveyard")]),
         ];
         assert!(!OneStep.matches(&deaths, &[one(&deaths)]));
-        let split = [&kalitas[..2], &deaths[..]].concat();
+        let split = [&mirrors[..2], &deaths[..]].concat();
         assert!(!OneStep.matches(&split, &[one(&split)]));
         let mixed = |a: u32, b: u32| own(vec![mv(a, "graveyard"), mv(b, "exile")]);
-        let two_steps = [kalitas[1].clone(), mixed(1, 2), mixed(3, 4)];
+        let two_steps = [mirrors[1].clone(), mixed(1, 2), mixed(3, 4)];
         assert!(!OneStep.matches(&two_steps, &[one(&two_steps)]));
         // An instruction carried out after the step's own events, or a cost paid before
         // them, that the reference has with them: not that reading either.
-        let after = [kalitas[2].clone(), kalitas[0].clone()];
+        let after = [mirrors[2].clone(), mirrors[0].clone()];
         assert!(!OneStep.matches(&after, &[one(&after)]));
-        let paid = [cost, kalitas[2].clone()];
+        let paid = [cost, mirrors[2].clone()];
         assert!(!OneStep.matches(&paid, &[one(&paid)]));
         // Nor the reference splitting what ours has together, other events, a group more, or
         // no difference at all.
-        let together = [own(kalitas_ref[0].clone())];
-        let apart: Vec<Vec<N>> = kalitas.iter().map(|g| g.events.clone()).collect();
+        let together = [own(mirrors_ref[0].clone())];
+        let apart: Vec<Vec<N>> = mirrors.iter().map(|g| g.events.clone()).collect();
         assert!(!OneStep.matches(&together, &apart));
-        assert!(!OneStep.matches(&kalitas, &[one(&kalitas[..2])]));
-        let more = [&kalitas[..], &[own(vec![mv(9, "exile")])]].concat();
-        assert!(!OneStep.matches(&more, &kalitas_ref));
-        assert!(!OneStep.matches(&together, &kalitas_ref));
+        assert!(!OneStep.matches(&mirrors, &[one(&mirrors[..2])]));
+        let more = [&mirrors[..], &[own(vec![mv(9, "exile")])]].concat();
+        assert!(!OneStep.matches(&more, &mirrors_ref));
+        assert!(!OneStep.matches(&together, &mirrors_ref));
     }
 }
