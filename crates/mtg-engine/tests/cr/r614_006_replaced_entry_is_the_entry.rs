@@ -5,6 +5,8 @@
 //! instruction says about "it" applies to it (register
 //! `replaced-entry-is-the-entry-as-modified`).
 
+use crate::r105_util::card_with;
+use mtg_engine::ability::*;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -316,5 +318,51 @@ fn the_instruction_says_what_a_permanent_whose_entering_was_replaced_is() {
         assert!(t.on_battlefield(o), "{}", t.dump_log());
         assert_eq!(t.pt(o), (5, 5), "{}", t.dump_log());
         assert!(t.obj_now(o).chars.has_subtype("Elemental"));
+    }
+}
+
+#[test]
+fn a_replaced_entry_has_what_the_instruction_and_the_effect_say_of_it() {
+    cr!("614.6");
+    interp!("replaced-entry-is-the-entry-as-modified");
+    // "If this artifact would enter, instead put it onto the battlefield tapped with a charge
+    // counter on it." (custom: no printed effect of this kind says how the permanent enters),
+    // returned by Perennation "with a hexproof counter and an indestructible counter on it",
+    // from another player's graveyard with Beacon of Unrest "under your control".
+    let effect = Effect::Move {
+        what: Sel::This,
+        to: Destination {
+            tapped: true,
+            with_counters: vec![("charge".into(), Value::c(1))],
+            ..Destination::battlefield()
+        },
+    };
+    let def = ReplacementDef {
+        event: ReplacementEvent::EntersBattlefield(Filter::Source),
+        action: ReplacementAction::Instead(Box::new(effect)),
+        self_replacement: false,
+        optional: false,
+    };
+    let ability = AbilityDef::new(
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(def))),
+        "",
+    );
+    let relic = || card_with("Slow Relic", "", "Artifact", None, vec![ability.clone()]);
+    let perennation = ["Plains", "Swamp", "Forest", "Wastes", "Wastes", "Wastes"];
+    let beacon = ["Swamp"; 5];
+    for (spell, owner, mana, counters) in [
+        ("Perennation", P0, &perennation[..], 1),
+        ("Beacon of Unrest", P1, &beacon[..], 0),
+    ] {
+        let mut t = TestGame::new(2);
+        let relic = t.custom(owner, relic(), Zone::Graveyard(owner));
+        cast_with_untapped(&mut t, spell, &[relic], mana, &[]);
+        assert!(t.on_battlefield(relic), "{spell}: {}", t.dump_log());
+        assert_eq!(t.obj_now(relic).controller, P0, "{spell}");
+        assert!(t.obj_now(relic).tapped, "{spell}: {}", t.dump_log());
+        assert_eq!(t.counters(relic, "charge"), 1, "{spell}");
+        for kind in ["hexproof", "indestructible"] {
+            assert_eq!(t.counters(relic, kind), counters, "{spell}: {kind}");
+        }
     }
 }
