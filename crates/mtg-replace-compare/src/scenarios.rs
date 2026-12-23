@@ -109,6 +109,39 @@ fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Replacement, Answer::Index(index));
 }
 
+/// Perennation returns Mox Diamond with a hexproof counter and an indestructible counter, for
+/// a Forest card.
+fn perennation_on_mox_diamond(t: &mut TestGame) {
+    t.lands(P0, "Plains", 1);
+    t.lands(P0, "Swamp", 1);
+    t.lands(P0, "Forest", 4);
+    let forest = t.hand(P0, "Forest");
+    let mox = t.graveyard(P0, "Mox Diamond");
+    let spell = t.hand(P0, "Perennation");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(forest)]);
+    t.cast(P0, spell).target(mox).go();
+    t.resolve_all();
+}
+
+/// The same with Doubling Season, the effect `first` in the list being applied first.
+fn doubled_mox_diamond(t: &mut TestGame, first: usize) {
+    t.battlefield(P0, "Doubling Season");
+    pick(t, P0, first);
+    perennation_on_mox_diamond(t);
+}
+
+/// Lotus Vale is played for two Forests while an opponent controls Kismet, the effect `first`
+/// in the list being applied first.
+fn lotus_vale_against_kismet(t: &mut TestGame, first: usize) {
+    t.battlefield(P1, "Kismet");
+    t.lands(P0, "Forest", 2);
+    let vale = t.hand(P0, "Lotus Vale");
+    pick(t, P0, first);
+    t.play_land(P0, vale).expect("Lotus Vale is played");
+    t.settle();
+}
+
 /// Puts cards on top of `p`'s library, for the draws of a scenario.
 fn stock(t: &mut TestGame, p: PlayerId) {
     for _ in 0..10 {
@@ -1461,18 +1494,28 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "perennation_returning_mox_diamond",
             mirrors: "replaced-entry-is-the-entry-as-modified: counters",
-            run: |t| {
-                t.lands(P0, "Plains", 1);
-                t.lands(P0, "Swamp", 1);
-                t.lands(P0, "Forest", 4);
-                let forest = t.hand(P0, "Forest");
-                let mox = t.graveyard(P0, "Mox Diamond");
-                let spell = t.hand(P0, "Perennation");
-                t.answer_yes(P0, true);
-                t.answer_choose(P0, &[o(forest)]);
-                t.cast(P0, spell).target(mox).go();
-                t.resolve_all();
-            },
+            run: perennation_on_mox_diamond,
+        },
+        // An opponent's Kismet, or Doubling Season, applied before its own effect, then after.
+        Scenario {
+            name: "kismet_before_lotus_vales_own_effect",
+            mirrors: "land-played-this-way-enters-tapped-is-ordered",
+            run: |t| lotus_vale_against_kismet(t, 0),
+        },
+        Scenario {
+            name: "kismet_after_lotus_vales_own_effect",
+            mirrors: "land-played-this-way-enters-tapped-is-ordered",
+            run: |t| lotus_vale_against_kismet(t, 1),
+        },
+        Scenario {
+            name: "doubling_season_before_mox_diamonds_own_effect",
+            mirrors: "land-played-this-way-enters-tapped-is-ordered: counters",
+            run: |t| doubled_mox_diamond(t, 1),
+        },
+        Scenario {
+            name: "doubling_season_after_mox_diamonds_own_effect",
+            mirrors: "land-played-this-way-enters-tapped-is-ordered: counters",
+            run: |t| doubled_mox_diamond(t, 0),
         },
         Scenario {
             name: "splendid_reclamation_against_land_equilibrium",

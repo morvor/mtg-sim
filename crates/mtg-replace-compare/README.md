@@ -183,20 +183,23 @@ afterwards).
    `simultaneous-entries-ordered-by-controller`, when a choice offered other objects than
    ours only because of what the effects applied before had moved), and the summary
    counts the disagreements "to triage" apart. A label needs the difference to have that
-   reading's shape (a card put into a hand alone, then the rest, by one replacing effect;
-   consecutive groups of ours that make up one group of the reference, each before the last
-   the whole of what an instruction does instead of a loss of the game (Lich's Mirror's
-   shuffle) or for a permanent to enter (Heart of Yavimaya's sacrifice), which our engine
-   does as the effect applies and the log nests in the record of the event replaced, moves
-   to one zone, and never a card entering before the step's other events, which could see it
-   there; what's done instead of any other event has to be one group with the step in both,
-   since the review of replace-ref-update; one life gain of the whole amount against one per
-   recipient), not just the card. (A destruction's effects before those on the zone change
-   it is, `destruction-replacements-before-zone-change-replacements`, were labelled too until
-   nversion-replacement-3's review found 616.1g decides it and fixed the reference,
-   reading 9.) Each disagreement to triage is a finding: our bug, the reference's, or a new
-   reading to register (`docs/agents/reports/nversion-replacement-2.md` has the triage of
-   the first run).
+   reading's shape (a card put into a hand alone, then the rest, by one replacing effect; a
+   permanent whose own effect replaced its entering in the reference after another effect
+   had modified it, entering as modified there and in ours tapped or with counters only as
+   first proposed; consecutive groups of ours that make up one group of the reference, each
+   before the last the whole of what an instruction does instead of a loss of the game
+   (Lich's Mirror's shuffle) or for a permanent to enter (Heart of Yavimaya's sacrifice),
+   which our engine does as the effect applies and the log nests in the record of the event
+   replaced, moves to one zone, and never a card entering before the step's other events,
+   which could see it there; what's done instead of any other event has to be one group with
+   the step in both, since the review of replace-ref-update; one life gain of the whole
+   amount against one per recipient), not just the card. (A destruction's effects before
+   those on the zone change it is,
+   `destruction-replacements-before-zone-change-replacements`, were labelled too until
+   nversion-replacement-3's review found 616.1g decides it and fixed the reference, reading
+   9.) Each disagreement to triage is a finding: our bug, the reference's, or a new reading
+   to register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
+   run).
 
    What the translation can't show: the snapshot gives the reference our count of the
    cards a player drew in their draw step, so how the reference counts "the first one they

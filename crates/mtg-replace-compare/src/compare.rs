@@ -626,6 +626,52 @@ struct Grouping {
     theirs: Vec<Vec<N>>,
 }
 
+/// The permanents whose entering another effect had modified in the reference before their own
+/// ability replaced it ("If this land would enter, sacrifice two untapped lands instead. If you
+/// do, put this land onto the battlefield."), the last effect applied to it: how each was to
+/// enter then, but tapped and with counters only as first proposed; and how it was to enter
+/// then.
+fn modified_then_replaced(applications: &[r::Application], input: &r::Input) -> Vec<(N, N)> {
+    let own = |a: &r::Application| {
+        let own = |o: &r::Origin| matches!(o, r::Origin::Static { self_only, .. } if *self_only);
+        (input.effects.iter()).any(|e| e.id == a.effect && own(&e.origin))
+    };
+    let mut on_each: BTreeMap<u32, Vec<&r::Application>> = BTreeMap::new();
+    for a in applications {
+        if let Event::ZoneChange(z) = &a.event {
+            if z.to == Zone::Battlefield {
+                on_each.entry(z.object).or_default().push(a);
+            }
+        }
+    }
+    let entering = |on_it: Vec<&r::Application>| {
+        let (last, before) = on_it.split_last()?;
+        let by_another = before.iter().any(|a| !own(a) && a.result == "modified");
+        if !(by_another && own(last) && last.result == "replaced") {
+            return None;
+        }
+        let proposed = theirs(&on_it[0].event, &input.state)?;
+        let modified = theirs(&last.event, &input.state)?;
+        let N::Move {
+            tapped, counters, ..
+        } = proposed
+        else {
+            return None;
+        };
+        let mut without = modified.clone();
+        if let N::Move {
+            tapped: t,
+            counters: c,
+            ..
+        } = &mut without
+        {
+            (*t, *c) = (tapped, counters);
+        }
+        Some((without, modified))
+    };
+    on_each.into_values().filter_map(entering).collect()
+}
+
 /// The differences found, and what a registered reading that explains them goes by.
 struct Differences<'a> {
     findings: &'a [Finding],
@@ -637,6 +683,7 @@ struct Differences<'a> {
     /// The objects that only one side's choices offered had all been moved by the
     /// instructions of effects applied before.
     moved_only: bool,
+    modified_then_replaced: &'a [(N, N)],
 }
 
 /// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`, and
@@ -649,6 +696,7 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         ref_applied,
         groups,
         moved_only,
+        modified_then_replaced,
     } = *d;
     // A choice a permanent entering with others makes, its player having applied another's
     // effect first: ours offers what's there after that effect's instructions (Vesuva
@@ -694,20 +742,19 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
             }
         }
     }
-    // A land played with a permission whose terms say it enters tapped, whose own effect
-    // replaced the play after the tapped term was applied: ours untapped, the reference's
-    // modified event carried on (`land-played-this-way-enters-tapped-is-ordered`).
+    // A permanent whose own effect replaced its entering after another effect had modified
+    // it (a permission's "each land played this way enters tapped", an opponent's Kismet):
+    // ours enters without what that effect had said, the reference's modified event is
+    // carried on (`land-played-this-way-enters-tapped-is-ordered`).
     {
         let (oa, ob) = multiset_diff(ours, theirs);
-        let tapped_only = matches!((oa.as_slice(), ob.as_slice()),
-            ([N::Move { obj: a, to: ta, tapped: false, counters: ca, controller: la, copy_of: pa, back: ba }],
-             [N::Move { obj: b, to: tb, tapped: true, counters: cb, controller: lb, copy_of: pb, back: bb }])
-            if a == b && ta == "battlefield" && ta == tb && ca == cb && la == lb && pa == pb && ba == bb);
-        let permission = ref_applied
-            .iter()
-            .any(|a| a.starts_with("Lightstall Inquisitor") || a.starts_with("Kaldring"));
-        let own_replaced = ref_applied.iter().any(|a| a.ends_with("] replaced"));
-        if tapped_only && permission && own_replaced && findings.iter().all(|f| f.kind == "events")
+        let explained = |n: &N| {
+            (modified_then_replaced.iter()).any(|(without, with)| n == without && ob.contains(with))
+        };
+        if !oa.is_empty()
+            && oa.len() == ob.len()
+            && oa.iter().all(explained)
+            && findings.iter().all(|f| f.kind == "events")
         {
             return Some("land-played-this-way-enters-tapped-is-ordered");
         }
@@ -2004,6 +2051,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             ref_applied: &c.ref_applied,
             groups: grouping.as_ref(),
             moved_only,
+            modified_then_replaced: &modified_then_replaced(&out.applications, &t.input),
         });
         // A card put onto the battlefield face down, which a "can't enter" effect looking at
         // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
@@ -2234,5 +2282,58 @@ mod tests {
         let more = [&mirrors[..], &[own(vec![mv(9, "exile")])]].concat();
         assert!(!OneStep.matches(&more, &mirrors_ref));
         assert!(!OneStep.matches(&together, &mirrors_ref));
+    }
+
+    #[test]
+    fn what_another_effect_had_added_is_labelled_only_if_thats_all_the_difference() {
+        let entering = |tap: bool, charge: &[u32], player: u32| {
+            let mut n = mv(1, "battlefield");
+            if let N::Move {
+                tapped,
+                counters,
+                controller,
+                ..
+            } = &mut n
+            {
+                *tapped = tap;
+                *counters = charge.iter().map(|c| ("charge".into(), *c)).collect();
+                *controller = Some(player);
+            }
+            n
+        };
+        let label = |ours: &[N], theirs: &[N], known: &[(N, N)]| {
+            registered_reading(&Differences {
+                findings: &[Finding {
+                    kind: "events".into(),
+                    detail: String::new(),
+                }],
+                ours,
+                theirs,
+                ref_applied: &[],
+                groups: None,
+                moved_only: false,
+                modified_then_replaced: known,
+            })
+        };
+        // An opponent's Kismet and Doubling Season, applied before its own effect.
+        let (without, with) = (entering(false, &[1], 0), entering(true, &[2], 0));
+        let known = [(without.clone(), with.clone())];
+        let reading = Some("land-played-this-way-enters-tapped-is-ordered");
+        let (a, b) = ([without.clone()], [with.clone()]);
+        assert_eq!(label(&a, &b, &known), reading);
+        // No other effect had modified it, or its entering differs in something else too, or
+        // another event does.
+        assert_eq!(label(&a, &b, &[]), None);
+        for ours in [
+            entering(true, &[1], 0),
+            entering(false, &[], 0),
+            entering(false, &[1], 1),
+        ] {
+            assert_eq!(label(&[ours], &b, &known), None);
+        }
+        assert_eq!(label(&a, &[entering(true, &[1], 0)], &known), None);
+        assert_eq!(label(&[without, mv(2, "graveyard")], &b, &known), None);
+        let more = [with, mv(2, "graveyard")];
+        assert_eq!(label(&a, &more, &known), None);
     }
 }

@@ -119,6 +119,32 @@ fn a_registered_reading_shows_as_a_disagreement() {
 }
 
 #[test]
+fn what_another_effect_added_to_an_entering_replaced_since_is_labelled() {
+    // `land-played-this-way-enters-tapped-is-ordered`: applied before the permanent's own
+    // "instead" effect, ours drops it and the reference carries it on. Applied after it, it's
+    // there on both sides.
+    for name in [
+        "kismet_after_lotus_vales_own_effect",
+        "doubling_season_after_mox_diamonds_own_effect",
+    ] {
+        agrees(name);
+    }
+    for name in [
+        "kismet_before_lotus_vales_own_effect",
+        "doubling_season_before_mox_diamonds_own_effect",
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let readings: Vec<_> = compare_records(&scenarios::run(&s.unwrap()))
+            .into_iter()
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .map(|c| c.reading)
+            .collect();
+        let reading = Some("land-played-this-way-enters-tapped-is-ordered");
+        assert_eq!(readings, [reading], "{name}");
+    }
+}
+
+#[test]
 fn every_scenario_disagreement_is_at_a_registered_reading() {
     // A new disagreement is a finding to triage (README.md): our bug, the reference's, or
     // a reading to register. A scenario that compares nothing shows none (one whose spell

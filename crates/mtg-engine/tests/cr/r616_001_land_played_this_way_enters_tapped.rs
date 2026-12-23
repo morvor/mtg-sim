@@ -162,6 +162,66 @@ fn heart_of_yavimaya_played_this_way_without_a_forest_goes_to_the_graveyard_and_
     }
 }
 
+/// Asserts that P0 was asked once to order replacement effects, `first` being option `index`.
+fn assert_ordered_once(t: &TestGame, index: usize, first: &str) {
+    let orders: Vec<(PlayerId, Vec<String>)> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseReplacement { options } => Some((p, options)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(orders.len(), 1, "{orders:?}");
+    assert_eq!(orders[0].0, P0);
+    assert!(orders[0].1[index].starts_with(first), "{orders:?}");
+}
+
+#[test]
+fn what_any_other_effect_says_is_ordered_with_the_permanents_own_effect_the_same_way() {
+    // P1's Kismet: "Artifacts, creatures, and lands your opponents control enter tapped."
+    // Applied before "If this land would enter, sacrifice two untapped lands instead. If you
+    // do, put this land onto the battlefield.", it modifies the entering that effect replaces.
+    cr!("614.1d", "614.5", "614.6", "616.1e", "616.1f");
+    interp!("land-played-this-way-enters-tapped-is-ordered");
+    for (index, first, tapped) in [(0, "Kismet", false), (1, "Lotus Vale", true)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Kismet");
+        t.lands(P0, "Forest", 2);
+        let vale = t.hand(P0, "Lotus Vale");
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(index));
+        t.play_land(P0, vale).expect("play Lotus Vale");
+        t.settle();
+        assert_ordered_once(&t, index, first);
+        assert!(t.on_battlefield(vale), "{first}: {}", t.dump_log());
+        assert!(t.named_on_battlefield("Forest").is_empty(), "{first}");
+        assert_eq!(t.obj_now(vale).tapped, tapped, "{first} first");
+    }
+    // Doubling Season: "If an effect would put one or more counters on a permanent you control,
+    // it puts twice that many of those counters on that permanent instead.", as Perennation
+    // returns Mox Diamond "with a hexproof counter and an indestructible counter on it".
+    for (index, first, n) in [(1, "Doubling Season", 1), (0, "Mox Diamond", 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Doubling Season");
+        for (land, n) in [("Plains", 1), ("Swamp", 1), ("Forest", 4)] {
+            t.lands(P0, land, n);
+        }
+        t.hand(P0, "Island");
+        let mox = t.graveyard(P0, "Mox Diamond");
+        let spell = t.hand(P0, "Perennation");
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(index));
+        t.answer_yes(P0, true);
+        t.cast(P0, spell).target(mox).go();
+        t.resolve_all();
+        assert_ordered_once(&t, index, first);
+        assert!(t.on_battlefield(mox), "{first}: {}", t.dump_log());
+        assert!(t.in_graveyard(P0, "Island"), "{first}");
+        for kind in ["hexproof", "indestructible"] {
+            assert_eq!(t.counters(mox, kind), n, "{first} first: {kind}");
+        }
+    }
+}
+
 /// Puts Jorn, God of Winter // Kaldring, the Rimestaff onto the battlefield as Kaldring,
 /// the Rimestaff, under `p`'s control.
 fn kaldring(t: &mut TestGame, p: PlayerId) -> ObjectId {
