@@ -67,6 +67,10 @@ pub struct Record {
     /// Players who won or lost the game while the event was being replaced.
     pub won: Vec<u8>,
     pub lost: Vec<u8>,
+    /// What an effect had happen instead of the event of the record with this `seq`, or with
+    /// what it changed that event into, once the events at the same time had happened, as
+    /// part of the same event (`Game::do_waiting_instead`).
+    pub instead_of: Option<u64>,
     /// In an "after" record: the objects the batch's events named and each object they
     /// became since (CR 400.7), (named id, later id).
     pub renamed: Vec<(u32, u32)>,
@@ -464,6 +468,8 @@ struct State {
     /// (CR 121.7: "draw that many cards instead"): it was made a batch of its own, and
     /// [`post_begin`] makes those instructions its followups.
     pending_post: Option<u64>,
+    /// What's being done now is done instead of this record's event ([`instead_of`]).
+    instead_of: Option<u64>,
 }
 
 thread_local! {
@@ -595,6 +601,7 @@ pub fn new_game() {
             s.followup = None;
             s.performed = false;
             s.nested_batch = None;
+            s.instead_of = None;
             s.pending.clear();
             s.logged_batches.clear();
             s.batch_objects.clear();
@@ -671,6 +678,23 @@ pub fn batch_performed(log: &Option<Option<u64>>) {
     if let Some(None) = log {
         STATE.with(|s| s.borrow_mut().performed = true);
     }
+}
+
+/// The event being replaced: its record's `seq`.
+pub fn open_record() -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| s.borrow().open.as_ref().map(|r| r.seq))
+}
+
+/// From now on, what's logged is done instead of the event of the record `of`
+/// ([`Record::instead_of`]). Returns what it was before.
+pub fn instead_of(of: Option<u64>) -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| std::mem::replace(&mut s.borrow_mut().instead_of, of))
 }
 
 /// The instructions replacement effects left for after an event are about to run: when
@@ -968,6 +992,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.followup = s.followup;
         rec.pre = s.followup.is_some() && !s.performed;
         rec.label = s.label.clone().unwrap_or_else(thread_label);
+        rec.instead_of = s.instead_of;
         rec.decisions = std::mem::take(&mut s.pending);
         if rec.followup.is_none() {
             s.pending_post = None;

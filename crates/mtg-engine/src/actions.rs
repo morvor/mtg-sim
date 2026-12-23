@@ -9,6 +9,7 @@ use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::replacement::*;
 use crate::types::*;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Counters damage causes to be put (recipient, kind, number, source), gathered while
@@ -50,13 +51,13 @@ impl Game {
     /// Moves several objects simultaneously. Returns, for each proposed move, the new id
     /// of that object after the (possibly replaced) move.
     pub fn move_objects(&mut self, mut moves: Vec<MoveEv>) -> Vec<Option<ObjectId>> {
-        // "If you do, put this land onto the battlefield", by the effect replacing its
-        // entering: that event goes on as modified, so it enters with the others entering at
-        // the same time (`ZoneState::entering_instead`).
+        // "If you do, put this land onto the battlefield. If you don't, put it into its
+        // owner's graveyard", by the effect replacing its entering: that event goes on as
+        // modified, so it moves with the others entering at the same time
+        // (`ZoneState::entering_instead`).
         if let Some((o, put)) = &mut self.zones.entering_instead {
-            let own = |m: &MoveEv| m.obj == *o && m.to == Zone::Battlefield;
-            if let Some(i) = moves.iter().position(own) {
-                *put = Some(Box::new(moves.remove(i).etb));
+            if let Some(i) = moves.iter().position(|m| m.obj == *o) {
+                *put = Some(Box::new(moves.remove(i)));
                 let mut out = self.move_objects(moves);
                 out.insert(i, None);
                 return out;
@@ -104,6 +105,8 @@ impl Game {
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
+        let prev_waiting = self.zones.instead_waiting.replace(vec![]);
+        let prev_never_entered = std::mem::take(&mut self.zones.never_entered);
         // CR 614.4: the static replacement effects that exist as these events are proposed
         // apply to all of them (`ZoneState::batch_statics`); those of an enclosing batch
         // when these are part of its events.
@@ -165,7 +168,19 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
-        self.zones.batch_statics = prev_batch_statics;
+        // What some of these events were replaced with, besides or instead of a zone change,
+        // happens with them, once they have (below), and the effects that existed before them
+        // apply to it, whatever leaves (CR 614.4, 614.6).
+        let instead =
+            std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();
+        let statics = (!instead.is_empty()).then(|| {
+            let batch = self.open_batch_statics(true);
+            self.keep_before();
+            std::mem::replace(&mut self.zones.batch_statics, batch)
+        });
+        let before = (self.zones.batch_statics.as_ref()).and_then(|b| b.before.clone());
+        self.close_batch_statics(prev_batch_statics);
+        let never_entered = std::mem::replace(&mut self.zones.never_entered, prev_never_entered);
         self.zones.leaving_together = prev_leaving_together;
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
@@ -200,11 +215,10 @@ impl Game {
             }
             _ => false,
         });
-        let lookback = if leaving {
-            Some(Arc::new(self.lookback_snapshot()))
-        } else {
-            None
-        };
+        let lookback = leaving.then(|| match &before {
+            Some(b) => b.lookback.clone(),
+            None => Arc::new(self.lookback_snapshot()),
+        });
         let mut out: Vec<Option<ObjectId>> = vec![None; moves.len()];
         let entering: Vec<ObjectId> = finals
             .iter()
@@ -224,49 +238,38 @@ impl Game {
                 _ => None,
             })
             .collect();
-        // Attachments leaving the battlefield while still attached to something (an object
-        // leaving at the same time counts): their last known information.
-        let still_attached: Vec<ObjectId> = finals
-            .iter()
-            .filter_map(|(_, e)| match e {
-                ReplEvent::Move(m) if m.to != Zone::Battlefield => Some(m.obj),
-                _ => None,
-            })
-            .filter(|id| {
-                let o = self.obj(*id);
-                o.zone == Zone::Battlefield
-                    && o.attached_to.is_some_and(|a| match a {
-                        Entity::Player(_) => true,
-                        // A permanent, or a card in the zone the Aura's enchant ability
-                        // names (Spellweaver Volute).
-                        Entity::Object(x) => {
-                            self.is_live(x)
-                                && crate::attach::can_be_attached_where_it_is(self, *id, x)
-                        }
-                    })
-            })
-            .collect();
-        // Each permanent leaving as it was before any of them left (CR 603.10, 608.2h),
-        // whichever of them the moves below take first: an Aura or Equipment leaving at the
-        // same time was still attached to it (it was enchanted or equipped), and it was
-        // attacking or blocking alone (CR 506.5) and part of its blocks.
-        let status_before: Vec<(ObjectId, LeftBattlefield)> = finals
-            .iter()
-            .filter_map(|(_, e)| match e {
-                ReplEvent::Move(m)
-                    if m.to != Zone::Battlefield && self.obj(m.obj).zone == Zone::Battlefield =>
-                {
-                    Some((m.obj, self.battlefield_status(m.obj)))
-                }
-                _ => None,
-            })
-            .collect();
+        // Each permanent leaving with others, as it was before any of them left (CR 603.10,
+        // 608.2h), whichever of them the moves below take first: an Aura or Equipment leaving
+        // at the same time was still attached to it (it was enchanted or equipped), it was
+        // attacking or blocking alone (CR 506.5) and part of its blocks, and it had what the
+        // others' abilities gave it (the ice counter Draugr Necromancer has one exiled with
+        // makes the game compute characteristics without that one). If part of the event has
+        // happened already, as it was before that ([`Game::keep_before`]).
+        let mut were: BTreeMap<ObjectId, (GameObject, LeftBattlefield)> = BTreeMap::new();
+        for (_, e) in &finals {
+            let ReplEvent::Move(m) = e else { continue };
+            let leaves = m.to != Zone::Battlefield
+                && self.obj(m.obj).zone == Zone::Battlefield
+                && self.is_live(m.obj);
+            if !leaves || finals.len() == 1 && before.is_none() {
+                continue;
+            }
+            let was = match before.as_ref().and_then(|b| b.permanent(m.obj)) {
+                Some(was) => was.clone(),
+                None => (self.obj(m.obj).clone(), self.battlefield_status(m.obj)),
+            };
+            were.insert(m.obj, was);
+        }
         crate::replace_log::batch_performed(&log);
         for (i, e) in finals {
             match e {
                 ReplEvent::Move(m) => {
-                    let r = self.perform_move(m, lookback.clone());
-                    if out[i].is_none() {
+                    let gives_none = never_entered.contains(&m.obj);
+                    let r = match were.remove(&m.obj) {
+                        Some(was) if self.is_live(m.obj) => self.leave_as(was, m, lookback.clone()),
+                        _ => self.perform_move(m, lookback.clone()),
+                    };
+                    if out[i].is_none() && !gives_none {
                         out[i] = r;
                     }
                 }
@@ -274,16 +277,6 @@ impl Game {
             }
         }
         self.entering = prev_entering;
-        for (o, status) in status_before {
-            if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
-                **lb = status;
-            }
-        }
-        for o in still_attached {
-            if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
-                lb.attached = true;
-            }
-        }
         crate::zones::face_down_exiled(
             self,
             face_down_exiles
@@ -291,6 +284,11 @@ impl Game {
                 .filter_map(|(i, src)| out[i].map(|o| (o, src)))
                 .collect(),
         );
+        if let Some(statics) = statics.flatten() {
+            let outer = self.zones.batch_statics.replace(statics);
+            self.do_waiting_instead(instead);
+            self.close_batch_statics(outer);
+        }
         self.run_post_replacement_effects();
         self.recompute();
         let entered: Vec<ObjectId> = out.iter().flatten().copied().collect();
@@ -599,9 +597,18 @@ impl Game {
     }
 
     /// The status of permanent `id` now, kept as its last known information when it leaves
-    /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, its blocks.
-    fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
+    /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, its blocks, and
+    /// whether it's still attached to something.
+    pub(crate) fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
         let attachments = self.attachments_of(Entity::Object(id));
+        let attached = self.obj(id).attached_to.is_some_and(|a| match a {
+            Entity::Player(_) => true,
+            // A permanent, or a card in the zone the Aura's enchant ability names
+            // (Spellweaver Volute).
+            Entity::Object(x) => {
+                self.is_live(x) && crate::attach::can_be_attached_where_it_is(self, id, x)
+            }
+        });
         let has = |s: &str| {
             attachments
                 .iter()
@@ -613,7 +620,7 @@ impl Game {
             blocked: self.combat.as_ref().is_some_and(|c| c.is_blocked(id)),
             enchanted: has("Aura"),
             equipped: has("Equipment"),
-            attached: false,
+            attached,
             alone: crate::combat::alone_status(self, id),
             blocks: self
                 .combat
@@ -628,6 +635,26 @@ impl Game {
                 .unwrap_or_default(),
             attachments,
         }
+    }
+
+    /// Performs the zone change `m` of a permanent, which leaves the battlefield as `was`
+    /// (CR 608.2h), as it was before the event the zone change is a part of.
+    fn leave_as(
+        &mut self,
+        (was, status): (GameObject, LeftBattlefield),
+        m: MoveEv,
+        lookback: Option<Arc<LookbackSnapshot>>,
+    ) -> Option<ObjectId> {
+        let id = m.obj;
+        let o = &mut self.objects[id.0 as usize];
+        // (The cards exiled with it in the same event are among those exiled with it.)
+        let linked = std::mem::take(&mut o.linked);
+        *o = GameObject { linked, ..was };
+        let new = self.perform_move(m, lookback);
+        if let Some(left) = &mut self.objects[id.0 as usize].left_battlefield {
+            **left = status;
+        }
+        new
     }
 
     /// Performs a (final, already-replaced) zone change.
@@ -670,7 +697,7 @@ impl Game {
         if from == Zone::Battlefield {
             // Last known information about its status (CR 603.10a, 608.2h). Permanents
             // leaving together get the status each had before any of them left
-            // (`move_objects`).
+            // (`Game::leave_as`).
             let status = self.battlefield_status(old_id);
             self.objects[old_id.0 as usize].left_battlefield = Some(Box::new(status));
             crate::combat::remove_from_combat(self, old_id);
@@ -1285,8 +1312,9 @@ impl Game {
 
     /// Runs `f`, the events an event still being modified causes (a replacement effect's
     /// "instead" instructions or "As this enters" choices; the counters damage causes,
-    /// `put_damage_counters`), with the instructions replacement effects have left so far
-    /// for after that event set aside: each belongs to the event it modifies (CR 614.6,
+    /// `put_damage_counters`), with what replacement effects have left so far for after that
+    /// event, or for the events at the same time as it (`ZoneState::instead_waiting`), set
+    /// aside: each belongs to the event it modifies (CR 614.6,
     /// 616.1), so the events caused meanwhile run only the ones they leave themselves.
     /// Land Equilibrium, applied first to Heart of Yavimaya's entering, has its player
     /// sacrifice a land after Heart enters, not when Heart's Forest is sacrificed.
@@ -1297,7 +1325,9 @@ impl Game {
     /// to have waiting for an event not yet done.
     pub(crate) fn rider_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let outer = std::mem::replace(&mut self.rider_floor, self.post_replacement_effects.len());
+        let waiting = self.zones.instead_waiting.take();
         let r = f(self);
+        self.zones.instead_waiting = waiting;
         self.rider_floor = outer.min(self.post_replacement_effects.len());
         r
     }
@@ -1724,6 +1754,8 @@ impl Game {
         let (source, by) = (cause.obj, cause.by);
         let mut moves = Vec::new();
         let mut causes: Vec<(Option<ObjectId>, Option<PlayerId>)> = Vec::new();
+        // "If it would be destroyed, exile it instead": with the others, below.
+        let mut elsewhere: Vec<ReplEvent> = Vec::new();
         for obj in &objs {
             self.assert_live(*obj, "destroy");
         }
@@ -1732,6 +1764,8 @@ impl Game {
         // "destroy this Aura instead" carried out for one of them: the Aura's effects still
         // apply to the others), as in `move_objects`.
         let prev_batch_statics = self.open_batch_statics(objs.len() > 1);
+        let outer_regenerated = self.zones.regenerated_instead.replace(Vec::new());
+        let prev_waiting = self.zones.instead_waiting.replace(vec![]);
         let log = crate::replace_log::batch_begin();
         for obj in objs {
             // (One may leave as an earlier one's destruction is replaced: "destroy this
@@ -1773,15 +1807,36 @@ impl Game {
                             source,
                         });
                     }
-                    other => self.execute_repl_event(other),
+                    other => elsewhere.push(other),
                 }
             }
         }
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
+        let regenerated = std::mem::replace(&mut self.zones.regenerated_instead, outer_regenerated)
+            .unwrap_or_default();
+        let instead =
+            std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();
         let ids: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+        if !(instead.is_empty() && elsewhere.is_empty()) {
+            self.keep_before();
+        }
+        // What some of the destructions were replaced with happens with the zone changes of
+        // the others (CR 614.6, 701.19a), which left as they were before it; what comes after
+        // the event waits for both (CR 615.5).
+        self.batch_hold += 1;
         let res = self.move_objects(moves);
-        self.zones.batch_statics = prev_batch_statics;
+        for e in elsewhere {
+            self.execute_repl_event(e);
+        }
+        for id in regenerated {
+            if self.is_live(id) {
+                self.regenerate_now(id);
+            }
+        }
+        self.do_waiting_instead(instead);
+        self.batch_hold -= 1;
+        self.close_batch_statics(prev_batch_statics);
         for ((old, new), (cause, by)) in ids.iter().zip(res.iter()).zip(causes) {
             if new.is_some() {
                 self.emit(Event::Destroyed {
@@ -1791,6 +1846,7 @@ impl Game {
                 });
             }
         }
+        self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         res.into_iter().flatten().collect()
     }
@@ -2277,8 +2333,8 @@ impl Game {
         let outer_division = std::mem::take(&mut self.per_source_division);
         self.divide_per_source_prevention(&events, combat);
         crate::prevention::divide_shields(self, &events, combat);
-        let recipients: Vec<ObjectId> = events.iter().filter_map(|(_, t, _)| t.object()).collect();
         let prev_batch_uses = std::mem::replace(&mut self.zones.damage_batch_uses, Some(vec![]));
+        let prev_waiting = self.zones.instead_waiting.replace(vec![]);
         // CR 614.4: the static replacement effects that exist as this damage is proposed
         // apply to all of it and to its results (CR 120.3), also once a replacement of one
         // part has carried out instructions moving their source (Dralnu, Lich Lord's
@@ -2294,6 +2350,11 @@ impl Game {
             }));
         }
         self.zones.damage_batch_uses = prev_batch_uses;
+        let instead =
+            std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();
+        if !instead.is_empty() {
+            self.keep_before();
+        }
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
@@ -2311,14 +2372,6 @@ impl Game {
         // Damage a source would deal to one recipient that redirection effects split
         // (CR 614.9) and brought back together is still dealt at once, as one event.
         let finals = merge_damage_events(finals);
-        // Recipients that left the battlefield as other damage of this event was replaced
-        // ("If damage would be dealt to Dralnu, sacrifice that many permanents instead")
-        // left at the same time the damage is dealt: they're still dealt it (rulings on
-        // Dralnu, Lich Lord), though their own abilities won't trigger on it.
-        let left_meanwhile: Vec<ObjectId> = recipients
-            .into_iter()
-            .filter(|o| !self.is_live(*o))
-            .collect();
         // CR 120.10: what would be excess damage, as the damage is about to be dealt.
         let excess_before = crate::excess_damage::thresholds_before(
             self,
@@ -2341,6 +2394,10 @@ impl Game {
             .filter(|p| crate::game_rules::damage_as_though_infect(self, *p))
             .collect();
         let outer_as_infect = self.zones.damage_batch_as_infect.replace(as_infect);
+        // Its results, and what some of it was replaced with, are one event (CR 120.4, 510.2):
+        // the draws an effect has happen instead of the life gained for lifelink come after
+        // all of it (CR 121.7), as does what a prevention effect does as well (CR 615.5).
+        self.batch_hold += 1;
         for e in finals {
             match e {
                 ReplEvent::Damage {
@@ -2349,8 +2406,7 @@ impl Game {
                     amount,
                     combat,
                 } => {
-                    let left = matches!(target, Entity::Object(o) if left_meanwhile.contains(&o));
-                    if (self.valid_damage_recipient(target) || left) && amount > 0 {
+                    if self.valid_damage_recipient(target) && amount > 0 {
                         self.perform_damage(source, target, amount, combat, &mut damage_counters);
                         dealt.push((source, target, amount));
                         // CR 120.3f, 702.15b: lifelink — damage causes the source's
@@ -2381,7 +2437,12 @@ impl Game {
         for (_, p, n) in lifelink_gains {
             self.gain_life(p, n);
         }
-        self.zones.batch_statics = prev_batch_statics;
+        // What some of it was replaced with (CR 510.2, 614.6). A permanent sacrificed so was
+        // still dealt the damage, and dealt its own, though its abilities won't trigger on
+        // that (rulings on Dralnu, Lich Lord).
+        self.do_waiting_instead(instead);
+        self.batch_hold -= 1;
+        self.close_batch_statics(prev_batch_statics);
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         self.recompute();

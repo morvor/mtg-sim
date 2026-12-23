@@ -17,13 +17,14 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::Event;
+use crate::events::{Event, LookbackSnapshot};
 use crate::game::Game;
 use crate::object::*;
-use crate::replacement::{MoveEv, ReplEvent};
+use crate::replacement::{MoveEv, ReplEvent, ReplKey};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// Per-game zone bookkeeping.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -70,11 +71,18 @@ pub struct ZoneState {
     pub leaving_together: Vec<ObjectId>,
     /// While an effect replacing a permanent's entering with instructions is applied ("If
     /// this artifact would enter, you may discard a land card instead. If you do, put this
-    /// artifact onto the battlefield"): the object, and how the last of them has it enter
-    /// once it's carried out. What it does is the event replaced, as modified (CR 614.6),
-    /// so the object enters with the others entering at the same time.
+    /// artifact onto the battlefield. If you don't, put it into its owner's graveyard."):
+    /// the object, and where the last of them puts it (and how it enters) once it's carried
+    /// out. What it does is the event replaced, as modified (CR 614.6), so the object moves
+    /// as the others enter that enter at the same time.
     #[serde(skip)]
-    pub entering_instead: Option<(ObjectId, Option<Box<crate::replacement::EtbInfo>>)>,
+    pub entering_instead: Option<(ObjectId, Option<Box<MoveEv>>)>,
+    /// The objects of the move being performed that such instructions put into another zone
+    /// than the battlefield: "Lotus Vale never enters — it goes directly to your graveyard"
+    /// (its ruling, 2008-04-01), so the move it was to enter by gives no object
+    /// ([`Game::move_objects`]).
+    #[serde(skip)]
+    pub never_entered: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -107,6 +115,16 @@ pub struct ZoneState {
     /// CR 615.8: "the next instance of damage").
     #[serde(skip)]
     pub damage_batch_uses: Option<Vec<u32>>,
+    /// While zone changes, destructions or damage events that happen at the same time are
+    /// being replaced: what the effects applied to them have happen instead of one
+    /// ("sacrifice that many permanents instead", Dralnu, Lich Lord; "remove all damage from
+    /// it and destroy this Aura", umbra armor), or with the exile of an object that would
+    /// have died ("instead exile it and you gain 2 life"). It's part of the same event (CR
+    /// 510.2, 614.6, 704.3), so it's carried out right after the others, which aren't
+    /// affected by it: Whip of Erebos, sacrificed for Dralnu, still gives the creatures
+    /// dealing that damage lifelink (see [`Game::do_waiting_instead`]).
+    #[serde(skip)]
+    pub instead_waiting: Option<Vec<Instead>>,
     /// While the results of damage events dealt at the same time are being applied (see
     /// [`Game::deal_damage_batch`]): the players that damage is dealt to as though its
     /// source had infect (`game_rules::damage_as_though_infect`), determined once, before
@@ -123,11 +141,12 @@ pub struct ZoneState {
     /// move over the replacement's (so they were destroyed, sacrificed, ...).
     #[serde(skip)]
     pub sba_moves_chosen: Vec<ObjectId>,
-    /// While a state-based action check destroys permanents: the permanents regenerated
-    /// instead, whose regeneration (CR 701.19a) happens with the check's zone changes,
-    /// after them (CR 704.3: one event; `Game::check_sbas`).
+    /// While permanents are destroyed at the same time (by a check of state-based actions,
+    /// `Game::check_sbas`, or by an effect, [`Game::destroy_all_by`]): the permanents
+    /// regenerated instead, whose regeneration (CR 701.19a) happens with the zone changes of
+    /// the others, after them (one event: CR 614.6, 704.3).
     #[serde(skip)]
-    pub sba_regenerated: Option<Vec<ObjectId>>,
+    pub regenerated_instead: Option<Vec<ObjectId>>,
     /// During a state-based action check: the bestowed Auras the check found attached to
     /// an illegal object or player (one still there), which become unattached and cease to
     /// be bestowed with the check's other actions (CR 702.103f, 704.3).
@@ -1412,6 +1431,41 @@ pub struct BatchStatics {
     pub replacements: Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>,
     /// The "can't" effects (CR 614.17a): the source, its controller and the restriction.
     pub restrictions: Vec<(ObjectId, PlayerId, Restriction)>,
+    /// Once something has been done instead of one of the batch's events and the rest
+    /// haven't happened yet: the game as it was before all of it.
+    pub before: Option<Arc<BeforeBatch>>,
+}
+
+/// The game as it was before a batch of events part of which has happened.
+#[derive(Debug)]
+pub struct BeforeBatch {
+    /// What the abilities that look back in time see (CR 603.10a).
+    pub lookback: Arc<LookbackSnapshot>,
+    /// The permanents: one that leaves in the rest of the batch last existed on the
+    /// battlefield like this (CR 608.2h), with this status (`GameObject::left_battlefield`).
+    permanents: Vec<(GameObject, LeftBattlefield)>,
+}
+
+impl BeforeBatch {
+    pub fn permanent(&self, id: ObjectId) -> Option<&(GameObject, LeftBattlefield)> {
+        self.permanents.iter().find(|(o, _)| o.id == id)
+    }
+}
+
+/// What an effect has happen instead of an event ([`Game::carry_out_instead`]), as it
+/// applies or once the events that happen at the same time have happened
+/// ([`ZoneState::instead_waiting`]).
+#[derive(Clone, Debug)]
+pub struct Instead {
+    pub ctx: Ctx,
+    /// What's part of the event.
+    pub effect: Option<Effect>,
+    /// Card draws, and what comes after them, happen after the event (CR 121.7).
+    pub after: Option<Effect>,
+    /// The effects applied to the event it replaces so far (CR 614.5).
+    pub applied: Vec<ReplKey>,
+    /// That event's record in the replacement log.
+    pub log: Option<u64>,
 }
 
 impl Game {
@@ -1428,8 +1482,8 @@ impl Game {
     /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
     /// has two or more events (with one, nothing changes unless it's part of an enclosing
     /// batch, or an effect replaces it with several things, `Game::exec_replacing`). Returns
-    /// the enclosing batch's, which the caller restores (`self.zones.batch_statics = ...`)
-    /// once its events are performed.
+    /// the enclosing batch's, which the caller gives to [`Game::close_batch_statics`] once its
+    /// events are performed.
     ///
     /// The "can't" effects that exist now are kept too ([`Game::cant_effects`]).
     pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<BatchStatics> {
@@ -1443,10 +1497,68 @@ impl Game {
                 None => BatchStatics {
                     replacements: self.statics.replacements.clone(),
                     restrictions: self.statics.restrictions.clone(),
+                    before: None,
                 },
             });
         }
         prev
+    }
+
+    /// The batch [`Game::open_batch_statics`] opened is done; `outer` is what that returned.
+    pub(crate) fn close_batch_statics(&mut self, outer: Option<BatchStatics>) {
+        let closed = std::mem::replace(&mut self.zones.batch_statics, outer);
+        // What was done in it was part of the enclosing batch.
+        if let (Some(outer), Some(closed)) = (&mut self.zones.batch_statics, closed) {
+            if outer.before.is_none() {
+                outer.before = closed.before;
+            }
+        }
+    }
+
+    /// Something is about to be done instead of one event of a simultaneous batch: what
+    /// leaves after that leaves as it is now, before any of the batch (CR 608.2h), and the
+    /// abilities that look back in time (CR 603.10a) see the game as it is now. Blood Artist,
+    /// shuffled into a library for Lich's Mirror, sees the creatures that die in the same
+    /// check, and Ascendant Evincar still gives them -1/-1.
+    pub(crate) fn keep_before(&mut self) {
+        if !matches!(&self.zones.batch_statics, Some(b) if b.before.is_none()) {
+            return;
+        }
+        if self.dirty {
+            self.recompute();
+        }
+        let permanents = self
+            .permanents()
+            .map(|o| (o.clone(), self.battlefield_status(o.id)));
+        let before = Arc::new(BeforeBatch {
+            permanents: permanents.collect(),
+            lookback: Arc::new(self.lookback_snapshot()),
+        });
+        if let Some(b) = &mut self.zones.batch_statics {
+            b.before = Some(before);
+        }
+    }
+
+    /// Does what replaces some events of a simultaneous batch (CR 614.6), its other events
+    /// having happened. It's all one event: for the abilities that trigger once for one or
+    /// more objects (CR 603.2c: two Zombies created for Kalitas, Traitor of Ghet as two
+    /// creatures would die), for those that look back, and for the effects that apply to it
+    /// (`self.zones.batch_statics`, as they were before the batch). What follows it (CR
+    /// 121.7, 615.5) waits for the caller's `run_post_replacement_effects`.
+    pub(crate) fn do_waiting_instead(&mut self, waiting: Vec<Instead>) {
+        if waiting.is_empty() {
+            return;
+        }
+        self.batch_hold += 1;
+        self.atomically(|g| {
+            for instead in waiting {
+                g.keep_before();
+                let outer = crate::replace_log::instead_of(instead.log);
+                g.carry_out_instead(instead);
+                crate::replace_log::instead_of(outer);
+            }
+        });
+        self.batch_hold -= 1;
     }
 
     /// The "can't" effects of static abilities that apply to an event. They must exist

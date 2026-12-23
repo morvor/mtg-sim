@@ -146,6 +146,36 @@ fn draws_that_replace_what_a_replaced_loss_does_come_after_the_other_losses_too(
 }
 
 #[test]
+fn draws_that_replace_what_a_replaced_death_does_come_after_a_loss_in_the_same_check() {
+    // The Darkness Crystal: "If a nontoken creature an opponent controls would die, instead
+    // exile it and you gain 2 life." Nefarious Lich has P0 draw two cards instead of the 2
+    // life. P1, whose Grizzly Bears dies, controls Notion Thief ("If an opponent would draw a
+    // card except the first one they draw in each of their draw steps, instead that player
+    // skips that draw and you draw a card."): if P1 loses in the same check, both have left
+    // the game before the draws.
+    cr!("121.7", "616.2", "704.3", "800.4a");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    supported("The Darkness Crystal");
+    supported("Nefarious Lich");
+    supported("Notion Thief");
+    for p1_loses in [false, true] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, "The Darkness Crystal");
+        t.battlefield(P0, "Nefarious Lich");
+        t.battlefield(P1, "Notion Thief");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.g.objects[bears.0 as usize].damage = 2;
+        if p1_loses {
+            t.g.players[P1.idx()].life = 0;
+        }
+        t.settle();
+        assert_eq!(t.has_lost(P1), p1_loses);
+        let drew = if p1_loses { (2, 0) } else { (0, 2) };
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), drew, "{}", t.dump_log());
+    }
+}
+
+#[test]
 fn no_cards_are_drawn_once_everyone_else_has_lost() {
     cr!("104.1", "104.2a", "121.7");
     ruling!(

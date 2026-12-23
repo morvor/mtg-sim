@@ -343,24 +343,25 @@ fn what_an_effect_does_once_the_permanents_have_entered_can_choose_them() {
 }
 
 #[test]
-fn an_effect_replacing_a_death_can_choose_a_creature_dying_at_the_same_time() {
-    // 614.13a is about effects that modify how a permanent enters. (No card has it.)
+fn an_effect_replacing_a_death_can_choose_a_creature_that_would_die_at_the_same_time() {
+    // 614.13a is about effects that modify how a permanent enters. (No card has this one.)
     cr!("614.13a", "614.6");
-    let warden = custom_card(
-        "Probe Warden 614",
-        "Creature — Spirit",
-        Some((4, 4)),
-        "If another creature you control would die, instead exile it and put a +1/+1 counter on a creature you control.",
+    let ward = custom_card(
+        "Probe Ward 614",
+        "Enchantment",
+        None,
+        "If a creature you control would die, instead put a +1/+1 counter on a creature you control.",
     );
     let mut t = TestGame::new(2);
-    t.custom(P0, warden, Zone::Battlefield);
-    t.battlefield(P0, "Grizzly Bears");
+    t.custom(P0, ward, Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P0, "Hill Giant");
-    t.g.objects[giant.0 as usize].damage = 1;
-    cast(&mut t, P0, "Pyroclasm", &[]);
+    t.answer_choose(P0, &[obj(giant)]);
+    t.answer_choose(P0, &[obj(bears)]);
+    cast(&mut t, P0, "Day of Judgment", &[]);
     t.resolve_all();
-    assert!(t.in_exile("Grizzly Bears") && t.in_exile("Hill Giant"));
-    // The Bears are exiled, then the counter can go on the Giant, dying with them.
-    let first = &offered(&t, "Choose")[0];
-    assert_eq!(first, &["Probe Warden 614", "Hill Giant"]);
+    // Neither dies, so each can get the counter put instead of the other's death.
+    let offered = offered(&t, "Choose");
+    assert_eq!(offered, [["Grizzly Bears", "Hill Giant"]; 2]);
+    assert_eq!([t.pt(bears), t.pt(giant)], [(3, 3), (4, 4)]);
 }

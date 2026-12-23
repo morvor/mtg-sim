@@ -19,11 +19,12 @@
 //! middle would show triggers a half-done action, and a check splits the "one or more"
 //! batch (CR 603.2c) at that point.
 //!
-//! Every instruction, nested ones included, still ends the current batch of simultaneous
-//! events ([`Game::end_event_batch`]): an "instead" instruction run for one object in the
-//! middle of an event that affects several (a replacement effect applied while all
-//! creatures are destroyed) starts a new batch. Keeping such an event in one batch is a
-//! matter of simultaneity, not of when triggers are checked.
+//! Every instruction, nested ones included, ends the current batch of simultaneous events
+//! ([`Game::end_event_batch`]) unless the code performing one event holds it together
+//! ([`Game::batch_hold`]): what an effect has happen instead of one of several simultaneous
+//! events ("instead exile it and create a 2/2 black Zombie creature token", as all
+//! creatures are destroyed) is carried out in the batch of the others
+//! ([`Game::do_waiting_instead`]).
 //!
 //! An atomic action that itself consists of steps the rules perform one after another
 //! (amass: create an Army, then put counters on it, CR 701.47a) calls

@@ -257,7 +257,7 @@ impl Game {
             let player = self.team_loss_replacer(p);
             events.extend(self.replace(ReplEvent::LoseGame { player }));
         }
-        self.zones.batch_statics = prev_statics;
+        self.close_batch_statics(prev_statics);
         self.batch_hold -= 1;
         Losses {
             events,

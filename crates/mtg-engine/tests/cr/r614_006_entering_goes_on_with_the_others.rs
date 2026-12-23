@@ -325,3 +325,90 @@ fn it_enters_without_what_the_replaced_instruction_had_it_enter_with() {
         assert_eq!(t.counters(mox[0], kind), 0, "{}", t.dump_log());
     }
 }
+
+#[test]
+fn a_permanent_counting_cards_in_graveyards_as_it_enters_doesnt_count_one_put_there_instead() {
+    cr!("614.6", "614.12");
+    ruling!(
+        "Lotus Vale",
+        "If you don't sacrifice the lands, Lotus Vale never enters — it goes directly to your graveyard."
+    );
+    interp!("simultaneous-entries-ordered-by-controller");
+    // "This creature enters with a number of +1/+1 counters on it equal to the number of land
+    // cards in all graveyards." There's one, a Forest, as Lotus Vale would enter with it, and
+    // P0 has no lands to sacrifice: it goes to the graveyard as Centaur Vinecrasher enters,
+    // whichever effect P0 applies first.
+    supported("Centaur Vinecrasher");
+    for with in ["Lotus Vale", "Heart of Yavimaya"] {
+        supported(with);
+        for order in 0..2 {
+            for first in 0..2 {
+                let mut t = TestGame::new(2);
+                t.graveyard(P1, "Forest");
+                let vale = t.hand(P0, with);
+                let vine = t.hand(P0, "Centaur Vinecrasher");
+                pick_replacements(&mut t, P0, &[first]);
+                enter_together(&mut t, &orders(vale, vine)[order]);
+                assert_eq!(replacement_choices(&t).len(), 1);
+                assert!(t.in_graveyard(P0, with), "{}", t.dump_log());
+                let vine = t.g.current(vine);
+                assert_eq!(plus_counters(&t, vine), 1, "{}", t.dump_log());
+            }
+        }
+    }
+    // One that does enter from a graveyard at the same time is counted there (as Diregraf
+    // Colossus counts Zombie cards, by its ruling of 2016-04-08), and so is Lotus Vale.
+    for land in ["Forest", "Lotus Vale"] {
+        let mut t = TestGame::new(2);
+        let land = t.graveyard(P0, land);
+        let vine = t.hand(P0, "Centaur Vinecrasher");
+        enter_together(&mut t, &[land, vine]);
+        let vine = t.g.current(vine);
+        assert_eq!(plus_counters(&t, vine), 1, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_permanent_sees_a_card_put_into_the_graveyard_as_it_enters() {
+    cr!("603.10", "614.6");
+    ruling!(
+        "Genesis Wave",
+        "All of the permanents put onto the battlefield this way enter at the same time."
+    );
+    // "Reveal the top X cards of your library. You may put any number of permanent cards with
+    // mana value X or less from among them onto the battlefield." The Gitrog Monster:
+    // "Whenever one or more land cards are put into your graveyard from anywhere, draw a
+    // card." Lotus Vale is put there as The Gitrog Monster enters.
+    supported("Genesis Wave");
+    supported("The Gitrog Monster");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 8);
+    t.library_top(P0, "Wastes");
+    let vale = t.library_top(P0, "Lotus Vale");
+    let frog = t.library_top(P0, "The Gitrog Monster");
+    let wave = t.hand(P0, "Genesis Wave");
+    t.answer_choose(P0, &[obj(vale), obj(frog)]);
+    t.cast(P0, wave).x(5).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("The Gitrog Monster").len(), 1);
+    assert!(t.in_graveyard(P0, "Lotus Vale"), "{}", t.dump_log());
+}
+
+#[test]
+fn a_card_put_into_the_graveyard_instead_can_go_elsewhere_and_isnt_played() {
+    cr!("614.6", "616.1", "616.2");
+    interp!("land-play-replaced-into-another-zone");
+    // P1's Leyline of the Void: "If a card would be put into an opponent's graveyard from
+    // anywhere, exile it instead." It applies to the event as Lotus Vale's effect modified
+    // it. That land wasn't announced as played: City of Traitors ("When you play another
+    // land, sacrifice this land."), tapped, stays.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Leyline of the Void");
+    let city = t.battlefield(P0, "City of Traitors");
+    assert!(t.g.tap(city));
+    let vale = t.hand(P0, "Lotus Vale");
+    t.play_land(P0, vale).expect("played");
+    t.resolve_all();
+    assert!(t.in_exile("Lotus Vale"), "{}", t.dump_log());
+    assert!(t.on_battlefield(city));
+}

@@ -2287,6 +2287,21 @@ impl Game {
             crate::reveal::reveal_in(self, who, &[m.obj], Some(&ctx));
             action = ReplacementAction::MoveInstead(dest.clone());
         }
+        // "Instead exile it and you gain 2 life": as with "exile it instead", its zone change
+        // goes on to exile (CR 614.6), so it leaves with the others leaving at the same time,
+        // still destroyed or sacrificed; the rest happens in the same event.
+        if let (ReplacementAction::Instead(effect), ReplEvent::Move(m)) = (&action, &ev) {
+            if m.to != Zone::Battlefield {
+                if let Some((dest, rest)) =
+                    crate::destinations::exiled_instead(effect, cand.source == Some(m.obj))
+                {
+                    if let Some(rest) = rest {
+                        self.do_instead(rest, &ev, &ctx, applied, true);
+                    }
+                    action = ReplacementAction::MoveInstead(dest);
+                }
+            }
+        }
         match (action, ev) {
             (
                 ReplacementAction::Prevent
@@ -2767,7 +2782,7 @@ impl Game {
                 // CR 701.19a: remove all damage, tap it, remove it from combat (during a
                 // state-based action check, with the check's other actions: `check_sbas`).
                 self.history.regenerated.push(obj);
-                match self.zones.sba_regenerated.as_mut() {
+                match self.zones.regenerated_instead.as_mut() {
                     Some(v) => v.push(obj),
                     None => self.regenerate_now(obj),
                 }
@@ -3129,50 +3144,30 @@ impl Game {
                 out
             }
             (ReplacementAction::Instead(effect), ev) => {
-                let mut c = ctx.clone();
-                c.event = Some(event_info_of(&ev));
-                // CR 614.6: the modified event is caused by what caused the replaced one. A
-                // spell or ability that would have destroyed a permanent destroys what the
-                // replacement effect destroys instead; lethal damage's state-based action
-                // does if it would have (umbra armor, CR 702.89a).
-                if let ReplEvent::Destroy { source, by, .. } = &ev {
-                    c.cause = Some(crate::event_causes::Cause {
-                        obj: *source,
-                        by: *by,
-                    });
-                }
-                // CR 121.7: card draws resulting from a replacement or prevention effect
-                // happen after the parts of the original event that weren't replaced. A
-                // keyword action replaced entirely leaves no such part, and its instructions
-                // must run while this effect is known to have applied (CR 614.5: "instead
-                // you draw a card, then that creature connives").
-                if !matches!(ev, ReplEvent::Draw { .. } | ReplEvent::Action { .. })
-                    && crate::draw_rules::draws_cards(&effect)
-                {
-                    // What it does before the draws ("instead shuffle your hand, your
-                    // graveyard, and all permanents you own into your library, then draw
-                    // seven cards") is part of the event (CR 614.6).
-                    let (first, rest) = crate::draw_rules::split_at_draws(*effect);
-                    if let Some(first) = first {
-                        self.exec_replacing(&first, &mut c, applied);
-                    }
-                    c.repl_applied = applied.to_vec();
-                    self.post_replacement_effects.push((c, rest));
-                    return vec![];
-                }
                 let entering = match &ev {
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => Some((m.obj, None)),
                     _ => None,
                 };
                 let outer = std::mem::replace(&mut self.zones.entering_instead, entering);
-                self.exec_replacing(&effect, &mut c, applied);
+                let waits = matches!(ev, ReplEvent::Damage { .. } | ReplEvent::Destroy { .. });
+                self.do_instead(*effect, &ev, &ctx, applied, waits);
                 let entering = std::mem::replace(&mut self.zones.entering_instead, outer);
-                // "If you do, put this land onto the battlefield": that's how it enters now,
-                // with the others entering at the same time.
                 match (ev, entering) {
-                    (ReplEvent::Move(m), Some((_, Some(put)))) => {
+                    // "If you do, put this land onto the battlefield": that's how it enters
+                    // now, with the others entering at the same time.
+                    (ReplEvent::Move(m), Some((_, Some(put)))) if put.to == Zone::Battlefield => {
                         vec![ReplEvent::Move(MoveEv {
-                            etb: m.etb.put_by_instead(*put),
+                            etb: m.etb.put_by_instead(put.etb),
+                            ..m
+                        })]
+                    }
+                    // "If you don't, put it into its owner's graveyard": as they enter.
+                    (ReplEvent::Move(m), Some((_, Some(put)))) => {
+                        self.zones.never_entered.push(m.obj);
+                        vec![ReplEvent::Move(MoveEv {
+                            to: put.to,
+                            pos: put.pos,
+                            etb: put.etb,
                             ..m
                         })]
                     }
@@ -3186,6 +3181,79 @@ impl Game {
                 vec![ev]
             }
             (_, ev) => vec![ev],
+        }
+    }
+
+    /// Does what an effect has happen instead of `ev`, or with what it changed `ev` into,
+    /// after the effects `applied` to it so far: as the effect applies to it, or (`waits`) once
+    /// the events that happen at the same time have happened
+    /// ([`crate::zones::ZoneState::instead_waiting`]).
+    fn do_instead(
+        &mut self,
+        effect: Effect,
+        ev: &ReplEvent,
+        ctx: &Ctx,
+        applied: &[ReplKey],
+        waits: bool,
+    ) {
+        let mut c = ctx.clone();
+        c.event = Some(event_info_of(ev));
+        // CR 614.6: the modified event is caused by what caused the replaced one. A spell or
+        // ability that would have destroyed a permanent destroys what the replacement effect
+        // destroys instead; lethal damage's state-based action does if it would have (umbra
+        // armor, CR 702.89a).
+        if let ReplEvent::Destroy { source, by, .. } = ev {
+            c.cause = Some(crate::event_causes::Cause {
+                obj: *source,
+                by: *by,
+            });
+        }
+        // CR 121.7: card draws resulting from a replacement or prevention effect happen after
+        // the parts of the original event that weren't replaced. A keyword action replaced
+        // entirely leaves no such part, and its instructions must run while this effect is
+        // known to have applied (CR 614.5: "instead you draw a card, then that creature
+        // connives").
+        let draws_after = !matches!(ev, ReplEvent::Draw { .. } | ReplEvent::Action { .. })
+            && crate::draw_rules::draws_cards(&effect);
+        // What it does before the draws ("instead shuffle your hand, your graveyard, and all
+        // permanents you own into your library, then draw seven cards") is part of the event
+        // (CR 614.6).
+        let (now, after) = if draws_after {
+            let (first, rest) = crate::draw_rules::split_at_draws(effect);
+            (first, Some(rest))
+        } else {
+            (Some(effect), None)
+        };
+        let instead = crate::zones::Instead {
+            ctx: c,
+            effect: now,
+            after,
+            applied: applied.to_vec(),
+            log: crate::replace_log::open_record(),
+        };
+        if instead.effect.is_some() {
+            if let (true, Some(waiting)) = (waits, &mut self.zones.instead_waiting) {
+                waiting.push(instead);
+                return;
+            }
+            // (What a permanent's own effect needs for it to enter is done before it enters.)
+            if !matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield) {
+                self.keep_before();
+            }
+        }
+        self.carry_out_instead(instead);
+    }
+
+    /// Does what an effect has happen instead of an event, and leaves the draws for after
+    /// the event.
+    pub(crate) fn carry_out_instead(&mut self, instead: crate::zones::Instead) {
+        let mut c = instead.ctx;
+        if let Some(effect) = &instead.effect {
+            self.exec_replacing(effect, &mut c, &instead.applied);
+        }
+        if let Some(rest) = instead.after {
+            c.repl_applied = instead.applied;
+            self.post_replacement_effects.push((c, rest));
         }
     }
 
@@ -3209,7 +3277,7 @@ impl Game {
         self.rider_scope(|g| g.exec(effect, c));
         self.repl_context.pop();
         if let Some(outer) = outer_statics {
-            self.zones.batch_statics = outer;
+            self.close_batch_statics(outer);
         }
     }
 

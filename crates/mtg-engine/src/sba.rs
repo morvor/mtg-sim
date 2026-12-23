@@ -496,6 +496,9 @@ impl Game {
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.dirty = true;
         }
+        // What replacement effects leave for after the check's events ("instead draw that
+        // many cards") waits until all of them have happened (CR 121.7, 615.5, 704.3).
+        self.batch_hold += 1;
         let mut moves: Vec<MoveEv> = Vec::new();
         for id in &to_graveyard {
             let owner = self.obj(*id).owner;
@@ -509,9 +512,10 @@ impl Game {
                 source: None,
             });
         }
-        // What replacement effects do instead of destroying a permanent (regenerating it,
-        // CR 701.19) happens with the check's zone changes, after them, so the permanents
-        // leaving keep their last known information from before (CR 704.3).
+        // What replacement effects do instead of destroying a permanent (regenerating it, CR
+        // 701.19; destroying an Aura with umbra armor) happens with the check's zone changes,
+        // after them, so the permanents leaving keep their last known information from before
+        // (CR 704.3).
         let mut instead: Vec<ReplEvent> = Vec::new();
         // CR 614.4: the static replacement effects that exist as the check's events are
         // proposed apply to all of them (umbra armor's "destroy this Aura instead" for one
@@ -522,7 +526,8 @@ impl Game {
         let events =
             to_destroy.len() + moves.len() + sacrifice.len() + commander_moves.len() + losers.len();
         let prev_batch_statics = replaced_first.then(|| self.open_batch_statics(events > 1));
-        let outer_regenerated = self.zones.sba_regenerated.replace(Vec::new());
+        let outer_regenerated = self.zones.regenerated_instead.replace(Vec::new());
+        let prev_waiting = self.zones.instead_waiting.replace(Vec::new());
         // (The replacement log: the destructions and the losses of the game are a batch,
         // the check's moves follow.)
         let log = if replaced_first {
@@ -554,8 +559,13 @@ impl Game {
                 }
             }
         }
-        let regenerated = std::mem::replace(&mut self.zones.sba_regenerated, outer_regenerated)
+        let regenerated = std::mem::replace(&mut self.zones.regenerated_instead, outer_regenerated)
             .unwrap_or_default();
+        let waiting =
+            std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();
+        if !(waiting.is_empty() && instead.is_empty()) {
+            self.keep_before();
+        }
         for id in &sacrifice {
             let owner = self.obj(*id).owner;
             let ctl = self.obj(*id).controller;
@@ -632,9 +642,6 @@ impl Game {
                 }
             }
         }
-        if let Some(prev) = prev_batch_statics {
-            self.zones.batch_statics = prev;
-        }
         for e in instead {
             self.execute_repl_event(e);
         }
@@ -643,9 +650,14 @@ impl Game {
                 self.regenerate_now(id);
             }
         }
-        // (Draws a replaced loss left for after the check follow from it, below.)
-        let drawing = losses.leave_instructions();
-        if !drawing {
+        self.do_waiting_instead(waiting);
+        if let Some(prev) = prev_batch_statics {
+            self.close_batch_statics(prev);
+        }
+        // (What was left for after the check follows from it, below.)
+        let followed =
+            losses.leave_instructions() || self.post_replacement_effects.len() > self.rider_floor;
+        if !followed {
             crate::replace_log::followup_end(self, log);
         }
         start_speeds(self, &speed_starts);
@@ -678,13 +690,14 @@ impl Game {
         // when no zone change ran them: a permanent regenerating alone, or along with one
         // its umbra armor saved, whose Aura's destruction leaves them waiting for this
         // event (`Game::rider_scope`).
+        self.batch_hold -= 1;
         if self.result.is_none() {
             self.run_post_replacement_effects();
         }
         // "... instead draw seven cards": the draws come after the check's other actions,
         // the parts of the event that weren't replaced (CR 121.7, 704.3).
         self.finish_losses(losses);
-        if drawing {
+        if followed {
             crate::replace_log::followup_end(self, log);
         }
         self.recompute();
