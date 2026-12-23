@@ -2746,6 +2746,10 @@ impl Game {
                     let about_source = crate::prevention::followup_about_source(&e);
                     let source_of = |c: &Ctx| c.event.as_ref().and_then(|i| i.other);
                     let this_source = source_of(&c);
+                    // Where a static ability (or shield counters) can't prevent the damage:
+                    // "only once per source of damage" (Unstable Footing's ruling), apart from
+                    // the damage it prevents (register `unpreventable-damage-once-per-source`).
+                    let key = (key, (unpreventable && inst.is_none()).then_some(source));
                     match self.prevention_followups.as_mut() {
                         Some(list) if per_event => list.push((key, c, e)),
                         Some(list) => match list.iter_mut().find(|(k, c0, _)| {

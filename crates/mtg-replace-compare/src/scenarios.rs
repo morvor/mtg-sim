@@ -237,6 +237,22 @@ fn elder_and_heart(t: &mut TestGame, first: usize) {
     enter_together(t, &[elder, heart], P0, None);
 }
 
+/// Puts `n` counters of `kind` on `id`.
+fn put(t: &mut TestGame, id: ObjectId, kind: &str, n: u32) {
+    t.g.add_counters(o(id), kind, n, None);
+}
+
+/// P0's `name`, with nine +1/+1 counters, attacks and is blocked by P1's Hill Giant and
+/// Grizzly Bears, whose damage can't be prevented (P1 controls Leyline of Punishment).
+fn unpreventable_from_two_blockers(t: &mut TestGame, name: &str) {
+    t.battlefield(P1, "Leyline of Punishment");
+    let c = t.battlefield(P0, name);
+    put(t, c, "+1/+1", 9);
+    let a = t.battlefield(P1, "Hill Giant");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.attack(&[(c, pl(P1))], &[(a, c), (b, c)]);
+}
+
 pub fn all() -> Vec<Scenario> {
     vec![
         // ---- zones: Rest in Peace, Leyline of the Void, Anafenza, Kalitas, Containment
@@ -1708,6 +1724,18 @@ pub fn all() -> Vec<Scenario> {
         // ---- how often a prevention effect's additional effect happens for damage dealt at the
         // same time (CR 615.5; the reference's reading 26) ----
         Scenario {
+            name: "awe_strike_on_a_blocked_trampler",
+            mirrors: "reading 26: one instance of a source's damage (615.8), one life gain",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Hope");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let maw = t.battlefield(P0, "Colossal Dreadmaw");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(maw)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(maw, pl(P1))], &[(bears, maw)]);
+            },
+        },
+        Scenario {
             name: "awe_strike_on_heartless_hidetsugu",
             mirrors: "reading 26: one source's damage to each player, one life gain",
             run: |t| {
@@ -1716,6 +1744,68 @@ pub fn all() -> Vec<Scenario> {
                 cast(t, P1, "Awe Strike", "Plains", 1, &[o(h)]);
                 t.activate(P0, h, 0, &[]).unwrap();
                 t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "chant_of_vitu_ghazi_over_a_combat",
+            mirrors: "reading 26: a \"this turn\" effect over several sources and recipients",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Hope");
+                let giant = t.battlefield(P1, "Hill Giant");
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Colossal Dreadmaw");
+                cast(t, P1, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[(giant, a)]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_and_unpreventable_damage_from_two_attackers",
+            mirrors: "reading 26: \"if a source would deal damage\", once for each source",
+            run: |t| {
+                t.battlefield(P0, "Leyline of Punishment");
+                t.battlefield(P1, "Nine Lives");
+                let a = t.battlefield(P0, "Hill Giant");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "undergrowth_champion_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26: damage that can't be prevented (615.12), from two sources",
+            run: |t| unpreventable_from_two_blockers(t, "Undergrowth Champion"),
+        },
+        Scenario {
+            name: "phantom_tiger_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26: damage that can't be prevented (615.12), from two sources",
+            run: |t| unpreventable_from_two_blockers(t, "Phantom Tiger"),
+        },
+        Scenario {
+            name: "unbreathing_horde_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26: damage that can't be prevented (615.12), from two sources",
+            run: |t| unpreventable_from_two_blockers(t, "Unbreathing Horde"),
+        },
+        Scenario {
+            name: "a_shield_counter_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26, CR 122.1c: damage that can't be prevented, from two sources",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Punishment");
+                let maw = t.battlefield(P0, "Colossal Dreadmaw");
+                put(t, maw, "shield", 3);
+                let a = t.battlefield(P1, "Grizzly Bears");
+                let b = t.battlefield(P1, "Memnite");
+                t.attack(&[(maw, pl(P1))], &[(a, maw), (b, maw)]);
+            },
+        },
+        Scenario {
+            name: "undergrowth_champion_blocked_by_excruciator_and_another",
+            mirrors: "reading 26: damage that can be prevented and damage that can't at once",
+            run: |t| {
+                let champion = t.battlefield(P0, "Undergrowth Champion");
+                put(t, champion, "+1/+1", 9);
+                let a = t.battlefield(P1, "Excruciator");
+                let b = t.battlefield(P1, "Memnite");
+                t.attack(&[(champion, pl(P1))], &[(a, champion), (b, champion)]);
             },
         },
     ]
