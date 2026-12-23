@@ -687,9 +687,10 @@ impl Renderer<'_> {
                 _ => ("{alt:that much|that many|X}".into(), None),
             };
         }
-        // A number stored earlier: "that many", or the X the text already defined.
+        // A number stored earlier: "that many" ("that much damage"), or the X the text
+        // already defined.
         if matches!(v, Value::Var(n) if *n != vars::EXCESS) {
-            return ("{alt:that many|X}".into(), None);
+            return ("{alt:that much|that many|X}".into(), None);
         }
         if Self::is_simple(v) {
             return (self.value(v), None);

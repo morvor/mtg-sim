@@ -64,6 +64,7 @@ pub fn count_kw(t: &mut TestGame, id: ObjectId, k: KeywordKind) -> usize {
 /// P0 attacks P1 with `attackers`: the blocks the engine offers P1 include every
 /// (blocker, attacker) pair of `yes` and none of `no`. Stops in the declare blockers step,
 /// with nothing blocked. (One combat a turn.)
+#[track_caller]
 fn blocks(
     t: &mut TestGame,
     attackers: &[ObjectId],
@@ -72,7 +73,9 @@ fn blocks(
 ) {
     let a: Vec<_> = attackers.iter().map(|c| (*c, pl(P1))).collect();
     declare(t, &a);
+    let turn = t.g.turn.number;
     t.advance_to(P0, Step::DeclareBlockers);
+    assert_eq!(t.g.turn.number, turn, "they attack this turn");
     let o = t
         .asked()
         .into_iter()
@@ -160,6 +163,7 @@ fn static_keyword_auras_conditional() {
             let w = t.battlefield(P0, "Memnite");
             let other = t.battlefield(P0, "Memnite");
             on(t, n, w);
+            assert_eq!([pt(t, w), pt(t, other)], [(3, 3), (1, 1)]);
             let wurm = t.battlefield(P1, "Craw Wurm");
             t.battlefield(P1, "Merfolk of the Pearl Trident");
             t.battlefield(P0, "Raging Goblin");
@@ -198,6 +202,8 @@ fn static_keyword_auras_conditional() {
                 *t = TestGame::new(2);
                 let c = t.battlefield(P0, "Hill Giant");
                 on(t, n, c);
+                let other = t.battlefield(P0, "Hill Giant");
+                works(t, c, &[K::Flying]);
                 let x = t.battlefield(P1, "Hill Giant");
                 t.battlefield(P1, "Snow-Covered Island");
                 t.battlefield(P0, "Boreal Druid");
@@ -212,6 +218,7 @@ fn static_keyword_auras_conditional() {
                 t.advance_to(P1, Step::DeclareBlockers);
                 assert!(t.g.combat.as_ref().unwrap().is_blocked(x));
                 assert_eq!(kw(t, c, K::FirstStrike), snow, "blocking");
+                assert!(!kw(t, other, K::FirstStrike), "not enchanted");
                 t.advance_to(P1, Step::PostcombatMain);
                 assert!(!t.on_battlefield(x), "3 damage to a 3/3");
                 assert_eq!(t.on_battlefield(c), snow, "first strike saves it");
@@ -233,6 +240,7 @@ fn static_keyword_auras_conditional() {
             let c = t.battlefield(P0, "Hill Giant");
             let other = t.battlefield(P0, "Hill Giant");
             let a = on(t, n, c);
+            works(t, c, &[K::Flying]);
             for _ in 0..6 {
                 t.graveyard(P0, "Forest");
             }
@@ -264,6 +272,7 @@ fn static_keyword_auras_conditional() {
             let w = t.battlefield(P0, "Memnite");
             let other = t.battlefield(P0, "Memnite");
             let a = on(t, n, w);
+            assert_eq!([pt(t, w), pt(t, other)], [(3, 3), (1, 1)]);
             let lion = t.battlefield(P1, "Savannah Lions");
             t.battlefield(P1, "Raging Goblin");
             t.battlefield(P1, "Merfolk of the Pearl Trident");
@@ -283,6 +292,7 @@ fn static_keyword_auras_conditional() {
             t.resolve_all();
             assert_eq!(t.life(P1), 18);
             assert!(!t.on_battlefield(lion));
+            after_turn(t);
             kill(t, a);
             assert!(!kw(t, w, K::Trample), "without the Aura");
         }),
@@ -294,6 +304,7 @@ fn static_keyword_auras_conditional() {
                 let w = t.battlefield(P0, "Memnite");
                 let other = t.battlefield(P0, "Memnite");
                 let a = on(t, n, w);
+                assert_eq!([pt(t, w), pt(t, other)], [(3, 3), (1, 1)]);
                 t.battlefield(P1, "Walking Corpse");
                 t.battlefield(P1, "Exploration");
                 t.battlefield(P0, "Raging Goblin");
@@ -405,6 +416,7 @@ fn static_quoted_abilities_of_auras_on_creatures() {
             let a = on(t, n, c);
             assert_eq!((abilities(t, c), abilities(t, other)), (1, 0));
             let bears = t.battlefield(P1, "Grizzly Bears");
+            let more = t.battlefield(P1, "Grizzly Bears");
             let stone = t.battlefield(P1, "Sol Ring");
             t.lands(P0, "Island", 1);
             t.lands(P0, "Wastes", 1);
@@ -419,6 +431,7 @@ fn static_quoted_abilities_of_auras_on_creatures() {
             t.resolve_all();
             assert_eq!(last_options(t).len(), 5, "the five colors");
             assert_eq!(colors(t, bears), [Color::Red], "no longer green");
+            assert_eq!(colors(t, more), [Color::Green], "not the target");
             after_turn(t);
             assert_eq!(colors(t, bears), [Color::Green], "until end of turn");
             kill(t, a);
@@ -1003,6 +1016,8 @@ fn static_level_symbols() {
             assert!(!kw(t, c, K::FirstStrike));
             level_up(t, c, 1, &["Wastes", "Wastes"]);
             assert_eq!(pt(t, c), (5, 5), "LEVEL 5+");
+            let second = t.battlefield(P0, n);
+            assert!(pt(t, second) == (1, 1) && !kw(t, second, K::FirstStrike));
             assert!(kw(t, c, K::FirstStrike));
             // First strike: it kills a 5/4 that would have killed it.
             let x = t.battlefield(P1, "Durkwood Boars");
@@ -1037,6 +1052,8 @@ fn static_level_symbols() {
             assert_eq!(count_kw(t, c, K::Flying), 1, "only the third box's flying");
             level_up(t, c, 1, &["Wastes", "Wastes", "Wastes"]);
             assert_eq!(pt(t, c), (4, 2), "level 4");
+            let second = t.battlefield(P0, n);
+            assert!(pt(t, second) == (1, 1) && !kw(t, second, K::Flying));
             assert!(kw(t, c, K::Flying));
             let other = t.battlefield(P0, "Hill Giant");
             let g = t.battlefield(P1, "Hill Giant");
@@ -1053,6 +1070,8 @@ fn static_level_symbols() {
                 assert_eq!(pt(t, c), (2, 2));
                 level_up(t, c, lvl, &["Wastes", "Wastes", "Wastes"]);
                 assert_eq!(pt(t, c), if lvl >= 4 { (4, 4) } else { (2, 3) });
+                let second = t.battlefield(P0, n);
+                assert!(pt(t, second) == (2, 2) && !kw(t, second, K::Flying));
                 let other = t.battlefield(P0, "Hill Giant");
                 let g = t.battlefield(P1, "Hill Giant");
                 let d = t.battlefield(P1, "Wind Drake");
@@ -1069,6 +1088,10 @@ fn static_level_symbols() {
             assert!(!kw(t, c, K::Lifelink));
             level_up(t, c, 1, &["Wastes"]);
             assert_eq!(pt(t, c), (6, 6), "LEVEL 6-11");
+            let second = t.battlefield(P0, n);
+            assert!(pt(t, second) == (3, 3) && !kw(t, second, K::Lifelink));
+            t.g.add_counters(obj(second), "level", 12, None);
+            assert_eq!((pt(t, c), pt(t, second)), ((6, 6), (9, 9)));
             attack_p1(t, &[c]);
             assert_eq!((t.life(P0), t.life(P1)), (26, 14), "lifelink");
             assert!(!kw(t, c, K::Indestructible));
@@ -1077,7 +1100,7 @@ fn static_level_symbols() {
             assert!(kw(t, c, K::Lifelink) && !kw(t, c, K::Indestructible));
             t.g.add_counters(obj(c), "level", 1, None);
             assert_eq!(pt(t, c), (9, 9), "LEVEL 12+");
-            assert!(kw(t, c, K::Indestructible));
+            works(t, c, &[K::Lifelink, K::Indestructible]);
             assert_eq!(count_kw(t, c, K::Lifelink), 1, "only the last box's");
         }),
         // "Level up {2}{G} ... LEVEL 4+ 6/6 Trample"
@@ -1091,6 +1114,8 @@ fn static_level_symbols() {
             assert_eq!(pt(t, c), (6, 6), "LEVEL 4+");
             level_up(t, c, 1, &["Forest", "Wastes", "Wastes"]);
             assert_eq!(pt(t, c), (6, 6), "level 5");
+            let second = t.battlefield(P0, n);
+            assert!(pt(t, second) == (2, 2) && !kw(t, second, K::Trample));
             let b = t.battlefield(P1, "Grizzly Bears");
             t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 4]));
             t.attack(&[(c, pl(P1))], &[(b, c)]);

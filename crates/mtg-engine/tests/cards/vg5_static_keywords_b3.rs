@@ -520,6 +520,8 @@ fn static_keywords_creatures_a_player_controls() {
             assert!(!kw(t, rancored, K::Trample), "it can't have trample");
             assert_eq!(pt(t, rancored), (4, 2), "Rancor's +2/+0 applies");
             assert!(kw(t, mine, K::Trample), "P0's creatures keep it");
+            let gains = t.battlefield(P0, "Grizzly Bears");
+            works(t, gains, &[K::Trample]);
             t.advance_to(P1, Step::Upkeep);
             cast_resolve(t, P1, "Brute Strength", &[obj(strong)]);
             assert_eq!(pt(t, strong), (6, 4));

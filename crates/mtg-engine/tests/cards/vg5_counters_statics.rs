@@ -114,6 +114,7 @@ fn vg5_enters_with_counters() {
                     kws(&mut t, c, [Flying, Hexproof]),
                     [kind == "flying", kind == "hexproof"]
                 );
+                works(&mut t, c, &[[Flying, Hexproof][i]]);
                 // With hexproof P1 can't target it; P0 can.
                 for (p, may) in [(P0, true), (P1, kind == "flying")] {
                     let s = pay(&mut t, p, "Shock");
@@ -243,9 +244,10 @@ fn vg5_abilities_with_enough_counters() {
             for k in [1, 2] {
                 let mut t = TestGame::new(2);
                 let wall = t.battlefield(P0, n);
+                t.battlefield(P0, n);
                 put(&mut t, wall, "charge", k);
                 attack_p1(&mut t, &[wall]);
-                assert_eq!(could_attack(&t), [wall]);
+                assert_eq!(could_attack(&t), [wall], "not the one with no counter");
                 assert_eq!(t.life(P1), 17);
                 assert!(kw(&mut t, wall, KeywordKind::Defender));
             }
@@ -259,9 +261,13 @@ fn vg5_abilities_with_enough_counters() {
             take(t, roc, "shell", 3);
             assert_eq!(pt(t, roc), (0, 1), "one left");
             assert!(!kw(t, roc, KeywordKind::Flying));
+            // (Another one's counters are its own.)
+            let egg = t.enter(P0, n);
             take(t, roc, "shell", 1);
             assert_eq!(pt(t, roc), (3, 3));
-            assert!(kw(t, roc, KeywordKind::Flying));
+            works(t, roc, &[KeywordKind::Flying]);
+            assert_eq!(pt(t, egg), (0, 1));
+            assert!(!kw(t, egg, KeywordKind::Flying));
             // Another kind of counter isn't a shell counter; a shell counter ends it.
             put(t, roc, "charge", 1);
             assert_eq!(pt(t, roc), (3, 3));
@@ -279,7 +285,7 @@ fn vg5_abilities_with_enough_counters() {
             assert_eq!(kws(t, w, [Flying, Vigilance]), [false; 2], "two counters");
             // Counters of any kinds are counted together.
             put(t, w, "charge", 1);
-            assert_eq!(kws(t, w, [Flying, Vigilance]), [true; 2], "three");
+            works(t, w, &[Flying, Vigilance]);
             assert_eq!(kws(t, other, [Flying, Vigilance]), [false; 2]);
             assert_eq!(pt(t, w), (3, 4));
             put(t, w, "charge", 1);
@@ -294,6 +300,7 @@ fn vg5_abilities_with_enough_counters() {
             *t = TestGame::new(3);
             let s = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, n);
+            let other = t.battlefield(P0, "Hill Giant");
             // P0's own counters don't count for P0, nor two each of two opponents'.
             poison(t, P1, 2);
             poison(t, P2, 2);
@@ -301,7 +308,8 @@ fn vg5_abilities_with_enough_counters() {
             assert_eq!(kws(t, s, [Deathtouch, Lifelink]), [false; 2]);
             assert_eq!(kws(t, theirs, [Deathtouch, Lifelink]), [true; 2], "P1's");
             poison(t, P2, 1);
-            assert_eq!(kws(t, s, [Deathtouch, Lifelink]), [true; 2]);
+            works(t, s, &[Deathtouch, Lifelink]);
+            assert_eq!(kws(t, other, [Deathtouch, Lifelink]), [false; 2]);
             poison(t, P2, 1);
             assert_eq!(kws(t, s, [Deathtouch, Lifelink]), [true; 2], "four");
             t.g.remove_counters(pl(P2), "poison", 2);
@@ -320,7 +328,7 @@ fn vg5_abilities_with_enough_counters() {
             assert!(!kw(t, c, KeywordKind::FirstStrike));
             poison(t, P1, 1);
             assert_eq!(pt(t, c), (5, 4));
-            assert!(kw(t, c, KeywordKind::FirstStrike));
+            works(t, c, &[KeywordKind::FirstStrike]);
             assert_eq!(pt(t, other), (3, 3));
             assert!(!kw(t, other, KeywordKind::FirstStrike));
             poison(t, P1, 1);
@@ -557,14 +565,17 @@ fn vg5_counters_put_instead() {
             let theirs = t.battlefield(P1, "Hill Giant");
             cast_resolve(t, P0, "Free from Flesh", &[obj(theirs)]);
             assert_eq!(t.counters(theirs, "oil"), 4, "twice two");
+            let ward = [mine, theirs, class].map(|x| kw(t, x, KeywordKind::Ward));
+            assert_eq!(ward, [true, false, false], "yours with counters");
             cast_resolve(t, P0, "Infectious Inquiry", &[]);
             assert_eq!(poisons(t, 2), [0, 2]);
             // Not those P1 puts, even on P0 or P0's permanent (P1 pays for its ward).
             t.set_step(P1, Step::PrecombatMain);
-            t.lands(P1, "Wastes", 1);
+            let wastes = t.battlefield(P1, "Wastes");
             t.answer_yes(P1, true);
             cast_resolve(t, P1, "Battlegrowth", &[obj(mine)]);
             assert_eq!(t.counters(mine, "+1/+1"), 4, "one more");
+            assert!(tapped(t, wastes), "ward {{1}}");
             cast_resolve(t, P1, "Infectious Inquiry", &[]);
             assert_eq!(poisons(t, 2), [1, 2]);
             // A permanent entering with counters: its controller puts them.

@@ -476,16 +476,21 @@ fn keywords_for_everything_a_filter_covers() {
             let c = t.battlefield(P0, "Hill Giant");
             let x = t.battlefield(P1, "Grizzly Bears");
             let y = t.battlefield(P1, "Grizzly Bears");
+            let idle = t.battlefield(P1, "Grizzly Bears");
             gy_n(t, P0, "Forest", 6);
             gy_n(t, P1, "Forest", 7);
+            let skiff = t.battlefield(P1, "Sky Skiff");
             cast_resolve(t, P0, n, &[]);
-            assert!(kw(t, c, K::Menace) && kw(t, x, K::Menace), "all creatures");
+            assert!(!kw(t, skiff, K::Menace), "not a creature");
+            for id in [c, x, idle] {
+                assert!(kw(t, id, K::Menace), "all creatures");
+            }
             declared(t, &[c]);
             assert!(t.g.can_block_at_all(x), "six cards in your graveyard");
             blocked(t, P1, &[(x, c), (y, c)]);
             assert_eq!(blockers_of(t, c).len(), 2, "by two or more");
             after_turn(t);
-            assert!(!kw(t, x, K::Menace));
+            assert!(!kw(t, idle, K::Menace));
             // One creature can't block it.
             *t = TestGame::new(2);
             let c = t.battlefield(P0, "Hill Giant");
@@ -643,7 +648,7 @@ fn keywords_for_everything_a_filter_covers() {
             offers(t, &[obj(l2)], &[obj(their_land), obj(two), obj(r)]);
             assert_eq!((pt(t, l), t.counters(l, "+1/+1")), ((3, 3), 3));
             assert!(t.obj_now(l).chars.is_land() && t.obj_now(l).is_creature());
-            assert!(kw(t, l, K::Haste));
+            works(t, l, &[K::Haste]);
             for (id, gains) in [
                 (l, true),
                 (three, true),

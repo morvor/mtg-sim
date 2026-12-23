@@ -151,6 +151,9 @@ fn keywords_for_one_target() {
             cast_resolve(t, P0, n, &[obj(c)]);
             offers(t, &[obj(theirs)], &[obj(mono), obj(none), obj(r)]);
             assert_eq!(t.hand_size(P0), 1, "draws a card");
+            for x in [theirs, mono] {
+                assert!(!kw(t, x, K::DoubleStrike), "not the target");
+            }
             attack_p1(t, &[c]);
             assert_eq!(t.life(P1), 20 - 2 * 3);
             after_turn(t);
@@ -161,12 +164,14 @@ fn keywords_for_one_target() {
             let c = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
             let r = t.battlefield(P1, "Sol Ring");
+            let other = t.battlefield(P0, "Grizzly Bears");
             p1_declared(t, &[w]);
             blocked(t, P0, &[(c, w)]);
             assert!(!tapped(t, c));
             cast_resolve(t, P0, n, &[obj(c)]);
             offers(t, &[obj(w)], &[obj(r)]);
             assert!(!tapped(t, c), "only a shield yet");
+            assert!(!kw(t, other, K::Deathtouch) && destroyed(t, other));
             t.advance_to(P1, Step::CombatDamage);
             t.settle();
             assert!(!t.on_battlefield(w), "2 deathtouch damage to a 6/4");
@@ -196,7 +201,14 @@ fn keywords_for_one_target() {
             assert!(tapped(t, mate) || tapped(t, c), "teamwork 1");
             t.resolve_all();
             offers(t, &[obj(mate), obj(b)], &[obj(r)]);
-            assert!(kw(t, c, K::DoubleStrike) && kw(t, c, K::Trample));
+            works(t, c, &[K::DoubleStrike]);
+            trial(t, |t| {
+                // Blocked by the 0/2: 1 of its first 3 damage tramples over, then all 3.
+                t.g.untap(c);
+                t.attack(&[(c, pl(P1))], &[(b, c)]);
+                assert!(!t.on_battlefield(b));
+                assert_eq!(t.life(P1), 20 - 1 - 3, "double strike and trample");
+            });
             assert!(!kw(t, mate, K::DoubleStrike) && !kw(t, mate, K::Trample));
             after_turn(t);
             assert!(!kw(t, c, K::DoubleStrike) && !kw(t, c, K::Trample));
@@ -218,9 +230,12 @@ fn keywords_for_one_target() {
             let c = t.battlefield(P0, "Hill Giant");
             let b: Vec<_> = (0..3).map(|_| t.battlefield(P1, "Ornithopter")).collect();
             let r = t.battlefield(P1, "Sol Ring");
+            // (Another creature's rampage doesn't matter.)
+            let other = t.battlefield(P0, "Balduvian War-Makers");
             cast_resolve(t, P0, n, &[obj(c)]);
-            offers(t, &[obj(b[0])], &[obj(r)]);
-            assert!(kw(t, c, K::FirstStrike));
+            offers(t, &[obj(b[0]), obj(other)], &[obj(r)]);
+            works(t, c, &[K::FirstStrike]);
+            alone(t, c);
             declared(t, &[c]);
             blocked(t, P1, &[(b[0], c), (b[1], c), (b[2], c)]);
             t.resolve_all();
@@ -232,6 +247,7 @@ fn keywords_for_one_target() {
             // With rampage 1 of its own it gains no rampage 2.
             *t = TestGame::new(2);
             let c = t.battlefield(P0, "Balduvian War-Makers");
+            t.battlefield(P0, "Hill Giant");
             let b: Vec<_> = (0..3).map(|_| t.battlefield(P1, "Ornithopter")).collect();
             cast_resolve(t, P0, n, &[obj(c)]);
             assert!(kw(t, c, K::FirstStrike));
@@ -317,10 +333,11 @@ fn keywords_for_one_target() {
             declared(t, &[c]);
             assert!(t.g.is_attacking(c) && tapped(t, c), "haste");
             t.g.tap(r);
+            t.g.tap(other);
             assert!(act(t, P1, c, "untap", &[]).is_err(), "P0's creature");
             act(t, P0, c, "untap", &[]).expect("{0}");
             t.resolve_all();
-            assert!(!tapped(t, c) && tapped(t, r));
+            assert!(!tapped(t, c) && tapped(t, r) && tapped(t, other));
             t.g.tap(c);
             assert!(act(t, P0, c, "untap", &[]).is_err(), "only once");
             assert_eq!(t.hand_size(P0), 0);
@@ -339,8 +356,10 @@ fn keywords_for_one_target() {
             let c = t.battlefield(P0, "Craw Wurm");
             let b = t.battlefield(P1, "Grizzly Bears");
             let r = t.battlefield(P0, "Sol Ring");
+            let other = t.battlefield(P0, "Hill Giant");
             cast_resolve(t, P0, n, &[obj(c)]);
-            offers(t, &[obj(b)], &[obj(r)]);
+            offers(t, &[obj(b), obj(other)], &[obj(r)]);
+            alone(t, c);
             assert!(act(t, P0, c, "regenerate", &[]).is_err(), "{{G}}");
             t.lands(P0, "Forest", 1);
             t.lands(P1, "Forest", 1);
@@ -350,6 +369,7 @@ fn keywords_for_one_target() {
             t.resolve_all();
             assert_eq!(untapped_lands(t), 0);
             assert!(!destroyed(t, c) && tapped(t, c), "regenerated");
+            assert!(destroyed(t, other), "\"this creature\"");
             t.g.untap(c);
             t.attack(&[(c, pl(P1))], &[(b, c)]);
             t.resolve_all();
@@ -369,9 +389,8 @@ fn keywords_for_one_target() {
             let sub = |t: &TestGame, id, s| t.obj_now(id).chars.has_subtype(s);
             assert!(sub(t, c, "Avatar") && sub(t, c, "Giant"), "in addition");
             assert!(!sub(t, other, "Avatar"));
-            for k in [K::Flying, K::FirstStrike, K::Lifelink, K::Hexproof] {
-                assert!(kw(t, c, k) && !kw(t, other, k), "{k:?}");
-            }
+            works(t, c, &[K::Flying, K::FirstStrike, K::Lifelink, K::Hexproof]);
+            alone(t, c);
             assert!(!can_target(t, P1, "Giant Growth", obj(c), obj(b)));
             assert!(can_target(t, P0, "Giant Growth", obj(c), obj(other)));
             attack_p1(t, &[c]);
@@ -447,7 +466,8 @@ fn keywords_for_one_target() {
             let o = t.obj_now(l);
             assert!(o.is_creature() && o.chars.is_land(), "still a land");
             assert!(o.chars.has_subtype("Dinosaur") && o.chars.has_subtype("Forest"));
-            assert!(kw(t, l, K::Reach) && kw(t, l, K::Haste));
+            assert!(kw(t, l, K::Haste));
+            works(t, l, &[K::Reach]);
             assert!(!t.obj_now(other).is_creature());
             // It attacks with haste, untapped lands permitting; the only able blocker may
             // not block the Bears instead, nor nothing.

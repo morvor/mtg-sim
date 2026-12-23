@@ -216,16 +216,17 @@ fn static_keywords_as_long_as_enchanted_or_equipped_creature() {
         // "When this creature dies, return it to the battlefield transformed under your
         // control." // "Equipped creature gets +1/+1. As long as equipped creature is a Human,
         // it has menace. Equip {2}"
-        ("Harvest Hand // Scrounged Scythe", |t, _| {
+        ("Harvest Hand // Scrounged Scythe", |t, n| {
             let human = t.battlefield(P0, "Elite Vanguard");
             let bear = t.battlefield(P0, "Grizzly Bears");
-            let h = dies(t, "Harvest Hand");
+            let h = dies(t, n);
             let s = t.g.current(h);
             assert_eq!(t.obj_now(s).chars.name.as_str(), "Scrounged Scythe");
             t.lands(P0, "Wastes", 2);
             act(t, P0, s, "equip", &[obj(human)]).unwrap();
             t.resolve_all();
             assert_eq!(pt(t, human), (3, 2));
+            alone(t, human);
             let x = t.battlefield(P1, "Craw Wurm");
             let y = t.battlefield(P1, "Craw Wurm");
             declared(t, &[human, bear]);
@@ -304,6 +305,7 @@ fn static_keywords_as_long_as_enchanted_or_equipped_creature() {
             move_to(t, e, dog);
             assert_eq!(pt(t, dog), (4, 3));
             assert!(legal_attack(t, &[(dog, pl(P1))]), "haste");
+            alone(t, dog);
             let w = t.battlefield(P1, "Fugitive Wizard");
             to_blocks(t, &[dog], &[(w, dog)]);
             finish_combat(t);

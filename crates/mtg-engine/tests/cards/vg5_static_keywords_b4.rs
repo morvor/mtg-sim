@@ -112,6 +112,12 @@ fn static_keywords_during_your_turn() {
             let in_hand = t.hand(P0, "Firebending Lesson");
             let theirs = t.graveyard(P1, "Firebending Lesson");
             let giant = t.battlefield(P1, "Hill Giant");
+            t.g.recompute();
+            let each = [fire, env, shock].map(|c| {
+                let o = t.obj_now(c);
+                o.chars.keywords_of(K::Flashback).count()
+            });
+            assert_eq!(each, [1; 3], "a Lesson just the one for {{1}}");
             assert!(t.cast(P0, env).method(FLASHBACK).try_go().is_err(), "{{1}}");
             t.battlefield(P0, "Wastes");
             assert!(!can_cast_by(t, P0, in_hand, FLASHBACK), "in the hand");
@@ -263,8 +269,10 @@ fn static_keywords_cards_in_hand_and_graveyard_and_spells() {
             assert_eq!(untapped(t, P0, "Island"), 0);
             assert_eq!(untapped(t, P0, "Wastes"), 1, "{{1}}{{U}}");
             assert!(!t.in_hand(P0, "Hill Giant"));
+            let hand = t.hand_size(P0);
             t.resolve_all();
             assert!(t.in_hand(P0, "Hill Giant"), "draw a card");
+            assert_eq!(t.hand_size(P0), hand + 1, "one");
             // At instant speed too.
             t.advance_to(P1, Step::Upkeep);
             t.lands(P0, "Island", 2);
@@ -559,6 +567,7 @@ fn static_keywords_each_creature() {
             assert_eq!(t.stack_len(), 2, "the spell and the trigger");
             t.resolve();
             assert_eq!(t.zone(a), Zone::Graveyard(P1), "sacrificed");
+            assert!(t.on_battlefield(b) && t.on_battlefield(c), "only it");
             assert!(t.g.stack.contains(&g));
             t.resolve_all();
             // An ability; and a spell of its controller's own.
@@ -648,7 +657,7 @@ fn static_keywords_enchanted_creature_restrictions() {
             let x = t.battlefield(P1, "Craw Wurm");
             t.battlefield(P1, "Azorius Guildgate");
             t.battlefield(P0, "Hallowed Fountain");
-            assert_eq!(pt(t, b), (4, 4));
+            assert_eq!([pt(t, b), pt(t, other)], [(4, 4), (2, 2)]);
             declared(t, &[b, other]);
             assert!(legal_blocks(t, P1, &[(x, b)]), "only P1 has a Gate");
             let gate = t.battlefield(P0, "Azorius Guildgate");

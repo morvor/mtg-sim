@@ -116,11 +116,14 @@ pub fn targetable(t: &mut TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectI
 
 /// P0 attacks P1 with `a`, blocked as `blocks` says; stops in the declare blockers step with
 /// its triggers resolved.
+#[track_caller]
 pub fn to_blocks(t: &mut TestGame, a: &[ObjectId], blocks: &[(ObjectId, ObjectId)]) {
     let atk: Vec<_> = a.iter().map(|c| (*c, pl(P1))).collect();
     declare(t, &atk);
     block(t, P1, blocks);
+    let turn = t.g.turn.number;
     t.advance_to(P0, Step::DeclareBlockers);
+    assert_eq!(t.g.turn.number, turn, "it attacks this turn");
     t.resolve_all();
 }
 
@@ -244,6 +247,8 @@ fn static_keywords_all_slivers_have() {
             kill(t, p);
             assert!(t.on_battlefield(p) && tapped(t, p), "regenerated");
             assert_eq!(damage(t, p), 0, "all damage is removed");
+            kill(t, bear);
+            assert!(!t.on_battlefield(bear), "not the target");
             // An opponent's Sliver has the ability too, for its controller.
             t.lands(P1, "Wastes", 2);
             t.g.untap(mine);
@@ -558,13 +563,13 @@ fn static_keywords_conditional_shroud_hexproof_protection() {
         ("Shardmage's Rescue", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             let other = t.battlefield(P0, "Grizzly Bears");
-            t.set_step(P1, Step::PrecombatMain);
+            t.advance_to(P1, Step::PrecombatMain);
             t.lands(P1, "Mountain", 1);
             let bolt = t.hand(P1, "Lightning Bolt");
             t.cast(P1, bolt).target(b).go();
             // In response, P0 protects the Bears: the Bolt has no legal target left.
             let r = cast_top(t, n, b);
-            assert_eq!(pt(t, b), (3, 3));
+            assert_eq!((pt(t, b), pt(t, other)), ((3, 3), (2, 2)));
             t.resolve_all();
             assert!(t.in_graveyard(P1, "Lightning Bolt"));
             assert_eq!(damage(t, b), 0, "the Bolt didn't resolve");
@@ -584,6 +589,10 @@ fn static_keywords_conditional_shroud_hexproof_protection() {
         // each color."
         ("Pristine Angel", |t, n| {
             let a = t.battlefield(P0, n);
+            // Another creature gets nothing, and whether it's tapped doesn't matter.
+            let other = t.battlefield(P0, "Hill Giant");
+            t.g.tap(other);
+            assert!(kw(t, a, K::Protection) && !kw(t, other, K::Protection));
             let can = |t: &mut TestGame, p: PlayerId, spell: &str| {
                 let c = pay(t, p, spell);
                 let decoy = t.battlefield(p, "Hill Giant");
@@ -619,15 +628,22 @@ fn static_keywords_conditional_shroud_hexproof_protection() {
             assert_eq!((damage(t, a), t.life(P0)), (0, 20));
             // Tapped, it has no protection.
             t.g.tap(a);
+            t.g.untap(other);
             for s in colored {
                 assert!(can(t, P1, s), "tapped: {s}");
             }
             assert!(ability_targets(t, P1).contains(&obj(a)));
             assert!(t.g.attach(bonesplitter, obj(a)));
             assert_eq!(pt(t, a), (6, 4));
-            // Untapping, it sheds the Equipment.
-            t.g.untap(a);
-            t.settle();
+            // "Whenever you cast a spell, you may untap this creature." Untapping, it sheds
+            // the Equipment.
+            t.set_step(P0, Step::PrecombatMain);
+            for untap in [false, true] {
+                assert!(tapped(t, a));
+                t.answer_yes(P0, untap);
+                cast_resolve(t, P0, "Divination", &[]);
+                assert_eq!(tapped(t, a), !untap);
+            }
             assert_eq!(t.obj_now(bonesplitter).attached_to, None);
             assert!(t.on_battlefield(bonesplitter));
         }),
@@ -638,10 +654,13 @@ fn static_keywords_conditional_shroud_hexproof_protection() {
             let theirs = t.battlefield(P1, "Sol Ring");
             let golem = t.battlefield(P0, "Metallic Sliver");
             let forest = t.battlefield(P0, "Forest");
+            let other = t.battlefield(P0, "Hill Giant");
+            t.g.tap(other);
             for p in [P0, P1] {
                 targetable(t, p, &[g, golem, forest], &[mine, theirs]);
             }
             t.g.tap(g);
+            t.g.untap(other);
             for p in [P0, P1] {
                 targetable(t, p, &[g, golem, forest, mine, theirs], &[]);
             }
@@ -712,11 +731,16 @@ fn static_keywords_station_modified_monstrous_renowned() {
         ("Orochi Merge-Keeper", |t, n| {
             let text = "{g}{g}";
             let k = t.battlefield(P0, n);
+            let other = t.battlefield(P0, "Hill Giant");
+            t.g.add_counters(obj(other), "charge", 1, None);
+            assert!(!has_act(t, k, text), "only another creature is modified");
+            t.g.remove_counters(obj(other), "charge", 1);
             assert!(!has_act(t, k, text), "not modified");
             taps_for(t, P0, k, "{t}: add {g}", ManaType::G, 1);
             // With a counter of any kind, put there by anyone.
             t.g.untap(k);
             t.g.add_counters(obj(k), "charge", 1, None);
+            assert!(!has_act(t, other, text), "\"it\"");
             taps_for(t, P0, k, text, ManaType::G, 2);
             assert!(tapped(t, k));
             assert!(act(t, P0, k, text, &[]).is_err(), "tapped");
