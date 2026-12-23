@@ -1583,15 +1583,23 @@ fn sacrifice_referent(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         it
     };
-    Some(Effect::SacrificeObjects {
+    Some(sacrifice_yours(what))
+}
+
+inventory::submit! { EffectPattern { name: "delayed grammar: sacrifice those creatures / that token", priority: 985, parse: sacrifice_referent } }
+
+/// Sacrifices the objects of `what` that you control. A player can't sacrifice a permanent
+/// they don't control (CR 701.21a), and does as much as possible (CR 609.3): when another
+/// player controls one of "those tokens" by then, it stays and the others are sacrificed.
+/// (A condition that you control `what` would be about all of them.)
+pub(crate) fn sacrifice_yours(what: Sel) -> Effect {
+    Effect::SacrificeObjects {
         what: Sel::All(Filter::and(vec![
             Filter::In(Box::new(what)),
             Filter::ControlledBy(PlayerRel::You),
         ])),
-    })
+    }
 }
-
-inventory::submit! { EffectPattern { name: "delayed grammar: sacrifice those creatures / that token", priority: 985, parse: sacrifice_referent } }
 
 /// "If it would leave the battlefield, exile it instead of putting it anywhere else."
 /// (Gruesome Encore, Whip of Erebos): a replacement effect for that permanent (CR 614.1a);
