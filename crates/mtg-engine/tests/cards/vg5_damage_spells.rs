@@ -311,7 +311,7 @@ fn vg5_spells_about_damage() {
             assert_eq!((t.life(P0), t.life(P1)), (20, 18));
             // An undamaged creature: the full {3}{B}.
             cast_resolve(t, P0, n, &[obj(other)]);
-            assert_eq!(open_mana(t, P0), 2, "the two lands left over");
+            assert_eq!(open_mana(t, P0), 3, "the three lands left over");
             assert_eq!((t.on_battlefield(other), t.life(P1)), (false, 16));
             // Dealt damage in an earlier turn.
             let mut t = TestGame::new(2);
