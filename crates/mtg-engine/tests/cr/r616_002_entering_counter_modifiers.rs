@@ -351,6 +351,50 @@ fn instances_of_a_keyword_with_different_numbers_are_different_options() {
 }
 
 #[test]
+fn the_counters_are_those_of_the_player_a_permanent_enters_under() {
+    cr!("616.1b", "616.1e", "122.6a");
+    ruling!(
+        "Gather Specimens",
+        "The Gather Specimens replacement effect is applied before any other replacement effects that would also modify how the creature enters."
+    );
+    ruling!(
+        "Vorinclex, Monstrous Raider",
+        "If the effect doesn’t specify a player, the object’s controller puts those counters on it."
+    );
+    // In P1's turn, with P0's Gather Specimens resolved: "If a creature would enter the
+    // battlefield under an opponent's control this turn, it enters under your control
+    // instead."
+    let specimens = |mine: &str, theirs: Option<&str>| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, mine);
+        if let Some(c) = theirs {
+            t.battlefield(P1, c);
+        }
+        t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+        cast_resolve(&mut t, P0, "Gather Specimens", &[]);
+        t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+        t
+    };
+    let entered = |t: &mut TestGame, name: &str| {
+        let id = t.named_on_battlefield(name)[0];
+        (controller(t, id), plus_counters(t, id))
+    };
+    // P1 casts Spike Feeder: P0 puts its two counters, which P0's Vorinclex doubles (P1's
+    // would be halved).
+    let mut t = specimens("Vorinclex, Monstrous Raider", None);
+    cast_resolve(&mut t, P1, "Spike Feeder", &[]);
+    assert_eq!(entered(&mut t, "Spike Feeder"), (P0, 4));
+    // P1's Living Death puts Spike Feeder and Triskelion onto the battlefield at once: P0's
+    // Hardened Scales adds one to each one's counters, and P1's Doubling Season nothing.
+    let mut t = specimens("Hardened Scales", Some("Doubling Season"));
+    t.graveyard(P1, "Spike Feeder");
+    t.graveyard(P1, "Triskelion");
+    cast_resolve(&mut t, P1, "Living Death", &[]);
+    assert_eq!(entered(&mut t, "Spike Feeder"), (P0, 3));
+    assert_eq!(entered(&mut t, "Triskelion"), (P0, 4));
+}
+
+#[test]
 fn a_sagas_lore_counter_is_doubled() {
     cr!("715.3a", "614.1c");
     let (t, n) = enters_with(
