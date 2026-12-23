@@ -96,7 +96,15 @@ afterwards).
    changes it becomes following from it: the group compares the destruction's effects
    (regeneration, shield counters; "can't be regenerated" is logged with the event) and
    the zone change's ("dies", Rest in Peace) together with the reference's one zone
-   change, and the game afterwards.
+   change, and the game afterwards. The destructions and the losses of the game of a check
+   of state-based actions are one batch, and its other zone changes (0 toughness, the
+   legend rule, a commander's) join the step (CR 704.3), also when nothing is destroyed
+   (since replace-ref-update). A loss replaced by moving everything its player owns
+   (Lich's Mirror) is skipped when the check would also move something they own: its
+   controller chooses, by the Mirror's ruling, and the reference has no such choice.
+   What enters as a copy of a permanent has the copied permanent's own "If this artifact
+   would enter, ... instead" (Mox Diamond, Lotus Vale), also when that effect's own
+   instruction puts the copy onto the battlefield.
    A permanent our pipeline had enter that our engine then didn't put onto the battlefield
    because a "can't enter" effect stops it (CR 614.17d: ours checks after the pipeline;
    the permanent spell goes to its owner's graveyard, 608.3e) is compared as not entering
@@ -138,9 +146,11 @@ afterwards).
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; a
-   card put into a hand alone, then the rest; consecutive groups of ours that make up one group of the
-   reference, all but at most one of them a replacing instruction's, moves to one zone or
-   tokens entering; only the order offered where ours applies
+   card put into a hand alone, then the rest, by one replacing effect; consecutive groups
+   of ours that make up one group of the reference, each before the last the whole of what
+   an instruction of a replacing effect does (the log nests that in the record of the event
+   replaced), moves to one zone or tokens entering, the payments made before the step left
+   out; only the order offered where ours applies
    "enters with" effects first, and the replay then follows our order; one life gain of
    the whole amount against one per recipient), not just the card. (A destruction's
    effects before those on the zone change it is, `destruction-replacements-before-zone-change-replacements`,

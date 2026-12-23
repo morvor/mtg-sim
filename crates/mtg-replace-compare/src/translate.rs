@@ -962,8 +962,11 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         }
         steps.push(ev);
     }
-    // Destructions: the zone changes they became are performed with others at the same
-    // time (a state-based action check's other moves, CR 704.3): those join the step.
+    // A check of state-based actions is one step (CR 704.3): its destructions and losses of
+    // the game are the batch, and its zone changes, performed after those have been offered,
+    // follow it (the destroyed permanents', and those of a creature with 0 toughness, the
+    // legend rule, a sacrificed Saga, a commander). The ones that aren't a destruction's
+    // join the step.
     let destroyed: Vec<u32> = g
         .primary
         .iter()
@@ -972,25 +975,24 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             _ => None,
         })
         .collect();
-    if !destroyed.is_empty() {
+    let losing = g
+        .primary
+        .iter()
+        .any(|r| matches!(r.event, EvSnap::LoseGame { .. }));
+    if !destroyed.is_empty() || losing {
         // (The batch of the destroyed permanents' zone changes, or, when none is left to
-        // move, the first one from the battlefield that follows.)
-        let from_bf =
-            |r: &&&Record| matches!(&r.event, EvSnap::Move { from, .. } if from == "battlefield");
+        // move, the first one of a check's.)
+        let checks = |r: &&Record| {
+            matches!(&r.event, EvSnap::Move { cause, .. }
+                if ["StateBased", "Destroy", "Sacrifice", "Commander"].contains(&cause.as_str()))
+        };
         let batch = g
             .later
             .iter()
             .filter(|r| !r.pre)
             .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
-            .or_else(|| g.later.iter().filter(|r| !r.pre).find(from_bf))
+            .or_else(|| g.later.iter().filter(|r| !r.pre).find(|r| checks(r)))
             .and_then(|r| r.batch);
-        // (A player losing the game in the same check of state-based actions, CR 704.3,
-        // is part of the same step.)
-        for r in g.later.iter().filter(|r| !r.pre) {
-            if let EvSnap::LoseGame { .. } = &r.event {
-                steps.push(event(&r.event, r)?);
-            }
-        }
         for r in g
             .later
             .iter()
@@ -1052,6 +1054,32 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             }
         }
     };
+    // What each permanent entering as a copy enters as a copy of (that it's put onto the
+    // battlefield by the copied ability's own instruction counts too: "If this artifact
+    // would enter, ... If you do, put this artifact onto the battlefield").
+    let copies: Vec<(u32, u32)> = g
+        .all()
+        .flat_map(|rec| {
+            let nested = rec.nested.iter().flat_map(|n| &n.results);
+            std::iter::once(&rec.event)
+                .chain(&rec.results)
+                .chain(nested)
+        })
+        .filter_map(|e| match e {
+            EvSnap::Move {
+                obj,
+                to,
+                copy_of: Some(x),
+                ..
+            } if to == "battlefield" => Some((*obj, *x)),
+            _ => None,
+        })
+        .collect();
+    let proposed_as_copy = |x: u32| {
+        g.primary
+            .iter()
+            .any(|r| matches!(&r.event, EvSnap::Move { obj, copy_of: Some(_), .. } if *obj == x))
+    };
     // Static abilities of permanents (one translation per object, whatever number of
     // abilities ours compiled it into).
     let mut done: Vec<u32> = Vec::new();
@@ -1068,15 +1096,28 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             .iter()
             .find(|s| s.source == o.id)
             .map_or(o.timestamp, |s| s.timestamp);
-        if let Some(list) = corpus::effects(
-            &o.name,
-            o.id,
-            o.controller as u32,
-            ts,
-            o.attached_to,
-            wher,
-            &mut next,
-        ) {
+        let mut effects_as = |wher: Where| {
+            corpus::effects(
+                &o.name,
+                o.id,
+                o.controller as u32,
+                ts,
+                o.attached_to,
+                wher,
+                &mut next,
+            )
+        };
+        if let Some(mut list) = effects_as(wher) {
+            // (A permanent's effects on its own entering are over, but what a copy effect has
+            // enter as its copy has them: the reference finds them by the permanent copied,
+            // CR 614.12, 707.5. A token created as a copy is given them below.)
+            if list.is_empty()
+                && copies
+                    .iter()
+                    .any(|(obj, x)| *x == o.id && !proposed_as_copy(*obj))
+            {
+                list = effects_as(Where::Entering).unwrap_or_default();
+            }
             done.push(o.id);
             add(
                 list,
@@ -1586,15 +1627,24 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         );
     }
     // - an object two simultaneous events would move: a loss replaced by moving everything
-    //   its player owns, with the same check's other zone changes (Lich's Mirror's ruling:
-    //   its controller chooses which happens).
-    let moves_all = effects.iter().any(|e| {
-        matches!(&e.action, Action::ReplaceWith { events }
-            if events.iter().any(|t| matches!(t, Template::MoveAll { .. })))
-    });
-    if moves_all
-        && steps.iter().any(|e| matches!(e, Event::LoseGame { .. }))
-        && steps.iter().any(|e| matches!(e, Event::ZoneChange(_)))
+    //   its player owns, with the same check's destruction or zone change of something they
+    //   own (Lich's Mirror's ruling: they choose which happens).
+    let moves_all = |p: u32| {
+        effects.iter().any(|e| {
+            e.controller == p
+                && matches!(&e.action, Action::ReplaceWith { events }
+                    if events.iter().any(|t| matches!(t, Template::MoveAll { .. })))
+        })
+    };
+    let owner = |id: u32| objects.iter().find(|o| o.id == id).map(|o| o.owner);
+    let moved = |p: u32| {
+        steps
+            .iter()
+            .any(|e| matches!(e, Event::ZoneChange(z) if owner(z.object) == Some(p)))
+    };
+    if steps
+        .iter()
+        .any(|e| matches!(e, Event::LoseGame { player } if moves_all(*player) && moved(*player)))
     {
         return Err(
             "an object two simultaneous events would move (CR 400.6, Lich's Mirror's ruling: its controller chooses; not in the reference)"
@@ -1668,28 +1718,14 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     // to the copied permanent's effects.
     keymap.extend(copy_keys);
     let mut aliases: Vec<KeyMap> = Vec::new();
-    let copies: Vec<(u32, u32)> = g
-        .all()
-        .flat_map(|rec| std::iter::once(&rec.event).chain(rec.results.iter()))
-        .filter_map(|e| match e {
-            EvSnap::Move {
-                obj,
-                to,
-                copy_of: Some(x),
-                ..
-            } if to == "battlefield"
-                && (on_bf(*x)
-                    || first
-                        .state
-                        .objects
-                        .iter()
-                        .any(|o| o.id == *x && !o.repls.is_empty())) =>
-            {
-                Some((*obj, *x))
-            }
-            _ => None,
-        })
-        .collect();
+    let copies = copies.into_iter().filter(|(_, x)| {
+        on_bf(*x)
+            || first
+                .state
+                .objects
+                .iter()
+                .any(|o| o.id == *x && !o.repls.is_empty())
+    });
     // (Our candidate's text is "[the copied card's name]: [the ability's text]". An effect
     // with an amount evaluated for the copied permanent — "a +1/+1 counter for each creature
     // card in your graveyard", "for each mana spent to cast it" — isn't the copy's: not

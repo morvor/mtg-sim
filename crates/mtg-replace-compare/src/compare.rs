@@ -513,38 +513,56 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
     ),
 ];
 
+/// Events of ours that happen at the same time (ours are listed in the order they happen).
+#[derive(Clone, Debug, PartialEq)]
+struct Simultaneous {
+    /// For what an instruction of a replacing effect did as the effect applied (pipeline
+    /// calls nested in a record), before the events the one it replaced was offered with
+    /// happened: the number of the replaced event's record. Our other groups are the
+    /// payments made before those events, those events, and what followed them.
+    instead_of: Option<usize>,
+    events: Vec<N>,
+}
+
 /// How the simultaneous groups of a registered grouping reading differ.
 #[derive(Clone, Copy)]
 enum GroupingShape {
-    /// Where the reference has one group, ours has two in a row that make it up: a card
-    /// put into a hand alone, then the rest (`dig-chosen-then-rest-separate-moves`).
+    /// Where the reference has one group, ours has two in a row that make it up, both from
+    /// one replacing effect's instructions: a card put into a hand alone, then the rest
+    /// (`dig-chosen-then-rest-separate-moves`).
     ChosenThenRest,
     /// Where the reference has one group, ours has two or more in a row that make it up,
-    /// all but at most one of them a replacing instruction's: zone changes to one zone
+    /// each before the last from a replacing effect's instruction: zone changes to one zone
     /// ("exile that card", "exile that many cards"), or tokens entering
-    /// (`replacing-instructions-run-as-the-effect-applies`).
+    /// (`replacing-instructions-run-as-the-effect-applies`). Events that weren't replaced
+    /// are one group in both, and so is what one instruction does, so ours splitting
+    /// either, or following the events with some the reference has with them, isn't that
+    /// reading.
     OneStep,
 }
 
 impl GroupingShape {
-    fn matches(self, ours: &[Vec<N>], theirs: &[Vec<N>]) -> bool {
+    fn matches(self, ours: &[Simultaneous], theirs: &[Vec<N>]) -> bool {
         match self {
             GroupingShape::ChosenThenRest => {
                 let (mut i, mut j, mut splits) = (0, 0, 0);
                 while i < ours.len() && j < theirs.len() {
-                    if ours[i] == theirs[j] {
+                    if ours[i].events == theirs[j] {
                         i += 1;
                         j += 1;
                         continue;
                     }
-                    let alone_to_hand = matches!(ours[i].as_slice(),
+                    let alone_to_hand = matches!(ours[i].events.as_slice(),
                         [N::Move { to, .. }] if to == "hand");
                     let Some(rest) = ours.get(i + 1) else {
                         return false;
                     };
-                    let mut both: Vec<N> = ours[i].iter().chain(rest).cloned().collect();
+                    let mut both: Vec<N> =
+                        ours[i].events.iter().chain(&rest.events).cloned().collect();
                     both.sort();
-                    if !alone_to_hand || both != theirs[j] {
+                    let one_effect =
+                        ours[i].instead_of.is_some() && ours[i].instead_of == rest.instead_of;
+                    if !one_effect || !alone_to_hand || both != theirs[j] {
                         return false;
                     }
                     splits += 1;
@@ -554,34 +572,44 @@ impl GroupingShape {
                 splits > 0 && i == ours.len() && j == theirs.len()
             }
             GroupingShape::OneStep => {
-                let instruction = |g: &[N]| match g.first() {
-                    Some(N::Move { to, .. }) => g
-                        .iter()
-                        .all(|n| matches!(n, N::Move { to: t, .. } if t == to)),
-                    Some(N::TokenEnters { .. }) => {
-                        g.iter().all(|n| matches!(n, N::TokenEnters { .. }))
-                    }
-                    _ => false,
+                // The instruction a group is from: the event replaced, and the zone it moves
+                // objects to (none if it has tokens enter).
+                let instruction = |g: &Simultaneous| -> Option<(usize, Option<String>)> {
+                    let to = |n: &N| match n {
+                        N::Move { to, .. } => Some(Some(to.clone())),
+                        N::TokenEnters { .. } => Some(None),
+                        _ => None,
+                    };
+                    let first = to(g.events.first()?)?;
+                    let same = g.events.iter().all(|n| to(n).as_ref() == Some(&first));
+                    g.instead_of.filter(|_| same).map(|e| (e, first))
                 };
                 let (mut i, mut splits) = (0, 0);
                 for t in theirs {
                     // The first run of our groups, from the next one on, that makes it up.
                     let mut all: Vec<N> = Vec::new();
-                    let mut others = 0;
                     let mut k = i;
+                    let mut last = None;
                     loop {
                         let Some(g) = ours.get(k) else {
                             return false;
                         };
-                        all.extend(g.iter().cloned());
-                        others += usize::from(!instruction(g));
+                        let this = instruction(g);
+                        if this.is_some() && this == last {
+                            return false;
+                        }
+                        all.extend(g.events.iter().cloned());
                         k += 1;
                         if all.len() >= t.len() {
                             break;
                         }
+                        if this.is_none() {
+                            return false;
+                        }
+                        last = this;
                     }
                     all.sort();
-                    if all != *t || (k > i + 1 && others > 1) {
+                    if all != *t {
                         return false;
                     }
                     splits += usize::from(k > i + 1);
@@ -617,7 +645,7 @@ fn registered_reading(
     our_offered: &[(u32, Vec<r::EffectId>)],
     ref_offered: &[(u32, Vec<r::EffectId>)],
     ref_applied: &[String],
-    groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
+    groups: Option<&(Vec<Simultaneous>, Vec<Vec<N>>)>,
     kinds: &EffectKinds,
 ) -> Option<&'static str> {
     // The effects that modify how many counters are put applied to a permanent's entry
@@ -1637,7 +1665,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     let mut findings = Vec::new();
     // The simultaneous groups of each side, when they were compared (ours, reference).
-    let mut grouping: Option<(Vec<Vec<N>>, Vec<Vec<N>>)> = None;
+    let mut grouping: Option<(Vec<Simultaneous>, Vec<Vec<N>>)> = None;
     let (only_ours, only_theirs) = multiset_diff(&ours_v, &theirs_v);
     if !only_ours.is_empty() || !only_theirs.is_empty() {
         findings.push(Finding {
@@ -1658,8 +1686,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         // Ours, in the order they happen: what the replacements did as they applied (nested
         // pipeline calls), the payments and sacrifices made before the batch's events, the
         // batch's events, then what followed.
-        let mut ours_groups: Vec<Vec<N>> = Vec::new();
-        for rec in &g.primary {
+        let mut replacing: Vec<Simultaneous> = Vec::new();
+        for (i, rec) in g.primary.iter().enumerate() {
             let mut last: Option<u64> = None;
             let gone = nested_superseded(rec);
             for n in &rec.nested {
@@ -1669,9 +1697,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     .filter(|e| !destroyed_in(e, &gone))
                     .filter_map(|e| ours(e, rec))
                     .collect();
-                match ours_groups.last_mut() {
-                    Some(x) if n.batch.is_some() && n.batch == last => x.extend(ns),
-                    _ => ours_groups.push(ns),
+                match replacing.last_mut() {
+                    Some(x) if n.batch.is_some() && n.batch == last => x.events.extend(ns),
+                    _ => replacing.push(Simultaneous {
+                        instead_of: Some(i),
+                        events: ns,
+                    }),
                 }
                 last = n.batch;
             }
@@ -1679,17 +1710,20 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         // A later batch as the primary ones: what its replacements did as they applied
         // (nested pipeline calls, by the batch each belongs to), then its own events.
         let later_groups = |pre: bool| {
-            let mut out: Vec<Vec<N>> = Vec::new();
+            let mut out: Vec<Simultaneous> = Vec::new();
             // (The batch, its nested groups, its own events.)
-            let mut cur: Option<(Option<u64>, Vec<Vec<N>>, Vec<N>)> = None;
-            let flush = |cur: &mut Option<(Option<u64>, Vec<Vec<N>>, Vec<N>)>,
-                         out: &mut Vec<Vec<N>>| {
+            let mut cur: Option<(Option<u64>, Vec<Simultaneous>, Vec<N>)> = None;
+            let flush = |cur: &mut Option<(Option<u64>, Vec<Simultaneous>, Vec<N>)>,
+                         out: &mut Vec<Simultaneous>| {
                 if let Some((_, nested, own)) = cur.take() {
                     out.extend(nested);
-                    out.push(own);
+                    out.push(Simultaneous {
+                        instead_of: None,
+                        events: own,
+                    });
                 }
             };
-            for rec in g.later.iter().filter(|r| r.pre == pre) {
+            for (i, rec) in g.later.iter().enumerate().filter(|(_, r)| r.pre == pre) {
                 let same =
                     matches!(&cur, Some((b, _, _)) if rec.batch.is_some() && *b == rec.batch);
                 if !same {
@@ -1703,8 +1737,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 for n in &rec.nested {
                     let ns: Vec<N> = n.results.iter().filter_map(|e| ours(e, rec)).collect();
                     match nested.last_mut() {
-                        Some(x) if n.batch.is_some() && n.batch == last => x.extend(ns),
-                        _ => nested.push(ns),
+                        Some(x) if n.batch.is_some() && n.batch == last => x.events.extend(ns),
+                        _ => nested.push(Simultaneous {
+                            instead_of: Some(g.primary.len() + i),
+                            events: ns,
+                        }),
                     }
                     last = n.batch;
                 }
@@ -1713,90 +1750,113 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             flush(&mut cur, &mut out);
             out
         };
-        ours_groups.extend(later_groups(true));
-        ours_groups.push(
+        let paid = later_groups(true);
+        // (What a destruction was replaced with, "exile it instead", is the replacing
+        // effect's doing as well: ours moves the permanent as the effect applies.)
+        let primary = |destructions: bool| -> Vec<N> {
             g.primary
                 .iter()
+                .filter(|rec| matches!(rec.event, EvSnap::Destroy { .. }) == destructions)
                 .flat_map(|rec| {
                     rec.results
                         .iter()
                         .filter(|e| kept(e))
                         .filter_map(move |e| ours(e, rec))
                 })
-                .collect(),
-        );
-        ours_groups.extend(later_groups(false));
-        let seq = |groups: Vec<Vec<N>>| -> Vec<Vec<N>> {
-            groups
-                .into_iter()
-                .map(|v| {
-                    // (Counters are compared with the events: ours puts a permanent's own
-                    // as it enters, after the zone change.)
-                    let mut v: Vec<N> = v
-                        .into_iter()
-                        .filter(|n| main(n))
-                        .map(|n| match n {
-                            N::Move {
-                                obj,
-                                to,
-                                tapped,
-                                controller,
-                                copy_of,
-                                back,
-                                ..
-                            } => N::Move {
-                                obj,
-                                to,
-                                tapped,
-                                counters: vec![],
-                                controller,
-                                copy_of,
-                                back,
-                            },
-                            N::TokenEnters {
-                                controller, tapped, ..
-                            } => N::TokenEnters {
-                                controller,
-                                tapped,
-                                counters: vec![],
-                                obj: 0,
-                            },
-                            other => other,
-                        })
-                        .collect();
-                    v.sort();
-                    v
-                })
-                .filter(|v| !v.is_empty())
                 .collect()
         };
-        let ours_seq = seq(ours_groups
-            .into_iter()
-            .map(|v| {
-                v.into_iter()
-                    .map(|n| back_to_original(n, &back))
-                    .filter(|n| !entering_refused(n))
-                    .collect()
-            })
-            .collect());
-        let theirs_seq = seq(out
+        replacing.push(Simultaneous {
+            instead_of: Some(usize::MAX),
+            events: primary(true),
+        });
+        let mut own = vec![Simultaneous {
+            instead_of: None,
+            events: primary(false),
+        }];
+        own.extend(later_groups(false));
+        // A group's events as they're compared, in an order of their own. (Counters are
+        // compared with the events: ours puts a permanent's own as it enters, after the
+        // zone change.)
+        let comparable = |v: Vec<N>| -> Vec<N> {
+            let mut v: Vec<N> = v
+                .into_iter()
+                .filter(|n| main(n))
+                .map(|n| match n {
+                    N::Move {
+                        obj,
+                        to,
+                        tapped,
+                        controller,
+                        copy_of,
+                        back,
+                        ..
+                    } => N::Move {
+                        obj,
+                        to,
+                        tapped,
+                        counters: vec![],
+                        controller,
+                        copy_of,
+                        back,
+                    },
+                    N::TokenEnters {
+                        controller, tapped, ..
+                    } => N::TokenEnters {
+                        controller,
+                        tapped,
+                        counters: vec![],
+                        obj: 0,
+                    },
+                    other => other,
+                })
+                .collect();
+            v.sort();
+            v
+        };
+        let sequence = |parts: [&[Simultaneous]; 3]| -> Vec<Simultaneous> {
+            parts
+                .into_iter()
+                .flatten()
+                .map(|g| Simultaneous {
+                    instead_of: g.instead_of,
+                    events: comparable(
+                        g.events
+                            .iter()
+                            .cloned()
+                            .map(|n| back_to_original(n, &back))
+                            .filter(|n| !entering_refused(n))
+                            .collect(),
+                    ),
+                })
+                .filter(|g| !g.events.is_empty())
+                .collect()
+        };
+        let theirs_seq: Vec<Vec<N>> = out
             .groups
             .iter()
             .map(|grp| {
-                grp.iter()
-                    .filter_map(|e| theirs(e, &t.input.state))
-                    .collect()
+                comparable(
+                    grp.iter()
+                        .filter_map(|e| theirs(e, &t.input.state))
+                        .collect(),
+                )
             })
-            .collect());
-        if ours_seq != theirs_seq {
+            .filter(|v| !v.is_empty())
+            .collect();
+        let ours_seq = sequence([&replacing, &paid, &own]);
+        let ours_events: Vec<&Vec<N>> = ours_seq.iter().map(|g| &g.events).collect();
+        if !ours_events.iter().copied().eq(&theirs_seq) {
             findings.push(Finding {
                 kind: "grouping".into(),
                 detail: format!(
-                    "simultaneous groups in order: ours {ours_seq:?}, reference {theirs_seq:?}"
+                    "simultaneous groups in order: ours {ours_events:?}, reference {theirs_seq:?}"
                 ),
             });
         }
-        grouping = Some((ours_seq, theirs_seq));
+        // (For the grouping readings: what a replacing effect's instructions did as the
+        // effect applied, before the payments, belongs to the step after them, as the
+        // reference has it, its readings 3 and 12.)
+        grouping = Some((sequence([&paid, &replacing, &own]), theirs_seq));
     }
     // Decisions among effects (CR 616.1): chooser and options.
     let mut ref_offered: Vec<(u32, Vec<r::EffectId>)> = out
@@ -1978,7 +2038,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{GroupingShape, N};
+    use super::{GroupingShape, Simultaneous, N};
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2006,57 +2066,108 @@ mod tests {
         v
     }
 
+    /// A group of the events of an instruction of the effect that replaced event `e`.
+    fn instead(e: usize, events: Vec<N>) -> Simultaneous {
+        Simultaneous {
+            instead_of: Some(e),
+            events: sorted(events),
+        }
+    }
+
+    /// A group of the step's own events, or of what followed it.
+    fn own(events: Vec<N>) -> Simultaneous {
+        Simultaneous {
+            instead_of: None,
+            events: sorted(events),
+        }
+    }
+
+    /// The reference's one group with all of `ours`.
+    fn one(ours: &[Simultaneous]) -> Vec<N> {
+        sorted(ours.iter().flat_map(|g| g.events.clone()).collect())
+    }
+
     #[test]
     fn a_grouping_reading_labels_only_its_own_shape() {
         use GroupingShape::*;
         // Underrealm Lich: the chosen card alone into the hand, then the rest.
-        let lich_ours = vec![
-            vec![mv(1, "hand")],
-            vec![mv(2, "graveyard"), mv(3, "graveyard")],
+        let lich = [
+            instead(0, vec![mv(1, "hand")]),
+            instead(0, vec![mv(2, "graveyard"), mv(3, "graveyard")]),
         ];
-        let lich_ref = vec![sorted(vec![
-            mv(1, "hand"),
-            mv(2, "graveyard"),
-            mv(3, "graveyard"),
-        ])];
-        assert!(ChosenThenRest.matches(&lich_ours, &lich_ref));
-        // Not a card put into a hand first: another grouping difference.
-        let split = vec![vec![mv(2, "graveyard")], vec![mv(3, "graveyard")]];
-        let together = vec![sorted(vec![mv(2, "graveyard"), mv(3, "graveyard")])];
-        assert!(!ChosenThenRest.matches(&split, &together));
+        assert!(ChosenThenRest.matches(&lich, &[one(&lich)]));
+        // Not a card put into a hand first, or not both by one replacing effect: another
+        // grouping difference.
+        let lands = [
+            instead(0, vec![mv(2, "graveyard")]),
+            instead(0, vec![mv(3, "graveyard")]),
+        ];
+        assert!(!ChosenThenRest.matches(&lands, &[one(&lands)]));
+        for rest in [
+            own(lich[1].events.clone()),
+            instead(1, lich[1].events.clone()),
+        ] {
+            let apart = [lich[0].clone(), rest];
+            assert!(!ChosenThenRest.matches(&apart, &[one(&apart)]));
+        }
         // The same split, but another group differs too.
-        let mut more = lich_ours.clone();
-        more.push(vec![mv(4, "exile")]);
-        let mut other = lich_ref.clone();
-        other.push(vec![mv(4, "graveyard")]);
-        assert!(!ChosenThenRest.matches(&more, &other));
+        let more = [&lich[..], &[own(vec![mv(4, "exile")])]].concat();
+        assert!(!ChosenThenRest.matches(&more, &[one(&lich), vec![mv(4, "graveyard")]]));
         // Kalitas: its exile and token as it applies, before the other deaths, and one
         // step in the reference.
-        let kalitas_ours = vec![
-            vec![mv(61, "exile")],
-            vec![token()],
-            sorted(vec![mv(60, "graveyard"), mv(63, "graveyard")]),
+        let kalitas = [
+            instead(0, vec![mv(61, "exile")]),
+            instead(0, vec![token()]),
+            own(vec![mv(60, "graveyard"), mv(63, "graveyard")]),
         ];
-        let kalitas_ref = vec![sorted(kalitas_ours.concat())];
-        assert!(OneStep.matches(&kalitas_ours, &kalitas_ref));
+        let kalitas_ref = [one(&kalitas)];
+        assert!(OneStep.matches(&kalitas, &kalitas_ref));
+        // (With every event of the step replaced, too.)
+        assert!(OneStep.matches(&kalitas[..2], &[one(&kalitas[..2])]));
         // A cost paid before the step on both sides, and a draw after it, stay apart.
-        let around = |step: &[Vec<N>]| {
-            let mut v = vec![vec![mv(7, "graveyard")]];
-            v.extend(step.iter().cloned());
-            v.push(vec![mv(8, "hand")]);
-            v
-        };
-        assert!(OneStep.matches(&around(&kalitas_ours), &around(&kalitas_ref)));
-        // The step's other events split apart too: not that reading.
-        let mixed = |a: u32, b: u32| sorted(vec![mv(a, "graveyard"), mv(b, "exile")]);
-        let two_steps = vec![vec![token()], mixed(1, 2), mixed(3, 4)];
-        assert!(!OneStep.matches(&two_steps, &[sorted(two_steps.concat())]));
-        // Nor the reference splitting what ours has together, other events, or a group more.
-        assert!(!OneStep.matches(&kalitas_ref, &kalitas_ours));
-        assert!(!OneStep.matches(&kalitas_ours, &[sorted(vec![mv(61, "exile"), token()])]));
-        let mut more = kalitas_ours.clone();
-        more.push(vec![mv(9, "exile")]);
+        let cost = own(vec![mv(7, "graveyard")]);
+        let draw = own(vec![mv(8, "hand")]);
+        let around = [&[cost.clone()], &kalitas[..], &[draw.clone()]].concat();
+        let around_ref = [
+            cost.events.clone(),
+            kalitas_ref[0].clone(),
+            draw.events.clone(),
+        ];
+        assert!(OneStep.matches(&around, &around_ref));
+        // Two creatures it exiles: an instruction for each.
+        let two = [&kalitas[..2], &[instead(1, vec![mv(62, "exile")])]].concat();
+        assert!(OneStep.matches(&two, &[one(&two)]));
+        // What one instruction does split apart (Lotus Vale's "sacrifice two untapped
+        // lands instead"): not that reading.
+        assert!(!OneStep.matches(&lands, &[one(&lands)]));
+        let vale = [&lands[..], &[own(vec![mv(4, "battlefield")])]].concat();
+        assert!(!OneStep.matches(&vale, &[one(&vale)]));
+        // Nor the step's own events split apart, with or without something replaced in it,
+        // and whatever zones they go to.
+        let deaths = [
+            own(vec![mv(60, "graveyard")]),
+            own(vec![mv(63, "graveyard")]),
+        ];
+        assert!(!OneStep.matches(&deaths, &[one(&deaths)]));
+        let split = [&kalitas[..2], &deaths[..]].concat();
+        assert!(!OneStep.matches(&split, &[one(&split)]));
+        let mixed = |a: u32, b: u32| own(vec![mv(a, "graveyard"), mv(b, "exile")]);
+        let two_steps = [kalitas[1].clone(), mixed(1, 2), mixed(3, 4)];
+        assert!(!OneStep.matches(&two_steps, &[one(&two_steps)]));
+        // An instruction carried out after the step's own events, or a cost paid before
+        // them, that the reference has with them: not that reading either.
+        let after = [kalitas[2].clone(), kalitas[0].clone()];
+        assert!(!OneStep.matches(&after, &[one(&after)]));
+        let paid = [cost, kalitas[2].clone()];
+        assert!(!OneStep.matches(&paid, &[one(&paid)]));
+        // Nor the reference splitting what ours has together, other events, a group more, or
+        // no difference at all.
+        let together = [own(kalitas_ref[0].clone())];
+        let apart: Vec<Vec<N>> = kalitas.iter().map(|g| g.events.clone()).collect();
+        assert!(!OneStep.matches(&together, &apart));
+        assert!(!OneStep.matches(&kalitas, &[one(&kalitas[..2])]));
+        let more = [&kalitas[..], &[own(vec![mv(9, "exile")])]].concat();
         assert!(!OneStep.matches(&more, &kalitas_ref));
-        assert!(!OneStep.matches(&kalitas_ref, &kalitas_ref));
+        assert!(!OneStep.matches(&together, &kalitas_ref));
     }
 }

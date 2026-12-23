@@ -3,7 +3,7 @@
 //! reference's debatable readings. Each runs with the replacement log captured; the
 //! records are compared like any other.
 
-use mtg_engine::ability::LibraryPosition;
+use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
@@ -11,6 +11,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -87,6 +88,48 @@ fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller:
 /// Answers the next choice among replacement effects (CR 616.1) with option `index`.
 fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Replacement, Answer::Index(index));
+}
+
+/// Puts cards on top of `p`'s library, for the draws of a scenario.
+fn stock(t: &mut TestGame, p: PlayerId) {
+    for _ in 0..10 {
+        t.library_top(p, "Forest");
+    }
+}
+
+/// `id` (a 2/2) has 0 toughness from the next check of state-based actions on.
+fn no_toughness(t: &mut TestGame, id: ObjectId) {
+    t.g.objects[id.0 as usize]
+        .counters
+        .insert(counters::MINUS1.into(), 2);
+    t.g.dirty = true;
+}
+
+/// `p` gains control of `id`.
+fn give_control(t: &mut TestGame, id: ObjectId, p: PlayerId) {
+    let mut ctx = mtg_engine::eval::Ctx::new(None, p);
+    ctx.targets = vec![vec![o(id)]];
+    t.g.exec(
+        &Effect::GainControl {
+            what: Sel::Target(0),
+            who: PlayerRef::You,
+            duration: Duration::Permanent,
+        },
+        &mut ctx,
+    );
+    t.settle();
+}
+
+/// Thunder-Thrash Elder (devour 3) and Heart of Yavimaya enter together, with Dryad Arbor
+/// the only creature and the only Forest P0 controls: `first` is whose effect is applied
+/// first (0: the Elder's), and each is given the Arbor if it's offered.
+fn elder_and_heart(t: &mut TestGame, first: usize) {
+    let arbor = t.battlefield(P0, "Dryad Arbor");
+    let elder = t.graveyard(P0, "Thunder-Thrash Elder");
+    let heart = t.graveyard(P0, "Heart of Yavimaya");
+    pick(t, P0, first);
+    t.answer_choose(P0, &[o(arbor)]);
+    enter_together(t, &[elder, heart], P0, None);
 }
 
 pub fn all() -> Vec<Scenario> {
@@ -908,6 +951,133 @@ pub fn all() -> Vec<Scenario> {
             mirrors: "corpus: Black Vise",
             run: |t| {
                 cast(t, P0, "Black Vise", "Island", 1, &[]);
+            },
+        },
+        // ---- losing the game: what replaces it happens with the rest of the check ----
+        Scenario {
+            name: "stunning_reversal_and_everyone_else_losing",
+            mirrors: "CR 104.2a, 704.3: the game is over before the draws",
+            run: |t| {
+                stock(t, P0);
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.g.players[0].life = 0;
+                t.g.players[1].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "stunning_reversal_and_one_of_two_opponents_losing",
+            mirrors: "CR 121.7, 704.3: the draws come after the other player lost",
+            run: |t| {
+                *t = TestGame::new(3);
+                stock(t, P0);
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.battlefield(P1, "Razorkin Needlehead");
+                t.g.players[0].life = 0;
+                t.g.players[1].life = 0;
+                t.settle();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "lichs_mirror_and_a_creature_dying_together",
+            mirrors: "CR 614.6, 704.3: the shuffle and the death are one event",
+            run: |t| {
+                stock(t, P0);
+                t.battlefield(P0, "Lich's Mirror");
+                t.battlefield(P0, "Hill Giant");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                no_toughness(t, bears);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "lichs_mirror_shuffles_leyline_of_the_void_away",
+            mirrors: "CR 614.4: the effects that exist as the check is made apply to all of it",
+            run: |t| {
+                stock(t, P0);
+                t.battlefield(P0, "Lich's Mirror");
+                t.battlefield(P0, "Leyline of the Void");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                no_toughness(t, bears);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "lichs_mirror_shuffles_another_players_mirror_away",
+            mirrors: "CR 614.4: the effects that exist as the check is made apply to all of it",
+            run: |t| {
+                stock(t, P0);
+                stock(t, P1);
+                t.battlefield(P0, "Lich's Mirror");
+                let lent = t.battlefield(P0, "Lich's Mirror");
+                give_control(t, lent, P1);
+                t.g.players[0].life = 0;
+                t.g.players[1].life = 0;
+                t.settle();
+            },
+        },
+        // ---- what can't be chosen as a permanent enters (CR 614.13a) ----
+        Scenario {
+            name: "forest_devoured_before_heart_of_yavimaya_needs_it",
+            mirrors: "enter_choices: an object devoured can't be sacrificed for another entering",
+            run: |t| elder_and_heart(t, 0),
+        },
+        Scenario {
+            name: "forest_sacrificed_for_heart_of_yavimaya_before_the_devourer",
+            mirrors: "enter_choices: an object sacrificed as one enters can't be devoured",
+            run: |t| elder_and_heart(t, 1),
+        },
+        Scenario {
+            name: "mox_diamond_and_a_land_entering_together",
+            mirrors: "enter_choices: a card entering too can't be discarded for it",
+            run: |t| {
+                let mox = t.hand(P0, "Mox Diamond");
+                let arbor = t.hand(P0, "Dryad Arbor");
+                t.answer_yes(P0, true);
+                enter_together(t, &[mox, arbor], P0, None);
+            },
+        },
+        Scenario {
+            name: "mox_diamond_a_land_entering_together_and_another_land",
+            mirrors: "enter_choices: a card entering too can't be discarded for it",
+            run: |t| {
+                let mox = t.hand(P0, "Mox Diamond");
+                let arbor = t.hand(P0, "Dryad Arbor");
+                let forest = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                enter_together(t, &[mox, arbor], P0, None);
+            },
+        },
+        // ---- a copy whose own effect replaces its entering ----
+        Scenario {
+            name: "sculpting_steel_as_a_mox_diamond",
+            mirrors: "CR 616.1c, 614.12: the copied effect replaces the entering of the copy",
+            run: |t| {
+                let mox = t.battlefield(P1, "Mox Diamond");
+                let forest = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(mox)]);
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                cast(t, P0, "Sculpting Steel", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "vesuva_as_a_lotus_vale",
+            mirrors: "CR 616.1c, 614.12: the copied effect replaces the entering of the copy",
+            run: |t| {
+                let vale = t.battlefield(P1, "Lotus Vale");
+                let lands = t.lands(P0, "Island", 3);
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(vale)]);
+                t.answer_choose(P0, &[o(lands[0]), o(lands[1])]);
+                let vesuva = t.hand(P0, "Vesuva");
+                t.play_land(P0, vesuva).unwrap();
+                t.settle();
             },
         },
     ]

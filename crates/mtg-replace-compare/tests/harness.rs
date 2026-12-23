@@ -41,6 +41,11 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "breeding_pool_pay",
         "mox_diamond_discard_with_rest_in_peace",
         "two_devourers_entering_together",
+        "stunning_reversal_and_everyone_else_losing",
+        "stunning_reversal_and_one_of_two_opponents_losing",
+        "lichs_mirror_shuffles_another_players_mirror_away",
+        "sculpting_steel_as_a_mox_diamond",
+        "vesuva_as_a_lotus_vale",
     ] {
         agrees(name);
     }
