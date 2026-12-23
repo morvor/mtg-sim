@@ -321,6 +321,22 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
             }
             let mut times = MANY;
             for sub in &cost.parts {
+                // "Any number of +1/+1 counters from among creatures you control": as many as
+                // there are.
+                if let CostPart::RemoveCountersFromAmong {
+                    kind,
+                    filter,
+                    count,
+                } = sub
+                {
+                    let on = |o: ObjectId| match kind {
+                        Some(k) => g.obj(o).counter(k),
+                        None => g.obj(o).counters.values().sum(),
+                    };
+                    let all: u32 = g.objects_matching(filter, &ctx).into_iter().map(on).sum();
+                    times = times.min(i64::from(all) / g.eval_value(count, &ctx).max(1));
+                    continue;
+                }
                 let filter = match sub {
                     CostPart::Sacrifice { filter, .. }
                     | CostPart::Discard { filter, .. }

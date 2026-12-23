@@ -4,7 +4,7 @@
 //! that could be paid with the rest of the total cost.
 
 use mtg_engine::card::card;
-use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
@@ -199,6 +199,71 @@ fn a_repeatable_sacrifice_that_makes_the_spell_cheaper_is_offered() {
         let bears = left.filter(|id| t.g.obj(**id).chars.name == "Grizzly Bears");
         let sacrificed = if castable { paid } else { 0 };
         assert_eq!(bears.count(), 1 + creatures as usize - sacrificed);
+    }
+}
+
+#[test]
+fn counters_removed_to_make_the_spell_cheaper_are_no_more_than_there_are() {
+    cr!("118.3", "601.2b", "601.2f", "601.2h");
+    ruling!(
+        "Hierophant Bio-Titan",
+        "You can remove any number of counters, even if they won't reduce its cost any further."
+    );
+    supported("Hierophant Bio-Titan");
+    // {10}{G}{G}, {2} less for each +1/+1 counter removed from among creatures you control.
+    // Listed as castable only if removing all there are would make it affordable.
+    for (lands, on, removed, listed, castable) in [
+        (12, [0, 0], 0, true, true),
+        (11, [0, 0], 0, false, false),
+        (10, [1, 0], 1, true, true),
+        (10, [1, 0], 0, true, false),
+        (9, [1, 0], 1, false, false),
+        (6, [2, 1], 3, true, true),
+        (6, [2, 1], 2, true, false),
+        (5, [2, 1], 3, false, false),
+        (2, [4, 3], 7, true, true),
+        (1, [4, 3], 7, false, false),
+        (12, [1, 1], 1, true, true),
+    ] {
+        let what = format!("{lands} lands, {on:?} counters, {removed} removed");
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", lands);
+        let mine = on.map(|n| {
+            let c = t.battlefield(P0, "Grizzly Bears");
+            t.g.add_counters(Entity::Object(c), "+1/+1", n, None);
+            c
+        });
+        // Not another kind of counter, a noncreature's or an opponent's.
+        t.g.add_counters(Entity::Object(mine[0]), "charge", 3, None);
+        let rock = t.battlefield(P0, "Sol Ring");
+        t.g.tap(rock);
+        let theirs = t.battlefield(P1, "Grizzly Bears");
+        for o in [rock, theirs] {
+            t.g.add_counters(Entity::Object(o), "+1/+1", 5, None);
+        }
+        let spell = t.hand(P0, "Hierophant Bio-Titan");
+        t.g.turn.priority = Some(P0);
+        let actions = t.g.legal_actions(P0);
+        let cast = |a: &Action| matches!(a, Action::Cast { card, .. } if *card == spell);
+        assert_eq!(actions.iter().any(cast), listed, "{what}");
+        pay(&mut t, &[Answer::Number(removed as i64)]);
+        assert_eq!(t.cast(P0, spell).try_go().is_ok(), castable, "{what}");
+        if listed {
+            let all = on[0] + on[1];
+            let expected = if all == 0 {
+                vec![]
+            } else {
+                vec![UpTo(Some(all))]
+            };
+            assert_eq!(offers(&t, "counters"), expected, "{what}");
+        }
+        let left: u32 = mine.iter().map(|c| t.counters(*c, "+1/+1")).sum();
+        let gone = if castable { removed } else { 0 };
+        assert_eq!(left, on[0] + on[1] - gone, "{what}");
+        assert_eq!(
+            (t.counters(rock, "+1/+1"), t.counters(theirs, "+1/+1")),
+            (5, 5)
+        );
     }
 }
 
