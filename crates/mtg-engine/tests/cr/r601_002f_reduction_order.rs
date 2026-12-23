@@ -324,8 +324,9 @@ fn announced_halves_are_paid_as_north_star_lets_the_player() {
 
 /// North Star's "For one spell this turn, you may spend mana as though it were mana of any type
 /// to pay that spell's mana cost" covers the half announced for each of its hybrid symbols:
-/// Leyline of the Guildpact ({G/W}{G/U}{B/G}{R/G}) with Defiler of Vigor's {G} less, announced as
-/// {W}{G}{G}{R}, costs {W}{G}{R}, which three Islands pay.
+/// Leyline of the Guildpact ({G/W}{G/U}{B/G}{R/G}) with Defiler of Vigor's {G} less and
+/// Defiler of Flesh's {B} less, announced as {W}{G}{G}, costs {W}{G}{R/G}, which three Islands
+/// pay. (Announced as {B}, its third symbol would have cost nothing.)
 #[test]
 fn north_star_pays_every_half_announced() {
     cr!("601.2b", "601.2f", "609.4b", "601.2h");
@@ -334,22 +335,27 @@ fn north_star_pays_every_half_announced() {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.battlefield(P0, "Defiler of Vigor");
+        t.battlefield(P0, "Defiler of Flesh");
         if star {
             let star = t.battlefield(P0, "North Star");
             t.lands(P0, "Mountain", 4);
             t.activate(P0, star, 0, &[]).unwrap();
             t.resolve_all();
         }
-        t.lands(P0, "Island", 3);
+        let islands = t.lands(P0, "Island", 3);
         let k = t.hand(P0, "Leyline of the Guildpact");
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-        // {G/W}: {G} or {W}; {G/U}: {G} or {U}; {B/G}: {B} or {G}; {R/G}: {R} or {G}.
-        for half in [2, 1, 2, 1] {
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
+        // {G/W}: {G} or {W}; {G/U}: {G} or {U}; {B/G}: {B} or {G}.
+        for half in [2, 1, 2] {
             t.answer(P0, DecisionKind::Option, Answer::Index(half));
         }
         let r = t.cast(P0, k).try_go();
         assert_eq!(r.is_ok(), castable, "North Star {star}: {r:?}");
-        assert_eq!(t.life(P0), if castable { 18 } else { 20 });
+        let tapped = islands.iter().filter(|l| t.g.obj(**l).tapped).count();
+        assert_eq!(tapped, if castable { 3 } else { 0 });
+        assert_eq!(t.life(P0), if castable { 16 } else { 20 });
     }
 }
 
