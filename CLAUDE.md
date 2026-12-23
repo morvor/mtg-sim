@@ -180,7 +180,8 @@ cargo bench -p mtg-engine --bench engine         # benchmarks, baseline in docs/
 # target/new-set/REPORT.md. --offline uses data/ files replaced by hand.
 scripts/new-set.sh
 scripts/new-set.sh --offline
-cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md)
+python3 -I scripts/arena_grp_map.py   # Arena's card ids by printing, from Scryfall, into data/cache/arena-grp-map.tsv
+cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --grp-map data/cache/arena-grp-map.tsv --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md, arena-logs-2.md)
 cargo run --release -p mtg-tools -- layers-diff --stress --games 50 --jobs 2   # layer system vs the clean-room reference crates/mtg-layers-ref (its README: how to run)
 cargo run --release -p mtg-tools -- combat-diff --scenarios --games 50 --jobs 2   # combat vs the clean-room reference crates/mtg-combat-ref (its README: how to run)
 cargo run --release -p mtg-tools -- costs-diff --scenarios --games 200 --jobs 2   # casting/activation costs and payments vs crates/mtg-costs-ref (its README: how to run)

@@ -243,10 +243,14 @@ fn event_object_in_range(g: &Game, p: PlayerId, id: ObjectId, lki: Option<Object
 pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool {
     // A player involved in the event may have just left the game (losing it): use the
     // game state before the event (CR 801.7a).
-    if let Some(p) = info.player {
-        if !was_in_range(g, controller, p) {
-            return false;
-        }
+    // (A "one or more" event's players are all part of it, whichever is recorded first.)
+    if info
+        .player
+        .iter()
+        .chain(&info.players)
+        .any(|p| !was_in_range(g, controller, *p))
+    {
+        return false;
     }
     // The event's object as the trigger condition saw it: where it went, for an ability that
     // doesn't look back in time ("put into a graveyard from anywhere", never a
@@ -295,40 +299,90 @@ pub fn trigger_in_range(g: &Game, t: &PendingTrigger) -> bool {
     if !option_used(g) || exempt_source(g, Some(t.source)) {
         return true;
     }
-    // "Whenever [a creature] becomes blocked": the event is the creature becoming blocked.
-    // The blockers are recorded for reference, but they aren't part of it (unlike
-    // "becomes blocked by a creature"; CR 801.7's example). Likewise for "attacks",
-    // "blocks" and "blocks or becomes blocked": what the creature attacks, the other
-    // attackers, and the creature it blocks or is blocked by aren't part of the event
-    // (interpretation `range-combat-trigger-events`), nor for the other conditions
-    // [`names_only_its_object`] accepts.
+    // Only what the trigger condition names is part of the event. "Whenever [a creature]
+    // becomes blocked" is the creature becoming blocked: the blockers are recorded for
+    // reference, but they aren't part of it (unlike "becomes blocked by a creature"; CR
+    // 801.7's example). See [`unnamed_parties`].
     if let crate::ability::AbilityKind::Triggered(ta) = &t.ability.kind {
-        if names_only_its_object(&ta.trigger, t.event.alternative) {
+        let unnamed = unnamed_parties(&ta.trigger, t.event.alternative);
+        if unnamed != Unnamed::NONE {
             let mut ev = t.event.clone();
-            ev.player = None;
-            ev.other = None;
-            ev.objects.clear();
+            if unnamed.player {
+                ev.player = None;
+                ev.players.clear();
+            }
+            if unnamed.others {
+                ev.other = None;
+                ev.objects.clear();
+            }
+            if unnamed.object {
+                ev.object = None;
+            }
             return event_in_range(g, t.controller, &ev);
         }
     }
     event_in_range(g, t.controller, &t.event)
 }
 
-/// Whether trigger condition `t` names only the object its event is about, not the
-/// other parties the event records (CR 801.7): a creature attacking, blocking or becoming
-/// blocked, also "attacks and isn't blocked" and "attacks alone", and alternatives of
-/// them and qualifiers that don't name another party ("attacks or blocks", "for the first
-/// time each turn", "during your turn"; `range-combat-trigger-events`,
-/// `range-combat-conditions-combined`); a permanent being dealt damage, whose source isn't
-/// part of the event (`range-damage-received-events`). A qualifier with any other
-/// condition ("blocks or becomes blocked by one or more creatures", "attacks a player and
-/// isn't blocked") may name another party, which then stays part of the event. Of
-/// alternatives ("becomes tapped or is dealt damage"), the one the event matched
-/// (`alternative`, `EventInfo::alternative`) decides; with none recorded, every one must
-/// name only its object.
-fn names_only_its_object(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> bool {
-    use crate::ability::{Condition, TriggerCond as T};
-    let names_only = |t: &T| names_only_its_object(t, alternative);
+/// The parties a trigger event records that its trigger condition doesn't name, which
+/// aren't part of the event (CR 801.7).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Unnamed {
+    /// The event's player (`EventInfo::player`, `players`).
+    player: bool,
+    /// The other objects involved (`EventInfo::other`, `objects`).
+    others: bool,
+    /// The event's object itself: one "you lose control of", judged as it was before (CR
+    /// 603.10d, 801.7a), so always within your range, whoever controls it now.
+    object: bool,
+}
+
+impl Unnamed {
+    /// Every party is part of the event.
+    const NONE: Unnamed = Unnamed {
+        player: false,
+        others: false,
+        object: false,
+    };
+
+    /// Those neither of two conditions names.
+    fn and(self, o: Unnamed) -> Unnamed {
+        Unnamed {
+            player: self.player && o.player,
+            others: self.others && o.others,
+            object: self.object && o.object,
+        }
+    }
+}
+
+/// The parties of its event that trigger condition `t` doesn't name (CR 801.7):
+///
+/// * A creature attacking, blocking or becoming blocked, also "attacks and isn't blocked"
+///   and "attacks alone": the condition names the creature alone, not what it attacks, the
+///   other attackers, or the creature it blocks or is blocked by
+///   (`range-combat-trigger-events`, `range-combat-conditions-combined`).
+/// * A permanent being dealt damage: the permanent alone, not the source
+///   (`range-damage-received-events`).
+/// * A player being dealt damage: the player, not the source
+///   (`range-player-damage-events`).
+/// * A permanent entering: the permanent alone, not the player it enters under, unless the
+///   condition names its controller ("enters under an opponent's control"); a battle is
+///   within range through its protector too, CR 801.2d
+///   (`entering-event-includes-its-controller-for-range`).
+/// * A permanent becoming tapped, being turned face up, having counters removed or being
+///   lost control of: the permanent alone, not the player who did it, unless the condition
+///   names that player ("whenever you tap ...": the `PlayerMatches` below).
+///
+/// Likewise for alternatives of them and qualifiers that don't name another party
+/// ("attacks or blocks", "for the first time each turn", "during your turn"). A qualifier
+/// with any other condition ("blocks or becomes blocked by one or more creatures", "attacks
+/// a player and isn't blocked") may name another party, so every party stays part of the
+/// event. Of alternatives ("becomes tapped or is dealt damage"), the one the event matched
+/// (`alternative`, `EventInfo::alternative`) decides; with none recorded, a party is left
+/// out only if no alternative names it.
+fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> Unnamed {
+    use crate::ability::{Condition, PlayerRef, TriggerCond as T, Value};
+    let inner = |t: &T| unnamed_parties(t, alternative);
     match t {
         T::Attacks(_)
         | T::Blocks(_)
@@ -336,11 +390,45 @@ fn names_only_its_object(t: &crate::ability::TriggerCond, alternative: Option<u8
         | T::BlocksOrBecomesBlocked(_)
         | T::AttacksUnblocked(_)
         | T::AttacksAlone(_)
-        | T::IsDealtDamage { .. } => true,
+        | T::IsDealtDamage { .. } => Unnamed {
+            player: true,
+            others: true,
+            object: false,
+        },
+        T::PlayerDealtDamage { .. } => Unnamed {
+            player: false,
+            others: true,
+            object: false,
+        },
+        // (The objects of a "one or more" batch are the permanents that entered.)
+        T::EntersBattlefield(f)
+        | T::ZoneChange {
+            filter: f,
+            to: Some(crate::ability::ZoneKind::Battlefield),
+            ..
+        } => Unnamed {
+            player: !names_a_controller(f),
+            others: false,
+            object: false,
+        },
+        // (The player is the one who tapped it, turned it face up or removed the counters, or
+        // who gained control of it.)
+        T::BecomesTapped(_)
+        | T::CountersRemoved { .. }
+        | T::TurnedFaceUp(_)
+        | T::LoseControl(_) => Unnamed {
+            player: true,
+            others: false,
+            object: matches!(t, T::LoseControl(_)),
+        },
         // (The outermost list's index: a list inside an alternative needs every one.)
         T::AnyOf(v) => match alternative.and_then(|i| v.get(i as usize)) {
-            Some(matched) => names_only_its_object(matched, None),
-            None => !v.is_empty() && v.iter().all(|c| names_only_its_object(c, None)),
+            Some(matched) => unnamed_parties(matched, None),
+            None => v
+                .iter()
+                .map(|c| unnamed_parties(c, None))
+                .reduce(Unnamed::and)
+                .unwrap_or(Unnamed::NONE),
         },
         T::Batched { trigger, .. }
         | T::FirstTimeEachTurn(trigger)
@@ -348,10 +436,47 @@ fn names_only_its_object(t: &crate::ability::TriggerCond, alternative: Option<u8
         | T::UntilYourNextTurn(trigger)
         | T::ThisCombat(trigger)
         | T::ForAsLongAs(trigger, _)
-        | T::Noncombat(trigger) => names_only(trigger),
-        T::Where { trigger, cond } => {
-            matches!(cond, Condition::YourTurn | Condition::NotYourTurn) && names_only(trigger)
-        }
+        | T::Noncombat(trigger) => inner(trigger),
+        T::Where { trigger, cond } => match cond {
+            Condition::YourTurn | Condition::NotYourTurn => inner(trigger),
+            // "Is dealt 3 or more damage" (but not "attacks with three or more creatures").
+            Condition::Compare(Value::EventAmount, _, Value::Const(_))
+                if is_dealt_damage(trigger) =>
+            {
+                inner(trigger)
+            }
+            // "Damage is dealt to one of the chosen players" (Sower of Discord) names the
+            // event's player.
+            Condition::PlayerMatches(PlayerRef::TriggerPlayer, _) => inner(trigger).and(Unnamed {
+                player: false,
+                others: is_dealt_damage(trigger),
+                object: true,
+            }),
+            _ => Unnamed::NONE,
+        },
+        _ => Unnamed::NONE,
+    }
+}
+
+/// Whether a trigger condition is about damage a permanent or player is dealt.
+fn is_dealt_damage(t: &crate::ability::TriggerCond) -> bool {
+    use crate::ability::TriggerCond as T;
+    match t {
+        T::IsDealtDamage { .. } | T::PlayerDealtDamage { .. } => true,
+        T::Batched { trigger, .. } | T::Noncombat(trigger) => is_dealt_damage(trigger),
+        _ => false,
+    }
+}
+
+/// Whether a filter names the player who controls the object ("a creature an opponent
+/// controls", "enters under an opponent's control"; "a creature you don't control" names
+/// only you).
+fn names_a_controller(f: &crate::ability::Filter) -> bool {
+    use crate::ability::{Filter as F, PlayerRel};
+    match f {
+        F::ControlledBy(r) => !matches!(r, PlayerRel::Any | PlayerRel::NotYou),
+        F::ControllerMatches(_) | F::ControlledByPlayer(_) => true,
+        F::And(v) | F::Or(v) => v.iter().any(names_a_controller),
         _ => false,
     }
 }

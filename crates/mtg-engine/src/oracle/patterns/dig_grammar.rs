@@ -889,7 +889,9 @@ fn put_this_way(c: &str) -> Option<Condition> {
             | "you put no cards into your hand this way"
             | "you didn't put a card into your hand"
     ) {
-        return Some(Condition::Not(Box::new(Condition::PrevHappened)));
+        return Some(Condition::Not(Box::new(Condition::PutThisWay(
+            ZoneKind::Hand,
+        ))));
     }
     let desc = c
         .strip_prefix("you put ")?

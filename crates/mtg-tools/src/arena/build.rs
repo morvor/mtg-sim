@@ -4,20 +4,28 @@
 //! * **real**: the card itself (mapped, in our card data, a paper card, fully compiled, its
 //!   face known, nothing on it that a placed card can't reproduce), or
 //! * a **proxy**: an object with Arena's current card types, subtypes, supertypes, colors
-//!   and power/toughness and no abilities. It counts for others ("for each creature you
-//!   control") but its own abilities are missing, so it is never compared.
+//!   and power/toughness, and no abilities but the keywords we know Arena's numbers of. It
+//!   counts for others ("for each creature you control") but its own abilities are missing,
+//!   so it is never compared.
 //!
 //! A proxy's static abilities are missing from our game. Arena lists the continuous effects
 //! applying to objects as persistent `LayeredEffect` annotations naming the effect's
 //! source (`affectorId`) and the objects it applies to. An effect whose source isn't a
 //! real permanent (a proxy, a resolved spell or ability, an emblem, ...) is one our game
-//! doesn't have: a power/toughness-only effect makes the objects it applies to *uncertain*
-//! (not compared), any other effect (abilities, types, text, control) turns them into
-//! proxies, and so on until nothing changes.
+//! doesn't have. When the record tells what it does (so much power and toughness, a keyword
+//! we know, no abilities any more), an effect of ours stands in for it. When it only tells
+//! that the power/toughness changes, the objects it applies to are *uncertain* (their
+//! power/toughness is Arena's, and isn't compared). Any other effect (types, text, colors,
+//! other abilities) turns them into proxies, and so on until nothing changes.
 
 use super::cards::{CardMap, Via};
-use super::state::{obj, ArenaState};
+use super::state::{obj, Annotation, ArenaState};
+use mtg_engine::ability::{
+    Ability, AbilityDef, AbilityKind, Duration, Modification, Value as Amount,
+};
 use mtg_engine::card::{CardDb, CardDef, Layout};
+use mtg_engine::game::{Affected, ContinuousEffect};
+use mtg_engine::keywords::{Keyword, KeywordKind};
 use mtg_engine::object::{Characteristics, FaceState, ObjKind, Zone};
 use mtg_engine::testing::{filler_card, TestGame};
 use mtg_engine::turn::Step;
@@ -48,7 +56,7 @@ pub enum Placed {
 }
 
 impl Placed {
-    /// Built from Arena's own characteristics (a vanilla token): comparing them would
+    /// Built from Arena's own characteristics (an unchanged token): comparing them would
     /// compare Arena with itself.
     pub fn derived(&self) -> bool {
         matches!(
@@ -59,6 +67,77 @@ impl Placed {
             } | Placed::Real { copy: true, .. }
         )
     }
+}
+
+/// Arena's numbers for plain keyword abilities (the `grpId` of an entry of an object's
+/// `uniqueAbilities`, the `grpid` of an `AddAbility` annotation). Each was read off the
+/// recorded cards: cards printed with the keyword have the number, and the other cards
+/// seen with it were being given the keyword.
+pub fn keyword_of(ability: u32) -> Option<KeywordKind> {
+    KEYWORDS
+        .iter()
+        .find(|(n, _)| *n == ability)
+        .map(|(_, k)| *k)
+}
+
+const KEYWORDS: [(u32, KeywordKind); 18] = [
+    (1, KeywordKind::Deathtouch),
+    (2, KeywordKind::Defender),
+    (3, KeywordKind::DoubleStrike),
+    (6, KeywordKind::FirstStrike),
+    (7, KeywordKind::Flash),
+    (8, KeywordKind::Flying),
+    (9, KeywordKind::Haste),
+    (10, KeywordKind::Hexproof),
+    (12, KeywordKind::Lifelink),
+    (13, KeywordKind::Reach),
+    (14, KeywordKind::Trample),
+    (15, KeywordKind::Vigilance),
+    (74, KeywordKind::Changeling),
+    (104, KeywordKind::Indestructible),
+    (137, KeywordKind::Prowess),
+    (142, KeywordKind::Menace),
+    (171, KeywordKind::Mentor),
+    (175, KeywordKind::Riot),
+];
+
+fn keyword_ability(k: KeywordKind) -> Ability {
+    AbilityDef::new(AbilityKind::Keyword(Keyword::new(k)), format!("{k:?}"))
+}
+
+/// Arena's numbers of the abilities an object has now (0 for an entry without one): its
+/// printed ones, less what it lost, and those it was given.
+pub fn ability_numbers(o: &Value) -> Vec<u32> {
+    let list = o.get("uniqueAbilities").or_else(|| o.get("abilities"));
+    list.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            // `{"id", "grpId"}`, or the number itself in older logs.
+            let id = a.get("grpId").unwrap_or(a).as_u64();
+            id.and_then(|x| u32::try_from(x).ok()).unwrap_or(0)
+        })
+        .collect()
+}
+
+/// Whether an object's every ability is one of [`keyword_of`]'s.
+fn only_keywords(o: &Value) -> bool {
+    (ability_numbers(o).into_iter()).all(|n| keyword_of(n).is_some())
+}
+
+/// What's known of one Arena object's place in our game (see [`classify`]).
+#[derive(Default)]
+pub struct Classes {
+    /// Battlefield objects, real or proxy.
+    pub placed: BTreeMap<u32, Placed>,
+    /// Real permanents whose power/toughness an effect we don't have changes, by how much
+    /// the record doesn't say.
+    pub uncertain_pt: BTreeMap<u32, Reason>,
+    /// What effects we don't have, but can stand in for, do to real permanents.
+    pub given: BTreeMap<u32, Vec<Modification>>,
+    /// Permanents whose controller a static ability of a permanent we have decides (an
+    /// Aura's "you control enchanted creature").
+    pub controlled: BTreeSet<u32>,
 }
 
 /// Our game built from an Arena state.
@@ -142,6 +221,47 @@ pub fn norm_subtype(s: &str) -> String {
         .collect()
 }
 
+/// Arena's subtypes of an object as today's card data has them, for a log of a client older
+/// than an update of the creature types, and whether that changed anything. `ours` are our
+/// subtypes of it.
+///
+/// * Viashino became Lizard (and Cephalid Octopus) with Modern Horizons 3 (June 2024), Hound
+///   became Dog with Core Set 2021 (June 2020): the old types no longer exist, so a record
+///   having one is always older.
+/// * Sharks were Fish until Ikoria (April 2020), and 23 cards became Rangers and three Bards
+///   with Adventures in the Forgotten Realms (July 2021). Fish still exists and a missing
+///   Ranger could be a real difference, so these count only in the 2018-19 protocol
+///   ([`ArenaState::older`]).
+pub fn update_subtypes(
+    theirs: &BTreeSet<String>,
+    ours: &BTreeSet<String>,
+    old_protocol: bool,
+) -> (BTreeSet<String>, bool) {
+    let mut out: BTreeSet<String> = theirs
+        .iter()
+        .map(|t| match t.as_str() {
+            "viashino" => "lizard",
+            "cephalid" => "octopus",
+            "hound" => "dog",
+            "fish" if old_protocol && ours.contains("shark") && !ours.contains("fish") => "shark",
+            t => t,
+        })
+        .map(str::to_string)
+        .collect();
+    if old_protocol {
+        for t in ["ranger", "bard"] {
+            if ours.contains(t) {
+                out.insert(t.into());
+            }
+        }
+    }
+    let changed = out != *theirs;
+    (out, changed)
+}
+
+/// How Arena lists "every creature type" (changeling) among an object's subtypes.
+const EVERY_CREATURE_TYPE: &str = "allcreaturetypes";
+
 /// Arena's characteristics of an object.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ArenaChars {
@@ -149,6 +269,8 @@ pub struct ArenaChars {
     pub supertypes: BTreeSet<String>,
     pub subtypes: BTreeSet<String>,
     pub colors: BTreeSet<String>,
+    /// The keywords it has, of those whose numbers we know ([`keyword_of`]).
+    pub keywords: BTreeSet<String>,
     pub power: Option<i64>,
     pub toughness: Option<i64>,
 }
@@ -164,13 +286,22 @@ pub fn arena_chars(o: &Value) -> ArenaChars {
             .map(|s| norm_subtype(s))
             .collect(),
         colors: obj::strs(o, "color", "CardColor_").into_iter().collect(),
+        keywords: ability_numbers(o)
+            .into_iter()
+            .filter_map(keyword_of)
+            .map(|k| format!("{k:?}"))
+            .collect(),
         power: obj::stat(o, "power"),
         toughness: obj::stat(o, "toughness"),
     }
 }
 
-/// A proxy's definition: Arena's current characteristics, no abilities.
+/// A proxy's definition: Arena's current characteristics, no abilities but known keywords.
 fn proxy_def(o: &Value) -> Arc<CardDef> {
+    Arc::new(CardDef::custom(proxy_chars(o)))
+}
+
+fn proxy_chars(o: &Value) -> Characteristics {
     let mut ch = Characteristics {
         name: format!("Arena proxy {}", obj::u(o, "instanceId").unwrap_or(0)).into(),
         rules_text: Arc::from(""),
@@ -187,7 +318,11 @@ fn proxy_def(o: &Value) -> Arc<CardDef> {
         }
     }
     for s in obj::strs(o, "subtypes", "SubType_") {
-        ch.subtypes.push(s.replace('_', " ").into());
+        if norm_subtype(&s) == EVERY_CREATURE_TYPE {
+            ch.all_creature_types = true;
+        } else {
+            ch.subtypes.push(s.replace('_', " ").into());
+        }
     }
     for c in obj::strs(o, "color", "CardColor_") {
         if let Some(c) = color(&c) {
@@ -198,10 +333,13 @@ fn proxy_def(o: &Value) -> Arc<CardDef> {
         ch.power = Some(obj::num(obj::stat(o, "power").unwrap_or(0)));
         ch.toughness = Some(obj::num(obj::stat(o, "toughness").unwrap_or(0)));
     }
+    ch.abilities = (ability_numbers(o).into_iter().filter_map(keyword_of))
+        .map(keyword_ability)
+        .collect();
     if let Some(l) = obj::stat(o, "loyalty") {
         ch.loyalty = Some(obj::num(l));
     }
-    Arc::new(CardDef::custom(ch))
+    ch
 }
 
 /// Layouts whose state on the battlefield (face, level, prototype, door) a placed card
@@ -302,6 +440,7 @@ pub fn only_counter_kind(def: &CardDef) -> Option<String> {
         "five",
         "x",
         "+1/+1",
+        "-1/-1",
         "loyalty",
         "many",
         "all",
@@ -327,11 +466,12 @@ pub fn only_counter_kind(def: &CardDef) -> Option<String> {
     }
 }
 
-/// Whether an annotation modifies an object's power/toughness (an effect or counters).
-fn modifies_pt(s: &ArenaState, id: u32) -> bool {
-    s.persistent
-        .values()
-        .any(|a| (a.is("ModifiedPower") || a.is("ModifiedToughness")) && a.affected.contains(&id))
+/// Whether an annotation modifies an object's characteristics (an effect or counters).
+pub fn modified(s: &ArenaState, id: u32) -> bool {
+    s.persistent.values().any(|a| {
+        (is_effect(a) || a.is("ModifiedPower") || a.is("ModifiedToughness"))
+            && a.affected.contains(&id)
+    })
 }
 
 /// How a battlefield object is placed.
@@ -383,19 +523,23 @@ fn identify(s: &ArenaState, id: u32, o: &Value, cards: &CardMap) -> Placed {
             }
         }
     }
-    if token && abilities == 0 && !modifies_pt(s, id) {
-        // A token with no abilities and nothing changing its power/toughness: Arena's
-        // characteristics are its own.
-        let def = proxy_def(o);
+    // A token with no abilities but keywords. Arena's characteristics are its own unless
+    // something changes them; then its own are those it was seen with when nothing did.
+    let own = match modified(s, id) {
+        false => Some((o, Via::Vanilla)),
+        true => (obj::grp(o).and_then(|g| cards.tokens.get(&g)?.as_deref()))
+            .map(|own| (own, Via::KnownToken)),
+    };
+    if let Some((own, via)) = own.filter(|(own, _)| token && only_keywords(own)) {
         return Placed::Real {
             name: format!(
                 "{}/{} {} token",
-                obj::stat(o, "power").unwrap_or(0),
-                obj::stat(o, "toughness").unwrap_or(0),
+                obj::stat(own, "power").unwrap_or(0),
+                obj::stat(own, "toughness").unwrap_or(0),
                 subs.join(" ")
             ),
-            via: Via::Vanilla,
-            def,
+            via,
+            def: proxy_def(own),
             back: false,
             copy: false,
         };
@@ -435,18 +579,64 @@ pub fn is_effect(a: &super::state::Annotation) -> bool {
         })
 }
 
-/// Annotation types of a layered effect that only change power/toughness.
-fn pt_only(types: &[String]) -> bool {
-    types.iter().all(|t| {
-        matches!(
-            t.as_str(),
-            "ModifiedPower" | "ModifiedToughness" | "LayeredEffect"
-        )
-    })
+/// What an effect we don't have does to the object `on`, when a rebuilt permanent can
+/// carry it: give keywords we know, take all abilities away, change power/toughness, change
+/// its controller (it is placed under the control of the player Arena says).
+struct Carried {
+    mods: Vec<Modification>,
+    /// It changes the power/toughness, and the record doesn't say by how much.
+    uncertain_pt: bool,
 }
 
-/// Which battlefield objects are real, and which real ones have uncertain P/T.
-pub fn classify(s: &ArenaState, cards: &CardMap) -> (BTreeMap<u32, Placed>, BTreeMap<u32, Reason>) {
+/// `None` when a permanent the effect applies to can't be rebuilt. A `LayeredEffect`
+/// without any of the types that say what it changes is Arena's mark of a merged
+/// permanent (mutate, CR 731).
+fn carried(s: &ArenaState, a: &Annotation, on: u32) -> Option<Carried> {
+    let mut mods = Vec::new();
+    let mut uncertain_pt = false;
+    let mut control = false;
+    for t in &a.types {
+        match t.as_str() {
+            "LayeredEffect" | "ModifiedPower" | "ModifiedToughness" => {}
+            "ControllerChanged" => control = true,
+            "AddAbility" => {
+                for v in a.details.get("grpid").filter(|v| !v.is_empty())? {
+                    let k = keyword_of(u32::try_from(v.as_u64()?).ok()?)?;
+                    mods.push(Modification::AddAbility(keyword_ability(k)));
+                }
+            }
+            // The detail named by the object's id says which abilities it lost.
+            "RemoveAbility" => match a.details.get(&on.to_string())?.as_slice() {
+                [v] if v.as_str() == Some("all") => mods.push(Modification::RemoveAllAbilities),
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    if a.is("ModifiedPower") || a.is("ModifiedToughness") {
+        let by = s.effect_number(a).and_then(|e| s.pt_changes.get(&(e, on)));
+        match by {
+            Some(Some((p, t))) => mods.push(Modification::ModifyPT(
+                Amount::c(obj::num(*p)),
+                Amount::c(obj::num(*t)),
+            )),
+            _ => uncertain_pt = true,
+        }
+    }
+    (control || uncertain_pt || !mods.is_empty()).then_some(Carried { mods, uncertain_pt })
+}
+
+/// Arena's numbers for counter kinds this tool places (`counter_type`), other than loyalty.
+fn counter_kind(n: i64) -> Option<&'static str> {
+    match n {
+        1 => Some(counters::PLUS1),
+        2 => Some(counters::MINUS1),
+        _ => None,
+    }
+}
+
+/// Which battlefield objects are real, and what effects we don't have do to the real ones.
+pub fn classify(s: &ArenaState, cards: &CardMap) -> Classes {
     let mut placed = BTreeMap::new();
     for id in s.battlefield() {
         let o = &s.objects[&id];
@@ -462,30 +652,27 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> (BTreeMap<u32, Placed>, BTre
     for a in s.persistent.values() {
         if a.is("Counter") {
             let kind = a.int("counter_type").unwrap_or(0);
-            if !matches!(kind, 1 | 7) && (a.is("ModifiedPower") || a.is("ModifiedToughness")) {
+            if counter_kind(kind).is_none()
+                && kind != 7
+                && (a.is("ModifiedPower") || a.is("ModifiedToughness"))
+            {
                 for x in &a.affected {
                     uncertain.insert(*x, format!("counter type {kind}"));
                 }
             }
         }
     }
+    let mut given;
     loop {
         let mut changed = false;
+        given = BTreeMap::<u32, Vec<Modification>>::new();
         for a in s.persistent.values() {
             if !is_effect(a) {
                 continue;
             }
             // A real permanent's static ability (not an effect a spell or ability of it
             // created as it resolved).
-            // Arena names the ability whose resolution created an effect
-            // (`sourceAbilityGRPID`); a static ability's effect has none (checked on the
-            // logs with `LayeredEffectCreated` annotations: every effect created by an
-            // ability resolving had it, no static's had it).
-            let resolved = a.details.contains_key("sourceAbilityGRPID")
-                || a.int("effect_id")
-                    .and_then(|e| s.effect_resolved.get(&(e as u32)))
-                    .copied()
-                    .unwrap_or(false);
+            let resolved = s.resolved_effect(a);
             let src_real = !resolved
                 && a.affector
                     .is_some_and(|x| matches!(placed.get(&x), Some(Placed::Real { .. })));
@@ -496,8 +683,11 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> (BTreeMap<u32, Placed>, BTre
                 let Some(Placed::Real { name, .. }) = placed.get(x) else {
                     continue;
                 };
-                if pt_only(&a.types) {
-                    if !uncertain.contains_key(x) {
+                if let Some(c) = carried(s, a, *x) {
+                    if !c.mods.is_empty() {
+                        given.entry(*x).or_default().extend(c.mods);
+                    }
+                    if c.uncertain_pt && !uncertain.contains_key(x) {
                         let why = if resolved {
                             "P/T effect of a resolved spell or ability"
                         } else {
@@ -519,8 +709,34 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> (BTreeMap<u32, Placed>, BTre
             break;
         }
     }
-    uncertain.retain(|id, _| matches!(placed.get(id), Some(Placed::Real { .. })));
-    (placed, uncertain)
+    let real = |id: &u32| matches!(placed.get(id), Some(Placed::Real { .. }));
+    uncertain.retain(|id, _| real(id));
+    given.retain(|id, _| real(id));
+    // A permanent with riot that gives itself haste chose it over a +1/+1 counter as it
+    // entered (CR 702.136a); one we place didn't choose.
+    for a in s.persistent.values().filter(|a| a.is("AddAbility")) {
+        for x in a.affected.iter().filter(|x| a.affector == Some(**x)) {
+            let Some(Placed::Real { def, .. }) = placed.get(x) else {
+                continue;
+            };
+            if def.faces[0].chars.has_keyword(KeywordKind::Riot) {
+                if let Some(c) = carried(s, a, *x) {
+                    given.entry(*x).or_default().extend(c.mods);
+                }
+            }
+        }
+    }
+    let controlled = (s.persistent.values())
+        .filter(|a| a.is("ControllerChanged") && !s.resolved_effect(a))
+        .filter(|a| a.affector.is_some_and(|x| real(&x)))
+        .flat_map(|a| a.affected.iter().copied())
+        .collect();
+    Classes {
+        placed,
+        uncertain_pt: uncertain,
+        given,
+        controlled,
+    }
 }
 
 /// The most objects a zone we place (library, hand, graveyard, exile, battlefield) may
@@ -550,7 +766,12 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
         .and_then(seat_player)
         .ok_or("no active player")?;
     let step = step_of(&s.turn.step_name()).ok_or("unknown step")?;
-    let (placed, uncertain_pt) = classify(s, cards);
+    let Classes {
+        placed,
+        uncertain_pt,
+        given,
+        controlled,
+    } = classify(s, cards);
     let mut t = TestGame::new(2);
     t.g.logging = false;
     let turn = s.turn.turn_number.clamp(1, obj::LIMIT as u32);
@@ -620,7 +841,12 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
             Placed::Real { def, back, .. } => (def.clone(), *back),
             Placed::Proxy { .. } => (proxy_def(o), false),
         };
-        let x = t.place_def(controller, def.clone(), Zone::Battlefield);
+        // Our own effect has to give it to the player who controls it, which is compared.
+        let under = match controlled.contains(id) {
+            true => owner,
+            false => controller,
+        };
+        let x = t.place_def(under, def.clone(), Zone::Battlefield);
         let g = &mut t.g;
         let ob = &mut g.objects[x.0 as usize];
         if back {
@@ -634,6 +860,7 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
         ob.tapped = obj::flag(o, "isTapped");
         ob.damage = obj::count(o.get("damage").and_then(Value::as_i64).unwrap_or(0));
         ob.summoning_sick = obj::flag(o, "hasSummoningSickness");
+        ob.entered_turn = if s.entered_this_turn(*id) { turn } else { 0 };
         ob.counters.clear();
         if let Some(l) = obj::stat(o, "loyalty") {
             if ob.chars.is(CardType::Planeswalker) || ob.base.is(CardType::Planeswalker) {
@@ -651,14 +878,29 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
                     continue;
                 };
                 let kind = match (a.int("counter_type"), p) {
-                    (Some(1), _) => Some(counters::PLUS1.to_string()),
-                    // Loyalty is placed from the object's `loyalty`.
-                    (Some(7), _) => None,
+                    (Some(k), _) if counter_kind(k).is_some() => {
+                        counter_kind(k).map(str::to_string)
+                    }
+                    // Loyalty is placed from the object's `loyalty`, which Arena leaves out
+                    // while a planeswalker is only a creature (Kaito, Bane of Nightmares).
+                    (Some(7), _) => obj::stat(&s.objects[x], "loyalty")
+                        .is_none()
+                        .then(|| counters::LOYALTY.to_string()),
                     (_, Placed::Real { def, .. }) => only_counter_kind(def),
                     _ => None,
                 };
                 if let Some(k) = kind {
                     t.g.objects[our.0 as usize].counters.insert(k.into(), n);
+                }
+            }
+        }
+        if a.is("Designation") {
+            for p in a.affected.iter().filter_map(|x| seat_player(*x)) {
+                match a.int("DesignationType") {
+                    Some(2) => t.g.monarch = Some(p),
+                    Some(5) => t.g.players[p.idx()].has_citys_blessing = true,
+                    Some(21) => t.g.players[p.idx()].speed = a.int("value").map(obj::count),
+                    _ => {}
                 }
             }
         }
@@ -691,19 +933,105 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
             t.g.objects[src_o.0 as usize].attached_to = Some(to);
         }
     }
+    for (x, mods) in given {
+        // One effect each, in the order Arena numbers them.
+        for m in mods {
+            push_effect(&mut t, ours[&x], vec![m]);
+        }
+    }
     t.g.dirty = true;
     t.set_step(active, step);
     t.g.turn.priority = s.turn.priority.and_then(seat_player).or(Some(active));
     t.g.events.clear();
     t.g.recompute();
     let arena_of = ours.iter().map(|(a, o)| (*o, *a)).collect();
-    Ok(Built {
+    let mut b = Built {
         t,
         ours,
         arena_of,
         placed,
         uncertain_pt,
-    })
+    };
+    if s.export {
+        b.take_arena_keywords(s);
+    }
+    b.take_arena_pt(s);
+    Ok(b)
+}
+
+/// A continuous effect on one permanent until end of turn, standing in for one Arena has
+/// and we don't.
+fn push_effect(t: &mut TestGame, on: ObjectId, mods: Vec<Modification>) {
+    let id = t.g.new_effect_id();
+    let timestamp = t.g.new_timestamp();
+    let controller = t.g.obj(on).controller;
+    let created_turn = t.g.turn.number;
+    t.g.effects.push(ContinuousEffect {
+        id,
+        source: None,
+        controller,
+        timestamp,
+        duration: Duration::EndOfTurn,
+        affected: Affected::Objects(vec![on]),
+        mods,
+        layer1: None,
+        created_turn,
+    });
+    t.g.dirty = true;
+}
+
+impl Built {
+    /// Gives each creature whose power/toughness our game can't work out (a proxy, whose
+    /// counters and effects are in Arena's numbers already, or a real one an effect changes
+    /// by an unknown amount) the power/toughness Arena shows. Neither is compared, but other
+    /// permanents may depend on it, and it is the damage dealt.
+    pub fn take_arena_pt(&mut self, s: &ArenaState) {
+        // One's may depend on another's: until nothing changes, within reason.
+        for _ in 0..4 {
+            let mut settled = true;
+            for (id, p) in &self.placed {
+                let on = self.ours[id];
+                if !(matches!(p, Placed::Proxy { .. }) || self.uncertain_pt.contains_key(id))
+                    || !self.t.g.obj(on).is_creature()
+                {
+                    continue;
+                }
+                let want = |k: &str| obj::num(obj::stat(&s.objects[id], k).unwrap_or(0));
+                let o = self.t.g.obj(on);
+                let (dp, dt) = (want("power") - o.power(), want("toughness") - o.toughness());
+                if (dp, dt) != (0, 0) {
+                    let by = Modification::ModifyPT(Amount::c(dp), Amount::c(dt));
+                    push_effect(&mut self.t, on, vec![by]);
+                    self.t.g.recompute();
+                    settled = false;
+                }
+            }
+            if settled {
+                break;
+            }
+        }
+    }
+
+    /// Gives each real permanent the keywords it has in a 17lands export and not in our
+    /// game: the export doesn't tell which effects give abilities.
+    fn take_arena_keywords(&mut self, s: &ArenaState) {
+        for (id, p) in &self.placed {
+            if !matches!(p, Placed::Real { .. }) {
+                continue;
+            }
+            let on = self.ours[id];
+            for k in ability_numbers(&s.objects[id])
+                .into_iter()
+                .filter_map(keyword_of)
+            {
+                if !self.t.g.obj(on).has_keyword(k) {
+                    let gives = Modification::AddAbility(keyword_ability(k));
+                    push_effect(&mut self.t, on, vec![gives]);
+                    self.t.g.recompute();
+                }
+            }
+        }
+    }
 }
 
 /// Our characteristics of an object, in Arena's vocabulary.
@@ -723,8 +1051,18 @@ pub fn our_chars(t: &TestGame, id: ObjectId) -> ArenaChars {
         .filter(|t| c.supertypes.contains(*t))
         .map(|t| format!("{t:?}"))
         .collect(),
-        subtypes: c.subtypes.iter().map(|s| norm_subtype(s)).collect(),
+        subtypes: (c.subtypes.iter().map(|s| norm_subtype(s)))
+            .chain(
+                c.all_creature_types
+                    .then(|| EVERY_CREATURE_TYPE.to_string()),
+            )
+            .collect(),
         colors: c.colors.iter().map(|c| format!("{c:?}")).collect(),
+        keywords: (c.abilities.iter().filter_map(|a| a.keyword()))
+            // Arena numbers "hexproof from [quality]" apart.
+            .filter(|k| k.filter.is_none() && KEYWORDS.iter().any(|(_, x)| *x == k.kind))
+            .map(|k| format!("{:?}", k.kind))
+            .collect(),
         power: c.power.map(|_| o.power() as i64),
         toughness: c.toughness.map(|_| o.toughness() as i64),
     }

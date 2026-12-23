@@ -1030,7 +1030,7 @@ fn attack_restrictions_ok(
 }
 
 /// Whether `creature` could be declared as an attacker: in some declaration that disobeys no
-/// restriction (CR 508.1c) and whose costs are `payable`. A creature that can't attack alone,
+/// restriction (CR 508.1c) and whose costs are `acceptable`. A creature that can't attack alone,
 /// or unless others attack, needs companions that could attack with it (Mogg Flunkies,
 /// Orcish Conscripts, Scarred Puma).
 fn in_some_declaration(
@@ -1038,7 +1038,7 @@ fn in_some_declaration(
     options: &[(ObjectId, Vec<Entity>)],
     rules: &AttackRules,
     creature: ObjectId,
-    payable: impl Fn(&[(ObjectId, Entity)]) -> bool,
+    acceptable: impl Fn(&[(ObjectId, Entity)]) -> bool,
 ) -> bool {
     /// Adds up to `left` of `others` to `decl` until it's a legal declaration.
     fn extend(
@@ -1065,7 +1065,7 @@ fn in_some_declaration(
         })
     }
     let legal = |decl: &[(ObjectId, Entity)]| {
-        attack_restrictions_ok(g, rules, options, decl) && payable(decl)
+        attack_restrictions_ok(g, rules, options, decl) && acceptable(decl)
     };
     let Some((_, targets)) = options.iter().find(|(c, _)| *c == creature) else {
         return false;
@@ -1779,9 +1779,10 @@ pub fn declare_attackers_step(g: &mut Game) {
     let ap = g.turn.active;
     let options = attack_options(g);
     // The creatures that could be declared as attackers ("except for creatures that
-    // couldn't attack", Season of the Witch's rulings): able to attack something, with
-    // what it costs to attack that payable (CR 508.1: a declaration whose costs can't be
-    // paid is illegal; `could-attack-is-an-attack-option-as-attackers-are-declared`).
+    // couldn't attack", Season of the Witch's rulings): able to attack something without
+    // paying a cost to attack it, as a player isn't required to pay one (CR 508.1d;
+    // `could-attack-is-an-attack-option-as-attackers-are-declared`,
+    // `could-attack-if-its-cost-to-attack-could-be-paid`).
     let unlisted: Vec<ObjectId> = options
         .iter()
         .map(|(c, _)| *c)
@@ -1790,15 +1791,9 @@ pub fn declare_attackers_step(g: &mut Game) {
     if !unlisted.is_empty() {
         let rules = attack_rules(g, &options);
         for c in unlisted {
-            let able = in_some_declaration(g, &options, &rules, c, |decl| {
-                g.can_pay_cost(
-                    ap,
-                    &total_attack_cost(g, decl),
-                    None,
-                    &declaring_ctx(ap, decl.iter().map(|(a, _)| *a)),
-                )
-            });
-            if able {
+            if in_some_declaration(g, &options, &rules, c, |decl| {
+                !attack_requires_cost(g, decl)
+            }) {
                 g.history.could_attack.push(c);
             }
         }
@@ -4972,6 +4967,18 @@ fn could_block_all(g: &Game, blocker: ObjectId, attackers: &[ObjectId]) -> bool 
         && attackers.iter().all(|a| g.can_block(blocker, *a))
 }
 
+/// Whether an attacker could be blocked by exactly `blockers` creatures, each of which
+/// could block it, as far as limits on how many creatures block it go (menace, CR 702.111b;
+/// "can't be blocked by more than one creature"; register
+/// `could-block-judged-as-the-exchange-happens`). With no blockers there's no block to
+/// judge.
+fn enough_to_block(g: &Game, attacker: ObjectId, blockers: usize) -> bool {
+    blockers == 0
+        || (blockers >= g.min_blockers(attacker) as usize
+            && g.max_blocked_by(attacker)
+                .is_none_or(|n| blockers <= n as usize))
+}
+
 /// [`Effect::SwapBlocks`] of the two creatures `two`: blocked attacking creatures
 /// (`attackers`) switch their blockers, or blocking creatures switch what they block.
 /// Whether it happened.
@@ -4997,7 +5004,9 @@ pub fn swap_blocks(g: &mut Game, two: &[ObjectId], attackers: bool) -> bool {
 /// stops blocking it and is blocking the other attacking creature." (General Jarkeld):
 /// whether each blocker could block the other attacker is judged as the effect happens,
 /// as Sorrow's Path's rulings say for its exchange: evasion, protection, restrictions and
-/// being tapped count (`could-block-judged-as-the-exchange-happens`).
+/// being tapped count, and so do limits on how many creatures block an attacker (menace):
+/// the creatures the other is blocked by, which it ends up blocked by, are judged as a
+/// block (`could-block-judged-as-the-exchange-happens`).
 fn swap_blockers_of_attackers(g: &mut Game, a: ObjectId, b: ObjectId) -> bool {
     if !g.is_attacking(a) || !g.is_attacking(b) {
         return false;
@@ -5006,7 +5015,11 @@ fn swap_blockers_of_attackers(g: &mut Game, a: ObjectId, b: ObjectId) -> bool {
         return false;
     };
     let (ba, bb) = (cs.blockers_of(a), cs.blockers_of(b));
-    if !bb.iter().all(|x| g.can_block(*x, a)) || !ba.iter().all(|x| g.can_block(*x, b)) {
+    let could = |attacker: ObjectId, blockers: &[ObjectId]| {
+        blockers.iter().all(|x| g.can_block(*x, attacker))
+            && enough_to_block(g, attacker, blockers.len())
+    };
+    if !could(a, &bb) || !could(b, &ba) {
         return false;
     }
     let only_a: Vec<ObjectId> = ba.iter().copied().filter(|x| !bb.contains(x)).collect();
@@ -5043,13 +5056,26 @@ fn swap_blockers_of_attackers(g: &mut Game, a: ObjectId, b: ObjectId) -> bool {
 
 /// "If each of those creatures could block all creatures that the other is blocking,
 /// remove both of them from combat. Each one then blocks all creatures the other was
-/// blocking." (Sorrow's Path; CR 506.4).
+/// blocking." (Sorrow's Path; CR 506.4). Limits on how many creatures block an attacker
+/// (menace) are judged by the blockers each of the attackers would end up with.
 fn swap_blocked_attackers(g: &mut Game, x: ObjectId, y: ObjectId) -> bool {
     if !g.is_live(x) || !g.is_live(y) || !g.is_blocking(x) || !g.is_blocking(y) {
         return false;
     }
     let (xs, ys) = (still_blocked_by(g, x), still_blocked_by(g, y));
     if !could_block_all(g, x, &ys) || !could_block_all(g, y, &xs) {
+        return false;
+    }
+    // The blockers of each attacker after the exchange: `x` and `y` trade places.
+    let enough = xs.iter().chain(&ys).all(|a| {
+        let others = g.combat.as_ref().map_or(0, |c| {
+            let blockers = c.blockers_of(*a);
+            blockers.iter().filter(|b| **b != x && **b != y).count()
+        });
+        let exchanged = usize::from(ys.contains(a)) + usize::from(xs.contains(a));
+        enough_to_block(g, *a, others + exchanged)
+    });
+    if !enough {
         return false;
     }
     remove_from_combat(g, x);

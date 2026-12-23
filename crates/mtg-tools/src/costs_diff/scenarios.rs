@@ -688,18 +688,15 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
-        // The disagreements registered readings explain (the nversion-costs-2 report):
-        // Trinisphere counting Gitaxian Probe's {U/P} paid with life as one mana. (Morophon
-        // no longer reduces Vault Skirge's {B/P} announced as life.)
+        // No registered reading explains a disagreement (`known.rs`): Trinisphere doesn't
+        // count Gitaxian Probe's {U/P} paid with life, and Morophon doesn't reduce Vault
+        // Skirge's {B/P} announced as life, in the engine as in the reference.
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![(
-                "minimum-total-cost-counts-symbols-before-the-ways-are-applied",
-                1
-            )]
+            vec![]
         );
     }
 }

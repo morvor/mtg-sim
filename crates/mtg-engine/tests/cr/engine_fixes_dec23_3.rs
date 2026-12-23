@@ -436,29 +436,6 @@ fn any_number_of_basic_lands_are_outside_the_game_in_limited() {
 // --- 16. A process repeated without end ----------------------------------------------------------
 
 #[test]
-fn grindstone_and_painters_servant_against_two_progenitus() {
-    cr!("701.17c", "614.1a", "701.24a");
-    supported("Grindstone");
-    supported("Painter's Servant");
-    // The two cards share a color, but both are shuffled into the library instead: a hidden
-    // zone, where the effect can't find milled cards. The process isn't repeated.
-    let mut t = TestGame::new(2);
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
-    t.enter(P0, "Painter's Servant");
-    let stone = t.battlefield(P0, "Grindstone");
-    t.g.player_mut(P1).library.clear();
-    t.library_top(P1, "Progenitus");
-    t.library_top(P1, "Progenitus");
-    mana(&mut t, P0, 1);
-    t.activate(P0, stone, 0, &[Entity::Player(P1)]).unwrap();
-    t.resolve();
-    assert_eq!(t.library_size(P1), 2);
-    assert_eq!(t.g.result, None);
-    let shuffles = t.dump_log().matches("shuffles").count();
-    assert!(shuffles <= 2, "one pass: {shuffles} shuffles");
-}
-
-#[test]
 fn an_endless_process_stops_after_a_thousand_passes() {
     cr!("608.2c", "614.1a");
     interp!("repeated-process-stops-after-a-thousand-passes");

@@ -1173,6 +1173,9 @@ impl Game {
             // Targets that must have a relationship with each other: a group of the
             // required size must exist (CR 601.2c).
             if let Some(grp) = &spec.together {
+                // Listed in an order that doesn't depend on seats: a default answer takes
+                // the first ones listed.
+                self.sort_apnap(&mut cands);
                 crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
             }
             slot_cands[i] = cands.clone();
@@ -1188,39 +1191,28 @@ impl Game {
                 v.truncate(max as usize);
                 v
             } else {
-                match self.ask(
-                    chooser,
-                    Decision::ChooseTargets {
-                        source: stack_obj,
-                        text: spec.text.clone(),
-                        candidates: cands.clone(),
-                        min,
-                        max,
-                    },
-                ) {
-                    Answer::Entities(v)
-                        if v.len() as u32 >= min
-                            && v.len() as u32 <= max
-                            && v.iter().all(|e| cands.contains(e))
-                            && distinct(&v) =>
-                    {
-                        v
-                    }
-                    _ => cands
-                        .iter()
-                        .copied()
-                        .take(min.max(if min == 0 { 0 } else { 1 }) as usize)
-                        .collect(),
-                }
+                self.ask_targets(chooser, stack_obj, &spec.text, cands.clone(), min, max)
             };
             out[i] = match &spec.together {
-                Some(grp) => {
-                    // Targets that don't go together are replaced by a group found among
-                    // the candidates in an order that doesn't depend on seats.
-                    let mut ordered = cands.clone();
-                    self.sort_apnap(&mut ordered);
-                    crate::target_groups::fit(self, grp, picked, &ordered, min as usize, ctx)?
-                }
+                // Targets that don't go together: those that can be part of a group that
+                // does stay, and the player chooses the rest of it.
+                Some(grp) => crate::target_groups::fit(
+                    self,
+                    grp,
+                    picked,
+                    &cands,
+                    min as usize,
+                    ctx,
+                    &mut |g, mut c, lo, hi| {
+                        if spec.random {
+                            use rand::seq::SliceRandom;
+                            c.shuffle(&mut g.rng);
+                            c.truncate(hi as usize);
+                            return c;
+                        }
+                        g.ask_targets(chooser, stack_obj, &spec.text, c, lo, hi)
+                    },
+                )?,
                 None => picked,
             };
         }
@@ -1230,6 +1222,41 @@ impl Game {
             players.clear();
         }
         Some((out, players))
+    }
+
+    /// Asks `chooser` for `min` to `max` of the candidates as targets of `stack_obj`. An
+    /// answer that isn't that is replaced by the first ones listed (at least one, if any
+    /// must be chosen).
+    fn ask_targets(
+        &mut self,
+        chooser: PlayerId,
+        stack_obj: ObjectId,
+        text: &str,
+        cands: Vec<Entity>,
+        min: u32,
+        max: u32,
+    ) -> Vec<Entity> {
+        let answer = self.ask(
+            chooser,
+            Decision::ChooseTargets {
+                source: stack_obj,
+                text: text.to_string(),
+                candidates: cands.clone(),
+                min,
+                max,
+            },
+        );
+        match answer {
+            Answer::Entities(v)
+                if v.len() as u32 >= min
+                    && v.len() as u32 <= max
+                    && v.iter().all(|e| cands.contains(e))
+                    && distinct(&v) =>
+            {
+                v
+            }
+            _ => cands.into_iter().take(min as usize).collect(),
+        }
     }
 
     /// CR 601.2c: "If any effects say that an object or player must be chosen as a

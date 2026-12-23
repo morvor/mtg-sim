@@ -122,6 +122,119 @@ fn this_turn_delayed_triggers_last_for_the_turn_that_created_them() {
     assert_eq!(t.life(P4), 21);
 }
 
+/// Whether `p` holds a marker and is taking a turn with it.
+fn taking_turn(g: &mtg_engine::Game, p: PlayerId) -> bool {
+    grand_melee::markers(g)
+        .iter()
+        .any(|m| m.holder == p && m.taking_turn)
+}
+
+#[test]
+fn this_turn_delayed_triggers_end_with_their_turn_though_the_marker_waits() {
+    cr!("807.4d", "603.7b");
+    interp!("this-turn-delayed-triggers-end-with-until-end-of-turn-effects");
+    let mut t = gm(10);
+    // During P0's turn: "Whenever a creature dies this turn, you gain 1 life."
+    apply(
+        &mut t,
+        P0,
+        Effect::DelayedTrigger {
+            trigger: TriggerCond::ThisTurn(Box::new(TriggerCond::Dies(Filter::Type(
+                CardType::Creature,
+            )))),
+            body: Box::new(Body::effect(Effect::GainLife {
+                who: PlayerRef::You,
+                n: Value::c(1),
+            })),
+            once: false,
+        },
+        &[],
+    );
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    // P4's turn has more combat phases, so P0's ends first, and P1, who gets the first
+    // marker, has to wait: P4, within the three seats to their left, has the second one.
+    grand_melee::switch_to(&mut t.g, 1);
+    t.g.add_extra_combat(true);
+    t.g.add_extra_combat(true);
+    t.g.add_extra_combat(true);
+    grand_melee::switch_to(&mut t.g, 0);
+    assert!(t.g.run_until(40_000, |g| holds_marker(g, P1)));
+    assert!(!taking_turn(&t.g, P1) && taking_turn(&t.g, P4));
+    // P0's turn is over: a creature of P0's that dies in P4's turn triggers nothing.
+    assert!(t.g.delayed_triggers.is_empty());
+    grand_melee::switch_to(&mut t.g, 1);
+    t.g.destroy(bears, None);
+    t.settle();
+    assert!(t
+        .g
+        .run_until(40_000, |g| taking_turn(g, P1) && g.turn.step == Step::Draw));
+    assert_eq!(t.life(P0), 20);
+}
+
+#[test]
+fn this_combat_delayed_triggers_end_with_the_combat_of_their_own_turn() {
+    cr!("807.4", "511.3", "603.7b");
+    // "Whenever a creature dies this combat, you gain 1 life." from an effect of each of two
+    // turns taken at the same time.
+    let mut t = gm(10);
+    for (marker, p) in [(0, P0), (1, P4)] {
+        grand_melee::switch_to(&mut t.g, marker);
+        apply(
+            &mut t,
+            p,
+            Effect::DelayedTrigger {
+                trigger: TriggerCond::ThisCombat(Box::new(TriggerCond::Dies(Filter::Type(
+                    CardType::Creature,
+                )))),
+                body: Box::new(Body::effect(Effect::GainLife {
+                    who: PlayerRef::You,
+                    n: Value::c(1),
+                })),
+                once: false,
+            },
+            &[],
+        );
+    }
+    grand_melee::switch_to(&mut t.g, 0);
+    let of = |g: &mtg_engine::Game| -> Vec<PlayerId> {
+        g.delayed_triggers.iter().map(|d| d.controller).collect()
+    };
+    assert_eq!(of(&t.g), vec![P0, P4]);
+    // One combat ends before the other, and takes only its own turn's ability with it.
+    assert!(t.g.run_until(40_000, |g| of(g).len() < 2));
+    let left = of(&t.g);
+    assert_eq!(left.len(), 1);
+    assert_ne!(t.g.turn.active, left[0]);
+    // The other's ends with its combat too, not only with its turn.
+    assert!(t.g.run_until(40_000, |g| of(g).is_empty()));
+    assert!(taking_turn(&t.g, left[0]));
+}
+
+#[test]
+fn a_this_turn_trigger_created_as_the_turn_begins_lasts_that_turn() {
+    cr!("807.4", "603.7b");
+    ruling!(
+        "Oracle en-Vec",
+        "Creatures which are chosen to attack, but do not attack, are destroyed at the end of that turn."
+    );
+    // "During that player's next turn, the chosen creatures attack if able, ... At the
+    // beginning of that turn's end step, destroy each of the chosen creatures that didn't
+    // attack this turn." P1 chooses the Bears, which can't attack (Pacifism). P1's turn is
+    // the fourth to begin (after P0's, P4's and P5's).
+    let mut t = gm(10);
+    let oracle = t.battlefield(P0, "Oracle en-Vec");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.answer_choose(P1, &[Entity::Object(bears)]);
+    t.activate(P0, oracle, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve_all();
+    let pacifism = t.battlefield(P0, "Pacifism");
+    t.g.attach(pacifism, Entity::Object(bears));
+    assert!(t.g.run_until(80_000, |g| taking_turn(g, P1)));
+    assert!(t.on_battlefield(bears));
+    assert!(t.g.run_until(80_000, |g| !holds_marker(g, P1)));
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+}
+
 #[test]
 fn an_extra_turn_kept_with_the_marker_keeps_what_happens_as_it_begins() {
     cr!("807.4i", "500.7");
