@@ -1,8 +1,9 @@
 //! CR 608.2d, 608.2f, 101.4b: an instruction the resolving player performs for each of
-//! several players ("for each opponent, sacrifice a creature"): it's performed for each
-//! opponent in turn (`simultaneous.rs`, module doc), so an object acted on for one opponent
-//! isn't chosen again for the next, the choices are recorded as the resolving player's,
-//! not the opponents', and "the damage dealt this way" counts each opponent's damage once.
+//! several players ("for each opponent, sacrifice a creature"): that player makes every
+//! choice first, then the actions happen at once (`simultaneous.rs`, module doc). An object
+//! picked for one opponent isn't chosen again for the next if it can be acted on only once,
+//! the choices are recorded as the resolving player's, not the opponents', and "the damage
+//! dealt this way" counts each opponent's damage once.
 
 use crate::r608_each_player_common::*;
 use mtg_engine::ability::*;
@@ -23,6 +24,20 @@ fn yours(zone: ZoneKind) -> Sel {
         Filter::InZone(zone),
         whose,
     ]))
+}
+
+/// How many of P0's test cards are still where they started: named, live objects outside
+/// the zone the row's action would have put them in are all still one of a kind, so it's
+/// enough to count those that haven't become a new object (CR 400.7).
+fn moved(g: &mtg_engine::game::Game, _: PlayerId) -> usize {
+    ["Grizzly Bears", "Hill Giant", "Forest", "Island"]
+        .iter()
+        .filter(|n| {
+            g.objects
+                .iter()
+                .any(|x| x.base.name == **n && g.is_live(x.id) && x.prev.is_none())
+        })
+        .count()
 }
 
 #[test]
@@ -114,15 +129,22 @@ fn what_you_act_on_for_one_opponent_isnt_chosen_again_for_the_next() {
                 _ => t.library_top(P0, n),
             })
             .collect();
-        // P0 names the same object both times. Performed in turn, the second answer is
-        // invalid (that object has already moved) and the other object is taken.
+        // P0 names the same object both times: the second answer is invalid (that object
+        // is already picked) and the other object is taken.
         t.answer_choose(P0, &[Entity::Object(objs[0])]);
         t.answer_choose(P0, &[Entity::Object(objs[0])]);
+        // Neither has moved as either choice is made.
+        let seen = watch(&mut t, P0, is_choose, moved);
         cast_body(&mut t, for_each_opponent(e));
         t.resolve_all();
         for (n, o) in names.iter().zip(&objs) {
             assert_eq!(t.zone(t.g.current(*o)), to, "{row}: {n}");
         }
+        assert!(
+            seen.lock().unwrap().iter().all(|n| *n == 2),
+            "{row}: {:?}",
+            seen.lock().unwrap()
+        );
     }
 }
 
