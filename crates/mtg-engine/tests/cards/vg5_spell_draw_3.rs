@@ -187,6 +187,7 @@ fn targets_and_a_card() {
                 let a = t.battlefield(P0, "Hill Giant");
                 let b = t.battlefield(P1, "Grizzly Bears");
                 let other = t.battlefield(P1, "Craw Wurm");
+                let piker = t.battlefield(P0, "Goblin Piker");
                 let r = t.battlefield(P1, "Sol Ring");
                 let all = objs(&[a, b]);
                 let c = pay(t, P0, n);
@@ -195,8 +196,11 @@ fn targets_and_a_card() {
                     .targets(if both { &all } else { &all[1..] })
                     .go();
                 assert_eq!(costs_offered(t).len(), 1);
-                assert_eq!(tapped(t, a), team);
-                targets_were(t, 0, &objs(&[a, b, other]), (1, 2));
+                assert_eq!((tapped(t, a), tapped(t, piker)), (team, false));
+                if team {
+                    chose_among(t, P0, &[a, piker], (1, 2));
+                }
+                targets_were(t, 0, &objs(&[a, b, other, piker]), (1, 2));
                 t.resolve_all();
                 assert_eq!(pt(t, other), (6, 4), "not a target");
                 assert_eq!(pt(t, a), if both { (5, 4) } else { (3, 3) });
@@ -843,7 +847,7 @@ fn a_question_says_what_it_decides() {
         cast_resolve(t, P0, n, &[pl(P1)]);
     };
     // The card, how it's played, who is asked, and one of the questions they're asked.
-    let rows: [(&str, Play, PlayerId, &str); 33] = [
+    let rows: [(&str, Play, PlayerId, &str); 39] = [
         // "... untap up to five lands, ..."
         (
             "Finale of Revelation",
@@ -1064,6 +1068,72 @@ fn a_question_says_what_it_decides() {
             },
             P0,
             "Choose an additional cost to pay",
+        ),
+        // "Look at the top three cards of your library. Put one of them into your hand and
+        // the rest on the bottom of your library in any order."
+        ("Experimental Augury", RESOLVE, P0, "Put a card from among them into your hand"),
+        // "Look at the top six cards of your library. Put up to two creature cards with mana
+        // value 3 or less from among them onto the battlefield."
+        (
+            "Collected Company",
+            |t, n| {
+                t.library_top(P0, "Grizzly Bears");
+                cast_resolve(t, P0, n, &[]);
+            },
+            P0,
+            "You may put up to two creature cards with mana value 3 or less from among them onto the battlefield",
+        ),
+        // "Look at the top three cards of that player's library, exile one of them face down,
+        // then put the rest into their graveyard."
+        (
+            "Thief of Sanity",
+            |t, n| {
+                let thief = t.battlefield(P0, n);
+                t.attack(&[(thief, pl(P1))], &[]);
+                t.resolve_all();
+            },
+            P0,
+            "Exile a card from among them face down",
+        ),
+        // "... you may remove a hit counter from a card that player owns in exile. If you do,
+        // draw a card and create two Treasure tokens.": both only if they do.
+        (
+            "Mari, the Killing Quill",
+            |t, n| {
+                let mari = t.battlefield(P0, n);
+                let card = t.exile(P1, "Shock");
+                t.g.add_counters(Entity::Object(card), "hit", 1, None);
+                t.attack(&[(mari, pl(P1))], &[]);
+                t.resolve_all();
+            },
+            P0,
+            "You may remove a hit counter from a card P1 owns with a hit counter on it in \
+             exile. If you do, draw a card, then create two Treasure tokens.",
+        ),
+        // "... An opponent chooses one of them. Put the chosen card into your hand and the
+        // other into your graveyard, then shuffle."
+        (
+            "Burning-Rune Demon",
+            |t, n| {
+                let two = [t.library_top(P0, "Shock"), t.library_top(P0, "Forest")];
+                t.answer_choose(P0, &objs(&two));
+                t.enter(P0, n);
+                t.resolve_all();
+            },
+            P1,
+            "Choose a card from among them",
+        ),
+        // "Search your library for up to two basic land cards, reveal those cards, put one
+        // onto the battlefield tapped and the other into your hand, then shuffle."
+        (
+            "Cultivate",
+            |t, n| {
+                let lands = [t.library_top(P0, "Forest"), t.library_top(P0, "Island")];
+                t.answer_choose(P0, &objs(&lands));
+                cast_resolve(t, P0, n, &[]);
+            },
+            P0,
+            "Put a card from among them onto the battlefield tapped",
         ),
     ];
     super::vg1b_common::rows(

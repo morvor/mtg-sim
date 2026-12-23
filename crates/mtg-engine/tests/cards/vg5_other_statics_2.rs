@@ -39,6 +39,7 @@ fn vg5_level_symbols() {
                 "If a leveler gets level counters due to some other effect (such as Clockspinning) or loses level counters for some reason"
             );
             let c = t.battlefield(P0, n);
+            let bears = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pt(t, c), (1, 1));
             for (level, size) in [(1, (4, 2)), (2, (4, 2)), (3, (4, 2)), (4, (7, 3))] {
                 assert!(!has_act(t, c, "Regenerate"), "level {}", level - 1);
@@ -46,6 +47,8 @@ fn vg5_level_symbols() {
                 assert_eq!(t.counters(c, "level"), level);
                 assert_eq!(pt(t, c), size, "level {level}");
             }
+            assert_eq!(pt(t, bears), (2, 2), "only the Champion");
+            assert!(!has_act(t, bears, "Regenerate"));
             assert!(act(t, P0, c, "Regenerate", &[]).is_err(), "{{B}}");
             mana(t, P0, "B");
             act(t, P0, c, "Regenerate", &[]).expect("level 4");
@@ -87,6 +90,11 @@ fn vg5_level_symbols() {
             level_up(t, c, "GC");
             assert_eq!(pt(t, c), (1, 4), "level 5");
             assert!([c, elf].iter().all(|x| has_act(t, *x, gg)));
+            let is = |a: &&ability::Ability| {
+                matches!(a.kind, ability::AbilityKind::Activated(_)) && a.text.contains(gg)
+            };
+            let has = t.obj_now(c).chars.abilities.iter().filter(is).count();
+            assert_eq!(has, 1, "not the one of levels 1 to 4 too");
             assert!([theirs, bears].iter().all(|x| !has_act(t, *x, gg)));
             act(t, P0, elf, gg, &[]).expect("an Elf");
             assert_eq!(pool(t, P0, ManaType::G), 2);
@@ -106,8 +114,9 @@ fn put(t: &mut TestGame, cards: &[(PlayerId, &str, &str)]) {
     }
 }
 
-/// `n`, on the battlefield and in P0's hand, has the size `first` alone and the sizes `size` and
-/// `in_hand` with `counted` (and then `decoys`, which change nothing) added, in a game of three.
+/// `n`, on the battlefield and in P0's hand, has the size `first` alone and the size `size` with
+/// `counted` (and then `decoys`, which change nothing) added, in a game of three; another creature
+/// of P0's keeps its own.
 fn defined(
     n: &str,
     first: [(i32, i32); 2],
@@ -118,7 +127,12 @@ fn defined(
     let mut t = TestGame::new(3);
     let held = t.hand(P0, n);
     let c = t.battlefield(P0, n);
-    let sizes = |t: &mut TestGame| [pt(t, c), pt(t, held)];
+    // (Mana value 0, colorless: not counted by any of them.)
+    let other = t.battlefield(P0, "Ornithopter");
+    let sizes = |t: &mut TestGame| {
+        assert_eq!(pt(t, other), (0, 2), "only {n}");
+        [pt(t, c), pt(t, held)]
+    };
     assert_eq!(sizes(&mut t), first, "{n} alone");
     put(&mut t, counted);
     assert_eq!(sizes(&mut t), size, "{n}, counted");
@@ -719,7 +733,7 @@ fn vg5_reveal_as_you_draft() {
             plays(d, n, (2, 1));
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, n);
-            assert!(kw(&mut t, c, KeywordKind::Flying));
+            works(&mut t, c, &[KeywordKind::Flying]);
         }),
     ]);
 }

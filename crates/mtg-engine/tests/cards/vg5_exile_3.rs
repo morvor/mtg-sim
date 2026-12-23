@@ -54,7 +54,7 @@ fn vg5_spells_that_exile_themselves() {
             assert_eq!(t.g.max_mana_available(P0), 0);
             t.resolve_all();
             for b in back {
-                assert!(t.on_battlefield(b));
+                assert!(t.on_battlefield(b) && !tapped(t, b));
                 assert_eq!(t.obj_now(b).controller, P0);
             }
             assert_eq!(t.counters(back[1], "loyalty"), 3);

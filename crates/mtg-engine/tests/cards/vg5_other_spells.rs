@@ -631,13 +631,13 @@ fn vg5_detain_goad_earthbend() {
             mana(&mut t, P0, "GC");
             t.activate(P0, ape, 1, &[]).expect("animated");
             t.resolve_all();
-            assert_eq!(pt(&t, ape), (3, 3));
+            assert_eq!(pt(&mut t, ape), (3, 3));
             cast_resolve(&mut t, P0, n, &[obj(ape)]);
-            assert_eq!(pt(&t, ape), (2, 2));
-            assert!(kw(&t, ape, KeywordKind::Trample));
+            assert_eq!(pt(&mut t, ape), (2, 2));
+            assert!(kw(&mut t, ape, KeywordKind::Trample));
             after_turn(&mut t);
-            assert_eq!(pt(&t, ape), (2, 2));
-            assert!(!kw(&t, ape, KeywordKind::Trample));
+            assert_eq!(pt(&mut t, ape), (2, 2));
+            assert!(!kw(&mut t, ape, KeywordKind::Trample));
             // Exiled: so too. With one Forest, X is 1.
             let mut t = TestGame::new(2);
             let island = t.battlefield(P0, "Island");

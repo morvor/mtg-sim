@@ -6711,7 +6711,10 @@ impl Renderer<'_> {
                 };
                 let mut s = String::new();
                 if !then_empty {
-                    let t = self.effect(then);
+                    let mut t = self.effect(then);
+                    if self.names.is_some() {
+                        t = super::to_player::in_one_sentence(&t);
+                    }
                     s = format!("if {who} do, {t}");
                 }
                 if !else_empty {

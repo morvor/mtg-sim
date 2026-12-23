@@ -183,6 +183,7 @@ fn planet(n: &str, m: ManaType, basic: &str, board: fn(&mut TestGame) -> usize) 
     station(&mut t, one);
     assert_eq!(t.counters(planet, "charge"), 12);
     assert!(has_act(&mut t, planet, "for each"));
+    assert!(!has_act(&mut t, eleven, "for each"), "only the Planet");
     // Its cost: one mana and tapping the Planet.
     assert!(
         act(&mut t, P0, planet, "for each", &[]).is_err(),
@@ -372,7 +373,7 @@ fn vg5_artifacts_that_are_creatures() {
         ("Phoenix Fleet Airship", |t, n| {
             let ships = t.lands(P0, n, 7);
             // Other Vehicles of P0's and an opponent's Airships don't count.
-            t.battlefield(P0, "Midnight Mangler");
+            let mangler = t.battlefield(P0, "Midnight Mangler");
             let theirs = t.lands(P1, n, 3);
             assert!(
                 ships.iter().all(|s| !is_a(t, *s, CardType::Creature)),
@@ -388,6 +389,7 @@ fn vg5_artifacts_that_are_creatures() {
                 theirs.iter().all(|s| !is_a(t, *s, CardType::Creature)),
                 "P1's three"
             );
+            assert!(!is_a(t, mangler, CardType::Creature), "not an Airship");
             attack_p1(t, &[eighth]);
             assert_eq!(t.life(P1), 16);
             t.g.move_object(eighth, Zone::Exile, MoveCause::Effect, None);
@@ -401,12 +403,14 @@ fn vg5_artifacts_that_are_creatures() {
             cr!("102.1", "702.122a");
             *t = TestGame::new(3);
             let m = t.battlefield(P0, n);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             let giant = t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Wall of Stone");
             assert!(!is_a(t, m, CardType::Creature), "P0's turn");
             for (turn, step) in [(P1, Step::Upkeep), (P2, Step::Upkeep)] {
                 t.advance_to(turn, step);
                 assert!(is_a(t, m, CardType::Creature) && is_a(t, m, CardType::Artifact));
+                assert!(!is_a(t, copter, CardType::Creature), "only this Vehicle");
                 assert_eq!(pt(t, m), (3, 3));
             }
             // It blocks.
@@ -533,9 +537,10 @@ fn vg5_metamorphic_alteration() {
             let mut o = last_offered(t);
             o.sort();
             assert_eq!(o, [obj(bears), obj(angel)], "not {dead:?}, a card");
+            assert_eq!(choice_range(t), (1, 1), "a creature");
             let is_angel = |t: &mut TestGame| {
                 assert_eq!(pt(t, bears), (4, 4), "without the counter");
-                assert!(kw(t, bears, KeywordKind::Flying) && kw(t, bears, KeywordKind::Vigilance));
+                works(t, bears, &[KeywordKind::Flying, KeywordKind::Vigilance]);
                 assert_eq!(colors(t, bears), [Color::White]);
                 let o = t.obj_now(bears);
                 assert_eq!(o.chars.name, "Serra Angel");

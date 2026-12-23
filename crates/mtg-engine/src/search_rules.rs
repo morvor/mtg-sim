@@ -607,14 +607,14 @@ fn split(
                 if n == rest.len() {
                     rest.clone()
                 } else {
-                    g.ask_objects(
-                        p,
-                        ctx.source,
-                        "Choose cards to put there",
-                        rest.clone(),
-                        n as u32,
-                        n as u32,
-                    )
+                    // ("Into your hand or graveyard": where is chosen next.)
+                    let prompt = if d.or.is_empty() {
+                        let step = crate::prompts::taking(&Filter::Any, n, false, &d.to);
+                        crate::prompts::take(g, p, &step, &rest, ctx)
+                    } else {
+                        "Choose cards to take".into()
+                    };
+                    g.ask_objects(p, ctx.source, &prompt, rest.clone(), n as u32, n as u32)
                 }
             }
             _ => rest.clone(),

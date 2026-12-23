@@ -546,7 +546,6 @@ fn explore_the_vastlands_players_choose_in_turn_order_seeing_earlier_reveals() {
             &["Forest", "Shock", "Grizzly Bears", "Island", "Opt"],
         ));
     }
-    let is_choice = |d: &Decision| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt == "Choose cards");
     // The cards revealed so far (as each later player chooses).
     fn revealed(g: &mtg_engine::game::Game) -> Vec<ObjectId> {
         g.turn_events
@@ -562,8 +561,9 @@ fn explore_the_vastlands_players_choose_in_turn_order_seeing_earlier_reveals() {
             })
             .collect()
     }
+    // "A land card and/or an instant or sorcery card".
     fn choosing(d: &Decision) -> bool {
-        matches!(d, Decision::ChooseEntities { prompt, .. } if prompt == "Choose cards")
+        matches!(d, Decision::ChooseEntities { min: 0, max: 2, .. })
     }
     let seen1 = crate::r_s01_common::watch(&mut t, P1, choosing, revealed);
     let seen2 = crate::r_s01_common::watch(&mut t, P2, choosing, revealed);
@@ -575,7 +575,7 @@ fn explore_the_vastlands_players_choose_in_turn_order_seeing_earlier_reveals() {
     let from = t.asked().len();
     t.cast(P0, c).method(CastMethod::Half(1)).go();
     t.resolve_all();
-    assert_eq!(asked_who(&t, from, is_choice), vec![P0, P1, P2]);
+    assert_eq!(asked_who(&t, from, choosing), vec![P0, P1, P2]);
     // P1 chose with P0's two cards revealed; P2 with P1's too.
     let s1 = seen1.lock().unwrap().clone();
     let s2 = seen2.lock().unwrap().clone();

@@ -608,36 +608,38 @@ fn vg5_exile_and_return() {
             cr!("603.7a", "716.3d");
             cast_resolve(t, P1, "Raise the Alarm", &[]);
             let token = all_tokens(t, P1)[0];
-            let mine = t.battlefield(P0, "Hill Giant");
+            let theirs = t.battlefield(P1, "Hill Giant");
             let axe = t.battlefield(P1, "Bonesplitter");
-            // P1 controls it, P0 owns it.
-            let stolen = t.battlefield(P1, "Hill Giant");
-            owned_by(t, stolen, P0);
+            // P0 controls it, P1 owns it.
+            let stolen = t.battlefield(P0, "Hill Giant");
+            owned_by(t, stolen, P1);
+            t.g.tap(stolen);
             mana(t, P0, "WC");
             let c = t.hand(P0, n);
             t.cast(P0, c)
                 .method(CastMethod::Half(1))
                 .target(stolen)
                 .go();
-            offers(t, &[obj(mine), obj(stolen)], &[obj(token), obj(axe)]);
+            offers(t, &[obj(theirs), obj(stolen)], &[obj(token), obj(axe)]);
             t.resolve_all();
             assert!(exiled(t, stolen));
             assert!(exiled(t, c), "on an adventure");
             t.advance_to(P0, Step::PostcombatMain);
             assert!(exiled(t, stolen), "not before the end step");
             p0_end(t);
-            assert!(t.on_battlefield(stolen));
-            assert_eq!(t.obj_now(stolen).controller, P0, "its owner");
-            assert!(t.on_battlefield(mine) && exiled(t, c));
+            assert!(t.on_battlefield(stolen) && !tapped(t, stolen));
+            assert_eq!(t.obj_now(stolen).controller, P1, "its owner");
+            assert!(t.on_battlefield(theirs) && exiled(t, c));
         }),
         ("Explosive Getaway", |t, n| {
             // "Exile up to one target artifact or creature. Return it to the battlefield under
             // its owner's control at the beginning of the next end step. Explosive Getaway
             // deals 4 damage to each creature."
             cr!("603.7a", "115.6", "120.3e");
-            // P1 controls it, P0 owns it.
-            let small = t.battlefield(P1, "Hill Giant");
-            owned_by(t, small, P0);
+            // P0 controls it, P1 owns it.
+            let small = t.battlefield(P0, "Hill Giant");
+            owned_by(t, small, P1);
+            t.g.tap(small);
             let axe = t.battlefield(P0, "Bonesplitter");
             let mine = t.battlefield(P0, "Colossal Dreadmaw");
             let big = t.battlefield(P1, "Colossal Dreadmaw");
@@ -647,7 +649,7 @@ fn vg5_exile_and_return() {
             cast_resolve(t, P0, n, &[obj(small)]);
             offers(
                 t,
-                &[obj(small), obj(axe), obj(mine)],
+                &[obj(small), obj(axe), obj(mine), obj(big)],
                 &[obj(ench), obj(jace), pl(P1)],
             );
             assert_eq!(target_bounds(t), (0, 1), "up to one");
@@ -660,7 +662,8 @@ fn vg5_exile_and_return() {
             assert!(exiled(t, small), "not before the end step");
             p0_end(t);
             assert!(t.on_battlefield(small), "it wasn't dealt the damage");
-            assert_eq!(t.obj_now(small).controller, P0, "its owner");
+            assert_eq!(t.obj_now(small).controller, P1, "its owner");
+            assert!(!tapped(t, small), "a new object");
             // An artifact, then no target.
             let mut t = TestGame::new(2);
             let axe = t.battlefield(P0, "Bonesplitter");
@@ -909,4 +912,52 @@ fn a_replicate_cost_that_cant_be_paid_isnt_offered() {
         .filter(|(_, d)| matches!(d, Decision::OptionalCost { .. }))
         .count();
     assert_eq!(offered, 0, "a cost that can't be paid isn't offered");
+}
+
+/// Cards shuffled into a library go to no position of their own in it: nobody is asked to put
+/// them in an order first, as their owner is for cards put in a specific position.
+#[test]
+fn cards_shuffled_into_a_library_arent_put_in_an_order() {
+    cr!("401.4", "701.24a");
+    ruling!(
+        "Plow Under",
+        "The owner decides the order the two lands are stacked there."
+    );
+    let orders = |t: &TestGame| {
+        let is = |(p, d)| matches!(d, Decision::Order { .. }).then_some(p);
+        t.asked()
+            .into_iter()
+            .filter_map(is)
+            .collect::<Vec<PlayerId>>()
+    };
+    // Each shuffles P0's graveyard into P0's library, and some of them the hands and P1's
+    // graveyard too.
+    for n in [
+        "Time Spiral",
+        "Paradigm Shift",
+        "Temporal Cascade",
+        "Finale of Revelation",
+    ] {
+        let mut t = TestGame::new(2);
+        for p in [P0, P1] {
+            for c in ["Forest", "Shock"] {
+                t.hand(p, c);
+                t.graveyard(p, c);
+            }
+        }
+        let c = pay(&mut t, P0, n);
+        let x = if n == "Finale of Revelation" { 10 } else { 0 };
+        t.lands(P0, "Wastes", x);
+        t.cast(P0, c).x(x as i64).modes(&[0]).go();
+        t.resolve_all();
+        assert!(shuffled(&t, P0), "{n}");
+        assert!(!t.in_graveyard(P0, "Shock"), "{n}");
+        assert_eq!(orders(&t), vec![], "{n}");
+    }
+    let mut t = TestGame::new(2);
+    let lands = ["Forest", "Island"].map(|l| obj(t.battlefield(P1, l)));
+    let c = pay(&mut t, P0, "Plow Under");
+    t.cast(P0, c).targets(&lands).go();
+    t.resolve_all();
+    assert_eq!(orders(&t), [P1], "on top: their owner decides");
 }

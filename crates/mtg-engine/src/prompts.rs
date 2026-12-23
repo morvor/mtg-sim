@@ -518,6 +518,50 @@ pub(crate) fn search(
     }
 }
 
+/// Which cards of `cands`, looked at, revealed or found, `p` takes for `step` (a
+/// [`DigStep::Take`]): "Put a creature card from among them onto the battlefield".
+pub(crate) fn take(g: &Game, p: PlayerId, step: &DigStep, cands: &[ObjectId], ctx: &Ctx) -> String {
+    let mut step = step.clone();
+    // "Your hand" is said of the hand of the player asked: another player's cards don't go
+    // there.
+    let mut elsewhere = false;
+    if let DigStep::Take { count, to, .. } = &mut step {
+        if let Some(n) = count.as_mut().filter(|n| !matches!(n, Value::Const(_))) {
+            *n = Value::Const(g.eval_value(n, ctx).clamp(0, 999) as i32);
+        }
+        elsewhere = matches!(
+            to.zone,
+            ZoneKind::Hand | ZoneKind::Graveyard | ZoneKind::Library
+        ) && !crate::dig_steps::in_place(to)
+            && cands.iter().any(|c| g.obj(*c).owner != p);
+    }
+    let e = Effect::DigStep(Box::new(step));
+    let said = match elsewhere {
+        true => None,
+        false => say(g, p, &[(&e, ctx.controller)], ctx),
+    };
+    match said {
+        Some(s) => s.trim_end_matches('.').to_string(),
+        None => "Choose cards to take".into(),
+    }
+}
+
+/// The step of taking `count` of the cards looked at or found that match `filter`, for
+/// [`take`].
+pub(crate) fn taking(filter: &Filter, count: usize, up_to: bool, to: &Destination) -> DigStep {
+    DigStep::Take {
+        from: Sel::Var(vars::DUG),
+        chooser: PlayerRef::You,
+        filter: filter.clone(),
+        each_of: vec![],
+        count: Some(Value::Const(count as i32)),
+        up_to,
+        random: false,
+        reveal: false,
+        to: to.clone(),
+    }
+}
+
 /// Whether to `act` ("cast", "play") with `card`: "Cast Lightning Bolt without paying its
 /// mana cost?".
 pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free: bool) -> String {

@@ -293,6 +293,7 @@ fn vg5_statics_with_exile() {
                 "chapter III"
             );
             assert_eq!(t.obj_now(etching).controller, P0);
+            assert!(!tapped(t, etching));
             kill(t, a);
             assert!(exiled(t, a), "a spell, before it came");
             // From a source P1 controlled.

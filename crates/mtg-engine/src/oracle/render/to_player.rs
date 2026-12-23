@@ -86,6 +86,45 @@ pub(crate) fn plain(s: &str, me: &str) -> String {
     out
 }
 
+/// The instructions `s` that follow "if you do", as one sentence: "draw a card, then create
+/// two Treasure tokens". In a sentence of its own, the second reads as followed whatever
+/// the answer is.
+pub(crate) fn in_one_sentence(s: &str) -> String {
+    /// What begins a sentence with a condition of its own, or about the one before it.
+    const APART: [&str; 7] = ["at", "if", "otherwise", "until", "when", "whenever", "X"];
+    let (mut depth, mut quoted) = (0usize, false);
+    let mut parts = vec![];
+    let mut from = 0;
+    for (i, c) in s.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            '"' => quoted = !quoted,
+            '.' if depth == 0 && !quoted && s[i..].starts_with(". ") => {
+                parts.push(&s[from..i]);
+                from = i + 2;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&s[from..]);
+    let mut parts = parts.into_iter();
+    let mut out = parts.next().unwrap_or_default().to_string();
+    let mut one = true;
+    for p in parts {
+        let begins = p.split([' ', ',']).next().unwrap_or_default();
+        // What follows such a sentence may be about its condition too.
+        one &= !APART.contains(&begins);
+        out.push_str(match (one, begins) {
+            (false, _) => ". ",
+            (true, "then") => ", ",
+            (true, _) => ", then ",
+        });
+        out.push_str(p);
+    }
+    out
+}
+
 /// Whether `s` is a whole text: a part that isn't said leaves a clause without its end
 /// ("If you do,.").
 pub(crate) fn whole(s: &str) -> bool {

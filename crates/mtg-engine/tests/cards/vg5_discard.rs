@@ -428,7 +428,9 @@ fn modal_discards() {
                 nothing,
             );
             one_of(t, &[0]); // No creature to target for the other mode.
-            pumps(&mut TestGame::new(2), n, 1, (-2, -2));
+            let mut t = TestGame::new(2);
+            pumps(&mut t, n, 1, (-2, -2));
+            one_of(&t, &[0, 1]);
         }),
         // "Choose one — / • Target player discards two cards. / • Target player reveals
         // their hand. You choose a card from it. That player discards that card."

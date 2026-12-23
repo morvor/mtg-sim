@@ -525,12 +525,16 @@ fn vg5_modal_counterspells() {
             // The second mode: P1 pays, doesn't, can't.
             for (lands, pays) in [("CCC", true), ("CCC", false), ("CC", true)] {
                 let mut t = TestGame::new(2);
+                for p in [P0, P1] {
+                    t.battlefield(p, "Wall of Stone");
+                }
                 flash(&mut t, P1);
                 let giant = casts(&mut t, P1, "Hill Giant", &[]);
                 let opt = casts(&mut t, P1, "Glorious Anthem", &[]);
                 let l = mana(&mut t, P1, lands);
                 let c = pay(&mut t, P0, n);
                 t.cast(P0, c).modes(&[1]).target(opt).go();
+                assert_eq!(mode_bounds(&t), (1, 1), "though both could be chosen");
                 offers(&t, &[obj(opt)], &[obj(giant)]);
                 t.answer_yes(P1, pays);
                 t.resolve();
@@ -573,6 +577,7 @@ fn vg5_modal_counterspells() {
                 let at = if bottom { l[0] } else { *l.last().unwrap() };
                 assert_eq!(at, t.g.current(giant), "bottom: {bottom}");
             }
+            t.battlefield(P1, "Sol Ring");
             flash(t, P1);
             let giant = casts(t, P1, "Hill Giant", &[]);
             let myr = casts(t, P1, "Darksteel Myr", &[]);
@@ -580,6 +585,7 @@ fn vg5_modal_counterspells() {
             let opt = casts(t, P1, "Opt", &[]);
             let c = pay(t, P0, n);
             t.cast(P0, c).modes(&[1]).target(axe).go();
+            assert_eq!(mode_bounds(t), (1, 1), "though both could be chosen");
             offers(t, &[obj(axe), obj(opt)], &[obj(giant), obj(myr)]);
             t.resolve();
             assert_eq!(t.zone(axe), Zone::Graveyard(P1));

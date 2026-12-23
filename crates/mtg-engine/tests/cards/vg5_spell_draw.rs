@@ -556,6 +556,7 @@ fn draw_or_another_effect() {
                 let c = pay(t, P0, n);
                 t.lands(P0, "Wastes", x as usize);
                 t.cast(P0, c).x(x).modes(&[mode]).go();
+                choose_one_of(t, &[0, 1]);
                 assert_eq!(open_lands(t, P0), 0, "{{X}}{{U}}{{U}}");
                 t.resolve_all();
                 for p in [P0, P1, P2] {

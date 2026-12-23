@@ -223,10 +223,12 @@ fn vg5_put_into_a_library() {
             t.battlefield(P1, "Hill Giant");
             mana(&mut t, P0, "UC");
             let c = t.hand(P0, n);
-            t.battlefield(P0, "Wastes");
+            let third = t.battlefield(P0, "Wastes");
             assert_eq!(ways(&mut t, P0, c), vec![]);
             t.battlefield(P0, "Runeclaw Bear");
             assert_eq!(ways(&mut t, P0, c), [CastMethod::Normal]);
+            t.g.tap(third);
+            assert_eq!(ways(&mut t, P0, c), vec![], "{{2}} less, no more");
         }),
         // Mend the Wilds {G}: "Put target permanent card from your graveyard on top of your
         // library. (Then exile this card. You may cast the creature later from exile.)"
@@ -282,6 +284,7 @@ fn vg5_library_choices() {
             cast_resolve(t, P0, n, &[pl(P1)]);
             offers(t, &[pl(P0), pl(P1)], &[]);
             assert_eq!(last_offered(t), c.map(obj), "P1's hand");
+            assert_eq!(choice_range(t), (3, 3), "three cards");
             assert_eq!(
                 asked_of(t, P0, |d| matches!(d, Decision::ChooseEntities { .. })),
                 0
@@ -318,6 +321,7 @@ fn vg5_library_choices() {
             let mut o = last_offered(t);
             o.sort();
             assert_eq!(o, c.map(obj), "the top four, not the fifth");
+            assert_eq!(choice_range(t), (2, 2), "two of them");
             assert_eq!([c[0], c[3]].map(|x| t.zone(x)), [Zone::Graveyard(P1); 2]);
             assert_eq!(t.graveyard_size(P1), 2);
             let order = t

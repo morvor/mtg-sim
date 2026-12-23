@@ -300,6 +300,8 @@ fn vg5_modal_spells_that_exile() {
                 t.battlefield(P0, "Grizzly Bears"),
                 t.battlefield(P0, "Grizzly Bears"),
             ];
+            let piker = t.battlefield(P0, "Goblin Piker");
+            t.answer_choose(P0, &bears.map(obj));
             let c = pay(t, P0, n);
             t.cast(P0, c)
                 .kicked(true)
@@ -308,7 +310,9 @@ fn vg5_modal_spells_that_exile() {
                 .target(b[2])
                 .go();
             assert_eq!(mode_bounds(t), (2, 2), "choose both instead");
+            assert_eq!(last_choice(t), (P0, 2, 3), "one of power 2 isn't enough");
             assert!(tapped(t, bears[0]) && tapped(t, bears[1]), "teamwork 4");
+            assert!(!tapped(t, piker), "two are enough");
             t.resolve_all();
             assert!(exiled(t, b[0]) && exiled(t, b[2]));
             assert!(t.on_battlefield(b[1]) && t.on_battlefield(b[3]));

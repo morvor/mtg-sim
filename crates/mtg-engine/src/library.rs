@@ -389,11 +389,13 @@ pub fn dig(
     // together, see `target_groups::choose_together`.) They're chosen by the player
     // performing the instruction, whose library it may not be ("look at the top four
     // cards of target opponent's library, exile one of them").
+    let step = crate::prompts::taking(filter, take as usize, up_to, take_to);
+    let prompt = crate::prompts::take(g, ctx.controller, &step, &cands, ctx);
     let taken = crate::target_groups::choose_together(
         g,
         ctx.controller,
         ctx.source,
-        "Choose cards to take",
+        &prompt,
         filter,
         cands,
         min,
