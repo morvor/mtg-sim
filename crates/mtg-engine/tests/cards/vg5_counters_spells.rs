@@ -8,7 +8,7 @@
 use super::structure_activated_2::act;
 use super::vg5_common::*;
 use super::vg5_costs_d::{mana, tap_out, ways};
-use super::vg5_keywords_common::mode_range;
+use super::vg5_keywords_common::{mode_range, target_range};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -96,7 +96,9 @@ fn vg5_spells_exiled_with_time_counters() {
             *t = TestGame::new(3);
             let [mine, a, b] = [P0, P1, P2].map(|p| t.battlefield(p, "Hill Giant"));
             let one = t.battlefield(P2, "Raging Goblin");
+            let vehicle = t.battlefield(P1, "Sky Skiff");
             cast_resolve(t, P0, n, &[]);
+            crewed_later(t, vehicle);
             let late = t.battlefield(P1, "Hill Giant");
             assert_eq!(pt(t, mine), (3, 3), "P0's creature");
             assert_eq!((pt(t, a), pt(t, b)), ((2, 2), (2, 2)), "each opponent's");
@@ -172,6 +174,7 @@ fn vg5_spells_exiled_with_time_counters() {
             let theirs = t.battlefield(P1, "Hill Giant");
             // P1 controls it, P0 owns it.
             t.g.objects[theirs.0 as usize].owner = P0;
+            let stays = t.battlefield(P1, "Hill Giant");
             let land = t.battlefield(P1, "Forest");
             let card = t.graveyard(P1, "Hill Giant");
             cast_resolve(t, P0, n, &[obj(theirs)]);
@@ -181,7 +184,7 @@ fn vg5_spells_exiled_with_time_counters() {
                 &[pl(P1), obj(card)],
             );
             assert_eq!(t.zone(theirs), Zone::Hand(P0), "its owner's hand");
-            assert!(t.on_battlefield(land) && t.on_battlefield(mine));
+            assert!([stays, land, mine].iter().all(|x| t.on_battlefield(*x)));
             let card = exiled_with_three(t, n);
             counts_down(t, card);
         }),
@@ -241,6 +244,7 @@ fn unless_pays(
 ) -> (bool, usize, bool) {
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
+    t.battlefield(P0, "Hill Giant");
     let bears = pay(&mut t, P1, "Grizzly Bears");
     let s = t.cast(P1, bears).go();
     t.lands(P1, "Wastes", spare);
@@ -276,7 +280,9 @@ fn unless_pays(
     }
     t.answer_yes(P1, pays);
     let before = yes_no_asked(&t, P1);
+    let others = yes_no_asked(&t, P0);
     t.resolve_all();
+    assert_eq!(yes_no_asked(&t, P0), others, "its controller pays");
     let countered = t.in_graveyard(P1, "Grizzly Bears");
     assert_eq!(
         t.named_on_battlefield("Grizzly Bears").len(),
@@ -400,7 +406,9 @@ fn vg5_poison_spells() {
             let a = t.battlefield(P0, "Siege Mastodon");
             let b = t.battlefield(P0, "Craw Wurm");
             let [x, y, z] = [0; 3].map(|_| t.battlefield(P1, "Siege Mastodon"));
+            let vehicle = t.battlefield(P0, "Ovalchase Dragster");
             cast_resolve(t, P0, n, &[]);
+            crewed_later(t, vehicle);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!((pt(t, a), pt(t, b)), ((5, 7), (8, 6)));
             assert_eq!((pt(t, x), pt(t, late)), ((3, 5), (3, 3)));
@@ -487,13 +495,14 @@ fn pump_and_counter(
     assert_eq!(t.counters(theirs, kind), k, "{kind} counters");
     assert_eq!(t.counters(mine, kind), 0);
     if let Some(w) = kw_ {
-        assert!(kw(t, theirs, w) && !kw(t, mine, w));
+        works(t, theirs, &[w]);
+        assert!(!kw(t, mine, w));
     }
     after_turn(t);
     assert_eq!(pt(t, theirs), (3, 5), "until end of turn");
     assert_eq!(t.counters(theirs, kind), k, "the counters stay");
     if let Some(w) = kw_ {
-        assert!(kw(t, theirs, w), "with their keyword");
+        works(t, theirs, &[w]);
         t.g.remove_counters(obj(theirs), kind, 1);
         assert!(!kw(t, theirs, w), "only through the counter");
     }
@@ -526,6 +535,7 @@ fn vg5_pumps_with_counters() {
             // also gains flying and lifelink until end of turn."
             let plain = t.battlefield(P1, "Siege Mastodon");
             let mine = t.battlefield(P0, "Siege Mastodon");
+            let idle = t.battlefield(P0, "Siege Mastodon");
             let axe = t.battlefield(P0, "Bonesplitter");
             // Any kind of counter will do, but on the target.
             t.g.add_counters(obj(mine), "charge", 1, None);
@@ -542,7 +552,9 @@ fn vg5_pumps_with_counters() {
             assert_eq!(both(t, mine), (false, false), "not the target");
             cast_resolve(t, P0, n, &[obj(mine)]);
             assert_eq!(pt(t, mine), (5, 7));
-            assert_eq!(both(t, mine), (true, true));
+            works(t, mine, &[KeywordKind::Flying, KeywordKind::Lifelink]);
+            assert_eq!(pt(t, idle), (3, 5));
+            assert_eq!(both(t, idle), (false, false), "not the target");
             let two = t.battlefield(P0, "Siege Mastodon");
             t.g.add_counters(obj(two), "charge", 2, None);
             cast_resolve(t, P0, n, &[obj(two)]);
@@ -569,7 +581,7 @@ fn vg5_pumps_with_counters() {
             t.resolve_all();
             assert_eq!(pt(t, mine), (6, 6), "base 5/5 and a +1/+1 counter");
             assert_eq!(t.counters(mine, "flying"), 1);
-            assert!(kw(t, mine, KeywordKind::Flying));
+            works(t, mine, &[KeywordKind::Flying]);
             assert_eq!(pt(t, other), (3, 3));
             assert!(!kw(t, other, KeywordKind::Flying));
             after_turn(t);
@@ -593,6 +605,7 @@ fn vg5_stun_counters() {
             offers(t, &[obj(mine), obj(theirs)], &[obj(axe), pl(P1)]);
             assert!(tapped(t, theirs) && !tapped(t, mine) && !tapped(t, axe));
             assert_eq!(t.counters(theirs, "stun"), 1);
+            assert_eq!(t.counters(mine, "stun"), 0);
             assert_eq!([t.hand_size(P0), t.hand_size(P1)], [1, 0]);
             // The counter is removed instead of it untapping.
             t.advance_to(P1, Step::PrecombatMain);
@@ -667,6 +680,7 @@ fn vg5_stun_counters() {
             let ch = target_choices(t, P0);
             assert!(ch[0].contains(&pl(P0)) && ch[0].contains(&pl(P1)));
             offers(t, &[obj(a), obj(b), obj(c), obj(mine)], &[obj(axe), pl(P1)]);
+            assert_eq!(target_range(t), (0, 2));
             t.resolve_all();
             assert_eq!([t.hand_size(P0), t.hand_size(P1)], [0, 2]);
             assert_eq!(
@@ -783,6 +797,7 @@ fn vg5_spells_that_put_or_use_counters() {
             let s = pay(t, P0, n);
             t.cast(P0, s).targets(&[obj(a), obj(b)]).go();
             offers(t, &[obj(a), obj(b), obj(c), obj(mine)], &[obj(axe), pl(P1)]);
+            assert_eq!(target_range(t), (1, 2));
             t.resolve_all();
             assert_eq!([a, b, c].map(|x| pt(t, x)), [(1, 4), (1, 4), (3, 5)]);
             assert_eq!([a, b].map(|x| t.counters(x, "-2/-1")), [1, 1]);
@@ -833,6 +848,8 @@ fn vg5_spells_that_put_or_use_counters() {
             t.g.tap(craft);
             t.g.add_counters(obj(craft), "charge", 3, None);
             t.g.add_counters(obj(craft), "+1/+1", 11, None);
+            let mine = t.battlefield(P0, "Hill Giant");
+            t.g.add_counters(obj(mine), "charge", 12, None);
             assert!(!is_a(&mut t, craft, CardType::Creature));
             cast_resolve(&mut t, P0, n, &[obj(craft)]);
             assert_eq!(t.counters(craft, "charge"), 13);
@@ -843,6 +860,7 @@ fn vg5_spells_that_put_or_use_counters() {
             assert_eq!(t.counters(craft, "charge"), 13);
             p0_end(&mut t);
             assert_eq!(t.counters(craft, "charge"), 3, "ten removed");
+            assert_eq!(t.counters(mine, "charge"), 12, "not from another");
             assert_eq!(t.counters(craft, "+1/+1"), 11, "charge counters");
             after_turn(&mut t);
             assert_eq!(t.obj_now(craft).controller, P1);

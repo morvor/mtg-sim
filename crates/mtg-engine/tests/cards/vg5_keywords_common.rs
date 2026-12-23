@@ -12,17 +12,6 @@ use mtg_engine::turn::{Stage, Step};
 use mtg_engine::types::Color;
 use mtg_engine::*;
 
-/// Asserts that `p`'s most recent target choice offered every one of `yes` and none of `no`.
-pub fn offers_to(t: &TestGame, p: PlayerId, yes: &[Entity], no: &[Entity]) {
-    let o = target_choices(t, p).pop().expect("no target choice");
-    for e in yes {
-        assert!(o.contains(e), "{e:?} is a legal target");
-    }
-    for e in no {
-        assert!(!o.contains(e), "{e:?} isn't a legal target");
-    }
-}
-
 /// The fewest and most targets of the most recent target choice.
 pub fn target_range(t: &TestGame) -> (u32, u32) {
     t.asked()
@@ -172,10 +161,12 @@ pub fn p1_declared(t: &mut TestGame, attackers: &[ObjectId]) {
 
 /// The defending player `dp` declares `blocks` (blocker, attacker); stops in the declare
 /// blockers step with its triggers on the stack.
+#[track_caller]
 pub fn blocked(t: &mut TestGame, dp: PlayerId, blocks: &[(ObjectId, ObjectId)]) {
-    let ap = t.g.turn.active;
+    let (ap, turn) = (t.g.turn.active, t.g.turn.number);
     block(t, dp, blocks);
     t.advance_to(ap, Step::DeclareBlockers);
+    assert_eq!(t.g.turn.number, turn, "there are attackers this turn");
 }
 
 /// The creatures blocking `a`.

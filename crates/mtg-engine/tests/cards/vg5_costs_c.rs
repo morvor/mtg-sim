@@ -6,6 +6,7 @@
 //! condition.
 
 use super::vg5_common::*;
+use super::vg5_keywords_common::target_range;
 use super::vg5_static_keywords_c::{cast_at, free};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::{CastMethod, Zone};
@@ -254,6 +255,7 @@ fn static_cost_reductions_for_this_turn() {
                 .find(|c| t.obj_now(**c).chars.name == "Exploration")
                 .unwrap();
             offers(t, &[obj(a), obj(b)], &[obj(gy1), obj(ench)]);
+            assert_eq!(target_range(t), (0, 2));
             t.resolve_all();
             assert!(t.in_hand(P0, "Hill Giant") && t.in_hand(P0, "Grizzly Bears"));
             // From the battlefield, the library or the hand.

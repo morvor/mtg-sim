@@ -19,6 +19,14 @@ fn ctl(t: &mut TestGame, id: ObjectId) -> PlayerId {
     t.obj_now(id).controller
 }
 
+/// Checks that the spell left `d` alone, which it doesn't target and which was tapped: it's
+/// still `p`'s, tapped and without haste.
+#[track_caller]
+fn left_alone(t: &mut TestGame, d: ObjectId, p: PlayerId) {
+    assert_eq!(ctl(t, d), p);
+    assert!(tapped(t, d) && !kw(t, d, K::Haste), "not the target");
+}
+
 /// Checks "untap it, gain control of it until end of turn, it gains haste until end of
 /// turn" for `c`, which was P1's, tapped and untouched by P0 before: it's P0's, untapped
 /// and can attack, and all that ends with the turn.
@@ -52,9 +60,13 @@ fn spells_that_gain_control() {
             let r = t.battlefield(P1, "Voltaic Key");
             // A 2/3 Vehicle that's no creature.
             let skiff = t.battlefield(P1, "Sky Skiff");
-            t.g.tap(c);
+            for x in [c, mine, three] {
+                t.g.tap(x);
+            }
             cast_resolve(t, P0, n, &[obj(c)]);
             offers(t, &[obj(mine)], &[obj(three), obj(r), obj(skiff)]);
+            left_alone(t, mine, P0);
+            left_alone(t, three, P1);
             threatened(t, c);
             // Checked again on resolution: with two cards left, power 2 isn't less.
             *t = TestGame::new(2);
@@ -75,9 +87,13 @@ fn spells_that_gain_control() {
             let mine = t.battlefield(P0, "Hill Giant");
             let legend = t.battlefield(P1, "Barktooth Warbeard");
             let r = t.battlefield(P1, "Voltaic Key");
-            t.g.tap(c);
+            for x in [c, mine, legend] {
+                t.g.tap(x);
+            }
             cast_resolve(t, P0, n, &[obj(c)]);
             offers(t, &[obj(mine)], &[obj(legend), obj(r)]);
+            left_alone(t, mine, P0);
+            left_alone(t, legend, P1);
             threatened(t, c);
         }),
         // "Untap target permanent and gain control of it until end of turn. It gains haste
@@ -89,8 +105,12 @@ fn spells_that_gain_control() {
             let a = t.battlefield(P1, "Voltaic Key");
             let e = t.battlefield(P1, "Glorious Anthem");
             let dead = t.graveyard(P1, "Grizzly Bears");
-            t.g.tap(c);
+            for x in [c, mine, a] {
+                t.g.tap(x);
+            }
             cast_resolve(t, P0, n, &[obj(c)]);
+            left_alone(t, mine, P0);
+            left_alone(t, a, P1);
             offers(
                 t,
                 &[obj(mine), obj(l), obj(a), obj(e)],
@@ -112,14 +132,21 @@ fn spells_that_gain_control() {
             let c = t.battlefield(P1, "Hill Giant");
             let mine = t.battlefield(P0, "Hill Giant");
             let r = t.battlefield(P1, "Voltaic Key");
-            t.g.tap(c);
+            let theirs = t.battlefield(P1, "Hill Giant");
+            for x in [c, mine, theirs] {
+                t.g.tap(x);
+            }
             cast_resolve(t, P0, n, &[obj(c)]);
+            left_alone(t, mine, P0);
+            left_alone(t, theirs, P1);
             offers(t, &[obj(mine)], &[obj(r)]);
-            assert!(kw(t, c, K::Menace) && !kw(t, mine, K::Menace));
+            works(t, c, &[K::Menace]);
+            assert!(!kw(t, mine, K::Menace));
             threatened(t, c);
             ruling!("Caught Red-Handed", "It stays suspected until it leaves the battlefield or another effect causes it to no longer be suspected.");
             assert!(t.obj_now(c).suspected, "not only this turn");
             assert!(kw(t, c, K::Menace) && !t.g.can_block_at_all(c));
+            t.g.untap(mine);
             assert!(t.g.can_block_at_all(mine));
         }),
         // "Gain control of target creature with mana value X or less."
@@ -133,6 +160,7 @@ fn spells_that_gain_control() {
             assert_eq!(untapped_lands(t), 0, "{{2}}{{1}}{{U}}{{U}}");
             offers(t, &[obj(one)], &[obj(three), obj(r)]);
             assert_eq!(ctl(t, two), P0);
+            assert!(ctl(t, one) == P1 && ctl(t, three) == P1);
             assert!(tapped(t, two) && !kw(t, two, K::Haste), "nothing else");
             p0_next_main(t);
             assert_eq!(ctl(t, two), P0, "no duration");
@@ -143,9 +171,16 @@ fn spells_that_gain_control() {
             let c = t.battlefield(P1, "Darksteel Gargoyle");
             let mine = t.battlefield(P0, "Voltaic Key");
             let b = t.battlefield(P1, "Grizzly Bears");
-            t.g.tap(c);
+            let golem = t.battlefield(P1, "Stone Golem");
+            let idle = t.battlefield(P0, "Hill Giant");
+            for x in [c, mine, golem, idle] {
+                t.g.tap(x);
+            }
             cast_resolve(t, P0, n, &[obj(c)]);
-            offers(t, &[obj(mine)], &[obj(b)]);
+            offers(t, &[obj(mine), obj(golem)], &[obj(b)]);
+            left_alone(t, mine, P0);
+            left_alone(t, idle, P0);
+            left_alone(t, golem, P1);
             assert_eq!(ctl(t, c), P0);
             assert!(!tapped(t, c) && kw(t, c, K::Haste));
             attack_p1(t, &[c]);
@@ -153,7 +188,7 @@ fn spells_that_gain_control() {
             assert!(t.on_battlefield(c));
             p0_end(t);
             assert!(!t.on_battlefield(c), "sacrificed, though indestructible");
-            assert!(t.on_battlefield(mine));
+            assert!([mine, golem, idle].iter().all(|x| t.on_battlefield(*x)));
             // Cast in an end step or not, it's the next one: here P0 has lost the artifact
             // by then, so it can't be sacrificed.
             *t = TestGame::new(2);

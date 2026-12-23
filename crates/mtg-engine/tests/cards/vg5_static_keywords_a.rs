@@ -47,13 +47,14 @@ fn attack_and_block_restrictions() {
             ] {
                 *t = TestGame::new(2);
                 let c = t.battlefield(P0, n);
-                t.battlefield(P0, "Grizzly Bears");
+                let other = t.battlefield(P0, "Grizzly Bears");
                 let pw = t.battlefield(P1, "Ajani Goldmane");
                 let x = t.battlefield(P1, name);
                 if tap {
                     t.g.tap(x);
                 }
                 t.advance_to(P0, Step::BeginningOfCombat);
+                assert!(may_attack(t, other, pl(P1)), "another creature");
                 assert_eq!(may_attack(t, c, obj(pw)), ok, "its controller defends");
                 assert_eq!(attacks(t, c, pl(P1)), ok, "{name}, tapped: {tap}");
             }
@@ -77,13 +78,16 @@ fn attack_and_block_restrictions() {
                     *t = TestGame::new(2);
                     let c = t.battlefield(P0, n);
                     let x = t.battlefield(P1, "Hill Giant");
+                    let other = t.battlefield(P0, "Hill Giant");
                     gy_n(t, P0, "Environmental Sciences", lessons);
                     gy_n(t, P0, "Lightning Bolt", 3);
                     gy_n(t, P1, "Environmental Sciences", 3);
                     if attacking {
+                        assert!(may_attack(t, other, pl(P1)), "another creature");
                         assert_eq!(attacks(t, c, pl(P1)), ok, "{lessons} Lessons");
                     } else {
                         p1_declared(t, &[x]);
+                        assert!(t.g.can_block(other, x), "another creature");
                         assert_eq!(t.g.can_block(c, x), ok, "{lessons} Lessons");
                         blocked(t, P0, &[(c, x)]);
                         assert_eq!(!blockers_of(t, x).is_empty(), ok);
@@ -99,13 +103,16 @@ fn attack_and_block_restrictions() {
                     *t = TestGame::new(2);
                     let c = t.battlefield(P0, n);
                     let x = t.battlefield(P1, "Hill Giant");
+                    let other = t.battlefield(P0, "Hill Giant");
                     t.lands(P0, "Forest", lands);
                     t.battlefield(P0, "Voltaic Key");
                     t.lands(P1, "Forest", 7);
                     if attacking {
+                        assert!(may_attack(t, other, pl(P1)), "another creature");
                         assert_eq!(attacks(t, c, pl(P1)), ok, "{lands} lands");
                     } else {
                         p1_declared(t, &[x]);
+                        assert!(t.g.can_block(other, x), "another creature");
                         assert_eq!(t.g.can_block(c, x), ok, "{lands} lands");
                         blocked(t, P0, &[(c, x)]);
                         assert_eq!(!blockers_of(t, x).is_empty(), ok);
@@ -118,10 +125,11 @@ fn attack_and_block_restrictions() {
             *t = TestGame::new(3);
             // Whimwader itself is blue, and P0's.
             let c = t.battlefield(P0, n);
+            let other = t.battlefield(P0, "Hill Giant");
             t.battlefield(P1, "Hill Giant");
             t.battlefield(P1, "Island");
             let e = t.battlefield(P2, "Back to Basics");
-            assert!(!may_attack(t, c, pl(P1)));
+            assert!(!may_attack(t, c, pl(P1)) && may_attack(t, other, pl(P1)));
             assert!(may_attack(t, c, pl(P2)), "a blue noncreature permanent");
             // The controller of a planeswalker and the protector of a battle defend too.
             for (p, ok) in [(P1, false), (P2, true)] {
@@ -145,16 +153,20 @@ fn attack_and_block_restrictions() {
         // power."
         ("Spitfire Handler", |t, n| {
             let c = t.battlefield(P0, n);
+            let other = t.battlefield(P0, "Durkwood Boars");
+            let weak = t.battlefield(P0, "Raging Goblin");
             let one = t.battlefield(P1, "Llanowar Elves");
             let two = t.battlefield(P1, "Grizzly Bears");
             let three = t.battlefield(P1, "Hill Giant");
             p1_declared(t, &[one, two, three]);
             assert!(t.g.can_block(c, one), "the same power");
             assert!(!t.g.can_block(c, two) && !t.g.can_block(c, three));
+            assert!(t.g.can_block(other, three) && t.g.can_block(weak, three));
             // Its power as blocks are declared, not its printed power.
             t.lands(P0, "Mountain", 1);
             act(t, P0, c, "+1/+0", &[]).expect("{R}");
             t.resolve_all();
+            assert_eq!(pt(t, c), (2, 1));
             assert!(t.g.can_block(c, two) && !t.g.can_block(c, three));
             blocked(t, P0, &[(c, two)]);
             assert_eq!(blockers_of(t, two), vec![c]);
@@ -168,6 +180,7 @@ fn attack_and_block_restrictions() {
         // "This creature can't block white creatures with power 2 or greater."
         ("Orcish Veteran", |t, n| {
             let c = t.battlefield(P0, n);
+            let other = t.battlefield(P0, "Hill Giant");
             let w2 = t.battlefield(P1, "Alaborn Trooper");
             let w1 = t.battlefield(P1, "Border Guard");
             let g2 = t.battlefield(P1, "Grizzly Bears");
@@ -175,6 +188,7 @@ fn attack_and_block_restrictions() {
             p1_declared(t, &[w2, w1, g2, w3]);
             assert!(!t.g.can_block(c, w2), "white with power 2");
             assert!(!t.g.can_block(c, w3), "white with power 3");
+            assert!(t.g.can_block(other, w2) && t.g.can_block(other, w3));
             assert!(t.g.can_block(c, w1), "power 1");
             assert!(t.g.can_block(c, g2), "not white");
             blocked(t, P0, &[(c, w2)]);
@@ -455,9 +469,21 @@ fn a_creature_cant_attack_just_the_players_who_control_what_stops_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Checks that `c` has `k` exactly when `want`.
+/// Checks that `c` has `k` exactly when `want`: then the keyword works, and another creature
+/// of its controller's doesn't have it.
+#[track_caller]
 fn has(t: &mut TestGame, c: ObjectId, k: K, want: bool, why: &str) {
     assert_eq!(kw(t, c, k), want, "{why}");
+    if want {
+        trial(t, |t| {
+            let other = t.battlefield(P0, "Hill Giant");
+            assert!(!kw(t, other, k), "{why}: only this creature");
+        });
+        // (Persist is shown by the cases themselves.)
+        if k != K::Persist {
+            works(t, c, &[k]);
+        }
+    }
 }
 
 #[test]
@@ -581,7 +607,10 @@ fn conditional_keywords_from_what_is_controlled() {
         ("Rattleblaze Scarecrow", |t, n| {
             let c = t.battlefield(P0, n);
             t.battlefield(P0, "Greed");
+            t.battlefield(P1, "Hill Giant");
+            has(t, c, K::Haste, false, "an opponent's red creature");
             t.battlefield(P0, "Hill Giant");
+            has(t, c, K::Haste, true, "a red creature");
             t.battlefield(P1, "Felhide Minotaur");
             has(
                 t,

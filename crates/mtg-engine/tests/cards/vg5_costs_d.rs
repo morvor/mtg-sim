@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 use super::vg5_common::*;
+use super::vg5_keywords_common::target_range;
 use mtg_engine::decision::{Action, Answer};
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::{CastMethod, Zone};
@@ -579,8 +580,10 @@ fn vg5_free_spells_if_an_opponent_controls_a_land_of_a_type() {
             let (mut t, c, w) = free_if(n, "Plains", "Swamp");
             let (mine, theirs) = (mastodon(&t, P0), mastodon(&t, P1));
             let bears = [P0, P2].map(|p| t.battlefield(p, "Grizzly Bears"));
+            let skiff = t.battlefield(P1, "Sky Skiff");
             t.cast(P0, c).method(w).go();
             t.resolve_all();
+            crewed_later(&mut t, skiff);
             assert_eq!((pt(&mut t, mine), pt(&mut t, theirs)), ((1, 3), (1, 3)));
             assert!(bears.iter().all(|b| !t.on_battlefield(*b)), "2/2s die");
             after_turn(&mut t);
@@ -621,6 +624,7 @@ fn vg5_alternative_costs_with_a_condition() {
             let forest = t.enter(P1, "Forest");
             let foes = t.enter(P1, "Siege Mastodon");
             let mine = t.battlefield(P0, "Siege Mastodon");
+            let ajani = t.battlefield(P1, "Ajani Goldmane");
             t.resolve_all();
             let first = mana(t, P0, "RRCCC");
             assert_eq!(ways(t, P0, trap), vec![], "one land each");
@@ -635,10 +639,12 @@ fn vg5_alternative_costs_with_a_condition() {
             t.cast(P0, trap).method(w).go();
             assert_eq!(t.g.max_mana_available(P0), 0, "five mana");
             offers(t, &[obj(own), obj(forest)], &[obj(foes), pl(P1)]);
+            assert_eq!(target_range(t), (2, 2));
             t.resolve_all();
             assert!(!t.on_battlefield(own) && !t.on_battlefield(forest));
             assert_eq!(t.named_on_battlefield("Forest").len(), 2, "the others stay");
             assert_eq!((damage(t, mine), damage(t, foes)), (4, 4));
+            assert_eq!(t.counters(ajani, "loyalty"), 4, "creatures only");
             assert_eq!([P0, P1].map(|p| t.life(p)), [20, 20]);
             // It may still be cast for its mana cost; and in another turn only for that.
             ruling!(

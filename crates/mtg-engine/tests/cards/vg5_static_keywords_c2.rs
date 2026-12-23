@@ -58,8 +58,9 @@ fn could_attack(t: &TestGame, p: PlayerId, id: ObjectId) -> bool {
 
 /// The active player attacks the other player with `attackers`; stops in the declare
 /// blockers step with the blocks `blocks` made.
+#[track_caller]
 fn to_blocks(t: &mut TestGame, attackers: &[ObjectId], blocks: &[(ObjectId, ObjectId)]) {
-    let ap = t.g.turn.active;
+    let (ap, turn) = (t.g.turn.active, t.g.turn.number);
     let dp = if ap == P0 { P1 } else { P0 };
     let a: Vec<_> = attackers.iter().map(|c| (*c, pl(dp))).collect();
     declare(t, &a);
@@ -67,6 +68,7 @@ fn to_blocks(t: &mut TestGame, attackers: &[ObjectId], blocks: &[(ObjectId, Obje
         block(t, dp, blocks);
     }
     t.advance_to(ap, Step::DeclareBlockers);
+    assert_eq!(t.g.turn.number, turn, "they attack this turn");
 }
 
 fn blocked(t: &TestGame, id: ObjectId) -> bool {
@@ -130,7 +132,9 @@ fn static_max_speed_keywords() {
             assert!(!all_kw(t, c, &[K::Deathtouch, K::Haste]), "speed 3");
             assert!(!t.g.can_attack(c), "summoning sick");
             speed(t, P0, 4);
-            assert!(all_kw(t, c, &[K::Deathtouch, K::Haste]));
+            works(t, c, &[K::Deathtouch, K::Haste]);
+            t.battlefield(P0, "Hill Giant");
+            alone(t, c);
             // It attacks at once; its 2 damage kills the 6/4.
             let wurm = t.battlefield(P1, "Craw Wurm");
             to_blocks(t, &[c], &[(wurm, c)]);
@@ -149,6 +153,8 @@ fn static_max_speed_keywords() {
             assert_eq!((t.life(P0), t.life(P1)), (20, 17));
             assert_eq!(t.g.player(P0).speed, Some(4));
             assert!(kw(t, c, K::Lifelink));
+            t.battlefield(P0, "Hill Giant");
+            alone(t, c);
             t.advance_to(P1, Step::Upkeep);
             t.advance_to(P0, Step::PrecombatMain);
             attack_p1(t, &[c]);
