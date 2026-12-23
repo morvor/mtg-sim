@@ -2487,7 +2487,13 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   known information. Jaya's Phoenix / Leori stay unsupported only because "copy the next loyalty ability you
   activate this turn" isn't parsed (a delayed `AbilityActivated` trigger + copy is expressible).
 - Gaining control of a spell on the stack: works (Aethersnatch, Commandeer supported; tests
-  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). No card gains control of an ability.
+  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). A permanent spell enters as its new
+  controller's: that player makes the choices for it and their effects apply to it, not the
+  caster's (fixed Dec 23, review of research-settled-1's point 2;
+  tests/cr/r110_002b_taken_permanent_spell_enters.rs). The card of a spell Desertion counters
+  is a new object: no effect on the spell applies to it, it wasn't cast, and nothing was paid or
+  chosen for it (same review; tests/cr/r614_006_countered_this_way.rs). No card gains control
+  of an ability.
 - Which player put counters: confirmed gap, G08.
 - Per-object controller for multi-object effects (Rakdos Charm): expressible today (`Effect::ForEach` +
   `DealDamage { source: Sel::Var, to: ControllerOf(Var) }`), so the card itself is a parsing gap; the
@@ -2909,8 +2915,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 
 ## Left by engine-fixes-dec23-3 (Dec 23)
 
-- Not settled: Gather Specimens in effect as a creature spell another player took resolves (the engine gives the permanent to
-  the player who took the spell, 400.7a; no ruling or answer found).
 - Loops of prevention effects whose damage grows take hundreds of rounds to end (28 s in a debug build with four Comeuppances
   a side and a Tomik on each); the result is right.
 - "A spell from anywhere other than your hand" (Vega, the Watcher and similar) is compiled as `Filter::not(CastFrom(Hand))`,

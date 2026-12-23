@@ -503,7 +503,10 @@ impl Game {
             && o.kind != ObjKind::StackAbility
     }
 
-    /// The player who will control a permanent entering the battlefield with this move.
+    /// The player a permanent enters the battlefield under the control of with this move by
+    /// default: for a permanent spell, the player who put it onto the stack, though an effect
+    /// that gave another player control of it goes on applying to the permanent (CR 110.2b;
+    /// [`Game::entering_controller`]).
     pub fn entry_controller(&self, m: &MoveEv) -> PlayerId {
         let o = self.obj(m.obj);
         m.etb
@@ -515,20 +518,6 @@ impl Game {
             })
             .or(m.by)
             .unwrap_or(o.owner)
-    }
-
-    /// The controller by default of a permanent entering the battlefield with this move (CR
-    /// 110.2): the player it enters under the control of, except that a permanent spell
-    /// another player gained control of has the player who put it onto the stack (CR 110.2b).
-    /// The effect that gave the other player the spell keeps applying to the permanent.
-    pub(crate) fn default_controller(&self, m: &MoveEv) -> PlayerId {
-        let o = self.obj(m.obj);
-        let controller = self.entry_controller(m);
-        if o.zone == Zone::Stack && o.controller == controller {
-            o.base_controller
-        } else {
-            controller
-        }
     }
 
     /// The order in which `objs`, becoming attached to `to` at the same time (one effect
@@ -595,7 +584,7 @@ impl Game {
         let mut entries: Vec<Option<(usize, ReplEvent)>> =
             slots.iter().map(|i| Some(finals[*i].clone())).collect();
         let controller = |g: &Game, e: &ReplEvent| match e {
-            ReplEvent::Move(m) => g.entry_controller(m),
+            ReplEvent::Move(m) => g.entering_controller(m),
             _ => g.turn.active,
         };
         // Each player's objects are listed (and, by default, given timestamps) in an order
@@ -784,8 +773,9 @@ impl Game {
         if from == Zone::Exile && kind == ObjKind::CardCopy {
             crate::designations::prepared_copy_left_exile(self, old_id);
         }
-        let controller = self.entry_controller(&m);
-        let default_controller = self.default_controller(&m);
+        // Who'll control the permanent it becomes, by default and as it is.
+        let default_controller = self.entry_controller(&m);
+        let entering_controller = self.entering_controller(&m);
         let old_was_creature = self.obj(old_id).is_creature();
         // An Aura, Equipment, or Fortification leaving the battlefield becomes unattached.
         let was_attached_to = if from == Zone::Battlefield {
@@ -879,6 +869,7 @@ impl Game {
         }
         match m.to {
             Zone::Battlefield => {
+                let controller = entering_controller;
                 {
                     let n = &mut self.objects[new_id.0 as usize];
                     n.controller = controller;

@@ -129,6 +129,10 @@ pub struct ZoneState {
     /// `as-though-infect-checked-once-for-simultaneous-damage`).
     #[serde(skip)]
     pub damage_batch_as_infect: Option<Vec<PlayerId>>,
+    /// While the card of a countered spell is put onto the battlefield: the spell, as it was
+    /// (see `Game::countered_card_enters_as_a_new_object`).
+    #[serde(skip)]
+    pub countered_spell: Option<Box<crate::object::GameObject>>,
     /// The zone moves of the state-based actions being performed while replaced losses of
     /// the game are applied (CR 704.3; see [`contradictory_moves`]).
     #[serde(skip)]

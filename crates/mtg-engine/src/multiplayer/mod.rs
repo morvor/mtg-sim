@@ -381,18 +381,8 @@ pub fn stays_in_zone(g: &Game, m: &crate::replacement::MoveEv) -> bool {
     if !matches!(m.to, Zone::Battlefield | Zone::Stack) {
         return false;
     }
-    let o = g.obj(m.obj);
-    let controller = m
-        .etb
-        .controller
-        .or(if o.zone == Zone::Stack {
-            Some(o.controller)
-        } else {
-            None
-        })
-        .or(m.by)
-        .unwrap_or(o.owner);
-    !g.player(controller).in_game() || !g.player(o.owner).in_game()
+    let owner = g.obj(m.obj).owner;
+    !g.player(g.entering_controller(m)).in_game() || !g.player(owner).in_game()
 }
 
 /// Whether a player who has left the game can't pay a cost: a cost that an object
