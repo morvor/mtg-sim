@@ -18,7 +18,10 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::mana::SpendContext;
 use crate::object::*;
+use crate::payment_rules;
+use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 use smol_str::SmolStr;
 use std::sync::OnceLock;
@@ -540,14 +543,17 @@ pub trait KeywordRules: Sync + Send {
     fn pays_as_cost_is_paid(&self) -> bool {
         false
     }
-    /// For the check whether `card` could be cast with `method`: takes out of `cost` what
-    /// this keyword could pay other than with mana (see
+    /// For the check whether `card` could be cast with `method`, as a spell with the
+    /// characteristics `chars` (the keywords it would be given included): takes out of
+    /// `cost` what this keyword could pay other than with mana (see
     /// [`KeywordRules::pay_mana_otherwise`]).
+    #[allow(clippy::too_many_arguments)]
     fn payable_otherwise(
         &self,
         g: &Game,
         p: PlayerId,
         card: ObjectId,
+        chars: &Characteristics,
         kw: &Keyword,
         method: &CastMethod,
         cost: &mut Cost,
@@ -1662,7 +1668,51 @@ pub fn payable_otherwise(
 ) {
     for kw in &distinct_kinds(chars) {
         for r in impls_for(kw.kind) {
-            r.payable_otherwise(g, p, card, kw, method, cost);
+            r.payable_otherwise(g, p, card, chars, kw, method, cost);
         }
+    }
+}
+
+/// How the spell on the stack was cast.
+pub(crate) fn cast_method(g: &Game, spell: ObjectId) -> CastMethod {
+    let si = g.obj(spell).stack.as_deref();
+    si.map(|s| s.cast.method.clone()).unwrap_or_default()
+}
+
+/// How the mana of `spell`'s total cost `cost` may be paid, as the casting pays it
+/// (restricted mana only if it may be spent on the spell), if what gives the spell the
+/// keyword `by` is kept, as it must be when `by` pays part of the cost. For the default
+/// choices of convoke, improvise and delve; what the permission the spell is cast with
+/// allows ("you may spend mana as though ...") isn't looked for.
+pub(crate) fn spend_context(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &Cost,
+    by: KeywordKind,
+) -> SpendContext {
+    let rules = payment_rules::spell_rules_for(chars, method);
+    let mut ctx = Ctx::new(Some(spell), p);
+    ctx.cost_of = Some(CostOf::Spell);
+    let mut cost_needs = crate::next_spell::cast_grant_needs(g, p, spell, chars, &[by]);
+    let needs = crate::cost_needs::cost_needs(g, p, &cost.parts, Some(spell), &ctx);
+    cost_needs.extend(needs);
+    SpendContext {
+        is_spell: true,
+        card_types: chars.card_types,
+        subtypes: chars.subtypes.to_vec(),
+        all_creature_types: changeling::every_creature_type(chars),
+        // An {X} in an alternative cost isn't looked for.
+        has_x: matches!(method, CastMethod::Normal | CastMethod::Half(_))
+            && chars.mana_cost.as_ref().is_some_and(|c| c.has_x()),
+        source: Some(spell),
+        any_color: g.any_color_mana(p, spell, false),
+        cost_of: ctx.cost_of,
+        no_mana: payment_rules::no_mana(&rules),
+        only_from: payment_rules::only_from(&rules),
+        cost_needs,
+        ..Default::default()
     }
 }

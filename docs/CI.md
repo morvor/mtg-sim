@@ -53,7 +53,7 @@ workflow itself works, and disabling and enabling it there is what forum answers
 the schedule (others there say it didn't help them).
 
 What the first scheduled runs on `main` will show until the open pull request is merged: no
-`stack-diff`; `costs-diff` failing if its seed is the first night's (item diff-triage-1,
+`stack-diff`; `costs-diff` failing if its seed is the first night's (fixed by diff-triage-1,
 below); and the weekly job failing on one settle loop the harness now recognizes (its fifth
 run, below).
 
@@ -131,7 +131,7 @@ after a machine restart with the builds kept):
 
 | Step | Measured |
 |---|---:|
-| `mtg-tools costs-diff --games 1000 --seed 1000000 --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff` (the first night's seed) | 88–108 s over five runs (the same 88–98 s without the guard, before ci-5: the same report): 17,751 records, 99,208 checks, slowest game 1.0 s; exit 1 on 2 disagreements (game 1,000,674, below) |
+| `mtg-tools costs-diff --games 1000 --seed 1000000 --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff` (the first night's seed) | 88–108 s over five runs (the same 88–98 s without the guard, before ci-5: the same report): 17,751 records, 99,208 checks, slowest game 1.0 s; exit 1 on 2 disagreements (game 1,000,674), fixed since (diff-triage-1, below) |
 | the six `combat-diff` configurations, 200 games each, seed 1,000,000 | 368 s: 31,390 records, all agreeing, slowest game 5.7 s (above) |
 | `cargo build --release -p mtg-replace-compare -p mtg-sim -p mtg-tools`, from scratch | 607 s |
 | `cargo test --workspace --no-run`, from scratch | 448 s |
@@ -234,32 +234,38 @@ timeout with neither.
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
 | `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error, a panic or a HANG (a game past `--game-timeout`), and prints how to reproduce it; the disagreeing states (and `hang_seed_N.json` files) are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
 | `combat-diff` | `mtg-tools combat-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/combat-diff`: the engine's combat (CR 506–511) against the clean-room reference `crates/mtg-combat-ref` on the reference's own scenarios built with real cards, and at every declaration of attackers and blockers and every combat damage step of 1,000 random combat-heavy games (docs/agents/reports/nversion-combat-2.md); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`combat-diff --games 1 --seed N` for a game the summary or a HANG line names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `combat-diff`. Then (ci-5; docs/agents/reports/nversion-combat-3.md) the multiplayer and requirement configurations, 200 games of each (the `combat_variant_games` input), the same seeds: `--players 3`, `--players 4` (free-for-all, attack multiple players, CR 806.2b), `--2hg` (Two-Headed Giant), and requirement-mix decks with brawling agents (`--mix requirements --brawl`) in two-player, `--players 4` and `--2hg` games; each with `--jobs 2 --game-timeout 300 --quiet --dump target/combat-diff-configs/<name>`, every configuration run, the step failing if one did (after a failed default run too), the reproduce command (with the configuration's options) in its error line and the dumps in the same `combat-diff` artifact | 150 min (seven runs, each of which HANGs can lengthen by up to ~15 min, 3 of 300 s: room for all of them to end with their summaries and artifacts if a bug hangs games in every one) | ~18 min: build ~8, the default run 1.5, the configurations 6 (measured here: 91 s with the first night's seed, 1,000,000: 136 scenario records and 15,574 game records, all agreeing; the six configurations 368 s with that seed at 200 games each: 3 players 49 s, 4 players 78 s, Two-Headed Giant 61 s, requirement mix 37 s, 4 players with the requirement mix 76 s, Two-Headed Giant with it 67 s; 31,390 records, all agreeing; slowest game 5.7 s) |
-| `costs-diff` | `mtg-tools costs-diff --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff` (ci-5): the engine's costs (CR 601.2b–h, 602.2b, 118, 107.3, 202.3) against the clean-room reference `crates/mtg-costs-ref` at every spell cast and ability activated in 1,000 random games of cost-heavy decks: the total cost, the order of reductions, the mana value, the greatest X offered, payability, and the engine's payment replayed through the reference (docs/agents/reports/nversion-costs-2.md, "Nightly CI recommendation"; the reference's own scenarios, its run (b), are in `cargo test`); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`costs-diff --games 1 --seed N` for a game the summary or a HANG line names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `costs-diff` | 60 min | ~11 min: build ~8, run 1.5 (measured here: 88–108 s with the first night's seed, 1,000,000: 17,751 records, 99,208 checks, slowest game 1.0 s; **2 disagreements**, below) |
+| `costs-diff` | `mtg-tools costs-diff --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/costs-diff` (ci-5): the engine's costs (CR 601.2b–h, 602.2b, 118, 107.3, 202.3) against the clean-room reference `crates/mtg-costs-ref` at every spell cast and ability activated in 1,000 random games of cost-heavy decks: the total cost, the order of reductions, the mana value, the greatest X offered, payability, and the engine's payment replayed through the reference (docs/agents/reports/nversion-costs-2.md, "Nightly CI recommendation"; the reference's own scenarios, its run (b), are in `cargo test`); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`costs-diff --games 1 --seed N` for a game the summary or a HANG line names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `costs-diff` | 60 min | ~11 min: build ~8, run 1.5 (measured here: 88–108 s with the first night's seed, 1,000,000: 17,751 records, 99,208 checks, slowest game 1.0 s; 2 disagreements then, none since diff-triage-1, below) |
 | `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop that did something in 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison, or a HANG), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary or a HANG line names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
 | `stack-diff` | `mtg-tools stack-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/stack-diff` (ci-6): the engine's targets and resolution (CR 115, 601.2c–d, 603.3d, 608.2b, 700.2, 707.10c, 707.10e) against the clean-room reference `crates/mtg-stack-ref` on 77 scenario boards built with real cards, and at every announcement, resolution with targets, change of targets and copy with a target in 1,000 random two-player games of target-heavy decks (docs/agents/reports/nversion-stack-2.md, "CI recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`stack-diff --games 1 --seed N` for a game the summary or a HANG line names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `stack-diff` | 60 min | ~10 min: build ~8, run 1 (measured here: 78 s with the first night's seed, 1,000,000: 228 scenario records and 12,718 game records, all agreeing (1 and 1,436 skipped); slowest game 0.3 s) |
 | `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 15, 20, 25 and 40 minutes (game_fast reaches the most coverage a minute, item coverage-fuzz-2), two processes, from the committed seeds and the corpus each target had at the end of the last night (below; `crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input (not on slow-unit reports), uploaded as `fuzz-artifacts` | 180 min | ~112 min: build ~12, run 100, cache a few seconds |
 
 Per month: ~229 minutes a night (the fuzz job ~112 of them), ~6,900.
 
-**The first night's seed fails one job, `costs-diff`, and a by-hand run with more combat
-games would fail `combat-diff` too (measured here, ci-5).** `costs-diff` at seed
-1,000,000 has 2 disagreements, both in game 1,000,674 (records 9 and 12, Sarevok's Tome,
-`paid`: the engine "failed: can't pay mana", the reference "payable"): the engine's
-automatic payment (`mana_abilities::pay_mana`) activated Victory Chimes ("{T}: A player of
-your choice adds {C}"), the random agent chose the opponent, and the payment failed with
-{R}{B}{B} in the pool and an untapped Mountain left that would have paid the rest; whether
-that is the engine's payment giving up too early (an engine bug) or a player's choice the
-harness should leave uncompared, as it does convoke, improvise and delve choices that leave a
-cost unpayable, is for a costs triage. The six combat configurations agree at 200 games, the
-nightly size (games 1,000,000 to 1,000,199), so `combat-diff` passes; with
-300 games of `--2hg --mix requirements --brawl` (game 1,000,235, record 23) the engine calls
-Funnel-Web Recluse attacking alone illegal and the reference legal (its team's Phyrexian
-Marauder, which can't attack unless its controller pays {1} for each +1/+1 counter on it, and
-the Recluse have magnet counters, Magnetic Web: each attacks if able if the other does; the
-export also gives the Marauder "attacks each combat if able"; the declaration with both
-attacking is legal on both sides, CR 508.1c–d): a combat triage. Reproduce:
-`cargo run --release -p mtg-tools -- costs-diff --games 1 --seed 1000674` and
-`combat-diff --games 1 --seed 1000235 --2hg --mix requirements --brawl`.
+**The first eight nights' seeds pass `costs-diff`, and the first three `combat-diff` with its
+six configurations (measured here, diff-triage-1, Dec 23).** ci-5 had found two disagreements
+at the first night's seed; both were engine bugs, and running more seeds found two more engine
+bugs and gaps in the costs export, all fixed with tests:
+
+- Sarevok's Tome (`costs-diff` game 1,000,674): the automatic payment planned Victory Chimes'
+  mana ("A player of your choice adds {C}") for itself, then asked who gets it, and the random
+  agent gave it away (`planned-mana-goes-to-the-player-paying`);
+- Funnel-Web Recluse and Phyrexian Marauder under Magnetic Web (`combat-diff --2hg --mix
+  requirements --brawl`, game 1,000,235): a creature that could attack only for a cost kept the
+  others from attacking without it (CR 508.1d, `conditional-attack-requirements-in-force`);
+- Empty the Pits with Blood Vassal (`costs-diff` game 2,000,860): a permanent sacrificed for
+  mana can then be exiled for delve (CR 601.2g-h, 702.66a);
+- Oakhame Ranger and Bring Back with Fallaji Wayfarer (game 8,000,738): a creature convoking
+  paid the first symbol it could, though the lands couldn't then pay the rest (CR 702.51a);
+- the export didn't say that a card the payment itself put into the graveyard was then exiled
+  from it (game 6,000,163).
+
+`costs-diff --games 1000` at seeds 1,000,000 to 8,000,000: 139,884 records, 783,261 checks,
+67-90 s each, exit 0. `combat-diff --scenarios
+--games 1000` at seeds 1,000,000 to 3,000,000: 146 scenario records and 47,094 game records in
+55-63 s each, exit 0; the six configurations at those seeds (300 games each at the first, 200 at
+the others): 109,641 records, exit 0. The review fixed ten
+more engine bugs in the same code (docs/agents/yield.tsv). A later night can still find a new disagreement: each seed
+plays new games.
 
 The fuzz corpus is cached between nights (item harness-robustness-1), so the campaigns go
 on where the last night stopped: `actions/cache/restore` before the fuzzing and

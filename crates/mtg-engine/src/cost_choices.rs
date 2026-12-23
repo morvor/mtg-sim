@@ -294,18 +294,17 @@ impl Announcing<'_> {
     }
 }
 
-/// Whether the total cost of casting `card` could be paid with the cost of a mode it must
-/// have, if each of its modes has a cost (CR 700.2h: spree, tiered): an optimistic check
-/// (`Game::total_cost_payable`), as `card` is considered for casting. Its modes' targets are
-/// judged only with `targets`.
-pub fn some_mode_payable(
+/// Whether the total cost of casting `card`, a spell with the characteristics `chars`, is
+/// `payable` with the cost of a mode it must have, if each of its modes has a cost (CR
+/// 700.2h: spree, tiered), as `card` is considered for casting. Its modes' targets are judged
+/// only with `targets`.
+pub(crate) fn some_mode_payable(
     g: &Game,
-    p: PlayerId,
     card: ObjectId,
     chars: &Characteristics,
-    opt: &CastOption,
     ctx: &Ctx,
     targets: bool,
+    payable: &dyn Fn(&Cost) -> bool,
 ) -> bool {
     chars.abilities.iter().all(|a| {
         let AbilityKind::Spell(s) = &a.kind else {
@@ -319,9 +318,7 @@ pub fn some_mode_payable(
             || g.eval_value(&modal.min, ctx) <= 0
             || modal.modes.iter().any(|m| {
                 (!targets || g.targets_possible(&m.targets, ctx, card))
-                    && m.cost
-                        .as_ref()
-                        .is_some_and(|c| g.total_cost_payable(p, card, chars, opt, c))
+                    && m.cost.as_ref().is_some_and(payable)
             })
     })
 }
