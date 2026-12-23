@@ -479,7 +479,8 @@ pub fn including(
     let others = picked.iter().copied().filter(|x| *x != e);
     let first = std::iter::once(e).chain(others).collect();
     // (Every part of the result with `size` targets or more has the relationship.)
-    let mut out = complete_group(g, groups, first, cands, size, ctx, ask);
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, cands, size, ctx).is_some();
+    let mut out = complete_group(g, &fits, first, cands, size, ask);
     out.truncate(max);
     Some(out)
 }
@@ -506,7 +507,8 @@ pub fn fit(
     g.sort_apnap(&mut ordered);
     let groups = std::slice::from_ref(group);
     find_all(g, groups, &ordered, min, ctx)?;
-    Some(complete_group(g, groups, picked, &ordered, min, ctx, ask))
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, &ordered, min, ctx).is_some();
+    Some(complete_group(g, &fits, picked, &ordered, min, ask))
 }
 
 /// Whether the targets chosen for `spec` have the relationship it requires with the
@@ -962,13 +964,13 @@ pub fn fit_together(
     else {
         return Vec::new();
     };
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, &groups, v, &all, size, ctx).is_some();
     complete_group(
         g,
-        &groups,
+        &fits,
         entities(&picked),
         &all,
         size,
-        ctx,
         &mut |g, c, lo, hi| {
             let objs = c.iter().filter_map(|e| e.object()).collect();
             entities(&ask(g, objs, lo, hi))
@@ -979,21 +981,18 @@ pub fn fit_together(
     .collect()
 }
 
-/// A group of `size` with the relationships, which exists among the candidates `all`: the
-/// members of `picked` that can be part of one (past `size`, those that keep the
-/// relationships), in order, and the rest chosen by the player (`ask`) among the candidates
-/// that can complete it.
-fn complete_group(
+/// A group of `size` that `fits`, which exists among the candidates `all`: the members of
+/// `picked` that can be part of one (past `size`, those that keep fitting), in order, and
+/// the rest chosen by the player (`ask`) among the candidates that can complete it. `fits`
+/// says whether some objects can be (part of) a group of that size.
+pub(crate) fn complete_group(
     g: &mut Game,
-    groups: &[TargetGroup],
+    fits: &dyn Fn(&Game, &[Entity]) -> bool,
     picked: Vec<Entity>,
     all: &[Entity],
     size: usize,
-    ctx: &Ctx,
     ask: &mut AskEntities<'_>,
 ) -> Vec<Entity> {
-    // Whether `v` can be (part of) a group of the size to reach.
-    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, all, size, ctx).is_some();
     let mut kept: Vec<Entity> = Vec::new();
     for e in picked {
         kept.push(e);

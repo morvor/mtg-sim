@@ -148,6 +148,32 @@ impl Announcing<'_> {
                 && leaves_targets(g, self.p, self.id, paid, name, 1))
     }
 
+    /// Which of the additional costs `options`, one of which must be paid ("discard a card or
+    /// pay 3 life"), can be chosen on top of those announced so far: those the total cost can
+    /// be paid with (CR 118.3, 601.2h). If there are none, those that could be paid
+    /// themselves (as [`Self::may_pay`]), and if there are none of those either, all of them:
+    /// paying the one chosen will fail. `recorded_as`: the name one is recorded by.
+    pub fn choosable(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        options: Vec<(SmolStr, Cost)>,
+        recorded_as: &dyn Fn(&SmolStr) -> SmolStr,
+    ) -> Vec<(SmolStr, Cost)> {
+        let mut out = options.clone();
+        out.retain(|(n, c)| self.payable_with(g, extra, paid, &recorded_as(n), c, 1));
+        if out.is_empty() {
+            out = options.clone();
+            out.retain(|(n, c)| self.may_pay(g, extra, paid, &recorded_as(n), c));
+        }
+        if out.is_empty() {
+            options
+        } else {
+            out
+        }
+    }
+
     /// The most times the additional cost `cost`, recorded as `name`, can be paid on top of
     /// those announced so far (as [`Self::may_pay`]). `None` if there's no limit (a cost of
     /// {0}) or none is known.
@@ -403,17 +429,7 @@ pub fn announce(
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
-                let payable: Vec<(SmolStr, Cost)> = options
-                    .iter()
-                    .filter(|(n, c)| a.may_pay(g, extra, paid, n, c))
-                    .cloned()
-                    .collect();
-                // If none can be paid, the first is chosen (and paying it will fail).
-                let pool = if payable.is_empty() {
-                    options.clone()
-                } else {
-                    payable
-                };
+                let pool = a.choosable(g, extra, paid, options, &|n| n.clone());
                 let i = g.ask_option(
                     p,
                     Some(spell),

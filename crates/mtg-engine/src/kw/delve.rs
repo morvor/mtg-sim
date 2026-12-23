@@ -10,7 +10,9 @@
 //! Vassal, "Sacrifice this creature: Add {B}{B}.") is in the graveyard by then, and can be
 //! exiled for delve too. When the cost can't be paid with the cards already there, the
 //! payment is planned with those permanents' cards too ([`plan_with_fed_cards`]), and
-//! their mana abilities are activated before the cards are chosen.
+//! their mana abilities are activated before the cards are chosen. Cards that another part of
+//! the cost needs (Underworld Breach's escape cost, "exiling three other cards from your
+//! graveyard") aren't exiled for delve ([`cost_order::spared`]).
 //!
 //! The exiled cards are recorded in `CastInfo::delved`: they're the cards "exiled with"
 //! the spell and the permanent it becomes (Murktide Regent), found with
@@ -25,7 +27,7 @@ use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, ManaType};
+use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, ManaType, SpendContext};
 use crate::mana_abilities::{activate_planned, plan_payment_by, ManaSource};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
@@ -73,18 +75,30 @@ impl KeywordRules for Delve {
         let n = generic(&m);
         let chars = g.obj(spell).chars.clone();
         let method = cast_method(g, spell);
-        let there = g.player(p).graveyard.len() as u32;
+        let spared =
+            |g: &Game, cards: Vec<ObjectId>| cost_order::spared(g, p, &cost.parts, spell, cards);
+        let there = spared(g, g.player(p).graveyard.clone()).len() as u32;
         if let Some((plan, _)) = plan_with_fed_cards(g, p, spell, &chars, &method, cost, there) {
             for (src, types) in plan {
                 activate_planned(g, p, &src, types, Some(spell));
             }
         }
-        let cards = g.player(p).graveyard.clone();
+        // (From the bottom of the graveyard, those another part of the cost could exile last.)
+        let spend = spend_context(g, p, spell, &chars, &method, cost, KeywordKind::Delve);
+        let mut cards = g.player(p).graveyard.clone();
+        cards.sort_by_key(|c| spend.cost_needs.iter().any(|n| n.pool.contains(c)));
+        let cards = spared(g, cards);
         if n == 0 || cards.is_empty() {
             return Ok(());
         }
         let max = n.min(cards.len() as u32);
-        let candidates: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
+        let candidates: Vec<Entity> = g
+            .player(p)
+            .graveyard
+            .iter()
+            .filter(|c| spared(g, vec![**c]).len() == 1)
+            .map(|c| Entity::Object(*c))
+            .collect();
         let chosen: Vec<ObjectId> = match g.ask(
             p,
             Decision::ChooseEntities {
@@ -98,11 +112,12 @@ impl KeywordRules for Delve {
             Answer::Entities(v)
                 if v.len() as u32 <= max
                     && v.iter().all(|e| candidates.contains(e))
-                    && v.iter().collect::<BTreeSet<_>>().len() == v.len() =>
+                    && v.iter().collect::<BTreeSet<_>>().len() == v.len()
+                    && spared(g, objects(&v)).len() == v.len() =>
             {
-                v.iter().filter_map(|e| e.object()).collect()
+                objects(&v)
             }
-            _ => default_choice(g, p, spell, &method, cost, &cards, max),
+            _ => default_choice(g, p, spell, cost, &spend, cards, max),
         };
         if chosen.is_empty() {
             return Ok(());
@@ -153,7 +168,9 @@ impl KeywordRules for Delve {
         cost: &mut Cost,
     ) {
         // The card being cast leaves the graveyard first (CR 601.2a).
-        let there = g.player(p).graveyard.iter().filter(|c| **c != card).count() as u32;
+        let cards = g.player(p).graveyard.iter().copied();
+        let cards = cards.filter(|c| *c != card).collect();
+        let there = cost_order::spared(g, p, &cost.parts, card, cards).len() as u32;
         let fed = plan_with_fed_cards(g, p, card, chars, method, cost, there).map_or(0, |x| x.1);
         if let Some(m) = cost.mana.as_mut() {
             m.reduce_generic(there + fed);
@@ -163,6 +180,10 @@ impl KeywordRules for Delve {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         (name == EXILED_WITH_IT).then(|| g.cast_info(ctx).is_some_and(|c| c.delved.contains(&id)))
     }
+}
+
+fn objects(v: &[Entity]) -> Vec<ObjectId> {
+    v.iter().filter_map(|e| e.object()).collect()
 }
 
 /// `m` once `k` of its generic mana are paid with exiled cards.
@@ -206,8 +227,8 @@ fn fed_by_mana_abilities(
     cost_order::sacrificed_for_own_mana(g, p)
 }
 
-/// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles the `there` cards of
-/// `p`'s graveyard for delve and also cards the payment's own mana abilities put there
+/// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles `there` cards of `p`'s
+/// graveyard for delve (all it can) and also cards the payment's own mana abilities put there
 /// first ([`fed_by_mana_abilities`]): the planned activations of those permanents' mana
 /// abilities, in order, and how many of their cards are exiled. `None` if the cost can be
 /// paid without them, or if no such payment is found. Whether the spell can be cast and how
@@ -238,34 +259,46 @@ fn plan_with_fed_cards(
     spend.fed = FedToDelve {
         permanents,
         generic: left as usize,
-        needed: 0,
+        ..Default::default()
     };
     let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
     let exiled = plan.iter().filter(|(s, _)| s.delved).count() as u32;
-    cost_order::feeding_activations(plan).map(|plan| (plan, exiled))
+    feeding_activations(plan).map(|plan| (plan, exiled))
 }
 
-/// The default choice: no cards if the cost can be paid otherwise; else the fewest cards
-/// (from the bottom of the graveyard, those another part of the cost could exile last) that
-/// make the rest payable, judged as the payment will be, or failing that roughly (what
-/// restricts mana ignored: something else may help pay, or the permission the spell is cast
-/// with may allow more).
+/// The activations of `plan` that belong to the permanents whose card the payment then exiles
+/// ([`ManaSource::delved`]), another ability of such a permanent included: it comes before
+/// the sacrifice ("{T}: Add {B}. Sacrifice this artifact: Add {B}.", Skull of Ramos). `None`
+/// if there are none, or if one of them takes other objects or costs mana.
+fn feeding_activations(
+    mut plan: Vec<(ManaSource, Vec<ManaType>)>,
+) -> Option<Vec<(ManaSource, Vec<ManaType>)>> {
+    let exiled: Vec<ObjectId> = plan
+        .iter()
+        .filter(|(s, _)| s.delved)
+        .map(|x| x.0.obj)
+        .collect();
+    plan.retain(|(s, _)| exiled.contains(&s.obj));
+    let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;
+    (!plan.is_empty() && plan.iter().all(|(s, _)| simple(s))).then_some(plan)
+}
+
+/// The default choice: no cards if the cost can be paid otherwise; else the fewest of
+/// `cards`, the first ones, that make the rest payable, judged as the payment will be
+/// (`spend`), or failing that roughly (what restricts mana ignored: something else may help
+/// pay, or the permission the spell is cast with may allow more).
 fn default_choice(
     g: &Game,
     p: PlayerId,
     spell: ObjectId,
-    method: &CastMethod,
     cost: &Cost,
-    cards: &[ObjectId],
+    spend: &SpendContext,
+    mut cards: Vec<ObjectId>,
     max: u32,
 ) -> Vec<ObjectId> {
     let Some(m) = cost.mana.as_ref() else {
         return Vec::new();
     };
-    let chars = g.obj(spell).chars.clone();
-    let spend = spend_context(g, p, spell, &chars, method, cost, KeywordKind::Delve);
-    let mut cards = cards.to_vec();
-    cards.sort_by_key(|c| spend.cost_needs.iter().any(|n| n.pool.contains(c)));
     let payable = |k: &u32| {
         let need = crate::as_though::payment_cost(g, p, &less(m, *k));
         let mut spend = spend.clone();
@@ -276,7 +309,7 @@ fn default_choice(
     };
     let roughly = |k: &u32| {
         let rest = Cost::mana(less(m, *k));
-        g.can_pay_cost_optimistic(p, &rest, Some(spell), &chars)
+        g.can_pay_cost_optimistic(p, &rest, Some(spell), &g.obj(spell).chars)
     };
     let k = (0..=max)
         .find(payable)

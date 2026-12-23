@@ -20,6 +20,7 @@
 //! collected" stays false.
 
 use super::*;
+use std::collections::BTreeMap;
 
 /// `Event::Custom` name reported when a player collects evidence (the amount is N).
 pub const COLLECTED_EVIDENCE: &str = "collect evidence";
@@ -47,6 +48,46 @@ fn evidence(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
         .collect()
 }
 
+/// Whether cards with the mana values `values` are enough to collect evidence N for each N of
+/// `parts`, no card exiled twice (one cost can have two: Conspiracy Unraveler's alternative
+/// cost and an additional cost).
+pub(crate) fn enough_evidence(values: &[u32], parts: &[u32]) -> bool {
+    let Some((last, others)) = parts.split_last() else {
+        return true;
+    };
+    // The most that's left for the last part, by what the others still need.
+    let mut most = BTreeMap::from([(others.to_vec(), 0)]);
+    for v in values {
+        for (need, left) in most.clone() {
+            for i in (0..need.len()).filter(|i| need[*i] > 0) {
+                let mut need = need.clone();
+                need[i] = need[i].saturating_sub(*v);
+                let now = most.entry(need).or_insert(left);
+                *now = left.max(*now);
+            }
+            let now = most.entry(need).or_default();
+            *now = (left + v).max(*now);
+        }
+    }
+    let left = most.get(&vec![0; others.len()]);
+    left.is_some_and(|left| left >= last)
+}
+
+/// The cards of `cards` with the least total mana value that's `n` or greater.
+fn least_evidence(g: &Game, cards: &[ObjectId], n: u32) -> Vec<ObjectId> {
+    let mut by_total: BTreeMap<u32, Vec<ObjectId>> = BTreeMap::from([(0, Vec::new())]);
+    for c in cards {
+        let v = g.mana_value_of(*c);
+        let more: Vec<_> = by_total.range(..n).map(|(t, v)| (*t, v.clone())).collect();
+        for (total, mut with) in more {
+            with.push(*c);
+            by_total.entry(total + v).or_insert(with);
+        }
+    }
+    let least = by_total.range(n..).next();
+    least.map_or(Vec::new(), |(_, cards)| cards.clone())
+}
+
 /// Whether `p` could collect evidence N (CR 701.59b).
 pub fn can_collect_evidence(g: &Game, p: PlayerId, n: u32) -> bool {
     can_collect_evidence_without(g, p, n, &[])
@@ -61,16 +102,18 @@ pub fn can_collect_evidence_without(g: &Game, p: PlayerId, n: u32, excluded: &[O
 /// `p` collects evidence N (CR 701.59a): they choose cards in their graveyard with total
 /// mana value N or greater and exile them. Returns false (doing nothing) if they can't.
 pub fn collect_evidence(g: &mut Game, p: PlayerId, n: u32, src: Option<ObjectId>) -> bool {
-    collect_evidence_without(g, p, n, src, &[])
+    collect_evidence_without(g, p, n, src, &[], &|_, _| true)
 }
 
-/// `p` collects evidence N without exiling the cards `excluded`.
-fn collect_evidence_without(
+/// `p` collects evidence N without exiling the cards `excluded`. The cards they choose must
+/// be some that `fits` allows (those that leave enough for the rest of a cost).
+pub(crate) fn collect_evidence_without(
     g: &mut Game,
     p: PlayerId,
     n: u32,
     src: Option<ObjectId>,
     excluded: &[ObjectId],
+    fits: &dyn Fn(&Game, &[ObjectId]) -> bool,
 ) -> bool {
     if !can_collect_evidence_without(g, p, n, excluded) {
         return false;
@@ -89,12 +132,14 @@ fn collect_evidence_without(
     distinct.dedup();
     let valid = distinct.len() == picked.len()
         && picked.iter().all(|c| gy.contains(c))
-        && total_mana_value(g, &picked) >= n;
+        && total_mana_value(g, &picked) >= n
+        && fits(g, &picked);
     let chosen = if valid {
         picked
     } else {
-        // Fall back to the cards with the highest mana values.
-        let mut sorted = gy;
+        // Fall back to the cards with the highest mana values (the fewest cards), or to those
+        // that leave the most for other evidence.
+        let mut sorted = gy.clone();
         sorted.sort_by_key(|c| std::cmp::Reverse(g.mana_value_of(*c)));
         let mut chosen = Vec::new();
         let mut sum = 0;
@@ -104,6 +149,10 @@ fn collect_evidence_without(
             }
             sum += g.mana_value_of(c);
             chosen.push(c);
+        }
+        let least = least_evidence(g, &gy, n);
+        if !fits(g, &chosen) && fits(g, &least) {
+            chosen = least;
         }
         chosen
     };
@@ -115,7 +164,8 @@ fn collect_evidence_without(
     true
 }
 
-fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+/// The Foods `p` controls.
+pub(crate) fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p && o.chars.has_subtype("Food"))
         .map(|o| o.id)
@@ -191,7 +241,7 @@ impl KeywordActionRules for CollectEvidence {
         let excluded = excluded(g, a, ctx);
         let mut all = true;
         for p in g.eval_players(a.who, ctx) {
-            all &= collect_evidence_without(g, p, n, ctx.source, &excluded);
+            all &= collect_evidence_without(g, p, n, ctx.source, &excluded, &|_, _| true);
         }
         // "If you do" (CR 701.59b: it may be impossible).
         ctx.prev_happened = all;

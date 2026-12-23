@@ -15,6 +15,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::CostNeed;
 use crate::object::Zone;
+use crate::target_groups::{find_together, together_of};
 use crate::types::*;
 
 /// What the cost parts `parts` (paid with `src`'s cost, by `p`) take once the mana abilities
@@ -54,7 +55,7 @@ pub fn cost_needs<'a>(
 }
 
 /// What one cost part takes, if it takes objects other than the source.
-fn need_of(
+pub(crate) fn need_of(
     g: &Game,
     p: PlayerId,
     part: &CostPart,
@@ -102,8 +103,8 @@ fn need_of(
                         && crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
                 })
                 .collect();
-            // Cards the graveyard lacks are those that the cost's discard and sacrifice parts
-            // put there (`cost_order::payable_with_fed_cards`).
+            // Cards the graveyard lacks are those that the cost's other parts put there first
+            // (`cost_order.rs`).
             let count = match zone {
                 ZoneKind::Graveyard => n(count).min(pool.len()),
                 _ => n(count),
@@ -135,6 +136,18 @@ fn need_of(
             count: n(count),
             taps: true,
         }),
+        // Any number: the fewest there must be. If they must have something together ("with
+        // four or more card types among them", Nethergoyf), one set of so few that do.
+        CostPart::AnyNumberOf { part, min } => {
+            let min = *min as usize;
+            let (cands, filter, _) = g.set_cost_candidates(p, part, src, ctx)?;
+            if together_of(filter).is_empty() {
+                return removed(cands, min);
+            }
+            let set = (min..=cands.len()).find_map(|n| find_together(g, filter, &cands, n, ctx))?;
+            let count = set.len();
+            removed(set, count)
+        }
         _ => None,
     }
 }

@@ -403,12 +403,7 @@ pub fn announce(
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
-                let payable: Vec<(SmolStr, Cost)> = options
-                    .iter()
-                    .filter(|(n, c)| a.may_pay(g, extra, paid, &paid_name(n, src), c))
-                    .cloned()
-                    .collect();
-                let pool = if payable.is_empty() { options } else { payable };
+                let pool = a.choosable(g, extra, paid, options, &|n| paid_name(n, src));
                 let i = g.ask_option(
                     p,
                     Some(spell),

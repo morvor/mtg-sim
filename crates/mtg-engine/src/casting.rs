@@ -4286,13 +4286,14 @@ impl Game {
         if !described_payable {
             return false;
         }
-        // An "exile ... from your graveyard" part that only a permanent sacrificed for the
-        // cost's mana could make payable (CR 601.2g-h): see below.
-        let mut short = false;
+        // "Exile ... from your graveyard" is judged with the other parts, which may put cards
+        // there first (`cost_order.rs`): with the mana, below.
+        let parts: Vec<&CostPart> = cost.parts.iter().collect();
+        let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
         for part in &cost.parts {
             if !crate::x_cost_filters::part_has_x_filter(part)
+                && !crate::cost_order::judged_together(part)
                 && !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx)
-                && !crate::cost_order::payable_with_fed_cards(self, p, cost, part, src, ctx)
                 && !(cost.mana.is_some()
                     && crate::cost_rules::untap_part_payable_with_mana(
                         self,
@@ -4303,14 +4304,7 @@ impl Game {
                         ctx,
                     ))
             {
-                if short
-                    || cost.mana.is_none()
-                    || crate::cost_order::mana_permanents_for(self, p, part, src, chars, ctx)
-                        .is_empty()
-                {
-                    return false;
-                }
-                short = true;
+                return false;
             }
         }
         if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx) {
@@ -4335,7 +4329,7 @@ impl Game {
                     .iter()
                     .any(|s| matches!(s, ManaSymbol::Colorless | ManaSymbol::Colored(_)))
             {
-                return !short;
+                return !together || crate::cost_order::payable_together(self, p, &parts, src, ctx);
             }
             let spend = SpendContext {
                 any_color: src
@@ -4384,27 +4378,18 @@ impl Game {
                 reserve_may_tap: !cost.has_tap(),
                 ..spend
             };
-            let parts: Vec<&CostPart> = cost.parts.iter().collect();
-            let fed = |spend: &SpendContext| {
-                crate::cost_order::plan_with_fed_cards(
-                    self, p, &need, &parts, src, chars, spend, reserve, ctx,
+            if together {
+                return crate::cost_order::spend_with_fed_cards(
+                    self, p, &need, &parts, src, chars, &spend, reserve, ctx,
                 )
-                .is_some()
-            };
-            if short {
-                return fed(&spend);
+                .is_some();
             }
             // What the cost's other parts take once the mana abilities are activated
             // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
-            let needs = crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx);
-            let without = std::mem::replace(&mut spend.cost_needs, needs);
-            let plan = crate::mana_abilities::plan_payment(self, p, &need, &spend, reserve);
-            return plan.is_some() || {
-                spend.cost_needs = without;
-                fed(&spend)
-            };
+            spend.cost_needs = crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx);
+            return crate::mana_abilities::plan_payment(self, p, &need, &spend, reserve).is_some();
         }
-        true
+        !together || crate::cost_order::payable_together(self, p, &parts, src, ctx)
     }
 
     pub fn can_pay_cost(&self, p: PlayerId, cost: &Cost, src: Option<ObjectId>, ctx: &Ctx) -> bool {
@@ -4947,9 +4932,11 @@ impl Game {
                 if !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx) {
                     return Err(Illegal(format!("can't pay {part:?}")));
                 }
-                self.pay_cost_part(p, part, src, cost.has_untap(), ctx, &mut paid)?;
+                self.pay_cost_part(p, part, &[], src, cost.has_untap(), ctx, &mut paid)?;
             }
         }
+        let parts: Vec<&CostPart> = cost.parts.iter().filter(|c| !first(c)).collect();
+        let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
         // Mana first (mana abilities must be activated before costs are paid, 601.2g),
         // but a source the cost taps can't also be tapped for mana, and one the cost
         // untaps, sacrifices, exiles or returns can't be sacrificed for mana: reserve it.
@@ -4984,7 +4971,7 @@ impl Game {
                     needs.extend(crate::cost_needs::cost_needs(
                         self,
                         p,
-                        cost.parts.iter().filter(|c| !first(c)),
+                        parts.iter().copied(),
                         src,
                         ctx,
                     ));
@@ -4999,29 +4986,24 @@ impl Game {
             // be sacrificed for this mana (two Wild Cantors can't both pay {2} and be
             // tapped as Humans).
             let tapped_first = paid.tapped.clone();
-            let parts: Vec<&CostPart> = cost.parts.iter().filter(|c| !first(c)).collect();
             let spent = self
                 .with_paid_otherwise(&tapped_first, |g| {
                     // CR 601.2g-h: a permanent sacrificed for this mana first may be one of
-                    // the cards an "exile ... from your graveyard" part then takes, where
-                    // the graveyard lacks them (Vault Robber with a Reckless Barbarian).
-                    if parts
-                        .iter()
-                        .any(|c| crate::cost_order::exiles_from_graveyard(c))
-                    {
+                    // the cards an "exile ... from your graveyard" part then takes (Vault
+                    // Robber with a Reckless Barbarian).
+                    let fed = if together && !m.is_zero() {
                         let chars = src.map(|s| g.obj(s).chars.clone()).unwrap_or_default();
                         let without = SpendContext {
                             cost_needs: without_needs,
                             ..spend.clone()
                         };
-                        let feeding = crate::cost_order::plan_with_fed_cards(
+                        crate::cost_order::spend_with_fed_cards(
                             g, p, m, &parts, src, &chars, &without, reserve, ctx,
-                        );
-                        for (source, types) in feeding.into_iter().flatten() {
-                            crate::mana_abilities::activate_planned(g, p, &source, types, reserve);
-                        }
-                    }
-                    crate::mana_abilities::pay_mana(g, p, m, spend, reserve)
+                        )
+                    } else {
+                        None
+                    };
+                    crate::mana_abilities::pay_mana(g, p, m, fed.as_ref().unwrap_or(spend), reserve)
                 })
                 .ok_or_else(|| Illegal("can't pay mana".into()))?;
             if tapped_first
@@ -5038,37 +5020,40 @@ impl Game {
         // Check all other parts are payable before paying any of them. (Mana abilities
         // activated above may have changed what's available, CR 121.8; callers roll back
         // a failed payment.)
-        for part in cost.parts.iter().filter(|c| !first(c)) {
-            if !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx)
-                && !crate::cost_order::payable_with_fed_cards(self, p, cost, part, src, ctx)
+        for part in &parts {
+            if !crate::cost_order::judged_together(part)
+                && !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx)
             {
                 return Err(Illegal(format!("can't pay {part:?}")));
             }
         }
+        if together && !crate::cost_order::payable_together(self, p, &parts, src, ctx) {
+            return Err(Illegal("can't pay every part of the cost".into()));
+        }
         // CR 601.2h: costs that involve random elements or moving objects from a library
         // to a public zone are paid after all other costs.
-        let (late, mut early): (Vec<&CostPart>, Vec<&CostPart>) = cost
-            .parts
-            .iter()
-            .filter(|c| !first(c))
-            .partition(|c| cost_part_pays_last(c));
+        let (late, mut early): (Vec<&CostPart>, Vec<&CostPart>) =
+            parts.into_iter().partition(|c| cost_part_pays_last(c));
         // Discarding and sacrificing before exiling from the graveyard: the cards they put
         // there may be exiled too.
         crate::cost_order::order_parts(&mut early);
         let untaps_src = cost.has_untap();
-        for part in early.into_iter().chain(late) {
-            self.pay_cost_part(p, part, src, untaps_src, ctx, &mut paid)?;
+        let order: Vec<&CostPart> = early.into_iter().chain(late).collect();
+        for (i, part) in order.iter().enumerate() {
+            self.pay_cost_part(p, part, &order[i + 1..], src, untaps_src, ctx, &mut paid)?;
         }
         Ok(paid)
     }
 
-    /// Pays one part of a cost. `untaps_src`: the cost also has {Q}, so the source isn't
-    /// one of the permanents untapped for "Untap a tapped [permanent] you control" (even if
-    /// a stun counter kept it tapped, CR 122.1d).
+    /// Pays one part of a cost, the parts `later` after it. `untaps_src`: the cost also has
+    /// {Q}, so the source isn't one of the permanents untapped for "Untap a tapped
+    /// [permanent] you control" (even if a stun counter kept it tapped, CR 122.1d).
+    #[allow(clippy::too_many_arguments)]
     fn pay_cost_part(
         &mut self,
         p: PlayerId,
         part: &CostPart,
+        later: &[&CostPart],
         src: Option<ObjectId>,
         untaps_src: bool,
         ctx: &Ctx,
@@ -5168,16 +5153,9 @@ impl Game {
                 {
                     return bad("not enough to sacrifice");
                 }
-                let pick = crate::target_groups::choose_together(
-                    self,
-                    p,
-                    src,
-                    "Choose permanents to sacrifice (cost)",
-                    filter,
-                    cands,
-                    n,
-                    n,
-                    ctx,
+                let prompt = "Choose permanents to sacrifice (cost)";
+                let pick = crate::cost_order::choose(
+                    self, p, src, prompt, part, filter, cands, n, later, ctx,
                 );
                 // The permanents one cost sacrifices leave the battlefield together, so
                 // their leaves-the-battlefield abilities see each other (CR 603.10a):
@@ -5226,16 +5204,9 @@ impl Game {
                     c.shuffle(&mut self.rng);
                     c.into_iter().take(n as usize).collect()
                 } else {
-                    crate::target_groups::choose_together(
-                        self,
-                        p,
-                        src,
-                        "Choose cards to discard (cost)",
-                        filter,
-                        cands,
-                        n,
-                        n,
-                        ctx,
+                    let prompt = "Choose cards to discard (cost)";
+                    crate::cost_order::choose(
+                        self, p, src, prompt, part, filter, cands, n, later, ctx,
                     )
                 };
                 for c in pick {
@@ -5277,16 +5248,9 @@ impl Game {
                 {
                     return bad("not enough cards to exile");
                 }
-                let pick = crate::target_groups::choose_together(
-                    self,
-                    p,
-                    src,
-                    "Choose cards to exile (cost)",
-                    filter,
-                    cands,
-                    n,
-                    n,
-                    ctx,
+                let prompt = "Choose cards to exile (cost)";
+                let pick = crate::cost_order::choose(
+                    self, p, src, prompt, part, filter, cands, n, later, ctx,
                 );
                 for c in pick {
                     paid.objects.push(c);
@@ -5301,8 +5265,10 @@ impl Game {
                     .into_iter()
                     .filter(|o| self.obj(*o).controller == p)
                     .collect();
-                let pick =
-                    self.ask_objects(p, src, "Choose permanents to return (cost)", cands, n, n);
+                let prompt = "Choose permanents to return (cost)";
+                let pick = crate::cost_order::choose(
+                    self, p, src, prompt, part, filter, cands, n, later, ctx,
+                );
                 for o in pick {
                     let owner = self.obj(o).owner;
                     paid.objects.push(o);
@@ -5577,14 +5543,20 @@ impl Game {
                     crate::kwa::exert::exert(self, s, p);
                 }
             }
-            CostPart::CollectEvidence(n) => {
-                if !crate::keyword_actions::collect_evidence(self, p, *n, src) {
-                    return bad("can't collect evidence");
-                }
-            }
-            CostPart::CollectEvidenceOf(v) => {
-                let n = self.eval_value(v, ctx).max(0) as u32;
-                if !crate::keyword_actions::collect_evidence(self, p, n, src) {
+            CostPart::CollectEvidence(_) | CostPart::CollectEvidenceOf(_) => {
+                let n = crate::cost_order::evidence_of(self, part, ctx);
+                // The cards that foraging or other evidence takes after it aren't these too.
+                let fits = |g: &Game, evidence: &[ObjectId]| {
+                    crate::cost_order::payable_without(g, p, later, src, ctx, evidence)
+                };
+                if !crate::kwa::evidence_forage::collect_evidence_without(
+                    self,
+                    p,
+                    n,
+                    src,
+                    &[],
+                    &fits,
+                ) {
                     return bad("can't collect evidence");
                 }
             }

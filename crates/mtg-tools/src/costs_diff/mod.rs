@@ -556,8 +556,9 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         .filter_map(|v| v.as_str())
         .collect();
     let pool_omitted = omitted.iter().any(|o| o.contains("in the pool"));
-    // The reference may pay more than the engine's filters allow (see the export's
-    // `graveyard_widened`): only the other direction is compared.
+    // The reference may find a payment the engine doesn't plan, with a card that a mana
+    // ability puts into the graveyard (`costs_export.rs`, `Tags::widened`): only the other
+    // direction is compared.
     let widened = rec["graveyard_widened"].as_bool().unwrap_or(false);
     // Paid in part otherwise than with mana (an activation's "tap an untapped creature
     // rather than pay that mana"): not modeled.
