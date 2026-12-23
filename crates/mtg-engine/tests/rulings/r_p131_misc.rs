@@ -326,7 +326,7 @@ fn pore_over_the_pages_untaps_any_lands_after_drawing() {
         &mut t,
         P0,
         // "Untap up to two lands" (the discard is of exactly one card).
-        |d| matches!(d, Decision::ChooseEntities { min: 0, max: 1, .. }),
+        |d| matches!(d, Decision::ChooseEntities { min: 0, max: 2, .. }),
         |g| g.players[0].hand.len(),
     );
     cast(&mut t, P0, "Pore Over the Pages", &[]);
