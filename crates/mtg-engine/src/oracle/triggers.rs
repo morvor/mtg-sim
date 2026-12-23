@@ -4,6 +4,21 @@ use super::effects::parse_trigger_body;
 use super::phrases::*;
 use super::CompileContext;
 use crate::ability::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+/// What a trigger condition was read as (see [`parse_trigger_condition`]).
+type ReadCondition = Option<(TriggerCond, Sel, PlayerRef)>;
+
+thread_local! {
+    /// The parts already read of the trigger condition being read (`None` between
+    /// conditions). The patterns for lists of events ("~ dies, or leaves your graveyard, or
+    /// is put into exile, or ...") read both sides of every "or", then both sides of every
+    /// "or" of those: reading the same parts each time would take a time exponential in the
+    /// number of events.
+    static PARTS_READ: RefCell<Option<HashMap<String, ReadCondition>>> =
+        const { RefCell::new(None) };
+}
 
 pub fn parse_triggered(text: &str, ctx: &CompileContext) -> Option<Ability> {
     let t = text.trim();
@@ -501,6 +516,24 @@ fn trigger_splits(t: &str) -> Vec<(&str, &str)> {
 /// (`patterns::that_player_named_controller`).
 pub fn parse_trigger_condition(l: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let l = l.trim();
+    let outermost = PARTS_READ.with_borrow(Option::is_none);
+    if outermost {
+        PARTS_READ.set(Some(HashMap::new()));
+    } else if let Some(read) = PARTS_READ.with_borrow(|m| m.as_ref()?.get(l).cloned()) {
+        return read;
+    }
+    let read = read_trigger_condition(l);
+    PARTS_READ.with_borrow_mut(|m| {
+        if outermost {
+            *m = None;
+        } else if let Some(m) = m {
+            m.insert(l.to_string(), read.clone());
+        }
+    });
+    read
+}
+
+fn read_trigger_condition(l: &str) -> ReadCondition {
     let parsed = match core_trigger_condition(l) {
         Some(x) => x,
         None => {

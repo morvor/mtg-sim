@@ -259,12 +259,11 @@ fn an_abilitys_hybrid_symbols_are_announced_before_the_reductions_too() {
         let (mut t, _) = setup(lands, &["Training Grounds"]);
         let tazri = t.battlefield(P0, "Tazri, Beacon of Unity");
         assert_eq!(t.activate(P0, tazri, 0, &[]).is_ok(), ok, "{lands}");
-        let untapped = t
-            .g
-            .permanents_controlled_by(P0)
-            .into_iter()
-            .filter(|l| t.g.obj(*l).chars.is(CardType::Land) && !t.g.obj(*l).tapped)
-            .count();
+        let untapped =
+            t.g.permanents_controlled_by(P0)
+                .into_iter()
+                .filter(|l| t.g.obj(*l).chars.is(CardType::Land) && !t.g.obj(*l).tapped)
+                .count();
         assert_eq!(untapped, if ok { 0 } else { lands.len() }, "{lands}");
     }
     // Every symbol announced as its colored half: nothing to reduce, four mana.
