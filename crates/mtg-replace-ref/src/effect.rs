@@ -332,14 +332,16 @@ pub enum Template {
         player: PlayerExpr,
     },
     /// "Your life total becomes N": the player gains or loses the necessary amount of
-    /// life (CR 119.5); nothing if it's already N.
+    /// life (CR 119.5); nothing if it's already N. The amount is worked out when the
+    /// instruction is carried out, after the ones before it (608.2c; README reading 25).
     SetLife {
         player: PlayerExpr,
         amount: AmountExpr,
     },
     /// Every object the player owns in `zones` (on the battlefield: every permanent they
     /// own, whoever controls it) is put into `to` at the same time ("shuffle your hand,
-    /// your graveyard, and all permanents you own into your library", Lich's Mirror).
+    /// your graveyard, and all permanents you own into your library", Lich's Mirror): what
+    /// is there when the instruction is carried out.
     MoveAll {
         player: PlayerExpr,
         zones: Vec<Zone>,

@@ -70,7 +70,8 @@ in the source:
   `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
   instructions that expand into events: `mill`, `exile_top`,
-  `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen` (and `draw` with a
+  `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen`, `set_life`,
+  `move_all` (and `draw` with a
   count above 1, `create_tokens`).
 - `effect.rs` — `Effect` (id, source, controller, timestamp, `origin`: `static`
   (optionally `self_only`: "this permanent ..."), `resolved` (a shield or "this turn"
@@ -531,6 +532,21 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (Until replace-ref-update a loss was only recorded, and the last player left wasn't
     marked as having won.)
 
+25. **An instruction is worked out when it is carried out.** "The controller of the spell or
+    ability follows its instructions in the order written" (608.2c, which the reference
+    takes to hold for the instructions of a replacement effect too). "Your life total becomes
+    N" (`set_life`) gains or loses "the necessary amount of life to end up with the new total"
+    (119.5) given what the instructions before it did: at 0 life with Lich's Mirror, and
+    Words of Worship replacing one of the seven draws, the player gains 5, then 15.
+    `move_all` moves what is in the zones then, cards just drawn included.
+    - Without a draw before it, `set_life` stays a part of the step (reading 3), and counts
+      what the earlier instructions of its sequence do in the step, but not the step's other
+      events, which are simultaneous with it.
+    - `move_all` after another instruction, and `set_life` after damage dealt by an earlier
+      one, follow the step instead: an object moves only once in a step, and the
+      results of damage are worked out last. This is the reference's own arrangement.
+    (Until replace-ref-update both were worked out as the replacement effect was applied.)
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -564,7 +580,10 @@ game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5,
 800.4h (readings 10 and 24; `leaving_the_game`); two "sacrifice a permanent" in one step
 (reading 3; `simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
 "a player has N or less life" (Lakeside Shack):
-`{"kind": "a_player_has_life_at_most", "life": 13}`.
+`{"kind": "a_player_has_life_at_most", "life": 13}`; instructions worked out in order,
+CR 119.5, 608.2c (reading 25; `in_order`), with the events
+`{"kind": "set_life", "player": 0, "amount": 20}` and
+`{"kind": "move_all", "player": 0, "zones": ["hand"], "to": "library"}`.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);

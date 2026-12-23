@@ -120,6 +120,7 @@ pub fn run(input: &Input) -> Outcome {
         gains: vec![],
         damage_life: vec![],
         split_off: vec![],
+        lineage_life: vec![],
     };
     for step in &input.steps {
         e.run_step(step.iter().map(|ev| Pending::new(ev.clone())).collect());
@@ -285,6 +286,9 @@ struct Engine<'a> {
     /// Events split off the event being resolved (the part of the damage a
     /// `redirect_next` leaves with its recipient), to join the step's queue.
     split_off: Vec<Pending>,
+    /// For each `run_events` running, what the events of each lineage worked out so far do
+    /// to the life totals (see [`Event::SetLife`]).
+    lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
 }
 
 /// See [`Engine::thens`].
@@ -547,7 +551,9 @@ impl<'a> Engine<'a> {
             | Event::LookAtTopPutOneInHand { player, .. }
             | Event::Sacrifice { player, .. }
             | Event::Discard { player, .. }
-            | Event::MoveChosen { player, .. } => *player,
+            | Event::MoveChosen { player, .. }
+            | Event::SetLife { player, .. }
+            | Event::MoveAll { player, .. } => *player,
             Event::CreateTokens { controller, .. } => *controller,
             Event::MarkDamage { object, .. }
             | Event::Tap { object }
@@ -1025,10 +1031,14 @@ impl<'a> Engine<'a> {
 
         self.thens.push(vec![]);
         self.damage_life.push(BTreeMap::new());
+        self.lineage_life.push(BTreeMap::new());
         let outer_gains = std::mem::take(&mut self.gains);
         let mut happens: Vec<Event> = vec![];
         let mut later: Vec<Vec<Pending>> = vec![];
         let mut waiting: Vec<(Vec<Vec<Pending>>, Pending)> = vec![];
+        // The rest of a sequence, from an instruction that sets a life total on: carried out
+        // when what the instructions before it do is known (CR 608.2c).
+        let mut held: std::collections::VecDeque<Vec<Pending>> = Default::default();
         // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
         // what replaces one of several isn't simultaneous with the others.
         let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
@@ -1102,11 +1112,18 @@ impl<'a> Engine<'a> {
                         later.append(&mut p.after);
                         happens.push(p.ev);
                     }
-                    Resolution::Replaced(now, mut then) if one_of_several_draws => {
-                        later.push(now);
+                    Resolution::Replaced(mut now, mut then) if one_of_several_draws => {
+                        while !now.is_empty() {
+                            let rest = split_at_set_life(&mut now);
+                            later.push(std::mem::replace(&mut now, rest));
+                        }
                         later.append(&mut then);
                     }
-                    Resolution::Replaced(now, mut then) => {
+                    Resolution::Replaced(mut now, mut then) => {
+                        let rest = split_at_set_life(&mut now);
+                        if !rest.is_empty() {
+                            held.push_back(rest);
+                        }
                         // The cards an event takes from the top of a library are settled as
                         // it replaces another, before the step's next event is looked at.
                         let mut evs = vec![];
@@ -1138,6 +1155,15 @@ impl<'a> Engine<'a> {
                         queue.insert(n.min(queue.len()), p);
                     }
                 }
+            }
+            if let Some(mut now) = held.pop_front() {
+                let rest = split_at_set_life(&mut now);
+                if !rest.is_empty() {
+                    held.push_front(rest);
+                }
+                self.note_entering(&now, &mut pushed);
+                self.join(&mut queue, now);
+                continue;
             }
             // The costs the step's entering permanents require are paid at the same time
             // (Thunder-Thrash Elder's ruling: "All creatures devoured this way are
@@ -1207,6 +1233,7 @@ impl<'a> Engine<'a> {
         }
 
         self.damage_life.pop();
+        self.lineage_life.pop();
         self.gains = outer_gains;
 
         // The events happen.
@@ -1324,6 +1351,8 @@ impl<'a> Engine<'a> {
             | Event::Sacrifice { player, .. }
             | Event::Discard { player, .. }
             | Event::MoveChosen { player, .. }
+            | Event::SetLife { player, .. }
+            | Event::MoveAll { player, .. }
             | Event::PutCounters {
                 target: Target::Player(player),
                 ..
@@ -1373,9 +1402,21 @@ impl<'a> Engine<'a> {
         out
     }
 
-    /// Note what an event that will happen does to a life total, if it is a part of the
-    /// step's damage event.
+    /// Note what an event that will happen does to a life total: for its lineage, and, if it
+    /// is a part of the step's damage event, for that.
     fn note_life(&mut self, p: &Pending) {
+        let change = match &p.ev {
+            Event::GainLife { player, amount, .. } => Some((*player, i64::from(*amount))),
+            Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => {
+                Some((*player, -i64::from(*amount)))
+            }
+            _ => None,
+        };
+        if let (Some((player, n)), None) = (change, self.restricted_by(&p.ev)) {
+            if let Some(l) = self.lineage_life.last_mut() {
+                *l.entry((p.lineage, player)).or_default() += n;
+            }
+        }
         let (player, n) = match &p.ev {
             Event::GainLife { player, amount, .. } if p.of_damage => (*player, i64::from(*amount)),
             Event::LoseLife {
@@ -1545,10 +1586,23 @@ impl<'a> Engine<'a> {
                     // What replaces the event is part of the step (CR 614.6), up to the
                     // first draw: "if there are any parts of the original event that
                     // haven't been replaced, those parts occur first, then the card draws
-                    // happen one at a time" (121.7), and what follows a draw follows it.
+                    // happen one at a time" (121.7), and what follows a draw follows it. So
+                    // does an instruction that needs the game as the ones before it left it
+                    // (README reading 25).
+                    let mut damage = false;
                     let draw = steps
                         .iter()
-                        .position(|s| s.iter().any(Pending::is_draw))
+                        .enumerate()
+                        .position(|(i, s)| {
+                            let split = s.iter().any(|q| match q.ev {
+                                Event::Draw { .. } => true,
+                                Event::MoveAll { .. } => i > 0,
+                                Event::SetLife { .. } => damage,
+                                _ => false,
+                            });
+                            damage |= s.iter().any(|q| matches!(q.ev, Event::Damage { .. }));
+                            split
+                        })
                         .unwrap_or(steps.len());
                     let mut then = steps.split_off(draw);
                     let now: Vec<Pending> = steps.into_iter().flatten().collect();
@@ -2547,38 +2601,16 @@ impl<'a> Engine<'a> {
             Template::WinGame { player } => vec![Event::WinGame {
                 player: pl(self, *player),
             }],
-            Template::SetLife { player, amount } => {
-                // CR 119.5: the necessary amount of life is gained or lost.
-                let who = pl(self, *player);
-                let now = self.state.player(who).map_or(0, |x| x.life);
-                let to = i64::from(amt(self, *amount));
-                match to - now {
-                    0 => vec![],
-                    d if d > 0 => vec![Event::GainLife {
-                        player: who,
-                        amount: d as u32,
-                        source: eff.source,
-                    }],
-                    d => vec![Event::LoseLife {
-                        player: who,
-                        amount: (-d) as u32,
-                        from_damage: false,
-                    }],
-                }
-            }
-            Template::MoveAll { player, zones, to } => {
-                let who = pl(self, *player);
-                self.state
-                    .objects
-                    .iter()
-                    .filter(|o| o.owner == who && zones.contains(&o.zone) && o.zone != *to)
-                    .map(|o| {
-                        let mut z = ZoneChange::new(o.id, o.zone, *to, Cause::Effect);
-                        z.by = Some(who);
-                        Event::ZoneChange(z)
-                    })
-                    .collect()
-            }
+            Template::SetLife { player, amount } => vec![Event::SetLife {
+                player: pl(self, *player),
+                amount: amt(self, *amount),
+                source: eff.source,
+            }],
+            Template::MoveAll { player, zones, to } => vec![Event::MoveAll {
+                player: pl(self, *player),
+                zones: zones.clone(),
+                to: *to,
+            }],
             Template::RemoveAllDamage { object } => self
                 .obj_expr(*object, eff, ev)
                 .map(|o| Event::RemoveAllDamage { object: o })
@@ -2797,6 +2829,44 @@ impl<'a> Engine<'a> {
                     .map(|c| zc(c, Zone::Library, Zone::Exile, Cause::Effect, *player))
                     .collect()
             }
+            Event::SetLife {
+                player,
+                amount,
+                source,
+            } => {
+                // CR 119.5: the necessary amount of life is gained or lost, what the
+                // sequence's earlier instructions do in this step counted.
+                let life = self.state.player(*player).map_or(0, |x| x.life);
+                let earlier = self
+                    .lineage_life
+                    .last()
+                    .and_then(|l| l.get(&(p.lineage, *player)))
+                    .copied()
+                    .unwrap_or(0);
+                let change = i64::from(*amount).saturating_sub(life.saturating_add(earlier));
+                let n = u32::try_from(change.unsigned_abs()).unwrap_or(u32::MAX);
+                let ev = match change {
+                    0 => return vec![],
+                    1.. => Event::GainLife {
+                        player: *player,
+                        amount: n,
+                        source: *source,
+                    },
+                    _ => Event::LoseLife {
+                        player: *player,
+                        amount: n,
+                        from_damage: false,
+                    },
+                };
+                vec![p.child(ev)]
+            }
+            Event::MoveAll { player, zones, to } => self
+                .state
+                .objects
+                .iter()
+                .filter(|o| o.owner == *player && zones.contains(&o.zone) && o.zone != *to)
+                .map(|o| zc(o.id, o.zone, *to, Cause::Effect, *player))
+                .collect(),
             Event::LookAtTopPutOneInHand { player, count } => {
                 let cards = self.take_top(*player, *count);
                 if cards.is_empty() {
@@ -3348,6 +3418,16 @@ fn on_destruction(p: &Pattern) -> bool {
             && causes
                 .iter()
                 .all(|c| matches!(c, Cause::Destroy | Cause::StateBasedDestroy)))
+}
+
+/// Cut a sequence before the first instruction after its first that sets a life total, and
+/// return the rest.
+fn split_at_set_life(seq: &mut Vec<Pending>) -> Vec<Pending> {
+    let i = seq
+        .iter()
+        .skip(1)
+        .position(|q| matches!(q.ev, Event::SetLife { .. }));
+    i.map_or(vec![], |i| seq.split_off(i + 1))
 }
 
 /// Events with no amount don't happen at all (CR 614.7a, 119.10).

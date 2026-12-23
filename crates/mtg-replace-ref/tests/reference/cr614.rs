@@ -340,7 +340,7 @@ fn r614_10_skipping() {
 }
 
 /// "The next time you would draw a card this turn, you gain 5 life instead."
-fn words_of_worship(eff: EffectId, source: ObjectId) -> Effect {
+pub fn words_of_worship(eff: EffectId, source: ObjectId) -> Effect {
     Effect::resolved(
         eff,
         Some(source),
