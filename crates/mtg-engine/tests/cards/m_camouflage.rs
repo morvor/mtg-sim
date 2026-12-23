@@ -140,18 +140,65 @@ fn each_defending_player_makes_piles_for_the_creatures_attacking_them() {
     assert_eq!(t.life(P2), 18);
 }
 
-#[test]
-fn a_lone_creature_in_the_pile_of_an_attacker_with_menace_blocks_it() {
-    cr!("509.1");
-    interp!("camouflage-piles-judged-creature-by-creature");
+/// The creatures of `pile` (all of P1's) go into the one pile, that of P0's `attacker`;
+/// from a pile too big for it, `keep` is the one P1 keeps. Those blocking it, and P1's life
+/// after combat.
+fn one_pile(attacker: &str, pile: &[&str], keep: Option<usize>) -> (Vec<usize>, i32) {
     let mut t = TestGame::new(2);
-    // "Menace (This creature can't be blocked except by two or more creatures.)"
-    let brute = t.battlefield(P0, "Boggart Brute");
-    let wall = t.battlefield(P1, "Wall of Stone");
-    camouflage_after(&mut t, vec![(brute, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Option, Answer::Index(1));
+    let a = t.battlefield(P0, attacker);
+    let mine: Vec<ObjectId> = pile.iter().map(|n| t.battlefield(P1, n)).collect();
+    camouflage_after(&mut t, vec![(a, Entity::Player(P1))]);
+    for _ in pile {
+        t.answer(P1, DecisionKind::Option, Answer::Index(1));
+    }
+    if let Some(k) = keep {
+        t.answer_choose(P1, &[Entity::Object(mine[k])]);
+    }
     t.advance_to(P0, Step::DeclareBlockers);
-    assert_eq!(t.g.combat.as_ref().unwrap().blocking(wall), vec![brute]);
+    let c = t.g.combat.as_ref().unwrap();
+    let blocking = (0..mine.len())
+        .filter(|i| c.blocking(mine[*i]) == vec![a])
+        .collect();
     t.advance_to(P0, Step::EndOfCombat);
-    assert_eq!(t.life(P1), 20);
+    (blocking, t.life(P1))
+}
+
+#[test]
+fn a_lone_creature_in_the_pile_of_an_attacker_with_menace_doesnt_block_it() {
+    cr!("509.1b", "702.111b");
+    interp!("camouflage-piles-keep-the-limits-on-blockers");
+    // "Menace (This creature can't be blocked except by two or more creatures.)"
+    assert_eq!(
+        one_pile("Boggart Brute", &["Wall of Stone"], None),
+        (vec![], 17)
+    );
+    // Two creatures in its pile both block it.
+    let both = one_pile("Boggart Brute", &["Wall of Stone", "Wall of Stone"], None);
+    assert_eq!(both, (vec![0, 1], 20));
+}
+
+#[test]
+fn two_creatures_dont_block_a_menace_attacker_only_one_of_them_can_block() {
+    cr!("509.1b", "702.111b");
+    interp!("camouflage-piles-keep-the-limits-on-blockers");
+    // Jungle Lion "can't block", so it's in no pile that blocks; the Wall is left alone.
+    assert_eq!(
+        one_pile("Boggart Brute", &["Wall of Stone", "Jungle Lion"], None).1,
+        17
+    );
+}
+
+#[test]
+fn from_a_pile_too_big_for_its_attacker_the_defending_player_keeps_one() {
+    cr!("509.1b");
+    interp!("camouflage-pile-too-big-keeps-as-many-as-can-block");
+    // "This creature can't be blocked by more than one creature."
+    for k in 0..2 {
+        let r = one_pile(
+            "Charging Rhino",
+            &["Wall of Stone", "Wall of Swords"],
+            Some(k),
+        );
+        assert_eq!(r, (vec![k], 20));
+    }
 }

@@ -1969,15 +1969,17 @@ impl Game {
         r
     }
 
-    /// Whether a "can't enter the battlefield" effect stops this move (CR 614.17d),
-    /// checking the object as it would exist on the battlefield.
+    /// Whether a "can't enter the battlefield" effect stops this move (CR 614.17d), checking
+    /// the object as it would exist on the battlefield, or, for an effect about cards in
+    /// other zones, the card as it is there.
     pub(crate) fn cant_enter(&mut self, m: &MoveEv) -> bool {
         // "[cards] in [zones] can't enter the battlefield": checked against the card in its
-        // zone. A card put onto the battlefield face down (manifested, cloaked) is turned
-        // face down first, so it's checked as the face-down 2/2 creature card (CR 701.40a,
-        // 701.58a, 708.3; Grafdigger's Cage makes manifesting from a library impossible).
+        // zone (CR 109.2a), whatever it would be on the battlefield, face down included
+        // (Yedora's creature card is stopped, Magar's instant card isn't). A card being
+        // manifested or cloaked has already become a face-down 2/2 creature card there (CR
+        // 701.40a, 701.58a; Grafdigger's Cage makes manifesting from a library impossible).
         if m.to == Zone::Battlefield {
-            if m.etb.face_down.is_none() {
+            if m.etb.face_down_way.is_none() {
                 if self.cant_enter_from_its_zone(m.obj) {
                     return true;
                 }

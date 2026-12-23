@@ -53,7 +53,7 @@ fn krasis_for(morophon_first: bool, mana: u32) -> bool {
 #[test]
 fn colored_only_reduction_first_whatever_the_order_on_the_battlefield() {
     cr!("601.2f", "118.7b", "118.7c");
-    interp!("cost-reductions-in-the-cheapest-order");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     ruling!(
         "Morophon, the Boundless",
         "Morophon's effect reduces the total cost by up to one mana of each color."
@@ -92,7 +92,7 @@ fn cookie_for_free(heartstone_first: bool) -> bool {
 #[test]
 fn a_floor_of_one_mana_applies_first() {
     cr!("601.2f", "602.2b");
-    interp!("cost-reductions-in-the-cheapest-order");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     ruling!(
         "Heartstone",
         "It will not add a {1} to abilities with no generic mana in their activation cost."
@@ -128,7 +128,7 @@ fn khalni_for(mana: u32) -> bool {
 #[test]
 fn a_reduction_by_one_color_for_each_spills_after_a_colored_only_one() {
     cr!("601.2f", "118.7c");
-    interp!("cost-reductions-in-the-cheapest-order");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     ruling!(
         "Khalni Hydra",
         "the Hydra's ability will reduce it too. It'll reduce the amount of green mana you need to spend first, though."
@@ -143,4 +143,236 @@ fn a_reduction_by_one_color_for_each_spills_after_a_colored_only_one() {
     // colored mana only, then reducing nothing.
     assert!(khalni_for(0), "Khalni Hydra should cost {{0}}");
     assert!(!khalni_for(1), "nothing left to spend the mana on");
+}
+
+/// The totals P0 was offered for the order of the cost reductions, per question.
+fn orders_asked(t: &TestGame) -> Vec<Vec<String>> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            mtg_engine::decision::Decision::ChooseOption {
+                prompt, options, ..
+            } if p == P0 && prompt.contains("order") => Some(options),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_player_chooses_the_order_when_the_totals_differ() {
+    cr!("601.2f", "118.7c");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Khalni Hydra as above, with Vexing Bauble: "Whenever a player casts a spell, if no
+    // mana was spent to cast it, counter that spell." Cast for {0} it's countered; with its
+    // own reduction applied first it costs {1}, and it resolves.
+    for (order, total, resolves) in [(0, 0, false), (1, 1, true)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P1, "Sphere of Resistance");
+        t.battlefield(P1, "Vexing Bauble");
+        for _ in 0..8 {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        choose_creature_type(&mut t, P0, "Hydra");
+        t.enter(P0, "Morophon, the Boundless");
+        let k = t.hand(P0, "Khalni Hydra");
+        t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, 1);
+        t.answer(P0, DecisionKind::Option, Answer::Index(order));
+        t.cast(P0, k).go();
+        assert_eq!(orders_asked(&t), vec![vec!["{0}", "{1}"]]);
+        assert_eq!(t.g.player(P0).mana_pool.total(), 1 - total);
+        t.resolve_all();
+        let there = t.named_on_battlefield("Khalni Hydra").len() == 1;
+        assert_eq!(there, resolves, "order {order}");
+    }
+}
+
+#[test]
+fn no_order_is_asked_when_every_order_gives_the_same_total() {
+    cr!("601.2f");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    interp!("questions-only-for-a-choice");
+    // Goblin Warchief and Ruby Medallion: each takes {1} off a red Goblin spell's
+    // generic mana, in any order ({1}{R}{R}: the second finds nothing to reduce).
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Goblin Warchief");
+    t.battlefield(P0, "Ruby Medallion");
+    let g = t.hand(P0, "Goblin Chieftain");
+    t.g.players[P0.idx()].mana_pool.add_type(ManaType::R, 2);
+    t.cast(P0, g).go();
+    assert!(orders_asked(&t).is_empty());
+}
+
+#[test]
+fn no_order_is_asked_when_a_minimum_total_cost_makes_the_totals_equal() {
+    cr!("601.2f");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    ruling!("Trinisphere", "Finally, apply Trinisphere's effect");
+    // As above with Trinisphere ("As long as this artifact is untapped, each spell that would
+    // cost less than three mana to cast costs three mana to cast."): {0} or {1}, it's {3}.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P1, "Sphere of Resistance");
+    t.battlefield(P1, "Trinisphere");
+    for _ in 0..8 {
+        t.battlefield(P0, "Grizzly Bears");
+    }
+    choose_creature_type(&mut t, P0, "Hydra");
+    t.enter(P0, "Morophon, the Boundless");
+    let k = t.hand(P0, "Khalni Hydra");
+    t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, 3);
+    t.cast(P0, k).go();
+    assert!(orders_asked(&t).is_empty());
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}
+
+#[test]
+fn a_generic_reduction_doesnt_take_a_two_color_symbol_a_colored_one_could() {
+    cr!("601.2f", "107.4e");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Reaper King ({2/W}{2/U}{2/B}{2/R}{2/G}) is free with Morophon naming Scarecrow ("...
+    // cost {W}{U}{B}{R}{G} less to cast"). Etherium Sculptor ("Artifact spells you cast cost
+    // {1} less to cast.") can take {1} of a {2/color} symbol first, which would leave {1};
+    // applied after Morophon, it leaves {0}: that's the total used, and with no mana to pay
+    // another one, nothing is asked.
+    for sculptor in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        choose_creature_type(&mut t, P0, "Scarecrow");
+        t.enter(P0, "Morophon, the Boundless");
+        if sculptor {
+            t.battlefield(P0, "Etherium Sculptor");
+        }
+        let k = t.hand(P0, "Reaper King");
+        let r = t.cast(P0, k).try_go();
+        assert!(r.is_ok(), "Etherium Sculptor {sculptor}: {r:?}");
+        assert!(orders_asked(&t).is_empty());
+    }
+}
+
+#[test]
+fn only_totals_that_can_be_paid_are_offered() {
+    cr!("601.2f", "601.2h");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Khalni Hydra for {0} or {1}, as above: with no mana, {1} can't be paid, and nothing is
+    // asked; with a Forest, both are offered.
+    for forest in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P1, "Sphere of Resistance");
+        for _ in 0..8 {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        choose_creature_type(&mut t, P0, "Hydra");
+        t.enter(P0, "Morophon, the Boundless");
+        if forest {
+            t.lands(P0, "Forest", 1);
+        }
+        let k = t.hand(P0, "Khalni Hydra");
+        t.cast(P0, k).go();
+        let offered: Vec<Vec<String>> = if forest {
+            vec![vec!["{0}".into(), "{1}".into()]]
+        } else {
+            vec![]
+        };
+        assert_eq!(orders_asked(&t), offered);
+    }
+}
+
+/// The totals offered to P0 for the order of the reductions.
+fn totals_offered(t: &TestGame) -> Vec<String> {
+    t.asked()
+        .into_iter()
+        .find_map(|(p, d)| match d {
+            Decision::ChooseOption {
+                prompt, options, ..
+            } if p == P0 && prompt.contains("order") => Some(options),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// North Star: "For one spell this turn, you may spend mana as though it were mana of
+/// any type to pay that spell's mana cost." Temur Tawnyback ({2/G}{2/U}{2/R}) with Defiler of
+/// Vigor (2 life paid) and Herald's Horn naming Beast costs {1}{2/R} or {1}{2/U}{2/R}. Three
+/// Forests pay the second one through North Star, as they do through Chromatic Orrery ("You may
+/// spend mana as though it were mana of any color."), so both are to be offered.
+#[test]
+fn a_total_north_star_lets_the_player_pay_is_offered() {
+    cr!("601.2f", "609.4b", "601.2h");
+    for north_star in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Defiler of Vigor");
+        choose_creature_type(&mut t, P0, "Beast");
+        t.enter(P0, "Herald's Horn");
+        if north_star {
+            let star = t.battlefield(P0, "North Star");
+            t.lands(P0, "Mountain", 4);
+            t.activate(P0, star, 0, &[]).unwrap();
+            t.resolve_all();
+        } else {
+            let orrery = t.battlefield(P0, "Chromatic Orrery");
+            t.g.tap(orrery);
+        }
+        t.lands(P0, "Forest", 3);
+        t.g.recompute();
+        let k = t.hand(P0, "Temur Tawnyback");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, k).try_go().expect("castable");
+        assert_eq!(
+            totals_offered(&t),
+            ["{1}{2/R}", "{1}{2/U}{2/R}"],
+            "North Star {north_star}"
+        );
+    }
+}
+
+/// Aang, Master of Elements: "Spells you cast cost {W}{U}{B}{R}{G} less to cast. (This
+/// can reduce generic costs.)" Benevolent River Spirit costs {U}{U} and waterbend {5}: {U} takes
+/// one {U}, and the other four symbols one generic mana each (CR 118.7b) of the total cost (601.2f),
+/// whose only generic mana is the waterbend cost's: {1}{U}, which two Islands pay. A reduction by
+/// generic mana does reduce it, and so does Aang's the same five generic mana from Spheres of
+/// Resistance.
+#[test]
+fn a_colored_reduction_spills_into_a_waterbend_costs_generic_mana() {
+    cr!("601.2f", "118.7b", "701.67b");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let aang = t.battlefield(P0, "Avatar Aang // Aang, Master of Elements");
+    assert!(mtg_engine::dfc::transform(&mut t.g, aang));
+    // (Tapped, so that Aang can't help pay the waterbend cost.)
+    t.g.tap(aang);
+    t.lands(P0, "Island", 2);
+    let k = t.hand(P0, "Benevolent River Spirit");
+    let r = t.cast(P0, k).try_go();
+    assert!(r.is_ok(), "{r:?}");
+}
+
+/// Leyline of the Guildpact ({G/W}{G/U}{B/G}{R/G}) with Defiler of Vigor ("Those spells
+/// cost {G} less to cast if you paid life this way.") and Defiler of Faith (the same with {W}):
+/// {W} takes {G/W} and {G} another symbol, so two Forests pay the rest, whichever Defiler entered
+/// first ("the player may apply them in any order", CR 601.2f).
+#[test]
+fn two_colored_reductions_leave_the_least_whichever_came_first() {
+    cr!("601.2f", "118.7c");
+    for vigor_first in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let mut defilers = ["Defiler of Faith", "Defiler of Vigor"];
+        if vigor_first {
+            defilers.reverse();
+        }
+        for d in defilers {
+            t.battlefield(P0, d);
+        }
+        t.lands(P0, "Forest", 2);
+        let k = t.hand(P0, "Leyline of the Guildpact");
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
+        let r = t.cast(P0, k).try_go();
+        assert!(r.is_ok(), "Defiler of Vigor first {vigor_first}: {r:?}");
+    }
 }

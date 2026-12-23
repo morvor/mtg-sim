@@ -1216,7 +1216,10 @@ impl Game {
                             cm.targets.iter().flatten().any(|t| match t {
                                 // CR 115.9b: a target that left its zone is ignored.
                                 Entity::Object(x) => {
-                                    self.is_live(*x) && self.matches(*x, inner, ctx)
+                                    self.is_live(*x)
+                                        && crate::target_rules::described_object(
+                                            self, *x, inner, ctx,
+                                        )
                                 }
                                 Entity::Player(_) => false,
                             })

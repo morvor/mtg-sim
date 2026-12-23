@@ -282,10 +282,16 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     >= n
             })
         }
-        // "You may sacrifice ~": while it's still there, under that player's control.
-        Effect::SacrificeObjects {
-            what: Sel::This | Sel::TriggerObject | Sel::TriggerOtherObject,
-        } => crate::cost_effects::payable(g, e, ctx).unwrap_or(true),
+        // "You may sacrifice ~" (or the Equipment that gives the ability, Trickster's
+        // Talisman): while it's still there, under that player's control.
+        Effect::SacrificeObjects { what }
+            if matches!(
+                what,
+                Sel::This | Sel::TriggerObject | Sel::TriggerOtherObject
+            ) || crate::granted_by::is_bound_granter(what) =>
+        {
+            crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
+        }
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
