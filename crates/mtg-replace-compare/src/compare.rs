@@ -662,6 +662,52 @@ fn modified_then_replaced(applications: &[r::Application], input: &r::Input) -> 
     on_each.into_values().filter_map(entering).collect()
 }
 
+/// Whether the reference applied an effect that counts what the player controls (Land
+/// Equilibrium's) to a permanent after that permanent's own ability had replaced its entering
+/// with a cost ("sacrifice a Forest instead. If you do, ..."), ours didn't, and that permanent
+/// is all the step moves: ours has done the sacrifice by then, the reference hasn't.
+fn counted_before_the_cost(
+    applications: &[r::Application],
+    input: &r::Input,
+    ours: &[r::EffectId],
+) -> bool {
+    let effect = |a: &r::Application| input.effects.iter().find(|e| e.id == a.effect);
+    let counts = |a: &r::Application| {
+        effect(a).is_some_and(|e| {
+            matches!(
+                e.condition,
+                Some(r::Condition::MoverControlsAtLeastAsManyAsYou { .. })
+            )
+        })
+    };
+    let own_cost = |a: &r::Application| {
+        a.result == "replaced"
+            && effect(a).is_some_and(|e| {
+                matches!(&e.action, r::Action::IfYouDo { .. })
+                    && matches!(
+                        &e.origin,
+                        r::Origin::Static {
+                            self_only: true,
+                            ..
+                        }
+                    )
+            })
+    };
+    let object = |a: &r::Application| match &a.event {
+        Event::ZoneChange(z) if z.to == Zone::Battlefield => Some(z.object),
+        _ => None,
+    };
+    input.steps.iter().map(Vec::len).sum::<usize>() == 1
+        && applications.iter().enumerate().any(|(i, a)| {
+            counts(a)
+                && !ours.contains(&a.effect)
+                && object(a).is_some()
+                && applications[..i]
+                    .iter()
+                    .any(|b| own_cost(b) && object(b) == object(a))
+        })
+}
+
 /// The differences found, and what a registered reading that explains them goes by.
 struct Differences<'a> {
     findings: &'a [Finding],
@@ -671,6 +717,7 @@ struct Differences<'a> {
     /// (If they were compared.)
     groups: Option<&'a Grouping>,
     modified_then_replaced: &'a [(N, N)],
+    counted_before_the_cost: bool,
 }
 
 /// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`, and
@@ -683,6 +730,7 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         ref_applied,
         groups,
         modified_then_replaced,
+        counted_before_the_cost,
     } = *d;
     // A one-use prevention's "gain life equal to the damage prevented this way" over
     // simultaneous damage: ours one life gain of the total, the reference one per damage
@@ -732,6 +780,22 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
             && findings.iter().all(|f| f.kind == "events")
         {
             return Some("land-played-this-way-enters-tapped-is-ordered");
+        }
+    }
+    // Land Equilibrium applied after Heart of Yavimaya's own effect, the Heart entering alone:
+    // ours has sacrificed the Forest by then and doesn't count it, the reference counts it
+    // (its reading 12; `entries-worked-out-before-anything-moves`, "a consequence no source
+    // speaks of"). Only Land Equilibrium's sacrifice, and its choice, may differ.
+    if counted_before_the_cost {
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let sacrifice = matches!(&ob[..], [N::Move { to, .. }] if to == "graveyard");
+        if oa.is_empty()
+            && sacrifice
+            && findings
+                .iter()
+                .all(|f| f.kind == "events" || f.kind == "decision")
+        {
+            return Some("entries-worked-out-before-anything-moves");
         }
     }
     // (A life floor and the life the same damage event gains, Worship with a lifelink
@@ -2010,6 +2074,13 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             ref_applied: &c.ref_applied,
             groups: grouping.as_ref(),
             modified_then_replaced: &modified_then_replaced(&out.applications, &t.input),
+            counted_before_the_cost: counted_before_the_cost(
+                &out.applications,
+                &t.input,
+                &(g.steps().filter(|s| !s.declined))
+                    .filter_map(|s| t.effect_of(s.cands.get(s.picked)?))
+                    .collect::<Vec<_>>(),
+            ),
         });
     }
     c.status = if findings.is_empty() {
@@ -2221,6 +2292,7 @@ mod tests {
                 ref_applied: &[],
                 groups: None,
                 modified_then_replaced: known,
+                counted_before_the_cost: false,
             })
         };
         // An opponent's Kismet and Doubling Season, applied before its own effect.
@@ -2243,5 +2315,40 @@ mod tests {
         assert_eq!(label(&[without, mv(2, "graveyard")], &b, &known), None);
         let more = [with, mv(2, "graveyard")];
         assert_eq!(label(&a, &more, &known), None);
+    }
+
+    #[test]
+    fn what_land_equilibrium_counts_is_labelled_only_if_its_sacrifice_is_all_the_difference() {
+        let label = |kinds: &[&str], ours: &[N], theirs: &[N], counted: bool| {
+            let findings: Vec<Finding> = (kinds.iter())
+                .map(|k| Finding {
+                    kind: k.to_string(),
+                    detail: String::new(),
+                })
+                .collect();
+            registered_reading(&Differences {
+                findings: &findings,
+                ours,
+                theirs,
+                ref_applied: &[],
+                groups: None,
+                modified_then_replaced: &[],
+                counted_before_the_cost: counted,
+            })
+        };
+        let (forest, heart) = (mv(1, "graveyard"), mv(2, "battlefield"));
+        let ours = [forest.clone(), heart.clone()];
+        let theirs = [forest, heart.clone(), mv(3, "graveyard")];
+        let reading = Some("entries-worked-out-before-anything-moves");
+        assert_eq!(
+            label(&["events", "decision"], &ours, &theirs, true),
+            reading
+        );
+        assert_eq!(label(&["events"], &ours, &theirs, true), reading);
+        assert_eq!(label(&["events", "decision"], &ours, &theirs, false), None);
+        assert_eq!(label(&["events", "life"], &ours, &theirs, true), None);
+        // Ours has the sacrifice, or something else differs too.
+        assert_eq!(label(&["events"], &theirs, &ours, true), None);
+        assert_eq!(label(&["events"], &ours, &[heart], true), None);
     }
 }

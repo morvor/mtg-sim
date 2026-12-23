@@ -177,8 +177,11 @@ afterwards).
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
    `land-played-this-way-enters-tapped-is-ordered`,
-   `prevented-this-way-once-per-instance`), and the summary counts the disagreements "to
-   triage" apart. A label needs the difference to have that reading's shape (a card put into
+   `prevented-this-way-once-per-instance`; added by replace-ref-update:
+   `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
+   Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
+   still counts the Forest and ours has sacrificed it), and the summary counts the
+   disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; a permanent whose own effect
    replaced its entering in the reference after another effect had modified it, entering as
    modified there and in ours tapped or with counters only as first proposed; consecutive
