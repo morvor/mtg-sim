@@ -63,6 +63,27 @@ fn lichs_mirror_shuffles_with_the_check_and_draws_after_it() {
     assert_eq!(t.life(P0), 20, "{}", t.dump_log());
 }
 
+#[test]
+fn lichs_mirrors_player_is_at_20_life_whatever_happened_instead_of_a_draw() {
+    // "... then draw seven cards and your life total becomes 20", with Words of Worship's "The
+    // next time you would draw a card this turn, you gain 5 life instead." for one of them.
+    cr!("119.5", "608.2c");
+    ruling!(
+        "Lich's Mirror",
+        "For your life total to become 20, you actually gain or lose the necessary amount of life."
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Lich's Mirror");
+    let words = t.battlefield(P0, "Words of Worship");
+    t.lands(P0, "Wastes", 9);
+    t.activate(P0, words, 0, &[]).expect("Words of Worship");
+    t.resolve_all();
+    t.g.players[P0.idx()].life = 0;
+    t.settle();
+    assert_eq!(t.hand_size(P0), 6, "{}", t.dump_log());
+    assert_eq!(t.life(P0), 20, "{}", t.dump_log());
+}
+
 /// Twelve cards in P0's library, and P1's Narset, Parter of Veils ("Each opponent can't
 /// draw more than one card each turn"): P0 can draw more only once P1 has left the game.
 fn narset(t: &mut TestGame) {
