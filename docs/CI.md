@@ -20,7 +20,7 @@ review, the nightly runs weekly, and the sweep monthly.)
 The repository's default branch is `main`; all work lands on the development branch
 `claude/mtg-rules-engine-lkr27h`, which the user merges into `main` through pull requests:
 #1 (December 22, 23:46 UTC, which brought the four workflow files to `main`), #3 (December
-23, 00:48 UTC), and #4, open now. GitHub's rules for that layout:
+23, 00:48 UTC), and #4 (open on December 23). GitHub's rules for that layout:
 
 * **`ci.yml` runs on every landing.** A push to the development branch updates its open
   pull request, and the `pull_request` event runs the workflow file of the pull request's
@@ -41,8 +41,9 @@ The repository's default branch is `main`; all work lands on the development bra
 of December 23, 03:17 UTC, three and a half hours after the files reached `main`; the weekly
 comparisons are first due on Saturday, December 26, and the every-card sweep on Sunday,
 December 27. Nothing found is wrong with the files: GitHub lists the four workflows as
-`active` (registered December 22, 23:46:32 UTC), `main` has the same files as the development
-branch had, their cron lines are valid (`actionlint`), and `ci.yml` runs on `main`'s pushes.
+`active` (the three scheduled ones registered December 22, 23:46:32 UTC), `main` has the same
+files as the development branch had, their cron lines are valid (`actionlint`), and `ci.yml`
+runs on `main`'s pushes.
 GitHub hasn't started the run. Its documentation says scheduled runs can be delayed when
 Actions is busy and that some are dropped then; users on its forum report that a schedule new
 on the default branch can miss its first slots (both read through a web search: the
@@ -176,7 +177,7 @@ newer run for the same pull request or branch cancels the one it supersedes
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
 | `fmt` | `scripts/fmt.sh --check`: `rustfmt --check --edition 2021` on every Rust file git knows of (below) | 10 min | ~1 min (the check itself 25 s here) |
-| `test` | `cargo build --workspace --all-targets` (benchmarks included: compiled, not run, see docs/BENCHMARKS.md); `cargo test --workspace` (which includes the interpretation-register check `cargo test -p mtg-data`, `manual-check` through its engine test, the protocol v1 corpus, and the check that this document has the workflow files verbatim); `mtg-tools manual-check`, `interpretations --check` (docs/INTERPRETATIONS.md and docs/DECISIONS.md up to date), `rulings-coverage --check` (citations and exemptions consistent) | 120 min | ~15 min: build ~4–6, tests ~7–9, checks under 1, setup ~1 |
+| `test` | `cargo build --workspace --all-targets` (benchmarks included: compiled, not run, see docs/BENCHMARKS.md); `cargo test --workspace` (which includes the interpretation-register check `cargo test -p mtg-data`, `manual-check` through its engine test, the protocol v1 corpus, and the check that this document has the workflow files verbatim); `mtg-tools manual-check`, `interpretations --check` (docs/INTERPRETATIONS.md and docs/DECISIONS.md up to date), `rulings-coverage --check` (citations and exemptions consistent) | 120 min | ~15 min: build ~4–6, tests ~6–10, checks ~1–2, setup under 1 (the 17 successful runs on GitHub from December 12 to 23 took 10 to 17 min) |
 
 `cargo fmt --all --check` alone doesn't see every file (verified-gap-2):
 `crates/mtg-engine/build.rs` declares the modules of the directories agents add files to
@@ -395,7 +396,7 @@ kept in memory), so the variables are set on the test step only.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
-| `references` | `cargo test --workspace --no-run`; the suite with the six variables; `rm -rf target/debug` (~8 GB); release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots`, `costs-diff --snapshots`, `stack-diff --snapshots` | 180 min | ~60 min: release build ~8–11, test build ~6–10, the suite with the logs ~10–12, the script ~8–10, the costs comparison ~9, the other four ~0.5, setup ~1 (measured here, ci-6, see above: 628 + 460 s of builds from an empty `target/`, then 784 + 673 + 19 + 17 + 5 + 714 + 9 s ≈ 55 min; ci-5's five recorders: 607 + 448 s of builds from an empty `target/`, then 656 + 484 + 16 + 10 + 4 + 529 s ≈ 46 min; ci-4's four recorders at `1ec6e0b` ≈ 34 min; ci-3's two ≈ 37 min, with slower builds) |
+| `references` | `cargo test --workspace --no-run`; the suite with the six variables; `rm -rf target/debug` (~8 GB); release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots`, `costs-diff --snapshots`, `stack-diff --snapshots` | 180 min | ~60 min: test build ~6–10, the suite with the logs ~11–14, release build ~8–11, the script ~8–12, the costs comparison ~9–12, the other four ~1, setup ~1 (measured here, ci-6, see above: 628 + 460 s of builds from an empty `target/`, then 784 + 673 + 19 + 17 + 5 + 714 + 9 s ≈ 55 min; ci-5's five recorders: 607 + 448 s of builds from an empty `target/`, then 656 + 484 + 16 + 10 + 4 + 529 s ≈ 46 min; ci-4's four recorders at `1ec6e0b` ≈ 34 min; ci-3's two ≈ 37 min, with slower builds) |
 
 Disk: at most ~10.7 GB under `target/`, at the end of the suite (from the sizes measured with
 the six recorders, ci-6: the test build 7.7 GB without incremental compilation, the
@@ -404,7 +405,8 @@ records 134 MB, the layers boards 106 MB, the combat records 43 MB), within the 
 storage GitHub lists for the runner, which the toolchain and the checkout share (~1 GB).
 The release build (1.5 GB) comes only after the test build is deleted (ci-6): built first, as
 until ci-5, it took the measured peak to 12.2 GB. The script's games then write their logs
-(at most 1.3 GB at a time). Per month: ~60 minutes a week, ~260.
+(at most 1.4 GB at a time). These sizes are `du -m`'s, in units of 1,024² bytes: in decimal
+gigabytes 10.7 is 11.2, and 12.2 is 12.8. Per month: ~60 minutes a week, ~260.
 
 **First run here (commit `c13d39a`): the job fails.** The combat snapshots agree (22,624
 records), and so do the replacement scenarios (82 compared, 4 at registered readings), the
@@ -441,8 +443,12 @@ nversion-replacement-4 added after ci-5's run
 one check in which umbra armor destroys the Aura instead of its creature and a Kalitas effect
 exiles another creature. The engine is right (CR 614.6, 702.89a); the reference models neither
 replacement, and `settle-diff` named each limit only when it explained the whole difference by
-itself. Now it also recognizes the two together (`known.rs`, with a test that anything else
-stays a disagreement); compared again, the same records all agree, so the job passes.
+itself. Now it also recognizes the two together; compared again, the same records all agree, so
+the job passes. The review then made its rule for a replaced destruction exact (`known.rs`):
+one Aura moved for each permanent kept, and nothing else but permanents sent elsewhere instead
+of dying. On 15,267 of those loops, with every test found that replaces a destruction, the
+report is the same. Its tests plant engine bugs in such a check (the Aura stays, the creature
+is destroyed too, ...), and each stays a disagreement.
 
 ## Not in CI
 
@@ -471,7 +477,7 @@ the runner's `rustup` with `stable` (the project has no `rust-toolchain` file).
 Validated with `actionlint` 1.7.12 (with ShellCheck 0.11.0 for the `run` scripts, and
 ShellCheck on `scripts/replace_compare.sh`); every command was run locally (the long ones
 with fewer games or cards). `ci.yml` runs on GitHub on every landing (a run
-takes 11 to 17 minutes there); the other three haven't run on GitHub yet: their first runs are
+takes 10 to 17 minutes there); the other three haven't run on GitHub yet: their first runs are
 the real test.
 
 ## The workflow files
@@ -1212,7 +1218,7 @@ jobs:
           du -sh target/weekly/* || true
       - name: free the test build
         # Nearly 8 GB the rest doesn't use (it runs release binaries), before the release
-        # build and the games' logs of scripts/replace_compare.sh (about 1.5 GB each).
+        # build and the games' logs of scripts/replace_compare.sh (up to 1.4 GB at a time).
         run: df -h . && rm -rf target/debug && df -h .
       - id: release
         # Only now: with the test build and the records there too, target/ would reach 12.2 GB

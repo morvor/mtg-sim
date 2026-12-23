@@ -75,7 +75,7 @@ jobs:
           du -sh target/weekly/* || true
       - name: free the test build
         # Nearly 8 GB the rest doesn't use (it runs release binaries), before the release
-        # build and the games' logs of scripts/replace_compare.sh (about 1.5 GB each).
+        # build and the games' logs of scripts/replace_compare.sh (up to 1.4 GB at a time).
         run: df -h . && rm -rf target/debug && df -h .
       - id: release
         # Only now: with the test build and the records there too, target/ would reach 12.2 GB

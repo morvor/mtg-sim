@@ -17,7 +17,11 @@ build now comes after the test build is deleted (~10.7 GB). (2) No scheduled run
 fault (docs/CI.md, "Where the workflows run"). (3) No setting, branch or pull request changed.
 FOUND: `settle-diff --snapshots` had 1 disagreement of 46,077 loops, a test nversion-replacement-4 added after ci-5's run:
 umbra armor and a Kalitas exile in one check, a harness limit (the engine is right; the reference models neither). `known.rs`
-now recognizes the two together, narrowly, with two tests.
+now recognizes the two together. Review: the rule for a replaced destruction it rested on (any move of an attached or
+enchanted permanent) also explained away engine bugs planted in such a check, such as the Aura staying or the creature
+destroyed too; it is now the exact shape, one Aura moved for each permanent kept, with three tests.
 LEFT: the scheduled runs use `main`: the user merges #4 to bring stack-diff, the settle-diff fix and any engine fix there.
+Beside umbra armor alone, `settle-diff` still puts any difference of triggers down to it (`explain` in `known.rs`): an
+ability that shouldn't have triggered in such a loop isn't reported.
 costs-diff seed 1000674 is diff-triage-1's. CLAUDE.md's CI paragraph still says the scheduled runs wait for the default
 branch, and its commands don't list `stack-diff`.
