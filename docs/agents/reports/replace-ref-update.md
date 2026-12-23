@@ -34,10 +34,11 @@ ruling: no rule or ruling has the exact case). 206 tests, no warnings.
   there is a finding now.
 - `replacing-instructions-run-as-the-effect-applies` has a new shape: consecutive groups of
   ours that together are exactly one group of the reference, each before the last the whole
-  of what an instruction of a replacing effect does (moves to one zone, or tokens entering),
-  which the log says. Same events, same game afterwards. It also takes "If this creature
-  would be destroyed, exile it instead", which the reference applies as a changed
-  destination.
+  of what an instruction does instead of a loss of the game (Lich's Mirror's shuffle) or for
+  a permanent to enter (Heart of Yavimaya's sacrifice), moves to one zone, which the log
+  says. Same events, same game afterwards. What's done instead of any other event (Kalitas's
+  Zombie, Dralnu's sacrifices) is one group with the rest of the step in both, since the
+  review.
 - The old label for that reading accepted any order of the groups when a sequence had moved,
   and so hid an engine bug (below). The new one can't, and since the review it doesn't take
   a step whose own events ours splits, either.
