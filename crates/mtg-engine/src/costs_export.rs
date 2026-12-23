@@ -506,9 +506,29 @@ fn total_mana(m: &ManaCost) -> Result<(Vec<String>, bool, bool), String> {
 struct Tags {
     next: u32,
     of: BTreeMap<ObjectId, Vec<String>>,
+    /// The permanents the total cost's sacrifice parts could take.
+    sacrificed: Vec<ObjectId>,
+    /// A graveyard-exile part could take a card only a payment the engine doesn't plan puts
+    /// there (`fed_cards`): the reference may find that payment.
+    widened: bool,
 }
 
 impl Tags {
+    /// The tags of a payment of `total`.
+    fn of_total(g: &Game, p: PlayerId, total: &Cost, ctx: &Ctx) -> Self {
+        let sacrificed = total.parts.iter().filter_map(|c| match c {
+            CostPart::Sacrifice { filter, .. } => Some(g.objects_matching(filter, ctx)),
+            _ => None,
+        });
+        Tags {
+            sacrificed: sacrificed
+                .flatten()
+                .filter(|o| g.obj(*o).controller == p)
+                .collect(),
+            ..Default::default()
+        }
+    }
+
     fn tag(&mut self, objs: impl IntoIterator<Item = ObjectId>) -> String {
         self.next += 1;
         let t = format!("~t{}", self.next);
@@ -608,42 +628,9 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
                     .copied()
                     .filter(|o| g.matches(*o, filter, ctx))
                     .collect();
-                // A permanent sacrificed for its own mana first is among the cards there as
-                // the cost is paid (Reckless Barbarian for Vault Robber's {1}, CR 601.2g-h).
-                // Where the graveyard has enough without it, any such permanent the payment
-                // may sacrifice; otherwise those the engine plans a payment with (register
-                // `default-cost-helpers` says which it doesn't).
                 if *zone == ZoneKind::Graveyard {
-                    let mut c = ctx.clone();
-                    let on_stack = |s: ObjectId| g.is_in_zone(s, Zone::Stack);
-                    c.cost_of = Some(if ctx.source.is_some_and(on_stack) {
-                        CostOf::Spell
-                    } else {
-                        CostOf::Ability
-                    });
-                    let chars = ctx.source.map(|s| g.obj(s).chars.clone());
-                    let mut fed = crate::cost_order::mana_permanents_for(
-                        g,
-                        p,
-                        part,
-                        ctx.source,
-                        &chars.unwrap_or_default(),
-                        &c,
-                    );
-                    if objs.len() as u64 >= count_of(g, count, ctx)? {
-                        let f = crate::cost_order::anywhere(filter);
-                        fed.extend(g.battlefield.iter().copied().filter(|o| {
-                            let ob = g.obj(*o);
-                            ob.owner == p
-                                && ob.controller == p
-                                && !ob.is_token()
-                                && sacrificed_for_its_mana(g, *o)
-                                && crate::cost_order::matches_as_card(g, ob, &f, ctx)
-                        }));
-                    }
-                    fed.sort();
-                    fed.dedup();
-                    objs.extend(fed);
+                    let enough = objs.len() as u64 >= count_of(g, count, ctx)?;
+                    objs.extend(fed_cards(g, p, part, filter, enough, ctx, tags));
                 }
                 let t = tags.tag(objs);
                 let key = if *zone == ZoneKind::Hand {
@@ -674,6 +661,56 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
         m.insert("other".into(), json!(other));
     }
     Ok(J::Object(m))
+}
+
+/// What the payment itself may put into `p`'s graveyard for its graveyard-exile part `part`
+/// to take (CR 601.2g-h, 602.2b; the reference's reading 6): the cards in `p`'s hand (another
+/// part may discard them) and `p`'s permanents (another part may sacrifice them, or their own
+/// mana ability first: Reckless Barbarian for Vault Robber's {1}) that `part` accepts as the
+/// cards they would be there. Each is tagged whether or not the cost has such a part: the
+/// reference exiles only what its payment has put into that graveyard, and knows what goes
+/// elsewhere (tokens, other players' permanents, `not_to_graveyard`).
+///
+/// Where the graveyard lacks the cards (not `enough`), a permanent its own mana ability
+/// sacrifices is left out if the engine plans no such payment with it (register
+/// `default-cost-helpers`), unless a sacrifice part could take it too: the reference may then
+/// pay in a way the engine doesn't plan (`Tags::widened`).
+fn fed_cards(
+    g: &Game,
+    p: PlayerId,
+    part: &CostPart,
+    filter: &Filter,
+    enough: bool,
+    ctx: &Ctx,
+    tags: &mut Tags,
+) -> Vec<ObjectId> {
+    let mut c = ctx.clone();
+    let on_stack = |s: ObjectId| g.is_in_zone(s, Zone::Stack);
+    c.cost_of = Some(if ctx.source.is_some_and(on_stack) {
+        CostOf::Spell
+    } else {
+        CostOf::Ability
+    });
+    let chars = ctx.source.map(|s| g.obj(s).chars.clone());
+    let chars = chars.unwrap_or_default();
+    let planned = crate::cost_order::mana_permanents_for(g, p, part, ctx.source, &chars, &c);
+    let there = crate::cost_order::anywhere(filter);
+    let hand = g.players[p.idx()].hand.iter().copied();
+    let mut out: Vec<ObjectId> = hand.filter(|o| g.matches(*o, &there, ctx)).collect();
+    for o in g.battlefield.iter().copied() {
+        let ob = g.obj(o);
+        if ob.controller != p || !crate::cost_order::matches_as_card(g, ob, &there, ctx) {
+            continue;
+        }
+        if !enough && sacrificed_for_its_mana(g, o) && !planned.contains(&o) {
+            if !tags.sacrificed.contains(&o) {
+                continue;
+            }
+            tags.widened = true;
+        }
+        out.push(o);
+    }
+    out
 }
 
 /// Whether `o` has a mana ability that costs sacrificing it.
@@ -1186,7 +1223,7 @@ pub(crate) fn cast_determined(
         let mut ctx = Ctx::new(Some(id), p);
         ctx.x = x as i32;
         ctx.x_defined = true;
-        let mut tags = Tags::default();
+        let mut tags = Tags::of_total(g, p, total, &ctx);
         let mut skip: Option<String> = change_skip;
         let mut note = |e: Result<J, String>| -> J {
             match e {
@@ -1366,35 +1403,6 @@ pub(crate) fn cast_determined(
             announced.add(m);
         }
         let phyrexian = phyrexian_ways(g, id, &announced);
-        // A card discarded, or a permanent sacrificed, for the spell may then be exiled from
-        // the graveyard by the same payment (the reference's reading 6; escape after
-        // Village Rites' sacrifice): the export's tags are fixed before the payment, so those
-        // candidates also get the graveyard-exile tags. The reference may then find a
-        // payment the engine's filter wouldn't allow, so "payable" is compared one way only.
-        let specs: Vec<&J> = std::iter::once(&alt)
-            .chain(additional.iter())
-            .chain(own_additional.iter())
-            .collect();
-        let tags_of = |key: &str| -> Vec<String> {
-            specs
-                .iter()
-                .flat_map(|sp| sp["other"].as_array().cloned().unwrap_or_default())
-                .filter_map(|o| o[key].as_str().map(String::from))
-                .collect()
-        };
-        let exile_tags = tags_of("exile_graveyard");
-        let feeders: Vec<String> = tags_of("discard")
-            .into_iter()
-            .chain(tags_of("sacrifice"))
-            .collect();
-        let widened = !exile_tags.is_empty() && !feeders.is_empty();
-        if widened {
-            for v in tags.of.values_mut() {
-                if v.iter().any(|t| feeders.contains(t)) {
-                    v.extend(exile_tags.iter().cloned());
-                }
-            }
-        }
         let mut omitted = Vec::new();
         let (players, perms) = match export_resources(g, p, &tags, &mut index, &mut omitted) {
             Ok(v) => v,
@@ -1438,7 +1446,7 @@ pub(crate) fn cast_determined(
             "alt": alt,
             "additional": additional,
             "own_additional": own_additional,
-            "graveyard_widened": widened,
+            "graveyard_widened": tags.widened,
             "x_capped": rules.iter().any(|r| !matches!(r, CostRule::XOnlyColors { .. })),
             "x": x,
             "phyrexian": phyrexian,
@@ -1499,7 +1507,7 @@ pub(crate) fn ability_determined(
         let mut ctx = Ctx::new(Some(src), p);
         ctx.x = x as i32;
         ctx.x_defined = true;
-        let mut tags = Tags::default();
+        let mut tags = Tags::of_total(g, p, total, &ctx);
         let mut skip: Option<String> = change_skip;
         let mut note = |e: Result<J, String>| -> J {
             match e {
@@ -1586,6 +1594,7 @@ pub(crate) fn ability_determined(
             "source": oid(src),
             "source_name": g.obj(src).chars.name.as_str(),
             "base": base,
+            "graveyard_widened": tags.widened,
             "x_colors": x_colors,
             "loyalty_ability": act.is_loyalty,
             "x": x,

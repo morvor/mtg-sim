@@ -29,34 +29,8 @@ pub fn reading(rec: &J, m: &Mismatch) -> Option<&'static str> {
 /// cost to reduce takes a hybrid symbol of it, as though its controller had announced the
 /// half it reduces; the halves of the other symbols are free. So the engine's offers are
 /// explained if they're exactly the reference's cheapest totals over the announcements that
-/// give some of the symbols one half each: a generic half for a reduction by generic mana, a
-/// colored one for a reduction by mana of that color, and no more symbols than the
-/// reductions have mana of each.
+/// give the symbols the reductions take those halves ([`halves_taken`]).
 fn hybrid_half_reduced(rec: &J) -> bool {
-    // The mana the reductions name, by half: colors, and generic mana (`None`).
-    let mut by_color: BTreeMap<String, u64> = BTreeMap::new();
-    let mut generic = 0;
-    for e in rec["effects"].as_array().into_iter().flatten() {
-        let times = e["times"].as_u64().unwrap_or(1);
-        match e["kind"].as_str() {
-            Some("reduce_generic") => generic += e["amount"].as_u64().unwrap_or(0),
-            Some("reduce_mana") => {
-                for s in e["cost"].as_str().unwrap_or("").split(['{', '}']) {
-                    if let Ok(n) = s.parse::<u64>() {
-                        generic += n * times;
-                    } else if !s.is_empty() {
-                        *by_color.entry(s.to_string()).or_default() += times;
-                        // Colored mana the cost has none of reduces generic mana, unless
-                        // the effect says it reduces colored mana only.
-                        if e["colored_only"] != true {
-                            generic += times;
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
     let Ok(subj) = subject(rec) else {
         return false;
     };
@@ -70,9 +44,10 @@ fn hybrid_half_reduced(rec: &J) -> bool {
         .as_ref()
         .is_some_and(|c| !c.alt_costs.is_empty())
         .then_some(0);
-    let (Ok(offers), Ok(anns)) = (
+    let (Ok(offers), Ok(anns), Ok(taken)) = (
         engine_offers(rec),
         announcements(&subj.costs, &rec["phyrexian"], x),
+        halves_taken(rec, &subj.costs, x),
     ) else {
         return false;
     };
@@ -85,40 +60,16 @@ fn hybrid_half_reduced(rec: &J) -> bool {
         }
     }
     let by_halves = cheapest_by_halves(&reached);
-    let hybrids: Vec<[HybridHalf; 2]> = subj
-        .costs
-        .iter()
-        .flat_map(|c| &c.symbols)
-        .filter_map(|s| match *s {
-            Symbol::Hybrid(a, b) => Some([a, b]),
-            _ => None,
-        })
-        .collect();
-    // Each symbol free, or given one of its halves.
-    (1..3usize.pow(hybrids.len() as u32)).any(|mut i| {
-        let mut given: Vec<Option<String>> = Vec::new();
-        let (mut of_color, mut of_generic) = (BTreeMap::<String, u64>::new(), 0);
-        for h in &hybrids {
-            let half = (i % 3 > 0).then(|| h[i % 3 - 1]);
-            i /= 3;
-            match half {
-                Some(HybridHalf::Generic(_)) => of_generic += 1,
-                Some(h) => *of_color.entry(half_name(&h)).or_default() += 1,
-                None => {}
-            }
-            given.push(half.as_ref().map(half_name));
-        }
-        if of_generic > generic
-            || of_color
-                .iter()
-                .any(|(c, n)| by_color.get(c).is_none_or(|have| n > have))
-        {
+    taken.iter().any(|given| {
+        if given.iter().all(Option::is_none) {
             return false;
         }
         let agreeing: Vec<&BTreeSet<Key>> = by_halves
             .iter()
             .filter(|(halves, _)| {
-                let same = |(g, h): (&Option<String>, &String)| g.as_ref().is_none_or(|g| g == h);
+                let same = |(g, h): (&Option<HybridHalf>, &String)| {
+                    g.as_ref().is_none_or(|g| half_name(g) == *h)
+                };
                 given.iter().zip(halves.iter()).all(same)
             })
             .map(|(_, keys)| keys)
@@ -128,6 +79,206 @@ fn hybrid_half_reduced(rec: &J) -> bool {
                 .iter()
                 .all(|o| agreeing.iter().any(|keys| keys.contains(o)))
     })
+}
+
+/// What the reductions have left of a cost.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Left {
+    /// The mana that isn't hybrid: colored and colorless by type, and generic.
+    plain: BTreeMap<ManaType, u64>,
+    generic: u64,
+    /// For each hybrid symbol of the cost, the half a reduction took it as, if one did.
+    given: Vec<Option<HybridHalf>>,
+}
+
+impl Left {
+    fn add(&mut self, c: &ManaCost, x: u64) {
+        for s in &c.symbols {
+            match *s {
+                Symbol::Generic(n) => self.generic += n,
+                Symbol::X => self.generic += x,
+                Symbol::Color(c) => *self.plain.entry(ManaType::Color(c)).or_default() += 1,
+                Symbol::Colorless => *self.plain.entry(ManaType::Colorless).or_default() += 1,
+                Symbol::Hybrid(..) => self.given.push(None),
+                _ => {}
+            }
+        }
+    }
+
+    /// Each way to take a symbol of `hybrids` that isn't taken yet as a half `f` accepts.
+    fn symbols(
+        &self,
+        hybrids: &[[HybridHalf; 2]],
+        f: impl Fn(HybridHalf) -> bool,
+    ) -> Vec<(Left, HybridHalf)> {
+        let mut out = Vec::new();
+        for (i, h) in hybrids.iter().enumerate() {
+            for half in h {
+                if self.given[i].is_none() && f(*half) {
+                    let mut l = self.clone();
+                    l.given[i] = Some(*half);
+                    out.push((l, *half));
+                }
+            }
+        }
+        out
+    }
+
+    /// `n` generic mana less: the plain generic mana first, then symbols taken as their
+    /// generic half (what the reduction doesn't use of the last one is left to pay).
+    fn less_generic(mut self, n: u64, hybrids: &[[HybridHalf; 2]]) -> BTreeSet<Left> {
+        let n = {
+            let plain = n.min(self.generic);
+            self.generic -= plain;
+            n - plain
+        };
+        let ways = self.symbols(hybrids, |h| matches!(h, HybridHalf::Generic(_)));
+        if n == 0 || ways.is_empty() {
+            return BTreeSet::from([self]);
+        }
+        let mut out = BTreeSet::new();
+        for (mut l, half) in ways {
+            if let HybridHalf::Generic(worth) = half {
+                l.generic += worth.saturating_sub(n);
+                out.extend(l.less_generic(n.saturating_sub(worth), hybrids));
+            }
+        }
+        out
+    }
+
+    /// One mana of type `t` less: a plain symbol, or else a hybrid symbol with such a half,
+    /// or else, unless the effect reduces colored mana only, a generic mana (CR 118.7b-d).
+    fn less_mana(
+        mut self,
+        t: ManaType,
+        colored_only: bool,
+        hybrids: &[[HybridHalf; 2]],
+    ) -> BTreeSet<Left> {
+        if let Some(n) = self.plain.get_mut(&t).filter(|n| **n > 0) {
+            *n -= 1;
+            return BTreeSet::from([self]);
+        }
+        let ways = self.symbols(hybrids, |h| match h {
+            HybridHalf::Color(c) => ManaType::Color(c) == t,
+            HybridHalf::Colorless => t == ManaType::Colorless,
+            HybridHalf::Generic(_) => false,
+        });
+        if !ways.is_empty() {
+            return ways.into_iter().map(|(l, _)| l).collect();
+        }
+        if colored_only {
+            return BTreeSet::from([self]);
+        }
+        self.less_generic(1, hybrids)
+    }
+
+    /// The mana left, each hybrid symbol as its larger half (CR 202.3f).
+    fn mana(&self, hybrids: &[[HybridHalf; 2]]) -> u64 {
+        let worth = |h: &HybridHalf| match h {
+            HybridHalf::Generic(n) => *n,
+            _ => 1,
+        };
+        let free = hybrids.iter().zip(&self.given).filter(|(_, g)| g.is_none());
+        self.generic
+            + self.plain.values().sum::<u64>()
+            + free
+                .map(|(h, _)| h.iter().map(worth).max().unwrap_or(0))
+                .sum::<u64>()
+    }
+}
+
+/// The halves the reductions of `rec` take the hybrid symbols of `costs` as (in order;
+/// `None`: not taken), for each choice of the symbols taken (the reading doesn't say which
+/// of several alike). The reductions are applied in the engine's order (`activation_costs.rs`,
+/// register `cost-reductions-in-the-cheapest-order`): by an amount of generic mana, those
+/// that leave one mana first, then by mana symbols, those by colored mana only first.
+fn halves_taken(
+    rec: &J,
+    costs: &[ManaCost],
+    x: u64,
+) -> Result<BTreeSet<Vec<Option<HybridHalf>>>, String> {
+    let hybrids: Vec<[HybridHalf; 2]> = costs
+        .iter()
+        .flat_map(|c| &c.symbols)
+        .filter_map(|s| match *s {
+            Symbol::Hybrid(a, b) => Some([a, b]),
+            _ => None,
+        })
+        .collect();
+    let mut start = Left {
+        plain: BTreeMap::new(),
+        generic: 0,
+        given: Vec::new(),
+    };
+    for c in costs {
+        start.add(c, x);
+    }
+    // Each reduction: its place in the order, its mana, and whether it's colored mana only.
+    let mut reductions: Vec<(u8, ManaCost, bool)> = Vec::new();
+    for e in rec["effects"].as_array().into_iter().flatten() {
+        match e["kind"].as_str() {
+            Some("increase") => {
+                if let Some(m) = &model::cost_spec(&e["cost"])?.mana {
+                    if m.symbols.iter().any(|s| matches!(s, Symbol::Hybrid(..))) {
+                        return Err("an increase with hybrid symbols".into());
+                    }
+                    start.add(m, x);
+                }
+            }
+            Some("reduce_generic") => {
+                let n = Symbol::Generic(e["amount"].as_u64().unwrap_or(0));
+                let order = if e["floor_one"] == true { 0 } else { 1 };
+                reductions.push((order, ManaCost { symbols: vec![n] }, false));
+            }
+            Some("reduce_mana") => {
+                let m = model::parse_mana(e["cost"].as_str().unwrap_or(""))?;
+                let only = e["colored_only"] == true;
+                for _ in 0..e["times"].as_u64().unwrap_or(1) {
+                    reductions.push((if only { 2 } else { 3 }, m.clone(), only));
+                }
+            }
+            _ => {}
+        }
+    }
+    reductions.sort_by_key(|(order, ..)| *order);
+    let mut ways = BTreeSet::from([start]);
+    for (order, by, only) in reductions {
+        for s in by.symbols {
+            let mut next = BTreeSet::new();
+            for l in ways {
+                let mana = |c: Color| ManaType::Color(c);
+                next.extend(match s {
+                    Symbol::Generic(n) if order == 0 => {
+                        let most = l.mana(&hybrids).saturating_sub(1);
+                        l.less_generic(n.min(most), &hybrids)
+                    }
+                    Symbol::Generic(n) => l.less_generic(n, &hybrids),
+                    Symbol::Snow => l.less_generic(1, &hybrids),
+                    Symbol::Color(c) | Symbol::Phyrexian(c) => l.less_mana(mana(c), only, &hybrids),
+                    Symbol::Colorless => l.less_mana(ManaType::Colorless, only, &hybrids),
+                    // CR 118.7e: the player chooses the half.
+                    Symbol::Hybrid(a, b) => {
+                        let mut out = BTreeSet::new();
+                        for h in [a, b] {
+                            out.extend(match h {
+                                HybridHalf::Color(c) => {
+                                    l.clone().less_mana(mana(c), only, &hybrids)
+                                }
+                                HybridHalf::Colorless => {
+                                    l.clone().less_mana(ManaType::Colorless, only, &hybrids)
+                                }
+                                HybridHalf::Generic(n) => l.clone().less_generic(n, &hybrids),
+                            });
+                        }
+                        out
+                    }
+                    Symbol::X | Symbol::HybridPhyrexian(..) => BTreeSet::from([l]),
+                });
+            }
+            ways = next;
+        }
+    }
+    Ok(ways.into_iter().map(|l| l.given).collect())
 }
 
 /// The totals the reference reaches for `rec`, with the engine's totals.
@@ -372,5 +523,140 @@ mod tests {
             reduce("{G}", true),
         );
         assert_eq!(reading(&r, &mismatch()), None);
+    }
+
+    /// A doctored record of a sorcery costing `cost`, with the engine's total before the
+    /// halves of its hybrid symbols are announced (`open`).
+    fn hybrid_record(cost: &str, open: &[&str], effects: J) -> J {
+        let mut r = record_ways(cost, open, 0, &[], effects);
+        r["engine"]["total_open"] = r["engine"]["total"].clone();
+        r
+    }
+
+    fn hybrid_mismatch() -> Mismatch {
+        Mismatch {
+            field: HYBRID_FIELD.into(),
+            ..mismatch()
+        }
+    }
+
+    fn generic_less(amount: u64, floor_one: bool) -> J {
+        json!([{"kind": "reduce_generic", "amount": amount, "floor_one": floor_one}])
+    }
+
+    /// Asserts that `right` is explained as the reading's total of `cost` before the halves
+    /// are announced, and that none of `wrong` is.
+    fn check_taken(cost: &str, effects: J, right: &[&[&str]], wrong: &[&[&str]]) {
+        let read = |open: &[&str]| {
+            reading(
+                &hybrid_record(cost, open, effects.clone()),
+                &hybrid_mismatch(),
+            )
+        };
+        for open in right {
+            assert_eq!(
+                read(open),
+                Some("hybrid-half-for-a-reduction"),
+                "{cost} with {effects}: {open:?}"
+            );
+        }
+        for open in wrong {
+            assert_eq!(read(open), None, "{cost} with {effects}: {open:?}");
+        }
+    }
+
+    #[test]
+    fn plain_mana_is_reduced_before_a_hybrid_symbol() {
+        // {B}{B/R}, "costs {B} less": the {B} goes, and {B/R} is left open. An engine that
+        // took the {B/R} and kept the {B} isn't following the reading.
+        check_taken(
+            "{B}{B/R}",
+            reduce("{B}", true),
+            &[],
+            &[&["{B}"], &["{B/R}"]],
+        );
+        // Two {B} take both.
+        let two = json!([{"kind": "reduce_mana", "cost": "{B}", "times": 2, "colored_only": true}]);
+        check_taken("{B}{B/R}", two, &[&[]], &[&["{B}"]]);
+        // {1}{2/W}, "costs {1} less": the {1} goes; {2/W} isn't made {1}.
+        check_taken(
+            "{1}{2/W}",
+            generic_less(1, false),
+            &[],
+            &[&["{1}", "{1}"], &["{2}"]],
+        );
+        // "Costs {2} less" makes it {1}.
+        check_taken("{1}{2/W}", generic_less(2, false), &[&["{1}"]], &[&["{W}"]]);
+    }
+
+    #[test]
+    fn a_reduction_takes_no_more_symbols_than_it_has_mana_for() {
+        // One {B} takes {B/R}, and isn't generic mana too that makes {2/W} {1} or {2}.
+        check_taken(
+            "{B/R}{2/W}",
+            reduce("{B}", false),
+            &[&["{2/W}"]],
+            &[&["{2}"], &["{W}"], &["{1}"]],
+        );
+        // {2} is one {2/W}'s generic half, not one of each of two.
+        check_taken(
+            "{2/W}{2/U}",
+            generic_less(2, false),
+            &[&["{2/W}"], &["{2/U}"]],
+            &[&["{2}"], &["{1}", "{1}"]],
+        );
+        check_taken(
+            "{2/W}{2/U}",
+            generic_less(3, false),
+            &[&["{1}"]],
+            &[&["{2/U}"]],
+        );
+    }
+
+    #[test]
+    fn a_reduction_that_keeps_one_mana_takes_symbols_too() {
+        // "... can't reduce the mana in that cost to less than one mana": {2/W} becomes
+        // {1}, not {0}; the last of {2/W}{2/U} too.
+        check_taken(
+            "{2/W}",
+            generic_less(2, true),
+            &[&["{1}"]],
+            &[&[], &["{2}"]],
+        );
+        check_taken(
+            "{2/W}{2/U}",
+            generic_less(5, true),
+            &[&["{1}"]],
+            &[&[], &["{2/U}"]],
+        );
+    }
+
+    #[test]
+    fn colored_mana_the_cost_has_none_of_reduces_generic_halves() {
+        // CR 118.7b-c: {W}{U} less takes one {2/W} as {W}, and one generic mana of the
+        // other; an effect that reduces only colored mana leaves the other open.
+        check_taken(
+            "{2/W}{2/W}",
+            reduce("{W}{U}", false),
+            &[&["{1}"]],
+            &[&["{2/W}"], &[]],
+        );
+        check_taken(
+            "{2/W}{2/W}",
+            reduce("{W}{U}", true),
+            &[&["{2/W}"]],
+            &[&["{1}"]],
+        );
+    }
+
+    #[test]
+    fn mana_a_cost_increase_adds_is_plain_mana() {
+        // {2/W} with "costs {1} more" and "costs {1} less": the increase absorbs the
+        // reduction, and every half is open.
+        let both = json!([
+            {"kind": "increase", "cost": {"mana": "{1}"}},
+            {"kind": "reduce_generic", "amount": 1, "floor_one": false}
+        ]);
+        check_taken("{2/W}", both, &[], &[&["{1}", "{1}"], &["{1}"], &["{2/W}"]]);
     }
 }

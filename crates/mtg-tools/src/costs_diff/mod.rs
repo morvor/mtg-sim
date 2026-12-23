@@ -834,11 +834,16 @@ fn hybrid_check(rec: &J, reached: &[(Announcement, TotalCost)], out: &mut Outcom
     if reached.iter().all(|(a, _)| a.hybrid.is_empty()) {
         return;
     }
-    // (No card has hybrid and Phyrexian symbols; a cost with both, by an additional cost or
-    // an alternative one, would mix this with `phyrexian-symbol-colored-reduction`.)
-    if reached.iter().any(|(a, _)| !a.phyrexian.is_empty()) {
+    // Phyrexian symbols too (no printed card's cost has both; the engine's tests make such
+    // costs up): the ways to pay them are in the engine's total and the announcements alike.
+    // Only a reduction by mana symbols may take one of them
+    // (`phyrexian-symbol-colored-reduction`), which would mix the two readings.
+    let mut effects = rec["effects"].as_array().into_iter().flatten();
+    if reached.iter().any(|(a, _)| !a.phyrexian.is_empty())
+        && effects.any(|e| e["kind"] == "reduce_mana")
+    {
         out.partial
-            .push("hybrid halves offered: Phyrexian symbols too".into());
+            .push("hybrid halves offered: a colored reduction and Phyrexian symbols too".into());
         return;
     }
     let offers = match engine_offers(rec) {
