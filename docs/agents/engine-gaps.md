@@ -2813,8 +2813,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   - Liquid Fire, Cone of Flame and Serpentine Spike deal one sentence's damage separately: a value stored in the
     sequence keeps `deal_together` from seeing it (S). Urza's Armor prevents 1 from each half of a Psionic Blast at
     yourself (life 16); whether one source's two amounts are one event for it is unregistered.
-  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
-    `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
+  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
+    `prev_happened` in two places without clearing `only_started`. No card needs either.
   - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
     having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
     keeps such a land from being chosen) (S).
@@ -2862,3 +2862,19 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   only Islands, Swamps and Wastes in its two regular games here and was reported as never legal to cast, though it's
   verified; with 40 games it was cast. A sweep that covers it could take it off the verified list. Counting only the other
   lands (`colors[(i - i / 3) % colors.len()]`) would fix it, and changes the decks of two-color cards with Wastes too.
+
+## Left by the review of research-settled-1, point 1 (Dec 23)
+
+- **A token copy of a permanent that's put onto the battlefield by its own "instead" never enters** (S, pre-existing). A token
+  created as a copy of Mox Diamond (Echo Storm), Lotus Vale, Scorched Ruins, Heart of Yavimaya, ...: its controller discards
+  the land card, then "put this artifact onto the battlefield" moves nothing, because `Game::destination_moves`
+  (`resolve.rs`) keeps only live objects and a token that hasn't entered yet isn't one. Letting it through
+  (`is_live(o) || is_new_object(o)`) isn't enough: the token's copied characteristics are in the replaced move
+  (`EtbInfo::copy_of`), so it has to go with point 2 of the item (what is settled about an entry survives the permanent's
+  own "instead").
+- **"As ~ enters" instructions no printed card has are followed while the entry is still being worked out** (S). What such an
+  effect has players do is recorded and done as the permanent enters (`entry_actions.rs`; register
+  `entries-worked-out-before-anything-moves`) for every printed wording: sacrifice, return, exile, discard, mill, remove or
+  put counters, turn face down, lose or pay life, an emblem, day and night. "As ~ enters, create a token", "draw a card",
+  "you gain N life", "destroy ...", "tap ..." and "shuffle ..." compile too and would happen at once: record them
+  (`entry_actions::instruct`) when a card prints one.

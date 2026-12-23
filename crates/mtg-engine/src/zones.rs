@@ -95,16 +95,18 @@ pub struct ZoneState {
     /// to the batch's other events (Kalitas, Traitor of Ghet exiling another Kalitas
     /// instead of its dying, the other's effect still applies to the creatures dying at the
     /// same time); one whose source those instructions put onto the battlefield doesn't.
-    /// See [`Game::open_batch_statics`].
+    /// So do the "can't" effects that existed then (CR 614.17a). See
+    /// [`Game::open_batch_statics`].
     #[serde(skip)]
-    pub batch_statics: Option<Vec<BatchStatic>>,
+    pub batch_statics: Option<EventStatics>,
     /// While the instructions that replace an event happening alone are carried out (see
-    /// [`Game::do_instead`]): the static replacement abilities, as the event was proposed,
-    /// of the object whose event it is. They still apply to the instructions' other events
-    /// (Thalia, Heretic Cathar dying alone to an opponent's Kalitas, Traitor of Ghet: the
-    /// Zombie enters tapped).
+    /// [`Game::do_instead`]): the static replacement abilities and "can't" effects, as the
+    /// event was proposed, of the object whose event it is. They still apply to the
+    /// instructions' other events (Thalia, Heretic Cathar dying alone to an opponent's
+    /// Kalitas, Traitor of Ghet: the Zombie enters tapped; Rampaging Ferocidon dying alone
+    /// to an opponent's The Darkness Crystal: that player gains no life).
     #[serde(skip)]
-    pub instead_statics: Option<Vec<BatchStatic>>,
+    pub instead_statics: Option<EventStatics>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -692,32 +694,6 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     }
     // CR 903.11: bringing cards into a Commander game from outside it.
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
-}
-
-/// The objects `objs`, the ones moved, became by moves toward a `to` zone whose results are `moved`
-/// (`Game::move_objects_started`). A land whose own replacement effect puts it onto the
-/// battlefield in place of the move ("If ~ would enter, sacrifice a Forest instead. If you
-/// do, put ~ onto the battlefield.") was put there by the instruction as modified (CR
-/// 614.6): it's among them.
-pub(crate) fn arrivals(
-    g: &Game,
-    objs: &[ObjectId],
-    moved: Vec<Option<ObjectId>>,
-    to: ZoneKind,
-) -> Vec<ObjectId> {
-    let mut out: Vec<ObjectId> = moved.into_iter().flatten().collect();
-    if to == ZoneKind::Battlefield {
-        for o in objs {
-            if g.obj(*o).next.is_none() {
-                continue;
-            }
-            let now = g.current(*o);
-            if g.obj(now).zone == Zone::Battlefield && !out.contains(&now) {
-                out.push(now);
-            }
-        }
-    }
-    out
 }
 
 /// Whether any of `objs` is in a `zone` zone.
@@ -1453,9 +1429,24 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     true
 }
 
-/// A static replacement ability as [`ZoneState::batch_statics`] keeps it: its source, the
-/// source's controller, its timestamp, the ability and its definition.
+/// A static replacement ability as [`EventStatics`] keeps it: its source, the source's
+/// controller, its timestamp, the ability and its definition.
 pub type BatchStatic = (ObjectId, PlayerId, Timestamp, Ability, ReplacementDef);
+
+/// The effects of static abilities that existed as events were proposed, kept while those
+/// events are replaced: "Replacement effects must exist before the appropriate event
+/// occurs" (CR 614.4), and so must "can't" effects, which "follow similar rules" (CR
+/// 614.17, 614.17a). See [`ZoneState::batch_statics`] and [`ZoneState::instead_statics`].
+#[derive(Clone, Debug, Default)]
+pub struct EventStatics {
+    pub replacements: Vec<BatchStatic>,
+    /// The "can't" effects: their source, its controller, and what can't happen.
+    pub restrictions: Vec<(ObjectId, PlayerId, Restriction)>,
+    /// The triggered abilities that existed then, for those that look back in time (CR
+    /// 603.10a), taken as instructions replace the first of a batch's events: they move
+    /// objects before the rest of the batch is performed, and it's all one event.
+    pub lookback: Option<std::sync::Arc<crate::events::LookbackSnapshot>>,
+}
 
 impl Game {
     /// CR 614.4: a simultaneous batch of events is about to be offered to the replacement
@@ -1471,8 +1462,8 @@ impl Game {
     /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
     /// has two or more events (with one, nothing changes unless it's part of an enclosing
     /// batch). Returns the enclosing batch's, which the caller restores
-    /// (`self.zones.batch_statics = ...`) once its events are performed.
-    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<Vec<BatchStatic>> {
+    /// ([`Game::close_batch_statics`]) once its events are performed.
+    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<EventStatics> {
         let prev = self.zones.batch_statics.take();
         if simultaneous || prev.is_some() {
             if self.dirty {
@@ -1480,9 +1471,62 @@ impl Game {
             }
             self.zones.batch_statics = Some(match &prev {
                 Some(enclosing) => enclosing.clone(),
-                None => self.statics.replacements.clone(),
+                None => EventStatics {
+                    replacements: self.statics.replacements.clone(),
+                    restrictions: self.statics.restrictions.clone(),
+                    lookback: None,
+                },
             });
         }
         prev
+    }
+
+    /// The batch [`Game::open_batch_statics`] opened is over: `prev`, what it returned,
+    /// applies again.
+    pub(crate) fn close_batch_statics(&mut self, prev: Option<EventStatics>) {
+        let kept = std::mem::replace(&mut self.zones.batch_statics, prev);
+        self.forget_kept_restrictions(kept.as_ref());
+    }
+
+    /// Instructions are about to replace one of the open batch's events, before any of the
+    /// others is performed: keeps the triggered abilities that exist now, for those that look
+    /// back in time ([`EventStatics::lookback`]).
+    pub(crate) fn keep_batch_lookback(&mut self) {
+        if self
+            .zones
+            .batch_statics
+            .as_ref()
+            .is_none_or(|b| b.lookback.is_some())
+        {
+            return;
+        }
+        if self.dirty {
+            self.recompute();
+        }
+        let now = std::sync::Arc::new(self.lookback_snapshot());
+        if let Some(b) = self.zones.batch_statics.as_mut() {
+            b.lookback = Some(now);
+        }
+    }
+
+    /// The "can't" effects `kept` applied beyond their source's leaving, if any, no longer
+    /// do ([`Game::kept_restrictions`]).
+    pub(crate) fn forget_kept_restrictions(&mut self, kept: Option<&EventStatics>) {
+        if kept.is_some_and(|k| k.restrictions.iter().any(|r| !self.is_live(r.0))) {
+            self.dirty = true;
+        }
+    }
+
+    /// The "can't" effects of permanents that have left in the middle of the events being
+    /// replaced, which existed as those events were proposed: they still apply to them (CR
+    /// 614.17a).
+    pub(crate) fn kept_restrictions(&self) -> Vec<(ObjectId, PlayerId, Restriction)> {
+        [&self.zones.batch_statics, &self.zones.instead_statics]
+            .into_iter()
+            .flatten()
+            .flat_map(|kept| kept.restrictions.iter())
+            .filter(|r| !self.is_live(r.0))
+            .cloned()
+            .collect()
     }
 }

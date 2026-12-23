@@ -184,6 +184,17 @@ fn a_permanent_can_be_returned_for_only_one_of_two_sphinxes_entering_together() 
         assert_eq!(plus1(&t, ids[pick]), 1, "pick {pick}");
         assert_eq!(plus1(&t, ids[1 - pick]), 0, "pick {pick}");
     }
+    // Two of them: each Sphinx returns another one, even if the same one is named twice.
+    let mut t = game();
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P0, "Hill Giant");
+    for _ in 0..2 {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(bears)]);
+    }
+    let ids = enter_together(&mut t, &[(P0, "Rescuer Sphinx"), (P0, "Rescuer Sphinx")]);
+    assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P0, "Hill Giant"));
+    assert_eq!([plus1(&t, ids[0]), plus1(&t, ids[1])], [1, 1]);
 }
 
 #[test]
@@ -238,6 +249,67 @@ fn indominus_rex_gets_the_counters_of_the_cards_discarded_as_it_enters() {
 }
 
 #[test]
+fn the_mimeoplasm_counts_the_other_cards_power_as_it_was_in_the_graveyard() {
+    cr!("614.1c", "614.12a", "707.5");
+    interp!("entries-worked-out-before-anything-moves");
+    ruling!(
+        "The Mimeoplasm",
+        "The Mimeoplasm will enter with those +1/+1 counters and +1/+1 counters equal to the power of the other exiled card"
+    );
+    supported("The Mimeoplasm");
+    supported("Lord of Extinction");
+    supported("Triskelion");
+    // Ten cards in all graveyards, Triskelion ("enters with three +1/+1 counters on it") and
+    // Lord of Extinction ("power and toughness are each equal to the number of cards in all
+    // graveyards") among them. The Mimeoplasm enters as a copy of Triskelion with 13
+    // counters: the Lord's power is counted with both still in the graveyards (Nathan Long,
+    // NetRep, Oct 23, 2014, https://apps.magicjudges.org/forum/topic/13514/: "The Mimeoplasm
+    // looks at the power of the creature card as it existed in the graveyard, not the power
+    // of the creature card in exile").
+    let mut t = game();
+    let triskelion = t.graveyard(P0, "Triskelion");
+    let lord = t.graveyard(P1, "Lord of Extinction");
+    for _ in 0..8 {
+        t.graveyard(P1, "Swamp");
+    }
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(triskelion), obj(lord)]);
+    t.answer_choose(P0, &[obj(triskelion)]);
+    let ooze = t.enter(P0, "The Mimeoplasm");
+    assert_eq!(t.obj_now(ooze).chars.name, "Triskelion");
+    assert_eq!(plus1(&t, ooze), 13);
+    assert_eq!(t.pt(ooze), (14, 14));
+    assert!(t.in_exile("Triskelion") && t.in_exile("Lord of Extinction"));
+}
+
+#[test]
+fn an_aura_entering_with_a_rescuer_sphinx_that_returns_the_creature_it_enchants() {
+    cr!("614.12a", "303.4f", "704.5m");
+    interp!("entries-worked-out-before-anything-moves");
+    supported("Holy Strength");
+    // Holy Strength ("Enchant creature") enters with a Rescuer Sphinx, both from the
+    // graveyard: P0 chooses the Bears as what it enters attached to, and to return the Bears
+    // for the Sphinx. The Bears are still there as that's chosen; they leave as the two
+    // enter, and the Aura, attached to nothing, is put into the graveyard.
+    for names in [
+        ["Holy Strength", "Rescuer Sphinx"],
+        ["Rescuer Sphinx", "Holy Strength"],
+    ] {
+        let mut t = game();
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(bears)]);
+        t.answer_choose(P0, &[obj(bears)]);
+        let ids = enter_together(&mut t, &[(P0, names[0]), (P0, names[1])]);
+        t.settle();
+        let sphinx = ids[names.iter().position(|n| *n == "Rescuer Sphinx").unwrap()];
+        assert!(t.in_hand(P0, "Grizzly Bears"), "{names:?}");
+        assert_eq!(plus1(&t, sphinx), 1, "{names:?}");
+        assert!(t.in_graveyard(P0, "Holy Strength"), "{names:?}");
+    }
+}
+
+#[test]
 fn life_paid_for_two_phyrexian_processors_entering_together_is_payable_together() {
     cr!("614.12a", "614.12b", "119.4");
     interp!("entries-worked-out-before-anything-moves");
@@ -268,34 +340,55 @@ fn nothing_is_sacrificed_or_exiled_for_a_creature_exiled_instead_of_entering() {
     cr!("614.6", "616.1", "616.1e");
     interp!("replaced-entry-does-nothing-as-it-enters");
     supported("Containment Priest");
-    supported("Reanimate");
+    supported("Zombify");
     // P1's Containment Priest: "If a nontoken creature would enter and it wasn't cast,
-    // exile it instead." P0 reanimates Shimatsu the Bloodcloaked ("As Shimatsu enters,
-    // sacrifice any number of permanents.") or Sutured Ghoul ("As this creature enters,
-    // exile any number of creature cards from your graveyard.") and applies its own effect
-    // first: it never enters, so nothing is sacrificed or exiled for it.
-    for name in ["Shimatsu the Bloodcloaked", "Sutured Ghoul"] {
+    // exile it instead." P0 returns Shimatsu the Bloodcloaked ("As Shimatsu enters,
+    // sacrifice any number of permanents."), Sutured Ghoul ("As this creature enters,
+    // exile any number of creature cards from your graveyard."), Thief of Blood ("As this
+    // creature enters, remove all counters from all permanents.") or Minion of the Wastes
+    // ("As this creature enters, pay any amount of life.") and applies its own effect
+    // first: it never enters, so nothing is sacrificed, exiled, removed or paid for it.
+    for name in [
+        "Shimatsu the Bloodcloaked",
+        "Sutured Ghoul",
+        "Thief of Blood",
+        "Minion of the Wastes",
+    ] {
         supported(name);
         let mut t = game();
         t.battlefield(P1, "Containment Priest");
         let bears = t.battlefield(P0, "Grizzly Bears");
+        put_counters(&mut t, bears, "+1/+1", 2);
         let giant = t.graveyard(P0, "Hill Giant");
         let creature = t.graveyard(P0, name);
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
-        t.answer_choose(
-            P0,
-            &[obj(if name == "Sutured Ghoul" {
-                giant
-            } else {
-                bears
-            })],
-        );
-        cast_new(&mut t, P0, "Reanimate", &[obj(creature)]);
+        prefer_replacement(&mut t, P0, name);
+        match name {
+            "Shimatsu the Bloodcloaked" => {
+                t.answer_choose(P0, &[obj(bears)]);
+            }
+            "Sutured Ghoul" => {
+                t.answer_choose(P0, &[obj(giant)]);
+            }
+            _ => {
+                t.answer(P0, DecisionKind::Number, Answer::Number(5));
+            }
+        }
+        cast_new(&mut t, P0, "Zombify", &[obj(creature)]);
         t.resolve_all();
         assert!(asked_to_order(&t), "{name}");
+        // What to sacrifice or exile, or how much life to pay, was chosen.
+        let chose = t.asked().iter().any(|(_, d)| {
+            matches!(
+                d,
+                Decision::ChooseEntities { .. } | Decision::ChooseNumber { .. }
+            )
+        });
+        assert_eq!(chose, name != "Thief of Blood", "{name}");
         assert_eq!(t.zone(creature), Zone::Exile, "{name}");
         assert_eq!(t.zone(bears), Zone::Battlefield, "{name}");
+        assert_eq!(plus1(&t, bears), 2, "{name}");
         assert_eq!(t.zone(giant), Zone::Graveyard(P0), "{name}");
+        assert_eq!(t.life(P0), 20, "{name}");
     }
 }
 
@@ -330,4 +423,63 @@ fn kalitas_zombie_enters_tapped_when_thalia_dies_alone() {
         assert_eq!(zombies.len(), 1, "{spell}");
         assert!(t.obj_now(zombies[0]).tapped, "{spell}");
     }
+}
+
+#[test]
+fn kalitas_zombie_enters_tapped_when_dralnu_has_thalia_sacrificed() {
+    cr!("614.4", "614.6", "616.1f", "616.2");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    supported("Dralnu, Lich Lord");
+    // The same with Thalia leaving by an event that itself replaces another: P1's Dralnu,
+    // Lich Lord ("If damage would be dealt to Dralnu, sacrifice that many permanents
+    // instead.") is dealt 1 damage, and P1 sacrifices Thalia.
+    for damage in [1, 2] {
+        let mut t = game();
+        t.battlefield(P0, "Kalitas, Traitor of Ghet");
+        let thalia = t.battlefield(P1, "Thalia, Heretic Cathar");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let dralnu = t.battlefield(P1, "Dralnu, Lich Lord");
+        let chosen = [obj(thalia), obj(bears)];
+        t.answer_choose(P1, &chosen[..damage]);
+        let spell = ["Gut Shot", "Shock"][damage - 1];
+        cast_new(&mut t, P0, spell, &[obj(dralnu)]);
+        t.resolve_all();
+        assert!(t.on_battlefield(dralnu), "{spell}");
+        assert_eq!(t.zone(thalia), Zone::Exile, "{spell}");
+        let zombies = t.named_on_battlefield("Zombie Token");
+        assert_eq!(zombies.len(), damage, "{spell}");
+        for z in zombies {
+            assert!(t.obj_now(z).tapped, "{spell}");
+        }
+    }
+}
+
+#[test]
+fn a_creature_dying_alone_still_changes_the_counters_and_life_that_replace_its_dying() {
+    cr!("614.4", "614.6", "616.1f");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    supported("Vorinclex, Monstrous Raider");
+    supported("Ravenous Slime");
+    supported("Plague Drone");
+    supported("The Darkness Crystal");
+    // P1's Vorinclex, Monstrous Raider (6/6): "If an opponent would put one or more counters
+    // on a permanent or player, they put half that many of each of those kinds of counters
+    // on that permanent or player instead, rounded down." P0's Ravenous Slime exiles it and
+    // gets 3 +1/+1 counters, not 6.
+    let mut t = game();
+    let slime = t.battlefield(P0, "Ravenous Slime");
+    let vorinclex = t.battlefield(P1, "Vorinclex, Monstrous Raider");
+    cast_new(&mut t, P0, "Murder", &[obj(vorinclex)]);
+    t.resolve_all();
+    assert_eq!(t.zone(vorinclex), Zone::Exile);
+    assert_eq!(plus1(&t, slime), 3);
+    // P1's Plague Drone: "If an opponent would gain life, that player loses that much life
+    // instead." P0's The Darkness Crystal exiles it "and you gain 2 life".
+    let mut t = game();
+    t.battlefield(P0, "The Darkness Crystal");
+    let drone = t.battlefield(P1, "Plague Drone");
+    cast_new(&mut t, P0, "Murder", &[obj(drone)]);
+    t.resolve_all();
+    assert_eq!(t.zone(drone), Zone::Exile);
+    assert_eq!(t.life(P0), 18);
 }

@@ -57,7 +57,8 @@ impl Game {
     }
 
     /// Moves several objects simultaneously. Returns, for each proposed move, the new id
-    /// of that object after the (possibly replaced) move.
+    /// of that object after the (possibly replaced) move, also if instructions that replaced
+    /// the move moved it.
     pub fn move_objects(&mut self, moves: Vec<MoveEv>) -> Vec<Option<ObjectId>> {
         self.move_objects_started(moves).0
     }
@@ -222,26 +223,37 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
-        self.zones.leaving_together = prev_leaving_together;
         let log = crate::replace_log::batch_end(&log);
         // How they enter is worked out, with every other object still where it is: what
         // that has players do is done now, as they enter (`entry_actions.rs`).
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
         let payments = std::mem::replace(&mut self.zones.entry_payments, prev_entry_payments);
-        // (The instructions effects left for after the objects enter wait for it.)
-        self.rider_scope(|g| crate::entry_costs::pay_deferred(g, payments, &finals));
-        // Permanents sacrificed as these objects enter (devour), cards exiled, ... all move
-        // at the same time, before any of them enters (CR 702.82a).
         let acts = std::mem::replace(&mut self.zones.entry_actions, prev_entry_actions);
-        self.rider_scope(|g| crate::entry_actions::perform(g, acts, &mut finals));
-        // Then what's done instead of some of them entering.
         let insteads = std::mem::replace(&mut self.zones.entry_insteads, prev_insteads);
-        for i in insteads.into_iter().flatten() {
-            self.do_instead(i.ctx, &i.effect, i.applied, None);
-        }
+        // It's all part of their entering: no trigger check happens in the middle (see
+        // `trigger_timing`).
+        self.atomically(|g| {
+            // (The instructions effects left for after the objects enter wait for it.)
+            g.rider_scope(|g| crate::entry_costs::pay_deferred(g, payments, &finals));
+            // Permanents sacrificed as these objects enter (devour), cards exiled, ... all
+            // move at the same time, before any of them enters (CR 702.82a).
+            g.rider_scope(|g| crate::entry_actions::perform(g, acts, &mut finals));
+            // Then what's done instead of some of them entering. (Its choices can't be of
+            // the objects entering or leaving with them either, CR 614.13a.)
+            for i in insteads.into_iter().flatten() {
+                g.do_instead(i.ctx, &i.effect, i.applied, None);
+            }
+        });
+        self.zones.leaving_together = prev_leaving_together;
         self.zones.recording_entry = prev_recording;
-        self.zones.batch_statics = prev_batch_statics;
+        // (Set if instructions replaced one of these events: they've moved something already.)
+        let kept_lookback = self
+            .zones
+            .batch_statics
+            .as_ref()
+            .and_then(|b| b.lookback.clone());
+        self.close_batch_statics(prev_batch_statics);
         // CR 613.7m: objects entering the battlefield simultaneously get timestamps in
         // APNAP order.
         self.order_simultaneous_entries(&mut finals);
@@ -267,11 +279,8 @@ impl Game {
             }
             _ => false,
         });
-        let lookback = if leaving {
-            Some(Arc::new(self.lookback_snapshot()))
-        } else {
-            None
-        };
+        let lookback =
+            leaving.then(|| kept_lookback.unwrap_or_else(|| Arc::new(self.lookback_snapshot())));
         let mut out: Vec<Option<ObjectId>> = vec![None; moves.len()];
         let entering: Vec<ObjectId> = finals
             .iter()
@@ -347,6 +356,16 @@ impl Game {
         }
         for (library, by) in shuffles {
             self.shuffle_library_by(library, by);
+        }
+        // An object moved by the instructions that replaced its move (CR 614.6) is what they
+        // made of it: "instead exile that card and create a 2/2 black Zombie creature token"
+        // (Kalitas, Traitor of Ghet; the creature was destroyed all the same, Fumigate's
+        // ruling), "sacrifice a Forest instead. If you do, put this land onto the
+        // battlefield" (Heart of Yavimaya: the land put there).
+        for (i, m) in moves.iter().enumerate() {
+            if out[i].is_none() && started[i] {
+                out[i] = self.obj(m.obj).next;
+            }
         }
         self.entering = prev_entering;
         for (o, status) in status_before {
@@ -1824,7 +1843,7 @@ impl Game {
         crate::replace_log::batch_performed(&log);
         let ids: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
         let res = self.move_objects(moves);
-        self.zones.batch_statics = prev_batch_statics;
+        self.close_batch_statics(prev_batch_statics);
         for ((old, new), (cause, by)) in ids.iter().zip(res.iter()).zip(causes) {
             if new.is_some() {
                 self.emit(Event::Destroyed {
@@ -2465,7 +2484,7 @@ impl Game {
         for (_, p, n) in lifelink_gains {
             self.gain_life(p, n);
         }
-        self.zones.batch_statics = prev_batch_statics;
+        self.close_batch_statics(prev_batch_statics);
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         self.recompute();
@@ -2840,7 +2859,12 @@ impl Game {
     /// token on the battlefield (if it got there).
     fn enter_tokens(&mut self, moves: Vec<(PlayerId, MoveEv)>) -> Vec<Option<ObjectId>> {
         let (controllers, moves): (Vec<PlayerId>, Vec<MoveEv>) = moves.into_iter().unzip();
-        let entered = self.move_objects(moves);
+        let mut entered = self.move_objects(moves);
+        // To create a token is to put it onto the battlefield (CR 701.7a): one put somewhere
+        // else instead (a copy of Primeval Spawn, exiled) isn't created.
+        for new in &mut entered {
+            *new = new.filter(|o| self.obj(*o).zone == Zone::Battlefield);
+        }
         for (controller, new) in controllers.into_iter().zip(&entered) {
             if let Some(new) = *new {
                 *self.history.tokens_created.entry(controller).or_insert(0) += 1;

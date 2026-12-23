@@ -1737,37 +1737,30 @@ impl Game {
         // A land whose own replacement puts it onto the battlefield in place of the move
         // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
         // battlefield.") was still played (CR 305.1, 701.18a): the permanent it became is
-        // the one the card's move onto the battlefield made, even if it has left again
-        // since (Land Equilibrium's "then sacrifices a land of their choice"), as for a
-        // land entering by its own move. That move is the land play as modified (CR
-        // 614.6), so it entered by being played, not "without being played". (It's the
-        // last instruction of the replacement's effect: its event is still waiting to be
-        // checked for triggers.)
-        let new = new.or_else(|| {
-            let mut entered = None;
-            for e in self.events.iter_mut() {
-                if let Event::ZoneChange {
-                    old,
-                    new,
-                    to: Zone::Battlefield,
-                    cause,
-                    ..
-                } = e
-                {
-                    if *old == card {
-                        *cause = MoveCause::PlayLand;
-                        entered = Some(*new);
-                    }
+        // the one that move made, even if it has left again since (Land Equilibrium's "then
+        // sacrifices a land of their choice"), as for a land entering by its own move. That
+        // move is the land play as modified (CR 614.6), so it entered by being played, not
+        // "without being played". (Its event is still waiting to be checked for triggers:
+        // what replaces an entering is part of it.)
+        for e in self.events.iter_mut() {
+            if let Event::ZoneChange {
+                old,
+                to: Zone::Battlefield,
+                cause,
+                ..
+            } = e
+            {
+                if *old == card {
+                    *cause = MoveCause::PlayLand;
                 }
             }
-            entered
-        });
+        }
         // The land was played wherever a replacement put it instead: by changing where the
         // move goes (Containment Priest's "exile it instead"), by its own instructions ("If
         // you don't, put it into its owner's graveyard"). "Plays a land" abilities trigger and
         // "if you played a land this turn" holds, as the land play is used up (CR 116.2a,
         // 305.2a; register `land-play-replaced-into-another-zone`).
-        let Some(new) = new.or(self.obj(card).next) else {
+        let Some(new) = new else {
             // It couldn't be moved at all, so no land was played (CR 734.1). A fallback:
             // `land_play_prohibited` keeps such a land from being chosen, and here the land
             // play is spent.
@@ -4420,6 +4413,7 @@ impl Game {
                     .filter(|o| {
                         self.obj(*o).controller == p && self.may_sacrifice_for_cost(*o, ctx)
                     })
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
             }
@@ -4441,6 +4435,7 @@ impl Game {
                     .filter(|c| {
                         Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                     })
+                    .filter(|c| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
             }
@@ -4458,6 +4453,7 @@ impl Game {
                     .filter(|c| {
                         exile_cost_may_use_source(*c, src, ctx)
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
@@ -5002,6 +4998,7 @@ impl Game {
                         !(self.paid_otherwise.contains(o)
                             && src.is_some_and(|s| self.is_in_zone(s, Zone::Battlefield)))
                     })
+                    .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)
                 {
@@ -5051,6 +5048,7 @@ impl Game {
                     // Nor, for a mana ability activated to pay another cost, the card that
                     // cost is for or what the payment needs later (`Game::mana_keep`).
                     .filter(|c| Some(*c) != self.mana_reserve && !self.mana_keep.contains(c))
+                    .filter(|c| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)
                 {
@@ -5105,6 +5103,7 @@ impl Game {
                             && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                             && Some(*c) != self.mana_reserve
                             && !self.mana_keep.contains(c)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 // ("Exile two cards from a single graveyard": they must be chosen together,

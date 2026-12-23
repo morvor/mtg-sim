@@ -1242,7 +1242,8 @@ impl Game {
                 _ => None,
             };
             sources.retain(|(s, _, a, _)| {
-                Some(*s) == own || batch.iter().any(|b| b.0 == *s && b.3.uid == a.uid)
+                let existed = |b: &crate::zones::BatchStatic| b.0 == *s && b.3.uid == a.uid;
+                Some(*s) == own || batch.replacements.iter().any(existed)
             });
         }
         if let ReplEvent::Move(m) = ev {
@@ -1375,7 +1376,7 @@ impl Game {
         // the instructions that replace it (`ZoneState::instead_statics`).
         let batches = [&self.zones.batch_statics, &self.zones.instead_statics];
         for batch in batches.into_iter().flatten() {
-            for (s, c, _, a, d) in batch {
+            for (s, c, _, a, d) in &batch.replacements {
                 if !self.is_live(*s)
                     && !sources
                         .iter()
@@ -3355,9 +3356,14 @@ impl Game {
     /// They're part of the event, also of one that happens alone: that object's replacement
     /// effects, which exist as it's proposed, apply to them (CR 614.4, 614.6;
     /// [`ZoneState::instead_statics`]), so Kalitas's Zombie enters tapped when the creature
-    /// dying alone is Thalia, Heretic Cathar. (Those of another permanent the instructions
-    /// move don't: Lich's Mirror shuffles a Nefarious Lich into the library, "then" the
-    /// player draws seven cards and their life total becomes 20.)
+    /// dying alone is Thalia, Heretic Cathar; and so do its "can't" effects (CR 614.17a;
+    /// Rampaging Ferocidon exiled by The Darkness Crystal, "you gain 2 life"). (Those of
+    /// another permanent the instructions move don't: Lich's Mirror shuffles a Nefarious
+    /// Lich into the library, "then" the player draws seven cards and their life total
+    /// becomes 20.) An event these instructions cause may be replaced in turn (Dralnu, Lich
+    /// Lord dealt 1 damage has its controller sacrifice Thalia, which an opponent's Kalitas
+    /// exiles instead): the effects of the object it happens to are added to those of the
+    /// events around it.
     pub(crate) fn do_instead(
         &mut self,
         mut c: Ctx,
@@ -3365,20 +3371,27 @@ impl Game {
         applied: Vec<ReplKey>,
         own: Option<ObjectId>,
     ) {
+        // Those that replace one of several simultaneous events happen at the same time as the
+        // others (CR 614.6): abilities that look back see the whole event (CR 603.10a), and
+        // "one or more" abilities trigger once for it (CR 603.2c). Blood Artist, exiled by
+        // Kalitas as a token dies, triggers for the token.
+        let simultaneous = self.zones.batch_statics.is_some();
+        if simultaneous {
+            self.keep_batch_lookback();
+            self.batch_hold += 1;
+        }
         let prev_batch = self.open_batch_statics(false);
-        let alone = self.zones.batch_statics.is_none() && self.zones.instead_statics.is_none();
-        if alone {
+        let enclosing = self.zones.instead_statics.clone();
+        // (All those that exist as a batch is proposed apply to what replaces its events.)
+        if let (None, Some(own)) = (&self.zones.batch_statics, own) {
             if self.dirty {
                 self.recompute();
             }
-            self.zones.instead_statics = Some(
-                self.statics
-                    .replacements
-                    .iter()
-                    .filter(|b| Some(b.0) == own)
-                    .cloned()
-                    .collect(),
-            );
+            let kept = self.zones.instead_statics.get_or_insert_default();
+            let its = self.statics.replacements.iter().filter(|b| b.0 == own);
+            kept.replacements.extend(its.cloned());
+            let its = self.statics.restrictions.iter().filter(|r| r.0 == own);
+            kept.restrictions.extend(its.cloned());
         }
         self.repl_context.push(applied);
         // The instructions effects applied earlier left for after the modified event wait
@@ -3386,10 +3399,12 @@ impl Game {
         // don't run them (CR 614.6, 616.1).
         self.rider_scope(|g| g.exec(effect, &mut c));
         self.repl_context.pop();
-        if alone {
-            self.zones.instead_statics = None;
-        }
-        self.zones.batch_statics = prev_batch;
+        let kept = std::mem::replace(&mut self.zones.instead_statics, enclosing);
+        self.forget_kept_restrictions(kept.as_ref());
+        self.close_batch_statics(prev_batch);
+        // (What replacement effects left for after these events waits for the whole event,
+        // whose owner runs it, `run_post_replacement_effects`.)
+        self.batch_hold -= simultaneous as u32;
     }
 
     /// `amount` of the damage `source` would deal to `from` is dealt to `to` instead (CR

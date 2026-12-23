@@ -646,6 +646,9 @@ impl Game {
                         .filter(|o| {
                             g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
                         })
+                        // CR 614.13a: nor one leaving as the land whose entering this
+                        // replaces (Lotus Vale) would enter.
+                        .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
                         .collect();
                     let k = n.min(cands.len() as u32);
                     let pick = g.ask_objects(
@@ -739,11 +742,8 @@ impl Game {
                 crate::dig_steps::note_taken(ctx, &stayed);
                 let mut moves = self.destination_moves(objs, to, ctx);
                 self.put_by_chooser(what, to, ctx, &mut moves);
-                // (Not a card that left before this: another effect may have put it onto
-                // the battlefield, CR 400.7.)
-                let moving: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
                 let (moved, started) = self.move_objects_started(moves);
-                let mut res = crate::zones::arrivals(self, &moving, moved, to.zone);
+                let mut res: Vec<ObjectId> = moved.into_iter().flatten().collect();
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -2123,6 +2123,7 @@ impl Game {
                         .clone()
                         .into_iter()
                         .filter(|c| g.obj(*c).is_card() && g.matches(*c, filter, rctx))
+                        .filter(|c| !crate::zones::changing_zones_with_entering(g, *c))
                         .collect();
                     let k = k.min(hand.len() as u32);
                     let pick = if *random {

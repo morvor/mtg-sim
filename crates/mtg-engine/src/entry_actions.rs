@@ -138,7 +138,7 @@ pub(crate) fn sacrificed(
     let ok: Vec<(ObjectId, PlayerId)> = what
         .iter()
         .copied()
-        .filter(|(o, _)| !g.zones.claimed_by_entry(*o))
+        .filter(|(o, _)| !crate::zones::changing_zones_with_entering(g, *o))
         .collect();
     record(
         g,
