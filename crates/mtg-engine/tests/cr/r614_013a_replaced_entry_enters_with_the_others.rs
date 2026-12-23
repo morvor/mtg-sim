@@ -129,6 +129,35 @@ fn lotus_vales_entering_together_dont_sacrifice_each_other() {
 }
 
 #[test]
+fn a_lotus_vale_isnt_paid_for_with_lands_devoured_by_what_enters_with_it() {
+    cr!("614.13a", "702.82a");
+    // "Devour land 3 (As this creature enters, you may sacrifice any number of lands. ...)":
+    // the lands chosen are changing zones already, though they're sacrificed later, all
+    // together.
+    let mut t = TestGame::new(2);
+    let ugin = t.battlefield(P0, "Ugin, the Spirit Dragon");
+    t.g.add_counters(Entity::Object(ugin), "loyalty", 10, None);
+    let forests = t.lands(P0, "Forest", 2);
+    t.lands(P0, "Plains", 2);
+    for _ in 0..7 {
+        t.library_top(P0, "Shock");
+    }
+    let worldsire = t.hand(P0, "Famished Worldsire");
+    let vale = t.hand(P0, "Lotus Vale");
+    t.activate(P0, ugin, 2, &[]).unwrap();
+    t.answer_choose(P0, &[Entity::Object(worldsire), Entity::Object(vale)]);
+    let devoured: Vec<Entity> = forests.iter().map(|l| Entity::Object(*l)).collect();
+    t.answer_choose(P0, &devoured);
+    let from = t.asked().len();
+    t.resolve_all();
+    assert_eq!(offered(&t, from, "devour").len(), 1);
+    let paid = offered(&t, from, "Choose permanents to sacrifice");
+    assert_eq!(paid, [["Plains", "Plains"]]);
+    assert!(t.on_battlefield(vale), "{}", t.dump_log());
+    assert_eq!(t.counters(worldsire, "+1/+1"), 6);
+}
+
+#[test]
 fn what_enters_with_a_permanent_isnt_sacrificed_or_given_a_counter_as_it_enters() {
     cr!("614.13a", "702.82a");
     ruling!(
@@ -217,6 +246,74 @@ fn a_permanent_entering_with_a_lotus_vale_sees_it_enter() {
 }
 
 #[test]
+fn a_land_doesnt_count_a_lotus_vale_entering_with_it() {
+    cr!("614.1d", "614.6");
+    ruling!(
+        "Blackcleave Cliffs",
+        "it doesn't take those lands into consideration when determining how many other lands you control."
+    );
+    ruling!(
+        "Deserted Beach",
+        "those other lands are not counted when determining if this land enters the battlefield tapped or untapped."
+    );
+    interp!("replaced-entry-is-the-entry-as-modified");
+    // "This land enters tapped unless you control two or fewer [two or more] other lands." Two
+    // of the Plains are sacrificed for Lotus Vale first.
+    for (card, plains, tapped) in [
+        ("Blackcleave Cliffs", 4, false),
+        ("Blackcleave Cliffs", 5, true),
+        ("Deserted Beach", 3, true),
+        ("Deserted Beach", 4, false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Plains", plains);
+        let (ids, _) = ugin_puts(&mut t, &["Lotus Vale", card], &[]);
+        assert!(ids.iter().all(|c| t.on_battlefield(*c)), "{}", t.dump_log());
+        assert_eq!(t.named_on_battlefield("Plains").len(), plains - 2);
+        let land = t.g.obj(t.g.current(ids[1]));
+        assert_eq!(land.tapped, tapped, "{card} with {plains} Plains");
+    }
+}
+
+#[test]
+fn an_aura_cant_enchant_a_lotus_vale_entering_with_it() {
+    cr!("303.4f", "614.6");
+    interp!("replaced-entry-is-the-entry-as-modified");
+    // As for the cards Faith's Reward returns: "You can't choose any permanent cards entering
+    // at the same time as that Aura." Of the four Forests Lotus Vale leaves two.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 4);
+    let (ids, from) = ugin_puts(&mut t, &["Lotus Vale", "Wild Growth"], &[]);
+    assert!(t.on_battlefield(ids[0]), "{}", t.dump_log());
+    assert!(t.on_battlefield(ids[1]), "{}", t.dump_log());
+    assert_eq!(
+        offered(&t, from, "Aura will enchant"),
+        [["Forest", "Forest"]]
+    );
+}
+
+#[test]
+fn a_power_counting_lands_doesnt_count_a_lotus_vale_entering_with_the_creature_it_modifies() {
+    cr!("614.12", "614.6");
+    interp!("replaced-entry-is-the-entry-as-modified");
+    // "Each other creature you control enters with a number of additional +1/+1 counters on it
+    // equal to this creature's power ...": Master Biomancer, 2/4, equipped with Blackblade
+    // Reforged ("Equipped creature gets +1/+1 for each land you control."), with the two
+    // Plains left by Lotus Vale.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Plains", 4);
+    let biomancer = t.battlefield(P0, "Master Biomancer");
+    let blade = t.battlefield(P0, "Blackblade Reforged");
+    t.g.attach(blade, Entity::Object(biomancer));
+    t.g.recompute();
+    assert_eq!(t.obj_now(biomancer).power(), 6);
+    let (ids, _) = ugin_puts(&mut t, &["Lotus Vale", "Grizzly Bears"], &[]);
+    assert!(t.on_battlefield(ids[0]), "{}", t.dump_log());
+    assert_eq!(t.counters(ids[1], "+1/+1"), 4, "{}", t.dump_log());
+    assert_eq!(t.obj_now(biomancer).power(), 5, "Lotus Vale is there now");
+}
+
+#[test]
 fn an_instruction_that_follows_an_entry_may_choose_what_entered_before_it() {
     cr!("614.6");
     ruling!(
@@ -272,6 +369,56 @@ fn mox_diamond_cant_discard_a_land_card_entering_with_it() {
         } else {
             assert!(discard.is_empty(), "{discard:?}");
             assert_eq!(t.zone(ids[0]), Zone::Graveyard(P0));
+        }
+    }
+}
+
+#[test]
+fn a_land_card_being_discarded_isnt_discarded_for_a_mox_diamond_entering_instead() {
+    cr!("614.13a", "614.6");
+    // A judge forum question (Rules Q&A, "Discarding Twice the Same Card?", July 21, 2015,
+    // https://apps.magicjudges.org/forum/topic/19866/), answered by a forum moderator on
+    // August 4, 2015: "No, Norin cannot discard the land for both the Moxodon and the Mind
+    // Rot. ... Norin will have to discard some other land card if he wants to keep the
+    // Moxodon".
+    for island in [false, true] {
+        let mut t = TestGame::new(2);
+        // An animated Mox Diamond enchanted with Infinite Reflection: "Nontoken creatures you
+        // control enter as a copy of enchanted creature."
+        let mox = t.battlefield(P0, "Mox Diamond");
+        for aura in ["Ensoul Artifact", "Infinite Reflection"] {
+            let aura = t.battlefield(P0, aura);
+            t.g.attach(aura, Entity::Object(mox));
+        }
+        // "If a spell or ability an opponent controls causes you to discard this card, put it
+        // onto the battlefield instead of putting it into your graveyard."
+        let smiter = t.hand(P0, "Loxodon Smiter");
+        let forest = t.hand(P0, "Forest");
+        let other = island.then(|| t.hand(P0, "Island"));
+        t.lands(P1, "Swamp", 3);
+        t.set_step(P1, Step::PrecombatMain);
+        let rot = t.hand(P1, "Mind Rot");
+        t.cast(P1, rot).target(Entity::Player(P0)).go();
+        t.answer_choose(P0, &[Entity::Object(smiter), Entity::Object(forest)]);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        let offers = t.asked()[from..]
+            .iter()
+            .filter(
+                |(_, d)| matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("Discard")),
+            )
+            .count();
+        assert_eq!(offers, island as usize, "{:?}", &t.asked()[from..]);
+        assert_eq!(t.g.obj(t.g.current(forest)).zone, Zone::Graveyard(P0));
+        let moxes = t.named_on_battlefield("Mox Diamond");
+        if let Some(other) = other {
+            assert_eq!(moxes.len(), 2, "{}", t.dump_log());
+            assert!(moxes.contains(&t.g.current(smiter)));
+            assert_eq!(t.g.obj(t.g.current(other)).zone, Zone::Graveyard(P0));
+        } else {
+            assert_eq!(moxes, [mox], "{}", t.dump_log());
+            assert_eq!(t.g.obj(t.g.current(smiter)).zone, Zone::Graveyard(P0));
         }
     }
 }

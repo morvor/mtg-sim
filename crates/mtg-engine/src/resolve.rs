@@ -676,9 +676,6 @@ impl Game {
                     .filter(|o| self.is_live(*o))
                     .filter(|o| !self.sacrifice_forbidden(*o, cause.as_ref()))
                     .filter(|o| !own_source || self.obj(*o).controller == ctx.controller)
-                    // "As this enchantment enters, sacrifice all lands you control": not one
-                    // entering at the same time.
-                    .filter(|o| own_source || !crate::zones::entered_with_the_others(self, *o))
                     .map(|o| (o, self.obj(o).controller))
                     .collect();
                 let mut res = Vec::new();
@@ -2192,7 +2189,7 @@ impl Game {
                     // Not a card that's entering the battlefield from the hand: "As this
                     // enchantment enters, discard your hand" (register
                     // `entering-cards-arent-discarded-with-the-hand`).
-                    .filter(|(_, c)| !self.entering.contains(c))
+                    .filter(|(_, c)| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 let discarded: Vec<Entity> = self
                     .discard_together(&cards, ctx.source)

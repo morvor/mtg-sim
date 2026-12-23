@@ -471,7 +471,9 @@ impl Game {
         let log = crate::replace_log::begin(self, &ev, "replace");
         // What replacement effects do is part of the event they modify: no trigger check
         // happens in the middle (see `trigger_timing`).
+        let entering = self.entering.len();
         let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None));
+        self.entering.truncate(entering);
         crate::replace_log::end(self, log, &out);
         out
     }
@@ -635,6 +637,11 @@ impl Game {
                 ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                     let m = m.clone();
                     let ev2 = ev.clone();
+                    // An event that was to put it elsewhere puts it onto the battlefield
+                    // instead (Loxodon Smiter, discarded): it's entering from here on.
+                    if !self.entering.contains(&m.obj) {
+                        self.entering.push(m.obj);
+                    }
                     let (mut entry, as_it_would_exist, still_applying) = self
                         .with_hypothetical_entry(&m, |g| {
                             let entry =
@@ -2633,7 +2640,7 @@ impl Game {
                 let mut cands: Vec<ObjectId> = self
                     .objects_matching(&filter, &c)
                     .into_iter()
-                    .filter(|o| *o != m.obj && !crate::zones::entered_with_the_others(self, *o))
+                    .filter(|o| *o != m.obj)
                     .collect();
                 // A permanent locked in as the effect was created ("they enter as copies of
                 // the chosen creature") that has left the battlefield: its copiable values

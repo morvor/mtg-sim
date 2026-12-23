@@ -4382,7 +4382,7 @@ impl Game {
                     .filter(|c| {
                         Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                     })
-                    .filter(|c| !self.entering.contains(c))
+                    .filter(|c| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
             }
@@ -4987,9 +4987,9 @@ impl Game {
                     // Nor, for a mana ability activated to pay another cost, the card that
                     // cost is for or what the payment needs later (`Game::mana_keep`).
                     .filter(|c| Some(*c) != self.mana_reserve && !self.mana_keep.contains(c))
-                    // CR 614.13a: nor, as a permanent enters (Mox Diamond), a card entering at
-                    // the same time.
-                    .filter(|c| !self.entering.contains(c))
+                    // CR 614.13a: nor, as a permanent enters (Mox Diamond), a card entering or
+                    // being discarded at the same time.
+                    .filter(|c| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)
                 {

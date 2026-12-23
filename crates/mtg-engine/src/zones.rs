@@ -61,9 +61,10 @@ pub struct ZoneState {
     /// [`Game::move_objects`]).
     #[serde(default)]
     pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
-    /// The objects of the move being performed that leave their zone without entering the
-    /// battlefield, while others of its objects enter it: effects modifying how those enter
-    /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
+    /// The objects of the move being performed that were to leave their zone without entering
+    /// the battlefield: effects modifying how others of its objects, or one of these that is
+    /// put onto the battlefield instead, enter can't choose them (CR 614.13a; see
+    /// [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
     /// The permanents an effect that replaced their entering has put onto the battlefield
@@ -195,16 +196,19 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
         || entered_with_the_others(g, id)
-        || g.zones.leaving_together.contains(&id)
+        || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
         || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id)
 }
 
 /// Whether `id` is on the battlefield already ([`ZoneState::entered_early`]) though it enters
-/// at the same time as the permanent whose replacement effects are being applied: they can't
-/// copy it, move it or have a player choose it (CR 614.13a; Vesuva's ruling, 2021-03-19: "If
-/// Vesuva somehow enters the battlefield at the same time as another land, Vesuva can't
-/// become a copy of that land. You may choose only a land that's already on the
-/// battlefield."; register `replaced-entry-is-the-entry-as-modified`).
+/// at the same time as the permanent whose replacement effects are being applied: to them it
+/// isn't there yet, so they don't count it, copy it or have a player choose it
+/// ([`Game::objects_matching`]). CR 614.13a; Vesuva's ruling (2021-03-19): "If Vesuva somehow
+/// enters the battlefield at the same time as another land, Vesuva can't become a copy of that
+/// land. You may choose only a land that's already on the battlefield."; Blackcleave Cliffs's
+/// (2023-02-04): "If one of these lands enters the battlefield at the same time as one or more
+/// other lands ..., it doesn't take those lands into consideration when determining how many
+/// other lands you control."; register `replaced-entry-is-the-entry-as-modified`.
 pub fn entered_with_the_others(g: &Game, id: ObjectId) -> bool {
     g.zones.entered_early.contains(&id)
 }
