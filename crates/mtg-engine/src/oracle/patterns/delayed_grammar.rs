@@ -201,6 +201,23 @@ fn delay_phrase(s: &str) -> Option<Delay> {
     })
 }
 
+/// Whether an instruction starts with the time it waits for ("at the beginning of your
+/// next end step, sacrifice it").
+pub(crate) fn starts_with_a_time(instruction: &str) -> bool {
+    ["at the beginning of ", "at the end of ", "at end of combat"]
+        .iter()
+        .any(|p| instruction.starts_with(p))
+}
+
+/// Splits "[instruction] unless [a player] [pays a cost]" at the last `unless`. Not when
+/// the instruction starts with the time it waits for: the payment is then part of the
+/// delayed instruction (the player pays or not as the delayed triggered ability resolves,
+/// CR 118.12a, 603.7, not as it's created), which this grammar reads whole.
+pub(crate) fn split_payment<'a>(l: &'a str, unless: &str) -> Option<(&'a str, &'a str)> {
+    l.rsplit_once(unless)
+        .filter(|(instruction, _)| !starts_with_a_time(instruction))
+}
+
 /// Splits "[delay], [instruction]" or "[instruction] [delay]".
 fn split_delay(l: &str) -> Option<(Delay, &str)> {
     if let Some(r) = l.strip_prefix("at ") {
@@ -473,6 +490,12 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     if !matches!(referent, Sel::This) && !refs::is_no_referent(&referent) {
         for p in ["that creature", "that card", "that permanent", "that token"] {
+            // A token the text created itself has its own rule.
+            if p == "that token"
+                && super::created_token_delayed_unless::nothing_named_since_creation(b)
+            {
+                continue;
+            }
             b.named.push((p.to_string(), referent.clone()));
         }
     }
@@ -1568,6 +1591,11 @@ fn sacrifice_referent(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("sacrifice ")?;
     let what = if let Some(found) = super::pronoun_groups::plural_object_ref(r, b) {
         let (sel, rest) = found?;
+        if !rest.trim().is_empty() {
+            return None;
+        }
+        sel
+    } else if let Some((sel, rest)) = super::created_token_delayed_unless::that_token(r, b) {
         if !rest.trim().is_empty() {
             return None;
         }
