@@ -53,7 +53,8 @@ implementers at high effort, reviewed at max effort and landed on its own, then 
 - **Register:** new provisional `graveyard-match-must-be-found`; changed: `together-choice-completed-by-the-player` (provisional),
   `together-targets-replaced-by-the-first-group` and `castability-is-optimistic` (decided: the user is asked to confirm the added
   sentences). New discrepancy: Nissa's Encouragement (2017-07-14) against 701.23b.
-- **Left open:** docs/agents/engine-gaps.md, "Left by verified-gap-5".
+- **Left open:** docs/agents/engine-gaps.md, "Left by verified-gap-5", with five older defects the review of the last fix
+  found (Awaken the Blood Avatar, Jötun Grunt and Psychic Vortex first).
 
 ## Next ranking (Dec 23)
 2,604 round-trip cards aren't verified. By number of unexercised structures: one 1,789, two 707, three 68, four 3; the other 37 have

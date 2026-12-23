@@ -2884,3 +2884,25 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   this Vehicle is an artifact creature."), 4.5 ms with 32 and 32 ms with 64: about the cube of their number. One of the
   card's two sweep games makes a token copy for each at every end step and is stopped after 60 seconds, so the card isn't
   verified though every one of its structures is tested.
+
+### Found by the review of verified-gap-5's last fix (Dec 23), all older than the item, confirmed by scratch tests
+
+- **Awaken the Blood Avatar isn't listed when only sacrifices make it affordable** (S; a missing legal play). The back face of Extus,
+  Oriq Overlord costs {6}{B}{R}, {2} less for each creature sacrificed. With 2 Badlands and 3 creatures `Game::legal_actions`
+  has no cast of it, though casting it directly with 3 sacrificed works (register `castability-is-optimistic`).
+  `most_times_payable` (`kw/spell_cost_grammar.rs`) reads the abilities of the card in hand, its front face's: search the other
+  faces' too (the cost's name identifies it). By a text search, the only such card.
+- **Jötun Grunt survives on a partial payment** (M). CR 702.24a: "... either the entire set of costs is paid, or none of them is
+  paid. Partial payments aren't allowed." With 3 age counters and graveyards of 5 cards and 1 it stays, the split its ruling of
+  2006-07-15 forbids; also with 2 counters and graveyards of 2 and 0, 3 and 0, 3 and 1. `scaled` (`kw/cumulative_upkeep.rs`) has
+  no form for the part, so its copies are each judged alone. Fix: a joint check beside `life_payments_payable` (`casting.rs`),
+  a separate group for each (`target_groups::find_together`), made before anything is paid (734.1).
+- **Psychic Vortex survives when its controller can draw only one card a turn** (S-M). CR 121.2b: the player "can't pay a cost that
+  includes drawing multiple cards". With Spirit of the Labyrinth, Narset, Parter of Veils or Leovold, Emissary of Trest and 2 or
+  3 age counters, one card is drawn and it stays. Same cause and place: compare the sum of the draws with `draw_rules::draws_left`
+  (not "draw N cards", which 121.2a treats differently).
+- **`most_times_payable` counts objects that can't pay** (S; listed but never castable, the cast is reversed). It ignores the zone, the
+  tapped state and whether a permanent may be sacrificed: Torgaar and Dargo with creature cards in the graveyard, exile or
+  hand, Torgaar under Yasharn, Explosive Singularity with tapped creatures. Fix: `cost_needs::need_of` for the part.
+- **Two costs that remove counters are judged separately** (S; the cast is refused, nothing is paid). Hierophant Bio-Titan cast with
+  Falco Spara, Pactweaver or Dawnhand Dissident: with 8 lands and 2 counters it's listed and 2 are offered, one too many.

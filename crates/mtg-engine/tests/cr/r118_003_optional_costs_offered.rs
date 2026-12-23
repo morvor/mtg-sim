@@ -222,6 +222,7 @@ fn counters_removed_to_make_the_spell_cheaper_are_no_more_than_there_are() {
         (6, [2, 1], 2, true, false),
         (5, [2, 1], 3, false, false),
         (2, [4, 3], 7, true, true),
+        (1, [4, 3], 7, false, false),
         (12, [1, 1], 1, true, true),
     ] {
         let what = format!("{lands} lands, {on:?} counters, {removed} removed");
