@@ -87,12 +87,24 @@ def write_jsonl_gz(items, dest):
     os.replace(tmp, dest)
 
 
-def load_json_file(path):
+def load_bulk_file(path):
+    """The entries of a downloaded bulk-data file: one JSON object per line, or one JSON
+    array (the form Scryfall offered until late 2026); gzipped or not."""
     with open(path, "rb") as f:
         head = f.read(2)
     opener = gzip.open if head == b"\x1f\x8b" else open
     with opener(path, "rt", encoding="utf-8") as f:
-        return json.load(f)
+        first = f.read(1)
+        f.seek(0)
+        if first == "[":
+            return json.load(f)
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def bulk_url(entry):
+    """The download link of a bulk-data list entry: the JSON-lines file, or the JSON array
+    when the entry has only that."""
+    return entry.get("jsonl_download_uri") or entry.get("download_uri")
 
 
 def read_manifest(path):
@@ -135,12 +147,17 @@ def download_scryfall(data_dir, tmpdir):
         e = entries.get(kind)
         if not e:
             sys.exit(f"error: the Scryfall bulk-data list has no {kind!r} entry")
-        raw = os.path.join(tmpdir, f"{kind}.json")
-        print(f"downloading {kind} ({e.get('size', '?')} bytes, updated {e.get('updated_at')})")
-        fetch(e["download_uri"], raw)
-        items = load_json_file(raw)
-        if not isinstance(items, list) or not items:
-            sys.exit(f"error: {kind}: expected a non-empty JSON array")
+        url = bulk_url(e)
+        if not url:
+            sys.exit(f"error: the Scryfall bulk-data entry {kind!r} has no download link "
+                     f"(its fields: {', '.join(sorted(e))})")
+        raw = os.path.join(tmpdir, f"{kind}.download")
+        size = e.get("compressed_size") or e.get("size", "?")
+        print(f"downloading {kind} ({size} bytes, updated {e.get('updated_at')})")
+        fetch(url, raw)
+        items = load_bulk_file(raw)
+        if not items or not all(isinstance(it, dict) for it in items):
+            sys.exit(f"error: {kind}: expected a non-empty list of JSON objects")
         path = os.path.join(tmpdir, f"{name}.jsonl.gz")
         write_jsonl_gz(items, path)
         os.remove(raw)
@@ -156,7 +173,7 @@ def download_scryfall(data_dir, tmpdir):
             "sha256": sha256(dest),
             "file": f"data/{name}.jsonl.gz",
             "fetched_at": now(),
-            "source_url": e["download_uri"],
+            "source_url": bulk_url(e),
             "count": count,
         }
         print(f"  wrote {dest}: {count} entries")
