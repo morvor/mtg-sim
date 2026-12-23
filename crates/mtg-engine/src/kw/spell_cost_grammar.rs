@@ -358,9 +358,14 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
     times
 }
 
-/// The most objects of type `t` (objects and players, without one) that `card`, cast now,
-/// could target (CR 601.2c).
-pub(crate) fn most_targets(g: &Game, card: ObjectId, t: Option<CardType>) -> i64 {
+/// The most targets the text of the spell `card` would be with the characteristics `chars`
+/// (cast for its mutate cost if `mutating`) lets it have (CR 601.2c).
+pub(crate) fn target_slots(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    mutating: bool,
+) -> i64 {
     let o = g.obj(card);
     let mut ctx = Ctx::new(Some(card), o.owner);
     if let Some(si) = o.stack.as_deref() {
@@ -375,20 +380,26 @@ pub(crate) fn most_targets(g: &Game, card: ObjectId, t: Option<CardType>) -> i64
         };
         specs.iter().map(slots).sum()
     };
-    let mut slots = 0;
-    for a in &o.chars.abilities {
+    let mut slots = i64::from(mutating);
+    for a in &chars.abilities {
         let AbilityKind::Spell(sp) = &a.kind else {
             continue;
         };
         slots += match &sp.body.modal {
             None => slots_of(&sp.body.targets),
-            Some(m) if m.allow_repeat => MANY,
+            Some(m) if m.allow_repeat && m.modes.iter().any(|m| !m.targets.is_empty()) => MANY,
             Some(m) => m.modes.iter().map(|m| slots_of(&m.targets)).sum(),
         };
     }
-    if o.chars.has_subtype("Aura") {
+    if chars.has_subtype("Aura") {
         slots += 1;
     }
+    slots
+}
+
+/// The most objects of type `t` (objects and players, without one) that `card`, a spell with
+/// at most `slots` targets, could target (CR 601.2c).
+pub(crate) fn most_targets(g: &Game, card: ObjectId, slots: i64, t: Option<CardType>) -> i64 {
     let objects = g
         .live_objects()
         .into_iter()
@@ -564,7 +575,11 @@ impl KeywordRules for SpellCostGrammar {
         let t = CardType::from_word(name.strip_prefix(TARGETS_PREFIX)?)?;
         let (spell, _) = spell_and_caster(ctx);
         if let Some(card) = spell.filter(|s| being_considered(g, *s)) {
-            return Some(most_targets(g, card, Some(t)));
+            let slots = super::cost_modifier_values::slots_noted(ctx).unwrap_or_else(|| {
+                let mutating = super::mutate::cast_mutating(g, card);
+                target_slots(g, card, &g.obj(card).chars, mutating)
+            });
+            return Some(most_targets(g, card, slots, Some(t)));
         }
         let Some(si) = spell.and_then(|s| g.obj(s).stack.as_deref()) else {
             return Some(0);

@@ -15,16 +15,15 @@ use smol_str::SmolStr;
 /// `Event::Custom` name: the card `obj` was spliced onto the spell whose id is `amount`.
 pub const SPLICED: &str = "spliced";
 
-/// CR 601.2b, 702.47a–b: offers `p` to splice cards from their hand onto `spell`, which
-/// they're casting as `opt` with the additional costs `extra` announced so far. Returns
-/// the splice costs to add to the spell's total cost.
-pub fn offer_splices(
+/// CR 601.2b, 702.47a–b: offers a player to splice cards from their hand onto the spell
+/// they're casting, with the additional costs `extra` announced so far. Returns the splice
+/// costs to add to the spell's total cost.
+pub(crate) fn offer_splices(
     g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    opt: &crate::casting::CastOption,
+    announcing: &crate::cost_choices::Announcing<'_>,
     extra: &Cost,
 ) -> Vec<Cost> {
+    let (p, spell, opt) = (announcing.p, announcing.id, announcing.opt);
     let spell_chars = g.obj(spell).chars.clone();
     // The additional costs announced so far (the splice costs chosen included).
     let mut committed = extra.clone();
@@ -54,11 +53,12 @@ pub fn offer_splices(
         let mut with = committed.clone();
         add_cost(&mut with, &cost);
         // CR 601.2f: what the total cost would be, with the cost increases and reductions
-        // (which apply to the splice costs too).
-        let payable = g
-            .total_costs_with(p, spell, &spell_chars, opt, 0, &with)
-            .iter()
-            .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spell_chars));
+        // (which apply to the splice costs too), those for targets still to be chosen included.
+        let payable = announcing.undecided(g, |g| {
+            g.total_costs_with(p, spell, &spell_chars, opt, 0, &with)
+                .iter()
+                .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spell_chars))
+        });
         if !targets_ok || !payable {
             continue;
         }

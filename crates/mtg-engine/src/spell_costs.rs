@@ -5,6 +5,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::types::*;
 
@@ -117,12 +118,41 @@ fn could_be(
     }
 }
 
-/// Whether the spell `card` would be with the characteristics `chars` could get a target
-/// `f` describes, while its targets aren't chosen yet: only then may "costs {2} less to cast
+/// What a cost change asks of a target.
+#[derive(Clone, Copy)]
+pub(crate) enum Asked<'a> {
+    /// `Filter::Targets`: an object.
+    Object(&'a Filter),
+    /// `Filter::StackTargets`: an object or a player.
+    Any(&'a TargetsFilter),
+}
+
+impl Asked<'_> {
+    fn is(&self, g: &Game, e: Entity, ctx: &Ctx) -> bool {
+        match self {
+            Asked::Object(f) => e.object().is_some_and(|o| g.matches(o, f, ctx)),
+            Asked::Any(TargetsFilter::Count(_)) => true,
+            Asked::Any(
+                TargetsFilter::Targets { objects, players }
+                | TargetsFilter::Only { objects, players },
+            ) => crate::target_rules::target_matches(g, e, objects, players, ctx),
+        }
+    }
+}
+
+/// Whether the spell `card` would be with the characteristics `chars` (cast for its mutate
+/// cost if `mutating`) could get a target `f` describes, while its targets aren't chosen yet: only then may "costs {2} less to cast
 /// if it targets a black permanent" apply. (`ctx`: of the ability that says so.) If that
 /// depends on something else still to be announced (X, if it isn't, another target, text spliced onto the
 /// spell), it's assumed it could.
-fn could_target(g: &Game, card: ObjectId, chars: &Characteristics, f: &Filter, ctx: &Ctx) -> bool {
+fn could_target(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    mutating: bool,
+    f: &Asked<'_>,
+    ctx: &Ctx,
+) -> bool {
     let caster = ctx.event.as_ref().and_then(|e| e.player);
     let mut spell = Ctx::new(Some(card), caster.unwrap_or(ctx.controller));
     spell.casting_card = ctx.casting_card;
@@ -137,6 +167,9 @@ fn could_target(g: &Game, card: ObjectId, chars: &Characteristics, f: &Filter, c
         }
     }
     specs.extend(crate::attach::aura_target_spec(chars));
+    if mutating {
+        specs.push(crate::kw::mutate::target_spec(g, card));
+    }
     let depends = |s: &TargetSpec| {
         s.per_player.is_some()
             || s.related_to.is_some()
@@ -148,7 +181,7 @@ fn could_target(g: &Game, card: ObjectId, chars: &Characteristics, f: &Filter, c
         || specs.iter().any(|s| {
             g.legal_target_candidates(s, &spell, card)
                 .iter()
-                .any(|e| e.object().is_some_and(|o| g.matches(o, f, ctx)))
+                .any(|e| f.is(g, *e, ctx))
                 || depends(s)
         })
 }
@@ -172,7 +205,8 @@ pub fn own_change_applies(
         return true;
     };
     if undecided(g, card) && depends_on_choices(cond) {
-        let could = |f: &Filter| could_target(g, card, chars, f, ctx);
+        let mutating = crate::kw::mutate::cast_mutating(g, card);
+        let could = |f: &Filter| could_target(g, card, chars, mutating, &Asked::Object(f), ctx);
         return if is_reduction(&cm.change) {
             could_be(g, card, cond, true, &could, ctx)
         } else {
@@ -201,7 +235,7 @@ fn filter_has_targets(f: &Filter) -> bool {
 fn assume_targets(
     f: &Filter,
     met: bool,
-    could: &dyn Fn(&Filter) -> bool,
+    could: &dyn Fn(&Asked<'_>) -> bool,
     known: &dyn Fn(&str) -> Option<bool>,
 ) -> Filter {
     let each = |v: &[Filter]| {
@@ -210,8 +244,8 @@ fn assume_targets(
             .collect()
     };
     match f {
-        Filter::Targets(t) if met && could(t) => Filter::Any,
-        Filter::StackTargets(_) if met => Filter::Any,
+        Filter::Targets(t) if met && could(&Asked::Object(t)) => Filter::Any,
+        Filter::StackTargets(t) if met && could(&Asked::Any(t)) => Filter::Any,
         Filter::Targets(_) | Filter::StackTargets(_) => Filter::Not(Box::new(Filter::Any)),
         Filter::Custom(n) if filter_has_targets(f) => {
             if known(n).unwrap_or(met) {
@@ -242,7 +276,8 @@ pub fn spells_change_applies(
 ) -> bool {
     let f = crate::casting::as_spell_filter(f);
     if undecided(g, card) && filter_has_targets(&f) {
-        let could = |t: &Filter| could_target(g, card, &g.obj(card).chars, t, ctx);
+        let mutating = crate::kw::mutate::cast_mutating(g, card);
+        let could = |t: &Asked<'_>| could_target(g, card, &g.obj(card).chars, mutating, t, ctx);
         let known = |n: &str| {
             let cost = n.strip_prefix(crate::kw::offered_costs::PAID_OFFERED_COST)?;
             let paid_as = crate::kw::offered_costs::paid_name(cost, ctx.source?);
@@ -255,22 +290,24 @@ pub fn spells_change_applies(
 }
 
 /// [`spells_change_applies`] for `card` cast as a spell with the characteristics `chars`
-/// (one of its faces or halves, or an Adventure), face down if `face_down` (CR 702.37c,
-/// 708.4): only those characteristics are considered (CR 601.3e, 716.3a). A Dragon
+/// (one of its faces or halves, or an Adventure) by `method`, which may be face down (CR
+/// 702.37c, 708.4): only those characteristics are considered (CR 601.3e, 716.3a). A Dragon
 /// creature card's Adventure isn't a Dragon spell; a card cast face down is a face-down
 /// creature spell ("Face-down creature spells you cast cost {1} less to cast").
 pub fn spells_change_applies_as(
     g: &Game,
     card: ObjectId,
     chars: &Characteristics,
-    face_down: bool,
+    method: &CastMethod,
     f: &Filter,
     change: &CostChange,
     ctx: &Ctx,
 ) -> bool {
     let f = crate::casting::as_spell_filter(f);
+    let face_down = matches!(method, CastMethod::FaceDown(_));
     if g.obj(card).zone != Zone::Stack && filter_has_targets(&f) {
-        let could = |t: &Filter| could_target(g, card, chars, t, ctx);
+        let mutating = matches!(method, CastMethod::Keyword(KeywordKind::Mutate));
+        let could = |t: &Asked<'_>| could_target(g, card, chars, mutating, t, ctx);
         return is_reduction(change)
             && crate::casting::matches_with_chars_as(
                 g,

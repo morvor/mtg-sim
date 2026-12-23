@@ -58,7 +58,7 @@ pub(crate) fn described_object(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) ->
     g.matches(id, f, ctx)
 }
 
-fn target_matches(
+pub(crate) fn target_matches(
     g: &Game,
     e: Entity,
     objects: &Option<Filter>,

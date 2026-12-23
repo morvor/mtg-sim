@@ -24,7 +24,7 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
         &'a [&'a str],
         &'a str,
     );
-    let cases: [(Case, usize, usize); 8] = [
+    let cases: [(Case, usize, usize); 12] = [
         // (Its owner's lands; it's castable with that many, not with fewer.)
         (
             ("Extus, Oriq Overlord", &half, &memnites, &[], "Badlands"),
@@ -101,6 +101,21 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
             ),
             1,
             0,
+        ),
+        (("Lorehold Command", &normal, &hinata, &[], "Plateau"), 4, 3),
+        (("Bonecrusher Giant", &half, &hinata, &[], "Mountain"), 1, 0),
+        // (Only kicked, with no creature to target.)
+        (("Fight with Fire", &normal, &[], &[], "Mountain"), 9, 8),
+        (
+            (
+                "Incriminate",
+                &normal,
+                &[],
+                &["Icefall Regent", "Hill Giant", "Wind Drake"],
+                "Swamp",
+            ),
+            2,
+            1,
         ),
     ];
     for ((spell, method, mine, theirs, land), enough, too_few) in cases {

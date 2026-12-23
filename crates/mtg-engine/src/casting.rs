@@ -1606,7 +1606,12 @@ impl Game {
     /// The modes and targets the spell `id`, being cast with `opt`, has to be given (CR
     /// 601.2b, 601.2c): those of its text, what an Aura will enchant, and what its keywords
     /// change.
-    fn proposed_body(&self, id: ObjectId, chars: &Characteristics, opt: &CastOption) -> Body {
+    pub(crate) fn proposed_body(
+        &self,
+        id: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+    ) -> Body {
         let mut body = self.spell_body(id);
         if chars.has_subtype("Aura")
             && chars.is(CardType::Enchantment)
@@ -2331,18 +2336,18 @@ impl Game {
         crate::kw::kicker::record_kicked(&mut cast_info.paid);
         // (Additional costs required by the casting method itself are part of
         // `total_cost_and_x`.)
-        // CR 702.47a: splice (the spell gains text, CR 612.10). Splice affordability
-        // accounts for the total cost with every additional cost chosen so far, including
-        // the casting method's own, and the cost increases and reductions.
-        for c in crate::splice::offer_splices(self, p, id, &opt, &extra) {
-            add_cost(&mut extra, &c);
-        }
-        // The additional costs announced so far count as X is announced: a reduction for
+        // The additional costs announced so far count as what's spliced and X are announced: a reduction for
         // each time one is paid ("This spell costs {2} less to cast for each card exiled
         // this way") bounds the X the mana available could pay for (CR 601.2b, 601.2f).
         if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
             si.cast.paid = cast_info.paid.clone();
             si.cast.times_kicked = cast_info.times_kicked;
+        }
+        // CR 702.47a: splice (the spell gains text, CR 612.10). Splice affordability
+        // accounts for the total cost with every additional cost chosen so far, including
+        // the casting method's own, and the cost increases and reductions.
+        for c in crate::splice::offer_splices(self, &announcing, &extra) {
+            add_cost(&mut extra, &c);
         }
         let base_cost_has_x = crate::default_x::cost_has_x(&chars, &opt, &extra);
         // What the spell's text says about its cost ("X can't be 0", "Spend only black
@@ -3178,7 +3183,7 @@ impl Game {
                                 self,
                                 card,
                                 chars,
-                                matches!(opt.method, CastMethod::FaceDown(_)),
+                                &opt.method,
                                 f,
                                 &cm.change,
                                 &ctx,
@@ -3189,7 +3194,12 @@ impl Game {
             };
             if applies {
                 crate::kw::cost_modifier_values::note_undecided_targets(
-                    self, card, &cm.change, &mut ctx,
+                    self,
+                    card,
+                    chars,
+                    &opt.method,
+                    &cm.change,
+                    &mut ctx,
                 );
                 changes.add(self, &mut cost, &cm.change, &ctx);
             }

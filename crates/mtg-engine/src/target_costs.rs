@@ -10,10 +10,12 @@
 //!
 //! A choice is left out only once every way of completing it was tried. Candidates that make
 //! no difference to each other are tried as one ([`TargetCosts::classes`]), and when there are
-//! too many ways left ([`TRIES`]), every legal target is offered. (Targets chosen for each
-//! player, by another player or at random are taken to work.)
+//! too many ways left ([`TRIES`]), every legal target is offered. Targets that leave out an
+//! object that must be among them (a Flagbearer, `must_target`) aren't a choice the player has.
+//! (Targets chosen for each player, by another player or at random are taken to work.)
 
 use crate::ability::*;
+use crate::casting::CastOption;
 use crate::cost_choices::Announcing;
 use crate::eval::Ctx;
 use crate::game::Game;
@@ -35,14 +37,17 @@ pub(crate) struct TargetCosts<'a> {
     pub modes: Vec<(Option<usize>, Vec<TargetSpec>)>,
     /// What cost changes ask of a target ("if it targets a black permanent"), and for whom.
     asked: Vec<(Filter, Ctx)>,
+    /// What must be among the targets (`must_target`).
+    required: crate::must_target::Required,
     /// The total costs looked at so far, with their X, and whether they could be paid.
     seen: RefCell<HashMap<String, bool>>,
     /// What the cost changes make of each candidate, as the only target, by X and slot.
     alone: RefCell<HashMap<(u32, usize, usize, Entity), Alone>>,
 }
 
-/// What `asked` of a candidate holds, and the total cost with it as the only target.
-type Alone = (Vec<bool>, String);
+/// What `asked` of a candidate holds, then what's `required` of it, and the total cost with it
+/// as the only target.
+type Alone = (Vec<bool>, Vec<bool>, String);
 
 /// The slot of `TargetCosts::modes` targets are chosen for, and what's chosen before it.
 pub(crate) struct At<'a> {
@@ -67,18 +72,27 @@ pub(crate) struct Offer {
 }
 
 /// Whether a cost change may depend on the targets of the spell with the characteristics
-/// `chars`: one of its own, or another object's.
-pub(crate) fn depends_on_targets(g: &Game, chars: &Characteristics) -> bool {
+/// `chars`, cast with `opt`: one of its own, one of the permission it's cast with, or another
+/// object's.
+pub(crate) fn depends_on_targets(g: &Game, chars: &Characteristics, opt: &CastOption) -> bool {
     let names =
         |j: serde_json::Result<String>| j.is_ok_and(|s| s.to_lowercase().contains("target"));
     chars.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Static(s)
             if matches!(s.effect, StaticEffect::CostModifier(_)) && names(serde_json::to_string(s)))
-    }) || g
-        .statics
-        .cost_modifiers
-        .iter()
-        .any(|(_, _, cm)| names(serde_json::to_string(cm)))
+    }) || unless_targets(opt).is_some()
+        || g.statics
+            .cost_modifiers
+            .iter()
+            .any(|(_, _, cm)| names(serde_json::to_string(cm)))
+}
+
+/// "If that spell doesn't target a creature you control, it costs {8} more to cast this way":
+/// what it must target, and the object that says so.
+fn unless_targets(opt: &CastOption) -> Option<(&Filter, Option<ObjectId>)> {
+    let c = opt.permission.as_ref()?;
+    let (_, f) = c.terms.cost_increase_unless_targets.as_ref()?;
+    Some((f, c.source))
 }
 
 /// The parts `Targets(...)` of a cost change written as `json`.
@@ -142,7 +156,7 @@ fn each_choice(
 type Left = Vec<(usize, usize)>;
 
 /// The targets chosen for each slot of each mode.
-type Targets = Vec<Vec<Vec<Entity>>>;
+pub(crate) type Targets = Vec<Vec<Vec<Entity>>>;
 
 impl<'a> TargetCosts<'a> {
     /// `None` if the spell's cost doesn't depend on its targets.
@@ -153,7 +167,7 @@ impl<'a> TargetCosts<'a> {
         modal: Option<&Modal>,
         modes: Vec<(Option<usize>, Vec<TargetSpec>)>,
     ) -> Option<Self> {
-        if modes.iter().all(|(_, s)| s.is_empty()) || !depends_on_targets(g, announcing.chars) {
+        if !depends_on_targets(g, announcing.chars, announcing.opt) {
             return None;
         }
         let mut extra = extra.clone();
@@ -188,11 +202,15 @@ impl<'a> TargetCosts<'a> {
             });
             ask(serde_json::to_value(cm), ctx);
         }
+        if let Some((f, source)) = unless_targets(announcing.opt) {
+            asked.push((Filter::Targets(Box::new(f.clone())), Ctx::new(source, p)));
+        }
         Some(TargetCosts {
             announcing,
             extra,
             modes,
             asked,
+            required: crate::must_target::required(g, p, id),
             seen: Default::default(),
             alone: Default::default(),
         })
@@ -223,7 +241,7 @@ impl<'a> TargetCosts<'a> {
     }
 
     /// Whether the spell's total cost could be paid with the targets `chosen` for its modes.
-    fn payable(&self, g: &mut Game, chosen: &Targets) -> bool {
+    pub fn payable(&self, g: &mut Game, chosen: &Targets) -> bool {
         let a = self.announcing;
         self.with(g, chosen, |g, x| {
             let costs = g.total_costs_with(a.p, a.id, a.chars, a.opt, x, &self.extra);
@@ -255,8 +273,10 @@ impl<'a> TargetCosts<'a> {
                 crate::casting::add_cost(&mut plenty, &Cost::mana(m));
             }
             let asked = self.asked.iter().map(|(f, ctx)| g.matches(a.id, f, ctx));
+            let is = |(f, ctx): &(Filter, Ctx)| c.object().is_some_and(|o| g.matches(o, f, ctx));
+            let required = self.required.iter().map(is);
             let cost = g.total_costs_with(a.p, a.id, a.chars, a.opt, x, &plenty);
-            let seen: Alone = (asked.collect(), format!("{cost:?}"));
+            let seen: Alone = (asked.collect(), required.collect(), format!("{cost:?}"));
             self.alone.borrow_mut().insert((x, k, i, c), seen.clone());
             seen
         })
@@ -274,9 +294,10 @@ impl<'a> TargetCosts<'a> {
         cands: &[Entity],
         left: &[(usize, usize)],
     ) -> Vec<Vec<Entity>> {
-        if left
-            .iter()
-            .any(|(m, j)| *m == k && depends_on_other_slots(&self.modes[*m].1[*j]))
+        if self.modes[k].1[i].together.is_some()
+            || left
+                .iter()
+                .any(|(m, j)| *m == k && depends_on_other_slots(&self.modes[*m].1[*j]))
         {
             return cands.iter().map(|c| vec![*c]).collect();
         }
@@ -291,16 +312,37 @@ impl<'a> TargetCosts<'a> {
             .collect();
         let taken: Vec<Entity> = chosen.iter().flatten().flatten().copied().collect();
         let seen: Vec<Alone> = cands.iter().map(|c| self.alone(g, (k, i), *c)).collect();
-        // (What only one of them is asked for, "spells that target this creature cost {2} more",
-        // makes no difference but to the cost.)
+        // (What only one possible target is asked for, "spells that target this creature cost
+        // {2} more", makes no difference but to the cost. With another that could be chosen for
+        // any slot, or is, it does: the two cost less together than apart.)
+        let mut asked_of: Vec<(Entity, Vec<bool>)> = Vec::new();
+        let mut note = |e: Entity, v: Vec<bool>| match asked_of.iter_mut().find(|(o, _)| *o == e) {
+            Some((_, w)) => w.iter_mut().zip(v).for_each(|(a, b)| *a |= b),
+            None => asked_of.push((e, v)),
+        };
+        cands
+            .iter()
+            .zip(&seen)
+            .for_each(|(c, (v, ..))| note(*c, v.clone()));
+        if !self.asked.is_empty() {
+            for (at, v) in left.iter().zip(&later) {
+                v.iter().for_each(|c| note(*c, self.alone(g, *at, *c).0));
+            }
+            for (m, slots) in chosen.iter().enumerate() {
+                for (j, v) in slots.iter().enumerate() {
+                    v.iter().for_each(|c| note(*c, self.alone(g, (m, j), *c).0));
+                }
+            }
+        }
         let shared: Vec<bool> = (0..self.asked.len())
-            .map(|f| seen.iter().filter(|(v, _)| v[f]).count() > 1)
+            .map(|f| asked_of.iter().filter(|(_, v)| v[f]).count() > 1)
             .collect();
-        let mut out: Vec<(Alone, Vec<Entity>)> = Vec::new();
-        for (c, (asked, cost)) in cands.iter().zip(seen) {
+        let mut out: Vec<((Vec<bool>, String), Vec<Entity>)> = Vec::new();
+        for (c, (asked, required, cost)) in cands.iter().zip(seen) {
             let mut bits: Vec<bool> = asked.iter().zip(&shared).map(|(a, s)| *a && *s).collect();
             bits.extend(later.iter().map(|v| v.contains(c)));
             bits.push(taken.contains(c));
+            bits.extend(required);
             let key = (bits, cost);
             match out.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, v)) => v.push(*c),
@@ -308,6 +350,16 @@ impl<'a> TargetCosts<'a> {
             }
         }
         out.into_iter().map(|(_, v)| v).collect()
+    }
+
+    /// Whether the player may choose the targets `chosen`: no object that must be a target
+    /// could be one in the place of another (`must_target`).
+    fn obeys(&self, g: &Game, ctx: &Ctx, chosen: &Targets) -> bool {
+        self.required.is_empty() || {
+            let modes: Vec<&[TargetSpec]> = self.modes.iter().map(|(_, s)| &s[..]).collect();
+            let id = self.announcing.id;
+            crate::must_target::ways(g, &self.required, &modes, chosen, ctx, id).is_empty()
+        }
     }
 
     /// Whether the spell could be paid for with the targets `chosen` and some choice of those
@@ -322,7 +374,7 @@ impl<'a> TargetCosts<'a> {
     ) -> bool {
         let Some((&(k, i), rest)) = left.split_first() else {
             *tries = tries.saturating_sub(1);
-            return *tries > 0 && self.payable(g, chosen);
+            return *tries > 0 && self.payable(g, chosen) && self.obeys(g, ctx, chosen);
         };
         let spec = &self.modes[k].1[i];
         let mut ctx = ctx.clone();
@@ -343,6 +395,7 @@ impl<'a> TargetCosts<'a> {
                 cands.retain(|c| !v.contains(c));
             }
         }
+        cands.retain(|c| crate::target_groups::related_ok(g, spec, &[*c], &chosen[k], &ctx));
         let min = g.target_min(spec, &ctx);
         let mut max = (g.eval_value(&spec.max, &ctx).max(0) as usize).min(cands.len());
         // (At least 1 of what's divided for each of them, CR 601.2d.)
@@ -358,6 +411,10 @@ impl<'a> TargetCosts<'a> {
         for n in min..=max {
             let mut picked = Vec::new();
             let found = each_choice(&classes, n, &mut picked, &mut |set| {
+                if !crate::must_target::goes_together(g, spec, set, &chosen[k], &ctx) {
+                    *tries = tries.saturating_sub(1);
+                    return *tries == 0;
+                }
                 chosen[k][i] = set.to_vec();
                 *tries == 0 || self.completable(g, &ctx, chosen, rest, tries)
             });
@@ -411,15 +468,23 @@ impl<'a> TargetCosts<'a> {
         let mut kept = vec![false; classes.len()];
         let mut numbers: Option<(u32, u32)> = None;
         let mut first: Option<Vec<Entity>> = None;
+        let spec = &self.modes[k].1[i];
         for n in min..=max {
             // (The first ones listed, if they work, for a default answer.)
-            if first.is_none() {
+            let listed = &cands[..n as usize];
+            if first.is_none()
+                && crate::must_target::goes_together(g, spec, listed, &chosen[k], ctx)
+            {
                 chosen[k][i] = cands[..n as usize].to_vec();
                 if self.completable(g, ctx, &mut chosen, &left, &mut tries) {
                     first = Some(cands[..n as usize].to_vec());
                 }
             }
             each_choice(&classes, n as usize, &mut Vec::new(), &mut |set| {
+                if !crate::must_target::goes_together(g, spec, set, &chosen[k], ctx) {
+                    tries = tries.saturating_sub(1);
+                    return tries == 0;
+                }
                 let known = numbers.is_some_and(|(_, hi)| hi == n);
                 if known && set.iter().all(|e| class_of(e).is_some_and(|c| kept[c])) {
                     return known && kept.iter().all(|k| *k);

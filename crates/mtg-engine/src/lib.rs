@@ -135,6 +135,7 @@ pub mod mode_players;
 pub mod monarch_initiative;
 pub mod mulligan;
 pub mod multiplayer;
+pub(crate) mod must_target;
 pub mod names;
 pub mod next_spell;
 pub mod next_turn;

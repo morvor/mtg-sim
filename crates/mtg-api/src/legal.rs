@@ -36,19 +36,27 @@ pub fn sandbox(g: &Game, agent: impl Fn(PlayerId) -> Box<dyn Agent>) -> Game {
 /// A chooser for trying an action: the cheapest choices where the engine's default may
 /// be too ambitious (X = 0, no optional costs, as few targets as allowed but at least
 /// one), the engine's default otherwise.
-struct CheapestAgent;
+struct CheapestAgent {
+    /// Pay each optional cost as often as it can be paid, instead of as seldom: some spells
+    /// have legal targets, or can be paid for, only then.
+    optional_costs: bool,
+}
 
 impl Agent for CheapestAgent {
     fn decide(&mut self, _g: &Game, _p: PlayerId, d: &Decision) -> Answer {
         match d {
             Decision::ChooseX { min, .. } => Answer::Number((*min).max(0)),
             Decision::OptionalCost {
-                repeatable, min, ..
+                repeatable,
+                min,
+                max,
+                ..
             } => {
                 if *repeatable {
-                    Answer::Number(i64::from(*min))
+                    let n = max.filter(|_| self.optional_costs).unwrap_or(*min);
+                    Answer::Number(i64::from(n))
                 } else {
-                    Answer::Bool(*min > 0)
+                    Answer::Bool(self.optional_costs || *min > 0)
                 }
             }
             Decision::ChooseTargets {
@@ -69,8 +77,8 @@ impl Agent for CheapestAgent {
 }
 
 /// Whether `p` can take `action` now and complete it: tried on a copy of the game, first
-/// with the engine's default choices, then with the cheapest ones, then with a few random
-/// ones.
+/// with the engine's default choices, then with the cheapest ones, then with those and every
+/// optional cost paid, then with a few random ones.
 pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
     match action {
         Action::Pass | Action::Concede => return true,
@@ -80,15 +88,17 @@ pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
     if copy.perform_action(p, action.clone()).is_ok() {
         return true;
     }
-    let mut copy = sandbox(g, |q| {
-        if q == p {
-            Box::new(CheapestAgent)
-        } else {
-            Box::new(PassiveAgent)
+    for optional_costs in [false, true] {
+        let mut copy = sandbox(g, |q| {
+            if q == p {
+                Box::new(CheapestAgent { optional_costs })
+            } else {
+                Box::new(PassiveAgent)
+            }
+        });
+        if copy.perform_action(p, action.clone()).is_ok() {
+            return true;
         }
-    });
-    if copy.perform_action(p, action.clone()).is_ok() {
-        return true;
     }
     (1..=RANDOM_TRIALS).any(|seed| {
         let mut copy = sandbox(g, |q| Box::new(RandomAgent::new(seed * 31 + q.0 as u64)));

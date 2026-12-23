@@ -457,6 +457,18 @@ pub fn can_complete(
     search(&ok, &more, n, &mut v, &mut budget) || budget == 0
 }
 
+/// A group of `n` with the relationship, `e` and others of the candidates, if there is one.
+pub(crate) fn group_with(
+    g: &Game,
+    group: &TargetGroup,
+    e: Entity,
+    cands: &[Entity],
+    n: usize,
+    ctx: &Ctx,
+) -> Option<Vec<Entity>> {
+    find_all_from(g, std::slice::from_ref(group), &[e], cands, n, ctx)
+}
+
 /// The targets `picked`, changed so that `e` is one of them (CR 601.2c: an effect says that
 /// it must be chosen as a target): `e` and those of them that can go with it, in the order
 /// chosen; while they're fewer than `min`, the player chooses the rest (`ask`) among the

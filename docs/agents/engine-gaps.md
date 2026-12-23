@@ -2887,6 +2887,13 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   games of every sweep and seed.
 - **A permanent can be counted both for its mana and to be tapped for improvise or convoke when the cost of a spell depends
   on its targets** (S; Bottle-Cap Blast; optimistic, register `castability-is-optimistic`): the spell is listed, then reversed.
+- **What isn't tried in full when a spell's cost depends on its targets** (register `unaffordable-choices-arent-offered`; everything
+  legal is offered then, so a default answer can be one that can't be paid for): X too high with more choices of targets than
+  `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
+  different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
+  (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
+- **A Flagbearer isn't asked for among targets chosen "for each player"** (S; `must_target.rs`, `chosen_freely`): such a slot's
+  targets are taken as they are.
 
 ## Left by the review of research-settled-1, point 1 (Dec 23)
 
