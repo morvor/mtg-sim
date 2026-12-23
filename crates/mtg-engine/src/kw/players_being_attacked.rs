@@ -1,7 +1,8 @@
 //! "each player being attacked" (CR 506.2, 508.1b): a global hook giving the number of
 //! players that at least one attacking creature is attacking in the current combat (a
 //! creature attacking a planeswalker or battle doesn't attack its controller or
-//! protector), for "draw a card for each player being attacked"
+//! protector: CR 802.4 names them apart, and the ruling on Commander Liara Portyr of
+//! 2022-06-10 says so), for "draw a card for each player being attacked"
 //! (`Value::Custom(PLAYERS_BEING_ATTACKED)`).
 
 use super::{KeywordRegistration, KeywordRules};
