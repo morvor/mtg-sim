@@ -2463,6 +2463,7 @@ impl Game {
         // the draws an effect has happen instead of the life gained for lifelink come after
         // all of it (CR 121.7), as does what a prevention effect does as well (CR 615.5).
         self.batch_hold += 1;
+        let outer_losing = self.begin_losing_together();
         for e in finals {
             match e {
                 ReplEvent::Damage {
@@ -2515,6 +2516,7 @@ impl Game {
         self.do_waiting_instead(instead);
         self.batch_hold -= 1;
         self.close_batch_statics(prev_batch_statics);
+        self.end_losing_together(outer_losing);
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         self.recompute();

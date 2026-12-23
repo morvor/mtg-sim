@@ -270,14 +270,27 @@ impl Game {
     pub(crate) fn perform_losses(&mut self, losses: &mut Losses) {
         let queued = self.post_replacement_effects.len();
         self.batch_hold += 1;
-        let was = std::mem::replace(&mut self.losing_simultaneously, true);
+        let outer = self.begin_losing_together();
         for e in std::mem::take(&mut losses.events) {
             self.execute_repl_event(e);
         }
-        self.losing_simultaneously = was;
         self.batch_hold -= 1;
         losses.after.extend(self.instructions_queued_since(queued));
-        if !was {
+        self.end_losing_together(outer);
+    }
+
+    /// The players who lose the game from here on until [`Game::end_losing_together`],
+    /// which is given what this returns, lose at the same time, in one event: the result is
+    /// decided (CR 104.4a), and they leave the game (CR 800.4a), once all of it has
+    /// happened. So the game is a draw if Flame Rift would deal 4 damage to each player and
+    /// neither can exile that many cards from their graveyard for their Nefarious Lich.
+    pub(crate) fn begin_losing_together(&mut self) -> bool {
+        std::mem::replace(&mut self.losing_simultaneously, true)
+    }
+
+    pub(crate) fn end_losing_together(&mut self, outer: bool) {
+        self.losing_simultaneously = outer;
+        if !outer {
             self.finish_leaving();
             self.check_game_over();
         }

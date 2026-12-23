@@ -240,3 +240,45 @@ fn a_team_saved_by_lichs_mirror_wins_as_the_other_team_loses_in_the_same_check()
     assert!(t.has_lost(P2) && t.has_lost(P3));
     assert_eq!(t.g.result, Some(GameResult::Win(vec![P0, P1])));
 }
+
+#[test]
+fn players_who_lose_instead_of_being_dealt_damage_lose_at_the_same_time() {
+    cr!("104.4a", "104.2a", "614.6", "800.4a");
+    ruling!(
+        "Lich's Mirror",
+        "If Lich's Mirror weren't in the picture, then the game would be a draw."
+    );
+    // Nefarious Lich: "If damage would be dealt to you, exile that many cards from your
+    // graveyard instead. If you can't, you lose the game." Flame Rift: "Flame Rift deals 4
+    // damage to each player."
+    supported("Nefarious Lich");
+    // The number of players; the cards in P0's and in P1's graveyard, who each have a Lich.
+    for (players, cards, result) in [
+        // Neither can exile four cards.
+        (2, [0, 0], GameResult::Draw),
+        (2, [3, 3], GameResult::Draw),
+        (2, [4, 0], GameResult::Win(vec![P0])),
+        (2, [0, 4], GameResult::Win(vec![P1])),
+        // P2, dealt 4 damage, is the only player left in the game.
+        (3, [0, 0], GameResult::Win(vec![P2])),
+    ] {
+        let mut t = TestGame::new(players);
+        for (p, n) in [P0, P1].into_iter().zip(cards) {
+            t.battlefield(p, "Nefarious Lich");
+            for _ in 0..n {
+                t.graveyard(p, "Island");
+            }
+        }
+        cast_resolve(&mut t, P0, "Flame Rift", &[]);
+        assert_eq!(t.g.result, Some(result), "{cards:?}: {}", t.dump_log());
+    }
+    // P1's Lich's Mirror replaces P1's loss, so only P0 loses.
+    let mut t = TestGame::new(2);
+    libraries(&mut t, &[P1]);
+    for p in [P0, P1] {
+        t.battlefield(p, "Nefarious Lich");
+    }
+    t.battlefield(P1, "Lich's Mirror");
+    cast_resolve(&mut t, P0, "Flame Rift", &[]);
+    assert_eq!(t.g.result, Some(GameResult::Win(vec![P1])));
+}
