@@ -207,12 +207,13 @@ pub fn keep_and_sacrifice_rest(
     among: &crate::ability::Filter,
     keep: &[crate::ability::Filter],
     up_to: bool,
+    counter: Option<&str>,
     ctx: &mut crate::eval::Ctx,
 ) {
     let players = g.eval_players(who, ctx);
     let round = g.apnap_choices.len();
     let mut sacrifice: Vec<(ObjectId, PlayerId)> = Vec::new();
-    let mut all_kept: Vec<ObjectId> = Vec::new();
+    let mut all_kept: Vec<(ObjectId, PlayerId)> = Vec::new();
     let requests = players.into_iter().map(|p| (p, ())).collect();
     let rctx: &crate::eval::Ctx = ctx;
     g.apnap_round(requests, |g, p, ()| {
@@ -241,6 +242,11 @@ pub fn keep_and_sacrifice_rest(
                 .iter()
                 .copied()
                 .filter(|o| g.matches(*o, f, &pctx) && !again.contains(o))
+                // Only one that can have the counter can be chosen for it (register
+                // `counter-choice-excludes-what-cant-have-them`).
+                .filter(|o| {
+                    counter.is_none_or(|k| !crate::counter_rules::counters_prevented(g, *o, k))
+                })
                 .collect();
             let min = if up_to { 0 } else { 1 };
             // "You choose the permanents for each player": your choices must still be
@@ -266,7 +272,7 @@ pub fn keep_and_sacrifice_rest(
             }
         }
         g.record_apnap_choice(p, kept.clone());
-        all_kept.extend(kept.iter().copied());
+        all_kept.extend(kept.iter().map(|o| (*o, p)));
         sacrifice.extend(
             mine.into_iter()
                 .filter(|o| !kept.contains(o))
@@ -274,12 +280,30 @@ pub fn keep_and_sacrifice_rest(
         );
         vec![]
     });
+    // The counters come first, at the same time for all the players, each of whom puts
+    // their own (CR 608.2e, 122.6): a permanent among "the rest" still affects them
+    // (Vorinclex, Monstrous Raider).
+    if let Some(kind) = counter {
+        for (o, p) in &all_kept {
+            let how = crate::event_causes::CounterPut::by_player(*p, ctx);
+            g.put_counters(Entity::Object(*o), kind, 1, how);
+        }
+        if g.dirty {
+            g.recompute();
+        }
+    }
     // What makes them sacrifice (CR 701.21; see `rule_statics::sacrifice_causes`).
     let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
     sacrifice.retain(|(o, _)| !g.sacrifice_forbidden(*o, cause.as_ref()));
     let res = g.sacrifice_simultaneously(&sacrifice);
     g.end_apnap_choices(round);
-    ctx.set_var(KEPT, all_kept.into_iter().map(Entity::Object).collect());
+    ctx.set_var(
+        KEPT,
+        all_kept
+            .into_iter()
+            .map(|(o, _)| Entity::Object(o))
+            .collect(),
+    );
     ctx.set_prev_value(res.len() as i64);
     ctx.prev_happened = !res.is_empty();
 }

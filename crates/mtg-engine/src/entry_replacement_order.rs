@@ -42,7 +42,7 @@
 //! effect the engine doesn't know to change nothing as it's applied, with any other that
 //! reads the game.
 
-use crate::ability::{CostPart, Effect, ReplacementAction, Value};
+use crate::ability::{CostPart, Effect, ReplacementAction, Sel, Value};
 use crate::decision::{Answer, Decision};
 use crate::game::Game;
 use crate::object::Zone;
@@ -150,6 +150,10 @@ fn effect_reach(e: &Effect) -> Reach {
         {
             Reach::Reads
         }
+        // Where what's done instead of the object's entering puts it.
+        Effect::Move {
+            what: Sel::This, ..
+        } => Reach::Reads,
         Effect::SacrificeObjects { .. }
         | Effect::Sacrifice { .. }
         | Effect::Exile { .. }
@@ -178,14 +182,13 @@ fn action_reach(a: &ReplacementAction) -> Reach {
         ReplacementAction::EnterTapped | ReplacementAction::EnterUntapped => Reach::Plain,
         ReplacementAction::EnterWithCounters(_, n) => value_reach(n),
         ReplacementAction::AsEnters(e) => effect_reach(e),
-        // What's done instead of entering ("If this land would enter, sacrifice two
-        // untapped lands instead. If you do, put this land onto the battlefield.", Lotus
-        // Vale; "you may discard a land card instead", Mox Diamond) is done once how every
-        // one of them enters is worked out, in the order they were applied.
-        ReplacementAction::Instead(_) => Reach::Claims,
-        ReplacementAction::Also(e) | ReplacementAction::PreventAndThen(_, e) => {
-            effect_reach(e).max(Reach::Reads)
-        }
+        // What's done instead of (or besides) entering: "If this land would enter, sacrifice
+        // two untapped lands instead. If you do, put this land onto the battlefield." (Lotus
+        // Vale), "you may discard a land card instead" (Mox Diamond).
+        ReplacementAction::Instead(e)
+        | ReplacementAction::Also(e)
+        | ReplacementAction::AlsoFirst(e)
+        | ReplacementAction::PreventAndThen(_, e) => effect_reach(e).max(Reach::Reads),
         ReplacementAction::Then(a, e) => action_reach(a).max(effect_reach(e)),
         // A copy, control or face-down choice reads the game; an event replaced by another
         // (exiled instead) doesn't change it as it's chosen.

@@ -55,23 +55,20 @@ pub struct ZoneState {
     #[serde(default)]
     pub next_pile: u32,
     /// What's to be done as the objects of the move being performed enter the battlefield
-    /// ("as this enters, you may sacrifice ...", devour, CR 702.82a), all together once
-    /// every entering object's replacement effects have been applied (see
+    /// ("as this enters, you may sacrifice ...", devour, CR 702.82a), or instead of one's
+    /// entering ("If this land would enter, sacrifice two untapped lands instead"), all
+    /// together once every entering object's replacement effects have been applied (see
     /// [`crate::entry_actions`] and [`Game::move_objects`]).
     #[serde(skip)]
     pub entry_actions: Vec<crate::entry_actions::EntryAction>,
-    /// The entering object whose "as this enters" effect is being applied: what it says to
-    /// do is recorded in [`Self::entry_actions`], not done yet.
+    /// The object entering whose "as this enters" or "instead" effect is being applied: what
+    /// that says to do is recorded in [`Self::entry_actions`], not done yet.
     #[serde(skip)]
-    pub recording_entry: Option<ObjectId>,
-    /// What's done instead of the entering of objects of that move, after
-    /// [`Self::entry_actions`] (`None` outside of [`Game::move_objects`]' working out of
-    /// how they enter).
-    #[serde(skip)]
-    pub entry_insteads: Option<Vec<crate::entry_actions::InsteadOfEntering>>,
-    /// The objects of the move being performed that leave their zone without entering the
-    /// battlefield, while others of its objects enter it: effects modifying how those enter
-    /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
+    pub recording_entry: Option<crate::entry_actions::EntryRecording>,
+    /// The objects of the move being performed that were to leave their zone without entering
+    /// the battlefield: effects modifying how others of its objects, or one of these that is
+    /// put onto the battlefield instead, enter can't choose them (CR 614.13a; see
+    /// [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
@@ -207,7 +204,7 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
-        || g.zones.leaving_together.contains(&id)
+        || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
         || g.zones.claimed_by_entry(id)
 }
 
@@ -976,8 +973,17 @@ fn looks_at_others_top(g: &Game, viewer: PlayerId) -> Vec<PlayerId> {
     out
 }
 
-/// The card on top of `p`'s library that's revealed because of an effect, if any.
+/// The card on top of `p`'s library that's revealed because of an effect, if any. (One no
+/// longer on top isn't, even before [`update_revealed_tops`] can bring the new top card up
+/// to date, CR 401.5.)
 pub fn revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
+    last_revealed_top(g, p).filter(|id| g.library_top(p) == Some(*id))
+}
+
+/// The card last revealed as the top card of `p`'s library, wherever it is now: once other
+/// cards have been put into the library to be shuffled, it needn't be on top, but it's among
+/// those shuffled, and was revealed (`reveal::revealed_in_library`, CR 701.20d).
+pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
     g.zones
         .revealed_top
         .iter()
@@ -1010,12 +1016,14 @@ fn has_top_to_reveal(g: &Game) -> bool {
 
 /// Whether `viewer` may look at the card `id` in a library: it's the revealed top card
 /// (anyone), or its owner may look at the top card of their library (CR 401.5). Other
-/// cards in libraries can't be looked at (CR 401.2).
+/// cards in libraries can't be looked at (CR 401.2): one that was on top until another
+/// card was put above it included, even while the new top card can't be looked at yet
+/// (as a spell is being cast).
 pub fn can_see_in_library(g: &Game, viewer: PlayerId, id: ObjectId) -> bool {
     let Zone::Library(owner) = g.obj(id).zone else {
         return false;
     };
-    if !g.is_live(id) {
+    if !g.is_live(id) || g.library_top(owner) != Some(id) {
         return false;
     }
     revealed_top(g, owner) == Some(id)
@@ -1072,7 +1080,7 @@ pub fn update_revealed_tops(g: &mut Game) {
             g.zones.looked_top.push((p, t));
         }
         let top = if reveals_top(g, p) { lib_top } else { None };
-        let prev = revealed_top(g, p);
+        let prev = last_revealed_top(g, p);
         if prev == top {
             continue;
         }
@@ -1120,9 +1128,22 @@ pub fn update_revealed_tops(g: &mut Game) {
     g.zones.unrevealed = live;
 }
 
-/// A library was shuffled: its revealed top card stops being revealed (CR 401.6).
+/// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no
+/// player can look at a card of it any more, the one that was on top included (CR 401.2,
+/// 701.20d, 701.20e). Whether they can look at the new top card is up to
+/// [`update_revealed_tops`]: not while a spell is being cast (CR 401.5).
 pub fn library_shuffled(g: &mut Game, p: PlayerId) {
-    if let Some(top) = revealed_top(g, p) {
+    let in_library = |id: ObjectId| g.obj(id).zone == Zone::Library(p);
+    let by: Vec<(PlayerId, ObjectId)> = g
+        .zones
+        .looked_top_by
+        .iter()
+        .copied()
+        .filter(|(_, t)| !in_library(*t))
+        .collect();
+    g.zones.looked_top_by = by;
+    g.zones.looked_top.retain(|(q, _)| *q != p);
+    if let Some(top) = last_revealed_top(g, p) {
         g.zones.revealed_top.retain(|(q, _)| *q != p);
         if g.is_live(top) {
             g.zones.unrevealed.push(top);

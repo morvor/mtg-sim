@@ -318,6 +318,68 @@ fn resolution_cast_options(
     opts
 }
 
+/// The most mana casting `card` could take for `p`, cast as an effect resolves for its costs
+/// ([`cast_during_resolution`]), if that's known before it's cast: `None` if it could depend
+/// on choices made then ({X}, optional additional costs, splice, costs of modes, an increase
+/// for its targets).
+pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u32> {
+    let increase = |c: &CostChange| {
+        !matches!(
+            c,
+            CostChange::ReduceGeneric(_)
+                | CostChange::ReduceColored(..)
+                | CostChange::ReduceGenericMinOne(_)
+                | CostChange::ReduceMana { .. }
+                | CostChange::SpendAnyType
+                | CostChange::Rule(_)
+        )
+    };
+    let depends =
+        g.statics.cost_modifiers.iter().any(|(_, _, cm)| {
+            matches!(cm.applies_to, CostTarget::Spells(_)) && increase(&cm.change)
+        }) || !crate::kw::optional_costs(g, card).is_empty()
+            || fusable_from_hand(g, p, card)
+            || g.player(p)
+                .hand
+                .iter()
+                .any(|c| g.obj(*c).has_keyword(KeywordKind::Splice));
+    if depends {
+        return None;
+    }
+    let mut most = 0;
+    for face in castable_faces(g, card) {
+        let chars = g.face_characteristics(card, face);
+        let varies = chars.abilities.iter().any(|a| match &a.kind {
+            AbilityKind::Static(s) => {
+                matches!(&s.effect, StaticEffect::CostModifier(cm) if increase(&cm.change))
+            }
+            AbilityKind::Spell(s) => s
+                .body
+                .modal
+                .as_ref()
+                .is_some_and(|m| m.per_mode_cost || m.modes.iter().any(|m| m.cost.is_some())),
+            _ => false,
+        });
+        if varies {
+            return None;
+        }
+        for opt in resolution_cast_options(g, p, card, face, false) {
+            let own = match &opt.alt_cost {
+                Some(c) => c.mana.as_ref(),
+                None => chars.mana_cost.as_ref(),
+            };
+            if own.is_some_and(|m| m.has_x()) {
+                return None;
+            }
+            // (One for each way of paying its symbols, when a minimum total cost applies.)
+            for cost in g.total_costs_with(p, card, &chars, &opt, 0, &Cost::free()) {
+                most = most.max(cost.mana.map_or(0, |m| m.symbol_mana()));
+            }
+        }
+    }
+    Some(most)
+}
+
 /// Like [`cast_during_resolution`], cast as one of the faces or halves `only` (those with
 /// the characteristics the effect allows, CR 601.3e), if given.
 pub fn cast_during_resolution_as(
@@ -1784,27 +1846,6 @@ impl Game {
         });
         if let Some(id) = tapped {
             crate::kw::play_permission_terms::end_lands_enter_tapped(self, id);
-        }
-        // A land whose own replacement puts it onto the battlefield in place of the move
-        // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
-        // battlefield.") was still played (CR 305.1, 701.18a): the permanent it became is
-        // the one that move made, even if it has left again since (Land Equilibrium's "then
-        // sacrifices a land of their choice"), as for a land entering by its own move. That
-        // move is the land play as modified (CR 614.6), so it entered by being played, not
-        // "without being played". (Its event is still waiting to be checked for triggers:
-        // what replaces an entering is part of it.)
-        for e in self.events.iter_mut() {
-            if let Event::ZoneChange {
-                old,
-                to: Zone::Battlefield,
-                cause,
-                ..
-            } = e
-            {
-                if *old == card {
-                    *cause = MoveCause::PlayLand;
-                }
-            }
         }
         // The land was played wherever a replacement put it instead: by changing where the
         // move goes (Containment Priest's "exile it instead"), by its own instructions ("If
@@ -3789,7 +3830,9 @@ impl Game {
                 .map(|pl| pl.mana_pool.mana.len())
                 .collect();
             let body = act.body.clone();
+            let outer = crate::player_control::begin_activation(self, p);
             self.exec(&body.effect, &mut ctx);
+            self.player_control.current_activation = outer;
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
             let added: Vec<(PlayerId, Vec<crate::mana::ManaType>)> = self
@@ -5106,6 +5149,8 @@ impl Game {
                     // Nor, for a mana ability activated to pay another cost, the card that
                     // cost is for or what the payment needs later (`Game::mana_keep`).
                     .filter(|c| Some(*c) != self.mana_reserve && !self.mana_keep.contains(c))
+                    // CR 614.13a: nor, as a permanent enters (Mox Diamond), a card entering or
+                    // being discarded at the same time.
                     .filter(|c| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)

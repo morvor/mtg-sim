@@ -2865,13 +2865,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 
 ## Left by the review of research-settled-1, point 1 (Dec 23)
 
-- **A token copy of a permanent that's put onto the battlefield by its own "instead" never enters** (S, pre-existing). A token
-  created as a copy of Mox Diamond (Echo Storm), Lotus Vale, Scorched Ruins, Heart of Yavimaya, ...: its controller discards
-  the land card, then "put this artifact onto the battlefield" moves nothing, because `Game::destination_moves`
-  (`resolve.rs`) keeps only live objects and a token that hasn't entered yet isn't one. Letting it through
-  (`is_live(o) || is_new_object(o)`) isn't enough: the token's copied characteristics are in the replaced move
-  (`EtbInfo::copy_of`), so it has to go with point 2 of the item (what is settled about an entry survives the permanent's
-  own "instead").
 - **"As ~ enters" instructions no printed card has are followed while the entry is still being worked out** (S). What such an
   effect has players do is recorded and done as the permanent enters (`entry_actions.rs`; register
   `entries-worked-out-before-anything-moves`) for every printed wording: sacrifice, return, exile, discard, mill, remove or

@@ -393,6 +393,101 @@ fn nothing_is_sacrificed_or_exiled_for_a_creature_exiled_instead_of_entering() {
 }
 
 #[test]
+fn what_a_creature_exiled_instead_of_entering_would_have_used_is_there_for_the_others() {
+    cr!("614.6", "616.1f", "614.12b");
+    interp!("replaced-entry-does-nothing-as-it-enters");
+    supported("Overlaid Terrain");
+    supported("Phyrexian Processor");
+    // With P1's Containment Priest again, Shimatsu the Bloodcloaked and Overlaid Terrain ("As
+    // this enchantment enters, sacrifice all lands you control.") enter together. P0 has
+    // Shimatsu's own effect applied first and chooses the Forest; then it's exiled instead.
+    // The Forest isn't sacrificed for it, so it's one of the lands sacrificed for Overlaid
+    // Terrain.
+    let mut t = game();
+    t.battlefield(P1, "Containment Priest");
+    let forest = t.battlefield(P0, "Forest");
+    let island = t.battlefield(P0, "Island");
+    prefer_replacement(&mut t, P0, "Shimatsu");
+    t.answer_choose(P0, &[obj(forest)]);
+    let ids = enter_together(
+        &mut t,
+        &[(P0, "Shimatsu the Bloodcloaked"), (P0, "Overlaid Terrain")],
+    );
+    assert_eq!(t.zone(ids[0]), Zone::Exile);
+    assert_eq!(t.zone(ids[1]), Zone::Battlefield);
+    assert_eq!(t.zone(island), Zone::Graveyard(P0));
+    assert_eq!(t.zone(forest), Zone::Graveyard(P0));
+
+    // Nor is the life chosen for Minion of the Wastes paid, so all of it can be paid for
+    // Phyrexian Processor.
+    let mut t = game();
+    t.battlefield(P1, "Containment Priest");
+    prefer_replacement(&mut t, P0, "Minion of the Wastes");
+    t.answer(P0, DecisionKind::Number, Answer::Number(15));
+    t.answer(P0, DecisionKind::Number, Answer::Number(8));
+    let ids = enter_together(
+        &mut t,
+        &[(P0, "Minion of the Wastes"), (P0, "Phyrexian Processor")],
+    );
+    let most: Vec<i64> = t
+        .asked()
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseNumber { max, .. } => Some(*max),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(most, [20, 20]);
+    assert_eq!(t.zone(ids[0]), Zone::Exile);
+    assert_eq!(t.zone(ids[1]), Zone::Battlefield);
+    assert_eq!(t.life(P0), 12);
+}
+
+#[test]
+fn what_is_used_instead_of_entering_or_as_a_permanent_enters_goes_to_the_first_effect_applied() {
+    cr!("614.13a", "616.1f");
+    interp!(
+        "simultaneous-entries-ordered-by-controller",
+        "entries-worked-out-before-anything-moves"
+    );
+    // Lotus Vale ("If this land would enter, sacrifice two untapped lands instead. If you do,
+    // put this land onto the battlefield. If you don't, put it into its owner's graveyard.")
+    // with Overlaid Terrain ("As this enchantment enters, sacrifice all lands you control."),
+    // and Mox Diamond ("... you may discard a land card instead. ...") with Heightened
+    // Awareness ("As this enchantment enters, discard your hand."): what the first one's
+    // effect takes, the other's can't.
+    for (replaced, other) in [
+        ("Lotus Vale", "Overlaid Terrain"),
+        ("Mox Diamond", "Heightened Awareness"),
+    ] {
+        supported(replaced);
+        supported(other);
+        for first in [replaced, other] {
+            let mut t = game();
+            let used = if replaced == "Lotus Vale" {
+                t.lands(P0, "Plains", 3)
+            } else {
+                vec![t.hand(P0, "Forest"), t.hand(P0, "Shock")]
+            };
+            t.answer_yes(P0, true);
+            prefer_replacement(&mut t, P0, first);
+            let ids = enter_together(&mut t, &[(P0, replaced), (P0, other)]);
+            assert!(asked_to_order(&t), "{first}");
+            for o in used {
+                assert_eq!(t.zone(o), Zone::Graveyard(P0), "{first}");
+            }
+            assert_eq!(t.zone(ids[1]), Zone::Battlefield, "{first}");
+            let expected = if first == replaced {
+                Zone::Battlefield
+            } else {
+                Zone::Graveyard(P0)
+            };
+            assert_eq!(t.zone(ids[0]), expected, "{first}");
+        }
+    }
+}
+
+#[test]
 fn kalitas_zombie_enters_tapped_when_thalia_dies_alone() {
     cr!("614.4", "614.6", "616.1f", "616.2");
     interp!("replacing-instructions-run-as-the-effect-applies");

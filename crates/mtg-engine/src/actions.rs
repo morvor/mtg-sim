@@ -92,8 +92,8 @@ impl Game {
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
         let mut moves = crate::zones::contradictory_moves(self, moves);
-        // What an "as this enters" effect being applied has players move moves as the
-        // permanent enters.
+        // What an effect being applied to how a permanent enters has players move moves as
+        // the permanent enters.
         if let Some(recorded) = crate::entry_actions::moved(self, &moves) {
             let started = recorded.iter().map(|o| o.is_some()).collect();
             return (recorded, started);
@@ -112,20 +112,15 @@ impl Game {
                 .collect(),
         );
         // CR 614.13a: so can't the objects leaving their zones at the same time.
-        let leaving_together: Vec<ObjectId> = if self.entering.is_empty() {
-            vec![]
-        } else {
-            moves
-                .iter()
-                .filter(|m| m.to != Zone::Battlefield)
-                .map(|m| m.obj)
-                .collect()
-        };
+        let leaving_together: Vec<ObjectId> = moves
+            .iter()
+            .filter(|m| m.to != Zone::Battlefield)
+            .map(|m| m.obj)
+            .collect();
         let prev_leaving_together =
             std::mem::replace(&mut self.zones.leaving_together, leaving_together);
         let prev_recording = self.zones.recording_entry.take();
         let prev_entry_actions = std::mem::take(&mut self.zones.entry_actions);
-        let prev_insteads = self.zones.entry_insteads.replace(vec![]);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
         // CR 614.4: the static replacement effects that exist as these events are proposed
@@ -221,6 +216,10 @@ impl Game {
                 };
                 finals.push((i, e));
             }
+            // What an object that won't enter would have used is there for the others.
+            if !crate::entry_actions::enters(&finals, m.obj) {
+                crate::entry_actions::doesnt_enter(self, m.obj);
+            }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
         let log = crate::replace_log::batch_end(&log);
@@ -230,20 +229,14 @@ impl Game {
         // time are paid once all the choices have been made.
         let payments = std::mem::replace(&mut self.zones.entry_payments, prev_entry_payments);
         let acts = std::mem::replace(&mut self.zones.entry_actions, prev_entry_actions);
-        let insteads = std::mem::replace(&mut self.zones.entry_insteads, prev_insteads);
         // It's all part of their entering: no trigger check happens in the middle (see
         // `trigger_timing`).
         self.atomically(|g| {
             // (The instructions effects left for after the objects enter wait for it.)
-            g.rider_scope(|g| crate::entry_costs::pay_deferred(g, payments, &finals));
+            g.rider_scope(|g| crate::entry_costs::pay_deferred(g, payments));
             // Permanents sacrificed as these objects enter (devour), cards exiled, ... all
             // move at the same time, before any of them enters (CR 702.82a).
             g.rider_scope(|g| crate::entry_actions::perform(g, acts, &mut finals));
-            // Then what's done instead of some of them entering. (Its choices can't be of
-            // the objects entering or leaving with them either, CR 614.13a.)
-            for i in insteads.into_iter().flatten() {
-                g.do_instead(i.ctx, &i.effect, i.applied, None);
-            }
         });
         self.zones.leaving_together = prev_leaving_together;
         self.zones.recording_entry = prev_recording;
@@ -360,8 +353,7 @@ impl Game {
         // An object moved by the instructions that replaced its move (CR 614.6) is what they
         // made of it: "instead exile that card and create a 2/2 black Zombie creature token"
         // (Kalitas, Traitor of Ghet; the creature was destroyed all the same, Fumigate's
-        // ruling), "sacrifice a Forest instead. If you do, put this land onto the
-        // battlefield" (Heart of Yavimaya: the land put there).
+        // ruling).
         for (i, m) in moves.iter().enumerate() {
             if out[i].is_none() && started[i] {
                 out[i] = self.obj(m.obj).next;
@@ -2579,7 +2571,7 @@ impl Game {
                         );
                     } else {
                         // CR 120.3e
-                        self.objects[o.0 as usize].damage += amount;
+                        self.objects[o.0 as usize].mark_damage(source, amount);
                     }
                     if deathtouch {
                         self.objects[o.0 as usize].deathtouch_damage = true;

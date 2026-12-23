@@ -645,7 +645,7 @@ fn cards_entering_with_a_permanent_arent_discarded_as_it_enters() {
     // hand with it (Ugin, the Spirit Dragon: "put up to seven permanent cards from your hand
     // onto the battlefield").
     cr!("614.13a", "614.1c");
-    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    interp!("entering-cards-arent-discarded-with-the-hand");
     for name in ["Indominus Rex, Alpha", "Heightened Awareness", "Test Ooze"] {
         for angel_first in [true, false] {
             let mut t = TestGame::new(2);

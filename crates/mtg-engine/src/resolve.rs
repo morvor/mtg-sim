@@ -642,8 +642,8 @@ impl Game {
                         .filter(|o| {
                             g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
                         })
-                        // CR 614.13a: nor one leaving as the land whose entering this
-                        // replaces (Lotus Vale) would enter.
+                        // CR 614.13a: as a permanent enters (Lotus Vale), nothing entering or
+                        // leaving a zone at the same time.
                         .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
                         .collect();
                     let k = n.min(cands.len() as u32);
@@ -2161,6 +2161,10 @@ impl Game {
                     .eval_players(who, ctx)
                     .into_iter()
                     .flat_map(|p| self.player(p).hand.iter().map(move |c| (p, *c)))
+                    // Not a card that's entering the battlefield from the hand: "As this
+                    // enchantment enters, discard your hand" (register
+                    // `entering-cards-arent-discarded-with-the-hand`).
+                    .filter(|(_, c)| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 let discarded: Vec<Entity> = self
                     .discard_together(&cards, ctx.source)
@@ -2744,8 +2748,17 @@ impl Game {
                 among,
                 keep,
                 up_to,
+                counter,
             } => {
-                crate::apnap::keep_and_sacrifice_rest(self, who, among, keep, *up_to, ctx);
+                crate::apnap::keep_and_sacrifice_rest(
+                    self,
+                    who,
+                    among,
+                    keep,
+                    *up_to,
+                    counter.as_deref(),
+                    ctx,
+                );
             }
             Effect::WinGame { who } => {
                 // CR 104.2b, 104.3f: players named together win simultaneously.
@@ -4197,7 +4210,10 @@ impl Game {
         to: &Destination,
         ctx: &mut Ctx,
     ) -> Vec<MoveEv> {
-        let objs: Vec<ObjectId> = objs.into_iter().filter(|o| self.is_live(*o)).collect();
+        let objs: Vec<ObjectId> = objs
+            .into_iter()
+            .filter(|o| self.is_live(*o) || self.entry_being_replaced(*o))
+            .collect();
         if objs.is_empty() {
             return vec![];
         }

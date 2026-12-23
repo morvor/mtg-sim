@@ -644,6 +644,33 @@ impl GroupingShape {
     }
 }
 
+/// Whether the groups differ only in when the permanents `replaced` (whose own effects
+/// replaced their entering) enter: with others in ours, each alone in the reference, whose
+/// reading 3 performs the instructions that replace an event after the other events. (What's
+/// sacrificed or discarded for them is a group that may be elsewhere too.)
+fn replaced_entries_apart(ours: &[Vec<N>], theirs: &[Vec<N>], replaced: &[u32]) -> bool {
+    let entry = |n: &N| matches!(n, N::Move { obj, to, .. } if to == "battlefield" && replaced.contains(obj));
+    let (apart, theirs): (Vec<Vec<N>>, Vec<Vec<N>>) = theirs
+        .iter()
+        .cloned()
+        .partition(|g| matches!(g.as_slice(), [n] if entry(n)));
+    let with_others = |g: &Vec<N>| g.len() > 1 && apart.iter().any(|a| g.contains(&a[0]));
+    if !ours.iter().any(with_others) {
+        return false;
+    }
+    let ours: Vec<Vec<N>> = ours
+        .iter()
+        .map(|g| {
+            g.iter()
+                .filter(|n| !apart.iter().any(|a| a[0] == **n))
+                .cloned()
+                .collect()
+        })
+        .filter(|g: &Vec<N>| !g.is_empty())
+        .collect();
+    ours == theirs || GroupingShape::SequencesMoved.matches(&ours, &theirs)
+}
+
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
 const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
 
@@ -825,6 +852,33 @@ fn registered_reading(
     {
         return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     }
+    // Permanents entering together whose own effects replaced their entering with
+    // instructions that put them onto the battlefield (two Lotus Vales, two Sheltered
+    // Valleys): ours has them enter at the same time, so none of them is sacrificed for
+    // another (`replaced-entry-is-the-entry-as-modified`), and one whose cost can't be paid
+    // once another's was goes to the graveyard; the reference's reading 3 has them enter one
+    // after another. (So it does with one of them entering with other permanents.)
+    if findings.iter().all(|f| f.kind == "grouping")
+        && groups.is_some_and(|(o, t)| replaced_entries_apart(o, t, &facts.replaced_entries))
+    {
+        return Some("replaced-entry-is-the-entry-as-modified");
+    }
+    {
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let one_of_them = |n: &N, zones: &[&str]| {
+            matches!(n, N::Move { obj, to, .. }
+            if facts.replaced_entries.contains(obj) && zones.contains(&to.as_str()))
+        };
+        if kinds_in(&["events"])
+            && facts.replaced_entries.len() > 1
+            && oa.iter().all(|n| one_of_them(n, &["graveyard"]))
+            && ob
+                .iter()
+                .all(|n| one_of_them(n, &["battlefield", "graveyard"]))
+        {
+            return Some("replaced-entry-is-the-entry-as-modified");
+        }
+    }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
         return GROUPING_READINGS
@@ -863,6 +917,9 @@ struct LabelFacts {
     cant_gain_life_of_a_source_that_left: Vec<u32>,
     /// See the function of that name (Lotus Vale entering as a land leaves).
     cost_of_an_entry_could_use_what_moves_with_it: bool,
+    /// The permanents whose entering an ability of their own replaced in the reference ("If
+    /// this land would enter, sacrifice two untapped lands instead. ...").
+    replaced_entries: Vec<u32>,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1295,7 +1352,9 @@ fn answer_for(
                 let first = order.first().copied() == source;
                 return Some(Answer::Index(if first { 0 } else { d.options.len() - 1 }));
             }
-            (DecisionKind::ChooseObjects, Pick::Objects(os)) => {
+            (DecisionKind::ChooseObjects, Pick::Objects(os))
+                if (d.min..=d.max).contains(&os.len()) =>
+            {
                 let vs: Vec<OptionValue> = os.iter().map(|o| OptionValue::Object(*o)).collect();
                 vs.iter()
                     .all(|v| d.options.contains(v))
@@ -1536,11 +1595,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     // Objects our engine made of the events' objects (CR 400.7), named back as those; not
     // an object the reference already knows under its own id (one that moved before the
     // group's events, such as a card that died and returns).
-    let known: Vec<u32> = g
-        .primary
-        .iter()
-        .flat_map(|r| r.state.objects.iter().map(|o| o.id))
-        .collect();
+    let known: Vec<u32> = g.objects().iter().map(|o| o.id).collect();
     // (An object two of the events' objects became — a creature that died and the card
     // returned from the graveyard — is named as the latest of them, the one it came from.)
     let mut back: BTreeMap<u32, u32> = BTreeMap::new();
@@ -2087,6 +2142,28 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             .filter(|a| a.result == "replaced")
             .filter_map(|a| Some((ref_effect(a.effect)?, &a.event)))
             .collect();
+        let mut replaced_entries: Vec<u32> = out
+            .applications
+            .iter()
+            .filter(|a| a.result == "replaced")
+            .filter(|a| {
+                ref_effect(a.effect).is_some_and(|e| {
+                    matches!(
+                        e.origin,
+                        r::Origin::Static {
+                            self_only: true,
+                            ..
+                        }
+                    )
+                })
+            })
+            .filter_map(|a| match &a.event {
+                Event::ZoneChange(z) if z.to == Zone::Battlefield => Some(z.object),
+                _ => None,
+            })
+            .collect();
+        replaced_entries.sort_unstable();
+        replaced_entries.dedup();
         let facts = LabelFacts {
             entry_cost,
             entry_counters_of_a_source_that_left: of_sources_that_left
@@ -2111,6 +2188,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 .collect(),
             cost_of_an_entry_could_use_what_moves_with_it:
                 cost_of_an_entry_could_use_what_moves_with_it(g, after, &t.input.state, &replaced),
+            replaced_entries,
         };
         c.reading = registered_reading(
             &findings,
@@ -2394,6 +2472,89 @@ mod tests {
         // Not if anything else differs.
         let more = [&ours[..], &[token()]].concat();
         assert_eq!(label(&more, &vale), None);
+    }
+
+    #[test]
+    fn the_replaced_entries_label_needs_two_of_them_and_only_their_moves() {
+        let applied = vec!["Lotus Vale [616.1e] replaced".to_string(); 2];
+        let label = |ours: &[N], theirs: &[N], kind: &str, replaced: &[u32]| {
+            registered_reading(
+                &[Finding {
+                    kind: kind.into(),
+                    detail: String::new(),
+                }],
+                ours,
+                theirs,
+                &applied,
+                None,
+                &LabelFacts {
+                    replaced_entries: replaced.to_vec(),
+                    ..Default::default()
+                },
+            )
+        };
+        let id = Some("replaced-entry-is-the-entry-as-modified");
+        // Two Lotus Vales (60, 61) and two untapped lands (66, 67): the reference has both
+        // enter, or the second one sacrifice the first.
+        let paid = [
+            mv(66, "graveyard"),
+            mv(67, "graveyard"),
+            mv(60, "battlefield"),
+        ];
+        let with = |more: &[N]| [&paid[..], more].concat();
+        let ours = with(&[mv(61, "graveyard")]);
+        let both = with(&[mv(61, "battlefield")]);
+        let first_sacrificed = with(&[mv(60, "graveyard"), mv(61, "battlefield")]);
+        assert_eq!(label(&ours, &both, "events", &[60, 61]), id);
+        assert_eq!(label(&ours, &first_sacrificed, "events", &[60, 61]), id);
+        // Only one of them replaces its entering, another permanent moves, ours has the one
+        // enter that the reference doesn't, or something else differs too: a finding.
+        assert_eq!(label(&ours, &both, "events", &[61]), None);
+        let other = with(&[mv(61, "battlefield"), mv(68, "graveyard")]);
+        assert_eq!(label(&ours, &other, "events", &[60, 61]), None);
+        assert_eq!(label(&both, &ours, "events", &[60, 61]), None);
+        assert_eq!(label(&ours, &both, "end state", &[60, 61]), None);
+    }
+
+    #[test]
+    fn a_replaced_entry_apart_from_the_others_is_that_reading() {
+        // Lotus Vale (60) enters with a Plains (61), two Forests (66, 67) sacrificed for it.
+        let findings = vec![Finding {
+            kind: "grouping".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Lotus Vale [616.1e] replaced".to_string()];
+        let label = |ours: &[Vec<N>], theirs: &[Vec<N>], replaced: &[u32]| {
+            let groups = (ours.to_vec(), theirs.to_vec());
+            let facts = LabelFacts {
+                replaced_entries: replaced.to_vec(),
+                ..Default::default()
+            };
+            registered_reading(&findings, &[], &[], &applied, Some(&groups), &facts)
+        };
+        let id = Some("replaced-entry-is-the-entry-as-modified");
+        let forests = vec![mv(66, "graveyard"), mv(67, "graveyard")];
+        let (vale, plains) = (mv(60, "battlefield"), mv(61, "battlefield"));
+        let ours = [forests.clone(), vec![vale.clone(), plains.clone()]];
+        let theirs = [vec![plains.clone()], forests.clone(), vec![vale.clone()]];
+        assert_eq!(label(&ours, &theirs, &[60]), id);
+        // Not if its entering wasn't replaced, another permanent enters apart too, or it
+        // enters apart in ours as well.
+        assert_eq!(label(&ours, &theirs, &[]), None);
+        let island = mv(62, "battlefield");
+        let three = [
+            forests.clone(),
+            vec![vale.clone(), plains.clone(), island.clone()],
+        ];
+        let split = [
+            vec![plains.clone()],
+            vec![island],
+            forests.clone(),
+            vec![vale.clone()],
+        ];
+        assert_eq!(label(&three, &split, &[60]), None);
+        let apart = [vec![vale], vec![plains], forests];
+        assert_ne!(label(&apart, &theirs, &[60]), id);
     }
 
     #[test]

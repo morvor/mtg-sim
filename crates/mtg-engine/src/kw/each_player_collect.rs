@@ -51,9 +51,9 @@ impl KeywordRules for EachPlayerCollect {
 }
 
 /// A player's choice of one card to put onto the battlefield ([`PICK`]): an Aura with
-/// nothing it could legally enchant can't be chosen (CR 303.4g; Thieves' Auction ruling:
-/// "you can't choose to put it onto the battlefield at all"), as for a choice made by the
-/// move itself (`attach::only_enterable`). The card enters under the chooser's control.
+/// nothing it could legally enchant can't be chosen (CR 303.4g; Vault 101: Birthday Party's
+/// ruling: "you can't choose to put it onto the battlefield at all"), as for a choice made by
+/// the move itself (`attach::only_enterable`). The card enters under the chooser's control.
 /// `None` for other stores.
 pub fn narrow_pick(g: &mut Game, var: Var, sel: &Sel, ctx: &Ctx) -> Option<Sel> {
     if var != PICK {

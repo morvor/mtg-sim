@@ -27,7 +27,10 @@ afterwards).
    `followup`s, and an `after` record holds the game once they are done. Off, each hook is
    a thread-local flag check; nothing the engine does changes.
 2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
-   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState`;
+   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState` (the
+   game as the batch's first event was proposed: `Group::objects`, since a permanent that
+   instructions replacing one event of the batch put onto the battlefield is there already
+   when our pipeline logs the next);
    the effects that exist are translated from the permanents' static abilities, the
    entering objects' own abilities (logged as they would exist on the battlefield, with
    the amount an "enters with X counters" would put), the effects by which the rules have a
@@ -151,9 +154,15 @@ afterwards).
    `cant-effects-exist-as-the-replaced-event-is-proposed`, and the reference's reading 3
    performs the sequence once it's gone; a cost paid instead of a permanent's entering
    (Lotus Vale) with an object that leaves in the same event, which the reference offers
-   and ours doesn't, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`),
-   and the summary counts
-   the disagreements "to triage" apart. A label needs the difference to have that
+   and ours doesn't, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`;
+   added by engine-fixes-dec23-2's review: permanents entering together whose own effects
+   replaced their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at
+   the same time, none of them sacrificed for another, and the reference's reading 3 one
+   after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
+   `LabelFacts::replaced_entries`, and nothing but their moves to differ; or, since
+   research-settled-1, one that enters with other permanents in ours and apart from them in
+   the reference, with nothing else to differ but when what's sacrificed for it moves)),
+   and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
    alone, then the rest; the same groups, ordered alike once the replacing sequences'

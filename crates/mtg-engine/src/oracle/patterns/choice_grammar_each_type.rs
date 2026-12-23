@@ -120,6 +120,7 @@ fn keep_one_of_each_permanent_type(l: &str, _b: &mut Builder) -> Option<Effect> 
             .map(|t| Filter::and(vec![Filter::Permanent, t]))
             .collect(),
         up_to: false,
+        counter: None,
     })
 }
 

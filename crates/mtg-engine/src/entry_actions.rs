@@ -2,7 +2,9 @@
 //! besides modifying the entry: "As this creature enters, sacrifice any number of
 //! creatures", "you may return a nonland permanent you control to its owner's hand", "exile
 //! any number of creature cards from your graveyard", "remove all counters from all
-//! permanents" (CR 614.1c, 614.12a, 702.82a).
+//! permanents" (CR 614.1c, 614.12a, 702.82a); and what those that replace the entry have them
+//! do instead: "If this land would enter, sacrifice two untapped lands instead. If you do, put
+//! this land onto the battlefield. If you don't, put it into its owner's graveyard."
 //!
 //! Applying a replacement effect isn't performing what it says: it modifies the
 //! instructions about to be carried out. So how the permanents of one move enter is worked
@@ -12,14 +14,18 @@
 //! A Corpsejack Menace devoured by Thromok the Insatiable still doubles its counters, and a
 //! Golgari Grave-Troll entering with a Sutured Ghoul counts the cards the Ghoul exiles.
 //!
-//! While an "as this enters" effect is being applied ([`ZoneState::recording_entry`]) the
-//! primitives that move objects, turn them face down or remove their counters record what
-//! they'd do and answer as though it were done ("each card exiled this way"). An object or
-//! a counter used so is claimed: no other effect of these entries can use it (CR 614.13a;
-//! Thief of Blood's ruling, 2015-11-04).
+//! While such an effect is being applied ([`ZoneState::recording_entry`]) the primitives
+//! that move objects, turn them face down or remove their counters record what they'd do and
+//! answer as though it were done ("each card exiled this way"). An object or a counter used
+//! so is claimed: no other effect of these entries can use it (CR 614.13a; Thief of Blood's
+//! ruling, 2015-11-04). Where the instructions that replace an object's entering put that
+//! object is what becomes of its entering ([`instead_of_entering`]). When nothing else
+//! changes zones with it there's nothing they could wait for: like those that replace any
+//! other event they're carried out as the effect is applied (register
+//! `replacing-instructions-run-as-the-effect-applies`).
 //!
-//! What a permanent whose entry was replaced by something else would have had done isn't
-//! done: the event it was part of never happens (CR 614.6).
+//! What a permanent whose entry was replaced by something else would have had done as it
+//! entered isn't done: the event it was part of never happens (CR 614.6).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -35,7 +41,25 @@ use crate::zones::ZoneState;
 pub struct EntryAction {
     /// The entering object whose replacement effect said so.
     pub entering: ObjectId,
+    /// Whether that effect replaces its entering: this is then done whatever becomes of the
+    /// object ("If you don't, put it into its owner's graveyard").
+    pub instead: bool,
     pub act: EntryAct,
+}
+
+/// The replacement effect being applied to an object's entering, whose instructions are
+/// recorded.
+#[derive(Clone, Debug)]
+pub struct EntryRecording {
+    /// The object.
+    pub entering: ObjectId,
+    /// Whether the effect replaces its entering ("... instead").
+    pub instead: bool,
+    /// Whether what it has players do is done at once: only where it puts the object is
+    /// recorded.
+    at_once: bool,
+    /// Where that effect's instructions have put the object.
+    put: Option<Box<MoveEv>>,
 }
 
 #[derive(Clone, Debug)]
@@ -64,26 +88,99 @@ pub enum EntryAct {
     Effect(Box<Ctx>, Effect),
 }
 
-/// What's done instead of an object's entering ("If this land would enter, sacrifice two
-/// untapped lands instead. If you do, put this land onto the battlefield."), once how the
-/// objects entering with it enter is worked out. `applied`: the replacement effects already
-/// applied to the event (CR 614.5).
-#[derive(Clone, Debug)]
-pub struct InsteadOfEntering {
-    pub ctx: Ctx,
-    pub effect: Effect,
-    pub applied: Vec<ReplKey>,
+impl EntryRecording {
+    /// For an "as this enters" effect of `entering`.
+    pub(crate) fn as_it_enters(entering: ObjectId) -> EntryRecording {
+        EntryRecording {
+            entering,
+            instead: false,
+            at_once: false,
+            put: None,
+        }
+    }
 }
 
-/// Records what an "as this enters" effect being applied has done; false if none is.
-fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) -> bool {
-    let Some(entering) = g.zones.recording_entry else {
-        return false;
+/// Whether what the effect being applied has players do is recorded.
+fn recording(g: &Game) -> bool {
+    let applying = g.zones.recording_entry.as_ref();
+    applying.is_some_and(|r| !r.at_once)
+}
+
+/// Records what the effect being applied to an object's entering has done.
+fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) {
+    let Some(r) = &g.zones.recording_entry else {
+        return;
     };
+    let (entering, instead) = (r.entering, r.instead);
     g.zones
         .entry_actions
-        .extend(acts.into_iter().map(|act| EntryAction { entering, act }));
-    true
+        .extend(acts.into_iter().map(|act| EntryAction {
+            entering,
+            instead,
+            act,
+        }));
+}
+
+/// Applies an effect that replaces the entering of `m`'s object ("If this land would enter,
+/// sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If
+/// you don't, put it into its owner's graveyard."; `applied`: the replacement effects
+/// applied to the event so far, CR 614.5) and returns what becomes of that event.
+///
+/// Its choices are made now, in the order the effects of the objects entering together are
+/// applied, and what it has players do is recorded like what an "as this enters" effect
+/// does; for an object that moves alone it's done at once, so an effect applied after this
+/// one sees what it did (Land Equilibrium counts the lands left by Heart of Yavimaya). An
+/// object it puts onto the battlefield after all is still entering, along with the others
+/// of its move and as the one the original instruction puts there (CR 614.6; register
+/// `replaced-entry-is-the-entry-as-modified`), with what it keeps of how it was to enter
+/// ([`crate::replacement::EtbInfo::put_there_instead`]).
+pub(crate) fn instead_of_entering(
+    g: &mut Game,
+    mut m: MoveEv,
+    mut ctx: Ctx,
+    effect: &Effect,
+    applied: Vec<ReplKey>,
+) -> Vec<ReplEvent> {
+    let mut moving = g.entering.iter().chain(&g.zones.leaving_together);
+    let at_once = moving.all(|o| *o == m.obj);
+    let outer = g.zones.recording_entry.replace(EntryRecording {
+        entering: m.obj,
+        instead: true,
+        at_once,
+        put: None,
+    });
+    if at_once {
+        g.do_instead(ctx, effect, applied, None);
+    } else {
+        g.repl_context.push(applied);
+        g.rider_scope(|g| g.exec(effect, &mut ctx));
+        g.repl_context.pop();
+    }
+    let applying = std::mem::replace(&mut g.zones.recording_entry, outer);
+    match applying.and_then(|r| r.put) {
+        Some(put) if put.to == Zone::Battlefield => {
+            m.etb = m.etb.put_there_instead(put.etb);
+            vec![ReplEvent::Move(m)]
+        }
+        Some(put) => vec![ReplEvent::Move(*put)],
+        None => vec![],
+    }
+}
+
+/// Whether the events `finals` put `obj` onto the battlefield.
+pub(crate) fn enters(finals: &[(usize, ReplEvent)], obj: ObjectId) -> bool {
+    finals
+        .iter()
+        .any(|(_, e)| matches!(e, ReplEvent::Move(m) if m.to == Zone::Battlefield && m.obj == obj))
+}
+
+/// How `obj` enters has been worked out: it doesn't. Nothing is done or paid as it enters
+/// (CR 614.6), so what that would have used is there for the objects entering with it.
+pub(crate) fn doesnt_enter(g: &mut Game, obj: ObjectId) {
+    g.zones
+        .entry_actions
+        .retain(|a| a.instead || a.entering != obj);
+    g.zones.entry_payments.retain(|p| p.ctx.source != Some(obj));
 }
 
 impl ZoneState {
@@ -128,13 +225,15 @@ impl ZoneState {
     }
 }
 
-/// Permanents sacrificed while an "as this enters" effect is applied: recorded, and
+/// Permanents sacrificed while an effect is applied to how an object enters: recorded, and
 /// answered as [`Game::sacrifice_simultaneously`] does (old object, new object: itself).
 pub(crate) fn sacrificed(
     g: &mut Game,
     what: &[(ObjectId, PlayerId)],
 ) -> Option<Vec<(ObjectId, ObjectId)>> {
-    g.zones.recording_entry?;
+    if !recording(g) {
+        return None;
+    }
     let ok: Vec<(ObjectId, PlayerId)> = what
         .iter()
         .copied()
@@ -148,14 +247,16 @@ pub(crate) fn sacrificed(
     Some(ok.into_iter().map(|(o, _)| (o, o)).collect())
 }
 
-/// Cards discarded while an "as this enters" effect is applied (the moves of
+/// Cards discarded while an effect is applied to how an object enters (the moves of
 /// [`Game::discard_together`], for `cause`): recorded, and answered as moving them would.
 pub(crate) fn discarded(
     g: &mut Game,
     moves: &[MoveEv],
     cause: Option<PlayerId>,
 ) -> Option<Vec<Option<ObjectId>>> {
-    g.zones.recording_entry?;
+    if !recording(g) {
+        return None;
+    }
     let mut out = Vec::with_capacity(moves.len());
     for m in moves {
         let ok = !crate::zones::changing_zones_with_entering(g, m.obj);
@@ -168,15 +269,28 @@ pub(crate) fn discarded(
     Some(out)
 }
 
-/// Objects moved while an "as this enters" effect is applied: recorded (those that can
-/// move), and answered as [`Game::move_objects`] does, each still the object it was.
+/// Objects moved while an effect is applied to how an object enters: recorded (those that
+/// can move), and answered as [`Game::move_objects`] does, each still the object it was.
+/// (`None`, for moves to be made now: those of objects put onto the battlefield, but for
+/// the entering one itself, and those done at once.)
 pub(crate) fn moved(g: &mut Game, moves: &[MoveEv]) -> Option<Vec<Option<ObjectId>>> {
-    g.zones.recording_entry?;
-    if moves.iter().any(|m| m.to == Zone::Battlefield) {
+    let applying = g.zones.recording_entry.as_ref()?;
+    let replaced = applying.instead.then_some(applying.entering);
+    let others = |m: &MoveEv| Some(m.obj) != replaced;
+    if applying.at_once && moves.iter().all(others)
+        || moves.iter().any(|m| m.to == Zone::Battlefield && others(m))
+    {
         return None;
     }
     let mut out = Vec::with_capacity(moves.len());
     for m in moves {
+        if Some(m.obj) == replaced {
+            if let Some(r) = &mut g.zones.recording_entry {
+                r.put = Some(Box::new(m.clone()));
+            }
+            out.push(Some(m.obj));
+            continue;
+        }
         let ok = g.can_move(m.obj)
             && !g.move_forbidden(m)
             && !crate::zones::changing_zones_with_entering(g, m.obj);
@@ -191,8 +305,8 @@ pub(crate) fn moved(g: &mut Game, moves: &[MoveEv]) -> Option<Vec<Option<ObjectI
     Some(out)
 }
 
-/// Counters removed while an "as this enters" effect is applied: recorded; how many are.
-/// `have`: how many of the kind there are.
+/// Counters removed while an effect is applied to how an object enters: recorded; how many
+/// are. `have`: how many of the kind there are.
 pub(crate) fn counters_removed(
     g: &mut Game,
     target: Entity,
@@ -201,7 +315,9 @@ pub(crate) fn counters_removed(
     n: u32,
     by: Option<PlayerId>,
 ) -> Option<u32> {
-    g.zones.recording_entry?;
+    if !recording(g) {
+        return None;
+    }
     let n = have
         .saturating_sub(g.zones.claimed_counters(target, Some(kind)))
         .min(n);
@@ -222,7 +338,7 @@ pub(crate) fn counters_removed(
 /// Handles the instructions of an "as this enters" effect that no primitive above records.
 /// Returns whether `e` was handled.
 pub(crate) fn instruct(g: &mut Game, e: &Effect, ctx: &mut Ctx) -> bool {
-    if g.zones.recording_entry.is_none() || ctx.entering.is_none() {
+    if !recording(g) || ctx.entering.is_none() {
         return false;
     }
     let later = |g: &mut Game, ctx: &Ctx, e: Effect| {
@@ -288,9 +404,11 @@ pub(crate) fn instruct(g: &mut Game, e: &Effect, ctx: &mut Ctx) -> bool {
     }
 }
 
-/// Does what was recorded while the entries of `finals` were worked out, for the objects
-/// that do enter.
+/// Does what was recorded while the entries of `finals` were worked out.
 pub(crate) fn perform(g: &mut Game, actions: Vec<EntryAction>, finals: &mut [(usize, ReplEvent)]) {
+    if actions.is_empty() {
+        return;
+    }
     let entering: Vec<ObjectId> = finals
         .iter()
         .filter_map(|(_, e)| match e {
@@ -298,14 +416,7 @@ pub(crate) fn perform(g: &mut Game, actions: Vec<EntryAction>, finals: &mut [(us
             _ => None,
         })
         .collect();
-    let actions: Vec<EntryAct> = actions
-        .into_iter()
-        .filter(|a| entering.contains(&a.entering))
-        .map(|a| a.act)
-        .collect();
-    if actions.is_empty() {
-        return;
-    }
+    let actions: Vec<EntryAct> = actions.into_iter().map(|a| a.act).collect();
     let linked_before: Vec<_> = entering
         .iter()
         .map(|o| (*o, g.obj(*o).linked.clone()))

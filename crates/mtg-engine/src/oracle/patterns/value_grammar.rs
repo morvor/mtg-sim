@@ -1806,7 +1806,7 @@ fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
     if op == AggOp::Max {
         if let Some(rest) = r.strip_prefix("mana value among your commanders") {
             return Some((
-                Value::Custom(crate::commander_rules::YOUR_COMMANDER_MANA_VALUE.into()),
+                Value::Custom(crate::commander_rules::GREATEST_COMMANDER_MANA_VALUE.into()),
                 rest.to_string(),
             ));
         }

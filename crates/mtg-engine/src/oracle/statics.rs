@@ -650,10 +650,10 @@ pub fn parse_value_phrase_core(s: &str, b: &mut Builder) -> Option<(Value, Strin
             rest.to_string(),
         ));
     }
-    // CR 903.3e: "your commander's mana value".
+    // CR 903.3e, 702.124e: "your commander's mana value".
     if let Some(rest) = s.strip_prefix("your commander's mana value") {
         return Some((
-            Value::Custom(crate::commander_rules::YOUR_COMMANDER_MANA_VALUE.into()),
+            crate::commander_rules::your_commanders_mana_value(),
             rest.to_string(),
         ));
     }

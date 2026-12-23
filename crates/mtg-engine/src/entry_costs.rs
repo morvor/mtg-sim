@@ -15,9 +15,7 @@
 use crate::ability::{Cost, CostPart, Value};
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::Zone;
-use crate::replacement::ReplEvent;
-use crate::types::{ObjectId, PlayerId};
+use crate::types::PlayerId;
 use serde::{Deserialize, Serialize};
 
 /// A cost a player chose to pay while a replacement effect modified how a permanent
@@ -123,19 +121,11 @@ pub fn life_to_be_paid(g: &Game, p: PlayerId) -> i32 {
         .sum()
 }
 
-/// Pays the costs chosen while applying the replacement effects of the objects `finals` puts
-/// onto the battlefield (one whose entry was replaced by something else has nothing paid for
-/// it, CR 614.6).
-pub fn pay_deferred(g: &mut Game, payments: Vec<EntryPayment>, finals: &[(usize, ReplEvent)]) {
-    let enters = |o: Option<ObjectId>| {
-        finals.iter().any(|(_, e)| {
-            matches!(e, ReplEvent::Move(m) if m.to == Zone::Battlefield && Some(m.obj) == o)
-        })
-    };
+/// Pays the costs chosen while applying the replacement effects of objects entering the
+/// battlefield. (An object that turned out not to enter has nothing paid for it,
+/// `entry_actions::doesnt_enter`.)
+pub fn pay_deferred(g: &mut Game, payments: Vec<EntryPayment>) {
     for e in payments {
-        if !enters(e.ctx.source) {
-            continue;
-        }
         let mut ctx = e.ctx;
         ctx.entering = None;
         g.pay_cost(e.player, &e.cost, ctx.source, &ctx);
