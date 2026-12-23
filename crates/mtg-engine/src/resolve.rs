@@ -41,17 +41,22 @@ impl Game {
         // it, for the abilities linked to it (CR 607.2a): by its link, however they're
         // exiled ("search your library for seven cards, exile them", a dig).
         let prev_link = std::mem::replace(&mut self.current_link, ctx.link);
-        // (What an instruction stores for later ones isn't an instruction of its own.)
-        if !matches!(
-            e,
-            Effect::Seq(_)
-                | Effect::If { .. }
-                | Effect::Reflexive { .. }
-                | Effect::Noop
-                | Effect::Store { .. }
-                | Effect::StoreValue { .. }
-                | Effect::Note { .. }
-        ) {
+        // (What an instruction stores for later ones isn't an instruction of its own; "Put the
+        // rest on the bottom of your library" comes between putting a card into your hand and
+        // "If you didn't put a card into your hand this way".)
+        let puts_the_rest = matches!(e, Effect::DigStep(s) if matches!(**s, DigStep::Rest { .. }));
+        if !puts_the_rest
+            && !matches!(
+                e,
+                Effect::Seq(_)
+                    | Effect::If { .. }
+                    | Effect::Reflexive { .. }
+                    | Effect::Noop
+                    | Effect::Store { .. }
+                    | Effect::StoreValue { .. }
+                    | Effect::Note { .. }
+            )
+        {
             ctx.reflexive_times = None;
             ctx.only_started = false;
         }
@@ -87,13 +92,15 @@ impl Game {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                // Several kinds of tokens are one creation (`for_each_events`).
-                let created = crate::for_each_events::create_kinds_together(self, v, ctx);
+                // Several kinds of tokens are one creation (`for_each_events`), and one
+                // sentence's damage is dealt at once (`deal_together`).
+                let done = crate::for_each_events::create_kinds_together(self, v, ctx)
+                    || self.deal_together(v, ctx);
                 // CR 733.6: whether declining a payment an instruction offers is declining
                 // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
                 // may pay {3}. If you don't, ...": `shortcuts::unless_follows`).
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
-                for (i, x) in v.iter().enumerate().filter(|_| !created) {
+                for (i, x) in v.iter().enumerate().filter(|_| !done) {
                     crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
                     self.exec(x, ctx);
                     // CR 728.4: the rest of an effect that restarted the game happens as the
@@ -121,16 +128,7 @@ impl Game {
                 then,
                 otherwise,
             } => {
-                // "When you do" (compiled as this condition on a reflexive trigger) asks
-                // whether the action's event happened, not only whether it was started (CR
-                // 603.12; Ajani, Nacatl Avenger's ruling).
-                let done = ctx.prev_happened;
-                if ctx.only_started && is_reflexive(then) {
-                    ctx.prev_happened = false;
-                }
-                let holds = self.eval_cond(cond, ctx);
-                ctx.prev_happened = done;
-                if holds {
+                if self.if_holds(cond, then, ctx) {
                     self.exec(then, ctx);
                 } else {
                     // "If it's a permanent card, you may put it onto the battlefield. If
@@ -736,10 +734,10 @@ impl Game {
                 // Put somewhere: not among "the rest" of the cards looked at
                 // (`DigStep::Rest`), though they stay in the library.
                 crate::dig_steps::note_taken(ctx, &stayed);
-                let mut moves = self.destination_moves(objs, to, ctx);
+                let mut moves = self.destination_moves(objs.clone(), to, ctx);
                 self.put_by_chooser(what, to, ctx, &mut moves);
                 let (moved, started) = self.move_objects_started(moves);
-                let mut res: Vec<ObjectId> = moved.into_iter().flatten().collect();
+                let mut res = crate::zones::arrivals(self, &objs, moved, to.zone);
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -753,8 +751,11 @@ impl Game {
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "... return it to the battlefield. If you do, ...": whether it began to
                 // move (it may not, CR 400.7, 712.11a), even if a replacement effect then
-                // put it somewhere else (CR 118.12).
-                ctx.set_done(!res.is_empty(), started.contains(&true));
+                // put it somewhere else (CR 118.12). "When you do" and "this way" ask whether
+                // it got there (CR 603.12, 614.6): not a commander put into the command
+                // zone instead of its owner's hand (CR 903.9b).
+                let event = crate::zones::any_in_zone(self, &res, to.zone);
+                ctx.set_done(event, !res.is_empty() || started.contains(&true));
                 ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
             }
             Effect::Tap { what } => {
@@ -792,75 +793,8 @@ impl Game {
                 }
             }
             Effect::DealDamage { source, amount, to } => {
-                // "Each creature you control deals damage equal to its power to ...": every
-                // one of those objects deals its own damage, all at the same time (CR
-                // 120.2); the amount is evaluated for each of them (`vars::AFFECTED`).
-                let multi = matches!(source, Sel::All(_) | Sel::Union(_));
-                let srcs: Vec<ObjectId> = if multi {
-                    let v = self.resolve_objects(source, ctx);
-                    match source {
-                        // "Equipped creature has '..., Unattach ~: It deals 1 damage ...'"
-                        // (Razor Boomerang): the granter deals the damage even if it has
-                        // left the battlefield, as it last existed there (CR 608.2h).
-                        Sel::All(Filter::Objects(ids))
-                            if v.is_empty() && crate::granted_by::is_bound_granter(source) =>
-                        {
-                            ids.clone()
-                        }
-                        _ => v,
-                    }
-                } else if matches!(source, Sel::Var(_)) {
-                    // "Create an X/X ... token. It deals X damage to you." with several
-                    // tokens created (Anointed Procession): each of them deals the damage
-                    // (Chainer's Torment's rulings).
-                    self.resolve_objects(source, ctx)
-                } else {
-                    self.damage_source(source, ctx).into_iter().collect()
-                };
-                // An object that has left isn't dealt damage (CR 400.7).
-                let recipients = self.resolve_sel(to, ctx);
-                let recipients = self.all_present_entities(recipients);
-                if !srcs.is_empty() {
-                    let mut evs = Vec::new();
-                    for &src in &srcs {
-                        // Only the several-sources form binds "its" (the compiler reads it
-                        // as `vars::AFFECTED` there); a single source leaves the variables
-                        // as they are.
-                        let saved = multi
-                            .then(|| ctx.vars.insert(vars::AFFECTED, vec![Entity::Object(src)]));
-                        let n = self.eval_value(amount, ctx).max(0) as u32;
-                        match saved {
-                            Some(Some(v)) => {
-                                ctx.vars.insert(vars::AFFECTED, v);
-                            }
-                            Some(None) => {
-                                ctx.vars.remove(&vars::AFFECTED);
-                            }
-                            None => {}
-                        }
-                        evs.extend(recipients.iter().map(|r| (src, *r, n)));
-                    }
-                    let before = self.events.len();
-                    self.deal_damage_batch(evs, false);
-                    self.record_damaged(&srcs, before, ctx);
-                    // "The damage dealt this way": the total actually dealt to all the
-                    // recipients, as modified by replacement and prevention (CR 120.4b).
-                    ctx.set_prev_value(
-                        self.events[before.min(self.events.len())..]
-                            .iter()
-                            .map(|e| match e {
-                                Event::Damage { source, amount, .. } if srcs.contains(source) => {
-                                    *amount as i64
-                                }
-                                _ => 0,
-                            })
-                            .sum(),
-                    );
-                    // "The excess damage dealt this way" (CR 120.10).
-                    let from = before.min(self.events.len());
-                    let excess = crate::excess_damage::excess_in(&self.events[from..]);
-                    ctx.nums.insert(vars::EXCESS, excess);
-                }
+                let (srcs, evs) = self.damage_events(source, amount, to, ctx);
+                self.deal_and_record(&srcs, evs, ctx);
             }
             Effect::DealDamageExcess {
                 source,
@@ -2126,7 +2060,13 @@ impl Game {
                 // (interpretation `player-named-twice-draws-twice`).
                 let times = crate::draw_rules::times_named(self, who, ctx);
                 let mut expected = 0;
+                // A player who can't draw can't start to (CR 101.2, 121.3), nor can one with
+                // no cards to draw (CR 101.3), unless they chose to (`Effect::May`).
+                let mut started = false;
                 for p in players {
+                    started |= k > 0
+                        && crate::draw_rules::draws_left(self, p) != Some(0)
+                        && !self.player(p).library.is_empty();
                     let t = crate::draw_rules::times_of(&times, p);
                     expected += k * t;
                     drawn.extend(self.draw_cards(p, k * t));
@@ -2139,9 +2079,11 @@ impl Game {
                 // "Draw four cards. When you do, ...": done only if at least that many cards
                 // were drawn (a draw from an empty library or a draw replaced by something
                 // else isn't one, CR 614.6, 603.12), counting cards drawn by replacement
-                // effects ("draw two cards instead"). See The Royal Scions rulings. ("You
-                // may draw ... If you do" is about the choice: see `Effect::May`.)
-                ctx.prev_happened = k > 0 && total(self).saturating_sub(before) >= expected;
+                // effects ("draw two cards instead"). See The Royal Scions rulings. "If you
+                // do" asks whether the player started to draw (CR 118.12), or chose to
+                // ("you may draw": see `Effect::May`).
+                let event = k > 0 && total(self).saturating_sub(before) >= expected;
+                ctx.set_done(event, started);
                 ctx.set_prev_value(drawn.len() as i64);
                 ctx.set_var(
                     vars::REVEALED,
@@ -3415,6 +3357,135 @@ impl Game {
             .map(Entity::Object)
             .collect();
         ctx.set_var(vars::PHASED_OUT, now);
+    }
+
+    /// "~ deals 4 damage to any target and 2 damage to you": one instruction, whose damage is
+    /// dealt at the same time (`trigger_timing::deals_damage_together`), so a player it's
+    /// dealt to twice loses life once (register `damage-life-loss-per-source`). Whether `v`
+    /// is one.
+    fn deal_together(&mut self, v: &[Effect], ctx: &mut Ctx) -> bool {
+        if !crate::trigger_timing::deals_damage_together(v) {
+            return false;
+        }
+        let mut srcs: Vec<ObjectId> = Vec::new();
+        let mut evs = Vec::new();
+        for e in v {
+            if let Effect::DealDamage { source, amount, to } = e {
+                let (s, d) = self.damage_events(source, amount, to, ctx);
+                srcs.extend(
+                    s.into_iter()
+                        .filter(|x| !srcs.contains(x))
+                        .collect::<Vec<_>>(),
+                );
+                evs.extend(d);
+            }
+        }
+        ctx.reflexive_times = None;
+        ctx.only_started = false;
+        self.deal_and_record(&srcs, evs, ctx);
+        true
+    }
+
+    /// Whether the condition of "If [cond], [then]" holds. "When you do" (compiled as this
+    /// condition on a reflexive trigger) asks whether the action's event happened, not only
+    /// whether it was started (CR 603.12; Ajani, Nacatl Avenger's ruling).
+    pub(crate) fn if_holds(&self, cond: &Condition, then: &Effect, ctx: &mut Ctx) -> bool {
+        let done = ctx.prev_happened;
+        if ctx.only_started && is_reflexive(then) {
+            ctx.prev_happened = false;
+        }
+        let holds = self.eval_cond(cond, ctx);
+        ctx.prev_happened = done;
+        holds
+    }
+
+    /// The sources of a "[source] deals [amount] damage to [recipients]" instruction, and the
+    /// damage each would deal to each recipient.
+    fn damage_events(
+        &mut self,
+        source: &Sel,
+        amount: &Value,
+        to: &Sel,
+        ctx: &mut Ctx,
+    ) -> (Vec<ObjectId>, Vec<(ObjectId, Entity, u32)>) {
+        // "Each creature you control deals damage equal to its power to ...": every
+        // one of those objects deals its own damage, all at the same time (CR
+        // 120.2); the amount is evaluated for each of them (`vars::AFFECTED`).
+        let multi = matches!(source, Sel::All(_) | Sel::Union(_));
+        let srcs: Vec<ObjectId> = if multi {
+            let v = self.resolve_objects(source, ctx);
+            match source {
+                // "Equipped creature has '..., Unattach ~: It deals 1 damage ...'"
+                // (Razor Boomerang): the granter deals the damage even if it has
+                // left the battlefield, as it last existed there (CR 608.2h).
+                Sel::All(Filter::Objects(ids))
+                    if v.is_empty() && crate::granted_by::is_bound_granter(source) =>
+                {
+                    ids.clone()
+                }
+                _ => v,
+            }
+        } else if matches!(source, Sel::Var(_)) {
+            // "Create an X/X ... token. It deals X damage to you." with several
+            // tokens created (Anointed Procession): each of them deals the damage
+            // (Chainer's Torment's rulings).
+            self.resolve_objects(source, ctx)
+        } else {
+            self.damage_source(source, ctx).into_iter().collect()
+        };
+        // An object that has left isn't dealt damage (CR 400.7).
+        let recipients = self.resolve_sel(to, ctx);
+        let recipients = self.all_present_entities(recipients);
+        let mut evs = Vec::new();
+        for &src in &srcs {
+            // Only the several-sources form binds "its" (the compiler reads it
+            // as `vars::AFFECTED` there); a single source leaves the variables
+            // as they are.
+            let saved = multi.then(|| ctx.vars.insert(vars::AFFECTED, vec![Entity::Object(src)]));
+            let n = self.eval_value(amount, ctx).max(0) as u32;
+            match saved {
+                Some(Some(v)) => {
+                    ctx.vars.insert(vars::AFFECTED, v);
+                }
+                Some(None) => {
+                    ctx.vars.remove(&vars::AFFECTED);
+                }
+                None => {}
+            }
+            evs.extend(recipients.iter().map(|r| (src, *r, n)));
+        }
+        (srcs, evs)
+    }
+
+    /// Deals the damage `evs` from `srcs` at the same time, as one event (CR 120.4), and
+    /// records what was dealt for the instructions that follow.
+    fn deal_and_record(
+        &mut self,
+        srcs: &[ObjectId],
+        evs: Vec<(ObjectId, Entity, u32)>,
+        ctx: &mut Ctx,
+    ) {
+        if srcs.is_empty() {
+            return;
+        }
+        let before = self.events.len();
+        self.deal_damage_batch(evs, false);
+        self.record_damaged(srcs, before, ctx);
+        // "The damage dealt this way": the total actually dealt to all the
+        // recipients, as modified by replacement and prevention (CR 120.4b).
+        ctx.set_prev_value(
+            self.events[before.min(self.events.len())..]
+                .iter()
+                .map(|e| match e {
+                    Event::Damage { source, amount, .. } if srcs.contains(source) => *amount as i64,
+                    _ => 0,
+                })
+                .sum(),
+        );
+        // "The excess damage dealt this way" (CR 120.10).
+        let from = before.min(self.events.len());
+        let excess = crate::excess_damage::excess_in(&self.events[from..]);
+        ctx.nums.insert(vars::EXCESS, excess);
     }
 
     /// Records the objects that were actually dealt damage by `src` since event index

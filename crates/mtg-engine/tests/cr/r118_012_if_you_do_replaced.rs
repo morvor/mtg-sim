@@ -201,3 +201,289 @@ fn an_opponent_who_accepts_tempt_with_immortality_does_though_the_card_is_exiled
         assert_eq!(t.in_exile("Gray Ogre"), accepts);
     }
 }
+
+/// Makes `card` its owner's commander, in a Commander game.
+fn make_commander(t: &mut TestGame, card: ObjectId) {
+    t.g.config.variant = game::Variant::Commander;
+    t.g.obj_mut(card).is_commander = true;
+}
+
+/// P0 casts Planar Genesis with an extra pair of untapped Forests or none, `land` on top of
+/// the library above three Grizzly Bears, putting `land` onto the battlefield if `put`.
+/// Returns the game and the land's card.
+fn planar_genesis(land: &str, extra: usize, put: bool) -> (TestGame, ObjectId) {
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 1);
+    t.lands(P0, "Island", 1);
+    for _ in 0..3 {
+        t.library_top(P0, "Grizzly Bears");
+    }
+    let card = t.library_top(P0, land);
+    let spell = t.hand(P0, "Planar Genesis");
+    t.set_step(P0, Step::PrecombatMain);
+    t.cast(P0, spell).go();
+    t.lands(P0, "Forest", extra);
+    let taken = if put {
+        vec![Entity::Object(card)]
+    } else {
+        vec![]
+    };
+    t.answer_choose(P0, &taken);
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    (t, card)
+}
+
+#[test]
+fn planar_genesis_gives_no_card_for_a_land_that_replaces_its_own_entering() {
+    cr!("118.12", "614.6");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    supported("Planar Genesis");
+    // "You may put a land card from among them onto the battlefield tapped. If you don't, put
+    // a card from among them into your hand.": P0 chose to put the land, so gets no card,
+    // whether Lotus Vale's own effect puts it onto the battlefield (two untapped lands to
+    // sacrifice) or into the graveyard (none).
+    for (land, extra, put, zone, hand) in [
+        ("Forest", 0, true, Zone::Battlefield, 0),
+        ("Lotus Vale", 2, true, Zone::Battlefield, 0),
+        ("Lotus Vale", 0, true, Zone::Graveyard(P0), 0),
+        ("Forest", 0, false, Zone::Hand(P0), 1),
+    ] {
+        let what = format!("{land} {extra} {put}");
+        let (t, card) = planar_genesis(land, extra, put);
+        assert_eq!(t.hand_size(P0), hand, "{what}: {}", t.dump_log());
+        if put {
+            assert_eq!(t.zone(t.g.current(card)), zone, "{what}");
+        }
+    }
+}
+
+#[test]
+fn rulik_mons_makes_a_goblin_unless_a_card_got_onto_the_battlefield() {
+    cr!("614.6", "608.2c");
+    interp!("put-a-card-this-way-asks-where-it-went");
+    ruling!(
+        "Rulik Mons, Warren Chief",
+        "you may choose not to put it onto the battlefield this way. In that case, you will create a 1/1 red Goblin creature token."
+    );
+    supported("Rulik Mons, Warren Chief");
+    // "If you didn't put a card onto the battlefield this way, create a 1/1 red Goblin
+    // creature token.": none for a land that entered, Lotus Vale put there by its own effect
+    // included; one for a land declined, one that went to the graveyard (Lotus Vale with
+    // nothing to sacrifice), and one exiled instead (Dryad Arbor with Containment Priest).
+    for (land, lands, priest, yes, goblins) in [
+        ("Forest", 0, false, true, 0),
+        ("Forest", 0, false, false, 1),
+        ("Lotus Vale", 2, false, true, 0),
+        ("Lotus Vale", 0, false, true, 1),
+        ("Dryad Arbor", 0, false, true, 0),
+        ("Dryad Arbor", 0, true, true, 1),
+    ] {
+        let mut t = TestGame::new(2);
+        let rulik = t.battlefield(P0, "Rulik Mons, Warren Chief");
+        t.lands(P0, "Forest", lands);
+        if priest {
+            t.battlefield(P1, "Containment Priest");
+        }
+        let card = t.library_top(P0, land);
+        t.set_step(P0, Step::BeginningOfCombat);
+        t.answer_yes(P0, yes);
+        t.answer_yes(P0, yes);
+        t.attack(&[(rulik, Entity::Player(P1))], &[]);
+        t.resolve_all();
+        let what = format!("{land} {lands} {priest} {yes}");
+        assert_eq!(
+            t.named_on_battlefield("Goblin Token").len(),
+            goblins,
+            "{what}: {}",
+            t.dump_log()
+        );
+        assert_eq!(t.on_battlefield(t.g.current(card)), goblins == 0, "{what}");
+    }
+}
+
+#[test]
+fn a_commander_put_into_the_command_zone_wasnt_put_into_the_hand_this_way() {
+    cr!("903.9b", "614.6", "118.12", "603.12");
+    interp!("put-a-card-this-way-asks-where-it-went");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    // Adventure Awaits ("If you didn't put a card into your hand this way, draw a card."):
+    // P0 takes the commander from their library, then puts it into the command zone instead.
+    for command in [false, true] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", 2);
+        for _ in 0..6 {
+            t.library_top(P0, "Island");
+        }
+        let bears = t.library_top(P0, "Grizzly Bears");
+        make_commander(&mut t, bears);
+        let spell = t.hand(P0, "Adventure Awaits");
+        t.set_step(P0, Step::PrecombatMain);
+        t.answer_choose(P0, &[Entity::Object(bears)]);
+        t.answer_yes(P0, command);
+        t.cast(P0, spell).go();
+        t.resolve_all();
+        let zone = t.zone(t.g.current(bears));
+        assert_eq!(zone == Zone::Command, command, "{}", t.dump_log());
+        assert_eq!(t.hand_size(P0), 1, "{command}: {}", t.dump_log());
+        assert_eq!(t.in_hand(P0, "Island"), command, "drew a card");
+    }
+    // "Return target creature to its owner's hand": "If you do" holds either way, "When you
+    // do" only if it was returned there.
+    for (clause, command, life) in [
+        ("If you do", false, 23),
+        ("If you do", true, 23),
+        ("When you do", false, 23),
+        ("When you do", true, 20),
+    ] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        make_commander(&mut t, bears);
+        t.answer_yes(P0, command);
+        let text =
+            format!("Return target creature to its owner's hand. {clause}, you gain 3 life.");
+        cast_text(&mut t, &text, &[Entity::Object(bears)]);
+        let zone = t.zone(t.g.current(bears));
+        assert_eq!(zone == Zone::Command, command);
+        assert_eq!(t.life(P0), life, "{clause} {command}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_draw_replaced_by_underrealm_lich_was_started() {
+    cr!("118.12", "603.12", "121.4");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    supported("Underrealm Lich");
+    // "Draw a card. If you do, ..." with a card drawn, with Underrealm Lich replacing the
+    // draw ("instead look at the top three cards of your library, then put one into your
+    // hand and the rest into your graveyard"), and with a draw P0 can't make (Narset, Parter
+    // of Veils after a card drawn this turn).
+    for (clause, lich, life) in [
+        ("If you do", false, 23),
+        ("If you do", true, 23),
+        ("When you do", false, 23),
+        ("When you do", true, 20),
+    ] {
+        let mut t = TestGame::new(2);
+        if lich {
+            t.battlefield(P0, "Underrealm Lich");
+        }
+        for _ in 0..5 {
+            t.library_top(P0, "Island");
+        }
+        cast_text(
+            &mut t,
+            &format!("Draw a card. {clause}, you gain 3 life."),
+            &[],
+        );
+        assert_eq!(t.hand_size(P0), 1);
+        assert_eq!(t.life(P0), life, "{clause} {lich}: {}", t.dump_log());
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Narset, Parter of Veils");
+    t.library_top(P0, "Island");
+    t.library_top(P0, "Island");
+    for _ in 0..2 {
+        cast_text(&mut t, "Draw a card. If you do, you gain 3 life.", &[]);
+        assert_eq!(t.life(P0), 23, "only the first draw: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn do_this_only_once_each_turn_counts_a_replaced_action() {
+    cr!("603.2h", "118.12", "614.6");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    ruling!(
+        "Riveteers Ascendancy",
+        "Once you have chosen to return a creature to the battlefield, further instances of sacrificing creatures the same turn will not cause the ability to trigger."
+    );
+    supported("Riveteers Ascendancy");
+    supported("Irreverent Gremlin");
+    // Riveteers Ascendancy with P1's Containment Priest: the creature card P0 chose to
+    // return is exiled instead, and the second sacrifice doesn't trigger the ability.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Riveteers Ascendancy");
+    t.battlefield(P1, "Containment Priest");
+    let giants = [
+        t.battlefield(P0, "Hill Giant"),
+        t.battlefield(P0, "Hill Giant"),
+    ];
+    let first = t.graveyard(P0, "Grizzly Bears");
+    let second = t.graveyard(P0, "Grizzly Bears");
+    for (giant, bears) in giants.into_iter().zip([first, second]) {
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        t.answer_yes(P0, true);
+        t.g.sacrifice(giant, P0);
+        t.resolve_all();
+    }
+    assert_eq!(t.zone(t.g.current(first)), Zone::Exile, "{}", t.dump_log());
+    assert_eq!(t.zone(second), Zone::Graveyard(P0), "{}", t.dump_log());
+    // Irreverent Gremlin ("you may discard a card. If you do, draw a card. Do this only once
+    // each turn.") with Underrealm Lich replacing the draw: P0 discards once.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Irreverent Gremlin");
+    t.battlefield(P0, "Underrealm Lich");
+    for _ in 0..8 {
+        t.library_top(P0, "Island");
+    }
+    for _ in 0..3 {
+        t.hand(P0, "Swamp");
+    }
+    for _ in 0..2 {
+        t.answer_yes(P0, true);
+        t.enter(P0, "Grizzly Bears");
+        t.resolve_all();
+    }
+    let discarded = t.g.find_in_zone(Zone::Graveyard(P0), "Swamp").len();
+    assert_eq!(discarded, 1, "{}", t.dump_log());
+}
+
+#[test]
+fn when_you_do_after_the_human_became_an_angel_asks_about_the_sacrifice() {
+    cr!("603.12", "118.12");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    supported("Stensia Uprising");
+    // Stensia Uprising: "create a 1/1 red Human creature token. Then if you control exactly
+    // thirteen permanents, you may sacrifice this enchantment. When you do, it deals 7
+    // damage to any target.": Divine Visitation makes the Human an Angel, which says nothing
+    // about the sacrifice.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Stensia Uprising");
+    t.battlefield(P0, "Divine Visitation");
+    t.lands(P0, "Forest", 10);
+    t.set_step(P0, Step::PostcombatMain);
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.advance_to_step(Step::End);
+    t.resolve_all();
+    assert_eq!(
+        t.named_on_battlefield("Angel Token").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
+    assert_eq!(t.life(P1), 13, "{}", t.dump_log());
+}
+
+#[test]
+fn a_commander_shuffled_into_its_owners_library_was_done_though_it_went_elsewhere() {
+    cr!("118.12", "603.12", "903.9b");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    for (clause, command, life) in [
+        ("If you do", false, 23),
+        ("If you do", true, 23),
+        ("When you do", false, 23),
+        ("When you do", true, 20),
+    ] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        make_commander(&mut t, bears);
+        t.answer_yes(P0, command);
+        let text =
+            format!("Shuffle target creature into its owner's library. {clause}, you gain 3 life.");
+        cast_text(&mut t, &text, &[Entity::Object(bears)]);
+        let zone = t.zone(t.g.current(bears));
+        assert_eq!(zone == Zone::Command, command);
+        assert_eq!(t.life(P0), life, "{clause} {command}: {}", t.dump_log());
+    }
+}

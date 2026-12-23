@@ -2767,7 +2767,23 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   one, so the controller can then pick an opponent who can't.
 - **Left by user-decisions-dec23-a** (Dec 23):
   - A battle *leaving* the battlefield is judged by its controller in a game with a limited range of influence, not
-    also through its protector (CR 801.2d); the user's answer covers entering only (S, no card needs it).
+    also through its protector (CR 801.2d); the user's answer covers entering only (S; Super Shredder, Last Laugh,
+    Liability, Kothophed, Soul Hoarder, Patron of the Nezumi, Warped Devotion, The War Doctor).
+  - "Do this only once each turn" (603.2h) is recorded from the last instruction's outcome (`stack.rs`,
+    `DONE_ONCE`), not from the "you may" or payment: Amzu, Swarm's Hunger with mana value 0 cards makes three
+    Insects in a turn, G'raha Tia, Scion Reborn with Lotus Petals three Heroes, and Lucy MacLean targeting its
+    controller acts again (S-M).
+  - A later instruction overwrites whether the earlier one was done: Fiery Encore with Underrealm Lich discards a
+    nonland card and deals no damage (also Torrent Sculptor // Flamethrower Sonata, Summon: Kujata) (S-M).
+  - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
+    and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
+    (register `put-a-card-this-way-asks-where-it-went`) (S).
+  - Long River Lurker's "If you do, return it" is compiled outside its delayed trigger: the exiled creature never
+    returns (S).
+  - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
+    kinds of tokens created together (`for_each_events.rs`), an instruction between a replaced action and "When you
+    do" (the reflexive ability triggers), and "You may draw a card. When you do" when Notion Thief's controller
+    drew instead.
   - Printed "As ~ enters, it becomes a copy ... until end of turn" and "you may have ~ enter as a copy ... If you do"
     abilities compiled with `self_replacement: true` (`r707_becomes_copy.rs`, `copies_5.rs`, `etb_choices_others.rs`)
     apply before Gather Specimens, against its ruling ("applied before any other replacement effects that would also

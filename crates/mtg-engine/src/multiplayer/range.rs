@@ -361,6 +361,9 @@ impl Unnamed {
 ///   condition names its controller ("enters under an opponent's control"); a battle is
 ///   within range through its protector too, CR 801.2d
 ///   (`entering-event-includes-its-controller-for-range`).
+/// * A permanent becoming tapped, being turned face up, having counters removed or being
+///   lost control of: the permanent alone, not the player who did it, unless the condition
+///   names that player ("whenever you tap ...": the `PlayerMatches` below).
 ///
 /// Likewise for alternatives of them and qualifiers that don't name another party
 /// ("attacks or blocks", "for the first time each turn", "during your turn"). A qualifier
@@ -395,6 +398,15 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
             ..
         } => Unnamed {
             player: !names_a_controller(f),
+            others: false,
+        },
+        // (The player is the one who tapped it, turned it face up or removed the counters, or
+        // who gained control of it.)
+        T::BecomesTapped(_)
+        | T::CountersRemoved { .. }
+        | T::TurnedFaceUp(_)
+        | T::LoseControl(_) => Unnamed {
+            player: true,
             others: false,
         },
         // (The outermost list's index: a list inside an alternative needs every one.)

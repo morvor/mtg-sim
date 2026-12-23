@@ -2281,6 +2281,7 @@ impl Game {
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
             Condition::PrevHappened => ctx.prev_happened,
+            Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
             Condition::PrevAffectedAny => !ctx.prev_affected.is_empty(),
             Condition::CastFrom(z) => self

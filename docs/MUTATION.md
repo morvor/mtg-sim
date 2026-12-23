@@ -4918,7 +4918,7 @@ Found, not fixed (for the user):
   condition. For an ability about another player it matters at any ranges (the review): P0's
   Grievous Wound on P1 doesn't trigger when P2's Grizzly Bears (P2 out of P0's range, P1 within
   P2's) deal P1 combat damage, and does when P0's own do
-  (`a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound`).
+  (`a_player_dealt_damage_by_a_source_out_of_range_grievous_wound`, renamed when the user switched the reading on Dec 23).
 - The ante cards' ownership exchanges leave the card's former owner as its controller outside
   the battlefield (out of scope; harmless while the owner is what's judged there).
 

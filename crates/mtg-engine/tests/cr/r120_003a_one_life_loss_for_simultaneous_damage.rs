@@ -150,3 +150,33 @@ fn each_player_dealt_damage_at_the_same_time_loses_life_on_their_own() {
     }
     assert_eq!(t.life(P0), 24);
 }
+
+#[test]
+fn one_sentence_dealing_a_player_damage_twice_makes_them_lose_life_once() {
+    cr!("120.3a", "120.4d", "608.2c");
+    interp!("damage-life-loss-per-source");
+    // Psionic Blast ("deals 4 damage to any target and 2 damage to you") at yourself: 6 life
+    // lost at once, for which Vilis, Broker of Blood ("Whenever you lose life, draw that many
+    // cards.") triggers once. At P1, each player loses life once. Two sentences are two
+    // instructions.
+    supported("Psionic Blast");
+    supported("Vilis, Broker of Blood");
+    for (target, mine, theirs) in [(P0, vec![6], vec![]), (P1, vec![2], vec![4])] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Vilis, Broker of Blood");
+        t.lands(P0, "Island", 3);
+        for _ in 0..8 {
+            t.library_top(P0, "Island");
+        }
+        let blast = t.hand(P0, "Psionic Blast");
+        t.set_step(P0, Step::PrecombatMain);
+        t.cast(P0, blast).target(target).go();
+        t.resolve();
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "one Vilis trigger: {}", t.dump_log());
+        t.resolve_all();
+        assert_eq!(losses(&t, P0), mine);
+        assert_eq!(losses(&t, P1), theirs);
+        assert_eq!(t.hand_size(P0), mine[0] as usize);
+    }
+}

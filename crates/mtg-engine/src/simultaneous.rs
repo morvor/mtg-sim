@@ -1052,7 +1052,7 @@ fn plan(
             then,
             otherwise,
         } => {
-            if g.eval_cond(cond, ctx) {
+            if g.if_holds(cond, then, ctx) {
                 plan(g, then, ctx, p, earlier)
             } else {
                 // An instruction whose condition didn't hold wasn't done (as in

@@ -117,3 +117,69 @@ fn river_of_tears_counts_a_land_played_wherever_it_ended_up() {
         );
     }
 }
+
+#[test]
+fn a_land_that_cant_enter_the_battlefield_cant_be_played() {
+    cr!("101.2", "614.17", "701.18a");
+    interp!("land-play-replaced-into-another-zone");
+    ruling!(
+        "Soulless Jailer",
+        "Putting a permanent card onto the battlefield from a graveyard is an impossible action while Soulless Jailer is on the battlefield."
+    );
+    ruling!(
+        "Grafdigger's Cage",
+        "Players can still play lands from graveyards or libraries if an effect allows them to do so."
+    );
+    // P0 has Crucible of Worlds ("You may play lands from your graveyard.") and Horn of
+    // Greed. A land that can't enter from the graveyard isn't offered and can't be played:
+    // nothing triggers, and the turn's land play is still available. Grafdigger's Cage stops
+    // creature cards only (Dryad Arbor).
+    for (hoser, land, ok) in [
+        ("Grizzly Bears", "Forest", true),
+        ("Soulless Jailer", "Forest", false),
+        ("Grafdigger's Cage", "Forest", true),
+        ("Grafdigger's Cage", "Dryad Arbor", false),
+        ("Worms of the Earth", "Forest", false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Crucible of Worlds");
+        t.battlefield(P0, "Horn of Greed");
+        t.battlefield(P1, hoser);
+        t.library_top(P0, "Island");
+        let card = t.graveyard(P0, land);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.g.recompute();
+        let what = format!("{hoser} {land}");
+        let offered = format!("{:?}", t.g.legal_actions(P0)).contains("PlayLand");
+        assert_eq!(offered, ok, "{what}");
+        assert_eq!(t.play_land(P0, card).is_ok(), ok, "{what}");
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(t.g.current(card)), ok, "{what}");
+        assert_eq!(t.hand_size(P0), ok as usize, "{what}: Horn of Greed");
+        assert_eq!(t.g.players[0].lands_played_this_turn, ok as u32, "{what}");
+    }
+}
+
+#[test]
+fn djinn_of_wishes_exiles_a_land_that_cant_enter() {
+    cr!("101.2", "614.17", "118.12");
+    interp!("land-play-replaced-into-another-zone");
+    // "Reveal the top card of your library. You may play that card without paying its mana
+    // cost. If you don't, exile it.": Dryad Arbor can't be put onto the battlefield from the
+    // library with Grafdigger's Cage, so it isn't played.
+    for cage in [false, true] {
+        let mut t = TestGame::new(2);
+        let djinn = t.enter(P0, "Djinn of Wishes");
+        t.lands(P0, "Island", 4);
+        if cage {
+            t.battlefield(P1, "Grafdigger's Cage");
+        }
+        let card = t.library_top(P0, "Dryad Arbor");
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.answer_yes(P0, true);
+        t.activate(P0, djinn, 0, &[]).unwrap();
+        t.resolve_all();
+        let zone = if cage { Zone::Exile } else { Zone::Battlefield };
+        assert_eq!(t.zone(t.g.current(card)), zone, "{cage}: {}", t.dump_log());
+    }
+}

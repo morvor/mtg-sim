@@ -726,3 +726,54 @@ fn one_or_more_creatures_leaving_are_each_judged_as_they_last_existed() {
     t.resolve_all();
     assert_eq!(t.g.player(P0).counter("experience"), 1);
 }
+
+#[test]
+fn becoming_tapped_ignores_a_player_out_of_range_who_tapped_it() {
+    cr!("801.7");
+    interp!("range-damage-received-events");
+    supported("Royal Decree");
+    supported("Cryoshatter");
+    // P1's Mountain and enchanted creature are within P0's range; P2, who taps them with
+    // Icy Manipulator, isn't. "Whenever a ... Mountain ... becomes tapped" (Royal Decree) and
+    // "When enchanted creature becomes tapped" (Cryoshatter) name the permanent alone.
+    for tapper in [P1, P2] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Royal Decree");
+        let bears = bear_of(&mut t, P1);
+        let aura = t.battlefield(P0, "Cryoshatter");
+        assert!(t.g.attach(aura, Entity::Object(bears)));
+        let mountain = t.battlefield(P1, "Mountain");
+        t.g.recompute();
+        for what in [mountain, bears] {
+            let icy = t.battlefield(tapper, "Icy Manipulator");
+            t.lands(tapper, "Island", 1);
+            t.set_step(tapper, Step::PrecombatMain);
+            t.activate(tapper, icy, 0, &[Entity::Object(what)]).unwrap();
+            t.resolve_all();
+        }
+        assert_eq!(t.life(P1), 19, "{tapper:?}: {}", t.dump_log());
+        assert!(!t.on_battlefield(bears), "{tapper:?}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn dealt_at_least_some_damage_ignores_a_source_out_of_range() {
+    cr!("801.7");
+    interp!("range-damage-received-events");
+    // "Whenever enchanted creature is dealt 3 or more damage" on P1's creature, dealt 2 and
+    // then 3 damage by a creature of P2's, out of P0's range: the amount names no one.
+    let mut t = ranged(5, 1);
+    let bears = bear_of(&mut t, P1);
+    p0_aura(&mut t, "is dealt 3 or more damage", 1, bears);
+    let giant = t.battlefield(P2, "Hill Giant");
+    t.g.deal_damage(giant, Entity::Object(bears), 2, false);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
+    let mut t = ranged(5, 1);
+    let bears = bear_of(&mut t, P1);
+    p0_aura(&mut t, "is dealt 3 or more damage", 1, bears);
+    let giant = t.battlefield(P2, "Hill Giant");
+    t.g.deal_damage(giant, Entity::Object(bears), 3, false);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+}
