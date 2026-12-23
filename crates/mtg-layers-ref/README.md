@@ -3,7 +3,9 @@
 A second, independent implementation of how continuous effects determine object
 characteristics in Magic: The Gathering — Comprehensive Rules **613** (with 611, 612, 205,
 208, 305.6–305.7, 604.3, 702.26, 707 and 708 where they feed it), using the CR effective
-2026-09-25 in `data/comprehensive-rules.txt`.
+2026-11-06 in `data/comprehensive-rules.txt`. The subtype lists (`src/subtype_lists.rs`) are
+generated from 205.3g–205.3q (planar types left out); `tests/subtype_lists.rs` checks them
+against the CR in `data/` and says how to regenerate them after an update.
 
 ## Purpose
 
@@ -62,7 +64,8 @@ copiable, 707.6).
 **`Characteristics`**: `name`, `mana_cost` (`{2}{W}{W}`), `color_indicator`, `colors` (if
 absent: from mana cost and color indicator), `card_types`, `subtypes`, `supertypes`,
 `abilities`, `power`, `toughness`, `loyalty`, `defense`, `flip` (the alternative half of a
-flip card). Absent `name`/`mana_cost` mean "none".
+flip card). Absent `name`/`mana_cost` mean "none". Power and toughness that are part of an
+ability (a station card's, 208.3, 722.2) belong to that ability's effect, not here.
 
 **`Ability`**: `name` (identity for "loses X"/"can't have X"/`has_ability`; compared ignoring
 case), `text` (informational; rewritten by text-changing effects), `effects`: the continuous
@@ -663,7 +666,9 @@ reach, and a few custom behaviors.
 `cargo test -p mtg-layers-ref`. Every example of CR 613 and of 707 that concerns
 characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with `ruling!`
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
-`cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`, and
+`cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`,
+`subtype_lists.rs` (the lists of 205.3 and what depends on them), `cr_lists.rs` (the crate's
+other copies of lists the CR gives: keyword counters, card types, ...), and
 `vocabulary.rs` (the constructs added by nversion-layers-3, each on real cards with the
 rules and rulings it follows).
 

@@ -1471,7 +1471,8 @@ fn colors_creature_types_and_mana_values_among_objects() {
     // 1 (Goblin), 4 (Colossus): three different ones.
     assert_eq!(out.o("ring").pt(), Some((3, 1)));
     // "+1/+0 for each creature type among creatures you control": with a changeling, each
-    // of the 324 creature types of CR 205.3m; without one, the Goblin Berserker's two.
+    // of the creature types of CR 205.3m (`subtype_lists.rs` checks how many); without one,
+    // the Goblin Berserker's two.
     let types_among = |with_changeling: bool| {
         let mut objects = vec![perm("goblin", 1, raging_goblin())];
         if with_changeling {
@@ -1496,7 +1497,8 @@ fn colors_creature_types_and_mana_values_among_objects() {
         out.o("goblin").pt()
     };
     assert_eq!(types_among(false), Some((3, 1)));
-    assert_eq!(types_among(true), Some((325, 1)));
+    let all = mtg_layers_ref::subtype_lists::CREATURE_TYPES.len() as i64;
+    assert_eq!(types_among(true), Some((1 + all, 1)));
 }
 
 #[test]
