@@ -183,7 +183,8 @@ impl Game {
             .is_some_and(|c| c.had_to_attack.contains(&id))
     }
 
-    /// Restrictions from statics and resolved effects, with their contexts.
+    /// Restrictions from statics ([`Game::cant_effects`]) and resolved effects, with their
+    /// contexts.
     pub fn all_restrictions(
         &self,
     ) -> Vec<(
@@ -198,8 +199,7 @@ impl Game {
             Restriction,
             Option<Vec<ObjectId>>,
         )> = self
-            .statics
-            .restrictions
+            .cant_effects()
             .iter()
             .map(|(s, c, r)| (Some(*s), *c, r.clone(), None))
             .collect();

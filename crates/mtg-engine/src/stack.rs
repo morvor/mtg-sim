@@ -1968,10 +1968,7 @@ impl Game {
                     Some(controller),
                 );
             }
-            // The permanent it became, also one its own effect put there ("If you do, put
-            // this artifact onto the battlefield", Mox Diamond).
-            let new = res.unwrap_or_else(|| self.current(id));
-            if new != id && self.is_in_zone(new, Zone::Battlefield) {
+            if let Some(new) = res {
                 // CR 607.2q: cards exiled to pay its cost are exiled with the permanent.
                 for c in &si.cast.cost_objects {
                     let now = self.current(*c);

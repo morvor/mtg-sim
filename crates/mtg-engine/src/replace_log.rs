@@ -111,6 +111,9 @@ pub struct ObjSnap {
     pub controller: u8,
     /// "battlefield", "graveyard", "library", "hand", "stack", "exile", "command", ...
     pub zone: String,
+    /// It has left that zone, or is phased out: the source of an effect or of damage, as it
+    /// last existed there.
+    pub gone: bool,
     pub token: bool,
     pub types: Vec<String>,
     pub subtypes: Vec<String>,
@@ -1165,6 +1168,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         owner: o.owner.0,
         controller: o.controller.0,
         zone: zone_name(o.zone),
+        gone: o.next.is_some() || o.phased_out,
         token: matches!(o.kind, crate::object::ObjKind::Token),
         types: c.card_types.iter().map(lower).collect(),
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),

@@ -18,7 +18,7 @@ use super::*;
 /// ("Non-Human Werewolves you control can't transform") or a rules effect of a resolved
 /// spell or ability.
 pub fn cant_transform(g: &Game, id: ObjectId) -> bool {
-    g.statics.restrictions.iter().any(|(s, c, r)| match r {
+    g.cant_effects().iter().any(|(s, c, r)| match r {
         Restriction::CantTransform(f) => g.matches(id, f, &Ctx::new(Some(*s), *c)),
         _ => false,
     }) || g.rule_effects.iter().any(|e| match &e.restriction {

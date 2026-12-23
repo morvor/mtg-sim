@@ -94,6 +94,19 @@ impl Game {
                         r.then.extend(v[i + 1..].iter().cloned());
                         break;
                     }
+                    // CR 614.6: what follows "put this land onto the battlefield", by the
+                    // effect replacing its entering, waits until it has entered with the
+                    // others entering at the same time (`ZoneState::entering_instead`).
+                    if matches!(self.zones.entering_instead, Some((_, Some(_)))) {
+                        if let rest @ [_, ..] = &v[i + 1..] {
+                            let mut then = ctx.clone();
+                            then.repl_applied =
+                                self.repl_context.last().cloned().unwrap_or_default();
+                            self.post_replacement_effects
+                                .push((then, Effect::Seq(rest.to_vec())));
+                        }
+                        break;
+                    }
                     // CR 701.3d: what was attached to an object this instruction moved
                     // became unattached as it left, before the next instruction.
                     crate::attach::detach_orphans(self);

@@ -70,7 +70,7 @@ pub struct EtbInfo {
     /// 707.2; a face-down Body Double is then a face-down Vesuvan Shapeshifter).
     pub earlier_copies: Vec<(ObjectId, Box<Characteristics>, Vec<Modification>, u32)>,
     /// The copy effect it enters with has it enter tapped ("enter tapped as a copy of",
-    /// Vesuva): part of that effect ([`EtbInfo::kept_by_instead`]).
+    /// Vesuva): part of that effect ([`EtbInfo::put_by_instead`]).
     pub tapped_as_copy: bool,
     /// Modifications to its copiable values from "as this enters" abilities that set
     /// power and toughness (CR 707.2), applied after any copy effect it enters with.
@@ -132,57 +132,45 @@ impl EtbInfo {
         }
     }
 
-    /// What stays of how it would enter once an effect has replaced that with instructions
-    /// that put it onto the battlefield themselves ("If this artifact would enter, you may
-    /// discard a land card instead. If you do, put this artifact onto the battlefield", Mox
-    /// Diamond):
-    /// - how it was cast: it's the permanent the resolving spell becomes (CR 608.3a, 400.7d);
-    /// - the copy effect it would enter with, alone. The ability of the permanent copied
-    ///   applies because it would enter as that copy (CR 614.12, 616.1c), and what the
-    ///   ability puts there is that copy (register
+    /// How it enters once an effect has replaced how it would (`self`) with instructions
+    /// that put it onto the battlefield as `put` has it ("If this artifact would enter, you
+    /// may discard a land card instead. If you do, put this artifact onto the battlefield",
+    /// Mox Diamond). It's still the permanent it would have been:
+    /// - the one the resolving spell becomes (`cast`, CR 608.3a, 400.7d), with the same face
+    ///   up;
+    /// - the one the spell or ability that was to put it there finds, and says what it is
+    ///   (`with_mods`: "It's a 1/1 Spirit creature with flying in addition to its other
+    ///   types", Excava, the Risen Past; CR 400.7j, 611.2e);
+    /// - the copy it would enter as, or become as it enters (`as_enters_effects`: Cursed
+    ///   Mirror). The ability of the permanent copied applies because of that copy effect (CR
+    ///   614.12, 616.1c), and what the ability puts there is that copy (register
     ///   `copy-effect-stays-through-the-copys-own-instead`).
-    fn kept_by_instead(&self) -> EtbInfo {
-        let kept = EtbInfo {
-            cast: self.cast.clone(),
-            ..Default::default()
+    ///
+    /// How the replaced event had it enter (tapped, with counters) goes with that event
+    /// (register `own-instead-puts-it-onto-the-battlefield-without-the-rest`).
+    fn put_by_instead(self, put: EtbInfo) -> EtbInfo {
+        let put = EtbInfo {
+            cast: self.cast,
+            face: self.face,
+            transformed: self.transformed,
+            with_mods: self.with_mods.or(put.with_mods),
+            as_enters_effects: self.as_enters_effects,
+            ..put
         };
         if self.copy_of.is_none() {
-            return kept;
+            return put;
         }
         EtbInfo {
-            tapped: self.tapped && self.tapped_as_copy,
+            tapped: put.tapped || self.tapped && self.tapped_as_copy,
             tapped_as_copy: self.tapped_as_copy,
             copy_of: self.copy_of,
-            copy_exceptions: self.copy_exceptions.clone(),
-            copy_extras: self.copy_extras.clone(),
-            copy_values: self.copy_values.clone(),
+            copy_exceptions: self.copy_exceptions,
+            copy_extras: self.copy_extras,
+            copy_values: self.copy_values,
             copy_effect: self.copy_effect,
-            earlier_copies: self.earlier_copies.clone(),
-            ..kept
+            earlier_copies: self.earlier_copies,
+            ..put
         }
-    }
-
-    /// Enters with what an effect that replaced its entering kept of it
-    /// ([`EtbInfo::kept_by_instead`]): `kept`'s copy effect, unless it already enters as a
-    /// copy, and how it was cast.
-    pub(crate) fn enter_with(&mut self, kept: EtbInfo) {
-        if self.cast.is_none() {
-            self.cast = kept.cast;
-        }
-        if self.copy_of.is_some() || kept.copy_of.is_none() {
-            return;
-        }
-        *self = EtbInfo {
-            tapped: self.tapped || kept.tapped,
-            tapped_as_copy: kept.tapped_as_copy,
-            copy_of: kept.copy_of,
-            copy_exceptions: kept.copy_exceptions,
-            copy_extras: kept.copy_extras,
-            copy_values: kept.copy_values,
-            copy_effect: kept.copy_effect,
-            earlier_copies: kept.earlier_copies,
-            ..std::mem::take(self)
-        };
     }
 
     /// The copiable values it enters copying from `src` (its `copy_of`): those fixed as
@@ -1114,7 +1102,11 @@ impl Game {
                 _ => None,
             };
             sources.retain(|(s, _, a, _)| {
-                Some(*s) == own || batch.iter().any(|b| b.0 == *s && b.3.uid == a.uid)
+                Some(*s) == own
+                    || batch
+                        .replacements
+                        .iter()
+                        .any(|b| b.0 == *s && b.3.uid == a.uid)
             });
         }
         if let ReplEvent::Move(m) = ev {
@@ -1244,7 +1236,7 @@ impl Game {
         // another: the other's effect still applies to the creatures dying at the same
         // time, as Kalitas's ruling has it for a Kalitas dying with them).
         if let Some(batch) = &self.zones.batch_statics {
-            for (s, c, _, a, d) in batch {
+            for (s, c, _, a, d) in &batch.replacements {
                 if !self.is_live(*s)
                     && !sources
                         .iter()
@@ -1797,7 +1789,7 @@ impl Game {
                     return true;
                 }
             } else if let Some(zone) = self.obj(m.obj).zone.kind() {
-                let any = self.statics.restrictions.iter().any(
+                let any = self.cant_effects().iter().any(
                     |(_, _, r)| matches!(r, Restriction::CantEnterFrom { zones, .. } if zones.contains(&zone)),
                 ) || self.rule_effects.iter().any(
                     |e| matches!(&e.restriction, Restriction::CantEnterFrom { zones, .. } if zones.contains(&zone)),
@@ -1807,7 +1799,7 @@ impl Game {
                 }
             }
         }
-        let any = self.statics.restrictions.iter().any(|(_, _, r)| {
+        let any = self.cant_effects().iter().any(|(_, _, r)| {
             matches!(
                 r,
                 Restriction::CantEnter(_) | Restriction::CantEnterBattlefield(_)
@@ -1823,7 +1815,7 @@ impl Game {
         }
         self.with_hypothetical_entry(m, |g| {
             let id = m.obj;
-            g.statics.restrictions.iter().any(|(s, c, r)| match r {
+            g.cant_effects().iter().any(|(s, c, r)| match r {
                 Restriction::CantEnter(f) | Restriction::CantEnterBattlefield(f) => {
                     g.matches(id, f, &Ctx::new(Some(*s), *c))
                 }
@@ -3162,31 +3154,30 @@ impl Game {
                     // seven cards") is part of the event (CR 614.6).
                     let (first, rest) = crate::draw_rules::split_at_draws(*effect);
                     if let Some(first) = first {
-                        self.repl_context.push(applied.to_vec());
-                        self.rider_scope(|g| g.exec(&first, &mut c));
-                        self.repl_context.pop();
+                        self.exec_replacing(&first, &mut c, applied);
                     }
                     c.repl_applied = applied.to_vec();
                     self.post_replacement_effects.push((c, rest));
                     return vec![];
                 }
-                self.repl_context.push(applied.to_vec());
-                // "If you do, put this artifact onto the battlefield": as the permanent the
-                // spell becomes, and the copy it would enter as (`EtbInfo::kept_by_instead`).
-                let kept = match &ev {
-                    ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                        Some((m.obj, Box::new(m.etb.kept_by_instead())))
-                    }
+                let entering = match &ev {
+                    ReplEvent::Move(m) if m.to == Zone::Battlefield => Some((m.obj, None)),
                     _ => None,
                 };
-                let outer = std::mem::replace(&mut self.zones.entering_instead, kept);
-                // The instructions effects applied earlier left for after the modified
-                // event wait for it: the events these instructions cause (Heart of
-                // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
-                self.rider_scope(|g| g.exec(&effect, &mut c));
-                self.zones.entering_instead = outer;
-                self.repl_context.pop();
-                vec![]
+                let outer = std::mem::replace(&mut self.zones.entering_instead, entering);
+                self.exec_replacing(&effect, &mut c, applied);
+                let entering = std::mem::replace(&mut self.zones.entering_instead, outer);
+                // "If you do, put this land onto the battlefield": that's how it enters now,
+                // with the others entering at the same time.
+                match (ev, entering) {
+                    (ReplEvent::Move(m), Some((_, Some(put)))) => {
+                        vec![ReplEvent::Move(MoveEv {
+                            etb: m.etb.put_by_instead(*put),
+                            ..m
+                        })]
+                    }
+                    _ => vec![],
+                }
             }
             (ReplacementAction::Also(effect), ev) => {
                 let mut c = ctx.clone();
@@ -3195,6 +3186,30 @@ impl Game {
                 vec![ev]
             }
             (_, ev) => vec![ev],
+        }
+    }
+
+    /// Carries out the instructions that replace an event as their effect applies to it,
+    /// after the effects `applied` to it so far. The instructions effects applied earlier
+    /// left for after the modified event wait for it: the events these cause (Heart of
+    /// Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
+    ///
+    /// What they do is one event, however many things that is: the static effects that
+    /// existed before it apply to all of it (CR 614.4), also one whose source it moves.
+    /// Thalia, Heretic Cathar, exiled for Kalitas, Traitor of Ghet, has the Zombie created
+    /// for her enter tapped (register `replacing-instructions-run-as-the-effect-applies`).
+    /// Not for instructions that draw cards: the draws come one at a time after what's
+    /// before them (CR 121.7), so the effects there by then apply to each (Blood
+    /// Scrivener's "while you have no cards in hand", once Chains of Mephistopheles had
+    /// its player discard their last card).
+    fn exec_replacing(&mut self, effect: &Effect, c: &mut Ctx, applied: &[ReplKey]) {
+        let outer_statics =
+            (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
+        self.repl_context.push(applied.to_vec());
+        self.rider_scope(|g| g.exec(effect, c));
+        self.repl_context.pop();
+        if let Some(outer) = outer_statics {
+            self.zones.batch_statics = outer;
         }
     }
 

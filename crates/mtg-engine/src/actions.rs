@@ -49,7 +49,19 @@ impl Game {
 
     /// Moves several objects simultaneously. Returns, for each proposed move, the new id
     /// of that object after the (possibly replaced) move.
-    pub fn move_objects(&mut self, moves: Vec<MoveEv>) -> Vec<Option<ObjectId>> {
+    pub fn move_objects(&mut self, mut moves: Vec<MoveEv>) -> Vec<Option<ObjectId>> {
+        // "If you do, put this land onto the battlefield", by the effect replacing its
+        // entering: that event goes on as modified, so it enters with the others entering at
+        // the same time (`ZoneState::entering_instead`).
+        if let Some((o, put)) = &mut self.zones.entering_instead {
+            let own = |m: &MoveEv| m.obj == *o && m.to == Zone::Battlefield;
+            if let Some(i) = moves.iter().position(own) {
+                *put = Some(Box::new(moves.remove(i).etb));
+                let mut out = self.move_objects(moves);
+                out.insert(i, None);
+                return out;
+            }
+        }
         for m in &moves {
             // (Or a newly created object that hasn't been put anywhere yet, `can_move`.)
             if !self.is_new_object(m.obj) {
@@ -64,13 +76,6 @@ impl Game {
             .into_iter()
             .map(|mut m| {
                 m.to = crate::zones::owners_zone(self, m.obj, m.to);
-                // One whose own ability puts it onto the battlefield enters as the copy it
-                // would have entered as, and was cast (`ZoneState::entering_instead`).
-                if let Some((o, kept)) = &self.zones.entering_instead {
-                    if *o == m.obj && m.to == Zone::Battlefield {
-                        m.etb.enter_with((**kept).clone());
-                    }
-                }
                 m
             })
             .collect();
@@ -299,7 +304,7 @@ impl Game {
     /// object as it would exist on the battlefield (CR 614.17d).
     pub fn cant_enter_battlefield(&self, obj: ObjectId) -> bool {
         self.cant_enter_from_its_zone(obj)
-            || self.statics.restrictions.iter().any(|(s, c, r)| match r {
+            || self.cant_effects().iter().any(|(s, c, r)| match r {
                 Restriction::CantEnterBattlefield(f) | Restriction::CantEnter(f) => {
                     self.matches(obj, f, &Ctx::new(Some(*s), *c))
                 }
@@ -326,8 +331,7 @@ impl Game {
             }
             _ => false,
         };
-        self.statics
-            .restrictions
+        self.cant_effects()
             .iter()
             .any(|(s, c, r)| check(r, &Ctx::new(Some(*s), *c)))
             || self.rule_effects.iter().any(|e| {
@@ -1308,6 +1312,11 @@ impl Game {
     }
 
     fn run_post_replacement_effects_queue(&mut self) {
+        // They come after the event (CR 121.7, 615.5), so the effects there by then apply to
+        // them, not those kept for the event (`Game::open_batch_statics`): a Nefarious Lich
+        // that Lich's Mirror shuffled into the library doesn't replace the life gained as
+        // "your life total becomes 20".
+        let statics = self.zones.batch_statics.take();
         let mut batch = std::collections::VecDeque::new();
         loop {
             let floor = self.rider_floor.min(self.post_replacement_effects.len());
@@ -1337,6 +1346,7 @@ impl Game {
                 self.repl_context.pop();
             }
         }
+        self.zones.batch_statics = statics;
     }
 
     // ------------------------------------------------------------------
@@ -2204,8 +2214,7 @@ impl Game {
                 _ => false,
             }
         };
-        self.statics
-            .restrictions
+        self.cant_effects()
             .iter()
             .any(|(s, c, r)| check(r, &Ctx::new(Some(*s), *c)))
             || self
@@ -2735,16 +2744,7 @@ impl Game {
     /// token on the battlefield (if it got there).
     fn enter_tokens(&mut self, moves: Vec<(PlayerId, MoveEv)>) -> Vec<Option<ObjectId>> {
         let (controllers, moves): (Vec<PlayerId>, Vec<MoveEv>) = moves.into_iter().unzip();
-        let tokens: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
-        let mut entered = self.move_objects(moves);
-        for (e, token) in entered.iter_mut().zip(tokens) {
-            // One its own ability put there ("If you do, put this artifact onto the
-            // battlefield", a copy of Mox Diamond) was created too.
-            let now = self.current(token);
-            if e.is_none() && now != token && self.is_in_zone(now, Zone::Battlefield) {
-                *e = Some(now);
-            }
-        }
+        let entered = self.move_objects(moves);
         for (controller, new) in controllers.into_iter().zip(&entered) {
             if let Some(new) = *new {
                 *self.history.tokens_created.entry(controller).or_insert(0) += 1;

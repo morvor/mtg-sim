@@ -11,7 +11,7 @@
 //! damage and destructions by nversion-replacement-4 (Kill-Suit Cultist with Torbran,
 //! Dralnu with Furnace of Rath), batches inside batches by its review.
 
-use crate::r614_audit_common::{option_index, replacement_choices};
+use crate::r614_audit_common::{option_index, pick_replacements, replacement_choices};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -327,12 +327,18 @@ fn an_aura_destroyed_by_umbra_armor_still_applies_to_the_creatures_destroyed_wit
 /// replacement effect. No printed card does that to a batch's later events (register
 /// `replacing-instructions-run-as-the-effect-applies`), so it's a custom one.
 fn kalitas_making_peace() -> mtg_engine::card::CardDef {
+    kalitas_making("Peace", "Rest in Peace")
+}
+
+/// Kalitas, Traitor of Ghet with its Zombie token replaced by a token named `name` that has
+/// the static ability of the card `like` alone.
+fn kalitas_making(name: &str, like: &str) -> mtg_engine::card::CardDef {
     use mtg_engine::ability::{AbilityKind, Effect, ReplacementAction, StaticEffect};
-    fn token(e: &mut Effect, abilities: &[mtg_engine::ability::Ability]) -> bool {
+    fn token(e: &mut Effect, name: &str, abilities: &[mtg_engine::ability::Ability]) -> bool {
         match e {
-            Effect::Seq(v) => v.iter_mut().any(|x| token(x, abilities)),
+            Effect::Seq(v) => v.iter_mut().any(|x| token(x, name, abilities)),
             Effect::CreateToken { spec, .. } => {
-                spec.name = "Peace".into();
+                spec.name = name.into();
                 spec.scryfall_name = None;
                 spec.abilities = abilities.to_vec();
                 true
@@ -340,24 +346,24 @@ fn kalitas_making_peace() -> mtg_engine::card::CardDef {
             _ => false,
         }
     }
-    let peace: Vec<_> = mtg_engine::card::card("Rest in Peace").faces[0]
+    let ability: Vec<_> = mtg_engine::card::card(like).faces[0]
         .chars
         .abilities
         .iter()
         .filter(|a| matches!(a.kind, AbilityKind::Static(_)))
         .cloned()
         .collect();
-    assert_eq!(peace.len(), 1);
+    assert_eq!(ability.len(), 1);
     let mut c = mtg_engine::card::card("Kalitas, Traitor of Ghet").faces[0]
         .chars
         .clone();
-    c.name = "Kalitas, Maker of Peace".into();
+    c.name = format!("Kalitas, Maker of {name}").into();
     let mut changed = false;
     for a in c.abilities.iter_mut() {
         if let AbilityKind::Static(s) = &mut std::sync::Arc::make_mut(a).kind {
             if let StaticEffect::Replacement(d) = &mut s.effect {
                 if let ReplacementAction::Instead(e) = &mut d.action {
-                    changed |= token(e, &peace);
+                    changed |= token(e, name, &ability);
                 }
             }
         }
@@ -483,4 +489,276 @@ fn an_aura_destroyed_by_umbra_armor_in_a_state_based_check_still_applies_to_its_
     assert_eq!(destroyed_by(&t, aura), vec![None]);
     assert_eq!(t.zone(t.g.current(giant)), Zone::Exile);
     assert_eq!(zombies(&t, P0), 1);
+}
+
+/// Whether each of P0's Zombies is tapped, once P0's Murder has destroyed `victim` with
+/// Kalitas on P0's side.
+fn zombies_after_murder(t: &mut TestGame, victim: ObjectId) -> Vec<bool> {
+    t.lands(P0, "Swamp", 3);
+    let murder = t.hand(P0, "Murder");
+    t.cast(P0, murder).target(victim).go();
+    t.resolve_all();
+    assert_eq!(t.zone(t.g.current(victim)), Zone::Exile);
+    t.named_on_battlefield("Zombie Token")
+        .iter()
+        .map(|z| t.g.obj(*z).tapped)
+        .collect()
+}
+
+#[test]
+fn an_effect_of_the_only_creature_dying_applies_to_the_zombie_created_instead() {
+    cr!("614.4", "614.6", "614.12");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // One event with one effect that does several things: "Kalitas has a single replacement
+    // effect that both exiles the opponent's creature and creates a token ... since Thalia
+    // still has not left the battlefield yet, we apply Thalia's ability to the token
+    // entering. The end result is that Thalia ends up exiled and the token that was created
+    // enters the battlefield tapped." (Nathan Long, Rules NetRep, Jan 4, 2018,
+    // https://apps.magicjudges.org/forum/topic/40342/)
+    for name in [
+        // "Creatures and nonbasic lands your opponents control enter tapped."
+        "Thalia, Heretic Cathar",
+        // "Creatures your opponents control enter tapped."
+        "Imposing Sovereign",
+        // "Artifacts, creatures, and lands your opponents control enter tapped."
+        "Loxodon Gatekeeper",
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Kalitas, Traitor of Ghet");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let source = t.battlefield(P1, name);
+        assert_eq!(zombies_after_murder(&mut t, source), [true], "{name}");
+        // Its effect is gone with it: the next Zombie enters untapped.
+        let mut tapped = zombies_after_murder(&mut t, bears);
+        tapped.sort();
+        assert_eq!(tapped, [false, true], "{name}");
+    }
+}
+
+#[test]
+fn a_draw_after_what_replaced_it_is_offered_to_the_effects_there_by_then() {
+    cr!("121.7", "614.4", "614.5");
+    // Chains of Mephistopheles: "that player discards a card instead. If the player discards
+    // a card this way, they draw a card." The draw is an event of its own, after the
+    // discard: Blood Scrivener's "If you would draw a card while you have no cards in hand,
+    // instead you draw two cards and you lose 1 life" didn't apply to the draw Chains
+    // replaced, but does to this one, the player's last card having been discarded.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Blood Scrivener");
+    t.battlefield(P1, "Chains of Mephistopheles");
+    t.lands(P0, "Island", 1);
+    let last = t.hand(P0, "Memnite");
+    let reach = t.hand(P0, "Reach Through Mists");
+    t.cast(P0, reach).go();
+    assert_eq!(t.hand_size(P0), 1);
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Memnite"));
+    assert!(!t.is_live(last));
+    assert_eq!(t.hand_size(P0), 2);
+    assert_eq!(t.life(P0), 19);
+}
+
+#[test]
+fn an_effect_of_the_only_creature_dying_applies_to_what_comes_before_a_draw_too() {
+    cr!("614.4", "614.6", "121.7");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // No printed card has such an effect draw a card as well, so a custom Kalitas does: the
+    // draw comes after the event, the exile and the Zombie are the event, and Imposing
+    // Sovereign, exiled in it, has the Zombie enter tapped.
+    let kalitas = crate::r506_common::custom_card(
+        "Kalitas, Reader of Blood",
+        "Legendary Creature — Vampire Warrior",
+        Some((3, 4)),
+        "If a nontoken creature an opponent controls would die, instead exile that card, create a 2/2 black Zombie creature token, and draw a card.",
+    );
+    let mut t = TestGame::new(2);
+    t.custom(P0, kalitas, Zone::Battlefield);
+    let sovereign = t.battlefield(P1, "Imposing Sovereign");
+    assert_eq!(zombies_after_murder(&mut t, sovereign), [true]);
+    assert_eq!(t.hand_size(P0), 1);
+}
+
+#[test]
+fn what_comes_after_the_event_is_offered_to_the_effects_there_by_then() {
+    cr!("121.7", "614.4", "614.6");
+    // Nefarious Lich: "If damage would be dealt to you, exile that many cards from your
+    // graveyard instead. If you can't, you lose the game. If you would gain life, draw that
+    // many cards instead." With no card to exile, the 1 damage is a loss of the game, which
+    // Lich's Mirror replaces: the Lich is shuffled into the library with the rest, and only
+    // then does P0 draw seven cards and P0's life total become 20. The Lich isn't there any
+    // more to replace that life gain with drawing 13 cards.
+    let mut t = TestGame::new(2);
+    let lich = t.battlefield(P0, "Nefarious Lich");
+    t.battlefield(P0, "Lich's Mirror");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.player_mut(P0).life = 7;
+    let library = t.g.player(P0).library.len();
+    t.g.deal_damage_batch(vec![(bears, Entity::Player(P0), 1)], false);
+    assert!(!t.on_battlefield(lich));
+    assert_eq!(t.hand_size(P0), 7);
+    assert_eq!(t.life(P0), 20);
+    assert_eq!(t.g.player(P0).library.len(), library + 2 - 7);
+}
+
+#[test]
+fn an_effect_of_the_only_creature_dying_applies_to_the_counters_and_life_instead_too() {
+    cr!("614.4", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Ravenous Slime: "If a creature an opponent controls would die, instead exile it and put
+    // a number of +1/+1 counters equal to that creature's power on this creature." Vorinclex,
+    // Monstrous Raider (6/6) is the one dying: "If an opponent would put one or more counters
+    // on a permanent or player, they put half that many ... instead, rounded down."
+    let mut t = TestGame::new(2);
+    let slime = t.battlefield(P0, "Ravenous Slime");
+    let vorinclex = t.battlefield(P1, "Vorinclex, Monstrous Raider");
+    t.g.destroy(vorinclex, None);
+    t.settle();
+    assert_eq!(t.zone(t.g.current(vorinclex)), Zone::Exile);
+    assert_eq!(t.counters(slime, "+1/+1"), 3);
+    // The Darkness Crystal: "If a nontoken creature an opponent controls would die, instead
+    // exile it and you gain 2 life." Plague Drone: "If an opponent would gain life, that
+    // player loses that much life instead."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "The Darkness Crystal");
+    let drone = t.battlefield(P1, "Plague Drone");
+    t.g.destroy(drone, None);
+    t.settle();
+    assert_eq!(t.zone(t.g.current(drone)), Zone::Exile);
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn a_cant_effect_of_a_creature_dying_in_the_event_applies_to_all_of_it() {
+    cr!("614.17a", "614.6", "101.2");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Giant Cindermaw: "Players can't gain life." It existed before the event in which it
+    // dies, so The Darkness Crystal's player doesn't gain 2 life for it, nor for the creature
+    // dying with it.
+    for with_bears in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "The Darkness Crystal");
+        let mut dying = vec![t.battlefield(P1, "Giant Cindermaw")];
+        if with_bears {
+            dying.push(t.battlefield(P1, "Grizzly Bears"));
+        }
+        t.lands(P0, "Plains", 4);
+        let doj = t.hand(P0, "Day of Judgment");
+        t.cast(P0, doj).go();
+        t.resolve_all();
+        for o in &dying {
+            assert_eq!(t.zone(t.g.current(*o)), Zone::Exile);
+        }
+        assert_eq!(t.life(P0), 20, "with_bears={with_bears}");
+        // Its effect is gone with it: P0 gains 2 life for the next creature.
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.g.destroy(bears, None);
+        t.settle();
+        assert_eq!(t.life(P0), 22, "with_bears={with_bears}");
+    }
+}
+
+#[test]
+fn a_platinum_angel_exiled_in_the_check_still_keeps_its_controller_from_losing_in_it() {
+    cr!("614.17a", "704.3", "104.2a");
+    ruling!(
+        "Platinum Angel",
+        "It doesn't matter whether you have 0 or less life"
+    );
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Both players are at 0 life and P1's Platinum Angel has lethal damage as state-based
+    // actions are checked. They're one event, before which the Angel's "You can't lose the
+    // game" existed: only P0 loses, and P1 wins, though Kalitas's effect exiles the Angel in
+    // the same check.
+    for kalitas in [false, true] {
+        let mut t = TestGame::new(2);
+        if kalitas {
+            t.battlefield(P0, "Kalitas, Traitor of Ghet");
+        }
+        let angel = t.battlefield(P1, "Platinum Angel");
+        t.g.objects[angel.0 as usize].damage = 4;
+        t.g.player_mut(P0).life = 0;
+        t.g.player_mut(P1).life = 0;
+        t.settle();
+        assert!(!t.on_battlefield(angel), "kalitas={kalitas}");
+        assert_eq!(
+            t.g.result,
+            Some(GameResult::Win(vec![P1])),
+            "kalitas={kalitas}"
+        );
+    }
+}
+
+#[test]
+fn damage_that_cant_be_prevented_is_dealt_though_the_effect_saying_so_leaves_in_the_event() {
+    cr!("614.17a", "615.12", "510.2", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // P0 (active) controls Questing Beast ("Combat damage that would be dealt by creatures
+    // you control can't be prevented."), Dralnu, Lich Lord and Hill Giant; P1 has cast Fog.
+    // P1's Grizzly Bears deal 2 combat damage to Dralnu and the Giant 3 to P1 at the same
+    // time. P0 applies Dralnu's "sacrifice that many permanents instead" to the former and
+    // sacrifices the Beast, or lets Fog prevent it: the Giant's damage can't be prevented
+    // either way, since the Beast's effect existed before the damage was dealt.
+    let mut sacrificed = 0;
+    for first in [0, 1] {
+        let mut t = TestGame::new(2);
+        let beast = t.battlefield(P0, "Questing Beast");
+        let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let land = t.battlefield(P0, "Island");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.set_step(P0, Step::DeclareBlockers);
+        t.lands(P1, "Forest", 1);
+        let fog = t.hand(P1, "Fog");
+        t.cast(P1, fog).go();
+        t.resolve_all();
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+        t.answer_choose(P0, &[Entity::Object(beast), Entity::Object(land)]);
+        t.g.deal_damage_batch(
+            vec![
+                (bears, Entity::Object(dralnu), 2),
+                (giant, Entity::Player(P1), 3),
+            ],
+            true,
+        );
+        t.settle();
+        assert!(t.on_battlefield(dralnu));
+        sacrificed += usize::from(t.in_graveyard(P0, "Questing Beast"));
+        assert_eq!(t.life(P1), 17, "first {first}");
+    }
+    assert_eq!(sacrificed, 1);
+}
+
+#[test]
+fn a_cant_effect_that_arrives_in_the_event_doesnt_apply_to_it() {
+    cr!("614.17a", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // P0 controls The Darkness Crystal ("If a nontoken creature an opponent controls would
+    // die, instead exile it and you gain 2 life.") and a Kalitas variant whose token has
+    // Giant Cindermaw's "Players can't gain life." P1's Grizzly Bears and Hill Giant are
+    // destroyed at the same time, and P1 chooses which effect applies to each. P0 gains 2
+    // life for each the Crystal's applies to, also when the variant's applied to the other
+    // one first and its token arrived: the token's effect didn't exist before the event.
+    for picks in [[0, 0], [0, 1], [1, 0], [1, 1]] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "The Darkness Crystal");
+        let kalitas = kalitas_making("Silence", "Giant Cindermaw");
+        t.custom(P0, kalitas, Zone::Battlefield);
+        let dying = vec![
+            t.battlefield(P1, "Grizzly Bears"),
+            t.battlefield(P1, "Hill Giant"),
+        ];
+        pick_replacements(&mut t, P1, &picks);
+        t.g.destroy_all(dying, None, false);
+        t.settle();
+        let tokens = t.named_on_battlefield("Silence").len() as i32;
+        if picks[0] != picks[1] {
+            assert_eq!(tokens, 1, "{picks:?}");
+        }
+        let life = 20 + 2 * (2 - tokens);
+        assert_eq!(t.life(P0), life, "{picks:?}");
+        // From then on it applies.
+        t.g.gain_life(P0, 3);
+        let gained = if tokens == 0 { 3 } else { 0 };
+        assert_eq!(t.life(P0), life + gained, "{picks:?}");
+    }
 }

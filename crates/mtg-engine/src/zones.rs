@@ -70,10 +70,11 @@ pub struct ZoneState {
     pub leaving_together: Vec<ObjectId>,
     /// While an effect replacing a permanent's entering with instructions is applied ("If
     /// this artifact would enter, you may discard a land card instead. If you do, put this
-    /// artifact onto the battlefield"): the object, and what it still enters with if they
-    /// put it onto the battlefield (see [`crate::replacement::EtbInfo::enter_with`]).
+    /// artifact onto the battlefield"): the object, and how the last of them has it enter
+    /// once it's carried out. What it does is the event replaced, as modified (CR 614.6),
+    /// so the object enters with the others entering at the same time.
     #[serde(skip)]
-    pub entering_instead: Option<(ObjectId, Box<crate::replacement::EtbInfo>)>,
+    pub entering_instead: Option<(ObjectId, Option<Box<crate::replacement::EtbInfo>>)>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -95,9 +96,10 @@ pub struct ZoneState {
     /// to the batch's other events (Kalitas, Traitor of Ghet exiling another Kalitas
     /// instead of its dying, the other's effect still applies to the creatures dying at the
     /// same time); one whose source those instructions put onto the battlefield doesn't.
+    /// With them, the "can't" effects that existed then (CR 614.17a).
     /// See [`Game::open_batch_statics`].
     #[serde(skip)]
-    pub batch_statics: Option<Vec<BatchStatic>>,
+    pub batch_statics: Option<BatchStatics>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -195,9 +197,7 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// permanent, a host to enter attached to) runs with the leaving objects cleared (see
 /// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
-    // (One that its own ability already put onto the battlefield, "sacrifice a Forest
-    // instead. If you do, put ~ onto the battlefield", is a new object there: CR 400.7.)
-    g.entering.iter().any(|e| *e == id || g.current(*e) == id)
+    g.entering.contains(&id)
         || !g.entering.is_empty()
             && (g.zones.leaving_together.contains(&id)
                 || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id))
@@ -1403,9 +1403,16 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     true
 }
 
-/// A static replacement ability as [`ZoneState::batch_statics`] keeps it: its source, the
-/// source's controller, its timestamp, the ability and its definition.
-pub type BatchStatic = (ObjectId, PlayerId, Timestamp, Ability, ReplacementDef);
+/// The static effects that existed as a simultaneous batch of events was proposed, as
+/// [`ZoneState::batch_statics`] keeps them.
+#[derive(Clone, Debug, Default)]
+pub struct BatchStatics {
+    /// The replacement abilities (CR 614.4): the source, its controller, the timestamp, the
+    /// ability and its definition.
+    pub replacements: Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>,
+    /// The "can't" effects (CR 614.17a): the source, its controller and the restriction.
+    pub restrictions: Vec<(ObjectId, PlayerId, Restriction)>,
+}
 
 impl Game {
     /// CR 614.4: a simultaneous batch of events is about to be offered to the replacement
@@ -1420,9 +1427,12 @@ impl Game {
     /// ones that apply to it, so the effect of a permanent an earlier event's instructions
     /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
     /// has two or more events (with one, nothing changes unless it's part of an enclosing
-    /// batch). Returns the enclosing batch's, which the caller restores
-    /// (`self.zones.batch_statics = ...`) once its events are performed.
-    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<Vec<BatchStatic>> {
+    /// batch, or an effect replaces it with several things, `Game::exec_replacing`). Returns
+    /// the enclosing batch's, which the caller restores (`self.zones.batch_statics = ...`)
+    /// once its events are performed.
+    ///
+    /// The "can't" effects that exist now are kept too ([`Game::cant_effects`]).
+    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<BatchStatics> {
         let prev = self.zones.batch_statics.take();
         if simultaneous || prev.is_some() {
             if self.dirty {
@@ -1430,9 +1440,25 @@ impl Game {
             }
             self.zones.batch_statics = Some(match &prev {
                 Some(enclosing) => enclosing.clone(),
-                None => self.statics.replacements.clone(),
+                None => BatchStatics {
+                    replacements: self.statics.replacements.clone(),
+                    restrictions: self.statics.restrictions.clone(),
+                },
             });
         }
         prev
+    }
+
+    /// The "can't" effects of static abilities that apply to an event. They must exist
+    /// before it (CR 614.17a), so for the events of a simultaneous batch, and for all that's
+    /// done instead of one event, they're those that existed as it was proposed
+    /// ([`Game::open_batch_statics`]), whatever has left or arrived in it since: Giant
+    /// Cindermaw's "Players can't gain life", exiled for The Darkness Crystal's "instead
+    /// exile it and you gain 2 life".
+    pub(crate) fn cant_effects(&self) -> &[(ObjectId, PlayerId, Restriction)] {
+        match &self.zones.batch_statics {
+            Some(batch) => &batch.restrictions,
+            None => &self.statics.restrictions,
+        }
     }
 }
