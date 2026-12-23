@@ -71,25 +71,123 @@ pub(crate) fn minimum_spell_cost(
         .unwrap_or(0)
 }
 
-/// Raises the mana in `cost`, the total cost of `card` cast by `p`, to the greatest
-/// minimum an active [`GameRule::MinimumSpellCost`] sets for it, with generic mana. Applied
-/// after every other increase and reduction (CR 601.2f; Trinisphere's ruling: "Finally,
-/// apply Trinisphere's effect"); X counts as its chosen value (the cost has it by now).
-pub fn raise_to_minimum(
-    g: &Game,
-    p: PlayerId,
-    card: ObjectId,
-    chars: &Characteristics,
-    face_down: bool,
-    cost: &mut Cost,
-) {
-    let min = minimum_spell_cost(g, p, card, chars, face_down);
-    let have = cost.mana.as_ref().map_or(0, |m| m.mana_value());
-    if have < min {
-        cost.mana
-            .get_or_insert_with(ManaCost::default)
-            .add(&ManaCost::generic(min - have));
+/// The total cost `cost` of a spell with its mana raised to `min`, with generic mana, for
+/// each way of paying the symbols that count as more or less mana by how they're paid: a
+/// Phyrexian symbol is one mana, or none when 2 life is paid for it (CR 107.4f), and a
+/// {2/C} symbol two mana, or one when its colored half is chosen (CR 107.4e). Those ways are
+/// announced before the total cost is determined (CR 118.13a, 601.2b), so a minimum total
+/// cost counts only the mana announced (register
+/// `minimum-total-cost-counts-symbols-before-the-ways-are-applied`). With each cost, how
+/// many Phyrexian symbols it pays with life. Applied after every other increase and
+/// reduction (CR 601.2f; Trinisphere's ruling: "Finally, apply Trinisphere's effect"); X
+/// counts as its chosen value (the cost has it by now).
+///
+/// A cost that reaches the minimum however its symbols are paid is returned alone, its
+/// symbols still open. Otherwise the ways come in the order the automatic payment prefers
+/// them: the least life, then the least mana, then the most colored halves.
+pub(crate) fn raised_to_minimum(cost: &Cost, min: u32) -> Vec<(Cost, u32)> {
+    let mana = cost.mana.clone().unwrap_or_default();
+    // What an open symbol becomes paid with mana, and paid the other way; `None` for the
+    // symbols that are the same amount of mana whichever way they're paid.
+    let ways = |s: ManaSymbol| match s {
+        ManaSymbol::Phyrexian(c) => Some((ManaSymbol::Colored(c), None)),
+        ManaSymbol::PhyrexianHybrid(a, b) => Some((ManaSymbol::Hybrid(a, b), None)),
+        ManaSymbol::PhyrexianAny(a, b) => Some((ManaSymbol::AnyType(a, b), None)),
+        ManaSymbol::TwoHybrid(c) => Some((ManaSymbol::Colored(c), Some(ManaSymbol::Generic(2)))),
+        _ => None,
+    };
+    let least = mana.symbols.iter().fold(0u32, |n, s| {
+        n.saturating_add(match ways(*s) {
+            Some((_, None)) => 0,
+            Some((_, Some(_))) => 1,
+            None => s.mana_value(0),
+        })
+    });
+    if least >= min {
+        return vec![(cost.clone(), 0)];
     }
+    let (open, fixed): (Vec<ManaSymbol>, Vec<ManaSymbol>) =
+        mana.symbols.iter().partition(|s| ways(**s).is_some());
+    // Symbols alike are interchangeable: only how many are paid each way matters.
+    let mut kinds: Vec<(ManaSymbol, usize)> = Vec::new();
+    for s in open {
+        match kinds.iter_mut().find(|(k, _)| *k == s) {
+            Some((_, n)) => *n += 1,
+            None => kinds.push((s, 1)),
+        }
+    }
+    // (the symbols, the Phyrexian ones paid with life, the {2/C} ones paid with {2})
+    let mut out: Vec<(Vec<ManaSymbol>, u32, u32)> = vec![(fixed, 0, 0)];
+    for (s, n) in kinds {
+        let (first, other) = ways(s).expect("an open symbol");
+        out = out
+            .into_iter()
+            .flat_map(|(symbols, life, twos)| {
+                (0..=n).map(move |k| {
+                    let mut symbols = symbols.clone();
+                    symbols.extend(std::iter::repeat_n(first, n - k));
+                    let k = k as u32;
+                    match other {
+                        Some(o) => {
+                            symbols.extend(std::iter::repeat_n(o, k as usize));
+                            (symbols, life, twos + k)
+                        }
+                        None => (symbols, life + k, twos),
+                    }
+                })
+            })
+            .collect();
+    }
+    let mut out: Vec<((u32, u32, u32), Cost)> = out
+        .into_iter()
+        .map(|(symbols, life, twos)| {
+            // Generic mana as a single symbol, first.
+            let mut generic = 0u32;
+            let mut m = ManaCost::default();
+            for s in symbols {
+                match s {
+                    ManaSymbol::Generic(n) => generic = generic.saturating_add(n),
+                    s => m.symbols.push(s),
+                }
+            }
+            let have = m.mana_value().saturating_add(generic);
+            generic = generic.saturating_add(min.saturating_sub(have));
+            if generic > 0 {
+                m.symbols.insert(0, ManaSymbol::Generic(generic));
+            }
+            let total = m.mana_value();
+            let mut c = cost.clone();
+            c.mana = Some(m);
+            if life > 0 {
+                c.parts
+                    .push(CostPart::PayLife(Value::Const(2 * life as i32)));
+            }
+            ((life, total, twos), c)
+        })
+        .collect();
+    out.sort_by_key(|(k, _)| *k);
+    out.into_iter().map(|((life, ..), c)| (c, life)).collect()
+}
+
+/// Applies the minimum total cost `min` to `cost`, the total cost of the spell `spell` that
+/// `p` is casting, whose symbols are paid as announced ([`raised_to_minimum`]). When the
+/// ways of some were left to the automatic payment and change how much mana the minimum
+/// adds, they're settled now: the first way `payable` accepts (the first of all if none).
+pub(crate) fn apply_minimum(
+    g: &mut Game,
+    spell: ObjectId,
+    min: u32,
+    cost: &mut Cost,
+    payable: impl Fn(&Game, &Cost) -> bool,
+) {
+    let mut ways = raised_to_minimum(cost, min);
+    let pick = match ways.len() {
+        1 => 0,
+        _ => ways.iter().position(|(c, _)| payable(g, c)).unwrap_or(0),
+    };
+    let (settled, life) = ways.swap_remove(pick);
+    *cost = settled;
+    crate::kw::compleated::record_phyrexian_life(g, spell, life);
 }
 
 /// The zone `card` is being cast from by `p` (on the stack while its proposal is checked:
@@ -176,15 +274,18 @@ pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteri
 /// "doesn't change that cost", CR 609.4b): a Phyrexian one, one mana of any type or 2 life
 /// (CR 107.4f); a colored or hybrid one, [`ManaSymbol::AnyType`] (life `p` may pay rather
 /// than mana of its color still pays it, K'rrik, Son of Yawgmoth; delve and improvise can't,
-/// CR 702.66a, 702.126a); {C}, [`ManaSymbol::AnyTypeColorless`]. Returns whether anything
-/// changed.
-fn any_type_for(mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+/// CR 702.66a, 702.126a); {C}, [`ManaSymbol::AnyTypeColorless`]. Only {C} for a player who
+/// may spend other mana "only as though it were colorless mana"
+/// ([`crate::kw::spend_rules::limits_other_mana`]). Returns whether anything changed.
+fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+    let limited = crate::kw::spend_rules::limits_other_mana(g, p);
     let Some(m) = cost.mana.as_mut() else {
         return false;
     };
     let mut changed = false;
     for s in mana_cost.symbols.iter() {
         let to = match s.paid_with_any_mana_by() {
+            Some(_) if limited => continue,
             Some(any) => any,
             // {C}: one mana of any type (not generic mana).
             None if *s == ManaSymbol::Colorless => ManaSymbol::AnyTypeColorless,
@@ -216,7 +317,7 @@ fn one_spell_permissions(g: &Game, p: PlayerId) -> Vec<u32> {
 pub fn spend_permission(g: &Game, p: PlayerId, mana_cost: Option<&ManaCost>, cost: &mut Cost) {
     if let Some(mc) = mana_cost {
         if !one_spell_permissions(g, p).is_empty() {
-            any_type_for(mc, cost);
+            any_type_for(g, p, mc, cost);
         }
     }
 }
@@ -238,7 +339,7 @@ pub fn use_spend_permission(
         return;
     };
     let mut with = cost.clone();
-    if !any_type_for(mc, &mut with) {
+    if !any_type_for(g, p, mc, &mut with) {
         return; // nothing for it to do
     }
     let src = g

@@ -6,6 +6,18 @@
 
 use super::vg4b_common::*;
 
+/// In a copy of the game, P1 gains control of `token` before P0's end step: P0 can't sacrifice
+/// it then.
+fn kept_by_p1(t: &TestGame, token: ObjectId) {
+    cr!("701.21a");
+    let mut f = fork(t);
+    let magic = f.battlefield(P1, "Control Magic");
+    attach(&mut f, magic, token);
+    assert_eq!(f.obj_now(token).controller, P1);
+    p0_end(&mut f);
+    assert!(f.on_battlefield(token), "P0 doesn't control it");
+}
+
 /// Another creature P0 controls attacks alone; `n`'s attack trigger makes nothing. Then
 /// it's P0's next turn.
 fn other_attacks(t: &mut TestGame) {
@@ -27,6 +39,7 @@ fn tokens_when_you_attack() {
         // you may play the exiled card without paying its mana cost."
         ("Rabble Rousing", |t, n| {
             cr!("702.75a");
+            let golem = t.exile(P0, "Hexplate Golem");
             let w = t.library_top(P0, "Craw Wurm");
             t.answer_choose(P0, &[obj(w)]);
             etb(t, P0, n);
@@ -50,6 +63,8 @@ fn tokens_when_you_attack() {
             swing(t, &[(cs[0], pl(P1))]);
             assert_eq!(ntok(t, P0), 4);
             assert_eq!(count_named(t, P0, "Craw Wurm"), 1, "cast for free");
+            assert_eq!(t.zone(golem), Zone::Exile, "exiled by something else");
+            only_asked(t, P0);
         }),
         // "Creatures you control get +1/+0. Whenever you attack, create a 1/1 red Warrior
         // creature token that's tapped and attacking. Sacrifice it at the beginning of the
@@ -62,11 +77,12 @@ fn tokens_when_you_attack() {
             go_to(t, Step::DeclareAttackers);
             t.resolve_all();
             // One 1/1 for both attackers, with +1/+0 as a creature you control.
-            let w = only(t, P0, 1, "2/1 red Warrior creature", &[])[0];
-            assert!(tapped(t, w) && t.g.is_attacking(w));
+            let w = only(t, P0, 1, "tapped attacking 2/1 red Warrior creature", &[])[0];
+            assert!(t.g.is_attacking(w));
             go_to(t, Step::PostcombatMain);
             assert_eq!(t.life(P1), 12, "3 + 3 + 2");
             assert!(t.on_battlefield(w));
+            kept_by_p1(t, w);
             p0_end(t);
             assert_eq!(ntok(t, P0), 0);
             assert_eq!(went_to(t, w), Some(Zone::Graveyard(P0)), "sacrificed");
@@ -113,6 +129,7 @@ fn tokens_when_one_or_more_creatures_attack() {
             t.battlefield(P0, "Grazing Whiptail");
             let a = t.battlefield(P0, "Frenzied Raptor");
             let b = t.battlefield(P0, "Grazing Whiptail");
+            let d = t.battlefield(P0, "Frenzied Raptor");
             let c = t.battlefield(P0, "Grizzly Bears");
             swing(t, &[(c, pl(P1))]);
             assert_eq!(ntok(t, P0), 0, "not a Dinosaur");
@@ -122,8 +139,8 @@ fn tokens_when_one_or_more_creatures_attack() {
             assert_eq!(t.life(P0), 16);
             assert_eq!(ntok(t, P0) + ntok(t, P1), 0, "an opponent's Dinosaur");
             my_turn(t);
-            swing(t, &[(a, pl(P1)), (b, pl(P1)), (c, pl(P1))]);
-            let ts = treasures(t, P0, 2);
+            swing(t, &[a, b, d, c].map(|x| (x, pl(P1))));
+            let ts = treasures(t, P0, 3);
             spend_treasure(t, ts[0]);
         }),
         // "Whenever one or more Vehicles you control attack, create a 1/1 colorless Pilot
@@ -146,7 +163,7 @@ fn tokens_when_one_or_more_creatures_attack() {
             crew(t, v, &[b]);
             crew(t, v2, &[m]);
             swing(t, &[(v, pl(P1)), (v2, pl(P1))]);
-            let p = only(t, P0, 1, "1/1 colorless Pilot creature", &[])[0];
+            let p = only(t, P0, 1, "1/1 colorless Pilot creature +1", &[])[0];
             // As though its power were 3: crew 3, not crew 4.
             let four = t.battlefield(P0, "Aradara Express");
             assert!(!alone_can(t, four, "Crew", p), "crew 4");
@@ -155,6 +172,11 @@ fn tokens_when_one_or_more_creatures_attack() {
             assert!(!alone_can(t, three, "Crew", m), "a 1/1 Memnite");
             assert!(alone_can(t, three, "Crew", p));
             assert!(tapped(t, p));
+            // Another Vehicle attacks alone.
+            my_turn(t);
+            crew(t, v2, &[m]);
+            swing(t, &[(v2, pl(P1))]);
+            assert_eq!(ntok(t, P0), 2);
         }),
         // "Whenever one or more nontoken Villains you control attack a player, you create a
         // 2/1 black Villain creature token with menace."
@@ -179,6 +201,8 @@ fn tokens_when_one_or_more_creatures_attack() {
             swing(t, &[(v, pl(P1))]);
             assert_eq!(ntok(t, P0), 1, "a token");
             my_turn(t);
+            // Once for each player attacked, as the rulings on the same words say (Demonic
+            // Covenant, Dollmaker's Shop: "will trigger once for each player you attack").
             swing(t, &[(c, pl(P1)), (g, pl(P2))]);
             only(t, P0, 3, villain, &[K::Menace]);
         }),
@@ -205,7 +229,7 @@ fn tokens_when_the_equipped_creature_attacks() {
                 t,
                 P0,
                 1,
-                "1/1 colorless Phyrexian Mite artifact creature",
+                "1/1 colorless Phyrexian Mite artifact creature +1",
                 &[K::Toxic],
             )[0];
             assert!(!t.g.can_block_at_all(m), "this token can't block");
@@ -239,8 +263,7 @@ fn tokens_when_the_equipped_creature_attacks() {
             swing(t, &[(b, pl(P1))]);
             assert!(exactly(&last_offered(t), &[obj(x), obj(y)]));
             assert!(!t.on_battlefield(x) && t.on_battlefield(y) && t.on_battlefield(z));
-            let w = only(t, P0, 1, "2/2 black Zombie creature", &[])[0];
-            assert_eq!(t.obj_now(w).chars.name, "Walker");
+            only(t, P0, 1, "2/2 black Zombie creature named Walker", &[]);
             my_turn(t);
             swing(t, &[(b, pl(P1))]);
             assert!(!t.on_battlefield(y));
@@ -382,6 +405,7 @@ fn tokens_when_it_attacks() {
                 let mem = t.battlefield(P0, "Memnite");
                 let bear = t.battlefield(P0, "Grizzly Bears");
                 let theirs = t.battlefield(P1, "Memnite");
+                let ring = t.battlefield(P0, "Sol Ring");
                 if seed == 0 {
                     other_attacks(&mut t);
                     assert_eq!((t.life(P2), t.hand_size(P0)), (20, 1), "no mode happened");
@@ -392,8 +416,9 @@ fn tokens_when_it_attacks() {
                 t.resolve_all();
                 assert!(mode_choices(&t).is_empty(), "nobody chooses");
                 let thay = [c, mem].map(|x| t.counters(x, "+1/+1"));
-                let others = [bear, theirs].map(|x| t.counters(x, "+1/+1"));
-                assert_eq!(others, [0, 0], "artifact creatures you control");
+                let others = [bear, theirs, ring].map(|x| t.counters(x, "+1/+1"));
+                assert_eq!(others, [0, 0, 0], "artifact creatures you control");
+                assert_eq!((t.hand_size(P1), t.hand_size(P2)), (0, 0));
                 let lives = (t.life(P0), t.life(P1), t.life(P2));
                 let got = (thay, t.hand_size(P0), ntok(&t, P0), lives);
                 let i = [
@@ -433,7 +458,7 @@ fn tokens_when_it_attacks() {
             let c = t.battlefield(P0, n);
             other_attacks(t);
             swing(t, &[(c, pl(P1))]);
-            let w = only(t, P0, 1, "0/1 black Wizard creature", &[])[0];
+            let w = only(t, P0, 1, "0/1 black Wizard creature +1", &[])[0];
             jump(t, P0);
             let lives = (t.life(P0), t.life(P1), t.life(P2));
             p0_casts(t, "Grizzly Bears", &[]);
@@ -518,17 +543,17 @@ fn tokens_when_it_attacks() {
                 t,
                 P0,
                 1,
-                "2/2 blue and black Human Rogue Villain Illusion creature",
+                "tapped attacking 2/2 blue and black Human Rogue Villain Illusion creature +1 named Ghost, Spectral Saboteur",
                 &[K::Flash],
             )[0];
-            assert_eq!(t.obj_now(i).chars.name, "Ghost, Spectral Saboteur");
             assert!(t.on_battlefield(g), "the token isn't legendary");
-            assert!(tapped(t, i) && t.g.is_attacking(i));
+            assert!(t.g.is_attacking(i));
             let hand = t.hand_size(P0);
             go_to(t, Step::PostcombatMain);
             assert_eq!(t.life(P1), life - 6, "4 + 2");
             assert_eq!(t.hand_size(P0), hand + 1, "Villains dealt combat damage");
             assert!(t.on_battlefield(i));
+            kept_by_p1(t, i);
             p0_end(t);
             assert_eq!(went_to(t, i), Some(Zone::Graveyard(P0)), "sacrificed");
         }),
@@ -542,17 +567,42 @@ fn tokens_when_it_attacks() {
             declare(t, &[(c, pl(P1))]);
             go_to(t, Step::DeclareAttackers);
             t.resolve_all();
-            let ts = only(t, P0, 2, "3/2 colorless Eldrazi Horror creature", &[]);
-            assert!(ts.iter().all(|x| tapped(t, *x) && t.g.is_attacking(*x)));
+            let ts = only(
+                t,
+                P0,
+                2,
+                "tapped attacking 3/2 colorless Eldrazi Horror creature",
+                &[],
+            );
+            assert!(ts.iter().all(|x| t.g.is_attacking(*x)));
             go_to(t, Step::EndOfCombat);
             assert_eq!(t.life(P1), life - 13, "7 + 3 + 3");
             my_turn(t);
             assert_eq!(ntok(t, P0), 2, "they stay");
+            ruling!(
+                "Hanweir, the Writhing Township",
+                "the tokens don’t both have to attack the same player, planeswalker, or battle."
+            );
+            let mut t2 = TestGame::new(3);
+            let c = t2.battlefield(P0, n);
+            t2.battlefield(P0, "Chandra Nalaar");
+            let pw = t2.battlefield(P2, "Chandra Nalaar");
+            declare(&mut t2, &[(c, pl(P1))]);
+            t2.answer_choose(P0, &[pl(P2)]);
+            t2.answer_choose(P0, &[obj(pw)]);
+            go_to(&mut t2, Step::DeclareAttackers);
+            t2.resolve_all();
+            assert!(exactly(&last_offered(&t2), &[pl(P1), pl(P2), obj(pw)]));
+            go_to(&mut t2, Step::EndOfCombat);
+            assert_eq!((t2.life(P1), t2.life(P2)), (13, 17));
+            assert_eq!(t2.counters(pw, "loyalty"), 3);
         }),
         // "Whenever Éomer attacks, if you control a creature with the greatest power among
         // creatures on the battlefield, create a 1/1 white Human Soldier creature token."
         ("Éomer of the Riddermark", |t, n| {
             let c = t.battlefield(P0, n);
+            // Not on the battlefield.
+            t.graveyard(P0, "Craw Wurm");
             other_attacks(t);
             let human = "1/1 white Human Soldier creature";
             // Tied for the greatest power (5).
@@ -561,8 +611,10 @@ fn tokens_when_it_attacks() {
             only(t, P0, 1, human, &[]);
             my_turn(t);
             let wurm = t.battlefield(P1, "Craw Wurm");
-            swing(t, &[(c, pl(P1))]);
-            assert_eq!(ntok(t, P0), 1, "an opponent's has more power");
+            declare(t, &[(c, pl(P1))]);
+            go_to(t, Step::DeclareAttackers);
+            t.settle();
+            assert_eq!(t.stack_len(), 0, "an opponent's has more power");
             my_turn(t);
             // Another creature you control has the greatest power.
             let mine = t.battlefield(P0, "Craw Wurm");
@@ -586,17 +638,42 @@ fn tokens_when_it_attacks() {
         ("Rufus Shinra", |t, n| {
             let c = t.battlefield(P0, n);
             other_attacks(t);
-            let dog = "legendary 2/2 white and black Dog creature";
+            let dog = "legendary 2/2 white and black Dog creature named Darkstar";
             swing(t, &[(c, pl(P1))]);
             let d = only(t, P0, 1, dog, &[])[0];
-            assert_eq!(t.obj_now(d).chars.name, "Darkstar");
             my_turn(t);
-            swing(t, &[(c, pl(P1))]);
-            assert_eq!((ntok(t, P0), departures(t)), (1, 0), "you control Darkstar");
+            // An opponent controls Darkstar, or yours isn't a creature: another is created.
+            for (p, aura) in [(P1, "Control Magic"), (P0, "One with the Stars")] {
+                let mut f = fork(t);
+                let a = f.battlefield(p, aura);
+                attach(&mut f, a, d);
+                assert_eq!(f.obj_now(d).is_creature(), p == P1);
+                assert_eq!(f.obj_now(d).chars.name, "Darkstar");
+                swing(&mut f, &[(c, pl(P1))]);
+                assert_eq!(created(&f), 1, "{aura}");
+            }
+            declare(t, &[(c, pl(P1))]);
+            go_to(t, Step::DeclareAttackers);
+            t.settle();
+            assert_eq!(t.stack_len(), 0, "you control Darkstar");
             kill(t, d);
             my_turn(t);
-            swing(t, &[(c, pl(P1))]);
+            // True as it attacks, but not as the ability resolves: a copy of it (Strionic
+            // Resonator) resolves first.
+            let sr = t.battlefield(P0, "Strionic Resonator");
+            t.lands(P0, "Wastes", 2);
+            declare(t, &[(c, pl(P1))]);
+            go_to(t, Step::DeclareAttackers);
+            t.settle();
+            assert_eq!(t.stack_len(), 1, "triggered");
+            let tr = t.g.stack[0];
+            act(t, P0, sr, "copy target triggered ability", &[obj(tr)]).unwrap();
+            t.resolve();
+            t.resolve();
             only(t, P0, 1, dog, &[]);
+            assert_eq!(t.stack_len(), 1, "the original is still on the stack");
+            t.resolve_all();
+            assert_eq!((ntok(t, P0), departures(t)), (1, 0), "false on resolution");
         }),
         // "Eternity Gate — Whenever this Vehicle attacks, mill three cards. For each creature
         // card milled this way, create a 2/2 black Necron Warrior artifact creature token.
@@ -615,6 +692,14 @@ fn tokens_when_it_attacks() {
             assert_eq!(t.graveyard_size(P0), 3);
             assert!(!t.g.player(P0).graveyard.contains(&t.g.current(cs[0])));
             only(t, P0, 2, "2/2 black Necron Warrior artifact creature", &[]);
+            my_turn(t);
+            for x in ["Grizzly Bears", "Forest", "Sol Ring"] {
+                t.library_top(P0, x);
+            }
+            crew(t, c, &[w]);
+            swing(t, &[(c, pl(P1))]);
+            only(t, P0, 3, "2/2 black Necron Warrior artifact creature", &[]);
+            assert_eq!((t.graveyard_size(P0), t.graveyard_size(P1)), (6, 0));
         }),
         // "Whenever this creature attacks, mill two cards. For each creature card milled this
         // way, create a 1/1 green Saproling creature token."
@@ -633,7 +718,7 @@ fn tokens_when_it_attacks() {
                 }
                 swing(t, &[(c, pl(P1))]);
                 size += 2;
-                assert_eq!(t.graveyard_size(P0), size);
+                assert_eq!((t.graveyard_size(P0), t.graveyard_size(P1)), (size, 0));
                 only(t, P0, total, "1/1 green Saproling creature", &[]);
                 // The third card is drawn, or put aside.
                 my_turn(t);

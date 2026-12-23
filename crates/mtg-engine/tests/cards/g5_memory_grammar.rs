@@ -221,8 +221,8 @@ fn a_static_effect_that_continues_after_its_source_leaves() {
         panic!("{a:?}");
     };
     assert!(matches!(s.lingers, Some(Duration::EndOfTurn)), "{s:?}");
-    // Played out with an anthem: the creatures it was pumping as it left stay pumped until
-    // end of turn; one entering later isn't.
+    // Played out with an anthem: every creature its controller controls is pumped until end
+    // of turn, one entering later too.
     let text = "Creatures you control get +1/+1. If ~ leaves the battlefield, this effect continues until end of turn.";
     let mut t = TestGame::new(2);
     let anthem = t.custom(
@@ -237,8 +237,11 @@ fn a_static_effect_that_continues_after_its_source_leaves() {
     assert!(t.in_graveyard(P0, "Anthem"));
     assert_eq!(t.pt(bears), (3, 3));
     let giant = t.battlefield(P0, "Hill Giant");
-    assert_eq!(t.pt(giant), (3, 3));
+    let theirs = t.battlefield(P1, "Hill Giant");
+    assert_eq!(t.pt(giant), (4, 4));
+    assert_eq!(t.pt(theirs), (3, 3));
     t.advance_to(P1, Step::Upkeep);
+    assert_eq!(t.pt(giant), (3, 3));
     assert_eq!(t.pt(bears), (2, 2));
     // Another wording of the rider isn't taken, nor a conditional static ability with it
     // (the rule keeping the effect going has no condition to check).

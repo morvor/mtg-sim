@@ -3,7 +3,6 @@
 //! their abilities, takes every mode and each side of every condition, and checks which
 //! targets are offered.
 
-use super::vg3_common::*;
 use super::vg4a_common::*;
 use mtg_engine::*;
 
@@ -52,30 +51,41 @@ fn modal_enters_abilities_with_a_token_mode() {
         ("Charming Scoundrel", |t, n| {
             cr!("111.10q", "303.7a", "704.5z");
             let c = t.hand(P0, "Grizzly Bears");
+            let c2 = t.hand(P0, "Grizzly Bears");
+            t.hand(P1, "Grizzly Bears");
+            let l = (t.library_size(P0), t.library_size(P1));
             modes(t, &[0]);
+            t.answer_choose(P0, &[obj(c)]);
             etb(t, P0, n);
             assert_eq!(last_modes(t), (vec![0, 1, 2], 1, 1));
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
-            assert_eq!(t.hand_size(P0), 1, "then draw a card");
+            assert_eq!(t.zone(c2), Zone::Hand(P0), "one card");
+            assert_eq!(t.hand_size(P0), 2, "then draw a card");
+            assert_eq!(t.hand_size(P1), 1, "only you");
+            assert_eq!((t.library_size(P0), t.library_size(P1)), (l.0 - 1, l.1));
             no_tokens(t, "the first mode");
+            another_enters(t, "Grizzly Bears");
             modes(t, &[1]);
             etb(t, P0, n);
             let x = made1(t, P0, "Treasure artifact +1");
-            assert_eq!(t.hand_size(P0), 1);
+            assert_eq!(t.hand_size(P0), 2);
             treasure(t, x);
             ruling!(
                 "Charming Scoundrel",
                 "If a permanent has more than one Role attached to it controlled by the same player, each of those Roles except the one with the most recent timestamp is put into its owner's graveyard."
             );
+            my_next_main(t);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let ring = t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             modes(t, &[2]);
             t.answer_targets(P0, &[obj(b)]);
             let s = etb(t, P0, n);
-            offered_targets(t, &[obj(b), obj(s)], &[obj(theirs)]);
+            offered_targets(t, &[obj(b), obj(s)], &[obj(theirs), obj(ring)]);
             let r = made1(t, P0, "Aura Role enchantment with enchant +2 named Wicked");
-            assert_eq!(t.obj(r).attached_to, Some(obj(b)));
+            role_on(t, r, b);
             assert_eq!((t.pt(b), t.life(P1)), ((3, 3), 20));
+            assert_eq!((t.pt(s), t.pt(theirs)), ((1, 1), (2, 2)));
             // A second Role puts the first into the graveyard: the opponent loses 1 life.
             modes(t, &[2]);
             t.answer_targets(P0, &[obj(b)]);
@@ -171,6 +181,7 @@ fn modal_enters_abilities_with_a_token_mode() {
             modes(t, &[1, 2]);
             etb(t, P0, n);
             assert_eq!((ntok(t, P0), t.hand_size(P0)), (2, 1));
+            assert_eq!(t.hand_size(P1), 0, "only you draw");
             let y = t.battlefield(P1, "Slinn Voda, the Rising Deep");
             modes(t, &[0, 2]);
             t.answer_targets(P0, &[obj(y)]);
@@ -190,6 +201,7 @@ fn modal_enters_abilities_with_a_token_mode() {
             etb(t, P0, n);
             let x = made1(t, P0, "Treasure artifact +1");
             treasure(t, x);
+            only_asked(t, P0);
         }),
     ]);
 }
@@ -208,7 +220,7 @@ fn enters_and_creates_tokens_with_abilities() {
                 P0,
                 "legendary Equipment artifact with equip +1 named Cragflame",
             );
-            assert_eq!(t.obj(c).attached_to, None);
+            assert_eq!((created(t), t.obj(c).attached_to), (1, None));
             let b = t.battlefield_sick(P0, "Grizzly Bears");
             equip(t, c, 2, b);
             assert_eq!(t.pt(b), (3, 3));
@@ -226,11 +238,13 @@ fn enters_and_creates_tokens_with_abilities() {
                 P0,
                 "legendary 1/1 blue Bird Scout creature with flying +1 named Redwing",
             );
+            assert_eq!(created(t), 1);
             my_next_main(t);
             let c = t.library_top(P0, "Forest");
             t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![], vec![c]));
             attack_p1(t, &[r]);
             assert_eq!(surveils(t), vec![1]);
+            only_asked(t, P0);
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
             my_next_main(t);
             attack_p1(t, &[f]);
@@ -299,9 +313,10 @@ fn enters_and_creates_tokens_with_abilities() {
             let s = made1(t, P0, "1/1 blue Squid creature with landwalk");
             let b = t.battlefield(P1, "Kraken Hatchling");
             let i = t.battlefield(P1, "Island");
+            t.battlefield(P1, "Forest");
             assert!(!attack_next_turn(t, s, b), "P1 controls an Island");
             exile_it(t, i);
-            assert!(attack_next_turn(t, s, b), "no Island");
+            assert!(attack_next_turn(t, s, b), "only a Forest");
         }),
         // "When this creature enters, create a 1/1 blue Wizard creature token with '{1},
         // Sacrifice this token: Counter target noncreature spell unless its controller pays
@@ -312,25 +327,28 @@ fn enters_and_creates_tokens_with_abilities() {
                 let mut t = TestGame::new(2);
                 etb(&mut t, P0, n);
                 let w = made1(&t, P0, "1/1 blue Wizard creature +1");
-                t.lands(P0, "Wastes", 1);
                 t.set_step(P1, Step::PrecombatMain);
                 let bears = pay(&mut t, P1, "Grizzly Bears");
-                let s = t.cast(P1, bears).go();
-                let counter = "counter target noncreature spell";
-                assert!(
-                    act(&mut t, P0, w, counter, &[obj(s)]).is_err(),
-                    "a creature spell"
-                );
-                assert!(t.on_battlefield(w));
-                t.resolve_all();
+                let creature = t.cast(P1, bears).go();
+                let opt = pay(&mut t, P1, "Opt");
+                let other = t.cast(P1, opt).go();
                 let bolt = pay(&mut t, P1, "Lightning Bolt");
-                t.lands(P1, "Wastes", 1);
                 let s = t.cast(P1, bolt).target(P0).go();
-                act(&mut t, P0, w, counter, &[obj(s)]).expect("the token's ability");
+                let counter = "counter target noncreature spell";
+                let targets = [obj(s)];
+                assert!(act(&mut t, P0, w, counter, &targets).is_err(), "{{1}}");
+                t.clear_answers();
+                t.lands(P0, "Wastes", 1);
+                act(&mut t, P0, w, counter, &targets).expect("the token's ability");
+                offered_targets(&t, &[obj(s), obj(other)], &[obj(creature)]);
                 assert!(!t.on_battlefield(w), "sacrificed");
+                let l = t.battlefield(P1, "Wastes");
                 t.answer_yes(P1, pays);
+                t.resolve();
+                assert_eq!([P0, P1].map(|p| yes_asked(&t, p)), [0, 1]);
+                assert_eq!(tapped(&t, l), pays, "{{1}}");
+                assert_eq!(t.stack_len(), if pays { 3 } else { 2 });
                 t.resolve_all();
-                assert_eq!(yes_asked(&t, P1), 1);
                 assert_eq!(t.life(P0), life, "pays: {pays}");
             }
         }),
@@ -396,6 +414,8 @@ fn enters_and_creates_tokens_with_abilities() {
             let f = made1(t, P0, "1/1 blue Fish creature +1");
             assert!(!attack_next_turn(t, f, b), "it can't be blocked");
             assert!(tapped(t, g), "it didn't untap");
+            let c = t.battlefield(P0, "Grizzly Bears");
+            assert!(attack_next_turn(t, c, b), "only the token is unblockable");
             ruling!(
                 "Sleep with the Fishes",
                 "Notably, this means that its controller will not create a Fish token."
@@ -416,6 +436,7 @@ fn enters_and_creates_x_tokens() {
         ("Champions from Beyond", |t, n| {
             cast_x(t, n, 3);
             made(t, P0, 3, "1/1 Hero creature");
+            another_enters(t, "Glorious Anthem");
             etb(t, P0, n);
             assert_eq!(ntok(t, P0), 3, "not cast: X is 0");
         }),
@@ -425,7 +446,11 @@ fn enters_and_creates_x_tokens() {
             cr!("702.73a");
             cast_x(t, n, 3);
             let ts = made(t, P0, 3, "1/1 Shapeshifter creature with changeling +1");
-            assert!(ts.iter().all(|x| t.obj_now(*x).chars.has_subtype("Elf")));
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.g.recompute();
+            let elf = |x: &ObjectId| t.obj_now(*x).chars.has_subtype("Elf");
+            assert!(ts.iter().all(elf) && !elf(&b), "changeling");
+            another_enters(t, "Glorious Anthem");
             etb(t, P0, n);
             assert_eq!(ntok(t, P0), 3, "not cast: X is 0");
             my_next_main(t);
@@ -439,6 +464,7 @@ fn enters_and_creates_x_tokens() {
             cast_x(t, n, 2);
             let ts = made(t, P0, 2, "1/1 red Elemental creature +1");
             let c = t.named_on_battlefield(n)[0];
+            another_enters(t, "Grizzly Bears");
             t.g.tap(c);
             t.settle();
             assert_eq!(t.stack_len(), 0, "another creature becomes tapped");
@@ -458,27 +484,21 @@ fn enters_and_creates_x_tokens() {
             cr!("700.5", "603.4");
             cast_x(t, n, 2);
             let ts = made(t, P0, 2, "1/1 white Vampire creature with lifelink");
-            // Devotion 6: {W}{W} here, {W}{W} and {B}{B} on the Knights.
-            t.battlefield(P0, "White Knight");
-            t.battlefield(P0, "Black Knight");
-            my_next_main(t);
-            assert_eq!(ntok(t, P0), 2, "devotion 6");
-            attack_p1(t, &[ts[0]]);
-            assert_eq!((t.life(P0), t.life(P1)), (21, 19), "lifelink");
+            another_enters(t, "Glorious Anthem");
+            // {W}{W} here, {B}{B} on the Knight, {W} on the Lions and U.S.Agent's {W/B}.
             ruling!(
                 "March of the Canonized",
                 "a hybrid symbol that is both of those colors is counted just once."
             );
-            t.battlefield(P0, "Glorious Anthem");
-            t.battlefield(P0, "Glorious Anthem");
-            for k in ["White Knight", "Black Knight"] {
-                let k = t.named_on_battlefield(k)[0];
-                exile_it(t, k);
-            }
-            // Two Anthems ({W}{W} each) and March: 6. U.S.Agent's {W/B} is the seventh.
-            my_next_main(t);
-            assert_eq!(ntok(t, P0), 2, "devotion 6");
+            t.battlefield(P0, "Black Knight");
+            t.battlefield(P0, "Savannah Lions");
             t.battlefield(P0, "U.S.Agent, John Walker");
+            next_turn(t);
+            quiet_at(t, P0, Step::Upkeep, "devotion 6");
+            t.advance_to(P0, Step::PrecombatMain);
+            attack_p1(t, &[ts[0]]);
+            assert_eq!((t.life(P0), t.life(P1)), (21, 19), "lifelink");
+            let lions = t.battlefield(P0, "Savannah Lions");
             my_next_main(t);
             assert_eq!(ntok(t, P0), 3, "devotion 7");
             let d = tokens(t, P0, "Demon")[0];
@@ -486,8 +506,16 @@ fn enters_and_creates_x_tokens() {
                 t,
                 P0,
                 d,
-                "6/5 white and black Vampire Demon creature with flying",
+                "4/3 white and black Vampire Demon creature with flying",
             );
+            ruling!("March of the Canonized", "As the triggered ability tries to resolve, if your devotion to white and black is no longer at least seven, the ability won't do anything.");
+            next_turn(t);
+            t.advance_to(P0, Step::Upkeep);
+            t.settle();
+            assert_eq!(t.stack_len(), 1, "triggered");
+            exile_it(t, lions);
+            t.resolve_all();
+            assert_eq!(ntok(t, P0), 3, "devotion 6 on resolution");
             etb(t, P0, n);
             assert_eq!(ntok(t, P0), 3, "not cast: X is 0");
         }),
@@ -500,7 +528,14 @@ fn enters_and_creates_x_tokens() {
                 "Mutagen Man's second ability can cause the mana component of the cost to activate an ability of an artifact token to be {0}."
             );
             cast_x(t, n, 2);
-            let ts = made(t, P0, 2, "Mutagen artifact +1");
+            let ts = made_unused(t, P0, 2, "Mutagen artifact +1");
+            another_enters(t, "Grizzly Bears");
+            // Without Mutagen Man, the token's ability costs {1}.
+            let mut f = fork(t);
+            let man = f.named_on_battlefield(n)[0];
+            exile_it(&mut f, man);
+            f.g.recompute();
+            use_predefined(&f, ts[0]);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let counter = "put a +1/+1 counter";
             act(t, P0, ts[0], counter, &[obj(theirs)]).expect("for {0}");
@@ -548,11 +583,12 @@ fn enters_and_creates_tokens_equal_to_a_number() {
         // "When this creature enters, create a 2/2 green Bear creature token for each nontoken
         // creature put into your graveyard from the battlefield this turn."
         ("Caller of the Claw", |t, n| {
-            cr!("608.2i", "404.2");
+            cr!("608.2i", "400.3");
             let old = t.battlefield(P0, "Grizzly Bears");
             kill(t, old);
             my_next_main(t);
             let mine = t.battlefield(P0, "Hill Giant");
+            let mine2 = t.battlefield(P0, "Memnite");
             // Yours, controlled by the opponent: your graveyard. Theirs, controlled by you:
             // their graveyard.
             let lost = t.battlefield(P0, "Air Elemental");
@@ -570,13 +606,13 @@ fn enters_and_creates_tokens_equal_to_a_number() {
             for x in all_tokens(t, P0) {
                 kill(t, x);
             }
-            for x in [mine, lost, stolen, theirs, ring] {
+            for x in [mine, mine2, lost, stolen, theirs, ring] {
                 kill(t, x);
             }
             let c = t.hand(P0, "Grizzly Bears");
             t.g.discard(P0, c, None);
             etb(t, P0, n);
-            made(t, P0, 2, "2/2 green Bear creature");
+            made(t, P0, 3, "2/2 green Bear creature");
         }),
         // "When this creature enters, create a number of 1/1 black Harpy creature tokens with
         // flying equal to your devotion to black."
@@ -590,11 +626,14 @@ fn enters_and_creates_tokens_equal_to_a_number() {
                 "Abhorrent Overlord",
                 "The permanent with that ability will be counted if it's still on the battlefield at that time."
             );
-            for (dies, k) in [(false, 6), (true, 4)] {
+            for (dies, k) in [(false, 8), (true, 6)] {
                 let mut t = TestGame::new(2);
-                // {1}{B}{B} and {B/R}{B/R}; {1}{W}{W}; an opponent's {B}{B}.
+                // {1}{B}{B}, {B/R}{B/R}, {1}{B/P} and {2/W}{2/U}{2/B}{2/R}{2/G}; {1}{W}{W};
+                // an opponent's {B}{B}.
                 t.battlefield(P0, "Hypnotic Specter");
                 t.battlefield(P0, "Rakdos Guildmage");
+                t.battlefield(P0, "Vault Skirge");
+                t.battlefield(P0, "Reaper King");
                 t.battlefield(P0, "Glorious Anthem");
                 t.battlefield(P1, "Black Knight");
                 let o = t.enter(P0, n);
@@ -615,6 +654,12 @@ fn enters_and_creates_tokens_equal_to_a_number() {
             etb(t, P0, n);
             no_tokens(t, "no other Hare Apparent of yours");
             t.battlefield(P0, n);
+            // Another one that isn't a creature.
+            let h = t.battlefield(P0, n);
+            let stars = t.battlefield(P1, "One with the Stars");
+            assert!(t.g.attach(stars, obj(h)));
+            t.g.recompute();
+            assert!(!t.obj_now(h).chars.is_creature());
             etb(t, P0, n);
             made(t, P0, 2, "1/1 white Rabbit creature");
         }),
@@ -637,18 +682,21 @@ fn enters_and_creates_tokens_equal_to_a_number() {
         // Create a Food token for each creature sacrificed this way."
         ("Voracious Fell Beast", |t, n| {
             cr!("701.21a", "608.2c");
-            *t = TestGame::new(4);
+            *t = TestGame::new(5);
             let mine = t.battlefield(P0, "Grizzly Bears");
             let a = t.battlefield(P1, "Grizzly Bears");
             let b = t.battlefield(P1, "Hill Giant");
             let c = t.battlefield(P2, "Darksteel Myr");
-            t.battlefield(P3, "Sol Ring");
+            let d = t.battlefield(PlayerId(4), "Memnite");
+            let rings = [P1, P3].map(|p| t.battlefield(p, "Sol Ring"));
             t.answer_choose(P1, &[obj(b)]);
             let v = etb(t, P0, n);
             assert!(!t.on_battlefield(b) && t.on_battlefield(a), "their choice");
             assert!(!t.on_battlefield(c), "sacrificed, not destroyed");
+            assert!(!t.on_battlefield(d));
+            assert!(rings.iter().all(|r| t.on_battlefield(*r)), "a creature");
             assert!(t.on_battlefield(mine) && t.on_battlefield(v));
-            let f = made(t, P0, 2, "Food artifact +1");
+            let f = made(t, P0, 3, "Food artifact +1");
             food(t, f[0]);
         }),
         // "When this creature enters, create a 0/0 green and blue Fractal creature token. Put
@@ -657,8 +705,10 @@ fn enters_and_creates_tokens_equal_to_a_number() {
             cr!("608.2c", "704.3");
             etb(t, P1, n);
             let theirs = made1(t, P1, "1/1 green and blue Fractal creature");
-            etb(t, P0, n);
-            let a = made1(t, P0, "1/1 green and blue Fractal creature");
+            assert_eq!(created(t), 1);
+            let b = etb(t, P0, n);
+            let a = made_by(t, P0, 1, "1/1 green and blue Fractal creature")[0];
+            assert_eq!((created(t), t.counters(b, "+1/+1")), (2, 0), "a Fractal");
             etb(t, P0, n);
             let ts = all_tokens(t, P0);
             assert_eq!(ts.len(), 2);
@@ -689,15 +739,23 @@ fn enters_and_creates_tokens_if() {
             cr!("701.17a", "608.2c");
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P0, "Lightning Bolt");
+            t.graveyard(P0, "Sol Ring");
+            t.battlefield(P0, "Grizzly Bears");
+            t.hand(P0, "Grizzly Bears");
             t.graveyard(P1, "Grizzly Bears");
             t.graveyard(P1, "Grizzly Bears");
             let l = t.library_size(P0);
+            let l1 = t.library_size(P1);
             etb(t, P0, n);
             no_tokens(t, "one creature card in your graveyard");
-            assert_eq!((t.library_size(P0), gy(t, P0).len()), (l - 2, 4));
+            assert_eq!((t.library_size(P0), gy(t, P0).len()), (l - 2, 5));
+            assert_eq!(t.library_size(P1), l1, "only you mill");
             t.graveyard(P0, "Memnite");
             etb(t, P0, n);
             made1(t, P0, "tapped 2/1 black Villain creature with menace");
+            t.graveyard(P0, "Memnite");
+            etb(t, P0, n);
+            assert_eq!(ntok(t, P0), 2, "three creature cards");
             assert_eq!(t.library_size(P0), l - 2, "otherwise");
         }),
         // "Morbid — When this creature enters, if a creature died this turn, create a 2/2
@@ -715,12 +773,11 @@ fn enters_and_creates_tokens_if() {
         ("Sunstar Expansionist", |t, n| {
             cr!("111.10u");
             *t = TestGame::new(3);
-            t.lands(P0, "Plains", 2);
-            t.lands(P1, "Plains", 2);
-            t.battlefield(P2, "Sol Ring");
+            t.lands(P0, "Plains", 3);
+            t.lands(P1, "Plains", 3);
+            t.lands(P2, "Sol Ring", 4);
             t.battlefield(P2, "Plains");
-            etb(t, P0, n);
-            no_tokens(t, "as many lands");
+            doesnt_trigger(t, n, "as many lands");
             let l = t.battlefield(P1, "Plains");
             t.enter(P0, n);
             t.settle();
@@ -730,7 +787,11 @@ fn enters_and_creates_tokens_if() {
             no_tokens(t, "as many lands as it resolves");
             t.battlefield(P1, "Plains");
             etb(t, P0, n);
-            let x = made1(t, P0, "Lander artifact +1");
+            made1(t, P0, "Lander artifact +1");
+            // Both opponents.
+            t.lands(P2, "Plains", 4);
+            etb(t, P0, n);
+            let x = made(t, P0, 2, "Lander artifact +1")[0];
             lander(t, x);
         }),
         // "Bargain. When this creature enters, if it was bargained, create a Cursed Role token
@@ -740,9 +801,16 @@ fn enters_and_creates_tokens_if() {
             let mine = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
             let ring = t.battlefield(P0, "Sol Ring");
+            let theirs2 = t.battlefield(P1, "Grizzly Bears");
+            let their_ring = t.battlefield(P1, "Sol Ring");
             t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
             t.answer_yes(P0, false);
-            cast_resolve(t, P0, n, &[]);
+            let c = pay(t, P0, n);
+            t.cast(P0, c).go();
+            t.resolve();
+            t.settle();
+            assert!(t.on_battlefield(c));
+            assert_eq!(t.stack_len(), 0, "not bargained");
             t.clear_answers();
             assert!(t.on_battlefield(ring));
             assert!(target_choices(t, P0).is_empty());
@@ -754,9 +822,11 @@ fn enters_and_creates_tokens_if() {
             t.cast(P0, c).go();
             t.resolve_all();
             assert!(!t.on_battlefield(ring), "sacrificed");
-            offered_targets(t, &[obj(theirs)], &[obj(mine), obj(c)]);
+            another_enters(t, "Grizzly Bears");
+            let yes = [obj(theirs), obj(theirs2)];
+            offered_targets(t, &yes, &[obj(mine), obj(c), obj(their_ring)]);
             let r = made1(t, P0, "Aura Role enchantment with enchant +1 named Cursed");
-            assert_eq!(t.obj(r).attached_to, Some(obj(theirs)));
+            role_on(t, r, theirs);
             assert_eq!((t.pt(theirs), t.pt(mine)), ((1, 1), (3, 3)));
         }),
         // "Delirium — When Ishkanah enters, if there are four or more card types among cards in
@@ -768,12 +838,15 @@ fn enters_and_creates_tokens_if() {
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P0, "Hill Giant");
             t.graveyard(P1, "Lightning Bolt");
-            let i = etb(t, P0, n);
-            no_tokens(t, "three card types");
+            let i = doesnt_trigger(t, n, "three card types");
             exile_it(t, i);
             t.graveyard(P0, "Lightning Bolt");
-            etb(t, P0, n);
+            let i = etb(t, P0, n);
             made(t, P0, 3, "1/2 green Spider creature with reach");
+            exile_it(t, i);
+            t.graveyard(P0, "Lava Axe");
+            etb(t, P0, n);
+            made(t, P0, 6, "1/2 green Spider creature with reach");
             let mut t = TestGame::new(2);
             t.graveyard(P0, "Memnite");
             t.graveyard(P0, "Forest");
@@ -794,8 +867,7 @@ fn enters_and_creates_tokens_if() {
             );
             let b = t.battlefield(P0, "Grizzly Bears");
             let x = t.battlefield(P1, "Grizzly Bears");
-            etb(t, P0, n);
-            no_tokens(t, "you haven't attacked");
+            doesnt_trigger(t, n, "you haven't attacked");
             attack_p1(t, &[b]);
             kill(t, b);
             etb(t, P0, n);
@@ -803,8 +875,9 @@ fn enters_and_creates_tokens_if() {
             t.advance_to(P1, Step::PrecombatMain);
             t.attack(&[(x, pl(P0))], &[]);
             assert_eq!(t.life(P0), 18);
-            etb(t, P0, n);
-            assert_eq!(ntok(t, P0), 1, "an opponent attacked; you did last turn");
+            doesnt_trigger(t, n, "an opponent attacked; you did last turn");
+            my_next_main(t);
+            doesnt_trigger(t, n, "you attacked in an earlier turn");
         }),
         // "When this creature enters, if you cast it from your hand, create a 1/1 white Bird
         // creature token with flying, then populate."
@@ -814,8 +887,7 @@ fn enters_and_creates_tokens_if() {
                 "Scion of Vitu-Ghazi",
                 "you may choose to copy the token you just created, or you may choose to copy another creature token you control."
             );
-            etb(t, P0, n);
-            no_tokens(t, "not cast");
+            doesnt_trigger(t, n, "not cast");
             // Cast from the library (Garruk's Horde).
             t.battlefield(P0, "Garruk's Horde");
             let c = t.library_top(P0, n);
@@ -823,9 +895,10 @@ fn enters_and_creates_tokens_if() {
                 t.battlefield(P0, l);
             }
             t.cast(P0, c).go();
-            t.resolve_all();
+            t.resolve();
+            t.settle();
             assert!(t.on_battlefield(c));
-            no_tokens(t, "cast from the library");
+            assert_eq!(t.stack_len(), 0, "cast from the library");
             cast_resolve(t, P0, n, &[]);
             made(t, P0, 2, "1/1 white Bird creature with flying");
             // Another creature token is copied.
@@ -855,19 +928,17 @@ fn morbid(t: &mut TestGame, n: &str, spec: &str) {
     kill(t, ring);
     let x = t.battlefield(P0, "Grizzly Bears");
     exile_it(t, x);
-    etb(t, P0, n);
-    no_tokens(
+    doesnt_trigger(
         t,
+        n,
         "an artifact died, a creature was exiled, one died last turn",
     );
     // Any creature: an opponent's token.
     cast_resolve(t, P1, "Raise the Alarm", &[]);
-    for x in all_tokens(t, P1) {
-        kill(t, x);
-    }
+    kill(t, all_tokens(t, P1)[0]);
     etb(t, P0, n);
-    made1(t, P0, spec);
-    assert_eq!(ntok(t, P1), 0);
+    made_by(t, P0, 1, spec);
+    assert_eq!(ntok(t, P1), 1);
 }
 
 #[test]
@@ -891,9 +962,9 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             assert!(target_choices(t, P0).is_empty(), "no target yet");
             t.answer_targets(P0, &[obj(a), obj(b)]);
             t.resolve_all();
-            assert_eq!(target_bounds(t), (0, 2));
-            offered_targets(t, &[obj(a), obj(b), obj(c)], &[obj(perm)]);
+            offered_up_to(t, (0, 2), &[obj(a), obj(b), obj(c)], &[obj(perm)]);
             assert_eq!([a, b].map(|x| t.zone(x)), [Zone::Exile; 2]);
+            assert!(!t.obj_now(a).face_down && !t.obj_now(b).face_down);
             assert_eq!(t.zone(c), Zone::Graveyard(P1));
             let z = made(t, P0, 2, "2/2 black Zombie creature with decayed");
             assert!(!t.g.can_block_at_all(z[0]));
@@ -914,6 +985,7 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             etb(t, P0, n);
             assert_eq!(t.zone(cs[0]), Zone::Graveyard(P0), "your graveyard stays");
             assert!(cs[1..].iter().all(|c| t.zone(*c) == Zone::Exile));
+            assert!(cs[1..].iter().all(|c| !t.obj_now(*c).face_down));
             let x = made1(t, P0, "Lander artifact +1");
             lander(t, x);
         }),
@@ -922,18 +994,21 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
         ("Food Coma", |t, n| {
             cr!("610.3", "608.2b", "111.10b");
             let g = t.battlefield(P1, "Hill Giant");
+            let g2 = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Hill Giant");
             let ring = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(g)]);
             let e = etb(t, P0, n);
-            offered_targets(t, &[obj(g)], &[obj(mine), obj(ring)]);
+            offered_targets(t, &[obj(g), obj(g2)], &[obj(mine), obj(ring)]);
             assert_eq!(t.zone(g), Zone::Exile);
+            another_enters(t, "Glorious Anthem");
             let f = made1(t, P0, "Food artifact +1");
             food(t, f);
             assert_eq!(t.zone(g), Zone::Exile);
             bounce(t, e);
             assert!(t.on_battlefield(g), "until it leaves");
             assert_eq!(t.obj_now(g).controller, P1);
+            let g = t.g.current(g);
             ruling!(
                 "Food Coma",
                 "If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve. You won't create any Food tokens."
@@ -951,14 +1026,17 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Grizzly Bears");
             let sal = t.battlefield(P1, "Amphin Pathmage");
+            let ring = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[]);
             let m = etb(t, P0, n);
-            assert_eq!(target_bounds(t), (0, 1));
-            offered_targets(t, &[obj(theirs), obj(mine)], &[obj(sal), obj(m)]);
+            let no = [sal, m, ring].map(obj);
+            offered_up_to(t, (0, 1), &[obj(theirs), obj(mine)], &no);
             no_tokens(t, "no target chosen");
+            another_enters(t, "Grizzly Bears");
             t.answer_targets(P0, &[obj(theirs)]);
             etb(t, P0, n);
             assert_eq!(t.zone(theirs), Zone::Exile);
+            assert!(!t.obj_now(theirs).face_down);
             made1(t, P1, "4/3 blue Salamander Warrior creature");
             assert_eq!(ntok(t, P0), 0);
             ruling!(
@@ -989,6 +1067,7 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             t.answer_yes(P0, true);
             etb(t, P0, n);
             assert_eq!(t.zone(b), Zone::Exile);
+            assert!(!t.obj_now(b).face_down);
             made1(t, P0, "2/2 black Zombie creature");
         }),
         // "When this creature enters, you may pay {1}. When you do, create a token that's a
@@ -997,8 +1076,9 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             cr!("603.12", "707.2", "118.12");
             cast_resolve(t, P0, "Strike It Rich", &[]);
             cast_resolve(t, P1, "Raise the Alarm", &[]);
-            let tr = made1(t, P0, "Treasure artifact +1");
+            let tr = made_by(t, P0, 1, "Treasure artifact +1")[0];
             let theirs = all_tokens(t, P1)[0];
+            t.lands(P1, "Wastes", 3);
             // A token named Dutiful Replicator.
             let r = t.battlefield(P0, n);
             t.answer_targets(P0, &[obj(r)]);
@@ -1010,24 +1090,29 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
                 .find(|x| t.obj_now(*x).is_token())
                 .unwrap();
             t.resolve_all();
-            assert_eq!(ntok(t, P0), 2);
+            cast_resolve(t, P0, "Strike It Rich", &[]);
+            let tr2 = tokens(t, P0, "Treasure")[1];
+            assert_eq!(ntok(t, P0), 3);
             let l = t.battlefield(P0, "Wastes");
+            another_enters(t, "Grizzly Bears");
             let asked = target_choices(t, P0).len();
             t.answer_yes(P0, false);
             etb(t, P0, n);
             assert_eq!(target_choices(t, P0).len(), asked, "no reflexive trigger");
             assert!(!tapped(t, l));
-            assert_eq!(ntok(t, P0), 2, "declined");
+            assert_eq!(ntok(t, P0), 3, "declined");
             t.clear_answers();
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[obj(tr)]);
             etb(t, P0, n);
-            offered_targets(t, &[obj(tr)], &[obj(rt), obj(r), obj(theirs), obj(l)]);
+            let no = [rt, r, theirs, l].map(obj);
+            offered_targets(t, &[obj(tr), obj(tr2)], &no);
             assert!(tapped(t, l), "paid {{1}}");
+            only_asked(t, P0);
             let ts = tokens(t, P0, "Treasure");
-            assert_eq!((ts.len(), ntok(t, P0)), (2, 3));
-            is_tok(t, P0, ts[1], "Treasure artifact +1");
-            treasure(t, ts[1]);
+            assert_eq!((ts.len(), ntok(t, P0), ntok(t, P1)), (3, 4, 2));
+            is_tok(t, P0, ts[2], "Treasure artifact +1");
+            treasure(t, ts[2]);
         }),
         // "When this creature enters, you may return another permanent you control to its
         // owner's hand. If you do, create a 1/1 colorless Phyrexian Mite artifact creature
@@ -1041,6 +1126,7 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             t.answer_choose(P0, &[]);
             etb(t, P0, n);
             t.clear_answers();
+            assert_eq!(yes_asked(t, P0), 1);
             assert!(t.on_battlefield(ring) && t.on_battlefield(bears));
             no_tokens(t, "declined");
             t.answer_yes(P0, true);
@@ -1048,8 +1134,10 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             let c = etb(t, P0, n);
             offered_choice(t, &[obj(ring), obj(bears)], &[obj(c), obj(theirs)]);
             assert_eq!(t.zone(ring), Zone::Hand(P0));
+            assert!(t.on_battlefield(bears), "one permanent");
             let m = made1(t, P0, "1/1 Phyrexian Mite artifact creature with toxic +1");
             assert!(!t.g.can_block_at_all(m), "it can't block");
+            assert!(t.g.can_block_at_all(bears), "only the token can't");
             ruling!(
                 "Indoctrination Attendant",
                 "Toxic doesn't change the amount of combat damage a creature deals."
@@ -1063,15 +1151,28 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
         // it."
         ("Goblin Morningstar", |t, n| {
             cr!("706.2", "706.3a", "701.3a");
-            t.g.dice.loaded.push_back(9);
-            let m = etb(t, P0, n);
-            made1(t, P0, "1/1 red Goblin creature");
-            assert_eq!(t.obj(m).attached_to, None, "a 9");
-            let mut t = TestGame::new(2);
-            t.g.dice.loaded.push_back(10);
-            let m = etb(&mut t, P0, n);
-            let g = made1(&t, P0, "2/1 red Goblin creature with trample");
-            assert_eq!(t.obj(m).attached_to, Some(obj(g)), "a 10");
+            assert_eq!(ntok(t, P0), 0);
+            for roll in [1, 9, 10, 20] {
+                let mut t = TestGame::new(2);
+                t.g.dice.loaded.push_back(roll);
+                let m = etb(&mut t, P0, n);
+                let rolls: Vec<_> =
+                    t.g.turn_events
+                        .iter()
+                        .filter_map(|e| match e {
+                            Event::DieRolled { player, sides, .. } => Some((*player, *sides)),
+                            _ => None,
+                        })
+                        .collect();
+                assert_eq!(rolls, vec![(P0, 20)], "you roll a d20");
+                if roll < 10 {
+                    made1(&t, P0, "1/1 red Goblin creature");
+                    assert_eq!(t.obj(m).attached_to, None, "a {roll}");
+                } else {
+                    let g = made1(&t, P0, "2/1 red Goblin creature with trample");
+                    assert_eq!(t.obj(m).attached_to, Some(obj(g)), "a {roll}");
+                }
+            }
         }),
         // "When Sarkhan enters, you may behold a Dragon. If you do, create a Treasure token.
         // Whenever a Dragon you control enters, ..."
@@ -1094,15 +1195,25 @@ fn enters_and_exiles_rolls_or_pays_for_tokens() {
             let s = etb(t, P0, n);
             t.clear_answers();
             let x = made1(t, P0, "Treasure artifact +1");
+            only_asked(t, P0);
             assert!(t.on_battlefield(d), "it's only chosen");
             treasure(t, x);
             exile_it(t, s);
             exile_it(t, d);
             let c = t.hand(P0, "Shivan Dragon");
+            let c2 = t.hand(P0, "Shivan Dragon");
+            let bears = t.hand(P0, "Grizzly Bears");
             t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(c)]);
             etb(t, P0, n);
             made1(t, P0, "Treasure artifact +1");
-            assert_eq!(t.zone(c), Zone::Hand(P0), "revealed from hand");
+            offered_choice(t, &[obj(c), obj(c2)], &[obj(bears)]);
+            assert_eq!(t.zone(c), Zone::Hand(P0));
+            let revealed = |x: ObjectId| {
+                let is = |e: &Event| matches!(e, Event::Custom { name, obj, .. } if name == "revealed" && *obj == Some(x));
+                t.g.turn_events.iter().any(is)
+            };
+            assert_eq!([c, c2].map(revealed), [true, false], "revealed from hand");
         }),
     ]);
 }
@@ -1121,12 +1232,14 @@ fn enters_and_attaches_a_role_or_targets_a_player() {
             );
             let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(g)]);
             let h = etb(t, P0, n);
-            offered_targets(t, &[obj(g), obj(h)], &[obj(theirs)]);
+            offered_targets(t, &[obj(g), obj(h)], &[obj(theirs), obj(ring)]);
             let r = made1(t, P0, "Aura Role enchantment with enchant +1 named Cursed");
-            assert_eq!(t.obj(r).attached_to, Some(obj(g)));
+            role_on(t, r, g);
             assert_eq!((t.pt(g), t.pt(h)), ((1, 1), (3, 2)));
+            another_enters(t, "Grizzly Bears");
             // Another Role on it: the older one is put into the graveyard.
             t.answer_targets(P0, &[obj(g)]);
             etb(t, P0, n);
@@ -1148,26 +1261,28 @@ fn enters_and_attaches_a_role_or_targets_a_player() {
             );
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Hill Giant");
+            let b2 = t.battlefield(P0, "Hill Giant");
+            let ring = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, "Spiteful Hexmage");
             assert_eq!(t.pt(b), (1, 1));
+            my_next_main(t);
             t.answer_targets(P0, &[obj(b)]);
             let a = etb(t, P0, n);
-            offered_targets(t, &[obj(b)], &[obj(a), obj(theirs)]);
+            another_enters(t, "Grizzly Bears");
+            let no = [a, theirs, ring].map(obj);
+            offered_targets(t, &[obj(b), obj(b2)], &no);
             // The Monster Role replaces the Cursed one.
             let r = made1(t, P0, "Aura Role enchantment with enchant +1 named Monster");
-            assert_eq!(t.obj(r).attached_to, Some(obj(b)));
+            role_on(t, r, b);
             assert_eq!(t.pt(b), (4, 4), "the Role's +1/+1 and Syr Armont's");
             assert!(kw(t, b, K::Trample));
             // An opponent's Role stays on it as well.
-            t.lands(P1, "Swamp", 1);
-            let w = t.battlefield(P1, "Falcon Abomination");
             let m = t.battlefield(P1, "Control Magic");
             assert!(t.g.attach(m, obj(b)));
             t.g.recompute();
             t.answer_targets(P1, &[obj(b)]);
             etb(t, P1, "Spiteful Hexmage");
-            assert!(t.on_battlefield(w));
             assert!(t.on_battlefield(r), "each controlled by a different player");
             assert_eq!(t.named_on_battlefield("Cursed").len(), 1);
         }),
@@ -1180,7 +1295,8 @@ fn enters_and_attaches_a_role_or_targets_a_player() {
             t.answer_targets(P0, &[pl(P2)]);
             etb(t, P0, n);
             offered_targets(t, &[pl(P1), pl(P2)], &[pl(P0)]);
-            assert_eq!((ntok(t, P0), ntok(t, P1)), (0, 0));
+            assert_eq!((ntok(t, P0), ntok(t, P1), created(t)), (0, 0, 1));
+            let other = t.battlefield(P2, "Hill Giant");
             let v = made1(
                 t,
                 P2,
@@ -1191,6 +1307,7 @@ fn enters_and_attaches_a_role_or_targets_a_player() {
             t.advance_to(P2, Step::PrecombatMain);
             t.advance_to(P2, Step::EndOfCombat);
             assert!(tapped(t, v), "it attacks if able");
+            assert!(!tapped(t, other), "only The Void has to");
             assert_eq!(t.life(P0) + t.life(P1), 35);
         }),
         // "When this creature enters, target opponent creates four 1/1 blue Faerie creature
@@ -1242,17 +1359,30 @@ fn enters_and_attaches_a_role_or_targets_a_player() {
         ("Emeritus of Truce // Swords to Plowshares", |t, n| {
             cr!("608.2c");
             const INKLING: &str = "1/1 white and black Inkling creature with flying";
-            // P1 controls one creature and gets another: more than P0's one.
+            // P1 controls one creature and gets another: more than P0's one (and two
+            // artifacts). P2 has more as well.
+            *t = TestGame::new(3);
             t.battlefield(P1, "Grizzly Bears");
-            t.answer_targets(P0, &[pl(P1)]);
-            let e = etb(t, P0, n);
-            offered_targets(t, &[pl(P0), pl(P1)], &[obj(e)]);
-            made1(t, P1, INKLING);
-            assert_eq!(ntok(t, P0), 0);
-            assert!(
-                t.obj_now(e).prepared.is_some(),
-                "2 to 1, counting the token"
-            );
+            t.lands(P2, "Grizzly Bears", 3);
+            t.lands(P0, "Sol Ring", 2);
+            for p2 in [true, false] {
+                let mut t = fork(t);
+                if !p2 {
+                    for c in t.named_on_battlefield("Grizzly Bears") {
+                        if t.obj_now(c).controller == P2 {
+                            exile_it(&mut t, c);
+                        }
+                    }
+                }
+                t.answer_targets(P0, &[pl(P1)]);
+                let e = etb(&mut t, P0, n);
+                offered_targets(&t, &[pl(P0), pl(P1), pl(P2)], &[obj(e)]);
+                made1(&t, P1, INKLING);
+                assert!(
+                    t.obj_now(e).prepared.is_some(),
+                    "2 to 1, counting the token"
+                );
+            }
             // P0 gets the token: two creatures each.
             let mut t = TestGame::new(2);
             t.battlefield(P1, "Grizzly Bears");

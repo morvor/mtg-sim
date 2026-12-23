@@ -79,7 +79,8 @@ Rows 31, 39, 40, 41, 74 (researched by an agent; not yet put to the user):
   ability ... will trigger" (https://magic.wizards.com/en/news/feature/star-trek-release-notes). Daniel Kitachewsky, L3, Rules NetRep,
   Mar 18, 2013: such an ability isn't a continuous effect, so 514.2 doesn't end it (https://apps.magicjudges.org/forum/topic/3362/).
   Covers delayed triggered abilities only.
-- **40 (keep; costs split).** Nathan Long, NetRep, 2017 (https://apps.magicjudges.org/forum/topic/35701/); Kitachewsky, 2013
+- **40 (keep; costs split).** (Nathan Long's 2017 answer, topic 35701, first cited here, was overtaken by CR 614.16: don't cite it. The half about Hero of Bretagard
+  and Ranar stays provisional and is asked again as item 6 of user-list-dec23.md.) Kitachewsky, 2013
   (https://apps.magicjudges.org/forum/topic/2591/?page=2); Long, 2014 (https://apps.magicjudges.org/forum/topic/11458/): applying a
   replacement effect doesn't make it the cause. For counting costs: Firesong and Sunspeaker's 2018 ruling, "cost or effect".
 - **31 (switch, medium).** "Daxos celestial dawn" thread: Dawn's "only" is a restriction and beats the permission (search):
@@ -101,6 +102,6 @@ Rows 63, 64, 75, 85, 99 (researched by an agent; not yet put to the user):
   The judge forum confirms the plain loop (Life and Limb and Blood Moon with a Saproling: timestamp order) but doesn't cover an outside
   dependency: Nathan Long, Wizards.com Boards NetRep, July 30, 2014 (https://apps.magicjudges.org/forum/topic/11405/).
 - **63 (slight lean switch, low).** Name the Rule, Sept 5, 2025: the order between such an effect and other permanents' effects "is still
-  unclear" (https://blogs.magicjudges.org/nametherule/eoe-uub/); Wizards' bulletin of Aug 21, 2025 gives 613.7n's aim as "no risk of
+  unclear" (https://blogs.magicjudges.org/nametherule/eoe-uub/); Wizards' bulletin of Aug 21, 2025 says of 611.2e "no risk of
   abilities sneaking in" (https://magic.wizards.com/en/news/announcements/edge-of-eternities-update-bulletin). Goes with row 1.
 - **75 (keep, low) and 99 (switch, low).** Nothing on point.
