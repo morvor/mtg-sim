@@ -752,7 +752,10 @@ fn order_check(
         return Ok(());
     };
     out.check("order of reductions");
-    if mana(e) > mana(r) {
+    // The engine's total is recorded before a minimum total cost (Trinisphere) applies: the
+    // minimum counts the mana of the ways the symbols are paid (CR 601.2b).
+    let minimum = rec["minimum"].as_u64().unwrap_or(0);
+    if mana(e).max(minimum) > mana(r) {
         out.mismatches.push(Mismatch {
             field: "total cost: order of reductions".into(),
             engine: json!(ekeys.iter().map(Key::text).collect::<Vec<_>>()),

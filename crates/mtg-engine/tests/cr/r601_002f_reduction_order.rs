@@ -203,3 +203,26 @@ fn no_order_is_asked_when_every_order_gives_the_same_total() {
     t.cast(P0, g).go();
     assert!(orders_asked(&t).is_empty());
 }
+
+#[test]
+fn no_order_is_asked_when_a_minimum_total_cost_makes_the_totals_equal() {
+    cr!("601.2f");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    ruling!("Trinisphere", "Finally, apply Trinisphere's effect");
+    // As above with Trinisphere ("As long as this artifact is untapped, each spell that would
+    // cost less than three mana to cast costs three mana to cast."): {0} or {1}, it's {3}.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P1, "Sphere of Resistance");
+    t.battlefield(P1, "Trinisphere");
+    for _ in 0..8 {
+        t.battlefield(P0, "Grizzly Bears");
+    }
+    choose_creature_type(&mut t, P0, "Hydra");
+    t.enter(P0, "Morophon, the Boundless");
+    let k = t.hand(P0, "Khalni Hydra");
+    t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, 3);
+    t.cast(P0, k).go();
+    assert!(orders_asked(&t).is_empty());
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}

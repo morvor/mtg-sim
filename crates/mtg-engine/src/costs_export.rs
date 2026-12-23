@@ -350,7 +350,7 @@ pub(crate) fn x_next_spell(
             let cost_payable =
                 crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
             begin_total();
-            let _ = g.total_cost_with(p, id, chars, opt, n as u32, extra);
+            let _ = g.total_cost_and_x(p, id, chars, opt, n as u32, extra);
             end_total();
             let (effects, skip) = take_changes();
             Ok(json!({

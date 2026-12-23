@@ -599,11 +599,7 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.enter(P0, "Morophon, the Boundless");
             t.lands(P0, "Forest", 1);
             let c = t.hand(P0, "Khalni Hydra");
-            t.answer(
-                P0,
-                DecisionKind::Option,
-                mtg_engine::decision::Answer::Index(1),
-            );
+            t.answer(P0, DecisionKind::Option, Answer::Index(1));
             cast(t, P0, c, &[]);
         }),
         // The greatest X offered counts what convoke, improvise and delve could pay (their
@@ -706,21 +702,14 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
-        // The disagreements registered readings explain (the nversion-costs-2 report):
-        // Trinisphere counting Gitaxian Probe's {U/P} paid with life as one mana, and
+        // The disagreement a registered reading explains (the nversion-costs-2 report):
         // Morophon reducing Vault Skirge's {B/P} announced as life.
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![
-                (
-                    "minimum-total-cost-counts-symbols-before-the-ways-are-applied",
-                    1
-                ),
-                ("phyrexian-symbol-colored-reduction", 1),
-            ]
+            vec![("phyrexian-symbol-colored-reduction", 1)]
         );
     }
 }

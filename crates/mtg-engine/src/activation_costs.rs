@@ -240,23 +240,31 @@ impl Reduction {
 
 /// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any order."
 /// `totals`: the total costs the orders give (with how much of each X still represents),
-/// the cheapest first. If they differ, `p` chooses one; by default, the cheapest.
+/// the cheapest first. If they differ, `p` chooses one; by default, the cheapest. They're
+/// compared, and shown, with the minimum total cost `raised` applies to them after the
+/// reductions (Trinisphere; one cost for each way of paying the symbols it depends on).
 pub fn choose_total(
     g: &mut Game,
     p: PlayerId,
     source: Option<ObjectId>,
     totals: Vec<(Cost, u32)>,
+    raised: impl Fn(&Game, &Cost) -> Vec<Cost>,
 ) -> (Cost, u32) {
     let mut different: Vec<(Cost, u32)> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
     for t in totals {
-        if !different
-            .iter()
-            .any(|d| format!("{:?}", d.0) == format!("{:?}", t.0))
-        {
+        let ways = raised(g, &t.0);
+        let key = format!("{ways:?}");
+        if !seen.contains(&key) {
+            labels.push(match &ways[..] {
+                [one] => total_label(one),
+                _ => total_label(&t.0),
+            });
+            seen.push(key);
             different.push(t);
         }
     }
-    let labels = different.iter().map(|(c, _)| total_label(c)).collect();
     let i = g.ask_option(
         p,
         source,

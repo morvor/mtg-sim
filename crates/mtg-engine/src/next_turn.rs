@@ -226,10 +226,10 @@ pub fn exec_for_this_turn(g: &mut Game, effect: &Effect, ctx: &mut Ctx) {
 /// `end-of-combat-on-your-next-turn-without-combat`).
 pub fn expire_end_of_combat_on_next_turn(g: &mut Game) {
     // "Whenever ... this combat" delayed triggered abilities end with the combat phase (or
-    // the turn).
-    g.delayed_triggers
-        .retain(|d| !matches!(d.trigger, TriggerCond::ThisCombat(_)));
+    // the turn), of the turn being played with several at once in Grand Melee (CR 807.4).
     let turn = g.turn.number;
+    g.delayed_triggers
+        .retain(|d| !matches!(d.trigger, TriggerCond::ThisCombat(_)) || d.created_turn != turn);
     let actives = g.active_players();
     let ends = |d: &Duration, c: PlayerId, created: u32| {
         matches!(d, Duration::UntilEndOfCombatOnYourNextTurn)
