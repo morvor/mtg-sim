@@ -132,6 +132,9 @@ pub struct ObjSnap {
     pub merged: bool,
     /// A copy of a card or of a spell (CR 707.10, 707.12): neither a card nor a token.
     pub copy: bool,
+    /// A spell another player gained control of than the one who controls it by default
+    /// (CR 110.2b).
+    pub taken: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
     /// Its static replacement abilities (for an entering permanent as it would exist, and
@@ -203,8 +206,8 @@ fn own_repls(g: &Game, id: ObjectId) -> Vec<ReplSnap> {
 /// Whether the condition of an "as this enters, if [condition], [do something]" definition
 /// of the entering object holds (`None`: another action), evaluated in the context the
 /// pipeline runs the instruction in (`Game::replace`'s `AsEnters`: the entering object as
-/// its source, the spell's X), in the game as it is (the permanent not yet on the
-/// battlefield).
+/// its source, the spell's X; `controller`: who'll control it), in the game as it is (the
+/// permanent not yet on the battlefield).
 fn enter_if_holds(
     g: &Game,
     d: &crate::ability::ReplacementDef,
@@ -217,8 +220,7 @@ fn enter_if_holds(
     match &d.action {
         crate::ability::ReplacementAction::AsEnters(e) => match e.as_ref() {
             crate::ability::Effect::If { cond, .. } => {
-                let mut ctx =
-                    crate::eval::Ctx::new(Some(m.obj), m.etb.controller.unwrap_or(controller));
+                let mut ctx = crate::eval::Ctx::new(Some(m.obj), controller);
                 ctx.cast = m.etb.cast.clone();
                 ctx.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
                 ctx.entering = Some(crate::eval::EntryMods::default());
@@ -309,6 +311,16 @@ pub struct CandSnap {
     pub def: Option<serde_json::Value>,
 }
 
+/// The process that would go on forever if a player kept choosing to have a card put back into
+/// its library ([`StepSnap::no_return`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoReturn {
+    /// Cards milled until something is (Helm of Obedience, `kw/mill_until.rs`).
+    MillUntil,
+    /// "Repeat this process" (Grindstone, `repeat_process.rs`).
+    RepeatedProcess,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StepSnap {
@@ -318,17 +330,14 @@ pub struct StepSnap {
     pub event: EvSnap,
     /// The effects of the class the choice was among (CR 616.1a–e).
     pub cands: Vec<CandSnap>,
-    /// Those of the class that weren't offered, since a process would go on forever if the
-    /// player kept choosing them (CR 733.3): they put a card back into its library.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub left_out: Vec<CandSnap>,
-    /// The register entry that has them left out.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub left_out_by: Option<String>,
     pub chooser: u8,
     pub picked: usize,
     /// The player was asked (several options).
     pub asked: bool,
+    /// The effects that would put the card back into its library weren't offered beside the
+    /// others: its player may not choose them forever (CR 733.3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_return: Option<NoReturn>,
     /// An optional effect its controller declined.
     pub declined: bool,
 }
@@ -1042,13 +1051,30 @@ pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
     }
 }
 
-/// One step of the pipeline chose an effect to apply to `ev`: `step`, but for what's filled in
-/// here, the event and the depth.
-pub fn step(g: &Game, ev: &ReplEvent, mut step: StepSnap) {
-    step.event = ev_snap(g, ev);
+/// One step of the pipeline chose `picked` among `cands` (asked: the player chose).
+pub fn step(
+    g: &Game,
+    ev: &ReplEvent,
+    cands: Vec<CandSnap>,
+    chooser: PlayerId,
+    picked: usize,
+    asked: bool,
+    no_return: Option<NoReturn>,
+) {
+    let event = ev_snap(g, ev);
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        step.depth = s.depth;
+        let depth = s.depth;
+        let step = StepSnap {
+            depth,
+            event,
+            cands,
+            chooser: chooser.0,
+            picked,
+            asked,
+            no_return,
+            declined: false,
+        };
         let s = &mut *s;
         if let Some(steps) = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut()) {
             steps.push(step);
@@ -1241,6 +1267,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             o.kind,
             crate::object::ObjKind::CardCopy | crate::object::ObjKind::SpellCopy
         ),
+        taken: o.zone == Zone::Stack && o.controller != o.base_controller,
         texts: vec![],
         repls: vec![],
     }
@@ -1368,7 +1395,12 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
                     *acc.entry(k).or_insert(0) += n;
                     acc
                 }),
-            controller: m.etb.controller.map(|p| p.0),
+            // (Who'll control a permanent spell another player gained control of: that
+            // player, CR 110.2b.)
+            controller: m.etb.controller.map(|p| match m.to {
+                Zone::Battlefield => g.entering_controller(m).0,
+                _ => p.0,
+            }),
             copy_of: m.etb.copy_of.map(|o| o.0),
             transformed: m.etb.transformed,
             face_down: m.etb.face_down.is_some(),

@@ -683,13 +683,6 @@ fn replaced_entries_apart(ours: &[Vec<N>], theirs: &[Vec<N>], replaced: &[u32]) 
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
 const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
 
-/// The register entries that have an effect left out of what our player is offered
-/// (`StepSnap::left_out_by`).
-const LEFT_OUT_BY: &[&str] = &[
-    "mill-until-exiles-what-could-return-forever",
-    "repeated-process-exiles-what-could-return-forever",
-];
-
 /// The life each player loses, in total.
 fn life_lost(v: &[N]) -> BTreeMap<u32, u32> {
     let mut m: BTreeMap<u32, u32> = BTreeMap::new();
@@ -742,24 +735,6 @@ fn registered_reading(
             {
                 return Some("prevented-this-way-once-per-instance");
             }
-        }
-    }
-    // A land played with a permission whose terms say it enters tapped, whose own effect
-    // replaced the play after the tapped term was applied: ours untapped, the reference's
-    // modified event carried on (`land-played-this-way-enters-tapped-is-ordered`).
-    {
-        let (oa, ob) = multiset_diff(ours, theirs);
-        let tapped_only = matches!((oa.as_slice(), ob.as_slice()),
-            ([N::Move { obj: a, to: ta, tapped: false, counters: ca, controller: la, copy_of: pa, back: ba }],
-             [N::Move { obj: b, to: tb, tapped: true, counters: cb, controller: lb, copy_of: pb, back: bb }])
-            if a == b && ta == "battlefield" && ta == tb && ca == cb && la == lb && pa == pb && ba == bb);
-        let permission = ref_applied
-            .iter()
-            .any(|a| a.starts_with("Lightstall Inquisitor") || a.starts_with("Kaldring"));
-        let own_replaced = ref_applied.iter().any(|a| a.ends_with("] replaced"));
-        if tapped_only && permission && own_replaced && findings.iter().all(|f| f.kind == "events")
-        {
-            return Some("land-played-this-way-enters-tapped-is-ordered");
         }
     }
     // A life floor that looked at the life the same damage event gains: only the life
@@ -829,6 +804,38 @@ fn registered_reading(
             && facts.entry_counters_of_a_source_that_left
         {
             return Some("replacing-instructions-run-as-the-effect-applies");
+        }
+    }
+    // The same of a permanent whose own effect replaced its entering with instructions that
+    // sacrifice the source (Heart of Yavimaya, with Grumgully a Forest sacrificed for it):
+    // ours works out how it enters before anything moves (`entry-effects-of-a-leaving-source`),
+    // the reference's reading 3 performs the sacrifice first.
+    {
+        let entries = |v: &[N]| -> Option<(Vec<N>, u32)> {
+            let mut put = 0;
+            let bare: Option<Vec<N>> = v
+                .iter()
+                .cloned()
+                .map(|mut n| match &mut n {
+                    N::Move { to, counters, .. } if to == "battlefield" => {
+                        put += counters.drain(..).map(|(_, k)| k).sum::<u32>();
+                        Some(n)
+                    }
+                    _ => None,
+                })
+                .collect();
+            Some((bare?, put))
+        };
+        if kinds_in(&["events"])
+            && facts.entry_counters_of_a_source_that_left
+            && entries(&oa).zip(entries(&ob)).is_some_and(|((o, more), (t, fewer))| {
+                let own = |n: &N| {
+                    matches!(n, N::Move { obj, .. } if facts.replaced_entries.contains(obj))
+                };
+                !o.is_empty() && o == t && o.iter().all(own) && more > fewer
+            })
+        {
+            return Some("entry-effects-of-a-leaving-source");
         }
     }
     // What's done instead of a creature's dying ("exile it and you gain 2 life", The
@@ -916,14 +923,49 @@ fn registered_reading(
     {
         return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     }
-    // A milled card's own effect that puts it back into the library, which its owner isn't
-    // offered once a process would go on forever if they kept choosing it over the one that
-    // exiles the card (Helm of Obedience, Grindstone). The reference sees one event of the
-    // process at a time.
-    if findings.len() == 1 && findings[0].kind == "decision" {
-        if let Some(by) = &facts.left_out_by {
-            return LEFT_OUT_BY.iter().find(|id| *id == by).copied();
+    // A card milled again and again, as its owner chooses the effect that puts it back into
+    // the library, not the one that exiles it (Leyline of the Void and Darksteel Colossus,
+    // with Helm of Obedience or Grindstone): in the end ours has them make the other choice
+    // (CR 733.3), the reference, which has only this event, offers both.
+    if kinds_in(&["decision"]) && findings.len() == 1 {
+        match facts.return_to_library_not_offered {
+            Some(NoReturn::MillUntil) => {
+                return Some("mill-until-exiles-what-could-return-forever")
+            }
+            Some(NoReturn::RepeatedProcess) => {
+                return Some("repeated-process-exiles-what-could-return-forever")
+            }
+            None => {}
         }
+    }
+    // A permanent spell another player gained control of, which an effect would have enter
+    // under someone else's control (Gather Specimens, Captive Audience's own): ours leaves it
+    // with the player who took it, and that player's effects and choices with it, the
+    // reference has it enter under the other's (`taken-spell-stays-with-its-taker`).
+    let taken = |v: &[N]| -> Option<BTreeMap<u32, Option<u32>>> {
+        v.iter()
+            .map(|n| match n {
+                N::Move {
+                    obj,
+                    to,
+                    controller,
+                    ..
+                } if to == "battlefield" && facts.taken_spells.contains(obj) => {
+                    Some((*obj, *controller))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    if kinds_in(&["events", "decision"])
+        && ref_applied.iter().any(|a| a.ends_with("[616.1b] modified"))
+        && taken(&oa).zip(taken(&ob)).is_some_and(|(o, t)| {
+            !o.is_empty()
+                && o.keys().eq(t.keys())
+                && o.iter().all(|(obj, p)| p.is_some() && *p != t[obj])
+        })
+    {
+        return Some("taken-spell-stays-with-its-taker");
     }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
@@ -969,10 +1011,12 @@ struct LabelFacts {
     /// The only decisions that differ are choices of objects only the reference offered, each
     /// with a permanent among them that entered in the group's events.
     offered_what_entered: bool,
-    /// The register entry that has our player not offered an effect that applies, since a
-    /// process would go on forever if they kept choosing it (CR 733.3), when the two sides'
-    /// choices among effects are the same but for that.
-    left_out_by: Option<String>,
+    /// The spells another player has gained control of (CR 110.2b).
+    taken_spells: Vec<u32>,
+    /// The choices among effects differ only in those that would put a card back into its
+    /// library, which ours didn't offer since they'd have repeated a process forever
+    /// (`StepSnap::no_return`), and in which process.
+    return_to_library_not_offered: Option<NoReturn>,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1075,12 +1119,14 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
             if !relevant(g, t, &body) {
                 continue;
             }
-            // (What a permanent put onto the battlefield attacking attacks, CR 508.4: not a
-            // replacement effect's choice.)
+            // (What a permanent put onto the battlefield attacking attacks, CR 508.4, or what
+            // an Aura put there enchants, CR 303.4f: not a replacement effect's choice.)
             if body
                 .get("prompt")
                 .and_then(|p| p.as_str())
-                .is_some_and(|p| p.contains("is attacking"))
+                .is_some_and(|p| {
+                    p.contains("is attacking") || p == "Choose what the Aura will enchant"
+                })
             {
                 continue;
             }
@@ -1257,21 +1303,21 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
         out.extend(g.all().flat_map(|rec| shields_used(rec, t)));
         out.push(Pick::NoShield);
     }
-    (out, choices_offered(g, t, false))
-}
-
-/// The choices among effects our players were asked to make (chooser, options); with
-/// `left_out`, as if they had been offered every effect that applies
-/// (`StepSnap::left_out`).
-fn choices_offered(g: &Group, t: &Translated, left_out: bool) -> Vec<(u32, Vec<r::EffectId>)> {
-    let more = |s: &&StepSnap| left_out && !s.left_out.is_empty();
-    g.steps()
-        .filter(|s| s.asked || more(s))
+    // What's left when a card can't be put back into its library any more: applied without
+    // asking, where the reference asks.
+    out.extend(
+        g.steps()
+            .filter(|s| s.no_return.is_some() && !s.asked)
+            .filter_map(|s| s.cands.get(s.picked).and_then(|c| t.effect_of(c)))
+            .filter(|e| *e != 0)
+            .map(Pick::Effect),
+    );
+    let offered = asked
+        .iter()
         .map(|s| {
             let mut v: Vec<r::EffectId> = s
                 .cands
                 .iter()
-                .chain(s.left_out.iter().filter(|_| left_out))
                 .filter_map(|c| t.effect_of(c))
                 .filter(|e| *e != 0)
                 .collect();
@@ -1279,7 +1325,8 @@ fn choices_offered(g: &Group, t: &Translated, left_out: bool) -> Vec<(u32, Vec<r
             v.dedup();
             (s.chooser as u32, v)
         })
-        .collect()
+        .collect();
+    (out, offered)
 }
 
 fn color_of(label: &str) -> Option<r::Color> {
@@ -1496,9 +1543,9 @@ fn replay(input: &mut r::Input, pool: &[Pick], instances: &Instances) -> r::Outc
     r::run(input)
 }
 
-fn multiset_diff(a: &[N], b: &[N]) -> (Vec<N>, Vec<N>) {
+fn multiset_diff<T: Clone + PartialEq>(a: &[T], b: &[T]) -> (Vec<T>, Vec<T>) {
     let mut only_a = Vec::new();
-    let mut rest: Vec<Option<&N>> = b.iter().map(Some).collect();
+    let mut rest: Vec<Option<&T>> = b.iter().map(Some).collect();
     for x in a {
         match rest.iter().position(|y| *y == Some(x)) {
             Some(i) => rest[i] = None,
@@ -2297,10 +2344,21 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             replaced_entries,
             offered_what_entered: findings.iter().filter(|f| f.kind == "decision").count()
                 == offered_what_entered,
-            left_out_by: g
-                .steps()
-                .find_map(|s| s.left_out_by.clone())
-                .filter(|_| instances.options(&choices_offered(g, &t, true)) == ref_offered),
+            return_to_library_not_offered: {
+                let steps: Vec<&StepSnap> = g.steps().filter(|s| s.no_return.is_some()).collect();
+                let asked = steps.iter().filter(|s| s.asked).count();
+                let (only_ours, only_ref) = multiset_diff(&our_offered, &ref_offered);
+                steps
+                    .first()
+                    .filter(|_| only_ref.len() == steps.len() && only_ours.len() == asked)
+                    .and_then(|s| s.no_return)
+            },
+            taken_spells: g
+                .all()
+                .flat_map(|r| r.state.objects.iter())
+                .filter(|o| o.taken)
+                .map(|o| o.id)
+                .collect(),
         };
         c.reading = registered_reading(
             &findings,
@@ -2321,7 +2379,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{registered_reading, Finding, GroupingShape, LabelFacts, N};
+    use super::{registered_reading, Finding, GroupingShape, LabelFacts, NoReturn, N};
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2413,6 +2471,115 @@ mod tests {
         assert!(!EntriesSplit.matches(&pools_ours, &other_ref));
         assert!(!EntriesSplit.matches(&together, &split));
         assert!(!EntriesSplit.matches(&pools_ref, &pools_ours));
+    }
+
+    #[test]
+    fn the_leaving_source_label_needs_a_replaced_entry_and_an_effect_whose_source_left() {
+        // Heart of Yavimaya, for which Grumgully, a Forest, is sacrificed: with Grumgully's
+        // counter in ours.
+        let enters = |obj, counters: &[(&str, u32)]| N::Move {
+            obj,
+            to: "battlefield".into(),
+            tapped: false,
+            counters: counters.iter().map(|(k, n)| (k.to_string(), *n)).collect(),
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let with = [mv(62, "graveyard"), enters(63, &[("+1/+1", 1)])];
+        let without = [mv(62, "graveyard"), enters(63, &[])];
+        let findings = vec![Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Heart of Yavimaya [616.1e] replaced".to_string()];
+        let label = |ours: &[N], theirs: &[N], left: bool, replaced: &[u32]| {
+            let facts = LabelFacts {
+                entry_counters_of_a_source_that_left: left,
+                replaced_entries: replaced.to_vec(),
+                ..Default::default()
+            };
+            registered_reading(&findings, ours, theirs, &applied, None, &facts)
+        };
+        assert_eq!(
+            label(&with, &without, true, &[63]),
+            Some("entry-effects-of-a-leaving-source")
+        );
+        // Not for another reason, nor another permanent's entry, nor with the counter in the
+        // reference.
+        assert_eq!(label(&with, &without, false, &[63]), None);
+        assert_eq!(label(&with, &without, true, &[]), None);
+        assert_eq!(label(&without, &with, true, &[63]), None);
+    }
+
+    #[test]
+    fn the_milled_forever_label_needs_a_choice_ours_didnt_offer() {
+        let finding = |kind: &str| Finding {
+            kind: kind.into(),
+            detail: String::new(),
+        };
+        let exiled = [mv(60, "exile")];
+        let label = |findings: &[Finding], not_offered: Option<NoReturn>| {
+            let facts = LabelFacts {
+                return_to_library_not_offered: not_offered,
+                ..Default::default()
+            };
+            registered_reading(findings, &exiled, &exiled, &[], None, &facts)
+        };
+        for (process, id) in [
+            (
+                NoReturn::MillUntil,
+                "mill-until-exiles-what-could-return-forever",
+            ),
+            (
+                NoReturn::RepeatedProcess,
+                "repeated-process-exiles-what-could-return-forever",
+            ),
+        ] {
+            let process = Some(process);
+            assert_eq!(label(&[finding("decision")], process), Some(id));
+            let both = [finding("decision"), finding("events")];
+            assert_eq!(label(&both, process), None);
+        }
+        assert_eq!(label(&[finding("decision")], None), None);
+    }
+
+    #[test]
+    fn the_taken_spell_label_needs_a_taken_spell_that_an_effect_gives_to_someone_else() {
+        // Grizzly Bears P0 took, which P1's Gather Specimens would have enter under P1's
+        // control: P0's in ours, with P0's Grumgully's counter.
+        let enters = |obj, controller, counters: &[(&str, u32)]| N::Move {
+            obj,
+            to: "battlefield".into(),
+            tapped: false,
+            counters: counters.iter().map(|(k, n)| (k.to_string(), *n)).collect(),
+            controller: Some(controller),
+            copy_of: None,
+            back: false,
+        };
+        let ours = [enters(64, 0, &[("+1/+1", 1)])];
+        let theirs = [enters(64, 1, &[])];
+        let findings = vec![Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        let specimens = vec!["Gather Specimens [616.1b] modified".to_string()];
+        let label = |theirs: &[N], applied: &[String], taken: &[u32]| {
+            let facts = LabelFacts {
+                taken_spells: taken.to_vec(),
+                ..Default::default()
+            };
+            registered_reading(&findings, &ours, theirs, applied, None, &facts)
+        };
+        assert_eq!(
+            label(&theirs, &specimens, &[64]),
+            Some("taken-spell-stays-with-its-taker")
+        );
+        // Not of another spell, nor a difference in how it enters under the same control,
+        // nor without an effect on whose control it enters under.
+        assert_eq!(label(&theirs, &specimens, &[63]), None);
+        assert_eq!(label(&[enters(64, 0, &[])], &specimens, &[64]), None);
+        assert_eq!(label(&theirs, &[], &[64]), None);
     }
 
     #[test]
@@ -2691,37 +2858,6 @@ mod tests {
         };
         assert_eq!(offered(true), id);
         assert_eq!(offered(false), None);
-    }
-
-    #[test]
-    fn a_choice_only_the_reference_offered_needs_an_effect_ours_left_out() {
-        let choices = |n: usize| {
-            vec![
-                Finding {
-                    kind: "decision".into(),
-                    detail: String::new(),
-                };
-                n
-            ]
-        };
-        let label = |findings: &[Finding], by: Option<&str>| {
-            let facts = LabelFacts {
-                left_out_by: by.map(str::to_string),
-                ..Default::default()
-            };
-            registered_reading(findings, &[], &[], &[], None, &facts)
-        };
-        let id = "mill-until-exiles-what-could-return-forever";
-        assert_eq!(label(&choices(1), Some(id)), Some(id));
-        assert_eq!(label(&choices(1), None), None);
-        // Another decision differs too, or not a decision; or not one of these readings.
-        assert_eq!(label(&choices(2), Some(id)), None);
-        let events = [Finding {
-            kind: "events".into(),
-            detail: String::new(),
-        }];
-        assert_eq!(label(&events, Some(id)), None);
-        assert_eq!(label(&choices(1), Some("another-entry")), None);
     }
 
     #[test]

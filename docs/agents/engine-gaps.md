@@ -2487,7 +2487,13 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   known information. Jaya's Phoenix / Leori stay unsupported only because "copy the next loyalty ability you
   activate this turn" isn't parsed (a delayed `AbilityActivated` trigger + copy is expressible).
 - Gaining control of a spell on the stack: works (Aethersnatch, Commandeer supported; tests
-  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). No card gains control of an ability.
+  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). A permanent spell enters as its new
+  controller's: that player makes the choices for it and their effects apply to it, not the
+  caster's (fixed Dec 23, review of research-settled-1's point 2;
+  tests/cr/r110_002b_taken_permanent_spell_enters.rs). The card of a spell Desertion counters
+  is a new object: no effect on the spell applies to it, it wasn't cast, and nothing was paid or
+  chosen for it (same review; tests/cr/r614_006_countered_this_way.rs). No card gains control
+  of an ability.
 - Which player put counters: confirmed gap, G08.
 - Per-object controller for multi-object effects (Rakdos Charm): expressible today (`Effect::ForEach` +
   `DealDamage { source: Sel::Var, to: ControllerOf(Var) }`), so the card itself is a parsing gap; the
@@ -2938,3 +2944,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **"For each Aura and Equipment attached to it" looks only at the battlefield** (S). Stangg, Echo Warrior and Arna Kennerüd,
   Skycaptain create a token copy of each permanent attached to a creature; if the creature died or phased out in response, what
   was attached to it as it last existed there isn't used (CR 608.2h).
+
+## Left by the review of research-settled-1, point 2 (Dec 23)
+
+- **A player is asked to choose objects when there's only one way to choose them** (S in the engine; it changes the questions agents see and the
+  tests that answer one). `Game::ask_entities_together` (`game.rs`; also behind `ask_entities` and `ask_objects`) asks `ChooseEntities` even when as
+  many must be chosen as there are: Heart of Yavimaya with one Forest, Lotus Vale with two untapped lands, Mox Diamond's discard with one land card
+  in hand, Diabolic Edict on a player with one creature. Register `questions-only-for-a-choice` (decided) has the engine ask nothing with at most
+  one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
+- **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
+  battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
+  one is from the stack: "put Mox Diamond onto the battlefield".
+- **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
+  records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
+  tests/cr/r614_006_countered_this_way.rs alone.

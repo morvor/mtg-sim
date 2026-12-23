@@ -490,7 +490,10 @@ impl Game {
             && o.kind != ObjKind::StackAbility
     }
 
-    /// The player who will control a permanent entering the battlefield with this move.
+    /// The player a permanent enters the battlefield under the control of with this move by
+    /// default: for a permanent spell, the player who put it onto the stack, though an effect
+    /// that gave another player control of it goes on applying to the permanent (CR 110.2b;
+    /// [`Game::entering_controller`]).
     pub fn entry_controller(&self, m: &MoveEv) -> PlayerId {
         let o = self.obj(m.obj);
         m.etb
@@ -520,7 +523,7 @@ impl Game {
         let mut entries: Vec<Option<(usize, ReplEvent)>> =
             slots.iter().map(|i| Some(finals[*i].clone())).collect();
         let controller = |g: &Game, e: &ReplEvent| match e {
-            ReplEvent::Move(m) => g.entry_controller(m),
+            ReplEvent::Move(m) => g.entering_controller(m),
             _ => g.turn.active,
         };
         // Each player's objects are listed (and, by default, given timestamps) in an order
@@ -709,7 +712,9 @@ impl Game {
         if from == Zone::Exile && kind == ObjKind::CardCopy {
             crate::designations::prepared_copy_left_exile(self, old_id);
         }
-        let old_controller = self.obj(old_id).controller;
+        // Who'll control the permanent it becomes, by default and as it is.
+        let default_controller = self.entry_controller(&m);
+        let entering_controller = self.entering_controller(&m);
         let old_was_creature = self.obj(old_id).is_creature();
         // An Aura, Equipment, or Fortification leaving the battlefield becomes unattached.
         let was_attached_to = if from == Zone::Battlefield {
@@ -803,20 +808,11 @@ impl Game {
         }
         match m.to {
             Zone::Battlefield => {
-                let controller = m
-                    .etb
-                    .controller
-                    .or(if from == Zone::Stack {
-                        Some(old_controller)
-                    } else {
-                        None
-                    })
-                    .or(m.by)
-                    .unwrap_or(self.obj(new_id).owner);
+                let controller = entering_controller;
                 {
                     let n = &mut self.objects[new_id.0 as usize];
                     n.controller = controller;
-                    n.base_controller = controller;
+                    n.base_controller = default_controller;
                     n.tapped = m.etb.tapped;
                     n.summoning_sick = true;
                     n.cast = m.etb.cast.clone().map(Box::new);

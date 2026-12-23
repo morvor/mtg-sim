@@ -79,6 +79,32 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
     }
 }
 
+/// An entry that a permanent's own "instead" replaces keeps what was settled about it
+/// (register `settled-entry-survives-its-own-instead`), one sent to another zone nothing of
+/// it, and a permanent spell another player gained control of enters as that player's.
+#[test]
+fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
+    for name in [
+        "mox_diamond_tapped_by_manglehorn_before_the_discard",
+        "mox_diamond_tapped_by_manglehorn_after_the_discard",
+        "creature_mox_diamond_given_grumgullys_counter_before_the_discard",
+        "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
+        "gather_specimens_takes_a_creature_mox_diamond",
+        "two_vesuvas_returned_together",
+        "heart_of_yavimaya_tapped_untapped_then_paid_for",
+        "heart_of_yavimaya_untapped_paid_for_then_tapped",
+        "soldevi_excavations_with_a_tapped_and_an_untapped_island",
+        "the_other_lands_that_cost_a_land_with_kismet",
+        "manifested_card_exiled_by_containment_priest",
+        "an_aura_enters_as_containment_priest_exiles_a_creature",
+        "loyal_cathar_returned_into_containment_priests_exile",
+        "commandeered_mox_diamond_under_its_casters_manglehorn",
+        "taken_bears_with_both_players_grumgullys",
+    ] {
+        agrees(name);
+    }
+}
+
 #[test]
 fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
     // Selesnya Loft Gardens' ruling; the reference doubled those of noncombat damage until
@@ -116,11 +142,11 @@ fn a_registered_reading_shows_as_a_disagreement() {
 fn a_choice_a_loop_takes_away_is_that_reading() {
     for (name, reading) in [
         (
-            "helm_of_obedience_and_a_card_its_owner_keeps_shuffling_back",
+            "helm_of_obedience_mills_darksteel_colossus_into_leyline_of_the_void",
             "mill-until-exiles-what-could-return-forever",
         ),
         (
-            "grindstone_and_two_cards_their_owner_keeps_shuffling_back",
+            "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
             "repeated-process-exiles-what-could-return-forever",
         ),
     ] {
