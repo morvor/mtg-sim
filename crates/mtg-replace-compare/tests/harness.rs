@@ -101,6 +101,17 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
 }
 
 #[test]
+fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
+    // Phyrexian Unlife: "As long as you have 0 or less life, all damage is dealt to you as
+    // though its source had infect." The reference goes by the source's keywords.
+    let st = statuses("furnace_and_phyrexian_unlife");
+    assert!(
+        matches!(&st[..], [Status::Agree, Status::Skipped(why)] if why.contains("infect")),
+        "{st:?}"
+    );
+}
+
+#[test]
 fn a_registered_reading_shows_as_a_disagreement() {
     // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
     // the reference moves them together.

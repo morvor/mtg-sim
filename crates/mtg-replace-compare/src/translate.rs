@@ -836,6 +836,19 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 .into(),
         );
     }
+    // (The same for "all damage is dealt to you as though its source had infect", Phyrexian
+    // Unlife, with 0 or less life.)
+    if g.all().any(|r| {
+        std::iter::once(&r.event).chain(&r.results).any(|e| {
+            matches!(e, EvSnap::Damage { target: EntSnap::Player(p), .. }
+                if r.state.players.iter().any(|x| x.id == *p && x.damage_as_infect))
+        })
+    }) {
+        return Err(
+            "damage dealt to a player as though its source had infect (a rule effect, not the source's keyword; not in the reference's input)"
+                .into(),
+        );
+    }
     if first.state.shared_life {
         return Err("a shared team life total (CR 810.9; not in the reference)".into());
     }

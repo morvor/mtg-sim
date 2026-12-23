@@ -104,6 +104,8 @@ pub struct PlayerSnap {
     pub won: bool,
     /// An effect says this player can't win the game (CR 104.3f, 101.2).
     pub cant_win: bool,
+    /// Damage would be dealt to this player as though its source had infect (Phyrexian Unlife).
+    pub damage_as_infect: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1345,6 +1347,7 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
                 lost: p.has_lost,
                 won: p.has_won,
                 cant_win: g.cant_win_game(p.id),
+                damage_as_infect: crate::game_rules::damage_as_though_infect(g, p.id),
             })
             .collect(),
         objects: ids.into_iter().map(|id| obj_snap(g, id)).collect(),

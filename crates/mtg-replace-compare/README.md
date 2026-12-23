@@ -101,8 +101,10 @@ afterwards).
    `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
-   prints the shapes of those definitions, largest first), or the event is a keyword
-   action our pipeline replaces as such. An effect that existed, isn't translated and
+   prints the shapes of those definitions, largest first), the event is a keyword
+   action our pipeline replaces as such, or damage is dealt as though its source had wither
+   or infect (Everlasting Torment, Phyrexian Unlife: the reference goes by the source's
+   keywords). An effect that existed, isn't translated and
    wasn't offered is left out, and the group is compared (or trivial): if our engine should
    have offered it, neither side shows that. Since the review of replace-ref-update the
    summary counts those groups and names the effects (each group with

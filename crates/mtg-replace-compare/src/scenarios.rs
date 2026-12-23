@@ -559,6 +559,17 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "furnace_and_phyrexian_unlife",
+            mirrors: "Phyrexian Unlife's ruling: damage that takes you to 0 or less life isn't changed, what you're dealt next is poison (which isn't compared)",
+            run: |t| {
+                t.battlefield(P0, "Furnace of Rath");
+                t.battlefield(P1, "Phyrexian Unlife");
+                t.g.players[1].life = 4;
+                bolt(t, P0, P1);
+                bolt(t, P0, P1);
+            },
+        },
+        Scenario {
             name: "two_furnaces",
             mirrors: "cards_damage::furnace_of_rath_two_of_them_and_the_source",
             run: |t| {
