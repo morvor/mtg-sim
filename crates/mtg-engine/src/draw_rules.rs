@@ -137,6 +137,61 @@ fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
     }
 }
 
+/// Whether the instructions `v` can be performed one after the other ([`can_choose`]), for
+/// at least one way to make the choices among them: "attach a Curse attached to you to one
+/// of your opponents" needs a Curse that can be attached to one of them.
+fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
+    let Some((first, rest)) = v.split_first() else {
+        return true;
+    };
+    if !can_choose(g, first, ctx) {
+        return false;
+    }
+    // What the later instructions call "it" or "them".
+    let with = |var: Var, found: Vec<Entity>| {
+        let mut ctx = ctx.clone();
+        ctx.vars.insert(var, found);
+        in_order(g, rest, &ctx)
+    };
+    match first {
+        Effect::Store {
+            var,
+            sel:
+                Sel::Choose {
+                    filter,
+                    count: Value::Const(1),
+                    up_to: false,
+                    ..
+                },
+        } => g
+            .objects_matching(filter, ctx)
+            .into_iter()
+            .any(|o| with(*var, vec![Entity::Object(o)])),
+        Effect::Store { var, sel } if !matches!(sel, Sel::Choose { .. }) => {
+            with(*var, g.eval_sel(sel, ctx))
+        }
+        Effect::Choose {
+            who,
+            kind: kind @ (ChoiceKind::Opponent | ChoiceKind::Player),
+        } => {
+            let chooser = g.eval_player(who, ctx).unwrap_or(ctx.controller);
+            let among = match kind {
+                ChoiceKind::Opponent => g.opponents(chooser),
+                _ => g.players_in_game(),
+            };
+            among.into_iter().any(|p| {
+                let mut ctx = ctx.clone();
+                ctx.chosen_player = Some(p);
+                in_order(g, rest, &ctx)
+            })
+        }
+        // What the revealed hand allows isn't known before it's revealed ("you may have
+        // target player reveal their hand. If you do, choose a nonland card from it").
+        Effect::RevealHand { .. } => true,
+        _ => in_order(g, rest, ctx),
+    }
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
@@ -168,22 +223,7 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
-        Effect::Seq(v) => {
-            let mut ctx = std::borrow::Cow::Borrowed(ctx);
-            v.iter().all(|x| {
-                if !can_choose(g, x, &ctx) {
-                    return false;
-                }
-                // What the later instructions call "it" or "them".
-                if let Effect::Store { var, sel } = x {
-                    if !matches!(sel, Sel::Choose { .. }) {
-                        let found = g.eval_sel(sel, &ctx);
-                        ctx.to_mut().vars.insert(*var, found);
-                    }
-                }
-                true
-            })
-        }
+        Effect::Seq(v) => in_order(g, v, ctx),
         Effect::ChooseOne { options, .. } => options.iter().any(|(_, e)| can_choose(g, e, ctx)),
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"

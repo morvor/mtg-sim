@@ -1216,6 +1216,16 @@ impl<'a> Renderer<'a> {
             self.gaps
                 .push(format!("target slot {i} never mentioned ({t})"));
         }
+        // The words with which its player is asked to choose it.
+        if self.names.is_none() {
+            for (i, _) in targets
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.text.is_empty())
+            {
+                self.gaps.push(format!("target slot {i} has no text"));
+            }
+        }
         self.targets = saved_t;
         self.introduced = saved_i;
         out

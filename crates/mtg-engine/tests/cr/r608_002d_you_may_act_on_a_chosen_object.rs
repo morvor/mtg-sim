@@ -2,7 +2,9 @@
 //! player who has no such object to choose: they can't choose an impossible option.
 
 use mtg_engine::decision::Decision;
+use mtg_engine::events::Event;
 use mtg_engine::facedown::turn_face_down;
+use mtg_engine::reveal::REVEALED;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -58,7 +60,7 @@ fn an_action_on_an_object_of_your_choice_needs_such_an_object() {
     cr!("608.2d", "118.12");
     // The card; the player asked; a board with everything but an object that could be chosen;
     // such an object; what brings the question about; and whether the action was performed.
-    let rows: [(&str, PlayerId, Do, Do, Do, fn(&TestGame) -> bool); 7] = [
+    let rows: [(&str, PlayerId, Do, Do, Do, fn(&TestGame) -> bool); 8] = [
         // "Target creature gets +2/+2 until end of turn. If it's a Warrior, you may attach an
         // Equipment you control to it."
         (
@@ -187,6 +189,31 @@ fn an_action_on_an_object_of_your_choice_needs_such_an_object() {
             |t| attack(t, "Calix, Guided by Fate"),
             |t| t.named_on_battlefield("Glorious Anthem").len() == 3,
         ),
+        // "At the beginning of your upkeep, you may attach a Curse attached to you to one of
+        // your opponents. If you do, draw two cards." (The opponent is chosen first.)
+        (
+            "Lynde, Cheerful Tormentor",
+            P0,
+            |t| {
+                t.battlefield(P0, "Lynde, Cheerful Tormentor");
+                let curse = t.battlefield(P1, "Curse of the Pierced Heart");
+                assert!(t.g.attach(curse, Entity::Player(P1)));
+            },
+            |t| {
+                let curse = t.battlefield(P1, "Curse of Bloodletting");
+                assert!(t.g.attach(curse, Entity::Player(P0)));
+            },
+            |t| {
+                t.set_step(P0, Step::Untap);
+                t.advance_to(P0, Step::Upkeep);
+                t.resolve_all();
+            },
+            |t| {
+                let moved = t.named_on_battlefield("Curse of Bloodletting");
+                let to = moved.first().and_then(|c| t.obj_now(*c).attached_to);
+                to == Some(Entity::Player(P1)) && t.hand_size(P0) == 2
+            },
+        ),
     ];
     for (name, who, almost, object, go, done) in rows {
         for has in [false, true] {
@@ -202,6 +229,31 @@ fn an_action_on_an_object_of_your_choice_needs_such_an_object() {
             assert_eq!(!q.is_empty(), has, "{name}: {q:?}");
             assert!(q.iter().all(|(p, _)| *p == who), "{name}: {q:?}");
             assert_eq!(done(&t), has, "{name}");
+        }
+    }
+}
+
+/// "When this artifact enters, you may have target player reveal their hand. If you do,
+/// choose a nonland card from it and exile that card.": whether there is such a card isn't
+/// known before the hand is revealed, so the choice doesn't depend on it.
+#[test]
+fn a_hand_is_revealed_before_a_card_is_chosen_from_it() {
+    cr!("608.2c", "608.2d");
+    for card in ["Forest", "Grizzly Bears"] {
+        for yes in [true, false] {
+            let mut t = TestGame::new(2);
+            let c = t.hand(P1, card);
+            t.answer_targets(P0, &[Entity::Player(P1)]);
+            t.answer_yes(P0, yes);
+            t.enter(P0, "Thought Prison");
+            t.resolve_all();
+            assert_eq!(questions(&t).len(), 1, "{card}");
+            let shown = t.g.turn_events.iter().any(|e| {
+                matches!(e, Event::Custom { name, obj, .. } if name == REVEALED && *obj == Some(c))
+            });
+            assert_eq!(shown, yes, "{card} is revealed");
+            let exiled = !t.in_hand(P1, card);
+            assert_eq!(exiled, yes && card == "Grizzly Bears", "a nonland card");
         }
     }
 }

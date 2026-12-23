@@ -17,7 +17,7 @@ use crate::decision::Decision;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::kw::each_player_collect::{COLLECT, COLLECTED, PICK};
-use crate::object::{CastMethod, ObjKind, StackKind, Zone};
+use crate::object::{CastMethod, GameObject, ObjKind, StackKind, Zone};
 use crate::oracle::render::players::Case;
 use crate::oracle::render::to_player::{offered, plain, whole, Naming};
 use crate::oracle::render::{capitalize, join_list, number_word, FaceInfo, Renderer};
@@ -1356,7 +1356,8 @@ impl Naming for Names<'_> {
 }
 
 /// The name of an object `viewer` may see, with its id if another object in its zone has
-/// the same name.
+/// the same name (or had: "for each land destroyed this way, ... unless its controller pays
+/// {2}" asks about lands that have left the battlefield).
 fn object(g: &Game, viewer: PlayerId, id: ObjectId) -> Option<String> {
     let o = g.try_obj(id)?;
     let seen = crate::player_control::can_see(g, viewer, id) || crate::reveal::is_revealed(g, id);
@@ -1364,10 +1365,14 @@ fn object(g: &Game, viewer: PlayerId, id: ObjectId) -> Option<String> {
         return None;
     }
     let name = &o.chars.name;
-    let shared = o.zone != Zone::Nowhere
-        && g.zone_objects(o.zone)
-            .into_iter()
-            .any(|x| x != id && g.obj(x).chars.name == *name && !g.obj(x).face_down);
+    let same = |x: &GameObject| x.id != id && x.chars.name == *name && !x.face_down;
+    let shared = if o.zone == Zone::Nowhere {
+        false
+    } else if g.is_live(id) {
+        g.zone_objects(o.zone).into_iter().any(|x| same(g.obj(x)))
+    } else {
+        (g.objects.iter()).any(|x| x.zone == o.zone && !g.is_live(x.id) && same(x))
+    };
     Some(if shared {
         format!("{name} {id}")
     } else {

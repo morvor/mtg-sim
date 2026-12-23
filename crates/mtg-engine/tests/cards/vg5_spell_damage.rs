@@ -247,21 +247,11 @@ fn spree_outlaws() {
                 }
                 assert_eq!((t.life(P0), t.life(P1)), (20, 20), "creatures only");
             };
-            for (modes, extra, a, b) in [
-                (&[0usize][..], 1, 2, 0),
-                (&[1][..], 1, 0, 2),
-                (&[0, 1][..], 2, 2, 2),
-            ] {
+            for (modes, a, b) in [(&[0usize][..], 2, 0), (&[1][..], 0, 2), (&[0, 1][..], 2, 2)] {
                 *t = TestGame::new(2);
                 let (o, not, pw) = setup(t);
                 let c = pay(t, P0, n);
-                t.lands(P0, "Wastes", extra - 1);
-                assert!(
-                    t.cast(P0, c).modes(modes).try_go().is_err(),
-                    "one {{1}} short for the modes {modes:?}"
-                );
-                t.clear_answers();
-                t.battlefield(P0, "Wastes");
+                t.lands(P0, "Wastes", modes.len());
                 t.cast(P0, c).modes(modes).go();
                 assert_eq!(open_lands(t, P0), 0, "{{1}} for each mode");
                 let choice = t.asked().into_iter().rev().find_map(|(_, d)| match d {
@@ -273,7 +263,8 @@ fn spree_outlaws() {
                     } => Some((min, max, allow_repeat)),
                     _ => None,
                 });
-                assert_eq!(choice, Some((1, 2, false)), "one or both, each once");
+                let most = modes.len() as u32;
+                assert_eq!(choice, Some((1, most, false)), "each once, {{1}} for each");
                 t.resolve_all();
                 check(t, &o, &not, a, b);
                 assert_eq!(hurt(t, obj(pw)), 0);
@@ -282,8 +273,11 @@ fn spree_outlaws() {
             *t = TestGame::new(2);
             setup(t);
             let c = pay(t, P0, n);
-            assert!(t.cast(P0, c).modes(&[]).try_go().is_err(), "no mode");
-            assert_eq!(open_lands(t, P0), 2, "nothing was paid");
+            for modes in [&[][..], &[0][..], &[1][..]] {
+                assert!(t.cast(P0, c).modes(modes).try_go().is_err(), "{modes:?}");
+                t.clear_answers();
+                assert_eq!(open_lands(t, P0), 2, "nothing was paid");
+            }
         }),
     ]);
 }
@@ -607,6 +601,7 @@ fn damage_to_each() {
             t.lands(P0, "Wastes", 2);
             let c = pay(t, P0, n);
             t.cast(P0, c).kicked(false).go();
+            assert!(extra_cost_offered(t));
             assert_eq!(open_lands(t, P0), 2, "not kicked: {{2}} unspent");
             t.resolve_all();
             assert_eq!(hurts(t, &es), vec![1, 1, 0, 0, 1, 1]);
@@ -615,16 +610,14 @@ fn damage_to_each() {
             cast_kicked(t, n, 2, &[]);
             assert_eq!(open_lands(t, P0), 0, "kicked: {{2}} more");
             assert_eq!(hurts(t, &es), vec![4, 4, 0, 0, 4, 4]);
-            // One land too few to kick it: the casting is reversed, and it can be cast
-            // without the kicker.
+            // One land too few to kick it: the kicker isn't offered.
             *t = TestGame::new(2);
             let es = setup(t);
             let c = pay(t, P0, n);
             t.battlefield(P0, "Wastes");
-            assert!(t.cast(P0, c).kicked(true).try_go().is_err(), "{{2}} more");
-            t.clear_answers();
-            assert_eq!(open_lands(t, P0), 3, "nothing was paid");
-            t.cast(P0, c).kicked(false).go();
+            t.cast(P0, c).go();
+            assert!(!extra_cost_offered(t), "{{2}} more");
+            assert_eq!(open_lands(t, P0), 1);
             t.resolve_all();
             assert_eq!(hurts(t, &es), vec![1, 1, 0, 0, 1, 1], "not kicked");
         }),
