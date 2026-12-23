@@ -17,6 +17,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
+use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::Zone;
@@ -153,6 +154,10 @@ impl Game {
     ) {
         if m.to == Zone::Battlefield && d.zone != ZoneKind::Battlefield {
             m.etb = std::mem::take(&mut m.etb).put_elsewhere_instead();
+        }
+        let from = self.obj(m.obj).zone;
+        if d.zone == ZoneKind::Battlefield && from == Zone::Stack && m.cause == MoveCause::Counter {
+            self.countered_card_enters_as_a_new_object(m.obj);
         }
         m.to = d.zone(owner);
         m.pos = d.pos;

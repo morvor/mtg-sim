@@ -350,3 +350,78 @@ fn a_spell_that_enters_under_an_opponents_control_stays_with_the_player_who_took
         assert_eq!(t.obj_now(id).controller, P2, "{spell}");
     }
 }
+
+#[test]
+fn a_taken_spell_desertion_counters_doesnt_become_its_takers_permanent() {
+    cr!("110.2a", "400.7", "701.6a");
+    // Desertion: "Counter target spell. If an artifact or creature spell is countered this
+    // way, put that card onto the battlefield under your control instead of into its owner's
+    // graveyard." The spell P0 took from P1 doesn't resolve, so there's no permanent it
+    // becomes for P0 to go on controlling (110.2b, 400.7a): the card enters under the control
+    // of the player who cast Desertion, as Manglehorn ("Artifacts your opponents control enter
+    // tapped.") sees too.
+    for (deserter, tapped) in [(P2, [true, false]), (P1, [true, true]), (P0, [false, true])] {
+        for (manglehorn, tapped) in [(P0, tapped[0]), (P2, tapped[1])] {
+            let mut t = game(3, &[], &[]);
+            t.battlefield(manglehorn, "Manglehorn");
+            supported("Desertion");
+            let id = take(&mut t, "Sol Ring", "Aethersnatch");
+            cast(&mut t, deserter, "Desertion", &[obj(id)]);
+            t.resolve_all();
+            assert!(t.on_battlefield(id));
+            let what = format!("{deserter:?}'s Desertion, {manglehorn:?}'s Manglehorn");
+            assert_eq!(t.obj_now(id).controller, deserter, "{what}");
+            assert_eq!(t.obj_now(id).tapped, tapped, "{what}");
+            // Nor does it change hands when P0 leaves the game.
+            if deserter != P0 {
+                t.g.player_loses(P0);
+                t.settle();
+                assert!(t.on_battlefield(id), "{what}");
+                assert_eq!(t.obj_now(id).controller, deserter, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_player_whose_desertion_countered_a_taken_spell_makes_the_choices_for_the_card() {
+    cr!("109.5", "110.2a", "614.12a", "701.6a");
+    interp!("entering-would-be-controller-chooses");
+    // P2's Desertion counters the Mox Diamond P0 took from P1 ("If this artifact would enter,
+    // you may discard a land card instead. ..."): it would enter under P2's control, so P2 may
+    // discard a land card for it, and P2 orders its effect with the one of P0's Manglehorn
+    // ("Artifacts your opponents control enter tapped."). Neither the player who took the
+    // spell nor the one who cast it is asked anything.
+    for discards in [true, false] {
+        for first in [0, 1] {
+            let mut t = game(3, &[], &["Manglehorn"]);
+            supported("Desertion");
+            let mox = take(&mut t, "Mox Diamond", "Aethersnatch");
+            t.hand(P0, "Swamp");
+            t.hand(P1, "Swamp");
+            let island = t.hand(P2, "Island");
+            cast(&mut t, P2, "Desertion", &[obj(mox)]);
+            pick_replacements(&mut t, P2, &[first]);
+            t.answer_yes(P0, true);
+            t.answer_yes(P1, true);
+            t.answer_yes(P2, discards);
+            t.answer_choose(P2, &[obj(island)]);
+            let from = t.asked().len();
+            t.resolve_all();
+            let asked = asked_since(&t, from);
+            assert!(
+                !asked.is_empty() && asked.iter().all(|p| *p == P2),
+                "{asked:?}"
+            );
+            assert!(t.in_hand(P0, "Swamp") && t.in_hand(P1, "Swamp"));
+            assert_eq!(t.in_graveyard(P2, "Island"), discards);
+            if discards {
+                assert!(t.on_battlefield(mox));
+                assert_eq!(t.obj_now(mox).controller, P2);
+                assert!(t.obj_now(mox).tapped, "{first}");
+            } else {
+                assert_eq!(t.zone(mox), Zone::Graveyard(P1));
+            }
+        }
+    }
+}
