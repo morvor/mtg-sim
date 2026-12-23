@@ -234,7 +234,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
    other is `ignored` without effects applying to it. This is a simplification: if they are
    contradictory, the object's controller (or its owner, if it has no controller) chooses
    (400.6). An event that takes cards from the top of a library takes other cards than the
-   step's earlier events do.
+   step's earlier events do, and an instruction to sacrifice, discard or move a number of
+   objects takes others than the step's earlier such instructions chose: Dralnu, Lich Lord
+   dealt damage by two sources has its controller sacrifice for each, and one permanent
+   can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
+   destroyed say (reading 22), which the rules don't exclude.
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
@@ -604,6 +608,8 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
+- "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
+  its caller gives the number for the damage in question.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so

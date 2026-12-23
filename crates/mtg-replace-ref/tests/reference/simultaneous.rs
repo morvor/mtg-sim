@@ -872,3 +872,82 @@ fn damage_that_replaces_a_result_of_damage_doesnt_restart_the_effect() {
     assert_eq!(life(&out, P0), 17);
     assert_eq!(out.groups.len(), 1);
 }
+
+/// Dralnu, Lich Lord: "If damage would be dealt to Dralnu, sacrifice that many permanents
+/// instead.", for damage of 1.
+fn dralnu(s: &mut S, eff: EffectId, id: ObjectId) {
+    s.creature(id, P0, "Dralnu, Lich Lord", 3, 3);
+    s.eff(Effect::self_ability(
+        eff,
+        id,
+        P0,
+        Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
+        Action::ReplaceWith {
+            events: vec![Template::Sacrifice {
+                player: PlayerExpr::You,
+                filter: ObjFilter::any(),
+                count: Some(1),
+            }],
+        },
+    ));
+}
+
+#[test]
+fn two_sacrifices_in_a_step_take_two_permanents() {
+    cr!("701.21a", "400.6", "609.3");
+    ruling!(
+        "Dralnu, Lich Lord",
+        "Dralnu may be one of the permanents you sacrifice while applying its replacement effect."
+    );
+    ruling!(
+        "Dralnu, Lich Lord",
+        "If Dralnu would be dealt more damage than the number of permanents you control, instead you sacrifice all permanents you control."
+    );
+    // Two sources deal 1 damage each to Dralnu: P0 sacrifices a permanent for each, and the
+    // one chosen for the first can't be sacrificed again for the second.
+    for others in [vec![21, 22], vec![21], vec![]] {
+        let mut s = S::new(2);
+        dralnu(&mut s, 1, 20);
+        for id in &others {
+            s.bf(*id, P0, chars("Relic", &[Artifact]));
+        }
+        for id in [30, 31] {
+            s.creature(id, P1, "Pinger", 1, 1);
+        }
+        s.step(vec![
+            Event::damage(30, Target::Object(20), 1),
+            Event::damage(31, Target::Object(20), 1),
+        ]);
+        s.script(vec![pick(0), pick(0)]);
+        let out = s.run();
+        let gone = moved(&out).concat();
+        match others.len() {
+            0 => assert_eq!(gone, vec![20]),
+            _ => assert_eq!(gone, vec![20, 21]),
+        }
+        if others.len() == 2 {
+            let left: Vec<OptionValue> = [21, 22].map(OptionValue::Object).to_vec();
+            assert_eq!(out.decisions[1].options, left);
+        }
+        assert!(damage_dealt(&out).is_empty());
+        assert_eq!(out.groups.len(), 1);
+    }
+}
+
+#[test]
+fn two_discards_in_a_step_take_two_cards() {
+    cr!("400.6", "701.9a", "609.3");
+    let discard = || Event::Discard {
+        player: P0,
+        filter: ObjFilter::any(),
+        count: 1,
+    };
+    let mut s = S::new(2);
+    for id in [10, 11, 12] {
+        s.add(id, P0, Zone::Hand, chars("Card", &[Sorcery]));
+    }
+    s.step(vec![discard(), discard()]);
+    s.script(vec![pick(0), pick(0)]);
+    let out = s.run();
+    assert_eq!(moved(&out), vec![vec![10, 11]]);
+}

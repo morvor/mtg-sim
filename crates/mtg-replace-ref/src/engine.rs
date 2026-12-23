@@ -229,6 +229,9 @@ struct Frame {
     to_move: BTreeSet<ObjectId>,
     /// Objects already chosen to change zones as a permanent enters (614.13a).
     chosen: BTreeSet<ObjectId>,
+    /// Objects a player already chose to move for another instruction of the step ("sacrifice
+    /// a permanent" twice): each can be moved only once (CR 400.6, 701.21a).
+    picked: BTreeSet<ObjectId>,
     /// Library cards an event of the step takes from the top of the library.
     taken: BTreeSet<ObjectId>,
     /// Life committed to "as enters" payments not yet made (614.12b).
@@ -244,6 +247,7 @@ impl Frame {
             moved: BTreeMap::new(),
             to_move: BTreeSet::new(),
             chosen: BTreeSet::new(),
+            picked: BTreeSet::new(),
             taken: BTreeSet::new(),
             life_committed: BTreeMap::new(),
         }
@@ -2624,8 +2628,14 @@ impl<'a> Engine<'a> {
     fn expand(&mut self, p: &Pending) -> Vec<Pending> {
         let ev = &p.ev;
         if let Some(c) = object_choice(ev) {
-            let cands = self.choosable(c.player, c.zone, c.filter, None);
+            let mut cands = self.choosable(c.player, c.zone, c.filter, None);
+            if let (Some(_), Some(f)) = (c.count, self.frames.last()) {
+                cands.retain(|o| !f.picked.contains(o));
+            }
             let chosen = self.choose_objects(c.player, cands, c.count, ev);
+            if let (Some(_), Some(f)) = (c.count, self.frames.last_mut()) {
+                f.picked.extend(&chosen);
+            }
             return chosen.into_iter().map(|o| p.child(c.moves(o))).collect();
         }
         let zc = |o: ObjectId, from: Zone, to: Zone, cause: Cause, by: PlayerId| {
