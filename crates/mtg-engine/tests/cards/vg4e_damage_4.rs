@@ -3,8 +3,6 @@
 //! (`plain_trigger`), accepts and declines the choice, and checks the result exactly, with
 //! the cards or creatures that don't qualify beside those that do.
 
-use super::vg3_common::*;
-use super::vg4a_common::*;
 use super::vg4e_common::*;
 use mtg_engine::*;
 
@@ -84,6 +82,7 @@ fn may_draw_or_discard() {
             let c = with_p1p1(t, P0, n, 2);
             let x = t.hand(P0, "Memnite");
             t.hand(P0, "Forest");
+            t.hand(P1, "Forest");
             t.library_top(P0, "Island");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(x)]);
@@ -96,6 +95,7 @@ fn may_draw_or_discard() {
             );
             assert_eq!(hand_names(t, P0), ["Forest", "Island"]);
             assert_eq!(t.zone(x), Zone::Graveyard(P0));
+            only_you(t, 1);
             declined(t, c);
             // With no card to discard, no card is drawn.
             my_next_main(t);
@@ -113,9 +113,12 @@ fn may_draw_or_discard() {
             for x in ["Memnite", "Forest", "Sol Ring"] {
                 t.hand(P0, x);
             }
+            let theirs = t.hand(P1, "Forest");
             stack_library(t, P0, &["Island", "Swamp", "Plains", "Mountain"]);
             t.answer_yes(P0, true);
             swing(t, &[c]);
+            only_you(t, 1);
+            assert_eq!(t.zone(theirs), Zone::Hand(P1));
             assert_eq!(
                 hand_names(t, P0),
                 ["Island", "Plains", "Swamp"],
@@ -158,6 +161,7 @@ fn may_draw_or_discard() {
             let h = [
                 "Hill Giant",
                 "Lightning Bolt",
+                "Shivan Dragon",
                 "Grizzly Bears",
                 "Memnite",
                 "Mountain",
@@ -176,7 +180,10 @@ fn may_draw_or_discard() {
             assert_eq!(last_options(t).len(), 5);
             assert!(h.iter().all(|x| was_revealed(t, *x)), "their whole hand");
             assert_eq!(hand_names(t, P1), ["Grizzly Bears", "Memnite", "Mountain"]);
-            assert_eq!(names_in(t, &gy(t, P1)), ["Hill Giant", "Lightning Bolt"]);
+            assert_eq!(
+                names_in(t, &gy(t, P1)),
+                ["Hill Giant", "Lightning Bolt", "Shivan Dragon"]
+            );
             assert_eq!(t.hand_size(P0), 1, "that player's hand");
             declined(t, c);
             // {2}{B} can't be paid without black mana.
@@ -189,7 +196,13 @@ fn may_draw_or_discard() {
             let asked = yes_asked(t, P0);
             swing(t, &[c]);
             assert_eq!((yes_asked(t, P0), untapped(t, P0, "Forest")), (asked, 3));
-            assert_eq!(t.graveyard_size(P1), 2);
+            assert_eq!(t.graveyard_size(P1), 3);
+            let (mut t, c) = two_opponents(n);
+            t.lands(P0, "Swamp", 3);
+            t.answer_yes(P0, true);
+            t.answer(P0, DecisionKind::Option, Answer::Index(4));
+            only_p2(&mut t, c);
+            assert_eq!(revealed_by(&t), [P2]);
         }),
         // "Whenever this creature deals combat damage to a player, you may sacrifice it. If you
         // do, that player discards three cards. Morph {1}{B}."
@@ -223,6 +236,9 @@ fn may_draw_or_discard() {
             t.answer_yes(P0, true);
             t.resolve_all();
             assert_eq!(t.hand_size(P1), h);
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
     ]);
 }
@@ -262,7 +278,7 @@ fn may_deal_damage_gain_life_or_untap() {
             t.resolve_all();
             t.answer_targets(P0, &[obj(b.theirs)]);
             assert_eq!(connect(t, &[c]), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b.theirs)],
                 &[obj(b.mine), obj(c), obj(p2s), obj(b.walker), pl(P1)],
@@ -276,6 +292,9 @@ fn may_deal_damage_gain_life_or_untap() {
             assert_eq!(damage(t, b.theirs), 6);
             assert_eq!(noncombat_by(t, c, obj(b.theirs)), 6, "dealt by the Dragon");
             declined(t, c);
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
         // "Flying. Whenever Darigaaz deals combat damage to a player, you may pay {2}{R}. If you
         // do, choose a color, then that player reveals their hand and Darigaaz deals damage to
@@ -292,7 +311,8 @@ fn may_deal_damage_gain_life_or_untap() {
             let h = [
                 "Hill Giant",
                 "Llanowar Elves",
-                "Grizzly Bears",
+                "Savannah Lions",
+                "Titanic Growth",
                 "Memnite",
                 "Forest",
             ]
@@ -307,10 +327,17 @@ fn may_deal_damage_gain_life_or_untap() {
             assert_eq!(noncombat_by(t, c, pl(P1)), 2);
             assert_eq!(
                 (t.life(P0), t.hand_size(P1)),
-                (20, 5),
+                (20, 6),
                 "nothing is discarded"
             );
             declined(t, c);
+            let (mut t, c) = two_opponents(n);
+            t.lands(P0, "Mountain", 3);
+            t.answer_yes(P0, true);
+            t.answer(P0, DecisionKind::Option, Answer::Index(4));
+            combat(&mut t, &[(c, pl(P2))], &[]);
+            assert_eq!(lives(&t), [20, 20, 20 - 6 - 1], "that player");
+            assert_eq!(revealed_by(&t), [P2]);
         }),
         // "Flying. Whenever Treva deals combat damage to a player, you may pay {2}{W}. If you
         // do, choose a color, then you gain 1 life for each permanent of that color."
@@ -352,6 +379,7 @@ fn may_deal_damage_gain_life_or_untap() {
             let colorless = t.battlefield(P1, "Phyrexian Walker");
             let white = t.battlefield(P1, "Serra Angel");
             let my_white = t.battlefield(P0, "Serra Angel");
+            let pw = t.battlefield(P1, "Sarkhan Vol");
             t.lands(P0, "Plains", 3);
             t.answer_yes(P0, true);
             swing(t, &[c]);
@@ -361,7 +389,7 @@ fn may_deal_damage_gain_life_or_untap() {
             assert_eq!(all, [3, 3, 0, 0, 0], "Oros is white too");
             assert_eq!(noncombat_by(t, c, obj(b.theirs)), 3);
             assert_eq!(lives(t), [20, 14]);
-            assert_eq!(t.counters(b.walker, "loyalty"), 4, "creatures only");
+            assert_eq!(t.counters(pw, "loyalty"), 4, "not a planeswalker");
             declined(t, c);
         }),
         // "Flying. Whenever this creature deals combat damage to a player, you may untap target
@@ -376,7 +404,7 @@ fn may_deal_damage_gain_life_or_untap() {
             }
             t.answer_targets(P0, &[obj(b.theirs)]);
             assert_eq!(connect(t, &[c]), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b.theirs), obj(b.mine), obj(c)],
                 &[obj(b.ring), obj(b.walker), pl(P1)],
@@ -449,6 +477,7 @@ fn may_take_cards_permanents_or_a_turn() {
             assert_eq!(t.zone(l[1]), Zone::Graveyard(P0));
             assert_eq!(t.zone(l[3]), Zone::Library(P0), "three cards, the damage");
             assert_eq!(t.zone(old), Zone::Graveyard(P0));
+            assert_eq!(t.graveyard_size(P1), 1, "you mill");
             declined(t, c);
             // Milled, but no card taken.
             my_next_main(t);
@@ -549,10 +578,11 @@ fn may_take_cards_permanents_or_a_turn() {
             let c = t.battlefield(P0, n);
             let m = t.battlefield(P0, "Coral Merfolk");
             t.battlefield(P0, "Grizzly Bears");
-            t.battlefield(P1, "Coral Merfolk");
+            let theirs = t.battlefield(P1, "Coral Merfolk");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(m)]);
             swing(t, &[c]);
+            assert!(t.on_battlefield(theirs), "you sacrifice one");
             assert_eq!(
                 offered_names(t, P0),
                 ["Coral Merfolk", "Wanderwine Prophets"]
@@ -586,7 +616,7 @@ fn may_take_cards_permanents_or_a_turn() {
             let p2s = t.battlefield(P2, "Hill Giant");
             t.answer_targets(P0, &[obj(b.theirs)]);
             assert_eq!(connect(t, &[c]), 1);
-            offered_targets(
+            offers(
                 t,
                 &[obj(b.theirs)],
                 &[obj(b.mine), obj(c), obj(p2s), obj(b.walker), pl(P1)],
@@ -612,6 +642,9 @@ fn may_take_cards_permanents_or_a_turn() {
             t.answer_yes(P0, true);
             t.resolve_all();
             assert_eq!(t.obj_now(g).controller, P1);
+            let (mut t, c) = two_opponents(n);
+            t.answer_yes(P0, true);
+            only_p2(&mut t, c);
         }),
         // "Trample, haste. Whenever Eivor deals combat damage to a player, you mill that many
         // cards. You may put a Saga card and/or a land card from among them onto the
@@ -649,7 +682,10 @@ fn may_take_cards_permanents_or_a_turn() {
                         Zone::Graveyard(P0)
                     };
                     assert!(on || t.zone(*x) == z, "{pick:?}: {}", LIB[i]);
+                    let o = t.obj_now(*x);
+                    assert!(!on || o.controller == P0 && !o.tapped);
                 }
+                only_you(&t, 0);
                 assert_eq!(t.zone(old), Zone::Graveyard(P0));
                 let offered: std::collections::BTreeSet<String> = entity_choices(&t, P0)
                     .iter()

@@ -4,8 +4,6 @@
 //! sacrificed. Each case provokes its trigger, checks what it did exactly, and provokes a
 //! near miss for every qualifier.
 
-use super::vg3_common::*;
-use super::vg4a_common::*;
 use super::vg4e_common::*;
 use mtg_engine::events::Event;
 use mtg_engine::*;
@@ -76,6 +74,7 @@ fn equipped_creature_deals_combat_damage_to_a_player() {
             swing(t, &[c]);
             assert_eq!(scries(t), [1]);
             assert_eq!(hand_names(t, P0), ["Forest"], "scry first, then draw one");
+            only_you(t, 0);
             assert_eq!(t.g.player(P0).library[0], lib[0], "on the bottom");
             // Kept on top: that card is drawn.
             let mut t = TestGame::new(2);
@@ -106,6 +105,10 @@ fn equipped_creature_deals_combat_damage_to_a_player() {
             assert_eq!(t.zone(pitch), Zone::Graveyard(P1));
             assert_eq!(t.zone(keep), Zone::Hand(P1), "one card");
             assert_eq!(t.hand_size(P0), 1, "that player only");
+            let (mut t, e) = two_opponents(n);
+            let c = t.battlefield(P0, "Hill Giant");
+            attach(&mut t, e, c);
+            only_p2(&mut t, c);
         }),
         // "Whenever equipped creature deals combat damage to a player, you draw that many
         // cards. Equip {4}. Equip Shaman, Warlock, or Wizard {1}."
@@ -142,9 +145,11 @@ fn equipped_creature_deals_combat_damage_to_a_player() {
             let c = t.battlefield(P0, "Hill Giant");
             equip(t, e, 1, c);
             let lib = stack_library(t, P0, &["Memnite", "Forest", "Island"]);
+            t.hand(P1, "Island");
             t.answer_yes(P0, true);
             t.answer_choose_moved(P0, &[obj(lib[0])]);
             swing(t, &[c]);
+            only_you(t, 1);
             assert_eq!(offered_names(t, P0), ["Forest", "Memnite"]);
             assert_eq!(hand_names(t, P0), ["Forest"], "two drawn, one discarded");
             assert_eq!(t.zone(lib[0]), Zone::Graveyard(P0));
@@ -169,7 +174,7 @@ fn equipped_creature_deals_combat_damage_to_a_player() {
 
 #[test]
 fn equipped_creature_deals_damage_to_a_blocking_creature() {
-    cr!("301.5a", "603.2", "120.3e", "506.2");
+    cr!("301.5a", "603.2", "120.3e", "508.5", "802.2a");
     cases(&[
         // "Equipped creature has '{2}: This creature gets +1/+0 until end of turn.' Whenever
         // equipped creature deals damage to a blocking creature, this Equipment deals that
@@ -179,29 +184,33 @@ fn equipped_creature_deals_damage_to_a_blocking_creature() {
             let e = t.battlefield(P0, n);
             let c = t.battlefield(P0, "Hill Giant");
             equip(t, e, 3, c);
-            let mine = t.battlefield(P0, "Craw Wurm");
-            let wall = t.battlefield(P1, "Wall of Stone");
+            let mine = t.battlefield(P0, "Ancient Brontodon");
+            let idle = t.battlefield(P0, "Rotting Mastodon");
+            let pw = t.battlefield(P2, "Ugin, the Spirit Dragon");
+            let wall = t.battlefield(P2, "Wall of Stone");
             let others = [
-                t.battlefield(P1, "Ancient Brontodon"),
-                t.battlefield(P1, "Rotting Mastodon"),
+                t.battlefield(P2, "Ancient Brontodon"),
+                t.battlefield(P2, "Rotting Mastodon"),
             ];
-            let p2s = t.battlefield(P2, "Craw Wurm");
+            let p1s = t.battlefield(P1, "Ancient Brontodon");
             t.lands(P0, "Wastes", 2);
             act(t, P0, c, "+1/+0", &[]).expect("the granted ability");
             t.resolve_all();
             assert_eq!(t.pt(c), (4, 3));
-            combat(t, &[(c, pl(P1)), (mine, pl(P1))], &[(wall, c)]);
+            // The defending player is the one the equipped creature attacks.
+            combat(t, &[(c, pl(P2)), (mine, pl(P1))], &[(wall, c)]);
             assert_eq!(damage(t, wall), 4, "only the combat damage");
             for o in others {
-                assert_eq!(damage(t, o), 4, "each other creature P1 controls");
+                assert_eq!(damage(t, o), 4, "each other creature P2 controls");
                 assert_eq!(noncombat_by(t, e, obj(o)), 4, "dealt by the Equipment");
             }
             assert_eq!(
-                (damage(t, mine), damage(t, p2s)),
-                (0, 0),
+                [mine, idle, p1s].map(|x| damage(t, x)),
+                [0; 3],
                 "defending player's"
             );
-            assert_eq!(lives(t), [20, 14, 20], "only creatures");
+            assert_eq!(lives(t), [20, 11, 20], "only creatures");
+            assert_eq!(t.counters(pw, "loyalty"), 7, "not a planeswalker");
             next_turn(t);
             assert_eq!(t.pt(c), (3, 3), "+1/+0 until end of turn");
             // Any damage to a blocking creature, not only combat damage; not damage to a
@@ -224,6 +233,20 @@ fn equipped_creature_deals_damage_to_a_blocking_creature() {
                 t.resolve_all();
                 assert_eq!(damage(&t, idle), 1 - (what == "another's") as i32);
             }
+            // Nor is an equipped creature that the defending player controls dealt damage.
+            interp!("other-than-damaged-and-equipped-creature");
+            let mut t = TestGame::new(2);
+            let e = t.battlefield(P0, n);
+            let c = t.battlefield(P0, "Hill Giant");
+            let [wall, idle, pinger] =
+                ["Wall of Stone", "Ancient Brontodon", "Prodigal Pyromancer"]
+                    .map(|x| t.battlefield(P1, x));
+            attach(&mut t, e, pinger);
+            attack_to(&mut t, &[(c, pl(P1))], &[(wall, c)], Step::DeclareBlockers);
+            act(&mut t, P1, pinger, "1 damage", &[obj(wall)]).expect("{T}: 1 damage");
+            t.resolve_all();
+            assert_eq!([wall, idle].map(|x| damage(&t, x)), [1, 1]);
+            assert!(t.on_battlefield(pinger), "a 1/1");
         }),
     ]);
 }
@@ -266,6 +289,7 @@ fn one_or_more_creatures_you_control_deal_damage_to_a_player() {
             assert_eq!(count(&[(S, 1, true), (M, 1, true)], true), 1, "one or more");
             assert_eq!(count(&[(S, 1, true), (M, 2, true)], true), 2, "two players");
             assert_eq!(count(&[(S, 1, true)], false), 1, "not only combat damage");
+            assert_eq!(count(&[(S, 0, true)], false), 1, "a player: you too");
             assert_eq!(count(&[("Hill Giant", 1, true)], true), 0, "not a Pirate");
             assert_eq!(count(&[(S, 2, false)], true), 0, "an opponent's Pirate");
             assert_eq!(count(&[(S, 9, true)], true), 0, "damage to a creature");
@@ -349,9 +373,14 @@ fn one_or_more_creatures_you_control_deal_damage_to_a_player() {
             ];
             t.answer_targets(P0, &[obj(stone)]);
             assert_eq!(connect(t, &[c, v]), 1, "two Villains: once");
-            offered_targets(t, &[obj(stone), obj(anthem)], &no);
+            offers(t, &[obj(stone), obj(anthem)], &no);
             t.resolve_all();
             assert_eq!(lives(t), [20, 12, 20]);
+            let ring = t.battlefield(P0, "Sol Ring");
+            assert!(
+                t.g.sacrifice(ring, P0).is_some(),
+                "only that permanent can't"
+            );
             let held = |t: &mut TestGame, when: &str| {
                 assert_eq!(t.obj_now(stone).controller, P0, "{when}");
                 t.g.objects[stone.0 as usize].tapped = false;
@@ -381,6 +410,8 @@ fn one_or_more_creatures_you_control_deal_damage_to_a_player() {
                 (t.zone(stone), t.hand_size(P1)),
                 (Zone::Graveyard(P1), h + 1)
             );
+            let (mut t, c) = two_opponents(n);
+            only_p2(&mut t, c);
         }),
         // "Whenever one or more colorless creatures you control deal combat damage to a
         // player, draw a card."
@@ -460,6 +491,7 @@ fn damage_when_you_cast_a_spell_or_activate_an_ability() {
             assert_eq!(casts(t, P0, "Lagac Lizard", &[]), 1);
             let o = target_choices(t, P0).pop().unwrap();
             assert_eq!(o, [pl(P1), pl(P2)], "target opponent");
+            assert_eq!(target_bounds(t), (1, 1));
             t.resolve_all();
             assert_eq!(lives(t), [20, 21, 20]);
             assert_eq!(noncombat_by(t, c, pl(P1)), 1, "Gev is the source");
@@ -479,10 +511,12 @@ fn damage_when_you_cast_a_spell_or_activate_an_ability() {
             let mine = t.battlefield(P0, "Ancient Brontodon");
             let theirs = t.battlefield(P1, "Ancient Brontodon");
             let flyer = t.battlefield(P1, "Air Elemental");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             assert_eq!(casts(t, P0, "Reach Through Mists", &[]), 1, "Arcane");
             t.resolve_all();
             let marks = |t: &TestGame| [c, mine, theirs, flyer].map(|x| damage(t, x));
             assert_eq!(marks(t), [2, 2, 2, 0], "itself too, not the flyer");
+            assert_eq!(t.counters(pw, "loyalty"), 4, "not a planeswalker");
             assert_eq!(lives(t), [20, 20]);
             assert_eq!(casts(t, P0, "Raging Poltergeist", &[]), 1, "a Spirit");
             t.resolve_all();
@@ -518,6 +552,7 @@ fn damage_when_you_cast_a_spell_or_activate_an_ability() {
             assert_eq!(flash(t, P0), 1);
             let o = target_choices(t, P0).pop().unwrap();
             assert_eq!(o, [pl(P1), pl(P2)], "target opponent");
+            assert_eq!(target_bounds(t), (1, 1));
             t.resolve_all();
             assert_eq!(lives(t), [17, 20, 16], "its mana value, not what was paid");
             assert_eq!(noncombat_by(t, c, pl(P2)), 4);
@@ -684,7 +719,7 @@ fn damage_when_you_cast_a_spell_or_activate_an_ability() {
                 "Thunderdrum Soloist",
                 "It resolves even if that spell is countered or otherwise leaves the stack."
             );
-            blaze(t, 4);
+            blaze(t, 5);
             let spell = t.g.stack[0];
             let k = pay(t, P1, "Counterspell");
             t.cast(P1, k).target(obj(spell)).go();
@@ -693,7 +728,7 @@ fn damage_when_you_cast_a_spell_or_activate_an_ability() {
             t.resolve();
             assert_eq!(t.stack_len(), 1, "Blaze was countered");
             t.resolve_all();
-            assert_eq!(lives(t), [20, 8, 8]);
+            assert_eq!(lives(t), [20, 8, 8], "six mana was spent: five or more");
         }),
     ]);
 }
@@ -766,6 +801,7 @@ fn damage_when_you_draw_discard_gain_life_or_sacrifice() {
             for o in target_choices(t, P0) {
                 assert_eq!(o, [pl(P1), pl(P2)], "target opponent");
             }
+            assert_eq!(target_bounds(t), (1, 1));
             t.resolve_all();
             assert_eq!(lives(t), [20, 19, 19]);
             assert_eq!(noncombat_by(t, c, pl(P1)), 1);
@@ -878,11 +914,14 @@ fn damage_when_you_draw_discard_gain_life_or_sacrifice() {
             cr!("701.21a", "603.10a");
             *t = TestGame::new(3);
             let c = etb(t, P0, n);
-            let l = made1(t, P0, "Lander artifact +1");
+            let l = all_tokens(t, P0);
+            assert_eq!(l.len(), 1);
+            is_tok(t, P0, l[0], "Lander artifact +1");
             t.answer_targets(P0, &[pl(P2)]);
-            lander(t, l);
+            lander(t, l[0]);
             let o = target_choices(t, P0).pop().unwrap();
             assert_eq!(o, [pl(P1), pl(P2)], "target opponent");
+            assert_eq!(target_bounds(t), (1, 1));
             assert_eq!(lives(t), [20, 20, 18]);
             assert_eq!(noncombat_by(t, c, pl(P2)), 2);
             // Not an artifact; destroyed, not sacrificed; an opponent sacrifices.

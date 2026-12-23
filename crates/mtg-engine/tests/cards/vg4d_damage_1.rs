@@ -24,16 +24,17 @@ fn damage_at_each_players_upkeep() {
             );
             *t = TestGame::new(3);
             t.battlefield(P0, n);
-            // Three card types among three cards: a battle (its back face is a creature), an
-            // instant and a sorcery. The opponents' cards don't count.
+            // Three card types among four cards: a battle (its back face is a creature), two
+            // instants and a sorcery. The opponents' cards don't count.
             t.graveyard(P0, "Invasion of Zendikar");
             t.graveyard(P0, "Lightning Bolt");
+            t.graveyard(P0, "Shock");
             t.graveyard(P0, "Volcanic Hammer");
             for c in ["Forest", "Memnite", "Glorious Anthem", "Ajani Goldmane"] {
                 t.graveyard(P1, c);
             }
             trigger_at(t, P1, Step::Upkeep, 0);
-            // An artifact creature card makes five types among four cards.
+            // An artifact creature card makes five types among five cards.
             let m = t.graveyard(P0, "Memnite");
             trigger_at(t, P2, Step::Upkeep, 1);
             t.resolve_all();
@@ -63,13 +64,21 @@ fn damage_at_each_players_upkeep() {
             for l in ["Island", "Island", "Tropical Island", "Desert"] {
                 t.battlefield(P1, l);
             }
-            // The life is gained first: 2 + 2 - 3.
-            set_life(t, P1, 2);
             at(t, P1, Step::Upkeep);
-            assert_eq!(lives(t), [20, 1], "gained 2, then was dealt 3");
+            assert_eq!(lives(t), [20, 19], "gained 2, was dealt 3");
+            let order = t.g.turn_events.iter().filter_map(|e| match e {
+                Event::LifeGained { player, amount } => Some((pl(*player), *amount)),
+                Event::Damage { target, amount, .. } => Some((*target, *amount)),
+                _ => None,
+            });
+            assert_eq!(
+                order.collect::<Vec<_>>(),
+                [(pl(P1), 2), (pl(P1), 3)],
+                "the life is gained first"
+            );
             t.battlefield(P0, "Plains");
             at(t, P0, Step::Upkeep);
-            assert_eq!(lives(t), [18, 1], "gained 1, then was dealt 3");
+            assert_eq!(lives(t), [18, 19], "gained 1, was dealt 3");
         }),
         // "At the beginning of each player's upkeep, this enchantment deals damage to that
         // player equal to the number of artifacts they control."
@@ -153,6 +162,18 @@ fn damage_at_each_players_upkeep() {
             assert_eq!(untapped(t, P1, "Wastes"), 3, "declined, able to pay");
             assert_eq!(lives(t), [20, 18]);
             assert!(tapped(t, b) && !tapped(t, other));
+            // On your own creature: in your upkeep, and you're the one who may pay.
+            next_main(t, P0);
+            let mine = t.battlefield(P0, "Grizzly Bears");
+            cast_resolve(t, P0, n, &[obj(mine)]);
+            let q = asked_yes(t, P0);
+            t.answer_yes(P1, false);
+            t.answer_yes(P0, false);
+            at(t, P1, Step::Upkeep);
+            at(t, P0, Step::Upkeep);
+            assert_eq!((asked_yes(t, P0), asked_yes(t, P1)), (q + 1, 3));
+            assert_eq!(lives(t), [18, 16]);
+            assert!(tapped(t, mine));
         }),
     ]);
 }
@@ -179,6 +200,12 @@ fn damage_at_each_players_end_step() {
             t.g.gain_life(P1, 1);
             t.resolve_all();
             assert_eq!(lives(t), [1, 6], "6 life as it resolves");
+            // Less than 5 life: the damage is dealt to that player, not to you.
+            set_life(t, P0, 9);
+            set_life(t, P1, 4);
+            next_main(t, P1);
+            at(t, P1, Step::End);
+            assert_eq!(lives(t), [9, 2]);
         }),
         // "At the beginning of each player's end step, tap all untapped Islands that player
         // controls and this enchantment deals X damage to the player, where X is the number
@@ -190,7 +217,8 @@ fn damage_at_each_players_end_step() {
             let was = t.battlefield(P1, "Island");
             let f = t.battlefield(P1, "Forest");
             let mine = t.lands(P0, "Island", 3);
-            at(t, P0, Step::End);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
             assert!(mine.iter().all(|l| tapped(t, *l)));
             assert!(!tapped(t, i) && !tapped(t, was), "that player controls");
             assert_eq!(lives(t), [17, 20]);
@@ -200,6 +228,14 @@ fn damage_at_each_players_end_step() {
             assert!(tapped(t, i) && tapped(t, v), "each Island, a nonbasic too");
             assert!(!tapped(t, f), "not an Island");
             assert_eq!(lives(t), [17, 18], "not the one already tapped");
+            // All tapped already: X is 0. (P0's end step comes first.)
+            t.advance_to(P1, Step::PrecombatMain);
+            for l in [i, v, was] {
+                t.g.tap(l);
+            }
+            trigger_at(t, P1, Step::End, 1);
+            t.resolve_all();
+            assert_eq!(lives(t), [14, 18], "no Island tapped this way");
         }),
         // "All creatures have haste."
         // "At the beginning of each player's end step, Kratos deals damage to that player
@@ -210,6 +246,8 @@ fn damage_at_each_players_end_step() {
             t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Llanowar Elves");
             let theirs: Vec<_> = (0..4).map(|_| t.battlefield(P1, "Grizzly Bears")).collect();
+            t.battlefield(P0, "Sol Ring");
+            t.battlefield(P1, "Sol Ring");
             swing(t, P1, &[k]);
             assert_eq!(lives(t), [20, 16], "double strike");
             at(t, P0, Step::End);
@@ -309,6 +347,7 @@ fn damage_at_your_draw_step_combat_and_second_main_phase() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
             let r = t.battlefield(P0, "Sol Ring");
+            let dead = t.graveyard(P0, "Hill Giant");
             let c = t.hand(P0, "Forest");
             t.hand(P0, "Island");
             t.answer_yes(P0, true);
@@ -317,21 +356,34 @@ fn damage_at_your_draw_step_combat_and_second_main_phase() {
             at(t, P0, Step::BeginningOfCombat);
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
             assert_eq!(t.hand_size(P0), 1);
-            among(t, &last_offered(t), &[obj(ace), obj(b), obj(w)], &[obj(r)]);
+            among(
+                t,
+                &last_offered(t),
+                &[obj(ace), obj(b), obj(w)],
+                &[obj(r), obj(dead)],
+            );
+            let one = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+                Decision::ChooseEntities { min, max, .. } => Some((min, max)),
+                _ => None,
+            });
+            assert_eq!(one, Some((1, 1)), "a creature");
             assert_eq!(aimed(t), 0, "chosen, not targeted");
             // The chosen double striker deals combat damage twice; the Bears' draws nothing.
             combat(t, &[(ace, pl(P1)), (b, pl(P1))], &[]);
             assert_eq!(lives(t), [20, 16]);
             assert_eq!(t.hand_size(P0), 5, "two cards, twice");
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             // Not in an opponent's combat; declined in the next one of yours.
             let q = asked_yes(t, P0);
             at(t, P1, Step::BeginningOfCombat);
             assert_eq!(asked_yes(t, P0), q, "combat on your turn");
             next_main(t, P0);
             let h = t.hand_size(P0);
+            let chosen = entity_choices(t, P0).len();
             t.answer_yes(P0, false);
             combat(t, &[(ace, pl(P1))], &[]);
             assert_eq!(asked_yes(t, P0), q + 1);
+            assert_eq!(entity_choices(t, P0).len(), chosen, "no creature is chosen");
             assert_eq!(lives(t), [20, 14]);
             assert_eq!(
                 t.hand_size(P0),
@@ -345,8 +397,13 @@ fn damage_at_your_draw_step_combat_and_second_main_phase() {
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(d)]);
             t.answer_choose(P0, &[obj(b)]);
+            at(t, P0, Step::BeginningOfCombat);
+            hits(t, b, pl(P1), 1);
+            assert_eq!(t.hand_size(P0), h - 1, "noncombat damage");
             combat(t, &[(b, pl(P1))], &[(w, b)]);
             assert_eq!(t.hand_size(P0), h - 1, "blocked");
+            combat_hits_you(t, b, 1);
+            assert_eq!(t.hand_size(P0), h + 1, "a player: you too");
         }),
         // "At the beginning of your second main phase, you draw X cards and lose X life,
         // where X is the number of your opponents who were dealt combat damage by Estinien
@@ -363,6 +420,7 @@ fn damage_at_your_draw_step_combat_and_second_main_phase() {
             assert_eq!(lives(t), [20, 17, 15, 17]);
             at(t, P0, Step::PostcombatMain);
             assert_eq!(t.hand_size(P0), 2);
+            assert_eq!(t.hand_size(P1), 0, "you draw");
             assert_eq!(lives(t), [18, 17, 15, 17]);
             // Not at another player's; not for an earlier turn's damage.
             trigger_at(t, P1, Step::PostcombatMain, 0);
@@ -377,6 +435,18 @@ fn damage_at_your_draw_step_combat_and_second_main_phase() {
             assert_eq!(t.life(P1), 9);
             at(t, P0, Step::PostcombatMain);
             assert_eq!((t.hand_size(P0), t.life(P0)), (h + 1, 17));
+            // Combat damage to a creature, and to you: neither is an opponent.
+            next_main(t, P0);
+            let h = t.hand_size(P0);
+            let s = t.battlefield(P2, "Giant Spider");
+            combat(t, &[(e, pl(P1)), (d, pl(P2))], &[(s, d)]);
+            combat_hits_you(t, d, 1);
+            at(t, P0, Step::PostcombatMain);
+            assert_eq!((t.hand_size(P0), t.life(P0)), (h + 1, 15));
+            // A third main phase isn't your second one.
+            cast_resolve(t, P0, "Relentless Assault", &[]);
+            t.advance_to(P0, Step::BeginningOfCombat);
+            trigger_at(t, P0, Step::PostcombatMain, 0);
         }),
     ]);
 }
@@ -395,6 +465,8 @@ fn damage_at_your_end_step() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Air Elemental");
+            // A 7/11 Vehicle that isn't crewed isn't a creature.
+            t.battlefield(P0, "Consulate Dreadnought");
             t.battlefield(P1, "Craw Wurm");
             let pw = t.battlefield(P1, "Ajani Goldmane");
             trigger_at(t, P0, Step::End, 0);
@@ -408,8 +480,8 @@ fn damage_at_your_end_step() {
             offers(t, &[pl(P0), pl(P1), obj(pw)], &[obj(c), obj(b)]);
             assert_eq!(t.counters(pw, "loyalty"), 2);
             assert_eq!(lives(t), [20, 20]);
-            // Not in an opponent's end step.
-            let d = t.battlefield(P0, "Shivan Dragon");
+            // Not in an opponent's end step. (The Wurm's power is 6.)
+            let d = t.battlefield(P0, "Craw Wurm");
             trigger_at(t, P1, Step::End, 0);
             // Declined.
             t.answer_targets(P0, &[pl(P1)]);
@@ -418,7 +490,7 @@ fn damage_at_your_end_step() {
             at(t, P0, Step::End);
             assert_eq!(asked_yes(t, P0), q + 1);
             assert_eq!(lives(t), [20, 20], "declined");
-            // The Dragon is gone as it resolves.
+            // The Wurm is gone as it resolves.
             at(t, P1, Step::Upkeep);
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_yes(P0, true);
@@ -456,7 +528,8 @@ fn damage_at_your_end_step() {
             t.resolve_all();
             t.g.add_counters(obj(s), "+1/+1", 1, None);
             t.answer_targets(P0, &[obj(w)]);
-            at(t, P0, Step::End);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
             offers(t, &[obj(w), obj(s), pl(P0), pl(P1)], &[obj(r)]);
             assert_eq!(damage(t, w), 3, "his power");
             // You cast one from yours in an opponent's turn: not at that turn's end step, and
@@ -475,6 +548,17 @@ fn damage_at_your_end_step() {
             t.answer_targets(P0, &[pl(P1)]);
             at(t, P0, Step::End);
             assert_eq!(lives(t), [20, 14], "3 from the Bolt, then 3");
+            // Both in one turn: once.
+            next_main(t, P0);
+            let l = t.graveyard(P0, "Forest");
+            t.play_land(P0, l).expect("a land from the graveyard");
+            let tt = t.graveyard(P0, "Think Twice");
+            t.cast(P0, tt).method(FLASHBACK).go();
+            t.resolve_all();
+            t.answer_targets(P0, &[pl(P1)]);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
+            assert_eq!(lives(t), [20, 11]);
         }),
         // "At the beginning of your end step, you may pay {1}. When you do, Go-Shintai of
         // Ancient Wars deals X damage to target player or planeswalker, where X is the
@@ -532,7 +616,8 @@ fn damage_at_your_end_step() {
             assert_eq!(t.stack_len(), 0, "a special action; not the left door");
             assert_eq!(untapped(t, P0, "Wastes"), 0);
             assert_eq!(t.obj_now(room).chars.name.as_str(), "Shattered Yard");
-            at(t, P0, Step::End);
+            trigger_at(t, P0, Step::End, 1);
+            t.resolve_all();
             assert_eq!(lives(t), [20, 19, 19]);
             trigger_at(t, P1, Step::End, 0);
             // Cast as Shattered Yard, it enters with that door unlocked.
@@ -559,22 +644,22 @@ fn damage_at_your_upkeep() {
             *t = TestGame::new(4);
             t.battlefield(P0, n);
             t.battlefield(P0, "Swamp");
-            t.lands(P1, "Wastes", 3);
-            t.battlefield(P2, "Swamp");
+            t.battlefield(P1, "Swamp");
+            t.lands(P2, "Wastes", 3);
             t.lands(P3, "Wastes", 2);
             trigger_at(t, P1, Step::Upkeep, 0);
-            // P0 pays {B} and P1 {3}; P2 could pay {B} and won't; P3 has only {2}.
+            // P0 pays {B} and P2 {3}; P1 could pay {B} and won't; P3 has only {2}.
             t.answer_yes(P0, true);
-            t.answer_yes(P1, true);
-            t.answer_yes(P2, false);
+            t.answer_yes(P1, false);
+            t.answer_yes(P2, true);
             t.answer_yes(P3, true);
             at(t, P0, Step::Upkeep);
-            assert_eq!(lives(t), [20, 20, 19, 19]);
+            assert_eq!(lives(t), [20, 19, 20, 19]);
             assert_eq!(untapped(t, P0, "Swamp"), 0, "paid {{B}}");
-            assert_eq!(untapped(t, P1, "Wastes"), 0, "paid {{3}}");
-            assert_eq!(untapped(t, P2, "Swamp"), 1);
+            assert_eq!(untapped(t, P1, "Swamp"), 1);
+            assert_eq!(untapped(t, P2, "Wastes"), 0, "paid {{3}}");
             assert_eq!(untapped(t, P3, "Wastes"), 2);
-            assert_eq!(asked_yes(t, P2), 1);
+            assert_eq!(asked_yes(t, P1), 1);
         }),
         // "When this enchantment enters, create a 2/2 black Zombie creature token."
         // "At the beginning of your upkeep, if there are no Zombies on the battlefield, this
@@ -624,9 +709,13 @@ fn damage_at_your_upkeep() {
             // One of the opponents gets a creature in response, and keeps it.
             at(t, P1, Step::Upkeep);
             trigger_at(t, P0, Step::Upkeep, 1);
-            t.battlefield(P2, "Grizzly Bears");
+            let b = t.battlefield(P2, "Grizzly Bears");
             t.resolve_all();
             assert_eq!(lives(t), [16, 20, 20]);
+            at(t, P1, Step::Upkeep);
+            trigger_at(t, P0, Step::Upkeep, 0);
+            moves(t, b, Zone::Exile);
+            t.battlefield(P1, "Grizzly Bears");
             at(t, P1, Step::Upkeep);
             trigger_at(t, P0, Step::Upkeep, 0);
         }),
@@ -648,6 +737,9 @@ fn damage_at_your_upkeep() {
             t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![c], vec![]));
             at(t, P0, Step::Upkeep);
             assert_eq!(surveils(t), [1]);
+            let others = t.asked().into_iter().filter(|(p, _)| *p != P0);
+            let asked = others.filter(|(_, d)| matches!(d, Decision::Surveil { .. }));
+            assert_eq!(asked.count(), 0, "you surveil");
             assert!(t.on_battlefield(eye));
             assert_eq!(lives(t), [20, 20, 20]);
             assert_eq!(t.zone(c), Zone::Library(P0));
@@ -659,6 +751,13 @@ fn damage_at_your_upkeep() {
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
             assert_eq!(t.zone(eye), Zone::Graveyard(P0), "sacrificed");
             assert_eq!(lives(t), [22, 18, 18]);
+            // More than seven.
+            let eye = t.battlefield(P0, n);
+            assert_eq!(t.graveyard_size(P0), 8);
+            at(t, P1, Step::Upkeep);
+            at(t, P0, Step::Upkeep);
+            assert_eq!(t.zone(eye), Zone::Graveyard(P0));
+            assert_eq!(lives(t), [24, 16, 16]);
         }),
         // "At the beginning of your upkeep, this creature deals 1 damage to each opponent.
         // You gain life equal to the damage dealt this way."
@@ -689,31 +788,33 @@ fn damage_at_your_upkeep() {
                 "if your life total is 40 when it resolves, it will cause you to lose 25 life"
             );
             ruling!("Form of the Dinosaur", "If that creature leaves the battlefield after it becomes the target of Form of the Dinosaur’s ability but before it resolves, you won’t be dealt damage.");
+            *t = TestGame::new(3);
             set_life(t, P0, 4);
             let f = etb(t, P0, n);
-            assert_eq!(lives(t), [15, 20]);
+            assert_eq!(lives(t), [15, 20, 20]);
             moves(t, f, Zone::Hand(P0));
             set_life(t, P0, 40);
             etb(t, P0, n);
-            assert_eq!(lives(t), [15, 20]);
+            assert_eq!(lives(t), [15, 20, 20]);
             trigger_at(t, P0, Step::Upkeep, 0);
             // A 3/16 survives the 15 damage.
             let tree = t.battlefield(P1, "Tree of Redemption");
             t.g.add_counters(obj(tree), "+1/+1", 3, None);
-            let g = t.battlefield(P1, "Hill Giant");
+            let g = t.battlefield(P2, "Hill Giant");
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             trigger_at(t, P1, Step::Upkeep, 0);
             t.answer_targets(P0, &[obj(tree)]);
             at(t, P0, Step::Upkeep);
-            offers(t, &[obj(tree), obj(g)], &[obj(mine), pl(P1)]);
+            offers(t, &[obj(tree), obj(g)], &[obj(mine), obj(r), pl(P1)]);
             assert_eq!(damage(t, tree), 15);
-            assert_eq!(lives(t), [12, 20], "its power, 3");
+            assert_eq!(lives(t), [12, 20, 20], "its power, 3");
             // The target leaves first.
             at(t, P1, Step::Upkeep);
             t.answer_targets(P0, &[obj(g)]);
             trigger_at(t, P0, Step::Upkeep, 1);
-            moves(t, g, Zone::Hand(P1));
-            assert_eq!(lives(t), [12, 20]);
+            moves(t, g, Zone::Hand(P2));
+            assert_eq!(lives(t), [12, 20, 20]);
             assert_eq!(damage(t, tree), 0);
         }),
         // "When this Aura enters, it deals 2 damage to enchanted creature."
@@ -768,12 +869,14 @@ fn damage_at_your_upkeep() {
             cr!("115.4", "120.3e", "120.3h");
             t.battlefield(P0, n);
             t.battlefield(P0, "Go-Shintai of Ancient Wars");
+            t.battlefield(P0, "Go-Shintai of Lost Wisdom");
             t.battlefield(P0, "Glorious Anthem");
+            t.battlefield(P0, "Sol Ring");
             let theirs = t.battlefield(P1, "Honden of Seeing Winds");
             let w = t.battlefield(P1, "Craw Wurm");
             let b = t.battlefield(P0, "Grizzly Bears");
             let pw = t.battlefield(P1, "Ajani Goldmane");
-            let siege = etb(t, P0, "Invasion of Zendikar");
+            let siege = t.battlefield(P0, "Invasion of Tarkir");
             trigger_at(t, P1, Step::Upkeep, 1); // P1's own Honden
             t.resolve_all();
             assert_eq!(aimed(t), 0);
@@ -784,11 +887,11 @@ fn damage_at_your_upkeep() {
                 &[obj(w), obj(b), obj(pw), obj(siege), pl(P0), pl(P1)],
                 &[obj(theirs)],
             );
-            assert_eq!(damage(t, w), 2, "two Shrines you control");
+            assert_eq!(damage(t, w), 3, "three Shrines you control");
             t.answer_targets(P0, &[obj(siege)]);
             at(t, P1, Step::Upkeep);
             at(t, P0, Step::Upkeep);
-            assert_eq!(t.counters(siege, "defense"), 1, "3 defense counters less 2");
+            assert_eq!(t.counters(siege, "defense"), 2, "5 defense counters less 3");
         }),
     ]);
 }

@@ -189,6 +189,11 @@ fn mana_unit(v: &J) -> Result<ManaUnit, String> {
     })
 }
 
+/// The owner given to a permanent that something would put elsewhere than into a graveyard
+/// if it were sacrificed (Rest in Peace): a player who isn't in the game. The reference has
+/// no replacement effects; it puts the card into its owner's graveyard, so into none.
+const NO_GRAVEYARD: PlayerId = PlayerId(u32::MAX);
+
 fn permanent(v: &J) -> Result<Permanent, String> {
     let controller = PlayerId(v["controller"].as_u64().unwrap_or(0) as u32);
     let mut p = Permanent::new(
@@ -201,6 +206,12 @@ fn permanent(v: &J) -> Result<Permanent, String> {
     p.colors = colors(&v["colors"])?;
     p.snow = v["snow"].as_bool().unwrap_or(false);
     p.token = v["token"].as_bool().unwrap_or(false);
+    // A sacrificed permanent's card goes to its owner's graveyard (CR 400.3).
+    if v["not_to_graveyard"].as_bool().unwrap_or(false) {
+        p.owner = NO_GRAVEYARD;
+    } else if let Some(o) = v["owner"].as_u64() {
+        p.owner = PlayerId(o as u32);
+    }
     p.mana_value = u(&v["mana_value"]);
     p.power = v["power"].as_i64().unwrap_or(0);
     p.tapped = v["tapped"].as_bool().unwrap_or(false);

@@ -18,3 +18,8 @@ Same terms as research-settled-1 (which says how to record them). The skeptic fi
    discrepancy-log entries out_a5, out_a4, out_d6 and arch_1 name (Thieves' Auction's two rulings contradict each other: don't call one outdated).
 Still the user's: rows 1, 63, 22, 30, 50, 109, the Hero half of 40, and everything on the list in user-decisions-dec23.md.
 Reviewer at effort max. Re-sweep the cards touched. Land in chunks. Notify.
+
+**Added Dec 23, 12:15 UTC:** diff-triage-1 landed (ea96c2569) with point 4's War's Toll part: entry `conditional-attack-requirements-in-force` (provisional). Merge it first and don't write a second mechanism.
+Its reading gives every answer skeptic_3 5b quotes (Stephenson and DeLaney, Apr 5, 2007; Milne; Cranial Insertion 58 and 348): add those sources and mark it decided, settled from evidence. Its difference from
+skeptic_3's wording (its alternative 2: with a limit on attackers, may Grizzly Bears take the place of a creature with a conditional requirement?) has no source: say so in the entry and leave that sentence
+provisional.

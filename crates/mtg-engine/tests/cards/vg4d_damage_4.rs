@@ -16,6 +16,7 @@ fn damage_when_a_permanent_you_control_enters() {
             cr!("603.5");
             let c = t.battlefield(P0, n);
             let w = t.battlefield(P1, "Craw Wurm");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             etb(t, P0, "Grizzly Bears");
             etb(t, P1, "Thrashing Brontodon");
             assert_eq!(asked_yes(t, P0), 0, "not a Dinosaur; an opponent's");
@@ -26,6 +27,7 @@ fn damage_when_a_permanent_you_control_enters() {
                 (1, 1, 1),
                 "each creature, itself and the Dinosaur too"
             );
+            assert_eq!(t.counters(pw, "loyalty"), 4, "not a planeswalker");
             assert_eq!(lives(t), [20, 20]);
             t.answer_yes(P0, false);
             etb(t, P0, "Thrashing Brontodon");
@@ -71,6 +73,12 @@ fn damage_when_a_permanent_you_control_enters() {
             mode(t, 0);
             etb(t, P0, "Swamp");
             assert_eq!((t.hand_size(P0), lives(t)), (1, vec![19, 20]));
+            assert_eq!(t.hand_size(P1), 0, "you draw");
+            let one = t.asked().into_iter().find_map(|(_, d)| match d {
+                Decision::ChooseModes { min, max, .. } => Some((min, max)),
+                _ => None,
+            });
+            assert_eq!(one, Some((1, 1)), "choose one");
             mode(t, 1);
             t.answer_targets(P0, &[obj(g)]);
             etb(t, P0, "Bayou");
@@ -145,6 +153,7 @@ fn damage_when_a_permanent_you_control_enters() {
             assert_eq!((lives(t), t.hand_size(P0)), (vec![20, 16, 16], 1));
             etb(t, P0, "Forest");
             assert_eq!((lives(t), t.hand_size(P0)), (vec![20, 15, 15], 2));
+            assert_eq!((t.hand_size(P1), t.hand_size(P2)), (0, 0), "you draw");
         }),
         // "Landfall — Whenever a land you control enters, this creature deals 1 damage to target
         // opponent."
@@ -327,6 +336,16 @@ fn damage_when_a_permanent_dies_or_is_tapped() {
             t.g.tap(free);
             t.resolve_all();
             assert_eq!(lives(t), [20, 14], "untapped; another artifact");
+            // On your own artifact, whose mana ability has no {T}: a player activates it, you.
+            jump(t, P0);
+            let kci = t.battlefield(P0, "Krark-Clan Ironworks");
+            let fuel = t.battlefield(P0, "Sol Ring");
+            cast_resolve(t, P0, n, &[obj(kci)]);
+            t.answer_choose(P0, &[obj(fuel)]);
+            t.activate(P0, kci, 0, &[]).expect("a mana ability");
+            t.resolve_all();
+            assert!(!t.on_battlefield(fuel));
+            assert_eq!(lives(t), [18, 14]);
         }),
         // "Whenever a player taps an Island for mana, this enchantment deals 1 damage to that
         // player."
@@ -388,7 +407,7 @@ fn damage_when_a_player_casts_a_spell() {
             cr!("603.4", "608.2h");
             ruling!("Roiling Vortex", "An ability that triggers when a player casts a spell resolves before the spell that caused it to trigger. It resolves even if that spell is countered.");
             t.battlefield(P0, n);
-            cast_resolve(t, P1, "Bandage", &[pl(P1)]);
+            cast_resolve(t, P1, "Reach Through Mists", &[]);
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             assert_eq!(lives(t), [20, 20], "mana was spent");
             jump(t, P1);
@@ -397,7 +416,7 @@ fn damage_when_a_player_casts_a_spell() {
             t.settle();
             assert_eq!(t.stack_len(), 2);
             t.resolve();
-            assert_eq!(lives(t), [20, 16], "5, 1 of it prevented");
+            assert_eq!(lives(t), [20, 15]);
             assert_eq!(t.stack_len(), 1, "before the spell");
             t.resolve_all();
             // Yours, countered.
@@ -411,7 +430,7 @@ fn damage_when_a_player_casts_a_spell() {
             assert_eq!((t.stack_len(), t.life(P0)), (1, 20), "the ability is left");
             assert!(t.in_graveyard(P0, "Memnite"));
             t.resolve_all();
-            assert_eq!(lives(t), [15, 16]);
+            assert_eq!(lives(t), [15, 15]);
         }),
         // "Whenever a player casts a spell, this enchantment deals X damage to that player, where
         // X is twice the number of cards in all graveyards with the same name as that spell."
@@ -438,18 +457,20 @@ fn damage_when_a_player_casts_a_spell() {
             cr!("603.4", "702.112a", "702.112b");
             *t = TestGame::new(3);
             let c = t.battlefield(P0, n);
-            cast_resolve(t, P1, "Bandage", &[pl(P0)]);
+            cast_resolve(t, P1, "Reach Through Mists", &[]);
             assert_eq!(lives(t), [20, 20, 20], "not renowned");
             swing(t, P2, &[c]);
             assert_eq!((t.life(P2), t.pt(c)), (18, (3, 3)), "renowned");
-            cast_resolve(t, P1, "Bandage", &[pl(P0)]);
+            cast_resolve(t, P1, "Reach Through Mists", &[]);
             assert_eq!(lives(t), [20, 18, 18], "that player");
-            cast_resolve(t, P0, "Bandage", &[pl(P0)]);
+            cast_resolve(t, P0, "Reach Through Mists", &[]);
             next_main(t, P1);
             cast_resolve(t, P1, "Memnite", &[]);
             assert_eq!(lives(t), [20, 18, 18], "yours; a creature spell");
             cast_resolve(t, P1, "Sol Ring", &[]);
             assert_eq!(lives(t), [20, 16, 18]);
+            cast_resolve(t, P2, "Reach Through Mists", &[]);
+            assert_eq!(lives(t), [20, 16, 16], "another opponent's");
         }),
     ]);
 }
