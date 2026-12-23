@@ -1,5 +1,8 @@
 # if-you-do-replaced-action: "If you do" / "who does" after a move a replacement sent elsewhere
 
+**Done by work item user-decisions-dec23-a (Dec 23):** the user chose option (A), "if you do" follows CR 118.12 for
+moves, token creations and counters (register `if-you-do-holds-though-the-action-was-replaced`).
+
 Fix item (effort high; review at max). Found by judge audit 2 (`reports/judge-audit-2.md`, case
 `cr-09`): a confirmed test error, refuted by neither of two refuters. It needs an engine change
 and a user decision on a register entry, so judge audit 2 left the test and the engine as they

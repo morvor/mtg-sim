@@ -4,7 +4,7 @@
 //! creature (CR 603.2c; `delayed_batches::triggered_by_batch`), which took the first group
 //! without asking (found by work item register-sweep-6: triggers-fixes-3's "Left"). And one
 //! whose intervening "if" (CR 603.4) is false when its event occurs keeps waiting
-//! (`once-only-delayed-trigger-waits-past-a-false-intervening-if`, provisional).
+//! (`once-only-delayed-trigger-waits-past-a-false-intervening-if`).
 
 use super::r600_common::*;
 use mtg_engine::ability::*;

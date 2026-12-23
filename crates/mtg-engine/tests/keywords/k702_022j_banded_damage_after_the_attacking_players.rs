@@ -64,3 +64,43 @@ fn the_attacking_player_assigns_before_the_banded_attackers_damage() {
     assert!(t.life(P1) >= 18, "at most 2 tramples over");
     assert!(!t.on_battlefield(guard));
 }
+
+#[test]
+fn the_active_player_assigns_a_banded_blockers_damage_first() {
+    cr!("702.22k", "703.4k", "101.4");
+    // One Palace Guard (1/4, "can block any number of creatures") blocks two Bears; the other
+    // blocks Benalish Hero (banding) and Hill Giant, so the active player assigns its damage
+    // (702.22k), and does so before the defending player assigns the first Guard's, and that
+    // of Craw Wurm, blocked by their own Benalish Hero and a Bear (702.22j).
+    let mut t = TestGame::new(2);
+    let hero = t.battlefield(P0, "Benalish Hero");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let b1 = t.battlefield(P0, "Grizzly Bears");
+    let b2 = t.battlefield(P0, "Grizzly Bears");
+    let g1 = t.battlefield(P1, "Palace Guard");
+    let g2 = t.battlefield(P1, "Palace Guard");
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    let theirs = t.battlefield(P1, "Benalish Hero");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    let p1 = Entity::Player(P1);
+    t.attack(
+        &[(hero, p1), (giant, p1), (b1, p1), (b2, p1), (wurm, p1)],
+        &[
+            (g1, b1),
+            (g1, b2),
+            (g2, hero),
+            (g2, giant),
+            (theirs, wurm),
+            (bear, wurm),
+        ],
+    );
+    let asked: Vec<(PlayerId, ObjectId)> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::AssignCombatDamage { creature, .. } => Some((p, creature)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, vec![(P0, g2), (P1, wurm), (P1, g1)]);
+}

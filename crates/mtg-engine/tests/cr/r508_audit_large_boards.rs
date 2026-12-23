@@ -5,6 +5,7 @@
 
 use crate::r506_audit_common::*;
 use crate::r506_common::{declare, go_to};
+use mtg_engine::combat::{attack_declaration_legal, attack_options};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -130,4 +131,113 @@ fn many_goaded_creatures_split_their_attacks_under_crawlspace() {
             .count()
     };
     assert_eq!((at(P1), at(P2)), (10, 2));
+}
+
+#[test]
+fn goaded_creatures_that_all_attack_together_under_a_crawlspace_each() {
+    cr!("508.1c", "508.1d", "701.15b", "802.3a");
+    interp!("requirement-search-budget");
+    interp!("conditional-attack-requirements-in-force");
+    // Four players; P1's War's Toll ("If a creature an opponent controls attacks, all creatures
+    // that opponent controls attack if able."), a Crawlspace each for P1, P2 and P3, seven
+    // Hill Giants goaded in turn by P1, P2 and P3, and `bears` Grizzly Bears. Six creatures can
+    // attack, two each player, and none has to attack its goader: a declaration sending a
+    // Giant at the player who goaded it obeys one requirement fewer than it could.
+    let three = [P1, P2, PlayerId(3)];
+    for bears in [2, 8, 12] {
+        let mut t = TestGame::with_config(
+            4,
+            mtg_engine::game::GameConfig {
+                attack_multiple_players: true,
+                ..Default::default()
+            },
+        );
+        t.battlefield(P1, "War's Toll");
+        for p in three {
+            t.battlefield(p, "Crawlspace");
+        }
+        let mut giants = Vec::new();
+        for i in 0..7 {
+            let c = t.battlefield(P0, "Hill Giant");
+            mtg_engine::kwa::goad::goad(&mut t.g, c, three[i % 3]);
+            giants.push(c);
+        }
+        for _ in 0..bears {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        t.set_step(P0, Step::BeginningOfCombat);
+        t.g.dirty = true;
+        t.g.recompute();
+        let opts = mtg_engine::combat::attack_options(&t.g);
+        let legal = |v: [usize; 6]| {
+            let d: Vec<(ObjectId, Entity)> = (0..6)
+                .map(|i| (giants[i], Entity::Player(three[v[i]])))
+                .collect();
+            mtg_engine::combat::attack_declaration_legal(&t.g, &opts, &d)
+        };
+        assert!(
+            legal([1, 0, 0, 2, 2, 1]),
+            "{bears} Bears: none attacks its goader"
+        );
+        assert!(
+            !legal([1, 0, 0, 1, 2, 2]),
+            "{bears} Bears: one attacks its goader"
+        );
+    }
+}
+
+#[test]
+fn many_different_creatures_attack_together_as_far_as_a_limit_allows() {
+    cr!("508.1c", "508.1d");
+    interp!("conditional-attack-requirements-in-force");
+    interp!("requirement-search-budget");
+    supported("War's Toll");
+    // War's Toll: "If a creature an opponent controls attacks, all creatures that opponent
+    // controls attack if able." Crawlspace: "No more than two creatures can attack you each
+    // combat." Crazed Goblin: "This creature attacks each combat if able." No two of the
+    // creatures are interchangeable.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "War's Toll");
+    t.battlefield(P1, "Crawlspace");
+    let others = [
+        "Air Elemental",
+        "Bog Wraith",
+        "Craw Wurm",
+        "Earth Elemental",
+        "Fire Elemental",
+        "Fugitive Wizard",
+        "Giant Spider",
+        "Gray Ogre",
+        "Grizzly Bears",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Mesa Pegasus",
+        "Obsianus Golem",
+        "Ornithopter",
+        "Pearled Unicorn",
+        "Raging Goblin",
+        "Savannah Lions",
+        "Scathe Zombies",
+        "Serra Angel",
+        "Shivan Dragon",
+        "War Mammoth",
+        "Watchwolf",
+        "Water Elemental",
+    ]
+    .map(|n| t.battlefield(P0, n));
+    let goblin = t.battlefield(P0, "Crazed Goblin");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.g.recompute();
+    let options = attack_options(&t.g);
+    let legal = |attackers: &[ObjectId]| {
+        let decl: Vec<_> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
+        attack_declaration_legal(&t.g, &options, &decl)
+    };
+    // The Goblin attacks, and one of the others with it, whichever it is.
+    assert!(!legal(&[]) && !legal(&[goblin]));
+    for o in others {
+        assert!(legal(&[goblin, o]));
+    }
+    assert!(!legal(&others[..1]) && !legal(&others[..2]));
+    assert!(!legal(&[goblin, others[0], others[1]]));
 }
