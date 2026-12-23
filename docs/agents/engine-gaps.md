@@ -2808,7 +2808,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     by that player only, and not when it can't be chosen (`once_each_turn.rs`: Lucy MacLean's own token, a stolen
     Nykthos Paragon, Carpet of Flowers with no Islands, Calix with nothing to copy, life that can't be gained); copy
     effects as a permanent enters apply in the order chosen (Cursed Mirror with Essence of the Wild or Infinite
-    Reflection), and one that copied Primal Clay makes its choice; what one source deals one recipient at once is one
+    Reflection), one that copied Primal Clay makes its choice, and one that became Lotus Vale is still Lotus Vale after
+    its "instead" (register `instead-of-entering-keeps-the-copy`); what one source deals one recipient at once is one
     event (Char at yourself with Urza's Armor; register `one-source-one-recipient-at-once-is-one-damage-event`,
     provisional); a permanent that leaves the game with its owner left the battlefield as it last existed there (Super
     Shredder, Nikara, The Ozolith, revolt; 603.6c, 800.4a).

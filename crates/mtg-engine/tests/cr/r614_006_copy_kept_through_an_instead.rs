@@ -209,7 +209,7 @@ fn a_token_copy_of_lotus_vale_is_put_onto_the_battlefield_if_the_lands_are_sacri
 fn cursed_mirror_that_became_lotus_vale_as_it_enters_is_lotus_vale_until_end_of_turn() {
     // "As this artifact enters, you may have it become a copy of any creature on the
     // battlefield until end of turn, except it has haste."
-    cr!("614.6", "614.12", "707.5", "707.9a");
+    cr!("614.6", "614.12", "616.2", "707.9a");
     ruling!(
         "Cursed Mirror",
         "Any \"As [this creature] enters the battlefield\" or \"[This creature] enters the battlefield with\" abilities of the copied creature will also work."
