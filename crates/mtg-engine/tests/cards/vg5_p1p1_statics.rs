@@ -634,7 +634,9 @@ fn granted_abilities_that_put_counters() {
             let food = |t: &TestGame, id| t.obj_now(id).chars.has_subtype("Food");
             t.g.recompute();
             assert!(food(t, b.rock) && !food(t, b.their_rock) && !food(t, b.mine));
-            t.lands(P0, "Forest", 3);
+            t.lands(P0, "Forest", 2);
+            assert!(act(t, P0, g, "level 2", &[]).is_err(), "{{2}}{{G}}");
+            t.battlefield(P0, "Forest");
             act(t, P0, g, "level 2", &[]).expect("level 2");
             t.resolve_all();
             t.g.gain_life(P0, 1);
@@ -649,7 +651,9 @@ fn granted_abilities_that_put_counters() {
                 types::CardType::Creature,
             );
             assert_eq!(plus(t, b.mine), 0, "level 2");
-            t.lands(P0, "Forest", 4);
+            t.lands(P0, "Forest", 3);
+            assert!(act(t, P0, g, "level 3", &[]).is_err(), "{{3}}{{G}}");
+            t.battlefield(P0, "Forest");
             act(t, P0, g, "level 3", &[]).expect("level 3");
             t.resolve_all();
             t.g.gain_life(P0, 1);
@@ -682,8 +686,16 @@ fn granted_abilities_that_put_counters() {
             assert_eq!((plus(t, b.mine), plus(t, b.other)), (2, 2));
             // "{2}, {T}, Sacrifice this artifact: You gain 3 life."
             let life = t.life(P0);
+            for id in t.g.battlefield.clone() {
+                if t.obj_now(id).chars.is_land() {
+                    t.g.tap(id);
+                }
+            }
+            t.battlefield(P0, "Forest");
+            assert!(act(t, P0, b.rock, "gain 3 life", &[]).is_err(), "{{2}}");
+            t.battlefield(P0, "Forest");
             act(t, P0, b.rock, "gain 3 life", &[]).expect("a Food");
-            assert!(!t.on_battlefield(b.rock));
+            assert!(!t.on_battlefield(b.rock) && untapped_lands(t, P0) == 0);
             t.resolve_all();
             assert_eq!(t.life(P0), life + 3);
         }),

@@ -1214,8 +1214,7 @@ fn delayed_after_grant(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         Some(t) if t.is_empty() || t.starts_with(' ') => t.trim(),
         _ => return false,
     };
-    let Some(e) = super::damage_removal::delayed_removal(verb, Sel::Var(var), false, tail, step)
-    else {
+    let Some(e) = super::damage_removal::delayed_removal(verb, Sel::Var(var), tail, step) else {
         return false;
     };
     let old = std::mem::take(prev);

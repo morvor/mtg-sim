@@ -103,6 +103,7 @@ fn a_token_for_each() {
         // "Create a 1/1 white Kor Soldier creature token for each creature you control.
         // Rebound"
         ("Nomads' Assembly", |t, n| {
+            cr!("702.88a");
             let kor = || tok(&["Kor", "Soldier"], (1, 1), &[White], &[]);
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Hill Giant");
@@ -112,7 +113,9 @@ fn a_token_for_each() {
             assert_eq!(ntok(t, P0), 2);
             toks(t, P0, 2, kor());
             assert!(t.in_exile(n), "rebound");
-            // Cast again next upkeep: four creatures now.
+            // Cast again next upkeep, not P1's: four creatures now.
+            t.advance_to(P1, Step::PrecombatMain);
+            assert!(ntok(t, P0) == 2 && t.in_exile(n), "your next upkeep");
             t.advance_to(P0, Step::Upkeep);
             t.answer_yes(P0, true);
             t.resolve_all();
@@ -241,6 +244,7 @@ fn x_tokens() {
             t.resolve_all();
             assert!(!t.on_battlefield(ms[0]) && !t.on_battlefield(ms[1]));
             assert!(t.on_battlefield(keep));
+            assert_eq!(t.zone(c), Zone::Exile, "exiled after flashback");
             assert_eq!(ntok(&t, P0), 2);
             toks(&mut t, P0, 2, cat());
         }),

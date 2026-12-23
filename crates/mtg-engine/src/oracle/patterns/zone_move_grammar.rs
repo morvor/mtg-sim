@@ -2062,8 +2062,7 @@ fn p_delayed_after_move(l: &str, b: &mut Builder) -> Option<Effect> {
     let tail = ["it", "them", "that creature", "those creatures"]
         .iter()
         .find_map(|p| strip_word(r, p))?;
-    let several = super::damage_removal::names_a_group(r);
-    super::damage_removal::delayed_removal(verb, Sel::Var(vars::IT), several, tail.trim(), step)
+    super::damage_removal::delayed_removal(verb, Sel::Var(vars::IT), tail.trim(), step)
 }
 
 inventory::submit! { EffectPattern { name: "zone-move grammar: [sacrifice/return] it at the beginning of the next end step (after a move)", priority: 970, parse: p_delayed_after_move } }

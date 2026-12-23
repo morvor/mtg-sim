@@ -553,6 +553,7 @@ fn vg5_modal_counter_spells() {
                     .map(|(_, e)| e)
                     .collect();
                 cast_modes(&mut t, n, modes, &targets);
+                assert_eq!(mode_range(&t), (1, 3), "one or more");
                 let slots = target_choices(&t, P0);
                 assert_eq!(slots.len(), targets.len());
                 let mut slots = slots.into_iter();

@@ -4,8 +4,9 @@
 
 use super::vg5_damage_common::*;
 use super::vg5_p1p1_spells_b::{boost, deathtouches, hexproof, holds, lifelinks, Board, Boost};
+use super::vg5_spell_tokens::cast_for;
 use mtg_engine::keywords::KeywordKind as K;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -531,6 +532,14 @@ fn vg5_counters_on_target_with_a_count() {
                 assert_eq!(plus(&t, target), 2);
                 assert!(t.in_exile(n));
             }
+            // "To cast this way": from your hand it costs {2}{G}.
+            *t = TestGame::new(2);
+            let target = t.battlefield(P1, "Grizzly Bears");
+            let big = t.battlefield(P0, "Colossus of Sardia");
+            commander(t, big);
+            let c = t.hand(P0, n);
+            cast_for(t, c, CastMethod::Normal, "2G", &[obj(target)]);
+            assert_eq!(plus(t, target), 2);
         }),
         ("Study the Classics", |t, n| {
             // "Put a +1/+1 counter on target creature, then double the number of +1/+1 counters on
@@ -726,6 +735,7 @@ fn vg5_counters_on_each_creature() {
                     let o = last_offered(&t);
                     assert!(o.contains(&obj(bears)) && o.contains(&obj(wurm)));
                     assert!(!o.contains(&obj(theirs[1])) && !o.contains(&obj(copter)));
+                    assert_eq!(choice_range(&t), (1, 1), "a creature");
                     assert_eq!((pt(&mut t, bears), plus(&t, bears)), ((1, 1), 1));
                 }
                 let alive = t.on_battlefield(bears);

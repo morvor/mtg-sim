@@ -378,7 +378,7 @@ fn damage_to_any_target() {
             let d = dummies(t);
             cast_resolve(t, P0, n, &[obj(d.1)]);
             let gift = t.battlefield(P1, "Luxior, Giada's Gift");
-            t.g.attach(gift, obj(d.1));
+            assert!(t.g.attach_as_creature(gift, obj(d.1)), "equip planeswalker");
             t.g.recompute();
             assert!(is_a(t, d.1, CardType::Creature) && t.g.can_block_at_all(d.1));
         }),

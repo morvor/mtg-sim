@@ -855,6 +855,7 @@ fn a_bonus_for_the_zone_it_was_cast_from() {
             let a = toks(t, P0, 1, robot((3, 3)))[0];
             let c = t.g.player(P0).graveyard[0];
             cast_for(t, c, FLASHBACK, "5U", &[]);
+            assert_eq!(t.zone(c), Zone::Exile, "exiled after flashback");
             let ts = all_tokens(t, P0);
             assert_eq!(ts.len(), 2);
             check_tok(t, ts[1], &robot((5, 5)));
@@ -879,6 +880,7 @@ fn a_bonus_for_the_zone_it_was_cast_from() {
             assert_eq!(t.counters(kami, "+1/+1"), 0, "cast from your hand");
             let c = t.g.player(P0).graveyard[0];
             cast_for(t, c, FLASHBACK, "4WW", &[]);
+            assert_eq!(t.zone(c), Zone::Exile, "exiled after flashback");
             assert_eq!(ntok(t, P0), 4);
             // The new ones, the old ones and the Kami.
             let ts = toks(t, P0, 4, spirit((3, 3)));
