@@ -26,13 +26,12 @@ fn replacement_questions(t: &TestGame, p: PlayerId) -> Vec<Vec<String>> {
 /// of the Dark Realms on P0's Thief of Blood and Sin, Unending Cataclysm: both would enter
 /// under P0's control, and Gather Specimens has them enter under P1's. Which of the two
 /// has its effects applied first (Thief of Blood's and Sin's "remove all counters" read and
-/// change the game, so the order matters) is asked of P0, the player they would enter
-/// under the control of as the event is proposed, not of P1, under whose control both
-/// enter. Each permanent's own effects come after Gather Specimens' (its ruling), so Sin's
-/// choice of the permanents to remove counters from is P1's.
+/// change the game, so the order matters) is asked of P1, the player they now would enter
+/// under: Gather Specimens' effect is applied to both first (its ruling, CR 616.1b). Sin's
+/// choice of the permanents to remove counters from is P1's too.
 #[test]
-fn entering_together_under_gather_specimens_the_first_would_be_controller_orders_them() {
-    cr!("616.1", "616.1f");
+fn entering_together_under_gather_specimens_the_new_would_be_controller_orders_them() {
+    cr!("616.1", "616.1b", "616.1f");
     interp!("entry-order-chosen-before-control-changes");
     interp!("entering-would-be-controller-chooses");
     ruling!(
@@ -49,7 +48,7 @@ fn entering_together_under_gather_specimens_the_first_would_be_controller_orders
         t.graveyard(P0, "Sin, Unending Cataclysm");
         cast_new(&mut t, P1, "Gather Specimens", &[]);
         t.resolve();
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
+        t.answer(P1, DecisionKind::Replacement, Answer::Index(pick));
         t.answer_choose(P1, &[obj(bears)]);
         let from = t.asked().len();
         cast_new(&mut t, P0, "Rise of the Dark Realms", &[]);
@@ -59,22 +58,22 @@ fn entering_together_under_gather_specimens_the_first_would_be_controller_orders
         assert_eq!((thief.len(), sin.len()), (1, 1), "{}", t.dump_log());
         assert_eq!(controller(&mut t, thief[0]), P1);
         assert_eq!(controller(&mut t, sin[0]), P1);
-        // One question, to P0, naming both permanents with their effects (Gather
-        // Specimens' among them); none to P1.
-        let p0 = replacement_questions(&t, P0);
-        assert_eq!(p0.len(), 1, "pick {pick}: {p0:?}");
-        assert_eq!(p0[0].len(), 2, "{p0:?}");
+        // One question, to P1, naming both permanents with their effects (Gather
+        // Specimens' already applied); none to P0.
+        let p1 = replacement_questions(&t, P1);
+        assert_eq!(p1.len(), 1, "pick {pick}: {p1:?}");
+        assert_eq!(p1[0].len(), 2, "{p1:?}");
         assert!(
-            p0[0][0].starts_with("Thief of Blood")
-                && p0[0][1].starts_with("Sin, Unending Cataclysm"),
-            "{p0:?}"
+            p1[0][0].starts_with("Thief of Blood")
+                && p1[0][1].starts_with("Sin, Unending Cataclysm"),
+            "{p1:?}"
         );
         assert!(
-            p0[0].iter().all(|o| o.contains("Gather Specimens")),
-            "{p0:?}"
+            p1[0].iter().all(|o| !o.contains("Gather Specimens")),
+            "{p1:?}"
         );
-        assert!(replacement_questions(&t, P1).is_empty());
-        // Whichever P0 puts first takes the Bears' three counters: Thief of Blood 3, or
+        assert!(replacement_questions(&t, P0).is_empty());
+        // Whichever P1 puts first takes the Bears' three counters: Thief of Blood 3, or
         // Sin twice that, the Bears chosen by P1.
         let thief_first = pick == 0;
         let (thief_n, sin_n) = if thief_first { (3, 0) } else { (0, 6) };

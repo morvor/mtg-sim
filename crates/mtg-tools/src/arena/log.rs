@@ -20,10 +20,19 @@ pub enum Item {
     Client(Value),
 }
 
-/// A parsed record.
+/// A parsed record, held whole (tests; [`scan`] reads a file message by message).
+#[cfg(test)]
 #[derive(Clone, Debug, Default)]
 pub struct Record {
     pub items: Vec<Item>,
+    pub about: About,
+}
+
+/// What a record says of itself, and how much of it could be read.
+#[derive(Clone, Debug, Default)]
+pub struct About {
+    /// GRE and client-to-GRE messages read.
+    pub messages: usize,
     /// The JSON values read that weren't GRE or client-to-GRE messages.
     pub other_json: usize,
     /// Lines that looked like a message start but didn't hold valid JSON.
@@ -33,48 +42,70 @@ pub struct Record {
     pub seat: Option<u32>,
     /// The record marks itself as synthetic test data (`"_synthetic": true`).
     pub synthetic: bool,
+    /// The record is a 17lands replay export.
+    pub export: bool,
 }
 
-/// Reads a file: a 17lands replay export (a JSON object with `events`) or a client log.
-pub fn read(path: &std::path::Path) -> std::io::Result<Record> {
+/// Reads a file (a 17lands replay export, a JSON object with `events`, or a client log),
+/// passing each message to `sink` as it is read. A parsed message takes some twenty times
+/// its size in the file, so a long log's are never all held at once.
+pub fn scan(path: &std::path::Path, sink: &mut dyn FnMut(Item)) -> std::io::Result<About> {
     let bytes = std::fs::read(path)?;
-    let text = String::from_utf8_lossy(&bytes);
-    Ok(parse(&text))
+    let text = match String::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+    };
+    Ok(scan_text(&text, sink))
 }
 
-/// Parses a record's text (see [`read`]).
+/// Parses a record's text whole.
+#[cfg(test)]
 pub fn parse(text: &str) -> Record {
+    let mut items = Vec::new();
+    let about = scan_text(text, &mut |i| items.push(i));
+    Record { items, about }
+}
+
+/// [`scan`] of a record's text.
+pub fn scan_text(text: &str, sink: &mut dyn FnMut(Item)) -> About {
     let trimmed = text.trim_start();
     if trimmed.starts_with('{') {
         if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
             if v.get("events").is_some_and(Value::is_array) {
-                return parse_replay(&v);
+                return scan_replay(v, sink);
             }
         }
     }
-    parse_log(text)
+    scan_log(text, sink)
 }
 
 /// A 17lands replay export: `{"seat_id", "opponent_seat_id", "events": [...]}` whose
 /// events are GRE messages (`type: GREMessageType_*`) and client messages
 /// (`type: ClientMessageType_*`).
-pub fn parse_replay(v: &Value) -> Record {
-    let mut r = Record {
+fn scan_replay(mut v: Value, sink: &mut dyn FnMut(Item)) -> About {
+    let mut r = About {
         seat: v.get("seat_id").and_then(Value::as_u64).map(|s| s as u32),
         synthetic: v.get("_synthetic").and_then(Value::as_bool) == Some(true),
+        export: true,
         ..Default::default()
     };
-    for e in v["events"].as_array().into_iter().flatten() {
+    let Some(Value::Array(events)) = v.get_mut("events").map(Value::take) else {
+        return r;
+    };
+    for mut e in events {
         let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
-        if ty.starts_with("GREMessageType_") {
-            r.items.push(Item::Gre(e.clone()));
+        let item = if ty.starts_with("GREMessageType_") {
+            Item::Gre(e)
         } else if ty.starts_with("ClientMessageType_") {
-            r.items.push(Item::Client(e.clone()));
-        } else if let Some(p) = e.get("payload").filter(|p| p.is_object()) {
-            r.items.push(Item::Client(p.clone()));
+            Item::Client(e)
+        } else if let Some(p) = e.get_mut("payload").filter(|p| p.is_object()) {
+            Item::Client(p.take())
         } else {
             r.other_json += 1;
-        }
+            continue;
+        };
+        r.messages += 1;
+        sink(item);
     }
     r
 }
@@ -149,8 +180,8 @@ pub fn balanced_end(s: &str, start: usize) -> Option<usize> {
 }
 
 /// A client log.
-pub fn parse_log(text: &str) -> Record {
-    let mut r = Record {
+fn scan_log(text: &str, sink: &mut dyn FnMut(Item)) -> About {
+    let mut r = About {
         // A fixture saying it is synthetic in its first lines (a comment, or the engine
         // version line of a made-up log).
         synthetic: text
@@ -177,11 +208,9 @@ pub fn parse_log(text: &str) -> Record {
         };
         match serde_json::from_str::<Value>(&text[start..end]) {
             Ok(v) => {
-                let before = r.items.len();
-                push_value(&mut r, &v, &mut seats);
-                if r.items.len() == before {
-                    r.other_json += 1;
-                }
+                let n = push_value(v, &mut seats, sink);
+                r.messages += n;
+                r.other_json += (n == 0) as usize;
                 // Continue after the value (at the next line start).
                 pos = text[end..].find('\n').map_or(text.len(), |i| end + i + 1);
             }
@@ -197,14 +226,18 @@ pub fn parse_log(text: &str) -> Record {
     r
 }
 
-fn push_value(r: &mut Record, v: &Value, seats: &mut std::collections::BTreeSet<u32>) {
-    if let Some(ev) = v.get("greToClientEvent") {
-        for m in ev
-            .get("greToClientMessages")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+/// Passes the messages of one JSON value of a client log on; returns how many it held.
+fn push_value(
+    mut v: Value,
+    seats: &mut std::collections::BTreeSet<u32>,
+    sink: &mut dyn FnMut(Item),
+) -> usize {
+    if let Some(ev) = v.get_mut("greToClientEvent") {
+        let Some(Value::Array(msgs)) = ev.get_mut("greToClientMessages").map(Value::take) else {
+            return 0;
+        };
+        let n = msgs.len();
+        for m in msgs {
             if m.get("gameStateMessage").is_some() {
                 if let Some(ids) = m.get("systemSeatIds").and_then(Value::as_array) {
                     if ids.len() == 1 {
@@ -214,16 +247,18 @@ fn push_value(r: &mut Record, v: &Value, seats: &mut std::collections::BTreeSet<
                     }
                 }
             }
-            r.items.push(Item::Gre(m.clone()));
+            sink(Item::Gre(m));
         }
-        return;
+        return n;
     }
-    if let Some(p) = v.get("payload").filter(|p| p.is_object()) {
+    if let Some(p) = v.get_mut("payload").filter(|p| p.is_object()) {
         if p.get("type")
             .and_then(Value::as_str)
             .is_some_and(|t| t.starts_with("ClientMessageType_"))
         {
-            r.items.push(Item::Client(p.clone()));
+            sink(Item::Client(p.take()));
+            return 1;
         }
     }
+    0
 }

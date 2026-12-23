@@ -3011,21 +3011,10 @@ fn solve_payment(
     // Mana that may be spent as though it were mana of any color (CR 602.1e) can meet
     // any colored requirement; white mana spent as though it were red can meet a red one;
     // mana spent only as though it were colorless meets only generic and {C} ones
-    // (CR 609.4b), and is colorless for the other permissions: one for its own type no
-    // longer applies to it, one for any mana does (register
+    // (CR 609.4b), whatever the other permissions are (register
     // `only-as-colorless-before-other-spend-permissions`).
     let rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
-    let widen_snow = |types: Vec<ManaType>, snow: bool| {
-        let mut types: Vec<ManaType> = types
-            .into_iter()
-            .map(|t| {
-                if rules.colorless_only.contains(&t) {
-                    ManaType::C
-                } else {
-                    t
-                }
-            })
-            .collect();
+    let widen = |mut types: Vec<ManaType>, snow: bool| {
         if types.iter().any(|t| spend.any_color.contains(t)) || (snow && rules.snow_any_color) {
             for c in ALL_COLORS {
                 if !types.contains(&c) {
@@ -3040,6 +3029,23 @@ fn solve_payment(
             }
         }
         types
+    };
+    let widen_snow = |types: Vec<ManaType>, snow: bool| {
+        let restricted = |t: &ManaType| rules.colorless_only.contains(t);
+        if types.iter().any(restricted) {
+            // The types it could be made as that aren't restricted are widened as usual.
+            let free: Vec<ManaType> = types.iter().copied().filter(|t| !restricted(t)).collect();
+            let mut out = if free.is_empty() {
+                Vec::new()
+            } else {
+                widen(free, snow)
+            };
+            if !out.contains(&ManaType::C) {
+                out.push(ManaType::C);
+            }
+            return out;
+        }
+        widen(types, snow)
     };
     let mut units: Vec<Unit> = Vec::new();
     for (i, m) in g.player(p).mana_pool.mana.iter().enumerate() {

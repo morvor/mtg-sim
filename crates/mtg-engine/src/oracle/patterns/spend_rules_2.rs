@@ -63,7 +63,12 @@ fn s_spend_rules(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Abili
         None => {}
         // "You may spend other mana only as though it were colorless mana."
         Some("you may spend other mana only as though it were colorless mana") => {
-            let others: Vec<ManaType> = COLORED.iter().copied().filter(|t| *t != from).collect();
+            // Colorless mana too: no other permission lets it be spent as a color.
+            let others: Vec<ManaType> = ManaType::ALL
+                .iter()
+                .copied()
+                .filter(|t| *t != from)
+                .collect();
             out.push(custom(only_colorless(&others), text));
         }
         Some(_) => return None,
