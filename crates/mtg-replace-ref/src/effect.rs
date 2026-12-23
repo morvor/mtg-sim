@@ -508,12 +508,16 @@ pub enum Action {
         amount: PreventAmount,
         /// Additional effect, after the prevention (CR 615.5), except that life gained is
         /// a part of the damage event (`gain_life`; CR 120.4d's example, README reading
-        /// 23). `event_amount` in these is the amount prevented.
+        /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
+        /// same time a resolved effect's happens once, with the total, or once for each
+        /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
+        /// each recipient, and each source if the damage can't be prevented (README
+        /// reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },
     /// `prevent`, but the additional effect happens for each damage event it prevents
-    /// rather than once for all the damage dealt to a recipient at the same time: "If a
+    /// rather than once for the damage dealt at the same time: "If a
     /// source would deal damage to you, prevent that damage and put an incarnation counter
     /// on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
     /// prevent the damage from each of them and put that many incarnation counters on Nine
@@ -775,6 +779,54 @@ impl Effect {
     pub fn at(mut self, timestamp: u64) -> Self {
         self.timestamp = timestamp;
         self
+    }
+}
+
+impl Template {
+    /// What of the replaced event the instruction is about, apart from its amount: the
+    /// player or object it affects, and `ObjExpr::EventObject`.
+    pub fn refers_to_event(&self) -> (bool, bool) {
+        let player = |p: PlayerExpr| {
+            (
+                matches!(p, PlayerExpr::EventPlayer | PlayerExpr::Mover),
+                false,
+            )
+        };
+        let object = |o: ObjExpr| (false, o == ObjExpr::EventObject);
+        let recipient = |r: RecipientExpr| match r {
+            RecipientExpr::EventRecipient => (true, false),
+            RecipientExpr::Player(p) => player(p),
+            RecipientExpr::Object(o) => object(o),
+            RecipientExpr::ChooseAny => (false, false),
+        };
+        match self {
+            Template::MoveEventObject { .. } => (false, true),
+            Template::CreateTokens {
+                controller: who, ..
+            }
+            | Template::Draw { player: who, .. }
+            | Template::GainLife { player: who, .. }
+            | Template::LoseLife { player: who, .. }
+            | Template::PayLife { player: who, .. }
+            | Template::Sacrifice { player: who, .. }
+            | Template::Discard { player: who, .. }
+            | Template::MoveChosen { player: who, .. }
+            | Template::ExileTop { player: who, .. }
+            | Template::LookAtTopPutOneInHand { player: who, .. }
+            | Template::WinGame { player: who }
+            | Template::SetLife { player: who, .. }
+            | Template::MoveAll { player: who, .. }
+            | Template::Reveal { player: who, .. } => player(*who),
+            Template::Damage { source, to, .. } => {
+                let (affected, to_object) = recipient(*to);
+                (affected, to_object || object(*source).1)
+            }
+            Template::PutCounters { on, .. } | Template::RemoveCounters { on, .. } => {
+                recipient(*on)
+            }
+            Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
+            Template::ForEach { template, .. } => template.refers_to_event(),
+        }
     }
 }
 
