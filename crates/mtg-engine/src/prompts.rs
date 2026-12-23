@@ -713,7 +713,14 @@ fn of_no_game<T>(x: &T, f: impl FnOnce(&mut Renderer<'_>, &T) -> String) -> Opti
 /// "Pay the optional kicker cost ({2}{R})?", "Reveal a Dragon card from your hand as an
 /// additional cost?".
 pub fn optional_cost(g: &Game, source: ObjectId, name: &str, repeatable: bool) -> String {
-    let own = crate::cost_choices::own_choices(&g.obj(source).chars)
+    let Some(spell) = g.try_obj(source) else {
+        // Read again after the cast it was asked in was reversed (CR 734.1).
+        return match repeatable {
+            true => format!("How many times do you pay the {name} cost?"),
+            false => format!("Pay the optional {name} cost?"),
+        };
+    };
+    let own = crate::cost_choices::own_choices(&spell.chars)
         .into_iter()
         .find_map(|c| match c {
             CostChange::OptionalAdditionalCost { name: n, cost } if n == name => Some(cost),
@@ -729,7 +736,7 @@ pub fn optional_cost(g: &Game, source: ObjectId, name: &str, repeatable: bool) -
         (Some(k), true) => format!("How many times do you pay the {k}?"),
         (Some(k), false) => format!("Pay the optional {k}?"),
         (None, _) if name == "splice" => {
-            format!("Splice {} onto the spell?", g.obj(source).chars.name)
+            format!("Splice {} onto the spell?", spell.chars.name)
         }
         (None, _) if name == crate::kw::gift::GIFT => "Promise a gift to an opponent?".into(),
         // One another object offers: "pay 2 life (Defiler of Vigor)".
