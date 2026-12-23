@@ -485,7 +485,13 @@ pub fn command_zone_instead(g: &Game, m: &MoveEv) -> ReplacementAction {
     if !crate::merge::is_merged(g, m.obj) {
         return ReplacementAction::MoveInstead(Destination::zone(ZoneKind::Command));
     }
-    let dest = serde_json::to_string(&(m.to, m.pos, m.cause, m.by)).unwrap_or_default();
+    // (Its other components shuffled into its owner's library: who shuffles it.)
+    let shuffled_by = match (m.to, m.pos) {
+        (Zone::Library(p), LibraryPosition::Shuffled) => Some(crate::actions::shuffled_by(m, p)),
+        _ => None,
+    };
+    let dest =
+        serde_json::to_string(&(m.to, m.pos, m.cause, m.by, shuffled_by)).unwrap_or_default();
     ReplacementAction::Instead(Box::new(Effect::Custom(
         format!("{SPLIT_TO_COMMAND_ZONE}{dest}").into(),
     )))
@@ -498,10 +504,11 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
     let Some(json) = name.strip_prefix(SPLIT_TO_COMMAND_ZONE) else {
         return false;
     };
-    let Ok((to, pos, cause, by)) = serde_json::from_str::<(
+    let Ok((to, pos, cause, by, shuffled_by)) = serde_json::from_str::<(
         Zone,
         LibraryPosition,
         crate::events::MoveCause,
+        Option<PlayerId>,
         Option<PlayerId>,
     )>(json) else {
         return true;
@@ -534,7 +541,10 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
         pos,
         cause,
         by,
-        etb: Default::default(),
+        etb: crate::replacement::EtbInfo {
+            shuffled_by,
+            ..Default::default()
+        },
         source: None,
     });
     g.merges.commander_split = None;

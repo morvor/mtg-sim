@@ -86,16 +86,22 @@ fn a_warped_copy_of_mox_diamond_is_exiled() {
 }
 
 #[test]
-fn a_lotus_vale_was_put_onto_the_battlefield_if_its_lands_were_sacrificed() {
-    cr!("614.6");
+fn putting_a_lotus_vale_onto_the_battlefield_is_done_whatever_becomes_of_it() {
+    cr!("614.6", "118.12");
     ruling!(
         "Cultivator Colossus",
         "The process is repeated until you decline to put a land card onto the battlefield."
     );
-    interp!("replaced-entry-is-the-entry-as-modified");
+    interp!(
+        "replaced-entry-is-the-entry-as-modified",
+        "if-you-do-holds-though-the-action-was-replaced"
+    );
     // "When this creature enters, you may put a land card from your hand onto the battlefield
-    // tapped. If you do, draw a card and repeat this process."
-    for untapped in [2, 1] {
+    // tapped. If you do, draw a card and repeat this process.": the player did it, even if
+    // Lotus Vale, with one untapped land to sacrifice, went to the graveyard instead. (Where
+    // it went counts for "if you didn't put a card onto the battlefield this way": see Rulik
+    // Mons in `r118_012_if_you_do_replaced.rs`.)
+    for (untapped, chosen) in [(2, true), (1, true), (2, false)] {
         let mut t = TestGame::new(2);
         t.library_top(P0, "Shock");
         let forests = t.lands(P0, "Forest", 7);
@@ -105,13 +111,14 @@ fn a_lotus_vale_was_put_onto_the_battlefield_if_its_lands_were_sacrificed() {
         for (i, l) in forests.into_iter().enumerate() {
             t.g.obj_mut(l).tapped = i >= untapped;
         }
-        t.answer_yes(P0, true);
+        t.answer_yes(P0, chosen);
         t.answer_choose(P0, &[Entity::Object(vale)]);
         t.resolve_all();
-        let entered = untapped == 2;
+        let entered = chosen && untapped == 2;
         assert_eq!(t.on_battlefield(vale), entered, "{}", t.dump_log());
+        // Tapped, as the instruction says.
         assert_eq!(t.obj_now(vale).tapped, entered, "{}", t.dump_log());
-        assert_eq!(t.in_hand(P0, "Shock"), entered, "{}", t.dump_log());
+        assert_eq!(t.in_hand(P0, "Shock"), chosen, "{}", t.dump_log());
     }
 }
 

@@ -224,8 +224,8 @@ cards that are entering aren't milled or exiled (614.13b).
    replacement effects look at who puts them (Vorinclex, Monstrous Raider's ruling,
    "cares deeply about who is putting the counters"). (Until nversion-replacement-4 they
    were one event whoever put them.)
-   (Our engine's register differs on one point: the life lost to each source is an
-   event of its own, provisional, `damage-life-loss-per-source`.)
+   (Our engine reads the life lost the same way since Dec 23, `damage-life-loss-per-source`,
+   decided by the user.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's

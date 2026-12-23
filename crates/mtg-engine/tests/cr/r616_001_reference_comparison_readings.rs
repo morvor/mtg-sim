@@ -296,15 +296,15 @@ fn a_life_floor_applies_once_another_effect_makes_the_loss_reduce_the_life_total
 }
 
 #[test]
-fn combat_damage_from_two_creatures_is_two_life_loss_events() {
-    cr!("120.3a", "510.2");
+fn combat_damage_from_two_creatures_is_one_life_loss_event() {
+    cr!("120.3a", "120.4d", "510.2");
     interp!("damage-life-loss-per-source");
     ruling!(
         "Exquisite Blood",
         "Damage dealt to an opponent usually causes that opponent to lose life."
     );
     // Exquisite Blood ("Whenever an opponent loses life, you gain that much life.")
-    // triggers once for each of the two creatures' combat damage.
+    // triggers once for the two creatures' combat damage, for the total.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Exquisite Blood");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -314,10 +314,13 @@ fn combat_damage_from_two_creatures_is_two_life_loss_events() {
     t.resolve_all();
     assert_eq!(t.life(P1), 15);
     assert_eq!(t.life(P0), 25);
-    let lost =
+    let lost: Vec<u32> =
         t.g.turn_events
             .iter()
-            .filter(|e| matches!(e, mtg_engine::events::Event::LifeLost { .. }))
-            .count();
-    assert_eq!(lost, 2);
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::LifeLost { amount, .. } => Some(*amount),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(lost, vec![5]);
 }

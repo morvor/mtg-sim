@@ -415,11 +415,13 @@ fn ajani_reflexive_trigger_not_for_copies_of_a_cat_warrior_created_instead() {
 
 /// The rest of the register entry: "Create two ... tokens. When you do" with Doubling
 /// Season (four created: it triggers twice, the provisional part), and "If you do" after a
-/// creation Divine Visitation replaced (no Wolf was created: no counter).
+/// creation Divine Visitation replaced (no Wolf was created, but its player chose to create
+/// one: a counter, CR 118.12).
 #[test]
-fn token_creation_counts_the_specified_tokens_for_when_and_if_you_do() {
-    cr!("603.12", "603.12a", "614.1a");
+fn token_creation_counts_the_specified_tokens_for_when_you_do_but_not_if_you_do() {
+    cr!("603.12", "603.12a", "614.1a", "118.12");
     interp!("reflexive-trigger-per-specified-token");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
     supported("Faebloom Trick");
     for doubling in [false, true] {
         let mut t = TestGame::new(2);
@@ -453,11 +455,7 @@ fn token_creation_counts_the_specified_tokens_for_when_and_if_you_do() {
         let angels =
             t.named_on_battlefield("Angel").len() + t.named_on_battlefield("Angel Token").len();
         assert_eq!(angels, usize::from(visitation), "{what}");
-        assert_eq!(
-            t.counters(ranger, counters::PLUS1),
-            u32::from(!visitation),
-            "{what}"
-        );
+        assert_eq!(t.counters(ranger, counters::PLUS1), 1, "{what}");
     }
 }
 

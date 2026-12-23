@@ -4,8 +4,10 @@
 //! (`Game::choose_modes_and_targets`), reported as an [`Event::Custom`] named
 //! [`FACED_DILEMMA`] whose object is the spell or ability on the stack. Modes chosen at
 //! random are chosen by the controller, randomly (Umaro, Raging Yeti's ruling: "you choose a
-//! mode at random"); a copy's modes are copied, not chosen (CR 700.2g). Register
-//! `who-faces-a-dilemma`.
+//! mode at random"); a copy's modes are copied, not chosen (CR 700.2g). A triggered ability
+//! removed from the stack once its modes were chosen, because its targets then can't be
+//! (CR 603.3d), was a dilemma all the same; a spell or activation that can't be completed is
+//! reversed, the dilemma with it (CR 734.1). Register `who-faces-a-dilemma`.
 //!
 //! * "Whenever you face a dilemma": [`trigger`] (Oracle pattern in
 //!   `oracle/patterns/dilemma.rs`).
@@ -31,26 +33,6 @@ pub fn faced(g: &mut Game, p: PlayerId, stack_obj: ObjectId) {
         obj: Some(stack_obj),
         amount: 1,
     });
-}
-
-/// Withdraws the dilemma faced for `stack_obj` among the events emitted since `from` (the
-/// length of the pending event list before its modes were chosen): a triggered ability
-/// removed from the stack because its targets couldn't be chosen after its modes were (CR
-/// 603.3c–d), like a spell or activation that's reversed.
-pub fn retract(g: &mut Game, stack_obj: ObjectId, from: usize) {
-    let from = from.min(g.events.len());
-    let mut i = from;
-    while i < g.events.len() {
-        let is_it = matches!(
-            &g.events[i],
-            Event::Custom { name, obj, .. } if name.as_str() == FACED_DILEMMA && *obj == Some(stack_obj)
-        );
-        if is_it {
-            g.events.remove(i);
-        } else {
-            i += 1;
-        }
-    }
 }
 
 /// "Whenever [who] face(s) a dilemma".

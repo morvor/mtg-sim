@@ -40,7 +40,19 @@ pub struct Ctx {
     pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
+    /// Whether the last instruction was done, as "If [a player] [does, doesn't, or can't]"
+    /// asks (`Condition::PrevHappened`): whether the player chose to do it, or started to,
+    /// "regardless of what events actually occurred" (CR 118.12). A move, tokens or
+    /// counters a replacement effect changed (Containment Priest exiling the card instead)
+    /// were still done; an action that couldn't start (no card to move, a "can't" effect)
+    /// wasn't.
     pub prev_happened: bool,
+    /// `prev_happened` holds only because the action was started: a replacement effect made
+    /// its event another one, so "When you do", which triggers on the event itself (CR
+    /// 603.12, Ajani, Nacatl Avenger's ruling), didn't happen. Cleared by every other
+    /// instruction (`Game::exec`).
+    #[serde(default)]
+    pub only_started: bool,
     /// Whether the previous "you may" was taken (`Condition::PrevChosen`).
     #[serde(default)]
     pub prev_chosen: bool,
@@ -171,6 +183,13 @@ impl Ctx {
             controller,
             ..Default::default()
         }
+    }
+    /// Records an action whose event a replacement effect can change: `event` (its event
+    /// happened as called for) and `started` (it could begin, CR 118.12; see
+    /// `prev_happened`).
+    pub fn set_done(&mut self, event: bool, started: bool) {
+        self.prev_happened = event || started;
+        self.only_started = started && !event;
     }
     /// An instruction's number ("that many", "the life lost this way", CR 608.2c): sets
     /// `prev_value` and notes that it was set (`prev_value_set`).
@@ -359,7 +378,7 @@ impl Game {
                 })
             }
             PlayerRel::TriggerPlayer => ctx.event.as_ref().and_then(|e| e.player) == Some(p),
-            PlayerRel::Defending => self.defending_player_for(ctx) == Some(p),
+            PlayerRel::Defending => self.is_defending_player(p, ctx),
             PlayerRel::Active => self.turn.active == p,
             PlayerRel::Teammate => {
                 p != ctx.controller && self.player(p).team == self.player(ctx.controller).team
@@ -393,34 +412,6 @@ impl Game {
     pub fn chosen_player_of_source(&self, ctx: &Ctx) -> Option<PlayerId> {
         ctx.chosen_player
             .or_else(|| self.source_choices(ctx).and_then(|c| c.player))
-    }
-
-    /// Defending player relative to the source (CR 508.5).
-    pub fn defending_player_for(&self, ctx: &Ctx) -> Option<PlayerId> {
-        let combat = self.combat.as_ref()?;
-        // An ability that refers to both an attacking creature (the one whose attack
-        // triggered it, "whenever a creature you control attacks") and a defending player
-        // means the player that creature is attacking (CR 802.2a, 805.10e).
-        if let Some(obj) = ctx.event.as_ref().and_then(|e| e.object) {
-            if let Some(p) = combat.defending_player_of(self, obj) {
-                return Some(p);
-            }
-        }
-        // So does a continuous effect on an attacking creature ("If that creature is
-        // attacking, X is the number of snow lands defending player controls"): the player
-        // the creature it's applied to is attacking, determined for each attacking
-        // creature it applies to (CR 508.5, 508.5a).
-        if let Some(obj) = ctx.var_objects(vars::AFFECTED).first().copied() {
-            if let Some(p) = combat.defending_player_of(self, obj) {
-                return Some(p);
-            }
-        }
-        if let Some(src) = ctx.source {
-            if let Some(p) = combat.defending_player_of(self, src) {
-                return Some(p);
-            }
-        }
-        combat.defending_players.first().copied()
     }
 
     pub fn player_filter_matches(&self, f: &PlayerFilter, p: PlayerId, ctx: &Ctx) -> bool {
@@ -470,7 +461,7 @@ impl Game {
                 crate::multiplayer::two_headed::player_counter(self, p, k) as i64,
                 self.eval_value(v, ctx),
             ),
-            PlayerFilter::Defending => self.defending_player_for(ctx) == Some(p),
+            PlayerFilter::Defending => self.is_defending_player(p, ctx),
             // A player whose turn it is ("during their own turns", "it's that player's
             // turn"): with shared team turns, each player on the active team (CR 805.4a,
             // 805.9: "all of the active players").
@@ -2240,7 +2231,12 @@ impl Game {
             Condition::Exists(f) => !self.objects_matching(f, ctx).is_empty(),
             Condition::SelNonEmpty(s) => !self.eval_sel(s, ctx).is_empty(),
             Condition::SelMatches(s, f) => {
-                let objs = self.eval_sel_objects(s, ctx);
+                let mut objs = self.eval_sel_objects(s, ctx);
+                // "As long as the top card of your library is black": not a card that isn't
+                // revealed yet (CR 401.5).
+                if matches!(s, Sel::TopOfLibrary(..)) {
+                    objs.retain(|o| !crate::zones::top_not_revealed_yet(self, *o));
+                }
                 // "If it's on the battlefield" (Animate Dead): a source that has since
                 // moved to another zone is a new object there (CR 400.7), so the object
                 // the ability is from isn't in any zone now. The same for one of several
@@ -2265,6 +2261,7 @@ impl Game {
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
             Condition::PrevHappened => ctx.prev_happened,
+            Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
             Condition::PrevAffectedAny => !ctx.prev_affected.is_empty(),
             Condition::CastFrom(z) => self

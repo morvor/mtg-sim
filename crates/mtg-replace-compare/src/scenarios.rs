@@ -23,17 +23,29 @@ pub struct Scenario {
 /// Runs a scenario, returning the records it produced. A scenario that panics (a card
 /// our engine can't do what the scenario asks of) produces the records made so far.
 pub fn run(s: &Scenario) -> Vec<Record> {
+    run_to_the_end(s).unwrap_or_else(|recs| {
+        eprintln!("scenario {} panicked", s.name);
+        recs
+    })
+}
+
+/// Runs a scenario, returning the records it produced, those made so far as the error if it
+/// panics.
+pub fn run_to_the_end(s: &Scenario) -> Result<Vec<Record>, Vec<Record>> {
+    let mut done = false;
     let (_, recs) = capture(s.name, || {
         let f = s.run;
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut t = TestGame::new(2);
             f(&mut t);
         }));
-        if r.is_err() {
-            eprintln!("scenario {} panicked", s.name);
-        }
+        done = r.is_ok();
     });
-    recs
+    if done {
+        Ok(recs)
+    } else {
+        Err(recs)
+    }
 }
 
 /// Casts `name` (put into `p`'s hand) with `n` of `land` to pay for it, targeting
@@ -297,6 +309,112 @@ pub fn all() -> Vec<Scenario> {
                 let bear = t.battlefield(P0, "Grizzly Bears");
                 pick(t, P0, 0);
                 cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
+            },
+        },
+        // (A permanent's entry, CR 616.1e-f, 616.2: the effects modifying how many counters
+        // are put are ordered among the "enters with" effects, each applied once.)
+        Scenario {
+            name: "doubling_season_between_two_enters_with_effects",
+            mirrors: "register entering-counter-modifiers-after-enters-with",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Grumgully, the Generous");
+                // Its own two counters, Doubling Season, then Grumgully's: 5.
+                pick(t, P0, 0);
+                pick(t, P0, 1);
+                cast(t, P0, "Spike Feeder", "Forest", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "hardened_scales_between_two_enters_with_effects",
+            mirrors: "register entering-counter-modifiers-after-enters-with",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Hardened Scales");
+                t.battlefield(P0, "Grumgully, the Generous");
+                // Grumgully's counter, Hardened Scales, its own two, then Doubling Season: 8.
+                pick(t, P0, 1);
+                pick(t, P0, 2);
+                cast(t, P0, "Spike Feeder", "Forest", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "planeswalker_with_oath_of_gideon_and_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (loyalty, CR 306.5b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Oath of Gideon");
+                // Oath of Gideon's counter, Doubling Season, then its loyalty.
+                pick(t, P0, 1);
+                pick(t, P0, 1);
+                cast(t, P0, "Ajani Goldmane", "Plains", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "two_modular_abilities_and_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 702.43b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Blaster, Combat DJ // Blaster, Morale Booster");
+                // One modular 1 (no question: nothing tells the two apart), then Doubling
+                // Season, then the other modular 1.
+                pick(t, P0, 1);
+                cast(t, P0, "Arcbound Worker", "Wastes", 1, &[]);
+            },
+        },
+        Scenario {
+            name: "saga_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 715.3a)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "History of Benalia", "Plains", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "battle_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 310.4b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "Invasion of Segovia", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "read_ahead_saga_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 715.3b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.answer(P0, DecisionKind::Number, Answer::Number(2));
+                cast(t, P0, "The Elder Dragon War", "Mountain", 4, &[]);
+            },
+        },
+        // (Copies of a permanent the rules have enter with counters, CR 614.12, 707.2.)
+        Scenario {
+            name: "tokens_copying_a_planeswalker_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 306.5b, 707.2)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                let ajani = t.battlefield(P0, "Ajani Goldmane");
+                cast(t, P0, "Mythos of Illuna", "Island", 4, &[o(ajani)]);
+            },
+        },
+        Scenario {
+            name: "copy_enchantment_copies_a_saga_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 616.1c, 715.3a)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                let saga = t.battlefield(P0, "History of Benalia");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(saga)]);
+                cast(t, P0, "Copy Enchantment", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "solemnity_over_an_entry_with_counters",
+            mirrors: "cards_counters (a \"can't\" effect, CR 614.17c)",
+            run: |t| {
+                t.battlefield(P0, "Solemnity");
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "Spike Feeder", "Forest", 3, &[]);
             },
         },
         Scenario {

@@ -440,7 +440,10 @@ fn take(
     taken.extend(entities(&placed));
     ctx.set_var(vars::DUG_TAKEN, taken);
     ctx.set_prev_value(n as i64);
-    ctx.prev_happened = n > 0;
+    // Whether any was chosen (CR 118.12), and whether one got there
+    // (`Condition::PutThisWay`).
+    let event = in_place(to) || crate::zones::any_in_zone(g, &placed, to.zone);
+    ctx.set_done(n > 0 && event, n > 0);
     ctx.prev_affected = entities(&placed);
     // "for each card you put into your hand this way".
     ctx.nums.insert(vars::DUG_CHOSEN, n as i64);

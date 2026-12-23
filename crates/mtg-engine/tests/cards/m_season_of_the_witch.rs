@@ -102,36 +102,83 @@ fn its_upkeep_cost_is_two_life() {
 }
 
 #[test]
-fn a_creature_whose_cost_to_attack_could_be_paid_could_attack() {
+fn a_creature_that_could_attack_only_by_paying_is_spared() {
     interp!("could-attack-if-its-cost-to-attack-could-be-paid");
-    cr!("508.1", "508.1h");
+    cr!("508.1d", "508.1h");
+    ruling!(
+        "Season of the Witch",
+        "A creature won’t be destroyed if it was unable to attack that turn, even if you had a way to enable it to attack."
+    );
+    // "Creatures can't attack you unless their controller pays {2} for each creature they
+    // control that's attacking you.", whether or not P0 could have paid it.
+    for lands in [0, 2] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Season of the Witch");
+        t.battlefield(P1, "Propaganda");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.lands(P0, "Plains", lands);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert!(t.on_battlefield(bears), "{lands} lands");
+    }
+    // So is a cost to attack anything at all: Exalted Dragon "can't attack unless you
+    // sacrifice a land".
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Season of the Witch");
-    // "Creatures can't attack you unless their controller pays {2} for each creature they
-    // control that's attacking you."
-    t.battlefield(P1, "Propaganda");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.lands(P0, "Plains", 2);
+    let dragon = t.battlefield(P0, "Exalted Dragon");
+    t.lands(P0, "Plains", 1);
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert!(
-        !t.on_battlefield(bears),
-        "P0 could have paid {{2}} to attack with it"
-    );
+    assert!(t.on_battlefield(dragon));
 }
 
 #[test]
-fn a_creature_whose_cost_to_attack_couldnt_be_paid_couldnt_attack() {
+fn a_creature_that_could_attack_only_by_paying_zero_is_spared() {
     interp!("could-attack-if-its-cost-to-attack-could-be-paid");
-    cr!("508.1", "508.1j");
+    interp!("combat-tax-of-zero-is-a-cost");
+    cr!("118.5", "508.1d");
+    // Collective Restraint: "Creatures can't attack you unless their controller pays {X} for
+    // each creature they control that's attacking you, where X is the number of basic land
+    // types among lands you control." P1 controls no lands: {0} is still a cost.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Season of the Witch");
-    t.battlefield(P1, "Propaganda");
+    t.battlefield(P1, "Collective Restraint");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    // No mana: declaring it as an attacker would have been illegal.
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert!(t.on_battlefield(bears));
+}
+
+#[test]
+fn a_creature_that_could_have_attacked_something_without_paying_isnt_spared() {
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
+    cr!("508.1b", "508.1d");
+    ruling!(
+        "Propaganda",
+        "a creature that can't attack you can still attack a planeswalker you control"
+    );
+    // Propaganda taxes attacks on P1 only: a planeswalker P1 controls, or another opponent,
+    // could be attacked for nothing.
+    for planeswalker in [true, false] {
+        let mut t = TestGame::new(if planeswalker { 2 } else { 3 });
+        t.battlefield(P0, "Season of the Witch");
+        t.battlefield(P1, "Propaganda");
+        if planeswalker {
+            t.battlefield(P1, "Jace Beleren");
+        }
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert!(!t.on_battlefield(bears), "planeswalker: {planeswalker}");
+    }
+    // A cost that's optional isn't needed to attack: "You may exert this creature as it
+    // attacks." (Glory-Bound Initiate)
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    let initiate = t.battlefield(P0, "Glory-Bound Initiate");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(!t.on_battlefield(initiate));
 }
 
 #[test]

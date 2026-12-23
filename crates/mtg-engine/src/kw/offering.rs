@@ -15,7 +15,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::ManaCost;
-use crate::object::{CastMethod, FaceState, Zone};
+use crate::object::{CastMethod, Characteristics, FaceState, Zone};
 use crate::types::*;
 
 /// The name recorded in the spell's paid costs when it's cast with offering.
@@ -130,6 +130,7 @@ impl KeywordRules for Offering {
         g: &Game,
         p: PlayerId,
         card: ObjectId,
+        _chars: &Characteristics,
         kw: &Keyword,
         method: &CastMethod,
         cost: &mut Cost,

@@ -231,6 +231,15 @@ impl TestGame {
     /// step; the active player has priority).
     pub fn set_step(&mut self, active: PlayerId, step: Step) {
         let g = &mut self.g;
+        // The combat being left ends (CR 511.3), unless this is a later step of it.
+        let same_combat = step.is_combat()
+            && step >= g.turn.step
+            && g.combat
+                .as_ref()
+                .is_some_and(|c| c.attacking_player == Some(active));
+        if g.combat.is_some() && !same_combat {
+            crate::combat::end_combat(g);
+        }
         g.turn.active = active;
         g.turn.step = step;
         g.turn.stage = Stage::Priority;
@@ -239,6 +248,12 @@ impl TestGame {
         let sched = TurnState::default_schedule();
         g.turn.schedule = match sched.iter().position(|s| *s == step) {
             Some(i) => sched[i + 1..].to_vec(),
+            // The first-strike damage step isn't scheduled ahead: the combat damage step
+            // follows it (CR 510.4).
+            None if step == Step::FirstStrikeDamage => sched
+                .into_iter()
+                .skip_while(|s| *s != Step::CombatDamage)
+                .collect(),
             None => vec![],
         };
         if step.is_main() {
@@ -257,6 +272,13 @@ impl TestGame {
         }
         if step.is_combat() && g.combat.is_none() {
             crate::combat::begin_combat(g);
+        }
+        if step == Step::FirstStrikeDamage {
+            // A combat phase has one such step: the next one is the regular combat damage
+            // step, whoever has first strike by then (CR 510.4).
+            if let Some(c) = g.combat.as_mut() {
+                c.first_strike_step = true;
+            }
         }
         g.recompute();
     }
