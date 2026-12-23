@@ -6,8 +6,8 @@
 
 use super::structure_activated_2::act;
 use super::vg5_common::*;
+use super::vg5_damage_common::has_act;
 use super::vg5_spell_tokens::*;
-use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
@@ -17,14 +17,6 @@ use mtg_engine::*;
 
 use Color::{Blue, Green, White};
 use KeywordKind as K;
-
-/// Whether `id` has an activated ability whose text contains `text`.
-fn has_act(t: &mut TestGame, id: ObjectId, text: &str) -> bool {
-    t.g.recompute();
-    t.obj_now(id).chars.abilities.iter().any(|a| {
-        matches!(a.kind, AbilityKind::Activated(_)) && a.text.to_lowercase().contains(text)
-    })
-}
 
 /// P1 attacks P0 with `attackers` on P1's next turn; combat runs to its end step.
 fn p1_swings(t: &mut TestGame, attackers: &[ObjectId]) {
@@ -455,6 +447,9 @@ fn a_background_giving_commander_creatures_a_token_trigger() {
             swing(t, &[(a, pl(P1))], &[]);
             assert_eq!((t.life(P1), ntok(t, P0)), (10, 3));
             toks(t, P0, 3, dragon());
+            // P1's creatures aren't yours.
+            p1_swings(t, &[their]);
+            assert_eq!((t.life(P0), ntok(t, P0), ntok(t, P1)), (16, 3, 0));
             // Without the Background.
             my_next_main(t);
             kill(t, v);
@@ -501,6 +496,7 @@ fn planeswalkers_you_control_have_a_token_ability() {
             t.resolve_all();
             let j = tokens(t, P0, "Jace")[0];
             assert_eq!(t.counters(j, "loyalty"), 5);
+            assert!(has_act(t, j, "draw a card"), "[−3]");
             let jace = t.battlefield(P0, "Jace Beleren");
             let theirs = t.battlefield(P1, "Jace Beleren");
             let bears = t.battlefield(P0, "Grizzly Bears");
@@ -532,6 +528,7 @@ fn planeswalkers_you_control_have_a_token_ability() {
             let theirs = t.battlefield(P1, "Jace Beleren");
             t.g.add_counters(obj(theirs), "loyalty", 4, None);
             assert!(has_act(t, jace, "beast") && !has_act(t, theirs, "beast"));
+            assert!(!has_act(t, w, "beast"), "no planeswalker");
             assert!(act(t, P0, jace, "beast", &[]).is_err(), "three loyalty");
             t.g.add_counters(obj(jace), "loyalty", 2, None);
             act(t, P0, jace, "beast", &[]).expect("five loyalty");

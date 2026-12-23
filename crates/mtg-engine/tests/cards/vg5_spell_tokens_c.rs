@@ -322,6 +322,7 @@ fn choose_damage_or_tokens() {
             }
             // P0's choice (P1 then discards the card chosen).
             assert_eq!(p0_chose_among(t), vec![obj(bolt), obj(key)]);
+            assert_eq!(choice_range(t), (1, 1), "a card, not \"you may\"");
             assert!(is_in(t, key, Zone::Graveyard(P1)));
             assert!(t
                 .g
@@ -456,6 +457,7 @@ fn choose_to_destroy_or_create_tokens() {
                 *t = TestGame::new(2);
                 let c = pay(t, P0, n);
                 t.cast(P0, c).kicked(false).modes(&[mode]).go();
+                assert_eq!(mode_range(t), (1, 1), "choose one");
                 t.resolve_all();
                 made(t, count, sub, size, &[Green]);
             }
@@ -527,9 +529,10 @@ fn choose_to_destroy_or_create_tokens() {
             cast_resolve(t, P1, "Shock", &[pl(P0)]);
             let c = t.hand(P0, n);
             cast_for(t, c, CastMethod::Normal, "3W", &[]);
+            made(t, 2, "Monk", (1, 1), &[White]);
             let c = t.hand(P0, n);
             cast_for(t, c, CastMethod::Normal, "1W", &[]);
-            made(t, 4, "Monk", (1, 1), &[White]);
+            assert_eq!(tokens(t, P0, "Monk").len(), 4);
         }),
         // "Choose one — • Destroy target creature with flying. • Destroy target enchantment.
         // • Create a 2/2 black and green Elf creature token."
@@ -722,6 +725,7 @@ fn choose_one_or_both() {
                     k.go();
                 } else {
                     k.modes(&[modes]).go();
+                    assert_eq!(mode_range(t), (1, 1), "choose one");
                 }
                 assert_eq!(untapped_lands(t, P0), if entwine { 0 } else { 2 });
                 t.resolve_all();
@@ -767,6 +771,7 @@ fn choose_one_or_both() {
                 .targets(&[obj(b.theirs), obj(stolen)])
                 .go();
             assert!(!tapped(t, b.mine) && !tapped(t, b.other), "no teamwork");
+            assert_eq!(mode_range(t), (1, 1), "choose one");
             t.resolve_all();
             let s = slots(t, 1);
             slot_offers(
@@ -797,6 +802,7 @@ fn choose_one_or_both() {
                 .targets(&[obj(b.their_rock)])
                 .go();
             assert!(tapped(t, b.mine) && tapped(t, b.other), "total power 4");
+            assert_eq!(mode_range(t), (2, 2), "choose both instead");
             assert!(!tapped(t, b.theirs));
             t.resolve_all();
             assert_tokens(

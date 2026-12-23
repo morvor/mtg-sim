@@ -5,6 +5,7 @@
 //! verified. Each case casts its card and checks the counters, every rider, what may be
 //! targeted, both sides of every condition and "up to one" declined.
 
+use super::vg5_damage_common::has_act;
 use super::vg5_p1p1_common::*;
 use super::vg5_spell_tokens::{cast_for, flash_back};
 use mtg_engine::events::MoveCause;
@@ -85,6 +86,7 @@ fn counters_and_keywords_until_end_of_turn() {
                 CardType::Planeswalker,
             );
             assert_eq!(t.counters(j[0], "loyalty"), 4);
+            assert!(has_act(t, j[0], "surveil 1") && has_act(t, j[0], "draw a card"));
             until_eot(t, b.theirs, b.other, &[K::Vigilance]);
             // No target: the spell still resolves.
             *t = TestGame::new(2);
@@ -178,6 +180,7 @@ fn counters_and_keywords_until_end_of_turn() {
         // "Put X +1/+1 counters on target creature, where X is the number of noncreature,
         // nonland cards in your graveyard. It gains flying until end of turn. / Rebound"
         ("Flame On!", |t, n| {
+            cr!("702.88a");
             let b = board(t);
             // P0's graveyard: a creature card (from the board), an artifact creature card, a
             // land card and three that count.
@@ -196,6 +199,16 @@ fn counters_and_keywords_until_end_of_turn() {
             assert_eq!((plus(t, b.mine), plus(t, b.other)), (3, 0));
             assert_eq!(pt(t, b.mine), (5, 5));
             until_eot(t, b.mine, b.other, &[K::Flying]);
+            // Exiled, and cast again in P0's next upkeep (not P1's), from there: it's not one
+            // of the cards.
+            t.advance_to(P1, Step::PrecombatMain);
+            assert!(t.in_exile(n) && plus(t, b.other) == 0);
+            t.advance_to(P0, Step::Upkeep);
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[obj(b.other)]);
+            t.resolve_all();
+            assert_eq!((plus(t, b.mine), plus(t, b.other)), (3, 3));
+            assert!(t.in_graveyard(P0, n), "it was cast from exile");
         }),
         // "Converge — Put X +1/+1 counters on target creature, where X is the number of
         // colors of mana spent to cast this spell. That creature gains trample until end of
@@ -479,6 +492,7 @@ fn counters_with_other_effects_and_up_to_one_target() {
             }
             assert!(!revealed(t, own));
             assert_eq!(p0_chose_among(t), vec![obj(bolt), obj(bear)], "nonland");
+            assert_eq!(choice_range(t), (1, 1), "a card, not \"you may\"");
             assert!(is_in(t, bear, Zone::Exile));
             assert!(is_in(t, land, Zone::Hand(P1)) && is_in(t, bolt, Zone::Hand(P1)));
             assert_eq!((plus(t, b.mine), plus(t, b.other)), (1, 0));
@@ -972,6 +986,14 @@ fn counters_as_conditions_and_delayed_counters() {
             until_eot(t, c, b.mine, &[K::Haste]);
             let later = etb(t, P0, "Grizzly Bears");
             assert_eq!(plus(t, later), 0, "this turn");
+            // Learn: discard a card, then draw a card (option 1).
+            cr!("701.48a");
+            *t = TestGame::new(2);
+            t.hand(P0, "Forest");
+            t.library_top(P0, "Lightning Bolt");
+            t.answer(P0, DecisionKind::Option, Answer::Index(1));
+            cast_slots(t, n, &[]);
+            assert!(t.in_graveyard(P0, "Forest") && t.in_hand(P0, "Lightning Bolt"));
         }),
     ]);
 }

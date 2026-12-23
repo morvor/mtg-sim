@@ -244,14 +244,22 @@ fn a_token_for_each_card_or_permanent_of_each_player() {
             // command zone."
             cr!("702.34a");
             *t = TestGame::new(2);
-            t.battlefield(P1, "Sol Ring");
+            let ring = t.battlefield(P1, "Sol Ring");
             for (p, name) in [(P0, "Craw Wurm"), (P1, "Darksteel Colossus")] {
                 let id = t.battlefield(p, name);
                 t.g.objects[id.0 as usize].is_commander = true;
             }
             t.battlefield(P0, "Ancient Brontodon"); // not a commander
+                                                    // "To cast this way": not from your hand.
+            let c = t.hand(P0, n);
+            t.answer_choose(P1, &[obj(ring)]);
+            cast_for(t, c, CastMethod::Normal, "3R", &[]);
+            assert!(!t.on_battlefield(ring));
+            let tr = predefined(t, P0, 1, "Treasure")[0];
+            t.g.tap(tr);
+            t.battlefield(P1, "Sol Ring");
             flash_back(t, n, "2RR", &[]);
-            predefined(t, P0, 1, "Treasure");
+            predefined(t, P0, 2, "Treasure");
         }),
         // "Parley — Each player reveals the top card of their library. For each nonland card
         // revealed this way, you create a 1/1 white Spirit creature token with flying. Then
@@ -825,7 +833,7 @@ fn a_creature_changed_and_a_token() {
             let w = t.battlefield(P0, "Grizzly Bears");
             let c = t.battlefield(P1, "Craw Wurm");
             let d = t.battlefield(P1, "Grizzly Bears");
-            let rocks = [P0, P1].map(|p| obj(t.battlefield(p, "Sol Ring")));
+            let rocks = [P0, P1].map(|p| obj(t.battlefield(p, "Bonesplitter")));
             let from = target_choices(t, P0).len();
             cast_resolve(t, P0, n, &[obj(g), obj(c)]);
             let ch = target_choices(t, P0)[from..].to_vec();

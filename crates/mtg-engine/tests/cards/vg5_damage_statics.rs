@@ -130,6 +130,7 @@ fn vg5_granted_damage_abilities_lords() {
             let jace = jaces[0];
             assert!(jaces.len() == 1 && t.obj_now(jace).is_token());
             assert_eq!(t.counters(jace, "loyalty"), 5);
+            assert!(has_act(t, jace, "surveil 1") && has_act(t, jace, "draw a card"));
             let theirs = t.battlefield(P1, "Jace Beleren");
             let titan = t.battlefield(P1, "Craw Wurm");
             assert!(!has_act(t, theirs, "2 damage"), "not P1's planeswalker");
@@ -155,6 +156,7 @@ fn vg5_granted_damage_abilities_lords() {
             // are; no creature or planeswalker needs to be a target.
             let mut t = TestGame::new(2);
             let way = t.battlefield(P0, n);
+            assert!(!has_act(&mut t, way, "2 damage"), "no planeswalker");
             let walker = t.battlefield(P0, "Jace Beleren");
             let titan = t.battlefield(P1, "Craw Wurm");
             assert!(refused(
@@ -344,7 +346,9 @@ fn vg5_granted_damage_abilities_conditional() {
                 (p, has_act(t, c, "1 damage"), has_act(t, c, "3 damage"))
             };
             assert_eq!(state(t), ((2, 2), false, false), "level 0");
-            t.lands(P0, "Mountain", 4);
+            t.lands(P0, "Mountain", 3);
+            assert!(act(t, P0, c, "level up", &[]).is_err(), "{{3}}{{R}}");
+            t.battlefield(P0, "Mountain");
             act(t, P0, c, "level up", &[]).expect("{3}{R}");
             t.resolve_all();
             assert_eq!(state(t), ((2, 3), true, false), "level 1");
