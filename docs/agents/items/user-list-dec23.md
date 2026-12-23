@@ -18,6 +18,9 @@ Arbiter: spare (70; skeptic_3 5c) | 25 Bludgeon Brawl: keep the other subtypes (
 one event (65; skeptic_1 6b) | 28 Norn's Decree in 2HG: the player who attacked (75; skeptic_1 7) | 29 Eye of Doom, Mikey & Mona: can be chosen (65; skeptic_2 5b) | 30 Brazen Cannonade without combat: ends with
 the first main phase (80; skeptic_2 6b) | 31 row 22, Hardened Scales with tribute: keep (70; skeptic_3 4b)
 
+37 (added 09:55, from user-decisions-dec23-b) `until-end-of-turn-whenever-abilities-last-the-turn`: "Until end of turn, whenever a creature you control dies ..." (Infested Thrinax) still triggers in the cleanup
+step, as "this turn" does (row 39): keep; low, no source on this wording.
+
 C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
 
