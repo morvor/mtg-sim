@@ -719,6 +719,7 @@ fn a_mana_ability_that_cant_be_performed_again_leaves_only_its_library_actions()
     let hollow = t.custom(P0, hollow, Zone::Battlefield);
     let pebble = creature(&mut t, "Living Pebble", "Construct", "{T}: Add {B}.");
     let prism = creature(&mut t, "Living Prism", "Prism", "{B}, {T}: Add {R}.");
+    let unused = creature(&mut t, "Living Coal", "Construct", "{T}: Add {B}.");
     let hand = t.hand_size(P0);
     let before = t.g.clone();
     t.lands(P0, "Swamp", 1);
@@ -731,8 +732,10 @@ fn a_mana_ability_that_cant_be_performed_again_leaves_only_its_library_actions()
     assert_eq!((pool(&t), t.hand_size(P0)), (vec![B, R, G, G], hand + 2));
     t.g.roll_back(before);
     // The Pebble's ability stays, with its mana. The Hollow's can't, so the Prism's isn't paid
-    // for again (with the Pebble's mana least of all): the card it drew is what stays of it.
-    assert!(t.g.obj(pebble).tapped && !t.g.obj(hollow).tapped && !t.g.obj(prism).tapped);
+    // for again (not with the Pebble's mana, nor with the Coal's, which wasn't activated): the
+    // card it drew is what stays of it.
+    assert!(t.g.obj(pebble).tapped && !t.g.obj(unused).tapped);
+    assert!(!t.g.obj(hollow).tapped && !t.g.obj(prism).tapped);
     assert_eq!((pool(&t), t.hand_size(P0)), (vec![B, G], hand + 2));
     assert_eq!(t.g.reversals.kept_abilities, 1);
 }
