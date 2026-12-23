@@ -125,7 +125,9 @@ impl KeywordRules for CombatHistory4 {
             _ => return None,
         };
         let crate::events::Event::AttackersDeclared {
-            player, attackers, ..
+            player,
+            attackers,
+            as_declared,
         } = ev
         else {
             return Some(vec![]);
@@ -138,14 +140,16 @@ impl KeywordRules for CombatHistory4 {
         } else {
             (enchanted, ctl)
         };
-        if *player != attacker {
-            return Some(vec![]);
-        }
-        let hit = attackers.iter().any(|(_, t)| match t {
-            Entity::Player(p) => *p == defender,
-            Entity::Object(o) => {
-                g.obj(*o).is(CardType::Planeswalker) && g.obj(*o).controller == defender
-            }
+        // The creatures that player controls (with shared team turns, a teammate declares
+        // attackers too: CR 508.3e, 805.10a).
+        let hit = attackers.iter().enumerate().any(|(i, (_, t))| {
+            as_declared.get(i).map_or(*player, |x| x.1) == attacker
+                && match t {
+                    Entity::Player(p) => *p == defender,
+                    Entity::Object(o) => {
+                        g.obj(*o).is(CardType::Planeswalker) && g.obj(*o).controller == defender
+                    }
+                }
         });
         Some(if hit {
             vec![crate::object::EventInfo {

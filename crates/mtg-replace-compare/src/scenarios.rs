@@ -598,6 +598,22 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "two_noble_vestiges_combat_three_sources",
+            mirrors: "cr615 shields (reading 2): what the first shield prevented isn't there for the second",
+            run: |t| {
+                let attackers = ["Raging Goblin", "Grizzly Bears", "Hill Giant"]
+                    .map(|name| (t.battlefield(P0, name), pl(P1)));
+                for _ in 0..2 {
+                    let vestige = t.battlefield(P1, "Noble Vestige");
+                    t.g.turn.priority = Some(P1);
+                    let _ = t.activate(P1, vestige, 0, &[pl(P1)]);
+                    t.resolve();
+                }
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&attackers, &[]);
+            },
+        },
+        Scenario {
             name: "stuffy_doll_enters",
             mirrors: "cards_damage::stuffy_doll_choice_and_damage_beyond_toughness",
             run: |t| {
@@ -698,6 +714,19 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(m)]);
                 cast(t, P0, "Phyrexian Metamorph", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            // An "enter as a copy ..., except ..." ability translated by its shape
+            // (`ast::effect_of_parts`): it's an artifact, so Kismet has it enter tapped.
+            name: "copy_artifact_copies_an_artifact_under_kismet",
+            mirrors: "cards_enter::metamorph_copying_a_noncreature_artifact_or_nothing",
+            run: |t| {
+                t.battlefield(P1, "Kismet");
+                let m = t.battlefield(P1, "Memnite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(m)]);
+                cast(t, P0, "Copy Artifact", "Island", 2, &[]);
             },
         },
         Scenario {
@@ -819,6 +848,25 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "lotus_vale_paid_for_as_a_land_enters",
+            mirrors: "reading 3: what entered first is offered for the sequence's cost",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                enter_together(t, &[vale, land], P0, None);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_not_paid_for_as_a_land_enters",
+            mirrors: "reading 3: a replacing sequence that puts the object elsewhere",
+            run: |t| {
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                enter_together(t, &[vale, land], P0, None);
+            },
+        },
+        Scenario {
             name: "two_lotus_vales_entering_together",
             mirrors: "reading 3: two replacing sequences",
             run: |t| {
@@ -933,6 +981,50 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P1, "Grizzly Bears");
                 cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
                 t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "darkness_crystal_exiling_rampaging_ferocidon",
+            mirrors: "reading 3: a \"can't\" effect of the creature whose dying is replaced",
+            run: |t| {
+                t.battlefield(P1, "The Darkness Crystal");
+                let f = t.battlefield(P0, "Rampaging Ferocidon");
+                bolt(t, P1, f);
+            },
+        },
+        Scenario {
+            name: "darkness_crystal_exiling_plague_drone",
+            mirrors: "reading 3: a replacement effect of the creature whose dying is replaced",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let d = t.battlefield(P1, "Plague Drone");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(d)]);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_entering_as_a_forest_returns_to_hand",
+            mirrors: "corpus: Lotus Vale, with an object that leaves in the same event",
+            run: |t| {
+                let vale = t.hand(P0, "Lotus Vale");
+                let forest = t.battlefield(P0, "Forest");
+                t.battlefield(P0, "Swamp");
+                let mv = |obj, to, controller| MoveEv {
+                    obj,
+                    to,
+                    pos: LibraryPosition::Top,
+                    cause: MoveCause::Effect,
+                    by: Some(P0),
+                    etb: EtbInfo {
+                        controller,
+                        ..Default::default()
+                    },
+                    source: None,
+                };
+                t.g.move_objects(vec![
+                    mv(vale, Zone::Battlefield, Some(P0)),
+                    mv(forest, Zone::Hand(P0), None),
+                ]);
+                t.settle();
             },
         },
         Scenario {

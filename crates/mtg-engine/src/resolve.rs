@@ -28,7 +28,10 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        if ctx.entering.is_some() && self.effect_on_entering_object(e, ctx) {
+        if ctx.entering.is_some()
+            && (self.effect_on_entering_object(e, ctx)
+                || crate::entry_actions::instruct(self, e, ctx))
+        {
             return;
         }
         // CR 611.2b: the "for as long as" duration of the continuous effect this
@@ -104,9 +107,18 @@ impl Game {
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
                 for (i, x) in v.iter().enumerate().filter(|_| !done) {
                     crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+                    let asked = both_answers(x, v.get(i + 1))
+                        .then_some((ctx.prev_happened, ctx.only_started));
                     let asking = crate::prompts::follow(self, x, v[i + 1..].iter(), ctx);
                     self.exec(x, ctx);
                     self.asking = asking;
+                    if let Some((done, only_started)) = asked {
+                        ctx.prev_happened = done;
+                        ctx.only_started = only_started;
+                    }
+                    if !crate::trigger_timing::is_bookkeeping(x) {
+                        ctx.any_done |= ctx.prev_happened;
+                    }
                     // CR 728.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
                     if let Some(r) = self.end.restart.as_mut() {
@@ -174,7 +186,13 @@ impl Game {
                     self.ask_yes_no(p, ctx.source, &prompt, true)
                 };
                 ctx.prev_happened = yes;
+                let mut taken = yes;
+                let offer = match yes {
+                    true => crate::once_each_turn::chosen(self, ctx),
+                    false => ctx.offer_taken,
+                };
                 if yes {
+                    let done_before = std::mem::replace(&mut ctx.any_done, false);
                     let it_before = ctx.vars.get(&vars::IT).cloned();
                     // "You may untap target tapped creature an opponent controls. If you
                     // do, untap this creature" (Soldevi Golem): the untapping is a cost
@@ -287,10 +305,15 @@ impl Game {
                             }
                         }
                     }
+                    // "You may create a token, then put a number of counters on it": taken once
+                    // one of its instructions was done, though the last one put none.
+                    taken = ctx.prev_happened || ctx.any_done;
+                    ctx.any_done |= done_before;
                 }
                 // Set after the offered instruction ran, so a "you may" inside it doesn't
                 // stand in for this one (`Condition::PrevChosen`).
                 ctx.prev_chosen = yes;
+                crate::once_each_turn::performed(self, ctx, offer, taken);
             }
             Effect::PayOptional {
                 who,
@@ -340,6 +363,7 @@ impl Game {
                 }
                 ctx.cost_has_x = had_x;
                 ctx.prev_happened = paid;
+                crate::once_each_turn::offered(self, ctx, paid);
                 if paid {
                     self.exec(then, ctx);
                 } else {
@@ -735,11 +759,8 @@ impl Game {
                 crate::dig_steps::note_taken(ctx, &stayed);
                 let mut moves = self.destination_moves(objs, to, ctx);
                 self.put_by_chooser(what, to, ctx, &mut moves);
-                // (Not a card that left before this: another effect may have put it onto
-                // the battlefield, CR 400.7.)
-                let moving: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
                 let (moved, started) = self.move_objects_started(moves);
-                let mut res = crate::zones::arrivals(self, &moving, moved, to.zone);
+                let mut res: Vec<ObjectId> = moved.into_iter().flatten().collect();
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
@@ -2121,6 +2142,7 @@ impl Game {
                         .clone()
                         .into_iter()
                         .filter(|c| g.obj(*c).is_card() && g.matches(*c, filter, rctx))
+                        .filter(|c| !crate::zones::changing_zones_with_entering(g, *c))
                         .collect();
                     let k = k.min(hand.len() as u32);
                     let pick = if *random {
@@ -2185,15 +2207,22 @@ impl Game {
                 // "Mill three cards. When you do, ...": only if each player milled that
                 // many (CR 701.17b; Wick's Patrol's ruling).
                 let mut each_did = k > 0;
+                // Those a replacement effect revealed and put into a hidden zone: "if two
+                // cards that share a color were milled this way" asks about them too, as
+                // they last existed, but nothing can move them (CR 701.17c; register
+                // `milled-card-revealed-into-a-hidden-zone-still-counts`).
+                let mut unfindable = Vec::new();
                 for p in self.eval_players(who, ctx) {
-                    let milled = self.mill(p, k);
-                    each_did &= milled.len() as u32 >= k;
+                    let (milled, seen) = self.mill_seen(p, k);
+                    each_did &= (milled.len() + seen.len()) as u32 >= k;
                     all.extend(milled);
+                    unfindable.extend(seen);
                 }
                 ctx.prev_happened = each_did;
-                ctx.set_prev_value(all.len() as i64);
                 // "From among them", "the milled cards" (`dig_steps.rs`).
                 crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
+                all.extend(unfindable);
+                ctx.set_prev_value(all.len() as i64);
                 ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
             }
             Effect::GainLife { who, n } => {
@@ -2250,8 +2279,9 @@ impl Game {
                     crate::mana_abilities::resolve_add_mana(self, who, mana, restriction, ctx);
                 // "~ becomes that color" (Foraging Wickermaw): the colors of the mana added.
                 crate::kw::mana_ability_added::record_added(ctx, &added);
-                // "Add {R}. When you do, ..." (Rubble Rouser): adding mana is done.
-                ctx.prev_happened = true;
+                // "Add {R}. When you do, ..." (Rubble Rouser): adding mana is done, unless
+                // it's no mana ("you may add X mana", with X 0, Carpet of Flowers).
+                ctx.prev_happened = !added.is_empty();
             }
             Effect::AddManaWithSpentTrigger {
                 add,
@@ -2888,6 +2918,9 @@ impl Game {
                 }
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
+                if *optional {
+                    crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
+                }
                 // CR 400.7h: other parts of the effect can find the spells cast this way.
                 // When none was, "it" still means the cards ("You may cast it without
                 // paying its mana cost. If you don't, put it into your hand.").
@@ -2926,6 +2959,9 @@ impl Game {
                 // "You may play that card without paying its mana cost. If you don't, ...":
                 // whether a card was played.
                 ctx.prev_happened = played;
+                if *optional {
+                    crate::once_each_turn::offered(self, ctx, played);
+                }
             }
             Effect::GrantPlayPermission {
                 who,
@@ -3422,6 +3458,9 @@ impl Game {
                         .collect::<Vec<_>>(),
                 );
                 evs.extend(d);
+            } else {
+                // What the sentence's later parts are worked out from.
+                self.exec(e, ctx);
             }
         }
         ctx.reflexive_times = None;
@@ -3478,14 +3517,26 @@ impl Game {
             self.damage_source(source, ctx).into_iter().collect()
         };
         // An object that has left isn't dealt damage (CR 400.7).
-        let recipients = self.resolve_sel(to, ctx);
-        let recipients = self.all_present_entities(recipients);
+        //
+        // "Each of those creatures deals damage ... to the other" (Grim Contest): each source
+        // has a recipient of its own, found as the amount is.
+        let own_recipients = matches!(source, Sel::Union(_))
+            && format!("{to:?}").contains(&format!("{:?}", Sel::Var(vars::AFFECTED)));
+        let mut recipients = Vec::new();
+        if !own_recipients {
+            let r = self.resolve_sel(to, ctx);
+            recipients = self.all_present_entities(r);
+        }
         let mut evs = Vec::new();
         for &src in &srcs {
             // Only the several-sources form binds "its" (the compiler reads it
             // as `vars::AFFECTED` there); a single source leaves the variables
             // as they are.
             let saved = multi.then(|| ctx.vars.insert(vars::AFFECTED, vec![Entity::Object(src)]));
+            if own_recipients {
+                let r = self.resolve_sel(to, ctx);
+                recipients = self.all_present_entities(r);
+            }
             let n = self.eval_value(amount, ctx).max(0) as u32;
             match saved {
                 Some(Some(v)) => {
@@ -4690,6 +4741,22 @@ pub fn player_const(p: PlayerId) -> PlayerRef {
 /// A player filter matching exactly one player.
 pub fn player_filter_const(p: PlayerId) -> PlayerFilter {
     PlayerFilter::Is(p)
+}
+
+/// Whether `e` and the instruction after it are "If you do, [A]. If you don't, [B]." (Ravenous
+/// Vampire): two answers to one question, so what A did doesn't change the answer for B. The
+/// other order offers something else when the first offer isn't taken ("you may pay {G}, {W},
+/// or {U}", Isu the Abominable), and what follows asks about that.
+fn both_answers(e: &Effect, next: Option<&Effect>) -> bool {
+    let answer = |e: &Effect| match e {
+        Effect::If { cond, .. } => match cond {
+            Condition::PrevHappened => Some(true),
+            Condition::Not(c) if matches!(**c, Condition::PrevHappened) => Some(false),
+            _ => None,
+        },
+        _ => None,
+    };
+    answer(e) == Some(true) && next.and_then(answer) == Some(false)
 }
 
 /// Whether `e` is a reflexive trigger ("When you do, ..."), possibly after what it notes.
