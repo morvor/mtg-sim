@@ -110,12 +110,14 @@ pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
         // sacrifice only permanents they control (CR 701.21a).
         Effect::SacrificeObjects { what } => {
             let objs = g.eval_sel_objects(what, ctx);
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             Some(
                 !objs.is_empty()
                     && objs.iter().all(|o| {
                         g.is_live(*o)
                             && g.obj(*o).zone == crate::object::Zone::Battlefield
                             && g.obj(*o).controller == ctx.controller
+                            && !g.sacrifice_forbidden(*o, cause.as_ref())
                     }),
             )
         }
