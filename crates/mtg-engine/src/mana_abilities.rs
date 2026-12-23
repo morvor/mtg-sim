@@ -4423,6 +4423,8 @@ pub fn pay_mana(
             riders.push(r);
         }
     }
+    // Which mana abilities paid for the one being activated (CR 734.1).
+    crate::kept_mana_abilities::mana_spent(g, &sources);
     // "The amount of {S} spent to cast this spell" (CR 107.4h).
     if let (true, Some(spell)) = (spend.is_spell, spend.source) {
         crate::kw::snow_mana::record(g, spell, snow);

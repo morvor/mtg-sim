@@ -106,6 +106,7 @@ pub mod granted_captures;
 pub mod history_query;
 pub mod hybrid_halves;
 pub mod impossible_options;
+pub mod kept_mana_abilities;
 pub mod keyword_actions;
 pub mod keyword_actions_impl;
 pub mod keyword_impls;

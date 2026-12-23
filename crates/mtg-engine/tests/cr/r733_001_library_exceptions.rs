@@ -1,8 +1,9 @@
 //! CR 734.1's exceptions: "Players may not reverse actions that moved cards to a library,
 //! moved cards from a library to any zone other than the stack, caused a library to be
 //! shuffled, or caused cards from a library to be revealed." The engine reverses an
-//! illegal action by restoring the whole game, then performs those library actions again
-//! (`reversal.rs`, register entry `illegal-action-reversal-restores-libraries`); a cost's
+//! illegal action by restoring the whole game, then performs those library actions again,
+//! with the whole of the mana abilities that did them (`reversal.rs`, register entries
+//! `illegal-action-reversal-restores-libraries`, `reversal-undoes-mana-abilities`); a cost's
 //! library actions are paid after everything that can make the action illegal, so only
 //! replacement effects, rules applied in the middle of a payment and triggered mana
 //! abilities make them while an action can still turn out illegal. Which fully supported
@@ -83,18 +84,22 @@ fn a_reversed_action_keeps_a_draw_made_while_attempting_it() {
         .method(CastMethod::Normal)
         .try_go();
     assert!(r.is_err());
-    // CR 734.1: the draw can't be reversed. The card stays in the hand; the mana
-    // abilities (the Pilgrim's tap, both mana) and the cast are reversed.
+    // CR 734.1: the draw can't be reversed. The card stays in the hand, and the mana ability
+    // whose triggered mana ability drew it isn't reversed: the Pilgrim stays tapped, with
+    // both mana in the pool. The cast is reversed.
     let drawn = t.g.current(top);
     assert_eq!(t.g.obj(drawn).zone, Zone::Hand(P0));
     assert_eq!(
         (t.hand_size(P0), t.library_size(P0)),
         (hand + 1, library - 1)
     );
-    assert!(!t.g.obj(pilgrim).tapped);
-    assert!(t.g.player(P0).mana_pool.mana.is_empty());
+    assert!(t.g.obj(pilgrim).tapped);
+    assert_eq!(t.g.player(P0).mana_pool.mana.len(), 2);
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
-    // With a second creature to tap, the same payment is legal and draws the next card.
+    // With the Pilgrim untapped, no mana left over and a second creature to tap, the same
+    // payment is legal and draws the next card.
+    t.g.untap(pilgrim);
+    t.g.player_mut(P0).mana_pool.mana.clear();
     t.battlefield(P0, "Grizzly Bears");
     let next = t.g.library_top(P0).unwrap();
     t.cast(P0, spell)

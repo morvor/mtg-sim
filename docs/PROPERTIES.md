@@ -120,18 +120,21 @@ hand.
 a library to a zone other than the stack, shuffling a library, revealing cards from a
 library. The engine keeps them: it restores the game from before the action, then performs
 those library actions again (`reversal::keep_library_actions`, register entry
-`illegal-action-reversal-restores-libraries`), and abilities may trigger on them
+`illegal-action-reversal-restores-libraries`), and with them the whole of each mana ability
+that did one (`kept_mana_abilities.rs`, `reversal-undoes-mana-abilities`), and abilities may
+trigger on them
 (`reversal-kept-library-actions-trigger`). So the property is "exactly, except the library
 actions 734.1 keeps": a reversal that kept none (`Game::reversals` counts the kept ones)
 must leave the game exactly as it was; one that kept some is checked for what it must
 still undo (`properties::agent::undone_difference`): each player's life total, counters and
 mana pool, each permanent still on the battlefield as it was (tapped, counters, damage,
-controller), and the stack, to which only triggered abilities may have been added. The
-command line reports how many reversals kept library actions. Besides, the comparison
+controller), and the stack, to which only triggered abilities may have been added. When a
+whole mana ability was kept (its cost paid, its mana in the pool), only the stack is
+checked. The command line reports how many reversals kept library actions. Besides, the comparison
 ignores the simulation's bookkeeping, which isn't game state: the decision counter, the
 count of reversed attempts at this priority, the log, the count of state-based-action
 checks, the events recorded for observers (whose positions don't go back on a reversal,
-`EventFeed::skip_to`), the count of kept library actions, and the loop watch (CR 733.3,
+`EventFeed::skip_to`), the counts of kept library actions and mana abilities, and the loop watch (CR 733.3,
 104.4b), which records the choices players made at priority, attempts included.
 
 ## 4. Determinism and replay

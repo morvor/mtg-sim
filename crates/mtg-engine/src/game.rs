@@ -597,7 +597,8 @@ impl std::fmt::Debug for Agents {
 
 /// Callbacks that see every event as [`Game::flush_events`] processes it, with the game
 /// as it is then (before triggered abilities are detected for it), and each return to an
-/// earlier state after an illegal action (CR 734.1), whose events never happened. For
+/// earlier state after an illegal action (CR 734.1), whose events never happened (those of
+/// what the reversal keeps are seen after it). For
 /// simulations and coverage tools: they don't change the game. Cloning a [`Game`] shares
 /// the observer; clear it on a clone used to look ahead.
 #[derive(Clone)]
@@ -1135,7 +1136,13 @@ impl Game {
         // Positions in the event feed don't go back: readers that saw the attempt's events
         // see what follows the reversal.
         self.event_feed.skip_to(attempted.event_feed.len());
+        self.tell_rolled_back();
         crate::reversal::keep_library_actions(self, &attempted);
+    }
+
+    /// Tells the observer that the game is back in an earlier state: what it sees from now on
+    /// (what a reversal keeps, performed again, included) follows that state.
+    pub(crate) fn tell_rolled_back(&self) {
         if let Some(f) = self.observer.as_ref().and_then(|o| o.on_rollback.clone()) {
             f(self);
         }
@@ -1451,6 +1458,12 @@ impl Game {
         } else {
             decision
         };
+        // A mana ability a reversal keeps, performed again: the decision was made when it was
+        // first activated (CR 734.1).
+        if let Some(answer) = crate::kept_mana_abilities::decided_before(self, player) {
+            crate::kept_mana_abilities::decided(self, player, &answer);
+            return answer;
+        }
         let decision = crate::prompts::named(self, decider, decision);
         let agents = self.agents.clone();
         let mut guard = agents
@@ -1468,11 +1481,13 @@ impl Game {
             Answer::Default
         };
         crate::replace_log::decision(player, &decision, &answer);
-        if decider != player {
+        let answer = if decider != player {
             crate::player_control::check_answer(answer)
         } else {
             answer
-        }
+        };
+        crate::kept_mana_abilities::decided(self, player, &answer);
+        answer
     }
 
     /// Asks a yes/no question; `Default` answers `default`.
@@ -1690,6 +1705,7 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
         self.players[p.idx()].library = lib;
+        crate::kept_mana_abilities::shuffled(self, p);
         crate::reveal::reordered(self, p, &revealed);
         crate::zones::library_shuffled(self, p);
         // CR 701.23h: a search of this library is over.

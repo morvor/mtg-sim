@@ -251,6 +251,37 @@ pub fn checked_sum(v: &[i64]) -> Option<i64> {
 }
 
 impl Answer {
+    /// This answer with each object it names replaced by what `f` gives for it (an answer to
+    /// a priority decision is returned unchanged).
+    pub(crate) fn with_objects(&self, f: impl Fn(ObjectId) -> ObjectId) -> Answer {
+        let ent = |e: &Entity| match e {
+            Entity::Object(o) => Entity::Object(f(*o)),
+            Entity::Player(p) => Entity::Player(*p),
+        };
+        let all = |v: &[ObjectId]| v.iter().map(|o| f(*o)).collect();
+        match self {
+            Answer::Entities(v) => Answer::Entities(v.iter().map(ent).collect()),
+            Answer::Attackers(v) => {
+                Answer::Attackers(v.iter().map(|(a, t)| (f(*a), ent(t))).collect())
+            }
+            Answer::Blockers(v) => {
+                Answer::Blockers(v.iter().map(|(b, a)| (f(*b), f(*a))).collect())
+            }
+            Answer::Split(a, b) => Answer::Split(all(a), all(b)),
+            other => other.clone(),
+        }
+    }
+
+    /// The objects the answer names (see [`Answer::with_objects`]).
+    pub(crate) fn objects(&self) -> Vec<ObjectId> {
+        let named = std::cell::RefCell::new(Vec::new());
+        self.with_objects(|o| {
+            named.borrow_mut().push(o);
+            o
+        });
+        named.into_inner()
+    }
+
     /// Whether every object and player the answer names exists: an object id below
     /// `objects` (any object the game has had, in any zone, is a valid id to name) and a
     /// player id below `players`. An answer naming one that doesn't exist can't be any

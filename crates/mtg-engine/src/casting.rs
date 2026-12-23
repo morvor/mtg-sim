@@ -2648,7 +2648,8 @@ impl Game {
             .ways;
         crate::costs_export::end_total();
         // Whether a total cost could be paid, once the minimum total cost has raised it.
-        let raised = |g: &Game, c: &Cost| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c);
+        let raised =
+            |g: &Game, c: &Cost| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c);
         let payable =
             |g: &Game, c: &Cost| g.total_cost_payable_as(p, id, &chars, opt, x as u32, c.clone());
         // The halves left to the automatic payment are settled now: those of the first total
@@ -3785,12 +3786,18 @@ impl Game {
         let snapshot = self.clone();
         self.special.casting += 1;
         self.special.activating.push((p, src, a.uid));
+        if act.is_mana_ability {
+            crate::kept_mana_abilities::begin(self, p, src, a.uid);
+        }
         let result = self.activate_inner(p, src, &a, &act);
         self.special.activating.pop();
         match result {
             Ok(r) => {
                 // CR 602.2e: the ability became activated.
                 crate::draw_rules::finish_casting(self);
+                if act.is_mana_ability {
+                    crate::kept_mana_abilities::finish(self);
+                }
                 Ok(r)
             }
             Err(e) => {
@@ -3908,8 +3915,7 @@ impl Game {
                             *x as u32,
                             alt.as_ref(),
                         );
-                        holds(self, *x)
-                            && self.activation_payable(p, src, a, &src_chars, costs, &c)
+                        holds(self, *x) && self.activation_payable(p, src, a, &src_chars, costs, &c)
                     })
                     .unwrap_or(max)
             } else {

@@ -305,7 +305,15 @@ pub fn rollback_view(g: &Game) -> String {
 /// counters and mana pool; each permanent that's still on the battlefield, as it was
 /// (tapped, counters, damage, controller); and the stack, which may only have triggered
 /// abilities added on top.
+/// A mana ability that did one of the library actions is kept whole (its cost, its mana, the
+/// life it gained: `kept_mana_abilities`), so with one kept only the stack is compared.
 pub fn undone_difference(before: &Game, after: &Game) -> Option<String> {
+    if after.stack.get(..before.stack.len()) != Some(&before.stack[..]) {
+        return Some("the stack changed".into());
+    }
+    if after.reversals.kept_abilities > before.reversals.kept_abilities {
+        return None;
+    }
     for (a, b) in before.players.iter().zip(&after.players) {
         if a.life != b.life {
             return Some(format!(
@@ -332,9 +340,6 @@ pub fn undone_difference(before: &Game, after: &Game) -> Option<String> {
         {
             return Some(format!("{} changed on the battlefield", y.chars.name));
         }
-    }
-    if after.stack.get(..before.stack.len()) != Some(&before.stack[..]) {
-        return Some("the stack changed".into());
     }
     None
 }

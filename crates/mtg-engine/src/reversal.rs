@@ -22,14 +22,17 @@
 //!   left them in;
 //! * a library card that was revealed is revealed again, so it stays known.
 //!
-//! Everything else the attempt did is undone: the payments, the mana abilities activated
-//! for them (`reversal-undoes-mana-abilities`), life, damage, counters, the other zone
-//! changes (a card cast from a library goes back to it, CR 734.1's "other than the
-//! stack"). The kept actions are actions that happened: abilities trigger on them as on
-//! any other (a draw, a card leaving the battlefield, a mill, a shuffle), but not on the
-//! undone part of the event they were part of (the sacrifice or discard that a replacement
-//! effect made a library action is a payment, and canceled; the register entry
-//! `reversal-kept-library-actions-trigger`).
+//! A mana ability that did one of them isn't reversed at all: it's activated again, with
+//! its cost, its mana and everything else it did ([`crate::kept_mana_abilities`], register
+//! entry `reversal-undoes-mana-abilities`).
+//!
+//! Everything else the attempt did is undone: the payments for the spell or ability, the
+//! other mana abilities, life, damage, counters, the other zone changes (a card cast from a
+//! library goes back to it, CR 734.1's "other than the stack"). The kept actions are actions
+//! that happened: abilities trigger on them as on any other (a draw, a card leaving the
+//! battlefield, a mill, a shuffle), but not on the undone part of the event they were part
+//! of (a sacrifice for offering that a replacement effect made a library action is a payment,
+//! and canceled; the register entry `reversal-kept-library-actions-trigger`).
 
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
@@ -44,6 +47,10 @@ use std::sync::Arc;
 pub struct ReversalState {
     /// The library actions kept by reversals so far this game (CR 734.1).
     pub kept: u64,
+    /// The mana abilities kept by reversals so far this game (`kept_mana_abilities`).
+    pub kept_abilities: u64,
+    /// The mana abilities activated this turn.
+    pub log: crate::kept_mana_abilities::ActivationLog,
 }
 
 /// Whether a zone change is one CR 734.1 says can't be reversed: to a library, or from a
@@ -180,7 +187,37 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
             _ => {}
         }
     }
-    for e in &events {
+    let start = crate::kept_mana_abilities::position(g);
+    let whole = crate::kept_mana_abilities::kept(g, attempted, &events, start, r.known);
+    let mut random = false;
+    let mut skip_to = 0;
+    // As in the attempt, cards drawn stay hidden, and libraries' new top cards aren't
+    // revealed, until all of it is done (CR 121.8, 401.5).
+    if !whole.is_empty() {
+        g.special.casting += 1;
+    }
+    for (i, e) in events.iter().enumerate() {
+        // The mana abilities kept whole, each as its part of the attempt is reached (those
+        // that paid for it first).
+        if i < skip_to {
+            continue;
+        }
+        if let Some(outer) = whole
+            .iter()
+            .filter(|a| a.from - start == i && a.to > a.from)
+            .max_by_key(|a| a.to)
+        {
+            let parts: Vec<_> = whole
+                .iter()
+                .filter(|a| a.from >= outer.from && a.to <= outer.to)
+                .collect();
+            let span = i..(outer.to - start).min(events.len());
+            if keep_whole(g, &mut r, &parts, &events[..i], &events[span.clone()]) {
+                skip_to = span.end;
+                random = true;
+                continue;
+            }
+        }
         match e {
             Event::ZoneChange {
                 old,
@@ -266,21 +303,111 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
     for p in r.libraries.clone() {
         reorder_library(g, &r, p);
     }
-    if r.shuffled {
+    if r.shuffled || random {
         // The randomness the kept shuffles used stays used.
         g.rng = attempted.rng.clone();
         g.player_rngs = attempted.player_rngs.clone();
     }
     if r.kept == 0 {
         // Nothing kept: the restored game is exactly the snapshot.
+        if !whole.is_empty() {
+            g.special.casting -= 1;
+        }
         return;
     }
     g.reversals.kept += r.kept;
     g.recompute();
+    if !whole.is_empty() {
+        crate::draw_rules::finish_casting(g);
+    }
     // CR 401.5: a library's new top card is revealed (unless a spell is still being cast).
     if g.special.casting == 0 {
         crate::zones::update_revealed_tops(g);
     }
+}
+
+/// Performs the mana abilities `parts` (one the reversal keeps, after those that paid for it)
+/// again on `g`, with the decisions made for them (`kept_mana_abilities`); `made` are the
+/// events they made in the attempt, `before` the attempt's events before them. Returns
+/// whether that did the library actions they did; if not, `g` is as it was.
+fn keep_whole(
+    g: &mut Game,
+    r: &mut Replay,
+    parts: &[&Arc<crate::kept_mana_abilities::ManaActivation>],
+    before: &[Event],
+    made: &[Event],
+) -> bool {
+    let restored = g.clone();
+    // What was on the stack, being cast, and what had left its zone, in the attempt.
+    let mut cast = Vec::new();
+    let mut gone = Vec::new();
+    for e in before {
+        if let Event::ZoneChange { old, to, .. } = e {
+            let Some(o) = r.map(g, *old) else {
+                continue;
+            };
+            if *to == Zone::Stack {
+                cast.push(o);
+            } else if g.obj(o).zone == Zone::Battlefield {
+                gone.push(o);
+            }
+        }
+    }
+    let undo = |g: &mut Game, restored: Game| {
+        let feed = g.event_feed.len();
+        *g = restored;
+        g.event_feed.skip_to(feed);
+        g.tell_rolled_back();
+        false
+    };
+    for a in parts {
+        let map = |g: &Game, o: ObjectId| r.map(g, o);
+        if !crate::kept_mana_abilities::perform_again(g, a, map, &gone, &cast) {
+            return undo(g, restored);
+        }
+    }
+    let mut kept = 0;
+    let mut libraries = BTreeSet::new();
+    let mut shuffled = false;
+    for e in made {
+        match e {
+            Event::ZoneChange { old, from, to, .. } if is_library_move(*from, *to) => {
+                // (A token has no card to follow.)
+                if let Some(o) = r.map(&restored, *old) {
+                    if g.is_live(o) {
+                        return undo(g, restored);
+                    }
+                }
+                kept += 1;
+                for z in [from, to] {
+                    if let Zone::Library(p) = z {
+                        libraries.insert(*p);
+                    }
+                }
+            }
+            Event::Shuffled { player: p } | Event::ShuffledByAnother { library: p, .. } => {
+                libraries.insert(*p);
+                shuffled = true;
+                kept += 1;
+            }
+            Event::Custom {
+                name, obj: Some(o), ..
+            } if name == crate::reveal::REVEALED
+                && matches!(
+                    r.attempted.try_obj(*o).map(|x| x.zone),
+                    Some(Zone::Library(_))
+                ) =>
+            {
+                kept += 1;
+            }
+            _ => {}
+        }
+    }
+    r.libraries.extend(libraries);
+    r.shuffled |= shuffled;
+    r.kept += kept;
+    g.reversals.kept_abilities += parts.len() as u64;
+    true
 }
 
 fn move_again(
