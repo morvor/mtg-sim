@@ -33,12 +33,14 @@ ruling: no rule or ruling has the exact case). 206 tests, no warnings.
   dying Grumgully's counter, permanents entering with one that paid a cost. A difference
   there is a finding now.
 - `replacing-instructions-run-as-the-effect-applies` has a new shape: consecutive groups of
-  ours that together are exactly one group of the reference, all but at most one of them a
-  replacing instruction's (moves to one zone, or tokens entering). Same events, same game
-  afterwards. It also takes "If this creature would be destroyed, exile it instead", which
-  the reference applies as a changed destination.
+  ours that together are exactly one group of the reference, each before the last the whole
+  of what an instruction of a replacing effect does (moves to one zone, or tokens entering),
+  which the log says. Same events, same game afterwards. It also takes "If this creature
+  would be destroyed, exile it instead", which the reference applies as a changed
+  destination.
 - The old label for that reading accepted any order of the groups when a sequence had moved,
-  and so hid an engine bug (below). The new one can't.
+  and so hid an engine bug (below). The new one can't, and since the review it doesn't take
+  a step whose own events ours splits, either.
 - Seven scenarios: Worship with a lifelink blocker; 120.4d's Worship and Awe Strike example;
   Kalitas and Grumgully dying together; Thunder-Thrash Elder devouring Grumgully; two Elders
   entering together, one devouring Samurai of the Pale Curtain; Notion Thief devoured, with
@@ -57,7 +59,7 @@ an opponent draws a card, this creature deals 1 damage to them") dying in the sa
 all seven draws and killed the player Stunning Reversal had just saved. Now what comes before the
 draws (Lich's Mirror's shuffle) is part of the event, and the draws and what follows them
 come after the whole check, or after the other players' losses for a loss an effect causes
-(`Game::lose_game_together`, `Game::finish_losses`, `draw_rules::split_at_draws`).
+(`Game::offer_losses`, `Game::finish_losses`, `draw_rules::split_at_draws`).
 Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (both fail without the fix). Found in the log of
 `r400_examples::a_loss_replacement_that_moves_nothing_applies_though_its_source_dies_at_the_same_time`.
 
