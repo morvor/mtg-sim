@@ -223,14 +223,27 @@ fn a_mill_kept_without_its_mana_ability_counts_a_card_shuffled_back() {
         let card = t.library_top(P0, top);
         let library = t.library_size(P0);
         let before = t.g.clone();
+        // The library, `None` for the card shuffled back, a new object.
+        let known = t.g.objects.len() as u32;
+        let order = |t: &TestGame| -> Vec<Option<ObjectId>> {
+            let library = t.g.player(P0).library.iter();
+            library.map(|o| (o.0 < known).then_some(*o)).collect()
+        };
         t.lands(P0, "Swamp", 1);
         t.activate(P0, acolyte, 0, &[]).unwrap();
+        let shuffled = order(&t);
+        let random = (t.g.rng.clone(), t.g.player_rngs.clone());
         t.g.roll_back(before);
         assert!(!t.g.obj(acolyte).tapped);
         assert!(t.g.player(P0).mana_pool.mana.is_empty());
         assert_ne!(t.g.current(card), card);
         let back = usize::from(top == "Darksteel Colossus");
         assert_eq!(t.library_size(P0), library - 1 + back);
+        assert_eq!(order(&t), shuffled, "{top}: as the attempt shuffled it");
+        if top == "Darksteel Colossus" {
+            // The next shuffle isn't the one the attempt made.
+            assert!((t.g.rng.clone(), t.g.player_rngs.clone()) == random);
+        }
         t.settle();
         t.resolve_all();
         let horrors = t.g.permanents().filter(|o| o.is_token()).count();

@@ -226,12 +226,17 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
         next_turn_would_have_begun: false,
     };
     g.multiplayer.departed.insert(p, info);
-    // Objects owned by the player leave the game — except in the ante zone (CR 800.4n).
+    // Objects owned by the player leave the game — except in the ante zone (CR 800.4n). An
+    // ability on the stack has no owner: one that another player controls exists there
+    // independently of its source (CR 113.7a), which may leave.
     let owned: Vec<ObjectId> = g
         .objects
         .iter()
         .filter(|o| {
-            o.owner == p && o.next.is_none() && !matches!(o.zone, Zone::Nowhere | Zone::Ante)
+            o.owner == p
+                && o.kind != ObjKind::StackAbility
+                && o.next.is_none()
+                && !matches!(o.zone, Zone::Nowhere | Zone::Ante)
         })
         .map(|o| o.id)
         .collect();

@@ -431,3 +431,50 @@ fn an_action_impossible_for_every_opponent_isnt_taken() {
     assert_eq!(gain(&mut t), 0);
     assert!(t.in_graveyard(P1, "Hill Giant"));
 }
+
+#[test]
+fn an_action_on_a_card_thats_gone_isnt_taken() {
+    cr!("603.2h", "608.2f", "400.7");
+    interp!("choices-for-each-player-made-in-turn");
+    use mtg_engine::ability::{AbilityKind, Effect, PlayerRef};
+    let mut card = crate::r506_common::custom_card(
+        "Grave Tender",
+        "Enchantment",
+        None,
+        "Whenever a creature you control dies, you may return it to its owner's hand. Do this only once each turn.",
+    );
+    // The same as "for each opponent, you may return it to its owner's hand".
+    let ability = std::sync::Arc::make_mut(&mut card.faces[0].chars.abilities[0]);
+    let AbilityKind::Triggered(triggered) = &mut ability.kind else {
+        panic!("{ability:?}");
+    };
+    let offer = std::mem::replace(&mut triggered.body.effect, Effect::Noop);
+    triggered.body.effect = Effect::ForEachPlayer {
+        who: PlayerRef::EachOpponent,
+        effect: Box::new(offer),
+    };
+    let mut t = TestGame::new(3);
+    t.custom(P0, card, Zone::Battlefield);
+    // Exiled in response, the card isn't there to be returned: nothing was done for either
+    // opponent, whatever P0 chose. The next one is returned.
+    for (exiled, triggered) in [(true, 1), (false, 1), (false, 0)] {
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.g.destroy(bears, None);
+        t.settle();
+        assert_eq!(triggers(&t, "Grave Tender"), triggered, "{}", t.dump_log());
+        let bears = t.g.current(bears);
+        if exiled {
+            t.g.exile_object(bears, None);
+        }
+        t.clear_answers();
+        t.answer_yes(P0, true);
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        let zone = match (exiled, triggered) {
+            (true, _) => Zone::Exile,
+            (_, 1) => Zone::Hand(P0),
+            _ => Zone::Graveyard(P0),
+        };
+        assert_eq!(t.zone(t.g.current(bears)), zone, "{}", t.dump_log());
+    }
+}

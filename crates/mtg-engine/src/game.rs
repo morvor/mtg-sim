@@ -1739,7 +1739,6 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
         self.players[p.idx()].library = lib;
-        crate::kept_mana_abilities::shuffled(self, p);
         crate::reveal::reordered(self, p, &revealed);
         crate::zones::library_shuffled(self, p);
         // CR 701.23h: a search of this library is over.

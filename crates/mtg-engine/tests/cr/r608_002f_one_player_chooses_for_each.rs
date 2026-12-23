@@ -77,6 +77,15 @@ fn what_you_act_on_for_one_opponent_isnt_chosen_again_for_the_next() {
             Zone::Graveyard(P0),
         ),
         (
+            "destroy",
+            Effect::Destroy {
+                what: yours(ZoneKind::Battlefield),
+                no_regen: false,
+            },
+            Zone::Battlefield,
+            Zone::Graveyard(P0),
+        ),
+        (
             "sacrifice",
             Effect::Sacrifice {
                 who: PlayerRef::You,
@@ -148,12 +157,115 @@ fn what_you_act_on_for_one_opponent_isnt_chosen_again_for_the_next() {
 }
 
 #[test]
+fn what_you_destroy_for_an_opponent_is_something_that_can_be_destroyed() {
+    cr!("608.2d", "608.2f", "702.12b");
+    interp!("chosen-permanents-to-destroy-can-be-destroyed");
+    // P0 has two creatures to destroy, one with indestructible: only the other is offered, for
+    // the first opponent; for the second there's none left.
+    let mut t = TestGame::new(3);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    let from = t.asked().len();
+    cast_body(
+        &mut t,
+        for_each_opponent(Effect::Destroy {
+            what: yours(ZoneKind::Battlefield),
+            no_regen: false,
+        }),
+    );
+    t.answer_choose(P0, &[Entity::Object(colossus)]);
+    t.resolve_all();
+    assert_eq!(t.zone(t.g.current(bears)), Zone::Graveyard(P0));
+    assert!(t.on_battlefield(colossus));
+    let offered = t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| is_choose(d))
+        .filter(|(_, d)| format!("{d:?}").contains(&format!("{colossus:?}")))
+        .count();
+    assert_eq!(offered, 0);
+}
+
+#[test]
+fn what_stays_where_it_is_is_chosen_first_too() {
+    cr!("608.2f");
+    interp!("choices-for-each-player-made-in-turn");
+    /// Whether each creature is tapped, its +1/+1 counters and the damage marked on it.
+    type Status = (bool, u32, u32);
+    fn status(g: &mtg_engine::game::Game, _: PlayerId) -> Vec<Status> {
+        let creatures = g.permanents().filter(|x| x.is(CardType::Creature));
+        creatures
+            .map(|x| {
+                let counters = x.counters.get(counters::PLUS1).copied();
+                (x.tapped, counters.unwrap_or(0), x.damage)
+            })
+            .collect()
+    }
+    // (row, what you do for each opponent, the status of both creatures before and after)
+    let mine = || yours(ZoneKind::Battlefield);
+    let (as_it_was, tapped) = ((false, 0, 0), (true, 0, 0));
+    let rows: Vec<(&str, Effect, Status, Status)> = vec![
+        ("tap", Effect::Tap { what: mine() }, as_it_was, tapped),
+        ("untap", Effect::Untap { what: mine() }, tapped, as_it_was),
+        (
+            "counter",
+            Effect::AddCounters {
+                what: mine(),
+                kind: counters::PLUS1.into(),
+                n: Value::c(1),
+            },
+            as_it_was,
+            (false, 1, 0),
+        ),
+        (
+            "damage",
+            Effect::DealDamage {
+                source: Sel::This,
+                amount: Value::c(1),
+                to: mine(),
+            },
+            as_it_was,
+            (false, 0, 1),
+        ),
+    ];
+    for (row, e, before, after) in rows {
+        let mut t = TestGame::new(3);
+        for name in ["Grizzly Bears", "Hill Giant"] {
+            let creature = t.battlefield(P0, name);
+            t.g.obj_mut(creature).tapped = before.0;
+            t.answer_choose(P0, &[Entity::Object(creature)]);
+        }
+        let seen = watch(&mut t, P0, is_choose, status);
+        cast_body(&mut t, for_each_opponent(e));
+        t.resolve_all();
+        assert_eq!(status(&t.g, P0), [after; 2], "{row}");
+        // Nothing had happened as either choice was made.
+        let seen = seen.lock().unwrap();
+        assert!(!seen.is_empty(), "{row}");
+        assert!(seen.iter().all(|s| *s == [before; 2]), "{row}: {seen:?}");
+    }
+}
+
+#[test]
 fn a_choice_you_make_for_an_opponent_isnt_recorded_as_that_opponents() {
     cr!("101.4", "101.4b");
     interp!("choices-for-each-player-made-in-turn");
     // (row, what you do for each opponent, objects in the graveyard rather than on the
     // battlefield)
     let rows: Vec<(&str, Effect, bool)> = vec![
+        (
+            "choose, then return",
+            Effect::Seq(vec![
+                Effect::Store {
+                    var: vars::USER,
+                    sel: yours(ZoneKind::Graveyard),
+                },
+                Effect::Move {
+                    what: Sel::Var(vars::USER),
+                    to: Destination::zone(ZoneKind::Hand),
+                },
+            ]),
+            true,
+        ),
         (
             "return",
             Effect::Move {
@@ -220,6 +332,53 @@ fn a_choice_you_make_for_an_opponent_isnt_recorded_as_that_opponents() {
             "{row}: {seen:?}"
         );
     }
+}
+
+#[test]
+fn if_you_do_is_about_what_was_attached_for_that_opponent() {
+    cr!("608.2c", "608.2f", "701.3b");
+    interp!("choices-for-each-player-made-in-turn");
+    // "For each opponent, attach an Equipment you control to a creature that player controls.
+    // If you do, that player loses 1 life."
+    let theirs = Filter::and(vec![
+        Filter::creature(),
+        Filter::InZone(ZoneKind::Battlefield),
+        Filter::ControlledByPlayer(Box::new(PlayerRef::Iterated)),
+    ]);
+    let equipment = Filter::and(vec![
+        Filter::Subtype("Equipment".into()),
+        Filter::InZone(ZoneKind::Battlefield),
+        Filter::ControlledBy(PlayerRel::You),
+    ]);
+    let body = for_each_opponent(Effect::Seq(vec![
+        Effect::Attach {
+            what: you_choose(equipment),
+            to: you_choose(theirs),
+        },
+        Effect::If {
+            cond: Condition::PrevHappened,
+            then: Box::new(Effect::LoseLife {
+                who: PlayerRef::Iterated,
+                n: Value::c(1),
+            }),
+            otherwise: Box::new(Effect::Noop),
+        },
+    ]));
+    let mut t = TestGame::new(3);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P2, "Hill Giant");
+    let axe = t.battlefield(P0, "Bonesplitter");
+    let scimitar = t.battlefield(P0, "Leonin Scimitar");
+    assert!(t.g.attach(axe, Entity::Object(giant)));
+    // The Scimitar for P1. That leaves the Axe for P2: it's attached to the Giant already, so
+    // nothing happens (CR 701.3b).
+    t.answer_choose(P0, &[Entity::Object(scimitar)]);
+    cast_body(&mut t, body);
+    t.resolve_all();
+    let on = |t: &TestGame, e: ObjectId| t.g.obj(e).attached_to;
+    assert_eq!(on(&t, scimitar), Some(Entity::Object(bears)));
+    assert_eq!(on(&t, axe), Some(Entity::Object(giant)));
+    assert_eq!((t.life(P1), t.life(P2)), (19, 20), "{}", t.dump_log());
 }
 
 #[test]

@@ -42,12 +42,12 @@ pub struct ManaActivation {
     hint: Option<Vec<ManaType>>,
     keep: Vec<ObjectId>,
     reserve: Option<ObjectId>,
+    /// The random generators as it began, once those activated to pay for it had resolved: what
+    /// was random about it (a shuffle, a coin flip) comes out the same again.
     rng: Box<(ChaCha8Rng, Vec<ChaCha8Rng>)>,
     /// The decisions made for it (not those made for mana abilities activated to pay for it,
     /// which have their own).
     answers: Vec<(PlayerId, Answer)>,
-    /// The order each shuffle it caused gave the library.
-    shuffles: Vec<Vec<ObjectId>>,
     /// The mana each instruction that adds mana added while it was activated and resolved
     /// (its own and those of the triggered mana abilities it caused to trigger).
     added: Vec<Vec<Mana>>,
@@ -67,12 +67,11 @@ pub struct ActivationLog {
     again: Option<Again>,
 }
 
-/// The decisions made for the activation being performed again, how it shuffled libraries and
-/// the mana it added, in terms of the objects the restored game had before it.
+/// The decisions made for the activation being performed again and the mana it added, in terms
+/// of the objects the restored game had before it.
 #[derive(Clone, Debug, Default)]
 struct Again {
     answers: VecDeque<(PlayerId, Answer)>,
-    shuffles: VecDeque<Vec<ObjectId>>,
     added: VecDeque<Vec<Mana>>,
 }
 
@@ -128,7 +127,6 @@ pub fn begin(g: &mut Game, p: PlayerId, source: ObjectId, ability: u64) {
         reserve: g.mana_reserve,
         rng: Box::new((g.rng.clone(), g.player_rngs.clone())),
         answers: Vec::new(),
-        shuffles: Vec::new(),
         added: Vec::new(),
         spent: Vec::new(),
     };
@@ -138,9 +136,13 @@ pub fn begin(g: &mut Game, p: PlayerId, source: ObjectId, ability: u64) {
 /// The mana ability activated last has resolved.
 pub fn finish(g: &mut Game) {
     let to = position(g);
-    if let Some(mut act) = g.reversals.log.open.pop() {
+    let log = &mut g.reversals.log;
+    if let Some(mut act) = log.open.pop() {
         act.to = to;
-        g.reversals.log.done.push(Arc::new(act));
+        log.done.push(Arc::new(act));
+        if let Some(outer) = log.open.last_mut() {
+            *outer.rng = (g.rng.clone(), g.player_rngs.clone());
+        }
     }
 }
 
@@ -211,29 +213,6 @@ pub fn decided_before(g: &mut Game, p: PlayerId) -> Option<Answer> {
     Some(answer.map_or(Answer::Default, |(_, a)| {
         a.with_objects(|o| if o == NO_OBJECT { o } else { g.current(o) })
     }))
-}
-
-/// `p`'s library was put in a random order. For a mana ability performed again, that's the
-/// order it was shuffled into the first time.
-pub fn shuffled(g: &mut Game, p: PlayerId) {
-    if let Some(again) = g.reversals.log.again.as_mut() {
-        if let Some(order) = again.shuffles.pop_front() {
-            let order: Vec<ObjectId> = order.iter().map(|o| g.current(*o)).collect();
-            let library = &mut g.players[p.idx()].library;
-            let known = |o: &ObjectId| order.contains(o) && library.contains(o);
-            let mut in_order: VecDeque<ObjectId> = order.iter().copied().filter(known).collect();
-            let places: Vec<bool> = library.iter().map(known).collect();
-            for (o, moves) in library.iter_mut().zip(places) {
-                if moves {
-                    *o = in_order.pop_front().unwrap_or(*o);
-                }
-            }
-        }
-    }
-    let order = g.player(p).library.clone();
-    if let Some(act) = g.reversals.log.open.last_mut() {
-        act.shuffles.push(order);
-    }
 }
 
 /// Whether `e` is an action CR 734.1 says can't be reversed.
@@ -375,7 +354,6 @@ pub fn perform_again(g: &mut Game, act: &ManaActivation, was: &InAttempt) -> Opt
             .iter()
             .map(|(p, a)| (*p, a.with_objects(|o| object(o).unwrap_or(NO_OBJECT))))
             .collect(),
-        shuffles: act.shuffles.iter().map(|v| objects(v)).collect(),
         added: act
             .added
             .iter()

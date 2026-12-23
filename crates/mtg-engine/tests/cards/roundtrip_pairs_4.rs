@@ -160,6 +160,51 @@ fn a_land_that_cant_be_sacrificed_isnt_one_of_lotus_vales_two() {
 }
 
 #[test]
+fn a_land_that_enters_on_other_conditions_isnt_rendered_as_lotus_vale() {
+    cr!("118.3", "118.12");
+    interp!("enter-sacrifice-instead-partial");
+    use mtg_engine::ability::*;
+    use mtg_engine::oracle::render::{render_ability, FaceInfo};
+    // Compiled, "sacrifice two untapped lands instead" is "if two untapped lands can be
+    // sacrificed, sacrifice them ...; otherwise put ~ into its owner's graveyard". One that
+    // checks for another number, or does something else otherwise, is another ability, and the
+    // renderer mustn't put it into the same words.
+    let vale = card("Lotus Vale");
+    let ability = &vale.faces[0].chars.abilities[0];
+    let render = |change: &dyn Fn(&mut Effect)| {
+        let mut a = AbilityDef::clone(ability);
+        let AbilityKind::Static(StaticAbility {
+            effect:
+                StaticEffect::Replacement(ReplacementDef {
+                    action: ReplacementAction::Instead(e),
+                    ..
+                }),
+            ..
+        }) = &mut a.kind
+        else {
+            panic!("{ability:?}");
+        };
+        change(e);
+        render_ability(&a.into(), &FaceInfo::default())
+    };
+    let vales = render(&|_| {});
+    assert!(vales.is_ok(), "{vales:?}");
+    let one = render(&|e| match e {
+        Effect::If {
+            cond: Condition::Compare(_, _, n),
+            ..
+        } => *n = Value::c(1),
+        _ => panic!("{e:?}"),
+    });
+    assert_ne!(one, vales);
+    let stays = render(&|e| match e {
+        Effect::If { otherwise, .. } => **otherwise = Effect::Noop,
+        _ => panic!("{e:?}"),
+    });
+    assert_ne!(stays, vales);
+}
+
+#[test]
 fn vesuva_entering_as_lotus_vale_sacrifices_two_lands_or_none() {
     cr!("614.12", "707.5", "118.3");
     interp!("enter-sacrifice-instead-partial");

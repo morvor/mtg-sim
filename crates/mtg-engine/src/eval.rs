@@ -1355,7 +1355,8 @@ impl Game {
         };
         let mut seen: Vec<ObjectId> = Vec::new();
         for h in self.eval_sel(sel, ctx).iter().filter_map(|e| e.object()) {
-            let phased_out = crate::kw::phasing::is_phased_out(self, h);
+            // (As it last existed: it may have left the game while phased out, CR 702.26k.)
+            let phased_out = self.obj(h).phased_out;
             if self.is_live(h) && !phased_out {
                 continue;
             }

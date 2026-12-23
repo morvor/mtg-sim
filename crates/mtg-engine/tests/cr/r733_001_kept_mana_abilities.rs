@@ -6,15 +6,15 @@
 //! cases are in `r733_001_kept_library_actions.rs`.
 
 use crate::r506_common::custom_card;
-use mtg_engine::decision::Decision;
-use mtg_engine::events::Event;
-use mtg_engine::game::EventObserver;
+use crate::r614_audit_common::supported;
+use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::game::GameConfig;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::{ManaCost, ManaType};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
-use std::sync::{Arc, Mutex};
 
 /// The mana in P0's pool, sorted.
 fn pool(t: &TestGame) -> Vec<ManaType> {
@@ -107,49 +107,63 @@ fn each_activation_that_paid_for_a_kept_one_stays() {
 }
 
 #[test]
+fn only_the_activations_that_paid_for_a_kept_one_stay_with_it() {
+    cr!("734.1", "605.3b");
+    interp!("reversal-undoes-mana-abilities");
+    use ManaType::{B, G, U};
+    // The Island's {U} and Phyrexian Altar's {R} and then {G} are in the pool as the Prism's
+    // ability is activated, which draws a card. Its {R} is the one the Giant was sacrificed for.
+    let mut t = TestGame::new(2);
+    insight(&mut t, "Prism");
+    let island = t.lands(P0, "Island", 1)[0];
+    let altar = t.battlefield(P0, "Phyrexian Altar");
+    let text = "{R}, {T}: Add {B}{B}.";
+    let prism = creature(&mut t, "Living Prism", "Prism", text);
+    let [giant, ogre] = ["Hill Giant", "Gray Ogre"].map(|n| t.battlefield(P0, n));
+    let before = t.g.clone();
+    for (sacrificed, color) in [(giant, 3), (ogre, 4)] {
+        t.answer_choose(P0, &[Entity::Object(sacrificed)]);
+        t.answer(P0, DecisionKind::Option, Answer::Index(color));
+    }
+    for source in [island, altar, altar, prism] {
+        t.activate(P0, source, 0, &[]).unwrap();
+    }
+    assert_eq!(pool(&t), [U, B, B, G, G], "{}", t.dump_log());
+    t.g.roll_back(before);
+    assert!(t.in_graveyard(P0, "Hill Giant") && t.on_battlefield(ogre));
+    assert!(t.g.obj(prism).tapped && !t.g.obj(island).tapped);
+    assert_eq!(pool(&t), [B, B, G]);
+    assert_eq!(t.g.reversals.kept_abilities, 2);
+}
+
+#[test]
 fn a_kept_mana_ability_keeps_the_mana_it_made() {
     cr!("734.1");
     interp!("reversal-undoes-mana-abilities");
     // The Archdruid's "{T}: Add {G} for each Elf you control." is activated before or after
-    // the Spawn, an Elf, was sacrificed for {R} (the Spawn's ability is reversed). It isn't
+    // the Spawn, an Elf, is sacrificed for {R} (the Spawn's ability is reversed). It isn't
     // reversed itself: whatever it made in the attempt is what's in the pool, however many
     // Elves there are again now.
-    for spawn_first in [true, false] {
+    for (spawn_first, made) in [(true, 2), (false, 3)] {
         let mut t = TestGame::new(2);
         insight(&mut t, "Druid");
-        let make = |t: &mut TestGame, spawn: bool| match spawn {
-            true => creature(
-                t,
-                "Elf Spawn",
-                "Elf Spawn",
-                "Sacrifice this creature: Add {R}.",
-            ),
-            false => creature(
-                t,
-                "Elf Archdruid",
-                "Elf Druid",
-                "{T}: Add {G} for each Elf you control.",
-            ),
-        };
-        let (a, b) = (make(&mut t, spawn_first), make(&mut t, !spawn_first));
-        let (spawn, druid) = if spawn_first { (a, b) } else { (b, a) };
+        let text = "Sacrifice this creature: Add {R}.";
+        let spawn = creature(&mut t, "Elf Spawn", "Elf Spawn", text);
+        let text = "{T}: Add {G} for each Elf you control.";
+        let druid = creature(&mut t, "Elf Archdruid", "Elf Druid", text);
         t.battlefield(P0, "Elvish Warrior");
-        let made: Arc<Mutex<Vec<usize>>> = Arc::default();
-        let m2 = made.clone();
-        t.g.observer = Some(EventObserver::new(move |_g, ev| {
-            if let Event::ManaAbilityAdded { obj, mana, .. } = ev {
-                if *obj == druid {
-                    m2.lock().unwrap().push(mana.len());
-                }
-            }
-        }));
-        let spell = dragon_toll(&mut t, "{R}{G}", Zone::Hand(P0));
-        try_to_cast(&mut t, spell);
-        let made = made.lock().unwrap().clone();
-        // Once in the attempt, once as it's performed again.
-        assert_eq!(made.len(), 2, "{spawn_first}: {made:?}");
-        assert_eq!(made[0], made[1], "{spawn_first}");
-        assert_eq!(pool(&t), vec![ManaType::G; made[0] + 1], "{spawn_first}");
+        let before = t.g.clone();
+        let order = match spawn_first {
+            true => [spawn, druid],
+            false => [druid, spawn],
+        };
+        for source in order {
+            t.activate(P0, source, 0, &[]).unwrap();
+        }
+        // The Spawn's {R}, the Archdruid's {G}s and Fertile Insight's.
+        assert_eq!(pool(&t).len(), 1 + made + 1, "{spawn_first}");
+        t.g.roll_back(before);
+        assert_eq!(pool(&t), vec![ManaType::G; made + 1], "{spawn_first}");
         assert!(t.on_battlefield(spawn), "{spawn_first}: reversed");
         assert!(t.g.obj(druid).tapped, "{spawn_first}: kept");
         assert_eq!(t.g.reversals.kept_abilities, 1);
@@ -222,6 +236,85 @@ fn a_kept_mana_ability_of_real_cards_asks_nothing_again() {
 }
 
 #[test]
+fn a_kept_mana_ability_uses_what_it_used_not_what_is_back() {
+    cr!("734.1", "601.2h");
+    interp!("reversal-undoes-mana-abilities");
+    // Phyrexian Altar: "Sacrifice a creature: Add one mana of any color." The Bears are
+    // sacrificed first; the Colossus, the one creature left, is then shuffled into its owner's
+    // library. That's the ability that stays, and the Bears are back.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Phyrexian Altar");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    let spell = dragon_toll(&mut t, "{R}{R}", Zone::Hand(P0));
+    try_to_cast(&mut t, spell);
+    assert!(t.on_battlefield(bears), "{}", t.dump_log());
+    let colossus = t.g.current(colossus);
+    assert_eq!(t.zone(colossus), Zone::Library(P0), "{}", t.dump_log());
+    assert_eq!(pool(&t), [ManaType::R]);
+    assert_eq!(t.g.reversals.kept_abilities, 1);
+}
+
+#[test]
+fn a_kept_mana_ability_discards_the_card_another_kept_one_drew() {
+    cr!("734.1", "400.7", "601.2h");
+    interp!("reversal-undoes-mana-abilities");
+    let mut t = TestGame::new(2);
+    insight(&mut t, "creature");
+    creature(&mut t, "Living Pebble", "Construct", "{T}: Add {R}.");
+    let text = "{T}, Discard a card: Add {R}.";
+    let scroll = creature(&mut t, "Living Scroll", "Construct", text);
+    let growth = t.hand(P0, "Giant Growth");
+    let shock = t.library_top(P0, "Shock");
+    // The Shock the Pebble's ability drew is discarded for the Scroll's.
+    t.answer_choose_moved(P0, &[Entity::Object(shock)]);
+    let spell = dragon_toll(&mut t, "{R}{R}", Zone::Hand(P0));
+    let hand = t.hand_size(P0);
+    try_to_cast(&mut t, spell);
+    assert!(t.g.obj(scroll).tapped);
+    assert!(t.in_graveyard(P0, "Shock"), "{}", t.dump_log());
+    assert_eq!(t.zone(growth), Zone::Hand(P0));
+    // (The card drawn for the Scroll's mana.)
+    assert_eq!(t.hand_size(P0), hand + 1);
+    use ManaType::{G, R};
+    assert_eq!(pool(&t), [R, R, G, G]);
+    assert_eq!(t.g.reversals.kept_abilities, 2);
+}
+
+#[test]
+fn a_mana_ability_that_returned_what_a_kept_one_used_stays_alone_with_it() {
+    cr!("734.1", "610.3");
+    interp!("reversal-undoes-mana-abilities");
+    supported("Hostage Taker");
+    // "When this creature enters, exile another target creature or artifact until this creature
+    // leaves the battlefield." Sacrificed for mana, the Taker gives the Colossus back, which is
+    // sacrificed next and shuffled into its owner's library. Without the first ability there's
+    // no Colossus to sacrifice, so both stay; the Forest's is reversed.
+    let mut t = TestGame::new(2);
+    let forest = t.lands(P0, "Forest", 1)[0];
+    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    t.answer_targets(P0, &[Entity::Object(colossus)]);
+    let taker = t.enter(P0, "Hostage Taker");
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.zone(t.g.current(colossus)), Zone::Exile);
+    t.battlefield(P0, "Phyrexian Altar");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.answer_choose(P0, &[Entity::Object(taker)]);
+    t.answer_choose_moved(P0, &[Entity::Object(colossus)]);
+    let spell = dragon_toll(&mut t, "{G}{R}{R}", Zone::Hand(P0));
+    try_to_cast(&mut t, spell);
+    let zone = |id| t.zone(t.g.current(id));
+    assert_eq!(zone(taker), Zone::Graveyard(P0), "{}", t.dump_log());
+    assert_eq!(zone(colossus), Zone::Library(P0), "{}", t.dump_log());
+    assert!(t.on_battlefield(bears) && !t.g.obj(forest).tapped);
+    let log = t.dump_log();
+    assert_eq!(pool(&t), [ManaType::R, ManaType::R], "{log}");
+    assert_eq!(t.g.reversals.kept_abilities, 2);
+}
+
+#[test]
 fn a_spell_cast_from_the_top_of_a_library_goes_back_there_above_what_was_drawn() {
     cr!("734.1", "601.2a", "121.1");
     interp!("reversal-undoes-mana-abilities");
@@ -244,6 +337,75 @@ fn a_spell_cast_from_the_top_of_a_library_goes_back_there_above_what_was_drawn()
     assert_eq!(t.g.library_top(P0), Some(t.g.current(spell)));
     assert_eq!(t.zone(t.g.current(second)), Zone::Hand(P0));
     assert_eq!(t.library_size(P0), size - 1);
+}
+
+#[test]
+fn a_spell_cast_from_between_two_cards_in_a_graveyard_is_back_between_them() {
+    cr!("734.1", "404.2", "702.34a");
+    interp!("reversal-undoes-mana-abilities");
+    // The Pebble's ability is performed again while the spell, which was on the stack then, is
+    // out of the graveyard, whose order doesn't change.
+    let mut t = TestGame::new(2);
+    insight(&mut t, "creature");
+    let pebble = creature(&mut t, "Living Pebble", "Construct", "{T}: Add {R}.");
+    let text = "As an additional cost to cast this spell, sacrifice a Dragon.\n\
+                You gain 1 life.\nFlashback {R}";
+    t.graveyard(P0, "Shock");
+    let spell = custom_card("Dragon Echo", "Instant", None, text);
+    let spell = t.custom(P0, spell, Zone::Graveyard(P0));
+    t.graveyard(P0, "Opt");
+    let before = t.g.player(P0).graveyard.clone();
+    assert_eq!(before.len(), 3);
+    let flashback = CastMethod::Keyword(KeywordKind::Flashback);
+    let r = t.cast(P0, spell).method(flashback).try_go();
+    assert!(r.is_err(), "{r:?}");
+    assert!(t.g.obj(pebble).tapped);
+    assert_eq!(t.g.reversals.kept_abilities, 1);
+    assert_eq!(t.g.player(P0).graveyard, before);
+}
+
+#[test]
+fn what_was_random_about_a_kept_mana_ability_comes_out_the_same() {
+    cr!("734.1", "701.9b", "705.1");
+    interp!("reversal-undoes-mana-abilities");
+    // The Prism's ability isn't reversed, so the card discarded at random for it stays the one
+    // it was, whether the coin flipped before that was for a mana ability that's reversed or for
+    // the one that paid for the Prism's.
+    for seed in 0..6 {
+        for paid_for in [false, true] {
+            let config = GameConfig {
+                seed,
+                ..Default::default()
+            };
+            let mut t = TestGame::with_config(2, config);
+            insight(&mut t, "Prism");
+            let text = "{T}: Flip a coin. Add {R}.";
+            let coin = creature(&mut t, "Living Coin", "Construct", text);
+            let mana = if paid_for { "{R}, " } else { "" };
+            let text = format!("{mana}{{T}}, Discard a card at random: Add {{B}}{{B}}.");
+            let prism = creature(&mut t, "Living Prism", "Prism", &text);
+            for name in ["Shock", "Opt", "Duress", "Cancel", "Fog", "Naturalize"] {
+                t.hand(P0, name);
+            }
+            let before = t.g.clone();
+            if !paid_for {
+                t.activate(P0, coin, 0, &[]).unwrap();
+            }
+            t.activate(P0, prism, 0, &[]).unwrap();
+            assert!(t.g.obj(coin).tapped);
+            let discarded = |t: &TestGame| -> Vec<ObjectId> {
+                let graveyard = t.g.player(P0).graveyard.iter();
+                graveyard.filter_map(|c| t.g.obj(*c).prev).collect()
+            };
+            let first = discarded(&t);
+            assert_eq!(first.len(), 1);
+            t.g.roll_back(before);
+            assert!(t.g.obj(prism).tapped);
+            assert_eq!(t.g.obj(coin).tapped, paid_for);
+            assert_eq!(discarded(&t), first, "seed {seed}, {paid_for}");
+            assert_eq!(t.g.reversals.kept_abilities, 1 + u64::from(paid_for));
+        }
+    }
 }
 
 #[test]
@@ -394,6 +556,46 @@ fn a_kept_mana_abilitys_own_cost_is_paid_with_the_same_halves() {
         assert!(lands.iter().all(|l| t.g.obj(*l).tapped), "{row}");
         let kept = t.g.reversals.kept_abilities as usize;
         assert_eq!(kept, 1 + lands.len(), "{row}");
+    }
+}
+
+#[test]
+fn a_kept_mana_ability_that_needs_what_an_earlier_one_did_keeps_it_too() {
+    cr!("734.1", "602.5");
+    interp!("reversal-undoes-mana-abilities");
+    use ManaType::{B, G, R};
+    // The Cairn's ability drew a card, so it isn't reversed. Without the Spawn's it couldn't
+    // have been activated, or would have drawn nothing, though no mana of the Spawn's was spent
+    // on it and it used nothing that one made: the Spawn's, and the Forest's activated before
+    // them, stay too.
+    let rows = [
+        ("a card", " Activate only if a creature died this turn."),
+        ("a card for each creature that died this turn", ""),
+    ];
+    for (drawn, condition) in rows {
+        let mut t = TestGame::new(2);
+        let text = format!(
+            "Whenever you tap a creature for mana, add an additional {{G}} and draw {drawn}."
+        );
+        let insight = custom_card("Fertile Insight", "Enchantment", None, &text);
+        t.custom(P0, insight, Zone::Battlefield);
+        let text = "Sacrifice this creature: Add {R}.";
+        let spawn = creature(&mut t, "Elf Spawn", "Elf Spawn", text);
+        let text = format!("{{T}}: Add {{B}}.{condition}");
+        let cairn = creature(&mut t, "Living Cairn", "Construct", &text);
+        let [forest, later] = [0, 1].map(|_| t.lands(P0, "Forest", 1)[0]);
+        let hand = t.hand_size(P0);
+        let before = t.g.clone();
+        for source in [forest, spawn, cairn, later] {
+            t.activate(P0, source, 0, &[]).unwrap();
+        }
+        t.g.roll_back(before);
+        assert_eq!(t.hand_size(P0), hand + 1, "{drawn}: {}", t.dump_log());
+        assert!(t.in_graveyard(P0, "Elf Spawn"), "{drawn}");
+        assert!(t.g.obj(cairn).tapped && t.g.obj(forest).tapped, "{drawn}");
+        assert!(!t.g.obj(later).tapped, "{drawn}");
+        assert_eq!(pool(&t), [B, R, G, G], "{drawn}");
+        assert_eq!(t.g.reversals.kept_abilities, 3, "{drawn}");
     }
 }
 

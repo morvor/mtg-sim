@@ -356,8 +356,9 @@ fn liberated_livestocks_auras_enter_at_once_and_none_is_picked_twice() {
 
 #[test]
 fn buzzcrushers_lands_are_all_chosen_before_any_is_destroyed() {
-    cr!("608.2f", "701.8a");
+    cr!("608.2f", "701.8a", "608.2d", "702.12b");
     interp!("choices-for-each-player-made-in-turn");
+    interp!("chosen-permanents-to-destroy-can-be-destroyed");
     supported("Krenko's Buzzcrusher");
     fn nonbasics(g: &Game) -> usize {
         g.permanents()
@@ -369,14 +370,26 @@ fn buzzcrushers_lands_are_all_chosen_before_any_is_destroyed() {
         t.battlefield(P1, "Wasteland"),
         t.battlefield(P2, "Strip Mine"),
     ];
+    // A nonbasic land too, but one that can't be destroyed: it isn't offered.
+    let citadel = t.battlefield(P2, "Darksteel Citadel");
     for l in lands {
         t.answer_choose(P0, &[o(l)]);
     }
     let seen = watch(&mut t, P0, is_choose, nonbasics);
+    let from = t.asked().len();
     t.enter(P0, "Krenko's Buzzcrusher");
     t.resolve_all();
-    assert_eq!(*seen.lock().unwrap(), [2, 2]);
+    assert_eq!(*seen.lock().unwrap(), [3, 3]);
     assert!(t.in_graveyard(P1, "Wasteland") && t.in_graveyard(P2, "Strip Mine"));
+    assert!(t.on_battlefield(citadel));
+    let offered = asked_since(&t, from)
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates),
+            _ => None,
+        });
+    let offered: Vec<Vec<Entity>> = offered.collect();
+    assert_eq!(offered, lands.map(|l| vec![o(l)]));
 }
 
 #[test]

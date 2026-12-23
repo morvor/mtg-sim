@@ -404,15 +404,21 @@ fn perform_alike(g: &mut Game, r: &mut Replay, a: &ManaActivation) -> bool {
     let mut cast = Vec::new();
     let mut gone = Vec::new();
     for e in &r.events[..a.span(r.start, r.events.len()).start] {
-        if let Event::ZoneChange { old, to, .. } = e {
-            let Some(o) = r.map(g, *old) else {
-                continue;
-            };
-            if *to == Zone::Stack {
-                cast.push(o);
-            } else if g.obj(o).zone == Zone::Battlefield {
-                gone.push(o);
-            }
+        let Event::ZoneChange {
+            old, new, from, to, ..
+        } = e
+        else {
+            continue;
+        };
+        let now = |o: &ObjectId| r.map(g, *o);
+        if *to == Zone::Stack {
+            cast.extend(now(old));
+        }
+        if *from == Zone::Battlefield {
+            gone.extend(now(old).filter(|o| g.obj(*o).zone == Zone::Battlefield));
+        }
+        if *to == Zone::Battlefield {
+            gone.retain(|o| Some(*o) != now(new));
         }
     }
     let from = crate::kept_mana_abilities::position(g);

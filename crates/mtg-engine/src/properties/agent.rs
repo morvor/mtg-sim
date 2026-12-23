@@ -43,6 +43,8 @@ pub struct Recorder {
     /// Of those, the reversals that kept library actions (CR 734.1), which are checked
     /// for what they must undo only (see [`undone_difference`]).
     pub rollbacks_keeping_library_actions: u64,
+    /// Of those, the ones that kept mana abilities whole (`kept_mana_abilities`).
+    pub rollbacks_keeping_mana_abilities: u64,
     pub violations: Vec<String>,
 }
 
@@ -97,6 +99,8 @@ impl Recorder {
                         // CR 734.1: the library actions stay, and what they cause (a
                         // triggered ability, a token ceasing to exist) follows.
                         self.rollbacks_keeping_library_actions += 1;
+                        let kept = |g: &Game| g.reversals.kept_abilities;
+                        self.rollbacks_keeping_mana_abilities += u64::from(kept(g) > kept(&before));
                         if let Some(d) = undone_difference(&before, g) {
                             self.violations.push(format!(
                                 "turn {}: an action of player {} was reversed keeping its \

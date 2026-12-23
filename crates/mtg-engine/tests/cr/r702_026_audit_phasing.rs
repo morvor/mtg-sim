@@ -808,6 +808,101 @@ fn a_creature_that_blocked_a_source_that_phased_out_is_still_a_legal_target() {
 }
 
 #[test]
+fn a_creature_that_phased_out_was_attacking_whom_it_attacked() {
+    cr!("608.2h", "702.26b", "506.4", "603.4");
+    interp!("phased-out-source-still-acts");
+    ruling!(
+        "Mangara, the Diplomat",
+        "If some of the attacking creatures leave the battlefield while Mangara's triggered ability is on the stack, use the player or planeswalker they were attacking before they left"
+    );
+    supported("Mangara, the Diplomat");
+    // "Whenever an opponent attacks with creatures, if two or more of those creatures are
+    // attacking you and/or planeswalkers you control, draw a card." One of the two phases out in
+    // response; or it was removed from combat first, and wasn't attacking as it last existed.
+    for removed_first in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Mangara, the Diplomat");
+        let jace = t.battlefield(P1, "Jace Beleren");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.set_step(P0, Step::BeginningOfCombat);
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![
+                (bears, Entity::Object(jace)),
+                (giant, Entity::Player(P1)),
+            ]),
+        );
+        t.advance_to(P0, Step::DeclareAttackers);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        if removed_first {
+            mtg_engine::combat::remove_from_combat(&mut t.g, bears);
+        }
+        ripple(&mut t, P1, bears);
+        let hand = t.hand_size(P1);
+        t.resolve_all();
+        let drawn = usize::from(!removed_first);
+        assert_eq!(t.hand_size(P1), hand + drawn, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn permanents_that_phased_out_together_are_what_they_were_together() {
+    cr!("608.2h", "702.26b", "113.7a");
+    interp!("phased-out-source-still-acts");
+    supported("Teferi's Protection");
+    // "... All permanents you control phase out. ...", in response to the ability of Spikeshot
+    // Elder, 2/2 with Glorious Anthem: both phase out at once, so the Elder last existed as a
+    // 2/2, whichever of them has been on the battlefield longer.
+    for anthem_first in [true, false] {
+        let mut t = TestGame::new(2);
+        let names = match anthem_first {
+            true => ["Glorious Anthem", "Spikeshot Elder"],
+            false => ["Spikeshot Elder", "Glorious Anthem"],
+        };
+        let ids = names.map(|n| t.battlefield(P0, n));
+        let elder = ids[usize::from(anthem_first)];
+        t.lands(P0, "Mountain", 3);
+        t.activate(P0, elder, 0, &[Entity::Player(P1)])
+            .expect("ability");
+        t.lands(P0, "Plains", 3);
+        let protection = t.hand(P0, "Teferi's Protection");
+        t.cast(P0, protection).go();
+        t.resolve();
+        assert!(ids.iter().all(|id| phased_out(&t, *id)));
+        t.resolve_all();
+        assert_eq!(t.life(P1), 18, "{anthem_first}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_phased_out_source_that_left_the_game_is_what_it_was_as_it_phased_out() {
+    cr!("608.2h", "702.26b", "702.26k", "800.4a");
+    interp!("phased-out-source-still-acts");
+    supported("Valduk, Keeper of the Flame");
+    // P0 controls P1's Valduk with Control Magic, and it's equipped. P0's ability "for each Aura
+    // and Equipment attached to Valduk, create a 3/1 ..." is on the stack as Valduk phases out,
+    // with both; then P1 leaves the game, and Valduk with them.
+    let mut t = TestGame::new(3);
+    let valduk = t.battlefield(P1, "Valduk, Keeper of the Flame");
+    for name in ["Control Magic", "Bonesplitter"] {
+        let a = t.battlefield(P0, name);
+        attach(&mut t, a, valduk);
+    }
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    ripple(&mut t, P2, valduk);
+    t.g.lose_game(P1);
+    assert!(!t.on_battlefield(valduk), "{}", t.dump_log());
+    t.resolve_all();
+    let tokens = t.g.permanents().filter(|x| x.is_token()).count();
+    assert_eq!(tokens, 2, "{}", t.dump_log());
+}
+
+#[test]
 fn equipment_that_phased_out_with_its_source_gave_it_deathtouch() {
     cr!("702.2e", "702.15c", "702.26g");
     interp!("phased-out-source-still-acts");

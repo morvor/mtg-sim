@@ -155,7 +155,7 @@ fn reversals_that_keep_mana_abilities_undo_everything_else() {
     for seed in 1..=40 {
         let s = mana_abilities_that_stay(seed);
         let r = rollback_identity(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
-        kept += r.rollbacks_keeping_library_actions;
+        kept += r.rollbacks_keeping_mana_abilities;
         if kept >= 20 {
             return;
         }
