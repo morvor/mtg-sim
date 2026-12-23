@@ -101,7 +101,49 @@ pub fn check_tok(t: &TestGame, id: ObjectId, k: &Tok) {
     }
 }
 
-/// `p`'s tokens whose first subtype is `k`'s: asserts there are `n`, each exactly `k`.
+/// Shows that the keywords `ks` of the token `id` work, each on a copy of the game (prowess,
+/// toxic, decayed and firebending are shown by the cases that create such tokens).
+fn keywords_work(t: &mut TestGame, id: ObjectId, ks: &[K]) {
+    // On its controller's turn, nothing keeping it from attacking but its own abilities.
+    fn ready_to_attack(t: &mut TestGame, id: ObjectId) -> PlayerId {
+        let p = t.obj_now(id).controller;
+        t.g.combat = None;
+        t.set_step(p, Step::PrecombatMain);
+        let o = &mut t.g.objects[id.0 as usize];
+        (o.tapped, o.summoning_sick) = (false, false);
+        t.g.dirty = true;
+        p
+    }
+    for k in ks {
+        match k {
+            K::Prowess | K::Toxic | K::Decayed | K::Firebending => {}
+            K::Defender => trial(t, |t| {
+                let p = ready_to_attack(t, id);
+                let other = t.battlefield(p, "Grizzly Bears");
+                t.g.recompute();
+                assert!(t.g.can_attack(other) && !t.g.can_attack(id), "defender");
+            }),
+            // It can't attack, but it blocks a creature with flying.
+            K::Flying if ks.contains(&K::Defender) => trial(t, |t| {
+                let p = ready_to_attack(t, id);
+                let foe = if p == P0 { P1 } else { P0 };
+                let ground = t.battlefield(p, "Grizzly Bears");
+                let air = t.battlefield(foe, "Air Elemental");
+                t.set_step(foe, Step::PrecombatMain);
+                declare(t, &[(air, pl(p))]);
+                t.advance_to(foe, Step::DeclareAttackers);
+                assert!(
+                    t.g.can_block(id, air) && !t.g.can_block(ground, air),
+                    "flying"
+                );
+            }),
+            _ => works(t, id, &[*k]),
+        }
+    }
+}
+
+/// `p`'s tokens whose first subtype is `k`'s: asserts there are `n`, each exactly `k`, with
+/// keywords that work.
 pub fn toks(t: &mut TestGame, p: PlayerId, n: usize, k: Tok) -> Vec<ObjectId> {
     t.g.recompute();
     let ts: Vec<ObjectId> = all_tokens(t, p)
@@ -111,6 +153,9 @@ pub fn toks(t: &mut TestGame, p: PlayerId, n: usize, k: Tok) -> Vec<ObjectId> {
     assert_eq!(ts.len(), n, "{p:?}'s {} tokens", k.subs[0]);
     for id in &ts {
         check_tok(t, *id, &k);
+    }
+    if let Some(id) = ts.first() {
+        keywords_work(t, *id, k.kws);
     }
     ts
 }
@@ -495,11 +540,13 @@ fn a_token_with_an_ability_or_a_group_pump() {
         ("Hire a Crew", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_resolve(t, P0, n, &[]);
             assert_eq!(ntok(t, P0), 1);
             // The token is there when the pump is applied.
             let v = toks(t, P0, 1, tok(&["Villain"], (3, 1), &[Black], &[K::Menace]))[0];
             assert_eq!(pt(t, b), (3, 2));
+            crewed_later(t, copter);
             assert_eq!(pt(t, theirs), (2, 2), "creatures you control");
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(pt(t, late), (2, 2), "not there when it resolved");

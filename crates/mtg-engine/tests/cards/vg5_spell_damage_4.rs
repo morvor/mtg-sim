@@ -616,7 +616,7 @@ fn damage_by_choice_chance_or_trigger() {
             t.clear_answers();
             t.resolve_all();
             assert!(!tapped(t, w) && tapped(t, other), "untapped");
-            assert!(kw(t, w, K::Reach) && kw(t, w, K::Hexproof));
+            works(t, w, &[K::Reach, K::Hexproof]);
             assert!(!kw(t, other, K::Reach) && !kw(t, other, K::Hexproof));
             t.cast(P1, shock).target(pl(P0)).go();
             let ch = target_choices(t, P1).pop().expect("Shock's target");

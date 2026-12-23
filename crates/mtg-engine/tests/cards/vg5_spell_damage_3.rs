@@ -320,9 +320,11 @@ fn modal_damage_or_pump_or_tap() {
             cr!("701.26a", "615.7");
             let d = dummies(t);
             let mine = t.battlefield(P0, "Craw Wurm");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[0], &[]);
             chose_modes(t, 3, 1, &[0, 1, 2]);
             assert_eq!((pt(t, d.0), pt(t, mine)), ((7, 9), (4, 4)));
+            crewed_later(t, copter);
             let late = t.battlefield(P1, "Hill Giant");
             assert_eq!(pt(t, late), (3, 3), "it wasn't there");
             assert!(!tapped(t, d.0) && !tapped(t, mine));
@@ -350,6 +352,7 @@ fn modal_damage_or_pump_or_tap() {
             cr!("120.3a", "120.3c");
             let d = dummies(t);
             let mine = t.battlefield(P0, "Craw Wurm");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             // A creature P1 owns and P0 controls goes to P1's library.
             let stolen = t.battlefield(P1, "Hill Giant");
             t.g.objects[stolen.0 as usize].base_controller = P0;
@@ -375,6 +378,8 @@ fn modal_damage_or_pump_or_tap() {
             cast_modes(t, n, &[2], &[]);
             assert_eq!((pt(t, mine), pt(t, d.0)), ((7, 5), (9, 9)));
             assert!(kw(t, mine, K::Lifelink) && !kw(t, d.0, K::Lifelink));
+            assert!(!kw(t, copter, K::Lifelink), "not a creature");
+            crewed_later(t, copter);
             let late = t.battlefield(P0, "Hill Giant");
             assert_eq!(pt(t, late), (3, 3), "it wasn't there");
             assert!(!kw(t, late, K::Lifelink));
@@ -492,10 +497,14 @@ fn both_modes() {
                 )
             };
             let (v, w, b, _) = setup(t);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[0], &[]);
             chose_modes(t, 2, 2, &[0, 1]);
             assert_eq!((pt(t, v), pt(t, w)), ((4, 2), (7, 4)));
             assert_eq!((pt(t, b), damage(t, b)), ((9, 9), 0));
+            let late = t.battlefield(P0, "Craw Wurm");
+            assert_eq!(pt(t, late), (6, 4), "it wasn't there");
+            crewed_later(t, copter);
             after_turn(t);
             assert_eq!((pt(t, v), pt(t, w)), ((3, 2), (6, 4)));
             *t = TestGame::new(2);

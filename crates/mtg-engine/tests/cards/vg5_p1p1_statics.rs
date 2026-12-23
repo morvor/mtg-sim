@@ -29,9 +29,14 @@ fn acts(t: &mut TestGame, id: ObjectId) -> usize {
         .count()
 }
 
-/// Asserts that `id` has exactly `n` +1/+1 counters and this power and toughness.
+/// Asserts that `id` has exactly `n` +1/+1 counters and this power and toughness, and that
+/// another creature entering with it on the battlefield has none.
 fn has_n(t: &mut TestGame, id: ObjectId, n: u32, want: (i32, i32)) {
     assert_eq!((plus(t, id), pt(t, id)), (n, want));
+    trial(t, |t| {
+        let c = t.enter(P0, "Grizzly Bears");
+        assert_eq!((plus(t, c), pt(t, c)), (0, (2, 2)), "only this creature");
+    });
 }
 
 #[test]
@@ -241,14 +246,17 @@ fn countered_have(t: &mut TestGame, name: &str, k: KeywordKind, other: bool) {
     let plain = t.battlefield(P0, "Grizzly Bears");
     let wrong = t.battlefield(P0, "Hill Giant");
     let theirs = t.battlefield(P1, "Grizzly Bears");
+    let rock = t.battlefield(P0, "Voltaic Key");
     assert!(!kw(t, c, k), "no counter yet");
     put(t, c, "+1/+1", 1);
     put(t, wrong, "-1/-1", 1);
     put(t, theirs, "+1/+1", 1);
-    assert!(kw(t, c, k));
+    put(t, rock, "+1/+1", 1);
+    works(t, c, &[k]);
     assert!(!kw(t, plain, k), "no counter");
     assert!(!kw(t, wrong, k), "another kind of counter");
     assert!(!kw(t, theirs, k), "an opponent's creature");
+    assert!(!kw(t, rock, k), "not a creature");
     // `name` itself: another instance of the keyword, unless it says "other".
     t.g.recompute();
     assert_eq!(t.obj_now(src).chars.keyword_count(k), printed);
@@ -338,7 +346,7 @@ fn creatures_with_counters_have_keywords() {
             put(t, v, "charge", 4);
             assert!(!kw(t, v, K::Menace) && !kw(t, v, K::Lifelink), "three");
             put(t, v, "+1/+1", 1);
-            assert!(kw(t, v, K::Menace) && kw(t, v, K::Lifelink), "four");
+            works(t, v, &[K::Menace, K::Lifelink]);
             put(t, v, "+1/+1", 1);
             assert!(kw(t, v, K::Menace) && kw(t, v, K::Lifelink), "or more");
             assert!(!kw(t, b, K::Menace) && !kw(t, b, K::Lifelink));
@@ -378,7 +386,8 @@ fn creatures_with_counters_have_keywords() {
             assert_eq!(plus(t, b), 1);
             assert!(!kw(t, c, K::Flying) && !kw(t, b, K::Flying));
             cast_resolve(t, P0, "Battlegrowth", &[obj(c)]);
-            assert!(kw(t, c, K::Flying) && !kw(t, b, K::Flying));
+            works(t, c, &[K::Flying]);
+            assert!(!kw(t, b, K::Flying));
             // Even after the counters are gone, but only this turn.
             let left = plus(t, c);
             t.g.remove_counters(obj(c), "+1/+1", left);
@@ -771,6 +780,7 @@ fn costs_reduced_by_counters() {
                 t.resolve_all();
                 assert_eq!(t.obj_now(e).attached_to, Some(obj(b.other)));
                 assert_eq!(pt(t, b.other), (before.0 + 2, before.1 + 1));
+                assert_eq!(pt(t, b.mine), (5, 5), "only the equipped creature");
             }
         }),
     ]);

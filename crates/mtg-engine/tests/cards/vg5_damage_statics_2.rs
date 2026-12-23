@@ -82,8 +82,10 @@ fn vg5_granted_combat_damage_triggers_auras() {
             );
             let setup = |t: &mut TestGame| {
                 let c = t.battlefield(P0, "Hill Giant");
+                t.battlefield(P0, "Hill Giant");
                 let aura = on(t, n, c);
                 assert_eq!(pt(t, c), (4, 4));
+                alone(t, c);
                 let [bolt, sorcery, creature] =
                     ["Incinerate", "Divination", "Grizzly Bears"].map(|x| t.graveyard(P0, x));
                 let theirs = t.graveyard(P1, "Incinerate");

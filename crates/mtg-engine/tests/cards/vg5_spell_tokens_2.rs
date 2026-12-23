@@ -429,7 +429,7 @@ fn tokens_with_counters() {
             assert_eq!(t.counters(land, "+1/+1"), 4, "two Foods, twice");
             assert_eq!(pt(t, land), (4, 4), "a 0/0 with four counters");
             assert!(is_a(t, land, CardType::Creature) && is_a(t, land, CardType::Land));
-            assert!(kw(t, land, K::Haste));
+            works(t, land, &[K::Haste]);
             assert!(t.obj_now(land).chars.has_subtype("Forest"));
             ruling!(
                 "Bumi's Feast Lecture",
@@ -481,7 +481,7 @@ fn a_role_token_on_target_creature_you_control() {
                 assert_eq!(ntok(t, P0), 1);
                 roles.push(role(t, "Monster", b));
                 assert_eq!(pt(t, b), (3, 3));
-                assert!(kw(t, b, K::Trample));
+                works(t, b, &[K::Trample]);
             }
             ruling!(
                 "Ferocious Werefox // Guard Change",

@@ -235,6 +235,10 @@ fn vg5_granted_damage_abilities_conditional() {
             t.g.move_object(cards[0], Zone::Exile, events::MoveCause::Effect, None);
             t.resolve_all();
             assert_eq!(damage(t, wurm), 3);
+            // With threshold again, another creature entering doesn't have it.
+            fill(t, P0, 1);
+            etb(t, P0, "Grizzly Bears");
+            assert_eq!(target_choices(t, P0).len(), 1, "this creature");
             // Six cards, and seven in P1's graveyard: nothing triggers, and reaching seven
             // later is too late.
             let mut t = TestGame::new(2);
@@ -318,8 +322,10 @@ fn vg5_granted_damage_abilities_conditional() {
             let c = t.battlefield(P0, n);
             let wurm = t.battlefield(P1, "Ancient Brontodon");
             let axe = t.battlefield(P1, "Bonesplitter");
+            t.battlefield(P0, "Hill Giant");
             let state = |t: &mut TestGame| {
                 let p = pt(t, c);
+                alone(t, c);
                 (p, has_act(t, c, "1 damage"), has_act(t, c, "3 damage"))
             };
             assert_eq!(state(t), ((2, 2), false, false), "level 0");

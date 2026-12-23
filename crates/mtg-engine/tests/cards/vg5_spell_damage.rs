@@ -639,14 +639,15 @@ fn damage_to_each() {
             let w = t.battlefield(P1, "Craw Wurm");
             let mine = t.battlefield(P0, "Craw Wurm");
             let f = t.battlefield(P1, "Sky Ruin Drake");
+            let pw = t.battlefield(P1, "Karn Liberated");
             for id in [g, w, f] {
                 shield(t, P1, id);
             }
             cast_resolve(t, P0, n, &[]);
             assert!(!t.on_battlefield(g), "can't be regenerated");
             assert_eq!(
-                hurts(t, &[obj(w), obj(mine), obj(f), pl(P0), pl(P1)]),
-                vec![3, 3, 0, 3, 3]
+                hurts(t, &[obj(w), obj(mine), obj(f), obj(pw), pl(P0), pl(P1)]),
+                vec![3, 3, 0, 0, 3, 3]
             );
             kill(t, w);
             assert!(!t.on_battlefield(w), "nor later this turn");
@@ -746,6 +747,7 @@ fn damage_to_a_creature_with_a_condition() {
             let a = t.battlefield(P0, "Llanowar Elves");
             let b = t.battlefield(P0, "Craw Wurm");
             let rock = t.battlefield(P1, "Sol Ring");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             t.g.deal_damage(theirs, obj(g), 1, false);
             t.settle();
             cast_resolve(t, P0, n, &[obj(g)]);
@@ -756,9 +758,12 @@ fn damage_to_a_creature_with_a_condition() {
                 ((4, 1), (9, 4)),
                 "2 was lethal: 3 excess"
             );
-            assert!(kw(t, a, K::Trample) && kw(t, b, K::Trample));
+            works(t, a, &[K::Trample]);
+            works(t, b, &[K::Trample]);
             assert_eq!(pt(t, theirs), (6, 4), "you control");
             assert!(!kw(t, theirs, K::Trample));
+            assert!(!kw(t, copter, K::Trample), "not a creature");
+            crewed_later(t, copter);
             let late = t.battlefield(P0, "Llanowar Elves");
             assert_eq!(pt(t, late), (1, 1), "came later");
             assert!(!kw(t, late, K::Trample));

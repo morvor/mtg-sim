@@ -627,6 +627,7 @@ fn steal_and_create() {
                 assert_eq!(kw(t, x, K::Haste), yes);
                 assert_eq!(kw(t, x, K::Trample), yes);
             }
+            works(t, b, &[K::Haste, K::Trample]);
             swing(t, &[(a, pl(P1))], &[]);
             assert_eq!(t.life(P1), 17, "haste");
             after_turn(t);
@@ -778,7 +779,8 @@ fn a_creature_changed_and_a_token() {
             cast_resolve(t, P0, n, &[obj(b)]);
             offers(t, &[obj(b), obj(theirs)], &[obj(ring)]);
             assert_eq!((pt(t, b), pt(t, theirs)), ((3, 4), (2, 2)));
-            assert!(kw(t, b, K::Deathtouch) && !kw(t, theirs, K::Deathtouch));
+            works(t, b, &[K::Deathtouch]);
+            assert!(!kw(t, theirs, K::Deathtouch));
             assert_eq!(ntok(t, P0), 1);
             let f = predefined(t, P0, 1, "Food")[0];
             after_turn(t);

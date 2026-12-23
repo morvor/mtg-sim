@@ -66,7 +66,7 @@ fn tokens_with_damage_or_costs() {
             assert_eq!(untapped_lands(t, P0), 0);
             t.resolve_all();
             let s = made(t, 1, "Spirit", (2, 2), &[White]);
-            assert!(kw(t, s[0], K::Flying));
+            works(t, s[0], &[K::Flying]);
             // P1's Shock at P0, with this many other lands: paid for, not paid for though
             // P1 could, and P1 can't.
             for (lands, pays, life) in [(2, true, 18), (2, false, 20), (1, true, 20)] {
@@ -290,7 +290,7 @@ fn choose_damage_or_tokens() {
             let e = made(t, 1, "Elemental", (3, 3), &[Blue, Red]);
             assert!(t.g.can_attack(e[0]), "haste");
             until_eot(t, e[0], b.mine, &[K::Haste]);
-            assert!(kw(t, e[0], K::Flying), "not only this turn");
+            works(t, e[0], &[K::Flying]); // not only this turn
         }),
         // "Choose one — • Mardu Charm deals 4 damage to target creature. • Create two 1/1
         // white Warrior creature tokens. They gain first strike until end of turn. • Target
@@ -374,11 +374,14 @@ fn choose_damage_or_tokens() {
             by_creatures_you_control(t, n);
             *t = TestGame::new(2);
             let b = board(t);
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             cast_modes(t, n, &[1], &[]);
+            crewed_later(t, copter);
             let late = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((pt(t, b.mine), pt(t, b.other)), ((3, 3), (4, 4)));
             assert_eq!((pt(t, b.theirs), pt(t, late)), ((3, 3), (2, 2)));
             assert!(kw(t, b.other, K::Trample) && !kw(t, late, K::Trample));
+            assert!(!kw(t, b.rock, K::Trample), "not a creature");
             assert!(all_tokens(t, P0).is_empty());
             until_eot(t, b.mine, b.theirs, &[K::Trample]);
             assert_eq!((pt(t, b.mine), pt(t, b.other)), ((2, 2), (3, 3)));
