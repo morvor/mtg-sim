@@ -11,6 +11,7 @@ use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
+use rand::SeedableRng;
 
 /// Where the cards not taken go.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,7 +155,7 @@ pub fn look_by(
     t: &mut TestGame,
     l: &Look,
     take: &[usize],
-    cast: impl FnOnce(&mut TestGame),
+    cast: impl Fn(&mut TestGame),
 ) -> Vec<ObjectId> {
     assert!(l.cards.len() > l.n, "a card past those looked at");
     let ids = stack(t, P0, l.cards);
@@ -170,6 +171,21 @@ pub fn look_by(
     t.answer_choose(P0, &es);
     if matches!(l.rest, Rest::BottomAny | Rest::TopAny) {
         reverse_order(t, P0, rest.len());
+    }
+    if l.rest == Rest::BottomRandom && rest.len() > 1 {
+        // In a random order: with other random numbers, in another one.
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..12 {
+            trial(t, |t| {
+                t.g.rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
+                t.answer_choose(P0, &es);
+                cast(t);
+                let bottom = bottom_n(t, P0, rest.len());
+                let place = |c: &ObjectId| bottom.iter().position(|b| *b == t.g.current(*c));
+                seen.insert(rest.iter().map(place).collect::<Vec<_>>());
+            });
+        }
+        assert!(seen.len() > 1, "always in the same order");
     }
     cast(t);
     // The choice: P0's, among exactly the cards `yes`.
@@ -757,6 +773,7 @@ fn vg5_look_onto_the_battlefield() {
             let ids = look(t, n, &l, &[1, 5]);
             for (i, loyalty) in [(1, 4), (5, 3)] {
                 assert_eq!(t.obj_now(ids[i]).controller, P0);
+                assert!(!tapped(t, ids[i]));
                 assert_eq!(t.counters(ids[i], "loyalty"), loyalty);
             }
             *t = TestGame::new(2);

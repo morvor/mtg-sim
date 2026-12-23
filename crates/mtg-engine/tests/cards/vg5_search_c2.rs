@@ -257,8 +257,9 @@ fn vg5_tutors_onto_the_top_of_the_library() {
 }
 
 /// The search P0 was asked to make offered the whole library as it was (`all`) and
-/// `lo`–`hi` cards of it.
+/// `lo`–`hi` cards of it; it wasn't optional.
 fn sought_any(t: &TestGame, all: &[ObjectId], lo: u32, hi: u32) {
+    searches_as_told(t);
     let (mut offered, a, b) = searches(t).pop().expect("no search was asked");
     let mut all = all.to_vec();
     offered.sort();
@@ -648,11 +649,13 @@ fn vg5_vraskas_scorn_searches_library_and_or_graveyard() {
         cast_resolve(t, P0, n, &[pl(P2)]);
         offers(t, &[pl(P1), pl(P2)], &[pl(P0)]);
         assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (20, 20, 16));
-        let (mut o, _, max) = searches(t).pop().unwrap();
+        let (mut o, min, max) = searches(t).pop().unwrap();
         o.sort();
         let mut want = vec![l, g];
         want.sort();
-        assert_eq!((o, max), (want, 1));
+        // The library's needn't be found, and the player may say so for both.
+        interp!("graveyard-match-must-be-found");
+        assert_eq!((o, min, max), (want, 0, 1));
         went(t, l, To::Hand);
         assert_eq!(t.zone(g), Zone::Graveyard(P0));
         assert_eq!(revealed(t), vec![SCHEMING]);
@@ -695,12 +698,13 @@ fn vg5_vraskas_scorn_searches_library_and_or_graveyard() {
     })]);
 }
 
-/// As in `vg5_search_c::bug_verdant_crescendo_must_find_the_card_in_the_graveyard`: a player
-/// who chose to search their graveyard must find the named card there, as a graveyard isn't a
-/// hidden zone (CR 701.23b).
+/// As in `vg5_search_c::verdant_crescendo_must_find_the_card_in_the_graveyard`: a player who
+/// chose to search only their graveyard must find the named card there, as a graveyard isn't
+/// a hidden zone (CR 701.23b).
 #[test]
-fn bug_vraskas_scorn_must_find_the_card_in_the_graveyard() {
+fn vraskas_scorn_must_find_the_card_in_the_graveyard() {
     cr!("701.23b", "400.2");
+    interp!("graveyard-match-must-be-found");
     let mut t = TestGame::new(2);
     let g = t.graveyard(P0, SCHEMING);
     lib(&mut t, &[SCHEMING]);
@@ -716,7 +720,7 @@ fn bug_vraskas_scorn_must_find_the_card_in_the_graveyard() {
 /// so P0 mustn't be told that up to three may be ("The player can't choose an option that's
 /// illegal", CR 608.2d).
 #[test]
-fn bug_different_names_bound_how_many_cards_can_be_found() {
+fn different_names_bound_how_many_cards_can_be_found() {
     cr!("201.2b", "608.2d");
     for (n, c) in [
         ("Deathbellow War Cry", "Felhide Minotaur"),
@@ -729,5 +733,23 @@ fn bug_different_names_bound_how_many_cards_can_be_found() {
         assert_ne!(t.zone(l[1]), Zone::Library(P0));
         assert_eq!(t.zone(l[0]), Zone::Library(P0));
         sought(&t, &l, 1);
+    }
+    // Two names: two cards at most, and of an answer of all three, the first of each name.
+    interp!("together-choice-completed-by-the-player");
+    for (n, c, other) in [
+        (
+            "Deathbellow War Cry",
+            "Felhide Minotaur",
+            "Minotaur Abomination",
+        ),
+        ("Three Dreams", "Pacifism", "Holy Strength"),
+    ] {
+        let mut t = TestGame::new(2);
+        let l = lib(&mut t, &[c, other, c]);
+        t.answer_choose(P0, &[obj(l[2]), obj(l[0]), obj(l[1])]);
+        cast_resolve(&mut t, P0, n, &[]);
+        let found = [0, 1, 2].map(|i| t.zone(l[i]) != Zone::Library(P0));
+        assert_eq!(found, [false, true, true], "{n}");
+        sought(&t, &l, 2);
     }
 }

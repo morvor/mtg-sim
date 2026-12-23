@@ -10,6 +10,7 @@ use super::vg5_common::*;
 use super::vg5_return_b::*;
 use super::vg5_return_b2::*;
 use super::vg5_search_b::*;
+use super::vg5_search_c::searches_as_told;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
@@ -125,9 +126,9 @@ fn search_for_any_cards() {
             );
             t.answer_choose(P0, &[obj(side2)]);
             cast_modes(t, n, &[1], &[]);
-            let (o, _, hi) = last_choice(t, P0);
+            let (o, lo, hi) = last_choice(t, P0);
             same_set(&o, &objs(&[side, side2]), "cards you own outside the game");
-            assert_eq!(hi, 1);
+            assert_eq!((lo, hi), (1, 1), "it isn't a search: a card must be chosen");
             moved(t, &[side2], Zone::Hand(P0));
             stayed(t, &[side]);
             assert_eq!(shuffles(t, P0), 1, "only the chosen mode");
@@ -314,6 +315,8 @@ fn both_zones(t: &mut TestGame, p: PlayerId, library: bool, take: &[ObjectId]) {
 #[test]
 fn search_your_library_and_or_graveyard() {
     cr!("608.2c", "701.23a", "701.23b", "701.24a", "201.2a");
+    // With only their graveyard searched, a player must find a card there that matches.
+    interp!("graveyard-match-must-be-found");
     cases(&[
         // "This spell costs {2} less to cast if a creature left the battlefield under your
         // control this turn. / Search your library and/or graveyard for an Ally creature
@@ -337,10 +340,10 @@ fn search_your_library_and_or_graveyard() {
                 let take = if from_library { l } else { g };
                 both_zones(t, P0, library, &[take]);
                 cast_resolve(t, P0, n, &[]);
-                let (o, _, hi) = found(t, P0);
+                let (o, lo, hi) = found(t, P0);
                 let want = if library { vec![l, g] } else { vec![g] };
                 same_set(&o, &objs(&want), "an Ally creature card");
-                assert_eq!(hi, 1);
+                assert_eq!((lo, hi), (!library as u32, 1));
                 moved(t, &[take], Zone::Hand(P0));
                 assert!(was_revealed(t, take));
                 assert_eq!(t.hand_size(P0), 1);
@@ -409,15 +412,20 @@ fn search_your_library_and_or_graveyard() {
                         want.push(l[0]);
                     }
                 }
-                let (o, _, hi) = found(t, P0);
+                let (o, lo, hi) = found(t, P0);
                 same_set(&o, &objs(&want), "artifact creature cards, X or less");
-                assert_eq!(hi, 1);
+                assert_eq!((lo, hi), (!library as u32, 1));
                 entered(t, &[take], P0, false);
                 unrevealed(t, &[take]);
                 assert_eq!(t.counters(take, "+1/+1"), x as u32);
                 let x = x as i32;
                 assert_eq!(pt(t, take), (2 + x, 1 + x));
                 assert_eq!(kw(t, take, KeywordKind::Haste), x >= 4);
+                if x >= 4 {
+                    works(t, take, &[KeywordKind::Haste]);
+                }
+                let other = t.battlefield(P0, "Brass Secretary");
+                assert!(!kw(t, other, KeywordKind::Haste) && pt(t, other) == (2, 1));
                 assert_eq!(shuffles(t, P0), library as usize);
                 after_turn(t);
                 assert!(!kw(t, take, KeywordKind::Haste), "until end of turn");
@@ -446,7 +454,9 @@ fn search_your_library_and_or_graveyard() {
                 moved(t, &[a], Zone::Hand(P0));
                 if search {
                     let want = if library { vec![l[0], g] } else { vec![g] };
-                    same_set(&found(t, P0).0, &objs(&want), "named Ral, Caller of Storms");
+                    let (o, lo, hi) = found(t, P0);
+                    same_set(&o, &objs(&want), "named Ral, Caller of Storms");
+                    assert_eq!((lo, hi), (!library as u32, 1));
                     moved(t, &[take], Zone::Hand(P0));
                     assert!(was_revealed(t, take));
                 } else {
@@ -505,9 +515,9 @@ fn search_your_library_and_or_graveyard() {
                 }
                 same_set(&offered(&t), &[pl(P0), pl(P1)], "target player");
                 let want = if library { vec![l[0], g] } else { vec![g] };
-                let (o, _, hi) = found(&t, who);
+                let (o, lo, hi) = found(&t, who);
                 same_set(&o, &objs(&want), "a card named Ezio, Blade of Vengeance");
-                assert_eq!(hi, 1);
+                assert_eq!((lo, hi), (!library as u32, 1));
                 moved(&t, &[take], Zone::Hand(who));
                 assert!(was_revealed(&t, take));
                 assert!(choices(&t, other, "search").is_empty());
@@ -541,7 +551,9 @@ fn search_your_library_and_or_graveyard() {
                 assert_eq!(s.len(), 2);
                 same_set(&s[0].0, &objs(&[l[0], g[0]]), "a basic land card");
                 same_set(&s[1].0, &objs(&[l[1], g[1]]), "a card named Jiang Yanggu");
-                assert_eq!((s[0].2, s[1].2), (1, 1));
+                // One of each is in the graveyard: one must be found (CR 701.23b).
+                assert_eq!((s[0].1, s[0].2), (1, 1));
+                assert_eq!((s[1].1, s[1].2), (1, 1));
                 moved(t, &[land, named], Zone::Hand(P0));
                 assert!(was_revealed(t, land) && was_revealed(t, named));
                 assert_eq!(t.hand_size(P0), 2);
@@ -611,10 +623,11 @@ fn cards_in_the_library_neednt_be_found() {
 /// "Search your library and/or graveyard for an Ally creature card": searching only the
 /// graveyard, a player finds a card that matches (CR 701.23a). Only in a hidden zone may
 /// cards with a stated quality be left (CR 701.23b), and a graveyard is a public zone (CR
-/// 400.2). The engine lets the player find none.
+/// 400.2).
 #[test]
-fn bug_tale_of_momo() {
+fn tale_of_momo_must_find_a_card_in_the_graveyard_it_alone_searches() {
     cr!("701.23a", "701.23b", "400.2");
+    interp!("graveyard-match-must-be-found");
     let mut t = TestGame::new(2);
     let g = t.graveyard(P0, "Kyoshi Warrior Guard");
     both_zones(&mut t, P0, false, &[]);
@@ -622,9 +635,11 @@ fn bug_tale_of_momo() {
     moved(&t, &[g], Zone::Hand(P0));
 }
 
-/// Asserts that P0 searched the library of `whose` (nobody else searched), choosing among
-/// `yes`, `min` to `max` of them, and that only that player shuffled, once.
+/// Asserts that P0 searched the library of `whose` (nobody else searched, and it wasn't
+/// optional), choosing among `yes`, `min` to `max` of them, and that only that player
+/// shuffled, once.
 fn searched_theirs(t: &TestGame, whose: PlayerId, yes: &[Entity], (min, max): (u32, u32)) {
+    searches_as_told(t);
     let (o, lo, hi) = found(t, P0);
     same_set(&o, yes, "the cards that can be found");
     assert_eq!((lo, hi), (min, max), "how many");
@@ -696,6 +711,8 @@ fn search_another_players_library() {
             t.battlefield(P0, "Mountain");
             assert!(t.cast(P0, bolt).target(P1).try_go().is_err());
             t.clear_answers();
+            cast_resolve(t, P1, "Shock", &[pl(P0)]);
+            assert_eq!(t.life(P0), 18, "only P0 can't cast spells");
             t.advance_to(P2, Step::Upkeep);
             t.advance_to(P0, Step::Upkeep);
             t.answer_yes(P0, true);
@@ -797,6 +814,12 @@ fn search_another_players_library() {
             moved(t, &c[1..3], Zone::Exile);
             stayed(t, &[c[0], c[3]]);
             assert_eq!(t.library_size(P1), 32);
+            // Epic: only P0 can't cast spells.
+            let shock = pay(t, P0, "Shock");
+            assert!(t.cast(P0, shock).target(P1).try_go().is_err());
+            t.clear_answers();
+            cast_resolve(t, P1, "Shock", &[pl(P0)]);
+            assert_eq!(t.life(P0), 18);
             // The copy in P0's next upkeep counts the cards then in hand.
             t.hand(P0, "Forest");
             t.advance_to(P1, Step::Upkeep);
@@ -804,10 +827,10 @@ fn search_another_players_library() {
             t.clear_answers();
             let before = t.library_size(P1);
             t.resolve_all();
-            assert_eq!(t.hand_size(P0), 3);
+            assert_eq!(t.hand_size(P0), 4);
             let (_, lo, hi) = found(t, P0);
-            assert_eq!((lo, hi), (3, 3));
-            assert_eq!(t.library_size(P1), before - 3);
+            assert_eq!((lo, hi), (4, 4));
+            assert_eq!(t.library_size(P1), before - 4);
         }),
     ]);
 }

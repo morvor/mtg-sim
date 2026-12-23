@@ -222,12 +222,11 @@ fn return_a_card_from_your_graveyard_to_your_hand() {
             t.battlefield(P0, "Swamp");
             t.lands(P0, "Wastes", 3);
             let c = t.hand(P0, n);
-            let r = t.cast(P0, c).kicked(true).targets(&[obj(a)]).try_go();
-            assert!(r.is_err(), "kicked, it needs two targets");
-            t.clear_answers();
+            // Kicked, it needs two targets.
+            no_kicker(t, c, a);
             let b = t.graveyard(P0, "Grizzly Bears");
             let d = t.graveyard(P0, "Craw Wurm");
-            one_land_short(t, c, true, &ents(&[a, b]));
+            one_land_short(t, c, a);
             let k = asked_targets(t).len();
             t.cast(P0, c).kicked(true).targets(&ents(&[a, b])).go();
             legal_from_end(t, 0, &ents(&[a, b, d]), (2, 2));
@@ -520,7 +519,8 @@ fn return_a_card_from_your_graveyard_to_the_battlefield() {
             let a = entered(t, a, P0, false);
             unmoved(t, &stay);
             assert!(t.obj_now(a).suspected && !t.obj_now(mine).suspected);
-            assert!(kw(t, a, KeywordKind::Menace) && !kw(t, mine, KeywordKind::Menace));
+            works(t, a, &[KeywordKind::Menace]);
+            assert!(!kw(t, mine, KeywordKind::Menace));
             ruling!(
                 "It Doesn't Add Up",
                 "It gains menace and \"This creature can't block\" for as long as it's suspected."
@@ -601,7 +601,7 @@ fn return_a_card_from_your_graveyard_to_the_battlefield() {
             unmoved(t, &stay);
             t.battlefield(P0, "Swamp");
             let c = t.hand(P0, n);
-            one_land_short(t, c, true, &[obj(b)]);
+            one_land_short(t, c, b);
             t.cast(P0, c).kicked(true).target(b).go();
             assert_eq!(open_lands(t, P0), 0, "{{4}}{{B}}");
             t.resolve_all();
@@ -662,6 +662,7 @@ fn return_a_card_from_your_graveyard_to_the_battlefield() {
             let c = t.graveyard(P0, "Hill Giant");
             let e = t.graveyard(P0, "Glorious Anthem");
             let pw = t.graveyard(P0, "Ajani Goldmane");
+            let siege = t.graveyard(P0, "Invasion of Segovia");
             let stay = [
                 t.graveyard(P0, "Forest"),
                 t.graveyard(P0, "Dryad Arbor"),
@@ -670,7 +671,7 @@ fn return_a_card_from_your_graveyard_to_the_battlefield() {
                 t.graveyard(P1, "Sol Ring"),
             ];
             let s = play(t, n, &[&[obj(pw)]]);
-            legal(t, &[c, e, pw]);
+            legal(t, &[c, e, pw, siege]);
             entered(t, pw, P0, false);
             assert_eq!(t.counters(pw, "loyalty"), 4);
             unmoved(t, &stay);
@@ -678,13 +679,13 @@ fn return_a_card_from_your_graveyard_to_the_battlefield() {
             // A copy is cast for free in P0's next first main phase, but not in P1's.
             t.advance_to(P1, Step::PrecombatMain);
             t.resolve_all();
-            unmoved(t, &[c, e]);
+            unmoved(t, &[c, e, siege]);
             t.answer_yes(P0, true).answer_targets(P0, &[obj(e)]);
             t.advance_to(P0, Step::PrecombatMain);
             t.resolve_all();
-            legal(t, &[c, e]);
+            legal(t, &[c, e, siege]);
             entered(t, e, P0, false);
-            unmoved(t, &[c]);
+            unmoved(t, &[c, siege]);
             unmoved(t, &stay);
         }),
     ]);
@@ -717,7 +718,7 @@ fn pulled(t: &mut TestGame) -> [ObjectId; 2] {
 }
 
 #[test]
-fn bug_push_pull() {
+fn pull_sacrifices_the_ones_still_controlled() {
     cr!("603.7c", "609.3", "701.21a");
     // "... Sacrifice them at the beginning of the next end step." P1 controls one of the
     // two by then: P0 can't sacrifice that one, but still sacrifices the other.
@@ -946,7 +947,7 @@ fn mill_then_take_a_card_from_among_them() {
             );
             let s = etb(t, P0, n);
             assert_eq!(pt(t, s), (4, 4));
-            assert!(kw(t, s, KeywordKind::Deathtouch));
+            works(t, s, &[KeywordKind::Deathtouch]);
             let copy = t.obj_now(s).prepared.expect("enters prepared");
             t.lands(P0, "Forest", 4);
             assert!(t.cast(P0, copy).try_go().is_err(), "{{4}}{{G}}");

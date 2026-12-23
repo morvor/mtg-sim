@@ -135,10 +135,13 @@ fn choose_a_basic_land_search_or_another_mode() {
             t.battlefield(P1, "Hill Giant");
             plus(t, a);
             plus(t, b);
-            t.answer_choose(P0, &[obj(a)]);
+            t.g.add_counters(pl(P1), "poison", 1, None);
+            t.answer_choose(P0, &[obj(a), pl(P1)]);
             cast_modes(t, n, &[1], &[]);
-            same_set(&last_offered(t), &objs(&[a, b]), "what has a counter");
+            let with = [obj(a), obj(b), pl(P1)];
+            same_set(&last_offered(t), &with, "what has a counter");
             assert_eq!((t.counters(a, "+1/+1"), t.counters(b, "+1/+1")), (2, 1));
+            assert_eq!(t.g.player(P1).counters.get("poison"), Some(&2));
             assert_eq!(shuffles(t, P0), 0, "only the chosen mode");
         }),
         // "Choose one — / • Search your library for a basic land card, reveal it, put it
@@ -157,7 +160,8 @@ fn choose_a_basic_land_search_or_another_mode() {
             t.battlefield(P0, "Sol Ring");
             cast_modes(t, n, &[2], &[obj(a)]);
             slot(t, 0, &[a, b], (1, 1));
-            assert!(kw(t, a, KeywordKind::Flying) && !kw(t, b, KeywordKind::Flying));
+            works(t, a, &[KeywordKind::Flying]);
+            assert!(!kw(t, b, KeywordKind::Flying));
             assert_eq!(shuffles(t, P0), 0);
             after_turn(t);
             assert!(!kw(t, a, KeywordKind::Flying), "until end of turn");
@@ -210,7 +214,12 @@ fn choose_a_basic_land_search_or_another_mode() {
             mode_returns(
                 n,
                 1,
-                &["Forest", "Grizzly Bears", "Glorious Anthem"],
+                &[
+                    "Forest",
+                    "Grizzly Bears",
+                    "Glorious Anthem",
+                    "Invasion of Segovia",
+                ],
                 &["Shock", "Divination"],
             );
         }),

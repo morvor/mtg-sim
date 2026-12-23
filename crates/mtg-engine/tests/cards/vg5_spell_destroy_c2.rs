@@ -133,7 +133,11 @@ fn vg5_destroy_all_creatures_of_a_kind() {
             t.set_step(P0, Step::PrecombatMain);
             assert_eq!(t.life(P1), 25);
             cast_resolve(t, P0, n, &[]);
+            // The creatures there were then, not one that comes later (CR 611.2c).
+            cr!("611.2c");
+            let late = t.battlefield(P1, "Hill Giant");
             assert_eq!((pt(t, g), pt(t, mine)), ((1, 1), (1, 1)));
+            assert_eq!(pt(t, late), (3, 3), "a creature that came later");
             assert!(dead(t, m), "toughness -1");
             assert!(t.on_battlefield(pw));
             after_turn(t);
@@ -392,7 +396,7 @@ fn vg5_destroy_choose_both_instead() {
             assert!(!tapped(t, hulk));
             let mut t = TestGame::new(2);
             let k = kinds(&mut t, P1);
-            let hulk = t.battlefield(P0, "Zombie Goliath");
+            let hulk = t.battlefield(P0, "Rhox War Monk"); // 3/4, lifelink
             let wall = t.battlefield(P1, "Wall of Stone"); // 0/8
             smash(&mut t, n, false, &[1], &[hulk, wall]);
             aims_at(&t, 0, &[hulk], &[wall, k.creature, k.artifact]);
@@ -402,7 +406,8 @@ fn vg5_destroy_choose_both_instead() {
                 &[wall, k.creature, k.artifact_creature],
                 &[hulk, k.artifact],
             );
-            assert_eq!((damage(&t, wall), damage(&t, hulk)), (4, 0));
+            assert_eq!((damage(&t, wall), damage(&t, hulk)), (3, 0));
+            assert_eq!(t.life(P0), 23, "the creature deals the damage");
             k.lost(&t, &[]);
             // With it: both modes, creatures with total power 4 tapped.
             let mut t = TestGame::new(2);
@@ -437,16 +442,16 @@ fn vg5_destroy_choose_both_instead() {
             let k = kinds(t, P1);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             kill(t, theirs);
-            t.enter(P1, "Attended Knight");
+            t.enter(P0, "Attended Knight");
             t.resolve_all();
-            let soldier = tokens(t, P1, "Soldier")[0];
-            give(t, soldier, P0);
-            kill(t, soldier);
+            let knight = t.named_on_battlefield("Attended Knight")[0];
+            let soldier = tokens(t, P0, "Soldier")[0];
+            kill(t, soldier); // into P0's graveyard, briefly
             cast_resolve(t, P0, "Shock", &[pl(P1)]);
             cast_modes(t, n, &[0], &[obj(k.planeswalker)]);
             aims(
                 t,
-                &[k.creature, k.artifact_creature, k.planeswalker],
+                &[knight, k.creature, k.artifact_creature, k.planeswalker],
                 &[k.artifact, k.enchantment, k.land],
             );
             assert_eq!(modes_asked(t).1, 1, "choose one");
@@ -677,8 +682,7 @@ fn vg5_destroy_modes_with_counterspells_and_bounce() {
             let k = kinds(t, P1);
             give(t, k.land, P0);
             cast_modes(t, n, &[0], &[obj(k.land)]);
-            aims(t, &k.all(), &[]);
-            assert!(!offered(t).contains(&pl(P1)));
+            offers(t, &es(&k.all()), &[pl(P0), pl(P1)]);
             assert_eq!(modes_asked(t).1, 1, "choose one");
             assert_eq!(t.zone(k.land), Zone::Hand(P1), "its owner's hand");
             k.lost(t, &[k.land]);

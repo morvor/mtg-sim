@@ -4,6 +4,7 @@
 //! too), that exile the top cards and let their controller play them, modal spells with such
 //! a mode, and Tavern Brawler; each alone keeping a round-trip card from being verified.
 
+use super::vg2c_common::treasure_works;
 use super::vg5_common::*;
 use super::vg5_look::*;
 use mtg_engine::decision::{Action, Answer, Decision};
@@ -182,13 +183,13 @@ fn vg5_reveal_some_to_hand_rest_to_graveyard() {
                 "Divination",
                 "Glorious Anthem",
                 "Ajani Goldmane",
-                "Opt",
+                "Invasion of Segovia",
                 "Forest",
             ];
             for (cards, yes, take) in [
                 (&a, &[1, 2, 3][..], &[2][..]),
                 (&a, &[1, 2, 3], &[]),
-                (&b, &[1, 2], &[2]),
+                (&b, &[1, 2, 3], &[2]),
             ] {
                 *t = TestGame::new(2);
                 look(t, n, &reveal(cards, yes, (0, 1)), take);
@@ -312,7 +313,7 @@ fn vg5_reveal_some_to_hand_rest_to_graveyard() {
 }
 
 #[test]
-fn bug_reviving_vapors() {
+fn reviving_vapors_counts_the_card_put_into_your_hand() {
     cr!("701.20a", "608.2c", "202.3e");
     cases(&[
         // "Reveal the top three cards of your library and put one of them into your hand.
@@ -567,7 +568,8 @@ fn vg5_look_modes() {
             let ring = t.battlefield(P1, "Sol Ring");
             cast_modes(t, n, &[0], &[obj(a)]);
             offers(t, &[obj(a), obj(b)], &[obj(ring), pl(P1)]);
-            assert!(kw(t, a, KeywordKind::Flying) && !kw(t, b, KeywordKind::Flying));
+            works(t, a, &[KeywordKind::Flying]);
+            assert!(!kw(t, b, KeywordKind::Flying));
             // A trial finds the type's place among those offered.
             let place = {
                 let mut trial = TestGame::new(2);
@@ -686,6 +688,8 @@ fn vg5_exile_the_top_and_play() {
                     assert_eq!(t.life(P1), 18);
                     play(t, P0, ids[1], &[]);
                     assert!(t.on_battlefield(ids[1]));
+                    let treasure = tokens(t, P0, "Treasure")[0];
+                    treasure_works(t, P0, treasure);
                 } else {
                     t.advance_to(P0, Step::End);
                     assert!(way(t, P0, ids[0]).is_some(), "the end of P0's next turn");
@@ -708,6 +712,8 @@ fn vg5_exile_the_top_and_play() {
                 *t = TestGame::new(2);
                 let w = t.battlefield(P1, "Elder Gargaroth");
                 t.g.add_counters(obj(w), "+1/+1", 1, None);
+                let mine = t.battlefield(P0, "Elder Gargaroth");
+                let pw = t.battlefield(P1, "Ajani Goldmane");
                 t.graveyard(P0, "Ornithopter");
                 t.graveyard(P0, "Forest");
                 t.graveyard(P1, "Glorious Anthem");
@@ -716,7 +722,8 @@ fn vg5_exile_the_top_and_play() {
                 }
                 let ids = stack(t, P0, &["Forest", "Opt"]);
                 cast_resolve(t, P0, n, &[obj(w)]);
-                assert_eq!(damage(t, w), 6);
+                offers(t, &[obj(w), obj(mine)], &[obj(pw), pl(P1)]);
+                assert_eq!((damage(t, w), damage(t, mine)), (6, 0));
                 if !delirium {
                     assert_eq!(top(t, P0), ids[0]);
                     assert_eq!(t.g.exile.len(), 0);

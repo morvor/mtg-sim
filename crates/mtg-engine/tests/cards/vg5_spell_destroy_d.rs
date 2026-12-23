@@ -5,8 +5,10 @@
 //! verified. Each case checks what is destroyed, a decoy for every filter and restriction,
 //! every rider, and both outcomes of every condition and choice.
 
-use super::structure_activated_2::act;
+use super::structure_activated_2::{act, with_p1p1};
 use super::vg5_common::*;
+use super::vg5_return::modes_were;
+use super::vg5_return_b2::was_revealed;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
@@ -58,6 +60,22 @@ fn free_lands(t: &TestGame, p: PlayerId) -> usize {
             o.controller == p && o.chars.is_land() && !o.tapped
         })
         .count()
+}
+
+/// The objects `p`'s yes/no questions are about, in order ("Pay 1 life for Forest #12?").
+fn asked_about(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
+    let id = |s: &str| {
+        let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+        ObjectId(digits.parse().expect("an object's number"))
+    };
+    t.asked()
+        .iter()
+        .filter(|(q, _)| *q == p)
+        .filter_map(|(_, d)| match d {
+            Decision::YesNo { prompt, .. } => Some(id(prompt.split('#').nth(1).expect(prompt))),
+            _ => None,
+        })
+        .collect()
 }
 
 /// How many cards named `name` are in `p`'s graveyard.
@@ -207,9 +225,12 @@ fn vg5_destroy_all() {
             let clues = |t: &TestGame| [P0, P1, P2].map(|p| tokens(t, p, "Clue").len());
             assert_eq!(clues(t), [1, 1, 0], "tied for the most");
             // The Clue: "{2}, Sacrifice this token: Draw a card."
-            t.lands(P1, "Wastes", 2);
+            t.lands(P1, "Wastes", 1);
             let clue = tokens(t, P1, "Clue")[0];
+            assert!(t.activate(P1, clue, 0, &[]).is_err(), "{{2}} can't be paid");
+            t.lands(P1, "Wastes", 1);
             t.activate(P1, clue, 0, &[]).unwrap();
+            assert_eq!(free_lands(t, P1), 0, "{{2}}");
             t.resolve_all();
             assert_eq!(t.hand_size(P1), 1);
             assert_eq!(clues(t), [1, 0, 0], "sacrificed");
@@ -237,7 +258,7 @@ fn vg5_destroy_all() {
             cast_resolve(t, P0, n, &[]);
             for id in [a, b, core] {
                 assert!(on_bf(t, id), "{}", t.obj_now(id).chars.name);
-                assert_eq!(t.obj_now(id).controller, P0);
+                assert_eq!((t.obj_now(id).controller, tapped(t, id)), (P0, false));
             }
             for (id, p) in [(swap, P0), (bears, P0), (theirs, P1)] {
                 assert_eq!(t.zone(id), Zone::Graveyard(p));
@@ -290,12 +311,14 @@ fn vg5_destroy_for_each_land_unless_a_player_pays() {
             destroyed(t, &[f, dual], &[bears, ring]);
             assert_eq!(count_named(t, P0, "Plains"), 0);
             assert_eq!((t.life(P0), t.life(P1)), (20, 20));
-            assert_eq!(
-                (yes_nos(t, P0), yes_nos(t, P1)),
-                (5, 5),
-                "each land, each player"
-            );
-            // P0 pays for the first land and P1 for the second: those two stay.
+            // Each player is asked about each land, and told which.
+            for p in [P0, P1] {
+                let about = asked_about(t, p);
+                assert_eq!(about.len(), 5, "each land");
+                assert!(about.contains(&f) && about.contains(&dual));
+                assert!((0..5).all(|i| !about[..i].contains(&about[i])), "once");
+            }
+            // P0 pays for one of the lands and P1 for another: those two stay.
             *t = TestGame::new(2);
             t.lands(P1, "Forest", 2);
             for yes in [true, false, false, false, false] {
@@ -306,12 +329,15 @@ fn vg5_destroy_for_each_land_unless_a_player_pays() {
             }
             cast_resolve(t, P0, n, &[]);
             assert_eq!((t.life(P0), t.life(P1)), (19, 19));
-            let left = t.g.battlefield.len();
-            assert_eq!(left, 2, "the lands paid for");
+            let about = asked_about(t, P0);
+            let paid = [about[0], asked_about(t, P1)[1]];
+            let not: Vec<_> = about.into_iter().filter(|l| !paid.contains(l)).collect();
+            assert_eq!(not.len(), 3, "the lands nobody paid for");
+            destroyed(t, &not, &paid);
             assert_eq!(
                 dead(t, P0, "Plains") + dead(t, P1, "Forest"),
                 3,
-                "the lands nobody paid for"
+                "into their owners' graveyards"
             );
         }),
     ]);
@@ -459,9 +485,10 @@ fn vg5_destroy_target() {
         // to that creature's toughness."
         ("Weed Strangle", |t, n| {
             cr!("701.30d", "608.2h");
-            for (theirs, life) in [("Grizzly Bears", 24), ("Hill Giant", 20), ("Craw Wurm", 20)] {
+            for (theirs, life) in [("Grizzly Bears", 25), ("Hill Giant", 20), ("Craw Wurm", 20)] {
                 *t = TestGame::new(2);
-                let w = t.battlefield(P1, "Craw Wurm");
+                // 7/5 as it last existed on the battlefield, 6/4 as a card.
+                let w = with_p1p1(t, P1, "Craw Wurm", 1);
                 let other = t.battlefield(P1, "Grizzly Bears");
                 let ring = t.battlefield(P1, "Sol Ring");
                 let top = t.library_top(P0, "Hill Giant");
@@ -775,13 +802,19 @@ fn vg5_destroy_target() {
                 // Neither is a Hero P0 could behold.
                 t.battlefield(P1, "Wasp, Shrinking Savior");
                 t.battlefield(P0, "Grizzly Bears");
-                match hero {
-                    Some(Zone::Battlefield) => drop(t.battlefield(P0, "Invisible Woman")),
-                    Some(_) => drop(t.hand(P0, "Invisible Woman")),
-                    None => {}
-                }
+                let hero_at = match hero {
+                    Some(Zone::Battlefield) => Some(t.battlefield(P0, "Invisible Woman")),
+                    Some(_) => Some(t.hand(P0, "Invisible Woman")),
+                    None => None,
+                };
                 let c = pay(t, P0, n);
                 t.cast(P0, c).kicked(behold).target(obj(a)).go();
+                // A Hero card in the hand is revealed and stays there.
+                if let Some(h) = hero_at {
+                    let in_hand = matches!(hero, Some(Zone::Hand(_)));
+                    assert_eq!(was_revealed(t, h), in_hand && behold);
+                    assert_eq!(Some(t.zone(h)), hero);
+                }
                 t.clear_answers();
                 t.resolve_all();
                 offers(t, &[obj(a)], &[obj(up), obj(ring)]);
@@ -1047,6 +1080,7 @@ fn vg5_destroy_tiered() {
             let b = board(t);
             let c = pay(t, P0, n);
             t.cast(P0, c).modes(&[0]).target(obj(b[0])).go();
+            modes_were(t, (1, 1), &[0], false);
             t.resolve_all();
             offers(t, &yes(&b), &no(&b));
             assert_eq!(target_bounds(t), (1, 1));
@@ -1062,9 +1096,11 @@ fn vg5_destroy_tiered() {
             t.clear_answers();
             t.battlefield(P0, "Wastes");
             t.cast(P0, c).modes(&[1]).targets(&three).go();
+            modes_were(t, (1, 1), &[0, 1], false);
             assert_eq!(free_lands(t, P0), 0);
             t.resolve_all();
             offers(t, &yes(&b), &no(&b));
+            assert_eq!(target_bounds(t), (0, 3), "one creature of each player's");
             destroyed(t, &[b[0], b[2], b[3]], &[b[1], b[4], b[5]]);
             // Two creatures P1 controls can't both be chosen.
             let b = board(t);
@@ -1089,6 +1125,7 @@ fn vg5_destroy_tiered() {
             t.clear_answers();
             t.battlefield(P0, "Plains");
             t.cast(P0, c).modes(&[2]).go();
+            modes_were(t, (1, 1), &[0, 1, 2], false);
             assert_eq!(free_lands(t, P0), 0);
             t.resolve_all();
             destroyed(t, &b[..4], &b[4..]);
@@ -1203,6 +1240,7 @@ fn vg5_destroy_granted_abilities() {
             // "Equip {1}": it moves, and so does what it gives.
             t.battlefield(P0, "Wastes");
             act(t, P0, e, "equip", &[obj(other)]).unwrap();
+            assert_eq!(free_lands(t, P0), 0, "{{1}}");
             t.resolve_all();
             assert_eq!((pt(t, a), pt(t, other)), ((2, 2), (3, 4)));
             assert_eq!((acts(t, a), acts(t, other)), (0, 1));
@@ -1210,4 +1248,84 @@ fn vg5_destroy_granted_abilities() {
             assert_eq!((pt(t, other), acts(t, other)), ((2, 2), 0));
         }),
     ]);
+}
+
+/// None of these cards says that what it destroys can't be regenerated: a permanent with a
+/// regeneration shield survives each of them, and one without is destroyed (CR 701.8c).
+#[test]
+fn vg5_destroyed_permanents_can_be_regenerated() {
+    cr!("701.8c", "701.19a");
+    let (giant, bears, wurm, ring) = ("Hill Giant", "Grizzly Bears", "Craw Wurm", "Sol Ring");
+    // The card, its modes, and a permanent it destroys.
+    let table: &[(&str, &[usize], &str)] = &[
+        ("Avengers Disassembled", &[1], "Forest"),
+        ("Betrayal of Flesh", &[0], giant),
+        ("Bloodchief's Thirst", &[], bears),
+        ("Brotherhood's End", &[1], ring),
+        ("Chain of Acid", &[], ring),
+        ("Claim the Precious", &[], giant),
+        ("Cloud's Limit Break", &[0], giant),
+        ("Crisis of Conscience", &[1], giant),
+        ("Deadly Plot", &[0], giant),
+        ("Echoing Ruin", &[], ring),
+        ("Explosive Derailment", &[1], ring),
+        ("Fated Retribution", &[], giant),
+        ("Filigree Fracture", &[], ring),
+        ("Fire of Orthanc", &[], ring),
+        ("Flash Flood", &[0], giant),
+        ("Frenzied Tilling", &[], "Forest"),
+        ("HULK SMASH!", &[0], ring),
+        ("Hearth Charm", &[0], "Ornithopter"),
+        ("Hellish Sideswipe", &[], giant),
+        ("Hull Breach", &[0], ring),
+        ("Hyperion's Atomic Vision", &[], giant),
+        ("It's Clobberin' Time!", &[1], ring),
+        ("Kill! Maim! Burn!", &[1], giant),
+        ("Molten Collapse", &[0], giant),
+        ("Mwonvuli Acid-Moss", &[], "Forest"),
+        ("No Witnesses", &[], giant),
+        ("Null Elemental Blast", &[1], "Watchwolf"),
+        ("Obscura Charm", &[2], bears),
+        ("Over the Edge", &[0], ring),
+        ("Overload", &[], ring),
+        ("Paraselene", &[], "Glorious Anthem"),
+        ("Plow Through", &[1], "Smuggler's Copter"),
+        ("Righteous Fury", &[], giant),
+        ("Rip Apart", &[1], ring),
+        ("Rise of the Eldrazi", &[], giant),
+        ("Scout the City", &[1], "Wind Drake"),
+        ("Shatter the Source", &[1], ring),
+        ("Shower of Arrows", &[], ring),
+        ("Shredder's Technique", &[], giant),
+        ("Swift Demise", &[], giant),
+        ("Thermokarst", &[], "Forest"),
+        ("Thraben Charm", &[1], "Glorious Anthem"),
+        ("Tyrant's Scorn", &[0], bears),
+        ("Valorous Stance", &[1], wurm),
+        ("Villainous Wrath", &[], giant),
+        ("Vraska's Final Mercy", &[0], giant),
+        ("Weed Strangle", &[], giant),
+    ];
+    rows(
+        table,
+        |r| r.0,
+        |(n, modes, what)| {
+            for regenerates in [true, false] {
+                let mut t = TestGame::new(2);
+                let id = tapped_one(&mut t, P1, what);
+                if regenerates {
+                    cast_resolve(&mut t, P1, "Reknit", &[obj(id)]);
+                }
+                // For Hellish Sideswipe's cost and Explosive Derailment's mode.
+                t.battlefield(P0, "Ornithopter");
+                t.lands(P0, "Wastes", 2);
+                t.answer_yes(P1, false);
+                let c = pay(&mut t, P0, n);
+                t.answer_targets(P0, &[obj(id)]);
+                t.cast(P0, c).kicked(false).modes(modes).go();
+                t.resolve_all();
+                assert_eq!(on_bf(&t, id), regenerates, "{what}");
+            }
+        },
+    );
 }
