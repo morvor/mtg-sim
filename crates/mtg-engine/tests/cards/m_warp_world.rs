@@ -58,9 +58,7 @@ fn the_rest_go_to_the_bottom_in_the_order_their_owner_chooses() {
         t.battlefield(P0, "Jace Beleren");
         t.battlefield(P0, "Liliana Vess");
         if reversed {
-            // (The order the permanents go into the library to be shuffled, then the
-            // bottom's.)
-            t.answer(P0, DecisionKind::Order, Answer::Indices(vec![0, 1]));
+            // (The permanents that are shuffled into the library aren't put in an order.)
             t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
         }
         t.g.add_mana(P0, vec![Mana::new(ManaType::R); 8], None);

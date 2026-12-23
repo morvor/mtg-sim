@@ -84,6 +84,16 @@ pub enum PlanarFace {
     Planeswalker,
 }
 
+impl PlanarFace {
+    pub fn word(self) -> &'static str {
+        match self {
+            PlanarFace::Blank => "a blank face",
+            PlanarFace::Chaos => "the chaos symbol",
+            PlanarFace::Planeswalker => "the Planeswalker symbol",
+        }
+    }
+}
+
 /// The face shown by a roll of 1–6.
 pub fn face_for(roll: u32) -> PlanarFace {
     match roll {

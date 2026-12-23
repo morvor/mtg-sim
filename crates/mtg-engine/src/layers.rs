@@ -1981,6 +1981,18 @@ impl Game {
                     }
                     continue;
                 }
+                // "Each creature you control can't be blocked as long as defending player
+                // controls an artifact land", with several defending players: checked for
+                // each attacking creature.
+                if let (Some(c), StaticEffect::Restriction(r)) = (&s.condition, &s.effect) {
+                    if let Some(r) = crate::defending_player::per_attacker(self, c, r) {
+                        if crate::defending_player::applies(self, &r, &Ctx::new(Some(id), ctl)) {
+                            crate::structure::record(a, &o.chars.name, "static");
+                        }
+                        st.restrictions.push((id, ctl, r));
+                        continue;
+                    }
+                }
                 if let Some(c) = &s.condition {
                     if !self.eval_cond(c, &Ctx::new(Some(id), o.controller)) {
                         continue;

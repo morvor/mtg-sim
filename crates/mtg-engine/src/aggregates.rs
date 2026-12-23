@@ -61,23 +61,7 @@ pub fn distinct_among(g: &Game, what: Among, sel: &Sel, ctx: &Ctx) -> i64 {
                 .filter(|t| what == Among::CardTypes || t.is_permanent_type())
                 .count() as i64
         }
-        Among::CreatureTypes => {
-            // An object that is every creature type has all of them (CR 702.73a).
-            if chars().any(crate::kw::changeling::every_creature_type) {
-                return subtype_lists().creature.len() as i64;
-            }
-            let mut set = BTreeSet::new();
-            for c in chars() {
-                if c.is(CardType::Creature) || c.is(CardType::Kindred) {
-                    for s in &c.subtypes {
-                        if is_creature_type(s) {
-                            set.insert(s.clone());
-                        }
-                    }
-                }
-            }
-            set.len() as i64
-        }
+        Among::CreatureTypes => crate::kw::changeling::creature_types_among(chars()),
         Among::PlaneswalkerTypes => {
             let mut set = BTreeSet::new();
             for c in chars() {

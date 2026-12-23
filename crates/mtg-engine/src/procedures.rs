@@ -380,7 +380,7 @@ fn keep_one_of_each_color(g: &mut Game, discard: &Filter, ctx: &mut Ctx) {
             let chosen = g.ask_objects(
                 p,
                 ctx.source,
-                &format!("Choose a {c:?} card to keep"),
+                &format!("Choose a {} card to keep", c.word()),
                 of_color,
                 1,
                 1,
@@ -636,7 +636,7 @@ fn color_pair_picks(g: &mut Game, n: u32, ctx: &mut Ctx) {
                 .ask_objects(
                     you,
                     src,
-                    &format!("Choose a {a:?}-{b:?} card"),
+                    &format!("Choose a card that's exactly {} and {}", a.word(), b.word()),
                     cands.clone(),
                     1,
                     1,

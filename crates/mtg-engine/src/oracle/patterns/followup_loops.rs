@@ -389,7 +389,19 @@ pub(crate) fn and_if_or_whenever(s: &str, b: &mut Builder) -> Option<Effect> {
         let ec = ea
             .as_ref()
             .and_then(|_| crate::oracle::effects::parse_sentence(c, b));
-        if let (Some(ea), Some(ec)) = (ea, ec) {
+        if let (Some(mut ea), Some(ec)) = (ea, ec) {
+            // "If it's a creature, it can't be regenerated this turn, and if it would die
+            // this turn, exile it instead" (Carbonize): the condition governs both.
+            if let Effect::If {
+                then, otherwise, ..
+            } = &mut ea
+            {
+                if c.contains(" would ") && matches!(**otherwise, Effect::Noop) {
+                    let first = std::mem::replace(&mut **then, Effect::Noop);
+                    **then = Effect::seq(vec![first, ec]);
+                    return Some(ea);
+                }
+            }
             return Some(Effect::seq(vec![ea, ec]));
         }
         b.targets.truncate(saved.0);

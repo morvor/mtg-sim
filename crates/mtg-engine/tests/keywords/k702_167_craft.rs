@@ -174,11 +174,19 @@ fn several_materials_may_come_from_both_places_and_must_fit_the_description() {
     // Lands you control share a card type with a land card in your graveyard.
     let mut t = TestGame::new(2);
     let eye = t.battlefield(P0, "Eye of Ojer Taq");
-    t.battlefield(P0, "Glorious Anthem");
-    t.graveyard(P0, "Plains");
+    let anthem = t.battlefield(P0, "Glorious Anthem");
+    let plains = t.graveyard(P0, "Plains");
+    let forest = t.battlefield(P0, "Forest");
     t.lands(P0, "Swamp", 6);
     let craft = ability_uid(&mut t, eye, "Craft");
     assert!(activatable(&mut t, P0, eye, craft));
+    materials(&mut t, P0, &[plains, forest]);
+    activate_uid(&mut t, P0, eye, craft).unwrap();
+    assert_eq!(t.zone(t.g.current(plains)), Zone::Exile);
+    assert_eq!(t.zone(t.g.current(forest)), Zone::Exile);
+    // The Glorious Anthem, which shares a card type with nothing else, wasn't offered.
+    let offer = offered(&t);
+    assert!(offer.len() == 8 && !offer.contains(&Entity::Object(anthem)));
     // With nothing sharing a card type (an enchantment and a creature), it can't be
     // activated.
     let mut t = TestGame::new(2);

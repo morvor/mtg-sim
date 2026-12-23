@@ -52,21 +52,15 @@ fn without_entwine_only_the_specified_number_of_modes_is_chosen() {
 
 #[test]
 fn the_total_cost_including_entwine_must_be_paid() {
-    cr!("702.42a");
+    cr!("702.42a", "118.3");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
-    t.lands(P0, "Mountain", 3);
+    t.lands(P0, "Mountain", 4);
     let bl = t.hand(P0, "Barbed Lightning");
-    // {2}{R} plus {2} can't be paid with three lands: the casting is illegal.
-    assert!(t
-        .cast(P0, bl)
-        .kicked(true)
-        .target(giant)
-        .target(P1)
-        .try_go()
-        .is_err());
-    t.clear_answers();
-    t.cast(P0, bl).kicked(false).modes(&[0]).target(giant).go();
+    // {2}{R} plus {2} can't be paid with four lands: entwine isn't offered, and one mode
+    // is chosen.
+    t.cast(P0, bl).kicked(true).modes(&[0]).target(giant).go();
+    assert!(!entwine_offered(&t));
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Hill Giant"));
     assert_eq!(t.life(P1), 20);
@@ -74,14 +68,13 @@ fn the_total_cost_including_entwine_must_be_paid() {
 
 #[test]
 fn an_entwined_spell_needs_targets_for_every_mode() {
-    cr!("702.42a");
+    cr!("702.42a", "115.1a", "601.2c");
     let mut t = TestGame::new(2);
     // No creature to target: Barbed Lightning can't be entwined.
     t.lands(P0, "Mountain", 5);
     let bl = t.hand(P0, "Barbed Lightning");
-    assert!(t.cast(P0, bl).kicked(true).target(P1).try_go().is_err());
-    t.clear_answers();
-    t.cast(P0, bl).kicked(false).modes(&[1]).target(P1).go();
+    t.cast(P0, bl).kicked(true).modes(&[1]).target(P1).go();
+    assert!(!entwine_offered(&t));
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
 }

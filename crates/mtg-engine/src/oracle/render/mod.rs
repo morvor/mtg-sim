@@ -76,7 +76,7 @@ mod pairs6_terms;
 mod pairs_terms;
 mod pile_terms;
 mod play_terms;
-mod players;
+pub(crate) mod players;
 mod power_becomes;
 mod procedures;
 mod remembered_groups;
@@ -89,6 +89,7 @@ mod statics;
 mod tail_filters;
 mod tail_parts;
 mod this_turn;
+pub(crate) mod to_player;
 mod token_copies;
 mod trigger_causes;
 mod triggers;
@@ -132,30 +133,36 @@ pub struct FaceInfo {
 
 impl FaceInfo {
     pub fn of(face: &FaceDef) -> FaceInfo {
+        FaceInfo::of_object(&face.chars)
+    }
+
+    /// The same of an object's characteristics.
+    pub(crate) fn of_object(chars: &crate::object::Characteristics) -> FaceInfo {
         let mut info = FaceInfo {
-            name: face.chars.name.to_string(),
-            card_types: face.chars.card_types,
-            subtypes: face.chars.subtypes.iter().cloned().collect(),
+            name: chars.name.to_string(),
+            card_types: chars.card_types,
+            subtypes: chars.subtypes.iter().cloned().collect(),
             enchant: None,
             meld: None,
             reveal_card: None,
             behold: None,
-            spree: face.chars.abilities.iter().any(|a| {
+            spree: chars.abilities.iter().any(|a| {
                 matches!(&a.kind, AbilityKind::Keyword(k)
                     if k.kind == crate::keywords::KeywordKind::Spree)
             }),
-            tiered: face.chars.abilities.iter().any(|a| {
+            tiered: chars.abilities.iter().any(|a| {
                 matches!(&a.kind, AbilityKind::Keyword(k)
                     if k.kind == crate::keywords::KeywordKind::Tiered)
             }),
             noted: None,
         };
-        info.enchant = enchant_noun(&face.chars.abilities, &info);
-        info.reveal_card = reveal_card(&face.chars.abilities);
-        info.behold = behold_terms::beheld(&face.chars.abilities);
-        info.noted = linked_terms::noted_noun(&face.chars.abilities);
+        info.enchant = enchant_noun(&chars.abilities, &info);
+        info.reveal_card = reveal_card(&chars.abilities);
+        info.behold = behold_terms::beheld(&chars.abilities);
+        info.noted = linked_terms::noted_noun(&chars.abilities);
         info
     }
+
     fn has_subtype(&self, s: &str) -> bool {
         self.subtypes.iter().any(|x| x == s)
     }
@@ -188,9 +195,12 @@ pub fn render_face(face: &FaceDef) -> RenderedFace {
 /// Renders a list of abilities of an object described by `info`.
 pub fn render_abilities(abilities: &[Ability], info: &FaceInfo) -> RenderedFace {
     let mut out = render_abilities_with(abilities, info, false);
-    let conditional_static = abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Static(s) if s.condition.is_some()));
+    // (The players a creature can't attack may stand for a condition: "~ can't attack if
+    // defending player controls ...".)
+    let conditional_static = abilities.iter().any(|a| {
+        matches!(&a.kind, AbilityKind::Static(s) if s.condition.is_some()
+            || matches!(&s.effect, StaticEffect::Restriction(Restriction::CantAttackPlayer { .. })))
+    });
     if conditional_static {
         let other = render_abilities_with(abilities, info, true);
         if other.lines != out.lines {
@@ -832,6 +842,8 @@ pub enum Num {
 pub struct Renderer<'a> {
     pub(crate) info: &'a FaceInfo,
     pub gaps: Vec<String>,
+    /// Names for what the ability refers to, for a text a player reads during a game.
+    pub(crate) names: Option<&'a dyn to_player::Naming>,
     /// See [`custom_extra::ExtraState`].
     pub(crate) extra: custom_extra::ExtraState,
     /// Target slots of the body being rendered.
@@ -1094,6 +1106,7 @@ impl<'a> Renderer<'a> {
         Renderer {
             info,
             gaps: Vec::new(),
+            names: None,
             extra: Default::default(),
             targets: Vec::new(),
             token_self: None,
@@ -1202,6 +1215,16 @@ impl<'a> Renderer<'a> {
             let t = self.target_phrase(i as u8);
             self.gaps
                 .push(format!("target slot {i} never mentioned ({t})"));
+        }
+        // The words with which its player is asked to choose it.
+        if self.names.is_none() {
+            for (i, _) in targets
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.text.is_empty())
+            {
+                self.gaps.push(format!("target slot {i} has no text"));
+            }
         }
         self.targets = saved_t;
         self.introduced = saved_i;
@@ -1492,6 +1515,11 @@ impl<'a> Renderer<'a> {
             return None;
         };
         let e = self.stored_values.iter_mut().find(|(x, _, _)| x == n)?;
+        // How many the instruction before it did ("Remove all +1/+1 counters from target
+        // creature you control. Draw that many cards."): said as that where it's used.
+        if matches!(e.1, Value::Prev) {
+            return None;
+        }
         e.2 = true;
         Some("X".into())
     }

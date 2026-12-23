@@ -378,13 +378,18 @@ fn copies_ordered_above_the_original(
     let (asked, items) = order_asked(t, from).expect("the copies were ordered");
     assert_eq!(asked, controller);
     // Answered reversed: the last item is put onto the stack first (the bottom copy).
-    let bottom_first: Vec<String> = copies
-        .iter()
-        .map(|c| format!("{:?}", targets_of(t, *c)[0]))
-        .collect();
-    assert_eq!(bottom_first.len(), items.len());
-    for (got, item) in bottom_first.iter().zip(items.iter().rev()) {
-        assert!(item.contains(got.as_str()), "{item} vs {got}");
+    // Each is told by its target: its name, with its number if several have it.
+    let target = |c: &ObjectId| targets_of(t, *c)[0].object().expect("a creature");
+    let targets: Vec<ObjectId> = copies.iter().map(target).collect();
+    let name = |o: ObjectId| t.obj(o).chars.name.to_string();
+    assert_eq!(targets.len(), items.len());
+    for (got, item) in targets.iter().zip(items.iter().rev()) {
+        let shared = targets.iter().any(|o| o != got && name(*o) == name(*got));
+        let told = match shared {
+            true => format!("{} {got}", name(*got)),
+            false => name(*got),
+        };
+        assert!(item.ends_with(&told), "{item} vs {told}");
     }
     let pos = |t: &TestGame, id: ObjectId| t.g.stack.iter().position(|x| *x == id).unwrap();
     assert!(copies.iter().all(|c| pos(t, *c) > pos(t, original)));

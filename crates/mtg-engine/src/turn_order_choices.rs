@@ -101,7 +101,14 @@ pub fn choose_for_each_player(
         if candidates.is_empty() {
             continue;
         }
-        let prompt = format!("Choose up to one for {p}");
+        let choice = Sel::Choose {
+            chooser: chooser.clone(),
+            filter: filter.clone(),
+            count: Value::Const(1),
+            up_to: true,
+            store: None,
+        };
+        let prompt = crate::prompts::choose(g, c, &choice, ctx);
         if let Some(e) = g
             .ask_entities(c, ctx.source, &prompt, candidates, 0, 1)
             .first()

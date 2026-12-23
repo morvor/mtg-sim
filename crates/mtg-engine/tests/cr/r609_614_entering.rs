@@ -545,8 +545,8 @@ fn a_land_card_entering_with_mox_diamond_cant_be_discarded_for_it() {
     // Mox Diamond: "If this artifact would enter, you may discard a land card instead. If
     // you do, put this artifact onto the battlefield. If you don't, put it into its owner's
     // graveyard." It enters from the hand with a Forest: only another land card can be
-    // discarded.
-    cr!("614.13a", "614.6");
+    // discarded, and with none its controller isn't offered to.
+    cr!("614.13a", "614.6", "608.2d");
     interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     for with_swamp in [true, false] {
         for mox_first in [true, false] {
@@ -565,6 +565,8 @@ fn a_land_card_entering_with_mox_diamond_cant_be_discarded_for_it() {
             t.g.move_objects(moves);
             t.settle();
             let case = format!("with a Swamp: {with_swamp}, {mox_first}");
+            let offered = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::YesNo { .. });
+            assert_eq!(t.asked().iter().any(offered), with_swamp, "{case}");
             assert_eq!(t.named_on_battlefield("Forest").len(), 1, "{case}");
             assert_eq!(t.in_graveyard(P0, "Swamp"), with_swamp, "{case}");
             assert_eq!(

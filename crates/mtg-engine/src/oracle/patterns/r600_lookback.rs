@@ -40,6 +40,9 @@ fn sacrifice_that(l: &str, b: &mut Builder) -> Option<Effect> {
             Some(match what {
                 // "Sacrifice ~" already checks that you control it.
                 Sel::This => sac,
+                // "It" is each of the tokens created, if there's more than one (Doubling
+                // Season).
+                Sel::Var(vars::CREATED) => super::delayed_grammar::sacrifice_yours(what),
                 _ => Effect::If {
                     cond: Condition::SelMatches(what, Filter::ControlledBy(PlayerRel::You)),
                     then: Box::new(sac),
