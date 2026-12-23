@@ -20,6 +20,10 @@ the first main phase (80; skeptic_2 6b) | 31 row 22, Hardened Scales with tribut
 
 37 (added 09:55, from user-decisions-dec23-b) `until-end-of-turn-whenever-abilities-last-the-turn`: "Until end of turn, whenever a creature you control dies ..." (Infested Thrinax) still triggers in the cleanup
 step, as "this turn" does (row 39): keep; low, no source on this wording.
+38 (added 11:10, from user-decisions-dec23-a) `one-or-more-events-with-a-party-out-of-range`: limited range of influence, a "one or more opponents are dealt damage" ability when one of them is out of range:
+doesn't trigger (801.7 "entirely") vs sees only its part (801.11): even; keep.
+39 (same) `put-a-card-this-way-asks-where-it-went`: "If you didn't put a card onto the battlefield this way" (Rulik Mons, Adventure Awaits) when the card is exiled instead: asks where it went: keep, medium
+(for: Patient Rebuilding, Werewolf Ransacker, Puppet Master rulings, Milne 2018; against: Flood of Tears).
 
 C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
