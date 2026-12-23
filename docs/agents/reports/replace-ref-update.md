@@ -34,11 +34,11 @@ ruling: no rule or ruling has the exact case). 206 tests, no warnings.
   there is a finding now.
 - `replacing-instructions-run-as-the-effect-applies` has a new shape: consecutive groups of
   ours that together are exactly one group of the reference, each before the last the whole
-  of what an instruction does instead of a loss of the game (Lich's Mirror's shuffle) or for
-  a permanent to enter (Heart of Yavimaya's sacrifice), moves to one zone, which the log
-  says. Same events, same game afterwards. What's done instead of any other event (Kalitas's
-  Zombie, Dralnu's sacrifices) is one group with the rest of the step in both, since the
-  review.
+  of what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), moves
+  to one zone, which the log says. Same events, same game afterwards. What's done instead of
+  any other event (Kalitas's Zombie, Dralnu's sacrifices) is one group with the rest of the
+  step in both, since the review, and so is what's sacrificed for Heart of Yavimaya, since
+  research-settled-1 was merged.
 - The old label for that reading accepted any order of the groups when a sequence had moved,
   and so hid an engine bug (below). The new one can't, and since the review it doesn't take
   a step whose own events ours splits, either.
@@ -74,25 +74,23 @@ Tests: `tests/cr/r121_007_draws_after_the_rest_of_the_check.rs` (both fail witho
 
 - `life-floor-counts-life-gained-in-the-same-damage-event`: provisional → **decided by the
   rules** (120.4d's Worship example: the damage event as a whole). Engine unchanged.
-- `first-draw-in-draw-step-is-a-card-drawn`: stays **provisional**, with the sources for and
-  against it added. The reference now reads it as the engine does. (The worker had moved it
-  to decided; the review put it back: no rule or ruling speaks of the attempt itself.)
+- `first-draw-in-draw-step-is-a-card-drawn`: the reference now reads it as the engine does;
+  sources for and against it added. (**Decided** since, from the outside sources of Dec 23.)
 - `replacing-instructions-run-as-the-effect-applies`: stays decided; the reference now reads
   it our way, and the entry covers the draws after a replaced loss.
-- `as-enters-choices-that-move-nothing-may-take-leaving-objects`: stays **provisional**;
-  sources added; the reference reads 614.13a the same way (its reading 22).
+- `as-enters-choices-that-move-nothing-may-take-leaving-objects`: sources added; the
+  reference reads 614.13a the same way (its reading 22). (**Decided** since, the same way.)
 
 ## Left
 
-- `prevented-this-way-once-per-instance` stays provisional for the user. The research of
-  Dec 23 (row 94: a judge-forum answer of Feb 10, 2015 on Channel Harm, topic 15946)
-  supports the engine's single life gain; the reference still gains once per recipient, and
-  could be brought over by a clean-room agent once it's decided.
-- `entry-effects-of-a-leaving-source` stays provisional for the user. The official answers
-  the research found (its row 14: applying an entering effect only chooses, and the
-  sacrifices and returns happen as the permanent enters) also bear on the reference's
-  reading 12, where what an effect looks at is the game after the payment (Land Equilibrium
-  after Heart of Yavimaya's own effect), as in the engine.
+- `prevented-this-way-once-per-instance` is decided since (the engine's single life gain;
+  a judge-forum answer of Feb 10, 2015 on Channel Harm, topic 15946, and John Carter's of
+  Feb 26, 2005 on Awe Strike); the reference still gains once per recipient, and could be
+  brought over by a clean-room agent.
+- `entry-effects-of-a-leaving-source` is decided since, and the engine works out all the
+  effects of an entry before anything they have players do is done. The official answers it
+  rests on also bear on the reference's reading 12, where what an effect looks at is the
+  game after the payment (Land Equilibrium after Heart of Yavimaya's own effect).
 - Out of the reference's scope: the controller's choice when two events of one step move one
   object to different zones (400.6), and `gain_life` given to it as a separate event of a
   step, which it doesn't take as part of a damage event.
