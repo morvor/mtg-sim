@@ -2785,6 +2785,9 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     yourself (life 16); whether one source's two amounts are one event for it is unregistered.
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
     `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
+  - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
+    having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
+    keeps such a land from being chosen) (S).
   - Long River Lurker's "If you do, return it" is compiled outside its delayed trigger: the exiled creature never
     returns (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
