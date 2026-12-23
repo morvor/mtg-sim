@@ -27,7 +27,7 @@ fn second_draw(t: &mut TestGame, n: &str, desc: &str, kws: &[K]) {
 
 #[test]
 fn tokens_on_drawing_discarding_and_cycling() {
-    cr!("111.1", "111.10h", "111.10t", "121.2", "603.2", "603.4", "702.29c");
+    cr!("111.1", "111.10h", "111.10t", "121.2", "603.2", "603.4", "702.29a");
     cases(&[
         // "Whenever you draw your second card each turn, create a 2/1 black Villain
         // creature token with menace."
@@ -53,8 +53,8 @@ fn tokens_on_drawing_discarding_and_cycling() {
             draws(t, P0, 1);
             assert_eq!(ntok(t, P0), 0, "your own card");
             draws(t, P1, 1);
-            let ts = treasures(t, P0, 1);
-            assert!(tapped(t, ts[0]));
+            let treasure = "tapped colorless Treasure artifact +1";
+            only(t, P0, 1, treasure, &[]);
             draws(t, P1, 1);
             draws(t, P2, 1);
             assert_eq!(ntok(t, P0), 1, "only once each turn");
@@ -64,7 +64,7 @@ fn tokens_on_drawing_discarding_and_cycling() {
             draws(t, P0, 1);
             assert_eq!(ntok(t, P0), 1, "that player's turn; your own card");
             draws(t, P2, 1);
-            treasures(t, P0, 2);
+            only(t, P0, 2, treasure, &[]);
         }),
         // "Whenever you discard one or more artifact cards, create a tapped Powerstone
         // token. This ability triggers only once each turn."
@@ -74,8 +74,7 @@ fn tokens_on_drawing_discarding_and_cycling() {
             discards(t, P1, &["Sol Ring"]);
             assert_eq!(ntok(t, P0), 0, "not an artifact; an opponent's");
             discards(t, P0, &["Sol Ring", "Memnite", "Grizzly Bears"]);
-            let p = only(t, P0, 1, "colorless Powerstone artifact", &[])[0];
-            assert!(tapped(t, p));
+            let p = only(t, P0, 1, "tapped colorless Powerstone artifact +1", &[])[0];
             discards(t, P0, &["Sol Ring"]);
             assert_eq!(ntok(t, P0), 1, "only once each turn");
             next_main(t, P0);
@@ -160,9 +159,12 @@ fn tokens_on_drawing_discarding_and_cycling() {
             let z = tokens(t, P0, "Zombie");
             assert_eq!((z.len(), ntok(t, P0)), (1, 2));
             check_token(t, z[0], "2/2 black Zombie Druid creature", &[]);
+            assert_eq!(ntok(t, P1), 0);
+            let theirs = t.hand_size(P1);
             mode(t, 0);
             leave(t, P0);
             assert_eq!((t.hand_size(P0), ntok(t, P0)), (1, 2));
+            assert_eq!(t.hand_size(P1), theirs, "only you draw");
             leave(t, P0);
             assert_eq!((t.hand_size(P0), ntok(t, P0)), (1, 2), "no mode is left");
             let asked: Vec<_> = mode_choices(t).into_iter().take(3).collect();
@@ -180,7 +182,7 @@ fn tokens_on_drawing_discarding_and_cycling() {
 
 #[test]
 fn tokens_on_your_other_actions() {
-    cr!("111.1", "111.4", "603.2", "603.2c", "701.21a", "701.22", "701.25", "701.34");
+    cr!("111.1", "111.4", "603.2", "603.2c", "701.21a", "701.22d", "701.25d", "701.34a");
     cases(&[
         // "Whenever you gain life, create a colorless artifact token named Lotus with '{T},
         // Sacrifice this token: Add three mana of any one color.' This ability triggers
@@ -195,12 +197,16 @@ fn tokens_on_your_other_actions() {
                 t.resolve_all();
             };
             gain(t);
-            let l = only(t, P0, 1, "colorless artifact", &[])[0];
-            assert_eq!(t.obj_now(l).chars.name, "Lotus");
+            let l = only(t, P0, 1, "colorless artifact +1 named Lotus", &[])[0];
             gain(t);
             assert_eq!(ntok(t, P0), 1, "only once each turn");
+            t.g.tap(l);
+            assert!(act(t, P0, l, "add three mana", &[]).is_err(), "{{T}}");
+            t.clear_answers();
+            t.g.untap(l);
             t.answer(P0, DecisionKind::Option, Answer::Index(3));
             act(t, P0, l, "add three mana", &[]).expect("the Lotus's ability");
+            assert_eq!(last_options(t).len(), 5, "any color");
             assert!(!t.on_battlefield(l), "sacrificed");
             let red = t.g.player(P0).mana_pool.count(ManaType::R);
             assert_eq!((red, t.g.player(P0).mana_pool.total()), (3, 3), "three red");
@@ -213,7 +219,7 @@ fn tokens_on_your_other_actions() {
         // Phyrexian Golem artifact creature token. • Target artifact creature you control
         // gains flying and lifelink until end of turn."
         ("Venser, Corpse Puppet", |t, n| {
-            t.battlefield(P0, n);
+            let v = t.battlefield(P0, n);
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Memnite");
             p1_casts(t, "Steady Progress", &[]);
@@ -230,14 +236,14 @@ fn tokens_on_your_other_actions() {
                 t,
                 P0,
                 1,
-                "legendary 3/3 colorless Phyrexian Golem artifact creature",
+                "legendary 3/3 colorless Phyrexian Golem artifact creature named The Hollow Sentinel",
                 &[],
             )[0];
-            assert_eq!(t.obj_now(s).chars.name, "The Hollow Sentinel");
             mode(t, 0);
             p0_casts(t, "Steady Progress", &[]);
             assert_eq!((ntok(t, P0), departures(t)), (1, 0), "you control it");
             let mem = t.battlefield(P0, "Memnite");
+            t.battlefield(P0, "Sol Ring");
             mode(t, 1);
             p0_casts(t, "Steady Progress", &[obj(s)]);
             assert!(exactly(&last_targets(t), &[obj(s), obj(mem)]));
@@ -249,6 +255,26 @@ fn tokens_on_your_other_actions() {
                 !kw(t, s, K::Flying) && !kw(t, s, K::Lifelink),
                 "until end of turn"
             );
+            // An opponent controls The Hollow Sentinel; then yours isn't a creature.
+            let magic = t.battlefield(P1, "Control Magic");
+            attach(t, magic, s);
+            assert_eq!(t.obj_now(s).controller, P1);
+            mode(t, 0);
+            p0_casts(t, "Steady Progress", &[]);
+            assert_eq!((ntok(t, P0), ntok(t, P1), created(t)), (1, 1, 1));
+            let s2 = all_tokens(t, P0)[0];
+            let stars = t.battlefield(P0, "One with the Stars");
+            attach(t, stars, s2);
+            assert!(!t.obj_now(s2).is_creature());
+            assert_eq!(t.obj_now(s2).chars.name, "The Hollow Sentinel");
+            mode(t, 0);
+            p0_casts(t, "Steady Progress", &[]);
+            assert_eq!(created(t), 2);
+            ruling!("Venser, Corpse Puppet", "Damage dealt by a creature with toxic grants the same number of counters regardless of how much damage is dealt.");
+            my_turn(t);
+            t.g.add_counters(obj(v), "+1/+1", 2, None);
+            swing(t, &[(v, pl(P1))]);
+            assert_eq!((poison(t, P1), t.life(P1), t.life(P0)), (1, 17, 23));
         }),
         // "Whenever you roll a 1, create a 1/1 white Clown Robot artifact creature token."
         ("Complaints Clerk", |t, n| {
@@ -290,7 +316,7 @@ fn tokens_on_your_other_actions() {
             assert_eq!(ntok(t, P0), 0, "not a Food; an opponent's; destroyed");
             ruling!("Experimental Confectioner", "If an effect refers to a Food, it means any Food artifact, not just a Food artifact token.");
             sac(t, P0, "Tough Cookie");
-            let r = only(t, P0, 1, "1/1 black Rat creature", &[])[0];
+            let r = only(t, P0, 1, "1/1 black Rat creature +1", &[])[0];
             assert!(!t.g.can_block_at_all(r), "this token can't block");
             assert!(t.g.can_block_at_all(t.named_on_battlefield(n)[0]));
         }),
@@ -306,7 +332,7 @@ fn tokens_on_your_other_actions() {
             let c = t.battlefield(P0, "Forest");
             t.g.sacrifice(c, P0);
             t.resolve_all();
-            let s = only(t, P0, 1, "0/1 colorless Eldrazi Spawn creature", &[])[0];
+            let s = only(t, P0, 1, "0/1 colorless Eldrazi Spawn creature +1", &[])[0];
             sac_for_c(t, s);
             t.resolve_all();
             assert_eq!(ntok(t, P0), 0, "a token");
@@ -317,7 +343,12 @@ fn tokens_on_your_other_actions() {
             t.battlefield(P0, n);
             p0_casts(t, "Divination", &[]);
             p1_casts(t, "Opt", &[]);
-            assert_eq!(ntok(t, P0), 0, "neither; an opponent scried");
+            p1_casts(t, "Consider", &[]);
+            let looked = |(p, d): &(PlayerId, Decision)| {
+                *p == P1 && matches!(d, Decision::Scry { .. } | Decision::Surveil { .. })
+            };
+            assert_eq!(t.asked().iter().filter(|x| looked(x)).count(), 2);
+            assert_eq!(ntok(t, P0), 0, "neither; an opponent scried and surveilled");
             p0_casts(t, "Opt", &[]);
             assert_eq!(scries(t), vec![1]);
             only(
@@ -345,7 +376,7 @@ fn tokens_on_your_other_actions() {
 
 #[test]
 fn tokens_when_abilities_are_activated() {
-    cr!("111.1", "602.2a", "603.2", "605.1a", "702.177");
+    cr!("111.1", "602.2a", "603.2", "605.1a", "702.177a");
     cases(&[
         // "Whenever an opponent activates an ability of a permanent that isn't a mana
         // ability, you create a 1/1 white Zombie creature token. This ability triggers only
@@ -412,7 +443,7 @@ fn tokens_when_abilities_are_activated() {
 
 #[test]
 fn tokens_when_a_creature_becomes_tapped_or_untapped() {
-    cr!("111.1", "118.12", "603.2", "603.2e", "603.5", "701.26");
+    cr!("111.1", "118.12", "603.2", "603.2e", "603.5", "701.26a", "701.26b");
     cases(&[
         // "Whenever this creature becomes tapped, create a 1/1 blue and black Faerie
         // creature token with flying."
@@ -497,6 +528,7 @@ fn tokens_when_a_creature_becomes_tapped_or_untapped() {
                 t.g.untap(x);
                 t.resolve_all();
             };
+            t.g.add_counters(obj(pole), "charge", 1, None);
             flip(t, b);
             assert_eq!(ntok(t, P0), 0, "no bait counter to remove");
             ruling!("Fishing Pole", "The ability granted by Fishing Pole's first ability refers only to the Fishing Pole granting that ability, not any other permanent on the battlefield named Fishing Pole.");
@@ -513,12 +545,16 @@ fn tokens_when_a_creature_becomes_tapped_or_untapped() {
                 (0, 1),
                 "not equipped"
             );
+            t.g.add_counters(obj(pole), "bait", 1, None);
             t.g.untap(b);
             t.resolve_all();
             only(t, P0, 1, "1/1 blue Fish creature", &[]);
-            assert_eq!(t.counters(pole, "bait"), 0, "removed");
+            assert_eq!(t.counters(pole, "bait"), 1, "one removed");
             flip(t, b);
-            assert_eq!(ntok(t, P0), 1, "no bait counter is left");
+            only(t, P0, 2, "1/1 blue Fish creature", &[]);
+            flip(t, b);
+            assert_eq!(ntok(t, P0), 2, "no bait counter is left");
+            assert_eq!(t.counters(pole, "charge"), 1);
         }),
     ]);
 }
@@ -530,6 +566,7 @@ fn inspired(t: &mut TestGame, n: &str, land: &str, desc: &str, k: K) {
     let c = t.battlefield(P0, n);
     let b = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, land, 3);
+    t.lands(P1, land, 3);
     t.g.tap(b);
     t.g.untap(b);
     t.g.untap(c);
@@ -548,6 +585,21 @@ fn inspired(t: &mut TestGame, n: &str, land: &str, desc: &str, k: K) {
     assert_eq!(yn(t), 2, "the untap step untapped it");
     only(t, P0, 1, desc, &[k]);
     assert_eq!(untapped(t, P0, land), 0, "paid");
+    only_asked(t, P0);
+    ruling!(
+        "Satyr Nyx-Smith",
+        "You can do this even if the creature leaves the battlefield in response to the ability."
+    );
+    let mut f = fork(t);
+    f.lands(P0, land, 3);
+    f.g.tap(c);
+    f.g.untap(c);
+    f.settle();
+    assert_eq!(f.stack_len(), 1);
+    f.g.exile_object(c, None);
+    f.answer_yes(P0, true);
+    f.resolve_all();
+    assert_eq!(ntok(&f, P0), 2);
     t.advance_to(P0, Step::PrecombatMain);
 }
 
@@ -573,9 +625,9 @@ fn tokens_when_a_creature_mutates_or_gets_counters() {
             let b = t.battlefield(P0, "Grizzly Bears");
             mutate(t, n, "Mountain", 4, b, true);
             assert_eq!(t.pt(b), (4, 4));
-            let f = only(t, P0, 1, "red artifact", &[])[0];
-            assert_eq!(t.obj_now(f).chars.name, "Feather");
+            let f = only(t, P0, 1, "red artifact +1 named Feather", &[])[0];
             let phoenix = t.graveyard(P0, "Shivan Phoenix");
+            let second = t.graveyard(P0, "Skarrgan Firebird");
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P1, "Shivan Phoenix");
             assert!(
@@ -585,10 +637,12 @@ fn tokens_when_a_creature_mutates_or_gets_counters() {
             t.clear_answers();
             t.lands(P0, "Wastes", 1);
             act(t, P0, f, "return target", &[obj(phoenix)]).expect("Feather's ability");
-            assert_eq!(last_targets(t), vec![obj(phoenix)]);
+            assert!(exactly(&last_targets(t), &[obj(phoenix), obj(second)]));
             assert!(!t.on_battlefield(f), "sacrificed");
             t.resolve_all();
             assert!(t.on_battlefield(phoenix) && tapped(t, phoenix));
+            assert_eq!(t.obj_now(phoenix).controller, P0);
+            assert!(t.in_graveyard(P0, "Skarrgan Firebird"));
         }),
         // "Lifelink. Whenever this creature mutates, create two 1/1 white Cat creature
         // tokens with lifelink."
@@ -619,7 +673,7 @@ fn tokens_when_a_creature_mutates_or_gets_counters() {
             act(t, P0, c, "adapt", &[]).unwrap();
             t.resolve_all();
             assert_eq!(t.counters(c, "+1/+1"), 1);
-            let s = only(t, P0, 1, "0/1 colorless Eldrazi Spawn creature", &[])[0];
+            let s = only(t, P0, 1, "0/1 colorless Eldrazi Spawn creature +1", &[])[0];
             sac_for_c(t, s);
             ruling!("Basking Broodscale", "As that ability resolves, if the creature has a +1/+1 counter on it for any reason, you simply won't put any +1/+1 counters on it.");
             act(t, P0, c, "adapt", &[]).unwrap();
@@ -637,7 +691,7 @@ fn tokens_when_a_creature_mutates_or_gets_counters() {
 
 #[test]
 fn tokens_when_damage_is_dealt() {
-    cr!("111.1", "120.10", "603.2", "603.2c", "603.10a");
+    cr!("111.1", "120.10", "603.2", "603.2c");
     cases(&[
         // "Whenever a source you control deals noncombat damage to one or more of your
         // opponents during your turn, you create a 1/1 red Elemental creature token. This
@@ -679,6 +733,16 @@ fn tokens_when_damage_is_dealt() {
             ping(t, P0, obj(w), 3);
             only(t, P1, 3, "1/1 green Squirrel creature", &[]);
             assert_eq!(ntok(t, P0), 0, "its controller creates them");
+            // Two sources at the same time: once, as a ruling on the same words says (Zalto,
+            // Fire Giant Duke, 2021-07-23).
+            let w = t.battlefield(P1, "Hexplate Golem");
+            attach(t, a, w);
+            let (r, s) = (t.battlefield(P0, "Sol Ring"), t.battlefield(P0, "Sol Ring"));
+            t.g.deal_damage_batch(vec![(r, obj(w), 1), (s, obj(w), 3)], false);
+            t.settle();
+            assert_eq!(t.stack_len(), 1);
+            t.resolve_all();
+            only(t, P1, 7, "1/1 green Squirrel creature", &[]);
         }),
         // "Enrage — Whenever this creature is dealt damage, create a 1/1 green Saproling
         // creature token."
@@ -705,9 +769,12 @@ fn tokens_when_damage_is_dealt() {
             t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let pw = t.battlefield(P1, "Chandra Nalaar");
             ping(t, P0, obj(theirs), 2);
             ping(t, P0, obj(mine), 3);
+            ping(t, P0, obj(pw), 7);
             assert!(!t.on_battlefield(theirs) && !t.on_battlefield(mine));
+            assert!(!t.on_battlefield(pw));
             // Excess combat damage.
             let w = t.battlefield(P0, "Craw Wurm");
             let bl = t.battlefield(P1, "Grizzly Bears");
@@ -716,7 +783,7 @@ fn tokens_when_damage_is_dealt() {
             assert_eq!(
                 ntok(t, P0),
                 0,
-                "lethal, no excess; your creature; combat damage"
+                "lethal, no excess; your creature; a planeswalker; combat damage"
             );
             ruling!(
                 "Magmatic Galleon",
@@ -731,6 +798,13 @@ fn tokens_when_damage_is_dealt() {
             damage_together(t, &[(obj(a), 2), (obj(b), 2)]);
             let ts = treasures(t, P0, 2);
             spend_treasure(t, ts[0]);
+            // Its own 5 damage as it enters.
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_targets(P0, &[obj(b)]);
+            etb(&mut t2, P0, n);
+            assert!(!t2.on_battlefield(b));
+            treasures(&t2, P0, 1);
         }),
     ]);
 }

@@ -46,7 +46,7 @@ fn tokens_when_any_player_or_an_opponent_casts() {
             only(t, P0, 3, "1/1 green Squirrel creature", &[]);
             assert_eq!(ntok(t, P1), 0);
             p1_casts(t, "Lightning Bolt", &[pl(P0)]);
-            only(t, P1, 4, "1/1 green Squirrel creature", &[]);
+            only_of(t, P1, 4, "1/1 green Squirrel creature", &[]);
             assert_eq!(ntok(t, P0), 3, "that player creates them");
         }),
         // "Whenever an opponent casts a blue or black spell, you may create a 1/1 green
@@ -97,7 +97,7 @@ fn tokens_when_any_player_or_an_opponent_casts() {
             jump(t, P2);
             cast_resolve(t, P2, "Grizzly Bears", &[]);
             cast_resolve(t, P2, "Grizzly Bears", &[]);
-            only(t, P2, 2, BLOOD, &[]);
+            only_of(t, P2, 2, BLOOD, &[]);
             jump(t, P0);
             ruling!(
                 "Bloodvial Purveyor",
@@ -130,6 +130,7 @@ fn tokens_when_you_cast_a_spell_of_a_type() {
         ("Rohgahh, Kher Keep Overlord", |t, n| {
             t.battlefield(P0, n);
             t.lands(P0, "Wastes", 2);
+            t.lands(P1, "Wastes", 2);
             p0_casts(t, "Goblin Piker", &[]);
             p1_casts(t, "Kobold Taskmaster", &[]);
             assert_eq!(yn(t), 0, "not a Kobold; an opponent's spell");
@@ -156,6 +157,7 @@ fn tokens_when_you_cast_a_spell_of_a_type() {
             p0_casts(t, "Kobold Taskmaster", &[]);
             assert_eq!((yn(t), ntok(t, P0)), (2, 1), "declined");
             assert_eq!(untapped(t, P0, "Wastes"), 2);
+            only_asked(t, P0);
         }),
         // "Whenever you cast a Spirit or Arcane spell, create a 3/3 white Spirit creature
         // token with flying."
@@ -204,7 +206,7 @@ fn tokens_when_you_cast_a_spell_of_a_type() {
             p1_casts(t, "Grizzly Bears", &[]);
             assert_eq!(ntok(t, P0) + ntok(t, P1), 0, "an instant; an opponent's");
             p0_casts(t, "Grizzly Bears", &[]);
-            let m = only(t, P0, 1, "1/1 red Mercenary creature", &[])[0];
+            let m = only(t, P0, 1, "1/1 red Mercenary creature +1", &[])[0];
             use_mercenary(t, m);
         }),
         // "Whenever you cast a historic spell, create a 1/1 white Soldier creature token.
@@ -234,24 +236,39 @@ fn tokens_when_you_cast_a_spell_of_a_type() {
         ("Tatsunari, Toad Rider", |t, n| {
             cr!("603.4");
             *t = TestGame::new(3);
+            let keimi = "legendary 3/3 black and green Frog creature +1 named Keimi";
             t.battlefield(P0, n);
+            t.battlefield(P1, n);
             p0_casts(t, "Grizzly Bears", &[]);
             p1_casts(t, "Crusade", &[]);
             assert_eq!(
-                ntok(t, P0),
-                0,
+                (ntok(t, P0), ntok(t, P1)),
+                (0, 1),
                 "a creature spell; an opponent's enchantment"
             );
+            // An opponent controls one.
             p0_casts(t, "Future Sight", &[]);
-            let k = only(t, P0, 1, "legendary 3/3 black and green Frog creature", &[])[0];
-            assert_eq!(t.obj_now(k).chars.name, "Keimi");
+            let k = only_of(t, P0, 1, keimi, &[])[0];
             assert_eq!(t.life(P0), 20);
-            p0_casts(t, "Future Sight", &[]);
-            assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (21, 19, 19));
-            assert_eq!(ntok(t, P0), 1, "you control Keimi");
+            // You control Keimi: only Keimi's own ability triggers.
+            let c = pay(t, P0, "Future Sight");
+            t.cast(P0, c).go();
+            t.settle();
+            assert_eq!(t.stack_len(), 2);
+            t.resolve_all();
+            let lives = |t: &TestGame| (t.life(P0), t.life(P1), t.life(P2));
+            assert_eq!(lives(t), (21, 19, 19));
+            assert_eq!((ntok(t, P0), created(t)), (1, 2));
             p0_casts(t, "Grizzly Bears", &[]);
             assert_eq!(t.life(P0), 21, "Keimi: an enchantment spell");
-            assert_eq!(departures(t), 0, "no second Keimi was created");
+            p1_casts(t, "Crusade", &[]);
+            assert_eq!(lives(t), (20, 20, 18), "that player's own Keimi");
+            // Yours isn't a creature: another one is created.
+            let stars = t.battlefield(P0, "One with the Stars");
+            attach(t, stars, k);
+            assert!(!t.obj_now(k).is_creature() && t.obj_now(k).chars.name == "Keimi");
+            p0_casts(t, "Future Sight", &[]);
+            assert_eq!(created(t), 3);
             // Two enchantment spells cast before the first trigger resolves: the condition
             // is false when the second one's trigger resolves.
             let mut t2 = TestGame::new(2);
@@ -274,6 +291,8 @@ fn tokens_when_you_cast_a_spell_of_a_type() {
             let lord = t.battlefield(P0, n);
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Bog Wraith");
+            // Nine permanents that aren't Wraiths.
+            t.lands(P0, "Wastes", 9);
             p0_casts(t, "Grizzly Bears", &[]);
             p1_casts(t, "Lightning Bolt", &[pl(P0)]);
             assert_eq!(
@@ -291,16 +310,21 @@ fn tokens_when_you_cast_a_spell_of_a_type() {
             only(t, P0, 3, "9/9 black Wraith creature", kws);
             assert_eq!((t.pt(lord), t.pt(w)), ((9, 9), (9, 9)));
             assert_eq!((t.pt(bear), t.pt(theirs)), ((2, 2), (3, 3)));
+            let later = t.battlefield(P0, "Bog Wraith");
+            assert_eq!(t.pt(later), (3, 3), "it entered later");
             next_turn(t);
             only(t, P0, 3, "3/3 black Wraith creature", kws);
             assert_eq!(t.pt(lord), (4, 3), "until end of turn");
+            // Eleven Wraiths.
+            p0_casts(t, "Lightning Bolt", &[pl(P1)]);
+            only(t, P0, 4, "9/9 black Wraith creature", kws);
         }),
     ]);
 }
 
 #[test]
 fn tokens_when_you_cast_a_noncreature_spell() {
-    cr!("111.1", "202.3", "601.2i", "603.2", "603.7", "700.2b", "702.33");
+    cr!("111.1", "202.3", "601.2i", "603.2", "603.7", "700.2b", "702.33d");
     cases(&[
         // "Whenever you cast a kicked spell, create a 2/2 blue Drake creature token with
         // flying."
@@ -348,8 +372,7 @@ fn tokens_when_you_cast_a_noncreature_spell() {
             t.answer_yes(P0, true);
             p0_casts(t, "Memory Plunder", &[obj(bolt), pl(P1)]);
             assert_eq!(t.life(P1), 17, "you cast the Bolt");
-            let ts = treasures(t, P0, 2);
-            assert!(ts.iter().all(|x| tapped(t, *x)));
+            only(t, P0, 2, "tapped colorless Treasure artifact +1", &[]);
             // An opponent casting a spell they own, which you don't own.
             p1_casts(t, "Divination", &[]);
             assert_eq!(ntok(t, P0) + ntok(t, P1), 2, "you cast");
@@ -382,10 +405,28 @@ fn tokens_when_you_cast_a_noncreature_spell() {
             ));
             assert!(!last_targets(t).contains(&obj(c)) && !last_targets(t).contains(&obj(theirs)));
             assert_eq!(t.zone(bear), Zone::Exile);
+            assert!(!t.obj_now(bear).face_down, "face up");
             assert_eq!(ntok(t, P0), 1, "one mode");
             assert_eq!(mode_choices(t), vec![vec![0, 1], vec![0, 1]]);
+            t.advance_to(P0, Step::PostcombatMain);
+            t.resolve_all();
+            assert_eq!(count_named(t, P0, "Grizzly Bears"), 0, "not yet");
             p0_end(t);
             assert_eq!(count_named(t, P0, "Grizzly Bears"), 1, "returned");
+            let back = t.g.current(bear);
+            assert!(t.on_battlefield(back) && !tapped(t, back));
+            // A creature you control but don't own: under its owner's control.
+            my_turn(t);
+            let magic = t.battlefield(P0, "Control Magic");
+            attach(t, magic, theirs);
+            assert_eq!(t.obj_now(theirs).controller, P0);
+            mode(t, 0);
+            p0_casts(t, "Sol Ring", &[obj(theirs)]);
+            assert_eq!(t.zone(theirs), Zone::Exile);
+            assert_eq!(count_named(t, P1, "Grizzly Bears"), 0);
+            p0_end(t);
+            assert_eq!(count_named(t, P1, "Grizzly Bears"), 1, "its owner's");
+            assert_eq!(count_named(t, P0, "Grizzly Bears"), 1);
         }),
         // "Whenever you cast a noncreature spell, create a 1/1 white Spirit creature token
         // with flying. This ability triggers only once each turn."
@@ -456,9 +497,10 @@ fn tokens_when_you_cast_from_elsewhere() {
             t.lands(P0, "Mountain", 3);
             t.cast(P0, c).method(CastMethod::Keyword(K::Flashback)).go();
             t.resolve();
-            let f = only(t, P0, 1, FOOD, &[])[0];
+            let f = only_of(t, P0, 1, FOOD, &[])[0];
             t.resolve_all();
             assert_eq!(tokens(t, P0, "Treasure").len(), 1);
+            assert_eq!(ntok(t, P1), 1, "only you");
             eat(t, f);
             // From your library.
             t.battlefield(P0, "Future Sight");
@@ -485,10 +527,23 @@ fn tokens_when_you_cast_from_elsewhere() {
             };
             enter(t, P1, "Forest");
             enter(t, P0, "Sol Ring");
+            // Reckless Impulse: "Exile the top two cards of your library. Until the end of
+            // your next turn, you may play those cards."
+            jump(t, P1);
+            let theirs = t.library_top(P1, "Memnite");
+            cast_resolve(t, P1, "Reckless Impulse", &[]);
+            let theirs = t.g.current(theirs);
+            t.cast(P1, theirs).go();
+            t.resolve_all();
+            assert_eq!(count_named(t, P1, "Memnite"), 1);
+            let land = t.exile(P0, "Forest");
+            bounce(t, land);
+            assert!(t.in_hand(P0, "Forest"));
             assert_eq!(
                 ntok(t, P0) + ntok(t, P1),
                 0,
-                "from your hand; an opponent's land; not a land"
+                "from your hand; an opponent's land; not a land; an opponent's spell; a land \
+                 card put into your hand"
             );
             let dig = |t: &mut TestGame, top: &str| {
                 next_main(t, P0);
@@ -539,11 +594,15 @@ fn tokens_when_you_cast_from_elsewhere() {
             next_turn(t);
             jump(t, P1);
             let theirs = t.library_top(P1, "Memnite");
+            let land = t.library_top(P1, "Tranquil Thicket");
             cast_resolve(t, P1, "Reckless Impulse", &[]);
-            let theirs = t.g.current(theirs);
+            let (theirs, land) = (t.g.current(theirs), t.g.current(land));
             t.cast(P1, theirs).go();
             t.resolve_all();
+            t.play_land(P1, land).unwrap();
+            t.resolve_all();
             assert_eq!(count_named(t, P1, "Memnite"), 1);
+            assert_eq!(count_named(t, P1, "Tranquil Thicket"), 1);
             assert_eq!(ntok(t, P0), 0, "an opponent's");
             next_main(t, P0);
             let a = t.library_top(P0, "Forest");
@@ -616,12 +675,15 @@ fn tokens_when_you_cast_a_spell_with_a_quality() {
             let w = t.battlefield(P1, "Craw Wurm");
             p0_casts(t, "Lightning Bolt", &[pl(P1)]);
             p0_casts(t, "Pacifism", &[obj(w)]);
+            let ring = t.battlefield(P1, "Sol Ring");
+            p0_casts(t, "Shatter", &[obj(ring)]);
+            assert!(!t.on_battlefield(ring));
             p1_casts(t, "Shock", &[obj(w)]);
             assert_eq!(damage(t, w), 2);
             assert_eq!(
                 ntok(t, P0) + ntok(t, P1),
                 0,
-                "a player; not an instant or sorcery; an opponent's"
+                "a player; not an instant or sorcery; an artifact; an opponent's"
             );
             let c = pay(t, P0, "Shock");
             let s = t.cast(P0, c).target(w).go();
@@ -707,7 +769,7 @@ fn tokens_when_you_cast_a_spell_with_a_quality() {
             t.resolve();
             assert_eq!(t.zone(s), Zone::Stack);
             // "During your turn, outlaws you control have first strike."
-            let m = only(t, P0, 1, "1/1 red Mercenary creature", &[K::FirstStrike])[0];
+            let m = only(t, P0, 1, "1/1 red Mercenary creature +1", &[K::FirstStrike])[0];
             t.resolve_all();
             p0_casts(t, "Shock", &[pl(P1)]);
             assert_eq!(ntok(t, P0), 1, "only once each turn");

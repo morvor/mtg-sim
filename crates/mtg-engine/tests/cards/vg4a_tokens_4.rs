@@ -3,7 +3,6 @@
 //! Each case checks the tokens exactly (`vg4a_common::is_tok`), uses their abilities, and
 //! provokes a near miss for every qualifier of the trigger.
 
-use super::vg3_common::*;
 use super::vg4a_common::*;
 use mtg_engine::*;
 
@@ -23,6 +22,11 @@ fn combat_damage_near_misses(t: &mut TestGame, good: ObjectId, other: &str, thei
     let other = t.battlefield(P0, other);
     let theirs = t.battlefield(P1, theirs);
     let wall = t.battlefield(P1, "Angelic Wall");
+    // "A player" is any player: you as well.
+    let mut f = fork(t);
+    f.g.deal_damage(good, pl(P0), 1, true);
+    f.settle();
+    assert_eq!(f.stack_len(), 1, "combat damage to you");
     nothing(t, "noncombat damage", |t| {
         let life = t.life(P1);
         t.g.deal_damage(good, pl(P1), 1, false);
@@ -124,8 +128,9 @@ fn tokens_whenever_a_creature_deals_combat_damage_to_a_player() {
                 made(t, P0, i + 1, "9/9 blue Kraken creature");
                 my_next_main(t);
             }
-            // Two at once: one token each.
-            attack_p1(t, &[types[0], types[1]]);
+            // Two at once, one of them another Kraken: one token each.
+            let token = all_tokens(t, P0)[0];
+            attack_p1(t, &[types[0], token]);
             assert_eq!(ntok(t, P0), 6);
         }),
         // "Whenever a Saproling you control deals combat damage to a player, create that many
@@ -216,6 +221,7 @@ fn tokens_whenever_a_permanent_dies_connives_or_is_targeted() {
                 let c = t.battlefield(p, "Grizzly Bears");
                 kill(t, c);
                 assert_eq!(t.life(P0), 21 + k as i32);
+                assert_eq!((t.life(P1), t.life(P2)), (20, 20), "you gain it");
                 made(t, P0, k + 1, "Blood artifact +1");
             }
             let b = all_tokens(t, P0)[0];
@@ -226,7 +232,10 @@ fn tokens_whenever_a_permanent_dies_connives_or_is_targeted() {
         ("Village Pillagers", |t, n| {
             cr!("700.4", "603.10a", "122.1");
             t.battlefield(P0, n);
-            nothing(t, "no counter; yours; exiled", |t| {
+            nothing(t, "no counter; yours; exiled; not a creature", |t| {
+                let ring = t.battlefield(P1, "Sol Ring");
+                t.g.add_counters(obj(ring), "charge", 1, None);
+                kill(t, ring);
                 let bare = t.battlefield(P1, "Hill Giant");
                 kill(t, bare);
                 let mine = t.battlefield(P0, "Hill Giant");
@@ -265,6 +274,12 @@ fn tokens_whenever_a_permanent_dies_connives_or_is_targeted() {
                 kill(t, b);
                 assert_eq!(gy(t, P1).len(), 2);
             });
+            nothing(t, "a planeswalker", |t| {
+                let j = t.battlefield(P1, "Jace Beleren");
+                t.g.deal_damage(w, obj(j), 1, false);
+                kill(t, j);
+                assert_eq!(gy(t, P1).len(), 3);
+            });
             let c = t.battlefield(P1, "Hill Giant");
             t.g.deal_damage(w, obj(c), 1, false);
             next_turn(t);
@@ -276,6 +291,7 @@ fn tokens_whenever_a_permanent_dies_connives_or_is_targeted() {
             kill(t, c);
             made1(t, P0, ZOMBIE);
             assert_eq!(t.zone(c), Zone::Exile);
+            assert!(!t.obj_now(c).face_down);
             // In combat, with the Wight dying at the same time.
             let g = t.battlefield(P1, "Hill Giant");
             t.attack(&[(w, pl(P1))], &[(g, w)]);
@@ -292,9 +308,22 @@ fn tokens_whenever_a_permanent_dies_connives_or_is_targeted() {
             const ROBOT: &str = "2/2 Robot Villain artifact creature";
             let u = t.battlefield(P0, n);
             let l = t.battlefield(P0, "Wastes");
+            t.lands(P1, "Wastes", 3);
             nothing(t, "an opponent's creature connives", |t| {
                 t.answer_yes(P0, true);
                 etb(t, P1, "Raffine's Informant");
+            });
+            // It isn't a creature any more when it connives.
+            nothing(t, "not a creature", |t| {
+                let c = t.enter(P0, "Raffine's Informant");
+                t.settle();
+                let stars = t.battlefield(P1, "One with the Stars");
+                assert!(t.g.attach(stars, obj(c)));
+                t.g.recompute();
+                assert!(!t.obj_now(c).chars.is_creature());
+                let l = t.library_size(P0);
+                t.resolve_all();
+                assert_eq!(t.library_size(P0), l - 1, "it connived");
             });
             t.clear_answers();
             assert_eq!(yes_asked(t, P0), 0);
@@ -312,6 +341,7 @@ fn tokens_whenever_a_permanent_dies_connives_or_is_targeted() {
             t.answer_yes(P0, true);
             attack_p1(t, &[u]);
             made(t, P0, 2, ROBOT);
+            assert_eq!(yes_asked(t, P1), 0, "you may pay");
         }),
         // "Whenever a Wolf or Werewolf you control becomes the target of an instant or sorcery
         // spell, create a 2/2 green Wolf creature token."
@@ -463,6 +493,7 @@ fn tokens_whenever_a_land_enters() {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let copter = t.battlefield(P0, "Smuggler's Copter");
             landfall_near_misses(t);
             assert_eq!(modes_asked(t), 0);
             modes(t, &[0]);
@@ -478,6 +509,9 @@ fn tokens_whenever_a_land_enters() {
             assert_eq!(ntok(t, P0), 1, "one mode");
             let late = etb(t, P0, "Grizzly Bears");
             assert_eq!(t.pt(late), (2, 2), "creatures you controlled then");
+            act(t, P0, copter, "crew", &[]).expect("crew 1");
+            t.resolve_all();
+            assert_eq!(t.pt(copter), (3, 3), "it wasn't a creature");
             next_turn(t);
             assert_eq!([b, k].map(|x| t.pt(x)), [(2, 2), (1, 1)]);
         }),
@@ -490,6 +524,9 @@ fn tokens_whenever_a_land_enters() {
             landfall_near_misses(t);
             etb(t, P0, "Forest");
             let e = made1(t, P0, "0/2 red Dragon Egg creature with defender +1");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            kill(t, b);
+            assert_eq!(ntok(t, P0), 1, "another creature died");
             bounce(t, e);
             no_tokens(t, "it left without dying");
             etb(t, P0, "Forest");
@@ -498,6 +535,7 @@ fn tokens_whenever_a_land_enters() {
             let d = made1(t, P0, "2/2 red Dragon creature with flying +1");
             t.lands(P0, "Mountain", 1);
             act(t, P0, d, "gets +1/+0", &[]).expect("{R}");
+            assert!(act(t, P0, d, "gets +1/+0", &[]).is_err(), "{{R}} each time");
             t.resolve_all();
             assert_eq!(t.pt(d), (3, 2));
             next_turn(t);
@@ -522,6 +560,7 @@ fn tokens_whenever_a_land_enters() {
             assert_eq!(yes_asked(t, P0), 2, "only the token's attack");
             assert_eq!((t.library_size(P0), gy(t, P0).len()), (l - 1, 1));
             assert_eq!(t.library_size(P1), l1);
+            only_asked(t, P0);
         }),
         // "Landfall — Whenever a land you control enters, create a 2/2 colorless Robot artifact
         // creature token."
