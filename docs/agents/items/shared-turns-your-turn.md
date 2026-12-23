@@ -11,6 +11,11 @@ where `library` is called.
    `endless-process-stops-at-a-limit`, a deviation). The engine asks them 1,998 times and stops. Same: Sphinx's Tutelage; Progenitus with Nexus of Fate without the Servant. An idea: once a pass has milled only
    cards the process already returned by choice, and all but the last were returned again, offer the last one only the effects that don't return it.
 3. A mill cost of a cast that is reversed (`reversal.rs`, `Event::Milled`) doesn't tell "whenever a player mills" abilities about a card that was shuffled back, if it was the only one milled.
+4. In two-player games too: some abilities read an attacker's *current* controller, so a creature taken with Ray of Command after attacking no longer counts as one "you attacked with" (CR 608.2i; rulings
+   of Wings of the Guard, 2016-08-23, and Wedding Announcement, 2021-11-19): `kw/hideaway.rs` (Boros Strike-Captain, Minas Tirith, Ojer Taq, Wedding Announcement, Windbrisk Heights: compile them to the
+   count of the turn's attacks Avengers Assemble! has), `kw/melee.rs`, `kw/pack_tactics.rs`, `PlayerFilter::AttackRelation` with `past` (`eval.rs`: Ever-Watching Threshold, Sandswirl Wanderglyph, Faramir)
+   and `AttackedThisCombat` with `ControlledBy(You)` (Creepy Puppeteer). They need the controller recorded with the declaration. The tests that follow `attack_and_lose` below are for these.
+5. `mtg-api/src/events.rs` says "milled a hidden card" of a card milled and shuffled back that everyone saw revealed. Nothing leaks; naming it would read better.
 
 ```rust
 /// Whether `p`, given priority, is offered an action `f` accepts.
@@ -166,4 +171,136 @@ fn grindstone_exiles_one_of_two_cards_their_owner_keeps_shuffling_back() {
     }
 }
 
+
+// Point 4 (`attack_and_lose` and `tokens` are in r508_003).
+
+/// Whether `p`, given priority, may do something `f` accepts.
+fn offered(t: &mut TestGame, p: PlayerId, f: impl Fn(&Action) -> bool) -> bool {
+    t.g.turn.priority = Some(p);
+    t.g.recompute();
+    t.g.legal_actions(p).iter().any(f)
+}
+
+/// `kw/hideaway.rs` (`ATTACKERS_THIS_TURN`): Boros Strike-Captain, Minas Tirith, Ojer Taq,
+/// Wedding Announcement, Windbrisk Heights.
+#[test]
+fn creatures_you_attacked_with_include_one_someone_took() {
+    cr!("508.3c", "608.2i");
+    // "If you attacked with two or more creatures this turn, draw a card. Otherwise, create
+    // a 1/1 white Human creature token."
+    ruling!(
+        "Wedding Announcement // Wedding Festivity",
+        "If you attacked with at least two creatures this turn, you will draw a card as the ability resolves"
+    );
+    let mut t = TestGame::new(2);
+    t.library_top(P0, "Island");
+    t.battlefield(P0, "Wedding Announcement");
+    let a = t.battlefield(P0, "Hill Giant");
+    let b = t.battlefield(P0, "Hill Giant");
+    attack_and_lose(&mut t, P0, &[(a, P1), (b, P1)], a);
+    let hand = t.hand_size(P0);
+    go_to(&mut t, Step::End);
+    t.resolve_all();
+    let announcement = (t.hand_size(P0) - hand, tokens(&t));
+
+    // "Activate only if you attacked with two or more creatures this turn."
+    let mut t = TestGame::new(2);
+    let tirith = t.battlefield(P0, "Minas Tirith");
+    t.lands(P0, "Plains", 2);
+    let a = t.battlefield(P0, "Hill Giant");
+    let b = t.battlefield(P0, "Hill Giant");
+    attack_and_lose(&mut t, P0, &[(a, P1), (b, P1)], a);
+    go_to(&mut t, Step::PostcombatMain);
+    let may = offered(
+        &mut t,
+        P0,
+        |x| matches!(x, Action::Activate { source, .. } if *source == tirith),
+    );
+    assert_eq!((announcement, may), ((1, 0), true));
+}
+
+/// `kw/melee.rs`: every creature with melee, and Custodi Soulcaller's X.
+#[test]
+fn melee_counts_an_opponent_attacked_with_a_creature_someone_took() {
+    cr!("702.121a", "608.2i");
+    ruling!(
+        "Wings of the Guard",
+        "doesn’t matter if the attacking creatures are still attacking"
+    );
+    let mut t = TestGame::new(3);
+    let giant = t.battlefield(P0, "Hill Giant");
+    let wings = t.battlefield(P0, "Wings of the Guard");
+    attack_and_lose(&mut t, P0, &[(giant, P1), (wings, P2)], giant);
+    t.resolve_all();
+    assert_eq!(
+        t.pt(wings),
+        (3, 3),
+        "a 1/1 that attacked with a giant, two opponents attacked"
+    );
+}
+
+/// `kw/pack_tactics.rs`: "if you attacked with creatures with total power 6 or greater this
+/// combat", eight cards.
+#[test]
+fn pack_tactics_counts_the_power_of_an_attacker_someone_took() {
+    cr!("508.3c", "603.4", "608.2i");
+    let mut t = TestGame::new(2);
+    let a = t.battlefield(P0, "Hill Giant");
+    let b = t.battlefield(P0, "Hill Giant");
+    let goblin = t.battlefield(P0, "Battle Cry Goblin");
+    attack_and_lose(&mut t, P0, &[(a, P1), (b, P1), (goblin, P1)], a);
+    t.resolve_all();
+    assert_eq!(tokens(&t), 1, "3 + 3 + 2 power attacked");
+}
+
+/// `Filter::AttackedThisCombat` with `ControlledBy(You)`: Creepy Puppeteer.
+#[test]
+fn creepy_puppeteer_attacked_with_a_creature_someone_took() {
+    cr!("508.3c", "603.4", "608.2i");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let puppeteer = t.battlefield(P0, "Creepy Puppeteer");
+    attack_and_lose(&mut t, P0, &[(bears, P1), (puppeteer, P1)], bears);
+    t.answer(P0, DecisionKind::YesNo, Answer::Bool(true));
+    t.resolve_all();
+    assert_eq!(
+        t.pt(bears),
+        (4, 3),
+        "\"that creature's base power and toughness\""
+    );
+}
+
+/// `PlayerFilter::AttackRelation { past: true }` (`eval.rs`): Ever-Watching Threshold,
+/// Sandswirl Wanderglyph, Faramir, Prince of Ithilien.
+#[test]
+fn an_opponent_attacked_you_though_you_took_the_attacker() {
+    cr!("508.6", "608.2i");
+    // "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control,
+    // draw a card."
+    let mut t = TestGame::new(2);
+    t.library_top(P0, "Island");
+    t.battlefield(P0, "Ever-Watching Threshold");
+    let giant = t.battlefield(P1, "Hill Giant");
+    attack_and_lose(&mut t, P1, &[(giant, P0)], giant);
+    let hand = t.hand_size(P0);
+    t.resolve_all();
+    let drawn = t.hand_size(P0) - hand;
+
+    // "Each opponent who attacked you or a planeswalker you control this turn can't cast
+    // spells."
+    let mut t = TestGame::new(2);
+    let glyph = t.battlefield(P0, "Unstable Glyphbridge // Sandswirl Wanderglyph");
+    mtg_engine::dfc::transform(&mut t.g, glyph);
+    t.lands(P1, "Mountain", 1);
+    let shock = t.hand(P1, "Shock");
+    let giant = t.battlefield(P1, "Hill Giant");
+    attack_and_lose(&mut t, P1, &[(giant, P0)], giant);
+    go_to(&mut t, Step::PostcombatMain);
+    let may = offered(
+        &mut t,
+        P1,
+        |x| matches!(x, Action::Cast { card, .. } if *card == shock),
+    );
+    assert_eq!((drawn, may), (1, false));
+}
 ```

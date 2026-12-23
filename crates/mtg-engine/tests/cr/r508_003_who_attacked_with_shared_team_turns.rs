@@ -2,7 +2,7 @@
 //! the attacking creatures attacked, not the one who declares attackers for the team (CR
 //! 508.3c-e, 805.10a), and an ability that names no attacking player ("whenever enchanted
 //! player is attacked") triggers once for the declaration (CR 508.3b, 805.10b). P0 and P1
-//! attack P2 and P3; P0 declares.
+//! attack P2 and P3; P0 declares. The last test is about an attacker someone took.
 
 use crate::r506_common::go_to;
 use mtg_engine::decision::Decision;
@@ -328,4 +328,53 @@ fn merry_needs_another_legendary_creature_of_its_controller() {
         t.hand_size(P0) - hand
     };
     assert_eq!((drawn(P0), drawn(P1)), (1, 0));
+}
+
+/// `attackers` of `p` attack; what triggered is on the stack; then the player attacked takes
+/// `taken`, one of them, with Ray of Command, which resolves alone.
+fn attack_and_lose(
+    t: &mut TestGame,
+    p: PlayerId,
+    attackers: &[(ObjectId, PlayerId)],
+    taken: ObjectId,
+) {
+    let thief = attackers.iter().find(|(a, _)| *a == taken).unwrap().1;
+    t.lands(thief, "Island", 4);
+    let ray = t.hand(thief, "Ray of Command");
+    t.set_step(p, Step::BeginningOfCombat);
+    let decl = attackers
+        .iter()
+        .map(|(a, d)| (*a, Entity::Player(*d)))
+        .collect();
+    t.answer(p, DecisionKind::Attackers, Answer::Attackers(decl));
+    go_to(t, Step::DeclareAttackers);
+    t.settle();
+    t.cast(thief, ray).target(Entity::Object(taken)).go();
+    t.resolve();
+    assert_eq!(t.g.obj(taken).controller, thief);
+}
+
+fn tokens(t: &TestGame) -> usize {
+    t.g.permanents().filter(|o| o.is_token()).count()
+}
+
+/// Raid: "if you attacked this turn", for the player who attacked and for the one who now
+/// controls the attacker.
+#[test]
+fn raid_remembers_who_attacked_with_a_creature_someone_took() {
+    cr!("508.3d", "608.2i");
+    ruling!(
+        "Nightsquad Commando",
+        "checks only whether you declared an attacking creature during the turn"
+    );
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P0, "Hill Giant");
+    attack_and_lose(&mut t, P0, &[(giant, P1)], giant);
+    go_to(&mut t, Step::PostcombatMain);
+    t.enter(P1, "Nightsquad Commando");
+    t.resolve_all();
+    assert_eq!(tokens(&t), 0, "P1 didn't attack");
+    t.enter(P0, "Nightsquad Commando");
+    t.resolve_all();
+    assert_eq!(tokens(&t), 1, "P0 did");
 }
