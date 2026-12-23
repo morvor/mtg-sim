@@ -339,6 +339,15 @@ fn atom_ext(s: &str, b: &mut Builder) -> Option<(Value, String)> {
     if let Some(r) = s.strip_prefix("the total ") {
         let (stat, r) = stat_word(r)?;
         let r = r.strip_prefix(" of ")?;
+        // "of the milled cards" (Combustible Gearhulk, Palantír of Orthanc).
+        if let Some(rest) = r.strip_prefix("the milled cards") {
+            if super::dig_grammar::dug(b) && word_end(rest) {
+                return Some((
+                    Value::Aggregate(AggOp::Sum, stat, Box::new(all_milled_cards())),
+                    rest.to_string(),
+                ));
+            }
+        }
         let (f, rest) = objects(r, b)?;
         return Some((
             Value::Aggregate(AggOp::Sum, stat, Box::new(Sel::All(f))),
@@ -1799,6 +1808,12 @@ fn count_core(r: &str, b: &mut Builder) -> Option<(Value, String)> {
     Some((Value::Count(f), rest))
 }
 
+/// "The milled cards" a value measures: all of them, one that was revealed and put into a
+/// hidden zone instead included (`Effect::Mill`).
+fn all_milled_cards() -> Sel {
+    Sel::Matching(Box::new(Sel::Var(vars::IT)), Filter::Card)
+}
+
 /// After "the greatest"/"the least": "power among [objects]", "mana value among
 /// [objects]", "life total among all players", "number of [objects] a player controls".
 fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
@@ -1835,6 +1850,16 @@ fn extreme(op: AggOp, r: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     if let Some((stat, x)) = stat_word(r) {
         let x = x.strip_prefix(" among ")?;
+        // "the greatest mana value among the milled cards" (Heretic's Punishment): all of
+        // them, one put into a hidden zone instead included (`Effect::Mill`).
+        if let Some(rest) = x.strip_prefix("the milled cards") {
+            if super::dig_grammar::dug(b) && word_end(rest) {
+                return Some((
+                    Value::Aggregate(op, stat, Box::new(all_milled_cards())),
+                    rest.to_string(),
+                ));
+            }
+        }
         let (f, rest) = objects(x, b)?;
         // Several kinds of objects joined by "and" ("other Dragons you control and Dragon
         // cards in your graveyard"): the extreme of either group.

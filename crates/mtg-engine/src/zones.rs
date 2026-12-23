@@ -332,7 +332,8 @@ pub fn own_move_replacements(
 }
 
 /// The objects that paying the cost of the spell or ability being resolved moved to a
-/// public zone, as the new objects they became there (CR 400.7j).
+/// public zone, as the new objects they became there (CR 400.7j); a card it milled that was
+/// revealed and put into a hidden zone instead, as it last existed.
 pub const COST_MOVED: Var = vars::USER + 130;
 /// The ability's source, as the new object it became in a public zone, when a cost part
 /// about the source itself moved it there ("Sacrifice ~", "Discard this card", "Exile ~
@@ -443,10 +444,18 @@ pub fn record_cost_moved(
         let now = g.current(*o);
         (now != *o && g.is_live(now) && public(g.obj(now).zone)).then_some(Entity::Object(now))
     };
+    // (A card milled as a cost that a replacement effect revealed and put into a hidden
+    // zone is recorded as it last existed: `Game::mill_seen`, the only library cards a cost
+    // moves to a hidden zone.)
+    let unfindable = |o: &ObjectId| {
+        let now = g.current(*o);
+        (now != *o && matches!(g.obj(*o).zone, Zone::Library(_)) && !g.obj(now).zone.is_public())
+            .then_some(Entity::Object(*o))
+    };
     let moved: Vec<Entity> = paid
         .objects
         .iter()
-        .filter_map(|o| now_in(o, &|z| z.is_public()))
+        .filter_map(|o| now_in(o, &|z| z.is_public()).or_else(|| unfindable(o)))
         .collect();
     if !moved.is_empty() {
         vars.insert(COST_MOVED, moved);

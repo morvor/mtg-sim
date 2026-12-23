@@ -2185,15 +2185,22 @@ impl Game {
                 // "Mill three cards. When you do, ...": only if each player milled that
                 // many (CR 701.17b; Wick's Patrol's ruling).
                 let mut each_did = k > 0;
+                // Those a replacement effect revealed and put into a hidden zone: "if two
+                // cards that share a color were milled this way" asks about them too, as
+                // they last existed, but nothing can move them (CR 701.17c; register
+                // `milled-card-revealed-into-a-hidden-zone-still-counts`).
+                let mut unfindable = Vec::new();
                 for p in self.eval_players(who, ctx) {
-                    let milled = self.mill(p, k);
-                    each_did &= milled.len() as u32 >= k;
+                    let (milled, seen) = self.mill_seen(p, k);
+                    each_did &= (milled.len() + seen.len()) as u32 >= k;
                     all.extend(milled);
+                    unfindable.extend(seen);
                 }
                 ctx.prev_happened = each_did;
-                ctx.set_prev_value(all.len() as i64);
                 // "From among them", "the milled cards" (`dig_steps.rs`).
                 crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
+                all.extend(unfindable);
+                ctx.set_prev_value(all.len() as i64);
                 ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
             }
             Effect::GainLife { who, n } => {

@@ -1202,10 +1202,8 @@ fn f_counter_on_token_if_milled(l: &str, prev: &mut Effect, b: &mut Builder) -> 
         b.it = saved.1;
         return false;
     };
-    let cond = Condition::SelNonEmpty(Sel::All(Filter::and(vec![
-        f,
-        Filter::In(Box::new(Sel::Var(vars::IT))),
-    ])));
+    // (One put into a hidden zone instead counts too: `Effect::Mill`.)
+    let cond = Condition::SelNonEmpty(Sel::Matching(Box::new(Sel::Var(vars::IT)), f));
     let Effect::Seq(v) = prev else {
         return false;
     };

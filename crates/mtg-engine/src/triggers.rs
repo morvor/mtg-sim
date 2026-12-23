@@ -734,6 +734,7 @@ impl Game {
                     BatchPer::ObjectController => {
                         self.event_object_controller(i).map(Entity::Player)
                     }
+                    BatchPer::AttackingPlayer => i.attacking_player.map(Entity::Player),
                 };
                 let mut groups: Vec<Vec<EventInfo>> = Vec::new();
                 let mut group_extra: Vec<usize> = Vec::new();
@@ -928,7 +929,14 @@ impl Game {
                 let colors = o.stack.as_deref().and_then(|si| si.cast.announced_colors);
                 self.history.last_spell_colors = Some(colors.unwrap_or(o.chars.colors));
             }
-            Event::AttackersDeclared { attackers, .. } => {
+            Event::AttackersDeclared {
+                player,
+                attackers,
+                as_declared,
+            } => {
+                for (p, _) in attackers_by_player(attackers, *player, as_declared) {
+                    self.history.attacking_players.insert(p);
+                }
                 for (a, t) in attackers {
                     self.history.attackers.push(*a);
                     if let Entity::Player(p) = t {
@@ -1889,6 +1897,7 @@ impl Game {
                                 player: Some(d),
                                 amount: objects.len() as i32,
                                 objects,
+                                attacking_player: Some(ap),
                                 ..Default::default()
                             });
                         }

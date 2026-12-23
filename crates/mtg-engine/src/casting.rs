@@ -5547,9 +5547,10 @@ impl Game {
             CostPart::Mill(v) => {
                 let n = self.eval_value(v, ctx).max(0) as u32;
                 // "the milled card" (Charmed Pendant): what the cost moved.
-                let milled = self.mill(p, n);
+                let (milled, seen) = self.mill_seen(p, n);
                 paid.objects
                     .extend(milled.iter().filter_map(|o| self.obj(*o).prev));
+                paid.objects.extend(seen);
             }
             CostPart::RevealFromHand { filter, count } => {
                 let n = self.eval_value(count, ctx).max(0) as u32;

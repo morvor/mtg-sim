@@ -452,6 +452,10 @@ pub struct TurnHistory {
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
     pub players_attacked: BTreeSet<PlayerId>,
     pub attackers: Vec<ObjectId>,
+    /// The players who controlled a creature as it was declared as an attacker (CR 508.3d):
+    /// with shared team turns, not always the one player whose turn it is.
+    #[serde(default)]
+    pub attacking_players: BTreeSet<PlayerId>,
     /// The creatures that could have been declared as attackers during this turn's
     /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
     #[serde(default)]
@@ -851,6 +855,13 @@ pub struct Game {
     /// on the battlefield, which "if [a permanent] would enter" effects check (CR 614.12;
     /// `Game::replace_rec`).
     pub(crate) entering_chars: Option<(ObjectId, Box<Characteristics>)>,
+    /// While a process milling a library is about to repeat forever (CR 733.3,
+    /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
+    /// back into the library over one that puts it elsewhere.
+    pub(crate) must_not_return_to_library: bool,
+    /// Whether a card moved since this was last cleared whose owner could choose between
+    /// those two kinds of effects.
+    pub(crate) library_return_was_a_choice: bool,
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
@@ -1052,6 +1063,8 @@ impl Game {
             step_start_actions: vec![],
             entering: vec![],
             entering_chars: None,
+            must_not_return_to_library: false,
+            library_return_was_a_choice: false,
             token_attach: None,
             token_counters: vec![],
             token_attack_options: vec![],

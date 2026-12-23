@@ -128,10 +128,14 @@ pub fn choose_active_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
 /// is blocking (or was, as it last existed, if it left the battlefield); several when it
 /// blocks creatures of different attacking players. Otherwise every attacking player.
 /// Each blocking creature determines its own (an ability that triggers for each blocker
-/// sees its own creature in its event).
+/// sees its own creature in its event). In an ability that triggers whenever a player
+/// attacks someone, "that player" is the player whose attack made it trigger (CR 508.3e).
 pub fn attacking_player_candidates(g: &Game, ctx: &Ctx) -> Vec<PlayerId> {
     if !g.uses_shared_team_turns() {
         return vec![g.turn.active];
+    }
+    if let Some(p) = ctx.event.as_ref().and_then(|e| e.attacking_player) {
+        return vec![p];
     }
     let attacking: Vec<PlayerId> = crate::combat::attacking_players(g)
         .into_iter()
@@ -183,7 +187,13 @@ pub fn choose_attacking_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
     if !g.uses_shared_team_turns() || ctx.vars.contains_key(&ATTACKING_PLAYER_VAR) {
         return;
     }
-    let mentions = serde_json::to_string(body).is_ok_and(|j| j.contains("\"AttackingPlayer\""));
+    // `PlayerRef::AttackingPlayer`, a bare string; `Filter::AttackingPlayer(..)` ("attacking
+    // [a player]"), a key, refers to no attacking player.
+    let name = "\"AttackingPlayer\"";
+    let mentions = serde_json::to_string(body).is_ok_and(|j| {
+        j.match_indices(name)
+            .any(|(i, _)| !j[i + name.len()..].starts_with(':'))
+    });
     if !mentions {
         return;
     }
