@@ -130,6 +130,64 @@ fn lotus_vale_and_scorched_ruins_entering_together_with_three_lands() {
 }
 
 #[test]
+fn a_land_that_cant_be_sacrificed_isnt_one_of_lotus_vales_two() {
+    cr!("118.3", "701.21a", "614.12");
+    interp!("enter-sacrifice-instead-partial");
+    ruling!(
+        "Assault Suit",
+        "You also can't sacrifice it to pay a cost that requires you to sacrifice a creature."
+    );
+    // Dryad Arbor (a land creature) equipped with Assault Suit ("... can't be sacrificed."):
+    // with one Forest there aren't two lands to sacrifice; with two, both go.
+    for (forests, entered) in [(1, 0), (2, 1)] {
+        let mut t = TestGame::new(2);
+        let arbor = t.battlefield(P0, "Dryad Arbor");
+        let suit = t.battlefield(P0, "Assault Suit");
+        assert!(t.g.attach(suit, Entity::Object(arbor)));
+        t.g.recompute();
+        t.lands(P0, "Forest", forests);
+        let vale = t.hand(P0, "Lotus Vale");
+        t.play_land(P0, vale).unwrap();
+        t.settle();
+        assert_eq!(t.named_on_battlefield("Lotus Vale").len(), entered);
+        assert_eq!(t.in_graveyard(P0, "Lotus Vale"), entered == 0);
+        assert_eq!(
+            t.named_on_battlefield("Forest").len(),
+            forests - 2 * entered
+        );
+        assert!(t.on_battlefield(arbor));
+    }
+}
+
+#[test]
+fn vesuva_entering_as_lotus_vale_sacrifices_two_lands_or_none() {
+    cr!("614.12", "707.5", "118.3");
+    interp!("enter-sacrifice-instead-partial");
+    // "You may have this land enter tapped as a copy of any land on the battlefield." As the
+    // copy, it has Lotus Vale's replacement effect: with fewer than two other untapped lands,
+    // it goes to the graveyard and nothing is sacrificed.
+    for forests in [1, 2, 3] {
+        let mut t = TestGame::new(2);
+        let vale = t.battlefield(P1, "Lotus Vale");
+        t.lands(P0, "Forest", forests);
+        let vesuva = t.hand(P0, "Vesuva");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(vale)]);
+        t.play_land(P0, vesuva).unwrap();
+        t.settle();
+        let entered = usize::from(forests >= 2);
+        let vales = t.named_on_battlefield("Lotus Vale").len();
+        assert_eq!(vales, 1 + entered, "{forests}: {}", t.dump_log());
+        assert_eq!(t.in_graveyard(P0, "Vesuva"), entered == 0, "{forests}");
+        assert_eq!(
+            t.named_on_battlefield("Forest").len(),
+            forests - 2 * entered,
+            "{forests}"
+        );
+    }
+}
+
+#[test]
 fn crackdown_construct_ignores_abilities_of_cards_in_hand() {
     cr!("109.2", "602.1", "702.29a");
     ruling!(

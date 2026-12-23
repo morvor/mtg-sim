@@ -550,6 +550,28 @@ fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_i
 }
 
 #[test]
+fn lotus_vale_takes_the_lands_of_the_player_it_enters_under() {
+    // P1's Lotus Vale is put onto the battlefield under P0's control: P0 sacrifices two
+    // lands, or, with only one, sacrifices nothing and the Vale goes to P1's graveyard.
+    cr!("614.12", "701.21a", "118.3");
+    interp!("enter-sacrifice-instead-partial");
+    for (lands, entered) in [(1, 0), (2, 1)] {
+        let mut t = TestGame::new(2);
+        let vale = t.hand(P1, "Lotus Vale");
+        t.lands(P0, "Forest", lands);
+        t.lands(P1, "Swamp", 3);
+        t.g.move_object_ev(to_battlefield(vale, P0));
+        t.settle();
+        let vales = t.named_on_battlefield("Lotus Vale");
+        assert_eq!(vales.len(), entered, "{}", t.dump_log());
+        assert!(vales.iter().all(|v| t.obj_now(*v).controller == P0));
+        assert_eq!(t.in_graveyard(P1, "Lotus Vale"), entered == 0);
+        assert_eq!(t.named_on_battlefield("Forest").len(), lands - 2 * entered);
+        assert_eq!(t.named_on_battlefield("Swamp").len(), 3);
+    }
+}
+
+#[test]
 fn a_land_card_entering_with_mox_diamond_cant_be_discarded_for_it() {
     // Mox Diamond: "If this artifact would enter, you may discard a land card instead. If
     // you do, put this artifact onto the battlefield. If you don't, put it into its owner's

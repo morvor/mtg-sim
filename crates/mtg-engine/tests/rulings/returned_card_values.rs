@@ -196,10 +196,11 @@ fn the_value_of_a_card_that_never_arrives_is_the_target_cards_in_the_graveyard()
         ("Grafdigger's Cage", Zone::Graveyard(P0)),
     ] {
         // The spells: (name, half, kicked, life after).
-        for (name, half, life) in [
-            ("Reanimate", false, 16),
-            ("Life // Death", true, 16),
-            ("Sheoldred's Restoration", false, 16),
+        for (name, half, kicked, life) in [
+            ("Reanimate", false, false, 16),
+            ("Life // Death", true, false, 16),
+            ("Sheoldred's Restoration", false, false, 16),
+            ("Sheoldred's Restoration", false, true, 24),
         ] {
             supported(name);
             let mut t = TestGame::new(2);
@@ -207,7 +208,8 @@ fn the_value_of_a_card_that_never_arrives_is_the_target_cards_in_the_graveyard()
             let giant = t.graveyard(P0, "Hill Giant");
             let spell = t.hand(P0, name);
             mana(&mut t, P0, ManaType::B, 4);
-            let c = t.cast(P0, spell).target(giant);
+            mana(&mut t, P0, ManaType::W, 3);
+            let c = t.cast(P0, spell).target(giant).kicked(kicked);
             if half {
                 c.method(CastMethod::Half(1))
             } else {
@@ -277,6 +279,43 @@ fn that_creatures_toughness_is_nothing_when_no_creature_arrives() {
     t.resolve_all();
     assert!(exiled(&t, giant), "{}", t.dump_log());
     assert_eq!(t.life(P0), 20, "{}", t.dump_log());
+}
+
+#[test]
+fn deicide_searches_for_nothing_if_it_exiled_a_token() {
+    cr!("111.6", "400.7j");
+    interp!("returned-card-values-by-wording");
+    ruling!(
+        "Deicide",
+        "Deicide looks at the card in exile, not the permanent that was exiled, to determine if it is a God."
+    );
+    // A token that's a copy of Heliod isn't a card, so there's no God card in exile, and the
+    // Heliod in P1's hand stays there although P0 would choose it.
+    let mut t = TestGame::new(2);
+    let heliod = t.battlefield(P0, "Heliod, God of the Sun");
+    let copy = mtg_engine::ability::Effect::CreateTokenCopy {
+        of: mtg_engine::ability::Sel::Var(1),
+        count: mtg_engine::ability::Value::c(1),
+        controller: mtg_engine::ability::PlayerRef::You,
+        tapped: false,
+        attacking: false,
+        mods: vec![],
+    };
+    let mut ctx = mtg_engine::eval::Ctx::new(None, P1);
+    ctx.vars.insert(1, vec![o(heliod)]);
+    t.g.exec(&copy, &mut ctx);
+    t.settle();
+    let token = t.g.permanents().find(|x| x.is_token()).expect("the token");
+    assert_eq!(token.chars.name, "Heliod, God of the Sun");
+    let token = token.id;
+    let in_hand = t.hand(P1, "Heliod, God of the Sun");
+    let deicide = t.hand(P0, "Deicide");
+    mana(&mut t, P0, ManaType::W, 2);
+    t.answer_choose(P0, &[o(in_hand)]);
+    t.cast(P0, deicide).target(token).go();
+    t.resolve_all();
+    assert!(!t.on_battlefield(token), "{}", t.dump_log());
+    assert_eq!(t.zone(t.g.current(in_hand)), Zone::Hand(P1));
 }
 
 #[test]

@@ -17,17 +17,13 @@ impl Renderer<'_> {
             return None;
         };
         // "Sacrifice two untapped lands instead": only if both can be (CR 118.3).
-        let e = match e.as_ref() {
+        let (e, if_both_can_be) = match e.as_ref() {
             Effect::If {
-                cond: Condition::Compare(Value::Count(f), Cmp::Ge, _),
+                cond: Condition::Compare(Value::Count(f), Cmp::Ge, n),
                 then,
-                ..
-            } if format!("{f:?}")
-                .contains(crate::oracle::patterns::replacement_bodies::CAN_BE_SACRIFICED) =>
-            {
-                then.as_ref()
-            }
-            e => e,
+                otherwise,
+            } => (then.as_ref(), Some((f, n, otherwise.as_ref()))),
+            e => (e, None),
         };
         let Effect::Seq(v) = e else {
             return None;
@@ -43,10 +39,25 @@ impl Renderer<'_> {
         let same = |a: &Destination, b: Destination| format!("{a:?}") == format!("{b:?}");
         let enters = matches!(then.as_ref(), Effect::Move { what: Sel::This, to }
             if same(to, Destination::battlefield()));
-        let to_graveyard = matches!(otherwise.as_ref(), Effect::Move { what: Sel::This, to }
-            if same(to, Destination::zone(ZoneKind::Graveyard)));
-        if !enters || !to_graveyard {
+        let to_graveyard = |e: &Effect| {
+            matches!(e, Effect::Move { what: Sel::This, to }
+                if same(to, Destination::zone(ZoneKind::Graveyard)))
+        };
+        if !enters || !to_graveyard(otherwise) {
             return None;
+        }
+        if let Some((f, n, otherwise)) = if_both_can_be {
+            let Effect::Sacrifice { filter, count, .. } = first else {
+                return None;
+            };
+            let can_be = Filter::Custom(
+                crate::oracle::patterns::replacement_bodies::CAN_BE_SACRIFICED.into(),
+            );
+            let can_be = Filter::and(vec![filter.clone(), can_be]);
+            if format!("{f:?} {n:?}") != format!("{can_be:?} {count:?}") || !to_graveyard(otherwise)
+            {
+                return None;
+            }
         }
         let instruction = match (first, cond) {
             (

@@ -245,6 +245,32 @@ fn an_infect_creature_and_a_toxic_creature_give_their_poison_counters_as_one_eve
     }
 }
 
+#[test]
+fn vorinclex_halves_the_poison_counters_put_at_once_together() {
+    cr!("120.3b", "120.3g", "510.2", "614.1a");
+    interp!("infect-and-toxic-poison-counters-are-separate-events");
+    interp!("simultaneous-damage-counters-one-event");
+    // P0's Vorinclex, Monstrous Raider: "If an opponent would put one or more counters on a
+    // permanent or player, they put half that many of each of those kinds of counters on that
+    // permanent or player instead, rounded down." Two creatures that would each give one
+    // poison counter, by infect or by toxic, give one together (half of 2), not none.
+    for attackers in [
+        ["Glistener Elf", "Bilious Skulldweller"],
+        ["Crawling Chorus", "Bilious Skulldweller"],
+        ["Glistener Elf", "Glistener Elf"],
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Vorinclex, Monstrous Raider");
+        let attackers = attackers.map(|n| (t.battlefield(P1, n), Entity::Player(P0)));
+        t.set_step(P1, mtg_engine::turn::Step::BeginningOfCombat);
+        attack_with(&mut t, &attackers);
+        t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![]));
+        t.advance_to(P1, mtg_engine::turn::Step::CombatDamage);
+        t.settle();
+        assert_eq!(poison(&t, P0), 1, "{}", t.dump_log());
+    }
+}
+
 // --- Vizier of Remedies -----------------------------------------------------------------------
 
 #[test]
