@@ -431,7 +431,7 @@ fn dauthi_voidwalker_tokens_still_die_nontoken_creatures_are_exiled_without_dyin
     );
     ruling!(
         "Dauthi Voidwalker",
-        "While Dauthi Voidwalker is on the battlefield, nontoken creatures your opponents control won't die. They'll be exiled instead. Abilities that would trigger when those creatures die won't trigger."
+        "They'll be exiled instead. Abilities that would trigger when those creatures die won't trigger."
     );
     supported("Dauthi Voidwalker");
     let mut t = TestGame::new(2);
