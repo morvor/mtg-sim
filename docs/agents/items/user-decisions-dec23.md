@@ -44,6 +44,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 3 | `reversal-kept-library-actions-trigger` (with `reversal-undoes-mana-abilities`, `illegal-action-reversal-restores-libraries`) | switch: a mana ability that moved cards to or from a library isn't reversed: cost, mana and triggers stand; a spell's own payments stay as decided | "Change all five", Dec 23 |
 | 4 | `enter-sacrifice-instead-partial` | switch: Lotus Vale with one untapped land: only Lotus Vale goes | "Change all five", Dec 23 |
 | 5 | `infect-and-toxic-poison-counters-are-separate-events` | switch: one event for each recipient and each player giving the counters | "Change all five", Dec 23 |
+| 6 | `exile-by-your-replacement-effect-isnt-your-ability-exiling` | open: the user asks whether a replacement effect counts as an ability (answered: the ability generates it, 604.2, 609.1) | "I'm not sure about #6 - does a replacement effect count as an ability?", Dec 23 |
+| 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep for now: the user wants to read the 2009 bulletin first | "#7 I think should stay - could you point me to the rules manager post so I can read it?", Dec 23 |
+| 8 | `phased-out-source-still-acts` | switch: last known information of the phased-out source | "I agree with 8,9,10", Dec 23 |
+| 9 | `returned-card-values-by-wording` (Reanimate) | switch: the life is lost though the creature never arrives | "I agree with 8,9,10", Dec 23 |
+| 10 | `returned-card-values-by-wording` (Deicide) | switch: the name of the card in exile | "I agree with 8,9,10", Dec 23 |
 
 ## Notes
 
