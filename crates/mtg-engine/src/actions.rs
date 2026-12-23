@@ -2024,17 +2024,19 @@ impl Game {
                 // CR 613.7c: every counter of this kind gets the new counter's timestamp.
                 let ts = self.new_timestamp();
                 let ob = &mut self.objects[o.0 as usize];
-                *ob.counters.entry(kind.clone()).or_insert(0) += n;
+                let has = ob.counters.entry(kind.clone()).or_insert(0);
+                *has = has.saturating_add(n);
                 ob.counter_timestamps.insert(kind.clone(), ts);
             }
             Entity::Player(p) => {
-                *self.players[p.idx()]
+                let has = self.players[p.idx()]
                     .counters
                     .entry(kind.clone())
-                    .or_insert(0) += n;
+                    .or_insert(0);
+                *has = has.saturating_add(n);
             }
         }
-        self.history.counters_put += n;
+        self.history.counters_put = self.history.counters_put.saturating_add(n);
         self.dirty = true;
         self.emit(Event::CountersAdded {
             target,

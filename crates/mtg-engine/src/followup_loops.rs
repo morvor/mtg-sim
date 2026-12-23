@@ -21,9 +21,15 @@
 //! * the active player, or else the first player in turn order, who can still give an
 //!   answer they haven't given since the loop began must do so before it comes around again
 //!   (CR 733.3): which one is up to them;
-//! * without such a player the loop is one of mandatory actions "with no way to stop", and
-//!   the game is a draw (CR 104.4b, 733.4; with the limited range of influence option, for
-//!   the players involved and those in their ranges, 104.4f).
+//! * without such a player, those who went back to the answers that keep the loop going
+//!   repeat the ones after which the damage was less, if any, until it ends
+//!   ([`ending_round`]);
+//! * without those the loop is one of mandatory actions "with no way to stop", and the game
+//!   is a draw (CR 104.4b, 733.4; with the limited range of influence option, for the
+//!   players involved and those in their ranges, 104.4f).
+//!
+//! A chain whose damage gets smaller each time around isn't a loop: it ends on its own.
+//! Each chain an event begins is looked at on its own.
 //!
 //! See register `prevention-followup-loops`.
 
@@ -135,7 +141,7 @@ pub struct FollowupLoop {
     breaker: Option<Breaker>,
     /// See [`MOST_STOPS`].
     stops: usize,
-    /// How often the damage of a chain began to get smaller each time around.
+    /// How often the damage an instruction is about began to get smaller each time around.
     turns: usize,
     /// The answers, by question, that players who gave every answer must repeat to end the
     /// loop (CR 733.3): those of a round after which the damage was less.
@@ -279,6 +285,13 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
     if g.is_over() {
         return None;
     }
+    if cause.is_none() {
+        // Another chain begun by the same event: nobody has given an answer in it yet.
+        let f = &mut g.end.followups;
+        (f.stops, f.turns) = (0, 0);
+        f.repeat.clear();
+        f.repeated.clear();
+    }
     let mut new = Performed {
         cause: None,
         length: 0,
@@ -362,7 +375,8 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
 }
 
 /// The answers players gave, by question, in a round of the loop `new` is caught in after
-/// which the damage was less than before it: the latest such round not repeated yet.
+/// which the damage was less than before it: the latest such round not repeated yet. If none
+/// is left, those of [`least_of_each`].
 fn ending_round(f: &FollowupLoop, new: &Performed) -> BTreeMap<u64, usize> {
     let from = new.loop_from.unwrap_or(0);
     let chain: Vec<usize> = f.chain(new.cause).take_while(|i| *i >= from).collect();
@@ -375,7 +389,46 @@ fn ending_round(f: &FollowupLoop, new: &Performed) -> BTreeMap<u64, usize> {
         Some(choices.map(|c| (c.question, c.picked)).collect())
     };
     let mut rounds = chain.iter().enumerate().filter_map(answers);
-    rounds.find(|r| !f.repeated.contains(r)).unwrap_or_default()
+    rounds
+        .find(|r| !f.repeated.contains(r))
+        .or_else(|| least_of_each(f, &chain, new).filter(|r| !f.repeated.contains(r)))
+        .unwrap_or_default()
+}
+
+/// For each instruction of `chain`, which led to `new`, the answers after which there was the
+/// least damage compared with what it was about, at their worst: a round may ask for several
+/// choices that only end the loop together, never made in the same one. `None` if they all
+/// make as much of it or more.
+fn least_of_each(
+    f: &FollowupLoop,
+    chain: &[usize],
+    new: &Performed,
+) -> Option<BTreeMap<u64, usize>> {
+    // By instruction and answers: the damage after it and the damage it was about.
+    let mut worst: BTreeMap<(u64, Vec<(u64, usize)>), (i64, i64)> = BTreeMap::new();
+    let mut after = i64::from(new.amount);
+    for i in chain {
+        let me = &f.begun[*i];
+        let before = i64::from(me.amount);
+        let answers = me.choices.iter().map(|c| (c.question, c.picked)).collect();
+        let w = worst.entry((me.about, answers)).or_insert((after, before));
+        if after * w.1 > w.0 * before {
+            *w = (after, before);
+        }
+        after = before;
+    }
+    // (Of those that make as little of it, the fewest: the largest amount there is can't be
+    // seen to double.)
+    let mut best: BTreeMap<u64, ((i64, i64), &Vec<(u64, usize)>)> = BTreeMap::new();
+    for ((about, answers), w) in &worst {
+        let b = best.entry(*about).or_insert((*w, answers));
+        if (w.0 * b.0 .1, answers.len()) < (b.0 .0 * w.1, b.1.len()) {
+            *b = (*w, answers);
+        }
+    }
+    best.values()
+        .any(|((after, before), _)| after < before)
+        .then(|| best.into_values().flat_map(|(_, a)| a).copied().collect())
 }
 
 /// If `new` is caught in a loop, the instructions of its last round, the latest first: from
