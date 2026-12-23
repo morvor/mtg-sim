@@ -255,16 +255,14 @@ pub const ANY_IDENTITY: &str = "commander deck:any color identity:";
 /// The suffix of an [`ANY_IDENTITY`] ability for "and any basic land cards".
 pub const ANY_BASIC_LANDS: &str = ";any basic land cards";
 
-/// Whether `card` has every card type or subtype word of `group` (a creature type also
-/// matches a card with every creature type, changeling: CR 702.73a, "even outside the
-/// game").
+/// Whether `card` has every card type or subtype word of `group` outside the game, where a
+/// changeling card is every creature type (CR 113.6a, 702.73a) and Grist an Insect creature
+/// (113.6c).
 fn has_type_words(card: &CardDef, group: &str) -> bool {
-    let c = &card.front().chars;
-    let every = crate::kw::changeling::card_is_every_creature_type(c);
+    let c = crate::kw::partner::characteristics_outside_the_game(card);
     group.split(' ').filter(|w| !w.is_empty()).all(|w| {
-        CardType::from_word(w).is_some_and(|t| c.card_types.contains(t))
-            || c.subtypes.iter().any(|s| s.eq_ignore_ascii_case(w))
-            || (every && subtype_from_lowercase(w).is_some_and(is_creature_type))
+        CardType::from_word(w).is_some_and(|t| c.is(t))
+            || subtype_from_lowercase(w).is_some_and(|s| c.has_subtype(s))
     })
 }
 

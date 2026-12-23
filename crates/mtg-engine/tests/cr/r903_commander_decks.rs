@@ -508,45 +508,43 @@ fn a_deck_construction_ability_of_the_commander() {
     assert!(outside_identity(&problems, "Darksteel Mutation"));
 }
 
-/// A card that is every creature type is one even outside the game, before it begins, so it's
-/// an Angel card in a deck: a changeling, and Mistform Ultimus.
+/// A commander's deck-construction ability looks at the cards as they are outside the game,
+/// before it begins: a changeling and Mistform Ultimus are every creature type there, so
+/// they're Angel cards, and Grist, the Hunger Tide is an Insect creature card.
 #[test]
-fn a_changeling_card_is_an_angel_card_in_a_deck() {
-    cr!("903.5e", "604.3", "702.73a");
-    let seluma = card("Seluma, Light of Aysen");
-    let extra = || {
-        ["Woodland Changeling", "Mistform Ultimus", "Grizzly Bears"]
-            .map(card)
-            .to_vec()
+fn a_deck_construction_ability_sees_cards_as_they_are_outside_the_game() {
+    cr!("903.5e", "113.6a", "113.6c", "702.73a");
+    let changeling = "Woodland Changeling";
+    let ultimus = "Mistform Ultimus";
+    let grist = "Grist, the Hunger Tide";
+    let outside = |commander: &Arc<CardDef>| -> Vec<&str> {
+        let cards = [changeling, ultimus, grist, "Grizzly Bears"];
+        let d = deck(commander, cards.map(card).to_vec(), "Plains");
+        let problems = check_commander(&d, commander, &[], false);
+        let mut out = cards.to_vec();
+        out.retain(|c| outside_identity(&problems, c));
+        out
     };
-    let problems = check_commander(&deck(&seluma, extra(), "Plains"), &seluma, &[], false);
-    assert!(!outside_identity(&problems, "Woodland Changeling"));
-    assert!(!outside_identity(&problems, "Mistform Ultimus"));
-    assert!(outside_identity(&problems, "Grizzly Bears"));
-    // The same for a type of two words joined by a hyphen, but not for one that isn't a
-    // creature type.
-    for (ty, allowed) in [
-        ("Assembly-Worker", true),
-        ("Vau-N'Akat", true),
-        ("Aura", false),
+    let seluma = card("Seluma, Light of Aysen");
+    assert_eq!(outside(&seluma), [grist, "Grizzly Bears"]);
+    for (types, expected) in [
+        ("Assembly-Worker", vec![grist, "Grizzly Bears"]),
+        ("Vau-N'Akat", vec![grist, "Grizzly Bears"]),
+        ("Insect creature", vec!["Grizzly Bears"]),
+        // Not a creature type.
+        ("Aura", vec![changeling, ultimus, grist, "Grizzly Bears"]),
     ] {
-        let commander = Arc::new(oracle_card(
+        let text = format!(
+            "Rulebreaker — A deck with this commander can have {types} cards of any color identity."
+        );
+        let commander = oracle_card(
             "Test Rulebreaker",
             "Legendary Creature — Human",
             "{W}",
             Some((1, 1)),
-            &format!(
-                "Rulebreaker — A deck with this commander can have {ty} cards of any color identity."
-            ),
-        ));
-        let problems =
-            check_commander(&deck(&commander, extra(), "Plains"), &commander, &[], false);
-        assert_eq!(
-            !outside_identity(&problems, "Woodland Changeling"),
-            allowed,
-            "{ty}"
+            &text,
         );
-        assert!(outside_identity(&problems, "Grizzly Bears"));
+        assert_eq!(outside(&Arc::new(commander)), expected, "{types}");
     }
 }
 

@@ -28,21 +28,6 @@ pub fn every_creature_type(c: &Characteristics) -> bool {
     c.all_creature_types && (c.is(CardType::Creature) || c.is(CardType::Kindred))
 }
 
-/// Whether a card with these printed characteristics is every creature type by a
-/// characteristic-defining ability of its own, which works even outside the game
-/// (CR 604.3, 702.73a): for the checks made on a deck's cards, which have no layer-4 flag.
-pub fn card_is_every_creature_type(c: &Characteristics) -> bool {
-    (c.is(CardType::Creature) || c.is(CardType::Kindred))
-        && c.abilities.iter().any(|a| match &a.kind {
-            AbilityKind::Static(s) if s.is_cda => matches!(
-                &s.effect,
-                StaticEffect::Continuous { affected: Filter::Source, mods }
-                    if mods.iter().any(|m| matches!(m, Modification::AllCreatureTypes))
-            ),
-            _ => false,
-        })
-}
-
 /// The number of different creature types among objects with these characteristics. One that
 /// is every creature type has each type of 205.3m's list (CR 702.73a); a type outside it
 /// ([`UNLISTED_CREATURE_TYPES`]) counts if one of the objects itself has it.
